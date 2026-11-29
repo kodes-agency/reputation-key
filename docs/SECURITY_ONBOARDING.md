@@ -123,7 +123,7 @@ until the process enters its bounded shutdown drain.
 
 - Store production secrets in your hosting provider's secret manager (Railway variables, GitHub Actions secrets, etc.)
 - Never echo secrets in CI logs
-- Run `pnpm typecheck && pnpm lint && pnpm test` in CI before every deploy
+- Run `pnpm typecheck && pnpm lint && pnpm test:unit` in CI before every deploy
 
 ---
 

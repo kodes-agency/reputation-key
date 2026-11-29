@@ -55,7 +55,7 @@ definitions and security controls live in
 **Trigger:** Google returns 429 (quota) or 403 (suspended) consistently.
 **Impact:** P1 — review sync and reply publish unavailable.
 **Freshness alert scope:** `source.freshness-deadline` counts a live Review as refresh-due only while the refresh sweep can offer it (its Property is live, bound to Google through the Review's own connection, on a usable connection). The Reviews of an archived, suspended, deleted or disconnected Property, or of a connection awaiting reauthorisation, are not counted: no refresh is coming for them, so the alert would page on day 28 for content nobody can renew. They still count in `reviews.totalActive` and, once past day 30, in `reviews.expiredCount`; their text stays stored and withheld from reads (`docs/BETA.md` §2, UNENFORCED deletion). Reconnecting Google or restoring the Property brings them back into the refresh sweep.
-**Diagnostics:** Check `classifySyncError` output. Check Google Cloud Console for quota status.
+**Diagnostics:** Look in the worker logs for Google call errors with code `rate_limited` (HTTP 429) or `permission_denied` (HTTP 403), which `googleCallErrorCodeForStatus` assigns (`src/contexts/integration/domain/google-call-error.ts`). Check Google Cloud Console for quota status.
 **Containment:** Pause sync jobs for the affected connection. Set connection status to `degraded`.
 **Recovery:** Wait for quota reset (usually daily). If suspended, resolve the policy issue with Google Cloud support. Resume sync after clearance.
 
@@ -477,7 +477,7 @@ The evidence counts only rows whose scope may send email right now: the scoped `
 **Residue from before the 2026-09-22 notification route fix** (record each disposition with the ops-109 backfill decision):
 
 - Quarantined `insert-notification` jobs from the previous missing-notification sweep (no handler runs them now) carry a `delivery.eventId` that no `outbox_events` row has: that sweep minted one per inbox item. Every redrive fails settlement again with `outbox notification durable source attribution mismatch`, so discard them through §14's dry-run-then-apply `ops:quarantine discard`; never redrive them.
-- `portal.health.changed` facts the old Portal Health consumer rejected have exhausted published-event redelivery. Until 30-day outbox retention removes them, they keep `exhaustedBeforeRun` above zero in the `Published event redelivery sweep needs attention` log. The log does not name event types, so treat that count as new consumer exhaustion only if it grows, or if the outbox rows at the redelivery cap without a consumer receipt are of other event types. Replay them report-first only while the Health interval they announced is still open; the delivery-time check refuses the rest.
+- `portal.health.changed` facts the old Portal Health consumer rejected have exhausted published-event redelivery. Until 30-day outbox retention removes them, their `outbox-delivery` work items sit in quarantine after the 32 attempts of `OUTBOX_DELIVERY_MAX_ATTEMPTS` (`queue.quarantine-nonempty`, §14). The quarantine count does not name event types, so treat it as new consumer exhaustion only if it grows, or if the quarantined `outbox-delivery` items are of other event types. Replay them report-first only while the Health interval they announced is still open; the delivery-time check refuses the rest.
 - Facts the gate refused under the old per-action scope carry dispatcher-written `obsolete` receipts and will not replay on their own. Replaying them is the pending backfill decision.
 
 **What `notification.email-stalled` means:** queued notification emails are still unsent — `pending`, held for quiet hours (`delayed`), or a transient failure awaiting its scheduled retry — more than two hours past their due time (the later of `next_attempt_at` and `not_before`, else `created_at`, or `created_at` + 25 h for an unscheduled daily-digest row, which waits for its next 08:00 window — a row needs both its retry time and its hold to pass): two missed hourly digest ticks, past any legitimate cadence, batching, or retry backoff. A daily row therefore pages about 27 h after it was queued, well before its 48 h `stale` retirement. A row for a Property that is no longer active (archived, suspended, deleted) is held by every send path until the Property is restored, and is never counted. A quiet-hours hold on an immediate email schedules its own release job for the minute the window ends (`quiet-release-<emailId>-<ms>`, initiator `notification:quiet-hours-release`); the hourly sweep is only the fallback. A frozen digest waits out quiet hours without touching its members and retries under the same key after the window, but never past its retry horizon: a digest batch the provider may already hold is closed unsent 23 h after the first such attempt started, and that check runs before quiet hours are consulted (Remediate, below).
@@ -548,7 +548,7 @@ or chat transcript.
    `SENTRY_TRACES_SAMPLE_RATE`, and that the DSN host ends in
    `.ingest.us.sentry.io`. The regional guard rejects another ingestion region;
    there is intentionally no `SENTRY_ENABLED` switch.
-2. Search content-safe boot logs by `releaseSha`, `processingCell`, and
+2. Search content-safe boot logs by `releaseSha`, `environment`, and
    `service` for `Error monitoring initialized`. An SDK failure is logged as an
    error but does not expose the DSN or exception message.
 3. Confirm the image commands preload
@@ -556,7 +556,7 @@ or chat transcript.
    application entries. A command or bundle override that bypasses either
    boundary is configuration drift.
 4. In Sentry, filter by `release`, `environment`, `service` (`web`, `worker`,
-   or `browser`), and `processing_cell`. Events intentionally omit request
+   or `browser`). Events intentionally omit request
    bodies, headers, cookies, user/extra data, exception messages, breadcrumb
    content, local variables, and source context. What tells one failure from
    another instead (src/shared/observability/error-facts.ts):
@@ -1428,48 +1428,6 @@ worker settled: its AccountAdmin turns AI off for it and enables it again in its
 AI settings, which advances every epoch, and the first-enablement replay
 analyses the history on the new worker. Do not insert or rewrite settlements.
 Record the identifiers, epochs and counts only.
-
-**A trend that dead-letters on its population read (2026-10-27).** The
-`generate-property-ai-trend` job of one Property fails all three attempts, the
-error is `PropertyTrendRetryRequired` with the message "AI property trend retry
-required: trend_population_policy_unavailable", `worker.job-runtime-unready` and
-`queue.quarantine-nonempty` fire (§14, §17), and the error-monitoring issue
-carries the tag `failure_code:trend_population_policy_unavailable`. Before
-2026-10-27 the same failure read `Error: [REDACTED]` with no tag. The code means
-the Review population read answered `policy_unavailable`, which it does for _any_
-database error (its callers retry, and the insights reader shows "preparing"), so
-the code names no cause. The cause is in the worker log: one warning,
-`review_trend_population_read_failed`, with `errorName` and the SQLSTATE
-`errorCode`, and nothing else (no identifiers, statement or message). Read the
-code:
-
-- `25000`, "cannot start subtransactions during a parallel operation" in the
-  Postgres log: PostgreSQL 16 ran the read in a parallel plan and one of the
-  Property local-date functions (`ai_property_local_date_v1`,
-  `ai_property_local_midnight_v1`, each ending in an EXCEPTION clause, which
-  starts a subtransaction) was labelled `PARALLEL SAFE`. It fails for exactly
-  the Properties whose `reviews` table the planner scans in parallel, every time,
-  at their daily 02:15-local trend batch; the others are unaffected. Migration
-  0075 labels both `PARALLEL UNSAFE`. Both must read `u` here, and anything else
-  means the migration has not run (web's predeploy applies it):
-
-  ```sql
-  SELECT proname, proparallel FROM pg_proc
-  WHERE proname IN ('ai_property_local_date_v1', 'ai_property_local_midnight_v1');
-  ```
-
-- `57014`: the read exceeded its 5-second budget. Look at that Property's
-  `reviews` and `review_source_contents` row counts and the query plan before
-  anything else.
-- Another SQLSTATE (`40P01`, `57P01`, `53300`) or a socket code
-  (`ECONNRESET`): a database or pool fault. The retry normally clears it; if it
-  does not, work from §8.
-- No `errorCode`: the read raised a driver or runtime error, not a database
-  refusal. Take `errorName` and the Postgres log.
-
-Once the cause is fixed, redrive the quarantined jobs (§14); a run whose schedule
-has since been replaced ends `stale`. Acknowledge the family's `repair_required`
-(§17) once a later run has succeeded.
 
 **Verification:** For every enabled Property, the current-epoch settlement
 count exactly equals `head_sequence - analysis_start_sequence`, the count

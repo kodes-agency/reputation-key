@@ -357,8 +357,7 @@ AI cause (`managerCauseRefusal`); the Inbox reads mentions, and an old `?aspect=
 nothing without an error because a v3 analysis has no aspects; the Priority suggestion is the
 v3 attention; reply drafting reads no analysis topics; Settings offer the Guest voice summary
 and the Urgent reviews wording. The pages and server functions that read the v2 aspect aggregates
-(`property-insights.ts`, `property-aggregates.ts`) are no longer called by
-any route; they are kept for the cleanup that removes the aspect read model.
+are gone.
 
 ## Review analysis v3 contracts
 
@@ -651,7 +650,7 @@ assigned to it.
 
 A current-analysis read answers `{ status: 'ready_v3', topics, urgent reason, ... }` for a v3
 row: topics, polarity, strength, the optional cause and the names flag, never a quote or a
-sentence. The Inbox reads it: `composition/inbox-ai-insights.ts` turns it into the Inbox's own
+sentence. The Inbox reads it: `src/composition/get-inbox-review-analysis.server.ts` turns it into the Inbox's own
 `ready_v3` (the numbers of the cited sentences, the Property issue each mention belongs to now, a
 manager's correction beside it), which the pane draws as cause chips and underlines in the guest's
 own words (`src/contexts/reputation/CONTEXT.md`).
@@ -958,7 +957,7 @@ mailed by Feed. An hourly sweep (`ai-guest-voice-summary-sweep`, `runGuestVoiceS
 tenant-cross, each Property decided under the schedule's own action) lists the Properties with
 Review Analysis enabled whose own clock reads Monday 08:00 to 10:59 (`isSummaryMorning`, in
 the runtime and not in SQL, so a timezone it does not know drops one Property and not the
-sweep), asks `planGuestVoiceSummary` and records one governed fact,
+sweep), asks `createPlanGuestVoiceSummary` (`guest-voice/plan-summary.server.ts`) for its plan and records one governed fact,
 `ai.guest_voice_summary.ready`, for each that has something to say (id derived from the
 Property and the day, so the later runs of the morning write nothing). The plan is the Guest
 voice read worked out for today and for a week ago over one read of the analysis: a week is

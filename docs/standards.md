@@ -309,38 +309,40 @@ inception.
 
 ## 8. File Naming and Factory Standards
 
-### 8.1 File name conventions by layer (Guidance — not gated)
+### 8.1 File name conventions (Guidance — not gated)
 
-| Layer                         | Convention                                        | Example                                                             |
-| ----------------------------- | ------------------------------------------------- | ------------------------------------------------------------------- |
-| Domain                        | camelCase, single file per concept                | `constructors.ts`, `events.ts`, `types.ts`, `rules.ts`, `errors.ts` |
-| Application ports             | kebab + `.port.ts` suffix                         | `review.repository.ts`, `attention-signals.port.ts`                 |
-| Application use-cases         | kebab-case (mirrors use case name)                | `get-dashboard-data.ts`, `submit-reply.ts`                          |
-| Area public API               | always `public-api.ts`, at the area root          | `public-api.ts`                                                     |
-| Infrastructure repos          | kebab + `.repository.ts`                          | `review.repository.ts`                                              |
-| Infrastructure adapters       | kebab + `.adapter.ts`                             | `attention-signals.adapter.ts`, `db-user-lookup.adapter.ts`         |
-| Infrastructure mappers        | kebab + `.mapper.ts`                              | `goal.mapper.ts`                                                    |
-| Infrastructure jobs           | kebab + `.job.ts`                                 | `purge-expired-reviews.job.ts`                                      |
-| Infrastructure event handlers | kebab + directory name                            | `on-review-created.ts`                                              |
-| Server functions              | kebab-case                                        | `attention-signals.ts`, `auth-settings.ts`                          |
-| Build function                | always `build.ts`                                 | `build.ts`                                                          |
-| Schema                        | kebab + `.schema.ts` (single word: dot-separated) | `property.schema.ts`, `google-connection.schema.ts`                 |
+Code sits in feature folders (`src/contexts/<area>/<feature>/`); the place of a file is gated by `pnpm check:layout`, its name by habit. The `application/`, `infrastructure/` and `ports/` folders are earlier layers that only shrink, so new files do not take their old suffixes.
+
+| Kind                           | Convention                                                                    | Example                                                         |
+| ------------------------------ | ----------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Domain (area `domain/`)        | kebab-case, one concept per file, no I/O                                      | `rules.ts`, `events.ts`, `errors.ts`, `discovery-backoff.ts`    |
+| Browser-safe types and schemas | `contracts.ts` in the feature, or `<name>.contracts.ts`                       | `contracts.ts`, `guest-voice-v2-facts.contracts.ts`             |
+| Port (what a feature needs)    | `<name>.port.server.ts`                                                       | `ai-output-store.port.server.ts`                                |
+| Store or repository            | `<name>.server.ts`, `<name>.store.server.ts` or `<name>.repository.server.ts` | `reopen-store.server.ts`, `portal-address-repository.server.ts` |
+| Adapter                        | `<name>.adapter.server.ts`                                                    | `ai-provider-choice.adapter.server.ts`                          |
+| Command, read, other effect    | kebab-case `<name>.server.ts`                                                 | `analyze-review-event.server.ts`                                |
+| Job                            | `<name>-job.server.ts`                                                        | `drain-review-analysis-backlog-job.server.ts`                   |
+| Outbox consumers               | `outbox-consumers.server.ts` or `consumers.server.ts`                         | `outbox-consumers.server.ts`                                    |
+| Server function                | kebab-case in the area's `server/`                                            | `policy-admin.ts`, `auth-settings.ts`                           |
+| Area public API                | always `public-api.ts`, at the area root                                      | `public-api.ts`                                                 |
+| Build function                 | `build.ts` or `build-<part>.ts` at the area root                              | `build.ts`, `build-activity.ts`                                 |
+| Screens                        | `ui/` in the feature, with `*.stories.tsx` beside them                        | `members/ui/`                                                   |
+| Drizzle schema                 | `src/shared/db/schema/<name>.schema.ts`                                       | `review.schema.ts`, `metric.schema.ts`                          |
+| Test data                      | `<name>.test-fixtures.ts`                                                     | `ai-seed.test-fixtures.ts`                                      |
 
 ### 8.2 Test file naming (Guidance — not gated)
 
 Test files should mirror the source file name with `.test.ts` / `.test.tsx` appended:
 
-| Source                  | Test                         |
-| ----------------------- | ---------------------------- |
-| `constructors.ts`       | `constructors.test.ts`       |
-| `get-dashboard-data.ts` | `get-dashboard-data.test.ts` |
-| `review.repository.ts`  | `review.repository.test.ts`  |
+| Source                           | Test                                                          |
+| -------------------------------- | ------------------------------------------------------------- |
+| `rules.ts`                       | `rules.test.ts`                                               |
+| `analyze-review-event.server.ts` | `analyze-review-event.integration.test.ts` (needs PostgreSQL) |
 
 The name selects the Vitest project (`vitest.config.ts`). Tests that need
 PostgreSQL are named `<source>.integration.test.ts`, beside the source, and run
 in the serial `integration` project; `unit` excludes them. The folder a test sits
-in selects nothing, so a test keeps its project when it moves. A unit test for a `repositories/` source sits one level up
-(`infrastructure/<source>.test.ts`) so it stays in `unit`.
+in selects nothing, so a test keeps its project when it moves.
 
 ### 8.3 Running only the affected tests (Guidance — not gated)
 

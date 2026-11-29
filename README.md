@@ -48,7 +48,7 @@ Two migration systems run in a fixed order, both behind one command:
 DEPLOY_MIGRATE=1 pnpm db:migrate-deploy
 ```
 
-It provisions the pinned Better Auth tables, applies the Drizzle journal, performs provider-subject initialization, and then applies the declared capability posture (a no-op unless `GOOGLE_CONTENT_CAPABILITIES_ALLOWED` / `AI_CAPABILITIES_ENABLED` are set — see "Capability kill switches after a database reset" below). Railway invokes the same runner under platform identity instead of setting `DEPLOY_MIGRATE`. Use this same journaled workflow in development, CI and production. **Never** run `pnpm db:push` against this schema — it bypasses the authoritative journal and conceals deploy-time drift.
+It provisions the pinned Better Auth tables, applies the Drizzle journal, performs provider-subject initialization, and then applies the declared capability posture (a no-op unless `GOOGLE_CONTENT_CAPABILITIES_ALLOWED` / `AI_CAPABILITIES_ENABLED` are set — see "Capability kill switches after a database reset" below). Railway invokes the same runner under platform identity instead of setting `DEPLOY_MIGRATE`. Use this same journaled workflow in development, CI and production. **Never** run `drizzle-kit push` against this schema (there is no push script, on purpose) — it bypasses the authoritative journal and conceals deploy-time drift.
 
 - **Auth schema change:** edit `src/shared/auth/org-schema.ts` (the single source for `additionalFields`), then add the column as a journal migration ([docs/auth-migrations.md](docs/auth-migrations.md)).
 - **Business schema change:** edit `src/shared/db/schema/`, write the migration by hand as the next `drizzle/NNNN_<name>.sql`, append its entry to `drizzle/meta/_journal.json`, then run `DEPLOY_MIGRATE=1 pnpm db:migrate-deploy` and `pnpm check:schema-drift`. The journal is history: the deployed database has applied it and keeps its data, so never regenerate it. Steps and journal rules: `src/shared/db/CONTEXT.md`, "Change loop".
@@ -290,7 +290,7 @@ src/
 │   ├── forms/     # shared form blocks (SubmitButton, FormErrorBanner, etc.)
 │   ├── layout/    # app shell (sidebars, header, top bar)
 │   ├── hooks/     # shared hooks (useMutationAction, useAction, usePropertyId)
-│   └── features/  # domain-concept folders (portal/, identity/, property/, inbox/, etc.)
+│   └── features/  # cross-area screens (dashboard/, guest/, portal/, property/, property-setup/); area screens live in each context's `ui/` folders
 ├── shared/         # Cross-cutting infrastructure
 │   ├── auth/      # Better Auth config, middleware, permissions
 │   ├── cache/     # Redis client
