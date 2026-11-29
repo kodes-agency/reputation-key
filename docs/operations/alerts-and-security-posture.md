@@ -62,7 +62,7 @@ POST at 3s) and the platform gateway owns the outer request deadline.
 
 **Rate controls.** better-auth's built-in limiter guards its native endpoints
 (disabled only under the authorized `E2E=1` test identity, which a deployed
-Railway process never has: `e2e-override-deployed-refusal.test.ts`). When `REDIS_URL`
+Railway process never has: `e2e-hatch-deployed-refusal.test.ts`). When `REDIS_URL`
 is configured, its atomic custom storage shares the allowance across web
 replicas and stores only an HMAC-derived client/path bucket with the active
 window TTL. Redis command failure fails the auth request closed. The adapter is

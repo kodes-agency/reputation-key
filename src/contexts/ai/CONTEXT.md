@@ -357,8 +357,7 @@ AI cause (`managerCauseRefusal`); the Inbox reads mentions, and an old `?aspect=
 nothing without an error because a v3 analysis has no aspects; the Priority suggestion is the
 v3 attention; reply drafting reads no analysis topics; Settings offer the Guest voice summary
 and the Urgent reviews wording. The pages and server functions that read the v2 aspect aggregates
-(`property-insights.ts`, `property-aggregates.ts`) are no longer called by
-any route; they are kept for the cleanup that removes the aspect read model.
+are gone.
 
 ## Review analysis v3 contracts
 
@@ -958,7 +957,7 @@ mailed by Feed. An hourly sweep (`ai-guest-voice-summary-sweep`, `runGuestVoiceS
 tenant-cross, each Property decided under the schedule's own action) lists the Properties with
 Review Analysis enabled whose own clock reads Monday 08:00 to 10:59 (`isSummaryMorning`, in
 the runtime and not in SQL, so a timezone it does not know drops one Property and not the
-sweep), asks `planGuestVoiceSummary` and records one governed fact,
+sweep), asks `createPlanGuestVoiceSummary` (`guest-voice/plan-summary.server.ts`) for its plan and records one governed fact,
 `ai.guest_voice_summary.ready`, for each that has something to say (id derived from the
 Property and the day, so the later runs of the morning write nothing). The plan is the Guest
 voice read worked out for today and for a week ago over one read of the analysis: a week is

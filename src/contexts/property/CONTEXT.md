@@ -79,9 +79,10 @@ the action, target Property, error/status mapping in `server/property-shared.ts`
 and browser DTO. Unexpected failures carry an opaque message and a request ID;
 their cause remains on the server.
 
-Organization closing suspends active Properties without deleting them. Purge runs
-only after every owning context has supplied readiness receipts; restrictive
-foreign keys deliberately stop cross-owner deletion.
+Organization closing suspends active Properties without deleting them. Permanent
+erasure is the manual rights request, which runs every owning context's preflight
+before any of them changes anything; restrictive foreign keys deliberately stop
+cross-owner deletion.
 
 ## Invariants
 
@@ -139,8 +140,11 @@ foreign keys deliberately stop cross-owner deletion.
     left out, and the save answers `responsible_manager_ineligible`; the rest
     of the selection stays saved.
 11. Responsible Manager history is owned by the Property aggregate. The manual rights request deletes it with the Property's tombstoning; normal product actions cannot erase it.
-12. `verifyPurgeReadiness` fails closed while any Property is still `active` or
-    `disconnecting`.
+12. The rights request's Property executor refuses an Organization erasure while the
+    Organization is not suspended ("Organization is still active; suspend it before a
+    purge") and a Property erasure for a Property that does not exist in that
+    Organization. The Google executor adds its own refusals (Integration CONTEXT,
+    invariant 13).
 13. Portal and Guest rows RESTRICT Property deletion until their own purge receipts
     exist. It is never converted into a cascade that erases another owner's rows without that owner's receipt.
 14. A Property update writes only the columns the request changes, and answers
