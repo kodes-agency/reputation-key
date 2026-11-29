@@ -290,7 +290,7 @@ src/
 │   ├── forms/     # shared form blocks (SubmitButton, FormErrorBanner, etc.)
 │   ├── layout/    # app shell (sidebars, header, top bar)
 │   ├── hooks/     # shared hooks (useMutationAction, useAction, usePropertyId)
-│   └── features/  # domain-concept folders (portal/, identity/, property/, inbox/, etc.)
+│   └── features/  # cross-area screens (dashboard/, guest/, portal/, property/, property-setup/); area screens live in each context's `ui/` folders
 ├── shared/         # Cross-cutting infrastructure
 │   ├── auth/      # Better Auth config, middleware, permissions
 │   ├── cache/     # Redis client

@@ -651,7 +651,7 @@ assigned to it.
 
 A current-analysis read answers `{ status: 'ready_v3', topics, urgent reason, ... }` for a v3
 row: topics, polarity, strength, the optional cause and the names flag, never a quote or a
-sentence. The Inbox reads it: `composition/inbox-ai-insights.ts` turns it into the Inbox's own
+sentence. The Inbox reads it: `src/composition/get-inbox-review-analysis.server.ts` turns it into the Inbox's own
 `ready_v3` (the numbers of the cited sentences, the Property issue each mention belongs to now, a
 manager's correction beside it), which the pane draws as cause chips and underlines in the guest's
 own words (`src/contexts/reputation/CONTEXT.md`).
