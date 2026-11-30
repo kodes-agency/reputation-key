@@ -128,6 +128,16 @@ operator repair if quarantined.
 A Property Google binding remains Property-owned. Business Profile Performance is
 returned with source/retrieval metadata and never persisted.
 
+The Google page's periods and its change rule are pure domain (ADR 0050 §10, as
+amended 2026-12-01). `domain/google-performance-period.ts` plans the windows: a
+preset of whole weeks or a calendar month, its comparison (the period before,
+the month before, or last year), what to ask Google for, and `LOOK_BACK_MONTHS`,
+how far back it may ask. `domain/google-performance-change.ts` works out every
+change once, on the server: totals for complete windows, matching day positions
+otherwise, no percent against zero, and the 2·√(a+b) noise line that only
+greys a change and keeps it out of a headline. The address vocabulary they
+mirror is `#/shared/dashboard/google-performance-search`.
+
 Who asked for an import stays here. The import request rows are Integration's
 alone, so the public API answers one identifier-only question about them:
 `imports.findInitiator(organizationId, propertyId)` — the initiator of the
