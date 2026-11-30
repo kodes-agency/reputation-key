@@ -647,7 +647,7 @@ export async function startGbpStub(
     const keywordsMatch =
       /^\/v1\/locations\/([^/:]+)\/searchkeywords\/impressions\/monthly$/.exec(path)
     if (keywordsMatch && method === 'GET') {
-      const months = keywordsForLocationId(keywordsMatch[1])
+      const months = keywordsForLocationId(keywordsMatch[1] ?? '')
       if (!months) {
         json(res, 404, gbpError(404, 'Unknown Performance location'))
         return
