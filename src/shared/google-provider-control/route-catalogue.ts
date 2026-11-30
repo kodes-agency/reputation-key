@@ -235,11 +235,12 @@ function optionalPageToken(value: string | undefined): string | undefined {
 
 type LocalDateParts = Readonly<{ year: number; month: number; day: number }>
 
-/** Inclusive number of days from start to end (both parsed local dates). */
-function performanceWindowDays(start: LocalDateParts, end: LocalDateParts): number {
+/** Start on or before end, and at most MAX_PERFORMANCE_WINDOW_DAYS days inclusive. */
+function performanceWindowFits(start: LocalDateParts, end: LocalDateParts): boolean {
   const startMs = Date.UTC(start.year, start.month - 1, start.day)
   const endMs = Date.UTC(end.year, end.month - 1, end.day)
-  return (endMs - startMs) / MS_PER_DAY + 1
+  const days = (endMs - startMs) / MS_PER_DAY + 1
+  return days >= 1 && days <= MAX_PERFORMANCE_WINDOW_DAYS
 }
 
 function parseLocalDate(value: string): Readonly<{
@@ -326,10 +327,7 @@ function compileParts(
       const locationId = requireBounded(descriptor.locationId, 255)
       const start = parseLocalDate(descriptor.startLocalDate)
       const end = parseLocalDate(descriptor.endLocalDate)
-      if (descriptor.startLocalDate > descriptor.endLocalDate) return invalidInput()
-      if (performanceWindowDays(start, end) > MAX_PERFORMANCE_WINDOW_DAYS) {
-        return invalidInput()
-      }
+      if (!performanceWindowFits(start, end)) return invalidInput()
       return {
         url: queryUrl(
           `${origin}/v1/locations/${encodeURIComponent(locationId)}:fetchMultiDailyMetricsTimeSeries`,
