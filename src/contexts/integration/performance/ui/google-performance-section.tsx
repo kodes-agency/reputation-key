@@ -166,13 +166,224 @@ function GooglePerformanceEmpty({
   )
 }
 
+type Performance = ReturnType<typeof useGooglePerformance>
+type Choose = (selection: GooglePerformanceSelection) => void
+
+/** The period control beside the source status and the refresh button. */
+function GooglePerformanceToolbar({
+  performance,
+  shown,
+  confirmedThroughLocalDate,
+  controlRef,
+  onChoose,
+}: Readonly<{
+  performance: Performance
+  shown: GooglePerformanceSelection
+  confirmedThroughLocalDate: string
+  controlRef: React.RefObject<HTMLDivElement | null>
+  onChoose: Choose
+}>) {
+  const { report, pending } = performance
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+      <div ref={controlRef} className="min-w-0 flex-1 basis-80">
+        <GooglePerformancePeriodControl
+          period={shown.period}
+          compare={shown.compare}
+          confirmedThroughLocalDate={confirmedThroughLocalDate}
+          pending={pending}
+          onChange={onChoose}
+        />
+      </div>
+      <div
+        className={cn(
+          'flex min-h-11 flex-wrap items-center gap-2',
+          report ? 'justify-start' : 'justify-end',
+        )}
+      >
+        {report ? <GooglePerformanceSourceStatus report={report} /> : null}
+        <GooglePerformanceRefresh
+          isFetching={performance.isFetching && !performance.pending}
+          retryAfterSeconds={performance.retryAfterSeconds}
+          onRefresh={() => void performance.refresh()}
+        />
+      </div>
+    </div>
+  )
+}
+
+/** Always in the page, so a screen reader hears the words when they appear. */
+function GooglePerformanceLoadingLine({
+  words,
+  slow,
+  onStopWaiting,
+}: Readonly<{ words: string; slow: boolean; onStopWaiting: () => void }>) {
+  return (
+    <p
+      aria-live="polite"
+      className={cn('flex flex-wrap items-center gap-x-3 text-sm', !words && 'sr-only')}
+    >
+      <span>{words}</span>
+      {slow ? (
+        <>
+          <span className="text-muted-foreground">
+            Google is taking longer than usual. The report below is still the one you had.
+          </span>
+          <Button variant="link" size="sm" onClick={onStopWaiting}>
+            Stop waiting
+          </Button>
+        </>
+      ) : null}
+    </p>
+  )
+}
+
+/** A refusal with no report to fall back on: say it, or offer another go. */
+function GooglePerformanceFailure({
+  performance,
+  errorResult,
+}: Readonly<{
+  performance: Performance
+  errorResult: NonNullable<Performance['errorResult']>
+}>) {
+  if (!errorResult.retryable) {
+    return (
+      <Alert variant="info">
+        <AlertTitle wrap>This period can’t be shown</AlertTitle>
+        <AlertDescription>
+          {googlePerformanceErrorWords(errorResult.errorCode)} Pick another period above.
+        </AlertDescription>
+      </Alert>
+    )
+  }
+  return (
+    <RegionError
+      message="The Google report couldn’t be loaded."
+      description={googlePerformanceErrorWords(errorResult.errorCode)}
+      onRetry={() => void performance.refresh()}
+      retrying={performance.isFetching}
+    />
+  )
+}
+
+/** The report on screen; while the next pick loads it stays, dimmed and inert. */
+function GooglePerformanceRetained({
+  performance,
+  report,
+  shown,
+  dimmed,
+  retainedRef,
+  focusNotes,
+  onChoose,
+}: Readonly<{
+  performance: Performance
+  report: PropertyGooglePerformanceReportV2
+  shown: GooglePerformanceSelection
+  dimmed: boolean
+  retainedRef: React.RefObject<HTMLDivElement | null>
+  focusNotes: ReturnType<typeof useFocusLeavesInert>
+  onChoose: Choose
+}>) {
+  const { errorResult } = performance
+  return (
+    <>
+      {errorResult ? (
+        <GooglePerformanceReadNote
+          code={errorResult.errorCode}
+          retryAfterSeconds={performance.retryAfterSeconds}
+          retainedDates={googlePerformanceShownDates(report)}
+        />
+      ) : null}
+      <GooglePerformanceComparisonNote
+        report={report}
+        isRetrying={performance.isFetching}
+        onChoose={onChoose}
+        onRetry={() => void performance.refresh()}
+      />
+      <div className="flex flex-col gap-2">
+        {dimmed ? <BusyBar label="Loading from Google" /> : null}
+        <div
+          ref={retainedRef}
+          {...focusNotes}
+          aria-busy={dimmed}
+          inert={dimmed}
+          className={cn(
+            'transition-opacity duration-300 motion-reduce:transition-none',
+            dimmed && 'opacity-50',
+          )}
+        >
+          {report.sourceHealth.state === 'no_data' ? (
+            <GooglePerformanceEmpty report={report} />
+          ) : (
+            <GooglePerformanceReport
+              report={report}
+              onCompareLastYear={() =>
+                onChoose(googlePerformanceSelectionAfter(shown, { compare: 'last_year' }))
+              }
+            />
+          )}
+        </div>
+      </div>
+    </>
+  )
+}
+
+function GooglePerformanceLost({
+  contentExpired,
+}: Readonly<{ contentExpired: boolean }>) {
+  return (
+    <Alert variant="destructive">
+      <AlertTitle wrap>
+        {contentExpired ? 'Report expired' : 'Authorization changed'}
+      </AlertTitle>
+      <AlertDescription>
+        This live report was cleared. Refresh to request a newly authorized report.
+      </AlertDescription>
+    </Alert>
+  )
+}
+
+/** What stands under the toolbar: the loss, the unavailable note, a skeleton, the report or why not. */
+function GooglePerformanceBody({
+  performance,
+  ...retained
+}: Readonly<{
+  performance: Performance
+  shown: GooglePerformanceSelection
+  dimmed: boolean
+  retainedRef: React.RefObject<HTMLDivElement | null>
+  focusNotes: ReturnType<typeof useFocusLeavesInert>
+  onChoose: Choose
+}>) {
+  const { report, errorResult, unavailable } = performance
+  if (performance.authorizationLost) {
+    return <GooglePerformanceLost contentExpired={performance.contentExpired} />
+  }
+  if (unavailable) return <GooglePerformanceUnavailable unavailable={unavailable} />
+  if (performance.isPending) return <GooglePerformanceSkeleton />
+  if (report) {
+    return (
+      <GooglePerformanceRetained
+        performance={performance}
+        report={report}
+        {...retained}
+      />
+    )
+  }
+  if (errorResult) {
+    return (
+      <GooglePerformanceFailure performance={performance} errorResult={errorResult} />
+    )
+  }
+  return null
+}
+
 /**
  * The page owns the heading. This section owns the period control, the leased
  * report, what is said while the next period loads, and the refresh cooldown.
  * While a pick loads, the report already on screen stays, dimmed and inert, and
  * the status line says which dates it still shows.
  */
-// fallow-ignore-next-line complexity
 export function GooglePerformanceSection({
   propertyId,
   timezone,
@@ -190,14 +401,14 @@ export function GooglePerformanceSection({
 }>) {
   const performance = useGooglePerformance({ propertyId, period, compare, serverFns })
   const plannedThrough = usePlannedThroughDate(timezone)
-  const { report, pending, errorResult, unavailable } = performance
+  const { report, pending } = performance
   const loadingWords =
     report && pending ? googlePerformanceLoadingWords(pending, report) : ''
   const shown: GooglePerformanceSelection = report
     ? { period: report.period.key, compare: report.period.compare }
     : { period, compare }
   const dimmed = pending !== null
-  const choose = (selection: GooglePerformanceSelection) => onSelectionChange(selection)
+  const choose: Choose = (selection) => onSelectionChange(selection)
   // The retained report goes inert while the next one loads; focus inside it
   // moves to the period control rather than falling to the page.
   const controlRef = useRef<HTMLDivElement>(null)
@@ -206,126 +417,28 @@ export function GooglePerformanceSection({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div ref={controlRef} className="min-w-0 flex-1 basis-80">
-          <GooglePerformancePeriodControl
-            period={shown.period}
-            compare={shown.compare}
-            confirmedThroughLocalDate={
-              report?.period.confirmedThroughLocalDate ?? plannedThrough
-            }
-            pending={pending}
-            onChange={choose}
-          />
-        </div>
-        <div
-          className={cn(
-            'flex min-h-11 flex-wrap items-center gap-2',
-            report ? 'justify-start' : 'justify-end',
-          )}
-        >
-          {report ? <GooglePerformanceSourceStatus report={report} /> : null}
-          <GooglePerformanceRefresh
-            isFetching={performance.isFetching && !performance.pending}
-            retryAfterSeconds={performance.retryAfterSeconds}
-            onRefresh={() => void performance.refresh()}
-          />
-        </div>
-      </div>
-
-      {/* Always in the page, so a screen reader hears the words when they appear. */}
-      <p
-        aria-live="polite"
-        className={cn(
-          'flex flex-wrap items-center gap-x-3 text-sm',
-          !loadingWords && 'sr-only',
-        )}
-      >
-        <span>{loadingWords}</span>
-        {performance.slow ? (
-          <>
-            <span className="text-muted-foreground">
-              Google is taking longer than usual. The report below is still the one you
-              had.
-            </span>
-            <Button variant="link" size="sm" onClick={() => choose(shown)}>
-              Stop waiting
-            </Button>
-          </>
-        ) : null}
-      </p>
-
-      {performance.authorizationLost ? (
-        <Alert variant="destructive">
-          <AlertTitle wrap>
-            {performance.contentExpired ? 'Report expired' : 'Authorization changed'}
-          </AlertTitle>
-          <AlertDescription>
-            This live report was cleared. Refresh to request a newly authorized report.
-          </AlertDescription>
-        </Alert>
-      ) : unavailable ? (
-        <GooglePerformanceUnavailable unavailable={unavailable} />
-      ) : performance.isPending ? (
-        <GooglePerformanceSkeleton />
-      ) : errorResult && !report && !errorResult.retryable ? (
-        <Alert variant="info">
-          <AlertTitle wrap>This period can’t be shown</AlertTitle>
-          <AlertDescription>
-            {googlePerformanceErrorWords(errorResult.errorCode)} Pick another period
-            above.
-          </AlertDescription>
-        </Alert>
-      ) : errorResult && !report ? (
-        <RegionError
-          message="The Google report couldn’t be loaded."
-          description={googlePerformanceErrorWords(errorResult.errorCode)}
-          onRetry={() => void performance.refresh()}
-          retrying={performance.isFetching}
-        />
-      ) : report ? (
-        <>
-          {errorResult ? (
-            <GooglePerformanceReadNote
-              code={errorResult.errorCode}
-              retryAfterSeconds={performance.retryAfterSeconds}
-              retainedDates={googlePerformanceShownDates(report)}
-            />
-          ) : null}
-          <GooglePerformanceComparisonNote
-            report={report}
-            isRetrying={performance.isFetching}
-            onChoose={choose}
-            onRetry={() => void performance.refresh()}
-          />
-          <div className="flex flex-col gap-2">
-            {dimmed ? <BusyBar label="Loading from Google" /> : null}
-            <div
-              ref={retainedRef}
-              {...focusNotes}
-              aria-busy={dimmed}
-              inert={dimmed}
-              className={cn(
-                'transition-opacity duration-300 motion-reduce:transition-none',
-                dimmed && 'opacity-50',
-              )}
-            >
-              {report.sourceHealth.state === 'no_data' ? (
-                <GooglePerformanceEmpty report={report} />
-              ) : (
-                <GooglePerformanceReport
-                  report={report}
-                  onCompareLastYear={() =>
-                    choose(
-                      googlePerformanceSelectionAfter(shown, { compare: 'last_year' }),
-                    )
-                  }
-                />
-              )}
-            </div>
-          </div>
-        </>
-      ) : null}
+      <GooglePerformanceToolbar
+        performance={performance}
+        shown={shown}
+        confirmedThroughLocalDate={
+          report?.period.confirmedThroughLocalDate ?? plannedThrough
+        }
+        controlRef={controlRef}
+        onChoose={choose}
+      />
+      <GooglePerformanceLoadingLine
+        words={loadingWords}
+        slow={performance.slow}
+        onStopWaiting={() => choose(shown)}
+      />
+      <GooglePerformanceBody
+        performance={performance}
+        shown={shown}
+        dimmed={dimmed}
+        retainedRef={retainedRef}
+        focusNotes={focusNotes}
+        onChoose={choose}
+      />
     </div>
   )
 }

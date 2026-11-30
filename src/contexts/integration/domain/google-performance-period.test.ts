@@ -1,6 +1,11 @@
-import { describe, expect, expectTypeOf, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { addLocalDays, daysBetween } from '#/shared/domain/local-days'
 import * as search from '#/shared/dashboard/google-performance-search'
+import type {
+  GooglePerformanceCompare,
+  GooglePerformanceMonth,
+  GooglePerformancePeriod,
+} from '#/shared/dashboard/google-performance-search'
 import {
   GOOGLE_PERFORMANCE_PRESET_DAYS,
   LAST_YEAR_OFFSET_DAYS,
@@ -10,11 +15,7 @@ import {
   googlePerformanceMonths,
   googlePerformanceWindowDates,
   planGooglePerformancePeriod,
-  type GooglePerformanceCompare,
-  type GooglePerformanceMonth,
-  type GooglePerformancePeriod,
   type GooglePerformancePeriodPlan,
-  type GooglePerformancePreset,
   type LocalDateWindow,
 } from './google-performance-period'
 
@@ -51,10 +52,6 @@ describe('the period vocabulary', () => {
     expect(Object.keys(GOOGLE_PERFORMANCE_PRESET_DAYS)).toEqual([
       ...search.GOOGLE_PERFORMANCE_PRESETS,
     ])
-    expectTypeOf<GooglePerformancePreset>().toEqualTypeOf<search.GooglePerformancePreset>()
-    expectTypeOf<GooglePerformanceMonth>().toEqualTypeOf<search.GooglePerformanceMonth>()
-    expectTypeOf<GooglePerformancePeriod>().toEqualTypeOf<search.GooglePerformancePeriod>()
-    expectTypeOf<GooglePerformanceCompare>().toEqualTypeOf<search.GooglePerformanceCompare>()
   })
 
   it('reads the same months as the address does', () => {

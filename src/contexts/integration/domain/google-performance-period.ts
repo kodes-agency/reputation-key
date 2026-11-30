@@ -2,9 +2,15 @@
 // §10). Pure: the caller passes confirmed local yesterday, worked out once from
 // its clock and the Property's timezone.
 //
-// The preset list and the month form mirror the address vocabulary in
-// `#/shared/dashboard/google-performance-search`, which a domain module cannot
-// import; `google-performance-period.test.ts` holds the two together.
+// The period and comparison vocabulary is defined once, in
+// `#/shared/domain/google-performance-vocabulary`, which the page's address
+// reads too.
+import type {
+  GooglePerformanceCompare,
+  GooglePerformanceMonth,
+  GooglePerformancePeriod,
+  GooglePerformancePreset,
+} from '#/shared/domain/google-performance-vocabulary'
 import { addLocalDays, daysBetween, localDateOf } from '#/shared/domain/local-days'
 
 /**
@@ -19,21 +25,14 @@ export const LOOK_BACK_MONTHS = 18
 export const LAST_YEAR_OFFSET_DAYS = 364
 
 /** Whole weeks: 7 days, 28 days, 3 months (13 weeks), 6 months (25 weeks). */
-export const GOOGLE_PERFORMANCE_PRESET_DAYS = Object.freeze({
+export const GOOGLE_PERFORMANCE_PRESET_DAYS: Readonly<
+  Record<GooglePerformancePreset, number>
+> = Object.freeze({
   '7d': 7,
   '28d': 28,
   '91d': 91,
   '175d': 175,
-} as const)
-
-export type GooglePerformancePreset = keyof typeof GOOGLE_PERFORMANCE_PRESET_DAYS
-
-/** A calendar month, `YYYY-MM`. */
-export type GooglePerformanceMonth = `${number}-${number}`
-
-export type GooglePerformancePeriod = GooglePerformancePreset | GooglePerformanceMonth
-
-export type GooglePerformanceCompare = 'previous' | 'month_before' | 'last_year'
+})
 
 /** Property-local dates, both ends included. */
 export type LocalDateWindow = Readonly<{
