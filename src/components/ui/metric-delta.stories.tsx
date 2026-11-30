@@ -96,3 +96,62 @@ export const InASentence: Story = {
     )
   },
 }
+
+const COUNT = { unit: 'count', comparisonLabel: 'vs the 28 days before' } as const
+
+/** A counted figure's change is always shown: the count and the percent, even when small. */
+export const CountFall: Story = {
+  args: { ...COUNT, value: -3, percent: -50 },
+  play: playInThemes(async ({ canvasElement }) => {
+    const delta = canvasElement.querySelector('[data-slot="metric-delta"]')
+    expect(delta).toHaveTextContent('Down −3 · −50% vs the 28 days before')
+    await expectTokenColor(delta!, '--negative')
+  }),
+}
+
+/** An earlier period of zero has no percent: it says "none before". */
+export const CountNoneBefore: Story = {
+  args: { ...COUNT, value: 5, percent: null },
+  play: playInThemes(async ({ canvasElement }) => {
+    const delta = canvasElement.querySelector('[data-slot="metric-delta"]')
+    expect(delta).toHaveTextContent('Up +5 · none before vs the 28 days before')
+    await expectTokenColor(delta!, '--positive')
+  }),
+}
+
+/** A move inside noise keeps its number and arrow, in neutral ink. */
+export const CountNoise: Story = {
+  args: { ...COUNT, value: -3, percent: -50, noise: true },
+  play: playInThemes(async ({ canvasElement }) => {
+    const delta = canvasElement.querySelector('[data-slot="metric-delta"]')
+    expect(delta).toHaveAttribute('data-noise', 'true')
+    expect(delta).toHaveTextContent('Down −3 · −50% vs the 28 days before')
+    await expectTokenColor(delta!, '--muted-foreground')
+  }),
+}
+
+/** No difference says so, as a rating's does. */
+export const CountNoChange: Story = {
+  args: { ...COUNT, value: 0, percent: 0 },
+  play: async ({ canvasElement }) => {
+    expect(
+      within(canvasElement).getByText('No change vs the 28 days before'),
+    ).toBeVisible()
+  },
+}
+
+/** The longest line at the narrowest phone: it wraps instead of overflowing. */
+export const CountAtPhoneWidth: Story = {
+  args: {
+    ...COUNT,
+    value: 12345,
+    percent: 142.4,
+    comparisonLabel: 'vs the same weekdays last year',
+  },
+  parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
+  play: playInThemes(async ({ canvasElement }) => {
+    expect(canvasElement.querySelector('[data-slot="metric-delta"]')).toHaveTextContent(
+      'Up +12,345 · +142% vs the same weekdays last year',
+    )
+  }),
+}

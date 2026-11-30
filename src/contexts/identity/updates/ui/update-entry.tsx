@@ -1,4 +1,11 @@
-import { Check, ListFilter, MessageCircle, MessagesSquare, QrCode } from 'lucide-react'
+import {
+  ChartLine,
+  Check,
+  ListFilter,
+  MessageCircle,
+  MessagesSquare,
+  QrCode,
+} from 'lucide-react'
 import type { ProductUpdate } from '#/shared/whats-new/types'
 import { TONE_FILL, TONE_INK } from '#/components/ui/tone'
 import { SectionTitle } from '#/components/ui/section-title'
@@ -7,7 +14,7 @@ import { formatLocalDate } from '#/shared/format/format'
 import { usePermissions } from '#/shared/hooks/usePermissions'
 import { useCapabilities } from '#/shared/hooks/useCapabilities'
 
-const ICON = { Check, ListFilter, MessageCircle, MessagesSquare, QrCode }
+const ICON = { ChartLine, Check, ListFilter, MessageCircle, MessagesSquare, QrCode }
 
 function ShowMe({
   entry,

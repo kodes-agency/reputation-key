@@ -128,6 +128,16 @@ operator repair if quarantined.
 A Property Google binding remains Property-owned. Business Profile Performance is
 returned with source/retrieval metadata and never persisted.
 
+The Google page's periods and its change rule are pure domain (ADR 0050 §10, as
+amended 2026-12-01). `domain/google-performance-period.ts` plans the windows: a
+preset of whole weeks or a calendar month, its comparison (the period before,
+the month before, or last year), what to ask Google for, and `LOOK_BACK_MONTHS`,
+how far back it may ask. `domain/google-performance-change.ts` works out every
+change once, on the server: totals for complete windows, matching day positions
+otherwise, no percent against zero, and the 2·√(a+b) noise line that only
+greys a change and keeps it out of a headline. The address vocabulary they
+mirror is `#/shared/dashboard/google-performance-search`.
+
 Who asked for an import stays here. The import request rows are Integration's
 alone, so the public API answers one identifier-only question about them:
 `imports.findInitiator(organizationId, propertyId)` — the initiator of the
@@ -198,7 +208,13 @@ Each feature folder holds its own ports, adapters, stores, jobs and consumers:
   authorization-invalidation consumers; the binding follow-up and category-refresh
   consumers.
 - `performance/` — the authorizer and snapshot, the live read, the report, the
-  lease, the adapter and parser, and `contracts.ts`.
+  lease, the adapter and parser, and `contracts.ts`. The V2 read
+  (`createGetPropertyGooglePerformance`) plans the period, sends one Google
+  request, or two together for last year (the comparison gets the time left
+  minus 3 s and fails alone), and `google-performance-comparison.server.ts`
+  composes the V2 report in request memory. Google answers dates before its
+  history with zeros, so a leading run of days on which every metric is zero
+  is a gap in each window, and a window of nothing but zeros has no figures.
 - `provider/` — `google-client.server.ts` and its port, `contracts.ts` (the route
   and result contract), the authorization vector, the Property authorization read,
   the content authorizer and check, the active-member authority and the resource

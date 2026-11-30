@@ -1852,7 +1852,9 @@ test.describe('Critical: beta-local-1 product journeys', () => {
     await expect(page).toHaveURL(new RegExp(`/properties/${seed.p1PropertyId}$`))
     await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible()
     await expect(
-      page.getByText('Last 30 days against the 30 before · the rating is Google’s own.'),
+      page.getByText(
+        'Last 30 days against the 30 before (profile views: 28 against 28) · the rating is Google’s own.',
+      ),
     ).toBeVisible()
     await page.goBack()
     await expect(page).toHaveURL(/\/properties$/)

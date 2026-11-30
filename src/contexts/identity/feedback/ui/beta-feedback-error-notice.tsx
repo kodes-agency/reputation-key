@@ -22,9 +22,7 @@ export function BetaFeedbackErrorNotice({
 }: Props) {
   return (
     <Alert variant="warning" role="status">
-      <AlertTitle className="line-clamp-none">
-        RepKey recorded an error while you were here
-      </AlertTitle>
+      <AlertTitle wrap>RepKey recorded an error while you were here</AlertTitle>
       <AlertDescription className="gap-2">
         <div className="flex items-start gap-2">
           <Checkbox

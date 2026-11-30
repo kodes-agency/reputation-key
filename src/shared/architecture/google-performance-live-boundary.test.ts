@@ -14,8 +14,9 @@
 //       `injectedAs` names exactly. Adding an injected dependency without a
 //       descriptor fails; adding it WITH a descriptor faces the validator.
 //
-//   (B) TRANSITIVE MODULE GRAPH — the use case's runtime import closure is
-//       walked and every reached module is checked against
+//   (B) TRANSITIVE MODULE GRAPH — the use cases' runtime import closure (V1
+//       and V2 share one module, so it includes the V2 report composer and the
+//       period and change rules) is walked and every reached module is checked against
 //       FORBIDDEN_MODULE_PATHS. This catches a forbidden dependency reached
 //       indirectly, with no descriptor to update at all.
 //
@@ -44,11 +45,7 @@ const USE_CASE_FILE = join(
   SRC,
   'contexts/integration/performance/get-property-google-performance.server.ts',
 )
-// TEMPORARY history probe (deleted with W1): same live path, same boundary.
-const PROBE_FILE = join(
-  SRC,
-  'contexts/integration/performance/google-performance-probe.server.ts',
-)
+const WIRING_CALLS = ['createGetPropertyGooglePerformance({'] as const
 // Search words (release 2): a second use case on the same live path.
 const WORDS_USE_CASE_FILE = join(
   SRC,
@@ -58,7 +55,6 @@ const WORDS_ADAPTER_FILE = join(
   SRC,
   'contexts/integration/performance/google-search-words.adapter.server.ts',
 )
-const WIRING_CALL = 'createGetPropertyGooglePerformance({'
 const WORDS_WIRING_CALL = 'createGetPropertyGoogleSearchWords({'
 
 function stripComments(source: string): string {
@@ -73,7 +69,7 @@ function stripComments(source: string): string {
  * segment yields its key — the identifier before `:`, or the whole identifier
  * for a shorthand property.
  */
-function injectedPropertyNames(source: string, wiringCall = WIRING_CALL): string[] {
+function injectedPropertyNames(source: string, wiringCall: string): string[] {
   const start = source.indexOf(wiringCall)
   if (start === -1)
     throw new Error(`wiring call '${wiringCall}' not found in the Performance runtime`)
@@ -194,20 +190,24 @@ describe('architecture: live Google Performance has no persistence dependency', 
     ).toEqual({ ok: true })
   })
 
-  it('declares exactly the dependencies the real call site injects', () => {
-    // Binds the descriptor array to production wiring: an injected dependency
-    // with no descriptor (or a stale descriptor) fails here, so the validator
-    // can no longer be bypassed by simply not declaring the new dependency.
-    const injected = injectedPropertyNames(
-      stripComments(readFileSync(BUILD_FILE, 'utf8')),
-    )
-    expect(injected.length).toBeGreaterThan(0)
-    expect([...injected].sort()).toEqual(
-      GOOGLE_PERFORMANCE_LIVE_DEPENDENCY_DESCRIPTORS.map(
-        (descriptor) => descriptor.injectedAs,
-      ).sort(),
-    )
-  })
+  it.each(WIRING_CALLS)(
+    'declares exactly the dependencies the real call site %s injects',
+    (wiringCall) => {
+      // Binds the descriptor array to production wiring: an injected dependency
+      // with no descriptor (or a stale descriptor) fails here, so the validator
+      // can no longer be bypassed by simply not declaring the new dependency.
+      const injected = injectedPropertyNames(
+        stripComments(readFileSync(BUILD_FILE, 'utf8')),
+        wiringCall,
+      )
+      expect(injected.length).toBeGreaterThan(0)
+      expect([...injected].sort()).toEqual(
+        GOOGLE_PERFORMANCE_LIVE_DEPENDENCY_DESCRIPTORS.map(
+          (descriptor) => descriptor.injectedAs,
+        ).sort(),
+      )
+    },
+  )
 
   it('accepts and binds the search words wiring the same way', () => {
     expect(
@@ -238,7 +238,7 @@ describe('architecture: live Google Performance has no persistence dependency', 
     }
   })
 
-  it.each([USE_CASE_FILE, PROBE_FILE, WORDS_USE_CASE_FILE, WORDS_ADAPTER_FILE])(
+  it.each([USE_CASE_FILE, WORDS_USE_CASE_FILE, WORDS_ADAPTER_FILE])(
     'reaches no forbidden module in the transitive runtime graph of %s',
     (entry) => {
       const reached = runtimeModuleClosure(entry)
@@ -252,6 +252,16 @@ describe('architecture: live Google Performance has no persistence dependency', 
       ).toEqual([])
     },
   )
+
+  it('reaches the comparison composer and the domain modules from the use case', () => {
+    expect(runtimeModuleClosure(USE_CASE_FILE)).toEqual(
+      expect.arrayContaining([
+        'src/contexts/integration/performance/google-performance-comparison.server.ts',
+        'src/contexts/integration/domain/google-performance-period.ts',
+        'src/contexts/integration/domain/google-performance-change.ts',
+      ]),
+    )
+  })
 
   it.each(['write_repository', 'queue', 'server_cache', 'metric_key'] as const)(
     'rejects an injected %s dependency',

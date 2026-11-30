@@ -11,6 +11,8 @@ Accepted 2026-08-10 and amended 2026-08-12 under the former `railway_closed_beta
 
 **Amended 2026-09-15 (connection label).** §5 now also requests the basic `email` scope. Connections read "Organization Google account" everywhere because `sub` was all RepKey knew, and merchants could not tell which Google account they had connected. The verified `email` claim of the same signed ID token is stored on the connection as a display label only; `sub` stays the sole identity, and the address is redacted wherever `sub` is.
 
+**Amended 2026-12-01 (owner decisions 2026-11-30).** §3 keeps the last result on screen while the next period loads. §7 swaps `BUSINESS_CONVERSATIONS` for `MESSAGING_CLICKS` (shown as "Taps on Message") and moves the catalogue version to `2026-12-01`; the swap is live. §10 adds months and comparisons and always shows the change. The contract becomes `PropertyGooglePerformanceResultV2`.
+
 **Amended 2026-12-01 (search keywords).** Live Performance also reads the searches that showed a Property, one month at a time, through the typed route `performance.keywords` (§7). The keywords and their counts are Performance values: they live under the same lease and 15-minute limit, and their text appears only in the open page (§3). The route catalogue version moves to `2026-12-01`. The Privacy Notice (3.10) and the Google Business Profile Access Disclosure (2.8) describe the read when it ships; the 14-day wait is waived for that notice and no note goes to Google first (`docs/obligations.md` §2, 2026-11-30).
 
 ## Context
@@ -44,11 +46,15 @@ A durable import stores the manager's explicitly confirmed RepKey profile. Provi
 
 #### Live Performance
 
+_Amended 2026-12-01; see the note at the top._
+
 Performance values and derivatives are live-only. RepKey must not persist, prefetch, synchronize, backfill, cache server-side, index, queue, export, log, trace, screenshot, hash, or ingest them into Metric. Allowed residence is limited to:
 
 1. bounded request buffers in the egress gateway and web process;
 2. normalized/derived request memory; and
-3. the currently observed, non-persisted browser query state.
+3. the currently observed, non-persisted browser query state, and the one earlier result the open page keeps on screen while a newly chosen period loads.
+
+While a newly chosen period loads, the page may keep the last successful result on screen, dimmed and inert. It is labelled with its own dates ("Still showing Nov 2–29 while October loads"), and a visible loading indication shows. It lives only in the open page's component state, never in a query cache, storage or persister. It is cleared when the new result arrives, at its own absolute deadline, when its lease is refused or lapses, and on every clear event. Nothing extends its deadline.
 
 Every successful result has an absolute deadline of at most 15 minutes. HTTP responses are `private, no-store, max-age=0`; SSR never prefetches or dehydrates the report; browser queries have no persister, `gcTime: 0`, `retry: false`, and no focus/reconnect/background refetch.
 
@@ -101,7 +107,7 @@ All server-side Google traffic uses a separately authenticated egress gateway pl
 
 No request, caller, database row, environment override, or Property may provide an origin/path/query fragment. A sandbox profile accepts only exact TLS local-stack origins, rejects a Railway deployment identity, and uses a run-scoped local CA without disabling TLS verification.
 
-The active Performance catalogue is:
+The active Performance catalogue is (_amended 2026-12-01; see the note at the top_):
 
 1. `BUSINESS_IMPRESSIONS_DESKTOP_MAPS`
 2. `BUSINESS_IMPRESSIONS_DESKTOP_SEARCH`
@@ -114,7 +120,7 @@ The active Performance catalogue is:
 9. `BUSINESS_BOOKINGS`
 10. `BUSINESS_FOOD_MENU_CLICKS`
 
-> Amended 2026-12-01 (owner decisions 2026-11-30): `BUSINESS_CONVERSATIONS` is deprecated by Google and no longer requested; item 5 is `MESSAGING_CLICKS`. The Performance and route catalogue versions move to `2026-12-01`. The route builder refuses a window longer than 360 days.
+`BUSINESS_CONVERSATIONS` is deprecated by Google and no longer requested; item 5 is `MESSAGING_CLICKS`, labelled "Taps on Message". The Performance and route catalogue versions are `2026-12-01`. The route builder refuses a window longer than 360 days.
 
 `DAILY_METRIC_UNKNOWN` and deprecated `BUSINESS_FOOD_ORDERS` fail closed. Decoded Performance responses are capped at 5 MiB. Present values must be canonical non-negative int64 strings and no larger than `6_152_458_507_336` before conversion to `number`; omitted values are certified zero. Unknown/unrequested metrics, duplicates, malformed/partial/out-of-range dates, JSON numbers, negative/fractional/oversize values, and any sub-entity fail the whole report.
 
@@ -122,17 +128,38 @@ Each search keyword row holds a lowercased keyword and either a canonical intege
 
 ### 10. Live Performance reporting contract
 
-The Performance range key is independent from Dashboard `timeRange` and accepts exactly `7d|30d|90d|180d`, defaulting invalid/multiple input to `30d`. Current is the selected number of Property-local dates ending at confirmed local yesterday; prior is the immediately preceding equal range. One request covers at most 360 days.
+_Amended 2026-12-01; see the note at the top._
 
-Omitted provider values are zero. A missing requested date or series is unavailable, not zero. Deltas require equal requested lengths, complete like-for-like constituent coverage, and non-zero prior. Request-memory-only derived values are:
+The Performance period is independent from Dashboard `timeRange`. It is either a preset of `7d|28d|91d|175d` Property-local dates ending at confirmed local yesterday, or a calendar month `YYYY-MM`. A month that contains confirmed local yesterday runs through that day ("so far"). Invalid input falls back to `28d`. No window starts before the look-back Google serves.
+
+The comparison is one of:
+
+- `previous`: for presets, and their default. It is the preceding equal range.
+- `month_before`: for months, and their default. It is the previous month; for a month so far, the same day numbers, clipped.
+- `last_year`: for presets, 364 days earlier; for months, the same month, with the same day numbers when so far.
+
+There is no option to switch the comparison off, and a comparison the period does not offer falls back to its default. `previous` and `month_before` use one request; `last_year` adds a second under the same deadline and quota. If it fails, the current period still shows, the page says so, and nothing is estimated. A comparison that would start before the look-back is not requested. One request covers at most 360 days.
+
+Omitted provider values are zero. Missing dates are unavailable, not zero. The change rule is RepKey's own rule, not a Google promise:
+
+- Every metric shows its change as a count and as a percent whenever both windows have figures, at any size.
+- When both windows are complete, the totals are compared. If their lengths differ, both lengths are printed ("31 days against 30").
+- When either window misses days, only day positions both have are compared, and the page says so ("on the same 26 days").
+- A zero comparison total gives no percent ("+5, none before").
+- A change smaller than 2·√(a+b) keeps its number but is shown in neutral ink and never leads a headline.
+- There is no change only when Google returned no figures for the comparison window, or the comparison was not requested because it starts before the look-back. The page then names those dates.
+
+Request-memory-only derived values are:
 
 - total profile impressions = four device/surface counters;
 - Search impressions = desktop Search + mobile Search;
-- Maps impressions = desktop Maps + mobile Maps.
+- Maps impressions = desktop Maps + mobile Maps;
+- phone impressions = mobile Search + mobile Maps;
+- computer impressions = desktop Search + desktop Maps.
 
-These are not unique-person totals. The UI shows no conversion rate and never describes call clicks as completed calls. Source, period, retrieval time, coverage, and missing-data limitations are explicit.
+A derived day needs every constituent that day. These are not unique-person totals. The UI shows no conversion rate and never describes call clicks as completed calls. Source, period, retrieval time, coverage, and missing-data limitations are explicit.
 
-The frozen presentation result is `PropertyGooglePerformanceResultV1`. Base Dashboard data renders independently from provider latency or failure. The live dependency boundary accepts only policy, authorization lease, Property read, Google source, clock, and code-only authorization-audit dependencies. Write repositories, queues/jobs, server caches, and Metric dependencies are denied.
+The frozen presentation result is `PropertyGooglePerformanceResultV2`. Base Dashboard data renders independently from provider latency or failure. The live dependency boundary accepts only policy, authorization lease, Property read, Google source, clock, and code-only authorization-audit dependencies. Write repositories, queues/jobs, server caches, and Metric dependencies are denied.
 
 ## Consequences
 

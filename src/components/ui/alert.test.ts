@@ -58,6 +58,28 @@ describe('Alert', () => {
     },
   )
 
+  it('keeps a title to one line unless it is told to wrap', () => {
+    const html = (wrap: boolean) =>
+      renderToStaticMarkup(
+        createElement(Alert, null, createElement(AlertTitle, { wrap }, 'Title')),
+      )
+
+    expect(html(false)).toContain('line-clamp-1')
+    expect(html(true)).toContain('line-clamp-none')
+    expect(html(true)).not.toContain('line-clamp-1')
+  })
+
+  it('sets a spaced description a full step apart', () => {
+    const html = (spaced: boolean) =>
+      renderToStaticMarkup(
+        createElement(Alert, null, createElement(AlertDescription, { spaced }, 'Words')),
+      )
+
+    expect(html(true)).toContain('gap-3')
+    expect(html(false)).toContain('gap-1')
+    expect(html(false)).not.toContain('gap-3')
+  })
+
   it('is a status when no variant is named', () => {
     expect(render()).toContain('role="status"')
   })

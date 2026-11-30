@@ -50,7 +50,7 @@ export function PrintWordsNote({ words, print, locale }: Props) {
       variant={warning.kind === 'block' ? 'destructive' : 'warning'}
       className="mt-2"
     >
-      <AlertTitle className="line-clamp-none">{note.title}</AlertTitle>
+      <AlertTitle wrap>{note.title}</AlertTitle>
       <AlertDescription>
         {note.body}
         {(note.offersDefault || note.offersKeep) && (

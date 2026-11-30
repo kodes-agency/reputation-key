@@ -134,6 +134,56 @@ type MutableScope = {
   performance: Map<string, { response: unknown; behavior: PerformanceBehavior }>
 }
 
+type DatedValue = Readonly<{ date?: { year?: number; month?: number; day?: number } }>
+
+function dayNumber(
+  params: URLSearchParams,
+  edge: 'startDate' | 'endDate',
+): number | null {
+  const [year, month, day] = ['year', 'month', 'day'].map((part) =>
+    Number(params.get(`dailyRange.${edge}.${part}`)),
+  )
+  if (!year || !month || !day) return null
+  return year * 10_000 + month * 100 + day
+}
+
+/**
+ * Google answers only the days asked for, and the parser refuses a day outside
+ * the requested range. A fixture holds more days than any one read asks for, so
+ * the stub keeps those inside `dailyRange`.
+ */
+function clipPerformanceResponse(response: unknown, params: URLSearchParams): unknown {
+  const first = dayNumber(params, 'startDate')
+  const last = dayNumber(params, 'endDate')
+  if (first === null || last === null) return response
+  const inRange = (entry: DatedValue): boolean => {
+    const { year = 0, month = 0, day = 0 } = entry.date ?? {}
+    const value = year * 10_000 + month * 100 + day
+    return value >= first && value <= last
+  }
+  const source = response as {
+    multiDailyMetricTimeSeries?: ReadonlyArray<{
+      dailyMetricTimeSeries?: ReadonlyArray<{
+        timeSeries?: { datedValues?: ReadonlyArray<DatedValue> }
+      }>
+    }>
+  }
+  if (!source.multiDailyMetricTimeSeries) return response
+  return {
+    ...source,
+    multiDailyMetricTimeSeries: source.multiDailyMetricTimeSeries.map((group) => ({
+      ...group,
+      dailyMetricTimeSeries: group.dailyMetricTimeSeries?.map((series) => ({
+        ...series,
+        timeSeries: {
+          ...series.timeSeries,
+          datedValues: series.timeSeries?.datedValues?.filter(inRange),
+        },
+      })),
+    })),
+  }
+}
+
 function json(res: ServerResponse, status: number, body: unknown): void {
   const payload = JSON.stringify(body ?? {})
   res.writeHead(status, { 'content-type': 'application/json' })
@@ -565,7 +615,7 @@ export async function startGbpStub(
         res.end(`{"padding":"${'x'.repeat(behavior.bytes)}"}`)
         return
       }
-      json(res, 200, fixture.response)
+      json(res, 200, clipPerformanceResponse(fixture.response, url.searchParams))
       return
     }
     if (locationGetMatch && method === 'GET') {

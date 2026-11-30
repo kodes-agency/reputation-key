@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
-import { DashboardRangeControl, RangeLimitNote } from './dashboard-range-control'
+import { DashboardRangeControl } from './dashboard-range-control'
 import type { DashboardRange } from '#/shared/dashboard/dashboard-range'
 
 function ControlledRange({
@@ -90,22 +90,5 @@ export const Compact320: Story = {
       expect(args.onRangeChange).toHaveBeenCalledWith('30d')
       expect(thirtyDays).toBeChecked()
     })
-  },
-}
-
-export const ShortMemorySourceStatesItsLimit: StoryObj = {
-  render: () => <RangeLimitNote range="all" limit="180d" source="Google" />,
-  play: async ({ canvas }) => {
-    await expect(
-      canvas.findByText('Google provides up to 6 months.'),
-    ).resolves.toBeVisible()
-  },
-}
-
-export const SourceReachesTheWholeRange: StoryObj = {
-  render: () => <RangeLimitNote range="90d" limit="180d" source="Google" />,
-  play: async ({ canvas }) => {
-    // Within the limit there is nothing to say, so nothing is said.
-    expect(canvas.queryByText(/provides up to/)).not.toBeInTheDocument()
   },
 }

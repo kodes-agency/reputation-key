@@ -141,7 +141,12 @@ async function userVisible(result: GoogleProviderExecutionResult) {
     clock: () => new Date('2026-03-09T12:00:00.000Z'),
     monotonicNowMs: () => 0,
   })
-  return getPerformance({ propertyId: PROPERTY_ID, preset: '7d', actor: ACTOR })
+  return getPerformance({
+    propertyId: PROPERTY_ID,
+    period: '7d',
+    compare: 'previous',
+    actor: ACTOR,
+  })
 }
 
 describe('executeGoogleProviderRaw retry hints', () => {

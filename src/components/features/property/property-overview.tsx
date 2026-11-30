@@ -256,7 +256,8 @@ export function PropertyOverview({
           <OverviewProfileViews propertyId={propertyId} serverFns={profileViewsFns} />
         </div>
         <p className="text-sm text-muted-foreground">
-          Last 30 days against the 30 before · the rating is Google’s own.
+          Last 30 days against the 30 before (profile views: 28 against 28) · the rating
+          is Google’s own.
         </p>
       </section>
 

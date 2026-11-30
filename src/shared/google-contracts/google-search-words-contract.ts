@@ -1,6 +1,6 @@
 import { z } from 'zod/v4'
 import type { ProviderContentLeaseDto } from '#/shared/domain/provider-content-lease'
-import type { PropertyGooglePerformanceResultV1 } from './google-performance-report-contract'
+import type { PropertyGooglePerformanceResultV2 } from './google-performance-report-contract'
 
 /**
  * Search words: the searches that showed a Property on Google, one month at a
@@ -67,7 +67,7 @@ export type PropertyGoogleSearchWordsReportV1 = Readonly<{
 
 export type PropertyGoogleSearchWordsResultV1 =
   | Readonly<{ status: 'ready'; data: PropertyGoogleSearchWordsReportV1 }>
-  | Exclude<PropertyGooglePerformanceResultV1, { status: 'ready' }>
+  | Exclude<PropertyGooglePerformanceResultV2, { status: 'ready' }>
   | Readonly<{
       status: 'unavailable'
       /** The month asked for is in the future, in progress, or older than Google serves. */

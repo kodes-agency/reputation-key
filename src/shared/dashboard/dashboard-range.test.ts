@@ -11,7 +11,6 @@ import {
   dashboardRangeComparisonLabel,
   dashboardRangeSearch,
   guestVoiceRangeSearch,
-  toPerformancePreset,
 } from './dashboard-range'
 
 describe('dashboardRangeSearch', () => {
@@ -40,6 +39,12 @@ describe('the range vocabulary', () => {
     expect(RANGE_PRESET_LABELS['7d']).toBe('7 days')
     expect(RANGE_PRESET_LABELS['60d']).toBe('60 days')
   })
+
+  it('words the whole-week windows of the Google page the way a manager reads them', () => {
+    expect(RANGE_PRESET_LABELS['28d']).toBe('28 days')
+    expect(RANGE_PRESET_LABELS['91d']).toBe('3 months')
+    expect(RANGE_PRESET_LABELS['175d']).toBe('6 months')
+  })
 })
 
 describe('adapters', () => {
@@ -49,12 +54,6 @@ describe('adapters', () => {
     for (const range of DASHBOARD_RANGES) {
       expect(timeRangePreset.parse(range)).toBe(range)
     }
-  })
-
-  it('clamps an unbounded range to what Google can answer', () => {
-    expect(toPerformancePreset('all')).toBe('180d')
-    expect(toPerformancePreset('30d')).toBe('30d')
-    expect(toPerformancePreset('180d')).toBe('180d')
   })
 })
 

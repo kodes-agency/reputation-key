@@ -24,7 +24,7 @@ export function PrintPhotoNotice({ notice, propertyId, portalId }: Props) {
   if (notice === null) return null
   return (
     <Alert variant="warning" role="status">
-      <AlertTitle className="line-clamp-none">{notice.title}</AlertTitle>
+      <AlertTitle wrap>{notice.title}</AlertTitle>
       <AlertDescription>
         <p>{notice.body}</p>
         {propertyId !== undefined && portalId !== undefined && (
