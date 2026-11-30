@@ -14,7 +14,7 @@ import type { PropertyGooglePerformanceResultV1 } from './google-performance-rep
 /** RepKey's limit: a month older than this is refused. Not a figure Google documents. */
 export const GOOGLE_SEARCH_WORDS_LOOK_BACK_MONTHS = 24
 
-export const GOOGLE_SEARCH_WORDS_MONTH_PATTERN = /^[0-9]{4}-(0[1-9]|1[0-2])$/
+const GOOGLE_SEARCH_WORDS_MONTH_PATTERN = /^[0-9]{4}-(0[1-9]|1[0-2])$/
 
 export const getPropertyGoogleSearchWordsInputSchema = z
   .object({

@@ -28,6 +28,7 @@ const CONTRACTIONS: ReadonlySet<string> = new Set([
   '0157_drop_legacy_ratings_feedback',
   '0160_drop_inbox_handling_cycle_heads',
   '0161_drop_notification_category_defaults',
+  '0162_google_performance_keywords_permit_start',
 ])
 const AUTH_TABLES = [
   'user',

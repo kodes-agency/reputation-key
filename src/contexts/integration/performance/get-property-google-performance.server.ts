@@ -15,7 +15,7 @@ import {
 import { isGoogleCallError, googleCallError } from '../domain/google-call-error'
 import { sameAuthorizationVectorExceptCredentialGeneration } from '../provider/google-authorization-vector.server'
 
-const CONTENT_TTL_MS = 15 * 60_000
+export const CONTENT_TTL_MS = 15 * 60_000
 
 export type GooglePerformanceAuthorizationSnapshot = Readonly<{
   organizationId: OrganizationId
@@ -162,6 +162,52 @@ export function sameSnapshot(
   )
 }
 
+/** The provider call's abort signal: the remaining deadline, plus the caller's own. */
+export function providerCallSignal(
+  deadlineAtMs: number,
+  monotonicNowMs: () => number,
+  callerSignal: AbortSignal | undefined,
+): AbortSignal {
+  const remainingMs = Math.max(1, Math.ceil(deadlineAtMs - monotonicNowMs()))
+  const timeoutSignal = AbortSignal.timeout(remainingMs)
+  return callerSignal ? AbortSignal.any([callerSignal, timeoutSignal]) : timeoutSignal
+}
+
+type ReportLease =
+  | Readonly<{
+      ok: true
+      retrievedAt: Date
+      contentExpiresAt: Date
+      lease: Extract<ProviderAuthorizationLeaseResult, { ok: true }>['lease']
+    }>
+  | Readonly<{ ok: false }>
+
+/** Stamps the retrieval time and issues the lease the report is returned under. */
+export async function issueReportLease(
+  deps: Readonly<{
+    clock: () => Date
+    issueLease: IssuePerformanceLease
+  }>,
+  actor: AuthContext,
+  snapshot: GooglePerformanceAuthorizationSnapshot,
+): Promise<ReportLease> {
+  const retrievedAt = deps.clock()
+  const contentExpiresAt = new Date(retrievedAt.getTime() + CONTENT_TTL_MS)
+  try {
+    const lease = await deps.issueLease({
+      actor,
+      snapshot,
+      absoluteDeadlineMs: contentExpiresAt.getTime(),
+      nowMs: retrievedAt.getTime(),
+    })
+    return lease.ok
+      ? { ok: true, retrievedAt, contentExpiresAt, lease: lease.lease }
+      : { ok: false }
+  } catch {
+    return { ok: false }
+  }
+}
+
 export function createGetPropertyGooglePerformance(
   deps: Readonly<{
     authorize: GooglePerformanceAuthorizer
@@ -205,11 +251,7 @@ export function createGetPropertyGooglePerformance(
 
     let source: Awaited<ReturnType<GooglePerformanceSourcePort['fetchReport']>>
     try {
-      const remainingMs = Math.max(1, Math.ceil(deadlineAtMs - monotonicNowMs()))
-      const timeoutSignal = AbortSignal.timeout(remainingMs)
-      const signal = input.signal
-        ? AbortSignal.any([input.signal, timeoutSignal])
-        : timeoutSignal
+      const signal = providerCallSignal(deadlineAtMs, monotonicNowMs, input.signal)
       source = await deps.fetchReport(
         {
           organizationId: initial.snapshot.organizationId,
@@ -249,20 +291,9 @@ export function createGetPropertyGooglePerformance(
       return errorResult('stale_source', true)
     }
 
-    const retrievedAt = deps.clock()
-    const contentExpiresAt = new Date(retrievedAt.getTime() + CONTENT_TTL_MS)
-    let lease: ProviderAuthorizationLeaseResult
-    try {
-      lease = await deps.issueLease({
-        actor: input.actor,
-        snapshot: refreshed.snapshot,
-        absoluteDeadlineMs: contentExpiresAt.getTime(),
-        nowMs: retrievedAt.getTime(),
-      })
-    } catch {
-      return errorResult('temporarily_unavailable', true)
-    }
-    if (!lease.ok) return errorResult('temporarily_unavailable', true)
+    const issued = await issueReportLease(deps, input.actor, refreshed.snapshot)
+    if (!issued.ok) return errorResult('temporarily_unavailable', true)
+    const { retrievedAt, contentExpiresAt } = issued
 
     try {
       return Object.freeze({
@@ -273,7 +304,7 @@ export function createGetPropertyGooglePerformance(
           timezone: refreshed.snapshot.timezone,
           retrievedAt,
           contentExpiresAt,
-          authorizationLease: lease.lease,
+          authorizationLease: issued.lease,
         }),
       })
     } catch (error) {

@@ -1,7 +1,6 @@
 import type { AuthContext } from '#/shared/domain/auth-context'
 import type { PropertyId } from '#/shared/domain/ids'
 import { localDateOf } from '#/shared/domain/local-days'
-import type { ProviderAuthorizationLeaseResult } from '#/shared/provider-ephemeral/authorization-lease'
 import {
   GOOGLE_SEARCH_WORDS_LOOK_BACK_MONTHS,
   type GoogleSearchWordRowV1,
@@ -14,14 +13,15 @@ import type {
   GoogleSearchKeywordsSourceReport,
 } from '../provider/contracts'
 import {
+  CONTENT_TTL_MS,
+  issueReportLease,
   mapProviderError,
+  providerCallSignal,
   sameSnapshot,
-  type GooglePerformanceAuthorizationResult,
   type GooglePerformanceAuthorizationSnapshot,
   type GooglePerformanceAuthorizer,
 } from './get-property-google-performance.server'
 
-const CONTENT_TTL_MS = 15 * 60_000
 const PROVIDER_DEADLINE_MS = 15_000
 /** A comparison that fails this way costs the comparison only, never the read. */
 const DEGRADABLE_COMPARISON_ERRORS: ReadonlySet<string> = new Set([
@@ -47,14 +47,7 @@ export type FetchSearchWords = (
   accessToken: string,
 ) => ReturnType<GoogleSearchKeywordsSourcePort['fetchKeywords']>
 
-type IssueSearchWordsLease = (
-  input: Readonly<{
-    actor: AuthContext
-    snapshot: GooglePerformanceAuthorizationSnapshot
-    absoluteDeadlineMs: number
-    nowMs: number
-  }>,
-) => Promise<ProviderAuthorizationLeaseResult>
+type IssueSearchWordsLease = Parameters<typeof issueReportLease>[0]['issueLease']
 
 type UnavailableResult = Exclude<PropertyGoogleSearchWordsResultV1, { status: 'ready' }>
 type Settled = PromiseSettledResult<GoogleSearchKeywordsSourceReport>
@@ -114,6 +107,95 @@ export function composeSearchWordRows(
   )
 }
 
+type ReadMonth = (month: string) => Promise<GoogleSearchKeywordsSourceReport>
+type MonthPair = Readonly<{
+  chosen: GoogleSearchKeywordsSourceReport
+  comparison: Settled
+}>
+
+const unavailable = (
+  errorCode: 'provider_timeout' | 'temporarily_unavailable' | 'stale_source',
+): UnavailableResult => ({
+  status: 'error',
+  errorCode,
+  retryable: true,
+  retryAfterSeconds: null,
+})
+
+/** The latest month Google can have published, or why there is none. */
+function latestMonth(
+  requestedAt: Date,
+  timezone: string,
+  requested: string | undefined,
+):
+  | Readonly<{ ok: true; lastMonth: string }>
+  | Readonly<{ ok: false; result: UnavailableResult }> {
+  let lastMonth: string
+  try {
+    lastMonth = shiftMonth(localDateOf(requestedAt, timezone).slice(0, 7), -1)
+  } catch {
+    return {
+      ok: false,
+      result: Object.freeze({
+        status: 'unavailable',
+        reason: 'timezone_required',
+        action: 'set_timezone',
+      }),
+    }
+  }
+  const oldestMonth = shiftMonth(lastMonth, -(GOOGLE_SEARCH_WORDS_LOOK_BACK_MONTHS - 1))
+  if (requested !== undefined && (requested > lastMonth || requested < oldestMonth)) {
+    return { ok: false, result: MONTH_OUT_OF_RANGE }
+  }
+  return { ok: true, lastMonth }
+}
+
+/**
+ * The month asked for, or the latest Google has published: last month, or the
+ * month before when Google has not listed last month yet. Each month is read
+ * with the month before it for comparison.
+ */
+async function readMonths(
+  read: ReadMonth,
+  requested: string | undefined,
+  lastMonth: string,
+): Promise<MonthPair | UnavailableResult> {
+  const primaryMonth = requested ?? lastMonth
+  const [primary, following] = await Promise.all([
+    settle(read(primaryMonth)),
+    settle(read(shiftMonth(primaryMonth, -1))),
+  ])
+  if (primary.status === 'rejected') return mapProviderError(primary.reason)
+  if (requested !== undefined || primary.value.keywords.length > 0) {
+    return { chosen: primary.value, comparison: following }
+  }
+  if (following.status === 'rejected') return mapProviderError(following.reason)
+  if (following.value.keywords.length === 0) {
+    return { chosen: primary.value, comparison: following }
+  }
+  return {
+    chosen: following.value,
+    comparison: await settle(read(shiftMonth(following.value.month, -1))),
+  }
+}
+
+/** A comparison that fails in a degradable way costs only the comparison. */
+function comparisonFailure(comparison: Settled): UnavailableResult | null {
+  if (comparison.status !== 'rejected') return null
+  const mapped = mapProviderError(comparison.reason)
+  return mapped.status === 'error' && DEGRADABLE_COMPARISON_ERRORS.has(mapped.errorCode)
+    ? null
+    : mapped
+}
+
+function comparisonState(
+  comparison: Settled,
+): PropertyGoogleSearchWordsReportV1['comparison'] {
+  if (comparison.status === 'rejected') return 'unavailable'
+  if (comparison.value.keywords.length === 0) return 'no_figures'
+  return comparison.value.truncated ? 'partial' : 'available'
+}
+
 export function createGetPropertyGoogleSearchWords(
   deps: Readonly<{
     authorize: GooglePerformanceAuthorizer
@@ -124,166 +206,84 @@ export function createGetPropertyGoogleSearchWords(
   }>,
 ): GetPropertyGoogleSearchWords {
   const monotonicNowMs = deps.monotonicNowMs ?? performance.now.bind(performance)
-  const timedOut = (): UnavailableResult => ({
-    status: 'error',
-    errorCode: 'provider_timeout',
-    retryable: true,
-    retryAfterSeconds: null,
-  })
-  const failed = (): UnavailableResult => ({
-    status: 'error',
-    errorCode: 'temporarily_unavailable',
-    retryable: true,
-    retryAfterSeconds: null,
-  })
+  const failed = () => unavailable('temporarily_unavailable')
 
   return async (input) => {
     const deadlineAtMs = monotonicNowMs() + PROVIDER_DEADLINE_MS
-    let initial: GooglePerformanceAuthorizationResult
-    try {
-      initial = await deps.authorize({
-        actor: input.actor,
-        propertyId: input.propertyId,
-        phase: 'before_provider',
-      })
-    } catch {
-      return failed()
+    const authorize = async (phase: 'before_provider' | 'before_return') => {
+      try {
+        return await deps.authorize({
+          actor: input.actor,
+          propertyId: input.propertyId,
+          phase,
+        })
+      } catch {
+        return null
+      }
     }
+
+    const initial = await authorize('before_provider')
+    if (initial === null) return failed()
     if (!initial.ok) return initial.result
     if (initial.accessToken === null) return failed()
     const { snapshot, accessToken } = initial
 
-    const requestedAt = deps.clock()
-    let lastMonth: string
-    try {
-      lastMonth = shiftMonth(localDateOf(requestedAt, snapshot.timezone).slice(0, 7), -1)
-    } catch {
-      return Object.freeze({
-        status: 'unavailable',
-        reason: 'timezone_required',
-        action: 'set_timezone',
-      })
-    }
-    const oldestMonth = shiftMonth(lastMonth, -(GOOGLE_SEARCH_WORDS_LOOK_BACK_MONTHS - 1))
-    if (
-      input.month !== undefined &&
-      (input.month > lastMonth || input.month < oldestMonth)
-    ) {
-      return MONTH_OUT_OF_RANGE
-    }
+    const window = latestMonth(deps.clock(), snapshot.timezone, input.month)
+    if (!window.ok) return window.result
 
-    const remainingMs = Math.max(1, Math.ceil(deadlineAtMs - monotonicNowMs()))
-    const timeoutSignal = AbortSignal.timeout(remainingMs)
-    const signal = input.signal
-      ? AbortSignal.any([input.signal, timeoutSignal])
-      : timeoutSignal
-    const read = (month: string): Promise<GoogleSearchKeywordsSourceReport> =>
-      deps.fetchKeywords(
-        {
-          organizationId: snapshot.organizationId,
-          propertyId: snapshot.propertyId,
-          connectionId: snapshot.connectionId,
-          expectedConnectionLifecycleVersion: snapshot.connectionLifecycleVersion,
-          expectedConnectionAccessVersion: snapshot.connectionAccessVersion,
-          expectedCredentialGeneration: snapshot.credentialGeneration,
-          expectedSourceEpoch: snapshot.sourceEpoch,
-          locationId: snapshot.locationId,
-          month,
-          signal,
-        },
-        input.actor,
-        snapshot,
-        accessToken,
-      )
+    const signal = providerCallSignal(deadlineAtMs, monotonicNowMs, input.signal)
+    const months = await readMonths(
+      (month) =>
+        deps.fetchKeywords(
+          {
+            organizationId: snapshot.organizationId,
+            propertyId: snapshot.propertyId,
+            connectionId: snapshot.connectionId,
+            expectedConnectionLifecycleVersion: snapshot.connectionLifecycleVersion,
+            expectedConnectionAccessVersion: snapshot.connectionAccessVersion,
+            expectedCredentialGeneration: snapshot.credentialGeneration,
+            expectedSourceEpoch: snapshot.sourceEpoch,
+            locationId: snapshot.locationId,
+            month,
+            signal,
+          },
+          input.actor,
+          snapshot,
+          accessToken,
+        ),
+      input.month,
+      window.lastMonth,
+    )
+    if ('status' in months) return months
+    if (monotonicNowMs() >= deadlineAtMs) return unavailable('provider_timeout')
+    const degraded = comparisonFailure(months.comparison)
+    if (degraded !== null) return degraded
 
-    // The month asked for, or the latest Google has published: last month, or
-    // the month before when Google has not listed last month yet.
-    const explicit = input.month !== undefined
-    const primaryMonth = input.month ?? lastMonth
-    const [primary, following] = await Promise.all([
-      settle(read(primaryMonth)),
-      settle(read(shiftMonth(primaryMonth, -1))),
-    ])
-    if (primary.status === 'rejected') return mapProviderError(primary.reason)
-
-    let chosen: GoogleSearchKeywordsSourceReport = primary.value
-    let comparison: Settled = following
-    if (!explicit && primary.value.keywords.length === 0) {
-      if (following.status === 'rejected') return mapProviderError(following.reason)
-      if (following.value.keywords.length > 0) {
-        chosen = following.value
-        comparison = await settle(read(shiftMonth(chosen.month, -1)))
-      }
-    }
-    if (monotonicNowMs() >= deadlineAtMs) return timedOut()
-
-    if (comparison.status === 'rejected') {
-      const mapped = mapProviderError(comparison.reason)
-      if (
-        mapped.status !== 'error' ||
-        !DEGRADABLE_COMPARISON_ERRORS.has(mapped.errorCode)
-      ) {
-        return mapped
-      }
-    }
-
-    let refreshed: GooglePerformanceAuthorizationResult
-    try {
-      refreshed = await deps.authorize({
-        actor: input.actor,
-        propertyId: input.propertyId,
-        phase: 'before_return',
-      })
-    } catch {
-      return failed()
-    }
+    const refreshed = await authorize('before_return')
+    if (refreshed === null) return failed()
     if (!refreshed.ok) return refreshed.result
-    if (monotonicNowMs() >= deadlineAtMs) return timedOut()
-    if (!sameSnapshot(refreshed.snapshot, snapshot)) {
-      return {
-        status: 'error',
-        errorCode: 'stale_source',
-        retryable: true,
-        retryAfterSeconds: null,
-      }
-    }
+    if (monotonicNowMs() >= deadlineAtMs) return unavailable('provider_timeout')
+    if (!sameSnapshot(refreshed.snapshot, snapshot)) return unavailable('stale_source')
 
-    const retrievedAt = deps.clock()
-    const contentExpiresAt = new Date(retrievedAt.getTime() + CONTENT_TTL_MS)
-    let lease: ProviderAuthorizationLeaseResult
-    try {
-      lease = await deps.issueLease({
-        actor: input.actor,
-        snapshot: refreshed.snapshot,
-        absoluteDeadlineMs: contentExpiresAt.getTime(),
-        nowMs: retrievedAt.getTime(),
-      })
-    } catch {
-      return failed()
-    }
-    if (!lease.ok) return failed()
+    const issued = await issueReportLease(deps, input.actor, refreshed.snapshot)
+    if (!issued.ok) return failed()
 
-    const comparisonKeywords =
-      comparison.status === 'fulfilled' ? comparison.value.keywords : []
+    const { chosen, comparison } = months
     const data: PropertyGoogleSearchWordsReportV1 = Object.freeze({
       contractVersion: 1,
       sourceLabel: 'Google Business Profile',
-      retrievedAt: retrievedAt.toISOString(),
-      contentExpiresAt: contentExpiresAt.toISOString(),
+      retrievedAt: issued.retrievedAt.toISOString(),
+      contentExpiresAt: issued.contentExpiresAt.toISOString(),
       contentTtlSeconds: Math.round(CONTENT_TTL_MS / 1_000),
-      authorizationLease: lease.lease,
+      authorizationLease: issued.lease,
       month: chosen.month,
       comparisonMonth: shiftMonth(chosen.month, -1),
-      comparison:
-        comparison.status === 'rejected'
-          ? 'unavailable'
-          : comparisonKeywords.length === 0
-            ? 'no_figures'
-            : comparison.value.truncated
-              ? 'partial'
-              : 'available',
+      comparison: comparisonState(comparison),
       truncated: chosen.truncated,
-      rows: composeSearchWordRows(chosen.keywords, comparisonKeywords),
+      rows: composeSearchWordRows(
+        chosen.keywords,
+        comparison.status === 'fulfilled' ? comparison.value.keywords : [],
+      ),
     })
     return Object.freeze({ status: 'ready', data })
   }
