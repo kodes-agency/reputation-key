@@ -47,6 +47,11 @@ const WIRING_CALLS = [
   'createGetPropertyGooglePerformance({',
   'createGetPropertyGooglePerformanceV2({',
 ] as const
+// TEMPORARY history probe (deleted with W1): same live path, same boundary.
+const PROBE_FILE = join(
+  SRC,
+  'contexts/integration/performance/google-performance-probe.server.ts',
+)
 
 function stripComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
@@ -209,22 +214,29 @@ describe('architecture: live Google Performance has no persistence dependency', 
     }
   })
 
-  it('reaches no forbidden module in the use case transitive runtime graph', () => {
-    const reached = runtimeModuleClosure(USE_CASE_FILE)
-    expect(reached).toEqual(
+  it.each([USE_CASE_FILE, PROBE_FILE])(
+    'reaches no forbidden module in the transitive runtime graph of %s',
+    (entry) => {
+      const reached = runtimeModuleClosure(entry)
+      expect(reached.length).toBeGreaterThan(0)
+      const violations = reached.filter((modulePath) =>
+        FORBIDDEN_MODULE_PATHS.some((pattern) => pattern.test(`/${modulePath}`)),
+      )
+      expect(
+        violations,
+        'ADR 0050 §10: the live Performance path reached a write repository, queue/job, cache, or Metric module',
+      ).toEqual([])
+    },
+  )
+
+  it('reaches the comparison composer and the domain modules from the use case', () => {
+    expect(runtimeModuleClosure(USE_CASE_FILE)).toEqual(
       expect.arrayContaining([
         'src/contexts/integration/performance/google-performance-comparison.server.ts',
         'src/contexts/integration/domain/google-performance-period.ts',
         'src/contexts/integration/domain/google-performance-change.ts',
       ]),
     )
-    const violations = reached.filter((modulePath) =>
-      FORBIDDEN_MODULE_PATHS.some((pattern) => pattern.test(`/${modulePath}`)),
-    )
-    expect(
-      violations,
-      'ADR 0050 §10: the live Performance path reached a write repository, queue/job, cache, or Metric module',
-    ).toEqual([])
   })
 
   it.each(['write_repository', 'queue', 'server_cache', 'metric_key'] as const)(

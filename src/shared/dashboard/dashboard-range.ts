@@ -64,6 +64,9 @@ export const dashboardRangeSearch = z
   .catch(DASHBOARD_RANGE_DEFAULT)
   .default(DASHBOARD_RANGE_DEFAULT)
 
+/** TEMPORARY: `?probe=history` shows the Google history check; any other value is ignored. */
+export const googleHistoryProbeSearch = z.literal('history').optional().catch(undefined)
+
 /**
  * Comparison phrase for a delta, or null when there is nothing to compare
  * against. Every bounded range compares with the same length immediately
