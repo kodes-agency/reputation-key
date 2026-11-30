@@ -420,7 +420,7 @@ test.describe('Critical workflow: live Google Performance', () => {
       status: 429,
       retryAfterSeconds: 17,
     })
-    await expect(getPerformance(page, propertyId)).resolves.toEqual({
+    await expectPerformanceAnswer(page, propertyId, {
       status: 'error',
       errorCode: 'rate_limited',
       retryable: true,
