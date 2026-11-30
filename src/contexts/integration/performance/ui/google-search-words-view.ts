@@ -1,7 +1,7 @@
 // What the "What did they search for?" band says, worked out from one search
 // words report: the plain answer, the rows with their bars and changes, and the
 // lines about which month it is. Pure, so the words can be tested without a page.
-import { formatNumber, plural } from '#/shared/format/format'
+import { formatMonthYear, formatNumber, plural } from '#/shared/format/format'
 import { isNoiseLevelChange } from '#/shared/domain/google-performance-noise'
 import type { GooglePerformanceChangeV2 } from '#/shared/google-contracts/google-performance-report-contract'
 import type {
@@ -21,13 +21,7 @@ const MONTH_PATTERN = /^[0-9]{4}-(0[1-9]|1[0-2])$/
 /** "March 2026" for `2026-03`; the raw text when it is not a month. */
 export function searchWordsMonthLabel(month: string): string {
   if (!MONTH_PATTERN.test(month)) return month
-  return new Intl.DateTimeFormat('en-US', {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(
-    new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1, 1)),
-  )
+  return formatMonthYear(`${month}-01T00:00:00.000Z`, 'UTC') ?? month
 }
 
 /**

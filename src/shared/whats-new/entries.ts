@@ -105,8 +105,8 @@ export const PRODUCT_UPDATES: readonly ProductUpdate[] = [
     showMe: { to: '/properties/$propertyId/google', needsProperty: true },
   },
   {
-    id: '2026-12-15-google-search-words',
-    publishedOn: '2026-12-15',
+    id: '2026-12-01-google-search-words',
+    publishedOn: '2026-12-01',
     kind: 'highlight',
     audience: 'everyone',
     requires: { capability: 'property.read_gbp_performance' },
