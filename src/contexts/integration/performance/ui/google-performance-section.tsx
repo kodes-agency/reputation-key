@@ -30,6 +30,9 @@ import {
   GooglePerformanceReport,
   GooglePerformanceSourceStatus,
 } from './google-performance-report'
+import { GooglePerformanceSearchWordsBand } from './google-performance-search-words-band'
+import { searchWordsMonthFor } from './google-search-words-view'
+import type { GoogleSearchWordsServerFns } from './use-google-search-words'
 import { GooglePerformanceSkeleton } from './google-performance-states'
 import { useFocusLeavesInert } from './use-focus-leaves-inert'
 import {
@@ -179,13 +182,18 @@ export function GooglePerformanceSection({
   period,
   compare,
   serverFns,
+  searchWordsFns,
+  propertyName,
   onSelectionChange,
 }: Readonly<{
   propertyId: string
+  propertyName: string
   timezone: string
   period: GooglePerformancePeriod
   compare: GooglePerformanceCompare
   serverFns: GooglePerformanceServerFns
+  /** Absent where search words are not offered. */
+  searchWordsFns?: GoogleSearchWordsServerFns
   onSelectionChange: (selection: GooglePerformanceSelection) => void
 }>) {
   const performance = useGooglePerformance({ propertyId, period, compare, serverFns })
@@ -315,6 +323,22 @@ export function GooglePerformanceSection({
               ) : (
                 <GooglePerformanceReport
                   report={report}
+                  {...(searchWordsFns
+                    ? {
+                        searchWords: (
+                          <GooglePerformanceSearchWordsBand
+                            propertyId={propertyId}
+                            propertyName={propertyName}
+                            periodKey={report.period.key}
+                            month={searchWordsMonthFor(
+                              report.period.key,
+                              report.period.confirmedThroughLocalDate,
+                            )}
+                            serverFns={searchWordsFns}
+                          />
+                        ),
+                      }
+                    : {})}
                   onCompareLastYear={() =>
                     choose(
                       googlePerformanceSelectionAfter(shown, { compare: 'last_year' }),

@@ -104,4 +104,15 @@ export const PRODUCT_UPDATES: readonly ProductUpdate[] = [
     icon: 'ChartLine',
     showMe: { to: '/properties/$propertyId/google', needsProperty: true },
   },
+  {
+    id: '2026-12-15-google-search-words',
+    publishedOn: '2026-12-15',
+    kind: 'highlight',
+    audience: 'everyone',
+    requires: { capability: 'property.read_gbp_performance' },
+    title: 'See what people searched to find you',
+    body: 'Your Google page now lists last month’s searches that showed your profile.',
+    icon: 'ChartLine',
+    showMe: { to: '/properties/$propertyId/google', needsProperty: true },
+  },
 ]

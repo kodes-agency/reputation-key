@@ -1,5 +1,5 @@
 import { useServedNow } from '#/components/hooks/served-clock'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { PropertyGooglePerformanceReportV2 } from '#/shared/google-contracts/google-performance-report-contract'
 import { StatusBadge, type StatusMap } from '#/components/ui/status-badge'
 import { ExplainTrigger } from '#/components/ui/explain-trigger'
@@ -167,6 +167,10 @@ const ABOUT_LINES: readonly Readonly<{ term: string; text: string }>[] = [
     term: 'Live figures.',
     text: 'They come from Google Business Profile each time you open this page, stay for at most 15 minutes and are never saved.',
   },
+  {
+    term: 'Search words',
+    text: 'come once a month, for one whole month, whatever period you pick. Google lists a search only when enough people made it, and gives “fewer than N” instead of a count for the rest. Whether a search uses your name is our guess from its words.',
+  },
 ]
 
 function GooglePerformanceAbout() {
@@ -187,16 +191,19 @@ function GooglePerformanceAbout() {
 }
 
 /**
- * Three questions, each a band: is the profile seen more, what did people do,
- * how did they find you. The chart is the same one under the views band and
+ * Four questions, each a band: is the profile seen more, what did people do,
+ * how did they find you, what did they search for. The chart is the same one under the views band and
  * under each action row that opens.
  */
 export function GooglePerformanceReport({
   report,
   onCompareLastYear,
+  searchWords,
 }: Readonly<{
   report: PropertyGooglePerformanceReportV2
   onCompareLastYear?: () => void
+  /** The fourth band, read on its own lease; absent where search words are not offered. */
+  searchWords?: ReactNode
 }>) {
   return (
     <div className="@container flex min-w-0 flex-col gap-4">
@@ -227,6 +234,7 @@ export function GooglePerformanceReport({
         }}
       />
       <GooglePerformanceDiscoveryBand report={report} />
+      {searchWords}
       <GooglePerformanceAbout />
     </div>
   )

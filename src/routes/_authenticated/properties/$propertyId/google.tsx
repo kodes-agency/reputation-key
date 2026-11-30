@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import {
   getPropertyGooglePerformance,
+  getPropertyGoogleSearchWords,
   renewPropertyGooglePerformanceLease,
 } from '#/contexts/integration/server/google-performance'
 import { PropertyGooglePage } from '#/contexts/integration/performance/ui/property-google-page'
@@ -52,6 +53,10 @@ function PropertyGoogleRoute() {
       onSelectionChange={onSelectionChange}
       performanceFns={{
         getPerformance: getPropertyGooglePerformance,
+        renewLease: renewPropertyGooglePerformanceLease,
+      }}
+      searchWordsFns={{
+        getSearchWords: getPropertyGoogleSearchWords,
         renewLease: renewPropertyGooglePerformanceLease,
       }}
     />

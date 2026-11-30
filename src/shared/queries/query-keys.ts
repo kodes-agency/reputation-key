@@ -101,6 +101,20 @@ export const dashboardKeys = {
       'authorization-lease',
       leaseRef,
     ] as const,
+  /** One leased month of search words; `month` is `latest` when Google's newest is asked for. */
+  googleSearchWords: (propertyId: string, month: string, viewEpoch: number) =>
+    [...dashboardKeys.all, 'google-search-words', propertyId, month, viewEpoch] as const,
+  googleSearchWordsLease: (
+    propertyId: string,
+    month: string,
+    viewEpoch: number,
+    leaseRef: string,
+  ) =>
+    [
+      ...dashboardKeys.googleSearchWords(propertyId, month, viewEpoch),
+      'authorization-lease',
+      leaseRef,
+    ] as const,
 }
 export const aiKeys = {
   all: ['ai'] as const,

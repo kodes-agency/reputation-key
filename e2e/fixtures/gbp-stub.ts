@@ -100,6 +100,15 @@ export type StubPerformanceFixture = Readonly<{
   response: unknown
   behavior?: PerformanceBehavior
 }>
+/** One search Google lists for a month: a count, or "fewer than `threshold`". */
+export type StubSearchKeyword = Readonly<{
+  keyword: string
+  value?: number
+  threshold?: number
+}>
+/** `YYYY-MM` → the searches Google lists for that month. A month left out lists nothing. */
+export type StubKeywordMonths = Readonly<Record<string, readonly StubSearchKeyword[]>>
+
 export type ReplyBehavior =
   | Readonly<{ mode: 'success' }>
   | Readonly<{ mode: 'fail-then-success'; status: number; failures: number }>
@@ -113,6 +122,8 @@ export type StubScope = Readonly<{
   replyBehavior?: ReplyBehavior
   /** location resource name → scripted Performance API response. */
   performance?: Record<string, StubPerformanceFixture>
+  /** location resource name → search keywords by month (the monthly impressions route). */
+  keywords?: Record<string, StubKeywordMonths>
 }>
 
 export type RecordedCall = Readonly<{
@@ -132,6 +143,7 @@ type MutableScope = {
   fetchBehaviorByLocation: Map<string, FetchBehavior>
   replyBehavior: ReplyBehavior
   performance: Map<string, { response: unknown; behavior: PerformanceBehavior }>
+  keywords: Map<string, StubKeywordMonths>
 }
 
 type DatedValue = Readonly<{ date?: { year?: number; month?: number; day?: number } }>
@@ -392,6 +404,20 @@ export async function startGbpStub(
     return undefined
   }
 
+  const keywordsForLocationId = (locationId: string): StubKeywordMonths | undefined => {
+    for (const scope of scopes.values()) {
+      for (const [locationName, months] of scope.keywords) {
+        if (
+          locationName === locationId ||
+          locationName.endsWith(`/locations/${locationId}`)
+        ) {
+          return months
+        }
+      }
+    }
+    return undefined
+  }
+
   const performanceFixtureForLocationId = (
     locationId: string,
   ): { response: unknown; behavior: PerformanceBehavior } | undefined => {
@@ -618,6 +644,37 @@ export async function startGbpStub(
       json(res, 200, clipPerformanceResponse(fixture.response, url.searchParams))
       return
     }
+    const keywordsMatch =
+      /^\/v1\/locations\/([^/:]+)\/searchkeywords\/impressions\/monthly$/.exec(path)
+    if (keywordsMatch && method === 'GET') {
+      const months = keywordsForLocationId(keywordsMatch[1])
+      if (!months) {
+        json(res, 404, gbpError(404, 'Unknown Performance location'))
+        return
+      }
+      const year = url.searchParams.get('monthlyRange.startMonth.year')
+      const month = url.searchParams.get('monthlyRange.startMonth.month')
+      const listed =
+        year === null || month === null
+          ? []
+          : (months[`${year}-${month.padStart(2, '0')}`] ?? [])
+      json(
+        res,
+        200,
+        listed.length === 0
+          ? {}
+          : {
+              searchKeywordsCounts: listed.map((entry) => ({
+                searchKeyword: entry.keyword,
+                insightsValue:
+                  entry.value === undefined
+                    ? { threshold: String(entry.threshold ?? 15) }
+                    : { value: String(entry.value) },
+              })),
+            },
+      )
+      return
+    }
     if (locationGetMatch && method === 'GET') {
       const scope = scopeFor(locationGetMatch[1])
       const location = scope?.locations.find((l) => l.name === path.slice(1))
@@ -774,6 +831,7 @@ export async function startGbpStub(
             },
           ]),
         ),
+        keywords: new Map(Object.entries(scope.keywords ?? {})),
       })
       json(res, 200, { ok: true })
       return

@@ -16,9 +16,9 @@ import {
 } from '#/shared/google-contracts/google-performance-report-contract'
 import { dashboardKeys } from '#/shared/queries/query-keys'
 import { staleTab } from '#/shared/stale-tab/stale-tab'
+import { useLeasedReport } from './use-leased-report'
 import {
   useClearPerformanceOnLifecycle,
-  usePerformanceExpiry,
   useRetryCountdown,
   type PerformanceClearReason,
 } from './use-google-performance-lifecycle'
@@ -196,80 +196,25 @@ export function useGooglePerformance(
   if (fresh && fresh !== onScreen) setOnScreen(fresh)
   if (unavailable && onScreen !== null) setOnScreen(null)
   const base = fresh ?? (unavailable ? null : onScreen)
-  const baseLease = base?.authorizationLease ?? null
 
-  const leaseQuery = useQuery({
-    queryKey: dashboardKeys.googlePerformanceLease(
-      input.propertyId,
-      base ? `${base.period.key}:${base.period.compare}` : 'none',
-      GOOGLE_PERFORMANCE_CATALOG_VERSION,
-      viewEpoch,
-      baseLease?.leaseRef ?? 'none',
-    ),
-    queryFn: ({ signal }) =>
-      renewLease({
-        data: {
-          propertyId: input.propertyId,
-          leaseRef: baseLease!.leaseRef,
-        },
-        signal,
-      }),
-    enabled:
-      hydrated &&
-      reportEnabled &&
-      clearReason === null &&
-      pageVisible &&
-      baseLease !== null &&
-      base !== null,
-    initialData: baseLease ? { ok: true as const, lease: baseLease } : undefined,
-    initialDataUpdatedAt: base ? new Date(base.retrievedAt).getTime() : undefined,
-    staleTime: baseLease?.renewAfterMs ?? 10_000,
-    refetchInterval: baseLease?.renewAfterMs ?? 10_000,
-    refetchIntervalInBackground: false,
-    retry: false,
-    gcTime: 0,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    meta: { googlePerformanceViewEpoch: viewEpoch },
-  })
-
-  // A renewal keeps the lease's reference and moves its end: the report on
-  // screen carries the renewed lease, so its own deadline follows the lease.
-  const renewedLease = leaseQuery.data?.ok ? leaseQuery.data.lease : null
-  const report = useMemo(
-    () =>
-      base && renewedLease && renewedLease.leaseRef === base.authorizationLease.leaseRef
-        ? Object.freeze({ ...base, authorizationLease: renewedLease })
-        : base,
-    [base, renewedLease],
-  )
-
-  usePerformanceExpiry(
-    report?.contentExpiresAt ?? null,
-    report?.authorizationLease.expiresAt ?? null,
-    clearReason,
-    clearVolatileContent,
-  )
-
-  useEffect(() => {
-    if (
-      !base ||
-      !reportEnabled ||
-      clearReason !== null ||
-      (!leaseQuery.isError && leaseQuery.data?.ok !== false)
-    ) {
-      return
-    }
-    const timeout = window.setTimeout(() => clearVolatileContent('authorization_lost'), 0)
-    return () => window.clearTimeout(timeout)
-  }, [
+  const report = useLeasedReport({
     base,
-    clearReason,
-    clearVolatileContent,
-    leaseQuery.data,
-    leaseQuery.isError,
+    leaseKey: (leaseRef) =>
+      dashboardKeys.googlePerformanceLease(
+        input.propertyId,
+        base ? `${base.period.key}:${base.period.compare}` : 'none',
+        GOOGLE_PERFORMANCE_CATALOG_VERSION,
+        viewEpoch,
+        leaseRef,
+      ),
+    viewEpoch,
+    renewing: hydrated && reportEnabled && pageVisible,
     reportEnabled,
-  ])
+    clearReason,
+    clear: clearVolatileContent,
+    renew: (leaseRef, signal) =>
+      renewLease({ data: { propertyId: input.propertyId, leaseRef }, signal }),
+  })
 
   // An error for a period the person has already moved on from is not theirs to see.
   const askedFor = sameSelection(settled, wanted)
