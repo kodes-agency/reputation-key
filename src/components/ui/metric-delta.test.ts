@@ -113,7 +113,13 @@ describe('MetricDelta count variant', () => {
   const COUNT = 'vs the 28 days before'
   const count = (props: Partial<Parameters<typeof MetricDelta>[0]>) =>
     render({ unit: 'count', value: 0, comparisonLabel: COUNT, ...props })
-  const text = (html: string) => html.replace(/<[^>]+>/g, '').replaceAll('&#x27;', "'")
+  /** The words of the markup: what sits outside its tags. */
+  const text = (html: string) =>
+    html
+      .split('<')
+      .map((chunk, index) => (index === 0 ? chunk : chunk.slice(chunk.indexOf('>') + 1)))
+      .join('')
+      .replaceAll('&#x27;', "'")
 
   it('prints the count and the percent together, with a true minus', () => {
     const html = count({ value: -3, percent: -50 })
