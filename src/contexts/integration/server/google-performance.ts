@@ -8,6 +8,7 @@ import { propertyId } from '#/shared/domain/ids'
 import { tracedHandler } from '#/shared/observability/traced-server-fn'
 import {
   getPropertyGooglePerformanceInputSchema,
+  probeGooglePerformanceHistoryInputSchema,
   renewPropertyGooglePerformanceLeaseInputSchema,
 } from '../performance/contracts'
 
@@ -68,5 +69,30 @@ export const renewPropertyGooglePerformanceLease = createServerFn({
       },
       'POST',
       'integration.renewPropertyGooglePerformanceLease',
+    ),
+  )
+
+/** TEMPORARY read-only history probe (Account Admin only); deleted with W1. */
+export const probeGooglePerformanceHistory = createServerFn({ method: 'POST' })
+  .validator(probeGooglePerformanceHistoryInputSchema)
+  .handler(
+    tracedHandler(
+      async ({ data }) => {
+        disableResponseCaching()
+        const headers = await headersFromContext()
+        const actor = await resolveTenantContext(headers)
+        const probeHistory = getContainer().integrationPublicApi.performance.probeHistory
+        if (!probeHistory) {
+          return { status: 'unavailable', reason: 'integration_unavailable' } as const
+        }
+
+        try {
+          return await probeHistory({ propertyId: propertyId(data.propertyId), actor })
+        } catch (error) {
+          throw catchUntagged(error)
+        }
+      },
+      'POST',
+      'integration.probeGooglePerformanceHistory',
     ),
   )

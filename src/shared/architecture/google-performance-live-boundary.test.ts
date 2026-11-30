@@ -41,6 +41,11 @@ const USE_CASE_FILE = join(
   SRC,
   'contexts/integration/performance/get-property-google-performance.server.ts',
 )
+// TEMPORARY history probe (deleted with W1): same live path, same boundary.
+const PROBE_FILE = join(
+  SRC,
+  'contexts/integration/performance/google-performance-probe.server.ts',
+)
 const WIRING_CALL = 'createGetPropertyGooglePerformance({'
 
 function stripComments(source: string): string {
@@ -200,17 +205,20 @@ describe('architecture: live Google Performance has no persistence dependency', 
     }
   })
 
-  it('reaches no forbidden module in the use case transitive runtime graph', () => {
-    const reached = runtimeModuleClosure(USE_CASE_FILE)
-    expect(reached.length).toBeGreaterThan(0)
-    const violations = reached.filter((modulePath) =>
-      FORBIDDEN_MODULE_PATHS.some((pattern) => pattern.test(`/${modulePath}`)),
-    )
-    expect(
-      violations,
-      'ADR 0050 §10: the live Performance path reached a write repository, queue/job, cache, or Metric module',
-    ).toEqual([])
-  })
+  it.each([USE_CASE_FILE, PROBE_FILE])(
+    'reaches no forbidden module in the transitive runtime graph of %s',
+    (entry) => {
+      const reached = runtimeModuleClosure(entry)
+      expect(reached.length).toBeGreaterThan(0)
+      const violations = reached.filter((modulePath) =>
+        FORBIDDEN_MODULE_PATHS.some((pattern) => pattern.test(`/${modulePath}`)),
+      )
+      expect(
+        violations,
+        'ADR 0050 §10: the live Performance path reached a write repository, queue/job, cache, or Metric module',
+      ).toEqual([])
+    },
+  )
 
   it.each(['write_repository', 'queue', 'server_cache', 'metric_key'] as const)(
     'rejects an injected %s dependency',
