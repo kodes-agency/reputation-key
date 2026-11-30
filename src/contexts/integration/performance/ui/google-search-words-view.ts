@@ -2,7 +2,7 @@
 // words report: the plain answer, the rows with their bars and changes, and the
 // lines about which month it is. Pure, so the words can be tested without a page.
 import { formatMonthYear, formatNumber, plural } from '#/shared/format/format'
-import { isNoiseLevelChange } from '#/shared/domain/google-performance-noise'
+import { isNoiseLevelChange } from '#/shared/domain/period/period-change'
 import type { GooglePerformanceChangeV2 } from '#/shared/google-contracts/google-performance-report-contract'
 import type {
   GoogleSearchWordRowV1,

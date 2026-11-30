@@ -11,12 +11,9 @@
 //   never a headline. Counts wobble by about their square root.
 // - There is no change only when no day position has figures in both windows.
 
-import { isNoiseLevelChange } from '#/shared/domain/google-performance-noise'
+import { isNoiseLevelChange } from '#/shared/domain/period/period-change'
 
-export {
-  NOISE_SIGMAS,
-  isNoiseLevelChange,
-} from '#/shared/domain/google-performance-noise'
+export { NOISE_SIGMAS, isNoiseLevelChange } from '#/shared/domain/period/period-change'
 
 /** A daily series: index = day offset in its window, null = Google returned no figure. */
 export type GooglePerformanceDailyValues = readonly (number | null)[]
