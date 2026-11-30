@@ -77,4 +77,21 @@ describe('RangeControl', () => {
   it('prints the chosen option in the Select', () => {
     expect(render({ value: 'all' })).toContain('All time')
   })
+
+  it('shows a spinner on the option that was tapped while its range loads, and keeps the chosen one', () => {
+    const segments = render({ pendingValue: 'all' })
+    const radios = segments.slice(segments.indexOf('role="radiogroup"'))
+    const tapped = radios.slice(radios.indexOf('value="all"'))
+
+    expect(tapped).toContain('animate-spin')
+    expect(radios.slice(0, radios.indexOf('value="all"'))).not.toContain('animate-spin')
+    expect(radios).toContain('aria-checked="true"')
+    expect(
+      render({ variant: 'select', pendingValue: 'all' }).match(/animate-spin/g),
+    ).toHaveLength(1)
+  })
+
+  it('shows no spinner when nothing is pending', () => {
+    expect(render()).not.toContain('animate-spin')
+  })
 })

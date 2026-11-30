@@ -7,7 +7,7 @@ import { expectPhoneLayout } from '../../helpers/phone-layout'
 import { signIn } from '../../helpers/auth'
 import { requireE2eSeedState } from '../../helpers/seed-state'
 import { gbpStubControl, type StubScope } from '../../fixtures/gbp-stub'
-import type { PropertyGooglePerformanceResultV1 } from '../../../src/shared/google-contracts/google-performance-report-contract'
+import type { PropertyGooglePerformanceResultV2 } from '../../../src/shared/google-contracts/google-performance-report-contract'
 import { callServerFn, callServerFnGet } from '../../helpers/server-fn'
 import { cleanupE2eData } from '../../helpers/fixture-cleanup'
 import { e2eRunId } from '../../helpers/fixture-db'
@@ -39,7 +39,15 @@ const METRICS = [
   ['BUSINESS_FOOD_MENU_CLICKS', 1],
 ] as const
 
-type PerformanceFixtureMode = 'complete' | 'partial' | 'zero' | 'no_data'
+type PerformanceFixtureMode =
+  'complete' | 'partial' | 'zero' | 'quiet_website' | 'no_data'
+
+// The stub answers every read with these days, ending yesterday: the last 30
+// carry two more of each figure, so a 28-day window against the 28 before reads
+// 364 website taps against 312.
+const STUB_DAYS = 120
+const STEP_FROM_DAY = 90
+const PARTIAL_DAY = 115
 
 function propertyLocalDate(offsetDays: number): Readonly<{
   year: number
@@ -68,7 +76,9 @@ function propertyLocalDate(offsetDays: number): Readonly<{
 
 function performanceResponse(mode: PerformanceFixtureMode): unknown {
   if (mode === 'no_data') return { multiDailyMetricTimeSeries: [] }
-  const dates = Array.from({ length: 60 }, (_, index) => propertyLocalDate(index - 60))
+  const dates = Array.from({ length: STUB_DAYS }, (_, index) =>
+    propertyLocalDate(index - STUB_DAYS),
+  )
   return {
     multiDailyMetricTimeSeries: [
       {
@@ -77,13 +87,14 @@ function performanceResponse(mode: PerformanceFixtureMode): unknown {
           timeSeries: {
             datedValues: dates
               .filter((_, dayIndex) =>
-                mode === 'partial' && metricIndex === 0 ? dayIndex !== 30 : true,
+                mode === 'partial' && metricIndex === 0 ? dayIndex !== PARTIAL_DAY : true,
               )
               .map((date, dayIndex) => ({
                 date,
-                ...(mode === 'zero'
+                ...(mode === 'zero' ||
+                (mode === 'quiet_website' && dailyMetric === 'WEBSITE_CLICKS')
                   ? {}
-                  : { value: String(base + (dayIndex >= 30 ? 2 : 0)) }),
+                  : { value: String(base + (dayIndex >= STEP_FROM_DAY ? 2 : 0)) }),
               })),
           },
         })),
@@ -140,12 +151,31 @@ function assertNoProviderIdentifiers(value: unknown): void {
 async function getPerformance(
   page: Parameters<typeof callServerFn>[0],
   propertyId: string,
-): Promise<PropertyGooglePerformanceResultV1> {
-  return callServerFnGet<PropertyGooglePerformanceResultV1>(page, {
+): Promise<PropertyGooglePerformanceResultV2> {
+  return callServerFnGet<PropertyGooglePerformanceResultV2>(page, {
     file: SERVER_FILE,
     exportName: 'getPropertyGooglePerformance',
-    data: { propertyId, preset: '30d' },
+    data: { propertyId, period: '28d', compare: 'previous' },
   })
+}
+
+function metricOf(ready: ReadyPerformance, key: string) {
+  const metric = ready.data.metrics.find((entry) => entry.key === key)
+  expect(metric, `metric ${key}`).toBeTruthy()
+  return metric!
+}
+
+/** `YYYY-MM` of the last whole month, in the Property's calendar. */
+function lastWholeMonth(): Readonly<{ period: string; label: string }> {
+  const today = propertyLocalDate(0)
+  const first = new Date(Date.UTC(today.year, today.month - 2, 1))
+  const period = `${first.getUTCFullYear()}-${String(first.getUTCMonth() + 1).padStart(2, '0')}`
+  const label = new Intl.DateTimeFormat('en-US', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(first)
+  return { period, label }
 }
 
 // The production gateway allows four Performance requests per endpoint-second,
@@ -154,7 +184,7 @@ async function getPerformance(
 async function expectPerformanceAnswer(
   page: Parameters<typeof callServerFn>[0],
   propertyId: string,
-  expected: PropertyGooglePerformanceResultV1,
+  expected: PropertyGooglePerformanceResultV2,
 ): Promise<void> {
   await expect
     .poll(() => getPerformance(page, propertyId), {
@@ -165,7 +195,7 @@ async function expectPerformanceAnswer(
     .toEqual(expected)
 }
 
-type ReadyPerformance = Extract<PropertyGooglePerformanceResultV1, { status: 'ready' }>
+type ReadyPerformance = Extract<PropertyGooglePerformanceResultV2, { status: 'ready' }>
 
 // Waits for a ready answer that shows the scope the journey has just put on the
 // provider, so an earlier scope's snapshot or a limiter answer is never read as it.
@@ -199,10 +229,19 @@ test.describe('Critical workflow: live Google Performance', () => {
     await signIn(page)
 
     const initial = await waitForReadyPerformance(page, propertyId)
-    expect(initial.data.period.preset).toBe('30d')
-    expect(initial.data.period.timezone).toBe('America/New_York')
-    expect(initial.data.headlines.websiteClicks.value).toBe(390)
-    expect(initial.data.headlines.websiteClicks.priorValue).toBe(330)
+    expect(initial.data.period).toMatchObject({
+      key: '28d',
+      kind: 'preset',
+      compare: 'previous',
+      timezone: 'America/New_York',
+    })
+    expect(metricOf(initial, 'website').current.total).toBe(364)
+    expect(metricOf(initial, 'website').comparison?.total).toBe(312)
+    expect(metricOf(initial, 'website').change).toMatchObject({
+      basis: 'all_days',
+      diff: 52,
+    })
+    expect(initial.data.comparison).toMatchObject({ kind: 'previous', status: 'ready' })
     expect(initial.data.sourceHealth.state).toBe('ready')
     expect(initial.data.contentTtlSeconds).toBe(900)
     assertNoProviderIdentifiers(initial)
@@ -230,10 +269,9 @@ test.describe('Critical workflow: live Google Performance', () => {
       }),
     ).toHaveLength(callsBeforeRenewal.length)
 
-    // The report has its own page now, with the dashboard's shared range
-    // (docs/plan/dashboard-redesign.md rows 2, 6) — it is no longer the third
-    // section of the property overview, and `performanceRange` is gone.
-    await page.goto(`/properties/${propertyId}/google?range=30d`)
+    // The report has its own page, with its own period and comparison in the
+    // address (`?period=`, `?compare=`); `?range=` is no longer read.
+    await page.goto(`/properties/${propertyId}/google`)
     await expect(
       page.getByRole('heading', { name: 'Google Business Profile', level: 1 }),
     ).toBeVisible()
@@ -241,14 +279,13 @@ test.describe('Critical workflow: live Google Performance', () => {
     await expect(performanceRegion).toBeVisible()
     await expectPhoneLayout(page)
     await expect(
-      performanceRegion.getByText('Website clicks', { exact: true }).first(),
+      performanceRegion.getByText('Is your profile being seen more?'),
     ).toBeVisible()
+    await expect(performanceRegion.getByText('What did they do?')).toBeVisible()
+    await expect(performanceRegion.getByText('How do they find you?')).toBeVisible()
     await expect(
-      performanceRegion.getByText('390', { exact: true }).first(),
+      performanceRegion.getByText('364', { exact: true }).first(),
     ).toBeVisible()
-    // The log line is gone: `Current · Source: … · Retrieved … · Timezone … ·
-    // Period … · Google data lag … · Available until …` is one freshness mark
-    // now, with the rest behind its popover (redesign rows 7b, 8).
     await expect(performanceRegion.getByText(/Updated/).first()).toBeVisible()
     await expect(
       performanceRegion.getByText(/Google (data|checked) through/).first(),
@@ -263,15 +300,74 @@ test.describe('Critical workflow: live Google Performance', () => {
     await performanceRegion
       .getByRole('button', { name: 'Refresh from Google', exact: true })
       .click()
+    await expect(performanceRegion.getByText(/still the ones for/)).toBeVisible()
     await expect(
-      performanceRegion.getByText('Showing the last successful report'),
-    ).toBeVisible()
-    await expect(
-      performanceRegion.getByText('390', { exact: true }).first(),
+      performanceRegion.getByText('364', { exact: true }).first(),
     ).toBeVisible()
     await expect(
       page.getByRole('heading', { name: 'Google Business Profile', level: 1 }),
     ).toBeVisible()
+  })
+
+  test('picks a whole month and compares it with the month before', async ({ page }) => {
+    const { propertyId } = await seedPerformanceProperty()
+    await signIn(page)
+    const month = lastWholeMonth()
+
+    await page.goto(`/properties/${propertyId}/google?period=${month.period}`)
+    const region = page.getByRole('main')
+    await expect(region.getByText('Is your profile being seen more?')).toBeVisible()
+    await expect(region.getByRole('button', { name: month.label })).toBeVisible()
+    await expect(page).toHaveURL(new RegExp(`period=${month.period}`))
+  })
+
+  test('compares with last year, and says so when Google has no figures for those dates', async ({
+    page,
+  }) => {
+    const { propertyId } = await seedPerformanceProperty()
+    await signIn(page)
+
+    // The stub's days end a few months back from a year ago: no figures there.
+    await page.goto(`/properties/${propertyId}/google?period=28d&compare=last_year`)
+    const region = page.getByRole('main')
+    // The headline and the sentence under it both say it.
+    await expect(region.getByText(/Google has no figures for/).first()).toBeVisible()
+    await expect(region.getByText('Is your profile being seen more?')).toBeVisible()
+
+    await region.getByRole('button', { name: 'Previous period' }).click()
+    await expect(page).toHaveURL(/compare=previous/)
+    await expect(region.getByText(/Google has no figures for/)).toHaveCount(0)
+  })
+
+  test('keeps the report on screen, dimmed, while the next period loads', async ({
+    page,
+  }) => {
+    const { propertyId } = await seedPerformanceProperty()
+    await signIn(page)
+
+    await page.goto(`/properties/${propertyId}/google`)
+    const region = page.getByRole('main')
+    await expect(region.getByText('Is your profile being seen more?')).toBeVisible()
+
+    // Google holds the next answer; the old report must not vanish meanwhile.
+    await gbpStubControl.setPerformanceBehavior(LOCATION_NAME, {
+      mode: 'delay',
+      delayMs: 4_000,
+    })
+    await region.getByRole('radio', { name: '7 days' }).click()
+    await expect(
+      region.getByText(/Loading the last 7 days from Google… still showing/),
+    ).toBeVisible()
+    await expect(
+      region.getByRole('progressbar', { name: 'Loading from Google' }),
+    ).toBeVisible()
+    await expect(region.getByText('Is your profile being seen more?')).toBeVisible()
+
+    await expect(
+      region.getByRole('progressbar', { name: 'Loading from Google' }),
+    ).toBeHidden({ timeout: 15_000 })
+    await expect(page).toHaveURL(/period=7d/)
+    await expect(region.getByText(/Loading the last 7 days/)).toBeHidden()
   })
 
   test('fails provider faults closed and preserves zero/partial semantics', async ({
@@ -287,16 +383,28 @@ test.describe('Critical workflow: live Google Performance', () => {
       (ready) => ready.data.sourceHealth.state === 'partial',
     )
     expect(partial.data.sourceHealth.state).toBe('partial')
-    expect(partial.data.headlines.totalProfileImpressions.completeDayCount).toBe(29)
+    expect(metricOf(partial, 'views_maps').returned).toBe(true)
     assertNoProviderIdentifiers(partial)
 
+    // A metric Google left out of a day is a true zero; one day of figures in
+    // the others keeps the window a report.
+    await gbpStubControl.putScope(providerScope('quiet_website'))
+    const quiet = await waitForReadyPerformance(
+      page,
+      propertyId,
+      (ready) => metricOf(ready, 'website').current.total === 0,
+    )
+    expect(metricOf(quiet, 'website').current.total).toBe(0)
+    expect(quiet.data.sourceHealth.state).toBe('ready')
+
+    // Every metric zero on every day is Google sending nothing, not a quiet month.
     await gbpStubControl.putScope(providerScope('zero'))
     const allZero = await waitForReadyPerformance(
       page,
       propertyId,
-      (ready) => ready.data.headlines.websiteClicks.value === 0,
+      (ready) => ready.data.sourceHealth.state === 'no_data',
     )
-    expect(allZero.data.headlines.websiteClicks.availability).toBe('ready')
+    expect(metricOf(allZero, 'website').current.total).toBeNull()
 
     await gbpStubControl.putScope(providerScope('no_data'))
     const noData = await waitForReadyPerformance(
@@ -304,7 +412,7 @@ test.describe('Critical workflow: live Google Performance', () => {
       propertyId,
       (ready) => ready.data.sourceHealth.state === 'no_data',
     )
-    expect(noData.data.headlines.websiteClicks.value).toBeNull()
+    expect(metricOf(noData, 'website').current.total).toBeNull()
 
     await gbpStubControl.putScope(providerScope())
     await gbpStubControl.setPerformanceBehavior(LOCATION_NAME, {

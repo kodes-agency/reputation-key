@@ -74,6 +74,24 @@
   ],
   "ignoreExports": [
     {
+      "file": "src/contexts/integration/domain/google-performance-period.ts",
+      "exports": [
+        "GooglePerformancePreset",
+        "GooglePerformanceMonth",
+        "GooglePerformancePeriod",
+        "GooglePerformanceCompare"
+      ]
+    },
+    {
+      "file": "src/shared/dashboard/google-performance-search.ts",
+      "exports": [
+        "GooglePerformancePreset",
+        "GooglePerformanceMonth",
+        "GooglePerformancePeriod",
+        "GooglePerformanceCompare"
+      ]
+    },
+    {
       "file": "src/contexts/integration/provider/contracts.ts",
       "exports": ["GOOGLE_PROVIDER_ROUTE_CATALOG_VERSION"]
     },

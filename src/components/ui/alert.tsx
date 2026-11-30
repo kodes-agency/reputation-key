@@ -74,12 +74,18 @@ function Alert({
   )
 }
 
-function AlertTitle({ className, ...props }: React.ComponentProps<'div'>) {
+/** `wrap` lets a long title run to as many lines as it needs; by default it keeps to one. */
+function AlertTitle({
+  className,
+  wrap = false,
+  ...props
+}: React.ComponentProps<'div'> & Readonly<{ wrap?: boolean }>) {
   return (
     <div
       data-slot="alert-title"
       className={cn(
-        'col-start-2 line-clamp-1 min-h-4 font-medium tracking-tight',
+        'col-start-2 min-h-4 font-medium tracking-tight',
+        wrap ? 'line-clamp-none' : 'line-clamp-1',
         className,
       )}
       {...props}
@@ -87,12 +93,18 @@ function AlertTitle({ className, ...props }: React.ComponentProps<'div'>) {
   )
 }
 
-function AlertDescription({ className, ...props }: React.ComponentProps<'div'>) {
+/** `spaced` sets the words and an action row (links, buttons) a full step apart. */
+function AlertDescription({
+  className,
+  spaced = false,
+  ...props
+}: React.ComponentProps<'div'> & Readonly<{ spaced?: boolean }>) {
   return (
     <div
       data-slot="alert-description"
       className={cn(
-        'col-start-2 grid justify-items-start gap-1 text-sm text-muted-foreground [&_p]:leading-relaxed',
+        'col-start-2 grid justify-items-start text-sm text-muted-foreground [&_p]:leading-relaxed',
+        spaced ? 'gap-3' : 'gap-1',
         className,
       )}
       {...props}
