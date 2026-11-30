@@ -30,6 +30,9 @@ import {
   GooglePerformanceReport,
   GooglePerformanceSourceStatus,
 } from './google-performance-report'
+import { GooglePerformanceSearchWordsBand } from './google-performance-search-words-band'
+import { searchWordsMonthFor } from './google-search-words-view'
+import type { GoogleSearchWordsServerFns } from './use-google-search-words'
 import { GooglePerformanceSkeleton } from './google-performance-states'
 import { useFocusLeavesInert } from './use-focus-leaves-inert'
 import {
@@ -168,6 +171,12 @@ function GooglePerformanceEmpty({
 
 type Performance = ReturnType<typeof useGooglePerformance>
 type Choose = (selection: GooglePerformanceSelection) => void
+/** What the search words band needs beside the report it sits under. */
+type SearchWordsProps = Readonly<{
+  propertyId: string
+  propertyName: string
+  serverFns: GoogleSearchWordsServerFns
+}>
 
 /** The period control beside the source status and the refresh button. */
 function GooglePerformanceToolbar({
@@ -274,6 +283,7 @@ function GooglePerformanceRetained({
   dimmed,
   retainedRef,
   focusNotes,
+  searchWords,
   onChoose,
 }: Readonly<{
   performance: Performance
@@ -282,6 +292,7 @@ function GooglePerformanceRetained({
   dimmed: boolean
   retainedRef: React.RefObject<HTMLDivElement | null>
   focusNotes: ReturnType<typeof useFocusLeavesInert>
+  searchWords?: SearchWordsProps
   onChoose: Choose
 }>) {
   const { errorResult } = performance
@@ -317,6 +328,20 @@ function GooglePerformanceRetained({
           ) : (
             <GooglePerformanceReport
               report={report}
+              {...(searchWords
+                ? {
+                    searchWords: (
+                      <GooglePerformanceSearchWordsBand
+                        {...searchWords}
+                        periodKey={report.period.key}
+                        month={searchWordsMonthFor(
+                          report.period.key,
+                          report.period.confirmedThroughLocalDate,
+                        )}
+                      />
+                    ),
+                  }
+                : {})}
               onCompareLastYear={() =>
                 onChoose(googlePerformanceSelectionAfter(shown, { compare: 'last_year' }))
               }
@@ -353,6 +378,7 @@ function GooglePerformanceBody({
   dimmed: boolean
   retainedRef: React.RefObject<HTMLDivElement | null>
   focusNotes: ReturnType<typeof useFocusLeavesInert>
+  searchWords?: SearchWordsProps
   onChoose: Choose
 }>) {
   const { report, errorResult, unavailable } = performance
@@ -390,13 +416,18 @@ export function GooglePerformanceSection({
   period,
   compare,
   serverFns,
+  searchWordsFns,
+  propertyName,
   onSelectionChange,
 }: Readonly<{
   propertyId: string
+  propertyName: string
   timezone: string
   period: GooglePerformancePeriod
   compare: GooglePerformanceCompare
   serverFns: GooglePerformanceServerFns
+  /** Absent where search words are not offered. */
+  searchWordsFns?: GoogleSearchWordsServerFns
   onSelectionChange: (selection: GooglePerformanceSelection) => void
 }>) {
   const performance = useGooglePerformance({ propertyId, period, compare, serverFns })
@@ -437,6 +468,9 @@ export function GooglePerformanceSection({
         dimmed={dimmed}
         retainedRef={retainedRef}
         focusNotes={focusNotes}
+        {...(searchWordsFns
+          ? { searchWords: { propertyId, propertyName, serverFns: searchWordsFns } }
+          : {})}
         onChoose={choose}
       />
     </div>

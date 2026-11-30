@@ -18,6 +18,7 @@ export const BAND_INK = {
   now: 'bg-chart-1',
   nowSoft: 'bg-chart-1/55',
   before: 'bg-muted-foreground/35',
+  beforeSoft: 'bg-muted-foreground/20',
   maps: 'bg-chart-1',
   search: 'bg-chart-2',
   phone: 'bg-chart-4',
@@ -77,11 +78,23 @@ export function GooglePerformanceChange({
 export function BandDisclosure({
   label,
   lead,
+  phoneOnly = false,
   children,
-}: Readonly<{ label: string; lead?: ReactNode; children: ReactNode }>) {
+}: Readonly<{
+  label: string
+  lead?: ReactNode
+  /** Hide the toggle from `@xl` up and show the panel there, always open. */
+  phoneOnly?: boolean
+  children: ReactNode
+}>) {
   return (
     <Collapsible>
-      <div className="flex flex-wrap items-center justify-between gap-x-4">
+      <div
+        className={cn(
+          'flex flex-wrap items-center justify-between gap-x-4',
+          phoneOnly && '@xl:hidden',
+        )}
+      >
         {lead ?? <span />}
         <CollapsibleTrigger asChild>
           <Button
@@ -94,7 +107,13 @@ export function BandDisclosure({
           </Button>
         </CollapsibleTrigger>
       </div>
-      <CollapsibleContent className="pt-2">{children}</CollapsibleContent>
+      <CollapsibleContent
+        // Kept mounted so a wide container can show it whatever the toggle says.
+        forceMount={phoneOnly ? true : undefined}
+        className={cn('pt-2', phoneOnly && 'data-[state=closed]:hidden @xl:block!')}
+      >
+        {children}
+      </CollapsibleContent>
     </Collapsible>
   )
 }

@@ -11,6 +11,13 @@
 //   never a headline. Counts wobble by about their square root.
 // - There is no change only when no day position has figures in both windows.
 
+import { isNoiseLevelChange } from '#/shared/domain/google-performance-noise'
+
+export {
+  NOISE_SIGMAS,
+  isNoiseLevelChange,
+} from '#/shared/domain/google-performance-noise'
+
 /** A daily series: index = day offset in its window, null = Google returned no figure. */
 export type GooglePerformanceDailyValues = readonly (number | null)[]
 
@@ -44,19 +51,11 @@ export type GooglePerformanceMetricFigures = Readonly<{
 
 export type GooglePerformanceComparisonStatus = 'ready' | 'no_figures' | 'failed'
 
-/** How many square roots of the two totals a change must reach to be news. */
-export const NOISE_SIGMAS = 2
-
 const isFigure = (value: number | null | undefined): value is number =>
   value !== null && value !== undefined
 
 const sum = (values: readonly number[]): number =>
   values.reduce((total, value) => total + value, 0)
-
-export function isNoiseLevelChange(current: number, comparison: number): boolean {
-  const diff = current - comparison
-  return diff === 0 || Math.abs(diff) < NOISE_SIGMAS * Math.sqrt(current + comparison)
-}
 
 function changeOf(
   basis: GooglePerformanceChange['basis'],

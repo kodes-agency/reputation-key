@@ -67,6 +67,14 @@ const SCOPE: StubScope = {
   performance: {
     [LOC_A]: { response: PERFORMANCE_RESPONSE },
   },
+  keywords: {
+    [LOC_A]: {
+      '2026-10': [
+        { keyword: 'hotel near me', value: 42 },
+        { keyword: 'quiet inn', threshold: 15 },
+      ],
+    },
+  },
 }
 
 let stub: GbpStub
@@ -290,6 +298,30 @@ describe('GBP stub Performance scripting', () => {
       status: 500,
     })
     expect(missing.status).toBe(404)
+  })
+})
+
+describe('GBP stub search keywords', () => {
+  const keywordsFor = (month: number, locationId = 'loc-a') =>
+    fetch(
+      `${BASE}/v1/locations/${locationId}/searchkeywords/impressions/monthly?monthlyRange.startMonth.year=2026&monthlyRange.startMonth.month=${month}&monthlyRange.endMonth.year=2026&monthlyRange.endMonth.month=${month}`,
+    )
+
+  it('serves a month as counts and "fewer than" thresholds', async () => {
+    const response = await keywordsFor(10)
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      searchKeywordsCounts: [
+        { searchKeyword: 'hotel near me', insightsValue: { value: '42' } },
+        { searchKeyword: 'quiet inn', insightsValue: { threshold: '15' } },
+      ],
+    })
+  })
+
+  it('lists nothing for a month it was not given, and 404s an unknown location', async () => {
+    expect(await (await keywordsFor(9)).json()).toEqual({})
+    expect((await keywordsFor(10, 'not-configured')).status).toBe(404)
   })
 })
 

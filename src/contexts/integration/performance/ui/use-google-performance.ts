@@ -16,9 +16,9 @@ import {
 } from '#/shared/google-contracts/google-performance-report-contract'
 import { dashboardKeys } from '#/shared/queries/query-keys'
 import { staleTab } from '#/shared/stale-tab/stale-tab'
+import { useLeasedReport } from './use-leased-report'
 import {
   useClearPerformanceOnLifecycle,
-  usePerformanceExpiry,
   useRetryCountdown,
   type PerformanceClearReason,
 } from './use-google-performance-lifecycle'
@@ -118,131 +118,6 @@ function useReportQuery(input: PerformanceReadInput) {
     refetchOnReconnect: false,
     meta: { googlePerformanceViewEpoch: viewEpoch },
   })
-}
-
-type LeaseAnswer = Awaited<ReturnType<typeof renewPropertyGooglePerformanceLease>>
-
-type LeaseRenewalInput = Readonly<{
-  propertyId: string
-  base: PropertyGooglePerformanceReportV2 | null
-  enabled: boolean
-  viewEpoch: number
-  renewLease: ReturnType<typeof useServerFn<typeof renewPropertyGooglePerformanceLease>>
-}>
-
-/** Keeps the lease of the report on screen alive for as long as it is shown. */
-function useLeaseRenewal({
-  propertyId,
-  base,
-  enabled,
-  viewEpoch,
-  renewLease,
-}: LeaseRenewalInput) {
-  const baseLease = base?.authorizationLease ?? null
-  const renewEvery = baseLease?.renewAfterMs ?? 10_000
-  return useQuery({
-    queryKey: dashboardKeys.googlePerformanceLease(
-      propertyId,
-      base ? `${base.period.key}:${base.period.compare}` : 'none',
-      GOOGLE_PERFORMANCE_CATALOG_VERSION,
-      viewEpoch,
-      baseLease?.leaseRef ?? 'none',
-    ),
-    queryFn: ({ signal }) =>
-      renewLease({ data: { propertyId, leaseRef: baseLease!.leaseRef }, signal }),
-    enabled: enabled && baseLease !== null && base !== null,
-    initialData: baseLease ? { ok: true as const, lease: baseLease } : undefined,
-    initialDataUpdatedAt: base ? new Date(base.retrievedAt).getTime() : undefined,
-    staleTime: renewEvery,
-    refetchInterval: renewEvery,
-    refetchIntervalInBackground: false,
-    retry: false,
-    gcTime: 0,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    meta: { googlePerformanceViewEpoch: viewEpoch },
-  })
-}
-
-/**
- * A renewal keeps the lease's reference and moves its end: the report on
- * screen carries the renewed lease, so its own deadline follows the lease.
- */
-function withRenewedLease(
-  base: PropertyGooglePerformanceReportV2 | null,
-  renewed: LeaseAnswer | undefined,
-): PropertyGooglePerformanceReportV2 | null {
-  const renewedLease = renewed?.ok ? renewed.lease : null
-  return base &&
-    renewedLease &&
-    renewedLease.leaseRef === base.authorizationLease.leaseRef
-    ? Object.freeze({ ...base, authorizationLease: renewedLease })
-    : base
-}
-
-/** Clears what is on screen when a renewal fails or the lease is refused. */
-function useClearWhenLeaseLost(
-  input: Readonly<{
-    hasReport: boolean
-    reportEnabled: boolean
-    clearReason: PerformanceClearReason | null
-    leaseLost: boolean
-    clear: (reason: PerformanceClearReason) => void
-  }>,
-) {
-  const { hasReport, reportEnabled, clearReason, leaseLost, clear } = input
-  useEffect(() => {
-    if (!hasReport || !reportEnabled || clearReason !== null || !leaseLost) return
-    const timeout = window.setTimeout(() => clear('authorization_lost'), 0)
-    return () => window.clearTimeout(timeout)
-  }, [hasReport, reportEnabled, clearReason, leaseLost, clear])
-}
-
-type ReportView = ReturnType<typeof useReportView>
-
-/**
- * The report on screen with its lease renewed for as long as it is shown; the
- * report goes when the lease is lost or its own deadline passes.
- */
-function useLeasedReport({
-  propertyId,
-  base,
-  view,
-  renewLease,
-  canRenew,
-}: Readonly<{
-  propertyId: string
-  base: PropertyGooglePerformanceReportV2 | null
-  view: ReportView
-  renewLease: LeaseRenewalInput['renewLease']
-  canRenew: boolean
-}>) {
-  const { viewEpoch, reportEnabled, clearReason, clearVolatileContent } = view
-  const leaseQuery = useLeaseRenewal({
-    propertyId,
-    base,
-    enabled: canRenew && reportEnabled && clearReason === null,
-    viewEpoch,
-    renewLease,
-  })
-  const report = useMemo(
-    () => withRenewedLease(base, leaseQuery.data),
-    [base, leaseQuery.data],
-  )
-  usePerformanceExpiry(
-    report?.contentExpiresAt ?? null,
-    report?.authorizationLease.expiresAt ?? null,
-    clearReason,
-    clearVolatileContent,
-  )
-  useClearWhenLeaseLost({
-    hasReport: base !== null,
-    reportEnabled,
-    clearReason,
-    leaseLost: leaseQuery.isError || leaseQuery.data?.ok === false,
-    clear: clearVolatileContent,
-  })
-  return report
 }
 
 /** What is being waited for: a pick, while the report on screen is another one. */
@@ -428,11 +303,22 @@ export function useGooglePerformance(
   )
 
   const report = useLeasedReport({
-    propertyId: input.propertyId,
     base,
-    view,
-    renewLease,
-    canRenew: hydrated && pageVisible,
+    leaseKey: (leaseRef) =>
+      dashboardKeys.googlePerformanceLease(
+        input.propertyId,
+        base ? `${base.period.key}:${base.period.compare}` : 'none',
+        GOOGLE_PERFORMANCE_CATALOG_VERSION,
+        viewEpoch,
+        leaseRef,
+      ),
+    viewEpoch,
+    renewing: hydrated && reportEnabled && pageVisible,
+    reportEnabled,
+    clearReason,
+    clear: view.clearVolatileContent,
+    renew: (leaseRef, signal) =>
+      renewLease({ data: { propertyId: input.propertyId, leaseRef }, signal }),
   })
 
   const { errorResult, retryAfterSeconds } = useReadError(query, settled, wanted)

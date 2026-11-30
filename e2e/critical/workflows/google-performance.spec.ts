@@ -3,11 +3,16 @@
 // authorization, provider gateway, parser, lease, and Dashboard composition.
 
 import { test, expect } from '../../helpers/error-detection'
-import { expectPhoneLayout } from '../../helpers/phone-layout'
+import { expectNoHorizontalOverflow, expectPhoneLayout } from '../../helpers/phone-layout'
 import { signIn } from '../../helpers/auth'
 import { requireE2eSeedState } from '../../helpers/seed-state'
-import { gbpStubControl, type StubScope } from '../../fixtures/gbp-stub'
+import {
+  gbpStubControl,
+  type StubKeywordMonths,
+  type StubScope,
+} from '../../fixtures/gbp-stub'
 import type { PropertyGooglePerformanceResultV2 } from '../../../src/shared/google-contracts/google-performance-report-contract'
+import type { PropertyGoogleSearchWordsResultV1 } from '../../../src/shared/google-contracts/google-search-words-contract'
 import { callServerFn, callServerFnGet } from '../../helpers/server-fn'
 import { cleanupE2eData } from '../../helpers/fixture-cleanup'
 import { e2eRunId } from '../../helpers/fixture-db'
@@ -103,7 +108,38 @@ function performanceResponse(mode: PerformanceFixtureMode): unknown {
   }
 }
 
-function providerScope(mode: PerformanceFixtureMode = 'complete'): StubScope {
+/** `YYYY-MM` of the last whole month in the Property's calendar, and the one before. */
+function searchWordMonths(): Readonly<{ latest: string; before: string }> {
+  const today = propertyLocalDate(0)
+  const month = (back: number) => {
+    const first = new Date(Date.UTC(today.year, today.month - 1 - back, 1))
+    return `${first.getUTCFullYear()}-${String(first.getUTCMonth() + 1).padStart(2, '0')}`
+  }
+  return { latest: month(1), before: month(2) }
+}
+
+// Two of the three searches with a count do not use the Property's name; "quiet
+// inn" is under Google's line and has no count.
+function searchWordsFixture(): StubKeywordMonths {
+  const { latest, before } = searchWordMonths()
+  return {
+    [latest]: [
+      { keyword: `e2e performance hotel ${e2eRunId}`, value: 80 },
+      { keyword: 'hotels near the harbor', value: 120 },
+      { keyword: 'cheap rooms', value: 30 },
+      { keyword: 'quiet inn', threshold: 15 },
+    ],
+    [before]: [
+      { keyword: 'hotels near the harbor', value: 100 },
+      { keyword: 'cheap rooms', value: 30 },
+    ],
+  }
+}
+
+function providerScope(
+  mode: PerformanceFixtureMode = 'complete',
+  keywords: StubKeywordMonths = searchWordsFixture(),
+): StubScope {
   return {
     account: {
       name: ACCOUNT_NAME,
@@ -115,6 +151,7 @@ function providerScope(mode: PerformanceFixtureMode = 'complete'): StubScope {
     performance: {
       [LOCATION_NAME]: { response: performanceResponse(mode) },
     },
+    keywords: { [LOCATION_NAME]: keywords },
   }
 }
 
@@ -306,6 +343,116 @@ test.describe('Critical workflow: live Google Performance', () => {
     ).toBeVisible()
     await expect(
       page.getByRole('heading', { name: 'Google Business Profile', level: 1 }),
+    ).toBeVisible()
+  })
+
+  test('lists last month’s searches and which seem not to use the name', async ({
+    page,
+  }) => {
+    const { propertyId } = await seedPerformanceProperty()
+    await signIn(page)
+    const month = lastWholeMonth()
+
+    // The poll's own answer is the one asserted: another read would spend the
+    // gateway's per-second allowance and could be answered by the limiter.
+    let words: PropertyGoogleSearchWordsResultV1 | null = null
+    await expect
+      .poll(
+        async () => {
+          const result = await callServerFnGet<PropertyGoogleSearchWordsResultV1>(page, {
+            file: SERVER_FILE,
+            exportName: 'getPropertyGoogleSearchWords',
+            data: { propertyId },
+          })
+          const answered =
+            result.status === 'ready' && result.data.comparison === 'available'
+          words = answered ? result : null
+          return answered
+        },
+        { timeout: 10_000, intervals: [500] },
+      )
+      .toBe(true)
+    expect(words).not.toBeNull()
+    const answer = words as unknown as PropertyGoogleSearchWordsResultV1
+    expect(answer.status).toBe('ready')
+    if (answer.status === 'ready') {
+      expect(answer.data.month).toBe(month.period)
+      expect(answer.data.comparison).toBe('available')
+      expect(answer.data.rows.map((row) => row.keyword)).toEqual([
+        'hotels near the harbor',
+        `e2e performance hotel ${e2eRunId}`,
+        'cheap rooms',
+        'quiet inn',
+      ])
+    }
+
+    await page.goto(`/properties/${propertyId}/google`)
+    const region = page.getByRole('main')
+    await expect(region.getByText('What did they search for?')).toBeVisible()
+    await expect(
+      region.getByText("2 of the 3 searches with a count don't seem to use your name"),
+    ).toBeVisible()
+    await expect(
+      region.getByText(
+        `${month.label}. Google sends search words once a month, whatever the period.`,
+      ),
+    ).toBeVisible()
+    await expect(region.locator('[data-slot="search-word-row"]')).toHaveCount(4)
+    await expect(
+      region
+        .locator('[data-slot="search-word-row"]')
+        .filter({ hasText: 'quiet inn' })
+        .getByText('fewer than 15', { exact: true }),
+    ).toBeVisible()
+    await expect(
+      region.locator('[data-slot="search-word-tag"]').getByText('your name', {
+        exact: true,
+      }),
+    ).toHaveCount(1)
+  })
+
+  test('keeps the list behind "See the top words" on a phone', async ({ page }) => {
+    const { propertyId } = await seedPerformanceProperty()
+    await signIn(page)
+    await page.setViewportSize({ width: 320, height: 800 })
+
+    await page.goto(`/properties/${propertyId}/google`)
+    const region = page.getByRole('main')
+    await expect(region.getByText('What did they search for?')).toBeVisible()
+    const rows = region.locator('[data-slot="search-word-row"]')
+    await expect(rows.filter({ hasText: 'cheap rooms' })).toBeHidden()
+    await region.getByRole('button', { name: 'See the top words' }).click()
+    await expect(rows.filter({ hasText: 'cheap rooms' })).toBeVisible()
+    await expectNoHorizontalOverflow(page)
+  })
+
+  test('says search words come monthly without "whatever the period" on that month', async ({
+    page,
+  }) => {
+    const { propertyId } = await seedPerformanceProperty()
+    await signIn(page)
+    const month = lastWholeMonth()
+
+    await page.goto(`/properties/${propertyId}/google?period=${month.period}`)
+    const region = page.getByRole('main')
+    await expect(
+      region.getByText(`${month.label}. Google sends search words once a month.`, {
+        exact: true,
+      }),
+    ).toBeVisible()
+  })
+
+  test('says so when Google lists no search words', async ({ page }) => {
+    const { propertyId } = await seedPerformanceProperty()
+    await gbpStubControl.putScope(providerScope('complete', {}))
+    await signIn(page)
+    const month = lastWholeMonth()
+
+    await page.goto(`/properties/${propertyId}/google`)
+    await expect(
+      page
+        .getByRole('main')
+        .getByText(`Google listed no search words for ${month.label}`),
     ).toBeVisible()
   })
 
