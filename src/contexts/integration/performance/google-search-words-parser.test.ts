@@ -53,6 +53,19 @@ describe('Google search keywords parser', () => {
     expect(body.every((byte) => byte === 0)).toBe(true)
   })
 
+  it('accepts Google-lowercased non-ASCII keywords', () => {
+    const { result } = parse({
+      searchKeywordsCounts: [
+        entry('i\u0307stanbul otel', { value: '3' }),
+        entry('\u03c3\u03bf\u03c6\u03cc\u03c2 \u03c2', { value: '2' }),
+      ],
+    })
+    expect(result.keywords.map((k) => k.keyword)).toEqual([
+      'i\u0307stanbul otel',
+      '\u03c3\u03bf\u03c6\u03cc\u03c2 \u03c2',
+    ])
+  })
+
   it('accepts an empty page without a token', () => {
     expect(parse({}).result).toEqual({ keywords: [], nextPageToken: null })
   })

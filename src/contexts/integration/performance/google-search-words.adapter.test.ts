@@ -71,6 +71,7 @@ describe('Google search words adapter', () => {
         { keyword: 'a', value: 10, threshold: null },
         { keyword: 'b', value: null, threshold: 15 },
       ],
+      truncated: false,
     })
     expect(execute).toHaveBeenCalledOnce()
     expect(execute).toHaveBeenCalledWith(
@@ -95,6 +96,7 @@ describe('Google search words adapter', () => {
     const report = await adapter.fetchKeywords(input, 'access-token', authorization)
 
     expect(report.keywords.map((entry) => entry.keyword)).toEqual(['a', 'b'])
+    expect(report.truncated).toBe(true)
     expect(execute).toHaveBeenCalledTimes(2)
     expect(execute.mock.calls[1]?.[0]).toMatchObject({ pageToken: 'token-1' })
   })

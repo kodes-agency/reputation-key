@@ -279,7 +279,10 @@ export function createGetPropertyGoogleSearchWords(
           ? 'unavailable'
           : comparisonKeywords.length === 0
             ? 'no_figures'
-            : 'available',
+            : comparison.value.truncated
+              ? 'partial'
+              : 'available',
+      truncated: chosen.truncated,
       rows: composeSearchWordRows(chosen.keywords, comparisonKeywords),
     })
     return Object.freeze({ status: 'ready', data })

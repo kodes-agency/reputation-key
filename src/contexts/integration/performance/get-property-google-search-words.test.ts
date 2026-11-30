@@ -62,7 +62,8 @@ const count = (keyword: string, value: number | null, threshold: number | null =
 const month = (
   name: string,
   keywords: GoogleSearchKeywordCount[],
-): GoogleSearchKeywordsSourceReport => ({ month: name, keywords })
+  truncated = false,
+): GoogleSearchKeywordsSourceReport => ({ month: name, keywords, truncated })
 
 type Reads = Readonly<Record<string, GoogleSearchKeywordsSourceReport | Error>>
 
@@ -167,6 +168,7 @@ describe('getPropertyGoogleSearchWords', () => {
         month: '2026-10',
         comparisonMonth: '2026-09',
         comparison: 'available',
+        truncated: false,
         rows: [
           {
             keyword: 'hotel',
@@ -221,6 +223,34 @@ describe('getPropertyGoogleSearchWords', () => {
       data: { month: '2026-10', rows: [], comparison: 'no_figures' },
     })
     expect(readMonths(fetchKeywords)).toEqual(['2026-09', '2026-10'])
+  })
+
+  it('reports a cut main month as truncated', async () => {
+    const { getWords } = setup({
+      '2026-10': month('2026-10', [count('hotel', 20)], true),
+      '2026-09': month('2026-09', [count('hotel', 8)]),
+    })
+
+    const result = await getWords({ propertyId: PROPERTY_ID, actor: ACTOR })
+
+    expect(result).toMatchObject({
+      status: 'ready',
+      data: { truncated: true, comparison: 'available' },
+    })
+  })
+
+  it('says the comparison is partial when the comparison month was cut', async () => {
+    const { getWords } = setup({
+      '2026-10': month('2026-10', [count('hotel', 20)]),
+      '2026-09': month('2026-09', [count('hotel', 8)], true),
+    })
+
+    const result = await getWords({ propertyId: PROPERTY_ID, actor: ACTOR })
+
+    expect(result).toMatchObject({
+      status: 'ready',
+      data: { truncated: false, comparison: 'partial' },
+    })
   })
 
   it('does not fall back when a month was asked for', async () => {

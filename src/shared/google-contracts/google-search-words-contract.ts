@@ -11,7 +11,7 @@ import type { PropertyGooglePerformanceResultV1 } from './google-performance-rep
  * contract.
  */
 
-/** Google keeps this many months of search words; an older month is refused. */
+/** RepKey's limit: a month older than this is refused. Not a figure Google documents. */
 export const GOOGLE_SEARCH_WORDS_LOOK_BACK_MONTHS = 24
 
 export const GOOGLE_SEARCH_WORDS_MONTH_PATTERN = /^[0-9]{4}-(0[1-9]|1[0-2])$/
@@ -54,10 +54,13 @@ export type PropertyGoogleSearchWordsReportV1 = Readonly<{
   comparisonMonth: string
   /**
    * `available`: the comparison month was read. `no_figures`: Google listed
-   * nothing for it. `unavailable`: the read failed; the page says so and does
-   * not estimate.
+   * nothing for it. `partial`: the comparison month's list was cut at the page
+   * cap, so a search missing from it may still have been listed. `unavailable`:
+   * the read failed; the page says so and does not estimate.
    */
-  comparison: 'available' | 'no_figures' | 'unavailable'
+  comparison: 'available' | 'partial' | 'no_figures' | 'unavailable'
+  /** True when the month's list was cut at the page cap (the top 200 searches). */
+  truncated: boolean
   /** Counts first, largest first; "fewer than" entries last. */
   rows: readonly GoogleSearchWordRowV1[]
 }>

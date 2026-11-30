@@ -210,6 +210,8 @@ export type GoogleSearchKeywordsSourceReport = Readonly<{
   /** `YYYY-MM`: the one month Google summed over. */
   month: string
   keywords: readonly GoogleSearchKeywordCount[]
+  /** A page token was left after the last allowed page: the list is cut. */
+  truncated: boolean
 }>
 
 export type GoogleSearchKeywordsSourcePort = Readonly<{

@@ -117,7 +117,7 @@ period it is compared with:
 - daily counts of taps to call, ask for directions, visit the website, send a
   message, book, or open a menu;
 - for one month, the searches that showed the Property, each with Google's count
-  of people or "fewer than 15".
+  of people or "fewer than N" where Google gives only a bound.
 
 Google does not tell the Service who searched or tapped. The figures are shown
 only in that page and are cleared within 15 minutes. They are not stored, logged,

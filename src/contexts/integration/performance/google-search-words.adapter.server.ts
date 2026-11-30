@@ -18,8 +18,9 @@ type FetchKeywordsInput = Parameters<GoogleSearchKeywordsSourcePort['fetchKeywor
 /**
  * One month of Search keywords: at most `MAX_GOOGLE_SEARCH_KEYWORD_PAGES`
  * pages, each a separate admitted request under the performance quota policy.
- * A page token left over after the last allowed page is dropped; the list is
- * Google's, sorted by Google, and this read never asks for more.
+ * A page token left over after the last allowed page is not followed; the
+ * report says `truncated` so the page can say "top N" instead of implying the
+ * list is whole. The list is Google's, sorted by Google.
  */
 export const createGoogleSearchWordsAdapter = (
   deps: Readonly<{
@@ -46,6 +47,7 @@ export const createGoogleSearchWordsAdapter = (
       const keywords: GoogleSearchKeywordCount[] = []
       const seen = new Set<string>()
       let pageToken: string | null = null
+      let truncated = false
       for (let page = 0; page < MAX_GOOGLE_SEARCH_KEYWORD_PAGES; page += 1) {
         const response = await executeGoogleProviderRaw({
           operation: OPERATION,
@@ -73,8 +75,13 @@ export const createGoogleSearchWordsAdapter = (
         }
         if (parsed.nextPageToken === null) break
         pageToken = parsed.nextPageToken
+        truncated = page === MAX_GOOGLE_SEARCH_KEYWORD_PAGES - 1
       }
-      return Object.freeze({ month: input.month, keywords: Object.freeze(keywords) })
+      return Object.freeze({
+        month: input.month,
+        keywords: Object.freeze(keywords),
+        truncated,
+      })
     },
   })
 }
