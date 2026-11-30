@@ -183,8 +183,8 @@ function GoogleSearchWordsBandView({
         ))}
         {view.empty ? null : (
           <p className="text-xs text-muted-foreground">
-            Google gives “fewer than N” when a search was made fewer times than its line,
-            without a count.
+            When a search was made only a few times, Google shows “fewer than N” instead
+            of a count.
           </p>
         )}
       </div>
