@@ -11,12 +11,9 @@
 //   never a headline. Counts wobble by about their square root.
 // - There is no change only when no day position has figures in both windows.
 
-import { isNoiseLevelChange } from '#/shared/domain/google-performance-noise'
+import { countChange } from '#/shared/domain/period/period-change'
 
-export {
-  NOISE_SIGMAS,
-  isNoiseLevelChange,
-} from '#/shared/domain/google-performance-noise'
+export { NOISE_SIGMAS, isNoiseLevelChange } from '#/shared/domain/period/period-change'
 
 /** A daily series: index = day offset in its window, null = Google returned no figure. */
 export type GooglePerformanceDailyValues = readonly (number | null)[]
@@ -63,16 +60,8 @@ function changeOf(
   current: number,
   comparison: number,
 ): GooglePerformanceChange {
-  const diff = current - comparison
-  return Object.freeze({
-    basis,
-    matchingDays,
-    current,
-    comparison,
-    diff,
-    percent: comparison === 0 ? null : (diff / comparison) * 100,
-    noise: isNoiseLevelChange(current, comparison),
-  })
+  const { diff, percent, noise } = countChange(current, comparison)
+  return Object.freeze({ basis, matchingDays, current, comparison, diff, percent, noise })
 }
 
 export function googlePerformanceChange(

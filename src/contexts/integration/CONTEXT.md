@@ -129,14 +129,19 @@ A Property Google binding remains Property-owned. Business Profile Performance i
 returned with source/retrieval metadata and never persisted.
 
 The Google page's periods and its change rule are pure domain (ADR 0050 §10, as
-amended 2026-12-01). `domain/google-performance-period.ts` plans the windows: a
+amended 2026-12-01), now shared with every page that reads one period: the
+planner (`#/shared/domain/period/period-plan`), the vocabulary, the address and the
+change rules (`#/shared/domain/period/`) hold the logic, and what is Google's is its
+profile, `GOOGLE_PERIOD_PROFILE` (confirmed yesterday, 18 months back).
+`domain/google-performance-period.ts` binds the planner to that profile: a
 preset of whole weeks or a calendar month, its comparison (the period before,
 the month before, or last year), what to ask Google for, and `LOOK_BACK_MONTHS`,
 how far back it may ask. `domain/google-performance-change.ts` works out every
 change once, on the server: totals for complete windows, matching day positions
 otherwise, no percent against zero, and the 2·√(a+b) noise line that only
-greys a change and keeps it out of a headline. The address vocabulary they
-mirror is `#/shared/dashboard/google-performance-search`.
+greys a change and keeps it out of a headline (`countChange`). The address is
+`#/shared/dashboard/google-performance-search`, the shared period address under
+Google's names.
 
 Who asked for an import stays here. The import request rows are Integration's
 alone, so the public API answers one identifier-only question about them:

@@ -316,6 +316,16 @@ quota, ranking, incentive or employment input.
   (`qualifiedScansSince`): a prior window that opens before it has no prior figure
   (`measure_not_yet_counted`) and a current one that does carries
   `measure_started_mid_period`.
+- Change rules (`#/shared/domain/period/period-change`). Counts show the count and a percent
+  (none against 0), grey inside 2·√(a+b). Averages show the change in stars and shares the
+  change in points, grey inside two standard errors (stars: from the star mix of both
+  periods; shares: the pooled binomial). Owner decision 2026-12-01: the "10 in each
+  period" floor on those changes is replaced by `MIN_EVENTS` = 5. Below 5 events in either
+  period an average or a share shows its counts only ("1 of 1 replied", "2 reviews (5★,
+  4★)"): no average, no percent, no change. The Portal Results and Ratings pages adopt this
+  in their own changes; until then the floors above still apply there. The one exception is
+  the Fleet rating-drop flag (`ratingComparison`), which keeps its floor of 10: "always shown"
+  is a display rule of Results, not of an alert.
 - Results window: a bounded range is that many whole Property-local calendar days ending
   with today, from local midnight (`localDaysWindow`); the period before is as long, cut at
   the same time of day. A Portal's Results tab and the Portals overview read the same

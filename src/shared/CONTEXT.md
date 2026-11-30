@@ -20,6 +20,9 @@ Primary areas:
 - `architecture/` and `governance/` hold executable boundaries and catalogues.
 - `health/` and `observability/` expose content-minimal runtime evidence.
 - `domain/`, `http/`, `email/`, `cache/`, and `lifecycle/` hold small mechanisms.
+  `domain/period/` is the one period model every page that reads a period shares:
+  vocabulary, per-source `PeriodProfile`, planner, change rules and the legacy
+  `?range=` map; its address (`?period=&compare=`) is `dashboard/period-search.ts`.
 - `hooks/` and `queries/` are browser-safe cross-feature access/cache utilities.
 - `ops/` and `release/` own operational and promotion contracts. Restore apply
   requires `--yes closed-beta-v2`, logged with the operator and time, after the
@@ -55,7 +58,7 @@ Shared-area dependency and production/test fences are enforced by `eslint.config
 
 ## Root contracts
 
-The shared root is not a general placement target. Its loose files are the attested AI language wrappers, their pinned manifests and vectors, the merchant-AI notice contract and the Reply language catalogue, each kept at the root because a digest, manifest or script names its path. Everything else sits in a topic folder: `ai-gateway/`, `ai-operation/`, `ai-provider-profile/`, `ai-redaction/` and `ai-review-source/` (AI contracts, profiles and the deterministic redactor), `analysis/`, `reply/` and `reply-library/` (the Review analysis and Reply contracts and the built-in library), `beta-feedback/`, `merchant-ai-notice/`, `google-contracts/` (Google Review/Performance wire normalization and provider-subject bindings), `json/` (canonical, closed and strict AI JSON), `responsible-manager/`, `routing/`, `whats-new/`, `dashboard/` and `domain-schemas/`, and the browser-side helpers `format/` (number, date and time wording), `class-names/` (`cn`), `clipboard/` and `fonts/`. Each folder is declared in `LAYOUT.sharedFolders` (`scripts/ci/check-layout.ts`), and `pnpm check:layout` counts the loose files that remain. New workflow orchestration belongs in an owning context.
+The shared root is not a general placement target. Its loose files are the attested AI language wrappers, their pinned manifests and vectors, the merchant-AI notice contract and the Reply language catalogue, each kept at the root because a digest, manifest or script names its path. Everything else sits in a topic folder: `ai-gateway/`, `ai-operation/`, `ai-provider-profile/`, `ai-redaction/` and `ai-review-source/` (AI contracts, profiles and the deterministic redactor), `analysis/`, `reply/` and `reply-library/` (the Review analysis and Reply contracts and the built-in library), `beta-feedback/`, `merchant-ai-notice/`, `google-contracts/` (Google Review/Performance wire normalization and provider-subject bindings), `json/` (canonical, closed and strict AI JSON), `responsible-manager/`, `routing/`, `whats-new/`, `dashboard/`, `domain-schemas/`, and the browser-side helpers `format/` (number, date and time wording), `class-names/` (`cn`), `clipboard/` and `fonts/`. Each folder is declared in `LAYOUT.sharedFolders` (`scripts/ci/check-layout.ts`), and `pnpm check:layout` counts the loose files that remain. New workflow orchestration belongs in an owning context.
 
 Responsible-manager eligibility has two owners, Property and Portal, and its
 contract includes the one rule both follow when a member is removed: release,

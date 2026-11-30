@@ -1,4 +1,4 @@
-// The phone half of the Google period control: two pickers that show the period
+// The phone half of the period control: two pickers that show the period
 // and the comparison with their dates, and the sheets they open. Each sheet is a
 // radio group of choices that name their dates; the time range sheet also holds
 // the month grid, so a month is one tap away without a second surface.
@@ -16,11 +16,8 @@ import {
   SheetTitle,
 } from '#/components/ui/sheet'
 import { cn } from '#/shared/class-names/utils'
-import type { GooglePerformancePeriod } from '#/shared/dashboard/google-performance-search'
-import type {
-  GooglePerformanceCompareOption,
-  GooglePerformancePeriodOption,
-} from './google-performance-period-words'
+import type { Period } from '#/shared/domain/period/period-vocabulary'
+import type { PeriodCompareOption, PeriodOption } from './period-control-words'
 
 export type PhonePickerProps = Readonly<{
   /** "Time range" or "Compare with": the control's name. */
@@ -120,12 +117,12 @@ export type RangeSheetProps = Readonly<{
   /** The chosen preset, or null while a month is chosen. */
   preset: string | null
   month: string | null
-  presets: readonly GooglePerformancePeriodOption[]
+  presets: readonly PeriodOption[]
   earliestMonth: string
   latestMonth: string
   latestMonthInProgress: boolean
   earliestReason: string
-  onChoose: (period: GooglePerformancePeriod) => void
+  onChoose: (period: Period) => void
 }>
 
 export function RangeSheet(props: RangeSheetProps) {
@@ -144,7 +141,7 @@ export function RangeSheet(props: RangeSheetProps) {
         {props.presets.map((option) => (
           <ChoiceRow
             key={option.value}
-            id={`google-period-${option.value}`}
+            id={`period-${option.value}`}
             value={option.value}
             label={option.label}
             detail={option.dates}
@@ -157,7 +154,7 @@ export function RangeSheet(props: RangeSheetProps) {
         latest={props.latestMonth}
         latestInProgress={props.latestMonthInProgress}
         earliestReason={props.earliestReason}
-        onValueChange={(month) => onChoose(month as GooglePerformancePeriod)}
+        onValueChange={(month) => onChoose(month as Period)}
       />
     </SheetShell>
   )
@@ -167,8 +164,8 @@ export type CompareSheetProps = Readonly<{
   open: boolean
   onOpenChange: (open: boolean) => void
   value: string
-  options: readonly GooglePerformanceCompareOption[]
-  onChoose: (compare: GooglePerformanceCompareOption['value']) => void
+  options: readonly PeriodCompareOption[]
+  onChoose: (compare: PeriodCompareOption['value']) => void
 }>
 
 export function CompareSheet({
@@ -192,7 +189,7 @@ export function CompareSheet({
         {options.map((option) => (
           <ChoiceRow
             key={option.value}
-            id={`google-compare-${option.value}`}
+            id={`period-compare-${option.value}`}
             value={option.value}
             label={option.label}
             detail={option.dates ?? option.reason ?? ''}
