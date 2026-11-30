@@ -30,7 +30,10 @@ import {
   FORBIDDEN_MODULE_PATHS,
   validateGooglePerformanceLiveDependencies,
 } from './google-performance-live-boundary'
-import { GOOGLE_PERFORMANCE_LIVE_DEPENDENCY_DESCRIPTORS } from '#/contexts/integration/performance/google-performance-runtime.server'
+import {
+  GOOGLE_PERFORMANCE_LIVE_DEPENDENCY_DESCRIPTORS,
+  GOOGLE_SEARCH_WORDS_LIVE_DEPENDENCY_DESCRIPTORS,
+} from '#/contexts/integration/performance/google-performance-runtime.server'
 
 const ROOT = process.cwd()
 const SRC = join(ROOT, 'src')
@@ -43,6 +46,16 @@ const USE_CASE_FILE = join(
   'contexts/integration/performance/get-property-google-performance.server.ts',
 )
 const WIRING_CALLS = ['createGetPropertyGooglePerformance({'] as const
+// Search words (release 2): a second use case on the same live path.
+const WORDS_USE_CASE_FILE = join(
+  SRC,
+  'contexts/integration/performance/get-property-google-search-words.server.ts',
+)
+const WORDS_ADAPTER_FILE = join(
+  SRC,
+  'contexts/integration/performance/google-search-words.adapter.server.ts',
+)
+const WORDS_WIRING_CALL = 'createGetPropertyGoogleSearchWords({'
 
 function stripComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
@@ -196,6 +209,26 @@ describe('architecture: live Google Performance has no persistence dependency', 
     },
   )
 
+  it('accepts and binds the search words wiring the same way', () => {
+    expect(
+      validateGooglePerformanceLiveDependencies(
+        GOOGLE_SEARCH_WORDS_LIVE_DEPENDENCY_DESCRIPTORS,
+      ),
+    ).toEqual({ ok: true })
+    const injected = injectedPropertyNames(
+      stripComments(readFileSync(BUILD_FILE, 'utf8')),
+      WORDS_WIRING_CALL,
+    )
+    expect([...injected].sort()).toEqual(
+      GOOGLE_SEARCH_WORDS_LIVE_DEPENDENCY_DESCRIPTORS.map(
+        (descriptor) => descriptor.injectedAs,
+      ).sort(),
+    )
+    for (const descriptor of GOOGLE_SEARCH_WORDS_LIVE_DEPENDENCY_DESCRIPTORS) {
+      expect(resolveSpecifier(descriptor.modulePath, BUILD_FILE)).not.toBeNull()
+    }
+  })
+
   it('names a module specifier that resolves for every declared dependency', () => {
     for (const descriptor of GOOGLE_PERFORMANCE_LIVE_DEPENDENCY_DESCRIPTORS) {
       expect(
@@ -205,7 +238,7 @@ describe('architecture: live Google Performance has no persistence dependency', 
     }
   })
 
-  it.each([USE_CASE_FILE])(
+  it.each([USE_CASE_FILE, WORDS_USE_CASE_FILE, WORDS_ADAPTER_FILE])(
     'reaches no forbidden module in the transitive runtime graph of %s',
     (entry) => {
       const reached = runtimeModuleClosure(entry)

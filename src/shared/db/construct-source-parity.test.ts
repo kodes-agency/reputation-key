@@ -162,6 +162,7 @@ describe('the committed constructs file', () => {
           ...readMigrationDefinitions('0100_merchant_ai_notice_retention_corrections'),
           ...readMigrationDefinitions('0106_merchant_ai_notice_retire_trends'),
           ...readMigrationDefinitions('0120_drop_dormant_google_credentials'),
+          ...readMigrationDefinitions('0162_google_performance_keywords_permit_start'),
         ]
           .reverse()
           .find((entry) => entry.name === name)?.definition,

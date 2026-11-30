@@ -75,6 +75,15 @@ export const compiledPerformance = compileGoogleProviderRequest(
   },
   bindCredential,
 )
+export const compiledPerformanceKeywords = compileGoogleProviderRequest(
+  {
+    routeKey: 'performance.keywords',
+    accessToken: 'access-token',
+    locationId: GOOGLE_REVIEW_PRIMARY_SEGMENTS.locationId,
+    month: '2026-10',
+  },
+  bindCredential,
+)
 export const compiledReply = compileGoogleProviderRequest(
   {
     routeKey: 'reviews.reply',

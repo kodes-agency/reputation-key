@@ -24,7 +24,7 @@ import {
 import { isGoogleCallError, googleCallError } from '../domain/google-call-error'
 import { sameAuthorizationVectorExceptCredentialGeneration } from '../provider/google-authorization-vector.server'
 
-const CONTENT_TTL_MS = 15 * 60_000
+export const CONTENT_TTL_MS = 15 * 60_000
 /** The whole read, both Google requests included, ends within this. */
 const READ_DEADLINE_MS = 15_000
 /**
@@ -105,6 +105,52 @@ type IssuePerformanceLease = (
   }>,
 ) => Promise<ProviderAuthorizationLeaseResult>
 
+/** The provider call's abort signal: the remaining deadline, plus the caller's own. */
+export function providerCallSignal(
+  deadlineAtMs: number,
+  monotonicNowMs: () => number,
+  callerSignal: AbortSignal | undefined,
+): AbortSignal {
+  const remainingMs = Math.max(1, Math.ceil(deadlineAtMs - monotonicNowMs()))
+  const timeoutSignal = AbortSignal.timeout(remainingMs)
+  return callerSignal ? AbortSignal.any([callerSignal, timeoutSignal]) : timeoutSignal
+}
+
+type ReportLease =
+  | Readonly<{
+      ok: true
+      retrievedAt: Date
+      contentExpiresAt: Date
+      lease: Extract<ProviderAuthorizationLeaseResult, { ok: true }>['lease']
+    }>
+  | Readonly<{ ok: false }>
+
+/** Stamps the retrieval time and issues the lease the report is returned under. */
+export async function issueReportLease(
+  deps: Readonly<{
+    clock: () => Date
+    issueLease: IssuePerformanceLease
+  }>,
+  actor: AuthContext,
+  snapshot: GooglePerformanceAuthorizationSnapshot,
+): Promise<ReportLease> {
+  const retrievedAt = deps.clock()
+  const contentExpiresAt = new Date(retrievedAt.getTime() + CONTENT_TTL_MS)
+  try {
+    const lease = await deps.issueLease({
+      actor,
+      snapshot,
+      absoluteDeadlineMs: contentExpiresAt.getTime(),
+      nowMs: retrievedAt.getTime(),
+    })
+    return lease.ok
+      ? { ok: true, retrievedAt, contentExpiresAt, lease: lease.lease }
+      : { ok: false }
+  } catch {
+    return { ok: false }
+  }
+}
+
 /** What a failed provider call becomes: the codes Google's answer can produce, not `period_out_of_range`. */
 type PerformanceErrorResult = Readonly<{ status: 'error' } & GooglePerformanceErrorFields>
 
@@ -158,7 +204,7 @@ function abortedOrTimedOut(error: unknown): boolean {
   )
 }
 
-function mapProviderError(error: unknown): PerformanceErrorResult {
+export function mapProviderError(error: unknown): PerformanceErrorResult {
   if (abortedOrTimedOut(error)) return errorResult('provider_timeout', true)
   if (error instanceof GooglePerformanceReportError) {
     return errorResult('stale_source', true)
@@ -190,7 +236,7 @@ function mapProviderError(error: unknown): PerformanceErrorResult {
   }
 }
 
-function sameSnapshot(
+export function sameSnapshot(
   current: GooglePerformanceAuthorizationSnapshot,
   expected: GooglePerformanceAuthorizationSnapshot,
 ): boolean {
@@ -341,26 +387,14 @@ async function publishWithinDeadline(
     return refused(errorResult('stale_source', true))
   }
 
-  const retrievedAt = deps.clock()
-  const contentExpiresAt = new Date(retrievedAt.getTime() + CONTENT_TTL_MS)
-  let lease: ProviderAuthorizationLeaseResult
-  try {
-    lease = await deps.issueLease({
-      actor: input.actor,
-      snapshot: refreshed.snapshot,
-      absoluteDeadlineMs: contentExpiresAt.getTime(),
-      nowMs: retrievedAt.getTime(),
-    })
-  } catch {
-    return refused(errorResult('temporarily_unavailable', true))
-  }
-  if (!lease.ok) return refused(errorResult('temporarily_unavailable', true))
+  const issued = await issueReportLease(deps, input.actor, refreshed.snapshot)
+  if (!issued.ok) return refused(errorResult('temporarily_unavailable', true))
   return {
     ok: true,
     snapshot: refreshed.snapshot,
-    retrievedAt,
-    contentExpiresAt,
-    lease: lease.lease,
+    retrievedAt: issued.retrievedAt,
+    contentExpiresAt: issued.contentExpiresAt,
+    lease: issued.lease,
   }
 }
 

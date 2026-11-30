@@ -40,6 +40,12 @@ export type GoogleContentAuthorizationResult =
 
 export type GoogleDailyMetric = GooglePerformanceDailyMetric
 
+/** Search keywords (ADR 0050 §7): at most 2 pages of at most 100 entries. */
+export const MAX_GOOGLE_SEARCH_KEYWORD_PAGES = 2
+export const MAX_GOOGLE_SEARCH_KEYWORDS_PER_PAGE = 100
+export const MAX_GOOGLE_SEARCH_KEYWORD_LENGTH = 256
+export const MAX_GOOGLE_SEARCH_KEYWORDS_RESPONSE_BYTES = 1024 * 1024
+
 type GoogleProviderCallAuthorizationBase = Readonly<{
   organizationId: OrganizationId
   propertyId: PropertyId | null
@@ -190,4 +196,38 @@ export type GooglePerformanceSourcePort = Readonly<{
       signal?: AbortSignal
     }>,
   ): Promise<GooglePerformanceSourceReport>
+}>
+
+/** One search keyword Google reports for a month: a count, or "fewer than `threshold`". */
+export type GoogleSearchKeywordCount = Readonly<{
+  /** Lowercased by Google; never empty. */
+  keyword: string
+  value: number | null
+  threshold: number | null
+}>
+
+export type GoogleSearchKeywordsSourceReport = Readonly<{
+  /** `YYYY-MM`: the one month Google summed over. */
+  month: string
+  keywords: readonly GoogleSearchKeywordCount[]
+  /** A page token was left after the last allowed page: the list is cut. */
+  truncated: boolean
+}>
+
+export type GoogleSearchKeywordsSourcePort = Readonly<{
+  fetchKeywords(
+    input: Readonly<{
+      organizationId: OrganizationId
+      propertyId: PropertyId
+      connectionId: GoogleConnectionId
+      expectedConnectionLifecycleVersion: number
+      expectedConnectionAccessVersion: number
+      expectedCredentialGeneration: number
+      expectedSourceEpoch: number
+      locationId: string
+      /** `YYYY-MM`. */
+      month: string
+      signal?: AbortSignal
+    }>,
+  ): Promise<GoogleSearchKeywordsSourceReport>
 }>

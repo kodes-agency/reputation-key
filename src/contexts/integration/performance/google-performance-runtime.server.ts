@@ -16,6 +16,8 @@ import {
 import { createGetPropertyGooglePerformance } from './get-property-google-performance.server'
 import { createRenewGooglePerformanceLease } from './renew-google-performance-lease.server'
 import { createGooglePerformanceAdapter } from './google-performance.adapter.server'
+import { createGetPropertyGoogleSearchWords } from './get-property-google-search-words.server'
+import { createGoogleSearchWordsAdapter } from './google-search-words.adapter.server'
 import type { ActiveMemberAuthResolver } from '../provider/active-member-auth.adapter.server'
 import type {
   GoogleAuthorizedProviderExecutor,
@@ -72,6 +74,36 @@ export const GOOGLE_PERFORMANCE_LIVE_DEPENDENCY_DESCRIPTORS: readonly GooglePerf
     }),
   ])
 
+/**
+ * The same statement for the search words read, which is a second use case
+ * beside the daily figures: `createGetPropertyGoogleSearchWords` below injects
+ * exactly these properties, and the live-boundary test parses that call.
+ */
+export const GOOGLE_SEARCH_WORDS_LIVE_DEPENDENCY_DESCRIPTORS: readonly GooglePerformanceWiringDescriptor[] =
+  Object.freeze([
+    Object.freeze({
+      injectedAs: 'authorize',
+      kind: 'execution_policy',
+      modulePath:
+        '#/contexts/integration/performance/google-performance-authorizer.server',
+    }),
+    Object.freeze({
+      injectedAs: 'fetchKeywords',
+      kind: 'google_performance_source',
+      modulePath: '#/contexts/integration/performance/google-search-words.adapter.server',
+    }),
+    Object.freeze({
+      injectedAs: 'issueLease',
+      kind: 'provider_content_lease',
+      modulePath: '#/shared/provider-ephemeral/authorization-lease',
+    }),
+    Object.freeze({
+      injectedAs: 'clock',
+      kind: 'clock',
+      modulePath: '#/shared/domain/clock',
+    }),
+  ])
+
 export type GooglePerformanceRuntimeDeps = Readonly<{
   clock: () => Date
   logger: LoggerPort
@@ -90,11 +122,16 @@ export type GooglePerformanceRuntime = Readonly<{
   getPropertyGooglePerformance: ReturnType<
     typeof createGetPropertyGooglePerformance
   > | null
+  /** Search words share the Performance authorizer, lease and renewal. */
+  getPropertyGoogleSearchWords: ReturnType<
+    typeof createGetPropertyGoogleSearchWords
+  > | null
   renewGooglePerformanceLease: ReturnType<typeof createRenewGooglePerformanceLease> | null
 }>
 
 const UNAVAILABLE: GooglePerformanceRuntime = Object.freeze({
   getPropertyGooglePerformance: null,
+  getPropertyGoogleSearchWords: null,
   renewGooglePerformanceLease: null,
 })
 
@@ -190,6 +227,22 @@ export const createGooglePerformanceRuntime = (
       expectedCredentialGeneration: snapshot.credentialGeneration,
       authorizationVector: snapshot.authorizationVector,
     })
+  const searchWordsSource = createGoogleSearchWordsAdapter({
+    executor: providerExecutor,
+    nowMs: () => deps.clock().getTime(),
+  })
+  const fetchKeywords: Parameters<
+    typeof createGetPropertyGoogleSearchWords
+  >[0]['fetchKeywords'] = (input, actor, snapshot, accessToken) =>
+    searchWordsSource.fetchKeywords(input, accessToken, {
+      capability: 'property.read_gbp_performance',
+      organizationId: snapshot.organizationId,
+      propertyId: snapshot.propertyId,
+      connectionId: snapshot.connectionId,
+      initiatorUserId: actor.userId,
+      expectedCredentialGeneration: snapshot.credentialGeneration,
+      authorizationVector: snapshot.authorizationVector,
+    })
   const issueLease: Parameters<
     typeof createGetPropertyGooglePerformance
   >[0]['issueLease'] = ({ actor, snapshot, absoluteDeadlineMs, nowMs }) =>
@@ -215,11 +268,23 @@ export const createGooglePerformanceRuntime = (
     issueLease,
     clock: deps.clock,
   })
+  // ADR 0050 §10 live boundary for search words: see
+  // GOOGLE_SEARCH_WORDS_LIVE_DEPENDENCY_DESCRIPTORS above.
+  const getPropertyGoogleSearchWords = createGetPropertyGoogleSearchWords({
+    authorize,
+    fetchKeywords,
+    issueLease,
+    clock: deps.clock,
+  })
   const renewGooglePerformanceLease = createRenewGooglePerformanceLease({
     authorize,
     renew: leases.renew,
     clock: deps.clock,
     logger: deps.logger,
   })
-  return Object.freeze({ getPropertyGooglePerformance, renewGooglePerformanceLease })
+  return Object.freeze({
+    getPropertyGooglePerformance,
+    getPropertyGoogleSearchWords,
+    renewGooglePerformanceLease,
+  })
 }

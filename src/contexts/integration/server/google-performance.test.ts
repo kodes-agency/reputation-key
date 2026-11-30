@@ -6,14 +6,32 @@ const mocks = vi.hoisted(() => ({
   renewLease: vi.fn(),
   resolveTenantContext: vi.fn(),
   setResponseHeader: vi.fn(),
+  getSearchWords: vi.fn(),
 }))
 
+vi.mock('@tanstack/react-start', () => ({
+  createServerFn: () => {
+    let validate = (input: unknown): unknown => input
+    const builder = {
+      validator(schema: { parse: typeof validate }) {
+        validate = (input) => schema.parse(input)
+        return builder
+      },
+      handler:
+        (fn: (ctx: { data: unknown }) => Promise<unknown>) =>
+        async (opts: { data: unknown }) =>
+          fn({ data: validate(opts.data) }),
+    }
+    return builder
+  },
+}))
 vi.mock('#/composition', () => ({
   getContainer: () => ({
     integrationPublicApi: {
       performance: {
         get: mocks.getPerformance,
         renewLease: mocks.renewLease,
+        getSearchWords: mocks.getSearchWords,
       },
     },
   }),
@@ -32,6 +50,7 @@ vi.mock('#/shared/observability/traced-server-fn', () => ({
 }))
 
 import {
+  getPropertyGoogleSearchWords,
   getPropertyGooglePerformance,
   renewPropertyGooglePerformanceLease,
 } from './google-performance'
@@ -90,5 +109,67 @@ describe('Google Performance server functions', () => {
       leaseRef: 'lease-ref',
       actor,
     })
+  })
+})
+
+describe('getPropertyGoogleSearchWords', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  const callWords = (data: unknown) =>
+    withStartContext(() =>
+      (
+        getPropertyGoogleSearchWords as unknown as (o: {
+          data: unknown
+        }) => Promise<unknown>
+      )({ data }),
+    )
+
+  it('turns response caching off before resolving the caller', async () => {
+    mocks.resolveTenantContext.mockRejectedValue(new Error('no session'))
+
+    await expect(callWords({ propertyId: PROPERTY_ID })).rejects.toThrow('no session')
+
+    expect(mocks.setResponseHeader).toHaveBeenCalledWith(
+      'Cache-Control',
+      'private, no-store, max-age=0',
+    )
+    expect(mocks.getSearchWords).not.toHaveBeenCalled()
+  })
+
+  it('hands the actor, the Property and the month to the use case', async () => {
+    const actor = { role: 'AccountAdmin' }
+    mocks.resolveTenantContext.mockResolvedValue(actor)
+    mocks.getSearchWords.mockResolvedValue({ status: 'ready' })
+
+    await expect(
+      callWords({ propertyId: PROPERTY_ID, month: '2026-10' }),
+    ).resolves.toEqual({
+      status: 'ready',
+    })
+    expect(mocks.getSearchWords).toHaveBeenCalledWith({
+      propertyId: PROPERTY_ID,
+      month: '2026-10',
+      actor,
+    })
+  })
+
+  it('leaves the month out when none was chosen', async () => {
+    mocks.resolveTenantContext.mockResolvedValue({ role: 'AccountAdmin' })
+    mocks.getSearchWords.mockResolvedValue({ status: 'ready' })
+
+    await callWords({ propertyId: PROPERTY_ID })
+
+    expect(mocks.getSearchWords.mock.calls[0]?.[0]).not.toHaveProperty('month')
+  })
+
+  it.each([
+    { propertyId: 'nope' },
+    { propertyId: PROPERTY_ID, month: '2026-13' },
+    { propertyId: PROPERTY_ID, extra: 1 },
+  ])('rejects invalid input %j before anything else', async (data) => {
+    await expect(callWords(data)).rejects.toMatchObject({ name: 'ZodError' })
+    expect(mocks.resolveTenantContext).not.toHaveBeenCalled()
   })
 })

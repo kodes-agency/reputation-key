@@ -263,20 +263,23 @@ export const buildIntegrationContext = (deps: IntegrationContextDeps) => {
     authorizeContent: deps.authorizeGoogleImportContent,
   })
 
-  const { getPropertyGooglePerformance, renewGooglePerformanceLease } =
-    createGooglePerformanceRuntime({
-      clock: deps.clock,
-      logger: deps.logger,
-      connectionRepo,
-      tokenProvider: activeConnectionTokenProvider,
-      providerTokenAccess: googleProviderTokenAccess,
-      resolveActiveMember,
-      propertyBindingApi: deps.propertyBindingApi,
-      executor: deps.googleAuthorizedProviderExecutor,
-      authorizeContent: deps.authorizeGooglePerformanceContent,
-      principalKeys: deps.googlePerformancePrincipalKeys,
-      leases: deps.providerAuthorizationLeases,
-    })
+  const {
+    getPropertyGooglePerformance,
+    getPropertyGoogleSearchWords,
+    renewGooglePerformanceLease,
+  } = createGooglePerformanceRuntime({
+    clock: deps.clock,
+    logger: deps.logger,
+    connectionRepo,
+    tokenProvider: activeConnectionTokenProvider,
+    providerTokenAccess: googleProviderTokenAccess,
+    resolveActiveMember,
+    propertyBindingApi: deps.propertyBindingApi,
+    executor: deps.googleAuthorizedProviderExecutor,
+    authorizeContent: deps.authorizeGooglePerformanceContent,
+    principalKeys: deps.googlePerformancePrincipalKeys,
+    leases: deps.providerAuthorizationLeases,
+  })
   const connectionCommands = connections.commands({
     unsubscribeFromNotifications: manageNotificationsUseCase.unsubscribe,
     cancelImportsForConnection: googleImportLifecycle.cancelConnection,
@@ -363,6 +366,7 @@ export const buildIntegrationContext = (deps: IntegrationContextDeps) => {
       }),
       performance: Object.freeze({
         get: getPropertyGooglePerformance,
+        getSearchWords: getPropertyGoogleSearchWords,
         renewLease: renewGooglePerformanceLease,
       }),
     }),
