@@ -474,7 +474,8 @@ export function GooglePerformanceCompareChart({
         </Button>
       )}
       {model.hasDrawn ? (
-        <div className="grid pt-4" style={COLUMNS}>
+        // pr-1.5: the end dot's radius, so it never hangs off the page
+        <div className="grid pt-4 pr-1.5" style={COLUMNS}>
           <div aria-hidden="true" className="relative" style={PLOT_HEIGHT}>
             {model.yTicks.map((tick) => (
               <span

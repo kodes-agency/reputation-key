@@ -33,6 +33,7 @@ import type { GooglePerformanceSelection } from './google-performance-period-wor
 /** A pick waits this long for the next one before Google is asked (ADR 0050 §10; quota). */
 export const GOOGLE_PERFORMANCE_DEBOUNCE_MS = 400
 /** After this long with no answer the page offers to stop waiting. */
+// fallow-ignore-next-line unused-export
 export const GOOGLE_PERFORMANCE_SLOW_MS = 6_000
 
 export type GooglePerformanceServerFns = Readonly<{

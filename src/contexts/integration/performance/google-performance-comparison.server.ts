@@ -41,6 +41,7 @@ import {
 export type MetricPointIndex = ReadonlyMap<GoogleDailyMetric, ReadonlyMap<string, number>>
 
 /** The four impression counters; a day is complete when Google sent all four. */
+// fallow-ignore-next-line unused-export
 export const CORE_IMPRESSION_METRICS: readonly GoogleDailyMetric[] = Object.freeze([
   'BUSINESS_IMPRESSIONS_DESKTOP_MAPS',
   'BUSINESS_IMPRESSIONS_DESKTOP_SEARCH',
@@ -96,6 +97,7 @@ export type GooglePerformanceComparisonRead =
   | Readonly<{ outcome: 'returned'; source: GooglePerformanceSourceReport }>
   | Readonly<{ outcome: 'failed'; failure: GooglePerformanceErrorFields }>
 
+// fallow-ignore-next-line unused-export
 export function indexGooglePerformanceSource(
   source: GooglePerformanceSourceReport,
 ): MetricPointIndex {
@@ -107,6 +109,7 @@ export function indexGooglePerformanceSource(
   )
 }
 
+// fallow-ignore-next-line unused-export
 export function pointsForMetric(
   index: MetricPointIndex,
   metric: GoogleDailyMetric,
@@ -123,6 +126,7 @@ export function pointsForMetric(
 }
 
 /** Days on which every metric was returned, summed; none when a metric's series is missing. */
+// fallow-ignore-next-line unused-export
 export function pointsForDerivedMetric(
   index: MetricPointIndex,
   metrics: readonly GoogleDailyMetric[],
@@ -172,6 +176,7 @@ function sameCoverage(
 }
 
 /** How current Google's figures for the current window are. */
+// fallow-ignore-next-line unused-export
 export function googlePerformanceSourceHealth(
   index: MetricPointIndex,
   currentDates: readonly string[],

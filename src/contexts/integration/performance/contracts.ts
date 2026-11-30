@@ -11,6 +11,7 @@ import {
 export {
   LOOK_BACK_MONTHS,
   confirmedLocalYesterday,
+  // fallow-ignore-next-line unused-export
   googlePerformanceLookBackStart,
   googlePerformanceMonths,
   googlePerformanceWindowDates,

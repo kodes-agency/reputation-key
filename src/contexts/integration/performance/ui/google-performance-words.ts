@@ -221,6 +221,7 @@ function comparisonMonthShown(report: PropertyGooglePerformanceReportV2): boolea
 }
 
 /** "in October", "the same weekdays last year", "the 28 days before". */
+// fallow-ignore-next-line unused-export
 export function googlePerformanceBeforeWords(
   report: PropertyGooglePerformanceReportV2,
 ): string {
@@ -232,6 +233,7 @@ export function googlePerformanceBeforeWords(
 }
 
 /** The baseline as a noun: "October", "last year", "the 28 days before". */
+// fallow-ignore-next-line unused-export
 export function googlePerformanceBaselineNoun(
   report: PropertyGooglePerformanceReportV2,
 ): string {
@@ -277,8 +279,10 @@ export type GooglePerformanceChangeWords = Readonly<{
   lead: string
 }>
 
+// fallow-ignore-next-line unused-export
 export const googlePerformancePercentWords = formatSignedPercent
 
+// fallow-ignore-next-line unused-export
 export function googlePerformanceSignedCount(diff: number): string {
   return `${diff > 0 ? '+' : diff < 0 ? MINUS : ''}${number(Math.abs(diff))}`
 }

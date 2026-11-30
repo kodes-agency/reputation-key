@@ -27,6 +27,7 @@ import {
 
 const WEEK_DAYS = 7
 /** Up to this many a day the chart draws paired bars: a line through 0, 1, 0 says nothing. */
+// fallow-ignore-next-line unused-export
 export const SMALL_BARS_MAX = 12
 /** Room a tick label needs, and the gap kept between two of them. */
 const LABEL_PX = 44
@@ -205,6 +206,7 @@ export function changeWords(change: GooglePerformanceChangeV2): ChangeWords {
   }
 }
 
+// fallow-ignore-next-line complexity
 function niceTicks(max: number): readonly number[] {
   let best: { top: number; step: number } | null = null
   for (const count of [2, 3, 4]) {

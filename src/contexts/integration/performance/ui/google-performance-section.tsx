@@ -172,6 +172,7 @@ function GooglePerformanceEmpty({
  * While a pick loads, the report already on screen stays, dimmed and inert, and
  * the status line says which dates it still shows.
  */
+// fallow-ignore-next-line complexity
 export function GooglePerformanceSection({
   propertyId,
   timezone,

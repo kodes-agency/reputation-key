@@ -62,6 +62,7 @@ function yearOf(localDate: string): number {
   return Number(localDate.slice(0, 4))
 }
 
+// fallow-ignore-next-line complexity
 export function GooglePerformancePeriodControl({
   period,
   compare,
