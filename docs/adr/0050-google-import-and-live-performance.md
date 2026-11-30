@@ -11,7 +11,7 @@ Accepted 2026-08-10 and amended 2026-08-12 under the former `railway_closed_beta
 
 **Amended 2026-09-15 (connection label).** §5 now also requests the basic `email` scope. Connections read "Organization Google account" everywhere because `sub` was all RepKey knew, and merchants could not tell which Google account they had connected. The verified `email` claim of the same signed ID token is stored on the connection as a display label only; `sub` stays the sole identity, and the address is redacted wherever `sub` is.
 
-**Amended 2026-12-01 (owner decisions 2026-11-30).** §3 keeps the last result on screen while the next period loads. §7 swaps `BUSINESS_CONVERSATIONS` for `MESSAGING_CLICKS`; that swap and the catalogue version take effect with C1, which ships alone. §10 adds months and comparisons and always shows the change. The contract becomes `PropertyGooglePerformanceResultV2`.
+**Amended 2026-12-01 (owner decisions 2026-11-30).** §3 keeps the last result on screen while the next period loads. §7 swaps `BUSINESS_CONVERSATIONS` for `MESSAGING_CLICKS` (shown as "Taps on Message") and moves the catalogue version to `2026-12-01`; the swap is live. §10 adds months and comparisons and always shows the change. The contract becomes `PropertyGooglePerformanceResultV2`.
 
 ## Context
 
@@ -115,7 +115,7 @@ The active Performance catalogue is (_amended 2026-12-01; see the note at the to
 9. `BUSINESS_BOOKINGS`
 10. `BUSINESS_FOOD_MENU_CLICKS`
 
-`BUSINESS_CONVERSATIONS` is deprecated by Google and no longer requested. The Performance and route catalogue versions move to `2026-12-01`. The route builder refuses a window longer than 360 days.
+`BUSINESS_CONVERSATIONS` is deprecated by Google and no longer requested; item 5 is `MESSAGING_CLICKS`, labelled "Taps on Message". The Performance and route catalogue versions are `2026-12-01`. The route builder refuses a window longer than 360 days.
 
 `DAILY_METRIC_UNKNOWN` and deprecated `BUSINESS_FOOD_ORDERS` fail closed. Decoded Performance responses are capped at 5 MiB. Present values must be canonical non-negative int64 strings and no larger than `6_152_458_507_336` before conversion to `number`; omitted values are certified zero. Unknown/unrequested metrics, duplicates, malformed/partial/out-of-range dates, JSON numbers, negative/fractional/oversize values, and any sub-entity fail the whole report.
 

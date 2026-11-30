@@ -539,9 +539,9 @@ export const GOOGLE_PERFORMANCE_ACTIONS: readonly ActionWords[] = [
   },
   {
     key: 'messages',
-    name: 'Messages',
-    noun: 'messages',
-    note: 'Taps on Message',
+    name: 'Taps on Message',
+    noun: 'taps on Message',
+    note: 'Opened a message to you from your profile',
     short: 'taps on Message',
   },
   {

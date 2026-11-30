@@ -50,9 +50,9 @@ export const CORE_IMPRESSION_METRICS: readonly GoogleDailyMetric[] = Object.free
 
 /**
  * The Google counters behind each page metric; a derived day is the sum of a
- * day on which every one of them was returned. `messages` follows the
- * catalogue's message counter: ADR 0050 §7 moves it to `MESSAGING_CLICKS`
- * with the catalogue version, and this entry moves with it.
+ * day on which every one of them was returned. `messages` is the
+ * catalogue's message counter, `MESSAGING_CLICKS` (ADR 0050 §7), shown as
+ * "Taps on Message".
  */
 const METRIC_SOURCES = Object.freeze({
   views: CORE_IMPRESSION_METRICS,
@@ -73,7 +73,7 @@ const METRIC_SOURCES = Object.freeze({
   website: ['WEBSITE_CLICKS'],
   calls: ['CALL_CLICKS'],
   directions: ['BUSINESS_DIRECTION_REQUESTS'],
-  messages: ['BUSINESS_CONVERSATIONS'],
+  messages: ['MESSAGING_CLICKS'],
   bookings: ['BUSINESS_BOOKINGS'],
   menu: ['BUSINESS_FOOD_MENU_CLICKS'],
 } as const satisfies Record<GooglePerformanceMetricKey, readonly GoogleDailyMetric[]>)

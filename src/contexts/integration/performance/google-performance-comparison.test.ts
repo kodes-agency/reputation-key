@@ -119,7 +119,7 @@ function busy28(overrides: Values = {}): GooglePerformanceSourceReport {
     WEBSITE_CLICKS: step(split, 1, 2),
     CALL_CLICKS: step(split, 3, 3),
     BUSINESS_DIRECTION_REQUESTS: step(split, 4, 2),
-    BUSINESS_CONVERSATIONS: step(split, 0, 0),
+    MESSAGING_CLICKS: step(split, 0, 0),
     ...overrides,
   })
 }
@@ -327,7 +327,7 @@ describe('Google Performance V2 report', () => {
       period: '28d',
       compare: 'previous',
       primary: busy28({
-        BUSINESS_CONVERSATIONS: (localDate) => (localDate === '2026-11-20' ? 5 : 0),
+        MESSAGING_CLICKS: (localDate) => (localDate === '2026-11-20' ? 5 : 0),
       }),
     })
 
@@ -386,7 +386,7 @@ describe('Google Performance V2 report', () => {
           [MOBILE_MAPS]: historyStarts(first, 5),
           [DESKTOP_MAPS]: historyStarts(first, 1),
           CALL_CLICKS: historyStarts(first, 2),
-          BUSINESS_CONVERSATIONS: () => 0,
+          MESSAGING_CLICKS: () => 0,
         }),
       })
 
