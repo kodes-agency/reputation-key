@@ -15,6 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '#/components/ui/select'
+import { Spinner } from './button'
 import { SegmentedControl } from './segmented-control'
 
 export type RangeOption<T extends string> = Readonly<{ value: T; label: string }>
@@ -26,7 +27,18 @@ type Props<T extends string> = Readonly<{
   /** The control's name, at any width. */
   label?: string
   variant?: 'responsive' | 'select'
+  /**
+   * The option the person chose whose range is still loading. `value` keeps
+   * naming the range on screen; the option that was tapped wears a spinner.
+   */
+  pendingValue?: T
 }>
+
+const PENDING_ICON = (
+  <span className="inline-flex size-3.5 shrink-0 items-center [&_svg]:size-full">
+    <Spinner />
+  </span>
+)
 
 export const RANGE_CONTROL_LABEL = 'Time range'
 
@@ -36,6 +48,7 @@ export function RangeControl<T extends string>({
   options,
   label = RANGE_CONTROL_LABEL,
   variant = 'responsive',
+  pendingValue,
 }: Props<T>) {
   // The options are the only source of a value, so a value that is not one of
   // them (a stale event) is dropped here rather than cast to T.
@@ -50,6 +63,11 @@ export function RangeControl<T extends string>({
         className={variant === 'responsive' ? 'min-w-32' : undefined}
       >
         <SelectValue>
+          {pendingValue !== undefined && pendingValue !== value ? (
+            <span className="inline-flex size-3.5 shrink-0 items-center [&_svg]:size-full">
+              <Spinner />
+            </span>
+          ) : null}
           {options.find((option) => option.value === value)?.label}
         </SelectValue>
       </SelectTrigger>
@@ -72,7 +90,11 @@ export function RangeControl<T extends string>({
         aria-label={label}
         value={value}
         onValueChange={choose}
-        options={options}
+        options={options.map((option) =>
+          option.value === pendingValue && option.value !== value
+            ? { ...option, icon: PENDING_ICON }
+            : option,
+        )}
         className="hidden sm:inline-flex"
       />
     </>

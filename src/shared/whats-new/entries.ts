@@ -93,4 +93,15 @@ export const PRODUCT_UPDATES: readonly ProductUpdate[] = [
     icon: 'QrCode',
     showMe: { to: '/properties/$propertyId/people', needsProperty: true },
   },
+  {
+    id: '2026-12-01-google-compare-months',
+    publishedOn: '2026-12-01',
+    kind: 'highlight',
+    audience: 'everyone',
+    requires: { capability: 'property.read_gbp_performance' },
+    title: 'Compare your Google numbers with any month',
+    body: 'See profile views, calls and directions next to the period before, the month before or the same month last year.',
+    icon: 'ChartLine',
+    showMe: { to: '/properties/$propertyId/google', needsProperty: true },
+  },
 ]

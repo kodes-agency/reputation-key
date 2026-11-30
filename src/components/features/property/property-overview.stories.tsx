@@ -10,6 +10,8 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { AuthedRouterDecorator } from '../../../../.storybook/AuthedRouterDecorator'
 import type { DashboardData, GoogleNumbersView } from '#/contexts/reporting/public-api'
+import { googlePerformanceReportFixture } from '#/contexts/integration/performance/ui/google-performance-report-fixtures'
+import { formatNumber } from '#/shared/format/format'
 import type { getPropertyGooglePerformance } from '#/contexts/integration/server/google-performance'
 import type { getGuestVoiceV2Fn } from '#/contexts/ai/server/guest-voice-v2'
 import { reviewId } from '#/shared/domain/ids'
@@ -53,59 +55,15 @@ const googleUnavailable = {
   renewLease,
 }
 
-function metric(value: number | null, deltaPercent: number | null) {
-  return {
-    label: 'Total profile impressions',
-    value,
-    priorValue: null,
-    deltaPercent,
-    availability: 'ready' as const,
-    completeDayCount: 30,
-    priorCompleteDayCount: 30,
-  }
-}
+const googleReport = googlePerformanceReportFixture()
+const googleViews = googleReport.metrics.find((entry) => entry.key === 'views')?.current
+  .total
 
 const googleReady = {
   getPerformance: (async () => ({
     status: 'ready',
-    data: {
-      contractVersion: 1,
-      catalogVersion: '2026-12-01',
-      sourceLabel: 'Google Business Profile',
-      retrievedAt: '2026-08-12T12:20:00.000Z',
-      contentExpiresAt: '2030-08-12T12:35:00.000Z',
-      contentTtlSeconds: 900,
-      authorizationLease: {
-        leaseRef: 'v1.performance-30d',
-        expiresAt: '2030-08-12T12:20:30.000Z',
-        ttlSeconds: 30,
-        renewAfterMs: 10_000 as const,
-      },
-      period: {
-        preset: '30d',
-        timezone: 'Europe/Sofia',
-        currentStartLocalDate: '2026-06-01',
-        currentEndLocalDate: '2026-06-30',
-        priorStartLocalDate: '2026-05-02',
-        priorEndLocalDate: '2026-05-31',
-      },
-      sourceHealth: {
-        state: 'ready',
-        providerCheckedThroughLocalDate: '2026-06-30',
-        latestReturnedDataLocalDate: '2026-06-30',
-        latestCompleteCoreLocalDate: '2026-06-30',
-        dataLagDays: 0,
-      },
-      headlines: {
-        totalProfileImpressions: metric(1_190, -19.5),
-        websiteClicks: metric(17, -37),
-        callClicks: metric(15, -28.6),
-        directionRequests: metric(50, -38.3),
-      },
-      discoverySeries: [],
-      actionSeries: [],
-      additionalInteractions: [],
-    },
+    // The fixture's 15 minutes are the real calendar's; a story outlives them.
+    data: { ...googleReport, contentExpiresAt: '2030-08-12T12:35:00.000Z' },
   })) as unknown as typeof getPropertyGooglePerformance,
   renewLease,
 }
@@ -246,7 +204,7 @@ export const Ready: Story = {
     expect(canvas.getByText('4.3')).toBeVisible()
     expect(canvas.getByText('412 reviews on Google')).toBeVisible()
     expect(canvas.queryByText(/over the last 30 days/)).toBeNull()
-    expect(await canvas.findByText('1,190')).toBeVisible()
+    expect(await canvas.findByText(formatNumber(googleViews ?? 0))).toBeVisible()
     expect(canvas.getByText(/the rating is Google’s own/)).toBeVisible()
 
     // Every tile is the door to the page that explains it.
@@ -420,7 +378,7 @@ export const Compact390: Story = {
   parameters: { viewport: { defaultViewport: 'mobileStaff' } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    expect(await canvas.findByText('1,190')).toBeVisible()
+    expect(await canvas.findByText(formatNumber(googleViews ?? 0))).toBeVisible()
     const height = canvasElement.ownerDocument.documentElement.scrollHeight
     expect(height).toBeLessThanOrEqual(844 * 2)
   },

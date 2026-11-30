@@ -100,3 +100,24 @@ export function ProgressBar({
     </div>
   )
 }
+
+/**
+ * A bar for waiting with no count to show: a `progressbar` with no value, a full
+ * fill that pulses (opacity only, still for reduced motion). It sits across the
+ * top of what is loading; the words beside it say what is loading.
+ */
+export function BusyBar({
+  label,
+  className,
+}: Readonly<{ label: string; className?: string }>) {
+  return (
+    <div
+      role="progressbar"
+      data-slot="busy-bar"
+      aria-label={label}
+      className={cn('h-1 w-full overflow-hidden rounded-full bg-muted', className)}
+    >
+      <div className="h-full w-full animate-pulse rounded-full bg-primary motion-reduce:animate-none" />
+    </div>
+  )
+}

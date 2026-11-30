@@ -9,10 +9,15 @@ import { tracedHandler } from '#/shared/observability/traced-server-fn'
 import { getPropertyGoogleSearchWordsInputSchema } from '#/shared/google-contracts/google-search-words-contract'
 import {
   getPropertyGooglePerformanceInputSchema,
-  probeGooglePerformanceHistoryInputSchema,
   renewPropertyGooglePerformanceLeaseInputSchema,
 } from '../performance/contracts'
 
+/**
+ * The Google page's read: a period (a preset or a month) and its comparison.
+ * A comparison the period does not offer is refused here, since the address
+ * already put it back to the period's default; whether Google reaches the
+ * period is the read's answer (`period_out_of_range`).
+ */
 export const getPropertyGooglePerformance = createServerFn({ method: 'GET' })
   .validator(getPropertyGooglePerformanceInputSchema)
   .handler(
@@ -33,7 +38,8 @@ export const getPropertyGooglePerformance = createServerFn({ method: 'GET' })
         try {
           return await getPerformance({
             propertyId: propertyId(data.propertyId),
-            preset: data.preset,
+            period: data.period,
+            compare: data.compare,
             actor,
           })
         } catch (error) {
@@ -104,30 +110,5 @@ export const renewPropertyGooglePerformanceLease = createServerFn({
       },
       'POST',
       'integration.renewPropertyGooglePerformanceLease',
-    ),
-  )
-
-/** TEMPORARY read-only history probe (Account Admin only); deleted with W1. */
-export const probeGooglePerformanceHistory = createServerFn({ method: 'POST' })
-  .validator(probeGooglePerformanceHistoryInputSchema)
-  .handler(
-    tracedHandler(
-      async ({ data }) => {
-        disableResponseCaching()
-        const headers = await headersFromContext()
-        const actor = await resolveTenantContext(headers)
-        const probeHistory = getContainer().integrationPublicApi.performance.probeHistory
-        if (!probeHistory) {
-          return { status: 'unavailable', reason: 'integration_unavailable' } as const
-        }
-
-        try {
-          return await probeHistory({ propertyId: propertyId(data.propertyId), actor })
-        } catch (error) {
-          throw catchUntagged(error)
-        }
-      },
-      'POST',
-      'integration.probeGooglePerformanceHistory',
     ),
   )

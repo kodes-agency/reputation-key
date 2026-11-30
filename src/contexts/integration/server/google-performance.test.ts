@@ -1,13 +1,11 @@
-// The history probe's server function: it must never be cached, and what the
-// use case answers for a caller who is not an Account Admin reaches the caller.
+import { withStartContext } from '#/shared/testing/tanstack-start-als'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const PROPERTY_ID = '10000000-0000-4000-8000-000000000001'
-
 const mocks = vi.hoisted(() => ({
-  disableResponseCaching: vi.fn(),
+  getPerformance: vi.fn(),
+  renewLease: vi.fn(),
   resolveTenantContext: vi.fn(),
-  probeHistory: vi.fn(),
+  setResponseHeader: vi.fn(),
   getSearchWords: vi.fn(),
 }))
 
@@ -27,82 +25,116 @@ vi.mock('@tanstack/react-start', () => ({
     return builder
   },
 }))
+vi.mock('#/composition', () => ({
+  getContainer: () => ({
+    integrationPublicApi: {
+      performance: {
+        get: mocks.getPerformance,
+        renewLease: mocks.renewLease,
+        getSearchWords: mocks.getSearchWords,
+      },
+    },
+  }),
+}))
 vi.mock('#/shared/auth/headers', () => ({
   headersFromContext: vi.fn(async () => new Headers()),
 }))
 vi.mock('#/shared/auth/middleware', () => ({
   resolveTenantContext: mocks.resolveTenantContext,
 }))
-vi.mock('#/shared/http/no-store.server', () => ({
-  disableResponseCaching: mocks.disableResponseCaching,
+vi.mock('@tanstack/react-start/server', () => ({
+  setResponseHeader: mocks.setResponseHeader,
 }))
 vi.mock('#/shared/observability/traced-server-fn', () => ({
-  tracedHandler: (fn: unknown) => fn,
-}))
-vi.mock('#/composition', () => ({
-  getContainer: () => ({
-    integrationPublicApi: {
-      performance: {
-        probeHistory: mocks.probeHistory,
-        getSearchWords: mocks.getSearchWords,
-      },
-    },
-  }),
+  tracedHandler: (handler: unknown) => handler,
 }))
 
 import {
   getPropertyGoogleSearchWords,
-  probeGooglePerformanceHistory,
+  getPropertyGooglePerformance,
+  renewPropertyGooglePerformanceLease,
 } from './google-performance'
 
-const call = () =>
-  (
-    probeGooglePerformanceHistory as unknown as (o: { data: unknown }) => Promise<unknown>
-  )({ data: { propertyId: PROPERTY_ID } })
+const PROPERTY_ID = '00000000-0000-4000-8000-000000000001'
+const actor = {
+  organizationId: '00000000-0000-4000-8000-000000000002',
+  userId: 'user-1',
+  role: 'AccountAdmin',
+}
 
-beforeEach(() => vi.clearAllMocks())
-
-describe('probeGooglePerformanceHistory', () => {
-  it('turns response caching off before it does anything else', async () => {
-    mocks.resolveTenantContext.mockRejectedValue(new Error('no session'))
-
-    await expect(call()).rejects.toThrow('no session')
-
-    expect(mocks.disableResponseCaching).toHaveBeenCalledTimes(1)
-    expect(mocks.probeHistory).not.toHaveBeenCalled()
+describe('Google Performance server functions', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.resolveTenantContext.mockResolvedValue(actor)
   })
 
-  it('hands a non-admin caller the refusal the use case gives', async () => {
-    const actor = { role: 'PropertyManager' }
-    mocks.resolveTenantContext.mockResolvedValue(actor)
-    mocks.probeHistory.mockResolvedValue({
-      status: 'refused',
-      reason: 'account_admin_required',
-    })
+  it.each([
+    ['28d', 'previous'],
+    ['175d', 'last_year'],
+    ['2026-10', 'month_before'],
+    ['2025-11', 'last_year'],
+  ] as const)(
+    'forwards %s against %s with the resolved tenant actor, uncached',
+    async (period, compare) => {
+      mocks.getPerformance.mockResolvedValue({ status: 'ready', data: {} })
 
-    await expect(call()).resolves.toEqual({
-      status: 'refused',
-      reason: 'account_admin_required',
+      await withStartContext(() =>
+        getPropertyGooglePerformance({
+          data: { propertyId: PROPERTY_ID, period, compare },
+        }),
+      )
+      expect(mocks.getPerformance).toHaveBeenCalledWith({
+        propertyId: PROPERTY_ID,
+        period,
+        compare,
+        actor,
+      })
+      expect(mocks.setResponseHeader).toHaveBeenCalledWith(
+        'Cache-Control',
+        'private, no-store, max-age=0',
+      )
+    },
+  )
+
+  it('forwards opaque lease renewal and contains application failure', async () => {
+    mocks.renewLease.mockRejectedValue(new Error('provider unavailable'))
+
+    await withStartContext(() =>
+      renewPropertyGooglePerformanceLease({
+        data: { propertyId: PROPERTY_ID, leaseRef: 'lease-ref' },
+      }),
+    )
+    expect(mocks.renewLease).toHaveBeenCalledWith({
+      propertyId: PROPERTY_ID,
+      leaseRef: 'lease-ref',
+      actor,
     })
-    expect(mocks.probeHistory).toHaveBeenCalledWith(expect.objectContaining({ actor }))
-    expect(mocks.disableResponseCaching).toHaveBeenCalledTimes(1)
   })
 })
 
 describe('getPropertyGoogleSearchWords', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
   const callWords = (data: unknown) =>
-    (
-      getPropertyGoogleSearchWords as unknown as (o: {
-        data: unknown
-      }) => Promise<unknown>
-    )({ data })
+    withStartContext(() =>
+      (
+        getPropertyGoogleSearchWords as unknown as (o: {
+          data: unknown
+        }) => Promise<unknown>
+      )({ data }),
+    )
 
   it('turns response caching off before resolving the caller', async () => {
     mocks.resolveTenantContext.mockRejectedValue(new Error('no session'))
 
     await expect(callWords({ propertyId: PROPERTY_ID })).rejects.toThrow('no session')
 
-    expect(mocks.disableResponseCaching).toHaveBeenCalledTimes(1)
+    expect(mocks.setResponseHeader).toHaveBeenCalledWith(
+      'Cache-Control',
+      'private, no-store, max-age=0',
+    )
     expect(mocks.getSearchWords).not.toHaveBeenCalled()
   })
 

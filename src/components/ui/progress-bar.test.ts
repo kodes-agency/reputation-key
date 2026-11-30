@@ -12,7 +12,7 @@ import {
   readTokenBlock,
   resolveColour,
 } from '#/shared/testing/oklch-contrast'
-import { ProgressBar, progressFraction, TONE_BAR } from './progress-bar'
+import { BusyBar, ProgressBar, progressFraction, TONE_BAR } from './progress-bar'
 import type { Tone } from './tone'
 
 const render = (props: Parameters<typeof ProgressBar>[0]) =>
@@ -124,5 +124,17 @@ describe.each([
     const fill = composite(resolveColour(token, tokens, base), track, alpha)
 
     expect(contrastRatio(fill, track)).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe('BusyBar', () => {
+  it('is a progressbar with a name and no value, and holds still for reduced motion', () => {
+    const html = renderToStaticMarkup(
+      createElement(BusyBar, { label: 'Loading from Google' }),
+    )
+    expect(html).toContain('role="progressbar"')
+    expect(html).toContain('aria-label="Loading from Google"')
+    expect(html).not.toContain('aria-valuenow')
+    expect(html).toContain('motion-reduce:animate-none')
   })
 })

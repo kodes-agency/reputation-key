@@ -202,7 +202,7 @@ export const SERVER_FUNCTION_POLICY_EXEMPTIONS: readonly ServerFunctionPolicyExe
     },
     googlePerformance(
       'getPropertyGooglePerformance',
-      'Live Google Performance for one Property.',
+      'Live Google Performance for one Property, a chosen period and its comparison.',
     ),
     googlePerformance(
       'getPropertyGoogleSearchWords',
@@ -211,10 +211,6 @@ export const SERVER_FUNCTION_POLICY_EXEMPTIONS: readonly ServerFunctionPolicyExe
     googlePerformance(
       'renewPropertyGooglePerformanceLease',
       'Renews the lease of a Performance read.',
-    ),
-    googlePerformance(
-      'probeGooglePerformanceHistory',
-      'Temporary Account Admin probe of how far back Google serves Performance data; returns counts only.',
     ),
     {
       file: 'src/shared/auth/auth.functions.ts',

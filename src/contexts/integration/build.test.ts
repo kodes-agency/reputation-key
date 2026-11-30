@@ -217,7 +217,9 @@ describe('buildIntegrationContext provider slots (BQC-6.1)', () => {
     )
 
     expect(complete.publicApi.performance.get).not.toBeNull()
+    expect(complete.publicApi.performance.get).not.toBeNull()
     expect(complete.publicApi.performance.renewLease).not.toBeNull()
+    expect(missingLease.publicApi.performance.get).toBeNull()
     expect(missingLease.publicApi.performance.get).toBeNull()
     expect(missingLease.publicApi.performance.renewLease).toBeNull()
   })

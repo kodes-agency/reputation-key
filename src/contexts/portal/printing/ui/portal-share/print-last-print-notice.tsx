@@ -25,7 +25,7 @@ export function PrintLastPrintNotice({ printState }: Props) {
       <History aria-hidden="true" />
       <div className="col-start-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <AlertTitle className="line-clamp-none">{notice.title}</AlertTitle>
+          <AlertTitle wrap>{notice.title}</AlertTitle>
           {notice.photoLine === null ? null : (
             <AlertDescription>{notice.photoLine}</AlertDescription>
           )}

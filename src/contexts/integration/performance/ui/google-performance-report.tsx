@@ -1,34 +1,21 @@
 import { useServedNow } from '#/components/hooks/served-clock'
 import { useEffect, useState } from 'react'
-import type { PropertyGooglePerformanceReportV1 } from '#/shared/google-contracts/google-performance-report-contract'
-import {
-  dashboardRangeComparisonLabel,
-  toPerformancePreset,
-  type DashboardRange,
-} from '#/shared/dashboard/dashboard-range'
+import type { PropertyGooglePerformanceReportV2 } from '#/shared/google-contracts/google-performance-report-contract'
 import { StatusBadge, type StatusMap } from '#/components/ui/status-badge'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '#/components/ui/card'
 import { ExplainTrigger } from '#/components/ui/explain-trigger'
 import { DescriptionItem, DescriptionList } from '#/components/ui/description-list'
-import { MetricStrip } from '#/components/ui/metric-strip'
 import { Popover, PopoverContent } from '#/components/ui/popover'
 import { GlossaryTerm } from '#/components/ui/glossary-term'
 import { formatDateTime } from '#/shared/format/format-date-time'
 import { formatLocalDate } from '#/shared/format/format'
-import { GooglePerformanceChart } from './google-performance-chart'
-import {
-  GooglePerformanceHeadlines,
-  GooglePerformanceMetric,
-} from './google-performance-metrics'
+import { GooglePerformanceActionsBand } from './google-performance-actions-band'
+import { GooglePerformanceCompareChart } from './google-performance-compare-chart'
+import { GooglePerformanceDiscoveryBand } from './google-performance-discovery-band'
+import { GooglePerformanceViewsBand } from './google-performance-views-band'
+import { GOOGLE_PERFORMANCE_ACTIONS } from './google-performance-words'
 
 const SOURCE_STATUS: StatusMap<
-  PropertyGooglePerformanceReportV1['sourceHealth']['state']
+  PropertyGooglePerformanceReportV2['sourceHealth']['state']
 > = {
   ready: { label: 'Current', tone: 'positive' },
   partial: { label: 'Partial coverage', tone: 'warn' },
@@ -74,7 +61,7 @@ function useFreshnessClock(): Date {
 
 export function GooglePerformanceSourceStatus({
   report,
-}: Readonly<{ report: PropertyGooglePerformanceReportV1 }>) {
+}: Readonly<{ report: PropertyGooglePerformanceReportV2 }>) {
   const now = useFreshnessClock()
   const status = SOURCE_STATUS[report.sourceHealth.state]
   const statusLabel = status.label
@@ -120,8 +107,8 @@ export function GooglePerformanceSourceStatus({
               </DescriptionItem>
               <DescriptionItem term="Timezone">{report.period.timezone}</DescriptionItem>
               <DescriptionItem term="Period">
-                {dayText(report.period.currentStartLocalDate)}–
-                {dayText(report.period.currentEndLocalDate)}
+                {dayText(report.period.current.startLocalDate)}–
+                {dayText(report.period.current.endLocalDate)}
               </DescriptionItem>
               <DescriptionItem term="Data lag">
                 {report.sourceHealth.dataLagDays === null
@@ -151,79 +138,96 @@ export function GooglePerformanceSourceStatus({
   )
 }
 
+const ABOUT_LINES: readonly Readonly<{ term: string; text: string }>[] = [
+  {
+    term: 'Profile views',
+    text: 'count how often your profile was seen on Google Search and Maps. One person counts at most once a day on each, so views are not people.',
+  },
+  {
+    term: 'Calls',
+    text: 'are taps on Call; Google cannot tell whether a call was answered. Actions are never divided by views: there is no conversion rate.',
+  },
+  {
+    term: 'The change',
+    text: 'is always shown, as a count and a percentage: “−3 · −50%”. If the earlier period had none, it reads “+5 · none before”; no difference reads “No change”.',
+  },
+  {
+    term: 'Red and green',
+    text: 'mark only moves bigger than ordinary ups and downs. Smaller moves keep their numbers in grey and never lead a headline.',
+  },
+  {
+    term: 'Late days',
+    text: 'Google reports days 1 to 5 days late. Days not in yet are hatched gaps, never zeros. When days are missing on either side, both sides count only the days both have, and the page says how many.',
+  },
+  {
+    term: 'A month against a month',
+    text: 'compares totals, even when one has more days (“31 days against 30”). A month still in progress is compared with the same days of the month before.',
+  },
+  {
+    term: 'Live figures.',
+    text: 'They come from Google Business Profile each time you open this page, stay for at most 15 minutes and are never saved.',
+  },
+]
+
+function GooglePerformanceAbout() {
+  return (
+    <details className="rounded-lg border px-4">
+      <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">
+        About these numbers
+      </summary>
+      <ul className="flex flex-col gap-2 pb-4 text-xs leading-relaxed text-muted-foreground">
+        {ABOUT_LINES.map((line) => (
+          <li key={line.term}>
+            <b className="font-medium text-foreground">{line.term}</b> {line.text}
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
+/**
+ * Three questions, each a band: is the profile seen more, what did people do,
+ * how did they find you. The chart is the same one under the views band and
+ * under each action row that opens.
+ */
 export function GooglePerformanceReport({
   report,
-  range,
+  onCompareLastYear,
 }: Readonly<{
-  report: PropertyGooglePerformanceReportV1
-  range: DashboardRange
+  report: PropertyGooglePerformanceReportV2
+  onCompareLastYear?: () => void
 }>) {
-  // The report compares the window with the one just before it, at the length
-  // Google can serve (`all` is clamped to the six months it reaches back).
-  const comparisonLabel =
-    dashboardRangeComparisonLabel(toPerformancePreset(range)) ?? 'vs the previous period'
-  const hasAdditionalInteractions = report.additionalInteractions.some(
-    (metric) => metric.value !== null && metric.value !== 0,
-  )
-
   return (
-    <div className="flex flex-col gap-6">
-      <GooglePerformanceHeadlines report={report} comparisonLabel={comparisonLabel} />
-      <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
-        <GooglePerformanceChart
-          title="How people found you"
-          description="Search and Maps profile views by device."
-          valueLabel="profile views"
-          range={range}
-          series={report.discoverySeries}
-        />
-        <GooglePerformanceChart
-          title="What people did"
-          description="Website, call, direction, and message actions."
-          valueLabel="actions"
-          range={range}
-          series={report.actionSeries}
-        />
-      </div>
-      {hasAdditionalInteractions ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              <h2 className="text-lg font-semibold tracking-tight">
-                Additional interactions
-              </h2>
-            </CardTitle>
-            <CardDescription>
-              Other actions reported by Google for this period.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <MetricStrip
-              aria-label="Additional Google interactions"
-              variant="tiles"
-              columns={3}
-            >
-              {report.additionalInteractions.map((metric) => (
-                <GooglePerformanceMetric
-                  key={metric.label}
-                  metric={metric}
-                  comparisonLabel={comparisonLabel}
-                />
-              ))}
-            </MetricStrip>
-          </CardContent>
-        </Card>
-      ) : null}
-      <details className="rounded-lg border px-4">
-        <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">
-          About these numbers
-        </summary>
-        <p className="pb-4 text-xs leading-relaxed text-muted-foreground">
-          Profile impressions count profile views on Search and Maps. Call clicks count
-          clicks on the call action, not completed calls. Google may omit zero or
-          unavailable daily values; RepKey does not estimate them.
-        </p>
-      </details>
+    <div className="@container flex min-w-0 flex-col gap-4">
+      <GooglePerformanceViewsBand
+        report={report}
+        {...(onCompareLastYear ? { onCompareLastYear } : {})}
+        chart={
+          <GooglePerformanceCompareChart
+            report={report}
+            metricKey="views"
+            title="Profile views"
+            noun="profile views"
+          />
+        }
+      />
+      <GooglePerformanceActionsBand
+        report={report}
+        renderDays={(key) => {
+          const action = GOOGLE_PERFORMANCE_ACTIONS.find((entry) => entry.key === key)
+          return action ? (
+            <GooglePerformanceCompareChart
+              report={report}
+              metricKey={key}
+              title={action.name}
+              noun={action.noun}
+            />
+          ) : null
+        }}
+      />
+      <GooglePerformanceDiscoveryBand report={report} />
+      <GooglePerformanceAbout />
     </div>
   )
 }

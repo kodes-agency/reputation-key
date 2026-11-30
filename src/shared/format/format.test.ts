@@ -15,6 +15,7 @@ import {
   formatMonthYear,
   formatNumber,
   formatShortDate,
+  formatSignedPercent,
   formatTime,
   formatTimestamp,
   formatZonedTimestamp,
@@ -250,5 +251,21 @@ describe('plural', () => {
     expect(plural(1, 'review', 'reviews')).toBe('1 review')
     expect(plural(0, 'review', 'reviews')).toBe('0 reviews')
     expect(plural(3, 'person', 'people')).toBe('3 people')
+  })
+})
+
+describe('formatSignedPercent', () => {
+  it('signs a percent and keeps one decimal under 10', () => {
+    expect(formatSignedPercent(12.4)).toBe('+12%')
+    expect(formatSignedPercent(-3.46)).toBe('\u22123.5%')
+  })
+
+  it('keeps the sign of a move too small to print', () => {
+    expect(formatSignedPercent(0.01)).toBe('+<0.1%')
+    expect(formatSignedPercent(-0.04)).toBe('\u2212<0.1%')
+  })
+
+  it('prints zero without a sign', () => {
+    expect(formatSignedPercent(0)).toBe('0%')
   })
 })

@@ -34,7 +34,9 @@ describe('getPropertyGooglePerformance', () => {
     const { admin, property } = await hotel()
 
     const response = await harness.respondAs(admin, () =>
-      getPropertyGooglePerformance({ data: { propertyId: property.id, preset: '30d' } }),
+      getPropertyGooglePerformance({
+        data: { propertyId: property.id, period: '2026-10', compare: 'month_before' },
+      }),
     )
 
     expect(response.ok && response.value).toEqual({
@@ -51,7 +53,7 @@ describe('getPropertyGooglePerformance', () => {
     await expect(
       harness.callAs(null, () =>
         getPropertyGooglePerformance({
-          data: { propertyId: property.id, preset: '30d' },
+          data: { propertyId: property.id, period: '28d', compare: 'previous' },
         }),
       ),
     ).rejects.toMatchObject({ code: 'unauthorized', status: 401 })
@@ -60,28 +62,35 @@ describe('getPropertyGooglePerformance', () => {
   it.each([
     [
       'a Property id that is not a UUID',
-      { propertyId: 'property-1', preset: '30d' },
+      { propertyId: 'property-1', period: '28d', compare: 'previous' },
       /propertyId/,
     ],
     [
-      'a preset outside the offered ranges',
-      { propertyId: 'ignored', preset: '14d' },
-      /preset/,
+      'a comparison the preset does not offer',
+      { period: '28d', compare: 'month_before' },
+      /compare/,
     ],
     [
+      'a comparison the month does not offer',
+      { period: '2026-10', compare: 'previous' },
+      /compare/,
+    ],
+    ['a retired preset', { period: '30d', compare: 'previous' }, /period/],
+    ['a malformed month', { period: '2026-13', compare: 'month_before' }, /period/],
+    [
       'an extra key',
-      { propertyId: 'ignored', preset: '30d', actor: 'someone' },
-      /actor|unrecognized/i,
+      { period: '28d', compare: 'previous', preset: '30d' },
+      /preset|unrecognized/i,
     ],
   ])('refuses %s', async (_name, data, message) => {
     const { admin, property } = await hotel()
-    const input = {
-      ...data,
-      propertyId: data.propertyId === 'ignored' ? property.id : data.propertyId,
-    }
 
     await expect(
-      harness.callAs(admin, () => getPropertyGooglePerformance({ data: input as never })),
+      harness.callAs(admin, () =>
+        getPropertyGooglePerformance({
+          data: { propertyId: property.id, ...data } as never,
+        }),
+      ),
     ).rejects.toThrow(message)
   })
 })

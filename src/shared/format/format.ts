@@ -246,6 +246,22 @@ export function formatNumber(value: number, options: NumberStyle = {}): string {
   return formatter.format(value)
 }
 
+const SMALL_PERCENT = 10
+const TINY_PERCENT = 0.05
+
+/**
+ * A change as a signed percent: "+12%", "\u22123.4%", and "+<0.1%" for a move too
+ * small to print, which keeps its sign. Zero is "0%".
+ */
+export function formatSignedPercent(percent: number): string {
+  if (percent === 0) return '0%'
+  const sign = percent < 0 ? '\u2212' : '+'
+  const size = Math.abs(percent)
+  if (size < TINY_PERCENT) return `${sign}<0.1%`
+  const digits = size < SMALL_PERCENT ? 1 : 0
+  return `${sign}${formatNumber(size, { maximumFractionDigits: digits })}%`
+}
+
 /** "1 review", "3 reviews": the count and its noun; `many` defaults to `one` plus "s". */
 export function plural(count: number, one: string, many = `${one}s`): string {
   return `${count} ${count === 1 ? one : many}`

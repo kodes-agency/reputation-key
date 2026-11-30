@@ -133,6 +133,35 @@ export const StaticNoticeWithAction: Story = {
   },
 }
 
+/**
+ * A long title wraps (`AlertTitle wrap`) instead of being clamped to one line,
+ * and a description that carries an action sets the words and the action a step
+ * apart (`AlertDescription spaced`).
+ */
+export const LongTitleWithSpacedAction: Story = {
+  render: () => (
+    <Alert variant="info">
+      <AlertTitle wrap>
+        Performance is not available for this property because Google has not shared it
+        with Reputation Key yet
+      </AlertTitle>
+      <AlertDescription spaced>
+        <span>Connect the Business Profile that owns this property.</span>
+        <Button size="sm" variant="outline">
+          Open integrations
+        </Button>
+      </AlertDescription>
+    </Alert>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(canvas.getByRole('status')).toHaveTextContent(
+      'because Google has not shared it',
+    )
+    expect(canvas.getByRole('button', { name: 'Open integrations' })).toBeVisible()
+  },
+}
+
 /** The plain card: the caller brings its own icon, or none. */
 export const Plain: Story = {
   render: () => (

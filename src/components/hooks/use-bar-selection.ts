@@ -47,6 +47,8 @@ export function useBarSelection(count: number, centers?: readonly number[]) {
   return {
     active,
     selected,
+    /** Choose a bar from outside the plot (a step button); null shows no bar. */
+    select: setActive,
     interactionProps: {
       onKeyDown,
       onPointerDown: selectPointer,

@@ -15,7 +15,6 @@ import {
 } from './google-performance-authorizer.server'
 import { createGetPropertyGooglePerformance } from './get-property-google-performance.server'
 import { createRenewGooglePerformanceLease } from './renew-google-performance-lease.server'
-import { createGooglePerformanceHistoryProbe } from './google-performance-probe.server'
 import { createGooglePerformanceAdapter } from './google-performance.adapter.server'
 import { createGetPropertyGoogleSearchWords } from './get-property-google-search-words.server'
 import { createGoogleSearchWordsAdapter } from './google-search-words.adapter.server'
@@ -36,7 +35,7 @@ import { createSingle401RefreshExecutor } from '../provider/google-client.server
  *
  * `src/shared/architecture/google-performance-live-boundary.test.ts` asserts
  * `validateGooglePerformanceLiveDependencies` over this array AND parses the
- * real call site to require the injected property names to match `injectedAs`
+ * real call sites to require the injected property names to match `injectedAs`
  * exactly, so a new injected dependency cannot be added without appearing here
  * (and therefore without facing the validator). The same test walks the use
  * case's transitive runtime module graph against the forbidden module paths, so
@@ -128,17 +127,12 @@ export type GooglePerformanceRuntime = Readonly<{
     typeof createGetPropertyGoogleSearchWords
   > | null
   renewGooglePerformanceLease: ReturnType<typeof createRenewGooglePerformanceLease> | null
-  /** TEMPORARY history probe; deleted with the Performance redesign (W1). */
-  probeGooglePerformanceHistory: ReturnType<
-    typeof createGooglePerformanceHistoryProbe
-  > | null
 }>
 
 const UNAVAILABLE: GooglePerformanceRuntime = Object.freeze({
   getPropertyGooglePerformance: null,
   getPropertyGoogleSearchWords: null,
   renewGooglePerformanceLease: null,
-  probeGooglePerformanceHistory: null,
 })
 
 /**
@@ -266,8 +260,8 @@ export const createGooglePerformanceRuntime = (
       nowMs,
     })
   // ADR 0050 §10 live boundary. Every property injected here MUST have a
-  // matching entry in GOOGLE_PERFORMANCE_LIVE_DEPENDENCY_DESCRIPTORS above;
-  // the architecture test parses this call and fails on any drift.
+  // matching entry in GOOGLE_PERFORMANCE_LIVE_DEPENDENCY_DESCRIPTORS above; the
+  // architecture test parses this call and fails on any drift.
   const getPropertyGooglePerformance = createGetPropertyGooglePerformance({
     authorize,
     fetchReport,
@@ -288,17 +282,9 @@ export const createGooglePerformanceRuntime = (
     clock: deps.clock,
     logger: deps.logger,
   })
-  // TEMPORARY: same authorizer, adapter and clock as the live read; no lease,
-  // because the probe returns counts only and nothing to renew.
-  const probeGooglePerformanceHistory = createGooglePerformanceHistoryProbe({
-    authorize,
-    fetchReport,
-    clock: deps.clock,
-  })
   return Object.freeze({
     getPropertyGooglePerformance,
     getPropertyGoogleSearchWords,
     renewGooglePerformanceLease,
-    probeGooglePerformanceHistory,
   })
 }
