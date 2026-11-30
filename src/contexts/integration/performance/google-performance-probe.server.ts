@@ -160,7 +160,7 @@ export function createGooglePerformanceHistoryProbe(
       }
     } catch (error) {
       const mapped = mapProviderError(error)
-      const errorCode = mapped.status === 'error' ? mapped.errorCode : mapped.reason
+      const errorCode = mapped.errorCode
       return {
         ...window,
         source: null,
