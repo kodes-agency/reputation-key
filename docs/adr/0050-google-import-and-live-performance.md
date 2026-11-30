@@ -11,6 +11,8 @@ Accepted 2026-08-10 and amended 2026-08-12 under the former `railway_closed_beta
 
 **Amended 2026-09-15 (connection label).** §5 now also requests the basic `email` scope. Connections read "Organization Google account" everywhere because `sub` was all RepKey knew, and merchants could not tell which Google account they had connected. The verified `email` claim of the same signed ID token is stored on the connection as a display label only; `sub` stays the sole identity, and the address is redacted wherever `sub` is.
 
+**Amended 2026-12-01 (search keywords).** Live Performance also reads the searches that showed a Property, one month at a time, through the typed route `performance.keywords` (§7). The keywords and their counts are Performance values: they live under the same lease and 15-minute limit, and their text appears only in the open page (§3). The route catalogue version moves to `2026-12-01`. The Privacy Notice (3.10) and the Google Business Profile Access Disclosure (2.8) describe the read when it ships; the 14-day wait is waived for that notice and no note goes to Google first (`docs/obligations.md` §2, 2026-11-30).
+
 ## Context
 
 This decision preserves the external Google content, OAuth, provider-route, and
@@ -54,6 +56,8 @@ The controlled runtime uses read-only roots, tmpfs-only writable/temp locations,
 
 Request-lifetime period sums and chart composition are reporting transformations, not durable manipulation.
 
+Search keywords and their counts are Performance values under the same lease and 15-minute deadline; their text appears only in the open page. Matching them against the Property's name is chart composition in the browser.
+
 ### 5. OAuth/OIDC integrity
 
 OAuth state v2 is a random 256-bit opaque handle. Provider Redis holds the authoritative record for at most ten minutes under an audience-separated HMAC. The record fixes organization, initiating user, server-selected purpose, connection mode/target or global absence, return-route key, independent OIDC nonce, PKCE S256 verifier/challenge, issue/expiry, and the initiating Better Auth session binding.
@@ -84,15 +88,16 @@ own; the keyring secret is also needed.
 
 All server-side Google traffic uses a separately authenticated egress gateway plus content-free execution-admission service. App/worker code has no direct provider socket path. The gateway has no generic `CONNECT`, accepts only typed route schemas, rejects redirects, and constructs provider URLs from validated suffixes.
 
-| Route                | Contract                                                                                                                                                                                     |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Account Management   | `GET https://mybusinessaccountmanagement.googleapis.com/v1/accounts`; `pageSize=20`; optional provider-held `pageToken`; parse `accounts`, `name`, `accountName`, and `role`                 |
-| Business Information | `GET https://mybusinessbusinessinformation.googleapis.com/v1/accounts/{accountId}/locations`; `pageSize=100`; read mask `name,title,storefrontAddress,categories`; preserve account identity |
-| Performance          | `GET https://businessprofileperformance.googleapis.com/v1/locations/{locationId}:fetchMultiDailyMetricsTimeSeries`; exact frozen metrics/date query; `prettyPrint=false`                     |
-| OAuth token          | fixed `https://oauth2.googleapis.com/token`                                                                                                                                                  |
-| OAuth revoke         | fixed Google revoke endpoint; cleanup permits only                                                                                                                                           |
-| OIDC JWKS            | fixed Google JWKS endpoint; redirects denied                                                                                                                                                 |
-| Reviews              | existing v4 behavior retained through typed routes                                                                                                                                           |
+| Route                       | Contract                                                                                                                                                                                               |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Account Management          | `GET https://mybusinessaccountmanagement.googleapis.com/v1/accounts`; `pageSize=20`; optional provider-held `pageToken`; parse `accounts`, `name`, `accountName`, and `role`                           |
+| Business Information        | `GET https://mybusinessbusinessinformation.googleapis.com/v1/accounts/{accountId}/locations`; `pageSize=100`; read mask `name,title,storefrontAddress,categories`; preserve account identity           |
+| Performance                 | `GET https://businessprofileperformance.googleapis.com/v1/locations/{locationId}:fetchMultiDailyMetricsTimeSeries`; exact frozen metrics/date query; `prettyPrint=false`                               |
+| Performance search keywords | `GET https://businessprofileperformance.googleapis.com/v1/locations/{locationId}/searchkeywords/impressions/monthly`; a one-month `monthlyRange`; `pageSize=100`; at most 2 pages; `prettyPrint=false` |
+| OAuth token                 | fixed `https://oauth2.googleapis.com/token`                                                                                                                                                            |
+| OAuth revoke                | fixed Google revoke endpoint; cleanup permits only                                                                                                                                                     |
+| OIDC JWKS                   | fixed Google JWKS endpoint; redirects denied                                                                                                                                                           |
+| Reviews                     | existing v4 behavior retained through typed routes                                                                                                                                                     |
 
 No request, caller, database row, environment override, or Property may provide an origin/path/query fragment. A sandbox profile accepts only exact TLS local-stack origins, rejects a Railway deployment identity, and uses a run-scoped local CA without disabling TLS verification.
 
@@ -110,6 +115,8 @@ The active Performance catalogue is:
 10. `BUSINESS_FOOD_MENU_CLICKS`
 
 `DAILY_METRIC_UNKNOWN` and deprecated `BUSINESS_FOOD_ORDERS` fail closed. Decoded Performance responses are capped at 5 MiB. Present values must be canonical non-negative int64 strings and no larger than `6_152_458_507_336` before conversion to `number`; omitted values are certified zero. Unknown/unrequested metrics, duplicates, malformed/partial/out-of-range dates, JSON numbers, negative/fractional/oversize values, and any sub-entity fail the whole report.
+
+Each search keyword row holds a lowercased keyword and either a canonical integer `value` or a `threshold`. Anything else fails the read. A keyword is non-empty, at most 256 characters, free of control characters and unique within the month; a page holds at most 100 rows and a decoded page is capped at 1 MiB. The read follows a page token once; a token left after the second page is dropped. The route uses the Performance quota policy `google-performance-read-v1` and the same execution permit capability, `property.read_gbp_performance`.
 
 ### 10. Live Performance reporting contract
 

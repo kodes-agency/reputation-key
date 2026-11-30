@@ -3,14 +3,14 @@ status: accepted
 accepted_by: Bozhidar Denev
 accepted_on: 2026-09-08
 corrected_on: 2026-10-13
-amended_on: 2026-11-13
+amended_on: 2026-12-01
 ---
 
 # Privacy Notice — Reputation Key Closed Beta
 
 **Status:** Accepted for publication
-**Effective date:** 2026-11-13
-**Version:** 3.9
+**Effective date:** 2026-12-01
+**Version:** 3.10
 **Accountable owner:** Bozhidar Denev
 
 ## 1. About this notice
@@ -108,6 +108,20 @@ is withheld from ordinary reads and external processing, but automatic deletion
 of the stored current source content is not active yet. Disconnecting Google or letting the
 connection lapse does not erase it early or restart the period. The Service no longer records separate per-review star values in Reporting.
 Existing copies remain with no enforced expiry and are being removed.
+
+While a Participant has a Property's Google page open, the Service reads
+Business Profile performance figures from Google, for the chosen period and the
+period it is compared with:
+
+- daily counts of profile views on Search and Maps, on phones and computers;
+- daily counts of taps to call, ask for directions, visit the website, send a
+  message, book, or open a menu;
+- for one month, the searches that showed the Property, each with Google's count
+  of people or "fewer than 15".
+
+Google does not tell the Service who searched or tapped. The figures are shown
+only in that page and are cleared within 15 minutes. They are not stored, logged,
+exported, used for goals or notifications, or sent to an AI provider.
 
 See the separate [Google Business Profile Access Disclosure](/privacy/google-access-disclosure).
 
@@ -356,6 +370,7 @@ repository:
 | Terminal notifications/email/digest evidence                                           | 90 days; open retry work is retained                                                                                                                                                                        |
 | Recent Activity                                                                        | 90 days                                                                                                                                                                                                     |
 | Operational Action History                                                             | Operational Action History has no active deletion rule                                                                                                                                                      |
+| Google Business Profile performance figures and searches                               | Not stored; held in the open page for at most 15 minutes                                                                                                                                                    |
 | Google-controlled source content                                                       | Per-row source-policy expiry; intended maximum 30 days from latest fetch                                                                                                                                    |
 | Optional masked Bug layout                                                             | Application expiry no later than 30 days after the report is submitted, then deleted by a daily clean-up; kept in the Service's own database and not sent to the error-monitoring provider                  |
 | Screenshot attached to a beta feedback report                                          | Not kept by the Service; sent to the error-monitoring provider with the report and kept by the provider with it                                                                                             |
@@ -454,7 +469,7 @@ West); no EU deployment exists.
 
 ## 9. Changes and contact
 
-This notice takes effect on 2026-11-13 and is version 3.9. It replaces version 3.8, effective 2026-11-12, which replaced version 3.7, effective 2026-11-11, which replaced version 3.6, effective 2026-11-07, which replaced version 3.5, effective 2026-11-06, which replaced version 3.4, effective 2026-11-03, which replaced version 3.3, effective 2026-11-02, which replaced version 3.2, effective 2026-11-02, which replaced version 3.1, effective 2026-11-01, which replaced version
+This notice takes effect on 2026-12-01 and is version 3.10. It replaces version 3.9, effective 2026-11-13, which replaced version 3.8, effective 2026-11-12, which replaced version 3.7, effective 2026-11-11, which replaced version 3.6, effective 2026-11-07, which replaced version 3.5, effective 2026-11-06, which replaced version 3.4, effective 2026-11-03, which replaced version 3.3, effective 2026-11-02, which replaced version 3.2, effective 2026-11-02, which replaced version 3.1, effective 2026-11-01, which replaced version
 3.0, which took effect on 2026-10-30 and had replaced version
 2.5, which took effect on 2026-10-16 and had replaced version 2.4, which took
 effect on 2026-10-16 and had replaced version 2.3, which took
@@ -590,3 +605,5 @@ Version 3.7 (2026-11-11) states that Property Trends has ended, so Review Analys
 Version 3.8 (2026-11-12) states that erasures made through the manual procedure and one-off purges are recorded before they delete anything, in separate object storage for 45 days, and repeated after a restore, and that guest withdrawals are recorded in the same way. It explains how Portal “All Time” totals are calculated, and states that the Service no longer records separate per-review star values in Reporting while existing copies are being removed. It takes effect on publication without a waiting period, on the accountable owner's decision for the two closed-beta Organizations the owner controls. Existing users are not asked to accept again.
 
 Version 3.9 (2026-11-13) changes no term of this notice. It moves with Participation Agreement version 2.10, which names the Operator's four feature switches. It takes effect on publication without a waiting period, on the accountable owner's decision for the two closed-beta Organizations the owner controls. Existing users are not asked to accept again.
+
+Version 3.10 (2026-12-01) describes the performance figures on a Property's Google page and adds the searches that showed the Property (sections 2 and 6). It takes effect when search words ship, without a waiting period: the 14-day announcement above is waived for this notice under the accountable owner's decision of 2026-11-30, recorded in `docs/obligations.md` section 2, for the closed-beta Organizations the owner controls. Existing users are not asked to accept again.

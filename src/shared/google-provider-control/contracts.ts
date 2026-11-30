@@ -8,7 +8,7 @@ export type GoogleEndpointClass =
   | 'reviews'
   | 'notifications'
 
-export const GOOGLE_PROVIDER_ROUTE_CATALOGUE_VERSION = '2026-10-21' as const
+export const GOOGLE_PROVIDER_ROUTE_CATALOGUE_VERSION = '2026-12-01' as const
 
 export const GOOGLE_PERFORMANCE_CATALOG_VERSION = '2026-08-05' as const
 const GOOGLE_PERFORMANCE_DAILY_METRIC_MEMBERSHIP = Object.freeze({
@@ -43,6 +43,7 @@ export const GOOGLE_PROVIDER_ROUTE_KEYS = [
   'account-management.accounts.list',
   'business-information.locations.list',
   'performance.fetch',
+  'performance.keywords',
   'oauth.token.exchange',
   'oauth.token.refresh',
   'oauth.jwks',

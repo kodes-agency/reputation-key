@@ -3043,7 +3043,7 @@ BEGIN
                 permit.capability::text = 'property.read_gbp_performance'
                 AND permit.property_id IS NOT NULL
                 AND permit.initiator_user_id IS NOT NULL
-                AND permit.route_key = 'performance.fetch'
+                AND permit.route_key IN ('performance.fetch', 'performance.keywords')
                 AND permit.authorization_vector->>'principalKind' = 'user'
                 AND (
                   (member.role = 'owner'

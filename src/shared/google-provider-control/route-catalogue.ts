@@ -94,6 +94,15 @@ export const GOOGLE_PROVIDER_ROUTE_POLICIES = Object.freeze({
     maxResponseBytes: 5 * 1024 * 1024,
     quotaPolicyId: 'google-performance-read-v1',
   }),
+  'performance.keywords': Object.freeze({
+    method: 'GET',
+    origin: 'https://businessprofileperformance.googleapis.com',
+    endpointClass: 'performance' as const,
+    requestClass: 'performance' as const,
+    maxRequestBytes: 0,
+    maxResponseBytes: 1024 * 1024,
+    quotaPolicyId: 'google-performance-read-v1',
+  }),
   'oauth.token.exchange': Object.freeze({
     method: 'POST',
     origin: 'https://oauth2.googleapis.com',
@@ -246,6 +255,14 @@ function parseLocalDate(value: string): Readonly<{
   return Object.freeze({ year, month, day })
 }
 
+function parseLocalMonth(value: string): Readonly<{ year: number; month: number }> {
+  if (!/^[0-9]{4}-[0-9]{2}$/.test(value)) return invalidInput()
+  const year = Number(value.slice(0, 4))
+  const month = Number(value.slice(5, 7))
+  if (year < 1 || month < 1 || month > 12) return invalidInput()
+  return Object.freeze({ year, month })
+}
+
 function formBody(entries: ReadonlyArray<readonly [string, string]>): Uint8Array {
   const params = new URLSearchParams()
   for (const [name, value] of entries) params.append(name, requireBounded(value))
@@ -329,6 +346,28 @@ function compileParts(
             ['dailyRange.endDate.year', String(end.year)],
             ['dailyRange.endDate.month', String(end.month)],
             ['dailyRange.endDate.day', String(end.day)],
+            ['prettyPrint', 'false'],
+          ],
+        ),
+        headers: bearerHeaders(accessToken),
+        body: null,
+        credential: accessToken,
+      }
+    }
+    case 'performance.keywords': {
+      const accessToken = requireBounded(descriptor.accessToken)
+      const locationId = requireBounded(descriptor.locationId, 255)
+      const { year, month } = parseLocalMonth(descriptor.month)
+      return {
+        url: queryUrl(
+          `${origin}/v1/locations/${encodeURIComponent(locationId)}/searchkeywords/impressions/monthly`,
+          [
+            ['monthlyRange.startMonth.year', String(year)],
+            ['monthlyRange.startMonth.month', String(month)],
+            ['monthlyRange.endMonth.year', String(year)],
+            ['monthlyRange.endMonth.month', String(month)],
+            ['pageSize', '100'],
+            ['pageToken', optionalPageToken(descriptor.pageToken)],
             ['prettyPrint', 'false'],
           ],
         ),

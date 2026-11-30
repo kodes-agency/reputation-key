@@ -23,6 +23,7 @@ import {
   authority,
   compiledOAuthExchange,
   compiledPerformance,
+  compiledPerformanceKeywords as compiledKeywords,
   compiledReply,
   compiledReviewList,
   harness,
@@ -436,80 +437,87 @@ describe('Postgres Google admission permit authority', () => {
     })
   })
 
-  it('starts PropertyManager Performance only while its Property grant is active', async () => {
-    const { pool } = harness
-    const property = randomUUID()
-    const managerUser = `manager-${randomUUID()}`
-    const managerMember = `member-${randomUUID()}`
-    const allowedPermitId = randomUUID()
-    const deniedPermitId = randomUUID()
-    const seedPerformancePermit = async (permitId: string) =>
-      insertAdmittedPermit(pool, {
-        id: permitId,
-        capability: 'property.read_gbp_performance',
-        organizationId: ORGANIZATION_ID,
-        propertyId: property,
-        connectionId: CONNECTION_ID,
-        initiatorUserId: managerUser,
-        operationKey: 'provider.performance.fetch',
-        compiled: compiledPerformance,
-        vector: {
-          executionPolicyVersion: 'beta-local-2',
-          principalKind: 'user',
-          role: 'PropertyManager',
-          permissionVersion: await currentPermissionVersion(pool, ORGANIZATION_ID),
-          permissionDigest: 'e'.repeat(64),
-          connectionLifecycleVersion: 1,
-          connectionAccessVersion: 1,
-          credentialGeneration: 1,
-          ...ACTIVE_PROPERTY_VECTOR,
-          ...admissionBindings(compiledPerformance),
-        },
-      })
-
-    await withCapabilityOpen(pool, 'property.read_gbp_performance', async () => {
-      try {
-        await insertAdminMember(pool, {
-          userId: managerUser,
-          memberId: managerMember,
-          organizationId: ORGANIZATION_ID,
-          name: 'Performance Manager',
-        })
-        await insertActiveGoogleProperty(pool, {
-          id: property,
-          organizationId: ORGANIZATION_ID,
-          connectionId: CONNECTION_ID,
-          name: 'Performance property',
-          confirmedBy: managerUser,
-        })
-        const grantId = await insertOperatorPropertyGrant(pool, {
+  it.each([
+    ['daily figures', 'provider.performance.fetch', () => compiledPerformance],
+    ['search keywords', 'provider.performance.keywords', () => compiledKeywords],
+  ] as const)(
+    'starts PropertyManager Performance %s only while its Property grant is active',
+    async (_name, operationKey, compiledFor) => {
+      const compiledRoute = compiledFor()
+      const { pool } = harness
+      const property = randomUUID()
+      const managerUser = `manager-${randomUUID()}`
+      const managerMember = `member-${randomUUID()}`
+      const allowedPermitId = randomUUID()
+      const deniedPermitId = randomUUID()
+      const seedPerformancePermit = async (permitId: string) =>
+        insertAdmittedPermit(pool, {
+          id: permitId,
+          capability: 'property.read_gbp_performance',
           organizationId: ORGANIZATION_ID,
           propertyId: property,
-          userId: managerUser,
-          createdBy: 'test',
+          connectionId: CONNECTION_ID,
+          initiatorUserId: managerUser,
+          operationKey,
+          compiled: compiledRoute,
+          vector: {
+            executionPolicyVersion: 'beta-local-2',
+            principalKind: 'user',
+            role: 'PropertyManager',
+            permissionVersion: await currentPermissionVersion(pool, ORGANIZATION_ID),
+            permissionDigest: 'e'.repeat(64),
+            connectionLifecycleVersion: 1,
+            connectionAccessVersion: 1,
+            credentialGeneration: 1,
+            ...ACTIVE_PROPERTY_VECTOR,
+            ...admissionBindings(compiledRoute),
+          },
         })
 
-        await seedPerformancePermit(allowedPermitId)
-        const allowed = await loadSnapshot(allowedPermitId, 'Performance permit')
-        await expect(authority().start(allowed)).resolves.toBe('started')
+      await withCapabilityOpen(pool, 'property.read_gbp_performance', async () => {
+        try {
+          await insertAdminMember(pool, {
+            userId: managerUser,
+            memberId: managerMember,
+            organizationId: ORGANIZATION_ID,
+            name: 'Performance Manager',
+          })
+          await insertActiveGoogleProperty(pool, {
+            id: property,
+            organizationId: ORGANIZATION_ID,
+            connectionId: CONNECTION_ID,
+            name: 'Performance property',
+            confirmedBy: managerUser,
+          })
+          const grantId = await insertOperatorPropertyGrant(pool, {
+            organizationId: ORGANIZATION_ID,
+            propertyId: property,
+            userId: managerUser,
+            createdBy: 'test',
+          })
 
-        await pool.query(
-          `UPDATE property_access_grant SET revoked_at = now(), revoke_reason = 'test'
+          await seedPerformancePermit(allowedPermitId)
+          const allowed = await loadSnapshot(allowedPermitId, 'Performance permit')
+          await expect(authority().start(allowed)).resolves.toBe('started')
+
+          await pool.query(
+            `UPDATE property_access_grant SET revoked_at = now(), revoke_reason = 'test'
             WHERE id = $1`,
-          [grantId],
-        )
-        await seedPerformancePermit(deniedPermitId)
-        const denied = await loadSnapshot(deniedPermitId, 'denied Performance permit')
-        await expect(authority().start(denied)).resolves.toBe('changed')
-      } finally {
-        await pool.query(
-          `DELETE FROM authorization_execution_permits WHERE id IN ($1, $2)`,
-          [allowedPermitId, deniedPermitId],
-        )
-        await pool.query('DELETE FROM properties WHERE id = $1', [property])
-        await pool.query('DELETE FROM member WHERE id = $1', [managerMember])
-        await pool.query('DELETE FROM "user" WHERE id = $1', [managerUser])
-      }
-    })
-  })
+            [grantId],
+          )
+          await seedPerformancePermit(deniedPermitId)
+          const denied = await loadSnapshot(deniedPermitId, 'denied Performance permit')
+          await expect(authority().start(denied)).resolves.toBe('changed')
+        } finally {
+          await pool.query(
+            `DELETE FROM authorization_execution_permits WHERE id IN ($1, $2)`,
+            [allowedPermitId, deniedPermitId],
+          )
+          await pool.query('DELETE FROM properties WHERE id = $1', [property])
+          await pool.query('DELETE FROM member WHERE id = $1', [managerMember])
+          await pool.query('DELETE FROM "user" WHERE id = $1', [managerUser])
+        }
+      })
+    },
+  )
 })

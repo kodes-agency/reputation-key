@@ -36,6 +36,12 @@ const descriptors = [
     endLocalDate: '2026-07-31',
   },
   {
+    routeKey: 'performance.keywords',
+    accessToken,
+    locationId: 'location-1',
+    month: '2026-10',
+  },
+  {
     routeKey: 'oauth.token.exchange',
     code: 'code',
     clientId: 'client',

@@ -20,6 +20,14 @@ export type GoogleProviderRouteDescriptor =
       endLocalDate: string
     }>
   | Readonly<{
+      routeKey: 'performance.keywords'
+      accessToken: string
+      locationId: string
+      /** `YYYY-MM`: the one month the monthlyRange covers. */
+      month: string
+      pageToken?: string
+    }>
+  | Readonly<{
       routeKey: 'oauth.token.exchange'
       code: string
       clientId: string
