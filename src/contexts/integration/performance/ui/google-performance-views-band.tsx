@@ -214,7 +214,7 @@ export function GooglePerformanceViewsBand({
         nudge ? (
           <p className="flex flex-wrap items-center gap-x-2 text-sm">
             <span>{GOOGLE_PERFORMANCE_SEASONAL_NUDGE}</span>
-            <Button variant="link" size="sm" className="px-0" onClick={onCompareLastYear}>
+            <Button variant="link" size="inline" touch onClick={onCompareLastYear}>
               {GOOGLE_PERFORMANCE_SEASONAL_ACTION}
             </Button>
           </p>

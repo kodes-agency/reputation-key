@@ -29,7 +29,10 @@ import {
   it,
   vi,
 } from 'vitest'
-import type { GooglePerformanceServerFns } from './use-google-performance'
+import {
+  GOOGLE_PERFORMANCE_DEBOUNCE_MS,
+  type GooglePerformanceServerFns,
+} from './use-google-performance'
 
 vi.mock('@tanstack/react-start', () => ({
   // Without the router: the real one only adds redirect handling around the call.
@@ -353,6 +356,38 @@ describe('use-google-performance cancellation', () => {
       })
       expect(signals[1]!.aborted).toBe(true)
       expect(unhandled).toEqual([])
+    })
+
+    it('does not read Google again when the pick settles back on the report already on screen', async () => {
+      const getPerformance = vi.fn(async ({ data }: { data: { period: string } }) => {
+        if (data.period === '28d') return { status: 'ready', data: report('28d') }
+        return new Promise<never>(() => undefined)
+      })
+      await mount({
+        getPerformance,
+        renewLease: vi.fn(async () => lease(report('28d'))),
+      } as unknown as GooglePerformanceServerFns)
+      await vi.waitFor(() => expect(latest?.report?.period.key).toBe('28d'))
+
+      await choose({ period: '7d', compare: 'previous' })
+      await vi.waitFor(() => expect(getPerformance).toHaveBeenCalledTimes(2), {
+        timeout: 2_000,
+      })
+      expect(latest?.pending).toEqual({ period: '7d', compare: 'previous' })
+
+      // "Stop waiting": the pick goes back to what is on screen.
+      await choose({ period: '28d', compare: 'previous' })
+      await vi.waitFor(() => expect(latest?.pending).toBeNull(), { timeout: 2_000 })
+      // Past the debounce, so the pick has settled and a read would have started.
+      await act(async () => {
+        await new Promise((resolve) =>
+          setTimeout(resolve, GOOGLE_PERFORMANCE_DEBOUNCE_MS + 200),
+        )
+      })
+
+      expect(getPerformance).toHaveBeenCalledTimes(2)
+      expect(latest?.report?.period.key).toBe('28d')
+      expect(latest?.isPending).toBe(false)
     })
 
     it('clears the report on screen when its lease is refused', async () => {

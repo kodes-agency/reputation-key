@@ -4,7 +4,8 @@
 // the month grid, so a month is one tap away without a second surface.
 import { ChevronDown } from 'lucide-react'
 import { MonthGrid } from '#/components/ui/month-picker'
-import { Button, Spinner } from '#/components/ui/button'
+import { Spinner } from '#/components/ui/button'
+import { PickerButton } from '#/components/ui/button-layouts'
 import { Label } from '#/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '#/components/ui/radio-group'
 import {
@@ -36,15 +37,11 @@ export type PhonePickerProps = Readonly<{
 /** A tap target that names the shown choice and its dates and opens a sheet. */
 export function PhonePicker({ name, value, dates, isLoading, onOpen }: PhonePickerProps) {
   return (
-    <Button
+    <PickerButton
       type="button"
-      variant="outline"
-      wrap
-      touch
       aria-haspopup="dialog"
       aria-label={`${name}: ${value}. Change`}
       onClick={onOpen}
-      className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center justify-items-start gap-x-1 py-1.5 pr-2 pl-2.5 text-left"
     >
       <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold [overflow-wrap:anywhere]">
         {isLoading ? (
@@ -61,7 +58,7 @@ export function PhonePicker({ name, value, dates, isLoading, onOpen }: PhonePick
       <span className="text-xs font-normal text-muted-foreground">
         {isLoading ? 'Loading…' : dates}
       </span>
-    </Button>
+    </PickerButton>
   )
 }
 

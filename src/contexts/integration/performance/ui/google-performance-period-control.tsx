@@ -194,7 +194,7 @@ export function GooglePerformancePeriodControl({
               if (option && !option.disabled) chooseCompare(option.value)
             }}
           >
-            <SelectTrigger aria-label={COMPARE_LABEL} className="min-w-64">
+            <SelectTrigger aria-label={COMPARE_LABEL} variant="wide">
               <SelectValue>
                 {comparePending ? SPIN : null}
                 <span>{compareLabel}</span>

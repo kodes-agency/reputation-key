@@ -116,6 +116,14 @@ export function useGooglePerformance(
       ),
     [input.propertyId, settled.compare, settled.period, viewEpoch],
   )
+  // "Stop waiting" settles back on the selection already on screen, under a key
+  // that has no answer (the read it abandoned was removed with its key). That
+  // report is still valid, so it is not read again. A cleared report
+  // (expiry, lease, hidden page) leaves `onScreen` null and reads again.
+  const coveredByScreen =
+    onScreen !== null &&
+    onScreen.period.key === settled.period &&
+    onScreen.period.compare === settled.compare
 
   // Synchronous on purpose. `removeQueries` destroys each query, which cancels
   // an in-flight fetch silently, so a preceding `await cancelQueries` bought
@@ -167,7 +175,7 @@ export function useGooglePerformance(
       if (result.status === 'error') throw new PerformanceQueryError(result)
       return result
     },
-    enabled: hydrated && reportEnabled,
+    enabled: hydrated && reportEnabled && !coveredByScreen,
     retry: false,
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 0,

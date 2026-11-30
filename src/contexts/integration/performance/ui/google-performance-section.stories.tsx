@@ -206,7 +206,9 @@ export const NoFiguresForTheEarlierDates: Story = {
     start: { period: '28d', compare: 'last_year' },
   },
   play: async ({ canvas }) => {
-    await expect(canvas.findByText(/Google has no figures for/)).resolves.toBeVisible()
+    const notes = await canvas.findAllByText(/Google has no figures for/)
+    expect(notes.length).toBeGreaterThan(0)
+    await expect(notes[0]).toBeVisible()
   },
 }
 
@@ -277,6 +279,9 @@ const holdsTheNextRead = ((input: ReadInput) => {
 /** Pick October while the first report is on screen and Google has not answered. */
 export const LoadingTheNextPeriodDimsTheOldReport: Story = {
   args: withFns(holdsTheNextRead),
+  beforeEach: () => {
+    releaseNext = null
+  },
   parameters: PHONE_390,
   play: async ({ canvas }) => {
     await expect(
@@ -286,6 +291,8 @@ export const LoadingTheNextPeriodDimsTheOldReport: Story = {
     await userEvent.click(
       await within(document.body).findByRole('radio', { name: /7 days/ }),
     )
+    // The read starts a beat after the pick (the debounce); release it only then.
+    await waitFor(() => expect(releaseNext).not.toBeNull(), { timeout: 3_000 })
     const line = await canvas.findByText(
       /Loading the last 7 days from Google… still showing/,
       undefined,
@@ -302,6 +309,33 @@ export const LoadingTheNextPeriodDimsTheOldReport: Story = {
         canvas.queryByRole('progressbar', { name: 'Loading from Google' }),
       ).toBeNull(),
     )
+  },
+}
+
+/**
+ * Focus inside the report that goes inert while the next one loads moves to the
+ * period control instead of falling to the page. `click()` on the radio does not
+ * move focus, so the report keeps it until it goes inert.
+ */
+export const FocusLeavesTheDimmedReport: Story = {
+  args: withFns(holdsTheNextRead),
+  beforeEach: () => {
+    releaseNext = null
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.findByText('Is your profile being seen more?'),
+    ).resolves.toBeVisible()
+    const notes = canvas.getByText('About these numbers')
+    notes.focus()
+    await expect(notes).toHaveFocus()
+    canvas.getByRole('radio', { name: /7 days/ }).click()
+    const period = canvas.getByRole('region', { name: 'Period' })
+    await waitFor(() =>
+      expect(period).toContainElement(document.activeElement as HTMLElement),
+    )
+    releaseNext?.()
+    releaseNext = null
   },
 }
 

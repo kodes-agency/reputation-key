@@ -92,6 +92,7 @@ export const MonthSoFar: Story = {
 export const ComparisonBeforeTheLookBack: Story = {
   args: { period: '2025-06', compare: 'month_before' },
   render: (args) => <Chosen {...args} />,
+  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
     await userEvent.click(

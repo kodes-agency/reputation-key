@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
 import { RefreshCw } from 'lucide-react'
 import type {
   PropertyGooglePerformanceReportV2,
@@ -31,6 +31,7 @@ import {
   GooglePerformanceSourceStatus,
 } from './google-performance-report'
 import { GooglePerformanceSkeleton } from './google-performance-states'
+import { useFocusLeavesInert } from './use-focus-leaves-inert'
 import {
   googlePerformanceErrorWords,
   googlePerformanceLoadingWords,
@@ -70,10 +71,8 @@ function GooglePerformanceUnavailable({
 
   return (
     <Alert variant="info">
-      <AlertTitle className="line-clamp-none">
-        Performance is not available for this property
-      </AlertTitle>
-      <AlertDescription className="flex flex-col items-start gap-3">
+      <AlertTitle wrap>Performance is not available for this property</AlertTitle>
+      <AlertDescription spaced>
         <span>{UNAVAILABLE_DESCRIPTIONS[unavailable.reason]}</span>
         {canOpenAction ? (
           <TouchInlineLink
@@ -157,7 +156,7 @@ function GooglePerformanceEmpty({
 }: Readonly<{ report: PropertyGooglePerformanceReportV2 }>) {
   return (
     <Alert variant="info">
-      <AlertTitle className="line-clamp-none">
+      <AlertTitle wrap>
         Google sent nothing for {googlePerformanceShownDates(report)}
       </AlertTitle>
       <AlertDescription>
@@ -198,11 +197,16 @@ export function GooglePerformanceSection({
     : { period, compare }
   const dimmed = pending !== null
   const choose = (selection: GooglePerformanceSelection) => onSelectionChange(selection)
+  // The retained report goes inert while the next one loads; focus inside it
+  // moves to the period control rather than falling to the page.
+  const controlRef = useRef<HTMLDivElement>(null)
+  const retainedRef = useRef<HTMLDivElement>(null)
+  const focusNotes = useFocusLeavesInert(dimmed, retainedRef, controlRef)
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0 flex-1 basis-80">
+        <div ref={controlRef} className="min-w-0 flex-1 basis-80">
           <GooglePerformancePeriodControl
             period={shown.period}
             compare={shown.compare}
@@ -252,7 +256,7 @@ export function GooglePerformanceSection({
 
       {performance.authorizationLost ? (
         <Alert variant="destructive">
-          <AlertTitle className="line-clamp-none">
+          <AlertTitle wrap>
             {performance.contentExpired ? 'Report expired' : 'Authorization changed'}
           </AlertTitle>
           <AlertDescription>
@@ -265,7 +269,7 @@ export function GooglePerformanceSection({
         <GooglePerformanceSkeleton />
       ) : errorResult && !report && !errorResult.retryable ? (
         <Alert variant="info">
-          <AlertTitle className="line-clamp-none">This period can’t be shown</AlertTitle>
+          <AlertTitle wrap>This period can’t be shown</AlertTitle>
           <AlertDescription>
             {googlePerformanceErrorWords(errorResult.errorCode)} Pick another period
             above.
@@ -296,6 +300,8 @@ export function GooglePerformanceSection({
           <div className="flex flex-col gap-2">
             {dimmed ? <BusyBar label="Loading from Google" /> : null}
             <div
+              ref={retainedRef}
+              {...focusNotes}
               aria-busy={dimmed}
               inert={dimmed}
               className={cn(

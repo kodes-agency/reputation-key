@@ -30,7 +30,7 @@ function Note({
 }>) {
   return (
     <Alert variant={variant}>
-      <AlertDescription className="flex flex-col items-start gap-3">
+      <AlertDescription spaced>
         <span>{children}</span>
         {actions ? <span className="flex flex-wrap gap-2">{actions}</span> : null}
       </AlertDescription>
