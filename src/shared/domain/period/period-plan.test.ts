@@ -125,6 +125,41 @@ describe('look-back months', () => {
   })
 })
 
+describe('a source whose data began recently', () => {
+  const profile = firstPartyPeriodProfile(24)
+  const plan = (compare: PeriodCompare, dataStartLocalDate: string | null) => {
+    const outcome = planPeriod({
+      period: '28d',
+      compare,
+      throughLocalDate: THROUGH,
+      profile,
+      dataStartLocalDate,
+    })
+    if (outcome.status !== 'planned') throw new Error('expected a plan')
+    return outcome.plan
+  }
+
+  it('disables last year, though the look-back is long, until a year of data exists', () => {
+    const recent = plan('last_year', '2026-08-29')
+    expect(recent.comparisonKind).toBe('none')
+    expect(recent.requests.secondary).toBeNull()
+    expect(plan('last_year', '2025-10-01').comparisonKind).toBe('last_year')
+  })
+
+  it('keeps a comparison that starts on the first day of data', () => {
+    expect(plan('last_year', '2025-11-03').comparisonKind).toBe('last_year')
+  })
+
+  it('disables the previous period when it starts before the data', () => {
+    expect(plan('previous', '2026-10-20').comparisonKind).toBe('none')
+    expect(plan('previous', '2026-10-05').comparisonKind).toBe('previous')
+  })
+
+  it('ignores a null data start', () => {
+    expect(plan('last_year', null).comparisonKind).toBe('last_year')
+  })
+})
+
 describe('a source with no last year', () => {
   const profile = { ...firstPartyPeriodProfile(24), lastYear: false }
 

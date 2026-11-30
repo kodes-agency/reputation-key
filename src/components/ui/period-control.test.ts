@@ -57,13 +57,31 @@ describe('period words under a profile', () => {
     expect(short.find((option) => option.value === 'last_year')).toMatchObject({
       disabled: true,
       dates: null,
-      reason: 'A year of history does not exist yet',
+      reason: 'More than 6 months back',
     })
     const long = periodCompareOptions('28d', THROUGH, LONG)
     expect(long.find((option) => option.value === 'last_year')).toMatchObject({
       disabled: false,
       dates: 'Nov 3, 2025 – Nov 30, 2025',
     })
+  })
+
+  it('disables last year with its own reason when the data began recently', () => {
+    const options = periodCompareOptions('28d', THROUGH, LONG, '2026-08-29')
+    expect(options.find((option) => option.value === 'last_year')).toMatchObject({
+      disabled: true,
+      dates: null,
+      reason: 'A year of history does not exist yet',
+    })
+    expect(options.find((option) => option.value === 'previous')?.disabled).toBe(false)
+  })
+
+  it('names the look-back, not a missing year, for a previous period it cannot reach', () => {
+    const options = periodCompareOptions('2025-01', THROUGH, SHORT, '2020-01-01')
+    expect(options.every((option) => option.disabled)).toBe(true)
+    expect(options.map((option) => option.reason)).toEqual(
+      Array(options.length).fill('More than 6 months back'),
+    )
   })
 
   it('disables last year for a source that never has one', () => {

@@ -11,7 +11,7 @@
 //   never a headline. Counts wobble by about their square root.
 // - There is no change only when no day position has figures in both windows.
 
-import { countChange } from '#/shared/domain/period/period-change'
+import { isNoiseLevelChange } from '#/shared/domain/period/period-change'
 
 export { NOISE_SIGMAS, isNoiseLevelChange } from '#/shared/domain/period/period-change'
 
@@ -60,8 +60,16 @@ function changeOf(
   current: number,
   comparison: number,
 ): GooglePerformanceChange {
-  const { diff, percent, noise } = countChange(current, comparison)
-  return Object.freeze({ basis, matchingDays, current, comparison, diff, percent, noise })
+  const diff = current - comparison
+  return Object.freeze({
+    basis,
+    matchingDays,
+    current,
+    comparison,
+    diff,
+    percent: comparison === 0 ? null : (diff / comparison) * 100,
+    noise: isNoiseLevelChange(current, comparison),
+  })
 }
 
 export function googlePerformanceChange(

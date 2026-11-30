@@ -6,7 +6,10 @@
 //
 // In first paint (the route's `validateSearch` loads eagerly): it imports the
 // pure shared period modules and nothing else.
-import { GOOGLE_PERIOD_PROFILE } from '#/shared/domain/period/period-profile'
+import {
+  GOOGLE_PERIOD_PROFILE,
+  defaultCompareOf,
+} from '#/shared/domain/period/period-profile'
 import { createPeriodSearch, periodSchema } from '#/shared/dashboard/period-search'
 import {
   PERIOD_COMPARES,
@@ -43,8 +46,8 @@ export const googlePerformancePeriodSchema = periodSchema
 
 export function googlePerformanceCompareDefault(
   period: GooglePerformancePeriod,
-): 'previous' | 'month_before' {
-  return isPeriodMonth(period) ? 'month_before' : 'previous'
+): GooglePerformanceCompare {
+  return defaultCompareOf(period, GOOGLE_PERIOD_PROFILE.defaultCompare)
 }
 
 /** `?period=` and `?compare=` under Google's defaults; `?range=` is not read. */

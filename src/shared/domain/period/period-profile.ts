@@ -36,6 +36,8 @@ export type PeriodProfile = Readonly<{
   words: Readonly<{
     /** Why a comparison cannot be had: "More than 18 months back". */
     comparisonUnavailable: string
+    /** Why a comparison cannot be had yet: the source's data began too recently. */
+    historyTooShort: string
     /** Why an older month cannot be picked: "Google keeps about 18 months". */
     monthsUnavailable: string
   }>
@@ -58,6 +60,7 @@ export const GOOGLE_PERIOD_PROFILE: PeriodProfile = Object.freeze({
   defaultCompare: Object.freeze({ preset: 'previous', month: 'month_before' }),
   words: Object.freeze({
     comparisonUnavailable: 'More than 18 months back',
+    historyTooShort: 'Not enough history yet',
     monthsUnavailable: 'Google keeps about 18 months',
   }),
 })
@@ -75,7 +78,8 @@ export function firstPartyPeriodProfile(lookBackMonths: number): PeriodProfile {
     defaultPeriod: '28d',
     defaultCompare: Object.freeze({ preset: 'previous', month: 'month_before' }),
     words: Object.freeze({
-      comparisonUnavailable: 'A year of history does not exist yet',
+      comparisonUnavailable: `More than ${lookBackMonths} months back`,
+      historyTooShort: 'A year of history does not exist yet',
       monthsUnavailable: `Kept for ${lookBackMonths} months`,
     }),
   })

@@ -47,6 +47,8 @@ export type PeriodControlProps = Readonly<{
   compare: PeriodCompare
   /** The latest day the source's figures cover (Property-local). */
   throughLocalDate: string
+  /** The first day the source has data, or null when it reaches the look-back. */
+  dataStartLocalDate?: string | null
   /** How the source differs: its look-back, its defaults, its reasons. */
   profile: PeriodProfile
   /** What was just chosen and is still loading; the control keeps naming the shown period. */
@@ -82,18 +84,26 @@ function describeControl({
   pending,
   through,
   profile,
+  dataStart,
 }: Readonly<{
   period: Period
   compare: PeriodCompare
   pending: PeriodSelection | null
   through: string
   profile: PeriodProfile
+  dataStart: string | null
 }>) {
-  const plan = planPeriod({ period, compare, throughLocalDate: through, profile })
+  const plan = planPeriod({
+    period,
+    compare,
+    throughLocalDate: through,
+    profile,
+    dataStartLocalDate: dataStart,
+  })
   const planned = plan.status === 'planned' ? plan.plan : null
-  const compareOptions = periodCompareOptions(period, through, profile)
+  const compareOptions = periodCompareOptions(period, through, profile, dataStart)
   const shownCompare = compareOptions.find((option) => option.value === compare)
-  const presets = periodOptions(through, profile)
+  const presets = periodOptions(through, profile, dataStart)
   const months = periodMonths(through, profile)
   const latest = months.at(-1) ?? period
   return {
@@ -244,12 +254,20 @@ export function PeriodControl({
   period,
   compare,
   throughLocalDate: through,
+  dataStartLocalDate = null,
   profile,
   pending = null,
   onChange,
 }: PeriodControlProps) {
   const [sheet, setSheet] = useState<'range' | 'compare' | null>(null)
-  const view = describeControl({ period, compare, pending, through, profile })
+  const view = describeControl({
+    period,
+    compare,
+    pending,
+    through,
+    profile,
+    dataStart: dataStartLocalDate,
+  })
   const isPreset = isPeriodPreset(period)
 
   const choose = (next: Period) => {

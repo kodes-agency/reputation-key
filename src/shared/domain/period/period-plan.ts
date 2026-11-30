@@ -36,8 +36,8 @@ export type PeriodPlan = Readonly<{
   /** Always worked out, so the page can name its dates even when it is not requested. */
   comparison: LocalDateWindow
   /**
-   * `none`: the comparison starts before the look-back, or the profile never
-   * offers last year, so the source is not asked for it.
+   * `none`: the comparison starts before the look-back or before the source's
+   * data began, or the profile never offers last year, so the source is not asked for it.
    */
   comparisonKind: PeriodCompare | 'none'
   /**
@@ -230,9 +230,12 @@ function comparisonKindOf(
   compare: PeriodCompare,
   lookBackStartLocalDate: string,
   profile: Pick<PeriodProfile, 'lastYear'>,
+  dataStartLocalDate: string | null,
 ): PeriodPlan['comparisonKind'] {
   if (compare === 'last_year' && !profile.lastYear) return 'none'
-  return windows.comparison.startLocalDate < lookBackStartLocalDate ? 'none' : compare
+  const start = windows.comparison.startLocalDate
+  if (start < lookBackStartLocalDate) return 'none'
+  return dataStartLocalDate !== null && start < dataStartLocalDate ? 'none' : compare
 }
 
 /**
@@ -246,6 +249,12 @@ export function planPeriod(
     compare: PeriodCompare
     throughLocalDate: string
     profile: Pick<PeriodProfile, 'lookBackMonths' | 'lastYear'>
+    /**
+     * The first day the source has data (a Portal counting for 3 months), or
+     * null when it has data back to the look-back. A comparison that starts
+     * before it is disabled, so "last year" waits for a year of data.
+     */
+    dataStartLocalDate?: string | null
   }>,
 ): PeriodOutcome {
   const { profile, throughLocalDate: through } = input
@@ -265,6 +274,7 @@ export function planPeriod(
     input.compare,
     lookBackStartLocalDate,
     profile,
+    input.dataStartLocalDate ?? null,
   )
   return Object.freeze({
     status: 'planned',

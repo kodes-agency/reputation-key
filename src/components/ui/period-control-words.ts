@@ -90,6 +90,7 @@ export function periodCompareLabel(period: Period, compare: PeriodCompare): stri
 export function periodOptions(
   throughLocalDate: string,
   profile: PeriodProfile,
+  dataStartLocalDate: string | null = null,
 ): readonly PeriodOption[] {
   const referenceYear = yearOf(throughLocalDate)
   return PERIOD_PRESETS.map((value) => {
@@ -98,6 +99,7 @@ export function periodOptions(
       compare: defaultCompareOf(value, profile.defaultCompare),
       throughLocalDate,
       profile,
+      dataStartLocalDate,
     })
     return {
       value,
@@ -110,6 +112,29 @@ export function periodOptions(
   })
 }
 
+/** The source's data began after the comparison would start, inside the look-back. */
+function startsBeforeData(
+  outcome: ReturnType<typeof planPeriod>,
+  dataStartLocalDate: string | null,
+): boolean {
+  if (outcome.status !== 'planned' || dataStartLocalDate === null) return false
+  const { comparison, lookBackStartLocalDate } = outcome.plan
+  return (
+    comparison.startLocalDate >= lookBackStartLocalDate &&
+    comparison.startLocalDate < dataStartLocalDate
+  )
+}
+
+function unavailableReason(
+  outcome: ReturnType<typeof planPeriod>,
+  profile: PeriodProfile,
+  dataStartLocalDate: string | null,
+): string {
+  return startsBeforeData(outcome, dataStartLocalDate)
+    ? profile.words.historyTooShort
+    : profile.words.comparisonUnavailable
+}
+
 /**
  * The comparisons a period offers, each with the exact dates it would read. One
  * that lies before what the source keeps is disabled with the reason, not hidden.
@@ -118,6 +143,7 @@ export function periodCompareOptions(
   period: Period,
   throughLocalDate: string,
   profile: PeriodProfile,
+  dataStartLocalDate: string | null = null,
 ): readonly PeriodCompareOption[] {
   const referenceYear = yearOf(throughLocalDate)
   const compares = isPeriodPreset(period) ? PERIOD_PRESET_COMPARES : PERIOD_MONTH_COMPARES
@@ -128,6 +154,7 @@ export function periodCompareOptions(
       compare: value,
       throughLocalDate,
       profile,
+      dataStartLocalDate,
     })
     if (outcome.status !== 'planned' || outcome.plan.comparisonKind === 'none') {
       return {
@@ -135,7 +162,7 @@ export function periodCompareOptions(
         label,
         dates: null,
         disabled: true,
-        reason: profile.words.comparisonUnavailable,
+        reason: unavailableReason(outcome, profile, dataStartLocalDate),
       }
     }
     return {

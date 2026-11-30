@@ -11,7 +11,10 @@
 // - Averages (stars): the change in stars. Two period averages differ by chance
 //   by about the standard error of their difference, so a change smaller than
 //   2·sd·√(1/n₁+1/n₂) is noise, with the sd taken from the star mix of both
-//   periods together.
+//   periods together. That sd includes the shift between the two means, so the
+//   bar is a little high when the periods differ a lot: a deliberately
+//   conservative normal approximation (Welch's √(s₁²/n₁+s₂²/n₂) would be
+//   tighter). Decided, not an oversight.
 // - Shares (replied, on time): the change in percentage points. A change
 //   smaller than 2·√(p(1−p)·(1/n₁+1/n₂)) is noise, p being the pooled share of
 //   both periods (the two-proportion test).
