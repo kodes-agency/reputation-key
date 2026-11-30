@@ -64,7 +64,7 @@ const actionSeries: readonly PerformanceSeries[] = [
 
 const readyReport: PropertyGooglePerformanceReportV1 = {
   contractVersion: 1,
-  catalogVersion: '2026-08-05',
+  catalogVersion: '2026-12-01',
   sourceLabel: 'Google Business Profile',
   retrievedAt: new Date(Date.now() - 4 * 60_000).toISOString(),
   contentExpiresAt: '2030-09-11T16:15:00.000Z',
@@ -99,7 +99,7 @@ const readyReport: PropertyGooglePerformanceReportV1 = {
   discoverySeries,
   actionSeries,
   additionalInteractions: [
-    metric('Conversations', 0),
+    metric('Taps on Message', 0),
     metric('Bookings', 0),
     metric('Menu clicks', 0),
   ],

@@ -27,7 +27,7 @@ const IMPRESSION_MOBILE_SEARCH = 'BUSINESS_IMPRESSIONS_MOBILE_SEARCH'
 const WEBSITE_CLICKS = 'WEBSITE_CLICKS'
 const CALL_CLICKS = 'CALL_CLICKS'
 const DIRECTION_REQUESTS = 'BUSINESS_DIRECTION_REQUESTS'
-const CONVERSATIONS = 'BUSINESS_CONVERSATIONS'
+const MESSAGE_TAPS = 'MESSAGING_CLICKS'
 const BOOKINGS = 'BUSINESS_BOOKINGS'
 const MENU_CLICKS = 'BUSINESS_FOOD_MENU_CLICKS'
 
@@ -418,8 +418,14 @@ export function composePropertyGooglePerformanceReport(
   const additional = (
     [
       {
-        metric: CONVERSATIONS,
-        value: rawMetric(index, CONVERSATIONS, 'Conversations', currentDates, priorDates),
+        metric: MESSAGE_TAPS,
+        value: rawMetric(
+          index,
+          MESSAGE_TAPS,
+          'Taps on Message',
+          currentDates,
+          priorDates,
+        ),
       },
       {
         metric: BOOKINGS,
