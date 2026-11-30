@@ -108,3 +108,51 @@ describe('MetricDelta', () => {
     ).toContain('text-xs')
   })
 })
+
+describe('MetricDelta count variant', () => {
+  const COUNT = 'vs the 28 days before'
+  const count = (props: Partial<Parameters<typeof MetricDelta>[0]>) =>
+    render({ unit: 'count', value: 0, comparisonLabel: COUNT, ...props })
+  const text = (html: string) => html.replace(/<[^>]+>/g, '').replaceAll('&#x27;', "'")
+
+  it('prints the count and the percent together, with a true minus', () => {
+    const html = count({ value: -3, percent: -50 })
+
+    expect(text(html)).toBe(`Down −3 · −50% ${COUNT}`)
+    expect(html).toContain('data-direction="down"')
+    expect(html).toContain('text-negative')
+  })
+
+  it('prints a rise with a plus sign and the positive ink', () => {
+    const html = count({ value: 12, percent: 4 })
+
+    expect(text(html)).toBe(`Up +12 · +4% ${COUNT}`)
+    expect(html).toContain('text-positive')
+  })
+
+  it('says "none before" when the earlier period had nothing to take a percent of', () => {
+    expect(text(count({ value: 5, percent: null }))).toBe(`Up +5 · none before ${COUNT}`)
+  })
+
+  it('says "No change" for no difference, whatever else is passed', () => {
+    const html = count({ value: 0, percent: 0 })
+
+    expect(text(html)).toBe(`No change ${COUNT}`)
+    expect(html).toContain('data-direction="flat"')
+  })
+
+  it('keeps a noise-level move in neutral ink with its number and its arrow', () => {
+    const html = count({ value: -3, percent: -50, noise: true })
+
+    expect(text(html)).toBe(`Down −3 · −50% ${COUNT}`)
+    expect(html).toContain('data-noise="true"')
+    expect(html).toContain('text-muted-foreground')
+    expect(html).not.toContain('text-negative')
+    expect(html).not.toContain('text-positive')
+  })
+
+  it('groups thousands and keeps one decimal on a small percent', () => {
+    expect(text(count({ value: 1234, percent: 2.46 }))).toBe(`Up +1,234 · +2.5% ${COUNT}`)
+    expect(text(count({ value: 90, percent: 12.4 }))).toBe(`Up +90 · +12% ${COUNT}`)
+  })
+})

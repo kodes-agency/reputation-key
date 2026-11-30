@@ -40,6 +40,12 @@ describe('the range vocabulary', () => {
     expect(RANGE_PRESET_LABELS['7d']).toBe('7 days')
     expect(RANGE_PRESET_LABELS['60d']).toBe('60 days')
   })
+
+  it('words the whole-week windows of the Google page the way a manager reads them', () => {
+    expect(RANGE_PRESET_LABELS['28d']).toBe('28 days')
+    expect(RANGE_PRESET_LABELS['91d']).toBe('3 months')
+    expect(RANGE_PRESET_LABELS['175d']).toBe('6 months')
+  })
 })
 
 describe('adapters', () => {
