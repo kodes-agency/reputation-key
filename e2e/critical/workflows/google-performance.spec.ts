@@ -330,12 +330,13 @@ test.describe('Critical workflow: live Google Performance', () => {
     // The stub's days end a few months back from a year ago: no figures there.
     await page.goto(`/properties/${propertyId}/google?period=28d&compare=last_year`)
     const region = page.getByRole('main')
-    await expect(region.getByText(/Google has no figures for/)).toBeVisible()
+    // The headline and the sentence under it both say it.
+    await expect(region.getByText(/Google has no figures for/).first()).toBeVisible()
     await expect(region.getByText('Is your profile being seen more?')).toBeVisible()
 
     await region.getByRole('button', { name: 'Previous period' }).click()
     await expect(page).toHaveURL(/compare=previous/)
-    await expect(region.getByText(/Google has no figures for/)).toBeHidden()
+    await expect(region.getByText(/Google has no figures for/)).toHaveCount(0)
   })
 
   test('keeps the report on screen, dimmed, while the next period loads', async ({
