@@ -98,7 +98,7 @@ function report(
 
   return Object.freeze({
     contractVersion: 1,
-    catalogVersion: '2026-08-05',
+    catalogVersion: '2026-12-01',
     sourceLabel: 'Google Business Profile',
     retrievedAt,
     contentExpiresAt: '2030-08-12T12:35:00.000Z',
@@ -139,7 +139,7 @@ function report(
     actionSeries,
     additionalInteractions: [
       metric('Bookings', 42, 35),
-      metric('Conversations', null, null, 'not_applicable_or_not_returned'),
+      metric('Taps on Message', null, null, 'not_applicable_or_not_returned'),
       metric('Menu clicks', 129, 118),
     ],
   })
@@ -209,7 +209,7 @@ const getNoData = (async (input: { data: { preset: PropertyPerformancePreset } }
       discoverySeries: [],
       actionSeries: [],
       additionalInteractions: [
-        metric('Conversations', 0, 0),
+        metric('Taps on Message', 0, 0),
         metric('Bookings', 0, 0),
         metric('Menu clicks', 0, 0),
       ],

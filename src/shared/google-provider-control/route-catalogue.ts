@@ -202,6 +202,8 @@ const PROVIDER_REVIEW_NAME =
 const MAX_FIELD_BYTES = 8 * 1024
 const MAX_FORM_BYTES = 64 * 1024
 const MAX_REVIEW_BODY_BYTES = 64 * 1024
+const MAX_PERFORMANCE_WINDOW_DAYS = 360
+const MS_PER_DAY = 86_400_000
 const CONTENT_TYPE_FORM = 'application/x-www-form-urlencoded'
 const CONTENT_TYPE_JSON = 'application/json'
 const PROVIDER_ACCOUNT_ID = /^[A-Za-z0-9_-]{1,255}$/
@@ -249,6 +251,16 @@ function parseYearMonth(
   const month = Number(value.slice(5, 7))
   if (year < 1 || month < 1 || month > 12) return invalidInput()
   return Object.freeze({ year, month })
+}
+
+type LocalDateParts = Readonly<{ year: number; month: number; day: number }>
+
+/** Start on or before end, and at most MAX_PERFORMANCE_WINDOW_DAYS days inclusive. */
+function performanceWindowFits(start: LocalDateParts, end: LocalDateParts): boolean {
+  const startMs = Date.UTC(start.year, start.month - 1, start.day)
+  const endMs = Date.UTC(end.year, end.month - 1, end.day)
+  const days = (endMs - startMs) / MS_PER_DAY + 1
+  return days >= 1 && days <= MAX_PERFORMANCE_WINDOW_DAYS
 }
 
 function parseLocalDate(value: string): Readonly<{
@@ -337,7 +349,7 @@ function compileParts(
       const locationId = requireBounded(descriptor.locationId, 255)
       const start = parseLocalDate(descriptor.startLocalDate)
       const end = parseLocalDate(descriptor.endLocalDate)
-      if (descriptor.startLocalDate > descriptor.endLocalDate) return invalidInput()
+      if (!performanceWindowFits(start, end)) return invalidInput()
       return {
         url: queryUrl(
           `${origin}/v1/locations/${encodeURIComponent(locationId)}:fetchMultiDailyMetricsTimeSeries`,
