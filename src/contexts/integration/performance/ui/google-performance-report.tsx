@@ -179,7 +179,7 @@ export function GooglePerformanceReport({
         />
         <GooglePerformanceChart
           title="What people did"
-          description="Website, call, direction, and conversation actions."
+          description="Website, call, direction, and message actions."
           valueLabel="actions"
           range={range}
           series={report.actionSeries}
