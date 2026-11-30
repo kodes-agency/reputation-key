@@ -14,6 +14,7 @@ import type {
 import type { GooglePerformanceSelection } from './google-performance-period-words'
 import { GooglePerformanceSection } from './google-performance-section'
 import type { GooglePerformanceServerFns } from './use-google-performance'
+import type { GoogleSearchWordsServerFns } from './use-google-search-words'
 
 export interface PropertyGooglePageProps {
   property: Readonly<{ id: string; name: string; timezone: string }>
@@ -22,6 +23,7 @@ export interface PropertyGooglePageProps {
   compare: GooglePerformanceCompare
   onSelectionChange: (selection: GooglePerformanceSelection) => void
   performanceFns: GooglePerformanceServerFns
+  searchWordsFns?: GoogleSearchWordsServerFns
 }
 
 export function PropertyGooglePage({
@@ -31,6 +33,7 @@ export function PropertyGooglePage({
   compare,
   onSelectionChange,
   performanceFns,
+  searchWordsFns,
 }: PropertyGooglePageProps) {
   return (
     <PageShell tier="dashboard">
@@ -49,10 +52,12 @@ export function PropertyGooglePage({
       <GooglePerformanceSection
         key={propertyId}
         propertyId={propertyId}
+        propertyName={property.name}
         timezone={property.timezone}
         period={period}
         compare={compare}
         serverFns={performanceFns}
+        {...(searchWordsFns ? { searchWordsFns } : {})}
         onSelectionChange={onSelectionChange}
       />
     </PageShell>

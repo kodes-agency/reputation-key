@@ -7,9 +7,11 @@ import { expect } from 'storybook/test'
 import { AuthedRouterDecorator } from '../../../../../.storybook/AuthedRouterDecorator'
 import type {
   getPropertyGooglePerformance,
+  getPropertyGoogleSearchWords,
   renewPropertyGooglePerformanceLease,
 } from '#/contexts/integration/server/google-performance'
 import { googlePerformanceReportFixture } from './google-performance-report-fixtures'
+import { searchWordsReportFixture } from './google-search-words-fixtures'
 import type { GooglePerformanceSelection } from './google-performance-period-words'
 import { PropertyGooglePage } from './property-google-page'
 
@@ -39,6 +41,14 @@ const readyPerformanceFns = {
   renewLease,
 }
 
+const searchWordsFns = {
+  getSearchWords: (async () => ({
+    status: 'ready' as const,
+    data: searchWordsReportFixture(),
+  })) as unknown as typeof getPropertyGoogleSearchWords,
+  renewLease,
+}
+
 const unavailablePerformanceFns = {
   getPerformance: (async () => ({
     status: 'unavailable',
@@ -61,6 +71,7 @@ function Page(props: Partial<React.ComponentProps<typeof PropertyGooglePage>>) {
       compare={selection.compare}
       onSelectionChange={setSelection}
       performanceFns={readyPerformanceFns}
+      searchWordsFns={searchWordsFns}
       {...props}
     />
   )
@@ -86,6 +97,7 @@ export const Default: Story = {
     await expect(
       canvas.findByText('Is your profile being seen more?'),
     ).resolves.toBeVisible()
+    await expect(canvas.findByText('What did they search for?')).resolves.toBeVisible()
   },
 }
 

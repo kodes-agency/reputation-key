@@ -100,6 +100,7 @@ const getReady = getReadyCalls as unknown as typeof getPropertyGooglePerformance
 function Harness(
   props: Readonly<{
     serverFns: Parameters<typeof GooglePerformanceSection>[0]['serverFns']
+    searchWordsFns?: Parameters<typeof GooglePerformanceSection>[0]['searchWordsFns']
     start?: GooglePerformanceSelection
   }>,
 ) {
@@ -110,10 +111,12 @@ function Harness(
   return (
     <GooglePerformanceSection
       propertyId={PROPERTY_ID}
+      propertyName="Harborline Suites"
       timezone={NEW_YORK}
       period={selection.period}
       compare={selection.compare}
       serverFns={serverFns}
+      {...(props.searchWordsFns ? { searchWordsFns: props.searchWordsFns } : {})}
       onSelectionChange={setSelection}
     />
   )
