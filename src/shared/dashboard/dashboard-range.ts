@@ -26,9 +26,12 @@ export type DashboardRange = (typeof DASHBOARD_RANGES)[number]
  */
 export const RANGE_PRESET_LABELS = {
   '7d': '7 days',
+  '28d': '28 days',
   '30d': '30 days',
   '60d': '60 days',
   '90d': '90 days',
+  '91d': '3 months',
+  '175d': '6 months',
   '180d': '6 months',
   '365d': '12 months',
   all: 'All time',

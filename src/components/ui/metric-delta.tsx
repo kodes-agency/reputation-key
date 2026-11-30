@@ -12,7 +12,18 @@ export type MetricDeltaProps = Readonly<{
    * default, a rating) prints the bare figure and keeps its decimals ("1.0"), as
    * the headline figure it qualifies does ("4.0").
    */
-  unit?: 'points' | 'percent'
+  unit?: 'points' | 'percent' | 'count'
+  /**
+   * `count` only: the change as a percent of the earlier figure, or `null` when
+   * the earlier figure was zero ("+5 · none before"). The count (`value`) is
+   * always shown, at any size.
+   */
+  percent?: number | null
+  /**
+   * `count` only: the move is within what chance explains. It keeps its number
+   * and its arrow but drops the red / green for neutral ink.
+   */
+  noise?: boolean
   /** The decimals to keep, at most for `percent` and exactly for `points`. Defaults to one. */
   fractionDigits?: number
   /** Names the baseline, e.g. `dashboardRangeComparisonLabel(range)`: "vs the previous 30 days". */
@@ -35,6 +46,21 @@ export function metricDeltaDirection(
   return value > 0 ? 'up' : 'down'
 }
 
+const MINUS = '\u2212'
+const SMALL_PERCENT = 10
+
+function signed(value: number, text: string): string {
+  return `${value < 0 ? MINUS : '+'}${text}`
+}
+
+function countText(value: number, percent: number | null): string {
+  const count = signed(value, formatNumber(Math.abs(value), { maximumFractionDigits: 0 }))
+  if (percent === null) return `${count} \u00b7 none before`
+  const digits = Math.abs(percent) < SMALL_PERCENT ? 1 : 0
+  const size = formatNumber(Math.abs(percent), { maximumFractionDigits: digits })
+  return `${count} \u00b7 ${signed(percent, size)}%`
+}
+
 const DIRECTION_STYLE = {
   up: { Icon: ArrowUp, ink: 'text-positive', word: 'Up' },
   down: { Icon: ArrowDown, ink: 'text-negative', word: 'Down' },
@@ -47,15 +73,22 @@ const DIRECTION_STYLE = {
  * the same. The words give the box its baseline (`items-baseline`), so a change
  * inside a sentence sits on the sentence's baseline. Callers own the cases around
  * it (no comparable period, too few ratings).
+ *
+ * `unit="count"` is the always-shown change of a counted figure: "−3 · −50%",
+ * "+5 · none before", "No change". It never hides a small change; a move inside
+ * noise (`noise`) only loses its colour.
  */
 export function MetricDelta({
   value,
   unit = 'points',
+  percent = null,
+  noise = false,
   fractionDigits = DEFAULT_FRACTION_DIGITS,
   comparisonLabel,
   className,
 }: MetricDeltaProps) {
-  const direction = metricDeltaDirection(value, fractionDigits)
+  const isCount = unit === 'count'
+  const direction = metricDeltaDirection(value, isCount ? 0 : fractionDigits)
   if (direction === 'flat') {
     return (
       <span data-slot="metric-delta" data-direction="flat" className={className}>
@@ -65,6 +98,26 @@ export function MetricDelta({
   }
 
   const { Icon, ink, word } = DIRECTION_STYLE[direction]
+  if (isCount) {
+    return (
+      <span
+        data-slot="metric-delta"
+        data-direction={direction}
+        data-noise={noise || undefined}
+        className={cn(
+          'inline-flex items-baseline gap-1 tabular-nums',
+          noise ? 'text-muted-foreground' : ink,
+          className,
+        )}
+      >
+        <Icon aria-hidden="true" className="size-3.5 shrink-0 self-center" />
+        <span>
+          <span className="sr-only">{word} </span>
+          {`${countText(value, percent)} ${comparisonLabel}`}
+        </span>
+      </span>
+    )
+  }
   const size = formatNumber(Math.abs(value), {
     maximumFractionDigits: fractionDigits,
     ...(unit === 'points' ? { minimumFractionDigits: fractionDigits } : {}),
