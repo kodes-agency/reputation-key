@@ -70,7 +70,7 @@ const googleReady = {
     status: 'ready',
     data: {
       contractVersion: 1,
-      catalogVersion: '2026-08-05',
+      catalogVersion: '2026-12-01',
       sourceLabel: 'Google Business Profile',
       retrievedAt: '2026-08-12T12:20:00.000Z',
       contentExpiresAt: '2030-08-12T12:35:00.000Z',

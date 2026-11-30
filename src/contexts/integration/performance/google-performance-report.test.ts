@@ -85,7 +85,7 @@ describe('Google Performance report composition', () => {
         WEBSITE_CLICKS: values(2, 3),
         CALL_CLICKS: values(1, 2),
         BUSINESS_DIRECTION_REQUESTS: values(0, 1),
-        BUSINESS_CONVERSATIONS: values(1, 1),
+        MESSAGING_CLICKS: values(1, 1),
         BUSINESS_BOOKINGS: values(0, 2),
         BUSINESS_FOOD_MENU_CLICKS: values(0, 0),
       }),
@@ -124,7 +124,7 @@ describe('Google Performance report composition', () => {
       'direction_requests',
     ])
     expect(report.additionalInteractions.map((metric) => metric.label)).toEqual([
-      'Conversations',
+      'Taps on Message',
       'Bookings',
       'Menu clicks',
     ])

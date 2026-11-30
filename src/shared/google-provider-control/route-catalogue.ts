@@ -193,6 +193,8 @@ const PROVIDER_REVIEW_NAME =
 const MAX_FIELD_BYTES = 8 * 1024
 const MAX_FORM_BYTES = 64 * 1024
 const MAX_REVIEW_BODY_BYTES = 64 * 1024
+const MAX_PERFORMANCE_WINDOW_DAYS = 360
+const MS_PER_DAY = 86_400_000
 const CONTENT_TYPE_FORM = 'application/x-www-form-urlencoded'
 const CONTENT_TYPE_JSON = 'application/json'
 const PROVIDER_ACCOUNT_ID = /^[A-Za-z0-9_-]{1,255}$/
@@ -316,6 +318,12 @@ function compileParts(
       const start = parseLocalDate(descriptor.startLocalDate)
       const end = parseLocalDate(descriptor.endLocalDate)
       if (descriptor.startLocalDate > descriptor.endLocalDate) return invalidInput()
+      const windowDays =
+        (Date.UTC(end.year, end.month - 1, end.day) -
+          Date.UTC(start.year, start.month - 1, start.day)) /
+          MS_PER_DAY +
+        1
+      if (windowDays > MAX_PERFORMANCE_WINDOW_DAYS) return invalidInput()
       return {
         url: queryUrl(
           `${origin}/v1/locations/${encodeURIComponent(locationId)}:fetchMultiDailyMetricsTimeSeries`,

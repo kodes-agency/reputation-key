@@ -390,7 +390,7 @@ describe('Google provider route catalogue', () => {
       'BUSINESS_IMPRESSIONS_DESKTOP_SEARCH',
       'BUSINESS_IMPRESSIONS_MOBILE_MAPS',
       'BUSINESS_IMPRESSIONS_MOBILE_SEARCH',
-      'BUSINESS_CONVERSATIONS',
+      'MESSAGING_CLICKS',
       'BUSINESS_DIRECTION_REQUESTS',
       'CALL_CLICKS',
       'WEBSITE_CLICKS',
@@ -410,5 +410,23 @@ describe('Google provider route catalogue', () => {
       maxResponseBytes: 5 * 1024 * 1024,
       quotaPolicyId: 'google-performance-read-v1',
     })
+  })
+
+  it('refuses a Performance window longer than 360 days and accepts exactly 360', () => {
+    const compile = (startLocalDate: string, endLocalDate: string) =>
+      compileGoogleProviderRequest(
+        {
+          routeKey: 'performance.fetch',
+          accessToken: 'access-token',
+          locationId: 'location-1',
+          startLocalDate,
+          endLocalDate,
+        },
+        bindCredential,
+      )
+    expect(() => compile('2026-01-01', '2026-12-26')).not.toThrow()
+    expect(() => compile('2026-01-01', '2026-12-27')).toThrow(
+      'provider route input is invalid',
+    )
   })
 })

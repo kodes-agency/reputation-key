@@ -17,13 +17,13 @@ import {
 
 describe('Google provider contract', () => {
   it('freezes the active Performance catalogue by name', () => {
-    expect(GOOGLE_PERFORMANCE_CATALOG_VERSION).toBe('2026-08-05')
+    expect(GOOGLE_PERFORMANCE_CATALOG_VERSION).toBe('2026-12-01')
     expect(GOOGLE_PERFORMANCE_DAILY_METRICS).toEqual([
       'BUSINESS_IMPRESSIONS_DESKTOP_MAPS',
       'BUSINESS_IMPRESSIONS_DESKTOP_SEARCH',
       'BUSINESS_IMPRESSIONS_MOBILE_MAPS',
       'BUSINESS_IMPRESSIONS_MOBILE_SEARCH',
-      'BUSINESS_CONVERSATIONS',
+      'MESSAGING_CLICKS',
       'BUSINESS_DIRECTION_REQUESTS',
       'CALL_CLICKS',
       'WEBSITE_CLICKS',
