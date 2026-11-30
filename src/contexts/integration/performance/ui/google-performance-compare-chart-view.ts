@@ -27,8 +27,7 @@ import {
 
 const WEEK_DAYS = 7
 /** Up to this many a day the chart draws paired bars: a line through 0, 1, 0 says nothing. */
-// fallow-ignore-next-line unused-export
-export const SMALL_BARS_MAX = 12
+const SMALL_BARS_MAX = 12
 /** Room a tick label needs, and the gap kept between two of them. */
 const LABEL_PX = 44
 const LABEL_GAP_PX = 20
@@ -206,28 +205,30 @@ export function changeWords(change: GooglePerformanceChangeV2): ChangeWords {
   }
 }
 
-// fallow-ignore-next-line complexity
+/** 1, 2, 2.5 (from 10 up), 5 or 10: the first round step that holds `fraction`. */
+function roundStepBase(fraction: number, magnitude: number): number {
+  if (fraction <= 1) return 1
+  if (fraction <= 2) return 2
+  if (fraction <= 2.5 && magnitude >= 10) return 2.5
+  return fraction <= 5 ? 5 : 10
+}
+
+/** The round step that splits `max` into about `count` parts, and the top it reaches. */
+function roundStep(max: number, count: number): { top: number; step: number } {
+  const raw = max / count
+  const magnitude = 10 ** Math.floor(Math.log10(raw))
+  const step = Math.max(
+    1,
+    Math.round(roundStepBase(raw / magnitude, magnitude) * magnitude),
+  )
+  return { top: Math.ceil(max / step) * step, step }
+}
+
 function niceTicks(max: number): readonly number[] {
-  let best: { top: number; step: number } | null = null
-  for (const count of [2, 3, 4]) {
-    const raw = max / count
-    const magnitude = 10 ** Math.floor(Math.log10(raw))
-    const fraction = raw / magnitude
-    const base =
-      fraction <= 1
-        ? 1
-        : fraction <= 2
-          ? 2
-          : fraction <= 2.5 && magnitude >= 10
-            ? 2.5
-            : fraction <= 5
-              ? 5
-              : 10
-    const step = Math.max(1, Math.round(base * magnitude))
-    const top = Math.ceil(max / step) * step
-    if (best === null || top < best.top) best = { top, step }
-  }
-  const { top, step } = best ?? { top: 4, step: 1 }
+  const candidates = [2, 3, 4].map((count) => roundStep(max, count))
+  const { top, step } = candidates.reduce((best, next) =>
+    next.top < best.top ? next : best,
+  )
   const ticks: number[] = []
   for (let value = 0; value <= top; value += step) ticks.push(value)
   return ticks

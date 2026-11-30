@@ -2,35 +2,30 @@
 // compared with (ADR 0050 §10). It is independent of `DashboardRange`: the
 // Google page counts whole weeks and calendar months, the dashboard pages do not.
 //
-// This module is the authority for the period and comparison vocabulary. It is
+// This module is the page's address; the vocabulary itself lives in
+// `#/shared/domain/google-performance-vocabulary`. It is
 // in first paint (the route's `validateSearch` loads eagerly), so it imports zod
-// and nothing else. Integration's domain mirrors the preset list and the month
-// form for its windows, tested against this file.
+// and nothing else.
 import { z } from 'zod/v4'
+import {
+  GOOGLE_PERFORMANCE_COMPARES,
+  GOOGLE_PERFORMANCE_PRESETS,
+  type GooglePerformanceCompare,
+  type GooglePerformanceMonth,
+  type GooglePerformancePeriod,
+  type GooglePerformancePreset,
+} from '#/shared/domain/google-performance-vocabulary'
 
-/** Whole weeks: 7 days, 28 days, 3 months (13 weeks) and 6 months (25 weeks). */
-export const GOOGLE_PERFORMANCE_PRESETS = ['7d', '28d', '91d', '175d'] as const
-
-export type GooglePerformancePreset = (typeof GOOGLE_PERFORMANCE_PRESETS)[number]
-
-/** A calendar month, `YYYY-MM`. */
-export type GooglePerformanceMonth = `${number}-${number}`
-
-export type GooglePerformancePeriod = GooglePerformancePreset | GooglePerformanceMonth
+export {
+  GOOGLE_PERFORMANCE_COMPARES,
+  GOOGLE_PERFORMANCE_PRESETS,
+  type GooglePerformanceCompare,
+  type GooglePerformanceMonth,
+  type GooglePerformancePeriod,
+  type GooglePerformancePreset,
+}
 
 export const GOOGLE_PERFORMANCE_PERIOD_DEFAULT: GooglePerformancePreset = '28d'
-
-/**
- * There is no "don't compare": the difference is always shown (owner decision
- * 3, 2026-11-30).
- */
-export const GOOGLE_PERFORMANCE_COMPARES = [
-  'previous',
-  'month_before',
-  'last_year',
-] as const
-
-export type GooglePerformanceCompare = (typeof GOOGLE_PERFORMANCE_COMPARES)[number]
 
 /** A preset compares with the equal range before it, or 364 days back. */
 export const GOOGLE_PERFORMANCE_PRESET_COMPARES = ['previous', 'last_year'] as const

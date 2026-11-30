@@ -33,8 +33,7 @@ import type { GooglePerformanceSelection } from './google-performance-period-wor
 /** A pick waits this long for the next one before Google is asked (ADR 0050 §10; quota). */
 export const GOOGLE_PERFORMANCE_DEBOUNCE_MS = 400
 /** After this long with no answer the page offers to stop waiting. */
-// fallow-ignore-next-line unused-export
-export const GOOGLE_PERFORMANCE_SLOW_MS = 6_000
+const GOOGLE_PERFORMANCE_SLOW_MS = 6_000
 
 export type GooglePerformanceServerFns = Readonly<{
   getPerformance: typeof getPropertyGooglePerformance
@@ -77,6 +76,317 @@ function useSlow(waitKey: string | null): boolean {
   return waitKey !== null && slowFor === waitKey
 }
 
+const reportKey = (
+  propertyId: string,
+  settled: GooglePerformanceSelection,
+  viewEpoch: number,
+): QueryKey =>
+  dashboardKeys.googlePerformance(
+    propertyId,
+    `${settled.period}:${settled.compare}`,
+    GOOGLE_PERFORMANCE_CATALOG_VERSION,
+    viewEpoch,
+  )
+
+type PerformanceReadInput = Readonly<{
+  propertyId: string
+  settled: GooglePerformanceSelection
+  enabled: boolean
+  viewEpoch: number
+  getPerformance: ReturnType<typeof useServerFn<typeof getPropertyGooglePerformance>>
+}>
+
+/** One read of the report for the settled selection; errors keep their Google answer. */
+function useReportQuery(input: PerformanceReadInput) {
+  const { propertyId, settled, viewEpoch, getPerformance } = input
+  return useQuery<PropertyGooglePerformanceResultV2, Error>({
+    queryKey: reportKey(propertyId, settled, viewEpoch),
+    queryFn: async ({ signal }): Promise<PropertyGooglePerformanceResultV2> => {
+      const result = await getPerformance({
+        data: { propertyId, period: settled.period, compare: settled.compare },
+        signal,
+      })
+      if (result.status === 'error') throw new PerformanceQueryError(result)
+      return result
+    },
+    enabled: input.enabled,
+    retry: false,
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 0,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    meta: { googlePerformanceViewEpoch: viewEpoch },
+  })
+}
+
+type LeaseAnswer = Awaited<ReturnType<typeof renewPropertyGooglePerformanceLease>>
+
+type LeaseRenewalInput = Readonly<{
+  propertyId: string
+  base: PropertyGooglePerformanceReportV2 | null
+  enabled: boolean
+  viewEpoch: number
+  renewLease: ReturnType<typeof useServerFn<typeof renewPropertyGooglePerformanceLease>>
+}>
+
+/** Keeps the lease of the report on screen alive for as long as it is shown. */
+function useLeaseRenewal({
+  propertyId,
+  base,
+  enabled,
+  viewEpoch,
+  renewLease,
+}: LeaseRenewalInput) {
+  const baseLease = base?.authorizationLease ?? null
+  const renewEvery = baseLease?.renewAfterMs ?? 10_000
+  return useQuery({
+    queryKey: dashboardKeys.googlePerformanceLease(
+      propertyId,
+      base ? `${base.period.key}:${base.period.compare}` : 'none',
+      GOOGLE_PERFORMANCE_CATALOG_VERSION,
+      viewEpoch,
+      baseLease?.leaseRef ?? 'none',
+    ),
+    queryFn: ({ signal }) =>
+      renewLease({ data: { propertyId, leaseRef: baseLease!.leaseRef }, signal }),
+    enabled: enabled && baseLease !== null && base !== null,
+    initialData: baseLease ? { ok: true as const, lease: baseLease } : undefined,
+    initialDataUpdatedAt: base ? new Date(base.retrievedAt).getTime() : undefined,
+    staleTime: renewEvery,
+    refetchInterval: renewEvery,
+    refetchIntervalInBackground: false,
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    meta: { googlePerformanceViewEpoch: viewEpoch },
+  })
+}
+
+/**
+ * A renewal keeps the lease's reference and moves its end: the report on
+ * screen carries the renewed lease, so its own deadline follows the lease.
+ */
+function withRenewedLease(
+  base: PropertyGooglePerformanceReportV2 | null,
+  renewed: LeaseAnswer | undefined,
+): PropertyGooglePerformanceReportV2 | null {
+  const renewedLease = renewed?.ok ? renewed.lease : null
+  return base &&
+    renewedLease &&
+    renewedLease.leaseRef === base.authorizationLease.leaseRef
+    ? Object.freeze({ ...base, authorizationLease: renewedLease })
+    : base
+}
+
+/** Clears what is on screen when a renewal fails or the lease is refused. */
+function useClearWhenLeaseLost(
+  input: Readonly<{
+    hasReport: boolean
+    reportEnabled: boolean
+    clearReason: PerformanceClearReason | null
+    leaseLost: boolean
+    clear: (reason: PerformanceClearReason) => void
+  }>,
+) {
+  const { hasReport, reportEnabled, clearReason, leaseLost, clear } = input
+  useEffect(() => {
+    if (!hasReport || !reportEnabled || clearReason !== null || !leaseLost) return
+    const timeout = window.setTimeout(() => clear('authorization_lost'), 0)
+    return () => window.clearTimeout(timeout)
+  }, [hasReport, reportEnabled, clearReason, leaseLost, clear])
+}
+
+type ReportView = ReturnType<typeof useReportView>
+
+/**
+ * The report on screen with its lease renewed for as long as it is shown; the
+ * report goes when the lease is lost or its own deadline passes.
+ */
+function useLeasedReport({
+  propertyId,
+  base,
+  view,
+  renewLease,
+  canRenew,
+}: Readonly<{
+  propertyId: string
+  base: PropertyGooglePerformanceReportV2 | null
+  view: ReportView
+  renewLease: LeaseRenewalInput['renewLease']
+  canRenew: boolean
+}>) {
+  const { viewEpoch, reportEnabled, clearReason, clearVolatileContent } = view
+  const leaseQuery = useLeaseRenewal({
+    propertyId,
+    base,
+    enabled: canRenew && reportEnabled && clearReason === null,
+    viewEpoch,
+    renewLease,
+  })
+  const report = useMemo(
+    () => withRenewedLease(base, leaseQuery.data),
+    [base, leaseQuery.data],
+  )
+  usePerformanceExpiry(
+    report?.contentExpiresAt ?? null,
+    report?.authorizationLease.expiresAt ?? null,
+    clearReason,
+    clearVolatileContent,
+  )
+  useClearWhenLeaseLost({
+    hasReport: base !== null,
+    reportEnabled,
+    clearReason,
+    leaseLost: leaseQuery.isError || leaseQuery.data?.ok === false,
+    clear: clearVolatileContent,
+  })
+  return report
+}
+
+/** What is being waited for: a pick, while the report on screen is another one. */
+function isWaitingForPick(
+  input: Readonly<{
+    authorizationLost: boolean
+    report: PropertyGooglePerformanceReportV2 | null
+    wanted: GooglePerformanceSelection
+    hasError: boolean
+    unavailable: boolean
+  }>,
+): boolean {
+  const { report, wanted } = input
+  if (input.authorizationLost || report === null) return false
+  if (input.hasError || input.unavailable) return false
+  const shown = {
+    period: report.period.key as GooglePerformancePeriod,
+    compare: report.period.compare,
+  }
+  return !sameSelection(shown, wanted)
+}
+
+/** The pick the report on screen is not (yet) for, and whether the wait has gone on long. */
+function usePendingPick(input: Parameters<typeof isWaitingForPick>[0]) {
+  const waiting = isWaitingForPick(input)
+  const { wanted } = input
+  const slow = useSlow(waiting ? `${wanted.period}|${wanted.compare}` : null)
+  return { pending: waiting ? wanted : null, slow }
+}
+
+/**
+ * What the page holds about the report on screen and when it must go: the
+ * report itself, the key of the read that brought it, and the clearing of both.
+ */
+function useReportView(
+  propertyId: string,
+  settled: GooglePerformanceSelection,
+  hydrated: boolean,
+) {
+  const queryClient = useQueryClient()
+  const [viewEpoch, setViewEpoch] = useState(0)
+  const [reportEnabled, setReportEnabled] = useState(true)
+  const [clearReason, setClearReason] = useState<PerformanceClearReason | null>(null)
+  const [onScreen, setOnScreen] = useState<PropertyGooglePerformanceReportV2 | null>(null)
+  const queryKey = useMemo(
+    () => reportKey(propertyId, settled, viewEpoch),
+    [propertyId, settled, viewEpoch],
+  )
+
+  // Synchronous on purpose. `removeQueries` destroys each query, which cancels
+  // an in-flight fetch silently, so a preceding `await cancelQueries` bought
+  // nothing and deferred the removal past React's next effect pass. Under
+  // StrictMode (the app mounts under it) that pass re-subscribed to the query
+  // this cleanup was about to remove, so the observer sat on a detached,
+  // cancelled query and the section showed its skeleton for ever on every
+  // client-side navigation. Removing before the re-subscribe makes the
+  // observer build a fresh query and fetch.
+  const clearQueryKey = useCallback(
+    (key: QueryKey) => {
+      queryClient.removeQueries({ queryKey: key, exact: false })
+    },
+    [queryClient],
+  )
+  const clearVolatileContent = useCallback(
+    (reason: PerformanceClearReason) => {
+      setClearReason(reason)
+      setReportEnabled(false)
+      setOnScreen(null)
+      setViewEpoch((current) => current + 1)
+      clearQueryKey(queryKey)
+    },
+    [clearQueryKey, queryKey],
+  )
+  useClearPerformanceOnLifecycle(hydrated, clearVolatileContent)
+  useEffect(
+    () => () => {
+      clearQueryKey(queryKey)
+    },
+    [clearQueryKey, queryKey],
+  )
+
+  // "Stop waiting" settles back on the selection already on screen, under a key
+  // that has no answer (the read it abandoned was removed with its key). That
+  // report is still valid, so it is not read again. A cleared report
+  // (expiry, lease, hidden page) leaves `onScreen` null and reads again.
+  const coveredByScreen =
+    onScreen !== null &&
+    onScreen.period.key === settled.period &&
+    onScreen.period.compare === settled.compare
+
+  /** After a clearing, the next refresh starts reading again. */
+  const resume = () => {
+    setClearReason(null)
+    setReportEnabled(true)
+  }
+  return {
+    viewEpoch,
+    reportEnabled,
+    clearReason,
+    onScreen,
+    setOnScreen,
+    queryKey,
+    coveredByScreen,
+    clearVolatileContent,
+    resume,
+  }
+}
+
+/**
+ * The new report takes the screen the moment it arrives; until then the old
+ * one (if any) is what the page shows. Held in state so it outlives the query
+ * that carried it (that one is dropped when the period changes). An
+ * "unavailable" answer (authorization gone) drops the old report for good, so a
+ * later pick cannot bring it back.
+ */
+function useShownReport(
+  data: PropertyGooglePerformanceResultV2 | undefined,
+  onScreen: PropertyGooglePerformanceReportV2 | null,
+  setOnScreen: (report: PropertyGooglePerformanceReportV2 | null) => void,
+) {
+  const unavailable = data?.status === 'unavailable' ? data : null
+  const fresh = data?.status === 'ready' ? data.data : null
+  if (fresh && fresh !== onScreen) setOnScreen(fresh)
+  if (unavailable && onScreen !== null) setOnScreen(null)
+  const base = fresh ?? (unavailable ? null : onScreen)
+  return { unavailable, base }
+}
+
+/** The read's error, unless the person has already moved on from that period. */
+function useReadError(
+  query: Readonly<{ error: Error | null; isError: boolean; errorUpdatedAt: number }>,
+  settled: GooglePerformanceSelection,
+  wanted: GooglePerformanceSelection,
+) {
+  const errorResult = sameSelection(settled, wanted)
+    ? toPerformanceErrorResult(query.error, query.isError)
+    : null
+  const retryAvailableAt = errorResult?.retryAfterSeconds
+    ? query.errorUpdatedAt + errorResult.retryAfterSeconds * 1_000
+    : 0
+  const retryAfterSeconds = useRetryCountdown(retryAvailableAt)
+  return { errorResult, retryAfterSeconds }
+}
+
 /**
  * The leased Google report for the chosen period. While a newly chosen period
  * loads, the report already on screen stays (ADR 0050 §3, amended): it lives in
@@ -94,209 +404,47 @@ export function useGooglePerformance(
 ) {
   const getPerformance = useServerFn(input.serverFns.getPerformance)
   const renewLease = useServerFn(input.serverFns.renewLease)
-  const queryClient = useQueryClient()
   const pageVisible = usePageVisible()
   const hydrated = useHydrated()
-  const [viewEpoch, setViewEpoch] = useState(0)
-  const [reportEnabled, setReportEnabled] = useState(true)
-  const [clearReason, setClearReason] = useState<PerformanceClearReason | null>(null)
-  const [onScreen, setOnScreen] = useState<PropertyGooglePerformanceReportV2 | null>(null)
-
   const wanted = useMemo<GooglePerformanceSelection>(
     () => ({ period: input.period, compare: input.compare }),
     [input.compare, input.period],
   )
   const settled = useSettledSelection(wanted)
-  const queryKey = useMemo(
-    () =>
-      dashboardKeys.googlePerformance(
-        input.propertyId,
-        `${settled.period}:${settled.compare}`,
-        GOOGLE_PERFORMANCE_CATALOG_VERSION,
-        viewEpoch,
-      ),
-    [input.propertyId, settled.compare, settled.period, viewEpoch],
-  )
-  // "Stop waiting" settles back on the selection already on screen, under a key
-  // that has no answer (the read it abandoned was removed with its key). That
-  // report is still valid, so it is not read again. A cleared report
-  // (expiry, lease, hidden page) leaves `onScreen` null and reads again.
-  const coveredByScreen =
-    onScreen !== null &&
-    onScreen.period.key === settled.period &&
-    onScreen.period.compare === settled.compare
+  const view = useReportView(input.propertyId, settled, hydrated)
+  const { viewEpoch, reportEnabled, clearReason } = view
 
-  // Synchronous on purpose. `removeQueries` destroys each query, which cancels
-  // an in-flight fetch silently, so a preceding `await cancelQueries` bought
-  // nothing and deferred the removal past React's next effect pass. Under
-  // StrictMode (the app mounts under it) that pass re-subscribed to the query
-  // this cleanup was about to remove, so the observer sat on a detached,
-  // cancelled query and the section showed its skeleton for ever on every
-  // client-side navigation. Removing before the re-subscribe makes the
-  // observer build a fresh query and fetch.
-  const clearQueryKey = useCallback(
-    (key: QueryKey) => {
-      queryClient.removeQueries({ queryKey: key, exact: false })
-    },
-    [queryClient],
-  )
-
-  const clearVolatileContent = useCallback(
-    (reason: PerformanceClearReason) => {
-      const expiredKey = queryKey
-      setClearReason(reason)
-      setReportEnabled(false)
-      setOnScreen(null)
-      setViewEpoch((current) => current + 1)
-      clearQueryKey(expiredKey)
-    },
-    [clearQueryKey, queryKey],
-  )
-
-  useClearPerformanceOnLifecycle(hydrated, clearVolatileContent)
-
-  useEffect(
-    () => () => {
-      clearQueryKey(queryKey)
-    },
-    [clearQueryKey, queryKey],
-  )
-
-  const query = useQuery<PropertyGooglePerformanceResultV2, Error>({
-    queryKey,
-    queryFn: async ({ signal }): Promise<PropertyGooglePerformanceResultV2> => {
-      const result = await getPerformance({
-        data: {
-          propertyId: input.propertyId,
-          period: settled.period,
-          compare: settled.compare,
-        },
-        signal,
-      })
-      if (result.status === 'error') throw new PerformanceQueryError(result)
-      return result
-    },
-    enabled: hydrated && reportEnabled && !coveredByScreen,
-    retry: false,
-    staleTime: Number.POSITIVE_INFINITY,
-    gcTime: 0,
-    refetchOnMount: false,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    meta: { googlePerformanceViewEpoch: viewEpoch },
+  const query = useReportQuery({
+    propertyId: input.propertyId,
+    settled,
+    enabled: hydrated && reportEnabled && !view.coveredByScreen,
+    viewEpoch,
+    getPerformance,
   })
-
-  // The new report takes the screen the moment it arrives; until then the old
-  // one (if any) is what `report` names. Held in state so it outlives the
-  // query that carried it (that one is dropped when the period changes).
-  // An "unavailable" answer (authorization gone) drops the old report for good,
-  // so a later pick cannot bring it back.
-  const unavailable = query.data?.status === 'unavailable' ? query.data : null
-  const fresh = query.data?.status === 'ready' ? query.data.data : null
-  if (fresh && fresh !== onScreen) setOnScreen(fresh)
-  if (unavailable && onScreen !== null) setOnScreen(null)
-  const base = fresh ?? (unavailable ? null : onScreen)
-  const baseLease = base?.authorizationLease ?? null
-
-  const leaseQuery = useQuery({
-    queryKey: dashboardKeys.googlePerformanceLease(
-      input.propertyId,
-      base ? `${base.period.key}:${base.period.compare}` : 'none',
-      GOOGLE_PERFORMANCE_CATALOG_VERSION,
-      viewEpoch,
-      baseLease?.leaseRef ?? 'none',
-    ),
-    queryFn: ({ signal }) =>
-      renewLease({
-        data: {
-          propertyId: input.propertyId,
-          leaseRef: baseLease!.leaseRef,
-        },
-        signal,
-      }),
-    enabled:
-      hydrated &&
-      reportEnabled &&
-      clearReason === null &&
-      pageVisible &&
-      baseLease !== null &&
-      base !== null,
-    initialData: baseLease ? { ok: true as const, lease: baseLease } : undefined,
-    initialDataUpdatedAt: base ? new Date(base.retrievedAt).getTime() : undefined,
-    staleTime: baseLease?.renewAfterMs ?? 10_000,
-    refetchInterval: baseLease?.renewAfterMs ?? 10_000,
-    refetchIntervalInBackground: false,
-    retry: false,
-    gcTime: 0,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    meta: { googlePerformanceViewEpoch: viewEpoch },
-  })
-
-  // A renewal keeps the lease's reference and moves its end: the report on
-  // screen carries the renewed lease, so its own deadline follows the lease.
-  const renewedLease = leaseQuery.data?.ok ? leaseQuery.data.lease : null
-  const report = useMemo(
-    () =>
-      base && renewedLease && renewedLease.leaseRef === base.authorizationLease.leaseRef
-        ? Object.freeze({ ...base, authorizationLease: renewedLease })
-        : base,
-    [base, renewedLease],
+  const { unavailable, base } = useShownReport(
+    query.data,
+    view.onScreen,
+    view.setOnScreen,
   )
 
-  usePerformanceExpiry(
-    report?.contentExpiresAt ?? null,
-    report?.authorizationLease.expiresAt ?? null,
-    clearReason,
-    clearVolatileContent,
-  )
-
-  useEffect(() => {
-    if (
-      !base ||
-      !reportEnabled ||
-      clearReason !== null ||
-      (!leaseQuery.isError && leaseQuery.data?.ok !== false)
-    ) {
-      return
-    }
-    const timeout = window.setTimeout(() => clearVolatileContent('authorization_lost'), 0)
-    return () => window.clearTimeout(timeout)
-  }, [
+  const report = useLeasedReport({
+    propertyId: input.propertyId,
     base,
-    clearReason,
-    clearVolatileContent,
-    leaseQuery.data,
-    leaseQuery.isError,
-    reportEnabled,
-  ])
+    view,
+    renewLease,
+    canRenew: hydrated && pageVisible,
+  })
 
-  // An error for a period the person has already moved on from is not theirs to see.
-  const askedFor = sameSelection(settled, wanted)
-  const errorResult = askedFor
-    ? toPerformanceErrorResult(query.error, query.isError)
-    : null
-  const retryAvailableAt = errorResult?.retryAfterSeconds
-    ? query.errorUpdatedAt + errorResult.retryAfterSeconds * 1_000
-    : 0
-  const retryAfterSeconds = useRetryCountdown(retryAvailableAt)
+  const { errorResult, retryAfterSeconds } = useReadError(query, settled, wanted)
 
   const authorizationLost = clearReason !== null
-  const shownSelection: GooglePerformanceSelection | null = report
-    ? {
-        period: report.period.key as GooglePerformancePeriod,
-        compare: report.period.compare,
-      }
-    : null
-  // What is being waited for: the pick, while the report on screen is another one.
-  const isLoadingNext =
-    !authorizationLost &&
-    report !== null &&
-    shownSelection !== null &&
-    !sameSelection(shownSelection, wanted) &&
-    errorResult === null &&
-    unavailable === null
-  const slow = useSlow(isLoadingNext ? `${wanted.period}|${wanted.compare}` : null)
+  const { pending, slow } = usePendingPick({
+    authorizationLost,
+    report,
+    wanted,
+    hasError: errorResult !== null,
+    unavailable: unavailable !== null,
+  })
 
   return Object.freeze({
     report: authorizationLost ? null : report,
@@ -306,15 +454,14 @@ export function useGooglePerformance(
     isPending: !hydrated || (reportEnabled && query.isPending && report === null),
     isFetching: query.isFetching,
     /** The pick the report on screen is not (yet) for; null when it is the one on screen. */
-    pending: isLoadingNext ? wanted : null,
+    pending,
     slow,
     authorizationLost,
     contentExpired: clearReason === 'content_expired',
     retryAfterSeconds,
     refresh: () => {
       if (clearReason !== null || !reportEnabled) {
-        setClearReason(null)
-        setReportEnabled(true)
+        view.resume()
         return
       }
       staleTab.tryAgain(() => void query.refetch())

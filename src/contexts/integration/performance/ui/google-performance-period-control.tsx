@@ -62,7 +62,181 @@ function yearOf(localDate: string): number {
   return Number(localDate.slice(0, 4))
 }
 
-// fallow-ignore-next-line complexity
+type CompareOption = ReturnType<typeof googlePerformanceCompareOptions>[number]
+type PeriodMonths = Readonly<{
+  earliest: string
+  latest: string
+  latestInProgress: boolean
+}>
+
+/** What the control says about the shown selection, worked out once per render. */
+function describeControl({
+  period,
+  compare,
+  pending,
+  through,
+}: Readonly<{
+  period: GooglePerformancePeriod
+  compare: GooglePerformanceCompare
+  pending: GooglePerformanceSelection | null
+  through: string
+}>) {
+  const plan = planGooglePerformancePeriod({
+    period,
+    compare,
+    confirmedThroughLocalDate: through,
+  })
+  const planned = plan.status === 'planned' ? plan.plan : null
+  const compareOptions = googlePerformanceCompareOptions(period, through)
+  const shownCompare = compareOptions.find((option) => option.value === compare)
+  const presets = googlePerformancePeriodOptions(through)
+  const months = googlePerformanceMonths(through)
+  const latest = months.at(-1) ?? period
+  return {
+    periodLabel: googlePerformancePeriodLabel(period, planned?.monthInProgress ?? false),
+    compareLabel: googlePerformanceCompareLabel(period, compare),
+    periodDates: planned
+      ? formatGooglePerformanceRange(planned.current, yearOf(through))
+      : '',
+    compareOptions,
+    compareDates: shownCompare?.dates ?? shownCompare?.reason ?? '',
+    periodPending: pending !== null && pending.period !== period,
+    comparePending:
+      pending !== null && pending.period === period && pending.compare !== compare,
+    presets,
+    rangeOptions: presets.map(({ value, label }): RangeOption<string> => ({
+      value,
+      label,
+    })),
+    months: {
+      earliest: months[0] ?? period,
+      latest,
+      latestInProgress: monthIsInProgress(latest, through),
+    } satisfies PeriodMonths,
+  }
+}
+
+/** From `md`: the preset buttons and the month picker. */
+function DesktopPeriodPicker({
+  period,
+  periodLabel,
+  presets,
+  months,
+  pending,
+  periodPending,
+  onChoose,
+}: Readonly<{
+  period: GooglePerformancePeriod
+  periodLabel: string
+  presets: ReadonlyArray<RangeOption<string>>
+  months: PeriodMonths
+  pending: GooglePerformanceSelection | null
+  periodPending: boolean
+  onChoose: (next: GooglePerformancePeriod) => void
+}>) {
+  const [monthOpen, setMonthOpen] = useState(false)
+  const isPreset = isGooglePerformancePreset(period)
+  const pendingPreset =
+    pending !== null && periodPending && isGooglePerformancePreset(pending.period)
+  const pendingMonth =
+    pending !== null && periodPending && !isGooglePerformancePreset(pending.period)
+  const choose = (next: GooglePerformancePeriod) => {
+    setMonthOpen(false)
+    onChoose(next)
+  }
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-xs font-semibold text-muted-foreground">{PERIOD_LABEL}</span>
+      <div className="flex items-center gap-2">
+        <RangeControl
+          label={PERIOD_LABEL}
+          value={isPreset ? period : ''}
+          options={presets}
+          pendingValue={pendingPreset ? pending.period : undefined}
+          onValueChange={(next) => {
+            if (isGooglePerformancePreset(next)) choose(next)
+          }}
+        />
+        <MonthPicker
+          value={isPreset ? null : period}
+          earliest={months.earliest}
+          latest={months.latest}
+          latestInProgress={months.latestInProgress}
+          earliestReason="Google keeps about 18 months"
+          open={monthOpen}
+          onOpenChange={setMonthOpen}
+          onValueChange={(month) => choose(month as GooglePerformancePeriod)}
+        >
+          <Button
+            type="button"
+            variant={isPreset ? 'outline' : 'secondary'}
+            size="sm"
+            aria-haspopup="dialog"
+            aria-pressed={!isPreset}
+          >
+            {pendingMonth ? SPIN : null}
+            {isPreset ? MONTH_PICKER_LABEL : periodLabel}
+          </Button>
+        </MonthPicker>
+      </div>
+    </div>
+  )
+}
+
+/** From `md`: the comparison Select, each choice naming its exact dates. */
+function DesktopCompareSelect({
+  compare,
+  compareLabel,
+  compareDates,
+  options,
+  isLoading,
+  onChoose,
+}: Readonly<{
+  compare: GooglePerformanceCompare
+  compareLabel: string
+  compareDates: string
+  options: ReadonlyArray<CompareOption>
+  isLoading: boolean
+  onChoose: (next: GooglePerformanceCompare) => void
+}>) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-xs font-semibold text-muted-foreground">{COMPARE_LABEL}</span>
+      <Select
+        value={compare}
+        onValueChange={(next) => {
+          const option = options.find((candidate) => candidate.value === next)
+          if (option && !option.disabled) onChoose(option.value)
+        }}
+      >
+        <SelectTrigger aria-label={COMPARE_LABEL} variant="wide">
+          <SelectValue>
+            {isLoading ? SPIN : null}
+            <span>{compareLabel}</span>
+            <span className="text-muted-foreground">
+              {isLoading ? 'Loading…' : compareDates}
+            </span>
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((option) => (
+            <SelectItem
+              key={option.value}
+              value={option.value}
+              disabled={option.disabled}
+            >
+              <span>{option.label}</span>
+              <span className="text-muted-foreground">
+                {option.dates ?? option.reason}
+              </span>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  )
+}
+
 export function GooglePerformancePeriodControl({
   period,
   compare,
@@ -71,42 +245,11 @@ export function GooglePerformancePeriodControl({
   onChange,
 }: GooglePerformancePeriodControlProps) {
   const [sheet, setSheet] = useState<'range' | 'compare' | null>(null)
-  const [monthOpen, setMonthOpen] = useState(false)
-
-  const plan = planGooglePerformancePeriod({
-    period,
-    compare,
-    confirmedThroughLocalDate: through,
-  })
-  const planned = plan.status === 'planned' ? plan.plan : null
-  const referenceYear = yearOf(through)
-  const monthInProgress = planned?.monthInProgress ?? false
-  const periodLabel = googlePerformancePeriodLabel(period, monthInProgress)
-  const compareLabel = googlePerformanceCompareLabel(period, compare)
-  const periodDates = planned
-    ? formatGooglePerformanceRange(planned.current, referenceYear)
-    : ''
-  const compareOptions = googlePerformanceCompareOptions(period, through)
-  const shownCompare = compareOptions.find((option) => option.value === compare)
-  const compareDates = shownCompare?.dates ?? shownCompare?.reason ?? ''
-
-  const periodPending = pending !== null && pending.period !== period
-  const comparePending =
-    pending !== null && pending.period === period && pending.compare !== compare
+  const view = describeControl({ period, compare, pending, through })
   const isPreset = isGooglePerformancePreset(period)
-
-  const presets = googlePerformancePeriodOptions(through)
-  const rangeOptions: ReadonlyArray<RangeOption<string>> = presets.map(
-    ({ value, label }) => ({ value, label }),
-  )
-  const months = googlePerformanceMonths(through)
-  const earliestMonth = months[0] ?? period
-  const latestMonth = months.at(-1) ?? period
-  const latestMonthInProgress = monthIsInProgress(latestMonth, through)
 
   const choose = (next: GooglePerformancePeriod) => {
     setSheet(null)
-    setMonthOpen(false)
     onChange(googlePerformanceSelectionAfter({ period, compare }, { period: next }))
   }
   const chooseCompare = (next: GooglePerformanceCompare) => {
@@ -123,103 +266,38 @@ export function GooglePerformancePeriodControl({
       <div className="grid grid-cols-2 gap-2 md:hidden">
         <PhonePicker
           name={PERIOD_LABEL}
-          value={periodLabel}
-          dates={periodDates}
-          isLoading={periodPending}
+          value={view.periodLabel}
+          dates={view.periodDates}
+          isLoading={view.periodPending}
           onOpen={() => setSheet('range')}
         />
         <PhonePicker
           name={COMPARE_LABEL}
-          value={compareLabel}
-          dates={compareDates}
-          isLoading={comparePending}
+          value={view.compareLabel}
+          dates={view.compareDates}
+          isLoading={view.comparePending}
           onOpen={() => setSheet('compare')}
         />
       </div>
 
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3 max-md:hidden">
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs font-semibold text-muted-foreground">
-            {PERIOD_LABEL}
-          </span>
-          <div className="flex items-center gap-2">
-            <RangeControl
-              label={PERIOD_LABEL}
-              value={isPreset ? period : ''}
-              options={rangeOptions}
-              pendingValue={
-                pending !== null &&
-                isGooglePerformancePreset(pending.period) &&
-                periodPending
-                  ? pending.period
-                  : undefined
-              }
-              onValueChange={(next) => {
-                if (isGooglePerformancePreset(next)) choose(next)
-              }}
-            />
-            <MonthPicker
-              value={isPreset ? null : period}
-              earliest={earliestMonth}
-              latest={latestMonth}
-              latestInProgress={latestMonthInProgress}
-              earliestReason="Google keeps about 18 months"
-              open={monthOpen}
-              onOpenChange={setMonthOpen}
-              onValueChange={(month) => choose(month as GooglePerformancePeriod)}
-            >
-              <Button
-                type="button"
-                variant={isPreset ? 'outline' : 'secondary'}
-                size="sm"
-                aria-haspopup="dialog"
-                aria-pressed={!isPreset}
-              >
-                {periodPending && pending && !isGooglePerformancePreset(pending.period)
-                  ? SPIN
-                  : null}
-                {isPreset ? MONTH_PICKER_LABEL : periodLabel}
-              </Button>
-            </MonthPicker>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs font-semibold text-muted-foreground">
-            {COMPARE_LABEL}
-          </span>
-          <Select
-            value={compare}
-            onValueChange={(next) => {
-              const option = compareOptions.find((candidate) => candidate.value === next)
-              if (option && !option.disabled) chooseCompare(option.value)
-            }}
-          >
-            <SelectTrigger aria-label={COMPARE_LABEL} variant="wide">
-              <SelectValue>
-                {comparePending ? SPIN : null}
-                <span>{compareLabel}</span>
-                <span className="text-muted-foreground">
-                  {comparePending ? 'Loading…' : compareDates}
-                </span>
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {compareOptions.map((option) => (
-                <SelectItem
-                  key={option.value}
-                  value={option.value}
-                  disabled={option.disabled}
-                >
-                  <span>{option.label}</span>
-                  <span className="text-muted-foreground">
-                    {option.dates ?? option.reason}
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <DesktopPeriodPicker
+          period={period}
+          periodLabel={view.periodLabel}
+          presets={view.rangeOptions}
+          months={view.months}
+          pending={pending}
+          periodPending={view.periodPending}
+          onChoose={choose}
+        />
+        <DesktopCompareSelect
+          compare={compare}
+          compareLabel={view.compareLabel}
+          compareDates={view.compareDates}
+          options={view.compareOptions}
+          isLoading={view.comparePending}
+          onChoose={chooseCompare}
+        />
       </div>
 
       <RangeSheet
@@ -227,10 +305,10 @@ export function GooglePerformancePeriodControl({
         onOpenChange={(open) => setSheet(open ? 'range' : null)}
         preset={isPreset ? period : null}
         month={isPreset ? null : period}
-        presets={presets}
-        earliestMonth={earliestMonth}
-        latestMonth={latestMonth}
-        latestMonthInProgress={latestMonthInProgress}
+        presets={view.presets}
+        earliestMonth={view.months.earliest}
+        latestMonth={view.months.latest}
+        latestMonthInProgress={view.months.latestInProgress}
         earliestReason="Google keeps about 18 months"
         onChoose={choose}
       />
@@ -238,7 +316,7 @@ export function GooglePerformancePeriodControl({
         open={sheet === 'compare'}
         onOpenChange={(open) => setSheet(open ? 'compare' : null)}
         value={compare}
-        options={compareOptions}
+        options={view.compareOptions}
         onChoose={chooseCompare}
       />
     </section>

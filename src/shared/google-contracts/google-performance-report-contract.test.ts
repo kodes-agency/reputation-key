@@ -3,11 +3,11 @@ import type {
   GooglePerformanceChange,
   GooglePerformanceTotal,
 } from '#/contexts/integration/domain/google-performance-change'
+import type { LocalDateWindow } from '#/contexts/integration/domain/google-performance-period'
 import type {
   GooglePerformanceCompare,
   GooglePerformancePeriod,
-  LocalDateWindow,
-} from '#/contexts/integration/domain/google-performance-period'
+} from '#/shared/dashboard/google-performance-search'
 import {
   GOOGLE_PERFORMANCE_ERROR_CODES,
   GOOGLE_PERFORMANCE_ERROR_CODES_V2,

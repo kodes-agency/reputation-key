@@ -221,10 +221,7 @@ function comparisonMonthShown(report: PropertyGooglePerformanceReportV2): boolea
 }
 
 /** "in October", "the same weekdays last year", "the 28 days before". */
-// fallow-ignore-next-line unused-export
-export function googlePerformanceBeforeWords(
-  report: PropertyGooglePerformanceReportV2,
-): string {
+function googlePerformanceBeforeWords(report: PropertyGooglePerformanceReportV2): string {
   if (report.period.kind === 'month')
     return `in ${monthWords(report.period.comparison.startLocalDate, comparisonMonthShown(report))}`
   return report.comparison.kind === 'last_year'
@@ -233,8 +230,7 @@ export function googlePerformanceBeforeWords(
 }
 
 /** The baseline as a noun: "October", "last year", "the 28 days before". */
-// fallow-ignore-next-line unused-export
-export function googlePerformanceBaselineNoun(
+function googlePerformanceBaselineNoun(
   report: PropertyGooglePerformanceReportV2,
 ): string {
   if (report.period.kind === 'month')
@@ -279,11 +275,9 @@ export type GooglePerformanceChangeWords = Readonly<{
   lead: string
 }>
 
-// fallow-ignore-next-line unused-export
-export const googlePerformancePercentWords = formatSignedPercent
+const googlePerformancePercentWords = formatSignedPercent
 
-// fallow-ignore-next-line unused-export
-export function googlePerformanceSignedCount(diff: number): string {
+function googlePerformanceSignedCount(diff: number): string {
   return `${diff > 0 ? '+' : diff < 0 ? MINUS : ''}${number(Math.abs(diff))}`
 }
 
