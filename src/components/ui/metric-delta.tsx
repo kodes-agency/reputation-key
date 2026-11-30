@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp } from 'lucide-react'
-import { formatNumber } from '#/shared/format/format'
+import { formatNumber, formatSignedPercent } from '#/shared/format/format'
 import { cn } from '#/shared/class-names/utils'
 
 export type MetricDeltaDirection = 'up' | 'down' | 'flat'
@@ -47,7 +47,6 @@ export function metricDeltaDirection(
 }
 
 const MINUS = '\u2212'
-const SMALL_PERCENT = 10
 
 function signed(value: number, text: string): string {
   return `${value < 0 ? MINUS : '+'}${text}`
@@ -56,9 +55,7 @@ function signed(value: number, text: string): string {
 function countText(value: number, percent: number | null): string {
   const count = signed(value, formatNumber(Math.abs(value), { maximumFractionDigits: 0 }))
   if (percent === null) return `${count} \u00b7 none before`
-  const digits = Math.abs(percent) < SMALL_PERCENT ? 1 : 0
-  const size = formatNumber(Math.abs(percent), { maximumFractionDigits: digits })
-  return `${count} \u00b7 ${signed(percent, size)}%`
+  return `${count} \u00b7 ${formatSignedPercent(percent)}`
 }
 
 const DIRECTION_STYLE = {

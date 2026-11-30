@@ -11,7 +11,7 @@ Accepted 2026-08-10 and amended 2026-08-12 under the former `railway_closed_beta
 
 **Amended 2026-09-15 (connection label).** §5 now also requests the basic `email` scope. Connections read "Organization Google account" everywhere because `sub` was all RepKey knew, and merchants could not tell which Google account they had connected. The verified `email` claim of the same signed ID token is stored on the connection as a display label only; `sub` stays the sole identity, and the address is redacted wherever `sub` is.
 
-**Amended 2026-12-01 (owner decisions 2026-11-30).** §3 keeps the last result on screen while the next period loads. §7 swaps `BUSINESS_CONVERSATIONS` for `MESSAGING_CLICKS`. §10 adds months and comparisons and always shows the change. The contract becomes `PropertyGooglePerformanceResultV2`.
+**Amended 2026-12-01 (owner decisions 2026-11-30).** §3 keeps the last result on screen while the next period loads. §7 swaps `BUSINESS_CONVERSATIONS` for `MESSAGING_CLICKS`; that swap and the catalogue version take effect with C1, which ships alone. §10 adds months and comparisons and always shows the change. The contract becomes `PropertyGooglePerformanceResultV2`.
 
 ## Context
 

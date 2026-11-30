@@ -134,16 +134,33 @@ export function googlePerformanceLookBackStart(
   return dateIn(shiftMonth(monthOfDate(confirmedThroughLocalDate), -LOOK_BACK_MONTHS), 1)
 }
 
-/** The months a manager may pick, oldest first: the look-back month through the current one. */
+/**
+ * The first day of the oldest month that lies wholly inside Google's history:
+ * the first of a month on or after the day after confirmed yesterday, 18
+ * months back.
+ */
+function earliestWholeMonthStart(confirmedThroughLocalDate: string): string {
+  const next = addLocalDays(confirmedThroughLocalDate, 1)
+  const back = shiftMonth(monthOfDate(next), -LOOK_BACK_MONTHS)
+  return next.endsWith('-01') ? dateIn(back, 1) : dateIn(shiftMonth(back, 1), 1)
+}
+
+/** The months a manager may pick, oldest first: whole months inside the look-back, through the current one. */
 export function googlePerformanceMonths(
   confirmedThroughLocalDate: string,
 ): readonly GooglePerformanceMonth[] {
   const latest = monthOfDate(confirmedThroughLocalDate)
+  const earliest = earliestWholeMonthStart(confirmedThroughLocalDate)
+  const count = monthsBetween(monthOfDate(earliest), latest) + 1
   return Object.freeze(
-    Array.from({ length: LOOK_BACK_MONTHS + 1 }, (_, index) =>
-      monthKey(shiftMonth(latest, index - LOOK_BACK_MONTHS)),
+    Array.from({ length: count }, (_, index) =>
+      monthKey(shiftMonth(latest, index - count + 1)),
     ),
   )
+}
+
+function monthsBetween(from: CalendarMonth, to: CalendarMonth): number {
+  return to.year * 12 + to.month - (from.year * 12 + from.month)
 }
 
 /** A window's dates in order; the index is the day offset the daily series use. */
@@ -235,6 +252,11 @@ export function planGooglePerformancePeriod(
     : monthWindows(input.period, input.compare, through)
   const lookBackStartLocalDate = googlePerformanceLookBackStart(through)
   if (!windows || windows.current.startLocalDate < lookBackStartLocalDate)
+    return OUT_OF_RANGE
+  if (
+    windows.kind === 'month' &&
+    windows.current.startLocalDate < earliestWholeMonthStart(through)
+  )
     return OUT_OF_RANGE
   const comparisonKind =
     windows.comparison.startLocalDate < lookBackStartLocalDate ? 'none' : input.compare

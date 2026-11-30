@@ -19,6 +19,8 @@ import {
   googlePerformanceDiscovery,
   googlePerformanceRangeWords,
   googlePerformanceSeasonalNudge,
+  googlePerformanceTileBaseline,
+  googlePerformanceTileNoChange,
   googlePerformanceViewsAnswer,
   googlePerformanceViewsHint,
   googlePerformanceWeekdays,
@@ -406,5 +408,33 @@ describe('the discovery band', () => {
     expect(googlePerformanceDiscovery(report).hint).toMatch(
       /^[\d,]+ views on Maps and [\d,]+ on Search\.$/,
     )
+  })
+})
+
+describe('the Overview tile baseline', () => {
+  it('names the shared days when Google is late with recent ones', () => {
+    const report = googlePerformanceReportFixture({ lateDays: 3 })
+    const change = report.metrics.find((m) => m.key === 'views')?.change ?? null
+    expect(googlePerformanceTileBaseline(report, change)).toBe(
+      'vs the 28 days before, on the same 25 days',
+    )
+  })
+
+  it('stays plain when every day lines up', () => {
+    const report = googlePerformanceReportFixture()
+    const change = report.metrics.find((m) => m.key === 'views')?.change ?? null
+    expect(googlePerformanceTileBaseline(report, change)).toBe('vs the 28 days before')
+  })
+
+  it('names the dates Google has no figures for', () => {
+    const report = googlePerformanceReportFixture({ comparison: 'no_figures' })
+    expect(plain(googlePerformanceTileNoChange(report))).toBe(
+      'Google has no figures for Oct 5 – Nov 1',
+    )
+  })
+
+  it('says the earlier period did not load when it failed', () => {
+    const report = googlePerformanceReportFixture({ comparison: 'failed' })
+    expect(googlePerformanceTileNoChange(report)).toMatch(/didn't load/)
   })
 })

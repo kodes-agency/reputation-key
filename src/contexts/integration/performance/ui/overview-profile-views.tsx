@@ -13,6 +13,10 @@ import {
   OverviewTile,
   TileCaption,
 } from '../../../../components/features/property/overview-tile'
+import {
+  googlePerformanceTileBaseline,
+  googlePerformanceTileNoChange,
+} from './google-performance-words'
 import { useGooglePerformance } from './use-google-performance'
 import type { GooglePerformanceServerFns } from './use-google-performance'
 import { usePermissions } from '#/shared/hooks/usePermissions'
@@ -82,10 +86,10 @@ export function OverviewProfileViews({
             unit="count"
             percent={views.change.percent}
             noise={views.change.noise}
-            comparisonLabel="vs the 28 days before"
+            comparisonLabel={googlePerformanceTileBaseline(report, views.change)}
           />
         ) : (
-          'no comparable period'
+          googlePerformanceTileNoChange(report)
         )
       }
     />,

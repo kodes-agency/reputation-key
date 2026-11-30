@@ -10,7 +10,6 @@
 //   (A) DECLARED INJECTION — `GOOGLE_PERFORMANCE_LIVE_DEPENDENCY_DESCRIPTORS`
 //       is exported from the real wiring module, and the call-site parse below
 //       requires the properties actually injected into
-//       `createGetPropertyGooglePerformance` and
 //       `createGetPropertyGooglePerformance` to equal the descriptors'
 //       `injectedAs` names exactly. Adding an injected dependency without a
 //       descriptor fails; adding it WITH a descriptor faces the validator.

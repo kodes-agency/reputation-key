@@ -221,7 +221,7 @@ export function GooglePerformanceSection({
         >
           {report ? <GooglePerformanceSourceStatus report={report} /> : null}
           <GooglePerformanceRefresh
-            isFetching={performance.isFetching}
+            isFetching={performance.isFetching && !performance.pending}
             retryAfterSeconds={performance.retryAfterSeconds}
             onRefresh={() => void performance.refresh()}
           />
@@ -263,6 +263,14 @@ export function GooglePerformanceSection({
         <GooglePerformanceUnavailable unavailable={unavailable} />
       ) : performance.isPending ? (
         <GooglePerformanceSkeleton />
+      ) : errorResult && !report && !errorResult.retryable ? (
+        <Alert variant="info">
+          <AlertTitle className="line-clamp-none">This period can’t be shown</AlertTitle>
+          <AlertDescription>
+            {googlePerformanceErrorWords(errorResult.errorCode)} Pick another period
+            above.
+          </AlertDescription>
+        </Alert>
       ) : errorResult && !report ? (
         <RegionError
           message="The Google report couldn’t be loaded."

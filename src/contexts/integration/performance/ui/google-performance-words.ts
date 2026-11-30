@@ -21,6 +21,7 @@ import {
   formatMonthName,
   formatMonthYear,
   formatNumber,
+  formatSignedPercent,
 } from '#/shared/format/format'
 import { googlePerformanceWindowDates, planGooglePerformancePeriod } from '../contracts'
 
@@ -276,13 +277,7 @@ export type GooglePerformanceChangeWords = Readonly<{
   lead: string
 }>
 
-export function googlePerformancePercentWords(percent: number): string {
-  const size = Math.abs(percent)
-  if (size < 0.05) return '<0.1%'
-  const shown =
-    size < 10 ? formatNumber(size, { maximumFractionDigits: 1 }) : number(size)
-  return `${percent > 0 ? '+' : percent < 0 ? MINUS : ''}${shown}%`
-}
+export const googlePerformancePercentWords = formatSignedPercent
 
 export function googlePerformanceSignedCount(diff: number): string {
   return `${diff > 0 ? '+' : diff < 0 ? MINUS : ''}${number(Math.abs(diff))}`
@@ -337,6 +332,25 @@ export function googlePerformanceViewsAnswer(
     answer: `${number(Math.abs(change.diff))} ${change.diff > 0 ? 'more' : 'fewer'} profile views`,
     tone: change.diff > 0 ? 'positive' : 'neutral',
   }
+}
+
+/** The baseline a fixed-28-day tile names beside its change; says the days when only some line up. */
+export function googlePerformanceTileBaseline(
+  report: PropertyGooglePerformanceReportV2,
+  change: GooglePerformanceChangeV2 | null,
+): string {
+  if (!change || report.comparison.status !== 'ready') return 'vs the 28 days before'
+  return change.basis === 'matching_days'
+    ? `vs the 28 days before, on the same ${change.matchingDays} days`
+    : 'vs the 28 days before'
+}
+
+/** What a tile says when it has no change to show, naming the dates Google had nothing for. */
+export function googlePerformanceTileNoChange(
+  report: PropertyGooglePerformanceReportV2,
+): string {
+  if (report.comparison.status === 'failed') return "The 28 days before didn't load"
+  return `Google has no figures for ${earlierRange(report)}`
 }
 
 function noComparisonHint(

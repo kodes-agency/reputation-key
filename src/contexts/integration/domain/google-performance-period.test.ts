@@ -110,13 +110,19 @@ describe('googlePerformanceLookBackStart', () => {
 })
 
 describe('googlePerformanceMonths', () => {
-  it('lists the look-back month through the month of confirmed yesterday, oldest first', () => {
+  it('lists whole months inside the look-back through the month of confirmed yesterday, oldest first', () => {
     const months = googlePerformanceMonths('2026-11-29')
-    expect(months).toHaveLength(LOOK_BACK_MONTHS + 1)
-    expect(months[0]).toBe('2025-05')
+    expect(months).toHaveLength(LOOK_BACK_MONTHS)
+    expect(months[0]).toBe('2025-06')
     expect(months.at(-1)).toBe('2026-11')
     expect(months).toContain('2025-12')
     expect(months).toContain('2026-01')
+  })
+
+  it('starts at the first month wholly inside 18 months of history', () => {
+    expect(googlePerformanceMonths('2026-10-31')[0]).toBe('2025-05')
+    expect(googlePerformanceMonths('2026-11-30')[0]).toBe('2025-06')
+    expect(googlePerformanceMonths('2026-11-01')[0]).toBe('2025-06')
   })
 
   it('offers no month that has not started', () => {
@@ -307,10 +313,11 @@ describe('out of range', () => {
     expect(refused('2027-11')).toEqual({ status: 'out_of_range' })
   })
 
-  it('refuses a month before the look-back and keeps the look-back month itself', () => {
+  it('refuses a month not wholly inside the history, and keeps the oldest whole month', () => {
     expect(refused('2025-04')).toEqual({ status: 'out_of_range' })
     expect(refused('2019-11')).toEqual({ status: 'out_of_range' })
-    expect(refused('2025-05').status).toBe('planned')
+    expect(refused('2025-05')).toEqual({ status: 'out_of_range' })
+    expect(refused('2025-06').status).toBe('planned')
   })
 
   it('refuses a malformed month', () => {
@@ -322,15 +329,14 @@ describe('out of range', () => {
 })
 
 describe('a comparison before the look-back', () => {
-  it('is planned with its dates but not requested', () => {
-    const planned = plan('2025-05', 'month_before')
-    expect(planned.comparison).toEqual(window('2025-04-01', '2025-04-30'))
-    expect(planned.comparisonKind).toBe('none')
-    expect(planned.requests).toEqual({ primary: planned.current, secondary: null })
+  it('keeps the month before for the oldest whole month, inside the look-back', () => {
+    const planned = plan('2025-06', 'month_before')
+    expect(planned.comparison).toEqual(window('2025-05-01', '2025-05-31'))
+    expect(planned.comparisonKind).toBe('month_before')
   })
 
   it('leaves last year out for a month under a year inside the look-back', () => {
-    for (const month of ['2025-05', '2025-10', '2025-11'] as const) {
+    for (const month of ['2025-06', '2025-10', '2025-11'] as const) {
       const planned = plan(month, 'last_year')
       expect(planned.comparisonKind).toBe('none')
       expect(planned.requests).toEqual({ primary: planned.current, secondary: null })

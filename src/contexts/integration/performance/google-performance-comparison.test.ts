@@ -467,10 +467,10 @@ describe('Google Performance V2 report', () => {
 
     it('reads a current window of nothing but zeros as no data', () => {
       const report = compose({
-        period: '2025-05',
-        compare: 'month_before',
+        period: '2025-06',
+        compare: 'last_year',
         primary: source(
-          { startLocalDate: '2025-05-01', endLocalDate: '2025-05-31' },
+          { startLocalDate: '2025-06-01', endLocalDate: '2025-06-30' },
           {
             [MOBILE_SEARCH]: () => 0,
             [DESKTOP_SEARCH]: () => 0,
@@ -487,7 +487,7 @@ describe('Google Performance V2 report', () => {
       })
       expect(report.comparison).toMatchObject({ kind: 'none', status: 'no_figures' })
       expect(metric(report, 'calls').current).toEqual({ total: null, days: 0 })
-      expect(daily(report, 'views').current).toEqual(Array(31).fill(null))
+      expect(daily(report, 'views').current).toEqual(Array(30).fill(null))
     })
   })
 

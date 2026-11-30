@@ -260,26 +260,23 @@ export const FirstLoad: Story = {
 }
 
 let releaseNext: (() => void) | null = null
-const holdsTheSecondRead = (() => {
-  let calls = 0
-  return ((input: ReadInput) => {
-    calls += 1
-    const report = alive(
-      googlePerformanceReportFixture({
-        period: input.data.period,
-        compare: input.data.compare,
-      }),
-    )
-    if (calls === 1) return Promise.resolve({ status: 'ready' as const, data: report })
-    return new Promise((resolve) => {
-      releaseNext = () => resolve({ status: 'ready' as const, data: report })
-    })
-  }) as unknown as typeof getPropertyGooglePerformance
-})()
+const holdsTheNextRead = ((input: ReadInput) => {
+  const report = alive(
+    googlePerformanceReportFixture({
+      period: input.data.period,
+      compare: input.data.compare,
+    }),
+  )
+  if (input.data.period === '28d')
+    return Promise.resolve({ status: 'ready' as const, data: report })
+  return new Promise((resolve) => {
+    releaseNext = () => resolve({ status: 'ready' as const, data: report })
+  })
+}) as unknown as typeof getPropertyGooglePerformance
 
 /** Pick October while the first report is on screen and Google has not answered. */
 export const LoadingTheNextPeriodDimsTheOldReport: Story = {
-  args: withFns(holdsTheSecondRead),
+  args: withFns(holdsTheNextRead),
   parameters: PHONE_390,
   play: async ({ canvas }) => {
     await expect(

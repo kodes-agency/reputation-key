@@ -26,11 +26,7 @@ import {
   type GooglePerformanceCompare,
   type GooglePerformancePeriod,
 } from '#/shared/dashboard/google-performance-search'
-import {
-  LOOK_BACK_MONTHS,
-  googlePerformanceMonths,
-  planGooglePerformancePeriod,
-} from '../contracts'
+import { googlePerformanceMonths, planGooglePerformancePeriod } from '../contracts'
 import { CompareSheet, PhonePicker, RangeSheet } from './google-performance-period-sheets'
 import {
   formatGooglePerformanceRange,
@@ -166,7 +162,7 @@ export function GooglePerformancePeriodControl({
               earliest={earliestMonth}
               latest={latestMonth}
               latestInProgress={latestMonthInProgress}
-              earliestReason={`More than ${LOOK_BACK_MONTHS} months back`}
+              earliestReason="Google keeps about 18 months"
               open={monthOpen}
               onOpenChange={setMonthOpen}
               onValueChange={(month) => choose(month as GooglePerformancePeriod)}
@@ -234,7 +230,7 @@ export function GooglePerformancePeriodControl({
         earliestMonth={earliestMonth}
         latestMonth={latestMonth}
         latestMonthInProgress={latestMonthInProgress}
-        earliestReason={`More than ${LOOK_BACK_MONTHS} months back`}
+        earliestReason="Google keeps about 18 months"
         onChoose={choose}
       />
       <CompareSheet

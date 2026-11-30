@@ -269,6 +269,31 @@ describe('use-google-performance cancellation', () => {
       lease: data.authorizationLease,
     })
 
+    it('drops the report for good when a pick answers unavailable, so a later pick does not bring it back', async () => {
+      const getPerformance = vi.fn(async ({ data }: { data: { period: string } }) => {
+        if (data.period === '28d') return { status: 'ready', data: report('28d') }
+        if (data.period === '7d') return { status: 'unavailable', reason: 'disconnected' }
+        return new Promise<never>(() => undefined)
+      })
+      await mount({
+        getPerformance,
+        renewLease: vi.fn(async () => lease(report('28d'))),
+      } as unknown as GooglePerformanceServerFns)
+      await vi.waitFor(() => expect(latest?.report?.period.key).toBe('28d'))
+
+      await choose({ period: '7d', compare: 'previous' })
+      await vi.waitFor(() => expect(latest?.unavailable).not.toBeNull(), {
+        timeout: 2_000,
+      })
+      expect(latest?.report).toBeNull()
+
+      await choose({ period: '91d', compare: 'previous' })
+      await vi.waitFor(() => expect(getPerformance).toHaveBeenCalledTimes(3), {
+        timeout: 2_000,
+      })
+      expect(latest?.report).toBeNull()
+    })
+
     it('keeps the report on screen while the next one loads, then replaces it', async () => {
       let releaseSecond: () => void = () => undefined
       const getPerformance = vi.fn(async ({ data }: { data: { period: string } }) => {

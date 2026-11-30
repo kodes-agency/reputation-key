@@ -180,9 +180,13 @@ export function useGooglePerformance(
   // The new report takes the screen the moment it arrives; until then the old
   // one (if any) is what `report` names. Held in state so it outlives the
   // query that carried it (that one is dropped when the period changes).
+  // An "unavailable" answer (authorization gone) drops the old report for good,
+  // so a later pick cannot bring it back.
+  const unavailable = query.data?.status === 'unavailable' ? query.data : null
   const fresh = query.data?.status === 'ready' ? query.data.data : null
   if (fresh && fresh !== onScreen) setOnScreen(fresh)
-  const base = fresh ?? onScreen
+  if (unavailable && onScreen !== null) setOnScreen(null)
+  const base = fresh ?? (unavailable ? null : onScreen)
   const baseLease = base?.authorizationLease ?? null
 
   const leaseQuery = useQuery({
@@ -275,7 +279,6 @@ export function useGooglePerformance(
         compare: report.period.compare,
       }
     : null
-  const unavailable = query.data?.status === 'unavailable' ? query.data : null
   // What is being waited for: the pick, while the report on screen is another one.
   const isLoadingNext =
     !authorizationLost &&

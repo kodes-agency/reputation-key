@@ -7,7 +7,12 @@
 //   END on the last day, so the first block may be shorter; it is hatched, not drawn.
 // - A block is drawn only when every day in it is in. A hatched gap is never a zero.
 // - The comparison is placed by day position: day 1 against day 1, whatever its date.
-import { formatLocalDate, formatNumber, plural } from '#/shared/format/format'
+import {
+  formatLocalDate,
+  formatNumber,
+  formatSignedPercent,
+  plural,
+} from '#/shared/format/format'
 import type {
   GooglePerformanceChangeV2,
   GooglePerformanceDailyV2,
@@ -179,12 +184,6 @@ function signed(value: number): string {
   return `${value > 0 ? '+' : MINUS}${formatNumber(Math.abs(value))}`
 }
 
-function percentWords(percent: number): string {
-  const size = Math.abs(percent)
-  const text = formatNumber(size, { maximumFractionDigits: size < 10 ? 1 : 0 })
-  return `${percent < 0 ? MINUS : '+'}${text}%`
-}
-
 export function changeWords(change: GooglePerformanceChangeV2): ChangeWords {
   const direction = change.diff === 0 ? 'flat' : change.diff > 0 ? 'up' : 'down'
   const percent =
@@ -192,7 +191,7 @@ export function changeWords(change: GooglePerformanceChangeV2): ChangeWords {
       ? null
       : change.percent === null
         ? 'none before'
-        : percentWords(change.percent)
+        : formatSignedPercent(change.percent)
   const count = change.diff === 0 ? 'No change' : signed(change.diff)
   const lead = direction === 'flat' ? '' : direction === 'up' ? 'Up ' : 'Down '
   const noise =
