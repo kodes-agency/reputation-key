@@ -102,12 +102,14 @@ The active Performance catalogue is:
 2. `BUSINESS_IMPRESSIONS_DESKTOP_SEARCH`
 3. `BUSINESS_IMPRESSIONS_MOBILE_MAPS`
 4. `BUSINESS_IMPRESSIONS_MOBILE_SEARCH`
-5. `BUSINESS_CONVERSATIONS`
+5. `MESSAGING_CLICKS`
 6. `BUSINESS_DIRECTION_REQUESTS`
 7. `CALL_CLICKS`
 8. `WEBSITE_CLICKS`
 9. `BUSINESS_BOOKINGS`
 10. `BUSINESS_FOOD_MENU_CLICKS`
+
+> Amended 2026-12-01 (owner decisions 2026-11-30): `BUSINESS_CONVERSATIONS` is deprecated by Google and no longer requested; item 5 is `MESSAGING_CLICKS`. The Performance and route catalogue versions move to `2026-12-01`. The route builder refuses a window longer than 360 days.
 
 `DAILY_METRIC_UNKNOWN` and deprecated `BUSINESS_FOOD_ORDERS` fail closed. Decoded Performance responses are capped at 5 MiB. Present values must be canonical non-negative int64 strings and no larger than `6_152_458_507_336` before conversion to `number`; omitted values are certified zero. Unknown/unrequested metrics, duplicates, malformed/partial/out-of-range dates, JSON numbers, negative/fractional/oversize values, and any sub-entity fail the whole report.
 
