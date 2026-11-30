@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   getPerformance: vi.fn(),
+  getPerformanceV2: vi.fn(),
   renewLease: vi.fn(),
   resolveTenantContext: vi.fn(),
   setResponseHeader: vi.fn(),
@@ -13,6 +14,7 @@ vi.mock('#/composition', () => ({
     integrationPublicApi: {
       performance: {
         get: mocks.getPerformance,
+        getV2: mocks.getPerformanceV2,
         renewLease: mocks.renewLease,
       },
     },
@@ -33,6 +35,7 @@ vi.mock('#/shared/observability/traced-server-fn', () => ({
 
 import {
   getPropertyGooglePerformance,
+  getPropertyGooglePerformanceV2,
   renewPropertyGooglePerformanceLease,
 } from './google-performance'
 
@@ -68,6 +71,34 @@ describe('Google Performance server functions', () => {
       'private, no-store, max-age=0',
     )
   })
+
+  it.each([
+    ['28d', 'previous'],
+    ['175d', 'last_year'],
+    ['2026-10', 'month_before'],
+    ['2025-11', 'last_year'],
+  ] as const)(
+    'forwards %s against %s with the resolved tenant actor, uncached',
+    async (period, compare) => {
+      mocks.getPerformanceV2.mockResolvedValue({ status: 'ready', data: {} })
+
+      await withStartContext(() =>
+        getPropertyGooglePerformanceV2({
+          data: { propertyId: PROPERTY_ID, period, compare },
+        }),
+      )
+      expect(mocks.getPerformanceV2).toHaveBeenCalledWith({
+        propertyId: PROPERTY_ID,
+        period,
+        compare,
+        actor,
+      })
+      expect(mocks.setResponseHeader).toHaveBeenCalledWith(
+        'Cache-Control',
+        'private, no-store, max-age=0',
+      )
+    },
+  )
 
   it('forwards opaque lease renewal and contains application failure', async () => {
     mocks.renewLease.mockRejectedValue(new Error('provider unavailable'))

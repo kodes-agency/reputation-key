@@ -13,7 +13,10 @@ import {
   createGooglePerformanceAuthorizer,
   type PerformanceContentAuthorizer,
 } from './google-performance-authorizer.server'
-import { createGetPropertyGooglePerformance } from './get-property-google-performance.server'
+import {
+  createGetPropertyGooglePerformance,
+  createGetPropertyGooglePerformanceV2,
+} from './get-property-google-performance.server'
 import { createRenewGooglePerformanceLease } from './renew-google-performance-lease.server'
 import { createGooglePerformanceAdapter } from './google-performance.adapter.server'
 import type { ActiveMemberAuthResolver } from '../provider/active-member-auth.adapter.server'
@@ -27,13 +30,14 @@ import { createSingle401RefreshExecutor } from '../provider/google-client.server
  * ADR 0050 §10: the live Google Performance path may not depend on a write
  * repository, a queue/job, a server cache, or Metric. This array is the machine-
  * readable statement of what the real wiring below actually injects into
- * `createGetPropertyGooglePerformance` (see the block that assigns
- * `getPropertyGooglePerformance`) — one entry per injected dependency, naming
+ * `createGetPropertyGooglePerformance` and `createGetPropertyGooglePerformanceV2`
+ * (see the blocks that assign `getPropertyGooglePerformance` and
+ * `getPropertyGooglePerformanceV2`) — one entry per injected dependency, naming
  * the property it is injected as and the module specifier it comes from.
  *
  * `src/shared/architecture/google-performance-live-boundary.test.ts` asserts
  * `validateGooglePerformanceLiveDependencies` over this array AND parses the
- * real call site to require the injected property names to match `injectedAs`
+ * real call sites to require the injected property names to match `injectedAs`
  * exactly, so a new injected dependency cannot be added without appearing here
  * (and therefore without facing the validator). The same test walks the use
  * case's transitive runtime module graph against the forbidden module paths, so
@@ -90,11 +94,15 @@ export type GooglePerformanceRuntime = Readonly<{
   getPropertyGooglePerformance: ReturnType<
     typeof createGetPropertyGooglePerformance
   > | null
+  getPropertyGooglePerformanceV2: ReturnType<
+    typeof createGetPropertyGooglePerformanceV2
+  > | null
   renewGooglePerformanceLease: ReturnType<typeof createRenewGooglePerformanceLease> | null
 }>
 
 const UNAVAILABLE: GooglePerformanceRuntime = Object.freeze({
   getPropertyGooglePerformance: null,
+  getPropertyGooglePerformanceV2: null,
   renewGooglePerformanceLease: null,
 })
 
@@ -178,35 +186,47 @@ export const createGooglePerformanceRuntime = (
     executor: providerExecutor,
     nowMs: () => deps.clock().getTime(),
   })
-  // ADR 0050 §10 live boundary. Every property injected here MUST have a
-  // matching entry in GOOGLE_PERFORMANCE_LIVE_DEPENDENCY_DESCRIPTORS above;
-  // the architecture test parses this call and fails on any drift.
+  const fetchReport: Parameters<
+    typeof createGetPropertyGooglePerformance
+  >[0]['fetchReport'] = (input, actor, snapshot, accessToken) =>
+    source.fetchReport(input, accessToken, {
+      capability: 'property.read_gbp_performance',
+      organizationId: snapshot.organizationId,
+      propertyId: snapshot.propertyId,
+      connectionId: snapshot.connectionId,
+      initiatorUserId: actor.userId,
+      expectedCredentialGeneration: snapshot.credentialGeneration,
+      authorizationVector: snapshot.authorizationVector,
+    })
+  const issueLease: Parameters<
+    typeof createGetPropertyGooglePerformance
+  >[0]['issueLease'] = ({ actor, snapshot, absoluteDeadlineMs, nowMs }) =>
+    leases.issue({
+      audience: 'performance',
+      capability: 'property.read_gbp_performance',
+      organizationId: snapshot.organizationId,
+      initiatorUserId: actor.userId,
+      propertyId: snapshot.propertyId,
+      connectionId: snapshot.connectionId,
+      principalHmacKeyVersion: snapshot.principalHmacKeyVersion,
+      principalHmac: snapshot.principalHmac,
+      authorizationFenceSha256: snapshot.authorizationFenceSha256,
+      absoluteDeadlineMs,
+      nowMs,
+    })
+  // ADR 0050 §10 live boundary. Every property injected into either read MUST
+  // have a matching entry in GOOGLE_PERFORMANCE_LIVE_DEPENDENCY_DESCRIPTORS
+  // above; the architecture test parses both calls and fails on any drift.
   const getPropertyGooglePerformance = createGetPropertyGooglePerformance({
     authorize,
-    fetchReport: (input, actor, snapshot, accessToken) =>
-      source.fetchReport(input, accessToken, {
-        capability: 'property.read_gbp_performance',
-        organizationId: snapshot.organizationId,
-        propertyId: snapshot.propertyId,
-        connectionId: snapshot.connectionId,
-        initiatorUserId: actor.userId,
-        expectedCredentialGeneration: snapshot.credentialGeneration,
-        authorizationVector: snapshot.authorizationVector,
-      }),
-    issueLease: ({ actor, snapshot, absoluteDeadlineMs, nowMs }) =>
-      leases.issue({
-        audience: 'performance',
-        capability: 'property.read_gbp_performance',
-        organizationId: snapshot.organizationId,
-        initiatorUserId: actor.userId,
-        propertyId: snapshot.propertyId,
-        connectionId: snapshot.connectionId,
-        principalHmacKeyVersion: snapshot.principalHmacKeyVersion,
-        principalHmac: snapshot.principalHmac,
-        authorizationFenceSha256: snapshot.authorizationFenceSha256,
-        absoluteDeadlineMs,
-        nowMs,
-      }),
+    fetchReport,
+    issueLease,
+    clock: deps.clock,
+  })
+  const getPropertyGooglePerformanceV2 = createGetPropertyGooglePerformanceV2({
+    authorize,
+    fetchReport,
+    issueLease,
     clock: deps.clock,
   })
   const renewGooglePerformanceLease = createRenewGooglePerformanceLease({
@@ -215,5 +235,9 @@ export const createGooglePerformanceRuntime = (
     clock: deps.clock,
     logger: deps.logger,
   })
-  return Object.freeze({ getPropertyGooglePerformance, renewGooglePerformanceLease })
+  return Object.freeze({
+    getPropertyGooglePerformance,
+    getPropertyGooglePerformanceV2,
+    renewGooglePerformanceLease,
+  })
 }

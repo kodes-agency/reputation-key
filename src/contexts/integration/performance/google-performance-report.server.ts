@@ -3,6 +3,15 @@ import {
   type GoogleDailyMetric,
   type GooglePerformanceSourceReport,
 } from '../provider/contracts'
+import {
+  CORE_IMPRESSION_METRICS,
+  GooglePerformanceReportError,
+  googlePerformanceSourceHealth,
+  indexGooglePerformanceSource,
+  pointsForDerivedMetric,
+  pointsForMetric,
+  type MetricPointIndex,
+} from './google-performance-comparison.server'
 import type {
   PerformanceAvailability,
   PerformanceMetricValue,
@@ -11,7 +20,9 @@ import type {
   PropertyPerformancePreset,
 } from '#/shared/google-contracts/google-performance-report-contract'
 import type { ProviderContentLeaseDto } from '#/shared/domain/provider-content-lease'
-import { addLocalDays, daysBetween, localDateOf } from '#/shared/domain/local-days'
+import { addLocalDays, localDateOf } from '#/shared/domain/local-days'
+
+export { GooglePerformanceReportError }
 
 const PRESET_DAYS: Readonly<Record<PropertyPerformancePreset, number>> = Object.freeze({
   '7d': 7,
@@ -39,30 +50,13 @@ const MAPS_METRICS: readonly GoogleDailyMetric[] = Object.freeze([
   IMPRESSION_DESKTOP_MAPS,
   IMPRESSION_MOBILE_MAPS,
 ])
-const CORE_IMPRESSION_METRICS: readonly GoogleDailyMetric[] = Object.freeze([
-  IMPRESSION_DESKTOP_MAPS,
-  IMPRESSION_DESKTOP_SEARCH,
-  IMPRESSION_MOBILE_MAPS,
-  IMPRESSION_MOBILE_SEARCH,
-])
 
 type PropertyPerformancePeriod = PropertyGooglePerformanceReportV1['period']
-type MetricPoints = ReadonlyMap<string, number>
-type MetricPointIndex = ReadonlyMap<GoogleDailyMetric, MetricPoints>
 
 type DerivedMetric = Readonly<{
   metric: PerformanceMetricValue
   current: ReadonlyMap<string, number>
 }>
-
-export class GooglePerformanceReportError extends Error {
-  readonly code = 'stale_source' as const
-
-  constructor() {
-    super('Google Performance source range no longer matches the requested period')
-    this.name = 'GooglePerformanceReportError'
-  }
-}
 
 function listLocalDates(start: string, count: number): readonly string[] {
   return Object.freeze(
@@ -91,15 +85,6 @@ export function buildPropertyPerformancePeriod(
     priorStartLocalDate,
     priorEndLocalDate,
   })
-}
-
-function indexSource(source: GooglePerformanceSourceReport): MetricPointIndex {
-  return new Map(
-    source.series.map((series) => [
-      series.metric,
-      new Map(series.points.map((point) => [point.localDate, point.value])),
-    ]),
-  )
 }
 
 function availability(
@@ -136,45 +121,6 @@ function deltaPercent(
     return null
   }
   return ((current - prior) / prior) * 100
-}
-
-function pointsForMetric(
-  index: MetricPointIndex,
-  metric: GoogleDailyMetric,
-  dates: readonly string[],
-): ReadonlyMap<string, number> {
-  const source = index.get(metric)
-  if (!source) return new Map()
-  const points = new Map<string, number>()
-  for (const date of dates) {
-    const value = source.get(date)
-    if (value !== undefined) points.set(date, value)
-  }
-  return points
-}
-
-function pointsForDerivedMetric(
-  index: MetricPointIndex,
-  metrics: readonly GoogleDailyMetric[],
-  dates: readonly string[],
-): ReadonlyMap<string, number> {
-  const sources = metrics.map((metric) => index.get(metric))
-  if (sources.some((source) => !source)) return new Map()
-  const points = new Map<string, number>()
-  for (const date of dates) {
-    let total = 0
-    let complete = true
-    for (const source of sources) {
-      const value = source!.get(date)
-      if (value === undefined) {
-        complete = false
-        break
-      }
-      total += value
-    }
-    if (complete) points.set(date, total)
-  }
-  return points
 }
 
 function metricValue(
@@ -273,86 +219,6 @@ function series(
   })
 }
 
-function latestDate(dates: Iterable<string>): string | null {
-  let latest: string | null = null
-  for (const date of dates) {
-    if (latest === null || date > latest) latest = date
-  }
-  return latest
-}
-
-function sameCoverage(
-  index: MetricPointIndex,
-  metrics: readonly GoogleDailyMetric[],
-  dates: readonly string[],
-): boolean {
-  const expected = metrics[0] ? pointsForMetric(index, metrics[0], dates) : new Map()
-  for (const metric of metrics.slice(1)) {
-    const candidate = pointsForMetric(index, metric, dates)
-    if (candidate.size !== expected.size) return false
-    for (const date of expected.keys()) {
-      if (!candidate.has(date)) return false
-    }
-  }
-  return metrics.every((metric) => index.has(metric))
-}
-
-function sourceHealth(
-  index: MetricPointIndex,
-  currentDates: readonly string[],
-  completeCore: ReadonlyMap<string, number>,
-): PropertyGooglePerformanceReportV1['sourceHealth'] {
-  const requestedDates = new Set(currentDates)
-  const returnedDates = new Set<string>()
-  for (const points of index.values()) {
-    for (const date of points.keys()) {
-      if (requestedDates.has(date)) returnedDates.add(date)
-    }
-  }
-  const latestReturnedDataLocalDate = latestDate(returnedDates)
-  const latestCompleteCoreLocalDate = latestDate(completeCore.keys())
-  const currentEnd = currentDates.at(-1)!
-  if (latestReturnedDataLocalDate === null) {
-    return Object.freeze({
-      state: 'no_data',
-      providerCheckedThroughLocalDate: currentEnd,
-      latestReturnedDataLocalDate: null,
-      latestCompleteCoreLocalDate: null,
-      dataLagDays: null,
-    })
-  }
-  if (latestCompleteCoreLocalDate === null) {
-    return Object.freeze({
-      state: 'partial',
-      providerCheckedThroughLocalDate: currentEnd,
-      latestReturnedDataLocalDate,
-      latestCompleteCoreLocalDate: null,
-      dataLagDays: null,
-    })
-  }
-  const completeDates = [...completeCore.keys()].sort()
-  const contiguousPrefix = completeDates.every(
-    (date, index) => date === currentDates[index],
-  )
-  const consistentCoverage = sameCoverage(index, CORE_IMPRESSION_METRICS, currentDates)
-  const dataLagDays = daysBetween(latestCompleteCoreLocalDate, currentEnd)
-  const state =
-    !consistentCoverage || !contiguousPrefix
-      ? 'partial'
-      : dataLagDays <= 3
-        ? 'ready'
-        : dataLagDays <= 7
-          ? 'delayed'
-          : 'stale'
-  return Object.freeze({
-    state,
-    providerCheckedThroughLocalDate: currentEnd,
-    latestReturnedDataLocalDate,
-    latestCompleteCoreLocalDate,
-    dataLagDays,
-  })
-}
-
 export function composePropertyGooglePerformanceReport(
   input: Readonly<{
     source: GooglePerformanceSourceReport
@@ -377,7 +243,7 @@ export function composePropertyGooglePerformanceReport(
   const dayCount = PRESET_DAYS[input.preset]
   const currentDates = listLocalDates(period.currentStartLocalDate, dayCount)
   const priorDates = listLocalDates(period.priorStartLocalDate, dayCount)
-  const index = indexSource(input.source)
+  const index = indexGooglePerformanceSource(input.source)
 
   const totalImpressions = derivedMetric(
     index,
@@ -445,7 +311,11 @@ export function composePropertyGooglePerformanceReport(
     contentTtlSeconds: ttlSeconds,
     authorizationLease: input.authorizationLease,
     period,
-    sourceHealth: sourceHealth(index, currentDates, totalImpressions.current),
+    sourceHealth: googlePerformanceSourceHealth(
+      index,
+      currentDates,
+      totalImpressions.current,
+    ),
     headlines: Object.freeze({
       totalProfileImpressions: totalImpressions.metric,
       websiteClicks: website.metric,

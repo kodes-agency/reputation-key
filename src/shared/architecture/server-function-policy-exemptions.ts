@@ -205,6 +205,10 @@ export const SERVER_FUNCTION_POLICY_EXEMPTIONS: readonly ServerFunctionPolicyExe
       'Live Google Performance for one Property.',
     ),
     googlePerformance(
+      'getPropertyGooglePerformanceV2',
+      'Live Google Performance for one Property, a chosen period and its comparison.',
+    ),
+    googlePerformance(
       'renewPropertyGooglePerformanceLease',
       'Renews the lease of a Performance read.',
     ),

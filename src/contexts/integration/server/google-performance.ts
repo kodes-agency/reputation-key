@@ -8,6 +8,7 @@ import { propertyId } from '#/shared/domain/ids'
 import { tracedHandler } from '#/shared/observability/traced-server-fn'
 import {
   getPropertyGooglePerformanceInputSchema,
+  getPropertyGooglePerformanceV2InputSchema,
   renewPropertyGooglePerformanceLeaseInputSchema,
 } from '../performance/contracts'
 
@@ -40,6 +41,45 @@ export const getPropertyGooglePerformance = createServerFn({ method: 'GET' })
       },
       'GET',
       'integration.getPropertyGooglePerformance',
+    ),
+  )
+
+/**
+ * The Google page's read: a period (a preset or a month) and its comparison.
+ * A comparison the period does not offer is refused here, since the address
+ * already put it back to the period's default; whether Google reaches the
+ * period is the read's answer (`period_out_of_range`).
+ */
+export const getPropertyGooglePerformanceV2 = createServerFn({ method: 'GET' })
+  .validator(getPropertyGooglePerformanceV2InputSchema)
+  .handler(
+    tracedHandler(
+      async ({ data }) => {
+        disableResponseCaching()
+        const headers = await headersFromContext()
+        const actor = await resolveTenantContext(headers)
+        const getPerformance = getContainer().integrationPublicApi.performance.getV2
+        if (!getPerformance) {
+          return {
+            status: 'unavailable',
+            reason: 'integration_unavailable',
+            action: null,
+          } as const
+        }
+
+        try {
+          return await getPerformance({
+            propertyId: propertyId(data.propertyId),
+            period: data.period,
+            compare: data.compare,
+            actor,
+          })
+        } catch (error) {
+          throw catchUntagged(error)
+        }
+      },
+      'GET',
+      'integration.getPropertyGooglePerformanceV2',
     ),
   )
 

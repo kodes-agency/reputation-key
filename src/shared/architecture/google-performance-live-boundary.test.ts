@@ -10,12 +10,14 @@
 //   (A) DECLARED INJECTION — `GOOGLE_PERFORMANCE_LIVE_DEPENDENCY_DESCRIPTORS`
 //       is exported from the real wiring module, and the call-site parse below
 //       requires the properties actually injected into
-//       `createGetPropertyGooglePerformance` to equal the descriptors'
+//       `createGetPropertyGooglePerformance` and
+//       `createGetPropertyGooglePerformanceV2` to equal the descriptors'
 //       `injectedAs` names exactly. Adding an injected dependency without a
 //       descriptor fails; adding it WITH a descriptor faces the validator.
 //
-//   (B) TRANSITIVE MODULE GRAPH — the use case's runtime import closure is
-//       walked and every reached module is checked against
+//   (B) TRANSITIVE MODULE GRAPH — the use cases' runtime import closure (V1
+//       and V2 share one module, so it includes the V2 report composer and the
+//       period and change rules) is walked and every reached module is checked against
 //       FORBIDDEN_MODULE_PATHS. This catches a forbidden dependency reached
 //       indirectly, with no descriptor to update at all.
 //
@@ -41,7 +43,10 @@ const USE_CASE_FILE = join(
   SRC,
   'contexts/integration/performance/get-property-google-performance.server.ts',
 )
-const WIRING_CALL = 'createGetPropertyGooglePerformance({'
+const WIRING_CALLS = [
+  'createGetPropertyGooglePerformance({',
+  'createGetPropertyGooglePerformanceV2({',
+] as const
 
 function stripComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
@@ -55,14 +60,14 @@ function stripComments(source: string): string {
  * segment yields its key — the identifier before `:`, or the whole identifier
  * for a shorthand property.
  */
-function injectedPropertyNames(source: string): string[] {
-  const start = source.indexOf(WIRING_CALL)
+function injectedPropertyNames(source: string, wiringCall: string): string[] {
+  const start = source.indexOf(wiringCall)
   if (start === -1)
-    throw new Error(`wiring call '${WIRING_CALL}' not found in the Performance runtime`)
+    throw new Error(`wiring call '${wiringCall}' not found in the Performance runtime`)
   let depth = 0
   const segments: string[] = []
   let segment = ''
-  for (let index = start + WIRING_CALL.length; index < source.length; index++) {
+  for (let index = start + wiringCall.length; index < source.length; index++) {
     const char = source[index]!
     if (char === '{' || char === '(' || char === '[') {
       depth++
@@ -176,20 +181,24 @@ describe('architecture: live Google Performance has no persistence dependency', 
     ).toEqual({ ok: true })
   })
 
-  it('declares exactly the dependencies the real call site injects', () => {
-    // Binds the descriptor array to production wiring: an injected dependency
-    // with no descriptor (or a stale descriptor) fails here, so the validator
-    // can no longer be bypassed by simply not declaring the new dependency.
-    const injected = injectedPropertyNames(
-      stripComments(readFileSync(BUILD_FILE, 'utf8')),
-    )
-    expect(injected.length).toBeGreaterThan(0)
-    expect([...injected].sort()).toEqual(
-      GOOGLE_PERFORMANCE_LIVE_DEPENDENCY_DESCRIPTORS.map(
-        (descriptor) => descriptor.injectedAs,
-      ).sort(),
-    )
-  })
+  it.each(WIRING_CALLS)(
+    'declares exactly the dependencies the real call site %s injects',
+    (wiringCall) => {
+      // Binds the descriptor array to production wiring: an injected dependency
+      // with no descriptor (or a stale descriptor) fails here, so the validator
+      // can no longer be bypassed by simply not declaring the new dependency.
+      const injected = injectedPropertyNames(
+        stripComments(readFileSync(BUILD_FILE, 'utf8')),
+        wiringCall,
+      )
+      expect(injected.length).toBeGreaterThan(0)
+      expect([...injected].sort()).toEqual(
+        GOOGLE_PERFORMANCE_LIVE_DEPENDENCY_DESCRIPTORS.map(
+          (descriptor) => descriptor.injectedAs,
+        ).sort(),
+      )
+    },
+  )
 
   it('names a module specifier that resolves for every declared dependency', () => {
     for (const descriptor of GOOGLE_PERFORMANCE_LIVE_DEPENDENCY_DESCRIPTORS) {
@@ -202,7 +211,13 @@ describe('architecture: live Google Performance has no persistence dependency', 
 
   it('reaches no forbidden module in the use case transitive runtime graph', () => {
     const reached = runtimeModuleClosure(USE_CASE_FILE)
-    expect(reached.length).toBeGreaterThan(0)
+    expect(reached).toEqual(
+      expect.arrayContaining([
+        'src/contexts/integration/performance/google-performance-comparison.server.ts',
+        'src/contexts/integration/domain/google-performance-period.ts',
+        'src/contexts/integration/domain/google-performance-change.ts',
+      ]),
+    )
     const violations = reached.filter((modulePath) =>
       FORBIDDEN_MODULE_PATHS.some((pattern) => pattern.test(`/${modulePath}`)),
     )

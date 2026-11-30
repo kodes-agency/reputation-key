@@ -11,6 +11,7 @@ vi.mock(
 )
 import {
   getPropertyGooglePerformance,
+  getPropertyGooglePerformanceV2,
   renewPropertyGooglePerformanceLease,
 } from './google-performance'
 
@@ -82,6 +83,67 @@ describe('getPropertyGooglePerformance', () => {
 
     await expect(
       harness.callAs(admin, () => getPropertyGooglePerformance({ data: input as never })),
+    ).rejects.toThrow(message)
+  })
+})
+
+describe('getPropertyGooglePerformanceV2', () => {
+  it('answers unavailable and forbids caching when no Google runtime is configured', async () => {
+    const { admin, property } = await hotel()
+
+    const response = await harness.respondAs(admin, () =>
+      getPropertyGooglePerformanceV2({
+        data: { propertyId: property.id, period: '2026-10', compare: 'month_before' },
+      }),
+    )
+
+    expect(response.ok && response.value).toEqual({
+      status: 'unavailable',
+      reason: 'integration_unavailable',
+      action: null,
+    })
+    expect(Object.fromEntries(response.headers)).toMatchObject(NO_STORE)
+  })
+
+  it('refuses a caller with no session', async () => {
+    const { property } = await hotel()
+
+    await expect(
+      harness.callAs(null, () =>
+        getPropertyGooglePerformanceV2({
+          data: { propertyId: property.id, period: '28d', compare: 'previous' },
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'unauthorized', status: 401 })
+  })
+
+  it.each([
+    [
+      'a comparison the preset does not offer',
+      { period: '28d', compare: 'month_before' },
+      /compare/,
+    ],
+    [
+      'a comparison the month does not offer',
+      { period: '2026-10', compare: 'previous' },
+      /compare/,
+    ],
+    ['a retired preset', { period: '30d', compare: 'previous' }, /period/],
+    ['a malformed month', { period: '2026-13', compare: 'month_before' }, /period/],
+    [
+      'an extra key',
+      { period: '28d', compare: 'previous', preset: '30d' },
+      /preset|unrecognized/i,
+    ],
+  ])('refuses %s', async (_name, data, message) => {
+    const { admin, property } = await hotel()
+
+    await expect(
+      harness.callAs(admin, () =>
+        getPropertyGooglePerformanceV2({
+          data: { propertyId: property.id, ...data } as never,
+        }),
+      ),
     ).rejects.toThrow(message)
   })
 })
