@@ -36,7 +36,7 @@ describe('searchWordsView answer', () => {
 
   it("names Google's line when no search reached a count", () => {
     expect(view({ rows: SEARCH_WORDS_ROWS.filter((r) => r.value === null) }).answer).toBe(
-      'No search word reached 15 people',
+      'No search word was made 15 or more times',
     )
   })
 
@@ -70,6 +70,28 @@ describe('searchWordsView rows', () => {
     expect(
       rows.find((r) => r.keyword === 'hotels near the harbor')?.change,
     ).toMatchObject({ diff: 2, noise: true })
+  })
+
+  it('says what a "fewer than" row was when the month before gave a count', () => {
+    const row = view().rows.find(
+      (r) => r.now.text.startsWith('fewer') && r.before && !r.before.soft,
+    )
+    expect(row).toBeDefined()
+    expect(row?.change).toBeNull()
+    expect(row?.note).toBe(`was ${row?.before?.text}`)
+    expect(row?.spoken).toContain(`was ${row?.before?.text}`)
+  })
+
+  it('marks "fewer than" figures soft, counts solid', () => {
+    const rows = view().rows
+    expect(rows.at(-1)?.now.soft).toBe(true)
+    expect(rows[0]?.now.soft).toBe(false)
+  })
+
+  it('words the caption and legend in searches, not people', () => {
+    const v = view()
+    expect(v.caption).toBe('Searches that showed your profile in October 2026')
+    expect(v.caption).not.toMatch(/people/i)
   })
 
   it('notes what a count was when the month before only said "fewer than"', () => {

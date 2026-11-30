@@ -48,6 +48,8 @@ export function searchWordsMonthFor(
 export type SearchWordFigure = Readonly<{
   /** For a bar: the count, or half the threshold as a stand-in. */
   size: number
+  /** True for "fewer than N": drawn lighter, since no count was measured. */
+  soft: boolean
   /** "120" or "fewer than 15". */
   text: string
 }>
@@ -88,9 +90,13 @@ const figureOf = (
   value: number | null,
   threshold: number | null,
 ): SearchWordFigure | null => {
-  if (value !== null) return { size: value, text: formatNumber(value) }
+  if (value !== null) return { size: value, soft: false, text: formatNumber(value) }
   if (threshold !== null) {
-    return { size: threshold / 2, text: `fewer than ${formatNumber(threshold)}` }
+    return {
+      size: threshold / 2,
+      soft: true,
+      text: `fewer than ${formatNumber(threshold)}`,
+    }
   }
   return null
 }
@@ -173,10 +179,15 @@ function rowViews(
         : null
     const usesYourName = usesName(row.keyword)
     // A count with no count before it says what it was instead.
+    // A "fewer than" now with a count before cannot give a change, so it says so.
     const said =
-      change !== null || row.value === null
+      change !== null
         ? null
-        : (note ?? (before ? `was ${before.text}` : null))
+        : row.value === null
+          ? before && !before.soft
+            ? `was ${before.text}`
+            : null
+          : (note ?? (before ? `was ${before.text}` : null))
     return [
       {
         keyword: row.keyword,
@@ -202,7 +213,7 @@ function plainAnswer(
   if (rows.length === 0) return `Google listed no search words for ${month}`
   if (counted === 0) {
     const line = Math.max(...rows.map((row) => row.threshold ?? 0))
-    return `No search word reached ${formatNumber(line)} people`
+    return `No search word was made ${formatNumber(line)} or more times`
   }
   return `${withoutName} of the ${plural(counted, 'search', 'searches')} with a count ${
     counted === 1 ? "doesn't" : "don't"
@@ -250,7 +261,7 @@ export function searchWordsView(
       periodKey === report.month
         ? `${monthLabel}. Google sends search words once a month.`
         : `${monthLabel}. Google sends search words once a month, whatever the period.`,
-    caption: `People who searched each term in ${monthLabel}`,
+    caption: `Searches that showed your profile in ${monthLabel}`,
     notes,
     rows: rowViews(report, usesName, comparisonLabel),
     monthLabel,

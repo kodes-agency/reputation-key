@@ -2,7 +2,8 @@
 // each with a bar for now and one for the month before. Google sends search
 // words once a month, so the band reads its own month whatever the period.
 import { useState, type ReactNode } from 'react'
-import { ChevronDown, Search } from 'lucide-react'
+import { Search } from 'lucide-react'
+import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
 import { CheckInSection } from '#/components/ui/check-in-section'
 import { Skeleton } from '#/components/ui/skeleton'
@@ -10,6 +11,7 @@ import { cn } from '#/shared/class-names/utils'
 import type { PropertyGoogleSearchWordsReportV1 } from '#/shared/google-contracts/google-search-words-contract'
 import {
   BAND_INK,
+  BandDisclosure,
   BandSwatch,
   GooglePerformanceChange,
 } from './google-performance-band-parts'
@@ -47,20 +49,35 @@ function Bar({
 
 function WordRow({ row }: Readonly<{ row: SearchWordRowView }>) {
   return (
-    <li className="grid grid-cols-1 gap-x-4 gap-y-1 py-2 @xl:grid-cols-[minmax(0,1fr)_auto]">
+    <li
+      data-slot="search-word-row"
+      className="grid grid-cols-1 gap-x-4 gap-y-1 py-2 @xl:grid-cols-[minmax(0,1fr)_auto]"
+    >
       <span className="sr-only">{row.spoken}</span>
       <div aria-hidden="true" className="flex min-w-0 flex-col gap-1">
         <span className="break-words text-sm font-medium">
           {row.keyword}
           {row.usesName ? (
-            <span className="ml-2 rounded-full border px-2 py-0.5 text-xs font-normal text-muted-foreground">
+            <Badge
+              variant="neutral"
+              data-slot="search-word-tag"
+              className="ml-2 font-normal"
+            >
               your name
-            </span>
+            </Badge>
           ) : null}
         </span>
-        <Bar width={row.nowWidth} ink={BAND_INK.now} text={row.now.text} />
+        <Bar
+          width={row.nowWidth}
+          ink={row.now.soft ? BAND_INK.nowSoft : BAND_INK.now}
+          text={row.now.text}
+        />
         {row.before ? (
-          <Bar width={row.beforeWidth} ink={BAND_INK.before} text={row.before.text} />
+          <Bar
+            width={row.beforeWidth}
+            ink={row.before.soft ? BAND_INK.beforeSoft : BAND_INK.before}
+            text={row.before.text}
+          />
         ) : null}
       </div>
       <span aria-hidden="true" className="self-end text-sm @xl:text-right">
@@ -103,7 +120,8 @@ function WordList({
           : {})}
         className={cn(
           'divide-y',
-          showAll && 'max-h-96 overflow-y-auto rounded-md focus-visible:ring-2',
+          showAll &&
+            'max-h-96 overflow-y-auto rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
         )}
       >
         {shown.map((row) => (
@@ -137,7 +155,6 @@ function GoogleSearchWordsBandView({
   propertyName: string
   periodKey: string
 }>) {
-  const [open, setOpen] = useState(false)
   const [showAll, setShowAll] = useState(false)
   const view = searchWordsView(report, propertyName, periodKey)
   return (
@@ -146,28 +163,17 @@ function GoogleSearchWordsBandView({
         {view.empty ? (
           <p className="text-sm text-muted-foreground">
             Google sent no search words for {view.monthLabel}. Small profiles often get
-            none: Google lists a search only once enough people made it.
+            none: Google lists a search only once it was made enough times.
           </p>
         ) : (
           <>
-            <Button
-              variant="link"
-              size="sm"
-              className="self-start @xl:hidden [&[aria-expanded=true]>svg]:rotate-180"
-              aria-expanded={open}
-              aria-controls="search-words-list"
-              onClick={() => setOpen((current) => !current)}
-            >
-              See the top words
-              <ChevronDown aria-hidden="true" className="size-3.5 transition-transform" />
-            </Button>
-            <div id="search-words-list" className={cn(!open && 'hidden @xl:block')}>
+            <BandDisclosure label="See the top words" phoneOnly>
               <WordList
                 view={view}
                 showAll={showAll}
                 onToggleAll={() => setShowAll((current) => !current)}
               />
-            </div>
+            </BandDisclosure>
           </>
         )}
         {view.notes.map((note) => (
@@ -177,8 +183,8 @@ function GoogleSearchWordsBandView({
         ))}
         {view.empty ? null : (
           <p className="text-xs text-muted-foreground">
-            “Fewer than N” is Google’s way of saying a search was made by fewer people
-            than its line, without a count.
+            Google gives “fewer than N” when a search was made fewer times than its line,
+            without a count.
           </p>
         )}
       </div>
@@ -262,7 +268,11 @@ export function GooglePerformanceSearchWordsBand({
   if (words.result?.status === 'unavailable') {
     return words.result.reason === 'month_out_of_range' ? (
       <Said
-        answer={`Google has no search words for ${searchWordsMonthLabel(month ?? '')}`}
+        answer={
+          month
+            ? `Google has no search words for ${searchWordsMonthLabel(month)}`
+            : 'Google has no search words for that month'
+        }
       >
         <p>
           Google sends search words for whole months, and only for a while back. Pick a

@@ -353,7 +353,10 @@ test.describe('Critical workflow: live Google Performance', () => {
     await signIn(page)
     const month = lastWholeMonth()
 
-    const words = await expect
+    // The poll's own answer is the one asserted: another read would spend the
+    // gateway's per-second allowance and could be answered by the limiter.
+    let words: PropertyGoogleSearchWordsResultV1 | null = null
+    await expect
       .poll(
         async () => {
           const result = await callServerFnGet<PropertyGoogleSearchWordsResultV1>(page, {
@@ -361,23 +364,21 @@ test.describe('Critical workflow: live Google Performance', () => {
             exportName: 'getPropertyGoogleSearchWords',
             data: { propertyId },
           })
-          return result.status === 'ready' ? result.data : null
+          const answered =
+            result.status === 'ready' && result.data.comparison === 'available'
+          words = answered ? result : null
+          return answered
         },
-        { timeout: 10_000, intervals: [250] },
+        { timeout: 10_000, intervals: [500] },
       )
-      .not.toBeNull()
-      .then(() =>
-        callServerFnGet<PropertyGoogleSearchWordsResultV1>(page, {
-          file: SERVER_FILE,
-          exportName: 'getPropertyGoogleSearchWords',
-          data: { propertyId },
-        }),
-      )
-    expect(words.status).toBe('ready')
-    if (words.status === 'ready') {
-      expect(words.data.month).toBe(month.period)
-      expect(words.data.comparison).toBe('available')
-      expect(words.data.rows.map((row) => row.keyword)).toEqual([
+      .toBe(true)
+    expect(words).not.toBeNull()
+    const answer = words as unknown as PropertyGoogleSearchWordsResultV1
+    expect(answer.status).toBe('ready')
+    if (answer.status === 'ready') {
+      expect(answer.data.month).toBe(month.period)
+      expect(answer.data.comparison).toBe('available')
+      expect(answer.data.rows.map((row) => row.keyword)).toEqual([
         'hotels near the harbor',
         `e2e performance hotel ${e2eRunId}`,
         'cheap rooms',
@@ -396,8 +397,18 @@ test.describe('Critical workflow: live Google Performance', () => {
         `${month.label}. Google sends search words once a month, whatever the period.`,
       ),
     ).toBeVisible()
-    await expect(region.getByText('fewer than 15')).toBeVisible()
-    await expect(region.getByText('your name')).toBeVisible()
+    await expect(region.locator('[data-slot="search-word-row"]')).toHaveCount(4)
+    await expect(
+      region
+        .locator('[data-slot="search-word-row"]')
+        .filter({ hasText: 'quiet inn' })
+        .getByText('fewer than 15', { exact: true }),
+    ).toBeVisible()
+    await expect(
+      region.locator('[data-slot="search-word-tag"]').getByText('your name', {
+        exact: true,
+      }),
+    ).toHaveCount(1)
   })
 
   test('keeps the list behind "See the top words" on a phone', async ({ page }) => {
@@ -408,9 +419,10 @@ test.describe('Critical workflow: live Google Performance', () => {
     await page.goto(`/properties/${propertyId}/google`)
     const region = page.getByRole('main')
     await expect(region.getByText('What did they search for?')).toBeVisible()
-    await expect(region.getByText('cheap rooms')).toBeHidden()
+    const rows = region.locator('[data-slot="search-word-row"]')
+    await expect(rows.filter({ hasText: 'cheap rooms' })).toBeHidden()
     await region.getByRole('button', { name: 'See the top words' }).click()
-    await expect(region.getByText('cheap rooms')).toBeVisible()
+    await expect(rows.filter({ hasText: 'cheap rooms' })).toBeVisible()
     await expectNoHorizontalOverflow(page)
   })
 

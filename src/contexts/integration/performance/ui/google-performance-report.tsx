@@ -169,7 +169,7 @@ const ABOUT_LINES: readonly Readonly<{ term: string; text: string }>[] = [
   },
   {
     term: 'Search words',
-    text: 'come once a month, for one whole month, whatever period you pick. Google lists a search only when enough people made it, and gives “fewer than N” instead of a count for the rest. Whether a search uses your name is our guess from its words.',
+    text: 'come once a month, for one whole month, whatever period you pick. Google lists a search only when it was made enough times, and gives “fewer than N” instead of a count for the rest. Whether a search uses your name is our guess from its words.',
   },
 ]
 

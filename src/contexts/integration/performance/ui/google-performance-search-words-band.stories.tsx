@@ -104,8 +104,12 @@ export const Phone390: Story = {
 export const ShowAll: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByRole('button', { name: /Show all 11/ }))
-    await expect(canvas.getByText('late checkout hotel')).toBeVisible()
+    const rowCount = () =>
+      canvasElement.querySelectorAll('[data-slot="search-word-row"]').length
+    await canvas.findByRole('button', { name: /Show all 11/ })
+    await expect(rowCount()).toBe(5)
+    await userEvent.click(canvas.getByRole('button', { name: /Show all 11/ }))
+    await expect(rowCount()).toBe(11)
     await expect(canvas.getByRole('button', { name: 'Show top 5' })).toBeVisible()
   },
 }
