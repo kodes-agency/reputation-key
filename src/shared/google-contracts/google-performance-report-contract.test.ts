@@ -12,7 +12,6 @@ import {
   GOOGLE_PERFORMANCE_ERROR_CODES,
   GOOGLE_PERFORMANCE_ERROR_CODES_V2,
   GOOGLE_PERFORMANCE_METRIC_KEYS,
-  PROPERTY_PERFORMANCE_PRESETS,
   type GooglePerformanceChangeV2,
   type GooglePerformanceComparisonV2,
   type GooglePerformancePeriodV2,
@@ -22,10 +21,6 @@ import {
 } from './google-performance-report-contract'
 
 describe('Property Google Performance presentation contract', () => {
-  it('keeps Performance range independent from Dashboard timeRange', () => {
-    expect(PROPERTY_PERFORMANCE_PRESETS).toEqual(['7d', '30d', '90d', '180d'])
-  })
-
   it('freezes safe external error codes', () => {
     expect(GOOGLE_PERFORMANCE_ERROR_CODES).toEqual([
       'rate_limited',

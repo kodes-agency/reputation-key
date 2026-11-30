@@ -7,8 +7,9 @@
 // honoured none of them. See docs/plan/dashboard-redesign.md row 6.
 //
 // The canonical URL value is the reporting context's preset string, because it
-// maps directly onto `TimeRangePreset` (ratings) and `PropertyPerformancePreset`
-// (Google); the AI contexts' numeric range is derived here too. Adapters for
+// maps directly onto `TimeRangePreset` (ratings); the AI contexts' numeric range
+// is derived here too. The Google page has its own period and comparison
+// (`google-performance-search.ts`). Adapters for
 // each consumer live beside the type they adapt to, so a source that cannot
 // honour a range says so in one line instead of growing a second picker.
 import { z } from 'zod/v4'
@@ -64,9 +65,6 @@ export const dashboardRangeSearch = z
   .catch(DASHBOARD_RANGE_DEFAULT)
   .default(DASHBOARD_RANGE_DEFAULT)
 
-/** TEMPORARY: `?probe=history` shows the Google history check; any other value is ignored. */
-export const googleHistoryProbeSearch = z.literal('history').optional().catch(undefined)
-
 /**
  * Comparison phrase for a delta, or null when there is nothing to compare
  * against. Every bounded range compares with the same length immediately
@@ -104,17 +102,6 @@ export function bucketUnitForRange(range: DashboardRange): BucketUnit {
  * offers), so a dashboard range is passed through unchanged.
  */
 
-/**
- * Google performance reaches back six months and no further, so `all` clamps
- * to its limit; the page states that with `RangeLimitNote` rather than
- * offering a narrower picker.
- */
-export const GOOGLE_PERFORMANCE_RANGE_LIMIT: DashboardRange = '180d'
-
-export function toPerformancePreset(range: DashboardRange): '30d' | '90d' | '180d' {
-  return range === 'all' ? '180d' : range
-}
-
 // ── Guest voice ──
 //
 // Guest voice is the one dashboard page whose evidence is reviews with text: a
@@ -123,7 +110,7 @@ export function toPerformancePreset(range: DashboardRange): '30d' | '90d' | '180
 // other pages do not: `auto`, the shortest of 30 days, 90 days, 6 months and 12
 // months that holds enough of them (the AI context picks it and the page says
 // which), and 12 months to choose. The other pages keep `DASHBOARD_RANGES`:
-// the reporting read cannot answer 12 months, and Google's reach is 6.
+// the reporting read cannot answer 12 months.
 //
 // Only what a route reads before the page loads lives here (the address schema):
 // this module is in first paint. The control's labels and options are the page's

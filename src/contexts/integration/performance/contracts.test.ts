@@ -1,51 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
   getPropertyGooglePerformanceInputSchema,
-  getPropertyGooglePerformanceV2InputSchema,
   renewPropertyGooglePerformanceLeaseInputSchema,
 } from './contracts'
 
 const PROPERTY_ID = '11111111-1111-4111-8111-111111111111'
 
 describe('getPropertyGooglePerformanceInputSchema', () => {
-  it.each(['7d', '30d', '90d', '180d'] as const)(
-    'accepts the bounded %s preset',
-    (preset) => {
-      expect(
-        getPropertyGooglePerformanceInputSchema.safeParse({
-          propertyId: PROPERTY_ID,
-          preset,
-        }).success,
-      ).toBe(true)
-    },
-  )
-
-  it('rejects invalid ranges, identifiers, and unknown fields', () => {
-    expect(
-      getPropertyGooglePerformanceInputSchema.safeParse({
-        propertyId: PROPERTY_ID,
-        preset: '60d',
-      }).success,
-    ).toBe(false)
-    expect(
-      getPropertyGooglePerformanceInputSchema.safeParse({
-        propertyId: 'property-1',
-        preset: '30d',
-      }).success,
-    ).toBe(false)
-    expect(
-      getPropertyGooglePerformanceInputSchema.safeParse({
-        propertyId: PROPERTY_ID,
-        preset: '30d',
-        providerLocationId: 'must-not-cross-boundary',
-      }).success,
-    ).toBe(false)
-  })
-})
-
-describe('getPropertyGooglePerformanceV2InputSchema', () => {
   const parse = (input: Record<string, unknown>) =>
-    getPropertyGooglePerformanceV2InputSchema.safeParse({
+    getPropertyGooglePerformanceInputSchema.safeParse({
       propertyId: PROPERTY_ID,
       ...input,
     })
@@ -87,7 +50,7 @@ describe('getPropertyGooglePerformanceV2InputSchema', () => {
         .success,
     ).toBe(false)
     expect(
-      getPropertyGooglePerformanceV2InputSchema.safeParse({
+      getPropertyGooglePerformanceInputSchema.safeParse({
         propertyId: 'property-1',
         period: '28d',
         compare: 'previous',

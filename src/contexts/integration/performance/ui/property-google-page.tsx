@@ -1,31 +1,28 @@
 // Dashboard → Google (redesign rows 1, 7b).
 //
-// The Google report used to be the third section of a 4,161 px overview, with
-// its own range picker beside the page's. It is its own page now: one heading,
-// the shared range, and the report.
+// One heading and the report. The period and the comparison it is read against
+// are the page's own (`?period=`, `?compare=`), not the Dashboard's range: the
+// section holds the control, because what it names is the report on screen.
 import { PageShell } from '#/components/layout/page-shell'
 import { PageHeader } from '#/components/layout/page-header'
 import { NAV_LABEL } from '#/components/layout/nav-labels'
 import { trailCrumbs } from '#/components/layout/page-identity'
-import {
-  DashboardRangeControl,
-  RangeLimitNote,
-} from '#/components/features/dashboard/dashboard-range-control'
-import {
-  GOOGLE_PERFORMANCE_RANGE_LIMIT,
-  toPerformancePreset,
-  type DashboardRange,
-} from '#/shared/dashboard/dashboard-range'
+import type {
+  GooglePerformanceCompare,
+  GooglePerformancePeriod,
+} from '#/shared/dashboard/google-performance-search'
 import type { probeGooglePerformanceHistory } from '#/contexts/integration/server/google-performance'
 import { GoogleHistoryProbePanel } from './google-history-probe-panel'
+import type { GooglePerformanceSelection } from './google-performance-period-words'
 import { GooglePerformanceSection } from './google-performance-section'
 import type { GooglePerformanceServerFns } from './use-google-performance'
 
 export interface PropertyGooglePageProps {
-  property: Readonly<{ id: string; name: string }>
+  property: Readonly<{ id: string; name: string; timezone: string }>
   propertyId: string
-  range: DashboardRange
-  onRangeChange: (range: DashboardRange) => void
+  period: GooglePerformancePeriod
+  compare: GooglePerformanceCompare
+  onSelectionChange: (selection: GooglePerformanceSelection) => void
   performanceFns: GooglePerformanceServerFns
   /** TEMPORARY: set only for an Account Admin on `?probe=history`. */
   historyProbe?: typeof probeGooglePerformanceHistory | null
@@ -34,8 +31,9 @@ export interface PropertyGooglePageProps {
 export function PropertyGooglePage({
   property,
   propertyId,
-  range,
-  onRangeChange,
+  period,
+  compare,
+  onSelectionChange,
   performanceFns,
   historyProbe = null,
 }: PropertyGooglePageProps) {
@@ -49,24 +47,18 @@ export function PropertyGooglePage({
           { propertyId, propertyName: property.name },
           NAV_LABEL.google,
         )}
-        actions={<DashboardRangeControl range={range} onRangeChange={onRangeChange} />}
       />
 
-      <RangeLimitNote
-        range={range}
-        limit={GOOGLE_PERFORMANCE_RANGE_LIMIT}
-        source="Google"
-      />
-
-      {/* The preset drives a leased report; remounting on change discards the
-          retained one, which is the intended behaviour — a new range is a new
-          report, not a filter over the old one. */}
+      {/* No remount on a new period: the report on screen stays, dimmed, while
+          the next one loads, and the section clears it at its own deadline. */}
       <GooglePerformanceSection
-        key={`${propertyId}:${range}`}
+        key={propertyId}
         propertyId={propertyId}
-        range={range}
-        preset={toPerformancePreset(range)}
+        timezone={property.timezone}
+        period={period}
+        compare={compare}
         serverFns={performanceFns}
+        onSelectionChange={onSelectionChange}
       />
 
       {historyProbe ? (

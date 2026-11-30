@@ -19,7 +19,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
     createFileRoute: () => (options: unknown) => ({
       options,
       useParams: () => ({ propertyId: 'p-1' }),
-      useSearch: () => ({ range: '30d', probe: state.probe }),
+      useSearch: () => ({ period: '28d', compare: 'previous', probe: state.probe }),
       useRouteContext: () => ({ role: state.role }),
       useNavigate: () => vi.fn(),
     }),

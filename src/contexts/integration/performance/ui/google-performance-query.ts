@@ -1,7 +1,7 @@
-import type { PropertyGooglePerformanceResultV1 } from '#/shared/google-contracts/google-performance-report-contract'
+import type { PropertyGooglePerformanceResultV2 } from '#/shared/google-contracts/google-performance-report-contract'
 
 export type PerformanceErrorResult = Extract<
-  PropertyGooglePerformanceResultV1,
+  PropertyGooglePerformanceResultV2,
   { status: 'error' }
 >
 

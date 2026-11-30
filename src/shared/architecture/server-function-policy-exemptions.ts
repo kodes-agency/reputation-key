@@ -202,10 +202,6 @@ export const SERVER_FUNCTION_POLICY_EXEMPTIONS: readonly ServerFunctionPolicyExe
     },
     googlePerformance(
       'getPropertyGooglePerformance',
-      'Live Google Performance for one Property.',
-    ),
-    googlePerformance(
-      'getPropertyGooglePerformanceV2',
       'Live Google Performance for one Property, a chosen period and its comparison.',
     ),
     googlePerformance(

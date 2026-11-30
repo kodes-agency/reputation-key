@@ -13,7 +13,7 @@
 // draws nothing. The server function stands in for the browser's `fetch`: it
 // rejects with the signal's reason when it is aborted, which is what Chrome does.
 
-import { act, createElement } from 'react'
+import { act, createElement, useEffect } from 'react'
 import {
   QueryClient,
   QueryClientProvider,
@@ -110,16 +110,36 @@ describe('use-google-performance cancellation', () => {
 
   afterEach(() => {
     process.off('unhandledRejection', onUnhandled)
+    latest = undefined
   })
 
+  type Latest = ReturnType<typeof import('./use-google-performance').useGooglePerformance>
+  let latest: Latest | undefined
+  let client: QueryClient
+  let selection: { period: string; compare: string } = {
+    period: '28d',
+    compare: 'previous',
+  }
+
   async function mount(serverFns: GooglePerformanceServerFns): Promise<void> {
-    const client = new QueryClient({
+    selection = { period: '28d', compare: 'previous' }
+    client = new QueryClient({
       defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
     })
     const Section = () => {
-      useGooglePerformance({ propertyId: 'property-1', preset: '30d', serverFns })
+      const value = useGooglePerformance({
+        propertyId: 'property-1',
+        period: selection.period as never,
+        compare: selection.compare as never,
+        serverFns,
+      })
+      useEffect(() => {
+        latest = value
+      })
       return null
     }
+    renderTree = () =>
+      createElement(QueryClientProvider, { client }, createElement(Section))
     const container = Object.assign(new FakeEventTarget(), {
       nodeType: 1,
       nodeName: 'DIV',
@@ -129,9 +149,17 @@ describe('use-google-performance cancellation', () => {
     })
     root = createRoot(container as unknown as Element)
     await act(async () => {
-      root!.render(createElement(QueryClientProvider, { client }, createElement(Section)))
+      root!.render(renderTree())
     })
     await IDLE()
+  }
+
+  let renderTree: () => ReturnType<typeof createElement>
+  async function choose(next: { period: string; compare: string }): Promise<void> {
+    selection = next
+    await act(async () => {
+      root!.render(renderTree())
+    })
   }
 
   const serverFns = (getPerformance: unknown): GooglePerformanceServerFns =>
@@ -180,6 +208,7 @@ describe('use-google-performance cancellation', () => {
     const ready = {
       status: 'ready',
       data: {
+        period: { key: '28d', compare: 'previous' },
         retrievedAt: new Date().toISOString(),
         contentExpiresAt: inAnHour,
         authorizationLease: lease,
@@ -220,5 +249,111 @@ describe('use-google-performance cancellation', () => {
     })
     await IDLE()
     expect(unhandled).toEqual([])
+  })
+
+  describe('choosing another period', () => {
+    const inAnHour = () => new Date(Date.now() + 3_600_000).toISOString()
+    const report = (period: string) => ({
+      period: { key: period, compare: 'previous' },
+      retrievedAt: new Date().toISOString(),
+      contentExpiresAt: inAnHour(),
+      authorizationLease: {
+        leaseRef: `lease-${period}`,
+        expiresAt: inAnHour(),
+        ttlSeconds: 60,
+        renewAfterMs: 60_000,
+      },
+    })
+    const lease = (data: { authorizationLease: unknown }) => ({
+      ok: true,
+      lease: data.authorizationLease,
+    })
+
+    it('keeps the report on screen while the next one loads, then replaces it', async () => {
+      let releaseSecond: () => void = () => undefined
+      const getPerformance = vi.fn(async ({ data }: { data: { period: string } }) => {
+        if (data.period === '28d') return { status: 'ready', data: report('28d') }
+        await new Promise<void>((resolve) => {
+          releaseSecond = resolve
+        })
+        return { status: 'ready', data: report(data.period) }
+      })
+      await mount({
+        getPerformance,
+        renewLease: vi.fn(async () => lease(report('28d'))),
+      } as unknown as GooglePerformanceServerFns)
+      await vi.waitFor(() => expect(latest?.report?.period.key).toBe('28d'))
+      expect(latest?.pending).toBeNull()
+
+      await choose({ period: '7d', compare: 'previous' })
+      await vi.waitFor(() => expect(getPerformance).toHaveBeenCalledTimes(2), {
+        timeout: 2_000,
+      })
+      expect(latest?.report?.period.key).toBe('28d')
+      expect(latest?.pending).toEqual({ period: '7d', compare: 'previous' })
+
+      await act(async () => releaseSecond())
+      await vi.waitFor(() => expect(latest?.report?.period.key).toBe('7d'))
+      expect(latest?.pending).toBeNull()
+    })
+
+    it('asks Google once for two picks made inside the debounce, and aborts the read it replaces', async () => {
+      const signals: AbortSignal[] = []
+      const getPerformance = vi.fn(
+        async ({ data, signal }: { data: { period: string }; signal: AbortSignal }) => {
+          signals.push(signal)
+          if (data.period === '28d') return { status: 'ready', data: report('28d') }
+          return new Promise<never>(() => undefined)
+        },
+      )
+      await mount({
+        getPerformance,
+        renewLease: vi.fn(async () => lease(report('28d'))),
+      } as unknown as GooglePerformanceServerFns)
+      await vi.waitFor(() => expect(latest?.report?.period.key).toBe('28d'))
+
+      await choose({ period: '7d', compare: 'previous' })
+      await choose({ period: '91d', compare: 'previous' })
+      await vi.waitFor(() => expect(getPerformance).toHaveBeenCalledTimes(2), {
+        timeout: 2_000,
+      })
+      expect(getPerformance.mock.calls.map(([call]) => call.data.period)).toEqual([
+        '28d',
+        '91d',
+      ])
+
+      await choose({ period: '175d', compare: 'previous' })
+      await vi.waitFor(() => expect(getPerformance).toHaveBeenCalledTimes(3), {
+        timeout: 2_000,
+      })
+      expect(signals[1]!.aborted).toBe(true)
+      expect(unhandled).toEqual([])
+    })
+
+    it('clears the report on screen when its lease is refused', async () => {
+      const getPerformance = vi.fn(async ({ data }: { data: { period: string } }) =>
+        data.period === '28d'
+          ? {
+              status: 'ready',
+              data: {
+                ...report('28d'),
+                authorizationLease: {
+                  ...report('28d').authorizationLease,
+                  renewAfterMs: 40,
+                },
+              },
+            }
+          : new Promise<never>(() => undefined),
+      )
+      let renewals = 0
+      await mount({
+        getPerformance,
+        renewLease: vi.fn(async () =>
+          ++renewals > 0 ? { ok: false } : lease(report('28d')),
+        ),
+      } as unknown as GooglePerformanceServerFns)
+      await vi.waitFor(() => expect(latest?.report).toBeNull(), { timeout: 2_000 })
+      expect(latest?.authorizationLost).toBe(true)
+    })
   })
 })

@@ -8,6 +8,7 @@ export const PRODUCT_UPDATE_ICONS = [
   'ListFilter',
   'QrCode',
   'Check',
+  'ChartLine',
 ] as const
 export const PRODUCT_UPDATE_ROUTES = [
   '/properties/$propertyId/guests',
@@ -15,6 +16,7 @@ export const PRODUCT_UPDATE_ROUTES = [
   '/properties/$propertyId/portals',
   '/properties/$propertyId/people',
   '/inbox',
+  '/properties/$propertyId/google',
 ] as const
 
 export type ProductUpdate = Readonly<{

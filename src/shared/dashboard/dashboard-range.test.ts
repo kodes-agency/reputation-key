@@ -11,7 +11,6 @@ import {
   dashboardRangeComparisonLabel,
   dashboardRangeSearch,
   guestVoiceRangeSearch,
-  toPerformancePreset,
 } from './dashboard-range'
 
 describe('dashboardRangeSearch', () => {
@@ -55,12 +54,6 @@ describe('adapters', () => {
     for (const range of DASHBOARD_RANGES) {
       expect(timeRangePreset.parse(range)).toBe(range)
     }
-  })
-
-  it('clamps an unbounded range to what Google can answer', () => {
-    expect(toPerformancePreset('all')).toBe('180d')
-    expect(toPerformancePreset('30d')).toBe('30d')
-    expect(toPerformancePreset('180d')).toBe('180d')
   })
 })
 

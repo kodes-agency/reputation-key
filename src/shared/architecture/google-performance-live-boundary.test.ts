@@ -11,7 +11,7 @@
 //       is exported from the real wiring module, and the call-site parse below
 //       requires the properties actually injected into
 //       `createGetPropertyGooglePerformance` and
-//       `createGetPropertyGooglePerformanceV2` to equal the descriptors'
+//       `createGetPropertyGooglePerformance` to equal the descriptors'
 //       `injectedAs` names exactly. Adding an injected dependency without a
 //       descriptor fails; adding it WITH a descriptor faces the validator.
 //
@@ -43,10 +43,7 @@ const USE_CASE_FILE = join(
   SRC,
   'contexts/integration/performance/get-property-google-performance.server.ts',
 )
-const WIRING_CALLS = [
-  'createGetPropertyGooglePerformance({',
-  'createGetPropertyGooglePerformanceV2({',
-] as const
+const WIRING_CALLS = ['createGetPropertyGooglePerformance({'] as const
 // TEMPORARY history probe (deleted with W1): same live path, same boundary.
 const PROBE_FILE = join(
   SRC,

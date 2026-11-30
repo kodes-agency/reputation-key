@@ -13,10 +13,7 @@ import {
   createGooglePerformanceAuthorizer,
   type PerformanceContentAuthorizer,
 } from './google-performance-authorizer.server'
-import {
-  createGetPropertyGooglePerformance,
-  createGetPropertyGooglePerformanceV2,
-} from './get-property-google-performance.server'
+import { createGetPropertyGooglePerformance } from './get-property-google-performance.server'
 import { createRenewGooglePerformanceLease } from './renew-google-performance-lease.server'
 import { createGooglePerformanceHistoryProbe } from './google-performance-probe.server'
 import { createGooglePerformanceAdapter } from './google-performance.adapter.server'
@@ -31,9 +28,8 @@ import { createSingle401RefreshExecutor } from '../provider/google-client.server
  * ADR 0050 §10: the live Google Performance path may not depend on a write
  * repository, a queue/job, a server cache, or Metric. This array is the machine-
  * readable statement of what the real wiring below actually injects into
- * `createGetPropertyGooglePerformance` and `createGetPropertyGooglePerformanceV2`
- * (see the blocks that assign `getPropertyGooglePerformance` and
- * `getPropertyGooglePerformanceV2`) — one entry per injected dependency, naming
+ * `createGetPropertyGooglePerformance` (see the block that assigns
+ * `getPropertyGooglePerformance`) — one entry per injected dependency, naming
  * the property it is injected as and the module specifier it comes from.
  *
  * `src/shared/architecture/google-performance-live-boundary.test.ts` asserts
@@ -95,9 +91,6 @@ export type GooglePerformanceRuntime = Readonly<{
   getPropertyGooglePerformance: ReturnType<
     typeof createGetPropertyGooglePerformance
   > | null
-  getPropertyGooglePerformanceV2: ReturnType<
-    typeof createGetPropertyGooglePerformanceV2
-  > | null
   renewGooglePerformanceLease: ReturnType<typeof createRenewGooglePerformanceLease> | null
   /** TEMPORARY history probe; deleted with the Performance redesign (W1). */
   probeGooglePerformanceHistory: ReturnType<
@@ -107,7 +100,6 @@ export type GooglePerformanceRuntime = Readonly<{
 
 const UNAVAILABLE: GooglePerformanceRuntime = Object.freeze({
   getPropertyGooglePerformance: null,
-  getPropertyGooglePerformanceV2: null,
   renewGooglePerformanceLease: null,
   probeGooglePerformanceHistory: null,
 })
@@ -220,16 +212,10 @@ export const createGooglePerformanceRuntime = (
       absoluteDeadlineMs,
       nowMs,
     })
-  // ADR 0050 §10 live boundary. Every property injected into either read MUST
-  // have a matching entry in GOOGLE_PERFORMANCE_LIVE_DEPENDENCY_DESCRIPTORS
-  // above; the architecture test parses both calls and fails on any drift.
+  // ADR 0050 §10 live boundary. Every property injected here MUST have a
+  // matching entry in GOOGLE_PERFORMANCE_LIVE_DEPENDENCY_DESCRIPTORS above; the
+  // architecture test parses this call and fails on any drift.
   const getPropertyGooglePerformance = createGetPropertyGooglePerformance({
-    authorize,
-    fetchReport,
-    issueLease,
-    clock: deps.clock,
-  })
-  const getPropertyGooglePerformanceV2 = createGetPropertyGooglePerformanceV2({
     authorize,
     fetchReport,
     issueLease,
@@ -250,7 +236,6 @@ export const createGooglePerformanceRuntime = (
   })
   return Object.freeze({
     getPropertyGooglePerformance,
-    getPropertyGooglePerformanceV2,
     renewGooglePerformanceLease,
     probeGooglePerformanceHistory,
   })

@@ -14,20 +14,17 @@ vi.mock('#/components/layout/page-shell', () => ({
     createElement('div', null, p.children as never),
 }))
 vi.mock('#/components/layout/page-header', () => ({ PageHeader: () => null }))
-vi.mock('#/components/features/dashboard/dashboard-range-control', () => ({
-  DashboardRangeControl: () => null,
-  RangeLimitNote: () => null,
-}))
 
 import { PropertyGooglePage } from './property-google-page'
 
 const render = (historyProbe?: unknown) =>
   renderToStaticMarkup(
     createElement(PropertyGooglePage, {
-      property: { id: 'p-1', name: 'The Harbour' },
+      property: { id: 'p-1', name: 'The Harbour', timezone: 'America/New_York' },
       propertyId: 'p-1',
-      range: '30d',
-      onRangeChange: () => undefined,
+      period: '28d',
+      compare: 'previous',
+      onSelectionChange: () => undefined,
       performanceFns: {} as never,
       ...(historyProbe === undefined ? {} : { historyProbe: historyProbe as never }),
     }),

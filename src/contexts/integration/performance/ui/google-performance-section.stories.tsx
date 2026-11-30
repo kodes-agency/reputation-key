@@ -1,4 +1,4 @@
-import { useMemo, useRef, type ComponentProps } from 'react'
+import { useMemo, useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import {
@@ -10,168 +10,56 @@ import type {
   renewPropertyGooglePerformanceLease,
 } from '#/contexts/integration/server/google-performance'
 import type {
-  PerformanceMetricValue,
-  PerformanceSeries,
-  PropertyGooglePerformanceReportV1,
-  PropertyPerformancePreset,
-} from '#/shared/google-contracts/google-performance-report-contract'
+  GooglePerformanceCompare,
+  GooglePerformancePeriod,
+} from '#/shared/dashboard/google-performance-search'
+import type { PropertyGooglePerformanceReportV2 } from '#/shared/google-contracts/google-performance-report-contract'
+import {
+  googlePerformanceReportFixture,
+  type GooglePerformanceReportFixtureOptions,
+} from './google-performance-report-fixtures'
+import type { GooglePerformanceSelection } from './google-performance-period-words'
 import { GooglePerformanceSection } from './google-performance-section'
 
 const PROPERTY_ID = '11111111-1111-4111-8111-111111111111'
+const NEW_YORK = 'America/New_York'
 
-function metric(
-  label: string,
-  value: number | null,
-  priorValue: number | null,
-  availability: PerformanceMetricValue['availability'] = 'ready',
-): PerformanceMetricValue {
-  return Object.freeze({
-    label,
-    value,
-    priorValue,
-    deltaPercent:
-      value === null || priorValue === null || priorValue === 0
-        ? null
-        : ((value - priorValue) / priorValue) * 100,
-    availability,
-    completeDayCount: 30,
-    priorCompleteDayCount: 30,
-  })
-}
+type ReadInput = Readonly<{
+  data: { period: GooglePerformancePeriod; compare: GooglePerformanceCompare }
+  signal?: AbortSignal
+}>
+type ReadReport = (
+  input: ReadInput,
+) => PropertyGooglePerformanceReportV2 | Promise<PropertyGooglePerformanceReportV2>
 
-const discoverySeries: readonly PerformanceSeries[] = [
-  {
-    id: 'desktop-search',
-    label: 'Desktop Search',
-    points: [
-      { localDate: '2026-09-07', value: 124, availability: 'returned' },
-      { localDate: '2026-09-08', value: 147, availability: 'returned' },
-      { localDate: '2026-09-09', value: 138, availability: 'returned' },
-      { localDate: '2026-09-10', value: null, availability: 'unavailable' },
-    ],
-  },
-  {
-    id: 'mobile-maps',
-    label: 'Mobile Maps',
-    points: [
-      { localDate: '2026-09-07', value: 221, availability: 'returned' },
-      { localDate: '2026-09-08', value: 248, availability: 'returned' },
-      { localDate: '2026-09-09', value: 263, availability: 'returned' },
-      { localDate: '2026-09-10', value: 239, availability: 'returned' },
-    ],
-  },
-]
+/** The fixture's own 15 minutes are the real calendar's; a story must outlive its play. */
+const alive = (
+  report: PropertyGooglePerformanceReportV2,
+): PropertyGooglePerformanceReportV2 => ({
+  ...report,
+  contentExpiresAt: '2030-08-12T12:35:00.000Z',
+})
 
-const actionSeries: readonly PerformanceSeries[] = [
-  {
-    id: 'website-clicks',
-    label: 'Website clicks',
-    points: [
-      { localDate: '2026-09-07', value: 18, availability: 'returned' },
-      { localDate: '2026-09-08', value: 22, availability: 'returned' },
-      { localDate: '2026-09-09', value: 17, availability: 'returned' },
-      { localDate: '2026-09-10', value: 26, availability: 'returned' },
-    ],
-  },
-  {
-    id: 'call-clicks',
-    label: 'Call clicks',
-    points: [
-      { localDate: '2026-09-07', value: 4, availability: 'returned' },
-      { localDate: '2026-09-08', value: 7, availability: 'returned' },
-      { localDate: '2026-09-09', value: 5, availability: 'returned' },
-      { localDate: '2026-09-10', value: 9, availability: 'returned' },
-    ],
-  },
-]
-
-const retrievedAt = new Date(Date.now() - 4 * 60_000).toISOString()
-
-function report(
-  preset: PropertyPerformancePreset,
-  state: PropertyGooglePerformanceReportV1['sourceHealth']['state'] = 'ready',
-): PropertyGooglePerformanceReportV1 {
-  const dataLagDays = state === 'delayed' ? 5 : state === 'stale' ? 8 : 0
-  const latestCompleteCoreLocalDate =
-    state === 'delayed' ? '2026-09-05' : state === 'stale' ? '2026-09-02' : '2026-09-10'
-  const partial = state === 'partial'
-
-  return Object.freeze({
-    contractVersion: 1,
-    catalogVersion: '2026-08-05',
-    sourceLabel: 'Google Business Profile',
-    retrievedAt,
-    contentExpiresAt: '2030-08-12T12:35:00.000Z',
-    contentTtlSeconds: 900,
-    authorizationLease: {
-      leaseRef: `v1.performance-${preset}`,
-      expiresAt: '2030-08-12T12:20:30.000Z',
-      ttlSeconds: 30,
-      renewAfterMs: 10_000 as const,
-    },
-    period: {
-      preset,
-      timezone: 'America/New_York',
-      currentStartLocalDate: '2026-08-12',
-      currentEndLocalDate: '2026-09-10',
-      priorStartLocalDate: '2026-07-13',
-      priorEndLocalDate: '2026-08-11',
-    },
-    sourceHealth: {
-      state,
-      providerCheckedThroughLocalDate: '2026-09-10',
-      latestReturnedDataLocalDate: latestCompleteCoreLocalDate,
-      latestCompleteCoreLocalDate,
-      dataLagDays,
-    },
-    headlines: {
-      totalProfileImpressions: metric('Profile impressions', 4872, 4310),
-      websiteClicks: metric('Website clicks', 318, 284),
-      callClicks: metric('Call clicks', 86, 91),
-      directionRequests: metric(
-        'Direction requests',
-        204,
-        null,
-        partial ? 'partial' : 'ready',
+const read = (
+  options: (input: ReadInput) => GooglePerformanceReportFixtureOptions = () => ({}),
+) =>
+  ((input: ReadInput) =>
+    Promise.resolve({
+      status: 'ready' as const,
+      data: alive(
+        googlePerformanceReportFixture({
+          period: input.data.period,
+          compare: input.data.compare,
+          ...options(input),
+        }),
       ),
-    },
-    discoverySeries,
-    actionSeries,
-    additionalInteractions: [
-      metric('Bookings', 42, 35),
-      metric('Conversations', null, null, 'not_applicable_or_not_returned'),
-      metric('Menu clicks', 129, 118),
-    ],
-  })
-}
+    })) as unknown as typeof getPropertyGooglePerformance
 
-const getReadyPerformance = fn(
-  async (input: { data: { preset: PropertyPerformancePreset } }) => ({
+const readWith = (build: ReadReport) =>
+  (async (input: ReadInput) => ({
     status: 'ready' as const,
-    data: report(input.data.preset),
-  }),
-) as unknown as typeof getPropertyGooglePerformance
-
-const getPartialPerformance = (async (input: {
-  data: { preset: PropertyPerformancePreset }
-}) => ({
-  status: 'ready' as const,
-  data: report(input.data.preset, 'partial'),
-})) as unknown as typeof getPropertyGooglePerformance
-
-const getDelayedPerformance = (async (input: {
-  data: { preset: PropertyPerformancePreset }
-}) => ({
-  status: 'ready' as const,
-  data: report(input.data.preset, 'delayed'),
-})) as unknown as typeof getPropertyGooglePerformance
-
-const getStalePerformance = (async (input: {
-  data: { preset: PropertyPerformancePreset }
-}) => ({
-  status: 'ready' as const,
-  data: report(input.data.preset, 'stale'),
-})) as unknown as typeof getPropertyGooglePerformance
+    data: alive(await build(input)),
+  })) as unknown as typeof getPropertyGooglePerformance
 
 const renewLease = fn(async (input: { data: { leaseRef: string } }) => ({
   ok: true as const,
@@ -187,153 +75,80 @@ const renewDenied = (async () => ({
   ok: false,
 })) as unknown as typeof renewPropertyGooglePerformanceLease
 
-const getNoData = (async (input: { data: { preset: PropertyPerformancePreset } }) => {
-  const base = report(input.data.preset)
-  return {
-    status: 'ready' as const,
-    data: Object.freeze({
-      ...base,
-      sourceHealth: Object.freeze({
-        ...base.sourceHealth,
-        state: 'no_data' as const,
-        latestReturnedDataLocalDate: null,
-        latestCompleteCoreLocalDate: null,
-        dataLagDays: null,
-      }),
-      headlines: Object.freeze({
-        totalProfileImpressions: metric('Profile impressions', 0, 0),
-        websiteClicks: metric('Website clicks', 0, 0),
-        callClicks: metric('Call clicks', 0, 0),
-        directionRequests: metric('Direction requests', 0, 0),
-      }),
-      discoverySeries: [],
-      actionSeries: [],
-      additionalInteractions: [
-        metric('Conversations', 0, 0),
-        metric('Bookings', 0, 0),
-        metric('Menu clicks', 0, 0),
-      ],
-    }),
-  }
-}) as unknown as typeof getPropertyGooglePerformance
+const refusal = (errorCode: string, retryAfterSeconds: number | null = null) =>
+  (async () => ({
+    status: 'error',
+    errorCode,
+    retryable: true,
+    retryAfterSeconds,
+  })) as unknown as typeof getPropertyGooglePerformance
 
-const getDisconnected = (async () => ({
-  status: 'unavailable',
-  reason: 'disconnected',
-  action: 'open_integrations',
-})) as unknown as typeof getPropertyGooglePerformance
-
-const getDisconnectedWithoutAction = (async () => ({
-  status: 'unavailable',
-  reason: 'disconnected',
-  action: null,
-})) as unknown as typeof getPropertyGooglePerformance
-
-const getProviderError = (async () => ({
-  status: 'error',
-  errorCode: 'provider_timeout',
-  retryable: true,
-  retryAfterSeconds: null,
-})) as unknown as typeof getPropertyGooglePerformance
-
-const getAuthorizationStale = (async () => ({
-  status: 'error',
-  errorCode: 'authorization_stale',
-  retryable: true,
-  retryAfterSeconds: null,
-})) as unknown as typeof getPropertyGooglePerformance
-
-const getExpired = (async () => ({
-  status: 'ready',
-  data: Object.freeze({
-    ...report('30d'),
-    contentExpiresAt: '2020-08-12T12:35:00.000Z',
-  }),
-})) as unknown as typeof getPropertyGooglePerformance
+const unavailable = (action: 'open_integrations' | null) =>
+  (async () => ({
+    status: 'unavailable',
+    reason: 'disconnected',
+    action,
+  })) as unknown as typeof getPropertyGooglePerformance
 
 const neverResolves = (() =>
   new Promise(() => {})) as unknown as typeof getPropertyGooglePerformance
 
-let resolveDelayedReady: (() => void) | null = null
-const getDelayedReady = ((input: { data: { preset: PropertyPerformancePreset } }) =>
-  new Promise((resolve) => {
-    resolveDelayedReady = () =>
-      resolve({
-        status: 'ready' as const,
-        data: report(input.data.preset),
-      })
-  })) as unknown as typeof getPropertyGooglePerformance
+const getReadyCalls = fn(read())
+const getReady = getReadyCalls as unknown as typeof getPropertyGooglePerformance
 
-// The section no longer owns a range control — the page does (redesign row 6) —
-// so there is no preset state to hold here.
-
-function RefreshFailurePerformanceSection(
-  props: ComponentProps<typeof GooglePerformanceSection>,
+/** The page's part: the URL's period and comparison, held here, handed to the section. */
+function Harness(
+  props: Readonly<{
+    serverFns: Parameters<typeof GooglePerformanceSection>[0]['serverFns']
+    start?: GooglePerformanceSelection
+  }>,
 ) {
-  const calls = useRef(0)
-  const serverFns = useMemo(() => {
-    const getPerformance = (async (input: {
-      data: { preset: PropertyPerformancePreset }
-      signal?: AbortSignal
-    }) => {
-      // StrictMode aborts the mount fetch and issues a fresh one; only calls
-      // that survive to completion count, exactly like a real request.
-      await Promise.resolve()
-      if (input.signal?.aborted) throw new DOMException('Aborted', 'AbortError')
-      calls.current += 1
-      if (calls.current === 1) {
-        return {
-          status: 'ready' as const,
-          data: report(input.data.preset),
-        }
-      }
-      await new Promise((resolve) => window.setTimeout(resolve, 25))
-      return {
-        status: 'error' as const,
-        errorCode: 'provider_timeout' as const,
-        retryable: true,
-        retryAfterSeconds: null,
-      }
-    }) as unknown as typeof getPropertyGooglePerformance
-
-    return {
-      getPerformance,
-      renewLease,
-    }
-  }, [])
-
-  return <GooglePerformanceSection {...props} serverFns={serverFns} />
+  const [selection, setSelection] = useState<GooglePerformanceSelection>(
+    props.start ?? { period: '28d', compare: 'previous' },
+  )
+  const serverFns = useMemo(() => props.serverFns, [props.serverFns])
+  return (
+    <GooglePerformanceSection
+      propertyId={PROPERTY_ID}
+      timezone={NEW_YORK}
+      period={selection.period}
+      compare={selection.compare}
+      serverFns={serverFns}
+      onSelectionChange={setSelection}
+    />
+  )
 }
 
 const meta = {
   title: 'Property/GooglePerformanceSection',
-  component: GooglePerformanceSection,
+  component: Harness,
   tags: ['autodocs'],
   parameters: { layout: 'padded' },
   decorators: [AuthedRouterDecorator],
-  args: {
-    propertyId: PROPERTY_ID,
-    preset: '30d',
-    range: '30d',
-    serverFns: {
-      getPerformance: getReadyPerformance,
-      renewLease,
-    },
-  },
-} satisfies Meta<typeof GooglePerformanceSection>
+  args: { serverFns: { getPerformance: getReady, renewLease } },
+} satisfies Meta<typeof Harness>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
+const withFns = (
+  getPerformance: typeof getPropertyGooglePerformance,
+  lease: typeof renewPropertyGooglePerformanceLease = renewLease,
+): Story['args'] => ({ serverFns: { getPerformance, renewLease: lease } })
+
+const PHONE_320 = { viewport: { defaultViewport: 'mobileNarrow' } } as const
+const PHONE_390 = { viewport: { defaultViewport: 'mobileStaff' } } as const
+
 export const LiveReport: Story = {
   play: async ({ canvas, canvasElement }) => {
-    await expect(canvas.findByText('4,872')).resolves.toBeVisible()
-    await expect(canvas.getByText('Profile views')).toBeVisible()
-    await expect(canvas.getByText(/4 min ago · Google data through Sep 10/)).toBeVisible()
-    await expect(canvas.queryByText('Current')).not.toBeInTheDocument()
     await expect(
-      canvas.queryByText(/Source: Google Business Profile/),
-    ).not.toBeInTheDocument()
+      canvas.findByText('Is your profile being seen more?'),
+    ).resolves.toBeVisible()
+    await expect(canvas.getByText('What did they do?')).toBeVisible()
+    await expect(canvas.getByText('How do they find you?')).toBeVisible()
+    await expect(
+      canvas.getByRole('button', { name: /Google source details/ }),
+    ).toBeVisible()
 
     const documentBody = within(canvasElement.ownerDocument.body)
     const refresh = canvas.getByRole('button', { name: 'Refresh from Google' })
@@ -341,61 +156,102 @@ export const LiveReport: Story = {
     await expect(documentBody.findByRole('tooltip')).resolves.toHaveTextContent(
       'Refresh from Google',
     )
-    await userEvent.unhover(refresh)
-
-    await userEvent.click(
-      canvas.getByRole('button', { name: /Google source details\. Current\./ }),
-    )
-    const sourceDetails = documentBody.getByRole('dialog', {
-      name: 'Google source details',
-    })
-    await expect(within(sourceDetails).getByText('Google Business Profile')).toBeVisible()
-    await expect(within(sourceDetails).getByText('Current')).toBeVisible()
-    await expect(getReadyPerformance).toHaveBeenCalled()
+    await expect(getReadyCalls).toHaveBeenCalled()
   },
 }
 
-export const PartialCoverage: Story = {
-  args: {
-    serverFns: { getPerformance: getPartialPerformance, renewLease },
+export const LiveReportAt320: Story = { parameters: PHONE_320 }
+export const LiveReportAt390: Story = { parameters: PHONE_390 }
+
+export const MonthAgainstTheMonthBefore: Story = {
+  args: { start: { period: '2026-10', compare: 'month_before' } },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.findByText('Is your profile being seen more?'),
+    ).resolves.toBeVisible()
   },
-  play: async ({ canvas, canvasElement }) => {
-    await expect(canvas.findByText('Partial coverage')).resolves.toBeVisible()
-    await expect(canvas.getAllByText('30 current / 30 prior complete days')).toHaveLength(
-      1,
-    )
-    await userEvent.click(canvas.getByRole('button', { name: /Google source details/ }))
-    const sourceDetails = within(canvasElement.ownerDocument.body).getByRole('dialog', {
-      name: 'Google source details',
-    })
-    await expect(within(sourceDetails).getByText('Partial coverage')).toBeVisible()
+}
+
+export const MonthInProgressAt390: Story = {
+  args: {
+    ...withFns(read(() => ({ confirmedThroughLocalDate: '2026-11-27' }))),
+    start: { period: '2026-11', compare: 'month_before' },
+  },
+  parameters: PHONE_390,
+}
+
+export const LastYear: Story = {
+  args: {
+    ...withFns(read()),
+    start: { period: '175d', compare: 'last_year' },
+  },
+}
+
+export const LastYearDidNotLoad: Story = {
+  args: {
+    ...withFns(read(() => ({ comparison: 'failed' }))),
+    start: { period: '28d', compare: 'last_year' },
+  },
+  parameters: PHONE_390,
+  play: async ({ canvas }) => {
+    await expect(canvas.findByText('Last year didn’t load.')).resolves.toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Try again' })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Previous period' })).toBeVisible()
+  },
+}
+
+export const NoFiguresForTheEarlierDates: Story = {
+  args: {
+    ...withFns(read(() => ({ comparison: 'no_figures' }))),
+    start: { period: '28d', compare: 'last_year' },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.findByText(/Google has no figures for/)).resolves.toBeVisible()
+  },
+}
+
+export const GoogleSentNothing: Story = {
+  args: withFns(
+    readWith((input) => {
+      const base = googlePerformanceReportFixture({
+        period: input.data.period,
+        compare: input.data.compare,
+      })
+      return {
+        ...base,
+        sourceHealth: {
+          ...base.sourceHealth,
+          state: 'no_data',
+          latestReturnedDataLocalDate: null,
+          latestCompleteCoreLocalDate: null,
+          dataLagDays: null,
+        },
+      }
+    }),
+  ),
+  play: async ({ canvas }) => {
+    await expect(canvas.findByText(/Google sent nothing for/)).resolves.toBeVisible()
   },
 }
 
 export const DelayedSource: Story = {
-  args: {
-    serverFns: { getPerformance: getDelayedPerformance, renewLease },
-  },
+  args: withFns(
+    readWith((input) => {
+      const base = googlePerformanceReportFixture({
+        period: input.data.period,
+        compare: input.data.compare,
+        lateDays: 4,
+      })
+      return { ...base, sourceHealth: { ...base.sourceHealth, state: 'delayed' } }
+    }),
+  ),
   play: async ({ canvas }) => {
     await expect(canvas.findByText('Delayed')).resolves.toBeVisible()
-    await expect(canvas.getByText(/Google data through Sep 5/)).toBeVisible()
   },
 }
 
-export const StaleSource: Story = {
-  args: {
-    serverFns: { getPerformance: getStalePerformance, renewLease },
-  },
-  play: async ({ canvas }) => {
-    await expect(canvas.findByText('Stale')).resolves.toBeVisible()
-    await expect(canvas.getByText(/Google data through Sep 2/)).toBeVisible()
-  },
-}
-
-export const Loading: Story = {
-  args: {
-    serverFns: { getPerformance: neverResolves, renewLease },
-  },
+export const FirstLoad: Story = {
+  args: withFns(neverResolves),
   play: async ({ canvas }) => {
     await expect(
       canvas.findByLabelText('Loading Google Business Profile performance'),
@@ -403,158 +259,148 @@ export const Loading: Story = {
   },
 }
 
-export const PropertyDisconnected: Story = {
-  decorators: [withRole('AccountAdmin')],
-  args: {
-    serverFns: { getPerformance: getDisconnected, renewLease },
-  },
-  play: async ({ canvas }) => {
-    await expect(
-      canvas.findByText('Performance is not available for this property'),
-    ).resolves.toBeVisible()
-    const integrations = canvas.getByRole('link', { name: 'Open integrations' })
-    await expect(integrations).toBeVisible()
-    await expect(integrations).toHaveAttribute('href', '/settings/integrations')
-
-    integrations.addEventListener('click', (event) => event.preventDefault(), {
-      once: true,
+let releaseNext: (() => void) | null = null
+const holdsTheSecondRead = (() => {
+  let calls = 0
+  return ((input: ReadInput) => {
+    calls += 1
+    const report = alive(
+      googlePerformanceReportFixture({
+        period: input.data.period,
+        compare: input.data.compare,
+      }),
+    )
+    if (calls === 1) return Promise.resolve({ status: 'ready' as const, data: report })
+    return new Promise((resolve) => {
+      releaseNext = () => resolve({ status: 'ready' as const, data: report })
     })
-    await userEvent.click(integrations)
-  },
-}
+  }) as unknown as typeof getPropertyGooglePerformance
+})()
 
-export const PropertyDisconnectedForPropertyManager: Story = {
-  args: {
-    serverFns: { getPerformance: getDisconnectedWithoutAction, renewLease },
-  },
-  decorators: [withRole('PropertyManager')],
+/** Pick October while the first report is on screen and Google has not answered. */
+export const LoadingTheNextPeriodDimsTheOldReport: Story = {
+  args: withFns(holdsTheSecondRead),
+  parameters: PHONE_390,
   play: async ({ canvas }) => {
     await expect(
-      canvas.findByText('Performance is not available for this property'),
+      canvas.findByText('Is your profile being seen more?'),
     ).resolves.toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: /Time range/ }))
+    await userEvent.click(
+      await within(document.body).findByRole('radio', { name: /7 days/ }),
+    )
+    const line = await canvas.findByText(
+      /Loading the last 7 days from Google… still showing/,
+      undefined,
+      { timeout: 3_000 },
+    )
+    await expect(line).toBeVisible()
     await expect(
-      canvas.getByText(/ask an account admin to review this property's Google setup/i),
+      canvas.getByRole('progressbar', { name: 'Loading from Google' }),
     ).toBeVisible()
-    await expect(canvas.queryByRole('link', { name: 'Open integrations' })).toBeNull()
+    releaseNext?.()
+    releaseNext = null
+    await waitFor(() =>
+      expect(
+        canvas.queryByRole('progressbar', { name: 'Loading from Google' }),
+      ).toBeNull(),
+    )
   },
 }
 
-export const ProviderUnavailable: Story = {
-  args: {
-    serverFns: { getPerformance: getProviderError, renewLease },
-  },
+export const RateLimited: Story = {
+  args: withFns(refusal('rate_limited', 24)),
   play: async ({ canvas }) => {
     await expect(
-      canvas.findByText('Performance report unavailable'),
+      canvas.findByText('The Google report couldn’t be loaded.'),
     ).resolves.toBeVisible()
-    await expect(canvas.getByText(/too long to respond/i)).toBeVisible()
+    await expect(canvas.getByText(/slow down/)).toBeVisible()
+  },
+}
+
+export const ProviderTimeout: Story = {
+  args: withFns(refusal('provider_timeout')),
+  play: async ({ canvas }) => {
+    await expect(canvas.findByText(/too long to answer/i)).resolves.toBeVisible()
   },
 }
 
 export const AuthorizationStale: Story = {
   decorators: [withRole('AccountAdmin')],
-  args: {
-    serverFns: { getPerformance: getAuthorizationStale, renewLease },
-  },
+  args: withFns(refusal('authorization_stale')),
   play: async ({ canvas }) => {
-    await expect(
-      canvas.findByText(
-        'This live report needs a fresh authorization. Select Refresh to request it.',
-      ),
-    ).resolves.toBeVisible()
-    const refresh = canvas.getByRole('button', { name: 'Refresh from Google' })
-    await expect(refresh).toBeVisible()
-    await expect(refresh).toBeEnabled()
+    await expect(canvas.findByText(/needs a fresh authorization/)).resolves.toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Try again' })).toBeVisible()
   },
 }
 
-export const RefreshFailureRetainsReport: Story = {
-  render: (args) => <RefreshFailurePerformanceSection {...args} />,
+export const PropertyDisconnected: Story = {
+  decorators: [withRole('AccountAdmin')],
+  args: withFns(unavailable('open_integrations')),
   play: async ({ canvas }) => {
-    await expect(canvas.findByText('4,872')).resolves.toBeVisible()
-    await userEvent.click(canvas.getByRole('button', { name: 'Refresh from Google' }))
     await expect(
-      canvas.findByText('Showing the last successful report'),
+      canvas.findByText('Performance is not available for this property'),
     ).resolves.toBeVisible()
-    await expect(canvas.getByText('4,872')).toBeVisible()
+    await expect(canvas.getByRole('link', { name: 'Open integrations' })).toHaveAttribute(
+      'href',
+      '/settings/integrations',
+    )
+  },
+}
+
+export const PropertyDisconnectedForPropertyManager: Story = {
+  decorators: [withRole('PropertyManager')],
+  args: withFns(unavailable(null)),
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.findByText(/ask an account admin to review this property's Google setup/i),
+    ).resolves.toBeVisible()
+    await expect(canvas.queryByRole('link', { name: 'Open integrations' })).toBeNull()
   },
 }
 
 export const ExpiredContent: Story = {
-  args: {
-    serverFns: { getPerformance: getExpired, renewLease },
-  },
+  args: withFns((async (input: ReadInput) => ({
+    status: 'ready' as const,
+    data: {
+      ...googlePerformanceReportFixture({
+        period: input.data.period,
+        compare: input.data.compare,
+      }),
+      contentExpiresAt: '2020-08-12T12:35:00.000Z',
+    },
+  })) as unknown as typeof getPropertyGooglePerformance),
   play: async ({ canvas }) => {
     await expect(canvas.findByText('Report expired')).resolves.toBeVisible()
-    await expect(canvas.queryByText('4,872')).not.toBeInTheDocument()
-  },
-}
-
-export const NoDataAndTrueZeroes: Story = {
-  args: {
-    serverFns: { getPerformance: getNoData, renewLease },
-  },
-  play: async ({ canvas }) => {
-    await expect(canvas.findByText('No data returned')).resolves.toBeVisible()
-    await expect(canvas.getAllByText('0')).toHaveLength(4)
-    await expect(canvas.getAllByText('No comparable period')).toHaveLength(4)
-    await expect(
-      canvas.getAllByText('Google returned no daily values for this period.'),
-    ).toHaveLength(2)
-    await expect(canvas.queryByText('Additional interactions')).not.toBeInTheDocument()
+    await expect(canvas.queryByText('Is your profile being seen more?')).toBeNull()
   },
 }
 
 export const LeaseDenied: Story = {
-  args: {
-    serverFns: { getPerformance: getReadyPerformance, renewLease: renewDenied },
-  },
+  args: withFns(read(), renewDenied),
   play: async ({ canvas }) => {
     await expect(canvas.findByText('Authorization changed')).resolves.toBeVisible()
-    await expect(canvas.queryByText('4,872')).not.toBeInTheDocument()
+    await expect(canvas.queryByText('Is your profile being seen more?')).toBeNull()
   },
 }
 
 export const PageLifecycleClearsContent: Story = {
   play: async ({ canvas }) => {
-    await expect(canvas.findByText('4,872')).resolves.toBeVisible()
-    window.dispatchEvent(new Event('pagehide'))
-    await expect(canvas.findByText('Authorization changed')).resolves.toBeVisible()
-    await expect(canvas.queryByText('4,872')).not.toBeInTheDocument()
-  },
-}
-
-export const LateResponseAfterPagehideIsDiscarded: Story = {
-  args: {
-    serverFns: { getPerformance: getDelayedReady, renewLease },
-  },
-  play: async ({ canvas }) => {
     await expect(
-      canvas.findByLabelText('Loading Google Business Profile performance'),
+      canvas.findByText('Is your profile being seen more?'),
     ).resolves.toBeVisible()
     window.dispatchEvent(new Event('pagehide'))
     await expect(canvas.findByText('Authorization changed')).resolves.toBeVisible()
-    resolveDelayedReady?.()
-    resolveDelayedReady = null
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    await expect(canvas.queryByText('4,872')).not.toBeInTheDocument()
+    await expect(canvas.queryByText('Is your profile being seen more?')).toBeNull()
   },
 }
 
-export const LightTheme: Story = {
-  parameters: { theme: 'light' },
-}
+export const LightTheme: Story = { parameters: { theme: 'light' } }
 
 export const Compact320: Story = {
-  parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
+  parameters: PHONE_320,
   play: async ({ canvas }) => {
     const refresh = await canvas.findByRole('button', { name: 'Refresh from Google' })
     await expect(refresh).toHaveClass('max-md:min-w-(--control-touch)')
-    await userEvent.click(refresh)
-    await waitFor(() => expect(getReadyPerformance).toHaveBeenCalled())
   },
-}
-
-export const Compact390: Story = {
-  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
 }

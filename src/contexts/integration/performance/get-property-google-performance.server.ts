@@ -7,15 +7,9 @@ import type {
   GooglePerformanceCompare,
   GooglePerformanceErrorFields,
   GooglePerformancePeriod,
-  PropertyGooglePerformanceResultV1,
   PropertyGooglePerformanceResultV2,
-  PropertyPerformancePreset,
 } from '#/shared/google-contracts/google-performance-report-contract'
 import type { GooglePerformanceSourcePort } from '../provider/contracts'
-import {
-  buildPropertyPerformancePeriod,
-  composePropertyGooglePerformanceReport,
-} from './google-performance-report.server'
 import {
   composePropertyGooglePerformanceReportV2,
   GooglePerformanceReportError,
@@ -63,7 +57,7 @@ export type GooglePerformanceAuthorizationSnapshot = Readonly<{
 }>
 
 type UnavailablePerformanceResult = Exclude<
-  PropertyGooglePerformanceResultV1,
+  PropertyGooglePerformanceResultV2,
   { status: 'ready' }
 >
 
@@ -86,15 +80,6 @@ export type GooglePerformanceAuthorizer = (
 ) => Promise<GooglePerformanceAuthorizationResult>
 
 export type GetPropertyGooglePerformance = (
-  input: Readonly<{
-    propertyId: PropertyId
-    preset: PropertyPerformancePreset
-    actor: AuthContext
-    signal?: AbortSignal
-  }>,
-) => Promise<PropertyGooglePerformanceResultV1>
-
-export type GetPropertyGooglePerformanceV2 = (
   input: Readonly<{
     propertyId: PropertyId
     period: GooglePerformancePeriod
@@ -120,10 +105,8 @@ type IssuePerformanceLease = (
   }>,
 ) => Promise<ProviderAuthorizationLeaseResult>
 
-type PerformanceErrorResult = Extract<
-  PropertyGooglePerformanceResultV1,
-  { status: 'error' }
->
+/** What a failed provider call becomes: the codes Google's answer can produce, not `period_out_of_range`. */
+type PerformanceErrorResult = Readonly<{ status: 'error' } & GooglePerformanceErrorFields>
 
 function errorResult(
   errorCode: PerformanceErrorResult['errorCode'],
@@ -381,62 +364,6 @@ async function publishWithinDeadline(
   }
 }
 
-export function createGetPropertyGooglePerformance(
-  deps: LiveReadDeps,
-): GetPropertyGooglePerformance {
-  return async (input) => {
-    const deadline = readDeadline(deps)
-    const admitted = await admitBeforeProvider(deps, input)
-    if (!admitted.ok) return admitted.result
-
-    let period: ReturnType<typeof buildPropertyPerformancePeriod>
-    try {
-      period = buildPropertyPerformancePeriod({
-        preset: input.preset,
-        timezone: admitted.snapshot.timezone,
-        now: deps.clock(),
-      })
-    } catch {
-      return TIMEZONE_REQUIRED
-    }
-
-    let source: SourceReport
-    try {
-      const window = {
-        startLocalDate: period.priorStartLocalDate,
-        endLocalDate: period.currentEndLocalDate,
-      }
-      const signal = budgetSignal(deadline.remainingMs(), input.signal)
-      source = await fetchWindow(deps, input, admitted, window, signal)
-    } catch (error) {
-      return mapProviderError(error)
-    }
-
-    const published = await publishWithinDeadline(
-      deps,
-      input,
-      admitted.snapshot,
-      deadline,
-    )
-    if (!published.ok) return published.result
-    try {
-      return Object.freeze({
-        status: 'ready',
-        data: composePropertyGooglePerformanceReport({
-          source,
-          preset: input.preset,
-          timezone: published.snapshot.timezone,
-          retrievedAt: published.retrievedAt,
-          contentExpiresAt: published.contentExpiresAt,
-          authorizationLease: published.lease,
-        }),
-      })
-    } catch (error) {
-      return mapProviderError(error)
-    }
-  }
-}
-
 type PlannedRead =
   | Readonly<{ ok: true; plan: GooglePerformancePeriodPlan }>
   | Readonly<{ ok: false; result: PropertyGooglePerformanceResultV2 }>
@@ -534,9 +461,9 @@ async function readWindows(
  * and its comparison, under the same authorization, deadline and lease as V1.
  * Nothing is stored; every change is worked out in request memory.
  */
-export function createGetPropertyGooglePerformanceV2(
+export function createGetPropertyGooglePerformance(
   deps: LiveReadDeps,
-): GetPropertyGooglePerformanceV2 {
+): GetPropertyGooglePerformance {
   return async (input) => {
     const deadline = readDeadline(deps)
     const admitted = await admitBeforeProvider(deps, input)

@@ -209,7 +209,7 @@ Each feature folder holds its own ports, adapters, stores, jobs and consumers:
   consumers.
 - `performance/` — the authorizer and snapshot, the live read, the report, the
   lease, the adapter and parser, and `contracts.ts`. The V2 read
-  (`createGetPropertyGooglePerformanceV2`) plans the period, sends one Google
+  (`createGetPropertyGooglePerformance`) plans the period, sends one Google
   request, or two together for last year (the comparison gets the time left
   minus 3 s and fails alone), and `google-performance-comparison.server.ts`
   composes the V2 report in request memory. Google answers dates before its

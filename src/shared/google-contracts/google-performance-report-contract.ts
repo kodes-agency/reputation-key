@@ -8,9 +8,6 @@ import type {
 export { GOOGLE_PERFORMANCE_CATALOG_VERSION }
 export type { GooglePerformanceCompare, GooglePerformancePeriod }
 
-export const PROPERTY_PERFORMANCE_PRESETS = ['7d', '30d', '90d', '180d'] as const
-export type PropertyPerformancePreset = (typeof PROPERTY_PERFORMANCE_PRESETS)[number]
-
 export const GOOGLE_PERFORMANCE_ERROR_CODES = [
   'rate_limited',
   'provider_timeout',
@@ -22,30 +19,7 @@ export const GOOGLE_PERFORMANCE_ERROR_CODES = [
 ] as const
 export type GooglePerformanceErrorCode = (typeof GOOGLE_PERFORMANCE_ERROR_CODES)[number]
 
-export type PerformanceAvailability =
-  'ready' | 'partial' | 'not_applicable_or_not_returned' | 'no_complete_days'
-
-export type PerformanceMetricValue = Readonly<{
-  label: string
-  value: number | null
-  priorValue: number | null
-  deltaPercent: number | null
-  availability: PerformanceAvailability
-  completeDayCount: number
-  priorCompleteDayCount: number
-}>
-
-export type PerformanceSeries = Readonly<{
-  id: string
-  label: string
-  points: readonly Readonly<{
-    localDate: string
-    value: number | null
-    availability: 'returned' | 'unavailable'
-  }>[]
-}>
-
-/** How current Google's figures for the current window are (V1 and V2 alike). */
+/** How current Google's figures for the current window are . */
 export type GooglePerformanceSourceHealth = Readonly<{
   state: 'ready' | 'partial' | 'no_data' | 'delayed' | 'stale'
   providerCheckedThroughLocalDate: string
@@ -65,50 +39,11 @@ export type GooglePerformanceUnavailable = Readonly<{
   action: 'set_timezone' | 'reauthenticate' | 'open_integrations' | null
 }>
 
-export type PropertyGooglePerformanceReportV1 = Readonly<{
-  contractVersion: 1
-  catalogVersion: typeof GOOGLE_PERFORMANCE_CATALOG_VERSION
-  sourceLabel: 'Google Business Profile'
-  retrievedAt: string
-  contentExpiresAt: string
-  contentTtlSeconds: number
-  authorizationLease: ProviderContentLeaseDto
-  period: Readonly<{
-    preset: PropertyPerformancePreset
-    timezone: string
-    currentStartLocalDate: string
-    currentEndLocalDate: string
-    priorStartLocalDate: string
-    priorEndLocalDate: string
-  }>
-  sourceHealth: GooglePerformanceSourceHealth
-  headlines: Readonly<{
-    totalProfileImpressions: PerformanceMetricValue
-    websiteClicks: PerformanceMetricValue
-    callClicks: PerformanceMetricValue
-    directionRequests: PerformanceMetricValue
-  }>
-  discoverySeries: readonly PerformanceSeries[]
-  actionSeries: readonly PerformanceSeries[]
-  additionalInteractions: readonly PerformanceMetricValue[]
-}>
-
-export type PropertyGooglePerformanceResultV1 =
-  | Readonly<{ status: 'ready'; data: PropertyGooglePerformanceReportV1 }>
-  | GooglePerformanceUnavailable
-  | Readonly<{
-      status: 'error'
-      errorCode: GooglePerformanceErrorCode
-      retryable: boolean
-      retryAfterSeconds: number | null
-    }>
-
 // ── V2: periods, months and comparisons (ADR 0050 §10, amended 2026-12-01) ──
 //
 // The server computes every change in request memory under one rule
 // (`integration/domain/google-performance-change.ts`); the browser draws and
-// words what arrives. V1 above stays until the page moves to V2.
-
+// words what arrives.
 export const GOOGLE_PERFORMANCE_ERROR_CODES_V2 = [
   ...GOOGLE_PERFORMANCE_ERROR_CODES,
   /** A month that has not started or lies before the look-back Google serves. */

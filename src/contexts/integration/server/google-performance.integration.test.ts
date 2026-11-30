@@ -11,7 +11,6 @@ vi.mock(
 )
 import {
   getPropertyGooglePerformance,
-  getPropertyGooglePerformanceV2,
   renewPropertyGooglePerformanceLease,
 } from './google-performance'
 
@@ -35,64 +34,7 @@ describe('getPropertyGooglePerformance', () => {
     const { admin, property } = await hotel()
 
     const response = await harness.respondAs(admin, () =>
-      getPropertyGooglePerformance({ data: { propertyId: property.id, preset: '30d' } }),
-    )
-
-    expect(response.ok && response.value).toEqual({
-      status: 'unavailable',
-      reason: 'integration_unavailable',
-      action: null,
-    })
-    expect(Object.fromEntries(response.headers)).toMatchObject(NO_STORE)
-  })
-
-  it('refuses a caller with no session', async () => {
-    const { property } = await hotel()
-
-    await expect(
-      harness.callAs(null, () =>
-        getPropertyGooglePerformance({
-          data: { propertyId: property.id, preset: '30d' },
-        }),
-      ),
-    ).rejects.toMatchObject({ code: 'unauthorized', status: 401 })
-  })
-
-  it.each([
-    [
-      'a Property id that is not a UUID',
-      { propertyId: 'property-1', preset: '30d' },
-      /propertyId/,
-    ],
-    [
-      'a preset outside the offered ranges',
-      { propertyId: 'ignored', preset: '14d' },
-      /preset/,
-    ],
-    [
-      'an extra key',
-      { propertyId: 'ignored', preset: '30d', actor: 'someone' },
-      /actor|unrecognized/i,
-    ],
-  ])('refuses %s', async (_name, data, message) => {
-    const { admin, property } = await hotel()
-    const input = {
-      ...data,
-      propertyId: data.propertyId === 'ignored' ? property.id : data.propertyId,
-    }
-
-    await expect(
-      harness.callAs(admin, () => getPropertyGooglePerformance({ data: input as never })),
-    ).rejects.toThrow(message)
-  })
-})
-
-describe('getPropertyGooglePerformanceV2', () => {
-  it('answers unavailable and forbids caching when no Google runtime is configured', async () => {
-    const { admin, property } = await hotel()
-
-    const response = await harness.respondAs(admin, () =>
-      getPropertyGooglePerformanceV2({
+      getPropertyGooglePerformance({
         data: { propertyId: property.id, period: '2026-10', compare: 'month_before' },
       }),
     )
@@ -110,7 +52,7 @@ describe('getPropertyGooglePerformanceV2', () => {
 
     await expect(
       harness.callAs(null, () =>
-        getPropertyGooglePerformanceV2({
+        getPropertyGooglePerformance({
           data: { propertyId: property.id, period: '28d', compare: 'previous' },
         }),
       ),
@@ -118,6 +60,11 @@ describe('getPropertyGooglePerformanceV2', () => {
   })
 
   it.each([
+    [
+      'a Property id that is not a UUID',
+      { propertyId: 'property-1', period: '28d', compare: 'previous' },
+      /propertyId/,
+    ],
     [
       'a comparison the preset does not offer',
       { period: '28d', compare: 'month_before' },
@@ -140,7 +87,7 @@ describe('getPropertyGooglePerformanceV2', () => {
 
     await expect(
       harness.callAs(admin, () =>
-        getPropertyGooglePerformanceV2({
+        getPropertyGooglePerformance({
           data: { propertyId: property.id, ...data } as never,
         }),
       ),

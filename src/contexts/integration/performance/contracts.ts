@@ -1,5 +1,4 @@
 import { z } from 'zod/v4'
-import { PROPERTY_PERFORMANCE_PRESETS } from '#/shared/google-contracts/google-performance-report-contract'
 import {
   GOOGLE_PERFORMANCE_COMPARES,
   googlePerformanceCompareFits,
@@ -31,20 +30,13 @@ export {
   googlePerformanceReturnedDays,
 } from '../domain/google-performance-change'
 
-export const getPropertyGooglePerformanceInputSchema = z
-  .object({
-    propertyId: z.uuid(),
-    preset: z.enum(PROPERTY_PERFORMANCE_PRESETS),
-  })
-  .strict()
-
 /**
  * The address has already put a mismatched or unknown value back to its
  * default (`googlePerformanceSearch`), so the server function refuses one
  * rather than guessing again. Whether Google reaches the period is the read's
  * answer (`period_out_of_range`), not the schema's.
  */
-export const getPropertyGooglePerformanceV2InputSchema = z
+export const getPropertyGooglePerformanceInputSchema = z
   .object({
     propertyId: z.uuid(),
     period: googlePerformancePeriodSchema,
@@ -56,8 +48,8 @@ export const getPropertyGooglePerformanceV2InputSchema = z
     path: ['compare'],
   })
 
-export type GetPropertyGooglePerformanceV2Input = z.output<
-  typeof getPropertyGooglePerformanceV2InputSchema
+export type GetPropertyGooglePerformanceInput = z.output<
+  typeof getPropertyGooglePerformanceInputSchema
 >
 
 export const renewPropertyGooglePerformanceLeaseInputSchema = z
