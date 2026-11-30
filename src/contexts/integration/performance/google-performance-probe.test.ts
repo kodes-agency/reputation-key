@@ -189,7 +189,7 @@ function probeWith(
   const fetchReport =
     overrides.fetchReport ??
     vi.fn(async (input: { startLocalDate: string; endLocalDate: string }) =>
-      source(input.startLocalDate, input.endLocalDate, [[input.endLocalDate, 7]]),
+      source(input.startLocalDate, input.endLocalDate, [[input.endLocalDate, 98765]]),
     )
   const wait = vi.fn(async () => undefined)
   const probe = createGooglePerformanceHistoryProbe({
@@ -292,10 +292,10 @@ describe('createGooglePerformanceHistoryProbe', () => {
         ['anyNonZero', 'daysInWindow', 'datesReturned', 'month'].sort(),
       )
     }
-    // The fake source returned the value 7 and a CALL_CLICKS series: neither may appear.
+    // The fake source returned the value 98765 and a CALL_CLICKS series: neither may appear.
     const text = JSON.stringify(result)
     expect(text).not.toMatch(/CLICKS|IMPRESSIONS|"value"|"series"|"total"/)
-    expect(text).not.toMatch(/:7[,}]/)
+    expect(text).not.toContain('98765')
   })
 
   it('refuses to answer when authorization changed while the requests ran', async () => {
@@ -307,5 +307,37 @@ describe('createGooglePerformanceHistoryProbe', () => {
     await expect(
       probe({ propertyId: PROPERTY_ID, actor: actor('AccountAdmin') }),
     ).resolves.toEqual({ status: 'unavailable', reason: 'authorization_stale' })
+  })
+
+  it('refuses to answer when only the authorization vector changed', async () => {
+    const authorize = vi
+      .fn()
+      .mockResolvedValueOnce(ok())
+      .mockResolvedValueOnce(
+        ok({
+          authorizationVector: Object.freeze({ credentialGeneration: 6, extra: 1 }),
+        } as never),
+      )
+    const { probe } = probeWith({ authorize })
+    await expect(
+      probe({ propertyId: PROPERTY_ID, actor: actor('AccountAdmin') }),
+    ).resolves.toEqual({ status: 'unavailable', reason: 'authorization_stale' })
+  })
+
+  it('passes a signal that follows the caller abort to both requests', async () => {
+    const controller = new AbortController()
+    const { probe, fetchReport } = probeWith()
+    await probe({
+      propertyId: PROPERTY_ID,
+      actor: actor('AccountAdmin'),
+      signal: controller.signal,
+    })
+    const signals = fetchReport.mock.calls.map(
+      (call) => (call[0] as { signal: AbortSignal }).signal,
+    )
+    expect(signals).toHaveLength(2)
+    expect(signals.every((s) => !s.aborted)).toBe(true)
+    controller.abort()
+    expect(signals.every((s) => s.aborted)).toBe(true)
   })
 })

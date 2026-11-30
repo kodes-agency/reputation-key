@@ -148,7 +148,7 @@ export function mapProviderError(error: unknown): UnavailablePerformanceResult {
   }
 }
 
-function sameSnapshot(
+export function sameSnapshot(
   current: GooglePerformanceAuthorizationSnapshot,
   expected: GooglePerformanceAuthorizationSnapshot,
 ): boolean {

@@ -9,6 +9,7 @@ import { addLocalDays, daysBetween, localDateOf } from '#/shared/domain/local-da
 import type { GooglePerformanceSourceReport } from '../provider/contracts'
 import {
   mapProviderError,
+  sameSnapshot,
   type FetchPerformance,
   type GooglePerformanceAuthorizationSnapshot,
   type GooglePerformanceAuthorizer,
@@ -97,7 +98,7 @@ export function summarizeHistoryMonths(
 }
 
 export type GooglePerformanceHistoryProbe = (
-  input: Readonly<{ propertyId: PropertyId; actor: AuthContext }>,
+  input: Readonly<{ propertyId: PropertyId; actor: AuthContext; signal?: AbortSignal }>,
 ) => Promise<GooglePerformanceHistoryProbeResult>
 
 const defaultWait = (ms: number) =>
@@ -122,9 +123,11 @@ export function createGooglePerformanceHistoryProbe(
     actor: AuthContext,
     snapshot: GooglePerformanceAuthorizationSnapshot,
     accessToken: string,
+    callerSignal?: AbortSignal,
   ): Promise<
     SummarizedWindow & Readonly<{ outcome: GooglePerformanceHistoryWindowOutcome }>
   > {
+    const timeoutSignal = AbortSignal.timeout(HISTORY_REQUEST_TIMEOUT_MS)
     try {
       const source = await deps.fetchReport(
         {
@@ -138,7 +141,9 @@ export function createGooglePerformanceHistoryProbe(
           locationId: snapshot.locationId,
           startLocalDate: window.startLocalDate,
           endLocalDate: window.endLocalDate,
-          signal: AbortSignal.timeout(HISTORY_REQUEST_TIMEOUT_MS),
+          signal: callerSignal
+            ? AbortSignal.any([callerSignal, timeoutSignal])
+            : timeoutSignal,
         },
         actor,
         snapshot,
@@ -164,7 +169,7 @@ export function createGooglePerformanceHistoryProbe(
     }
   }
 
-  return async ({ propertyId, actor }) => {
+  return async ({ propertyId, actor, signal }) => {
     if (actor.role !== 'AccountAdmin') {
       return Object.freeze({ status: 'refused', reason: 'account_admin_required' })
     }
@@ -194,9 +199,9 @@ export function createGooglePerformanceHistoryProbe(
     }
     const { snapshot, accessToken } = initial
 
-    const a = await fetchWindow(windows.windowA, actor, snapshot, accessToken)
+    const a = await fetchWindow(windows.windowA, actor, snapshot, accessToken, signal)
     await wait(HISTORY_REQUEST_GAP_MS)
-    const b = await fetchWindow(windows.windowB, actor, snapshot, accessToken)
+    const b = await fetchWindow(windows.windowB, actor, snapshot, accessToken, signal)
 
     let refreshed: Awaited<ReturnType<GooglePerformanceAuthorizer>>
     try {
@@ -205,9 +210,7 @@ export function createGooglePerformanceHistoryProbe(
       return unavailable('temporarily_unavailable')
     }
     if (!refreshed.ok) return unavailable('authorization_stale')
-    if (
-      refreshed.snapshot.authorizationFenceSha256 !== snapshot.authorizationFenceSha256
-    ) {
+    if (!sameSnapshot(refreshed.snapshot, snapshot)) {
       return unavailable('authorization_stale')
     }
 
