@@ -16,6 +16,8 @@ import {
   toPerformancePreset,
   type DashboardRange,
 } from '#/shared/dashboard/dashboard-range'
+import type { probeGooglePerformanceHistory } from '#/contexts/integration/server/google-performance'
+import { GoogleHistoryProbePanel } from './google-history-probe-panel'
 import { GooglePerformanceSection } from './google-performance-section'
 import type { GooglePerformanceServerFns } from './use-google-performance'
 
@@ -25,6 +27,8 @@ export interface PropertyGooglePageProps {
   range: DashboardRange
   onRangeChange: (range: DashboardRange) => void
   performanceFns: GooglePerformanceServerFns
+  /** TEMPORARY: set only for an Account Admin on `?probe=history`. */
+  historyProbe?: typeof probeGooglePerformanceHistory | null
 }
 
 export function PropertyGooglePage({
@@ -33,6 +37,7 @@ export function PropertyGooglePage({
   range,
   onRangeChange,
   performanceFns,
+  historyProbe = null,
 }: PropertyGooglePageProps) {
   return (
     <PageShell tier="dashboard">
@@ -63,6 +68,10 @@ export function PropertyGooglePage({
         preset={toPerformancePreset(range)}
         serverFns={performanceFns}
       />
+
+      {historyProbe ? (
+        <GoogleHistoryProbePanel propertyId={propertyId} probe={historyProbe} />
+      ) : null}
     </PageShell>
   )
 }

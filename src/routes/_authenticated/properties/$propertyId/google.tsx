@@ -3,12 +3,14 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { z } from 'zod/v4'
 import {
   getPropertyGooglePerformance,
+  probeGooglePerformanceHistory,
   renewPropertyGooglePerformanceLease,
 } from '#/contexts/integration/server/google-performance'
 import { PropertyGooglePage } from '#/contexts/integration/performance/ui/property-google-page'
 import { propertyQuery } from '#/routes/-queries/route-queries'
 import {
   dashboardRangeSearch,
+  googleHistoryProbeSearch,
   type DashboardRange,
 } from '#/shared/dashboard/dashboard-range'
 
@@ -25,13 +27,17 @@ export const Route = createFileRoute('/_authenticated/properties/$propertyId/goo
       under: 'property',
     },
   },
-  validateSearch: z.object({ range: dashboardRangeSearch }),
+  validateSearch: z.object({
+    range: dashboardRangeSearch,
+    probe: googleHistoryProbeSearch,
+  }),
   component: PropertyGoogleRoute,
 })
 
 function PropertyGoogleRoute() {
   const { propertyId } = Route.useParams()
-  const { range } = Route.useSearch()
+  const { range, probe } = Route.useSearch()
+  const { role } = Route.useRouteContext()
   const navigate = Route.useNavigate()
   const { data: propData } = useSuspenseQuery(propertyQuery(propertyId))
 
@@ -50,6 +56,11 @@ function PropertyGoogleRoute() {
       propertyId={propertyId}
       range={range}
       onRangeChange={onRangeChange}
+      historyProbe={
+        probe === 'history' && role === 'AccountAdmin'
+          ? probeGooglePerformanceHistory
+          : null
+      }
       performanceFns={{
         getPerformance: getPropertyGooglePerformance,
         renewLease: renewPropertyGooglePerformanceLease,

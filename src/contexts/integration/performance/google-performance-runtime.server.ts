@@ -15,6 +15,7 @@ import {
 } from './google-performance-authorizer.server'
 import { createGetPropertyGooglePerformance } from './get-property-google-performance.server'
 import { createRenewGooglePerformanceLease } from './renew-google-performance-lease.server'
+import { createGooglePerformanceHistoryProbe } from './google-performance-probe.server'
 import { createGooglePerformanceAdapter } from './google-performance.adapter.server'
 import type { ActiveMemberAuthResolver } from '../provider/active-member-auth.adapter.server'
 import type {
@@ -91,11 +92,16 @@ export type GooglePerformanceRuntime = Readonly<{
     typeof createGetPropertyGooglePerformance
   > | null
   renewGooglePerformanceLease: ReturnType<typeof createRenewGooglePerformanceLease> | null
+  /** TEMPORARY history probe; deleted with the Performance redesign (W1). */
+  probeGooglePerformanceHistory: ReturnType<
+    typeof createGooglePerformanceHistoryProbe
+  > | null
 }>
 
 const UNAVAILABLE: GooglePerformanceRuntime = Object.freeze({
   getPropertyGooglePerformance: null,
   renewGooglePerformanceLease: null,
+  probeGooglePerformanceHistory: null,
 })
 
 /**
@@ -178,21 +184,24 @@ export const createGooglePerformanceRuntime = (
     executor: providerExecutor,
     nowMs: () => deps.clock().getTime(),
   })
+  const fetchReport: Parameters<
+    typeof createGetPropertyGooglePerformance
+  >[0]['fetchReport'] = (input, actor, snapshot, accessToken) =>
+    source.fetchReport(input, accessToken, {
+      capability: 'property.read_gbp_performance',
+      organizationId: snapshot.organizationId,
+      propertyId: snapshot.propertyId,
+      connectionId: snapshot.connectionId,
+      initiatorUserId: actor.userId,
+      expectedCredentialGeneration: snapshot.credentialGeneration,
+      authorizationVector: snapshot.authorizationVector,
+    })
   // ADR 0050 §10 live boundary. Every property injected here MUST have a
   // matching entry in GOOGLE_PERFORMANCE_LIVE_DEPENDENCY_DESCRIPTORS above;
   // the architecture test parses this call and fails on any drift.
   const getPropertyGooglePerformance = createGetPropertyGooglePerformance({
     authorize,
-    fetchReport: (input, actor, snapshot, accessToken) =>
-      source.fetchReport(input, accessToken, {
-        capability: 'property.read_gbp_performance',
-        organizationId: snapshot.organizationId,
-        propertyId: snapshot.propertyId,
-        connectionId: snapshot.connectionId,
-        initiatorUserId: actor.userId,
-        expectedCredentialGeneration: snapshot.credentialGeneration,
-        authorizationVector: snapshot.authorizationVector,
-      }),
+    fetchReport,
     issueLease: ({ actor, snapshot, absoluteDeadlineMs, nowMs }) =>
       leases.issue({
         audience: 'performance',
@@ -215,5 +224,16 @@ export const createGooglePerformanceRuntime = (
     clock: deps.clock,
     logger: deps.logger,
   })
-  return Object.freeze({ getPropertyGooglePerformance, renewGooglePerformanceLease })
+  // TEMPORARY: same authorizer, adapter and clock as the live read; no lease,
+  // because the probe returns counts only and nothing to renew.
+  const probeGooglePerformanceHistory = createGooglePerformanceHistoryProbe({
+    authorize,
+    fetchReport,
+    clock: deps.clock,
+  })
+  return Object.freeze({
+    getPropertyGooglePerformance,
+    renewGooglePerformanceLease,
+    probeGooglePerformanceHistory,
+  })
 }
