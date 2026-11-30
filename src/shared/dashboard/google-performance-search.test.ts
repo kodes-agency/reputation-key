@@ -69,7 +69,6 @@ describe('googlePerformanceSearch', () => {
     expect(googlePerformanceSearch.parse({})).toEqual({
       period: '28d',
       compare: 'previous',
-      probe: undefined,
     })
   })
 
@@ -149,16 +148,10 @@ describe('googlePerformanceSearch', () => {
     })
   })
 
-  it('keeps ?probe=history and ignores any other probe', () => {
-    expect(googlePerformanceSearch.parse({ probe: 'history' }).probe).toBe('history')
-    expect(googlePerformanceSearch.parse({ probe: 'everything' }).probe).toBeUndefined()
-  })
-
   it('no longer reads the dashboard ?range=', () => {
     expect(googlePerformanceSearch.parse({ range: '180d' })).toEqual({
       period: '28d',
       compare: 'previous',
-      probe: undefined,
     })
   })
 })

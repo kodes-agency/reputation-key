@@ -43,11 +43,6 @@ const USE_CASE_FILE = join(
   'contexts/integration/performance/get-property-google-performance.server.ts',
 )
 const WIRING_CALLS = ['createGetPropertyGooglePerformance({'] as const
-// TEMPORARY history probe (deleted with W1): same live path, same boundary.
-const PROBE_FILE = join(
-  SRC,
-  'contexts/integration/performance/google-performance-probe.server.ts',
-)
 
 function stripComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
@@ -210,7 +205,7 @@ describe('architecture: live Google Performance has no persistence dependency', 
     }
   })
 
-  it.each([USE_CASE_FILE, PROBE_FILE])(
+  it.each([USE_CASE_FILE])(
     'reaches no forbidden module in the transitive runtime graph of %s',
     (entry) => {
       const reached = runtimeModuleClosure(entry)

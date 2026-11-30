@@ -89,7 +89,7 @@ export type GetPropertyGooglePerformance = (
   }>,
 ) => Promise<PropertyGooglePerformanceResultV2>
 
-export type FetchPerformance = (
+type FetchPerformance = (
   input: Parameters<GooglePerformanceSourcePort['fetchReport']>[0],
   actor: AuthContext,
   snapshot: GooglePerformanceAuthorizationSnapshot,
@@ -158,7 +158,7 @@ function abortedOrTimedOut(error: unknown): boolean {
   )
 }
 
-export function mapProviderError(error: unknown): PerformanceErrorResult {
+function mapProviderError(error: unknown): PerformanceErrorResult {
   if (abortedOrTimedOut(error)) return errorResult('provider_timeout', true)
   if (error instanceof GooglePerformanceReportError) {
     return errorResult('stale_source', true)
@@ -190,7 +190,7 @@ export function mapProviderError(error: unknown): PerformanceErrorResult {
   }
 }
 
-export function sameSnapshot(
+function sameSnapshot(
   current: GooglePerformanceAuthorizationSnapshot,
   expected: GooglePerformanceAuthorizationSnapshot,
 ): boolean {

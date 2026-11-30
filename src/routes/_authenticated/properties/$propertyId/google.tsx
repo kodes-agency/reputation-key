@@ -2,7 +2,6 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import {
   getPropertyGooglePerformance,
-  probeGooglePerformanceHistory,
   renewPropertyGooglePerformanceLease,
 } from '#/contexts/integration/server/google-performance'
 import { PropertyGooglePage } from '#/contexts/integration/performance/ui/property-google-page'
@@ -31,8 +30,7 @@ export const Route = createFileRoute('/_authenticated/properties/$propertyId/goo
 
 function PropertyGoogleRoute() {
   const { propertyId } = Route.useParams()
-  const { period, compare, probe } = Route.useSearch()
-  const { role } = Route.useRouteContext()
+  const { period, compare } = Route.useSearch()
   const navigate = Route.useNavigate()
   const { data: propData } = useSuspenseQuery(propertyQuery(propertyId))
 
@@ -52,11 +50,6 @@ function PropertyGoogleRoute() {
       period={period}
       compare={compare}
       onSelectionChange={onSelectionChange}
-      historyProbe={
-        probe === 'history' && role === 'AccountAdmin'
-          ? probeGooglePerformanceHistory
-          : null
-      }
       performanceFns={{
         getPerformance: getPropertyGooglePerformance,
         renewLease: renewPropertyGooglePerformanceLease,

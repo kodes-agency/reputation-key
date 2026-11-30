@@ -208,10 +208,6 @@ export const SERVER_FUNCTION_POLICY_EXEMPTIONS: readonly ServerFunctionPolicyExe
       'renewPropertyGooglePerformanceLease',
       'Renews the lease of a Performance read.',
     ),
-    googlePerformance(
-      'probeGooglePerformanceHistory',
-      'Temporary Account Admin probe of how far back Google serves Performance data; returns counts only.',
-    ),
     {
       file: 'src/shared/auth/auth.functions.ts',
       name: 'getSession',

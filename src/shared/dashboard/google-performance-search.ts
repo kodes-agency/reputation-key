@@ -85,8 +85,6 @@ export const googlePerformancePeriodSchema = z.custom<GooglePerformancePeriod>(
  * the page at its default rather than throwing a search-validation error: an
  * unreadable period opens 28 days, and a comparison the period does not offer
  * becomes that period's default. `?range=` is no longer read.
- *
- * `?probe=history` is the temporary history probe (PR #2590), removed with it.
  */
 export const googlePerformanceSearch = z
   .object({
@@ -94,15 +92,13 @@ export const googlePerformanceSearch = z
       .catch(GOOGLE_PERFORMANCE_PERIOD_DEFAULT)
       .default(GOOGLE_PERFORMANCE_PERIOD_DEFAULT),
     compare: z.enum(GOOGLE_PERFORMANCE_COMPARES).optional().catch(undefined),
-    probe: z.literal('history').optional().catch(undefined),
   })
-  .transform(({ period, compare, probe }) => ({
+  .transform(({ period, compare }) => ({
     period,
     compare:
       compare !== undefined && googlePerformanceCompareFits(period, compare)
         ? compare
         : googlePerformanceCompareDefault(period),
-    probe,
   }))
 
 export type GooglePerformanceSearch = z.output<typeof googlePerformanceSearch>

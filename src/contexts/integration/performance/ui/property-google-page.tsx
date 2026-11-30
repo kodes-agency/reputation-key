@@ -11,8 +11,6 @@ import type {
   GooglePerformanceCompare,
   GooglePerformancePeriod,
 } from '#/shared/dashboard/google-performance-search'
-import type { probeGooglePerformanceHistory } from '#/contexts/integration/server/google-performance'
-import { GoogleHistoryProbePanel } from './google-history-probe-panel'
 import type { GooglePerformanceSelection } from './google-performance-period-words'
 import { GooglePerformanceSection } from './google-performance-section'
 import type { GooglePerformanceServerFns } from './use-google-performance'
@@ -24,8 +22,6 @@ export interface PropertyGooglePageProps {
   compare: GooglePerformanceCompare
   onSelectionChange: (selection: GooglePerformanceSelection) => void
   performanceFns: GooglePerformanceServerFns
-  /** TEMPORARY: set only for an Account Admin on `?probe=history`. */
-  historyProbe?: typeof probeGooglePerformanceHistory | null
 }
 
 export function PropertyGooglePage({
@@ -35,7 +31,6 @@ export function PropertyGooglePage({
   compare,
   onSelectionChange,
   performanceFns,
-  historyProbe = null,
 }: PropertyGooglePageProps) {
   return (
     <PageShell tier="dashboard">
@@ -60,10 +55,6 @@ export function PropertyGooglePage({
         serverFns={performanceFns}
         onSelectionChange={onSelectionChange}
       />
-
-      {historyProbe ? (
-        <GoogleHistoryProbePanel propertyId={propertyId} probe={historyProbe} />
-      ) : null}
     </PageShell>
   )
 }

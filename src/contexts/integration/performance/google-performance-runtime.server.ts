@@ -15,7 +15,6 @@ import {
 } from './google-performance-authorizer.server'
 import { createGetPropertyGooglePerformance } from './get-property-google-performance.server'
 import { createRenewGooglePerformanceLease } from './renew-google-performance-lease.server'
-import { createGooglePerformanceHistoryProbe } from './google-performance-probe.server'
 import { createGooglePerformanceAdapter } from './google-performance.adapter.server'
 import type { ActiveMemberAuthResolver } from '../provider/active-member-auth.adapter.server'
 import type {
@@ -92,16 +91,11 @@ export type GooglePerformanceRuntime = Readonly<{
     typeof createGetPropertyGooglePerformance
   > | null
   renewGooglePerformanceLease: ReturnType<typeof createRenewGooglePerformanceLease> | null
-  /** TEMPORARY history probe; deleted with the Performance redesign (W1). */
-  probeGooglePerformanceHistory: ReturnType<
-    typeof createGooglePerformanceHistoryProbe
-  > | null
 }>
 
 const UNAVAILABLE: GooglePerformanceRuntime = Object.freeze({
   getPropertyGooglePerformance: null,
   renewGooglePerformanceLease: null,
-  probeGooglePerformanceHistory: null,
 })
 
 /**
@@ -227,16 +221,5 @@ export const createGooglePerformanceRuntime = (
     clock: deps.clock,
     logger: deps.logger,
   })
-  // TEMPORARY: same authorizer, adapter and clock as the live read; no lease,
-  // because the probe returns counts only and nothing to renew.
-  const probeGooglePerformanceHistory = createGooglePerformanceHistoryProbe({
-    authorize,
-    fetchReport,
-    clock: deps.clock,
-  })
-  return Object.freeze({
-    getPropertyGooglePerformance,
-    renewGooglePerformanceLease,
-    probeGooglePerformanceHistory,
-  })
+  return Object.freeze({ getPropertyGooglePerformance, renewGooglePerformanceLease })
 }
