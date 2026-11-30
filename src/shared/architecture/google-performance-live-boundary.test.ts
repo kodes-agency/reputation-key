@@ -29,7 +29,10 @@ import {
   FORBIDDEN_MODULE_PATHS,
   validateGooglePerformanceLiveDependencies,
 } from './google-performance-live-boundary'
-import { GOOGLE_PERFORMANCE_LIVE_DEPENDENCY_DESCRIPTORS } from '#/contexts/integration/performance/google-performance-runtime.server'
+import {
+  GOOGLE_PERFORMANCE_LIVE_DEPENDENCY_DESCRIPTORS,
+  GOOGLE_SEARCH_WORDS_LIVE_DEPENDENCY_DESCRIPTORS,
+} from '#/contexts/integration/performance/google-performance-runtime.server'
 
 const ROOT = process.cwd()
 const SRC = join(ROOT, 'src')
@@ -46,7 +49,17 @@ const PROBE_FILE = join(
   SRC,
   'contexts/integration/performance/google-performance-probe.server.ts',
 )
+// Search words (release 2): a second use case on the same live path.
+const WORDS_USE_CASE_FILE = join(
+  SRC,
+  'contexts/integration/performance/get-property-google-search-words.server.ts',
+)
+const WORDS_ADAPTER_FILE = join(
+  SRC,
+  'contexts/integration/performance/google-search-words.adapter.server.ts',
+)
 const WIRING_CALL = 'createGetPropertyGooglePerformance({'
+const WORDS_WIRING_CALL = 'createGetPropertyGoogleSearchWords({'
 
 function stripComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
@@ -60,14 +73,14 @@ function stripComments(source: string): string {
  * segment yields its key — the identifier before `:`, or the whole identifier
  * for a shorthand property.
  */
-function injectedPropertyNames(source: string): string[] {
-  const start = source.indexOf(WIRING_CALL)
+function injectedPropertyNames(source: string, wiringCall = WIRING_CALL): string[] {
+  const start = source.indexOf(wiringCall)
   if (start === -1)
-    throw new Error(`wiring call '${WIRING_CALL}' not found in the Performance runtime`)
+    throw new Error(`wiring call '${wiringCall}' not found in the Performance runtime`)
   let depth = 0
   const segments: string[] = []
   let segment = ''
-  for (let index = start + WIRING_CALL.length; index < source.length; index++) {
+  for (let index = start + wiringCall.length; index < source.length; index++) {
     const char = source[index]!
     if (char === '{' || char === '(' || char === '[') {
       depth++
@@ -196,6 +209,26 @@ describe('architecture: live Google Performance has no persistence dependency', 
     )
   })
 
+  it('accepts and binds the search words wiring the same way', () => {
+    expect(
+      validateGooglePerformanceLiveDependencies(
+        GOOGLE_SEARCH_WORDS_LIVE_DEPENDENCY_DESCRIPTORS,
+      ),
+    ).toEqual({ ok: true })
+    const injected = injectedPropertyNames(
+      stripComments(readFileSync(BUILD_FILE, 'utf8')),
+      WORDS_WIRING_CALL,
+    )
+    expect([...injected].sort()).toEqual(
+      GOOGLE_SEARCH_WORDS_LIVE_DEPENDENCY_DESCRIPTORS.map(
+        (descriptor) => descriptor.injectedAs,
+      ).sort(),
+    )
+    for (const descriptor of GOOGLE_SEARCH_WORDS_LIVE_DEPENDENCY_DESCRIPTORS) {
+      expect(resolveSpecifier(descriptor.modulePath, BUILD_FILE)).not.toBeNull()
+    }
+  })
+
   it('names a module specifier that resolves for every declared dependency', () => {
     for (const descriptor of GOOGLE_PERFORMANCE_LIVE_DEPENDENCY_DESCRIPTORS) {
       expect(
@@ -205,7 +238,7 @@ describe('architecture: live Google Performance has no persistence dependency', 
     }
   })
 
-  it.each([USE_CASE_FILE, PROBE_FILE])(
+  it.each([USE_CASE_FILE, PROBE_FILE, WORDS_USE_CASE_FILE, WORDS_ADAPTER_FILE])(
     'reaches no forbidden module in the transitive runtime graph of %s',
     (entry) => {
       const reached = runtimeModuleClosure(entry)

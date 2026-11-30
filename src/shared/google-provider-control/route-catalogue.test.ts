@@ -411,6 +411,42 @@ describe('Google provider route catalogue', () => {
       quotaPolicyId: 'google-performance-read-v1',
     })
   })
+  it('compiles the search keywords route with a one-month range and the page cap', () => {
+    const compiled = compileGoogleProviderRequest(
+      {
+        routeKey: 'performance.keywords',
+        accessToken: 'access-token',
+        locationId: 'location/unsafe',
+        month: '2026-10',
+        pageToken: 'next page',
+      },
+      bindCredential,
+    )
+
+    expect(compiled.url).toBe(
+      'https://businessprofileperformance.googleapis.com/v1/locations/location%2Funsafe/searchkeywords/impressions/monthly?monthlyRange.startMonth.year=2026&monthlyRange.startMonth.month=10&monthlyRange.endMonth.year=2026&monthlyRange.endMonth.month=10&pageSize=100&pageToken=next+page&prettyPrint=false',
+    )
+    expect(compiled.method).toBe('GET')
+    expect(compiled.headers).toEqual({ authorization: 'Bearer access-token' })
+    expect(compiled.admission).toMatchObject({
+      endpointClass: 'performance',
+      requestClass: 'performance',
+      quotaPolicyId: 'google-performance-read-v1',
+      catalogueVersion: '2026-12-01',
+    })
+  })
+
+  it.each(['2026-13', '2026-00', '2026-1', '2026-10-01', 'October'])(
+    'refuses the search keywords month %s',
+    (month) => {
+      expect(() =>
+        compileGoogleProviderRequest(
+          { routeKey: 'performance.keywords', accessToken: 't', locationId: 'l', month },
+          bindCredential,
+        ),
+      ).toThrow('provider route input is invalid')
+    },
+  )
 
   it('refuses a Performance window longer than 360 days and accepts exactly 360', () => {
     const compile = (startLocalDate: string, endLocalDate: string) =>

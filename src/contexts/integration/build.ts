@@ -265,6 +265,7 @@ export const buildIntegrationContext = (deps: IntegrationContextDeps) => {
 
   const {
     getPropertyGooglePerformance,
+    getPropertyGoogleSearchWords,
     renewGooglePerformanceLease,
     probeGooglePerformanceHistory,
   } = createGooglePerformanceRuntime({
@@ -366,6 +367,7 @@ export const buildIntegrationContext = (deps: IntegrationContextDeps) => {
       }),
       performance: Object.freeze({
         get: getPropertyGooglePerformance,
+        getSearchWords: getPropertyGoogleSearchWords,
         renewLease: renewGooglePerformanceLease,
         probeHistory: probeGooglePerformanceHistory,
       }),

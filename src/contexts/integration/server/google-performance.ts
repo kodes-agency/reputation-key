@@ -6,6 +6,7 @@ import { catchUntagged } from '#/shared/auth/server-errors'
 import { disableResponseCaching } from '#/shared/http/no-store.server'
 import { propertyId } from '#/shared/domain/ids'
 import { tracedHandler } from '#/shared/observability/traced-server-fn'
+import { getPropertyGoogleSearchWordsInputSchema } from '#/shared/google-contracts/google-search-words-contract'
 import {
   getPropertyGooglePerformanceInputSchema,
   probeGooglePerformanceHistoryInputSchema,
@@ -41,6 +42,40 @@ export const getPropertyGooglePerformance = createServerFn({ method: 'GET' })
       },
       'GET',
       'integration.getPropertyGooglePerformance',
+    ),
+  )
+
+/** The searches that showed a Property last month: same actor checks and lease as the daily figures. */
+export const getPropertyGoogleSearchWords = createServerFn({ method: 'GET' })
+  .validator(getPropertyGoogleSearchWordsInputSchema)
+  .handler(
+    tracedHandler(
+      async ({ data }) => {
+        disableResponseCaching()
+        const headers = await headersFromContext()
+        const actor = await resolveTenantContext(headers)
+        const getSearchWords =
+          getContainer().integrationPublicApi.performance.getSearchWords
+        if (!getSearchWords) {
+          return {
+            status: 'unavailable',
+            reason: 'integration_unavailable',
+            action: null,
+          } as const
+        }
+
+        try {
+          return await getSearchWords({
+            propertyId: propertyId(data.propertyId),
+            ...(data.month === undefined ? {} : { month: data.month }),
+            actor,
+          })
+        } catch (error) {
+          throw catchUntagged(error)
+        }
+      },
+      'GET',
+      'integration.getPropertyGoogleSearchWords',
     ),
   )
 

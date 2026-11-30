@@ -2,14 +2,14 @@
 status: accepted
 accepted_by: Bozhidar Denev
 accepted_on: 2026-09-08
-amended_on: 2026-11-13
+amended_on: 2026-12-01
 ---
 
 # Closed Beta Participation Agreement — Reputation Key
 
 **Status:** Accepted for publication and invited-beta use
-**Effective date:** 2026-11-13
-**Version:** 2.10
+**Effective date:** 2026-12-01
+**Version:** 2.11
 **Accountable owner:** Bozhidar Denev
 
 ## 1. Parties and beta purpose
@@ -47,7 +47,7 @@ release readiness, the core product includes:
 
 Core analytics are part of the Service. There is no product option to decline
 the affected operational metrics while continuing to use the workflow. The
-accepted [Privacy Notice version 3.9](/privacy), effective 2026-11-13, forms part
+accepted [Privacy Notice version 3.10](/privacy), effective 2026-12-01, forms part
 of this agreement and states the applicable roles, legal bases, and rights
 process.
 
@@ -255,7 +255,7 @@ agreement does not create them.
 
 ## 9. Data handling, retention, and providers
 
-The accepted [Privacy Notice version 3.9](/privacy), effective 2026-11-13, and
+The accepted [Privacy Notice version 3.10](/privacy), effective 2026-12-01, and
 its retention and provider schedules form part of this agreement. They cover
 Participant, Google source, Portal and Guest, manager-authored, AI-derived,
 monitoring, export, backup, and independently retained evidence classes.
@@ -309,8 +309,8 @@ capability schedule are available.
 
 This agreement is accepted together with:
 
-- Privacy Notice version 3.9, effective 2026-11-13, at `/privacy`;
-- Google Business Profile Access Disclosure version 2.7, effective 2026-11-11,
+- Privacy Notice version 3.10, effective 2026-12-01, at `/privacy`;
+- Google Business Profile Access Disclosure version 2.8, effective 2026-12-01,
   at `/privacy/google-access-disclosure`;
 - the activated-capability schedule maintained in `src/shared/governance/capability-fate.ts`; and
 - the retention, provider, transfer, rights, deployment, and change rules in
@@ -323,7 +323,7 @@ invited Participant accepts the Participant obligations by joining.
 
 ## 13. Changes
 
-This agreement takes effect on 2026-11-13 and is version 2.10. It replaces version 2.9, effective 2026-11-12, which replaced version 2.8, effective 2026-11-11, which replaced version 2.7, effective 2026-11-07, which replaced version 2.6, effective 2026-11-06, which replaced version 2.5, effective 2026-11-03, which replaced version 2.4, effective 2026-11-02, which replaced version 2.3, effective 2026-11-02, which replaced version 2.2, effective 2026-11-01, which replaced
+This agreement takes effect on 2026-12-01 and is version 2.11. It replaces version 2.10, effective 2026-11-13, which replaced version 2.9, effective 2026-11-12, which replaced version 2.8, effective 2026-11-11, which replaced version 2.7, effective 2026-11-07, which replaced version 2.6, effective 2026-11-06, which replaced version 2.5, effective 2026-11-03, which replaced version 2.4, effective 2026-11-02, which replaced version 2.3, effective 2026-11-02, which replaced version 2.2, effective 2026-11-01, which replaced
 version 2.1, which took effect on 2026-10-14 and had replaced version 2.0, which
 took effect on 2026-09-08.
 
@@ -400,3 +400,5 @@ Version 2.8 (2026-11-11) states that Property Trends has ended, so Review Analys
 Version 2.9 (2026-11-12) states that a separate erasure record allows deletion made through the manual procedure to be repeated after a restore. It names Privacy Notice 3.8, effective 2026-11-12, and Google Business Profile Access Disclosure 2.7, effective 2026-11-11. It takes effect on publication without a waiting period, on the accountable owner's decision for the two closed-beta Organizations the owner controls. Existing users are not asked to accept again; new members continue to accept through the invitation flow.
 
 Version 2.10 (2026-11-13) names the Operator's four feature switches (Google, AI, Guest pages and Optional email), says that stopping everything and suspending one Organization remain separate controls, and that required service, security and account emails still send when Optional email is off. It names Privacy Notice 3.9, effective 2026-11-13, and Google Business Profile Access Disclosure 2.7, effective 2026-11-11. It takes effect on publication without a waiting period, on the accountable owner's decision for the two closed-beta Organizations the owner controls. Existing users are not asked to accept again; new members continue to accept through the invitation flow.
+
+Version 2.11 (2026-12-01) names Privacy Notice 3.10 and Google Business Profile Access Disclosure 2.8, both effective 2026-12-01, which describe the performance figures and search keywords on a Property's Google page. It takes effect on publication without a waiting period, on the accountable owner's decision for the two closed-beta Organizations the owner controls. Existing users are not asked to accept again; new members continue to accept through the invitation flow.

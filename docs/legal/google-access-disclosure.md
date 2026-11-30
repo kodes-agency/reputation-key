@@ -2,14 +2,14 @@
 status: accepted
 accepted_by: Bozhidar Denev
 accepted_on: 2026-09-08
-amended_on: 2026-11-11
+amended_on: 2026-12-01
 ---
 
 # Google Business Profile Access Disclosure
 
 **Status:** Accepted for publication
-**Effective date:** 2026-11-11
-**Version:** 2.7
+**Effective date:** 2026-12-01
+**Version:** 2.8
 **Accountable owner:** Bozhidar Denev
 
 ## What access Reputation Key requests
@@ -93,6 +93,16 @@ content for the goal. A higher target counts as reached only when Google itself
 shows it. The limits on the goal are stated under "Uses the product does not
 allow".
 
+### Business Profile performance (live only)
+
+While an account administrator or a Property manager with access has a Property's
+Google page open, Reputation Key reads the daily counts Google reports for the
+chosen and comparison periods and the monthly search keywords that showed the
+profile, with Google's count or threshold. They are shown only in that page, for
+at most 15 minutes, and are not stored, cached on a server, logged, exported,
+combined across Properties, used for goals, staff results or notifications, or
+sent to an AI provider.
+
 ### Independently controlled AI capabilities
 
 Google Business Profile API Support supplied written guidance for the exact
@@ -129,6 +139,8 @@ Reputation Key has no activation path for:
 - automatic or AI-triggered review-reply publication;
 - AI summaries that combine reviews from unrelated Properties;
 - model-provider training on submitted Google content;
+- storing, exporting or keeping a history of performance figures or keywords, or
+  sending them to an AI provider;
 - using Google review solicitation, ratings, or review volume for competitive
   staff goals, badges, rankings, or leaderboards; or
 - retaining provider-controlled content merely to avoid Google's usage or
@@ -224,7 +236,7 @@ AI purpose, or publication behavior changes.
 
 ## Changes
 
-This disclosure takes effect on 2026-11-11 and is version 2.7. It replaces version 2.6, effective 2026-11-07, which replaced version 2.5, effective 2026-11-06, which replaced version 2.4, effective 2026-11-02, which replaced version 2.3, effective 2026-11-02, which replaced version 2.2, effective 2026-11-01, which replaced
+This disclosure takes effect on 2026-12-01 and is version 2.8. It replaces version 2.7, effective 2026-11-11, which replaced version 2.6, effective 2026-11-07, which replaced version 2.5, effective 2026-11-06, which replaced version 2.4, effective 2026-11-02, which replaced version 2.3, effective 2026-11-02, which replaced version 2.2, effective 2026-11-01, which replaced
 version 2.1, which took effect on 2026-10-14 and had replaced version 2.0, which
 took effect on 2026-09-08.
 
@@ -278,3 +290,5 @@ period, on the accountable owner's decision for the two closed-beta
 Organizations the owner controls. Existing users are not asked to accept again.
 
 Version 2.7 (2026-11-11) states that Property Trends has ended, so Review Analysis and Reply Drafting are the two controlled AI capabilities, each requiring its own permission. It takes effect on publication without a waiting period, on the accountable owner's decision for the two closed-beta Organizations the owner controls. Existing users are not asked to accept again.
+
+Version 2.8 (2026-12-01) describes the live performance figures and the monthly search keywords on a Property's Google page, and adds the matching limit under "Uses the product does not allow". It takes effect when search words ship, without a waiting period, under the accountable owner's decision of 2026-11-30 recorded in `docs/obligations.md` section 2, for the closed-beta Organizations the owner controls. Existing users are not asked to accept again.

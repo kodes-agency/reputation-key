@@ -43,6 +43,7 @@ export const GOOGLE_PROVIDER_ROUTE_KEYS = [
   'account-management.accounts.list',
   'business-information.locations.list',
   'performance.fetch',
+  'performance.keywords',
   'oauth.token.exchange',
   'oauth.token.refresh',
   'oauth.jwks',
