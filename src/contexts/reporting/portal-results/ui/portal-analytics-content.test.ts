@@ -15,8 +15,7 @@ describe('Results for a Portal that skips ratings', () => {
       const html = renderToStaticMarkup(
         createElement(PortalAnalyticsContent, {
           data: RESULTS_HEALTHY,
-          timeRange: '30d',
-          onTimeRangeChange: () => undefined,
+          onSelectionChange: () => undefined,
           place: {
             propertyId: 'p',
             portalId: 'q',

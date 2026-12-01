@@ -9,7 +9,8 @@ import { calendarPeriodRange } from '#/shared/domain/period-range'
 import { goalMonthDays, goalPace } from '../domain/goal-pace'
 import type { PortalGoalMeasure } from '../domain/goal-recommendation-types'
 import { addLocalDays, localDateOf } from '#/shared/domain/local-days'
-import type { PortalGoalRecommendation } from './contracts'
+import { priorStaffWindow } from '../domain/staff-results-window'
+import type { PortalGoalRecommendation, PortalGoalSameDaysLastMonth } from './contracts'
 import type {
   PortalGoalLastMonth,
   PortalGoalOfCard,
@@ -85,6 +86,13 @@ export const measureOf = (version: GoalProgramVersion): PortalGoalMeasure | null
 /** `YYYY-MM` of the local month a period begins. */
 export const monthKeyOf = (instant: Date, timezone: string): string =>
   localDateOf(instant, timezone).slice(0, 7)
+
+/** The goal's result for the local month `YYYY-MM`, when it has one. */
+const monthResultOf = (bundle: PropertyCountGoal, key: string) =>
+  bundle.results.find(
+    ({ periodStart, propertyTimezone }) =>
+      monthKeyOf(periodStart, propertyTimezone) === key,
+  )
 
 /** The month's days and pace, as the server judges them, for the card to word. */
 function runningMonth(
@@ -294,10 +302,7 @@ async function lastMonthOf(
   const { recommendation, now, actor } = context
   const today = localDateOf(now, recommendation.timezone)
   const previousKey = addLocalDays(`${today.slice(0, 7)}-01`, -1).slice(0, 7)
-  const result = bundle.results.find(
-    ({ periodStart, propertyTimezone }) =>
-      monthKeyOf(periodStart, propertyTimezone) === previousKey,
-  )
+  const result = monthResultOf(bundle, previousKey)
   if (!result) return null
   const version = versionOf(bundle, result.programVersionId)
   const measure = measureOf(version)
@@ -329,13 +334,54 @@ async function lastMonthOf(
 }
 
 /**
+ * What the month before had by the same day and time, read the governed way,
+ * when this goal tracked it in the same measure. A month the goal did not
+ * track, a measure changed since, or a figure that cannot be read has none:
+ * the card then says nothing, never a zero.
+ */
+async function sameDaysLastMonthOf(
+  deps: MonthlyPortalGoalOnCardDeps,
+  bundle: PropertyCountGoal,
+  month: Readonly<{ measure: PortalGoalMeasure; period: Period; timezone: string }>,
+  now: Date,
+  actor: GoalActor,
+): Promise<PortalGoalSameDaysLastMonth | null> {
+  const { measure, period, timezone } = month
+  const before = priorStaffWindow(
+    'month',
+    { startAt: period.start, endAt: now, ratingsCutoff: now },
+    timezone,
+  )
+  const previousKey = monthKeyOf(before.startAt, timezone)
+  const result = monthResultOf(bundle, previousKey)
+  if (!result) return null
+  const version = versionOf(bundle, result.programVersionId)
+  if (measureOf(version) !== measure) return null
+  const reading = await readSubjectMonth(
+    deps,
+    version,
+    subjectOf(bundle),
+    { start: before.startAt, end: before.endAt },
+    actor,
+  )
+  if (reading.kind !== 'live') return null
+  return {
+    value: reading.value,
+    thisDay: localDateOf(now, timezone),
+    lastDay: localDateOf(new Date(before.endAt.getTime() - 1), timezone),
+  }
+}
+
+/**
  * The month the goal is counting now: an active goal's, or a stopped goal's
- * last one (the card's, and a Portal's Results line's).
+ * last one (the card's, and a Portal's Results line's). The same days of the
+ * month before cost a second governed read, so only the card asks for them.
  */
 export async function countingNow(
   deps: MonthlyPortalGoalOnCardDeps,
   bundle: PropertyCountGoal,
   context: MonthlyPortalGoalOnCardContext,
+  { withSameDays = false }: Readonly<{ withSameDays?: boolean }> = {},
 ): Promise<Readonly<{ month: PortalGoalRunningMonth; period: Period }> | null> {
   const { now, actor } = context
   if (bundle.program.status === 'ended') return stoppedMonthOf(deps, bundle, context)
@@ -343,8 +389,21 @@ export async function countingNow(
   if (progress === null || !isPortalGoalMeasure(progress.metric)) return null
   const { metric, period, timezone, reading, targetValue } = progress
   const value = reading.kind === 'live' ? reading.value : null
+  const sameDaysLastMonth =
+    value === null || !withSameDays
+      ? null
+      : await sameDaysLastMonthOf(
+          deps,
+          bundle,
+          { measure: metric, period, timezone },
+          now,
+          actor,
+        )
   return {
-    month: runningMonth(metric, { period, timezone, target: targetValue }, value, now),
+    month: {
+      ...runningMonth(metric, { period, timezone, target: targetValue }, value, now),
+      ...(sameDaysLastMonth ? { sameDaysLastMonth } : {}),
+    },
     period,
   }
 }
@@ -383,7 +442,9 @@ export async function monthlyPortalGoalOnCard(
     }
   }
   const [counting, lastMonth] = await Promise.all([
-    program.status === 'paused' ? null : countingNow(deps, bundle, context),
+    program.status === 'paused'
+      ? null
+      : countingNow(deps, bundle, context, { withSameDays: true }),
     lastMonthOf(deps, bundle, context),
   ])
   if (counting === null) {

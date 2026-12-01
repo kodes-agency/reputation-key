@@ -1,5 +1,7 @@
 import type { PortalAnalyticsData } from '#/contexts/reporting/portal-results/contracts'
-import type { TimeRangePreset } from '#/contexts/reporting/portal-results/contracts'
+import { BusyBar } from '#/components/ui/progress-bar'
+import { cn } from '#/shared/class-names/utils'
+import type { PeriodSelection } from '#/components/ui/period-control-words'
 import { emptyResults } from './portal-results-empty'
 import { EmptyResultsPanel } from './portal-results-empty-panels'
 import type { PortalResultsPlace } from './portal-results-place'
@@ -9,8 +11,9 @@ import { PortalResultsDetail } from './portal-results-detail'
 
 type Props = Readonly<{
   data: PortalAnalyticsData
-  timeRange: TimeRangePreset
-  onTimeRangeChange: (timeRange: TimeRangePreset) => void
+  onSelectionChange: (selection: PeriodSelection) => void
+  /** What was just chosen and is still loading: the figures below are the ones before it. */
+  pending?: PeriodSelection | null
   busy?: boolean
   place?: PortalResultsPlace
 }>
@@ -18,8 +21,8 @@ type Props = Readonly<{
 /** One question per card; the optional detail stays behind one disclosure. */
 export function PortalAnalyticsContent({
   data,
-  timeRange,
-  onTimeRangeChange,
+  onSelectionChange,
+  pending = null,
   busy = false,
   place,
 }: Props) {
@@ -31,11 +34,11 @@ export function PortalAnalyticsContent({
   return (
     <div className="@container flex flex-col gap-4 md:gap-6" aria-busy={busy}>
       <PortalResultsToolbar
-        timeRange={timeRange}
-        onTimeRangeChange={onTimeRangeChange}
-        localDays={data.localDays}
+        periodView={data.periodView}
         timezone={data.period.timezone}
-        retentionActive={data.retentionActive}
+        currentStartLocalDate={data.localDays.start}
+        pending={pending}
+        onSelectionChange={onSelectionChange}
       />
       {place?.skipPrivateRating ? (
         <p className="text-sm text-muted-foreground">
@@ -43,7 +46,14 @@ export function PortalAnalyticsContent({
           notes once published.
         </p>
       ) : null}
-      <div className="flex flex-col gap-4 md:gap-6">
+      {busy ? <BusyBar label="Loading results" /> : null}
+      <div
+        inert={busy}
+        className={cn(
+          'flex flex-col gap-4 transition-opacity duration-300 motion-reduce:transition-none md:gap-6',
+          busy && 'opacity-50',
+        )}
+      >
         {empty && empty.kind !== 'quiet' ? (
           <EmptyResultsPanel empty={empty} place={place} />
         ) : (

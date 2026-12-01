@@ -2,6 +2,8 @@ export type StaffHomeSearch = Readonly<{
   p?: string
   tab: 'code' | 'results'
   period: 'today' | 'week' | 'month' | 'last_month'
+  /** The Compare switch: off unless the link says it is on. */
+  compare: boolean
 }>
 
 export function staffHomeSearch(search: Record<string, unknown>): StaffHomeSearch {
@@ -14,6 +16,8 @@ export function staffHomeSearch(search: Record<string, unknown>): StaffHomeSearc
       search.period === 'last_month'
         ? search.period
         : 'month',
+    compare:
+      search.compare === true || search.compare === 'on' || search.compare === 'true',
   }
 }
 

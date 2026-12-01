@@ -299,6 +299,43 @@ describe('governed Portal analytics repository (integration)', () => {
     ])
   })
 
+  it('finds the day counting began from the first counted reading', async () => {
+    const adapter = createPortalAnalyticsRepository(db, () => COMPUTED_AT)
+
+    // The 1-star reading of 15 May is the first counted one. The retracted
+    // 3-star and the invalid 7-star readings count for nothing.
+    const bounds = {
+      from: new Date('2026-05-01T00:00:00.000Z'),
+      before: new Date('2026-07-01T00:00:00.000Z'),
+    }
+    await expect(
+      adapter.getPortalFirstReadingLocalDate(ORG, PROP, PORTAL, bounds),
+    ).resolves.toBe('2026-05-15')
+    await expect(
+      adapter.getPortalFirstReadingLocalDate(
+        ORG,
+        PROP,
+        portalId('c2000000-0000-4000-8000-0000000000ff'),
+        bounds,
+      ),
+    ).resolves.toBeNull()
+    // Records that begin before the bound settle it without being walked: a
+    // date at or before the bound comes back, and nothing is read from after.
+    await expect(
+      adapter.getPortalFirstReadingLocalDate(ORG, PROP, PORTAL, {
+        from: new Date('2026-06-01T00:00:00.000Z'),
+        before: new Date('2026-07-01T00:00:00.000Z'),
+      }),
+    ).resolves.toBe('2026-05-15')
+    // Nothing counted inside a window before counting began is none yet.
+    await expect(
+      adapter.getPortalFirstReadingLocalDate(ORG, PROP, PORTAL, {
+        from: new Date('2026-04-01T00:00:00.000Z'),
+        before: new Date('2026-05-10T00:00:00.000Z'),
+      }),
+    ).resolves.toBeNull()
+  })
+
   it('includes a late-ingested reading and excludes one that truly predates the window', async () => {
     const adapter = createPortalAnalyticsRepository(db, () => COMPUTED_AT)
 

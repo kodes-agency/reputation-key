@@ -8,6 +8,7 @@
 // (or bringing a disabled page back), taking a live page down, and the
 // recoverable archive. Pure, so each rule that keeps an action off a role or a
 // state is tested apart from the menu.
+import type { PortalResultsTimeRange } from '#/contexts/reporting/public-api'
 import type { PortalOverviewRow } from '#/contexts/portal/application/portal-management-contracts'
 import { canReviewAndPublish } from '#/contexts/portal/workspace/ui/portal-detail-rules'
 
@@ -76,4 +77,16 @@ export function portalRowMenu(
       : []),
     ...(state === 'archived' && canWrite ? [item('restore', 'Restore')] : []),
   ]
+}
+
+/**
+ * The workspace tab a menu link opens. Results opens on the period the
+ * overview's strip shows (compare stays off, the address's default).
+ */
+export function portalRowMenuSearch(
+  id: PortalRowMenuItemId,
+  timeRange: PortalResultsTimeRange,
+) {
+  if (id === 'results') return { tab: 'results', period: timeRange } as const
+  return { tab: id === 'history' ? 'history' : 'page' } as const
 }

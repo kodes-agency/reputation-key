@@ -14,11 +14,13 @@ export function staffResultsKey(
   participationId: string,
   period: StaffPeriod,
   result: StaffResults,
+  compare = false,
 ) {
   return createKeys(scope).staffSelfKeys.results(
     participationId,
     period,
     result.ratingsCutoff ?? 'today',
+    compare,
   )
 }
 
@@ -29,11 +31,17 @@ export async function readStaffResults(
   participationId: string,
   period: StaffPeriod,
   signal?: AbortSignal,
+  compare = false,
 ) {
-  const result = await read({ data: { participationId, period } })
+  const result = await read({
+    data: { participationId, period, ...(compare ? { compare } : {}) },
+  })
   // Tenant teardown cancels the current read as well as removing its snapshots.
   if (!signal?.aborted)
-    client.setQueryData(staffResultsKey(scope, participationId, period, result), result)
+    client.setQueryData(
+      staffResultsKey(scope, participationId, period, result, compare),
+      result,
+    )
   return result
 }
 
@@ -41,6 +49,7 @@ export function useStaffResults(
   read: StaffHomeFns['getMyResults'],
   participationId: string,
   period: StaffPeriod,
+  compare = false,
 ) {
   const scope = useTenantScope()
   const { staffSelfKeys } = createKeys(scope)
@@ -48,9 +57,9 @@ export function useStaffResults(
   // The client and RPC wrapper are dependencies of the read, not the person's cache identity.
   // eslint-disable-next-line @tanstack/query/exhaustive-deps
   const current = useQuery({
-    queryKey: staffSelfKeys.resultsCurrent(participationId, period),
+    queryKey: staffSelfKeys.resultsCurrent(participationId, period, compare),
     queryFn: ({ signal }) =>
-      readStaffResults(client, scope, read, participationId, period, signal),
+      readStaffResults(client, scope, read, participationId, period, signal, compare),
     refetchOnWindowFocus: 'always',
     staleTime: 0,
     refetchInterval: 30_000,
@@ -62,6 +71,7 @@ export function useStaffResults(
       participationId,
       period,
       current.data?.ratingsCutoff ?? 'today',
+      compare,
     ),
     enabled: false,
   })

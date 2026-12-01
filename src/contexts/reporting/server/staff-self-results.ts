@@ -15,6 +15,9 @@ const periodInput = z
   })
   .strict()
 
+// The Compare switch is off unless asked for: nothing before is read without it.
+const resultsInput = periodInput.extend({ compare: z.boolean().optional() }).strict()
+
 async function ownStaff(participationId: string) {
   const { ctx, person } = await resolveStaffSelfContext(await headersFromContext())
   const own = requireOwnParticipation(person, participationId)
@@ -27,21 +30,27 @@ async function ownStaff(participationId: string) {
   return { ctx, person, own }
 }
 
-export const getMyResultsHandler = createServerOnlyFn(
+const getMyResultsHandler = createServerOnlyFn(
   async ({
     data,
   }: {
-    data: { participationId: string; period: 'today' | 'week' | 'month' | 'last_month' }
+    data: {
+      participationId: string
+      period: 'today' | 'week' | 'month' | 'last_month'
+      compare?: boolean | undefined
+    }
   }) => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const { ctx, own } = await ownStaff(data.participationId)
     const result = await getContainer().dashboardPublicApi.staffSelf.results(
       { ...own, organizationId: ctx.organizationId },
       data.period,
+      data.compare === true,
     )
     return {
       scans: result.scans,
       series: result.series,
+      ...(result.comparison ? { comparison: result.comparison } : {}),
       ...(data.period === 'today'
         ? {}
         : {
@@ -56,10 +65,10 @@ export const getMyResultsHandler = createServerOnlyFn(
 )
 
 export const getMyResults = createServerFn({ method: 'GET' })
-  .validator(periodInput)
+  .validator(resultsInput)
   .handler(tracedHandler(getMyResultsHandler, 'GET', 'reporting.getMyResults'))
 
-export const getMyGoalsHandler = createServerOnlyFn(
+const getMyGoalsHandler = createServerOnlyFn(
   async ({ data }: { data: { participationId: string } }) => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const { ctx, own } = await ownStaff(data.participationId)
@@ -82,7 +91,7 @@ export const getMyGoals = createServerFn({ method: 'GET' })
   .validator(z.object({ participationId: z.uuid() }).strict())
   .handler(tracedHandler(getMyGoalsHandler, 'GET', 'reporting.getMyGoals'))
 
-export const getMyColleaguesHandler = createServerOnlyFn(
+const getMyColleaguesHandler = createServerOnlyFn(
   async ({
     data,
   }: {

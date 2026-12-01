@@ -34,6 +34,7 @@ function build(
   current: readonly SeriesReadingRow[],
   prior: readonly SeriesReadingRow[] | null,
   ready: { scans: boolean; ratings: boolean; priorScans: boolean } = READY,
+  priorCountedFrom: string | null = null,
 ) {
   return buildPortalResultsSeries({
     timezone: SOFIA,
@@ -41,6 +42,7 @@ function build(
     prior: prior && { startDate: PRIOR_START, endDate: START, rows: prior },
     ready,
     averageMinSample: FLOOR,
+    priorCountedFrom,
   })
 }
 
@@ -113,6 +115,13 @@ describe('buildPortalResultsSeries', () => {
     const { buckets } = build([scans(0, 10)], [scans(0, 7), scans(3, 4)])
 
     expect(buckets.map((week) => week.priorScans)).toEqual([7, 0, 0, 4, 0])
+  })
+
+  it('leaves a dash, not a zero, for prior weeks that end before counting began', () => {
+    const { buckets } = build([scans(0, 10)], [scans(3, 4)], READY, '2026-08-17')
+
+    // 2-8 and 9-15 Aug ended before counting began; 16-22 Aug is part counted.
+    expect(buckets.map((week) => week.priorScans)).toEqual([null, null, 0, 4, 0])
   })
 
   it('shows no prior figure when the comparison is off', () => {

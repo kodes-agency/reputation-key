@@ -8,13 +8,12 @@ import { CheckInSection } from '#/components/ui/check-in-section'
 import { formatNumber } from '#/shared/format/format'
 import type { PropertyGooglePerformanceReportV2 } from '#/shared/google-contracts/google-performance-report-contract'
 import {
-  BAND_INK,
   BandDisclosure,
   BandSwatch,
-  GooglePerformanceChange,
   READOUT_GRID,
   ReadoutCell,
-} from './google-performance-band-parts'
+} from '#/components/ui/check-in-parts'
+import { BAND_INK, GooglePerformanceChange } from './google-performance-band-parts'
 import {
   GOOGLE_PERFORMANCE_SEASONAL_ACTION,
   GOOGLE_PERFORMANCE_SEASONAL_NUDGE,

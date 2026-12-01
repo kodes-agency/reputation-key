@@ -58,7 +58,7 @@ const READY: PortalOverviewResultsState = {
 
 const controls = (state: PortalOverviewResultsState) => ({
   state,
-  timeRange: '30d' as const,
+  timeRange: '28d' as const,
   onTimeRangeChange: fn(),
   onRetry: fn(),
 })

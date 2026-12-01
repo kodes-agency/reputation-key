@@ -91,3 +91,48 @@ export function staffResultsSeries(
     })),
   }
 }
+
+export type StaffWindow = Readonly<{
+  startAt: Date
+  endAt: Date
+  /** Ratings count up to this instant; later corrections are not yet known. */
+  ratingsCutoff: Date
+}>
+
+const WEEK_DAYS = 7
+
+/**
+ * The window a Compare switch sets a period against (owner decision
+ * 2026-12-01): the same elapsed days of the one before, so a part-way period is
+ * never set against a whole one. Today against the same weekday last week up
+ * to the same time of day; this week so far against last week's same days; this
+ * month so far against the same days of last month (the whole of it when last
+ * month was shorter); last month against the month before.
+ */
+export function priorStaffWindow(
+  period: StaffPeriod,
+  window: StaffWindow,
+  timezone: string,
+): StaffWindow {
+  if (period === 'today' || period === 'week') {
+    return {
+      startAt: shiftPropertyLocalDays(window.startAt, -WEEK_DAYS, timezone),
+      endAt: shiftPropertyLocalDays(window.endAt, -WEEK_DAYS, timezone),
+      ratingsCutoff: shiftPropertyLocalDays(window.ratingsCutoff, -WEEK_DAYS, timezone),
+    }
+  }
+  const opens = propertyWallClockAt(window.startAt, timezone)
+  const startAt = localMidnight(opens.year, opens.month - 1, 1, timezone)
+  if (period === 'last_month') {
+    return { startAt, endAt: window.startAt, ratingsCutoff: window.ratingsCutoff }
+  }
+  const today = propertyWallClockAt(window.endAt, timezone)
+  const todayMidnight = localMidnight(today.year, today.month, today.day, timezone)
+  const sameDay = localMidnight(opens.year, opens.month - 1, today.day, timezone)
+  const elapsed = window.endAt.getTime() - todayMidnight.getTime()
+  return {
+    startAt,
+    endAt: new Date(Math.min(sameDay.getTime() + elapsed, window.startAt.getTime())),
+    ratingsCutoff: new Date(Math.min(sameDay.getTime(), window.startAt.getTime())),
+  }
+}

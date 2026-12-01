@@ -91,6 +91,20 @@ describe('staff routes', () => {
       staffUserId: 'polly',
     })
   })
+  it('leaves Compare off out of the address on both staff routes', () => {
+    for (const route of [MyRoute, MyCodeRoute]) {
+      const [middleware] = route.options.search?.middlewares ?? []
+      const search = { p: 'a', tab: 'results', period: 'week', compare: false }
+      const off = middleware?.({ search, next: (s: unknown) => s } as never)
+      expect(off).not.toHaveProperty('compare')
+      expect(off).toMatchObject({ tab: 'results', period: 'week' })
+      const on = middleware?.({
+        search: { ...search, compare: true },
+        next: (s: unknown) => s,
+      } as never)
+      expect(on).toMatchObject({ compare: true })
+    }
+  })
   it('keeps feature code lazy and the manifest on my alone', () => {
     expect(MyRoute.options.validateSearch).toBe(validateStaffHomeSearch)
     expect(MyCodeRoute.options.validateSearch).toBe(validateStaffHomeSearch)

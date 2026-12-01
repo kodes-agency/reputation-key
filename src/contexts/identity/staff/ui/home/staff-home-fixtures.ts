@@ -43,6 +43,51 @@ export const STAFF_RESULTS_FIXTURE = {
   averageRating: 4.6,
   ratingsCutoff: '2026-11-01T22:00:00.000Z',
 }
+/** What each period is set against when the Compare switch is on. */
+const STAFF_COMPARISON = {
+  today: {
+    scans: 5,
+    days: {
+      start: '2026-11-09',
+      end: '2026-11-09',
+      compareStart: '2026-11-02',
+      compareEnd: '2026-11-02',
+    },
+  },
+  week: {
+    scans: 6,
+    days: {
+      start: '2026-11-08',
+      end: '2026-11-10',
+      compareStart: '2026-11-01',
+      compareEnd: '2026-11-03',
+    },
+    ratingMix: [0, 0, 1, 1, 1],
+    priorRatingMix: [0, 0, 0, 1, 1],
+  },
+  month: {
+    scans: 38,
+    days: {
+      start: '2026-11-01',
+      end: '2026-11-09',
+      compareStart: '2026-10-01',
+      compareEnd: '2026-10-09',
+    },
+    ratingMix: [0, 1, 1, 3, 7],
+    priorRatingMix: [0, 1, 2, 4, 3],
+  },
+  last_month: {
+    scans: 52,
+    days: {
+      start: '2026-10-01',
+      end: '2026-10-31',
+      compareStart: '2026-09-01',
+      compareEnd: '2026-09-30',
+    },
+    ratingMix: [0, 1, 2, 4, 3],
+    priorRatingMix: [1, 1, 2, 3, 3],
+  },
+} as const
 export const STAFF_HOME_FNS: StaffHomeFns = {
   getMyStaffHome: async () => STAFF_HOME_FIXTURE,
   getMyCode: async () => ({
@@ -54,17 +99,20 @@ export const STAFF_HOME_FNS: StaffHomeFns = {
     cue: 'Scan with your camera',
   }),
   acknowledgeStaffNotice: async () => ({ acknowledged: true }),
-  getMyResults: async ({ data }) =>
-    data.period === 'today'
-      ? { scans: 3, series: null }
-      : data.period === 'week'
-        ? {
-            scans: 11,
-            series: STAFF_WEEK_SERIES,
-            ratingCount: 3,
-            ratingsCutoff: STAFF_RESULTS_FIXTURE.ratingsCutoff,
-          }
-        : STAFF_RESULTS_FIXTURE,
+  getMyResults: async ({ data }) => {
+    const base =
+      data.period === 'today'
+        ? { scans: 3, series: null }
+        : data.period === 'week'
+          ? {
+              scans: 11,
+              series: STAFF_WEEK_SERIES,
+              ratingCount: 3,
+              ratingsCutoff: STAFF_RESULTS_FIXTURE.ratingsCutoff,
+            }
+          : STAFF_RESULTS_FIXTURE
+    return data.compare ? { ...base, comparison: STAFF_COMPARISON[data.period] } : base
+  },
   getMyGoals: async () => ({ goals: [] }),
   getMyColleagues: async () => ({ colleagues: [] }),
   changePassword: async () => undefined,

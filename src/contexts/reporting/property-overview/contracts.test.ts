@@ -73,22 +73,40 @@ describe('getPortalAnalyticsDto', () => {
     expect(refusal.error?.issues.map((issue) => issue.path)).toEqual([['portalId']])
   })
 
-  it('defaults timeRange to 30d', () => {
+  it('opens on 28 days with comparing off', () => {
     const result = getPortalAnalyticsDto.parse({
       propertyId: 'a0000000-0000-4000-8000-000000000001',
       portalId: 'b0000000-0000-4000-8000-000000000001',
     })
-    expect(result.timeRange).toBe('30d')
+    expect(result.period).toBe('28d')
+    expect(result.compare).toBe('off')
+  })
+
+  it('takes a month and a comparison, and refuses a retired day count', () => {
+    const base = {
+      propertyId: 'a0000000-0000-4000-8000-000000000001',
+      portalId: 'b0000000-0000-4000-8000-000000000001',
+    }
+    expect(
+      getPortalAnalyticsDto.parse({
+        ...base,
+        period: '2026-10',
+        compare: 'month_before',
+      }),
+    ).toMatchObject({ period: '2026-10', compare: 'month_before' })
+    expect(() => getPortalAnalyticsDto.parse({ ...base, period: '30d' })).toThrow(
+      ZodError,
+    )
   })
 })
 
 describe('getPortalResultsOverviewDto', () => {
   const propertyId = 'a0000000-0000-4000-8000-000000000001'
 
-  it('defaults to the last 30 days, compared with the period before', () => {
+  it('defaults to the last 28 days, compared with the period before', () => {
     expect(getPortalResultsOverviewDto.parse({ propertyId })).toEqual({
       propertyId,
-      timeRange: '30d',
+      timeRange: '28d',
       compare: true,
     })
   })
@@ -107,7 +125,7 @@ describe('getPortalResultsOverviewDto', () => {
 
   it('reads the whole Organization when no Property is named', () => {
     expect(getPortalResultsOverviewDto.parse({})).toEqual({
-      timeRange: '30d',
+      timeRange: '28d',
       compare: true,
     })
   })

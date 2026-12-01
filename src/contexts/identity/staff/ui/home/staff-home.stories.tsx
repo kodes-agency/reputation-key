@@ -84,6 +84,35 @@ export const Month: Story = { args: { tab: 'results' } }
 export const Month320: Story = { args: { tab: 'results', width: 320 } }
 export const Month768: Story = { args: { tab: 'results', width: 768 } }
 export const Month1440: Story = { args: { tab: 'results', width: 1440 } }
+export const CompareMonth: Story = {
+  args: { tab: 'results', compare: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      await canvas.findByText(/This month so far, Nov 1 – Nov 9, against Oct 1 – Oct 9/u),
+    ).toBeVisible()
+    await expect((await canvas.findAllByText(/vs last month/u)).length).toBeGreaterThan(0)
+  },
+}
+export const CompareMonth320: Story = {
+  args: { tab: 'results', compare: true, width: 320 },
+}
+export const CompareWeekBelowFive: Story = {
+  args: { tab: 'results', period: 'week', compare: true },
+  play: async ({ canvasElement }) => {
+    await expect(
+      await within(canvasElement).findByText(
+        /This week so far, Sun–Tue, against Sun–Tue last week/u,
+      ),
+    ).toBeVisible()
+    await expect(
+      within(canvasElement).getByText(/The average shows from 5 ratings in each/u),
+    ).toBeVisible()
+  },
+}
+export const CompareToday: Story = {
+  args: { tab: 'results', period: 'today', compare: true, width: 320 },
+}
 export const WithGoals: Story = {
   args: {
     tab: 'results',

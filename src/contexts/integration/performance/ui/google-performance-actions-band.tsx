@@ -16,11 +16,8 @@ import type {
   PropertyGooglePerformanceReportV2,
 } from '#/shared/google-contracts/google-performance-report-contract'
 import { googlePerformanceWindowDates } from '../contracts'
-import {
-  BAND_INK,
-  BandSwatch,
-  GooglePerformanceChange,
-} from './google-performance-band-parts'
+import { BandSwatch } from '#/components/ui/check-in-parts'
+import { BAND_INK, GooglePerformanceChange } from './google-performance-band-parts'
 import {
   googlePerformanceActionRows,
   googlePerformanceActionsAnswer,
