@@ -45,6 +45,32 @@ describe('GooglePerformanceViewsBand', () => {
   })
 })
 
+describe('the bands with comparing off', () => {
+  const off = googlePerformanceReportFixture({ compare: 'off' })
+
+  it('asks a neutral question and answers with a plain count', () => {
+    const markup = html(createElement(GooglePerformanceViewsBand, { report: off }))
+    expect(markup).toContain('How many saw your profile?')
+    expect(markup).not.toContain('Is your profile being seen more?')
+    expect(markup).toMatch(/[\d,]+ profile views/)
+    expect(markup).not.toContain('data-slot="google-performance-change"')
+    expect(markup).not.toContain('Compared with')
+  })
+
+  it('lists the actions as counts with no change and no earlier bars', () => {
+    const markup = html(createElement(GooglePerformanceActionsBand, { report: off }))
+    expect(markup).toContain('What did they do?')
+    expect(markup).not.toContain('data-slot="google-performance-change"')
+    expect(markup).not.toContain('Earlier day')
+  })
+
+  it('shows the shares without before marks', () => {
+    const markup = html(createElement(GooglePerformanceDiscoveryBand, { report: off }))
+    expect(markup).toContain('How do they find you?')
+    expect(markup).not.toContain('Before:')
+  })
+})
+
 describe('GooglePerformanceActionsBand', () => {
   it('lists the actions Google returned and none it did not', () => {
     const markup = html(createElement(GooglePerformanceActionsBand, { report }))

@@ -4,7 +4,7 @@
 import { PeriodControl } from '#/components/ui/period-control'
 import { GOOGLE_PERIOD_PROFILE } from '#/shared/domain/period/period-profile'
 import type {
-  GooglePerformanceCompare,
+  GooglePerformanceCompareChoice,
   GooglePerformancePeriod,
 } from '#/shared/dashboard/google-performance-search'
 import type { GooglePerformanceSelection } from './google-performance-period-words'
@@ -13,7 +13,7 @@ export type GooglePerformancePeriodControlProps = Readonly<{
   /** The period on screen. */
   period: GooglePerformancePeriod
   /** The comparison on screen. */
-  compare: GooglePerformanceCompare
+  compare: GooglePerformanceCompareChoice
   /** The latest day Google's figures are confirmed for (Property-local). */
   confirmedThroughLocalDate: string
   /** What was just chosen and is still loading; the control keeps naming the shown period. */

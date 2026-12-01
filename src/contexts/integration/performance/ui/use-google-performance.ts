@@ -6,7 +6,7 @@ import type {
   renewPropertyGooglePerformanceLease,
 } from '#/contexts/integration/server/google-performance'
 import type {
-  GooglePerformanceCompare,
+  GooglePerformanceCompareChoice,
   GooglePerformancePeriod,
 } from '#/shared/dashboard/google-performance-search'
 import {
@@ -27,6 +27,7 @@ import { useHydrated } from '#/components/hooks/use-hydrated'
 import {
   PerformanceQueryError,
   toPerformanceErrorResult,
+  volatilePerformanceReadOptions,
 } from './google-performance-query'
 import type { GooglePerformanceSelection } from './google-performance-period-words'
 
@@ -109,14 +110,7 @@ function useReportQuery(input: PerformanceReadInput) {
       if (result.status === 'error') throw new PerformanceQueryError(result)
       return result
     },
-    enabled: input.enabled,
-    retry: false,
-    staleTime: Number.POSITIVE_INFINITY,
-    gcTime: 0,
-    refetchOnMount: false,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    meta: { googlePerformanceViewEpoch: viewEpoch },
+    ...volatilePerformanceReadOptions({ enabled: input.enabled, viewEpoch }),
   })
 }
 
@@ -273,7 +267,7 @@ export function useGooglePerformance(
   input: Readonly<{
     propertyId: string
     period: GooglePerformancePeriod
-    compare: GooglePerformanceCompare
+    compare: GooglePerformanceCompareChoice
     serverFns: GooglePerformanceServerFns
   }>,
 ) {

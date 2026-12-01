@@ -1,6 +1,7 @@
 import { z } from 'zod/v4'
 import {
   GOOGLE_PERFORMANCE_COMPARES,
+  GOOGLE_PERFORMANCE_COMPARE_OFF,
   googlePerformanceCompareFits,
   googlePerformancePeriodSchema,
 } from '#/shared/dashboard/google-performance-search'
@@ -31,21 +32,26 @@ export {
 
 /**
  * The address has already put a mismatched or unknown value back to its
- * default (`googlePerformanceSearch`), so the server function refuses one
- * rather than guessing again. Whether Google reaches the period is the read's
+ * default (`googlePerformanceSearch`; `off` is the default comparison choice),
+ * so the server function refuses one rather than guessing again. Whether Google reaches the period is the read's
  * answer (`period_out_of_range`), not the schema's.
  */
 export const getPropertyGooglePerformanceInputSchema = z
   .object({
     propertyId: z.uuid(),
     period: googlePerformancePeriodSchema,
-    compare: z.enum(GOOGLE_PERFORMANCE_COMPARES),
+    compare: z.enum([...GOOGLE_PERFORMANCE_COMPARES, GOOGLE_PERFORMANCE_COMPARE_OFF]),
   })
   .strict()
-  .refine(({ period, compare }) => googlePerformanceCompareFits(period, compare), {
-    message: 'The comparison does not fit the period',
-    path: ['compare'],
-  })
+  .refine(
+    ({ period, compare }) =>
+      compare === GOOGLE_PERFORMANCE_COMPARE_OFF ||
+      googlePerformanceCompareFits(period, compare),
+    {
+      message: 'The comparison does not fit the period',
+      path: ['compare'],
+    },
+  )
 
 export type GetPropertyGooglePerformanceInput = z.output<
   typeof getPropertyGooglePerformanceInputSchema

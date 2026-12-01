@@ -325,7 +325,10 @@ quota, ranking, incentive or employment input.
   4★)"): no average, no percent, no change. The Portal Results and Ratings pages adopt this
   in their own changes; until then the floors above still apply there. The one exception is
   the Fleet rating-drop flag (`ratingComparison`), which keeps its floor of 10: "always shown"
-  is a display rule of Results, not of an alert.
+  is a display rule of Results, not of an alert. These rules apply while a page's Compare
+  switch is on; comparing is optional and off by default on the shared period control
+  (owner decision 2026-12-01), and a page that adopts the control shows totals alone until
+  the switch is turned on.
 - Results window: a bounded range is that many whole Property-local calendar days ending
   with today, from local midnight (`localDaysWindow`); the period before is as long, cut at
   the same time of day. A Portal's Results tab and the Portals overview read the same

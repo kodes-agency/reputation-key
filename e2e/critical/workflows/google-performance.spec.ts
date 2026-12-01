@@ -307,7 +307,8 @@ test.describe('Critical workflow: live Google Performance', () => {
     ).toHaveLength(callsBeforeRenewal.length)
 
     // The report has its own page, with its own period and comparison in the
-    // address (`?period=`, `?compare=`); `?range=` is no longer read.
+    // address (`?period=`, `?compare=`); `?range=` is no longer read. Comparing
+    // is off unless the address asks for it.
     await page.goto(`/properties/${propertyId}/google`)
     await expect(
       page.getByRole('heading', { name: 'Google Business Profile', level: 1 }),
@@ -315,9 +316,7 @@ test.describe('Critical workflow: live Google Performance', () => {
     const performanceRegion = page.getByRole('main')
     await expect(performanceRegion).toBeVisible()
     await expectPhoneLayout(page)
-    await expect(
-      performanceRegion.getByText('Is your profile being seen more?'),
-    ).toBeVisible()
+    await expect(performanceRegion.getByText('How many saw your profile?')).toBeVisible()
     await expect(performanceRegion.getByText('What did they do?')).toBeVisible()
     await expect(performanceRegion.getByText('How do they find you?')).toBeVisible()
     await expect(
@@ -456,12 +455,16 @@ test.describe('Critical workflow: live Google Performance', () => {
     ).toBeVisible()
   })
 
-  test('picks a whole month and compares it with the month before', async ({ page }) => {
+  test('picks a whole month and opens an old month link comparing with the month before', async ({
+    page,
+  }) => {
     const { propertyId } = await seedPerformanceProperty()
     await signIn(page)
     const month = lastWholeMonth()
 
-    await page.goto(`/properties/${propertyId}/google?period=${month.period}`)
+    await page.goto(
+      `/properties/${propertyId}/google?period=${month.period}&compare=month_before`,
+    )
     const region = page.getByRole('main')
     await expect(region.getByText('Is your profile being seen more?')).toBeVisible()
     await expect(region.getByRole('button', { name: month.label })).toBeVisible()
@@ -486,6 +489,42 @@ test.describe('Critical workflow: live Google Performance', () => {
     await expect(region.getByText(/Google has no figures for/)).toHaveCount(0)
   })
 
+  test('opens with comparing off, and the Compare switch shows the earlier period', async ({
+    page,
+  }) => {
+    const { propertyId } = await seedPerformanceProperty()
+    await signIn(page)
+
+    await page.goto(`/properties/${propertyId}/google`)
+    const region = page.getByRole('main')
+    await expect(region.getByText('How many saw your profile?')).toBeVisible()
+    const compare = region.getByRole('switch', { name: 'Compare' })
+    await expect(compare).not.toBeChecked()
+    await expect(region.getByRole('combobox', { name: 'Compare with' })).toHaveCount(0)
+    await expect(region.getByText('Is your profile being seen more?')).toHaveCount(0)
+    await expect(page).not.toHaveURL(/compare=/)
+
+    await compare.click()
+    await expect(page).toHaveURL(/compare=previous/)
+    await expect(region.getByText('Is your profile being seen more?')).toBeVisible()
+    await expect(region.getByRole('combobox', { name: 'Compare with' })).toBeVisible()
+    await expect(compare).toBeChecked()
+
+    await compare.click()
+    await expect(page).not.toHaveURL(/compare=/)
+    await expect(region.getByText('How many saw your profile?')).toBeVisible()
+  })
+
+  test('opens a ?compare=previous link with comparing on', async ({ page }) => {
+    const { propertyId } = await seedPerformanceProperty()
+    await signIn(page)
+
+    await page.goto(`/properties/${propertyId}/google?compare=previous`)
+    const region = page.getByRole('main')
+    await expect(region.getByText('Is your profile being seen more?')).toBeVisible()
+    await expect(region.getByRole('switch', { name: 'Compare' })).toBeChecked()
+  })
+
   test('keeps the report on screen, dimmed, while the next period loads', async ({
     page,
   }) => {
@@ -494,7 +533,7 @@ test.describe('Critical workflow: live Google Performance', () => {
 
     await page.goto(`/properties/${propertyId}/google`)
     const region = page.getByRole('main')
-    await expect(region.getByText('Is your profile being seen more?')).toBeVisible()
+    await expect(region.getByText('How many saw your profile?')).toBeVisible()
 
     // Google holds the next answer; the old report must not vanish meanwhile.
     await gbpStubControl.setPerformanceBehavior(LOCATION_NAME, {
@@ -508,7 +547,7 @@ test.describe('Critical workflow: live Google Performance', () => {
     await expect(
       region.getByRole('progressbar', { name: 'Loading from Google' }),
     ).toBeVisible()
-    await expect(region.getByText('Is your profile being seen more?')).toBeVisible()
+    await expect(region.getByText('How many saw your profile?')).toBeVisible()
 
     await expect(
       region.getByRole('progressbar', { name: 'Loading from Google' }),

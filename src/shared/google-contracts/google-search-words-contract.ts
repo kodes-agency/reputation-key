@@ -21,6 +21,11 @@ export const getPropertyGoogleSearchWordsInputSchema = z
     propertyId: z.uuid(),
     /** `YYYY-MM`. Omitted: the latest month Google has published. */
     month: z.string().regex(GOOGLE_SEARCH_WORDS_MONTH_PATTERN).optional(),
+    /**
+     * `false` (the Compare switch is off): the month alone, no read of the month
+     * before. Omitted or `true`: the month before is read for comparison.
+     */
+    compare: z.boolean().optional(),
   })
   .strict()
 
@@ -31,7 +36,8 @@ export type GetPropertyGoogleSearchWordsInput = z.infer<
 /**
  * One search. `value` is Google's count of people, or null when Google only
  * said "fewer than `threshold`". The comparison pair is the same for the month
- * before; both are null when that month does not list the search.
+ * before; both are null when that month does not list the search, and always
+ * when comparing is off.
  */
 export type GoogleSearchWordRowV1 = Readonly<{
   keyword: string
@@ -50,15 +56,16 @@ export type PropertyGoogleSearchWordsReportV1 = Readonly<{
   authorizationLease: ProviderContentLeaseDto
   /** `YYYY-MM`, the month the rows describe. */
   month: string
-  /** `YYYY-MM`, the month before `month`. */
-  comparisonMonth: string
+  /** `YYYY-MM`, the month before `month`; null when comparing is off. */
+  comparisonMonth: string | null
   /**
-   * `available`: the comparison month was read. `no_figures`: Google listed
+   * `off`: comparing is off, so the month before was not read and the page says
+   * nothing about it. `available`: the comparison month was read. `no_figures`: Google listed
    * nothing for it. `partial`: the comparison month's list was cut at the page
    * cap, so a search missing from it may still have been listed. `unavailable`:
    * the read failed; the page says so and does not estimate.
    */
-  comparison: 'available' | 'partial' | 'no_figures' | 'unavailable'
+  comparison: 'available' | 'partial' | 'no_figures' | 'unavailable' | 'off'
   /** True when the month's list was cut at the page cap (the top 200 searches). */
   truncated: boolean
   /** Counts first, largest first; "fewer than" entries last. */

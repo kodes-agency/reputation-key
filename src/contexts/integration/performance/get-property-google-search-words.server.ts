@@ -35,6 +35,8 @@ export type GetPropertyGoogleSearchWords = (
     propertyId: PropertyId
     /** `YYYY-MM`; omitted means the latest month Google has published. */
     month?: string
+    /** `false`: the month alone, no read of the month before. Default: compare. */
+    compare?: boolean
     actor: AuthContext
     signal?: AbortSignal
   }>,
@@ -110,7 +112,8 @@ export function composeSearchWordRows(
 type ReadMonth = (month: string) => Promise<GoogleSearchKeywordsSourceReport>
 type MonthPair = Readonly<{
   chosen: GoogleSearchKeywordsSourceReport
-  comparison: Settled
+  /** Null when comparing is off: the month before was not read. */
+  comparison: Settled | null
 }>
 
 const unavailable = (
@@ -151,15 +154,40 @@ function latestMonth(
 }
 
 /**
+ * The month alone: a month asked for is the one read; otherwise last month, or
+ * the month before when Google has not listed last month yet.
+ */
+async function readMonthAlone(
+  read: ReadMonth,
+  requested: string | undefined,
+  lastMonth: string,
+): Promise<MonthPair | UnavailableResult> {
+  const primaryMonth = requested ?? lastMonth
+  const primary = await settle(read(primaryMonth))
+  if (primary.status === 'rejected') return mapProviderError(primary.reason)
+  if (requested !== undefined || primary.value.keywords.length > 0) {
+    return { chosen: primary.value, comparison: null }
+  }
+  const following = await settle(read(shiftMonth(primaryMonth, -1)))
+  if (following.status === 'rejected') return mapProviderError(following.reason)
+  return {
+    chosen: following.value.keywords.length === 0 ? primary.value : following.value,
+    comparison: null,
+  }
+}
+
+/**
  * The month asked for, or the latest Google has published: last month, or the
  * month before when Google has not listed last month yet. Each month is read
- * with the month before it for comparison.
+ * with the month before it for comparison, unless comparing is off.
  */
 async function readMonths(
   read: ReadMonth,
   requested: string | undefined,
   lastMonth: string,
+  compare: boolean,
 ): Promise<MonthPair | UnavailableResult> {
+  if (!compare) return readMonthAlone(read, requested, lastMonth)
   const primaryMonth = requested ?? lastMonth
   const [primary, following] = await Promise.all([
     settle(read(primaryMonth)),
@@ -180,8 +208,8 @@ async function readMonths(
 }
 
 /** A comparison that fails in a degradable way costs only the comparison. */
-function comparisonFailure(comparison: Settled): UnavailableResult | null {
-  if (comparison.status !== 'rejected') return null
+function comparisonFailure(comparison: Settled | null): UnavailableResult | null {
+  if (comparison === null || comparison.status !== 'rejected') return null
   const mapped = mapProviderError(comparison.reason)
   return mapped.status === 'error' && DEGRADABLE_COMPARISON_ERRORS.has(mapped.errorCode)
     ? null
@@ -189,8 +217,9 @@ function comparisonFailure(comparison: Settled): UnavailableResult | null {
 }
 
 function comparisonState(
-  comparison: Settled,
+  comparison: Settled | null,
 ): PropertyGoogleSearchWordsReportV1['comparison'] {
+  if (comparison === null) return 'off'
   if (comparison.status === 'rejected') return 'unavailable'
   if (comparison.value.keywords.length === 0) return 'no_figures'
   return comparison.value.truncated ? 'partial' : 'available'
@@ -253,6 +282,7 @@ export function createGetPropertyGoogleSearchWords(
         ),
       input.month,
       window.lastMonth,
+      input.compare !== false,
     )
     if ('status' in months) return months
     if (monotonicNowMs() >= deadlineAtMs) return unavailable('provider_timeout')
@@ -277,12 +307,12 @@ export function createGetPropertyGoogleSearchWords(
       contentTtlSeconds: Math.round(CONTENT_TTL_MS / 1_000),
       authorizationLease: issued.lease,
       month: chosen.month,
-      comparisonMonth: shiftMonth(chosen.month, -1),
+      comparisonMonth: comparison === null ? null : shiftMonth(chosen.month, -1),
       comparison: comparisonState(comparison),
       truncated: chosen.truncated,
       rows: composeSearchWordRows(
         chosen.keywords,
-        comparison.status === 'fulfilled' ? comparison.value.keywords : [],
+        comparison?.status === 'fulfilled' ? comparison.value.keywords : [],
       ),
     })
     return Object.freeze({ status: 'ready', data })

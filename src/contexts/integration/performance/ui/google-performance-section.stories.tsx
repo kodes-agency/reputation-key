@@ -10,7 +10,7 @@ import type {
   renewPropertyGooglePerformanceLease,
 } from '#/contexts/integration/server/google-performance'
 import type {
-  GooglePerformanceCompare,
+  GooglePerformanceCompareChoice,
   GooglePerformancePeriod,
 } from '#/shared/dashboard/google-performance-search'
 import type { PropertyGooglePerformanceReportV2 } from '#/shared/google-contracts/google-performance-report-contract'
@@ -25,7 +25,7 @@ const PROPERTY_ID = '11111111-1111-4111-8111-111111111111'
 const NEW_YORK = 'America/New_York'
 
 type ReadInput = Readonly<{
-  data: { period: GooglePerformancePeriod; compare: GooglePerformanceCompare }
+  data: { period: GooglePerformancePeriod; compare: GooglePerformanceCompareChoice }
   signal?: AbortSignal
 }>
 type ReadReport = (
@@ -160,6 +160,40 @@ export const LiveReport: Story = {
       'Refresh from Google',
     )
     await expect(getReadyCalls).toHaveBeenCalled()
+  },
+}
+
+/** Comparing is off by default: neutral questions, plain answers, the current line alone. */
+export const ComparingOff: Story = {
+  args: { start: { period: '28d', compare: 'off' } },
+  play: async ({ canvas }) => {
+    await expect(canvas.findByText('How many saw your profile?')).resolves.toBeVisible()
+    await expect(canvas.queryByText('Is your profile being seen more?')).toBeNull()
+    await expect(canvas.getByRole('switch', { name: 'Compare' })).not.toBeChecked()
+    await expect(canvas.queryByRole('combobox', { name: 'Compare with' })).toBeNull()
+  },
+}
+
+export const ComparingOffAt320: Story = {
+  args: { start: { period: '28d', compare: 'off' } },
+  parameters: PHONE_320,
+}
+
+export const ComparingOffAt390: Story = {
+  args: { start: { period: '28d', compare: 'off' } },
+  parameters: PHONE_390,
+}
+
+/** The switch turns comparing on: the question changes and the earlier period appears. */
+export const TurningComparingOn: Story = {
+  args: { start: { period: '28d', compare: 'off' } },
+  play: async ({ canvas }) => {
+    await expect(canvas.findByText('How many saw your profile?')).resolves.toBeVisible()
+    await userEvent.click(canvas.getByRole('switch', { name: 'Compare' }))
+    await expect(
+      canvas.findByText('Is your profile being seen more?'),
+    ).resolves.toBeVisible()
+    await expect(canvas.getByRole('switch', { name: 'Compare' })).toBeChecked()
   },
 }
 

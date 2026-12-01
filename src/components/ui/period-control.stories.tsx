@@ -44,6 +44,32 @@ export const Default: Story = {
   }),
 }
 
+/** Comparing is off by default: the switch is off and only the period's dates show. */
+export const CompareOff: Story = {
+  args: { compare: 'off' },
+  render: (args) => <SelectedControl Control={PeriodControl} props={args} />,
+  play: playInThemes(async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(canvas.getByRole('switch', { name: 'Compare' })).not.toBeChecked()
+    expect(canvas.queryByRole('combobox', { name: 'Compare with' })).toBeNull()
+    expect(canvas.queryByText('Previous period')).toBeNull()
+    expect(canvas.getAllByText('Nov 2 – Nov 29').length).toBeGreaterThan(0)
+  }),
+}
+
+/** The switch turns comparing on and opens the period's default comparison with its dates. */
+export const CompareTurnedOn: Story = {
+  args: { compare: 'off' },
+  render: (args) => <SelectedControl Control={PeriodControl} props={args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('switch', { name: 'Compare' }))
+    expect(canvas.getByRole('switch', { name: 'Compare' })).toBeChecked()
+    expect(canvas.getAllByText('Previous period').length).toBeGreaterThan(0)
+    expect(canvas.getAllByText('Oct 5 – Nov 1').length).toBeGreaterThan(0)
+  },
+}
+
 /** A source counting for 3 months: last year is disabled with its reason. */
 export const RecentData: Story = {
   args: { dataStartLocalDate: RECENT_DATA_START, compare: 'previous' },
@@ -88,4 +114,32 @@ export const Phone390: Story = {
   render: (args) => <SelectedControl Control={PeriodControl} props={args} />,
   parameters: { viewport: { defaultViewport: 'mobileStaff' } },
   play: async ({ canvasElement }) => openAndExpectNoLastYear(canvasElement),
+}
+
+async function turnOnAtPhoneWidth(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement)
+  expect(canvas.getByRole('switch', { name: 'Compare' })).not.toBeChecked()
+  expect(
+    canvas.queryByRole('button', { name: /^Compare with:/, hidden: true }),
+  ).toBeNull()
+  await userEvent.click(canvas.getByRole('switch', { name: 'Compare' }))
+  expect(
+    canvas.getByRole('button', { name: 'Compare with: Previous period. Change' }),
+  ).toBeVisible()
+}
+
+/** The narrowest phone, comparing off: the period picker and the switch, then the picker. */
+export const Phone320CompareOff: Story = {
+  args: { compare: 'off' },
+  render: (args) => <SelectedControl Control={PeriodControl} props={args} />,
+  parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
+  play: async ({ canvasElement }) => turnOnAtPhoneWidth(canvasElement),
+}
+
+/** A common phone width, comparing off. */
+export const Phone390CompareOff: Story = {
+  args: { compare: 'off' },
+  render: (args) => <SelectedControl Control={PeriodControl} props={args} />,
+  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
+  play: async ({ canvasElement }) => turnOnAtPhoneWidth(canvasElement),
 }

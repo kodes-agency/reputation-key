@@ -135,7 +135,8 @@ change rules (`#/shared/domain/period/`) hold the logic, and what is Google's is
 profile, `GOOGLE_PERIOD_PROFILE` (confirmed yesterday, 18 months back).
 `domain/google-performance-period.ts` binds the planner to that profile: a
 preset of whole weeks or a calendar month, its comparison (the period before,
-the month before, or last year), what to ask Google for, and `LOOK_BACK_MONTHS`,
+the month before, or last year; or none, while the Compare switch is off, the
+default), what to ask Google for, and `LOOK_BACK_MONTHS`,
 how far back it may ask. `domain/google-performance-change.ts` works out every
 change once, on the server: totals for complete windows, matching day positions
 otherwise, no percent against zero, and the 2·√(a+b) noise line that only
@@ -215,7 +216,8 @@ Each feature folder holds its own ports, adapters, stores, jobs and consumers:
 - `performance/` — the authorizer and snapshot, the live read, the report, the
   lease, the adapter and parser, and `contracts.ts`. The V2 read
   (`createGetPropertyGooglePerformance`) plans the period, sends one Google
-  request, or two together for last year (the comparison gets the time left
+  request (the current window alone when comparing is off, the default), or two
+  together for last year (the comparison gets the time left
   minus 3 s and fails alone), and `google-performance-comparison.server.ts`
   composes the V2 report in request memory. Google answers dates before its
   history with zeros, so a leading run of days on which every metric is zero

@@ -17,7 +17,7 @@ import { GOOGLE_PERIOD_PROFILE } from '#/shared/domain/period/period-profile'
 import {
   PERIOD_PRESET_DAYS,
   type Period,
-  type PeriodCompare,
+  type PeriodCompareChoice,
   type PeriodMonth,
 } from '#/shared/domain/period/period-vocabulary'
 
@@ -70,7 +70,7 @@ export const googlePerformanceWindowDates = periodWindowDates
 export function planGooglePerformancePeriod(
   input: Readonly<{
     period: Period
-    compare: PeriodCompare
+    compare: PeriodCompareChoice
     confirmedThroughLocalDate: string
   }>,
 ): GooglePerformancePeriodOutcome {

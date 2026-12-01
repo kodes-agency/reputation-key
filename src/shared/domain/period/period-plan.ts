@@ -5,10 +5,13 @@
 import { addLocalDays, daysBetween, localDateOf } from '#/shared/domain/local-days'
 import type { PeriodProfile } from './period-profile'
 import {
+  PERIOD_COMPARE_OFF,
   PERIOD_PRESET_DAYS,
+  isComparing,
   isPeriodPreset,
   type Period,
   type PeriodCompare,
+  type PeriodCompareChoice,
   type PeriodMonth,
   type PeriodPreset,
 } from './period-vocabulary'
@@ -26,20 +29,24 @@ export type LocalDateWindow = Readonly<{
 export type PeriodPlan = Readonly<{
   key: Period
   kind: 'preset' | 'month'
-  compare: PeriodCompare
+  compare: PeriodCompareChoice
   /** A month that holds the last day runs through it ("so far"). */
   monthInProgress: boolean
   /** The last day of the current window: yesterday or today, by the profile. */
   throughLocalDate: string
   lookBackStartLocalDate: string
   current: LocalDateWindow
-  /** Always worked out, so the page can name its dates even when it is not requested. */
-  comparison: LocalDateWindow
   /**
-   * `none`: the comparison starts before the look-back or before the source's
-   * data began, or the profile never offers last year, so the source is not asked for it.
+   * Worked out whenever comparing is on, so the page can name its dates even
+   * when it is not requested; null when the switch is off.
    */
-  comparisonKind: PeriodCompare | 'none'
+  comparison: LocalDateWindow | null
+  /**
+   * `off`: the compare switch is off, no comparison window. `none`: the
+   * comparison starts before the look-back or before the source's data began,
+   * or the profile never offers last year, so the source is not asked for it.
+   */
+  comparisonKind: PeriodCompare | 'none' | typeof PERIOD_COMPARE_OFF
   /**
    * What to ask the source for. `primary` covers the current window and, for
    * `previous` and `month_before`, the comparison too (one request). `secondary`
@@ -59,6 +66,12 @@ type Windows = Readonly<{
   current: LocalDateWindow
   comparison: LocalDateWindow
 }>
+
+/** The comparison used to find the current window when the switch is off; never shown. */
+const WINDOWS_ONLY_COMPARE = Object.freeze({
+  preset: 'previous',
+  month: 'month_before',
+} as const)
 
 const MONTH_KEY = /^(\d{4})-(0[1-9]|1[0-2])$/u
 
@@ -214,7 +227,7 @@ function requestsFor(
   comparisonKind: PeriodPlan['comparisonKind'],
 ): PeriodPlan['requests'] {
   const { current, comparison } = windows
-  if (comparisonKind === 'none')
+  if (comparisonKind === 'none' || comparisonKind === PERIOD_COMPARE_OFF)
     return Object.freeze({ primary: current, secondary: null })
   if (comparisonKind === 'last_year') {
     return Object.freeze({ primary: current, secondary: comparison })
@@ -246,7 +259,7 @@ function comparisonKindOf(
 export function planPeriod(
   input: Readonly<{
     period: Period
-    compare: PeriodCompare
+    compare: PeriodCompareChoice
     throughLocalDate: string
     profile: Pick<PeriodProfile, 'lookBackMonths' | 'lastYear'>
     /**
@@ -258,9 +271,18 @@ export function planPeriod(
   }>,
 ): PeriodOutcome {
   const { profile, throughLocalDate: through } = input
+  const comparing = isComparing(input.compare)
   const windows = isPeriodPreset(input.period)
-    ? presetWindows(input.period, input.compare, through)
-    : monthWindows(input.period, input.compare, through)
+    ? presetWindows(
+        input.period,
+        comparing ? input.compare : WINDOWS_ONLY_COMPARE.preset,
+        through,
+      )
+    : monthWindows(
+        input.period,
+        comparing ? input.compare : WINDOWS_ONLY_COMPARE.month,
+        through,
+      )
   const lookBackStartLocalDate = periodLookBackStart(through, profile)
   if (!windows || windows.current.startLocalDate < lookBackStartLocalDate)
     return OUT_OF_RANGE
@@ -269,13 +291,15 @@ export function planPeriod(
     windows.current.startLocalDate < earliestWholeMonthStart(through, profile)
   )
     return OUT_OF_RANGE
-  const comparisonKind = comparisonKindOf(
-    windows,
-    input.compare,
-    lookBackStartLocalDate,
-    profile,
-    input.dataStartLocalDate ?? null,
-  )
+  const comparisonKind = isComparing(input.compare)
+    ? comparisonKindOf(
+        windows,
+        input.compare,
+        lookBackStartLocalDate,
+        profile,
+        input.dataStartLocalDate ?? null,
+      )
+    : PERIOD_COMPARE_OFF
   return Object.freeze({
     status: 'planned',
     plan: Object.freeze({
@@ -286,7 +310,7 @@ export function planPeriod(
       throughLocalDate: through,
       lookBackStartLocalDate,
       current: windows.current,
-      comparison: windows.comparison,
+      comparison: comparing ? windows.comparison : null,
       comparisonKind,
       requests: requestsFor(windows, comparisonKind),
     }),

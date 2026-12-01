@@ -2,11 +2,16 @@ import { GOOGLE_PERFORMANCE_CATALOG_VERSION } from '#/shared/google-provider-con
 import type { ProviderContentLeaseDto } from '#/shared/domain/provider-content-lease'
 import type {
   GooglePerformanceCompare,
+  GooglePerformanceCompareChoice,
   GooglePerformancePeriod,
 } from '#/shared/dashboard/google-performance-search'
 
 export { GOOGLE_PERFORMANCE_CATALOG_VERSION }
-export type { GooglePerformanceCompare, GooglePerformancePeriod }
+export type {
+  GooglePerformanceCompare,
+  GooglePerformanceCompareChoice,
+  GooglePerformancePeriod,
+}
 
 export const GOOGLE_PERFORMANCE_ERROR_CODES = [
   'rate_limited',
@@ -131,8 +136,11 @@ export type GooglePerformanceDailyV2 = Readonly<{
 export type GooglePerformancePeriodV2 = Readonly<{
   key: GooglePerformancePeriod
   kind: 'preset' | 'month'
-  /** The comparison asked for; `comparison.kind` says what was read. */
-  compare: GooglePerformanceCompare
+  /**
+   * The comparison asked for, or `off` (the Compare switch, the default);
+   * `comparison.kind` says what was read.
+   */
+  compare: GooglePerformanceCompareChoice
   /** A month that holds confirmed local yesterday runs through it ("November so far"). */
   monthInProgress: boolean
   timezone: string
@@ -140,8 +148,11 @@ export type GooglePerformancePeriodV2 = Readonly<{
   /** The earliest date the page asks Google for (the month picker's first month). */
   lookBackStartLocalDate: string
   current: GooglePerformanceWindow
-  /** Always given, so the page can name the dates even when Google has no figures. */
-  comparison: GooglePerformanceWindow
+  /**
+   * Given whenever comparing is on, so the page can name the dates even when
+   * Google has no figures; null when the switch is off.
+   */
+  comparison: GooglePerformanceWindow | null
 }>
 
 export type GooglePerformanceErrorFields = Readonly<{
@@ -151,15 +162,20 @@ export type GooglePerformanceErrorFields = Readonly<{
 }>
 
 export type GooglePerformanceComparisonV2 = Readonly<{
-  /** `none`: the comparison starts before the look-back, so it was not requested. */
-  kind: GooglePerformanceCompare | 'none'
   /**
-   * `ready`: Google returned figures for some earlier day. `no_figures`: none,
+   * `off`: the Compare switch is off (the default): one window was read and
+   * there is no comparison. `none`: the comparison starts before the look-back,
+   * so it was not requested.
+   */
+  kind: GooglePerformanceCompare | 'none' | 'off'
+  /**
+   * `off`: comparing is off; the page shows the current window alone and says
+   * nothing about a comparison. `ready`: Google returned figures for some earlier day. `no_figures`: none,
    * or not requested; the page says "Google has no figures for {dates}".
    * `failed`: the last-year read failed or timed out; the current period still
    * shows and nothing is estimated.
    */
-  status: 'ready' | 'no_figures' | 'failed'
+  status: 'ready' | 'no_figures' | 'failed' | 'off'
   /** Comparison day positions Google returned any figure for. */
   returnedDays: number
   /** Set only when `status` is `failed`. */

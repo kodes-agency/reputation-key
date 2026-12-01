@@ -38,8 +38,15 @@ function PropertyGoogleRoute() {
   const onSelectionChange = (selection: GooglePerformanceSelection) => {
     // A window on the page, not a place: replace, so arrowing through the
     // segments (a radio group chooses on focus) is no history entry per step.
+    // Comparing is off unless the address says so, so the switch off leaves
+    // `?compare=` out rather than writing `off`.
+    const { compare: chosen, ...rest } = selection
     void navigate({
-      search: (previous) => ({ ...previous, ...selection }),
+      search: (previous) => ({
+        ...previous,
+        ...rest,
+        compare: chosen === 'off' ? undefined : chosen,
+      }),
       replace: true,
     })
   }

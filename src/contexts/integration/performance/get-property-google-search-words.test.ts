@@ -192,6 +192,57 @@ describe('getPropertyGoogleSearchWords', () => {
     expect(issueLease).toHaveBeenCalledOnce()
   })
 
+  it('reads the month alone, with no comparison fields, when comparing is off', async () => {
+    const { getWords, fetchKeywords } = setup({
+      '2026-10': month('2026-10', [count('hotel', 20), count('spa', null, 15)]),
+      '2026-09': month('2026-09', [count('hotel', 8)]),
+    })
+
+    const result = await getWords({
+      propertyId: PROPERTY_ID,
+      actor: ACTOR,
+      compare: false,
+    })
+
+    expect(result).toMatchObject({
+      status: 'ready',
+      data: {
+        month: '2026-10',
+        comparisonMonth: null,
+        comparison: 'off',
+        rows: [
+          {
+            keyword: 'hotel',
+            value: 20,
+            comparisonValue: null,
+            comparisonThreshold: null,
+          },
+          { keyword: 'spa', value: null, threshold: 15, comparisonValue: null },
+        ],
+      },
+    })
+    expect(readMonths(fetchKeywords)).toEqual(['2026-10'])
+  })
+
+  it('still falls back to the month before for the list when comparing is off', async () => {
+    const { getWords, fetchKeywords } = setup({
+      '2026-10': month('2026-10', []),
+      '2026-09': month('2026-09', [count('hotel', 8)]),
+    })
+
+    const result = await getWords({
+      propertyId: PROPERTY_ID,
+      actor: ACTOR,
+      compare: false,
+    })
+
+    expect(result).toMatchObject({
+      status: 'ready',
+      data: { month: '2026-09', comparison: 'off', rows: [{ keyword: 'hotel' }] },
+    })
+    expect(readMonths(fetchKeywords)).toEqual(['2026-09', '2026-10'])
+  })
+
   it('falls back to the month before when Google has not listed last month yet', async () => {
     const { getWords, fetchKeywords } = setup({
       '2026-10': month('2026-10', []),

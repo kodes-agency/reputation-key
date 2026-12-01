@@ -136,6 +136,8 @@ type Source = Readonly<{
   daily: GooglePerformanceDailyV2
   comparisonReady: boolean
   comparisonStatus: PropertyGooglePerformanceReportV2['comparison']['status']
+  /** The Compare switch is off: nothing about a comparison is drawn or said. */
+  comparisonOff: boolean
 }>
 
 const sum = (values: readonly number[]): number =>
@@ -238,13 +240,15 @@ function buildPoints(source: Source): readonly ChartPoint[] {
   const { period, daily, comparisonReady } = source
   const weekly = period.kind === 'preset' && period.current.dayCount > 28
   const currentDates = googlePerformanceWindowDates(period.current)
-  const comparisonDates = googlePerformanceWindowDates(period.comparison)
+  const earlier = period.comparison
+  const comparisonDates = earlier ? googlePerformanceWindowDates(earlier) : []
+  const comparisonDayCount = earlier?.dayCount ?? 0
   const withYear = (date: string) =>
     date.slice(0, 4) !== period.current.endLocalDate.slice(0, 4)
   return dayGroups(period.current.dayCount, weekly).map((positions, index) => {
     const current = positions.map((offset) => daily.current[offset] ?? null)
     const comparison = positions.map((offset) =>
-      comparisonReady && offset < period.comparison.dayCount
+      comparisonReady && offset < comparisonDayCount
         ? (daily.comparison?.[offset] ?? null)
         : null,
     )
@@ -261,10 +265,10 @@ function buildPoints(source: Source): readonly ChartPoint[] {
           ? 'short'
           : 'partial'
     const comparisonDays = positions.filter(
-      (offset, i) => offset < period.comparison.dayCount && comparison[i] !== null,
+      (offset, i) => offset < comparisonDayCount && comparison[i] !== null,
     )
     const firstComparison = comparisonDates[first]
-    const lastComparison = comparisonDates[Math.min(last, period.comparison.dayCount - 1)]
+    const lastComparison = comparisonDates[Math.min(last, comparisonDayCount - 1)]
     const comparisonWhen =
       comparisonReady && comparisonDays.length > 0 && firstComparison && lastComparison
         ? rangeWords(firstComparison, lastComparison, withYear(firstComparison))
@@ -388,10 +392,29 @@ const cell = (
   change: ChangeWords | null = null,
 ): ReadoutRow => ({ key, swatch, label, value, note, dim, change })
 
+/** Why a point has no comparison; nothing at all while comparing is off. */
+function unComparedRows(
+  comparisonReady: boolean,
+  comparisonOff: boolean,
+): readonly ReadoutRow[] {
+  if (comparisonOff) return []
+  return [
+    cell(
+      'comparison',
+      'none',
+      'Compared with',
+      comparisonReady ? 'Nothing earlier' : 'Not shown',
+      null,
+      true,
+    ),
+  ]
+}
+
 function pointRows(
   point: ChartPoint,
   comparisonReady: boolean,
   unit: string,
+  comparisonOff: boolean,
 ): readonly ReadoutRow[] {
   if (point.kind === 'missing') {
     return [
@@ -423,14 +446,7 @@ function pointRows(
   if (!comparisonReady || point.comparisonWhen === null) {
     return [
       current,
-      cell(
-        'comparison',
-        'none',
-        'Compared with',
-        comparisonReady ? 'Nothing earlier' : 'Not shown',
-        null,
-        true,
-      ),
+      ...unComparedRows(comparisonReady, comparisonOff),
       ...(partial
         ? [cell('partial', 'none', `This ${unit}`, 'Not whole, so not drawn', null, true)]
         : []),
@@ -462,7 +478,7 @@ function pointRows(
 }
 
 function restRows(source: Source, points: readonly ChartPoint[]): readonly ReadoutRow[] {
-  const { period, metric, comparisonReady, comparisonStatus } = source
+  const { period, metric, comparisonReady, comparisonStatus, comparisonOff } = source
   const withYear = (date: string) =>
     date.slice(0, 4) !== period.current.endLocalDate.slice(0, 4)
   const total = metric.current.total
@@ -490,7 +506,7 @@ function restRows(source: Source, points: readonly ChartPoint[]): readonly Reado
     false,
   )
   const change = metric.change
-  if (comparisonReady && change !== null) {
+  if (comparisonReady && change !== null && period.comparison !== null) {
     const lengthsDiffer = period.current.dayCount !== period.comparison.dayCount
     const matching = change.basis === 'matching_days'
     const days = (count: number) =>
@@ -528,21 +544,27 @@ function restRows(source: Source, points: readonly ChartPoint[]): readonly Reado
       'A day',
       formatNumber(perDay, { maximumFractionDigits: perDay < 10 ? 1 : 0 }),
     ),
-    cell(
-      'comparison',
-      'none',
-      'Compared with',
-      comparisonStatus === 'failed' ? 'Did not load' : 'No figures',
-      null,
-      true,
-    ),
+    ...(comparisonOff
+      ? []
+      : [
+          cell(
+            'comparison',
+            'none',
+            'Compared with',
+            comparisonStatus === 'failed' ? 'Did not load' : 'No figures',
+            null,
+            true,
+          ),
+        ]),
   ]
 }
 
 function tableRows(source: Source): readonly TableRowModel[] {
   const { period, daily } = source
   const current = googlePerformanceWindowDates(period.current)
-  const comparison = googlePerformanceWindowDates(period.comparison)
+  const comparison = period.comparison
+    ? googlePerformanceWindowDates(period.comparison)
+    : []
   const day = (date: string | undefined) =>
     date === undefined ? '–' : (formatLocalDate(date) ?? date)
   const value = (v: number | null | undefined, missing: string) =>
@@ -590,6 +612,7 @@ export function buildCompareChartModel(
     daily,
     comparisonReady,
     comparisonStatus: report.comparison.status,
+    comparisonOff: report.comparison.status === 'off',
   }
   const points = buildPoints(source)
   const count = Math.max(1, points.length)
@@ -673,7 +696,7 @@ export function buildCompareChartModel(
     rowsAt: (index) => {
       const point = points[index]
       return point
-        ? pointRows(point, comparisonReady, weekly ? 'week' : unit)
+        ? pointRows(point, comparisonReady, weekly ? 'week' : unit, source.comparisonOff)
         : restingRows
     },
     sentence: sentenceOf(restingRows, title),

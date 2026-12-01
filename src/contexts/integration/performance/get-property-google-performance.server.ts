@@ -4,7 +4,7 @@ import type { GoogleConnectionId, OrganizationId, PropertyId } from '#/shared/do
 import type { ProviderAuthorizationLeaseResult } from '#/shared/provider-ephemeral/authorization-lease'
 import type { ProviderContentLeaseDto } from '#/shared/domain/provider-content-lease'
 import type {
-  GooglePerformanceCompare,
+  GooglePerformanceCompareChoice,
   GooglePerformanceErrorFields,
   GooglePerformancePeriod,
   PropertyGooglePerformanceResultV2,
@@ -83,7 +83,7 @@ export type GetPropertyGooglePerformance = (
   input: Readonly<{
     propertyId: PropertyId
     period: GooglePerformancePeriod
-    compare: GooglePerformanceCompare
+    compare: GooglePerformanceCompareChoice
     actor: AuthContext
     signal?: AbortSignal
   }>,
@@ -403,7 +403,10 @@ type PlannedRead =
   | Readonly<{ ok: false; result: PropertyGooglePerformanceResultV2 }>
 
 function planRead(
-  input: Readonly<{ period: GooglePerformancePeriod; compare: GooglePerformanceCompare }>,
+  input: Readonly<{
+    period: GooglePerformancePeriod
+    compare: GooglePerformanceCompareChoice
+  }>,
   timezone: string,
   now: Date,
 ): PlannedRead {

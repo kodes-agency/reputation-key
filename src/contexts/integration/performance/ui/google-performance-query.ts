@@ -28,3 +28,23 @@ export function toPerformanceErrorResult(
     retryAfterSeconds: null,
   }
 }
+
+/**
+ * How a leased Google read behaves in the query cache: asked once, never
+ * persisted, never refetched behind the page's back, and removed with its
+ * view epoch when the lease is lost.
+ */
+export function volatilePerformanceReadOptions(
+  input: Readonly<{ enabled: boolean; viewEpoch: number }>,
+) {
+  return {
+    enabled: input.enabled,
+    retry: false,
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 0,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    meta: { googlePerformanceViewEpoch: input.viewEpoch },
+  } as const
+}

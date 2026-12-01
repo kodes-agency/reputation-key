@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { addLocalDays, daysBetween } from '#/shared/domain/local-days'
 import * as search from '#/shared/dashboard/google-performance-search'
 import type {
-  GooglePerformanceCompare,
+  GooglePerformanceCompareChoice,
   GooglePerformanceMonth,
   GooglePerformancePeriod,
 } from '#/shared/dashboard/google-performance-search'
@@ -31,7 +31,7 @@ function window(startLocalDate: string, endLocalDate: string): LocalDateWindow {
 
 function plan(
   period: GooglePerformancePeriod,
-  compare: GooglePerformanceCompare,
+  compare: GooglePerformanceCompareChoice,
   confirmedThroughLocalDate = THROUGH,
 ): GooglePerformancePeriodPlan {
   const outcome = planGooglePerformancePeriod({
@@ -180,7 +180,7 @@ describe('preset windows', () => {
   it('compare last year 364 days back, on the same weekdays, in a second request', () => {
     const planned = plan('28d', 'last_year')
     expect(planned.comparison).toEqual(window('2025-11-03', '2025-11-30'))
-    expect(weekday(planned.comparison.startLocalDate)).toBe(
+    expect(weekday(planned.comparison?.startLocalDate ?? '')).toBe(
       weekday(planned.current.startLocalDate),
     )
     expect(planned.comparisonKind).toBe('last_year')
@@ -219,7 +219,7 @@ describe('month windows', () => {
     const planned = plan('2026-10', 'month_before')
     expect(planned.comparison).toEqual(window('2026-09-01', '2026-09-30'))
     expect(planned.current.dayCount).toBe(31)
-    expect(planned.comparison.dayCount).toBe(30)
+    expect(planned.comparison?.dayCount).toBe(30)
     expect(planned.comparisonKind).toBe('month_before')
     expect(planned.requests).toEqual({
       primary: window('2026-09-01', '2026-10-31'),
@@ -411,5 +411,17 @@ describe('googlePerformanceWindowDates', () => {
       '2026-11-01',
       '2026-11-02',
     ])
+  })
+})
+
+describe('comparing off', () => {
+  it('plans no comparison window and asks Google for the current window only', () => {
+    for (const period of ['7d', '28d', '91d', '175d', '2026-10', '2026-11'] as const) {
+      const off = plan(period, 'off')
+      expect(off.compare).toBe('off')
+      expect(off.comparison).toBeNull()
+      expect(off.comparisonKind).toBe('off')
+      expect(off.requests).toEqual({ primary: off.current, secondary: null })
+    }
   })
 })
