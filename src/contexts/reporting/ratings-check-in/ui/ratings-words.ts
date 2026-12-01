@@ -11,6 +11,7 @@ import {
 import type { LocalDateWindow } from '#/shared/domain/period/period-plan'
 import {
   formatLocalDate,
+  formatMonthName,
   formatNumber,
   formatSignedPercent,
 } from '#/shared/format/format'
@@ -46,9 +47,7 @@ export const starsListText = (stars: readonly number[]): string =>
 
 const monthName = (localDate: string): string => {
   const [year = 0, month = 1] = localDate.split('-').map(Number)
-  return new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' }).format(
-    new Date(Date.UTC(year, month - 1, 1)),
-  )
+  return formatMonthName(new Date(Date.UTC(year, month - 1, 1)), 'UTC') ?? localDate
 }
 
 /** Both ends of a window, "Nov 3 – Nov 30", years only when it is not this year's. */
