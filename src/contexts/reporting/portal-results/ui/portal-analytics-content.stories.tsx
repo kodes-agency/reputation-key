@@ -4,7 +4,11 @@ import { phoneWidthFindings } from '#/shared/testing/phone-width'
 import { AuthedRouterDecorator } from '../../../../../.storybook/AuthedRouterDecorator'
 import { PortalAnalyticsContent } from './portal-analytics-content'
 import {
+  RESULTS_COMPARE_OFF,
   RESULTS_HEALTHY as healthy,
+  RESULTS_MATCHED,
+  RESULTS_NOTHING_EARLIER,
+  RESULTS_THIN,
   RESULTS_WEEKS,
   resultsCount,
   resultsEvidence,
@@ -23,17 +27,22 @@ const meta = {
   component: PortalAnalyticsContent,
   decorators: [AuthedRouterDecorator],
   parameters: { layout: 'padded', theme: 'light' },
-  args: { data: healthy, timeRange: '30d', onTimeRangeChange: fn(), place },
+  args: { data: healthy, onSelectionChange: fn(), place },
 } satisfies Meta<typeof PortalAnalyticsContent>
 export default meta
 type Story = StoryObj<typeof meta>
+
+const NARROW = { viewport: { defaultViewport: 'mobileNarrow' } } as const
+const PHONE = { viewport: { defaultViewport: 'mobileStaff' } } as const
 
 export const BusyPortal: Story = {
   play: playInThemes(async ({ canvas }) => {
     await expect(canvas.getByText('Yes, 412 guests scanned the code')).toBeVisible()
     await expect(canvas.getByText('Mostly. 4.4★ from 118 ratings')).toBeVisible()
-    await expect(canvas.getByText('31 more than the 30 days before')).toBeVisible()
-    await expect(canvas.queryByRole('checkbox')).toBeNull()
+    // The Compare switch is on: the change is a number, and it names the dates.
+    await expect(canvas.getAllByText(/\+31 · \+8\.1%/)[0]).toBeVisible()
+    await expect(canvas.getByRole('switch', { name: 'Compare' })).toBeChecked()
+    await expect(canvas.queryByRole('radio', { name: 'All time' })).toBeNull()
     await expect(canvas.queryByRole('table')).toBeNull()
     const answer = canvas
       .getByText('Yes, 412 guests scanned the code')
@@ -59,16 +68,21 @@ export const BusyPortal: Story = {
         { timeout: 10_000 },
       ),
     ).toBeVisible()
-    await expect(canvas.getByText('v5 published 22 Sep')).toBeVisible()
+    await expect(canvas.getByText('v5 published Sep 22')).toBeVisible()
   }),
 }
-export const UpdatingRange: Story = {
-  args: { busy: true },
-  play: playInThemes(async ({ canvas, canvasElement }) => {
-    // The figures stay while the next range is read, and say so.
+/** A new choice is loading: the figures before it stay, dimmed, and the control says so. */
+export const UpdatingPeriod: Story = {
+  args: { busy: true, pending: { period: '91d', compare: 'previous' } },
+  // Dimmed by design, so it is read in the light theme only (as the Google page's is).
+  play: async ({ canvas, canvasElement }) => {
+    // The figures stay while the next period is read, and say so.
     await expect(canvas.getByText('Yes, 412 guests scanned the code')).toBeVisible()
+    await expect(
+      canvas.getByRole('progressbar', { name: 'Loading results' }),
+    ).toBeVisible()
     await expect(canvasElement.querySelector('[aria-busy="true"]')).not.toBeNull()
-  }),
+  },
 }
 export const OlderCode: Story = {
   args: { place: { ...place, scansCounted: false } },
@@ -85,53 +99,6 @@ export const NoLinks: Story = {
     await expect(canvas.queryByRole('button', { name: /^Show \d+ more$/ })).toBeNull()
   }),
   args: { data: { ...healthy, linkTaps: null } },
-}
-export const AllTime: Story = {
-  play: playInThemes(async ({ canvas }) => {
-    await expect(canvas.getByText('Yes, 412 guests scanned the code')).toBeVisible()
-    // All time has totals and no days or weeks to draw.
-    await expect(canvas.queryByRole('group', { name: /Scans;/ })).toBeNull()
-    await expect(canvas.getByRole('radio', { name: 'All time' })).toBeVisible()
-  }),
-  args: {
-    timeRange: 'all',
-    data: {
-      ...healthy,
-      kpis: {
-        scans: resultsCount(412, null),
-        ratings: resultsCount(118, null),
-        feedback: resultsCount(9, null),
-        googleOpens: resultsCount(64, null),
-        avgRating: {
-          ...healthy.kpis.avgRating,
-          comparison: null,
-          priorValue: null,
-          priorSampleCount: 0,
-        },
-      },
-      series: null,
-      localDays: null,
-      comparePeriod: null,
-      versionMarkers: [],
-      scanPatterns: null,
-    },
-  },
-}
-export const RetainedHistory: Story = {
-  args: {
-    ...AllTime.args,
-    data: {
-      ...AllTime.args!.data!,
-      retentionActive: true,
-    },
-  },
-  play: async ({ canvas }) => {
-    await expect(canvas.getByRole('radio', { name: 'Last 24 months' })).toBeVisible()
-    await expect(canvas.queryByRole('radio', { name: 'All time' })).toBeNull()
-    await userEvent.click(canvas.getByRole('button', { name: 'More detail' }))
-    await expect(await canvas.findByText('Last 24 months, Sofia time')).toBeVisible()
-    await expect(canvas.queryByText('All-time data status')).toBeNull()
-  },
 }
 const zeroKpis = {
   scans: resultsCount(0, 0),
@@ -196,7 +163,7 @@ export const QuietWindow: Story = {
   },
   play: playInThemes(async ({ canvas }) => {
     await expect(canvas.getByText('No guests scanned in these days')).toBeVisible()
-    await expect(canvas.getByText(/No scans in these 30 days/)).toBeVisible()
+    await expect(canvas.getByText(/No scans in these 28 days/)).toBeVisible()
     await expect(canvas.queryByRole('alert')).toBeNull()
   }),
 }
@@ -273,6 +240,7 @@ export const NewPortal: Story = {
         })),
       },
       scanPatterns: { channels: { qr: 3, nfc: 0 }, busiest: null },
+      periodView: { ...healthy.periodView, scanDays: ['2026-09-03'] },
     },
   },
   play: playInThemes(async ({ canvas }) => {
@@ -304,6 +272,11 @@ const ownerData = {
     compareStart: '2026-10-19',
     compareEnd: '2026-10-25',
   },
+  periodView: {
+    ...healthy.periodView,
+    period: '7d' as const,
+    throughLocalDate: '2026-11-01',
+  },
   kpis: { ...zeroKpis, scans: resultsCount(2, 0) },
   series: {
     bucketDays: 1 as const,
@@ -330,18 +303,18 @@ const ownerData = {
   scanPatterns: { channels: { qr: 2, nfc: 0 }, busiest: null },
 }
 export const OwnersSevenDays: Story = {
-  args: { timeRange: '7d', data: ownerData },
+  args: { data: ownerData },
   play: playInThemes(async ({ canvas }) => {
     const chart = canvas.getByRole('group', { name: /Scans;/ })
     await expect(chart.querySelectorAll('[data-bucket]')).toHaveLength(7)
-    await expect(canvas.getByText('Page updated 26 Oct, 27 Oct')).toBeVisible()
+    await expect(canvas.getByText('Page updated Oct 26, Oct 27')).toBeVisible()
     chart.focus()
     await userEvent.keyboard('{Home}{ArrowRight}')
     await expect(
-      canvas.getAllByText('Tue 27 Oct · 2 scans · page updated')[0],
+      canvas.getAllByText('Tue Oct 27 · 2 scans · page updated')[0],
     ).toBeVisible()
     await userEvent.keyboard('{End}')
-    await expect(canvas.getAllByText('Sun 1 Nov · 0 scans')[0]).toBeVisible()
+    await expect(canvas.getAllByText('Sun Nov 1 · 0 scans')[0]).toBeVisible()
   }),
 }
 export const OnlyOneNonzeroBar: Story = {
@@ -389,10 +362,10 @@ export const FourDigitWeek: Story = {
 export const NinetyDaysPhone: Story = {
   parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
   args: {
-    timeRange: '90d',
     data: {
       ...healthy,
       period: { ...healthy.period, startAt: new Date('2026-07-02T21:00:00Z') },
+      periodView: { ...healthy.periodView, period: '91d' },
       kpis: { ...healthy.kpis, scans: resultsCount(1196, 1200) },
       versionMarkers: healthy.versionMarkers.map((marker) => ({
         ...marker,
@@ -432,3 +405,113 @@ export const NinetyDaysPhone: Story = {
     ).toHaveLength(1)
   }),
 }
+
+/** The default page: one period, one line per band, no comparison asked for. */
+export const CompareOff: Story = {
+  args: { data: RESULTS_COMPARE_OFF },
+  play: playInThemes(async ({ canvas }) => {
+    await expect(canvas.getByRole('switch', { name: 'Compare' })).not.toBeChecked()
+    await expect(canvas.getByText('Yes, 412 guests scanned the code')).toBeVisible()
+    await expect(canvas.queryByText(/\+31/)).toBeNull()
+    await expect(canvas.getByText('Counted through Sep 30, Sofia time')).toBeVisible()
+    await expect(
+      canvas.getByText(
+        'Today so far: 6 scans · 1 rating · 1 to Google · counted from tomorrow',
+      ),
+    ).toBeVisible()
+  }),
+}
+export const CompareOff320: Story = { ...CompareOff, parameters: NARROW }
+export const CompareOff390: Story = { ...CompareOff, parameters: PHONE }
+
+export const CompareOn: Story = {
+  args: { data: healthy },
+  play: playInThemes(async ({ canvas }) => {
+    await expect(canvas.getByRole('switch', { name: 'Compare' })).toBeChecked()
+    // Grey for an ordinary move, with its number and the dates it is against.
+    await expect(canvas.getAllByText(/vs Aug 6 – Sep 2/)[0]).toBeVisible()
+  }),
+}
+export const CompareOn320: Story = { ...CompareOn, parameters: NARROW }
+export const CompareOn390: Story = { ...CompareOn, parameters: PHONE }
+
+/** Counting began 20 Aug, 14 days into the earlier period: the change says "the same 14 days". */
+export const CountingBeganPartWay: Story = {
+  args: { data: RESULTS_MATCHED },
+  play: playInThemes(async ({ canvas }) => {
+    await expect(
+      canvas.getByText(
+        'First scan or rating on Aug 20, so the change is read over the same 14 days in both periods.',
+      ),
+    ).toBeVisible()
+    // The headline is the whole period; the change is read over the days both have.
+    await expect(canvas.getByText('Yes, 412 guests scanned the code')).toBeVisible()
+    await expect(canvas.getAllByText(/vs the same 14 days/)[0]).toBeVisible()
+  }),
+}
+export const CountingBeganPartWay320: Story = {
+  ...CountingBeganPartWay,
+  parameters: NARROW,
+}
+export const CountingBeganPartWay390: Story = {
+  ...CountingBeganPartWay,
+  parameters: PHONE,
+}
+
+export const NoEarlierRecords: Story = {
+  args: { data: RESULTS_NOTHING_EARLIER },
+  play: playInThemes(async ({ canvas }) => {
+    await expect(
+      canvas.getByText(
+        'First scan or rating on Sep 10: nothing earlier to compare with yet.',
+      ),
+    ).toBeVisible()
+    await expect(canvas.getByText('Yes, 412 guests scanned the code')).toBeVisible()
+    await expect(canvas.queryByText(/\+31/)).toBeNull()
+  }),
+}
+export const NoEarlierRecords320: Story = { ...NoEarlierRecords, parameters: NARROW }
+export const NoEarlierRecords390: Story = { ...NoEarlierRecords, parameters: PHONE }
+
+/** A handful of events: the days are named in place of a weekly pattern too thin to read. */
+export const ThinData: Story = {
+  args: {
+    data: {
+      ...RESULTS_THIN,
+      comparePeriod: null,
+      localDays: { ...RESULTS_THIN.localDays, compareStart: null, compareEnd: null },
+      periodView: {
+        ...RESULTS_THIN.periodView,
+        compare: 'off',
+        earlierState: 'off',
+        earlierDates: null,
+      },
+    },
+  },
+  play: playInThemes(async ({ canvas }) => {
+    await expect(
+      canvas.getByText(
+        'Scanned on Sep 8, Sep 19 and Sep 27: too few for a weekly pattern.',
+      ),
+    ).toBeVisible()
+    await expect(canvas.queryByRole('group', { name: /Scans;/ })).toBeNull()
+    await expect(canvas.getByText('2 guests rated their visit')).toBeVisible()
+  }),
+}
+export const ThinData320: Story = { ...ThinData, parameters: NARROW }
+export const ThinData390: Story = { ...ThinData, parameters: PHONE }
+
+/** Below 5 ratings in either period an average gives its counts only, no change. */
+export const CountsOnly: Story = {
+  args: { data: RESULTS_THIN },
+  play: playInThemes(async ({ canvas }) => {
+    await expect(canvas.getByText('2 guests rated their visit')).toBeVisible()
+    await expect(canvas.getAllByText(/An average shows from 5 ratings/)[0]).toBeVisible()
+    await expect(canvas.getByText('3 guests scanned the code')).toBeVisible()
+  }),
+}
+export const CountsOnly320: Story = { ...CountsOnly, parameters: NARROW }
+export const CountsOnly390: Story = { ...CountsOnly, parameters: PHONE }
+
+export const UpdatingPeriod320: Story = { ...UpdatingPeriod, parameters: NARROW }
+export const UpdatingPeriod390: Story = { ...UpdatingPeriod, parameters: PHONE }

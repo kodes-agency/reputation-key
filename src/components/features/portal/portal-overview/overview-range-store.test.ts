@@ -24,7 +24,7 @@ describe('overview range store', () => {
   })
 
   it('reads the default when nothing is stored', () => {
-    expect(readOverviewRange()).toBe('30d')
+    expect(readOverviewRange()).toBe('28d')
   })
 
   it('remembers a pick in storage', () => {
@@ -33,10 +33,10 @@ describe('overview range store', () => {
     expect(readOverviewRange()).toBe('7d')
   })
 
-  it('follows a range the Results tab writes after the overview picked one', () => {
+  it('reads a range kept before the shared control as the nearest preset', () => {
     rememberOverviewRange('7d')
     localStorage.setItem(PORTAL_RESULTS_RANGE_STORAGE_KEY, '90d')
-    expect(readOverviewRange()).toBe('90d')
+    expect(readOverviewRange()).toBe('91d')
   })
 
   it('keeps the pick for this page when storage refuses writes', () => {
@@ -48,8 +48,8 @@ describe('overview range store', () => {
         },
       }),
     )
-    rememberOverviewRange('60d')
-    expect(readOverviewRange()).toBe('60d')
+    rememberOverviewRange('91d')
+    expect(readOverviewRange()).toBe('91d')
   })
 
   it('keeps the pick for this page when storage cannot be read at all', () => {
@@ -77,10 +77,10 @@ describe('overview range store', () => {
         },
       }),
     )
-    rememberOverviewRange('60d')
+    rememberOverviewRange('91d')
     vi.stubGlobal('localStorage', memoryStorage())
     rememberOverviewRange('7d')
-    localStorage.setItem(PORTAL_RESULTS_RANGE_STORAGE_KEY, '90d')
-    expect(readOverviewRange()).toBe('90d')
+    localStorage.setItem(PORTAL_RESULTS_RANGE_STORAGE_KEY, '175d')
+    expect(readOverviewRange()).toBe('175d')
   })
 })

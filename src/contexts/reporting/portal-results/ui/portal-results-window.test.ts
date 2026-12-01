@@ -1,39 +1,35 @@
 import { describe, expect, it } from 'vitest'
-import { DASHBOARD_RANGE_LABELS } from '#/shared/dashboard/dashboard-range'
 import {
   PORTAL_OVERVIEW_RANGES,
-  PORTAL_RESULTS_RANGES,
   currentPeriodLabel,
   dayCount,
   formatDayRange,
-  priorPeriodLabel,
   storedOverviewRange,
-  storedResultsRange,
   windowCaption,
   windowFooter,
   zoneTimeLabel,
 } from './portal-results-window'
 
 describe('formatDayRange', () => {
-  it('writes a range inside one month as "1–30 Sep"', () => {
-    expect(formatDayRange('2026-09-01', '2026-09-30')).toBe('1–30 Sep')
+  it('writes a range inside one month as "Sep 1 – Sep 30"', () => {
+    expect(formatDayRange('2026-09-01', '2026-09-30')).toBe('Sep 1 – Sep 30')
   })
 
   it('names both months when the range crosses one', () => {
-    expect(formatDayRange('2026-08-28', '2026-09-03')).toBe('28 Aug – 3 Sep')
+    expect(formatDayRange('2026-08-28', '2026-09-03')).toBe('Aug 28 – Sep 3')
   })
 
   it('adds the year only when the range crosses a year', () => {
-    expect(formatDayRange('2025-12-28', '2026-01-03')).toBe('28 Dec 2025 – 3 Jan 2026')
+    expect(formatDayRange('2025-12-28', '2026-01-03')).toBe('Dec 28, 2025 – Jan 3, 2026')
   })
 
   it('writes a single day as one date', () => {
-    expect(formatDayRange('2026-09-30', '2026-09-30')).toBe('30 Sep')
+    expect(formatDayRange('2026-09-30', '2026-09-30')).toBe('Sep 30')
   })
 
   it('does not depend on the reader locale for month names', () => {
     // en-GB prints "Sept"; the boards say "Sep".
-    expect(formatDayRange('2026-09-01', '2026-09-07')).toBe('1–7 Sep')
+    expect(formatDayRange('2026-09-01', '2026-09-07')).toBe('Sep 1 – Sep 7')
   })
 })
 
@@ -54,43 +50,26 @@ describe('the window texts', () => {
   }
 
   it('names the window and the Property zone it was cut in, as a place', () => {
-    expect(windowCaption(days, 'Europe/Sofia')).toBe('1–30 Sep, Sofia time')
-    expect(windowCaption(days, 'America/New_York')).toBe('1–30 Sep, New York time')
+    expect(windowCaption(days, 'Europe/Sofia')).toBe('Sep 1 – Sep 30, Sofia time')
+    expect(windowCaption(days, 'America/New_York')).toBe('Sep 1 – Sep 30, New York time')
   })
 
-  it('names the periods in the legend and the table from the days the figures cover', () => {
+  it('names the current period in the legend from the days the figures cover', () => {
     expect(currentPeriodLabel(days)).toBe('Last 30 days')
-    expect(priorPeriodLabel(days)).toBe('The 30 days before')
-    const week = {
-      ...days,
-      start: '2026-09-24',
-      compareStart: '2026-09-17',
-      compareEnd: '2026-09-23',
-    }
+    const week = { ...days, start: '2026-09-24' }
     expect(currentPeriodLabel(week)).toBe('Last 7 days')
-    expect(priorPeriodLabel(week)).toBe('The 7 days before')
-    expect(priorPeriodLabel({ ...days, start: '2026-09-30' })).toBe('The day before')
   })
 
-  it('puts both periods and the comparison floor in the footer', () => {
-    expect(windowFooter(days, 'Europe/Sofia', 10, false)).toBe(
-      '1–30 Sep against 2–31 Aug, Sofia time · Averages compare only when both periods have at least 10 ratings.',
+  it('puts both periods and the floor of an average in the footer', () => {
+    expect(windowFooter(days, 'Europe/Sofia')).toBe(
+      'Sep 1 – Sep 30 against Aug 2 – Aug 31, Sofia time · A change in an average shows from 5 ratings in each period.',
     )
-  })
-
-  it('has no comparison sentence when the comparison is off or All Time has none', () => {
-    expect(windowFooter(null, 'Europe/Sofia', 10, false)).toBe('All time, Sofia time')
   })
 
   it('leaves the comparison out of the footer when it is off', () => {
     expect(
-      windowFooter(
-        { ...days, compareStart: null, compareEnd: null },
-        'Europe/Sofia',
-        10,
-        false,
-      ),
-    ).toBe('1–30 Sep, Sofia time')
+      windowFooter({ ...days, compareStart: null, compareEnd: null }, 'Europe/Sofia'),
+    ).toBe('Sep 1 – Sep 30, Sofia time')
   })
 })
 
@@ -109,72 +88,31 @@ describe('zoneTimeLabel', () => {
   })
 })
 
-describe('PORTAL_RESULTS_RANGES', () => {
-  it('offers the presets the server reads, All time last', () => {
-    expect(PORTAL_RESULTS_RANGES.map((range) => range.value)).toEqual([
-      '7d',
-      '30d',
-      '60d',
-      '90d',
-      'all',
-    ])
-  })
-
-  it('words each window the way the dashboard range does: one vocabulary, a longer list', () => {
-    expect(PORTAL_RESULTS_RANGES.map((range) => range.label)).toEqual([
-      '7 days',
-      '30 days',
-      '60 days',
-      '90 days',
-      'All time',
-    ])
-    for (const range of PORTAL_RESULTS_RANGES) {
-      if (range.value in DASHBOARD_RANGE_LABELS) {
-        expect(range.label).toBe(
-          DASHBOARD_RANGE_LABELS[range.value as keyof typeof DASHBOARD_RANGE_LABELS],
-        )
-      }
-    }
-  })
-})
-
-describe('storedResultsRange', () => {
-  it('keeps a remembered range the picker offers', () => {
-    expect(storedResultsRange('7d')).toBe('7d')
-    expect(storedResultsRange('all')).toBe('all')
-  })
-
-  it('falls back to 30 days for a range the server reads but the picker does not offer', () => {
-    // 180d is a valid preset for other views; here it would leave the Select empty.
-    expect(storedResultsRange('180d')).toBe('30d')
-  })
-
-  it('falls back to 30 days for nothing, or for something stale or hand-edited', () => {
-    expect(storedResultsRange(null)).toBe('30d')
-    expect(storedResultsRange('yesterday')).toBe('30d')
-  })
-})
-
 describe('the ranges the Portals overview offers', () => {
-  it('are the Results tab ranges without All Time, which is a lifetime figure', () => {
-    expect(PORTAL_OVERVIEW_RANGES.map((range) => range.value)).toEqual([
-      '7d',
-      '30d',
-      '60d',
-      '90d',
+  it('are the four presets of the shared period control, worded as it words them', () => {
+    expect(PORTAL_OVERVIEW_RANGES).toEqual([
+      { value: '7d', label: '7 days' },
+      { value: '28d', label: '28 days' },
+      { value: '91d', label: '3 months' },
+      { value: '175d', label: '6 months' },
     ])
-    expect(PORTAL_OVERVIEW_RANGES.map((range) => range.label)).toEqual(
-      PORTAL_RESULTS_RANGES.filter((range) => range.value !== 'all').map(
-        (range) => range.label,
-      ),
-    )
   })
 
-  it('follow the reader from the Results tab, except where All Time was left on', () => {
+  it('keeps a remembered preset', () => {
     expect(storedOverviewRange('7d')).toBe('7d')
-    expect(storedOverviewRange('90d')).toBe('90d')
-    expect(storedOverviewRange('all')).toBe('30d')
-    expect(storedOverviewRange('180d')).toBe('30d')
-    expect(storedOverviewRange(null)).toBe('30d')
+    expect(storedOverviewRange('28d')).toBe('28d')
+    expect(storedOverviewRange('175d')).toBe('175d')
+  })
+
+  it('maps a choice kept before the shared control to the nearest preset', () => {
+    expect(storedOverviewRange('30d')).toBe('28d')
+    expect(storedOverviewRange('60d')).toBe('91d')
+    expect(storedOverviewRange('90d')).toBe('91d')
+    expect(storedOverviewRange('all')).toBe('175d')
+  })
+
+  it('opens on 28 days for nothing, or for something stale or hand-edited', () => {
+    expect(storedOverviewRange(null)).toBe('28d')
+    expect(storedOverviewRange('yesterday')).toBe('28d')
   })
 })

@@ -1,25 +1,26 @@
 import type { PortalPublicationState } from '#/contexts/portal/public-api'
-// Portal Results tab — the range is a viewing preference
-// that follows the reader from portal to portal; the figures come from one
-// server read per range, always compared with the period before. Above them, the Monthly portal goal's
-// line when the route hands one in; the tab keeps its loading state while that
-// line is read, so the line never pushes the figures down once they are drawn.
+// Portal Results tab — the period and the Compare switch are the page's
+// address (`?period=`, `?compare=`), so a link carries them; the figures come
+// from one server read per period and comparison. While a new choice loads the
+// figures before it stay on screen. Above them, the Monthly portal goal's line
+// when the route hands one in; the tab keeps its loading state while that line
+// is read, so the line never pushes the figures down once they are drawn.
 
-import { useState, useEffect, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import type { getPortalAnalyticsFn } from '#/contexts/reporting/server/portal-analytics'
 import { portalKeys } from '#/shared/queries/query-keys'
-import type { TimeRangePreset } from '#/contexts/reporting/portal-results/contracts'
+import type { PeriodSelection } from '#/components/ui/period-control-words'
+import type {
+  Period,
+  PeriodCompareChoice,
+} from '#/shared/domain/period/period-vocabulary'
 import { isDarkCapabilityDenial } from '#/shared/auth/capability-denial'
 import { BarChart3 } from 'lucide-react'
 import { EmptyState } from '#/components/ui/empty-state'
 import { RegionError } from '#/components/ui/region-error'
 import { PortalAnalyticsContent } from './portal-analytics-content'
 import { PortalResultsLoading } from './portal-results-loading'
-import {
-  PORTAL_RESULTS_RANGE_STORAGE_KEY,
-  storedResultsRange,
-} from './portal-results-window'
 import { hasFailed, isRetrying } from '#/components/hooks/is-retrying'
 import { usePermissions } from '#/shared/hooks/usePermissions'
 import { useHydrated } from '#/components/hooks/use-hydrated'
@@ -28,6 +29,11 @@ type Props = Readonly<{
   portalId: string
   propertyId: string
   getPortalAnalytics: typeof getPortalAnalyticsFn
+  /** The period asked for, from the page's address. */
+  period: Period
+  /** The comparison asked for, `off` while the Compare switch is off. */
+  compare: PeriodCompareChoice
+  onSelectionChange: (selection: PeriodSelection) => void
   /**
    * Guests can open the portal now. Left out, it is taken to be live; a portal
    * that is not has nothing to count, and its empty state says to publish.
@@ -46,33 +52,6 @@ type Props = Readonly<{
   goalLinePending?: boolean
 }>
 
-// Intentionally global, not per-portal: the selected range is a user-level
-// viewing preference that should follow the reader from portal to portal.
-const TIME_RANGE_KEY = PORTAL_RESULTS_RANGE_STORAGE_KEY
-
-/** Stored preset, validated against the schema the server DTO uses and against
- * the ranges this tab offers. An unchecked cast let any stale, hand-edited or
- * since-removed value through to getPortalAnalyticsFn, where it failed the DTO
- * and pinned the tab on its error branch until the reader happened to click
- * another range. */
-function readStoredTimeRange(): TimeRangePreset {
-  if (typeof window === 'undefined') return '30d'
-  try {
-    return storedResultsRange(localStorage.getItem(TIME_RANGE_KEY))
-  } catch {
-    return '30d'
-  }
-}
-
-function remember(key: string, value: string): void {
-  try {
-    localStorage.setItem(key, value)
-  } catch {
-    // Ignore storage errors (Safari private mode, sandboxed iframes): a
-    // preference write must never take down the tab.
-  }
-}
-
 export function PortalAnalyticsTab({
   goalLine,
   goalLinePending = false,
@@ -87,10 +66,44 @@ export function PortalAnalyticsTab({
   )
 }
 
+/**
+ * getPortalAnalyticsFn authorizes on `dashboard.read`, a different capability
+ * from the `portal.read` that got the reader onto this page — so a deliberate
+ * beta-dark posture surfaces here as a query error (BQC-6.7 / F-PEOPLE).
+ * Degrade those to friendly copy and keep a generic message for real
+ * failures: the raw `.message` was rendering deny reasons like
+ * `capability_disabled` at the reader, in destructive red.
+ */
+function FailedResults({
+  error,
+  onRetry,
+  retrying,
+}: Readonly<{ error: unknown; onRetry: () => void; retrying: boolean }>) {
+  if (isDarkCapabilityDenial(error)) {
+    return (
+      <EmptyState
+        icon={BarChart3}
+        title="Results aren’t available yet"
+        description="Portal results aren’t switched on for this property."
+      />
+    )
+  }
+  return (
+    <RegionError
+      message="Results couldn’t be loaded."
+      onRetry={onRetry}
+      retrying={retrying}
+    />
+  )
+}
+
 function ResultsBody({
   portalId,
   propertyId,
   getPortalAnalytics,
+  period,
+  compare,
+  onSelectionChange,
   pageIsLive = true,
   skipPrivateRating = false,
   publicationState,
@@ -98,15 +111,11 @@ function ResultsBody({
   holding = false,
 }: Omit<Props, 'goalLine' | 'goalLinePending'> & Readonly<{ holding?: boolean }>) {
   const { can } = usePermissions()
-  const [timeRange, setTimeRange] = useState<TimeRangePreset>(readStoredTimeRange)
-
-  useEffect(() => remember(TIME_RANGE_KEY, timeRange), [timeRange])
-
   const query = useQuery({
-    queryKey: portalKeys.analytics(propertyId, portalId, timeRange, true),
+    queryKey: portalKeys.analytics(propertyId, portalId, period, compare),
     queryFn: () =>
-      getPortalAnalytics({ data: { propertyId, portalId, timeRange, compare: true } }),
-    // Changing the range keeps the page on screen while the
+      getPortalAnalytics({ data: { propertyId, portalId, period, compare } }),
+    // Changing the period keeps the page on screen while the
     // new figures load, instead of blanking it.
     placeholderData: keepPreviousData,
   })
@@ -122,25 +131,10 @@ function ResultsBody({
   const failed = hydrated && hasFailed(query)
   if ((loading || holding) && !failed) return <PortalResultsLoading />
 
-  // getPortalAnalyticsFn authorizes on `dashboard.read`, a different capability
-  // from the `portal.read` that got the reader onto this page — so a deliberate
-  // beta-dark posture surfaces here as a query error (BQC-6.7 / F-PEOPLE).
-  // Degrade those to friendly copy and keep a generic message for real
-  // failures: the raw `.message` was rendering deny reasons like
-  // `capability_disabled` at the reader, in destructive red.
   if (failed) {
-    if (isDarkCapabilityDenial(queryError)) {
-      return (
-        <EmptyState
-          icon={BarChart3}
-          title="Results aren’t available yet"
-          description="Portal results aren’t switched on for this property."
-        />
-      )
-    }
     return (
-      <RegionError
-        message="Results couldn’t be loaded."
+      <FailedResults
+        error={queryError}
         onRetry={() => void query.refetch()}
         retrying={isRetrying(query)}
       />
@@ -151,8 +145,8 @@ function ResultsBody({
   return (
     <PortalAnalyticsContent
       data={data}
-      timeRange={timeRange}
-      onTimeRangeChange={setTimeRange}
+      onSelectionChange={onSelectionChange}
+      pending={stale ? { period, compare } : null}
       busy={stale}
       place={{
         propertyId,

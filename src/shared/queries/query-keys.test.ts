@@ -345,22 +345,22 @@ describe('portal preview copy query key', () => {
 })
 
 describe('portal analytics query keys', () => {
-  it('isolates each range within a property-scoped portal analytics subtree', () => {
-    expect(portalKeys.analytics('property-1', 'portal-1', 'last_30_days', true)).toEqual([
+  it('isolates each period within a property-scoped portal analytics subtree', () => {
+    expect(portalKeys.analytics('property-1', 'portal-1', '28d', 'previous')).toEqual([
       'portals',
       'property',
       'property-1',
       'portal',
       'portal-1',
       'analytics',
-      'last_30_days',
-      'compare',
+      '28d',
+      'previous',
     ])
   })
 
-  it('keeps a window read with its comparison apart from one without', () => {
-    expect(portalKeys.analytics('property-1', 'portal-1', '30d', true)).not.toEqual(
-      portalKeys.analytics('property-1', 'portal-1', '30d', false),
+  it('keeps a period read with its comparison apart from one without', () => {
+    expect(portalKeys.analytics('property-1', 'portal-1', '28d', 'previous')).not.toEqual(
+      portalKeys.analytics('property-1', 'portal-1', '28d', 'off'),
     )
   })
 })

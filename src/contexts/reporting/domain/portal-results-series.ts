@@ -96,6 +96,11 @@ export type BuildPortalResultsSeriesInput = Readonly<{
   prior: SeriesWindow | null
   ready: SeriesReadiness
   averageMinSample: number
+  /**
+   * The day counting began. A prior bucket that ends before it was never
+   * counted, so it has no figure (a dash), not a zero.
+   */
+  priorCountedFrom?: string | null
 }>
 
 /** The first and last Property-local day of a half-open window, for its label. */
@@ -136,11 +141,12 @@ function sumOf(
 export function buildPortalResultsSeries(
   input: BuildPortalResultsSeriesInput,
 ): PortalResultsSeries {
-  const { timezone, current, prior, ready, averageMinSample } = input
+  const { timezone, current, prior, ready, averageMinSample, priorCountedFrom } = input
   const startLocalDate = localDateOf(current.startDate, timezone)
   const totalDays = windowLocalDays(current.startDate, current.endDate, timezone)
   const bucketDays = portalSeriesBucketDays(totalDays)
   const bucketCount = Math.ceil(totalDays / bucketDays)
+  const priorStartLocalDate = prior && localDateOf(prior.startDate, timezone)
 
   const buckets = Array.from({ length: bucketCount }, (_, index): PortalSeriesBucket => {
     const offset = index * bucketDays
@@ -149,6 +155,10 @@ export function buildPortalResultsSeries(
     const rating = sumOf(current.rows, index, RATING_KEY)
     const ratingCount = rating?.count ?? 0
     const priorScans = prior && sumOf(prior.rows, index, QUALIFIED_SCAN_KEY)
+    const priorCounted =
+      priorStartLocalDate === null ||
+      !priorCountedFrom ||
+      addLocalDays(priorStartLocalDate, offset + days - 1) >= priorCountedFrom
     const average =
       ready.ratings && rating && ratingCount >= averageMinSample
         ? roundedAverage(rating.total, ratingCount)
@@ -160,7 +170,7 @@ export function buildPortalResultsSeries(
       days,
       scans: ready.scans ? (scans?.total ?? 0) : null,
       priorScans:
-        prior !== null && ready.scans && ready.priorScans
+        prior !== null && ready.scans && ready.priorScans && priorCounted
           ? (priorScans?.total ?? 0)
           : null,
       ratings: ready.ratings ? ratingCount : null,

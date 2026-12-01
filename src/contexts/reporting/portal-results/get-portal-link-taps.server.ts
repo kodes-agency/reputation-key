@@ -1,7 +1,5 @@
-import type {
-  GetPortalAnalyticsDeps,
-  GetPortalAnalyticsInput,
-} from './get-portal-analytics.server'
+import type { GetPortalAnalyticsDeps } from './get-portal-analytics.server'
+import type { OrganizationId, PortalId, PropertyId } from '#/shared/domain/ids'
 import type { AuthContext } from '#/shared/domain/auth-context'
 import { requireDashboardPropertyAccess } from '../property-overview/dashboard-property-access.server'
 
@@ -17,10 +15,13 @@ export const getPortalLinkTaps =
     }>,
   ) =>
   async (
-    input: Pick<
-      GetPortalAnalyticsInput,
-      'organizationId' | 'propertyId' | 'portalId' | 'startDate' | 'endDate'
-    >,
+    input: Readonly<{
+      organizationId: OrganizationId
+      propertyId: PropertyId
+      portalId: PortalId
+      startDate: Date
+      endDate: Date
+    }>,
     ctx: AuthContext,
   ) => {
     await requireDashboardPropertyAccess(deps.propertyAccess, ctx, {

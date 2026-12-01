@@ -15,7 +15,7 @@
 // window itself, the way the single-Portal view does. Properties that share a
 // window share a read, so the number of statements follows the number of
 // distinct windows (time zones), never the number of Portals. The overview
-// compares bounded windows; All Time is available on a single Portal.
+// compares bounded windows, as the single Portal's Results page does.
 //
 // The caller passes the roster: the Portals in scope and the group each is in
 // today. Portal owns that list; Reporting owns the numbers. The caller narrows
