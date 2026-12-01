@@ -1,4 +1,4 @@
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { createFileRoute, redirect, stripSearchParams } from '@tanstack/react-router'
 import {
   keepPreviousData,
   queryOptions,
@@ -36,6 +36,8 @@ export const Route = createFileRoute('/_authenticated/properties/$propertyId/rat
   // First paint: zod only. Every fallback is already applied (a retired or
   // mismatched value reads as the default), so the page never sees a bad one.
   validateSearch: ratingsSearch,
+  // Comparing off is the default, so the address never spells it out.
+  search: { middlewares: [stripSearchParams({ compare: PERIOD_COMPARE_OFF })] },
   // An old `?range=` link opens the period it stands for, once, replacing the
   // address: nothing keeps reading it.
   beforeLoad: ({ location, params }) => {
