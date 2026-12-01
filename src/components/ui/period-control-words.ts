@@ -12,11 +12,14 @@ import {
 import {
   PERIOD_MONTH_COMPARES,
   PERIOD_PRESETS,
+  PERIOD_COMPARE_OFF,
   PERIOD_PRESET_COMPARES,
+  isComparing,
   isPeriodPreset,
   periodCompareFits,
   type Period,
   type PeriodCompare,
+  type PeriodCompareChoice,
   type PeriodPreset,
 } from '#/shared/domain/period/period-vocabulary'
 
@@ -24,7 +27,8 @@ const EN_DASH = '–'
 
 export type PeriodSelection = Readonly<{
   period: Period
-  compare: PeriodCompare
+  /** A comparison, or `off`: comparing is a switch, off by default. */
+  compare: PeriodCompareChoice
 }>
 
 export type PeriodOption = Readonly<{
@@ -119,6 +123,7 @@ function startsBeforeData(
 ): boolean {
   if (outcome.status !== 'planned' || dataStartLocalDate === null) return false
   const { comparison, lookBackStartLocalDate } = outcome.plan
+  if (comparison === null) return false
   return (
     comparison.startLocalDate >= lookBackStartLocalDate &&
     comparison.startLocalDate < dataStartLocalDate
@@ -156,6 +161,7 @@ export function periodCompareOptions(
       profile,
       dataStartLocalDate,
     })
+    const comparison = outcome.status === 'planned' ? outcome.plan.comparison : null
     if (outcome.status !== 'planned' || outcome.plan.comparisonKind === 'none') {
       return {
         value,
@@ -168,7 +174,7 @@ export function periodCompareOptions(
     return {
       value,
       label,
-      dates: formatPeriodRange(outcome.plan.comparison, referenceYear),
+      dates: comparison ? formatPeriodRange(comparison, referenceYear) : null,
       disabled: false,
       reason: null,
     }
@@ -176,9 +182,10 @@ export function periodCompareOptions(
 }
 
 /**
- * The selection a pick leads to. A new period keeps the comparison when it
- * still fits it and takes that period's default when it does not (a month has
- * no "previous period"). A comparison pick leaves the period alone.
+ * The selection a pick leads to. A new period keeps the switch off, and keeps a
+ * comparison when it still fits it and takes that period's default when it
+ * does not (a month has no "previous period"). A comparison pick leaves the
+ * period alone. Turning the switch on is a pick of `defaultCompareOf`.
  */
 export function periodSelectionAfter(
   current: PeriodSelection,
@@ -189,8 +196,21 @@ export function periodSelectionAfter(
   const compare = pick.compare ?? current.compare
   return {
     period,
-    compare: periodCompareFits(period, compare)
-      ? compare
-      : defaultCompareOf(period, defaults),
+    compare:
+      !isComparing(compare) || periodCompareFits(period, compare)
+        ? compare
+        : defaultCompareOf(period, defaults),
+  }
+}
+
+/** The selection after the compare switch moves: on opens with the period's default comparison. */
+export function periodSelectionWithSwitch(
+  current: PeriodSelection,
+  on: boolean,
+  defaults: PeriodProfile['defaultCompare'],
+): PeriodSelection {
+  return {
+    period: current.period,
+    compare: on ? defaultCompareOf(current.period, defaults) : PERIOD_COMPARE_OFF,
   }
 }

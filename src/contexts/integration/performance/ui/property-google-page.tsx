@@ -8,7 +8,7 @@ import { PageHeader } from '#/components/layout/page-header'
 import { NAV_LABEL } from '#/components/layout/nav-labels'
 import { trailCrumbs } from '#/components/layout/page-identity'
 import type {
-  GooglePerformanceCompare,
+  GooglePerformanceCompareChoice,
   GooglePerformancePeriod,
 } from '#/shared/dashboard/google-performance-search'
 import type { GooglePerformanceSelection } from './google-performance-period-words'
@@ -20,7 +20,7 @@ export interface PropertyGooglePageProps {
   property: Readonly<{ id: string; name: string; timezone: string }>
   propertyId: string
   period: GooglePerformancePeriod
-  compare: GooglePerformanceCompare
+  compare: GooglePerformanceCompareChoice
   onSelectionChange: (selection: GooglePerformanceSelection) => void
   performanceFns: GooglePerformanceServerFns
   searchWordsFns?: GoogleSearchWordsServerFns

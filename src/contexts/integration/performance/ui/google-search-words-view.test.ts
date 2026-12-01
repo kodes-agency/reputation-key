@@ -134,6 +134,31 @@ describe('searchWordsView rows', () => {
   })
 })
 
+describe('searchWordsView with comparing off', () => {
+  const alone = () =>
+    view({
+      comparison: 'off',
+      comparisonMonth: null,
+      rows: SEARCH_WORDS_ROWS.map((row) => ({
+        ...row,
+        comparisonValue: null,
+        comparisonThreshold: null,
+      })),
+    })
+
+  it('lists the month with no before bars, changes, notes or comparison month', () => {
+    const words = alone()
+    expect(words.comparisonLabel).toBeNull()
+    expect(words.notes).toEqual([])
+    expect(words.rows.length).toBeGreaterThan(0)
+    for (const row of words.rows) {
+      expect(row.before).toBeNull()
+      expect(row.change).toBeNull()
+      expect(row.note).toBeNull()
+    }
+  })
+})
+
 describe('searchWordsView month lines', () => {
   it('says search words come monthly, whatever the period', () => {
     expect(view().monthLine).toBe(

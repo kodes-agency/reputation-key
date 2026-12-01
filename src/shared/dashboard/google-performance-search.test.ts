@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   GOOGLE_PERFORMANCE_COMPARES,
+  GOOGLE_PERFORMANCE_COMPARE_OFF,
   GOOGLE_PERFORMANCE_MONTH_COMPARES,
   GOOGLE_PERFORMANCE_PERIOD_DEFAULT,
   GOOGLE_PERFORMANCE_PRESETS,
@@ -18,7 +19,8 @@ describe('the Google page period vocabulary', () => {
     expect(GOOGLE_PERFORMANCE_PERIOD_DEFAULT).toBe('28d')
   })
 
-  it('has no way to switch the comparison off', () => {
+  it('keeps the comparisons separate from the off state of the switch', () => {
+    expect(GOOGLE_PERFORMANCE_COMPARE_OFF).toBe('off')
     expect(GOOGLE_PERFORMANCE_COMPARES).toEqual(['previous', 'month_before', 'last_year'])
     expect(GOOGLE_PERFORMANCE_PRESET_COMPARES).toEqual(['previous', 'last_year'])
     expect(GOOGLE_PERFORMANCE_MONTH_COMPARES).toEqual(['month_before', 'last_year'])
@@ -65,10 +67,14 @@ describe('the Google page period vocabulary', () => {
 })
 
 describe('googlePerformanceSearch', () => {
-  it('opens on 28 days against the 28 days before', () => {
+  it('opens on 28 days with comparing off', () => {
     expect(googlePerformanceSearch.parse({})).toEqual({
       period: '28d',
-      compare: 'previous',
+      compare: 'off',
+    })
+    expect(googlePerformanceSearch.parse({ compare: 'off' })).toEqual({
+      period: '28d',
+      compare: 'off',
     })
   })
 
@@ -91,11 +97,14 @@ describe('googlePerformanceSearch', () => {
     }
   })
 
-  it('gives a month with no comparison the month before', () => {
+  it('keeps a month with no comparison off, and opens an old month link on', () => {
     expect(googlePerformanceSearch.parse({ period: '2025-11' })).toMatchObject({
       period: '2025-11',
-      compare: 'month_before',
+      compare: 'off',
     })
+    expect(
+      googlePerformanceSearch.parse({ period: '2025-11', compare: 'last_year' }),
+    ).toMatchObject({ compare: 'last_year' })
   })
 
   it('loads a hand-edited period at 28 days rather than refusing the page', () => {
@@ -111,7 +120,7 @@ describe('googlePerformanceSearch', () => {
     ]) {
       expect(googlePerformanceSearch.parse({ period })).toMatchObject({
         period: '28d',
-        compare: 'previous',
+        compare: 'off',
       })
     }
   })
@@ -131,10 +140,10 @@ describe('googlePerformanceSearch', () => {
     })
   })
 
-  it('falls back to the default for an unknown comparison, including the retired off switch', () => {
-    for (const compare of ['off', 'none', 'year', 7]) {
+  it('reads an unknown comparison as comparing off', () => {
+    for (const compare of ['none', 'year', 7]) {
       expect(googlePerformanceSearch.parse({ period: '7d', compare })).toMatchObject({
-        compare: 'previous',
+        compare: 'off',
       })
     }
   })
@@ -151,7 +160,7 @@ describe('googlePerformanceSearch', () => {
   it('no longer reads the dashboard ?range=', () => {
     expect(googlePerformanceSearch.parse({ range: '180d' })).toEqual({
       period: '28d',
-      compare: 'previous',
+      compare: 'off',
     })
   })
 })

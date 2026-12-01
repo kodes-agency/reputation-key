@@ -225,6 +225,7 @@ export function GooglePerformanceSearchWordsBand({
   propertyName,
   periodKey,
   month,
+  comparing = true,
   serverFns,
 }: Readonly<{
   propertyId: string
@@ -233,9 +234,11 @@ export function GooglePerformanceSearchWordsBand({
   periodKey: string
   /** `YYYY-MM` to read, or undefined for the latest month Google has. */
   month: string | undefined
+  /** The Compare switch is on: the month before is read and drawn. Off: the month alone. */
+  comparing?: boolean
   serverFns: GoogleSearchWordsServerFns
 }>) {
-  const words = useGoogleSearchWords({ propertyId, month, serverFns })
+  const words = useGoogleSearchWords({ propertyId, month, comparing, serverFns })
 
   if (words.cleared) {
     return (

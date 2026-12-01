@@ -11,6 +11,7 @@ import {
   periodCompareOptions,
   periodOptions,
   periodSelectionAfter,
+  periodSelectionWithSwitch,
 } from './period-control-words'
 
 const THROUGH = '2026-11-29'
@@ -105,5 +106,46 @@ describe('period words under a profile', () => {
         defaults,
       ),
     ).toEqual({ period: '7d', compare: 'last_year' })
+  })
+})
+
+describe('the Compare switch', () => {
+  const DEFAULTS = LONG.defaultCompare
+
+  it('is off and shows only the period dates when the comparison is off', () => {
+    const html = render({ compare: 'off' })
+    expect(html).toMatch(/role="switch"[^>]*aria-checked="false"/)
+    expect(html).not.toContain('Compare with')
+    expect(html).not.toContain('Previous period')
+    expect(html).toContain('Nov 2 – Nov 29')
+  })
+
+  it('is on and shows the comparison with its dates when comparing', () => {
+    const html = render({ compare: 'last_year' })
+    expect(html).toMatch(/role="switch"[^>]*aria-checked="true"/)
+    expect(html).toContain('Same weekdays last year')
+    expect(html).toContain('Nov 3, 2025 – Nov 30, 2025')
+  })
+
+  it('turns on to the period default comparison and off to off', () => {
+    expect(
+      periodSelectionWithSwitch({ period: '28d', compare: 'off' }, true, DEFAULTS),
+    ).toEqual({ period: '28d', compare: 'previous' })
+    expect(
+      periodSelectionWithSwitch({ period: '2026-10', compare: 'off' }, true, DEFAULTS),
+    ).toEqual({ period: '2026-10', compare: 'month_before' })
+    expect(
+      periodSelectionWithSwitch({ period: '28d', compare: 'last_year' }, false, DEFAULTS),
+    ).toEqual({ period: '28d', compare: 'off' })
+  })
+
+  it('keeps comparing off when another period is picked', () => {
+    expect(
+      periodSelectionAfter(
+        { period: '28d', compare: 'off' },
+        { period: '2026-10' },
+        DEFAULTS,
+      ),
+    ).toEqual({ period: '2026-10', compare: 'off' })
   })
 })

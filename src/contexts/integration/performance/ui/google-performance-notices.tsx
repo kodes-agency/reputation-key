@@ -55,7 +55,7 @@ export function GooglePerformanceComparisonNote({
   onRetry: () => void
 }>) {
   const { status, kind } = report.comparison
-  if (status === 'ready') return null
+  if (status === 'ready' || status === 'off') return null
   const period = report.period.key
   const fallback = googlePerformanceCompareDefault(period)
   const toFallback = kind === 'last_year' || kind === 'none'

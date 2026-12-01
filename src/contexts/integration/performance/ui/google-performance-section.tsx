@@ -5,7 +5,7 @@ import type {
   PropertyGooglePerformanceResultV2,
 } from '#/shared/google-contracts/google-performance-report-contract'
 import type {
-  GooglePerformanceCompare,
+  GooglePerformanceCompareChoice,
   GooglePerformancePeriod,
 } from '#/shared/dashboard/google-performance-search'
 import { useServedNow } from '#/components/hooks/served-clock'
@@ -334,6 +334,7 @@ function GooglePerformanceRetained({
                       <GooglePerformanceSearchWordsBand
                         {...searchWords}
                         periodKey={report.period.key}
+                        comparing={report.comparison.status !== 'off'}
                         month={searchWordsMonthFor(
                           report.period.key,
                           report.period.confirmedThroughLocalDate,
@@ -424,7 +425,7 @@ export function GooglePerformanceSection({
   propertyName: string
   timezone: string
   period: GooglePerformancePeriod
-  compare: GooglePerformanceCompare
+  compare: GooglePerformanceCompareChoice
   serverFns: GooglePerformanceServerFns
   /** Absent where search words are not offered. */
   searchWordsFns?: GoogleSearchWordsServerFns

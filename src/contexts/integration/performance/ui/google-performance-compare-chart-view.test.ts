@@ -156,6 +156,17 @@ describe('buildCompareChartModel', () => {
     ).toBe('No figures')
   })
 
+  it('draws the current line alone, and reads only the current total, when comparing is off', () => {
+    const model = build({ period: '28d', compare: 'off' })
+    expect(model.currentPath).not.toBe('')
+    expect(model.comparisonPath).toBe('')
+    expect(model.comparisonBars).toHaveLength(0)
+    expect(model.restRows.map((row) => row.key)).toEqual(['current', 'average'])
+    expect(model.rowsAt(5).map((row) => row.key)).toEqual(['current'])
+    expect(model.table[0]).toMatchObject({ comparisonDay: '–', comparison: '–' })
+    expect(model.sentence).not.toContain('Compared with')
+  })
+
   it('reads one point with both days and the change', () => {
     const rows = build({ period: '28d' }).rowsAt(5)
     expect(rows.map((row) => row.key)).toEqual(['current', 'comparison', 'change'])

@@ -8,7 +8,7 @@ import {
 } from '#/shared/domain/ids'
 import { addLocalDays, daysBetween } from '#/shared/domain/local-days'
 import type {
-  GooglePerformanceCompare,
+  GooglePerformanceCompareChoice,
   GooglePerformancePeriod,
 } from '#/shared/dashboard/google-performance-search'
 import type { PropertyGooglePerformanceResultV2 } from '#/shared/google-contracts/google-performance-report-contract'
@@ -125,8 +125,10 @@ function setup(
     clock: () => NOW,
     monotonicNowMs: () => readings[Math.min(reading++, readings.length - 1)]!,
   })
-  const read = (period: GooglePerformancePeriod, compare: GooglePerformanceCompare) =>
-    getPerformance({ propertyId: PROPERTY_ID, period, compare, actor: ACTOR })
+  const read = (
+    period: GooglePerformancePeriod,
+    compare: GooglePerformanceCompareChoice,
+  ) => getPerformance({ propertyId: PROPERTY_ID, period, compare, actor: ACTOR })
   return { read, authorize, fetchReport, issueLease, current }
 }
 
@@ -148,6 +150,42 @@ async function untilAborted(input: FetchInput): Promise<never> {
 }
 
 describe('getPropertyGooglePerformance', () => {
+  it.each([
+    ['28d', '2026-11-02', '2026-11-29'],
+    ['2026-10', '2026-10-01', '2026-10-31'],
+  ] as const)(
+    'reads %s with comparing off as one request for the current window only',
+    async (period, startLocalDate, endLocalDate) => {
+      const { read, fetchReport, current } = setup()
+
+      const result = await read(period, 'off')
+
+      expect(fetchReport).toHaveBeenCalledTimes(1)
+      expect(fetchReport).toHaveBeenCalledWith(
+        expect.objectContaining({ startLocalDate, endLocalDate }),
+        ACTOR,
+        current,
+        'access-token',
+      )
+      const report = ready(result)
+      expect(report.period.compare).toBe('off')
+      expect(report.period.comparison).toBeNull()
+      expect(report.comparison).toEqual({
+        kind: 'off',
+        status: 'off',
+        returnedDays: 0,
+        failure: null,
+      })
+      expect(report.daily.every((entry) => entry.comparison === null)).toBe(true)
+      expect(
+        report.metrics.every(
+          (metric) => metric.comparison === null && metric.change === null,
+        ),
+      ).toBe(true)
+      expect(calls(result)?.current.total).not.toBeNull()
+    },
+  )
+
   it.each([
     ['28d', 'previous', '2026-10-05', '2026-11-29'],
     ['175d', 'previous', '2025-12-15', '2026-11-29'],
@@ -183,7 +221,7 @@ describe('getPropertyGooglePerformance', () => {
       expect(ready(result).comparison).toEqual({
         kind: compare,
         status: 'ready',
-        returnedDays: ready(result).period.comparison.dayCount,
+        returnedDays: ready(result).period.comparison?.dayCount,
         failure: null,
       })
     },

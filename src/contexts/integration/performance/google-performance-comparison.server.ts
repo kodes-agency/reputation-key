@@ -19,7 +19,7 @@ import {
   type PropertyGooglePerformanceReportV2,
 } from '#/shared/google-contracts/google-performance-report-contract'
 import type {
-  GooglePerformanceCompare,
+  GooglePerformanceCompareChoice,
   GooglePerformancePeriod,
 } from '#/shared/dashboard/google-performance-search'
 import type { ProviderContentLeaseDto } from '#/shared/domain/provider-content-lease'
@@ -292,10 +292,8 @@ function planForReads(input: ComposeInput): Readonly<{
     throw new GooglePerformanceReportError()
   }
   if (secondary === null || input.secondary === null) {
-    return {
-      plan,
-      comparisonSource: plan.comparisonKind === 'none' ? null : input.primary,
-    }
+    const reads = plan.comparisonKind === 'none' || plan.comparisonKind === 'off'
+    return { plan, comparisonSource: reads ? null : input.primary }
   }
   if (input.secondary.outcome === 'failed') return { plan, comparisonSource: null }
   if (!sameRange(input.secondary.source.requestedRange, secondary)) {
@@ -311,11 +309,13 @@ function comparisonOf(
 ): GooglePerformanceComparisonV2 {
   const failure = secondary?.outcome === 'failed' ? secondary.failure : null
   const status = googlePerformanceComparisonStatus(
-    plan.comparisonKind === 'none'
-      ? { outcome: 'not_requested' }
-      : failure
-        ? { outcome: 'failed' }
-        : { outcome: 'returned', returnedDays },
+    plan.comparisonKind === 'off'
+      ? { outcome: 'off' }
+      : plan.comparisonKind === 'none'
+        ? { outcome: 'not_requested' }
+        : failure
+          ? { outcome: 'failed' }
+          : { outcome: 'returned', returnedDays },
   )
   return Object.freeze({
     kind: plan.comparisonKind,
@@ -327,7 +327,7 @@ function comparisonOf(
 
 type ComposeInput = Readonly<{
   period: GooglePerformancePeriod
-  compare: GooglePerformanceCompare
+  compare: GooglePerformanceCompareChoice
   timezone: string
   retrievedAt: Date
   contentExpiresAt: Date
@@ -343,7 +343,9 @@ export function composePropertyGooglePerformanceReportV2(
 ): PropertyGooglePerformanceReportV2 {
   const { plan, comparisonSource } = planForReads(input)
   const currentDates = googlePerformanceWindowDates(plan.current)
-  const comparisonDates = googlePerformanceWindowDates(plan.comparison)
+  const comparisonDates = plan.comparison
+    ? googlePerformanceWindowDates(plan.comparison)
+    : []
   const currentIndex = windowFigures(input.primary, currentDates)
   const comparisonIndex =
     comparisonSource && windowFigures(comparisonSource, comparisonDates)

@@ -31,10 +31,12 @@ export function googlePerformanceShownDates(
 export function googlePerformanceEarlierDates(
   report: PropertyGooglePerformanceReportV2,
 ): string {
-  return formatGooglePerformanceRange(
-    report.period.comparison,
-    yearOf(report.period.confirmedThroughLocalDate),
-  )
+  return report.period.comparison
+    ? formatGooglePerformanceRange(
+        report.period.comparison,
+        yearOf(report.period.confirmedThroughLocalDate),
+      )
+    : ''
 }
 
 const monthInstant = (period: string): Date => {
@@ -58,6 +60,7 @@ function loadingWhat(
       : googlePerformancePeriodLabel(pending.period, inProgress)
   }
   if (pending.compare === shown.period.compare) return 'fresh figures'
+  if (pending.compare === 'off') return 'this period on its own'
   if (pending.compare !== 'last_year') return 'the earlier period'
   if (isGooglePerformancePreset(pending.period)) return 'the same weekdays last year'
   const [year = 0, month = 1] = pending.period.split('-').map(Number)

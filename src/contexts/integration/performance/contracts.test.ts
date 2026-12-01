@@ -20,6 +20,8 @@ describe('getPropertyGooglePerformanceInputSchema', () => {
     ['175d', 'last_year'],
     ['2026-10', 'month_before'],
     ['2025-11', 'last_year'],
+    ['28d', 'off'],
+    ['2026-10', 'off'],
   ] as const)('accepts %s compared by %s', (period, compare) => {
     expect(parse({ period, compare })).toMatchObject({
       success: true,
@@ -36,7 +38,7 @@ describe('getPropertyGooglePerformanceInputSchema', () => {
     for (const period of ['30d', '180d', 'all', '2026-13', '2026-1', undefined]) {
       expect(parse({ period, compare: 'previous' }).success).toBe(false)
     }
-    for (const compare of ['off', 'none', undefined]) {
+    for (const compare of ['none', undefined]) {
       expect(parse({ period: '28d', compare }).success).toBe(false)
     }
   })

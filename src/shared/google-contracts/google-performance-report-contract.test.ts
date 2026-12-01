@@ -69,11 +69,14 @@ describe('Property Google Performance contract V2', () => {
     expectTypeOf<
       GooglePerformancePeriodV2['key']
     >().toEqualTypeOf<GooglePerformancePeriod>()
+    expectTypeOf<GooglePerformancePeriodV2['compare']>().toEqualTypeOf<
+      GooglePerformanceCompare | 'off'
+    >()
     expectTypeOf<
-      GooglePerformancePeriodV2['compare']
-    >().toEqualTypeOf<GooglePerformanceCompare>()
+      GooglePerformancePeriodV2['comparison']
+    >().toEqualTypeOf<GooglePerformanceWindow | null>()
     expectTypeOf<GooglePerformanceComparisonV2['kind']>().toEqualTypeOf<
-      GooglePerformanceCompare | 'none'
+      GooglePerformanceCompare | 'none' | 'off'
     >()
   })
 

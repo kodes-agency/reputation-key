@@ -5,7 +5,7 @@
 import { addLocalDays, daysBetween } from '#/shared/domain/local-days'
 import {
   googlePerformanceCompareDefault,
-  type GooglePerformanceCompare,
+  type GooglePerformanceCompareChoice,
   type GooglePerformancePeriod,
 } from '#/shared/dashboard/google-performance-search'
 import {
@@ -30,8 +30,8 @@ import {
 
 export type GooglePerformanceReportFixtureOptions = Readonly<{
   period?: GooglePerformancePeriod
-  /** Defaults to the period's own default comparison. */
-  compare?: GooglePerformanceCompare
+  /** Defaults to the period's own default comparison; `off` is the Compare switch off. */
+  compare?: GooglePerformanceCompareChoice
   confirmedThroughLocalDate?: string
   /** Trailing current days Google has not sent yet. */
   lateDays?: number
@@ -128,11 +128,16 @@ function comparisonOf(
   returnedDays: number,
 ): GooglePerformanceComparisonV2 {
   const status = googlePerformanceComparisonStatus(
-    plan.comparisonKind === 'none'
-      ? { outcome: 'not_requested' }
-      : read === 'failed'
-        ? { outcome: 'failed' }
-        : { outcome: 'returned', returnedDays: read === 'no_figures' ? 0 : returnedDays },
+    plan.comparisonKind === 'off'
+      ? { outcome: 'off' }
+      : plan.comparisonKind === 'none'
+        ? { outcome: 'not_requested' }
+        : read === 'failed'
+          ? { outcome: 'failed' }
+          : {
+              outcome: 'returned',
+              returnedDays: read === 'no_figures' ? 0 : returnedDays,
+            },
   )
   return {
     kind: plan.comparisonKind,
@@ -176,7 +181,9 @@ export function googlePerformanceReportFixture(
   const lateDays = options.lateDays ?? 0
   const gapDays = options.comparisonGapDays ?? 0
   const currentDates = googlePerformanceWindowDates(plan.current)
-  const comparisonDates = googlePerformanceWindowDates(plan.comparison)
+  const comparisonDates = plan.comparison
+    ? googlePerformanceWindowDates(plan.comparison)
+    : []
   const lastSent = plan.current.dayCount - lateDays
   const series = GOOGLE_PERFORMANCE_METRIC_KEYS.map((key) => ({
     key,

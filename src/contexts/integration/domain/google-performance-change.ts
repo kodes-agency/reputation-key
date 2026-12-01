@@ -46,7 +46,7 @@ export type GooglePerformanceMetricFigures = Readonly<{
   change: GooglePerformanceChange | null
 }>
 
-export type GooglePerformanceComparisonStatus = 'ready' | 'no_figures' | 'failed'
+export type GooglePerformanceComparisonStatus = 'ready' | 'no_figures' | 'failed' | 'off'
 
 const isFigure = (value: number | null | undefined): value is number =>
   value !== null && value !== undefined
@@ -126,15 +126,17 @@ export function googlePerformanceReturnedDays(
 }
 
 /**
- * `no_figures` when the comparison was not requested (it starts before the
+ * `off` when the Compare switch is off. `no_figures` when the comparison was not requested (it starts before the
  * look-back) or Google returned nothing for it; the page then names its dates.
  */
 export function googlePerformanceComparisonStatus(
   read:
     | Readonly<{ outcome: 'returned'; returnedDays: number }>
     | Readonly<{ outcome: 'not_requested' }>
-    | Readonly<{ outcome: 'failed' }>,
+    | Readonly<{ outcome: 'failed' }>
+    | Readonly<{ outcome: 'off' }>,
 ): GooglePerformanceComparisonStatus {
+  if (read.outcome === 'off') return 'off'
   if (read.outcome === 'failed') return 'failed'
   if (read.outcome === 'not_requested' || read.returnedDays === 0) return 'no_figures'
   return 'ready'
