@@ -102,10 +102,9 @@ export function PortalResultsFunnel({ data }: Readonly<{ data: PortalAnalyticsDa
           </tbody>
         </table>
       </div>
-      {funnel.comparing && funnel.label ? (
+      {funnel.earlierSentence ? (
         <p className="text-xs text-muted-foreground">
-          Earlier {funnel.label.replace(/^vs /, '')}. Link taps are counted for the whole
-          period only.
+          {funnel.earlierSentence} Link taps are counted for the whole period only.
         </p>
       ) : null}
     </section>

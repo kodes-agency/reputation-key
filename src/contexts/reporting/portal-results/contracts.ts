@@ -172,7 +172,11 @@ export type PortalResultsPeriodView = Readonly<{
   compare: PeriodCompareChoice
   /** The last whole day the figures cover (Property-local). */
   throughLocalDate: string
-  /** The day counting began, or null when readings reach back past the look-back. */
+  /**
+   * The day of the first counted scan or rating, read from just before the
+   * earliest window shown: a date at or before that is any day the records
+   * reach back to, not the first. Null when there is none in reach.
+   */
   dataStartLocalDate: string | null
   /** Whether the earlier period is read whole, in part, not yet, or cannot be. */
   earlierState: EarlierState

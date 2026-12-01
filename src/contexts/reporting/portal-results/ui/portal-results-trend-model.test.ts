@@ -7,10 +7,10 @@ it('uses one scale and keeps dates and page updates outside the values', () => {
   // The last week is the tallest: it sets the scale, the others sit against it.
   expect(model.columns[3]).toMatchObject({ height: 100, countLabel: '116' })
   expect(model.columns[0]?.height).toBeCloseTo((108 / 116) * 100)
-  expect(model.columns[0]).toMatchObject({ dateLabel: '3 Sep' })
-  expect(model.updates).toBe('Page updated 22 Sep')
+  expect(model.columns[0]).toMatchObject({ dateLabel: 'Sep 3' })
+  expect(model.updates).toBe('Page updated Sep 22')
   expect(model.partialCaption).toBeNull()
-  expect(model.columns[2]?.valueLine).toBe('17–23 Sep · 88 scans · page updated')
+  expect(model.columns[2]?.valueLine).toBe('Sep 17 – Sep 23 · 88 scans · page updated')
 })
 it('draws a shorter last bar dashed and says how many days it covers', () => {
   const model = trendModel(
@@ -71,7 +71,7 @@ it('daily buckets have a weekday and day number and a singular scan', () => {
   expect(model.columns[0]).toMatchObject({
     dateLabel: 'Tue',
     dayLabel: '27',
-    valueLine: 'Tue 27 Oct · 1 scan',
+    valueLine: 'Tue Oct 27 · 1 scan',
     partial: false,
   })
 })
@@ -81,6 +81,6 @@ it('summarises unique update days and keeps three dates at most', () => {
     localDate: `2026-09-0${day}`,
   }))
   expect(trendModel(series, markers)?.updates).toBe(
-    'Page updated 1 Sep, 2 Sep, 3 Sep and 2 more',
+    'Page updated Sep 1, Sep 2, Sep 3 and 2 more',
   )
 })

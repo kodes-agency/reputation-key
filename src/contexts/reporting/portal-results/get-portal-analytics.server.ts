@@ -108,24 +108,20 @@ type WindowFacts = Readonly<{
   distribution: readonly PortalRatingBucket[]
 }>
 
+/** One connection and one snapshot per window, so the sums, evidence and star mix agree. */
 const readWindow = async (
   metrics: PortalAnalyticsRepository,
   scope: Scope,
   { startAt, endAt }: Instants,
 ): Promise<WindowFacts> => {
-  const args = [
+  const { sums, evidence, ratingDistribution } = await metrics.getPortalTotals(
     scope.organizationId,
     scope.propertyId,
     scope.portalId,
     startAt,
     endAt,
-  ] as const
-  const [sums, evidence, distribution] = await Promise.all([
-    metrics.getPortalKpiSums(...args),
-    metrics.getPortalMetricEvidence(...args),
-    metrics.getPortalRatingDistribution(...args),
-  ])
-  return { sums, evidence, distribution }
+  )
+  return { sums, evidence, distribution: ratingDistribution }
 }
 
 const readingOf = (window: Instants, facts: WindowFacts): PortalPeriodReading => ({
@@ -270,6 +266,76 @@ function windowsFor(input: GetPortalAnalyticsInput, dataStart: string | null) {
   )
 }
 
+/** Slack either side of a local midnight, so a daylight-saving shift cannot hide a reading. */
+const DATA_START_SLACK_MS = 2 * 86_400_000
+
+/**
+ * Where counting began is read only from just before the earliest window the
+ * page needs: a reading older than that settles it, so a long-running Portal
+ * never scans its history.
+ */
+function dataStartBounds(windows: ResultsWindows, timezone: string) {
+  const current = instantsOf(windows.current, timezone)
+  const earliest = windows.earlierDates
+    ? instantsOf(windows.earlierDates, timezone).startAt
+    : current.startAt
+  return {
+    from: new Date(
+      Math.min(current.startAt.getTime(), earliest.getTime()) - DATA_START_SLACK_MS,
+    ),
+    before: current.endAt,
+  }
+}
+
+/**
+ * The windows of the period asked for, and where counting began. The windows do
+ * not depend on that while Compare is off, so the read then joins the others
+ * (`readLater`); with Compare on it comes first.
+ */
+async function planWindows(
+  metrics: PortalAnalyticsRepository,
+  scope: Scope,
+  input: GetPortalAnalyticsInput,
+) {
+  const unbounded = windowsFor(input, null)
+  if (unbounded === null) throw new Error('The default period is always in range')
+  const bounds = dataStartBounds(unbounded, input.propertyTimezone)
+  const readDataStart = () =>
+    metrics.getPortalFirstReadingLocalDate(
+      scope.organizationId,
+      scope.propertyId,
+      scope.portalId,
+      bounds,
+    )
+  if (unbounded.earlierState === 'off') {
+    return { windows: unbounded, readLater: readDataStart }
+  }
+  const dataStart = await readDataStart()
+  const windows = windowsFor(input, dataStart)
+  if (windows === null) throw new Error('The default period is always in range')
+  return { windows, readLater: () => Promise.resolve(dataStart) }
+}
+
+/** The change over the days both periods have, read only when counting began part-way. */
+async function readMatched(
+  metrics: PortalAnalyticsRepository,
+  scope: Scope,
+  windows: ResultsWindows,
+  timezone: string,
+  since: Date,
+): Promise<PortalResultsPeriodView['matched']> {
+  if (windows.matched === null) return null
+  const instants = {
+    current: instantsOf(windows.matched.current, timezone),
+    earlier: instantsOf(windows.matched.earlier, timezone),
+  }
+  const [current, earlier] = await Promise.all([
+    readWindow(metrics, scope, instants.current),
+    readWindow(metrics, scope, instants.earlier),
+  ])
+  return matchedView(windows, { current, earlier }, instants, since)
+}
+
 export const getPortalAnalytics =
   (deps: GetPortalAnalyticsDeps) =>
   async (
@@ -284,19 +350,9 @@ export const getPortalAnalytics =
     const scope = { organizationId, propertyId, portalId }
     const metrics = deps.portalMetrics
 
-    const dataStart = await metrics.getPortalFirstReadingLocalDate(
-      organizationId,
-      propertyId,
-      portalId,
-    )
-    const windows = windowsFor(input, dataStart)
-    if (windows === null) throw new Error('The default period is always in range')
+    const { windows, readLater } = await planWindows(metrics, scope, input)
     const current = instantsOf(windows.current, tz)
     const earlier = windows.earlier && instantsOf(windows.earlier, tz)
-    const matchedInstants = windows.matched && {
-      current: instantsOf(windows.matched.current, tz),
-      earlier: instantsOf(windows.matched.earlier, tz),
-    }
     const since = qualifiedScansSince()
 
     const [
@@ -304,7 +360,6 @@ export const getPortalAnalytics =
       tapCounts,
       currentFacts,
       earlierFacts,
-      matchedFacts,
       currentWeekly,
       earlierWeekly,
       scanCounts,
@@ -312,17 +367,12 @@ export const getPortalAnalytics =
       ratingLanguages,
       activations,
       todaySoFar,
+      dataStart,
     ] = await Promise.all([
       deps.portalVersions.listResultsLinks(organizationId, propertyId, portalId),
       metrics.getPortalLinkTapCounts({ ...scope, ...current }),
       readWindow(metrics, scope, current),
       earlier ? readWindow(metrics, scope, earlier) : Promise.resolve(null),
-      matchedInstants
-        ? Promise.all([
-            readWindow(metrics, scope, matchedInstants.current),
-            readWindow(metrics, scope, matchedInstants.earlier),
-          ])
-        : Promise.resolve(null),
       weeklyReadings(metrics, scope, tz, current),
       earlier ? weeklyReadings(metrics, scope, tz, earlier) : Promise.resolve(null),
       deps.responseIntegrity.getPortalScanPatterns({
@@ -339,7 +389,9 @@ export const getPortalAnalytics =
         current,
       ),
       readTodaySoFar(metrics, scope, input.now, tz),
+      readLater(),
     ])
+    const matched = await readMatched(metrics, scope, windows, tz, since)
 
     const { kpis, engagementFunnel, ratingDetailShowable } = portalPeriodKpis(
       readingOf(current, currentFacts),
@@ -369,6 +421,7 @@ export const getPortalAnalytics =
         priorScans: kpis.scans.priorValue !== null,
       },
       averageMinSample: PORTAL_RESULTS_THRESHOLDS.averageMinSample,
+      priorCountedFrom: windows.earlierState === 'matched' ? dataStart : null,
     })
     const versionMarkers = activations.flatMap((activation): PortalVersionMarker[] => {
       const marker = placeVersionMarker(activation, current.startAt, current.endAt, tz)
@@ -395,15 +448,7 @@ export const getPortalAnalytics =
           end: windows.earlierDates.endLocalDate,
           dayCount: windows.earlierDates.dayCount,
         },
-        matched:
-          matchedInstants && matchedFacts && earlierFacts
-            ? matchedView(
-                windows,
-                { current: matchedFacts[0], earlier: matchedFacts[1] },
-                matchedInstants,
-                since,
-              )
-            : null,
+        matched,
         todaySoFar: kpis.scans.value === null ? null : todaySoFar,
         scanDays,
       },

@@ -71,7 +71,7 @@ test.describe('Critical workflow: Portal Results on the shared period control', 
     await expect(region.getByRole('radio', { name: /^28 days/ })).toBeChecked()
     const compare = region.getByRole('switch', { name: 'Compare' })
     await expect(compare).not.toBeChecked()
-    await expect(region.getByText(/^Counted through \d{1,2} [A-Z][a-z]{2}/)).toBeVisible()
+    await expect(region.getByText(/^Counted through [A-Z][a-z]{2} \d{1,2}/)).toBeVisible()
     await expect(page).not.toHaveURL(/period=|compare=/)
 
     // Comparing on: counting began after the 28 days before, and the page says so.
@@ -79,7 +79,7 @@ test.describe('Critical workflow: Portal Results on the shared period control', 
     await expect(page).toHaveURL(/compare=previous/)
     await expect(
       region.getByText(
-        /^Counting began \d{1,2} [A-Z][a-z]{2}: nothing earlier to compare with yet\.$/,
+        /^First scan or rating on [A-Z][a-z]{2} \d{1,2}: nothing earlier to compare with yet\.$/,
       ),
     ).toBeVisible()
 

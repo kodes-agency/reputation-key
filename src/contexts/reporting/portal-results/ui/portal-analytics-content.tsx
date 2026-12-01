@@ -36,6 +36,7 @@ export function PortalAnalyticsContent({
       <PortalResultsToolbar
         periodView={data.periodView}
         timezone={data.period.timezone}
+        currentStartLocalDate={data.localDays.start}
         pending={pending}
         onSelectionChange={onSelectionChange}
       />

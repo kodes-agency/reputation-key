@@ -73,18 +73,17 @@ export function weekdayName(localDate: string): string {
   return WEEKDAYS[new Date(utcDay(parseDay(localDate))).getUTCDay()] ?? ''
 }
 
-/** "1–30 Sep", "28 Aug – 3 Sep", or with years when the range crosses one. */
+/**
+ * "Sep 1 – Sep 30", "Oct 3" for one day, or with years when the range crosses
+ * one: month first, as the period control prints its dates.
+ */
 export function formatDayRange(startLocalDate: string, endLocalDate: string): string {
   const start = parseDay(startLocalDate)
   const end = parseDay(endLocalDate)
-  if (startLocalDate === endLocalDate) return `${end.day} ${monthName(end.month)}`
-  if (start.year !== end.year) {
-    return `${start.day} ${monthName(start.month)} ${start.year} – ${end.day} ${monthName(end.month)} ${end.year}`
-  }
-  if (start.month !== end.month) {
-    return `${start.day} ${monthName(start.month)} – ${end.day} ${monthName(end.month)}`
-  }
-  return `${start.day}–${end.day} ${monthName(end.month)}`
+  const withYear = start.year !== end.year
+  const name = ({ year, month, day }: Day) =>
+    `${monthName(month)} ${day}${withYear ? `, ${year}` : ''}`
+  return startLocalDate === endLocalDate ? name(end) : `${name(start)} – ${name(end)}`
 }
 
 const MS_PER_DAY = 86_400_000

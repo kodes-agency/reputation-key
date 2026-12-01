@@ -68,7 +68,7 @@ export const BusyPortal: Story = {
         { timeout: 10_000 },
       ),
     ).toBeVisible()
-    await expect(canvas.getByText('v5 published 22 Sep')).toBeVisible()
+    await expect(canvas.getByText('v5 published Sep 22')).toBeVisible()
   }),
 }
 /** A new choice is loading: the figures before it stay, dimmed, and the control says so. */
@@ -307,14 +307,14 @@ export const OwnersSevenDays: Story = {
   play: playInThemes(async ({ canvas }) => {
     const chart = canvas.getByRole('group', { name: /Scans;/ })
     await expect(chart.querySelectorAll('[data-bucket]')).toHaveLength(7)
-    await expect(canvas.getByText('Page updated 26 Oct, 27 Oct')).toBeVisible()
+    await expect(canvas.getByText('Page updated Oct 26, Oct 27')).toBeVisible()
     chart.focus()
     await userEvent.keyboard('{Home}{ArrowRight}')
     await expect(
-      canvas.getAllByText('Tue 27 Oct · 2 scans · page updated')[0],
+      canvas.getAllByText('Tue Oct 27 · 2 scans · page updated')[0],
     ).toBeVisible()
     await userEvent.keyboard('{End}')
-    await expect(canvas.getAllByText('Sun 1 Nov · 0 scans')[0]).toBeVisible()
+    await expect(canvas.getAllByText('Sun Nov 1 · 0 scans')[0]).toBeVisible()
   }),
 }
 export const OnlyOneNonzeroBar: Story = {
@@ -413,7 +413,7 @@ export const CompareOff: Story = {
     await expect(canvas.getByRole('switch', { name: 'Compare' })).not.toBeChecked()
     await expect(canvas.getByText('Yes, 412 guests scanned the code')).toBeVisible()
     await expect(canvas.queryByText(/\+31/)).toBeNull()
-    await expect(canvas.getByText('Counted through 30 Sep, Sofia time')).toBeVisible()
+    await expect(canvas.getByText('Counted through Sep 30, Sofia time')).toBeVisible()
     await expect(
       canvas.getByText(
         'Today so far: 6 scans · 1 rating · 1 to Google · counted from tomorrow',
@@ -429,7 +429,7 @@ export const CompareOn: Story = {
   play: playInThemes(async ({ canvas }) => {
     await expect(canvas.getByRole('switch', { name: 'Compare' })).toBeChecked()
     // Grey for an ordinary move, with its number and the dates it is against.
-    await expect(canvas.getAllByText(/vs 6 Aug – 2 Sep/)[0]).toBeVisible()
+    await expect(canvas.getAllByText(/vs Aug 6 – Sep 2/)[0]).toBeVisible()
   }),
 }
 export const CompareOn320: Story = { ...CompareOn, parameters: NARROW }
@@ -441,7 +441,7 @@ export const CountingBeganPartWay: Story = {
   play: playInThemes(async ({ canvas }) => {
     await expect(
       canvas.getByText(
-        'Counting began 20 Aug, so the change is read over the same 14 days in both periods.',
+        'First scan or rating on Aug 20, so the change is read over the same 14 days in both periods.',
       ),
     ).toBeVisible()
     // The headline is the whole period; the change is read over the days both have.
@@ -462,7 +462,9 @@ export const NoEarlierRecords: Story = {
   args: { data: RESULTS_NOTHING_EARLIER },
   play: playInThemes(async ({ canvas }) => {
     await expect(
-      canvas.getByText('Counting began 10 Sep: nothing earlier to compare with yet.'),
+      canvas.getByText(
+        'First scan or rating on Sep 10: nothing earlier to compare with yet.',
+      ),
     ).toBeVisible()
     await expect(canvas.getByText('Yes, 412 guests scanned the code')).toBeVisible()
     await expect(canvas.queryByText(/\+31/)).toBeNull()
@@ -489,7 +491,7 @@ export const ThinData: Story = {
   play: playInThemes(async ({ canvas }) => {
     await expect(
       canvas.getByText(
-        'Scanned on 8 Sep, 19 Sep and 27 Sep: too few for a weekly pattern.',
+        'Scanned on Sep 8, Sep 19 and Sep 27: too few for a weekly pattern.',
       ),
     ).toBeVisible()
     await expect(canvas.queryByRole('group', { name: /Scans;/ })).toBeNull()

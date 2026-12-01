@@ -221,6 +221,28 @@ describe('getPortalAnalytics: the period and what it is compared with', () => {
     expect(result.series.buckets.every((week) => week.priorScans === null)).toBe(true)
   })
 
+  it('reads where counting began only from just before the earliest window needed', async () => {
+    const metrics = createFakePortalMetrics()
+    const getPortalFirstReadingLocalDate = vi.fn(metrics.getPortalFirstReadingLocalDate)
+    await runResultsTab(
+      resultsTabDeps({ metrics: { ...metrics, getPortalFirstReadingLocalDate } }),
+    )
+    // October asked for, September compared: from two days before 1 September
+    // to the end of October, never the Portal's whole history.
+    expect(getPortalFirstReadingLocalDate).toHaveBeenCalledTimes(1)
+    expect(getPortalFirstReadingLocalDate).toHaveBeenCalledWith(ORG, PROP, PORT, {
+      from: new Date(SOFIA_PRIOR_START.getTime() - 2 * 86_400_000),
+      before: SOFIA_END,
+    })
+  })
+
+  it('reads each window on one snapshot', async () => {
+    const metrics = createFakePortalMetrics()
+    const getPortalTotals = vi.fn(metrics.getPortalTotals)
+    await runResultsTab(resultsTabDeps({ metrics: { ...metrics, getPortalTotals } }))
+    expect(getPortalTotals).toHaveBeenCalledTimes(2)
+  })
+
   it('says nothing earlier exists when counting began inside the period', async () => {
     const result = await runResultsTab(
       resultsTabDeps({

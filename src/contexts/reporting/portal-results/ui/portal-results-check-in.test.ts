@@ -40,7 +40,7 @@ describe('Are guests using it?', () => {
   ])('compares %i with a number, grey inside ordinary ups and downs', (n, diff, noise) =>
     expect(
       read({ kpis: { ...kpis, scans: resultsCount(n, 412) } }).using.change,
-    ).toMatchObject({ kind: 'count', diff, noise, label: 'vs 6 Aug – 2 Sep' }),
+    ).toMatchObject({ kind: 'count', diff, noise, label: 'vs Aug 6 – Sep 2' }),
   )
   it('gives a move well beyond ordinary ups and downs its colour', () =>
     expect(
@@ -56,7 +56,7 @@ describe('Are guests using it?', () => {
     expect(portalResultsCheckIn(RESULTS_MATCHED, place).using.change).toMatchObject({
       kind: 'count',
       diff: 56,
-      label: 'vs the same 14 days (20 Aug – 2 Sep)',
+      label: 'vs the same 14 days (Aug 20 – Sep 2)',
     }))
   it('gives no change when nothing earlier exists', () =>
     expect(portalResultsCheckIn(RESULTS_NOTHING_EARLIER, place).using.change).toBeNull())
@@ -136,7 +136,7 @@ describe('Are they happy?', () => {
       kind: 'stars',
       diff: 0.1,
       noise: true,
-      label: 'vs 6 Aug – 2 Sep',
+      label: 'vs Aug 6 – Sep 2',
     }))
   it('gives a large move of the average its colour', () =>
     expect(
@@ -165,7 +165,7 @@ describe('Are they happy?', () => {
       }).happy.change,
     ).toEqual({
       kind: 'note',
-      text: '3 ratings vs 6 Aug – 2 Sep: too few to compare averages.',
+      text: '3 ratings vs Aug 6 – Sep 2: too few to compare averages.',
     }))
   it('keeps notes independent from low ratings', () => {
     expect(read().happy.lines).toEqual([
@@ -253,7 +253,7 @@ describe('What else do they tap?', () => {
     ).toBe(answer),
   )
   it('says when counting began', () =>
-    expect(read().links?.hint).toBe('Counted from 1 Nov'))
+    expect(read().links?.hint).toBe('Counted from Nov 1'))
 })
 it.each([
   [1, 'The 1 scan came from the QR code.'],

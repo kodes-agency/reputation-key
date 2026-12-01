@@ -18,7 +18,8 @@ describe('funnelOf', () => {
 
     expect(funnel).toMatchObject({
       comparing: true,
-      label: 'vs 6 Aug – 2 Sep',
+      label: 'vs Aug 6 – Sep 2',
+      earlierSentence: 'Earlier column: Aug 6 – Sep 2.',
       matchedDays: null,
     })
     expect(funnel.rows.map((row) => row.key)).toEqual([
@@ -89,7 +90,10 @@ describe('funnelOf', () => {
     const funnel = funnelOf(RESULTS_MATCHED)
 
     expect(funnel.matchedDays).toBe(14)
-    expect(funnel.label).toBe('vs the same 14 days (20 Aug – 2 Sep)')
+    expect(funnel.label).toBe('vs the same 14 days (Aug 20 – Sep 2)')
+    expect(funnel.earlierSentence).toBe(
+      'Earlier column: the same 14 days, Aug 20 – Sep 2.',
+    )
     expect(byKey(funnel).scans).toMatchObject({ value: 214, earlier: 158 })
   })
 
@@ -106,6 +110,22 @@ describe('funnelOf', () => {
     expect(rows.scans).toMatchObject({ value: 3, earlier: 1 })
     expect(rows.ratings?.shareChange).toBeNull()
     expect(rows.googleOpens?.shareChange).toBeNull()
+  })
+
+  it('prints counts, not a percentage, while fewer than 5 guests are behind a share', () => {
+    const rows = byKey(
+      funnelOf({
+        ...RESULTS_HEALTHY,
+        kpis: {
+          ...RESULTS_HEALTHY.kpis,
+          scans: { ...RESULTS_HEALTHY.kpis.scans, value: 2, priorValue: 4 },
+          ratings: { ...RESULTS_HEALTHY.kpis.ratings, value: 1, priorValue: 2 },
+        },
+      }),
+    )
+
+    expect(rows.ratings?.share).toBe('1 of 2 scans')
+    expect(rows.ratings?.earlierShare).toBe('2 of 4 scans')
   })
 
   it('leaves out link taps when the Portal has none to show, and never compares them', () => {

@@ -8,12 +8,19 @@ import {
   comparisonDataStart,
   type PortalAnalyticsData,
 } from '#/contexts/reporting/portal-results/contracts'
-import { earlierNote, throughLine, todaySoFarLine } from './portal-results-period-words'
+import {
+  currentCoverageNote,
+  earlierNote,
+  throughLine,
+  todaySoFarLine,
+} from './portal-results-period-words'
 import { zoneTimeLabel } from './portal-results-window'
 
 type Props = Readonly<{
   periodView: PortalAnalyticsData['periodView']
   timezone: string
+  /** The first day of the period shown, to say when counting began inside it. */
+  currentStartLocalDate: string
   /** What was just chosen and is still loading; the control keeps naming the shown period. */
   pending?: PeriodSelection | null
   onSelectionChange: (selection: PeriodSelection) => void
@@ -22,11 +29,13 @@ type Props = Readonly<{
 export function PortalResultsToolbar({
   periodView,
   timezone,
+  currentStartLocalDate,
   pending = null,
   onSelectionChange,
 }: Props) {
   const today = todaySoFarLine(periodView.todaySoFar)
-  const earlier = earlierNote(periodView)
+  const earlier =
+    earlierNote(periodView) ?? currentCoverageNote(periodView, currentStartLocalDate)
   return (
     <div className="flex flex-col gap-3">
       <PeriodControl

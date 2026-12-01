@@ -202,7 +202,7 @@ export const NamesTheWindowAndTheFloor: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
-      canvas.getByText('1–30 Sep, Sofia time · all portals'),
+      canvas.getByText('Sep 1 – Sep 30, Sofia time · all portals'),
     ).toBeInTheDocument()
     await expect(
       canvas.getByText(

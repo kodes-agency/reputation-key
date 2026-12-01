@@ -6,6 +6,7 @@
 // Pure, so the wording is pinned by tests.
 
 import type { PortalAnalyticsData } from '#/contexts/reporting/portal-results/contracts'
+import { daysBetween } from '#/shared/domain/local-days'
 import { formatNumber } from '#/shared/format/format'
 import { formatDayRange } from './portal-results-window'
 
@@ -50,6 +51,7 @@ export function scanDaysLine(days: readonly string[]): string {
     : `Scanned on ${dayList(days)}: too few for a weekly pattern.`
 }
 
+/** The first counted scan or rating, which is not necessarily the day the Portal went live. */
 function countingBegan(view: PeriodView): string | null {
   return view.dataStartLocalDate === null
     ? null
@@ -66,15 +68,34 @@ export function earlierNote(view: PeriodView): string | null {
   if (view.earlierState === 'none_yet') {
     return began === null
       ? 'Nothing has been counted yet, so there is nothing earlier to compare with.'
-      : `Counting began ${began}: nothing earlier to compare with yet.`
+      : `First scan or rating on ${began}: nothing earlier to compare with yet.`
   }
   if (view.earlierState === 'matched' && view.matched !== null && began !== null) {
-    return `Counting began ${began}, so the change is read over the same ${view.matched.days} days in both periods.`
+    return `First scan or rating on ${began}, so the change is read over the same ${view.matched.days} days in both periods.`
   }
   if (view.earlierState === 'unavailable') {
     return view.compare === 'last_year'
-      ? `Last year needs a year of records${began === null ? '' : `: counting began ${began}`}.`
+      ? `Last year needs a year of records${began === null ? '' : `: first scan or rating on ${began}`}.`
       : 'That comparison reaches back further than the 24 months of readings kept.'
   }
   return null
+}
+
+/**
+ * While Compare is off: when counting began inside the period, the figures
+ * cover only part of it, and the page says how much. Null when the whole
+ * period is counted, or when the earlier-period notes already say so.
+ */
+export function currentCoverageNote(
+  view: PeriodView,
+  currentStartLocalDate: string,
+): string | null {
+  const began = view.dataStartLocalDate
+  if (view.earlierState !== 'off' || began === null) return null
+  if (began <= currentStartLocalDate) return null
+  const counted = daysBetween(began, view.throughLocalDate) + 1
+  const days = daysBetween(currentStartLocalDate, view.throughLocalDate) + 1
+  return counted < 1
+    ? null
+    : `First scan or rating on ${formatDayRange(began, began)}: ${counted} of these ${days} days are counted.`
 }

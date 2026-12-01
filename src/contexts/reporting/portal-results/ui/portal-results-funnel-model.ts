@@ -8,8 +8,10 @@
 // When counting began part-way into the earlier period the rows read the days
 // both periods have and say how many. Pure: the page draws it, tests pin it.
 
+import { addLocalDays } from '#/shared/domain/local-days'
 import { formatNumber } from '#/shared/format/format'
 import {
+  MIN_EVENTS,
   shareChange,
   type CountChange,
   type ShareChange,
@@ -19,6 +21,7 @@ import type {
   PortalCountKPIValue,
 } from '#/contexts/reporting/portal-results/contracts'
 import { changeBasis, comparisonLabel, countDelta } from './portal-results-change'
+import { formatDayRange } from './portal-results-window'
 
 export type FunnelRowKey = 'scans' | 'ratings' | 'googleOpens' | 'notes' | 'taps'
 
@@ -44,6 +47,8 @@ export type Funnel = Readonly<{
   label: string | null
   /** The days both periods have, when counting began part-way. */
   matchedDays: number | null
+  /** "Earlier column: 6 Aug – 2 Sep."; null while not comparing. */
+  earlierSentence: string | null
 }>
 
 type Counts = Readonly<{
@@ -53,13 +58,17 @@ type Counts = Readonly<{
   feedback: PortalCountKPIValue
 }>
 
-const percentOf = (count: number | null, total: number | null): number | null =>
-  count === null || total === null || total === 0 || count > total
-    ? null
-    : Math.round((count / total) * 100)
-
-const shareText = (percent: number | null, of: string): string | null =>
-  percent === null ? null : `${percent}% of ${of}`
+/**
+ * "29% of scans", or "2 of 3 scans" while the step before has fewer than 5
+ * guests, where a percentage would read as more than it is. Null when there
+ * is nothing to take a share of.
+ */
+function shareText(part: number | null, total: number | null, of: string): string | null {
+  if (part === null || total === null || total === 0 || part > total) return null
+  return total < MIN_EVENTS
+    ? `${part} of ${total} ${of}`
+    : `${Math.round((part / total) * 100)}% of ${of}`
+}
 
 type Side = 'value' | 'priorValue'
 
@@ -70,8 +79,8 @@ function shareOf(
 ): string | null {
   const part = counts[step][side]
   return step === 'ratings'
-    ? shareText(percentOf(part, counts.scans[side]), 'scans')
-    : shareText(percentOf(part, counts.ratings[side]), 'those who rated')
+    ? shareText(part, counts.scans[side], 'scans')
+    : shareText(part, counts.ratings[side], 'those who rated')
 }
 
 function shareChangeOf(counts: Counts, step: 'ratings' | 'googleOpens') {
@@ -114,6 +123,21 @@ function row(
   }
 }
 
+/** What the Earlier column holds: the days both periods have, or the earlier period. */
+function earlierSentence(data: PortalAnalyticsData, matchedDays: number | null) {
+  const { earlierDates, dataStartLocalDate } = data.periodView
+  if (matchedDays !== null && dataStartLocalDate !== null) {
+    const range = formatDayRange(
+      dataStartLocalDate,
+      addLocalDays(dataStartLocalDate, matchedDays - 1),
+    )
+    return `Earlier column: the same ${matchedDays} days, ${range}.`
+  }
+  return earlierDates === null
+    ? 'Earlier column: the period before.'
+    : `Earlier column: ${formatDayRange(earlierDates.start, earlierDates.end)}.`
+}
+
 export function funnelOf(data: PortalAnalyticsData): Funnel {
   const basis = changeBasis(data)
   const comparing = basis !== null
@@ -143,6 +167,7 @@ export function funnelOf(data: PortalAnalyticsData): Funnel {
     comparing,
     label: comparing ? comparisonLabel(data) : null,
     matchedDays: basis?.matchedDays ?? null,
+    earlierSentence: comparing ? earlierSentence(data, basis?.matchedDays ?? null) : null,
   }
 }
 

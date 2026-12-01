@@ -74,10 +74,10 @@ describe('starsChange', () => {
 
 describe('comparisonLabel', () => {
   it('names the dates of the earlier period', () => {
-    expect(comparisonLabel(RESULTS_HEALTHY)).toBe('vs 6 Aug – 2 Sep')
+    expect(comparisonLabel(RESULTS_HEALTHY)).toBe('vs Aug 6 – Sep 2')
   })
 
   it('names the days both periods have when counting began part-way', () => {
-    expect(comparisonLabel(RESULTS_MATCHED)).toBe('vs the same 14 days (20 Aug – 2 Sep)')
+    expect(comparisonLabel(RESULTS_MATCHED)).toBe('vs the same 14 days (Aug 20 – Sep 2)')
   })
 })

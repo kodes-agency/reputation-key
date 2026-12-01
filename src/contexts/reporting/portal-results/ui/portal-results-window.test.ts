@@ -11,25 +11,25 @@ import {
 } from './portal-results-window'
 
 describe('formatDayRange', () => {
-  it('writes a range inside one month as "1–30 Sep"', () => {
-    expect(formatDayRange('2026-09-01', '2026-09-30')).toBe('1–30 Sep')
+  it('writes a range inside one month as "Sep 1 – Sep 30"', () => {
+    expect(formatDayRange('2026-09-01', '2026-09-30')).toBe('Sep 1 – Sep 30')
   })
 
   it('names both months when the range crosses one', () => {
-    expect(formatDayRange('2026-08-28', '2026-09-03')).toBe('28 Aug – 3 Sep')
+    expect(formatDayRange('2026-08-28', '2026-09-03')).toBe('Aug 28 – Sep 3')
   })
 
   it('adds the year only when the range crosses a year', () => {
-    expect(formatDayRange('2025-12-28', '2026-01-03')).toBe('28 Dec 2025 – 3 Jan 2026')
+    expect(formatDayRange('2025-12-28', '2026-01-03')).toBe('Dec 28, 2025 – Jan 3, 2026')
   })
 
   it('writes a single day as one date', () => {
-    expect(formatDayRange('2026-09-30', '2026-09-30')).toBe('30 Sep')
+    expect(formatDayRange('2026-09-30', '2026-09-30')).toBe('Sep 30')
   })
 
   it('does not depend on the reader locale for month names', () => {
     // en-GB prints "Sept"; the boards say "Sep".
-    expect(formatDayRange('2026-09-01', '2026-09-07')).toBe('1–7 Sep')
+    expect(formatDayRange('2026-09-01', '2026-09-07')).toBe('Sep 1 – Sep 7')
   })
 })
 
@@ -50,8 +50,8 @@ describe('the window texts', () => {
   }
 
   it('names the window and the Property zone it was cut in, as a place', () => {
-    expect(windowCaption(days, 'Europe/Sofia')).toBe('1–30 Sep, Sofia time')
-    expect(windowCaption(days, 'America/New_York')).toBe('1–30 Sep, New York time')
+    expect(windowCaption(days, 'Europe/Sofia')).toBe('Sep 1 – Sep 30, Sofia time')
+    expect(windowCaption(days, 'America/New_York')).toBe('Sep 1 – Sep 30, New York time')
   })
 
   it('names the current period in the legend from the days the figures cover', () => {
@@ -62,14 +62,14 @@ describe('the window texts', () => {
 
   it('puts both periods and the floor of an average in the footer', () => {
     expect(windowFooter(days, 'Europe/Sofia')).toBe(
-      '1–30 Sep against 2–31 Aug, Sofia time · A change in an average shows from 5 ratings in each period.',
+      'Sep 1 – Sep 30 against Aug 2 – Aug 31, Sofia time · A change in an average shows from 5 ratings in each period.',
     )
   })
 
   it('leaves the comparison out of the footer when it is off', () => {
     expect(
       windowFooter({ ...days, compareStart: null, compareEnd: null }, 'Europe/Sofia'),
-    ).toBe('1–30 Sep, Sofia time')
+    ).toBe('Sep 1 – Sep 30, Sofia time')
   })
 })
 
