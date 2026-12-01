@@ -119,6 +119,9 @@ export type PortalCountKPIValue = Readonly<{
 /** Why a rating comparison is not shown, so the client never guesses. */
 export type RatingComparisonWithheld = 'sample_too_small' | 'evidence_not_ready'
 
+/** How many ratings gave 1, 2, 3, 4 and 5 stars. */
+export type RatingMix = readonly [number, number, number, number, number]
+
 export type RatingKPIValue = Readonly<{
   /** Eligible rating average. Null means there is no eligible sample. */
   value: number | null
@@ -132,6 +135,13 @@ export type RatingKPIValue = Readonly<{
   comparisonWithheld?: RatingComparisonWithheld | null
   sampleCount: number
   priorSampleCount: number
+  /**
+   * The star mix of each period, on reads that carry it (the Portals overview):
+   * what a change in the average needs to know its own noise. Null when the
+   * mix was not read or does not add up to the ratings counted.
+   */
+  ratingMix?: RatingMix | null
+  priorRatingMix?: RatingMix | null
   evidence: PortalMetricEvidence
 }>
 

@@ -52,6 +52,12 @@ export type PortalResultsWindowReading = Readonly<{
   /** Only cells with at least one counted reading; a missing cell is a verified zero. */
   cells: readonly PortalResultsCell[]
   /**
+   * How many ratings gave each star, one cell per (Portal, group, star) keyed
+   * `portal.rating.star.N`, for the noise of a change in an average. Optional:
+   * a reading without it gives no mix.
+   */
+  starCells?: readonly PortalResultsCell[]
+  /**
    * Every (Portal, group) pair any governed-family reading in the window sits
    * under, counted or not (a reading that fails the quality contract still
    * belongs to its group's evidence). A superset of the cells' pairs.

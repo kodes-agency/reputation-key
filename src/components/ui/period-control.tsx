@@ -268,8 +268,11 @@ function DesktopCompareSelect({
   )
 }
 
-/** The Compare switch: off by default; on opens the period's default comparison. */
-function CompareSwitch({
+/**
+ * The Compare switch: off by default; on opens the period's default comparison.
+ * Exported for the screens that compare without the period control (Staff).
+ */
+export function CompareSwitch({
   on,
   isLoading,
   onToggle,

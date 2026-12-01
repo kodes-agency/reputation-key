@@ -7,6 +7,7 @@ import {
   PERIOD_PRESET_DAYS,
   isPeriodPreset,
 } from '#/shared/domain/period/period-vocabulary'
+import { priorStaffWindow } from '../domain/staff-results-window'
 import { localDaysWindow, priorPeriodDates } from './time-range.server'
 import type { PortalResultsTimeRange } from './get-portal-results-overview.server'
 
@@ -74,9 +75,11 @@ export function portalResultsPrior(
     preset !== 'last-month'
   )
     return priorPeriodDates(preset, start, end, timezone)
-  const days = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / 86400000))
-  return {
-    priorStartDate: shiftPropertyLocalDays(start, -days, timezone),
-    priorEndDate: shiftPropertyLocalDays(end, -days, timezone),
-  }
+  // The calendar words are set against the same elapsed days of the one before.
+  const prior = priorStaffWindow(
+    preset === 'last-month' ? 'last_month' : preset,
+    { startAt: start, endAt: end, ratingsCutoff: end },
+    timezone,
+  )
+  return { priorStartDate: prior.startAt, priorEndDate: prior.endAt }
 }

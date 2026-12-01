@@ -463,13 +463,29 @@ export function createKeys({ userId, organizationId }: TenantScope) {
     resultsCurrent: (
       participationId: string,
       period: 'today' | 'week' | 'month' | 'last_month',
-    ) => [...staffSelfKeys.all, participationId, 'current-results', period] as const,
+      compare = false,
+    ) =>
+      [
+        ...staffSelfKeys.all,
+        participationId,
+        'current-results',
+        period,
+        ...(compare ? (['compare'] as const) : []),
+      ] as const,
     results: (
       participationId: string,
       period: 'today' | 'week' | 'month' | 'last_month',
       ratingsCutoff: string,
+      compare = false,
     ) =>
-      [...staffSelfKeys.all, participationId, 'results', period, ratingsCutoff] as const,
+      [
+        ...staffSelfKeys.all,
+        participationId,
+        'results',
+        period,
+        ratingsCutoff,
+        ...(compare ? (['compare'] as const) : []),
+      ] as const,
     goals: (participationId: string) =>
       [...staffSelfKeys.all, participationId, 'goals'] as const,
     colleagues: (

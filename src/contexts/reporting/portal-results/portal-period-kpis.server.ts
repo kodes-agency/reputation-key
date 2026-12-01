@@ -25,6 +25,7 @@ import type {
   RatingComparisonWithheld,
   RatingKPIValue,
 } from '../domain/dashboard-types'
+import type { RatingMix } from './contracts'
 import {
   averageWithholdReason,
   isAverageShowable,
@@ -174,6 +175,28 @@ function comparisonWithheld(
   return 'sample_too_small'
 }
 
+const RATING_STARS = [1, 2, 3, 4, 5] as const
+
+/** How many ratings gave 1 to 5 stars; null when the read carried no mix that adds up. */
+function starMixOf(reading: PortalPeriodReading | null): RatingMix | null {
+  const row = sumFor(reading, METRIC_KEY.rating)
+  if (!row) return null
+  const mix = RATING_STARS.map(
+    (stars) => sumFor(reading, `${METRIC_KEY.rating}.star.${stars}`)?.count ?? 0,
+  ) as unknown as RatingMix
+  return mix.reduce((total, count) => total + count, 0) === row.count ? mix : null
+}
+
+/** The star mix of each window, only where the read carried one that adds up. */
+function mixesOf(current: PortalPeriodReading, prior: PortalPeriodReading | null) {
+  const ratingMix = starMixOf(current)
+  const priorRatingMix = starMixOf(prior)
+  return {
+    ...(ratingMix ? { ratingMix } : {}),
+    ...(priorRatingMix ? { priorRatingMix } : {}),
+  }
+}
+
 function averageKpi(
   current: PortalPeriodReading,
   prior: PortalPeriodReading | null,
@@ -203,6 +226,7 @@ function averageKpi(
     ),
     sampleCount: now.count,
     priorSampleCount: before.count,
+    ...mixesOf(current, prior),
     evidence,
   }
 }

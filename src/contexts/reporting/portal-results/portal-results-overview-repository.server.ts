@@ -4,7 +4,7 @@ import {
 } from '../readings/effective-readings.server'
 import { readPortalLastScans } from './portal-last-scans.server'
 //
-// Answers for every requested Portal in five statements, however many there
+// Answers for every requested Portal in six statements, however many there
 // are: the governed sums (per Portal, per group the reading sat under, per
 // measure), the groups every reading sat under (counted or not), the
 // unattributed Google-open clicks, the evidence for every family and the personal
@@ -39,6 +39,7 @@ import type {
 import { portalMetricEvidenceSql } from './portal-analytics-evidence.server'
 import {
   PORTAL_DESTINATION_CLICK_KEY,
+  PORTAL_RATING_KEY,
   countedPortalReadingWhere,
   foldEvidenceRows,
   governedPortalWhere,
@@ -68,6 +69,22 @@ function windowedScope(
   )
 }
 
+/** A counted cell of a Portal under the group its reading sat under. */
+function cellOf(
+  row: Readonly<{ portalId: string | null; groupId: string | null }>,
+  metricKey: string,
+  total: number,
+  count: number,
+): PortalResultsCell {
+  return {
+    portalId: toPortalId(row.portalId ?? ''),
+    groupId: row.groupId === null ? null : portalGroupId(row.groupId),
+    metricKey,
+    total,
+    count,
+  }
+}
+
 async function readCells(
   db: Database,
   tx: Tx,
@@ -90,14 +107,49 @@ async function readCells(
   return rows.flatMap((row) =>
     row.portalId === null
       ? []
+      : [cellOf(row, row.metricKey, Number(row.total ?? 0), Number(row.count ?? 0))],
+  )
+}
+
+/**
+ * How many private ratings gave each star, per Portal and group: the mix a
+ * change in an average needs to know its own noise. Counted exactly as the
+ * rating sums are. One cell per star, keyed `portal.rating.star.N`.
+ */
+async function readStarCells(
+  db: Database,
+  tx: Tx,
+  scope: SQL | undefined,
+): Promise<readonly PortalResultsCell[]> {
+  const correctionTips = currentCorrectionTips(db)
+  const value = effectiveValue(correctionTips)
+  const rows = await tx
+    .select({
+      portalId: metricReadings.portalId,
+      groupId: metricReadings.groupId,
+      stars: sql<number>`${value}`,
+      count: count(value),
+    })
+    .from(metricReadings)
+    .leftJoin(correctionTips, eq(correctionTips.readingId, metricReadings.id))
+    .where(
+      and(
+        governedPortalWhere(scope),
+        countedPortalReadingWhere(value),
+        eq(metricReadings.metricKey, PORTAL_RATING_KEY),
+      ),
+    )
+    .groupBy(metricReadings.portalId, metricReadings.groupId, value)
+  return rows.flatMap((row) =>
+    row.portalId === null
+      ? []
       : [
-          {
-            portalId: toPortalId(row.portalId),
-            groupId: row.groupId === null ? null : portalGroupId(row.groupId),
-            metricKey: row.metricKey,
-            total: Number(row.total ?? 0),
-            count: Number(row.count ?? 0),
-          },
+          cellOf(
+            row,
+            `${PORTAL_RATING_KEY}.star.${Number(row.stars)}`,
+            Number(row.stars) * Number(row.count),
+            Number(row.count),
+          ),
         ],
   )
 }
@@ -189,7 +241,7 @@ export const createPortalResultsOverviewRepository = (
           ),
         )
       const scope = windowedScope(organizationId, roster, window)
-      const { cells, readingGroups, unattributed, evidenceRows, lastScans } =
+      const { cells, starCells, readingGroups, unattributed, evidenceRows, lastScans } =
         await withStatementTimeout(db, async (tx) => ({
           lastScans: await readPortalLastScans(
             db,
@@ -199,6 +251,7 @@ export const createPortalResultsOverviewRepository = (
             computedAt,
           ),
           cells: await readCells(db, tx, scope),
+          starCells: await readStarCells(db, tx, scope),
           readingGroups: await readReadingGroups(tx, scope),
           unattributed: await readUnattributedClicks(db, tx, scope),
           evidenceRows: (
@@ -245,6 +298,10 @@ export const createPortalResultsOverviewRepository = (
           (row) => spelled.get(row.id) ?? toPortalId(row.id),
         ),
         cells: cells.map((cell) => ({
+          ...cell,
+          portalId: spelled.get(cell.portalId) ?? cell.portalId,
+        })),
+        starCells: starCells.map((cell) => ({
           ...cell,
           portalId: spelled.get(cell.portalId) ?? cell.portalId,
         })),

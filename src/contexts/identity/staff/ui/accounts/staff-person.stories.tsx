@@ -79,3 +79,18 @@ export const Tablet768: Story = {
 export const Desktop1440: Story = {
   globals: { viewport: { value: 'desktop', isRotated: false } },
 }
+/** Compare on: this month so far against the same days of last month, count and percent. */
+export const ComparedWithLastMonth: Story = {
+  play: async () => {
+    const ui = within(await screen.findByRole('dialog', { name: 'Ana Jones' }))
+    await userEvent.click(await ui.findByRole('switch', { name: 'Compare' }))
+    await expect(
+      await ui.findByText(/This month so far, Nov 1 – Nov 9, against Oct 1 – Oct 9/u),
+    ).toBeVisible()
+    await expect((await ui.findAllByText(/vs last month/u)).length).toBeGreaterThan(0)
+  },
+}
+export const ComparedNarrow320: Story = {
+  ...ComparedWithLastMonth,
+  globals: { viewport: { value: 'narrow' } },
+}

@@ -37,3 +37,16 @@ it('keeps the older day counts rolling, today so far', () => {
     portalResultsPrior('30d', dates.startDate, dates.endDate, 'UTC')?.priorEndDate,
   ).toEqual(new Date('2026-10-04T10:00:00Z'))
 })
+it('sets the calendar words against the same elapsed days of the one before', () => {
+  const wednesday = new Date('2026-12-09T08:00:00Z')
+  const prior = (preset: 'today' | 'week' | 'month' | 'last-month') => {
+    const { startDate, endDate } = portalResultsWindow(preset, wednesday, 'Europe/Sofia')
+    return portalResultsPrior(preset, startDate, endDate, 'Europe/Sofia')
+  }
+  expect(prior('week')).toEqual({
+    priorStartDate: new Date('2026-11-29T22:00:00Z'),
+    priorEndDate: new Date('2026-12-02T08:00:00Z'),
+  })
+  expect(prior('month')?.priorEndDate).toEqual(new Date('2026-11-09T08:00:00Z'))
+  expect(prior('last-month')?.priorStartDate).toEqual(new Date('2026-09-30T21:00:00Z'))
+})

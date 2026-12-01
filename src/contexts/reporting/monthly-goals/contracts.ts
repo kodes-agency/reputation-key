@@ -272,6 +272,23 @@ export type PortalGoalRunningMonth = Readonly<{
   belowPace: boolean | null
   /** The first days of the month, which are never judged: no pace word and no tick. */
   quietDays: boolean
+  /** The same days of the month before; null or absent when it cannot be set against. */
+  sameDaysLastMonth?: PortalGoalSameDaysLastMonth | null
+}>
+
+/**
+ * This month so far set against the same days of the month before (owner
+ * decision 2026-12-01): the figure the month before had by the same day and
+ * time. Present only when the month before was tracked by this goal in the
+ * same measure and its figure can be read; else the card says nothing of it.
+ */
+export type PortalGoalSameDaysLastMonth = Readonly<{
+  /** The month before, counted in this month's measure over the same days. */
+  value: number
+  /** The local day this month is read to, `YYYY-MM-DD`. */
+  thisDay: string
+  /** The local day of the month before it is read to (its last day when it was shorter). */
+  lastDay: string
 }>
 
 /** One published Portal's count this month, under "From your portals". */

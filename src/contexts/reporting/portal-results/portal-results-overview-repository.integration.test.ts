@@ -389,6 +389,36 @@ describe('Portal results overview repository (integration)', () => {
     ])
   })
 
+  it('gives the star mix of the ratings it counts, one cell per star', async () => {
+    const batched = await overview().readWindow({
+      organizationId: ORG,
+      portals: ROSTER,
+      window: WINDOW,
+    })
+    const starsOf = (target: PortalId) =>
+      (batched.starCells ?? [])
+        .filter((cell) => cell.portalId === target)
+        .map(({ groupId, metricKey, count }) => ({ groupId, metricKey, count }))
+        .sort((a, b) =>
+          `${a.metricKey}/${a.groupId}`.localeCompare(`${b.metricKey}/${b.groupId}`),
+        )
+
+    expect(starsOf(BUSY)).toEqual([
+      { groupId: G2, metricKey: 'portal.rating.star.3', count: 1 },
+      { groupId: G1, metricKey: 'portal.rating.star.4', count: 1 },
+      { groupId: G1, metricKey: 'portal.rating.star.5', count: 1 },
+    ])
+    // An invalid rating is in no star, as it is in no rating count.
+    expect(starsOf(INVALID_RATING)).toEqual([])
+    // Every Portal's stars add up to the ratings its own cells count.
+    for (const { portalId: target } of ROSTER) {
+      const counted = batched.cells
+        .filter((cell) => cell.portalId === target && cell.metricKey === 'portal.rating')
+        .reduce((total, cell) => total + cell.count, 0)
+      expect(starsOf(target).reduce((total, cell) => total + cell.count, 0)).toBe(counted)
+    }
+  })
+
   it('reports every group a reading sat under, including readings it could not count', async () => {
     const batched = await overview().readWindow({
       organizationId: ORG,

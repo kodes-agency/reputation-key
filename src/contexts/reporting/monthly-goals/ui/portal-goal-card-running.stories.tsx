@@ -32,6 +32,8 @@ import {
   CARD_STOPPED,
   CARD_STOPPED_NO_DATE,
   CARD_UNREADABLE,
+  CARD_WITH_PACE,
+  CARD_WITH_PACE_FEWER,
 } from './portal-goal-running.stories.fixtures'
 import {
   headlineOf,
@@ -156,6 +158,33 @@ export const OnPace: Story = {
       '30 of 40 private ratings so far. A steady month would be at about 29 by today.',
     )
     await expect(within(ruler).getByText('30 so far')).toBeVisible()
+  },
+}
+
+/** Nov 22: 23 so far against 19 by Oct 22, in grey: inside ordinary ups and downs. */
+export const PaceAgainstLastMonth: Story = {
+  args: { card: read(CARD_WITH_PACE) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('23 private ratings by Nov 22')).toBeVisible()
+    await expect(canvas.getByText(/\+4 · \+21% vs Oct 1–22/u)).toBeVisible()
+    await expectNoSidewaysScroll(canvasElement)
+  },
+}
+
+export const PaceAgainstLastMonth320: Story = {
+  ...PaceAgainstLastMonth,
+  parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
+}
+
+/** Nov 22: 23 against 40 by Oct 22: well below last month, in red. */
+export const PaceFewerThanLastMonth: Story = {
+  args: { card: read(CARD_WITH_PACE_FEWER) },
+  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(/−17 · −4\d% vs Oct 1–22/u)).toBeVisible()
+    await expectNoSidewaysScroll(canvasElement)
   },
 }
 

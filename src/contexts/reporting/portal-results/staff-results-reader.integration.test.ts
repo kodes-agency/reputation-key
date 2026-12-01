@@ -183,6 +183,58 @@ describe.sequential('staff private results and accepted roster (PostgreSQL)', ()
       series: null,
     })
   })
+  it('sets the week so far against the same days of last week, only when asked', async () => {
+    const row = await seed()
+    for (const at of [
+      '2026-11-03T10:00:00Z',
+      '2026-11-03T11:00:00Z',
+      '2026-11-04T09:00:00Z',
+    ])
+      await reading(row, 'scan', at)
+    // Last week's same days: Monday to Wednesday noon, nothing after.
+    for (const at of [
+      '2026-10-27T10:00:00Z',
+      '2026-10-28T10:00:00Z',
+      '2026-10-29T10:00:00Z',
+    ])
+      await reading(row, 'scan', at)
+    for (const value of [5, 5, 4, 4, 3])
+      await reading(row, 'rating', '2026-11-03T10:00:00Z', value)
+    for (const value of [4, 4, 3, 5, 2])
+      await reading(
+        row,
+        'rating',
+        '2026-10-27T10:00:00Z',
+        value,
+        new Date('2026-10-27T12:00:00Z'),
+      )
+
+    expect(await reader().results(scope(row), 'week')).not.toHaveProperty('comparison')
+    expect(await reader().results(scope(row), 'week', true)).toMatchObject({
+      scans: 3,
+      comparison: {
+        scans: 2,
+        days: {
+          start: '2026-11-02',
+          end: '2026-11-04',
+          compareStart: '2026-10-26',
+          compareEnd: '2026-10-28',
+        },
+        ratingMix: [0, 0, 1, 2, 2],
+        priorRatingMix: [0, 1, 1, 2, 1],
+      },
+    })
+  })
+  it('sets today against the same time last week and gives no ratings', async () => {
+    const row = await seed()
+    await reading(row, 'scan', '2026-11-04T09:00:00Z')
+    await reading(row, 'scan', '2026-10-28T09:00:00Z')
+    await reading(row, 'scan', '2026-10-28T13:00:00Z')
+    const today = await reader().results(scope(row), 'today', true)
+    expect(today.comparison?.scans).toBe(1)
+    expect(today.comparison?.days.compareStart).toBe('2026-10-28')
+    expect(today.comparison).not.toHaveProperty('ratingMix')
+  })
   it('shows an average from five ratings and excludes another personal Portal', async () => {
     const row = await seed()
     const other = await seed()

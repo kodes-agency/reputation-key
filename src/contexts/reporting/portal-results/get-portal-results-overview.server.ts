@@ -188,6 +188,7 @@ type WindowIndex = Readonly<{
   period: PortalResultsPeriod
   computedAt: Date
   cells: readonly PortalResultsCell[]
+  starCells: readonly PortalResultsCell[]
   readingGroups: readonly PortalResultsReadingGroup[]
   lastScans?: ReadonlyMap<PortalId, Date>
   evidence: ReadonlyMap<PortalId, MetricPortalMetricEvidenceSet>
@@ -213,6 +214,7 @@ function indexWindow(
     computedAt: reading.computedAt,
     // A reading for a Portal that is not this Property's is not this row's to count.
     cells: reading.cells.filter((cell) => own.has(cell.portalId)),
+    starCells: (reading.starCells ?? []).filter((cell) => own.has(cell.portalId)),
     readingGroups: reading.readingGroups.filter((pair) => own.has(pair.portalId)),
     evidence: new Map([...evidence].filter(([portalId]) => own.has(portalId))),
   }
@@ -301,7 +303,9 @@ function windowReading(
   return {
     // Where the earliest part opens: the honest side for "before scans counted".
     startDate: new Date(earliest),
-    sums: sumCells(parts.flatMap((part) => part.cells).filter(keepCell)),
+    sums: sumCells(
+      parts.flatMap((part) => [...part.cells, ...part.starCells]).filter(keepCell),
+    ),
     evidence: combineEvidence(sets, new Date(latest)),
   }
 }
@@ -474,7 +478,14 @@ function rowsForProperty(
 
 /** Nothing to read: a window with no readings, so a total over no Portals is a ready zero. */
 function emptyWindow(period: PortalResultsPeriod, computedAt: Date): WindowIndex {
-  return { period, computedAt, cells: [], readingGroups: [], evidence: new Map() }
+  return {
+    period,
+    computedAt,
+    cells: [],
+    starCells: [],
+    readingGroups: [],
+    evidence: new Map(),
+  }
 }
 
 /** The total's readings: every Property's own window, added together. */

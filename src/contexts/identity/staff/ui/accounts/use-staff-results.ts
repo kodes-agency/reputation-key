@@ -8,12 +8,13 @@ import type { PortalResultsTimeRange } from '#/contexts/reporting/public-api'
 export function useStaffResults(
   propertyId: string,
   period: PortalResultsTimeRange = 'month',
+  compare = false,
 ) {
   const { can } = usePermissions()
   const { has } = useCapabilities()
   const functions = useStaffFunctions()
   return useQuery({
-    queryKey: portalKeys.resultsOverview(propertyId, period, false),
+    queryKey: portalKeys.resultsOverview(propertyId, period, compare),
     enabled:
       Boolean(propertyId) &&
       can('dashboard.read') &&
@@ -21,7 +22,7 @@ export function useStaffResults(
       has('portal.read'),
     queryFn: () =>
       functions.getPortalResultsOverviewFn({
-        data: { propertyId, timeRange: period, compare: false },
+        data: { propertyId, timeRange: period, compare },
       }),
   })
 }

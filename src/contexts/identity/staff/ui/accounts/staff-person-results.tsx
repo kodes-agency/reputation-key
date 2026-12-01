@@ -1,8 +1,8 @@
 import { useState } from 'react'
+import { CompareSwitch } from '#/components/ui/period-control'
 import { RangeControl } from '#/components/ui/range-control'
 import { SectionTitle } from '#/components/ui/section-title'
 import { FormErrorBanner } from '#/components/forms/form-error-banner'
-import { MetricStrip, Metric, MetricValue } from '#/components/ui/metric-strip'
 import { useStaffResults } from './use-staff-results'
 import { useStaffAccounts } from './staff-accounts-context'
 import { highRatingFromFewGuests } from './staff-rating-hint'
@@ -12,6 +12,12 @@ import {
   staffNoScansLately,
 } from './staff-no-scans-lately'
 import { StaffRatingHint } from './staff-portal-meta'
+import { StaffPersonMetrics } from './staff-person-metrics'
+import {
+  compareDays,
+  staffCompareLine,
+  type StaffComparePeriod,
+} from '../staff-comparison'
 import type { StaffMember } from './staff-account-view'
 
 type Period = 'today' | 'week' | 'month' | 'last-month'
@@ -22,19 +28,30 @@ const PERIODS: readonly Readonly<{ value: Period; label: string }>[] = [
   { value: 'last-month', label: 'Last month' },
 ]
 
+const COMPARE_PERIOD: Readonly<Record<Period, StaffComparePeriod>> = {
+  today: 'today',
+  week: 'week',
+  month: 'month',
+  'last-month': 'last_month',
+}
+
 export function StaffPersonResults({
   member,
   propertyId,
 }: Readonly<{ member: StaffMember; propertyId: string }>) {
   const [period, setPeriod] = useState<Period>('month')
-  const results = useStaffResults(propertyId, period)
+  const [compare, setCompare] = useState(false)
+  const results = useStaffResults(propertyId, period, compare)
   const accounts = useStaffAccounts()
   const row = results.data?.portals.find((portal) => portal.portalId === member.portalId)
-  const zone = results.data?.properties.find(
-    (property) => property.propertyId === propertyId,
-  )?.timezone
+  const property = results.data?.properties.find(
+    (candidate) => candidate.propertyId === propertyId,
+  )
+  const zone = property?.timezone
+  const days = compareDays(property?.localDays)
+  const against = compare && row && days ? { period: COMPARE_PERIOD[period], days } : null
   const now = row?.kpis.scans.evidence.computedAt ?? new Date()
-  const days = zone && row ? staffDaysSince(row.lastScanAt, now, zone) : null
+  const lastScanDays = zone && row ? staffDaysSince(row.lastScanAt, now, zone) : null
   const personalIds = new Set(accounts?.members.map((person) => person.portalId))
   const hint =
     member.portalId &&
@@ -55,7 +72,7 @@ export function StaffPersonResults({
     staffNoScansLately({ ...member, lastScanAt: row.lastScanAt, now, timeZone: zone })
   return (
     <section className="space-y-3" aria-label="Results">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3">
         <SectionTitle>Results</SectionTitle>
         <RangeControl
           variant="select"
@@ -64,28 +81,23 @@ export function StaffPersonResults({
           onValueChange={setPeriod}
           options={PERIODS}
         />
+        <CompareSwitch
+          on={compare}
+          isLoading={compare && results.isFetching && !results.data}
+          onToggle={setCompare}
+        />
       </div>
+      {against ? (
+        <p className="text-sm text-muted-foreground">
+          {staffCompareLine(against.period, against.days)}
+        </p>
+      ) : null}
       <FormErrorBanner error={results.error} />
-      <MetricStrip aria-label="Results" variant="boxed">
-        <Metric label="Scans">
-          <MetricValue value={row?.kpis.scans.value ?? null} />
-        </Metric>
-        <Metric label="Ratings">
-          <MetricValue value={row?.kpis.ratings.value ?? null} />
-        </Metric>
-        <Metric label="Average">
-          <MetricValue value={row?.kpis.avgRating.value ?? null} />
-        </Metric>
-        <Metric label="Private notes">
-          <MetricValue value={row?.kpis.feedback.value ?? null} />
-        </Metric>
-        <Metric label="Opened Google">
-          <MetricValue value={row?.kpis.googleOpens.value ?? null} />
-        </Metric>
-        <Metric label="Last scan">
-          <MetricValue value={staffLastScanWords(days)} />
-        </Metric>
-      </MetricStrip>
+      <StaffPersonMetrics
+        kpis={row?.kpis ?? null}
+        against={against}
+        lastScan={staffLastScanWords(lastScanDays)}
+      />
       {hint ? <StaffRatingHint /> : null}
       {quiet ? <p className="text-sm text-muted-foreground">No scans lately</p> : null}
     </section>
