@@ -1,0 +1,230 @@
+import { describe, expect, it, vi } from 'vitest'
+import { organizationId, propertyId, userId } from '#/shared/domain/ids'
+import { createScopedAuthContext } from '#/shared/testing/scoped-auth-context'
+import { inboxError } from '#/contexts/reputation/domain/inbox-errors'
+import { getRatingsCheckIn } from './get-ratings-check-in.server'
+
+const ORG = organizationId('00000000-0000-4000-8000-0000000000e1')
+const PROPERTY = propertyId('00000000-0000-4000-8000-0000000000e2')
+
+const reader = createScopedAuthContext({
+  organizationId: ORG,
+  userId: userId('reader-1'),
+  permissions: [
+    ['dashboard.read', 'organization'],
+    ['dashboard.fleet_read', 'organization'],
+    ['reply.manage', 'organization'],
+  ],
+})
+const readerWithoutReplies = createScopedAuthContext({
+  organizationId: ORG,
+  userId: userId('reader-2'),
+  permissions: [
+    ['dashboard.read', 'organization'],
+    ['dashboard.fleet_read', 'organization'],
+  ],
+})
+
+/** Wednesday 2026-12-02, 10:00 in Sofia: yesterday is Dec 1. */
+const NOW = new Date('2026-12-02T08:00:00Z')
+
+const analytics = (overrides: Partial<Record<string, number | null>> = {}) => ({
+  targetKind: 'google_review_response' as const,
+  measuredCycleCount: 6,
+  activeCount: 0,
+  currentOverdueCount: 0,
+  respondedOnTimeCount: 5,
+  respondedLateCount: 1,
+  reopenCount: 0,
+  historicalOnboardingExcludedCount: 0,
+  legacyUnknownExcludedCount: 0,
+  averageTimeToResponseMinutes: 120,
+  latestTargetMinutes: 2880,
+  ...overrides,
+})
+
+function build(
+  overrides: Readonly<{
+    stars?: ReadonlyArray<{ date: string; stars: number; count: number }>
+    analytics?: ReturnType<typeof analytics>
+    analyticsError?: unknown
+    countryCode?: string | null
+  }> = {},
+) {
+  const getStarCountsByDay = vi.fn(async () => overrides.stars ?? [])
+  const getReplyFigures = vi.fn(async () => ({
+    totalReviews: 8,
+    repliedCount: 6,
+    medianReplyHours: 5.5,
+    medianTimedCount: 6,
+  }))
+  const getShownNumberChanges = vi.fn(async () => [
+    { at: new Date('2026-10-20T08:00:00Z'), averageRating: 4.3, reviewCount: 205 },
+    { at: new Date('2026-11-12T09:00:00Z'), averageRating: 4.4, reviewCount: 212 },
+  ])
+  const getGoogleReviewTargetAnalytics = vi.fn(async () => {
+    if (overrides.analyticsError) throw overrides.analyticsError
+    return overrides.analytics ?? analytics()
+  })
+  const read = getRatingsCheckIn({
+    serving: { getStarCountsByDay, getReplyFigures },
+    shownNumbers: { getShownNumberChanges },
+    inbox: { getGoogleReviewTargetAnalytics },
+    facts: async () => ({
+      timezone: 'Europe/Sofia',
+      countryCode: overrides.countryCode ?? 'BG',
+    }),
+    propertyAccess: async () => null,
+    clock: () => NOW,
+  })
+  return {
+    read,
+    getStarCountsByDay,
+    getReplyFigures,
+    getShownNumberChanges,
+    getGoogleReviewTargetAnalytics,
+  }
+}
+
+const ask = (
+  period: '28d' | '7d' | '2026-11' | '2027-01' = '28d',
+  compare: 'off' | 'previous' | 'month_before' | 'last_year' = 'off',
+) => ({ organizationId: ORG, propertyId: PROPERTY, period, compare })
+
+describe('getRatingsCheckIn', () => {
+  it('ends the window yesterday and names today so far as its own line', async () => {
+    const { read } = build({
+      stars: [
+        { date: '2026-12-02', stars: 1, count: 1 },
+        { date: '2026-11-20', stars: 5, count: 2 },
+      ],
+    })
+    const result = await read(ask(), reader)
+    if (result.status !== 'ready') throw new Error('expected a report')
+    expect(result.report.period.current).toEqual({
+      startLocalDate: '2026-11-04',
+      endLocalDate: '2026-12-01',
+      dayCount: 28,
+    })
+    expect(result.report.period.throughLocalDate).toBe('2026-12-01')
+    expect(result.report.today.localDate).toBe('2026-12-02')
+  })
+
+  it('asks for one window and no comparison while the switch is off', async () => {
+    const { read, getStarCountsByDay, getReplyFigures } = build()
+    const result = await read(ask('28d', 'off'), reader)
+    if (result.status !== 'ready') throw new Error('expected a report')
+    expect(result.report.period.comparison).toBeNull()
+    expect(result.report.stars.comparison).toBeNull()
+    // the window itself, and today
+    expect(getStarCountsByDay).toHaveBeenCalledTimes(2)
+    expect(getReplyFigures).toHaveBeenCalledTimes(1)
+    expect(result.report.shown.comparison).toEqual({ status: 'off' })
+  })
+
+  it('reads the earlier window too when comparing', async () => {
+    const { read, getStarCountsByDay, getReplyFigures } = build()
+    const result = await read(ask('28d', 'previous'), reader)
+    if (result.status !== 'ready') throw new Error('expected a report')
+    expect(result.report.period.comparison).toEqual({
+      startLocalDate: '2026-10-07',
+      endLocalDate: '2026-11-03',
+      dayCount: 28,
+    })
+    expect(getStarCountsByDay).toHaveBeenCalledTimes(3)
+    expect(getReplyFigures).toHaveBeenCalledTimes(2)
+    expect(result.report.replies).toMatchObject({
+      status: 'ready',
+      comparison: { reviews: 8 },
+    })
+    expect(result.report.shown.comparison).toMatchObject({
+      status: 'ready',
+      point: { rating: 4.3 },
+    })
+  })
+
+  it('leaves reply figures out for a reader who may not reply', async () => {
+    const { read, getReplyFigures, getGoogleReviewTargetAnalytics } = build()
+    const result = await read(ask(), readerWithoutReplies)
+    if (result.status !== 'ready') throw new Error('expected a report')
+    expect(result.report.replies).toEqual({ status: 'hidden' })
+    expect(getReplyFigures).not.toHaveBeenCalled()
+    expect(getGoogleReviewTargetAnalytics).not.toHaveBeenCalled()
+  })
+
+  it('reports the reply target result and the target it was measured against', async () => {
+    const { read, getGoogleReviewTargetAnalytics } = build()
+    const result = await read(ask(), reader)
+    if (result.status !== 'ready') throw new Error('expected a report')
+    expect(result.report.replies).toMatchObject({
+      status: 'ready',
+      targetMinutes: 2880,
+      current: {
+        reviews: 8,
+        replied: 6,
+        medianReplyHours: 5.5,
+        timedReplies: 6,
+        onTime: { status: 'measured', onTime: 5, late: 1 },
+      },
+    })
+    const call = getGoogleReviewTargetAnalytics.mock.calls[0] as unknown as [
+      { propertyId: string; window: { from: Date; to: Date } },
+    ]
+    expect(call[0].window.from.toISOString()).toBe('2026-11-03T22:00:00.000Z')
+    expect(call[0].window.to.toISOString()).toBe('2026-12-01T22:00:00.000Z')
+  })
+
+  it('says not measured when no reply target was measured for the days', async () => {
+    const { read } = build({ analytics: analytics({ measuredCycleCount: 0 }) })
+    const result = await read(ask(), reader)
+    if (result.status !== 'ready') throw new Error('expected a report')
+    expect(result.report.replies).toMatchObject({
+      current: { onTime: { status: 'not_measured' } },
+    })
+  })
+
+  it('says unavailable when the reader may not see reply targets, and rethrows anything else', async () => {
+    const forbidden = build({ analyticsError: inboxError('forbidden', 'no') })
+    const result = await forbidden.read(ask(), reader)
+    if (result.status !== 'ready') throw new Error('expected a report')
+    expect(result.report.replies).toMatchObject({
+      current: { onTime: { status: 'unavailable' } },
+    })
+
+    const broken = build({ analyticsError: new Error('database down') })
+    await expect(broken.read(ask(), reader)).rejects.toThrow('database down')
+  })
+
+  it('answers out_of_range, with the day the figures run to, for a month that has not started', async () => {
+    const { read } = build()
+    await expect(read(ask('2027-01'), reader)).resolves.toEqual({
+      status: 'out_of_range',
+      throughLocalDate: '2026-12-01',
+    })
+  })
+
+  it('starts calendar weeks on Sunday for a US Property', async () => {
+    const { read } = build({ countryCode: 'US' })
+    const result = await read(ask('2026-11'), reader)
+    if (result.status !== 'ready') throw new Error('expected a report')
+    expect(result.report.weekStartsOn).toBe(0)
+    expect(result.report.bars[0]).toMatchObject({
+      startLocalDate: '2026-11-01',
+      endLocalDate: '2026-11-07',
+      unit: 'week',
+    })
+  })
+
+  it('refuses a reader who is not scoped to the Property', async () => {
+    const { read } = build()
+    const outsider = createScopedAuthContext({
+      organizationId: ORG,
+      userId: userId('outsider'),
+      permissions: [['dashboard.read', 'assigned-properties']],
+    })
+    await expect(read(ask(), outsider)).rejects.toMatchObject({
+      _tag: 'DashboardError',
+      code: 'forbidden',
+    })
+  })
+})

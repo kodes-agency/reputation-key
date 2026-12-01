@@ -61,7 +61,17 @@ export type GoogleReviewTargetAnalytics = Readonly<{
   historicalOnboardingExcludedCount: number
   legacyUnknownExcludedCount: number
   averageTimeToResponseMinutes: number | null
+  /**
+   * The reply target, in minutes, snapshotted on the newest measured cycle in
+   * scope; null when none is measured. Each cycle keeps the target in force when
+   * it started, so a target changed in the window leaves earlier cycles on the
+   * old one.
+   */
+  latestTargetMinutes: number | null
 }>
+
+/** Cycles whose clock started at or after `from` and before `to`. */
+export type ResponseTargetWindow = Readonly<{ from: Date; to: Date }>
 
 /** The key of one write-once reminder slot. */
 export type ReminderSlotKey = Readonly<{
@@ -115,6 +125,11 @@ export type ResponseTargetStore = Readonly<{
       organizationId: OrganizationId
       propertyIds: ReadonlyArray<PropertyId> | null
       now: Date
+      /**
+       * Only the cycles whose clock started in the window. A cycle that was
+       * not measured has no start, so a window leaves the excluded counts at 0.
+       */
+      window?: ResponseTargetWindow
     }>,
   ): Promise<GoogleReviewTargetAnalytics>
   getGoogleReviewTargetCountsByProperty(

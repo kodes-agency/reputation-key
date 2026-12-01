@@ -524,3 +524,90 @@ describe('getRecentReviews reply status', () => {
     expect(await statusOf(REVIEW.a)).toBe('none')
   })
 })
+
+describe('getReplyFigures typical reply time', () => {
+  const figures = (org = ORG, prop = PROP) =>
+    stats.getReplyFigures(org, prop, PERIOD_START, PERIOD_END)
+
+  it('is the median of the reply times, not the mean', async () => {
+    const reviewedAt = new Date('2026-10-05T00:00:00.000Z')
+    // 1 h, 2 h and 50 h: the mean is 17.7 h, the middle one is 2 h.
+    for (const [id, hours] of [
+      [REVIEW.a, 1],
+      [REVIEW.b, 2],
+      [REVIEW.c, 50],
+    ] as const) {
+      await insertReview(id, { reviewedAt })
+      await insertGoogleReply(id, {
+        state: 'live',
+        providerUpdatedAt: hoursAfter(reviewedAt, hours),
+      })
+    }
+    await insertReview(REVIEW.d, { reviewedAt })
+
+    expect(await figures()).toEqual({
+      totalReviews: 4,
+      repliedCount: 3,
+      medianReplyHours: 2,
+      medianTimedCount: 3,
+    })
+  })
+
+  it('leaves a reply dated before its review out of the time, and still counts it as replied', async () => {
+    const reviewedAt = new Date('2026-10-05T00:00:00.000Z')
+    await insertReview(REVIEW.a, { reviewedAt })
+    await insertGoogleReply(REVIEW.a, {
+      state: 'live',
+      providerUpdatedAt: hoursAfter(reviewedAt, -3),
+    })
+    await insertReview(REVIEW.b, { reviewedAt })
+    await insertGoogleReply(REVIEW.b, {
+      state: 'live',
+      providerUpdatedAt: hoursAfter(reviewedAt, 6),
+    })
+
+    expect(await figures()).toEqual({
+      totalReviews: 2,
+      repliedCount: 2,
+      medianReplyHours: 6,
+      medianTimedCount: 1,
+    })
+  })
+
+  it('has no typical time when nobody has a reply time, and reads nothing across tenants', async () => {
+    await insertReview(REVIEW.a)
+    await insertGoogleReply(REVIEW.a, { state: 'live', providerUpdatedAt: null })
+
+    expect(await figures()).toEqual({
+      totalReviews: 1,
+      repliedCount: 1,
+      medianReplyHours: null,
+      medianTimedCount: 0,
+    })
+    expect(await figures(OTHER_ORG, PROP)).toEqual({
+      totalReviews: 0,
+      repliedCount: 0,
+      medianReplyHours: null,
+      medianTimedCount: 0,
+    })
+  })
+})
+
+describe('getStarCountsByDay', () => {
+  it('counts reviews per Property-local day and star, inside the period and tenant only', async () => {
+    await insertReview(REVIEW.a, { reviewedAt: new Date('2026-10-05T10:00:00.000Z') })
+    await insertReview(REVIEW.b, { reviewedAt: new Date('2026-10-05T23:30:00.000Z') })
+    await insertReview(REVIEW.c, { reviewedAt: new Date('2026-10-07T00:00:00.000Z') })
+    await insertReview(REVIEW.d, { reviewedAt: new Date('2026-09-20T00:00:00.000Z') })
+    await insertReview(REVIEW.other, {
+      org: OTHER_ORG,
+      prop: OTHER_PROP,
+      reviewedAt: new Date('2026-10-05T00:00:00.000Z'),
+    })
+
+    expect(await stats.getStarCountsByDay(ORG, PROP, PERIOD_START, PERIOD_END)).toEqual([
+      { date: '2026-10-05', stars: 4, count: 2 },
+      { date: '2026-10-07', stars: 4, count: 1 },
+    ])
+  })
+})

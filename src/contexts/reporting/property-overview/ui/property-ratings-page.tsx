@@ -1,99 +1,114 @@
-// Dashboard → Ratings (redesign rows 7a, 8, 9, 10, 12–14).
-import { useId } from 'react'
-import type { DashboardData } from '#/contexts/reporting/public-api'
+// Dashboard → Ratings: a check-in on the period's reviews, replies and the
+// rating Google shows. The period and the comparison it is read against are the
+// page's own (`?period=`, `?compare=`): the shared period control sits above the
+// bands, because what it names is the report on screen.
+import { useRef } from 'react'
+import { useFocusLeavesInert } from '#/components/hooks/use-focus-leaves-inert'
 import { PageShell } from '#/components/layout/page-shell'
 import { PageHeader } from '#/components/layout/page-header'
 import { NAV_LABEL } from '#/components/layout/nav-labels'
 import { trailCrumbs } from '#/components/layout/page-identity'
-import { DashboardRangeControl } from '#/components/features/dashboard/dashboard-range-control'
-import { RangeBusyRegion } from '#/components/features/dashboard/range-busy-region'
-import { GlossaryTerm } from '#/components/ui/glossary-term'
-import { RatingDistributionChart } from '#/components/ui/rating-distribution-chart'
+import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
+import { BusyBar } from '#/components/ui/progress-bar'
+import { PeriodControl } from '#/components/ui/period-control'
+import type { PeriodSelection } from '#/components/ui/period-control-words'
+import { RATINGS_PERIOD_PROFILE } from '#/shared/dashboard/ratings-search'
+import { cn } from '#/shared/class-names/utils'
+import type {
+  RatingsCheckIn,
+  RatingsCheckInResult,
+} from '#/contexts/reporting/ratings-check-in/contracts'
+import { RatingsCheckInReport } from '#/contexts/reporting/ratings-check-in/ui/ratings-check-in-report'
 import {
-  dashboardRangeComparisonLabel,
-  DASHBOARD_RANGE_LABELS,
-  type DashboardRange,
-} from '#/shared/dashboard/dashboard-range'
-import { PropertyReputationTrendChart } from './property-reputation-trend-chart'
-import { formatNumber } from '#/shared/format/format'
-import { MetricDelta } from '#/components/ui/metric-delta'
-import { Metric, MetricStrip, MetricValue } from '#/components/ui/metric-strip'
-import { RatingFigure } from '#/components/ui/rating-figure'
-import { replyTimeMissing, type ReplyTimeMissing } from './reply-time-missing'
+  ratingsLoadingWords,
+  ratingsThroughText,
+  todaySoFarText,
+} from '#/contexts/reporting/ratings-check-in/ui/ratings-status-words'
 
 export interface PropertyRatingsPageProps {
   property: Readonly<{ id: string; name: string }>
-  dashboard: DashboardData
-  /** The range the control shows: the one just chosen. */
-  range: DashboardRange
-  /** The range the figures are for, while the next is read (defaults to `range`). */
-  dataRange?: DashboardRange
-  onRangeChange: (range: DashboardRange) => void
-  /** The next range is being read: the figures shown are the previous range's, dimmed. */
+  /** The report on screen: while the next period loads, the previous one's. */
+  result: RatingsCheckInResult
+  /** What the address names: what the control moves to, and what loads when it differs from the report. */
+  selection: PeriodSelection
+  onSelectionChange: (selection: PeriodSelection) => void
+  /** The next period is being read: the report shown is the previous one's, dimmed. */
   busy?: boolean
 }
 
-const REPLY_TIME_MISSING: Readonly<Record<ReplyTimeMissing, string>> = {
-  no_reviews: 'No reviews needed a reply in this period.',
-  no_replies: 'No reviews have been replied to yet.',
-  no_reply_times: 'Google has not said when these replies were made.',
+function RatingsStatusLine({
+  report,
+  loadingWords,
+}: Readonly<{ report: RatingsCheckIn | null; loadingWords: string }>) {
+  return (
+    <p aria-live="polite" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+      {loadingWords !== '' ? (
+        <span>{loadingWords}</span>
+      ) : report ? (
+        <>
+          <span>
+            <b className="font-medium tabular-nums">{ratingsThroughText(report)}</b>
+          </span>
+          <span aria-hidden="true" className="max-sm:hidden">
+            ·
+          </span>
+          <span className="text-muted-foreground">{todaySoFarText(report)}</span>
+        </>
+      ) : null}
+    </p>
+  )
 }
 
-function formatReplyTime(hours: number): string {
-  if (hours < 1) return 'Less than 1 hour'
-  if (hours < 24) {
-    const rounded = Math.round(hours * 10) / 10
-    return `${formatNumber(rounded)} ${rounded === 1 ? 'hour' : 'hours'}`
-  }
-  const days = Math.round((hours / 24) * 10) / 10
-  return `${formatNumber(days)} ${days === 1 ? 'day' : 'days'}`
+function NoEarlierFigures() {
+  return (
+    <Alert variant="info">
+      <AlertTitle wrap>No earlier figures to compare with</AlertTitle>
+      <AlertDescription>
+        The earlier period starts before the history RepKey holds. Pick a shorter period
+        or another comparison.
+      </AlertDescription>
+    </Alert>
+  )
+}
+
+function OutOfRange() {
+  return (
+    <Alert variant="info">
+      <AlertTitle wrap>These dates are not available</AlertTitle>
+      <AlertDescription>
+        RepKey holds 18 months of reviews, and a month that has not started has none. Pick
+        another period above.
+      </AlertDescription>
+    </Alert>
+  )
 }
 
 export function PropertyRatingsPage({
   property,
-  dashboard,
-  range,
-  dataRange = range,
-  onRangeChange,
+  result,
+  selection,
+  onSelectionChange,
   busy = false,
 }: PropertyRatingsPageProps) {
-  const distributionHeadingId = useId()
-  const { kpis, ratingDistribution, ratingTrend, reviewVolume, replyPerformance } =
-    dashboard
-  const comparisonLabel = dashboardRangeComparisonLabel(dataRange)
-  const hasReviews = kpis.reviews.value > 0
-
-  const ratingContext =
-    kpis.avgRating.value === null ? (
-      'No ratings in this period.'
-    ) : comparisonLabel === null ? null : kpis.avgRating.comparison === null ? (
-      'Needs 10 ratings in each period to compare.'
-    ) : (
-      <MetricDelta value={kpis.avgRating.comparison} comparisonLabel={comparisonLabel} />
-    )
-
-  const reviewContext =
-    comparisonLabel === null ? null : kpis.reviews.trend === null ? (
-      `No reviews in the previous ${DASHBOARD_RANGE_LABELS[dataRange].toLowerCase()} to compare.`
-    ) : (
-      <MetricDelta
-        value={kpis.reviews.trend}
-        unit="percent"
-        comparisonLabel={comparisonLabel}
-      />
-    )
-
-  const replyRateValue = hasReviews
-    ? `${formatNumber(replyPerformance.replyRate, { maximumFractionDigits: 1 })}%`
-    : null
-  const replyRateContext = hasReviews ? null : 'No reviews needed a reply in this period.'
-  const replyTimeValue =
-    replyPerformance.avgReplyHours === null
-      ? null
-      : formatReplyTime(replyPerformance.avgReplyHours)
-  const missingReplyTime = replyTimeMissing(hasReviews, replyPerformance)
-  const replyTimeContext =
-    missingReplyTime === null ? null : REPLY_TIME_MISSING[missingReplyTime]
+  const report = result.status === 'ready' ? result.report : null
+  const shown: PeriodSelection = report
+    ? { period: report.period.key, compare: report.period.compare }
+    : selection
+  const through =
+    result.status === 'ready'
+      ? result.report.period.throughLocalDate
+      : result.throughLocalDate
+  const pending = busy ? selection : null
+  const loadingWords = report && pending ? ratingsLoadingWords(pending, report) : ''
+  // The report on screen goes inert while the next one loads; focus inside it
+  // moves to the period control rather than falling to the page.
+  const controlRef = useRef<HTMLDivElement>(null)
+  const retainedRef = useRef<HTMLDivElement>(null)
+  const focusNotes = useFocusLeavesInert(busy, retainedRef, controlRef)
+  const comparisonMissing =
+    report !== null &&
+    report.period.compare !== 'off' &&
+    report.period.comparisonKind === 'none'
 
   return (
     <PageShell tier="dashboard">
@@ -105,71 +120,41 @@ export function PropertyRatingsPage({
           { propertyId: property.id, propertyName: property.name },
           NAV_LABEL.ratings,
         )}
-        actions={<DashboardRangeControl range={range} onRangeChange={onRangeChange} />}
       />
 
-      <RangeBusyRegion busy={busy}>
-        <MetricStrip aria-label="Ratings summary" variant="ruled">
-          <Metric label="Average rating">
-            <MetricValue
-              value={
-                kpis.avgRating.value === null ? null : (
-                  <RatingFigure value={kpis.avgRating.value} size="lg" />
-                )
-              }
-              detail={ratingContext}
-            />
-          </Metric>
-          <Metric label="Reviews">
-            <MetricValue
-              value={formatNumber(kpis.reviews.value)}
-              detail={reviewContext}
-            />
-          </Metric>
-          <Metric label={<GlossaryTerm term="reply-rate" />}>
-            <MetricValue value={replyRateValue} detail={replyRateContext} />
-          </Metric>
-        </MetricStrip>
-
-        <section aria-labelledby="ratings-trend-title" className="min-w-0 space-y-3">
-          <h2 id="ratings-trend-title" className="text-lg font-semibold tracking-tight">
-            Rating over time
-          </h2>
-          <PropertyReputationTrendChart
-            ratingTrend={ratingTrend}
-            reviewVolume={reviewVolume}
-            range={dataRange}
+      <div className="flex flex-col gap-4">
+        <div ref={controlRef}>
+          <PeriodControl
+            period={shown.period}
+            compare={shown.compare}
+            throughLocalDate={through}
+            profile={RATINGS_PERIOD_PROFILE}
+            pending={pending}
+            onChange={onSelectionChange}
           />
-        </section>
-
-        <section aria-labelledby={distributionHeadingId} className="min-w-0 space-y-3">
-          <h2 id={distributionHeadingId} className="text-lg font-semibold tracking-tight">
-            Rating mix
-          </h2>
-          <RatingDistributionChart
-            distribution={ratingDistribution}
-            labelledBy={distributionHeadingId}
-            label="Rating mix"
-          />
-        </section>
-
-        <section aria-labelledby="ratings-responding-title" className="space-y-3">
-          <h2
-            id="ratings-responding-title"
-            className="text-lg font-semibold tracking-tight"
-          >
-            Responding
-          </h2>
-          <MetricStrip aria-label="Responding" variant="ruled">
-            <Metric label="Reply rate">
-              <MetricValue value={replyRateValue} detail={replyRateContext} />
-            </Metric>
-            <Metric label={<GlossaryTerm term="reply-time" />}>
-              <MetricValue value={replyTimeValue} detail={replyTimeContext} />
-            </Metric>
-          </MetricStrip>
-        </section>
-      </RangeBusyRegion>
+        </div>
+        <RatingsStatusLine report={report} loadingWords={loadingWords} />
+        {comparisonMissing ? <NoEarlierFigures /> : null}
+        {report === null ? (
+          <OutOfRange />
+        ) : (
+          <div className="flex flex-col gap-2">
+            {busy ? <BusyBar label="Loading reviews" /> : null}
+            <div
+              ref={retainedRef}
+              {...focusNotes}
+              aria-busy={busy}
+              inert={busy}
+              className={cn(
+                'transition-opacity duration-300 motion-reduce:transition-none',
+                busy && 'opacity-50',
+              )}
+            >
+              <RatingsCheckInReport report={report} />
+            </div>
+          </div>
+        )}
+      </div>
     </PageShell>
   )
 }

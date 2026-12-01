@@ -47,6 +47,27 @@ export type ServingReplyPerformanceRow = Readonly<{
   avgReplyHours: number | null
 }>
 
+/**
+ * The Ratings page's reply figures: the same replied count as
+ * `ServingReplyPerformanceRow`, and the typical (median) time. The median is
+ * of replies that came at or after their review; `medianTimedCount` says how
+ * many that is, and `medianReplyHours` is null when none did.
+ */
+export type ServingReplyFiguresRow = Readonly<{
+  totalReviews: number
+  repliedCount: number
+  medianReplyHours: number | null
+  medianTimedCount: number
+}>
+
+/** Reviews created on one Property-local day with one star rating. */
+export type ServingStarDayRow = Readonly<{
+  /** `YYYY-MM-DD` in the Property's time zone. */
+  date: string
+  stars: number
+  count: number
+}>
+
 /** Recent review row with reply status ('published' when Google shows a reply). */
 export type ServingRecentReviewRow = Readonly<{
   id: string
@@ -101,6 +122,22 @@ export type ReviewServingStats = Readonly<{
     startDate: Date,
     endDate: Date,
   ): Promise<ServingReplyPerformanceRow>
+
+  /** Reply count and typical reply time for a period (eligible reviews only). */
+  getReplyFigures(
+    organizationId: OrganizationId,
+    propertyId: PropertyId,
+    startDate: Date,
+    endDate: Date,
+  ): Promise<ServingReplyFiguresRow>
+
+  /** Reviews per Property-local day and star for a period (eligible content only). */
+  getStarCountsByDay(
+    organizationId: OrganizationId,
+    propertyId: PropertyId,
+    startDate: Date,
+    endDate: Date,
+  ): Promise<readonly ServingStarDayRow[]>
 
   /** Last N eligible reviews with reply status (no date filter). */
   getRecentReviews(

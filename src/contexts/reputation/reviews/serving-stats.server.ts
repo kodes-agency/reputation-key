@@ -207,6 +207,63 @@ const servableRecentReview = (row: RecentReviewSelection): ServingRecentReviewRo
     ? []
     : [{ ...row, rating: row.rating, reviewedAt: row.reviewedAt }]
 
+type ReplyFiguresRow = Readonly<{
+  totalReviews: number
+  repliedCount: number
+  timedCount: number
+  avgHours: number
+  medianHours: number | null
+  medianTimedCount: number
+}>
+
+/**
+ * THE reply read over the serving scope: one pass for the replied count, the
+ * mean the Overview rounds and the median the Ratings page shows.
+ */
+async function readReplyFigures(
+  deps: { db: Database; clock: Clock },
+  organizationId: OrganizationId,
+  propertyId: PropertyId,
+  startDate: Date,
+  endDate: Date,
+): Promise<ReplyFiguresRow> {
+  const repKeyReply = publishedRepKeyReply(deps.db, organizationId)
+  const replyAt = sql`COALESCE(${repKeyReply.publishedAt}, ${googleReplyObservations.providerUpdatedAt})`
+  const hours = sql`EXTRACT(EPOCH FROM (${replyAt} - ${reviewSourceContents.reviewedAt})) / 3600`
+  const rows = await deps.db
+    .select({
+      totalReviews: count(),
+      repliedCount: sql<string>`count(*) FILTER (
+        WHERE ${repKeyReply.publishedAt} IS NOT NULL
+          OR ${googleReplyObservationHeads.reviewId} IS NOT NULL
+      )`,
+      timedCount: count(replyAt),
+      avgHours: avg(hours),
+      medianHours: sql<
+        string | null
+      >`percentile_cont(0.5) WITHIN GROUP (ORDER BY ${hours}) FILTER (WHERE ${hours} >= 0)`,
+      medianTimedCount: sql<string>`count(*) FILTER (WHERE ${hours} >= 0)`,
+    })
+    .from(reviews)
+    .innerJoin(reviewSourceContents, reviewContentJoin)
+    .leftJoinLateral(repKeyReply, sql`true`)
+    .leftJoin(googleReplyObservationHeads, liveGoogleReplyHead(organizationId))
+    .leftJoin(googleReplyObservations, headObservation(organizationId))
+    // A reply of an expired review is not servable.
+    .where(
+      servingPeriodWhere(organizationId, propertyId, startDate, endDate, deps.clock()),
+    )
+  const row = rows[0]
+  return {
+    totalReviews: Number(row?.totalReviews ?? 0),
+    repliedCount: Number(row?.repliedCount ?? 0),
+    timedCount: Number(row?.timedCount ?? 0),
+    avgHours: Number(row?.avgHours ?? 0),
+    medianHours: row?.medianHours == null ? null : Number(row.medianHours),
+    medianTimedCount: Number(row?.medianTimedCount ?? 0),
+  }
+}
+
 export const createServingStats = (deps: {
   db: Database
   clock: Clock
@@ -303,26 +360,64 @@ export const createServingStats = (deps: {
    */
   async getReplyPerformance(organizationId, propertyId, startDate, endDate) {
     return trace('review.servingStats.getReplyPerformance', async () => {
-      const repKeyReply = publishedRepKeyReply(deps.db, organizationId)
-      const replyAt = sql`COALESCE(${repKeyReply.publishedAt}, ${googleReplyObservations.providerUpdatedAt})`
+      const row = await readReplyFigures(
+        deps,
+        organizationId,
+        propertyId,
+        startDate,
+        endDate,
+      )
+      return {
+        totalReviews: row.totalReviews,
+        repliedCount: row.repliedCount,
+        avgReplyHours: row.timedCount > 0 ? Math.round(row.avgHours) : null,
+      }
+    })
+  },
+
+  /**
+   * The same scope and the same replied rule as `getReplyPerformance`, with the
+   * typical (median) reply time in place of the whole-hour mean. Only a reply
+   * that came after its review counts toward the time: a reply time before the
+   * review (Google's last edit of a reply written first elsewhere) is not a
+   * response time.
+   */
+  async getReplyFigures(organizationId, propertyId, startDate, endDate) {
+    return trace('review.servingStats.getReplyFigures', async () => {
+      const row = await readReplyFigures(
+        deps,
+        organizationId,
+        propertyId,
+        startDate,
+        endDate,
+      )
+      return {
+        totalReviews: row.totalReviews,
+        repliedCount: row.repliedCount,
+        medianReplyHours: row.medianHours,
+        medianTimedCount: row.medianTimedCount,
+      }
+    })
+  },
+
+  /** Reviews per Property-local day and star, for the period (eligible content only). */
+  async getStarCountsByDay(organizationId, propertyId, startDate, endDate) {
+    return trace('review.servingStats.getStarCountsByDay', async () => {
       const rows = await deps.db
         .select({
-          totalReviews: count(),
-          repliedCount: sql<string>`count(*) FILTER (
-            WHERE ${repKeyReply.publishedAt} IS NOT NULL
-              OR ${googleReplyObservationHeads.reviewId} IS NOT NULL
-          )`,
-          timedCount: count(replyAt),
-          avgHours: avg(
-            sql`EXTRACT(EPOCH FROM (${replyAt} - ${reviewSourceContents.reviewedAt})) / 3600`,
-          ),
+          date: sql<string>`TO_CHAR(${reviewDate}, 'YYYY-MM-DD')`.as('date'),
+          stars: reviewSourceContents.rating,
+          count: count(),
         })
         .from(reviews)
         .innerJoin(reviewSourceContents, reviewContentJoin)
-        .leftJoinLateral(repKeyReply, sql`true`)
-        .leftJoin(googleReplyObservationHeads, liveGoogleReplyHead(organizationId))
-        .leftJoin(googleReplyObservations, headObservation(organizationId))
-        // A reply of an expired review is not servable.
+        .innerJoin(
+          properties,
+          and(
+            eq(properties.id, reviews.propertyId),
+            eq(properties.organizationId, reviews.organizationId),
+          ),
+        )
         .where(
           servingPeriodWhere(
             organizationId,
@@ -332,14 +427,13 @@ export const createServingStats = (deps: {
             deps.clock(),
           ),
         )
-
-      const row = rows[0]
-      const timedCount = Number(row?.timedCount ?? 0)
-      return {
-        totalReviews: Number(row?.totalReviews ?? 0),
-        repliedCount: Number(row?.repliedCount ?? 0),
-        avgReplyHours: timedCount > 0 ? Math.round(Number(row?.avgHours ?? 0)) : null,
-      }
+        .groupBy(reviewDate, reviewSourceContents.rating)
+        .orderBy(reviewDate)
+      return rows.flatMap((row) =>
+        row.stars === null
+          ? []
+          : [{ date: row.date, stars: row.stars, count: row.count }],
+      )
     })
   },
 

@@ -14,6 +14,7 @@ import type {
   GoogleReviewTargetAnalytics,
   PrivateFeedbackTargetAnalytics,
   ResponseTargetStore,
+  ResponseTargetWindow,
 } from '#/contexts/reputation/response-targets/store.port.server'
 
 type AnalyticsStore = Pick<
@@ -31,6 +32,12 @@ const targetCycles = sql`FROM ${inboxHandlingCycleResponseTargets} target
     ON cycle.inbox_item_id = target.inbox_item_id
    AND cycle.cycle_number = target.cycle_number`
 
+/** Restricts a target query to cycles that started in the window; none means all. */
+const targetWindowFilter = (window: ResponseTargetWindow | undefined) =>
+  window === undefined
+    ? sql``
+    : sql`AND target.start_at >= ${window.from} AND target.start_at < ${window.to}`
+
 /** Restricts a target query to the given Properties; null means every Property. */
 const targetPropertyFilter = (propertyIds: readonly PropertyId[] | null) =>
   propertyIds === null
@@ -39,6 +46,20 @@ const targetPropertyFilter = (propertyIds: readonly PropertyId[] | null) =>
         propertyIds.map((id) => sql`${id}`),
         sql`, `,
       )})`
+
+const NO_GOOGLE_REVIEW_TARGETS: GoogleReviewTargetAnalytics = {
+  targetKind: 'google_review_response',
+  measuredCycleCount: 0,
+  activeCount: 0,
+  currentOverdueCount: 0,
+  respondedOnTimeCount: 0,
+  respondedLateCount: 0,
+  reopenCount: 0,
+  historicalOnboardingExcludedCount: 0,
+  legacyUnknownExcludedCount: 0,
+  averageTimeToResponseMinutes: null,
+  latestTargetMinutes: null,
+}
 
 /**
  * The counting readers of the Response Target tables: the two analytics and the
@@ -115,21 +136,10 @@ export const createResponseTargetAnalyticsStore = (db: Database): AnalyticsStore
       } satisfies PrivateFeedbackTargetAnalytics
     }),
 
-  getGoogleReviewAnalytics: async ({ organizationId: orgId, propertyIds, now }) =>
+  getGoogleReviewAnalytics: async ({ organizationId: orgId, propertyIds, now, window }) =>
     trace('inbox.responseTarget.getGoogleReviewAnalytics', async () => {
       if (propertyIds !== null && propertyIds.length === 0) {
-        return {
-          targetKind: 'google_review_response',
-          measuredCycleCount: 0,
-          activeCount: 0,
-          currentOverdueCount: 0,
-          respondedOnTimeCount: 0,
-          respondedLateCount: 0,
-          reopenCount: 0,
-          historicalOnboardingExcludedCount: 0,
-          legacyUnknownExcludedCount: 0,
-          averageTimeToResponseMinutes: null,
-        }
+        return NO_GOOGLE_REVIEW_TARGETS
       }
       const propertyFilter = targetPropertyFilter(propertyIds)
       const rows = await db.execute<{
@@ -142,6 +152,7 @@ export const createResponseTargetAnalyticsStore = (db: Database): AnalyticsStore
         historical_onboarding_excluded_count: number
         legacy_unknown_excluded_count: number
         average_time_to_response_minutes: number | null
+        latest_target_minutes: number | null
       }>(sql`
         SELECT
           count(*) FILTER (
@@ -179,25 +190,32 @@ export const createResponseTargetAnalyticsStore = (db: Database): AnalyticsStore
           avg(
             extract(epoch FROM (target.completion_at - target.start_at)) / 60
           ) FILTER (WHERE target.result IN ('on_time', 'late'))::real
-            AS average_time_to_response_minutes
+            AS average_time_to_response_minutes,
+          (array_agg(target.duration_minutes ORDER BY target.start_at DESC)
+            FILTER (WHERE target.performance_eligibility = 'measured'))[1]::integer
+            AS latest_target_minutes
         ${targetCycles}
         WHERE target.organization_id = ${orgId}
           AND target.target_kind = 'google_review_response'
           AND ${notExcludedFromResponseTargetReporting(aliasedResponseTargetKey('target'))}
           ${propertyFilter}
+          ${targetWindowFilter(window)}
       `)
+      // An aggregate without GROUP BY always yields its one row.
       const row = rows.rows[0]
+      if (!row) return NO_GOOGLE_REVIEW_TARGETS
       return {
         targetKind: 'google_review_response',
-        measuredCycleCount: row?.measured_cycle_count ?? 0,
-        activeCount: row?.active_count ?? 0,
-        currentOverdueCount: row?.current_overdue_count ?? 0,
-        respondedOnTimeCount: row?.responded_on_time_count ?? 0,
-        respondedLateCount: row?.responded_late_count ?? 0,
-        reopenCount: row?.reopen_count ?? 0,
-        historicalOnboardingExcludedCount: row?.historical_onboarding_excluded_count ?? 0,
-        legacyUnknownExcludedCount: row?.legacy_unknown_excluded_count ?? 0,
-        averageTimeToResponseMinutes: row?.average_time_to_response_minutes ?? null,
+        measuredCycleCount: row.measured_cycle_count,
+        activeCount: row.active_count,
+        currentOverdueCount: row.current_overdue_count,
+        respondedOnTimeCount: row.responded_on_time_count,
+        respondedLateCount: row.responded_late_count,
+        reopenCount: row.reopen_count,
+        historicalOnboardingExcludedCount: row.historical_onboarding_excluded_count,
+        legacyUnknownExcludedCount: row.legacy_unknown_excluded_count,
+        averageTimeToResponseMinutes: row.average_time_to_response_minutes,
+        latestTargetMinutes: row.latest_target_minutes,
       } satisfies GoogleReviewTargetAnalytics
     }),
 

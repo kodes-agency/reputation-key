@@ -159,6 +159,36 @@ describe.sequential('Inbox Response Target store (PostgreSQL)', () => {
       historicalOnboardingExcludedCount: 1,
       legacyUnknownExcludedCount: 1,
       averageTimeToResponseMinutes: 45,
+      latestTargetMinutes: 60,
+    })
+    // A window reads only the cycles whose clock started in it: the measured
+    // one is in, and the two that were never measured have no start to be in.
+    const started = OPENED_AT
+    await expect(
+      targets.getGoogleReviewAnalytics({
+        organizationId: ORG,
+        propertyIds: [PROPERTY],
+        now: completedAt,
+        window: { from: started, to: new Date(started.getTime() + 1) },
+      }),
+    ).resolves.toMatchObject({
+      measuredCycleCount: 1,
+      respondedOnTimeCount: 1,
+      historicalOnboardingExcludedCount: 0,
+      legacyUnknownExcludedCount: 0,
+      latestTargetMinutes: 60,
+    })
+    await expect(
+      targets.getGoogleReviewAnalytics({
+        organizationId: ORG,
+        propertyIds: [PROPERTY],
+        now: completedAt,
+        window: { from: new Date(started.getTime() + 1), to: completedAt },
+      }),
+    ).resolves.toMatchObject({
+      measuredCycleCount: 0,
+      respondedOnTimeCount: 0,
+      latestTargetMinutes: null,
     })
     const reminderCounts = await pool.query<{ source_id: string; count: number }>(
       `SELECT target.source_id, count(reminder.*)::int AS count

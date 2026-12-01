@@ -1,7 +1,7 @@
 import type { StaffPublicApi } from '#/contexts/identity/public-api'
 import type { AuthContext } from '#/shared/domain/auth-context'
 import type { PropertyId } from '#/shared/domain/ids'
-import type { ResponseTargetStore } from './store.port.server'
+import type { ResponseTargetStore, ResponseTargetWindow } from './store.port.server'
 import type { ResponseTargetPolicyStore } from './policy.store.port.server'
 import { canForContext, scopeForPermission } from '#/shared/domain/permissions'
 import {
@@ -17,7 +17,11 @@ type SharedDeps = Readonly<{
   clock: () => Date
 }>
 
-type TargetAnalyticsInput = Readonly<{ propertyId?: PropertyId }>
+type TargetAnalyticsInput = Readonly<{
+  propertyId?: PropertyId
+  /** Google review figures only: the cycles that started in the window. */
+  window?: ResponseTargetWindow
+}>
 
 const readTargetAnalytics =
   <Result>(
@@ -29,6 +33,7 @@ const readTargetAnalytics =
         organizationId: AuthContext['organizationId']
         propertyIds: ReadonlyArray<PropertyId> | null
         now: Date
+        window?: ResponseTargetWindow
       }>,
     ) => Promise<Result>,
   ) =>
@@ -59,6 +64,7 @@ const readTargetAnalytics =
       organizationId: ctx.organizationId,
       propertyIds,
       now: deps.clock(),
+      ...(input.window === undefined ? {} : { window: input.window }),
     })
   }
 

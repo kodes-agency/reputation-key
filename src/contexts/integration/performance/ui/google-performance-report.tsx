@@ -1,3 +1,4 @@
+import { AboutNumbers, type AboutLine } from '#/components/ui/about-numbers'
 import { useServedNow } from '#/components/hooks/served-clock'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { PropertyGooglePerformanceReportV2 } from '#/shared/google-contracts/google-performance-report-contract'
@@ -138,7 +139,7 @@ export function GooglePerformanceSourceStatus({
   )
 }
 
-const ABOUT_LINES: readonly Readonly<{ term: string; text: string }>[] = [
+const ABOUT_LINES: readonly AboutLine[] = [
   {
     term: 'Profile views',
     text: 'count how often your profile was seen on Google Search and Maps. One person counts at most once a day on each, so views are not people.',
@@ -172,23 +173,6 @@ const ABOUT_LINES: readonly Readonly<{ term: string; text: string }>[] = [
     text: 'come once a month, for one whole month, whatever period you pick. Google lists a search only when it was made enough times, and gives “fewer than N” instead of a count for the rest. Whether a search uses your name is our guess from its words.',
   },
 ]
-
-function GooglePerformanceAbout() {
-  return (
-    <details className="rounded-lg border px-4">
-      <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">
-        About these numbers
-      </summary>
-      <ul className="flex flex-col gap-2 pb-4 text-xs leading-relaxed text-muted-foreground">
-        {ABOUT_LINES.map((line) => (
-          <li key={line.term}>
-            <b className="font-medium text-foreground">{line.term}</b> {line.text}
-          </li>
-        ))}
-      </ul>
-    </details>
-  )
-}
 
 /**
  * Four questions, each a band: is the profile seen more, what did people do,
@@ -235,7 +219,7 @@ export function GooglePerformanceReport({
       />
       <GooglePerformanceDiscoveryBand report={report} />
       {searchWords}
-      <GooglePerformanceAbout />
+      <AboutNumbers lines={ABOUT_LINES} />
     </div>
   )
 }

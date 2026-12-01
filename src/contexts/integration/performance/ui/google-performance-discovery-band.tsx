@@ -5,7 +5,8 @@ import { MapPin } from 'lucide-react'
 import { CheckInSection } from '#/components/ui/check-in-section'
 import { formatNumber } from '#/shared/format/format'
 import type { PropertyGooglePerformanceReportV2 } from '#/shared/google-contracts/google-performance-report-contract'
-import { BAND_INK, BandDisclosure, BandSwatch } from './google-performance-band-parts'
+import { BandDisclosure, BandSwatch } from '#/components/ui/check-in-parts'
+import { BAND_INK } from './google-performance-band-parts'
 import {
   googlePerformanceDiscovery,
   googlePerformanceFigures,
