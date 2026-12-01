@@ -135,7 +135,7 @@ change rules (`#/shared/domain/period/`) hold the logic, and what is Google's is
 profile, `GOOGLE_PERIOD_PROFILE` (confirmed yesterday, 18 months back).
 `domain/google-performance-period.ts` binds the planner to that profile: a
 preset of whole weeks or a calendar month, its comparison (the period before,
-the month before, or last year; or none, while the Compare switch is off, the
+the month before, or last year; or off, while the Compare switch is off, the
 default), what to ask Google for, and `LOOK_BACK_MONTHS`,
 how far back it may ask. `domain/google-performance-change.ts` works out every
 change once, on the server: totals for complete windows, matching day positions

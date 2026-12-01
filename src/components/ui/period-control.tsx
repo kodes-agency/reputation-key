@@ -124,7 +124,11 @@ function describeControl({
     compareDates: shownCompare?.dates ?? shownCompare?.reason ?? '',
     periodPending: pending !== null && pending.period !== period,
     comparePending:
-      pending !== null && pending.period === period && pending.compare !== compare,
+      pending !== null &&
+      pending.period === period &&
+      isComparing(pending.compare) &&
+      isComparing(compare) &&
+      pending.compare !== compare,
     switchPending:
       pending !== null &&
       pending.period === period &&
@@ -334,11 +338,6 @@ export function PeriodControl({
           isLoading={view.periodPending}
           onOpen={() => setSheet('range')}
         />
-        <CompareSwitch
-          on={isComparing(compare)}
-          isLoading={view.switchPending}
-          onToggle={toggleCompare}
-        />
         {isComparing(compare) ? (
           <PhonePicker
             name={COMPARE_LABEL}
@@ -348,6 +347,13 @@ export function PeriodControl({
             onOpen={() => setSheet('compare')}
           />
         ) : null}
+        <div className={isComparing(compare) ? 'col-span-2' : undefined}>
+          <CompareSwitch
+            on={isComparing(compare)}
+            isLoading={view.switchPending}
+            onToggle={toggleCompare}
+          />
+        </div>
       </div>
 
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3 max-md:hidden">
@@ -376,7 +382,9 @@ export function PeriodControl({
           />
         ) : null}
       </div>
-      <p className="text-sm text-muted-foreground max-md:hidden">{view.periodDates}</p>
+      {!isComparing(compare) && view.periodDates !== '' ? (
+        <p className="text-sm text-muted-foreground max-md:hidden">{view.periodDates}</p>
+      ) : null}
 
       <RangeSheet
         open={sheet === 'range'}

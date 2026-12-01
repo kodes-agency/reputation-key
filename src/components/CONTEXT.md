@@ -301,7 +301,7 @@ none` is not in the outline. Under it a section's title is a `CardTitle as="h2"`
   notification row). It draws no editor: the value is the caller's field beside it,
   enabled while `overridden`. Its `commit` is the same two modes: `immediate` buttons
   save at once and show busy while they do, and a row that saves its own end of an
-  override keeps showing the override until the save lands. Review catches a native select, a raw checkbox, a Switch drawn outside the row, a consent
+  override keeps showing the override until the save lands. Review catches a native select, a raw checkbox, a Switch drawn outside the row (a view toggle, a switch that changes what is shown and saves nothing, is the one allowed use: `CompareSwitch` in `PeriodControl` is the canonical one), a consent
   sentence in a bare Checkbox and a threshold worded anywhere but one place.
   An avatar or a logo is an `ImageSetting`: the picture, with Upload, or Replace and
   Remove, as Buttons named for what it is (never a hover or an icon alone), and one line
