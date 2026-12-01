@@ -183,6 +183,7 @@
   },
   "pnpm": {
     "overrides": {
+      "cross-spawn": "7.1.2",
       "esbuild": "0.28.2",
       "handlebars": "4.7.10",
       "hono": "4.12.34",
