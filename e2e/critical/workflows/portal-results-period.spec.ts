@@ -35,9 +35,18 @@ test.describe('Critical workflow: Portal Results on the shared period control', 
     await context.close()
   })
 
-  async function seedReception(page: Parameters<typeof signIn>[0], retry: number) {
+  // Each test seeds its own Property: the slug carries the test's position, so
+  // two tests of this file never share one (properties_org_slug_unique).
+  async function seedReception(
+    page: Parameters<typeof signIn>[0],
+    test: Readonly<{ retry: number; slug: string }>,
+  ) {
     await signIn(page, seed.email, seed.password, BASE_ORIGIN)
-    const { propertyId, portals } = await seedPortalGoalProperty(page, 'pr', retry)
+    const { propertyId, portals } = await seedPortalGoalProperty(
+      page,
+      `pr${test.slug}`,
+      test.retry,
+    )
     seeded.push(propertyId)
     const [reception] = portals
     if (!reception) throw new Error('E2E Portals are not seeded')
@@ -57,7 +66,10 @@ test.describe('Critical workflow: Portal Results on the shared period control', 
   test('opens on 28 days with comparing off, and the address carries what is chosen', async ({
     page,
   }, testInfo) => {
-    const { propertyId, reception } = await seedReception(page, testInfo.retry)
+    const { propertyId, reception } = await seedReception(page, {
+      retry: testInfo.retry,
+      slug: '1',
+    })
     // A range kept by the old Results tab is not the page's: the address is.
     await page.addInitScript((key) => localStorage.setItem(key, '7d'), OVERVIEW_RANGE_KEY)
 
@@ -101,7 +113,10 @@ test.describe('Critical workflow: Portal Results on the shared period control', 
   test('opens an old ?compare=previous link with comparing on', async ({
     page,
   }, testInfo) => {
-    const { propertyId, reception } = await seedReception(page, testInfo.retry)
+    const { propertyId, reception } = await seedReception(page, {
+      retry: testInfo.retry,
+      slug: '2',
+    })
 
     await page.goto(
       `/properties/${propertyId}/portals/${reception.id}?tab=results&compare=previous`,
@@ -116,7 +131,7 @@ test.describe('Critical workflow: Portal Results on the shared period control', 
   test('the Portals overview offers the same presets and keeps its own remembered choice', async ({
     page,
   }, testInfo) => {
-    const { propertyId } = await seedReception(page, testInfo.retry)
+    const { propertyId } = await seedReception(page, { retry: testInfo.retry, slug: '3' })
 
     await page.goto(`/properties/${propertyId}/portals`)
     await waitForHydration(page)
@@ -138,7 +153,7 @@ test.describe('Critical workflow: Portal Results on the shared period control', 
   test('the Portals overview reads a choice kept before the control as the nearest preset', async ({
     page,
   }, testInfo) => {
-    const { propertyId } = await seedReception(page, testInfo.retry)
+    const { propertyId } = await seedReception(page, { retry: testInfo.retry, slug: '4' })
     await page.addInitScript(
       (key) => localStorage.setItem(key, '90d'),
       OVERVIEW_RANGE_KEY,
