@@ -611,3 +611,23 @@ describe('getStarCountsByDay', () => {
     ])
   })
 })
+
+describe('getFirstReviewLocalDate', () => {
+  it('is the Property-local day of its oldest servable review, never another tenant’s', async () => {
+    await insertReview(REVIEW.a, { reviewedAt: new Date('2026-10-05T10:00:00.000Z') })
+    await insertReview(REVIEW.d, { reviewedAt: new Date('2026-09-20T00:00:00.000Z') })
+    await insertReview(REVIEW.other, {
+      org: OTHER_ORG,
+      prop: OTHER_PROP,
+      reviewedAt: new Date('2026-01-05T00:00:00.000Z'),
+    })
+
+    expect(await stats.getFirstReviewLocalDate(ORG, PROP)).toBe('2026-09-20')
+  })
+
+  it('is null when the Property has no servable review', async () => {
+    await insertReview(REVIEW.a, { contentExpiresAt: EXPIRED_AT })
+
+    expect(await stats.getFirstReviewLocalDate(ORG, PROP)).toBeNull()
+  })
+})

@@ -139,6 +139,15 @@ export type ReviewServingStats = Readonly<{
     endDate: Date,
   ): Promise<readonly ServingStarDayRow[]>
 
+  /**
+   * The Property-local day (`YYYY-MM-DD`) of the oldest eligible review, or
+   * null when there is none: where a Property's history begins.
+   */
+  getFirstReviewLocalDate(
+    organizationId: OrganizationId,
+    propertyId: PropertyId,
+  ): Promise<string | null>
+
   /** Last N eligible reviews with reply status (no date filter). */
   getRecentReviews(
     organizationId: OrganizationId,

@@ -49,9 +49,15 @@ function build(
     analytics?: ReturnType<typeof analytics>
     analyticsError?: unknown
     countryCode?: string | null
+    firstReviewLocalDate?: string | null
   }> = {},
 ) {
   const getStarCountsByDay = vi.fn(async () => overrides.stars ?? [])
+  const getFirstReviewLocalDate = vi.fn(async () =>
+    overrides.firstReviewLocalDate === undefined
+      ? '2025-01-15'
+      : overrides.firstReviewLocalDate,
+  )
   const getReplyFigures = vi.fn(async () => ({
     totalReviews: 8,
     repliedCount: 6,
@@ -67,7 +73,7 @@ function build(
     return overrides.analytics ?? analytics()
   })
   const read = getRatingsCheckIn({
-    serving: { getStarCountsByDay, getReplyFigures },
+    serving: { getStarCountsByDay, getReplyFigures, getFirstReviewLocalDate },
     shownNumbers: { getShownNumberChanges },
     inbox: { getGoogleReviewTargetAnalytics },
     facts: async () => ({
@@ -116,8 +122,8 @@ describe('getRatingsCheckIn', () => {
     if (result.status !== 'ready') throw new Error('expected a report')
     expect(result.report.period.comparison).toBeNull()
     expect(result.report.stars.comparison).toBeNull()
-    // the window itself, and today
-    expect(getStarCountsByDay).toHaveBeenCalledTimes(2)
+    // the window and today are one read
+    expect(getStarCountsByDay).toHaveBeenCalledTimes(1)
     expect(getReplyFigures).toHaveBeenCalledTimes(1)
     expect(result.report.shown.comparison).toEqual({ status: 'off' })
   })
@@ -131,7 +137,8 @@ describe('getRatingsCheckIn', () => {
       endLocalDate: '2026-11-03',
       dayCount: 28,
     })
-    expect(getStarCountsByDay).toHaveBeenCalledTimes(3)
+    // the window, the earlier window and today are one read, cut by local day
+    expect(getStarCountsByDay).toHaveBeenCalledTimes(1)
     expect(getReplyFigures).toHaveBeenCalledTimes(2)
     expect(result.report.replies).toMatchObject({
       status: 'ready',
@@ -200,7 +207,57 @@ describe('getRatingsCheckIn', () => {
     await expect(read(ask('2027-01'), reader)).resolves.toEqual({
       status: 'out_of_range',
       throughLocalDate: '2026-12-01',
+      dataStartLocalDate: '2025-01-15',
     })
+  })
+
+  it('reads the stars once over the earliest window to today and cuts them by day', async () => {
+    const { read, getStarCountsByDay } = build({
+      stars: [
+        { date: '2026-12-02', stars: 1, count: 1 },
+        { date: '2026-11-20', stars: 5, count: 2 },
+        { date: '2026-10-10', stars: 4, count: 3 },
+      ],
+    })
+    const result = await read(ask('28d', 'previous'), reader)
+    if (result.status !== 'ready') throw new Error('expected a report')
+    const call = getStarCountsByDay.mock.calls[0] as unknown as [
+      string,
+      string,
+      Date,
+      Date,
+    ]
+    expect(call[2].toISOString()).toBe('2026-10-06T21:00:00.000Z')
+    expect(call[3].toISOString()).toBe('2026-12-02T22:00:00.000Z')
+    expect(result.report.stars).toEqual({
+      current: [0, 0, 0, 0, 2],
+      comparison: [0, 0, 0, 3, 0],
+    })
+    expect(result.report.today.stars).toEqual([1])
+    expect(result.report.comparisonBars?.map((bar) => bar.startLocalDate)).toEqual([
+      '2026-10-07',
+      '2026-10-14',
+      '2026-10-21',
+      '2026-10-28',
+    ])
+    expect(result.report.comparisonBars?.[0]?.stars).toEqual([0, 0, 0, 3, 0])
+  })
+
+  it('carries the first review day, and has no earlier bars, while comparing is off', async () => {
+    const { read } = build({ firstReviewLocalDate: '2026-09-01' })
+    const result = await read(ask(), reader)
+    if (result.status !== 'ready') throw new Error('expected a report')
+    expect(result.report.dataStartLocalDate).toBe('2026-09-01')
+    expect(result.report.comparisonBars).toBeNull()
+  })
+
+  it('offers no earlier period when the Property has too little history for it', async () => {
+    const { read } = build({ firstReviewLocalDate: '2026-09-01' })
+    const result = await read(ask('28d', 'last_year'), reader)
+    if (result.status !== 'ready') throw new Error('expected a report')
+    expect(result.report.period.comparisonKind).toBe('none')
+    expect(result.report.period.comparison).toBeNull()
+    expect(result.report.comparisonBars).toBeNull()
   })
 
   it('starts calendar weeks on Sunday for a US Property', async () => {

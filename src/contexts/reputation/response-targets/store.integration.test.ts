@@ -159,7 +159,7 @@ describe.sequential('Inbox Response Target store (PostgreSQL)', () => {
       historicalOnboardingExcludedCount: 1,
       legacyUnknownExcludedCount: 1,
       averageTimeToResponseMinutes: 45,
-      latestTargetMinutes: 60,
+      latestTargetMinutes: null,
     })
     // A window reads only the cycles whose clock started in it: the measured
     // one is in, and the two that were never measured have no start to be in.

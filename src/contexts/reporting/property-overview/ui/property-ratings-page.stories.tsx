@@ -11,6 +11,7 @@ import {
   THIN,
   THIN_COMPARING,
   WITHOUT_REPLIES,
+  YOUNG_COMPARING,
 } from '../../ratings-check-in/ui/ratings-check-in-fixtures'
 import type { RatingsCheckInResult } from '../../ratings-check-in/contracts'
 import { property } from './property-dashboard-stories-data'
@@ -135,6 +136,25 @@ export const ThinComparingNoEarlierRecords320: Story = {
   parameters: PHONE_320,
 }
 
+/** A first review 3 months old: "last year" is disabled, with its reason. */
+export const YoungPropertyNoLastYear: Story = {
+  args: {
+    result: ready(YOUNG_COMPARING),
+    selection: { period: '28d', compare: 'previous' },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('combobox', { name: 'Compare with' }))
+    const lastYear = await within(canvasElement.ownerDocument.body).findByRole('option', {
+      name: /Same weekdays last year/,
+    })
+    expect(lastYear).toHaveAttribute('aria-disabled', 'true')
+    expect(
+      within(lastYear).getByText('A year of history does not exist yet'),
+    ).toBeVisible()
+  },
+}
+
 /** A month with no reviews, replies not measured and nothing recorded. */
 export const Quiet: Story = {
   args: { result: ready(QUIET) },
@@ -173,7 +193,11 @@ export const ReaderWithoutReplies: Story = {
 
 export const OutOfRange: Story = {
   args: {
-    result: { status: 'out_of_range', throughLocalDate: '2026-12-01' },
+    result: {
+      status: 'out_of_range',
+      throughLocalDate: '2026-12-01',
+      dataStartLocalDate: '2025-03-10',
+    },
     selection: { period: '2027-01', compare: 'off' },
   },
   play: async ({ canvasElement }) => {

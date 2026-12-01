@@ -21,7 +21,7 @@ import {
 } from '#/components/ui/table'
 import { formatNumber } from '#/shared/format/format'
 import type { RatingsCheckIn } from '../contracts'
-import { RatingsChange, STAR_INK, StarSwatch } from './ratings-band-parts'
+import { EARLIER_INK, RatingsChange, STAR_INK, StarSwatch } from './ratings-band-parts'
 import { volumeBandView, type VolumeBarView } from './ratings-volume-view'
 import { newReviewsText, starsText } from './ratings-words'
 
@@ -31,10 +31,16 @@ const config = Object.fromEntries(
   STARS.map((stars) => [`s${stars}`, { label: `${stars}★`, color: STAR_INK[stars] }]),
 ) satisfies ChartConfig
 
+const chartConfig = {
+  ...config,
+  earlier: { label: 'Earlier', color: EARLIER_INK },
+} satisfies ChartConfig
+
 type BarDatum = Readonly<Record<string, number | string>>
 
 const datumOf = (bar: VolumeBarView): BarDatum => ({
   label: bar.label,
+  ...(bar.earlier === null ? {} : { earlier: bar.earlier.count }),
   s1: bar.stars[0],
   s2: bar.stars[1],
   s3: bar.stars[2],
@@ -47,12 +53,13 @@ function BarsChart({
   unit,
 }: Readonly<{ bars: readonly VolumeBarView[]; unit: 'day' | 'week' }>) {
   const total = bars.reduce((sum, bar) => sum + bar.count, 0)
+  const comparing = bars.some((bar) => bar.earlier !== null)
   return (
     <ChartFrame
       label={`New reviews each ${unit}, by stars`}
       caption={`${newReviewsText(total)} in ${bars.length} ${unit === 'day' ? 'days' : 'weeks'}`}
       size="standard"
-      config={config}
+      config={comparing ? chartConfig : config}
     >
       <BarChart
         accessibilityLayer
@@ -71,6 +78,9 @@ function BarsChart({
         <ChartTooltip
           content={<ChartTooltipContent labelFormatter={(label) => String(label)} />}
         />
+        {comparing ? (
+          <Bar dataKey="earlier" fill={EARLIER_INK} isAnimationActive={false} />
+        ) : null}
         {[...STARS].reverse().map((stars) => (
           <Bar
             key={stars}
@@ -89,6 +99,8 @@ function BarsTable({
   bars,
   unit,
 }: Readonly<{ bars: readonly VolumeBarView[]; unit: 'day' | 'week' }>) {
+  const comparing = bars.some((bar) => bar.earlier !== null)
+  const earlierName = unit === 'day' ? 'Earlier day' : 'Earlier week'
   return (
     <Table aria-label={`New reviews by ${unit}`}>
       <TableHeader>
@@ -96,6 +108,12 @@ function BarsTable({
           <TableHead>{unit === 'day' ? 'Day' : 'Week'}</TableHead>
           <TableHead className="text-right">Reviews</TableHead>
           <TableHead className="text-right">Average</TableHead>
+          {comparing ? (
+            <>
+              <TableHead>{earlierName}</TableHead>
+              <TableHead className="text-right">Reviews</TableHead>
+            </>
+          ) : null}
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -108,6 +126,16 @@ function BarsTable({
             <TableCell className="text-right tabular-nums text-muted-foreground">
               {bar.average === null ? 'under 5' : starsText(bar.average)}
             </TableCell>
+            {comparing ? (
+              <>
+                <TableCell className="text-muted-foreground">
+                  {bar.earlier?.label ?? '–'}
+                </TableCell>
+                <TableCell className="text-right tabular-nums text-muted-foreground">
+                  {bar.earlier === null ? '–' : formatNumber(bar.earlier.count)}
+                </TableCell>
+              </>
+            ) : null}
           </TableRow>
         ))}
       </TableBody>
@@ -115,9 +143,19 @@ function BarsTable({
   )
 }
 
-function Legend() {
+function Legend({ comparing }: Readonly<{ comparing: boolean }>) {
   return (
     <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+      {comparing ? (
+        <span className="inline-flex items-center gap-1.5">
+          <span
+            aria-hidden="true"
+            className="inline-block size-2.5 shrink-0 rounded-sm"
+            style={{ background: EARLIER_INK }}
+          />
+          Earlier
+        </span>
+      ) : null}
       {STARS.map((stars) => (
         <span key={stars} className="inline-flex items-center gap-1.5">
           <StarSwatch stars={stars} />
@@ -155,7 +193,7 @@ export function RatingsVolumeBand({ report }: Readonly<{ report: RatingsCheckIn 
               )}
             </p>
             <BarsChart bars={view.evidence.bars} unit={view.evidence.unit} />
-            <Legend />
+            <Legend comparing={view.evidence.bars.some((bar) => bar.earlier !== null)} />
             <BandDisclosure label="Table">
               <BarsTable bars={view.evidence.bars} unit={view.evidence.unit} />
             </BandDisclosure>

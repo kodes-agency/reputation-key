@@ -25,14 +25,18 @@ function BarTrack({
   )
 }
 
-function StarRow({ row, max }: Readonly<{ row: StarRowView; max: number }>) {
+function StarRow({
+  row,
+  max,
+  showEarlier,
+}: Readonly<{ row: StarRowView; max: number; showEarlier: boolean }>) {
   return (
     <li className="grid grid-cols-[2.25rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1 text-sm @xl:grid-cols-[2.25rem_minmax(0,1fr)_minmax(9rem,auto)]">
       <span className="font-medium tabular-nums">{row.stars}★</span>
       <span className="flex min-w-0 flex-col gap-1">
-        {row.before === null ? null : (
-          <BarTrack value={row.before} max={max} ink={EARLIER_INK} />
-        )}
+        {showEarlier ? (
+          <BarTrack value={row.before ?? 0} max={max} ink={EARLIER_INK} />
+        ) : null}
         <BarTrack value={row.count} max={max} ink={STAR_INK[row.stars] ?? EARLIER_INK} />
       </span>
       <span className="col-start-2 flex flex-wrap items-baseline gap-x-2 tabular-nums @xl:col-start-3 @xl:justify-end">
@@ -52,6 +56,7 @@ export function RatingsRatingBand({ report }: Readonly<{ report: RatingsCheckIn 
   const view = ratingBandView(report)
   const earlier = report.period.comparison
   const referenceYear = yearOf(report.period.throughLocalDate)
+  const showEarlier = view.beforeTotal !== null
   const max = Math.max(1, ...view.rows.flatMap((row) => [row.count, row.before ?? 0]))
   return (
     <CheckInSection
@@ -64,14 +69,14 @@ export function RatingsRatingBand({ report }: Readonly<{ report: RatingsCheckIn 
       <div className="flex flex-col gap-3 py-2">
         <p className="text-sm font-medium">
           Reviews by stars
-          {view.beforeTotal === null ? null : (
+          {showEarlier ? (
             <span className="font-normal text-muted-foreground">
               {' '}
               · grey is the earlier period
             </span>
-          )}
+          ) : null}
         </p>
-        {view.beforeTotal !== null && earlier !== null ? (
+        {showEarlier && earlier !== null ? (
           <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
               <BandSwatch ink="bg-positive" />
@@ -85,7 +90,7 @@ export function RatingsRatingBand({ report }: Readonly<{ report: RatingsCheckIn 
         ) : null}
         <ul aria-label="Reviews by stars" className="flex flex-col gap-2.5">
           {view.rows.map((row) => (
-            <StarRow key={row.stars} row={row} max={max} />
+            <StarRow key={row.stars} row={row} max={max} showEarlier={showEarlier} />
           ))}
         </ul>
       </div>

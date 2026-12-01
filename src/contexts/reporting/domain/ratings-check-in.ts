@@ -145,3 +145,13 @@ function midnightOf(localDate: string, timezone: string): Date {
 export function singleDayWindow(localDate: string): LocalDateWindow {
   return { startLocalDate: localDate, endLocalDate: localDate, dayCount: 1 }
 }
+
+/** The rows that fall on days of the window, for one read that covers several windows. */
+export function rowsWithin(
+  rows: readonly StarDayCount[],
+  window: LocalDateWindow,
+): readonly StarDayCount[] {
+  return rows.filter(
+    (row) => row.date >= window.startLocalDate && row.date <= window.endLocalDate,
+  )
+}

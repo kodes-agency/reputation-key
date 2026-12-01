@@ -6,6 +6,7 @@
 import {
   MIN_EVENTS,
   shareChange,
+  timeChange,
   type ShareChange,
 } from '#/shared/domain/period/period-change'
 import { formatNumber } from '#/shared/format/format'
@@ -16,6 +17,7 @@ import {
   noiseNote,
   percentText,
   shareChangeView,
+  timeChangeView,
   type ChangeView,
 } from './ratings-words'
 
@@ -107,20 +109,29 @@ function typicalCell(
 ): ReplyCellView {
   const label = 'Typical reply time'
   const dim = { label, value: '–', change: null, dim: true } as const
-  if (now.reviews < MIN_EVENTS) {
-    return { ...dim, note: 'too few reviews for a typical time' }
-  }
   if (now.replied === 0) return { ...dim, note: 'No replies yet' }
   if (now.medianReplyHours === null) return { ...dim, note: 'Google has not said when' }
+  if (now.timedReplies < MIN_EVENTS) {
+    return {
+      ...dim,
+      note: `from ${now.timedReplies} ${now.timedReplies === 1 ? 'reply' : 'replies'}, too few for a typical time`,
+    }
+  }
   const earlier =
-    before?.medianReplyHours == null || before.reviews < MIN_EVENTS
+    before?.medianReplyHours == null || before.timedReplies < MIN_EVENTS
       ? ''
       : ` · ${aboutHoursText(before.medianReplyHours)} before`
+  const change = before
+    ? timeChange(
+        { hours: now.medianReplyHours, events: now.timedReplies },
+        { hours: before.medianReplyHours, events: before.timedReplies },
+      )
+    : null
   return {
     label,
     value: aboutHoursText(now.medianReplyHours),
     note: `half were faster · from ${now.timedReplies} ${now.timedReplies === 1 ? 'reply' : 'replies'}${earlier}`,
-    change: null,
+    change: change?.status === 'change' ? timeChangeView(change) : null,
     dim: false,
   }
 }

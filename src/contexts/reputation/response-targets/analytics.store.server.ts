@@ -32,7 +32,12 @@ const targetCycles = sql`FROM ${inboxHandlingCycleResponseTargets} target
     ON cycle.inbox_item_id = target.inbox_item_id
    AND cycle.cycle_number = target.cycle_number`
 
-/** Restricts a target query to cycles that started in the window; none means all. */
+/**
+ * Restricts a target query to cycles that started in the window; none means all.
+ * `start_at` is a range filter inside the (organization, property, kind) part of
+ * the property/result index (its `result` column sits between them and has no
+ * predicate here), not a seek bound; that is cheap at one Property's cycle count.
+ */
 const targetWindowFilter = (window: ResponseTargetWindow | undefined) =>
   window === undefined
     ? sql``
@@ -46,6 +51,22 @@ const targetPropertyFilter = (propertyIds: readonly PropertyId[] | null) =>
         propertyIds.map((id) => sql`${id}`),
         sql`, `,
       )})`
+
+/**
+ * The reply target on the newest measured cycle in scope. Read only when a
+ * window is asked for (the Ratings page); the fleet and overview readers skip
+ * the aggregate. Ties on the start break by item and cycle, and a cancelled
+ * cycle is never the newest.
+ */
+const latestTargetMinutesColumn = (window: ResponseTargetWindow | undefined) =>
+  window === undefined
+    ? sql`NULL::integer AS latest_target_minutes`
+    : sql`(array_agg(target.duration_minutes
+            ORDER BY target.start_at DESC, target.inbox_item_id, target.cycle_number)
+            FILTER (
+              WHERE target.performance_eligibility = 'measured'
+                AND target.result IS DISTINCT FROM 'cancelled'
+            ))[1]::integer AS latest_target_minutes`
 
 const NO_GOOGLE_REVIEW_TARGETS: GoogleReviewTargetAnalytics = {
   targetKind: 'google_review_response',
@@ -191,9 +212,7 @@ export const createResponseTargetAnalyticsStore = (db: Database): AnalyticsStore
             extract(epoch FROM (target.completion_at - target.start_at)) / 60
           ) FILTER (WHERE target.result IN ('on_time', 'late'))::real
             AS average_time_to_response_minutes,
-          (array_agg(target.duration_minutes ORDER BY target.start_at DESC)
-            FILTER (WHERE target.performance_eligibility = 'measured'))[1]::integer
-            AS latest_target_minutes
+          ${latestTargetMinutesColumn(window)}
         ${targetCycles}
         WHERE target.organization_id = ${orgId}
           AND target.target_kind = 'google_review_response'

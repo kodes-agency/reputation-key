@@ -65,7 +65,7 @@ export type GoogleReviewTargetAnalytics = Readonly<{
    * The reply target, in minutes, snapshotted on the newest measured cycle in
    * scope; null when none is measured. Each cycle keeps the target in force when
    * it started, so a target changed in the window leaves earlier cycles on the
-   * old one.
+   * old one. Read only when a `window` is asked for; null otherwise.
    */
   latestTargetMinutes: number | null
 }>
@@ -126,8 +126,11 @@ export type ResponseTargetStore = Readonly<{
       propertyIds: ReadonlyArray<PropertyId> | null
       now: Date
       /**
-       * Only the cycles whose clock started in the window. A cycle that was
-       * not measured has no start, so a window leaves the excluded counts at 0.
+       * Only the cycles whose clock started in the window. Every count is
+       * windowed (active, overdue and reopen too), not only the on-time and
+       * late ones. A cycle that was not measured has no start, so a window
+       * leaves the excluded counts at 0. Only a window reads
+       * `latestTargetMinutes`.
        */
       window?: ResponseTargetWindow
     }>,

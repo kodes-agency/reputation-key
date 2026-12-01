@@ -116,6 +116,14 @@ export type RatingsCheckIn = Readonly<{
   stars: Readonly<{ current: StarMix; comparison: StarMix | null }>
   /** New reviews per bar in the current window, oldest first. */
   bars: readonly RatingsBar[]
+  /**
+   * The same bars cut from the earlier window while the Compare switch is on
+   * (null off): the first bar of each is the first of its window, so they pair
+   * up by place. A month and the one before may differ by a week.
+   */
+  comparisonBars: readonly RatingsBar[] | null
+  /** The Property-local day of its oldest review; null when it has none. */
+  dataStartLocalDate: string | null
   /** The days of the current window that had reviews, for the sentence that names them. */
   reviewDays: readonly RatingsReviewDay[]
   replies: RatingsReplies
@@ -128,4 +136,8 @@ export type RatingsCheckInResult =
    * A month that has not started or lies before the look-back. The last day
    * the figures would cover is still given, so the control can name its dates.
    */
-  | Readonly<{ status: 'out_of_range'; throughLocalDate: string }>
+  | Readonly<{
+      status: 'out_of_range'
+      throughLocalDate: string
+      dataStartLocalDate: string | null
+    }>

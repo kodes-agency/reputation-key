@@ -34,6 +34,8 @@ export type VolumeBarView = Readonly<{
   count: number
   /** The bar's average, from 5 reviews; null below. */
   average: number | null
+  /** The earlier period's bar in the same place while comparing; null otherwise. */
+  earlier: Readonly<{ label: string; count: number }> | null
 }>
 
 export type VolumeBandView = Readonly<{
@@ -49,21 +51,32 @@ export type VolumeBandView = Readonly<{
 
 const sum = (mix: StarMix): number => mix.reduce((total, count) => total + count, 0)
 
-function barOf(bar: RatingsBar, referenceYear: number): VolumeBarView {
+function labelOf(bar: RatingsBar, referenceYear: number): string {
+  return bar.unit === 'day'
+    ? dayText(bar.startLocalDate)
+    : windowText(
+        {
+          startLocalDate: bar.startLocalDate,
+          endLocalDate: bar.endLocalDate,
+          dayCount: 0,
+        },
+        referenceYear,
+      )
+}
+
+function barOf(
+  bar: RatingsBar,
+  earlier: RatingsBar | null,
+  referenceYear: number,
+): VolumeBarView {
   const count = sum(bar.stars)
   const stars = bar.stars.reduce((total, n, index) => total + n * (index + 1), 0)
   return {
-    label:
-      bar.unit === 'day'
-        ? dayText(bar.startLocalDate)
-        : windowText(
-            {
-              startLocalDate: bar.startLocalDate,
-              endLocalDate: bar.endLocalDate,
-              dayCount: 0,
-            },
-            referenceYear,
-          ),
+    label: labelOf(bar, referenceYear),
+    earlier:
+      earlier === null
+        ? null
+        : { label: labelOf(earlier, referenceYear), count: sum(earlier.stars) },
     startLocalDate: bar.startLocalDate,
     stars: bar.stars,
     count,
@@ -128,7 +141,9 @@ export function volumeBandView(report: RatingsCheckIn): VolumeBandView {
         : {
             kind: 'bars',
             unit: report.bars[0]?.unit ?? 'week',
-            bars: report.bars.map((bar) => barOf(bar, referenceYear)),
+            bars: report.bars.map((bar, index) =>
+              barOf(bar, report.comparisonBars?.[index] ?? null, referenceYear),
+            ),
           },
   }
 }

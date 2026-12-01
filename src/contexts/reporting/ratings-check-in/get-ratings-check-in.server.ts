@@ -33,6 +33,7 @@ import {
   localWindowInstants,
   ratingsBuckets,
   reviewDaysOf,
+  rowsWithin,
   singleDayWindow,
   starMixOf,
   starsListOf,
@@ -66,7 +67,10 @@ export type GetRatingsCheckIn = (
 ) => Promise<RatingsCheckInResult>
 
 type Deps = Readonly<{
-  serving: Pick<ReviewServingStats, 'getStarCountsByDay' | 'getReplyFigures'>
+  serving: Pick<
+    ReviewServingStats,
+    'getStarCountsByDay' | 'getReplyFigures' | 'getFirstReviewLocalDate'
+  >
   shownNumbers: Pick<ReviewGoogleRatingReads, 'getShownNumberChanges'>
   inbox: Pick<InboxPublicApi, 'getGoogleReviewTargetAnalytics'>
   facts: ReadRatingsPropertyFacts
@@ -92,8 +96,25 @@ function comparisonWindowOf(plan: PeriodPlan): LocalDateWindow | null {
     : null
 }
 
-async function starMixOfWindow(deps: Deps, scope: Scope, window: LocalDateWindow) {
-  const { from, to } = localWindowInstants(window, scope.timezone)
+/**
+ * The star counts of the current window, the comparison and today in ONE read.
+ * The reviews have no index on their review time, so every read walks the
+ * Property's reviews: one read over the span from the earliest window to the end
+ * of today, cut into its windows by local date, costs one walk instead of three.
+ */
+async function starRowsOf(
+  deps: Deps,
+  scope: Scope,
+  windows: readonly LocalDateWindow[],
+  todayLocalDate: string,
+) {
+  const first = windows.reduce((a, b) => (b.startLocalDate < a.startLocalDate ? b : a))
+  const span: LocalDateWindow = {
+    startLocalDate: first.startLocalDate,
+    endLocalDate: todayLocalDate,
+    dayCount: 0,
+  }
+  const { from, to } = localWindowInstants(span, scope.timezone)
   return deps.serving.getStarCountsByDay(scope.organizationId, scope.propertyId, from, to)
 }
 
@@ -226,27 +247,42 @@ export const getRatingsCheckIn =
       facts.timezone,
       RATINGS_PERIOD_PROFILE,
     )
+    const dataStartLocalDate = await deps.serving.getFirstReviewLocalDate(
+      organizationId,
+      propertyId,
+    )
     const outcome = planPeriod({
       period: input.period,
       compare: input.compare,
       throughLocalDate,
       profile: RATINGS_PERIOD_PROFILE,
+      dataStartLocalDate,
     })
     if (outcome.status === 'out_of_range') {
-      return { status: 'out_of_range', throughLocalDate }
+      return { status: 'out_of_range', throughLocalDate, dataStartLocalDate }
     }
     const { plan } = outcome
     const comparison = comparisonWindowOf(plan)
     const weekStartsOn = weekStartsOnOf(facts.countryCode)
     const todayLocalDate = localDateOf(now, facts.timezone)
 
-    const [currentRows, comparisonRows, todayRows, replies, shown] = await Promise.all([
-      starMixOfWindow(deps, scope, plan.current),
-      comparison ? starMixOfWindow(deps, scope, comparison) : null,
-      starMixOfWindow(deps, scope, singleDayWindow(todayLocalDate)),
+    const [starRows, replies, shown] = await Promise.all([
+      starRowsOf(
+        deps,
+        scope,
+        comparison ? [plan.current, comparison] : [plan.current],
+        todayLocalDate,
+      ),
       repliesOf(deps, scope, ctx, plan.current, comparison),
       shownOf(deps, scope, plan, comparison),
     ])
+    const currentRows = rowsWithin(starRows, plan.current)
+    const comparisonRows = comparison ? rowsWithin(starRows, comparison) : null
+    const todayRows = rowsWithin(starRows, singleDayWindow(todayLocalDate))
+    const buckets = (window: LocalDateWindow) =>
+      bucketStarMixes(starRows, ratingsBuckets(window, plan.kind, weekStartsOn)).map(
+        ({ bucket, stars }) => ({ ...bucket, stars }),
+      )
 
     const report: RatingsCheckIn = {
       period: {
@@ -266,10 +302,9 @@ export const getRatingsCheckIn =
         current: starMixOf(currentRows),
         comparison: comparisonRows ? starMixOf(comparisonRows) : null,
       },
-      bars: bucketStarMixes(
-        currentRows,
-        ratingsBuckets(plan.current, plan.kind, weekStartsOn),
-      ).map(({ bucket, stars }) => ({ ...bucket, stars })),
+      bars: buckets(plan.current),
+      comparisonBars: comparison ? buckets(comparison) : null,
+      dataStartLocalDate,
       reviewDays: reviewDaysOf(currentRows),
       replies,
       shown,

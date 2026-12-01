@@ -105,6 +105,16 @@ describe('volumeBandView', () => {
     })
   })
 
+  it("pairs each bar with the earlier period's bar while comparing", () => {
+    const view = volumeBandView(BUSY_COMPARING)
+    if (view.evidence.kind !== 'bars') throw new Error('expected bars')
+    expect(view.evidence.bars.map((bar) => bar.earlier?.count)).toEqual([3, 4, 3, 2])
+    expect(view.evidence.bars[0]?.earlier?.label).toBe('Oct 7 – Oct 13')
+    const off = volumeBandView(BUSY)
+    if (off.evidence.kind !== 'bars') throw new Error('expected bars')
+    expect(off.evidence.bars.every((bar) => bar.earlier === null)).toBe(true)
+  })
+
   it('says so when nothing came', () => {
     const view = volumeBandView(QUIET)
     expect(view.evidence).toEqual({
@@ -139,6 +149,41 @@ describe('replyBandView', () => {
     expect(view.cells[0]?.change).toMatchObject({ text: '+39 pts', direction: 'up' })
     expect(view.cells[1]?.note).toContain('about 30 hours before')
     expect(view.cells[2]?.note).toContain('4 of 8 before')
+  })
+
+  it('shows how much faster or slower the typical time got while comparing', () => {
+    const view = replyBandView(BUSY_COMPARING)
+    if (view.status !== 'ready') throw new Error('expected figures')
+    expect(view.cells[1]?.change).toMatchObject({
+      text: '24 hours faster',
+      direction: 'down',
+      risingIsGood: false,
+      moved: true,
+    })
+  })
+
+  it('gives no typical time below 5 timed replies, however many reviews there are', () => {
+    if (BUSY.replies.status !== 'ready') throw new Error('expected figures')
+    const few: typeof BUSY = {
+      ...BUSY,
+      replies: {
+        ...BUSY.replies,
+        current: { ...BUSY.replies.current, replied: 2, timedReplies: 2 },
+      },
+    }
+    const view = replyBandView(few)
+    if (view.status !== 'ready') throw new Error('expected figures')
+    expect(view.cells[1]).toMatchObject({
+      value: '–',
+      dim: true,
+      note: 'from 2 replies, too few for a typical time',
+    })
+  })
+
+  it('shows no time change when the earlier period has under 5 timed replies', () => {
+    const view = replyBandView(THIN_COMPARING)
+    if (view.status !== 'ready') throw new Error('expected figures')
+    expect(view.cells[1]?.change).toBeNull()
   })
 
   it('gives the counts only below 5 reviews', () => {

@@ -36,16 +36,26 @@ const WEEKS: ReadonlyArray<readonly [string, string]> = [
   ['2026-11-25', '2026-12-01'],
 ]
 
+const EARLIER_WEEKS: ReadonlyArray<readonly [string, string]> = [
+  ['2026-10-07', '2026-10-13'],
+  ['2026-10-14', '2026-10-20'],
+  ['2026-10-21', '2026-10-27'],
+  ['2026-10-28', '2026-11-03'],
+]
+
 /** Four weekly bars that add up to the given star mix, as evenly as whole reviews allow. */
-function weeklyBars(mix: readonly number[]): readonly RatingsBar[] {
-  const parts = WEEKS.map(() => [0, 0, 0, 0, 0])
+function weeklyBars(
+  mix: readonly number[],
+  weeks: ReadonlyArray<readonly [string, string]> = WEEKS,
+): readonly RatingsBar[] {
+  const parts = weeks.map(() => [0, 0, 0, 0, 0])
   mix.forEach((count, star) => {
     for (let review = 0; review < count; review += 1) {
-      const week = parts[(review + star) % WEEKS.length]
+      const week = parts[(review + star) % weeks.length]
       if (week) week[star] = (week[star] ?? 0) + 1
     }
   })
-  return WEEKS.map(([startLocalDate, endLocalDate], index) => {
+  return weeks.map(([startLocalDate, endLocalDate], index) => {
     const stars = parts[index] ?? [0, 0, 0, 0, 0]
     return {
       startLocalDate,
@@ -80,6 +90,8 @@ export const BUSY: RatingsCheckIn = {
   today: { localDate: '2026-12-02', stars: [1] },
   stars: { current: [1, 2, 3, 9, 12], comparison: null },
   bars: weeklyBars([1, 2, 3, 9, 12]),
+  comparisonBars: null,
+  dataStartLocalDate: '2025-03-10',
   reviewDays: [],
   replies: {
     status: 'ready',
@@ -102,6 +114,7 @@ export const BUSY_COMPARING: RatingsCheckIn = {
   ...BUSY,
   period: PERIOD_PREVIOUS,
   stars: { current: [1, 2, 3, 9, 12], comparison: [2, 1, 2, 4, 3] },
+  comparisonBars: weeklyBars([2, 1, 2, 4, 3], EARLIER_WEEKS),
   replies: {
     status: 'ready',
     targetMinutes: 2880,
@@ -147,6 +160,7 @@ export const THIN_COMPARING: RatingsCheckIn = {
   ...THIN,
   period: PERIOD_PREVIOUS,
   stars: { current: [0, 0, 0, 1, 3], comparison: [0, 1, 0, 0, 1] },
+  comparisonBars: weeklyBars([0, 1, 0, 0, 1], EARLIER_WEEKS),
   replies: {
     status: 'ready',
     targetMinutes: 2880,
@@ -190,3 +204,12 @@ export const QUIET: RatingsCheckIn = {
 
 /** A reader who may not reply to reviews sees no reply figures. */
 export const WITHOUT_REPLIES: RatingsCheckIn = { ...BUSY, replies: { status: 'hidden' } }
+
+/**
+ * A Property whose first review is 3 months old, with the switch on: "last
+ * year" has no history behind it, so the control disables it with its reason.
+ */
+export const YOUNG_COMPARING: RatingsCheckIn = {
+  ...BUSY_COMPARING,
+  dataStartLocalDate: '2026-09-01',
+}

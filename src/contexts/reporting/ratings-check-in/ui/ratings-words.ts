@@ -6,6 +6,7 @@ import {
   type AverageChange,
   type CountChange,
   type ShareChange,
+  type TimeChange,
 } from '#/shared/domain/period/period-change'
 import type { LocalDateWindow } from '#/shared/domain/period/period-plan'
 import {
@@ -162,6 +163,25 @@ export function shareChangeView(change: ShareChange): ChangeView {
     direction,
     moved: !change.noise,
     risingIsGood: true,
+  }
+}
+
+/**
+ * A change in the typical reply time: "7 hours faster". Hours falling is the
+ * good direction, so a rise is not good news.
+ */
+export function timeChangeView(change: TimeChange): ChangeView {
+  const direction = directionOf(change.diffHours)
+  const hours = Math.abs(change.diffHours)
+  return {
+    text:
+      direction === 'flat'
+        ? 'No change'
+        : `${formatNumber(hours)} ${hours === 1 ? 'hour' : 'hours'} ${direction === 'down' ? 'faster' : 'slower'}`,
+    lead: leadOf(direction),
+    direction,
+    moved: !change.noise,
+    risingIsGood: false,
   }
 }
 

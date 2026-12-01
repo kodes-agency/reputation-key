@@ -218,7 +218,8 @@ type ReplyFiguresRow = Readonly<{
 
 /**
  * THE reply read over the serving scope: one pass for the replied count, the
- * mean the Overview rounds and the median the Ratings page shows.
+ * mean the Overview rounds and, when asked for, the median the Ratings page
+ * shows. The median sorts every timed reply, so the Overview leaves it out.
  */
 async function readReplyFigures(
   deps: { db: Database; clock: Clock },
@@ -226,6 +227,7 @@ async function readReplyFigures(
   propertyId: PropertyId,
   startDate: Date,
   endDate: Date,
+  withMedian: boolean,
 ): Promise<ReplyFiguresRow> {
   const repKeyReply = publishedRepKeyReply(deps.db, organizationId)
   const replyAt = sql`COALESCE(${repKeyReply.publishedAt}, ${googleReplyObservations.providerUpdatedAt})`
@@ -239,10 +241,14 @@ async function readReplyFigures(
       )`,
       timedCount: count(replyAt),
       avgHours: avg(hours),
-      medianHours: sql<
-        string | null
-      >`percentile_cont(0.5) WITHIN GROUP (ORDER BY ${hours}) FILTER (WHERE ${hours} >= 0)`,
-      medianTimedCount: sql<string>`count(*) FILTER (WHERE ${hours} >= 0)`,
+      medianHours: withMedian
+        ? sql<
+            string | null
+          >`percentile_cont(0.5) WITHIN GROUP (ORDER BY (${hours})::double precision) FILTER (WHERE ${hours} >= 0)`
+        : sql<string | null>`NULL`,
+      medianTimedCount: withMedian
+        ? sql<string>`count(*) FILTER (WHERE ${hours} >= 0)`
+        : sql<string>`0`,
     })
     .from(reviews)
     .innerJoin(reviewSourceContents, reviewContentJoin)
@@ -366,6 +372,7 @@ export const createServingStats = (deps: {
         propertyId,
         startDate,
         endDate,
+        false,
       )
       return {
         totalReviews: row.totalReviews,
@@ -390,6 +397,7 @@ export const createServingStats = (deps: {
         propertyId,
         startDate,
         endDate,
+        true,
       )
       return {
         totalReviews: row.totalReviews,
@@ -434,6 +442,33 @@ export const createServingStats = (deps: {
           ? []
           : [{ date: row.date, stars: row.stars, count: row.count }],
       )
+    })
+  },
+
+  /** The Property-local day of the oldest servable review, or null when none. */
+  async getFirstReviewLocalDate(organizationId, propertyId) {
+    return trace('review.servingStats.getFirstReviewLocalDate', async () => {
+      const rows = await deps.db
+        .select({
+          date: sql<string | null>`TO_CHAR(MIN(${reviewDate}), 'YYYY-MM-DD')`,
+        })
+        .from(reviews)
+        .innerJoin(reviewSourceContents, reviewContentJoin)
+        .innerJoin(
+          properties,
+          and(
+            eq(properties.id, reviews.propertyId),
+            eq(properties.organizationId, reviews.organizationId),
+          ),
+        )
+        .where(
+          and(
+            eq(reviews.organizationId, organizationId),
+            eq(reviews.propertyId, propertyId),
+            contentEligible(deps.clock()),
+          ),
+        )
+      return rows[0]?.date ?? null
     })
   },
 

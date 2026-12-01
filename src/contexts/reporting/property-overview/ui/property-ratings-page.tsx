@@ -98,6 +98,10 @@ export function PropertyRatingsPage({
     result.status === 'ready'
       ? result.report.period.throughLocalDate
       : result.throughLocalDate
+  const dataStartLocalDate =
+    result.status === 'ready'
+      ? result.report.dataStartLocalDate
+      : result.dataStartLocalDate
   const pending = busy ? selection : null
   const loadingWords = report && pending ? ratingsLoadingWords(pending, report) : ''
   // The report on screen goes inert while the next one loads; focus inside it
@@ -128,6 +132,7 @@ export function PropertyRatingsPage({
             period={shown.period}
             compare={shown.compare}
             throughLocalDate={through}
+            dataStartLocalDate={dataStartLocalDate}
             profile={RATINGS_PERIOD_PROFILE}
             pending={pending}
             onChange={onSelectionChange}
