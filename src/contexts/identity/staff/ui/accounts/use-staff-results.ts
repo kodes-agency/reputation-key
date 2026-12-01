@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { portalKeys } from '#/shared/queries/query-keys'
 import { usePermissions } from '#/shared/hooks/usePermissions'
 import { useCapabilities } from '#/shared/hooks/useCapabilities'
@@ -20,6 +20,8 @@ export function useStaffResults(
       can('dashboard.read') &&
       can('portal.read') &&
       has('portal.read'),
+    // The tiles keep their figures while a period or Compare change loads.
+    placeholderData: keepPreviousData,
     queryFn: () =>
       functions.getPortalResultsOverviewFn({
         data: { propertyId, timeRange: period, compare },

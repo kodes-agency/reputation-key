@@ -77,6 +77,8 @@ export type PortalResultsOverviewRepository = Readonly<{
       organizationId: OrganizationId
       portals: readonly PortalResultsPortal[]
       window: PortalResultsWindow
+      /** Also read the star mix; only a compared average needs it. Default off. */
+      withStarMix?: boolean
     }>,
   ): Promise<PortalResultsWindowReading>
 }>

@@ -105,8 +105,19 @@ export const staffCountChange = (current: number, before: number): CountChange =
 
 export type StaffAverageChange =
   | Readonly<{ status: 'change'; change: AverageChange }>
-  /** Below 5 ratings in a period: the counts, no average, no change. */
+  /** Below 5 ratings in a period: the counts ("3 ratings, 2 last week"), no average. */
   | Readonly<{ status: 'counts_only'; text: string }>
+
+/** Why no average shows; said once beside the counts, not in every tile. */
+export const STAFF_AVERAGE_NEEDS = 'The average shows from 5 ratings in each.'
+
+/** Where the earlier period's count sits in a sentence: "2 last week". */
+function earlierPhrase(period: StaffComparePeriod, days: StaffCompareDays): string {
+  if (period === 'today') return `last ${weekdayOf(days.compareStart)}`
+  if (period === 'week') return 'last week'
+  if (period === 'month') return 'last month'
+  return 'in the month before'
+}
 
 const counted = (count: number) =>
   `${formatNumber(count)} ${count === 1 ? 'rating' : 'ratings'}`
@@ -122,9 +133,8 @@ export function staffAverageChange(
   if (change.status === 'change') return { status: 'change', change }
   const now = counted(change.currentEvents)
   const then = formatNumber(change.comparisonEvents)
-  const label = staffCompareLabel(period, days).replace(/^vs /, '')
   return {
     status: 'counts_only',
-    text: `${now}, ${then} ${label}. The average shows from 5 ratings in each.`,
+    text: `${now}, ${then} ${earlierPhrase(period, days)}`,
   }
 }

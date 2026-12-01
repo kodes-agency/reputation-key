@@ -83,7 +83,7 @@ export function StaffPersonResults({
         />
         <CompareSwitch
           on={compare}
-          isLoading={compare && results.isFetching && !results.data}
+          isLoading={compare && results.isFetching}
           onToggle={setCompare}
         />
       </div>

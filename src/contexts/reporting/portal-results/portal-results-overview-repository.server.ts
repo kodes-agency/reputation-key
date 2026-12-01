@@ -216,7 +216,7 @@ export const createPortalResultsOverviewRepository = (
   db: Database,
   clock: () => Date,
 ): PortalResultsOverviewRepository => ({
-  async readWindow({ organizationId, portals, window }) {
+  async readWindow({ organizationId, portals, window, withStarMix = false }) {
     return trace('metric.portalResultsOverview.readWindow', async () => {
       const computedAt = clock()
       if (portals.length === 0) {
@@ -251,7 +251,7 @@ export const createPortalResultsOverviewRepository = (
             computedAt,
           ),
           cells: await readCells(db, tx, scope),
-          starCells: await readStarCells(db, tx, scope),
+          starCells: withStarMix ? await readStarCells(db, tx, scope) : [],
           readingGroups: await readReadingGroups(tx, scope),
           unattributed: await readUnattributedClicks(db, tx, scope),
           evidenceRows: (

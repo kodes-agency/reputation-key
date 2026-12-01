@@ -55,7 +55,10 @@ const COMPARED_DAYS = {
 }
 
 /** Each person: 47 scans (31 before), 12 ratings (10 before) at 4.8 (4.5 before). */
-function withEarlierPeriod(row: PortalResultsPortalRow): PortalResultsPortalRow {
+function withEarlierPeriod(
+  row: PortalResultsPortalRow,
+  fewRatings = false,
+): PortalResultsPortalRow {
   const { kpis } = row
   return {
     ...row,
@@ -67,8 +70,8 @@ function withEarlierPeriod(row: PortalResultsPortalRow): PortalResultsPortalRow 
         ...kpis.avgRating,
         priorValue: 4.5,
         priorSampleCount: 10,
-        ratingMix: [0, 0, 0, 2, 10],
-        priorRatingMix: [0, 0, 1, 4, 5],
+        ratingMix: fewRatings ? [0, 0, 0, 1, 2] : [0, 0, 0, 2, 10],
+        priorRatingMix: fewRatings ? [0, 0, 0, 1, 1] : [0, 0, 1, 4, 5],
       },
       feedback: { ...kpis.feedback, priorValue: 2 },
       googleOpens: { ...kpis.googleOpens, priorValue: 8 },
@@ -76,7 +79,8 @@ function withEarlierPeriod(row: PortalResultsPortalRow): PortalResultsPortalRow 
   }
 }
 
-export const staffStoryResults = (compare = false) => {
+/** `fewRatings`: under 5 ratings in a period, so the average shows as counts only. */
+export const staffStoryResults = (compare = false, fewRatings = false) => {
   const base = avelaResults()
   const portals = STAFF_STORY_MEMBERS.map((member, index) => ({
     portalId: portalId(member.portalId!),
@@ -93,7 +97,7 @@ export const staffStoryResults = (compare = false) => {
   }))
   return {
     ...base,
-    portals: compare ? portals.map(withEarlierPeriod) : portals,
+    portals: compare ? portals.map((row) => withEarlierPeriod(row, fewRatings)) : portals,
     ...(compare
       ? {
           properties: base.properties.map((property) => ({
@@ -110,17 +114,20 @@ export function StaffManagerStory({
   members = STAFF_STORY_MEMBERS.slice(0, 6),
   initialPersonId,
   canInvite = true,
+  fewRatings = false,
 }: Readonly<{
   children?: ReactNode
   members?: readonly StaffMember[]
   initialPersonId?: string
   canInvite?: boolean
+  fewRatings?: boolean
 }>) {
   const base = useStaffFunctions()
   const [personId, setPersonId] = useState(initialPersonId ?? null)
   const functions: StaffAccountFunctions = {
     ...base,
-    getPortalResultsOverviewFn: async ({ data }) => staffStoryResults(data.compare),
+    getPortalResultsOverviewFn: async ({ data }) =>
+      staffStoryResults(data.compare, fewRatings),
     listPortalGroups: async () => ({
       groups: ['desk', 'bar'].map((id) => ({
         id: id as never,

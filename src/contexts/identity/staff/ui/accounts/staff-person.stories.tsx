@@ -11,15 +11,18 @@ function Scene({
   access = 'active',
   code = null,
   canInvite = true,
+  fewRatings = false,
 }: Readonly<{
   access?: StaffMember['access']
   code?: string | null
   canInvite?: boolean
+  fewRatings?: boolean
 }>) {
   return (
     <StaffManagerStory
       initialPersonId="person-0"
       canInvite={canInvite}
+      fewRatings={fewRatings}
       members={[
         {
           ...STAFF_STORY_MEMBERS[0]!,
@@ -93,4 +96,17 @@ export const ComparedWithLastMonth: Story = {
 export const ComparedNarrow320: Story = {
   ...ComparedWithLastMonth,
   globals: { viewport: { value: 'narrow' } },
+}
+/** Under 5 ratings in a period: short counts in the tile, the reason once below the strip. */
+export const ComparedFewRatingsNarrow320: Story = {
+  args: { fewRatings: true },
+  globals: { viewport: { value: 'narrow' } },
+  play: async () => {
+    const ui = within(await screen.findByRole('dialog', { name: 'Ana Jones' }))
+    await userEvent.click(await ui.findByRole('switch', { name: 'Compare' }))
+    await expect(await ui.findByText('3 ratings, 2 last month')).toBeVisible()
+    await expect(
+      ui.getAllByText(/The average shows from 5 ratings in each/u),
+    ).toHaveLength(1)
+  },
 }

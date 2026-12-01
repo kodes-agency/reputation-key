@@ -1,6 +1,7 @@
 import { MetricDelta } from '#/components/ui/metric-delta'
 import type { StarMix } from '#/shared/domain/period/period-change'
 import {
+  STAFF_AVERAGE_NEEDS,
   staffAverageChange,
   staffCompareLabel,
   staffCompareLine,
@@ -43,16 +44,23 @@ export function StaffAverageDelta({
   period,
   days,
   className,
+  withNote = false,
 }: Readonly<{
   mix: StarMix
   before: StarMix
   period: StaffComparePeriod
   days: StaffCompareDays
   className?: string
+  /** Say why no average shows; the caller that says it elsewhere leaves it out. */
+  withNote?: boolean
 }>) {
   const result = staffAverageChange(mix, before, period, days)
   if (result.status === 'counts_only') {
-    return <span className={className}>{result.text}</span>
+    return (
+      <span className={className}>
+        {withNote ? `${result.text}. ${STAFF_AVERAGE_NEEDS}` : result.text}
+      </span>
+    )
   }
   return (
     <MetricDelta

@@ -374,12 +374,14 @@ async function sameDaysLastMonthOf(
 
 /**
  * The month the goal is counting now: an active goal's, or a stopped goal's
- * last one (the card's, and a Portal's Results line's).
+ * last one (the card's, and a Portal's Results line's). The same days of the
+ * month before cost a second governed read, so only the card asks for them.
  */
 export async function countingNow(
   deps: MonthlyPortalGoalOnCardDeps,
   bundle: PropertyCountGoal,
   context: MonthlyPortalGoalOnCardContext,
+  { withSameDays = false }: Readonly<{ withSameDays?: boolean }> = {},
 ): Promise<Readonly<{ month: PortalGoalRunningMonth; period: Period }> | null> {
   const { now, actor } = context
   if (bundle.program.status === 'ended') return stoppedMonthOf(deps, bundle, context)
@@ -388,7 +390,7 @@ export async function countingNow(
   const { metric, period, timezone, reading, targetValue } = progress
   const value = reading.kind === 'live' ? reading.value : null
   const sameDaysLastMonth =
-    value === null
+    value === null || !withSameDays
       ? null
       : await sameDaysLastMonthOf(
           deps,
@@ -440,7 +442,9 @@ export async function monthlyPortalGoalOnCard(
     }
   }
   const [counting, lastMonth] = await Promise.all([
-    program.status === 'paused' ? null : countingNow(deps, bundle, context),
+    program.status === 'paused'
+      ? null
+      : countingNow(deps, bundle, context, { withSameDays: true }),
     lastMonthOf(deps, bundle, context),
   ])
   if (counting === null) {

@@ -389,11 +389,21 @@ describe('Portal results overview repository (integration)', () => {
     ])
   })
 
+  it('reads no star mix unless it is asked for', async () => {
+    const plain = await overview().readWindow({
+      organizationId: ORG,
+      portals: ROSTER,
+      window: WINDOW,
+    })
+    expect(plain.starCells).toEqual([])
+  })
+
   it('gives the star mix of the ratings it counts, one cell per star', async () => {
     const batched = await overview().readWindow({
       organizationId: ORG,
       portals: ROSTER,
       window: WINDOW,
+      withStarMix: true,
     })
     const starsOf = (target: PortalId) =>
       (batched.starCells ?? [])

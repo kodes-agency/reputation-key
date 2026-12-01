@@ -254,6 +254,8 @@ async function readProperties(
       requests.set(key, { period, portals: [...request.portals, ...portals] })
     }
   }
+  // The star mix is only for the noise of a compared average.
+  const withStarMix = plans.some((plan) => plan.compare !== null)
   const readings = new Map<string, PortalResultsWindowReading>(
     await Promise.all(
       [...requests].map(async ([key, { period, portals }]) => {
@@ -261,6 +263,7 @@ async function readProperties(
           organizationId,
           portals,
           window: period,
+          withStarMix,
         })
         return [key, reading] as const
       }),

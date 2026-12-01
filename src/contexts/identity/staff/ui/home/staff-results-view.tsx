@@ -18,6 +18,7 @@ import {
   StaffCompareLine,
   StaffCountDelta,
 } from '../staff-comparison-view'
+import { staffAverageChange } from '../staff-comparison'
 import type { StaffColleague, StaffGoal, StaffPeriod, StaffResults } from './types'
 
 export function StaffResultsView({
@@ -70,18 +71,29 @@ export function StaffResultsView({
         >
           {against?.ratingMix && against.priorRatingMix ? (
             <div className="flex flex-col gap-1">
-              <StaffCountDelta
-                current={results.ratingCount ?? 0}
-                before={against.priorRatingMix.reduce((total, count) => total + count, 0)}
-                period={period}
-                days={against.days}
-              />
+              {staffAverageChange(
+                against.ratingMix,
+                against.priorRatingMix,
+                period,
+                against.days,
+              ).status === 'change' ? (
+                <StaffCountDelta
+                  current={results.ratingCount ?? 0}
+                  before={against.priorRatingMix.reduce(
+                    (total, count) => total + count,
+                    0,
+                  )}
+                  period={period}
+                  days={against.days}
+                />
+              ) : null}
               <StaffAverageDelta
                 mix={against.ratingMix}
                 before={against.priorRatingMix}
                 period={period}
                 days={against.days}
                 className="text-sm"
+                withNote
               />
             </div>
           ) : null}

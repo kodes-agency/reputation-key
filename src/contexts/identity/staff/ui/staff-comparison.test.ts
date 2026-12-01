@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { StarMix } from '#/shared/domain/period/period-change'
 import {
   compareDays,
   staffAverageChange,
@@ -87,8 +88,37 @@ describe('staffAverageChange', () => {
   it('gives the counts only below 5 ratings in either period', () => {
     expect(staffAverageChange([0, 0, 1, 1, 1], [0, 0, 0, 1, 1], 'week', WEEK)).toEqual({
       status: 'counts_only',
-      text: '3 ratings, 2 last week. The average shows from 5 ratings in each.',
+      text: '3 ratings, 2 last week',
     })
+  })
+})
+
+describe('staffAverageChange counts-only wording', () => {
+  const NOW_FEW: StarMix = [0, 0, 1, 1, 1]
+  const BEFORE_FEW: StarMix = [0, 0, 0, 1, 1]
+  const LAST_MONTH: StaffCompareDays = {
+    start: '2026-11-01',
+    end: '2026-11-30',
+    compareStart: '2026-10-01',
+    compareEnd: '2026-10-31',
+  }
+  const textOf = (
+    period: Parameters<typeof staffAverageChange>[2],
+    days: StaffCompareDays,
+  ) => {
+    const result = staffAverageChange(NOW_FEW, BEFORE_FEW, period, days)
+    return result.status === 'counts_only' ? result.text : ''
+  }
+
+  it('says "in the month before" for last month', () => {
+    expect(textOf('last_month', LAST_MONTH)).toBe('3 ratings, 2 in the month before')
+  })
+
+  it('says "last month" for this month and "last <Weekday>" for today', () => {
+    expect(textOf('month', MONTH)).toBe('3 ratings, 2 last month')
+    expect(
+      textOf('today', { ...WEEK, compareStart: '2026-12-01', compareEnd: '2026-12-01' }),
+    ).toBe('3 ratings, 2 last Tuesday')
   })
 })
 
