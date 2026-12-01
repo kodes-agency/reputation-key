@@ -5,7 +5,8 @@ import type { PortalGoalRunningMonth } from '#/contexts/reporting/monthly-goals/
 import { GoalHeadline } from '../../goals/ui/goal-headline'
 import { GoalRuler } from '../../goals/ui/goal-ruler'
 import { portalGoalRuler } from './portal-goal-ruler-view'
-import { runningWords } from './portal-goal-running-view'
+import { MetricDelta } from '#/components/ui/metric-delta'
+import { paceWords, runningWords } from './portal-goal-running-view'
 
 /** How far along the month is, against its number. */
 export function PortalGoalMonthRuler({
@@ -34,7 +35,27 @@ export function PortalGoalMonthHeadline({
         />
       )}
       <p className="text-sm text-muted-foreground tabular-nums">{words.daysLine}</p>
+      <PortalGoalPaceLine month={month} />
     </>
+  )
+}
+
+/** This month so far against the same days of the month before; nothing when it cannot be set against. */
+function PortalGoalPaceLine({ month }: Readonly<{ month: PortalGoalRunningMonth }>) {
+  const pace = paceWords(month)
+  if (pace === null) return null
+  const { change } = pace
+  return (
+    <p className="flex flex-wrap items-baseline gap-x-2 text-sm tabular-nums">
+      <span className="text-muted-foreground">{pace.now}</span>
+      <MetricDelta
+        value={change.diff}
+        unit="count"
+        percent={change.percent}
+        noise={change.noise}
+        comparisonLabel={pace.label}
+      />
+    </p>
   )
 }
 

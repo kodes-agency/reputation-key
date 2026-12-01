@@ -1,6 +1,6 @@
-// Where the Portals overview's window lives. Storage is the source of truth, so
-// a range picked on a Results tab is what the overview reads next: this module
-// never answers from its own copy while storage can answer. Storage can be
+// Where the Portals overview's window lives. Storage is the source of truth, and
+// a choice kept before the shared period control reads as the nearest preset:
+// this module never answers from its own copy while storage can answer. Storage can be
 // absent or throw (private windows, blocked site data), so a pick it could not
 // keep is held here for this page and used only when storage has nothing to say.
 import type { PortalResultsTimeRange } from '#/contexts/reporting/public-api'

@@ -74,6 +74,9 @@ export const dashboardKeys = {
     [...dashboardKeys.all, 'staff', args] as const,
   property: (args: Readonly<Record<string, unknown>>) =>
     [...dashboardKeys.all, 'property', args] as const,
+  /** One period (and comparison) of a Property's Ratings check-in. */
+  ratingsCheckIn: (args: Readonly<Record<string, unknown>>) =>
+    [...dashboardKeys.all, 'ratings-check-in', args] as const,
   googlePerformance: (
     propertyId: string,
     preset: string,
@@ -304,18 +307,9 @@ export const portalKeys = {
     ] as const,
   analyticsRoot: (propertyId: string, portalId: string) =>
     [...portalKeys.forPropertyPortal(propertyId, portalId), 'analytics'] as const,
-  /** One window, with or without the period before: each is its own read. */
-  analytics: (
-    propertyId: string,
-    portalId: string,
-    timeRange: string,
-    compare: boolean,
-  ) =>
-    [
-      ...portalKeys.analyticsRoot(propertyId, portalId),
-      timeRange,
-      compare ? 'compare' : 'alone',
-    ] as const,
+  /** One period and what it is compared with (`off` when the switch is off): each is its own read. */
+  analytics: (propertyId: string, portalId: string, period: string, compare: string) =>
+    [...portalKeys.analyticsRoot(propertyId, portalId), period, compare] as const,
 }
 
 // ── Guest / public portal ────────────────────────────────────────────────
@@ -469,13 +463,29 @@ export function createKeys({ userId, organizationId }: TenantScope) {
     resultsCurrent: (
       participationId: string,
       period: 'today' | 'week' | 'month' | 'last_month',
-    ) => [...staffSelfKeys.all, participationId, 'current-results', period] as const,
+      compare = false,
+    ) =>
+      [
+        ...staffSelfKeys.all,
+        participationId,
+        'current-results',
+        period,
+        ...(compare ? (['compare'] as const) : []),
+      ] as const,
     results: (
       participationId: string,
       period: 'today' | 'week' | 'month' | 'last_month',
       ratingsCutoff: string,
+      compare = false,
     ) =>
-      [...staffSelfKeys.all, participationId, 'results', period, ratingsCutoff] as const,
+      [
+        ...staffSelfKeys.all,
+        participationId,
+        'results',
+        period,
+        ratingsCutoff,
+        ...(compare ? (['compare'] as const) : []),
+      ] as const,
     goals: (participationId: string) =>
       [...staffSelfKeys.all, participationId, 'goals'] as const,
     colleagues: (

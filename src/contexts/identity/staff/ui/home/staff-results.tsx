@@ -2,6 +2,7 @@ import { useTenantScope } from '#/shared/hooks/useTenantScope'
 import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { RangeControl } from '#/components/ui/range-control'
+import { CompareSwitch } from '#/components/ui/period-control'
 import { Skeleton } from '#/components/ui/skeleton'
 import { RegionError } from '#/components/ui/region-error'
 import { actionErrorMessage } from '#/components/hooks/use-action-mutation'
@@ -21,19 +22,24 @@ export function StaffResults({
   participation,
   period,
   onPeriod,
+  compare = false,
+  onCompare,
   fns,
   children,
 }: Readonly<{
   participation: StaffParticipation
   period: StaffPeriod
   onPeriod: (period: StaffPeriod) => void
+  /** The Compare switch: off unless the link or the person turned it on. */
+  compare?: boolean
+  onCompare?: (compare: boolean) => void
   fns: StaffHomeFns
   /** Beside the period: the Property switch of someone at two. */
   children?: ReactNode
 }>) {
   const { staffSelfKeys } = createKeys(useTenantScope())
   const { participationId, colleagueListEnabled } = participation
-  const results = useStaffResults(fns.getMyResults, participationId, period)
+  const results = useStaffResults(fns.getMyResults, participationId, period, compare)
   const goals = useQuery({
     queryKey: staffSelfKeys.goals(participationId),
     queryFn: () => fns.getMyGoals({ data: { participationId } }),
@@ -59,6 +65,13 @@ export function StaffResults({
           onValueChange={onPeriod}
           options={PERIODS}
         />
+        {onCompare ? (
+          <CompareSwitch
+            on={compare}
+            isLoading={compare && results.isFetching && !results.data}
+            onToggle={onCompare}
+          />
+        ) : null}
         {children}
       </div>
       {results.isError ? (
@@ -68,7 +81,7 @@ export function StaffResults({
           retrying={results.isFetching}
         />
       ) : results.data ? (
-        <StaffResultsView period={period} results={results.data} />
+        <StaffResultsView period={period} results={results.data} compare={compare} />
       ) : (
         <Skeleton className="h-32 w-full" />
       )}

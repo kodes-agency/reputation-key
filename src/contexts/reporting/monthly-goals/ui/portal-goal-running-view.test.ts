@@ -3,7 +3,12 @@ import type {
   PortalGoalLastMonth,
   PortalGoalRunningMonth,
 } from '#/contexts/reporting/monthly-goals/contracts'
-import { lastMonthWords, runningWords, stoppedWords } from './portal-goal-running-view'
+import {
+  lastMonthWords,
+  paceWords,
+  runningWords,
+  stoppedWords,
+} from './portal-goal-running-view'
 
 /** G10, Nov 22: 23 of 40, 22 of 30 days gone, behind. */
 const month = (patch: Partial<PortalGoalRunningMonth> = {}): PortalGoalRunningMonth => ({
@@ -258,5 +263,67 @@ describe('a stopped goal and the month before, in words', () => {
 
   it('says nothing of a month with no usable result', () => {
     expect(lastMonthWords(last({ value: null, outcome: 'unavailable' }))).toBeNull()
+  })
+})
+
+describe('this month so far against the same days of the month before', () => {
+  const december = (patch: Partial<PortalGoalRunningMonth> = {}) =>
+    month({
+      key: '2026-12',
+      value: 12,
+      sameDaysLastMonth: { value: 9, thisDay: '2026-12-09', lastDay: '2026-11-09' },
+      ...patch,
+    })
+
+  it('names the figure by the day and what it is set against', () => {
+    const words = paceWords(december())
+
+    expect(words?.now).toBe('12 private ratings by Dec 9')
+    expect(words?.label).toBe('vs Nov 1–9')
+    expect(words?.change).toMatchObject({ diff: 3, percent: expect.closeTo(33.33, 1) })
+  })
+
+  it('keeps a small move grey, as a count wobbles', () => {
+    expect(paceWords(december())?.change.noise).toBe(true)
+    expect(
+      paceWords(
+        december({
+          value: 40,
+          sameDaysLastMonth: { value: 10, thisDay: '2026-12-09', lastDay: '2026-11-09' },
+        }),
+      )?.change.noise,
+    ).toBe(false)
+  })
+
+  it('says none before when the month before had nothing', () => {
+    const words = paceWords(
+      december({
+        sameDaysLastMonth: { value: 0, thisDay: '2026-12-09', lastDay: '2026-11-09' },
+      }),
+    )
+
+    expect(words?.change.percent).toBeNull()
+  })
+
+  it('reads a shorter month before to its last day, and day one as one day', () => {
+    expect(
+      paceWords(
+        december({
+          sameDaysLastMonth: { value: 5, thisDay: '2026-12-31', lastDay: '2026-11-30' },
+        }),
+      )?.label,
+    ).toBe('vs Nov 1–30')
+    expect(
+      paceWords(
+        december({
+          sameDaysLastMonth: { value: 1, thisDay: '2026-12-01', lastDay: '2026-11-01' },
+        }),
+      )?.label,
+    ).toBe('vs Nov 1')
+  })
+
+  it("says nothing without a month before or without this month's figure", () => {
+    expect(paceWords(month())).toBeNull()
+    expect(paceWords(december({ value: null }))).toBeNull()
   })
 })

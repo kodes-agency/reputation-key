@@ -29,7 +29,7 @@ const READY: PortalOverviewResultsState = {
 
 const controls = (state: PortalOverviewResultsState) => ({
   state,
-  timeRange: '30d' as const,
+  timeRange: '28d' as const,
   onTimeRangeChange: fn(),
   onRetry: fn(),
 })
@@ -174,9 +174,9 @@ export const ChangesTheWindow: Story = {
     const options = within(range).getAllByRole('radio')
     await expect(options.map((option) => option.textContent)).toEqual([
       '7 days',
-      '30 days',
-      '60 days',
-      '90 days',
+      '28 days',
+      '3 months',
+      '6 months',
     ])
     await userEvent.click(options[0]!)
     await expect(args.results?.onTimeRangeChange).toHaveBeenCalledWith('7d')
@@ -202,7 +202,7 @@ export const NamesTheWindowAndTheFloor: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
-      canvas.getByText('1–30 Sep, Sofia time · all portals'),
+      canvas.getByText('Sep 1 – Sep 30, Sofia time · all portals'),
     ).toBeInTheDocument()
     await expect(
       canvas.getByText(

@@ -1,4 +1,3 @@
-import { allTimeLabel } from './portal-results-window'
 import type {
   PortalAnalyticsData,
   PortalCountKPIValue,
@@ -9,31 +8,82 @@ import {
   metricEvidenceLine,
 } from '#/contexts/reporting/portal-results/ui/metric-availability-presentation'
 import { formatNumber } from '#/shared/format/format'
-import { priorName } from './portal-results-cells'
+import {
+  changeBasis,
+  comparisonLabel,
+  countDelta,
+  starsChange,
+  type ChangeBasis,
+} from './portal-results-change'
 import { quietLine } from './portal-results-empty'
 import type { PortalResultsPlace } from './portal-results-place'
 import { formatDayRange } from './portal-results-window'
+
+/**
+ * How a band's figure moved against the earlier period, while the Compare
+ * switch is on: always a number, grey inside ordinary ups and downs, and a
+ * plain note where there is no change to give.
+ */
+export type BandChange =
+  | Readonly<{
+      kind: 'count'
+      diff: number
+      percent: number | null
+      noise: boolean
+      label: string
+    }>
+  | Readonly<{ kind: 'stars'; diff: number; noise: boolean; label: string }>
+  | Readonly<{ kind: 'note'; text: string }>
 
 type Card = Readonly<{
   tone: Tone
   answer: string
   hint: string | null
   lines: readonly string[]
+  change: BandChange | null
 }>
 const card = (
   answer: string,
   lines: readonly string[],
   hint: string | null = null,
   tone: Tone = 'neutral',
-): Card => ({ answer, lines, hint, tone })
+  change: BandChange | null = null,
+): Card => ({ answer, lines, hint, tone, change })
+
+/** What the earlier period is, worked out once and handed to every band. */
+type Earlier = Readonly<{ basis: ChangeBasis; label: string }> | null
+
+function earlierOf(data: PortalAnalyticsData): Earlier {
+  const basis = changeBasis(data)
+  return basis && { basis, label: comparisonLabel(data) }
+}
 const guests = (n: number) => `${formatNumber(n)} ${n === 1 ? 'guest' : 'guests'}`
 
-function change(kpi: PortalCountKPIValue, data: PortalAnalyticsData): string | null {
-  if (kpi.value === null || kpi.priorValue === null) return null
-  const delta = kpi.value - kpi.priorValue
-  return delta === 0
-    ? `The same as ${priorName(data)}`
-    : `${formatNumber(Math.abs(delta))} ${delta > 0 ? 'more' : 'fewer'} than ${priorName(data)}`
+/** The change of a count against the earlier period; null while comparing is off. */
+function countChange(
+  pick: (kpis: ChangeBasis['kpis']) => PortalCountKPIValue,
+  earlier: Earlier,
+): BandChange | null {
+  if (earlier === null) return null
+  const kpi = pick(earlier.basis.kpis)
+  if (kpi.value === null) return null
+  const delta = countDelta(kpi)
+  if (delta === null) {
+    return {
+      kind: 'note',
+      text:
+        kpi.priorUnavailableReason === undefined
+          ? 'No figures for the earlier period.'
+          : 'The earlier period predates this measure.',
+    }
+  }
+  return {
+    kind: 'count',
+    diff: delta.diff,
+    percent: delta.percent,
+    noise: delta.noise,
+    label: earlier.label,
+  }
 }
 function evidence(
   kpi: PortalAnalyticsData['kpis']['scans'],
@@ -56,7 +106,11 @@ function evidence(
         )) ?? 'The figures will appear once counting is complete.'
   )
 }
-function using(data: PortalAnalyticsData, place?: PortalResultsPlace): Card {
+function using(
+  data: PortalAnalyticsData,
+  earlier: Earlier,
+  place?: PortalResultsPlace,
+): Card {
   const scans = data.kpis.scans
   if (place?.scansCounted === false)
     return card(
@@ -78,8 +132,9 @@ function using(data: PortalAnalyticsData, place?: PortalResultsPlace): Card {
     return card(
       'No guests scanned in these days',
       [quiet ?? 'If the code is out already, check it is still in place.'],
-      change(scans, data),
+      null,
       quiet ? 'warn' : 'neutral',
+      countChange((kpis) => kpis.scans, earlier),
     )
   }
   const nfc = data.scanPatterns?.channels
@@ -89,12 +144,10 @@ function using(data: PortalAnalyticsData, place?: PortalResultsPlace): Card {
       : 'scanned the code'
   return card(
     `${scans.value >= 10 ? 'Yes, ' : ''}${guests(scans.value)} ${action}`,
-    data.localDays === null
-      ? [
-          `${allTimeLabel(data.retentionActive)} shows the total. Choose a range to see days and weeks.`,
-        ]
-      : [],
-    change(scans, data),
+    [],
+    null,
+    'neutral',
+    countChange((kpis) => kpis.scans, earlier),
   )
 }
 function ratingBand(average: number): Readonly<{ word: string; tone: Tone }> {
@@ -110,13 +163,26 @@ function countStars(
 ): number {
   return data.ratingDistribution.filter(counted).reduce((sum, row) => sum + row.count, 0)
 }
-function averageChange(delta: number | null, data: PortalAnalyticsData): string | null {
-  if (delta === null) return null
-  return Math.abs(delta) < 0.05
-    ? `About the same as ${priorName(data)}`
-    : `${delta > 0 ? 'Up' : 'Down'} ${Math.abs(delta).toFixed(1)} from ${priorName(data)}`
+const ratingsWord = (n: number) => `${formatNumber(n)} ${n === 1 ? 'rating' : 'ratings'}`
+
+/** The change of the average in stars, or the counts where a period has too few ratings. */
+function starsBandChange(earlier: Earlier): BandChange | null {
+  if (earlier === null) return null
+  const result = starsChange(earlier.basis)
+  if (result.status === 'change') {
+    return {
+      kind: 'stars',
+      diff: result.change.diff,
+      noise: result.change.noise,
+      label: earlier.label,
+    }
+  }
+  return {
+    kind: 'note',
+    text: `${ratingsWord(result.before)} ${earlier.label}: too few to compare averages.`,
+  }
 }
-function happy(data: PortalAnalyticsData): Card {
+function happy(data: PortalAnalyticsData, earlier: Earlier): Card {
   const { ratings, avgRating } = data.kpis
   if (
     ratings.value === null ||
@@ -125,14 +191,24 @@ function happy(data: PortalAnalyticsData): Card {
   )
     return card('Ratings are updating', [evidence(ratings, data, 'ratings')])
   if (ratings.value === 0)
-    return card('No guest rated in these days', [
-      'Guests rate on your page after they scan.',
-    ])
+    return card(
+      'No guest rated in these days',
+      ['Guests rate on your page after they scan.'],
+      null,
+      'neutral',
+      countChange((kpis) => kpis.ratings, earlier),
+    )
   if (avgRating.value === null) {
     if (avgRating.evidence.availabilityReason === 'below_minimum_sample')
-      return card(`${guests(ratings.value)} rated their visit`, [
-        `An average shows from ${data.thresholds.averageMinSample} ratings, so it can’t give one guest’s rating away.`,
-      ])
+      return card(
+        `${guests(ratings.value)} rated their visit`,
+        [
+          `An average shows from ${data.thresholds.averageMinSample} ratings, so it can’t give one guest’s rating away.`,
+        ],
+        null,
+        'neutral',
+        countChange((kpis) => kpis.ratings, earlier),
+      )
     return card('Ratings are updating', [
       evidence({ ...ratings, evidence: avgRating.evidence }, data, 'ratings'),
     ])
@@ -142,15 +218,19 @@ function happy(data: PortalAnalyticsData): Card {
   const starsAtLeast4 = (row: Readonly<{ stars: number }>) => row.stars >= 4
   const high = countStars(data, starsAtLeast4)
   const low = countStars(data, (row) => !starsAtLeast4(row))
-  const hint = averageChange(avgRating.comparison, data)
   return card(
     `${word}. ${average.toFixed(1)}★ from ${formatNumber(ratings.value)} ${ratings.value === 1 ? 'rating' : 'ratings'}`,
     [`${guests(high)} gave 4 or 5★.`, `${formatNumber(low)} gave 3★ or less.`],
-    hint,
+    null,
     tone,
+    starsBandChange(earlier),
   )
 }
-function google(data: PortalAnalyticsData, skipPrivateRating = false): Card {
+function google(
+  data: PortalAnalyticsData,
+  earlier: Earlier,
+  skipPrivateRating = false,
+): Card {
   const opens = data.kpis.googleOpens
   if (
     opens.value === null ||
@@ -162,7 +242,9 @@ function google(data: PortalAnalyticsData, skipPrivateRating = false): Card {
     return card(
       'No guest went on to Google',
       skipPrivateRating ? [] : ['Every guest sees the Google button after they rate.'],
-      change(opens, data),
+      null,
+      'neutral',
+      countChange((kpis) => kpis.googleOpens, earlier),
     )
   const funnel = data.engagementFunnel
   const lines: string[] = []
@@ -179,7 +261,13 @@ function google(data: PortalAnalyticsData, skipPrivateRating = false): Card {
     )
   }
   lines.push('We can’t see whether they posted a review.')
-  return card(`${guests(opens.value)} went on to Google`, lines, change(opens, data))
+  return card(
+    `${guests(opens.value)} went on to Google`,
+    lines,
+    null,
+    'neutral',
+    countChange((kpis) => kpis.googleOpens, earlier),
+  )
 }
 /** A link's name in the manager's words: a link with no text yet still has one. */
 export function portalLinkName(label: string): string {
@@ -204,7 +292,7 @@ function links(data: PortalAnalyticsData): Card | null {
         ? `Mostly ${portalLinkName(top.label)}`
         : `${formatNumber(taps.total)} ${taps.total === 1 ? 'tap' : 'taps'} on your links`
   const hint =
-    data.localDays === null || data.localDays.start < taps.countedSince
+    data.localDays.start < taps.countedSince
       ? `Counted from ${formatDayRange(taps.countedSince, taps.countedSince)}`
       : null
   return card(answer, [], hint)
@@ -215,13 +303,14 @@ export function portalResultsCheckIn(
   place?: PortalResultsPlace,
 ) {
   const notes = data.kpis.feedback.value
+  const earlier = earlierOf(data)
   return {
-    using: using(data, place),
+    using: using(data, earlier, place),
     happy:
       place?.skipPrivateRating && data.kpis.ratings.value === 0
         ? card('No guest rated in these days', [])
-        : happy(data),
-    google: google(data, place?.skipPrivateRating),
+        : happy(data, earlier),
+    google: google(data, earlier, place?.skipPrivateRating),
     links: links(data),
     notes:
       notes !== null && notes > 0 && data.kpis.feedback.evidence.state === 'ready'

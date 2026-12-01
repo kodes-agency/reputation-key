@@ -41,6 +41,9 @@ function render(
       propertyId: 'property-1',
       tokenStatus,
       getPortalAnalytics: vi.fn() as unknown as Props['getPortalAnalytics'],
+      period: '28d',
+      compare: 'off',
+      onSelectionChange: vi.fn(),
     }),
   )
 }
@@ -59,6 +62,12 @@ describe('the Results tab', () => {
       expect(results[0]).toMatchObject({ pageIsLive: false })
     },
   )
+
+  it('hands the page its period and comparison, which the address owns', () => {
+    render('published')
+
+    expect(results[0]).toMatchObject({ period: '28d', compare: 'off' })
+  })
 
   it('knows a published portal is live', () => {
     render('published')

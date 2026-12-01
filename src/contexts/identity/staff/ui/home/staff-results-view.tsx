@@ -13,21 +13,38 @@ import {
   staffScansAnswer,
   staffScansQuestion,
 } from './staff-results-words'
+import {
+  StaffAverageDelta,
+  StaffCompareLine,
+  StaffCountDelta,
+} from '../staff-comparison-view'
+import { staffAverageChange } from '../staff-comparison'
 import type { StaffColleague, StaffGoal, StaffPeriod, StaffResults } from './types'
 
 export function StaffResultsView({
   period,
   results,
-}: Readonly<{ period: StaffPeriod; results: StaffResults }>) {
-  const { series } = results
+  compare = false,
+}: Readonly<{ period: StaffPeriod; results: StaffResults; compare?: boolean }>) {
+  const { series, comparison } = results
   const unit = series?.unit === 'day' ? 'day' : 'week'
+  const against = compare ? comparison : undefined
   return (
     <>
+      {against ? <StaffCompareLine period={period} days={against.days} /> : null}
       <CheckInSection
         title={staffScansQuestion(period)}
         icon={<QrCode className="size-4" />}
         answer={staffScansAnswer(results.scans, period)}
       >
+        {against ? (
+          <StaffCountDelta
+            current={results.scans}
+            before={against.scans}
+            period={period}
+            days={against.days}
+          />
+        ) : null}
         {series && results.scans > 0 ? (
           <GoalColumns
             caption={`Scans each ${unit}`}
@@ -52,7 +69,34 @@ export function StaffResultsView({
           answer={staffRatingsAnswer(results, period)}
           hint={staffRatingsHint(results, period)}
         >
-          {null}
+          {against?.ratingMix && against.priorRatingMix ? (
+            <div className="flex flex-col gap-1">
+              {staffAverageChange(
+                against.ratingMix,
+                against.priorRatingMix,
+                period,
+                against.days,
+              ).status === 'change' ? (
+                <StaffCountDelta
+                  current={results.ratingCount ?? 0}
+                  before={against.priorRatingMix.reduce(
+                    (total, count) => total + count,
+                    0,
+                  )}
+                  period={period}
+                  days={against.days}
+                />
+              ) : null}
+              <StaffAverageDelta
+                mix={against.ratingMix}
+                before={against.priorRatingMix}
+                period={period}
+                days={against.days}
+                className="text-sm"
+                withNote
+              />
+            </div>
+          ) : null}
         </CheckInSection>
       )}
     </>

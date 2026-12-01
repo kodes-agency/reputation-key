@@ -8,7 +8,7 @@ import { AuthedRouterDecorator } from '../../../../../.storybook/AuthedRouterDec
 import type { PortalGoalLineView } from '#/contexts/reporting/monthly-goals/contracts'
 import { PortalGoalResultsLine } from '#/contexts/reporting/monthly-goals/ui/portal-goal-results-line'
 import { PortalAnalyticsTab } from './portal-analytics-tab'
-import { RESULTS_HEALTHY } from './portal-results-stories-data'
+import { RESULTS_COMPARE_OFF, RESULTS_HEALTHY } from './portal-results-stories-data'
 
 type Read = React.ComponentProps<typeof PortalAnalyticsTab>['getPortalAnalytics']
 
@@ -43,6 +43,9 @@ const meta = {
     portalId: '11111111-1111-4111-8111-111111111111',
     propertyId: PROPERTY_ID,
     getPortalAnalytics: asRead(async () => RESULTS_HEALTHY),
+    period: '28d',
+    compare: 'previous',
+    onSelectionChange: fn(),
   },
 } satisfies Meta<typeof PortalAnalyticsTab>
 
@@ -56,6 +59,31 @@ export const Loading: Story = {
     await expect(canvas.getByRole('status')).toHaveTextContent('Loading results…')
     await expect(canvas.getByText('Are guests using it?')).toBeVisible()
     await expect(canvas.queryByText(/couldn.t be loaded/i)).toBeNull()
+  },
+}
+
+/** The period and the Compare switch are the address's: a choice is handed to the page, not kept here. */
+export const SwitchingCompareOn: Story = {
+  args: {
+    compare: 'off',
+    getPortalAnalytics: asRead(async () => RESULTS_COMPARE_OFF),
+  },
+  play: async ({ canvas, args }) => {
+    const compare = await canvas.findByRole('switch', { name: 'Compare' })
+    await expect(compare).not.toBeChecked()
+    await userEvent.click(compare)
+    await expect(args.onSelectionChange).toHaveBeenCalledWith({
+      period: '28d',
+      compare: 'previous',
+    })
+    await expect(args.getPortalAnalytics).toHaveBeenCalledWith({
+      data: {
+        propertyId: PROPERTY_ID,
+        portalId: '11111111-1111-4111-8111-111111111111',
+        period: '28d',
+        compare: 'off',
+      },
+    })
   },
 }
 

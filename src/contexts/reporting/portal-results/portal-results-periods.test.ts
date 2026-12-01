@@ -250,7 +250,7 @@ describe('getPortalAnalytics: qualified scans have a first day', () => {
   it('has no prior figure for a prior window that opens before the measure existed', async () => {
     // Current window starts exactly at the measure's first day, so its prior
     // window is wholly before it: a zero there would read as a verified zero.
-    const result = await runWindowStartingBeforeMeasure('60d', 60, QUALIFIED_SCANS_SINCE)
+    const result = await runWindowStartingBeforeMeasure(QUALIFIED_SCANS_SINCE)
 
     expect(result.kpis.scans).toMatchObject({
       value: 40,
@@ -265,7 +265,7 @@ describe('getPortalAnalytics: qualified scans have a first day', () => {
 
   it('has no prior figure when the prior window only partly follows the measure', async () => {
     const start = new Date(QUALIFIED_SCANS_SINCE.getTime() + 10 * day)
-    const result = await runWindowStartingBeforeMeasure('60d', 60, start)
+    const result = await runWindowStartingBeforeMeasure(start)
 
     expect(result.kpis.scans.priorValue).toBeNull()
     expect(result.kpis.scans.priorUnavailableReason).toBe('measure_not_yet_counted')
@@ -273,7 +273,7 @@ describe('getPortalAnalytics: qualified scans have a first day', () => {
 
   it('says a current window that opens before the measure only covers part of it', async () => {
     const start = new Date(QUALIFIED_SCANS_SINCE.getTime() - 20 * day)
-    const result = await runWindowStartingBeforeMeasure('90d', 90, start)
+    const result = await runWindowStartingBeforeMeasure(start)
 
     expect(result.kpis.scans.value).toBe(40)
     expect(result.kpis.scans.evidence).toMatchObject({
@@ -285,13 +285,12 @@ describe('getPortalAnalytics: qualified scans have a first day', () => {
   })
 
   it('keeps a window that starts on the measure first day complete', async () => {
-    const result = await runWindowStartingBeforeMeasure('60d', 60, QUALIFIED_SCANS_SINCE)
+    const result = await runWindowStartingBeforeMeasure(QUALIFIED_SCANS_SINCE)
     expect(result.kpis.scans.evidence.availabilityReason).toBeNull()
   })
 
   it('does not overwrite a stronger evidence reason with the mid-period note', async () => {
     const start = new Date(QUALIFIED_SCANS_SINCE.getTime() - 20 * day)
-    const endDate = new Date(start.getTime() + 90 * day)
     const result = await createAuthorizedPortalAnalytics({
       portalMetrics: metricsForWindows(
         { scans: 40 },
@@ -315,9 +314,9 @@ describe('getPortalAnalytics: qualified scans have a first day', () => {
       organizationId: ORG,
       propertyId: PROP,
       portalId: PORT,
-      startDate: start,
-      endDate,
-      timeRange: '90d',
+      period: '91d',
+      compare: 'previous',
+      now: new Date(start.getTime() + 91 * day + 3_600_000),
       propertyTimezone: 'UTC',
     })
 

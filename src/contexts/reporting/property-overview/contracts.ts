@@ -20,9 +20,12 @@ export const getPortalResultsOverviewDto = z.object({
   timeRange: z
     .enum([
       '7d',
+      '28d',
       '30d',
       '60d',
       '90d',
+      '91d',
+      '175d',
       '180d',
       'all',
       'today',
@@ -31,7 +34,7 @@ export const getPortalResultsOverviewDto = z.object({
       'last-month',
     ])
     .exclude(['all'])
-    .default('30d'),
+    .default('28d'),
   /** Also read the equal-length window before. */
   compare: z.boolean().default(true),
 })

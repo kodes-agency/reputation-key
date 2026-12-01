@@ -15,7 +15,7 @@
 // window itself, the way the single-Portal view does. Properties that share a
 // window share a read, so the number of statements follows the number of
 // distinct windows (time zones), never the number of Portals. The overview
-// compares bounded windows; All Time is available on a single Portal.
+// compares bounded windows, as the single Portal's Results page does.
 //
 // The caller passes the roster: the Portals in scope and the group each is in
 // today. Portal owns that list; Reporting owns the numbers. The caller narrows
@@ -188,6 +188,7 @@ type WindowIndex = Readonly<{
   period: PortalResultsPeriod
   computedAt: Date
   cells: readonly PortalResultsCell[]
+  starCells: readonly PortalResultsCell[]
   readingGroups: readonly PortalResultsReadingGroup[]
   lastScans?: ReadonlyMap<PortalId, Date>
   evidence: ReadonlyMap<PortalId, MetricPortalMetricEvidenceSet>
@@ -213,6 +214,7 @@ function indexWindow(
     computedAt: reading.computedAt,
     // A reading for a Portal that is not this Property's is not this row's to count.
     cells: reading.cells.filter((cell) => own.has(cell.portalId)),
+    starCells: (reading.starCells ?? []).filter((cell) => own.has(cell.portalId)),
     readingGroups: reading.readingGroups.filter((pair) => own.has(pair.portalId)),
     evidence: new Map([...evidence].filter(([portalId]) => own.has(portalId))),
   }
@@ -252,6 +254,8 @@ async function readProperties(
       requests.set(key, { period, portals: [...request.portals, ...portals] })
     }
   }
+  // The star mix is only for the noise of a compared average.
+  const withStarMix = plans.some((plan) => plan.compare !== null)
   const readings = new Map<string, PortalResultsWindowReading>(
     await Promise.all(
       [...requests].map(async ([key, { period, portals }]) => {
@@ -259,6 +263,7 @@ async function readProperties(
           organizationId,
           portals,
           window: period,
+          withStarMix,
         })
         return [key, reading] as const
       }),
@@ -301,7 +306,9 @@ function windowReading(
   return {
     // Where the earliest part opens: the honest side for "before scans counted".
     startDate: new Date(earliest),
-    sums: sumCells(parts.flatMap((part) => part.cells).filter(keepCell)),
+    sums: sumCells(
+      parts.flatMap((part) => [...part.cells, ...part.starCells]).filter(keepCell),
+    ),
     evidence: combineEvidence(sets, new Date(latest)),
   }
 }
@@ -474,7 +481,14 @@ function rowsForProperty(
 
 /** Nothing to read: a window with no readings, so a total over no Portals is a ready zero. */
 function emptyWindow(period: PortalResultsPeriod, computedAt: Date): WindowIndex {
-  return { period, computedAt, cells: [], readingGroups: [], evidence: new Map() }
+  return {
+    period,
+    computedAt,
+    cells: [],
+    starCells: [],
+    readingGroups: [],
+    evidence: new Map(),
+  }
 }
 
 /** The total's readings: every Property's own window, added together. */

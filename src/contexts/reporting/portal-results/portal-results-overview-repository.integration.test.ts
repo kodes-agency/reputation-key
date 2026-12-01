@@ -29,7 +29,7 @@ import {
 import { METRIC_VERSION_IDS } from '../public-api'
 import { getPortalAnalytics } from './get-portal-analytics.server'
 import { getPortalResultsOverview } from './get-portal-results-overview.server'
-import { localDaysWindow, priorPeriodDates } from './time-range.server'
+import { portalResultsPrior, portalResultsWindow } from './portal-results-window.server'
 import { createPortalAnalyticsRepository } from './portal-analytics.repository.server'
 import { createPortalResultsOverviewRepository } from './portal-results-overview-repository.server'
 
@@ -389,6 +389,46 @@ describe('Portal results overview repository (integration)', () => {
     ])
   })
 
+  it('reads no star mix unless it is asked for', async () => {
+    const plain = await overview().readWindow({
+      organizationId: ORG,
+      portals: ROSTER,
+      window: WINDOW,
+    })
+    expect(plain.starCells).toEqual([])
+  })
+
+  it('gives the star mix of the ratings it counts, one cell per star', async () => {
+    const batched = await overview().readWindow({
+      organizationId: ORG,
+      portals: ROSTER,
+      window: WINDOW,
+      withStarMix: true,
+    })
+    const starsOf = (target: PortalId) =>
+      (batched.starCells ?? [])
+        .filter((cell) => cell.portalId === target)
+        .map(({ groupId, metricKey, count }) => ({ groupId, metricKey, count }))
+        .sort((a, b) =>
+          `${a.metricKey}/${a.groupId}`.localeCompare(`${b.metricKey}/${b.groupId}`),
+        )
+
+    expect(starsOf(BUSY)).toEqual([
+      { groupId: G2, metricKey: 'portal.rating.star.3', count: 1 },
+      { groupId: G1, metricKey: 'portal.rating.star.4', count: 1 },
+      { groupId: G1, metricKey: 'portal.rating.star.5', count: 1 },
+    ])
+    // An invalid rating is in no star, as it is in no rating count.
+    expect(starsOf(INVALID_RATING)).toEqual([])
+    // Every Portal's stars add up to the ratings its own cells count.
+    for (const { portalId: target } of ROSTER) {
+      const counted = batched.cells
+        .filter((cell) => cell.portalId === target && cell.metricKey === 'portal.rating')
+        .reduce((total, cell) => total + cell.count, 0)
+      expect(starsOf(target).reduce((total, cell) => total + cell.count, 0)).toBe(counted)
+    }
+  })
+
   it('reports every group a reading sat under, including readings it could not count', async () => {
     const batched = await overview().readWindow({
       organizationId: ORG,
@@ -599,7 +639,7 @@ describe('Portal results overview repository (integration)', () => {
           propertyId: property,
           timezone,
         })),
-        timeRange: '30d',
+        timeRange: '28d',
         compare: true,
       },
       reader,
@@ -607,27 +647,35 @@ describe('Portal results overview repository (integration)', () => {
 
     for (const { portalId: target, propertyId: property } of ROSTER) {
       const timezone = zones.get(property) ?? 'UTC'
-      const { startDate, endDate } = localDaysWindow('30d', now(), timezone)
       const view = await resultsView(
         {
           organizationId: ORG,
           propertyId: property,
           portalId: target,
-          startDate,
-          endDate,
-          timeRange: '30d',
+          period: '28d',
+          compare: 'previous',
+          now: now(),
           propertyTimezone: timezone,
         },
         reader,
       )
       const row = rows.portals.find((candidate) => candidate.portalId === target)
-      expect(row?.kpis, target).toEqual(view.kpis)
+      // The same days give the same figures. The strip's change line still reads
+      // the 28 days before whole; the page names counting that began after them.
+      const figures = (kpis: NonNullable<typeof row>['kpis']) =>
+        Object.fromEntries(
+          Object.entries(kpis).map(([key, kpi]) => [
+            key,
+            { value: kpi.value, evidence: kpi.evidence },
+          ]),
+        )
+      expect(figures(row!.kpis), target).toEqual(figures(view.kpis))
       expect(row?.engagementFunnel, target).toEqual(view.engagementFunnel)
     }
     // Each Property's subtotal reads its own local window.
-    const local = localDaysWindow('30d', now(), 'Pacific/Auckland')
-    const prior = priorPeriodDates(
-      '30d',
+    const local = portalResultsWindow('28d', now(), 'Pacific/Auckland')
+    const prior = portalResultsPrior(
+      '28d',
       local.startDate,
       local.endDate,
       'Pacific/Auckland',

@@ -197,6 +197,7 @@ const emptyResponseTargetStore: ResponseTargetStore = {
     historicalOnboardingExcludedCount: 0,
     legacyUnknownExcludedCount: 0,
     averageTimeToResponseMinutes: null,
+    latestTargetMinutes: null,
   }),
   listDueReminderCandidates: async () => [],
   releaseReminderSlot: async () => 'skipped',

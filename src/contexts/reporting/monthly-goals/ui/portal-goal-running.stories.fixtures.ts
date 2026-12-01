@@ -90,6 +90,20 @@ export const CARD_CHANGED_TO_SCANS = goalCard('2026-11-22', {
   change: CHANGE_NOVEMBER_BEFORE_SCANS,
 })
 
+/** Nov 22: 23 so far, 19 by Oct 22 the month before. */
+export const CARD_WITH_PACE = goalCard(
+  '2026-11-22',
+  {},
+  { sameDaysLastMonth: { value: 19, thisDay: '2026-11-22', lastDay: '2026-10-22' } },
+)
+
+/** Nov 22: 23 so far, 40 by Oct 22: far fewer than the month before. */
+export const CARD_WITH_PACE_FEWER = goalCard(
+  '2026-11-22',
+  {},
+  { sameDaysLastMonth: { value: 40, thisDay: '2026-11-22', lastDay: '2026-10-22' } },
+)
+
 /** Nov 2: the first days are never judged, and the ruler has no steady stop yet. */
 export const CARD_FIRST_DAYS = goalCard(
   '2026-11-02',

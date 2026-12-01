@@ -6,6 +6,7 @@ import {
   countChange,
   isNoiseLevelChange,
   shareChange,
+  timeChange,
   type AverageChange,
   type ShareChange,
   type StarMix,
@@ -284,5 +285,45 @@ describe('shareChange', () => {
     expect(() => shareChange({ count: 1, total: 5.5 }, { count: 1, total: 5 })).toThrow(
       RangeError,
     )
+  })
+})
+
+describe('timeChange', () => {
+  it('gives counts only below 5 timed replies in either period', () => {
+    expect(timeChange({ hours: 4, events: 4 }, { hours: 9, events: 30 })).toEqual({
+      status: 'counts_only',
+      currentEvents: 4,
+      comparisonEvents: 30,
+    })
+    expect(timeChange({ hours: 4, events: 30 }, { hours: 9, events: 2 }).status).toBe(
+      'counts_only',
+    )
+  })
+
+  it('gives counts only when a period has no typical time', () => {
+    expect(timeChange({ hours: null, events: 9 }, { hours: 9, events: 9 }).status).toBe(
+      'counts_only',
+    )
+  })
+
+  it('takes the difference of the rounded hours, negative when faster', () => {
+    const result = timeChange({ hours: 5.4, events: 40 }, { hours: 11.6, events: 40 })
+    if (result.status !== 'change') throw new Error('expected a change')
+    expect(result.diffHours).toBe(-7)
+    expect(result.noise).toBe(false)
+  })
+
+  it('keeps a move inside the usual spread grey on the log scale', () => {
+    const result = timeChange({ hours: 10, events: 10 }, { hours: 5, events: 10 })
+    if (result.status !== 'change') throw new Error('expected a change')
+    expect(result.diffHours).toBe(5)
+    expect(result.noise).toBe(true)
+  })
+
+  it('reads an unchanged rounded time as noise', () => {
+    const result = timeChange({ hours: 5.2, events: 400 }, { hours: 4.8, events: 400 })
+    if (result.status !== 'change') throw new Error('expected a change')
+    expect(result.diffHours).toBe(0)
+    expect(result.noise).toBe(true)
   })
 })

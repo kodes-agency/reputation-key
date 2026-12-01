@@ -69,7 +69,7 @@ describe('emptyResults', () => {
   it('keeps the strip for a quiet window on a live portal and names the drop', () => {
     expect(emptyResults(quiet({ scans: 40 }), live)).toEqual({
       kind: 'quiet',
-      line: 'No scans in these 30 days (40 in the 30 days before). Check the printed code is still in place.',
+      line: 'No scans in these 28 days (40 in the 28 days before). Check the printed code is still in place.',
     })
   })
 
@@ -79,7 +79,7 @@ describe('emptyResults', () => {
 
     expect(emptyResults(quiet({ scans: 40 }), older)).toEqual({
       kind: 'nothing',
-      title: 'Nothing recorded in these 30 days',
+      title: 'Nothing recorded in these 28 days',
       description:
         'No ratings or notes in this period. Scans aren’t counted for this code: it is older than scan counting.',
     })
@@ -105,14 +105,14 @@ describe('emptyResults', () => {
   it('still calls a window quiet when only notes were left in the period before', () => {
     expect(emptyResults(quiet({ notes: 2 }), live)).toEqual({
       kind: 'quiet',
-      line: 'Nothing was recorded in these 30 days, but there was activity in the 30 days before. Check the printed code is still in place.',
+      line: 'Nothing was recorded in these 28 days, but there was activity in the 28 days before. Check the printed code is still in place.',
     })
   })
 
   it('does not guess at history it did not read: a window with the comparison off', () => {
     expect(emptyResults(quiet({ scans: 40 }), { ...live, comparing: false })).toEqual({
       kind: 'nothing',
-      title: 'Nothing recorded in these 30 days',
+      title: 'Nothing recorded in these 28 days',
       description:
         'No scans, ratings or notes in this period. If the code is out already, check it is still in place.',
     })
@@ -121,16 +121,7 @@ describe('emptyResults', () => {
   it('is the first-run panel when the period before was empty too', () => {
     expect(emptyResults(quiet(), live)).toMatchObject({
       kind: 'nothing',
-      title: 'Nothing recorded in these 30 days',
-    })
-  })
-
-  it('is the first-run panel for All Time, which has no period before', () => {
-    const all = { ...quiet(), localDays: null, comparePeriod: null }
-    expect(emptyResults(all, { comparing: false, isLive: true })).toEqual({
-      kind: 'nothing',
-      title: 'No data yet',
-      description: 'Results appear once guests start scanning this portal’s code.',
+      title: 'Nothing recorded in these 28 days',
     })
   })
 

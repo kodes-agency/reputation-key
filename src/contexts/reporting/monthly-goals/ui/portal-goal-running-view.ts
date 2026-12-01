@@ -9,6 +9,7 @@ import type {
   PortalGoalRunningMonth,
 } from '#/contexts/reporting/monthly-goals/contracts'
 import { formatNumber } from '#/shared/format/format'
+import { countChange, type CountChange } from '#/shared/domain/period/period-change'
 import { daysLeftWords } from './goal-live-view'
 import {
   dayWords,
@@ -125,6 +126,33 @@ export function runningWords(month: PortalGoalRunningMonth): PortalGoalRunningWo
     passed,
     headline: headlineWords(measure, value, target),
     daysLine: daysLine(month, target - value),
+  }
+}
+
+export type PortalGoalPaceWords = Readonly<{
+  /** "12 private ratings by Dec 9". */
+  now: string
+  /** "vs Nov 1–9": what the figure is set against. */
+  label: string
+  /** The change as a count and a percent; grey inside ordinary ups and downs. */
+  change: CountChange
+}>
+
+/**
+ * This month so far set against the same days of the month before (owner
+ * decision 2026-12-01): "12 private ratings by Dec 9", "+3 · +33% vs Nov 1–9".
+ * Nothing when the month before cannot be set against (the goal did not track
+ * it, its measure differs, its figure cannot be read) or this month's figure
+ * cannot be read.
+ */
+export function paceWords(month: PortalGoalRunningMonth): PortalGoalPaceWords | null {
+  const same = month.sameDaysLastMonth
+  if (!same || month.value === null) return null
+  const through = Number(same.lastDay.slice(8, 10))
+  return {
+    now: `${formatNumber(month.value)} ${portalGoalUnit(month.measure, month.value)} by ${dayWords(same.thisDay)}`,
+    label: `vs ${monthName(same.lastDay.slice(0, 7)).slice(0, 3)} ${through === 1 ? 1 : `1–${through}`}`,
+    change: countChange(month.value, same.value),
   }
 }
 

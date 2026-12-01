@@ -32,6 +32,8 @@ export function createFakePortalMetrics(overrides?: {
   ratingDistribution?: readonly PortalRatingBucket[]
   weeklyReadings?: readonly SeriesReadingRow[]
   evidence?: MetricPortalMetricEvidenceSet
+  /** The day counting began; a long-running Portal by default. */
+  firstReadingLocalDate?: string | null
 }): PortalAnalyticsRepository & { calls: string[] } {
   const calls: string[] = []
   return {
@@ -77,6 +79,12 @@ export function createFakePortalMetrics(overrides?: {
     async getPortalMetricEvidence() {
       calls.push('getPortalMetricEvidence')
       return overrides?.evidence ?? readyEvidence()
+    },
+    async getPortalFirstReadingLocalDate() {
+      calls.push('getPortalFirstReadingLocalDate')
+      return overrides?.firstReadingLocalDate === undefined
+        ? '2025-01-01'
+        : overrides.firstReadingLocalDate
     },
   }
 }
@@ -194,8 +202,8 @@ export function metricsForWindows(
   }
 }
 
+/** October against September, read in UTC at noon on 1 November. */
 export async function run30Days(portalMetrics: PortalAnalyticsRepository) {
-  const now = new Date('2026-10-01T12:00:00Z')
   return createAuthorizedPortalAnalytics({
     portalMetrics,
 
@@ -205,9 +213,9 @@ export async function run30Days(portalMetrics: PortalAnalyticsRepository) {
     organizationId: ORG,
     propertyId: PROP,
     portalId: PORT,
-    startDate: new Date(now.getTime() - 30 * 86_400_000),
-    endDate: now,
-    timeRange: '30d',
+    period: '2026-10',
+    compare: 'month_before',
+    now: new Date('2026-11-01T12:00:00Z'),
     propertyTimezone: 'UTC',
   })
 }
@@ -223,12 +231,13 @@ export const QUALIFIED_SCANS_SINCE = (() => {
   return registered.version.effectiveFrom
 })()
 
-export async function runWindowStartingBeforeMeasure(
-  timeRange: '60d' | '90d',
-  days: number,
-  startsAt: Date,
-) {
-  const endDate = new Date(startsAt.getTime() + days * 86_400_000)
+/** Sunday 1 November 2026, 12:23 in Sofia: October is the last whole month. */
+export const RESULTS_NOW = new Date('2026-11-01T10:23:00.000Z')
+
+const DAY_MS = 86_400_000
+
+/** 91 days that open on `startsAt` (a UTC midnight), against the 91 before. */
+export async function runWindowStartingBeforeMeasure(startsAt: Date) {
   return createAuthorizedPortalAnalytics({
     portalMetrics: metricsForWindows(
       { scans: 40, ratingCount: 6, ratingTotal: 27 },
@@ -245,20 +254,22 @@ export async function runWindowStartingBeforeMeasure(
     organizationId: ORG,
     propertyId: PROP,
     portalId: PORT,
-    startDate: startsAt,
-    endDate,
-    timeRange,
+    period: '91d',
+    compare: 'previous',
+    now: new Date(startsAt.getTime() + 91 * DAY_MS + 3_600_000),
     propertyTimezone: 'UTC',
   })
 }
 
-export const SOFIA_START = new Date('2026-08-31T21:00:00.000Z')
+/** October in Sofia, whole days from midnight to midnight (summer time ends on the 25th). */
+export const SOFIA_START = new Date('2026-09-30T21:00:00.000Z')
 
-export const SOFIA_END = new Date('2026-09-30T11:23:00.000Z')
+export const SOFIA_END = new Date('2026-10-31T22:00:00.000Z')
 
-export const SOFIA_PRIOR_START = new Date('2026-08-01T21:00:00.000Z')
+/** September, the month before. */
+export const SOFIA_PRIOR_START = new Date('2026-08-31T21:00:00.000Z')
 
-export const SOFIA_PRIOR_END = new Date('2026-08-31T11:23:00.000Z')
+export const SOFIA_PRIOR_END = SOFIA_START
 
 export function resultsTabDeps(
   overrides?: Readonly<{
@@ -275,6 +286,7 @@ export function resultsTabDeps(
   }
 }
 
+/** October against September in Sofia, unless the input says otherwise. */
 export function runResultsTab(
   deps: Omit<GetPortalAnalyticsDeps, 'propertyAccess'>,
   input?: Partial<Parameters<ReturnType<typeof createAuthorizedPortalAnalytics>>[0]>,
@@ -283,9 +295,9 @@ export function runResultsTab(
     organizationId: ORG,
     propertyId: PROP,
     portalId: PORT,
-    startDate: SOFIA_START,
-    endDate: SOFIA_END,
-    timeRange: '30d',
+    period: '2026-10',
+    compare: 'month_before',
+    now: RESULTS_NOW,
     propertyTimezone: 'Europe/Sofia',
     ...input,
   })

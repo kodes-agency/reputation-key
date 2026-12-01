@@ -125,6 +125,7 @@ export const LAYOUT: Layout = {
       'portal-results',
       'property-overview',
       'rating-goals',
+      'ratings-check-in',
       'readings',
       'rights',
     ],

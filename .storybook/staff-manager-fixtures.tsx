@@ -12,6 +12,7 @@ import {
   avelaResults,
   measuresOf,
 } from '#/components/features/portal/portal-overview/portal-overview-results-fixtures'
+import type { PortalResultsPortalRow } from '#/contexts/reporting/public-api'
 import type { StaffMember } from '#/contexts/identity/staff/ui/accounts/staff-account-view'
 
 export const STAFF_STORY_NAMES = [
@@ -45,23 +46,67 @@ export const STAFF_STORY_MEMBERS: readonly StaffMember[] = STAFF_STORY_NAMES.map
     code: null,
   }),
 )
-export const staffStoryResults = () => {
+/** The same days of the month before, as the Compare switch sets them (Nov 1–9 against Oct 1–9). */
+const COMPARED_DAYS = {
+  start: '2026-11-01',
+  end: '2026-11-09',
+  compareStart: '2026-10-01',
+  compareEnd: '2026-10-09',
+}
+
+/** Each person: 47 scans (31 before), 12 ratings (10 before) at 4.8 (4.5 before). */
+function withEarlierPeriod(
+  row: PortalResultsPortalRow,
+  fewRatings = false,
+): PortalResultsPortalRow {
+  const { kpis } = row
+  return {
+    ...row,
+    kpis: {
+      ...kpis,
+      scans: { ...kpis.scans, priorValue: row.kpis.scans.value === 0 ? 0 : 31 },
+      ratings: { ...kpis.ratings, priorValue: 10 },
+      avgRating: {
+        ...kpis.avgRating,
+        priorValue: 4.5,
+        priorSampleCount: 10,
+        ratingMix: fewRatings ? [0, 0, 0, 1, 2] : [0, 0, 0, 2, 10],
+        priorRatingMix: fewRatings ? [0, 0, 0, 1, 1] : [0, 0, 1, 4, 5],
+      },
+      feedback: { ...kpis.feedback, priorValue: 2 },
+      googleOpens: { ...kpis.googleOpens, priorValue: 8 },
+    },
+  }
+}
+
+/** `fewRatings`: under 5 ratings in a period, so the average shows as counts only. */
+export const staffStoryResults = (compare = false, fewRatings = false) => {
   const base = avelaResults()
+  const portals = STAFF_STORY_MEMBERS.map((member, index) => ({
+    portalId: portalId(member.portalId!),
+    propertyId: propertyId('prop-1'),
+    groupId: null,
+    lastScanAt: index === 1 ? null : new Date(),
+    ...measuresOf({
+      scans: index === 1 ? 0 : 47,
+      ratings: 12,
+      average: 4.8,
+      googleOpens: 8,
+      notes: 2,
+    }),
+  }))
   return {
     ...base,
-    portals: STAFF_STORY_MEMBERS.map((member, index) => ({
-      portalId: portalId(member.portalId!),
-      propertyId: propertyId('prop-1'),
-      groupId: null,
-      lastScanAt: index === 1 ? null : new Date(),
-      ...measuresOf({
-        scans: index === 1 ? 0 : 47,
-        ratings: 12,
-        average: 4.8,
-        googleOpens: 8,
-        notes: 2,
-      }),
-    })),
+    portals: compare ? portals.map((row) => withEarlierPeriod(row, fewRatings)) : portals,
+    ...(compare
+      ? {
+          properties: base.properties.map((property) => ({
+            ...property,
+            propertyId: propertyId('prop-1'),
+            localDays: COMPARED_DAYS,
+          })),
+        }
+      : {}),
   }
 }
 export function StaffManagerStory({
@@ -69,17 +114,20 @@ export function StaffManagerStory({
   members = STAFF_STORY_MEMBERS.slice(0, 6),
   initialPersonId,
   canInvite = true,
+  fewRatings = false,
 }: Readonly<{
   children?: ReactNode
   members?: readonly StaffMember[]
   initialPersonId?: string
   canInvite?: boolean
+  fewRatings?: boolean
 }>) {
   const base = useStaffFunctions()
   const [personId, setPersonId] = useState(initialPersonId ?? null)
   const functions: StaffAccountFunctions = {
     ...base,
-    getPortalResultsOverviewFn: async () => staffStoryResults(),
+    getPortalResultsOverviewFn: async ({ data }) =>
+      staffStoryResults(data.compare, fewRatings),
     listPortalGroups: async () => ({
       groups: ['desk', 'bar'].map((id) => ({
         id: id as never,

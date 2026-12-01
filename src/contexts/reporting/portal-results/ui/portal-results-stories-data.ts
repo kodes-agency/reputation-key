@@ -1,6 +1,8 @@
-// One Portal's Results as board 07 draws it: Pool & Terrace, last 30 days on
-// 30 Sep, Europe/Sofia. Shared by the stories and the presentation tests so the
-// figures they check are the figures the board prints.
+// One Portal's Results as board 07 draws it: Pool & Terrace, 28 days counted
+// through 30 Sep, compared with the 28 before, Europe/Sofia. Shared by the
+// stories and the presentation tests so the figures they check are the figures
+// the board prints. The variants below change one thing each: comparing off,
+// counting that began part-way, nothing earlier, and a handful of events.
 import type {
   PortalAnalyticsData,
   PortalMetricEvidence,
@@ -35,16 +37,15 @@ export function resultsCount(value: number, priorValue: number | null) {
   }
 }
 
-const SCANS = [108, 100, 88, 91, 25] as const
-const PRIOR_SCANS = [86, 92, 89, 86, 28] as const
-const RATINGS = [27, 30, 28, 29, 4] as const
-const AVERAGES = [4.4, 4.4, 4.3, 4.4, null] as const
+const SCANS = [108, 100, 88, 116] as const
+const PRIOR_SCANS = [86, 92, 89, 114] as const
+const RATINGS = [27, 30, 28, 33] as const
+const AVERAGES = [4.4, 4.4, 4.3, 4.4] as const
 const WEEK_DATES = [
-  ['2026-09-01', '2026-09-07', 7],
-  ['2026-09-08', '2026-09-14', 7],
-  ['2026-09-15', '2026-09-21', 7],
-  ['2026-09-22', '2026-09-28', 7],
-  ['2026-09-29', '2026-09-30', 2],
+  ['2026-09-03', '2026-09-09', 7],
+  ['2026-09-10', '2026-09-16', 7],
+  ['2026-09-17', '2026-09-23', 7],
+  ['2026-09-24', '2026-09-30', 7],
 ] as const
 
 export const RESULTS_WEEKS: readonly PortalSeriesBucket[] = WEEK_DATES.map(
@@ -63,19 +64,30 @@ export const RESULTS_WEEKS: readonly PortalSeriesBucket[] = WEEK_DATES.map(
 
 export const RESULTS_HEALTHY: PortalAnalyticsData = {
   period: {
-    startAt: new Date('2026-08-31T21:00:00.000Z'),
-    endAt: RESULTS_COMPUTED_AT,
+    startAt: new Date('2026-09-02T21:00:00.000Z'),
+    endAt: new Date('2026-09-30T21:00:00.000Z'),
     timezone: 'Europe/Sofia',
   },
   comparePeriod: {
-    startAt: new Date('2026-08-01T21:00:00.000Z'),
-    endAt: new Date('2026-08-31T21:00:00.000Z'),
+    startAt: new Date('2026-08-05T21:00:00.000Z'),
+    endAt: new Date('2026-09-02T21:00:00.000Z'),
   },
   localDays: {
-    start: '2026-09-01',
+    start: '2026-09-03',
     end: '2026-09-30',
-    compareStart: '2026-08-02',
-    compareEnd: '2026-08-31',
+    compareStart: '2026-08-06',
+    compareEnd: '2026-09-02',
+  },
+  periodView: {
+    period: '28d',
+    compare: 'previous',
+    throughLocalDate: '2026-09-30',
+    dataStartLocalDate: '2026-02-11',
+    earlierState: 'full',
+    earlierDates: { start: '2026-08-06', end: '2026-09-02', dayCount: 28 },
+    matched: null,
+    todaySoFar: { scans: 6, ratings: 1, googleOpens: 1, notes: 0 },
+    scanDays: null,
   },
   qualifiedScansSince: new Date('2026-08-01T00:00:00.000Z'),
 
@@ -102,6 +114,13 @@ export const RESULTS_HEALTHY: PortalAnalyticsData = {
     { stars: 4, count: 22 },
     { stars: 5, count: 78 },
   ],
+  priorRatingDistribution: [
+    { stars: 1, count: 4 },
+    { stars: 2, count: 5 },
+    { stars: 3, count: 10 },
+    { stars: 4, count: 24 },
+    { stars: 5, count: 60 },
+  ],
   series: { bucketDays: 7, buckets: RESULTS_WEEKS },
   versionMarkers: [
     {
@@ -109,8 +128,8 @@ export const RESULTS_HEALTHY: PortalAnalyticsData = {
       kind: 'publish',
       activatedAt: new Date('2026-09-22T06:00:00.000Z'),
       localDate: '2026-09-22',
-      bucket: 3,
-      dayInBucket: 0,
+      bucket: 2,
+      dayInBucket: 5,
     },
   ],
   linkTaps: {
@@ -151,4 +170,136 @@ export const RESULTS_HEALTHY: PortalAnalyticsData = {
     underReview: 0,
     total: 118,
   },
+}
+
+/** The same page with the Compare switch off: one period, no earlier figures. */
+export const RESULTS_COMPARE_OFF: PortalAnalyticsData = {
+  ...RESULTS_HEALTHY,
+  comparePeriod: null,
+  localDays: { ...RESULTS_HEALTHY.localDays, compareStart: null, compareEnd: null },
+  periodView: {
+    ...RESULTS_HEALTHY.periodView,
+    compare: 'off',
+    earlierState: 'off',
+    earlierDates: null,
+  },
+  kpis: {
+    scans: resultsCount(412, null),
+    ratings: resultsCount(118, null),
+    avgRating: {
+      ...RESULTS_HEALTHY.kpis.avgRating,
+      priorValue: null,
+      comparison: null,
+      priorSampleCount: 0,
+    },
+    feedback: resultsCount(9, null),
+    googleOpens: resultsCount(64, null),
+  },
+  priorRatingDistribution: [],
+  series: {
+    bucketDays: 7,
+    buckets: RESULTS_WEEKS.map((week) => ({ ...week, priorScans: null })),
+  },
+}
+
+/**
+ * Counting began on 20 Aug, 14 days into the earlier period: the headline is the
+ * whole 28 days, the change is read over the 14 days both periods have.
+ */
+export const RESULTS_MATCHED: PortalAnalyticsData = {
+  ...RESULTS_HEALTHY,
+  periodView: {
+    ...RESULTS_HEALTHY.periodView,
+    dataStartLocalDate: '2026-08-20',
+    earlierState: 'matched',
+    matched: {
+      days: 14,
+      kpis: {
+        scans: resultsCount(214, 158),
+        ratings: resultsCount(61, 47),
+        avgRating: {
+          ...RESULTS_HEALTHY.kpis.avgRating,
+          value: 4.3,
+          priorValue: 4.1,
+          sampleCount: 61,
+          priorSampleCount: 47,
+        },
+        feedback: resultsCount(5, 3),
+        googleOpens: resultsCount(33, 24),
+      },
+      ratingDistribution: [
+        { stars: 1, count: 2 },
+        { stars: 2, count: 3 },
+        { stars: 3, count: 5 },
+        { stars: 4, count: 12 },
+        { stars: 5, count: 39 },
+      ],
+      priorRatingDistribution: [
+        { stars: 1, count: 3 },
+        { stars: 2, count: 4 },
+        { stars: 3, count: 6 },
+        { stars: 4, count: 12 },
+        { stars: 5, count: 22 },
+      ],
+    },
+  },
+}
+
+/** Counting began on 10 Sep, inside the period: nothing earlier exists yet. */
+export const RESULTS_NOTHING_EARLIER: PortalAnalyticsData = {
+  ...RESULTS_COMPARE_OFF,
+  periodView: {
+    ...RESULTS_COMPARE_OFF.periodView,
+    compare: 'previous',
+    dataStartLocalDate: '2026-09-10',
+    earlierState: 'none_yet',
+    earlierDates: { start: '2026-08-06', end: '2026-09-02', dayCount: 28 },
+  },
+}
+
+/** A handful of events: scans on three days, two ratings, no average to give. */
+export const RESULTS_THIN: PortalAnalyticsData = {
+  ...RESULTS_HEALTHY,
+  kpis: {
+    scans: resultsCount(3, 1),
+    ratings: resultsCount(2, 1),
+    avgRating: {
+      value: null,
+      priorValue: null,
+      comparison: null,
+      comparisonWithheld: 'sample_too_small',
+      sampleCount: 2,
+      priorSampleCount: 1,
+      evidence: resultsEvidence({
+        state: 'insufficient_data',
+        availabilityReason: 'below_minimum_sample',
+        sampleCount: 2,
+      }),
+    },
+    feedback: resultsCount(0, 0),
+    googleOpens: resultsCount(1, 0),
+  },
+  engagementFunnel: { qualifiedScans: 3, ratings: 2, googleOpens: 1 },
+  ratingDistribution: [],
+  priorRatingDistribution: [],
+  periodView: {
+    ...RESULTS_HEALTHY.periodView,
+    todaySoFar: { scans: 0, ratings: 0, googleOpens: 0, notes: 0 },
+    scanDays: ['2026-09-08', '2026-09-19', '2026-09-27'],
+  },
+  series: {
+    bucketDays: 7,
+    buckets: RESULTS_WEEKS.map((week, index) => ({
+      ...week,
+      scans: [1, 1, 0, 1][index] ?? 0,
+      priorScans: [0, 1, 0, 0][index] ?? 0,
+      ratings: [1, 0, 0, 1][index] ?? 0,
+      average: null,
+      averageWithheld: 'below_floor',
+    })),
+  },
+  linkTaps: null,
+  scanPatterns: null,
+  ratingLanguages: { total: 2, languages: [{ locale: 'en', count: 2 }], unrecorded: 0 },
+  versionMarkers: [],
 }

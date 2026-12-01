@@ -158,8 +158,12 @@ describe('staff home views', () => {
     expect(staffHomeSearch({ tab: 'other', period: [], p: 1 })).toEqual({
       tab: 'code',
       period: 'month',
+      compare: false,
       p: undefined,
     })
+    expect(staffHomeSearch({ compare: true }).compare).toBe(true)
+    expect(staffHomeSearch({ compare: 'on' }).compare).toBe(true)
+    expect(staffHomeSearch({ compare: 'off' }).compare).toBe(false)
     expect(staffHomeSearch({ tab: 'results', period: 'week' }).period).toBe('week')
   })
   it('seeds the exact server cutoff, without a browser date', async () => {

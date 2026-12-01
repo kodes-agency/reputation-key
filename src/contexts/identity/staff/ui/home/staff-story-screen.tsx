@@ -6,6 +6,7 @@ type StoryProps = Readonly<{
   width: number
   tab: 'code' | 'results'
   period: StaffHomeSearch['period']
+  compare?: boolean
   home: StaffHomeData
   fns: StaffHomeFns
   embedded?: boolean
@@ -14,11 +15,12 @@ export function StaffStoryScreen({
   width,
   tab,
   period,
+  compare = false,
   home,
   fns,
   embedded,
 }: StoryProps) {
-  const [search, setSearch] = useState<StaffHomeSearch>({ tab, period })
+  const [search, setSearch] = useState<StaffHomeSearch>({ tab, period, compare })
   const acknowledged = useRef(false)
   return (
     <div style={{ width, maxWidth: '100%' }}>

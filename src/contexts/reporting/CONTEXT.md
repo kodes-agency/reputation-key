@@ -8,20 +8,21 @@ metric authority. Sub-maps: [monthly goals](monthly-goals/CONTEXT.md) and
 
 ## Where things live
 
-| Area                                                                                                                                                                                | Location                                                                                                                                                                                    |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Cross-context interface                                                                                                                                                             | `public-api.ts` at the area root (the only one)                                                                                                                                             |
-| Request boundary                                                                                                                                                                    | `server/*.ts`: the paths routes import, kept stable                                                                                                                                         |
-| Metric catalogue and reading commands, the governed goal-metric read (`query-goal-metric`, `goal-metric-*`), effective readings and the Current on Google snapshot and its consumer | `readings/` (`contracts.ts` is browser-safe)                                                                                                                                                |
-| Goal Programs and the Monthly portal goal: commands, reads, add sheet, recommendation, repositories, maintenance job, metric-correction consumer                                    | `monthly-goals/*.server.ts`, browser-safe `contracts.ts` and `*.contracts.ts`, screens in `monthly-goals/ui/`                                                                               |
-| Google rating goal: repository, evaluation, views, job and consumers                                                                                                                | `rating-goals/*.server.ts`, browser-safe `rating-goals/contracts.ts`, `rating-goal.contracts.ts` (command schemas) and `rating-goal-setup-plan.contracts.ts`, screens in `rating-goals/ui/` |
-| Portal Results, the Portals overview results, link taps, time ranges and the staff self reads                                                                                       | `portal-results/` (`contracts.ts`, `get-portal-analytics.server.ts`, SQL in `*.repository.server.ts`)                                                                                       |
-| Dashboard reads: Property overview, Ratings page data, attention band, Properties list, Property setup, Google's own numbers, dashboard authorization                               | `property-overview/*.server.ts`, `property-overview/contracts.ts` (browser-safe), screens in `property-overview/ui/`                                                                        |
-| What both goal kinds share                                                                                                                                                          | `goals/` (sweep failure causes; shared goal screens in `goals/ui/`)                                                                                                                         |
-| Rights executor (access export, Organization purge)                                                                                                                                 | `rights/`                                                                                                                                                                                   |
-| Rules without I/O                                                                                                                                                                   | `domain/`                                                                                                                                                                                   |
-| Left in the layer folders                                                                                                                                                           | `application/` and `infrastructure/`: only the files named below the table                                                                                                                  |
-| Tables                                                                                                                                                                              | `src/shared/db/schema/` (central; not moved)                                                                                                                                                |
+| Area                                                                                                                                                                                                                          | Location                                                                                                                                                                                    |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cross-context interface                                                                                                                                                                                                       | `public-api.ts` at the area root (the only one)                                                                                                                                             |
+| Request boundary                                                                                                                                                                                                              | `server/*.ts`: the paths routes import, kept stable                                                                                                                                         |
+| Metric catalogue and reading commands, the governed goal-metric read (`query-goal-metric`, `goal-metric-*`), effective readings and the Current on Google snapshot and its consumer                                           | `readings/` (`contracts.ts` is browser-safe)                                                                                                                                                |
+| Goal Programs and the Monthly portal goal: commands, reads, add sheet, recommendation, repositories, maintenance job, metric-correction consumer                                                                              | `monthly-goals/*.server.ts`, browser-safe `contracts.ts` and `*.contracts.ts`, screens in `monthly-goals/ui/`                                                                               |
+| Google rating goal: repository, evaluation, views, job and consumers                                                                                                                                                          | `rating-goals/*.server.ts`, browser-safe `rating-goals/contracts.ts`, `rating-goal.contracts.ts` (command schemas) and `rating-goal-setup-plan.contracts.ts`, screens in `rating-goals/ui/` |
+| Portal Results, the Portals overview results, link taps, time ranges and the staff self reads                                                                                                                                 | `portal-results/` (`contracts.ts`, `get-portal-analytics.server.ts`, SQL in `*.repository.server.ts`)                                                                                       |
+| Ratings check-in (`?period=&compare=`: stars, new reviews, replies, the rating Google shows; windows end yesterday): `ratings-check-in/`, its pure rules in `domain/ratings-check-in.ts` and `domain/ratings-shown-number.ts` | `ratings-check-in/` (`contracts.ts`, `get-ratings-check-in.server.ts`), screens in `ratings-check-in/ui/`                                                                                   |
+| Dashboard reads: Property overview, attention band, Properties list, Property setup, Google's own numbers, dashboard authorization                                                                                            | `property-overview/*.server.ts`, `property-overview/contracts.ts` (browser-safe), screens in `property-overview/ui/`                                                                        |
+| What both goal kinds share                                                                                                                                                                                                    | `goals/` (sweep failure causes; shared goal screens in `goals/ui/`)                                                                                                                         |
+| Rights executor (access export, Organization purge)                                                                                                                                                                           | `rights/`                                                                                                                                                                                   |
+| Rules without I/O                                                                                                                                                                                                             | `domain/`                                                                                                                                                                                   |
+| Left in the layer folders                                                                                                                                                                                                     | `application/` and `infrastructure/`: only the files named below the table                                                                                                                  |
+| Tables                                                                                                                                                                                                                        | `src/shared/db/schema/` (central; not moved)                                                                                                                                                |
 
 In `application/` stay the month-target rules the Goals screens run
 (`goal-effective-month-target`, `goal-month-target-marker`, `goal-month-target-plan`,
@@ -309,7 +310,9 @@ quota, ranking, incentive or employment input.
 - Portal results measures: Scans (server-verified, counted from August 2026), Ratings,
   Average rating, Went to Google (Google review link opens only), and private notes.
   Reading floors are in `domain/portal-results-thresholds.ts`. An average private rating is
-  held back below five ratings and compared with the prior period only at ten in each; Google
+  held back below five ratings; its change on a Portal's Results page follows the shared
+  rule below (5 in each period), while the Portals overview strip and the Fleet rating-drop
+  flag keep the floor of ten in each (`ratingComparison`). Google
   opens are `insufficient` (`destination_unattributed`) while any click in the period never
   recorded which link opened; a funnel step that out-counts the step before it is shown as
   counts only; qualified scans have no history before their registry `effectiveFrom`
@@ -322,25 +325,36 @@ quota, ranking, incentive or employment input.
   periods; shares: the pooled binomial). Owner decision 2026-12-01: the "10 in each
   period" floor on those changes is replaced by `MIN_EVENTS` = 5. Below 5 events in either
   period an average or a share shows its counts only ("1 of 1 replied", "2 reviews (5★,
-  4★)"): no average, no percent, no change. The Portal Results and Ratings pages adopt this
-  in their own changes; until then the floors above still apply there. The one exception is
+  4★)"): no average, no percent, no change. A Portal's Results page adopts this (private
+  ratings give counts only, never their stars, below five); the Ratings page adopts it in
+  its own change. The one exception is
   the Fleet rating-drop flag (`ratingComparison`), which keeps its floor of 10: "always shown"
   is a display rule of Results, not of an alert. These rules apply while a page's Compare
   switch is on; comparing is optional and off by default on the shared period control
   (owner decision 2026-12-01), and a page that adopts the control shows totals alone until
   the switch is turned on.
-- Results window: a bounded range is that many whole Property-local calendar days ending
-  with today, from local midnight (`localDaysWindow`); the period before is as long, cut at
-  the same time of day. A Portal's Results tab and the Portals overview read the same
-  window. Series (`domain/portal-results-series.ts`): days up to seven local days, otherwise
-  weeks anchored to the Portal's first day; a bucket's average is sum over count of its own
-  ratings, held back below the floor. All Time has no comparison, series or scan patterns.
+- Results period (`domain/portal-results-windows.ts`, owner decisions 2026-12-01): a
+  Portal's Results page reads the shared period control (`?period=` 7 days, 28 days,
+  3 months, 6 months or a month; `?compare=`, default off). A period ends on the last whole
+  Property-local day (yesterday); today's events come back as `periodView.todaySoFar` and
+  the page prints them on their own line. The earlier period is read only while comparing
+  is on: whole when its records exist, in part when counting began inside it (the change is
+  read over the days both periods have, `periodView.matched`, and the page says how many),
+  not at all when counting began after it (`none_yet`) or when it cannot be had
+  (`unavailable`: last year before a year of records, or past the 24 months kept). The day
+  counting began is `getPortalFirstReadingLocalDate` (the first counted scan or rating).
+  The Portals overview reads the same four presets (`portalResultsWindow`, ending
+  yesterday) under its own remembered choice; a stored 30, 60 or 90 days reads as the
+  nearest preset. With fewer than ten scans the page names the days they fell on instead of
+  a weekly pattern (`periodView.scanDays`). Series (`domain/portal-results-series.ts`): days
+  up to seven local days, otherwise weeks anchored to the period's first day; a bucket's
+  average is sum over count of its own ratings, held back below the floor. There is no All
+  Time on the page.
 - Retention boundary: Guest-derived readings are deleted 24 calendar months after they were
   recorded, with their corrections, by the rule `metric_readings.expired`, once scheduled
-  retention is activated (`docs/security/data-inventory.md`). All Time totals are computed
-  from the effective readings, so they shrink with that deletion; the label is "All time"
-  until retention is active and "Last 24 months" after
-  (`portal-results/ui/portal-results-window.ts`).
+  retention is activated (`docs/security/data-inventory.md`). The page reaches back 24
+  months at most, so a period that would start earlier is out of reach and last year waits
+  for a year of records.
 - Link taps: governed, corrected `portal.review_link_click` readings for `secondary_link`
   with a recorded `portal_link_id`, grouped by link; labels and order come from Portal's
   `listResultsLinks`, removed links count separately. Counting began

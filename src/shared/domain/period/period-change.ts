@@ -205,3 +205,62 @@ export function shareChange(current: Share, comparison: Share): ShareChange | Co
     noise: diffPoints === 0 || Math.abs(now - before) < NOISE_SIGMAS * standardError,
   })
 }
+
+/** A typical (median) time in hours, and how many timed events it is the median of. */
+export type TimeFigure = Readonly<{ hours: number | null; events: number }>
+
+/**
+ * The spread of reply times on the log scale. A stated figure, not a measured
+ * one: it keeps a median's change grey unless the move is large, until the
+ * spread is measured on real replies.
+ */
+const REPLY_TIME_LOG_SPREAD = 1.25
+
+/** Reply times under half an hour are read as half an hour on the log scale. */
+const MIN_LOG_HOURS = 0.5
+
+export type TimeChange = Readonly<{
+  status: 'change'
+  currentEvents: number
+  comparisonEvents: number
+  /** Hours, the difference of the two rounded medians; negative is faster. */
+  diffHours: number
+  /** Inside ordinary ups and downs: shown in grey. */
+  noise: boolean
+}>
+
+/**
+ * The change in a typical (median) time. Needs 5 timed events in each period
+ * and a time on both sides; below that, counts only. Times are compared on the
+ * log scale, since 10 hours instead of 5 matters more than 105 instead of 100.
+ * A fall (faster) is the good direction.
+ */
+export function timeChange(
+  current: TimeFigure,
+  comparison: TimeFigure,
+): TimeChange | CountsOnly {
+  if (
+    current.hours === null ||
+    comparison.hours === null ||
+    !hasEnough(current.events, comparison.events)
+  ) {
+    return countsOnly(current.events, comparison.events)
+  }
+  const diffHours = Math.round(current.hours) - Math.round(comparison.hours)
+  const logMove = Math.abs(
+    Math.log(
+      Math.max(current.hours, MIN_LOG_HOURS) / Math.max(comparison.hours, MIN_LOG_HOURS),
+    ),
+  )
+  const bar =
+    NOISE_SIGMAS *
+    REPLY_TIME_LOG_SPREAD *
+    Math.sqrt(1 / current.events + 1 / comparison.events)
+  return Object.freeze({
+    status: 'change',
+    currentEvents: current.events,
+    comparisonEvents: comparison.events,
+    diffHours,
+    noise: diffHours === 0 || logMove < bar,
+  })
+}

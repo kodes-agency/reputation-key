@@ -88,6 +88,8 @@ export function StaffHomeView({
                 participation={participation}
                 period={search.period}
                 onPeriod={(period) => onSearch({ ...search, period })}
+                compare={search.compare}
+                onCompare={(compare) => onSearch({ ...search, compare })}
                 fns={fns}
               >
                 {properties}

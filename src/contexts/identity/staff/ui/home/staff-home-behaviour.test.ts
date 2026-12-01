@@ -67,6 +67,7 @@ async function mount(acknowledged = true, p = 'stale-id') {
       p,
       tab: 'code',
       period: 'month',
+      compare: false,
     })
     return createElement(StaffHome, {
       home,
