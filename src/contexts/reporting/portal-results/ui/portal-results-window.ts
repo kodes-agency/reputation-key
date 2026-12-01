@@ -6,59 +6,38 @@
 // "Sept" in some locales and the boards say "Sep".
 
 import type { PortalAnalyticsData } from '#/contexts/reporting/portal-results/contracts'
-import {
-  timeRangePreset,
-  type TimeRangePreset,
-} from '#/contexts/reporting/portal-results/contracts'
 import type { PortalResultsTimeRange } from '#/contexts/reporting/portal-results/contracts'
 import { RANGE_PRESET_LABELS } from '#/shared/dashboard/dashboard-range'
+import { legacyRangeToPeriod } from '#/shared/domain/period/legacy-range'
+import { PERIOD_PRESETS } from '#/shared/domain/period/period-vocabulary'
+import { MIN_EVENTS } from '#/shared/domain/period/period-change'
 import { describeTimezone } from '#/shared/format/timezone-display'
 
 type LocalDays = NonNullable<PortalAnalyticsData['localDays']>
 
 /**
- * Portal Results' own presets (7 and 60 days are readings windows only it
- * offers), worded from the shared table so the ones it shares with the dashboard
- * read the same ("30 days", not "Last 30 days").
+ * The presets the Portals overview offers: the four of the shared period
+ * control, worded from the shared table so they read as they do on the Results
+ * page. Its own remembered choice, not the page's address (the overview has no
+ * period in it).
  */
-export const PORTAL_RESULTS_RANGES: ReadonlyArray<{
-  value: TimeRangePreset
-  label: string
-}> = (['7d', '30d', '60d', '90d', 'all'] as const).map((value) => ({
-  value,
-  label: RANGE_PRESET_LABELS[value],
-}))
-
-export function allTimeLabel(retentionActive = false): string {
-  return retentionActive ? 'Last 24 months' : 'All time'
-}
-
-/** Where the range is remembered: one viewing preference for every Results surface. */
-export const PORTAL_RESULTS_RANGE_STORAGE_KEY = 'portal-analytics-time-range'
-
-const DEFAULT_RANGE = '30d' satisfies TimeRangePreset
-
-/** A remembered range, if the picker still offers it: the server accepts more presets than this tab shows. */
-export function storedResultsRange(stored: string | null): TimeRangePreset {
-  const parsed = timeRangePreset.safeParse(stored)
-  if (!parsed.success) return DEFAULT_RANGE
-  return PORTAL_RESULTS_RANGES.some((range) => range.value === parsed.data)
-    ? parsed.data
-    : DEFAULT_RANGE
-}
-
-/** The Portals overview reads windows of readings only, so it has no All Time. */
 export const PORTAL_OVERVIEW_RANGES: ReadonlyArray<{
   value: PortalResultsTimeRange
   label: string
-}> = PORTAL_RESULTS_RANGES.flatMap(({ value, label }) =>
-  value === 'all' ? [] : [{ value, label }],
-)
+}> = PERIOD_PRESETS.map((value) => ({ value, label: RANGE_PRESET_LABELS[value] }))
 
-/** The range the reader last chose on a Results tab, if the overview can read it too. */
+/** Where the overview's range is remembered, in the browser. */
+export const PORTAL_RESULTS_RANGE_STORAGE_KEY = 'portal-analytics-time-range'
+
+const DEFAULT_OVERVIEW_RANGE = '28d' satisfies PortalResultsTimeRange
+
+/**
+ * A remembered range as the overview reads it. Choices kept before the shared
+ * control (30, 60 and 90 days, All time) map to the nearest preset, and
+ * anything unreadable opens on the default.
+ */
 export function storedOverviewRange(stored: string | null): PortalResultsTimeRange {
-  const range = storedResultsRange(stored)
-  return range === 'all' ? DEFAULT_RANGE : range
+  return legacyRangeToPeriod(stored) ?? DEFAULT_OVERVIEW_RANGE
 }
 
 const MONTHS = [
@@ -94,18 +73,17 @@ export function weekdayName(localDate: string): string {
   return WEEKDAYS[new Date(utcDay(parseDay(localDate))).getUTCDay()] ?? ''
 }
 
-/** "1–30 Sep", "28 Aug – 3 Sep", or with years when the range crosses one. */
+/**
+ * "Sep 1 – Sep 30", "Oct 3" for one day, or with years when the range crosses
+ * one: month first, as the period control prints its dates.
+ */
 export function formatDayRange(startLocalDate: string, endLocalDate: string): string {
   const start = parseDay(startLocalDate)
   const end = parseDay(endLocalDate)
-  if (startLocalDate === endLocalDate) return `${end.day} ${monthName(end.month)}`
-  if (start.year !== end.year) {
-    return `${start.day} ${monthName(start.month)} ${start.year} – ${end.day} ${monthName(end.month)} ${end.year}`
-  }
-  if (start.month !== end.month) {
-    return `${start.day} ${monthName(start.month)} – ${end.day} ${monthName(end.month)}`
-  }
-  return `${start.day}–${end.day} ${monthName(end.month)}`
+  const withYear = start.year !== end.year
+  const name = ({ year, month, day }: Day) =>
+    `${monthName(month)} ${day}${withYear ? `, ${year}` : ''}`
+  return startLocalDate === endLocalDate ? name(end) : `${name(start)} – ${name(end)}`
 }
 
 const MS_PER_DAY = 86_400_000
@@ -144,26 +122,13 @@ export function currentPeriodLabel(days: LocalDays): string {
   return `Last ${dayCount(days.start, days.end)} days`
 }
 
-/** The period before as the legend and the table name it: "The 30 days before". */
-export function priorPeriodLabel(days: LocalDays): string {
-  const length = dayCount(days.start, days.end)
-  return length === 1 ? 'The day before' : `The ${length} days before`
-}
-
-/** The footer line: both periods, the zone, and the floor a comparison needs.
- *  All Time (`days` is null) has no comparison, so it has no floor to state. */
-export function windowFooter(
-  days: LocalDays | null,
-  timezone: string,
-  comparisonMinSample: number,
-  retentionActive = false,
-): string {
+/** The footer line: both periods, the zone, and the floor an average's change needs. */
+export function windowFooter(days: LocalDays, timezone: string): string {
   const zone = zoneTimeLabel(timezone)
-  if (days === null) return `${allTimeLabel(retentionActive)}, ${zone}`
   const current = formatDayRange(days.start, days.end)
   if (days.compareStart === null || days.compareEnd === null) {
     return `${current}, ${zone}`
   }
   const prior = formatDayRange(days.compareStart, days.compareEnd)
-  return `${current} against ${prior}, ${zone} · Averages compare only when both periods have at least ${comparisonMinSample} ratings.`
+  return `${current} against ${prior}, ${zone} · A change in an average shows from ${MIN_EVENTS} ratings in each period.`
 }

@@ -1,9 +1,10 @@
 // The Portals overview's results strip (boards 01, 10 and 11): the window the
 // figures cover and its five measures over every Portal of the Property (or, on
 // the All properties page, of the whole Organization), in the same ruled strip a
-// single Portal's Results tab prints. The range is a viewing
-// preference that follows the reader from the Results tab (All Time is not
-// offered: a lifetime figure comes from the lifetime aggregate, not from readings).
+// single Portal's Results tab prints. The range is the strip's own remembered
+// choice from the shared presets (the Results page keeps its period in its
+// address, so the two are separate). There is no All Time: a lifetime figure
+// comes from the lifetime aggregate, not from readings.
 import { Link } from '@tanstack/react-router'
 import { ArrowRight } from 'lucide-react'
 import { GlossaryTerm } from '#/components/ui/glossary-term'

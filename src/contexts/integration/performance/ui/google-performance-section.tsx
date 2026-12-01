@@ -34,7 +34,7 @@ import { GooglePerformanceSearchWordsBand } from './google-performance-search-wo
 import { searchWordsMonthFor } from './google-search-words-view'
 import type { GoogleSearchWordsServerFns } from './use-google-search-words'
 import { GooglePerformanceSkeleton } from './google-performance-states'
-import { useFocusLeavesInert } from './use-focus-leaves-inert'
+import { useFocusLeavesInert } from '#/components/hooks/use-focus-leaves-inert'
 import {
   googlePerformanceErrorWords,
   googlePerformanceLoadingWords,

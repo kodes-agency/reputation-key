@@ -1,5 +1,5 @@
 {
-  "src/components/features/dashboard": 2,
+  "src/components/features/dashboard": 1,
   "src/components/features/guest": 4,
   "src/components/features/portal": 95,
   "src/components/features/property": 5,
@@ -11,7 +11,7 @@
   "src/contexts/feed/infrastructure": 5,
   "src/contexts/feed/notification-output.pin.json": 1,
   "src/contexts/feed/rights/fields.ts": 1,
-  "src/contexts/identity/application": 5,
+  "src/contexts/identity/application": 4,
   "src/contexts/identity/infrastructure": 5,
   "src/contexts/integration/application": 6,
   "src/contexts/integration/imports/ui/index.ts": 1,

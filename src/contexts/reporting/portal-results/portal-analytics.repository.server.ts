@@ -274,6 +274,58 @@ export const createPortalAnalyticsRepository = (
     })
   },
 
+  async getPortalFirstReadingLocalDate(
+    organizationId,
+    propertyId,
+    portalId,
+    { from, before },
+  ) {
+    return trace('metric.portalAnalytics.getPortalFirstReadingLocalDate', async () => {
+      const correctionTips = currentCorrectionTips(db)
+      const value = effectiveValue(correctionTips)
+      return withStatementTimeout(db, async (tx) => {
+        const counted = (...bounds: (SQL | undefined)[]) =>
+          and(
+            governedPortalWhere(
+              and(
+                eq(metricReadings.organizationId, organizationId),
+                eq(metricReadings.propertyId, propertyId),
+                eq(metricReadings.portalId, portalId),
+              ),
+            ),
+            inArray(metricReadings.metricKey, [
+              QUALIFIED_SCAN_POLICY.metric.definition.key,
+              PORTAL_RATING_KEY,
+            ]),
+            isNotNull(metricReadings.propertyLocalDate),
+            isNotNull(value),
+            countedPortalReadingWhere(value),
+            ...bounds,
+          )
+        // Any counted reading before the bound settles it, and one row ends the
+        // search: a long-running Portal never scans its history.
+        const [older] = await tx
+          .select({ date: metricReadings.propertyLocalDate })
+          .from(metricReadings)
+          .leftJoin(correctionTips, eq(correctionTips.readingId, metricReadings.id))
+          .where(counted(lt(metricReadings.eventAt, from)))
+          .limit(1)
+        if (older?.date) return older.date
+        const [row] = await tx
+          .select({ first: sql<string | null>`MIN(${metricReadings.propertyLocalDate})` })
+          .from(metricReadings)
+          .leftJoin(correctionTips, eq(correctionTips.readingId, metricReadings.id))
+          .where(
+            counted(
+              gte(metricReadings.eventAt, from),
+              lt(metricReadings.eventAt, before),
+            ),
+          )
+        return row?.first ?? null
+      })
+    })
+  },
+
   async getPortalMetricEvidence(
     organizationId: OrganizationId,
     propertyId: PropertyId,

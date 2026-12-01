@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { NO_CODE, overviewRow } from './portal-overview-fixtures'
-import { portalRowButtons, portalRowMenu, type PortalRowAccess } from './portal-row-menu'
+import {
+  portalRowButtons,
+  portalRowMenu,
+  portalRowMenuSearch,
+  type PortalRowAccess,
+} from './portal-row-menu'
 
 const manager: PortalRowAccess = {
   canUpdate: true,
@@ -131,5 +136,16 @@ describe('portalRowButtons', () => {
       verb: 'View',
       canShare: true,
     })
+  })
+})
+
+describe('portalRowMenuSearch', () => {
+  it('opens Results on the strip’s period, compare left off', () => {
+    expect(portalRowMenuSearch('results', '7d')).toEqual({ tab: 'results', period: '7d' })
+  })
+
+  it('carries no period to the other tabs', () => {
+    expect(portalRowMenuSearch('history', '7d')).toEqual({ tab: 'history' })
+    expect(portalRowMenuSearch('review', '7d')).toEqual({ tab: 'page' })
   })
 })

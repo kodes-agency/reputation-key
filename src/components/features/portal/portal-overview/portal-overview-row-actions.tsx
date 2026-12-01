@@ -20,9 +20,11 @@ import { useOverviewClasses } from './portal-overview-density'
 import { PortalArchiveDialog, type PortalArchiveMutations } from './portal-archive-dialog'
 import { PortalDisableDialog } from './portal-disable-dialog'
 import { usePortalAccess } from './use-portal-access'
+import { useOverviewRange } from './use-overview-range'
 import type { PortalOverviewItem } from './portal-overview-view'
 import {
   portalRowButtons,
+  portalRowMenuSearch,
   portalRowMenu,
   type PortalRowMenuItem,
   type PortalRowMenuItemId,
@@ -119,14 +121,8 @@ function MenuLink({
     menuItem.id === 'review'
       ? '/properties/$propertyId/portals/$portalId/review'
       : '/properties/$propertyId/portals/$portalId'
-  const search = {
-    tab:
-      menuItem.id === 'history'
-        ? 'history'
-        : menuItem.id === 'results'
-          ? 'results'
-          : 'page',
-  } as const
+  const { timeRange } = useOverviewRange()
+  const search = portalRowMenuSearch(menuItem.id, timeRange)
   return (
     <RowActionsItem asChild>
       <Link to={to} params={params} search={search}>

@@ -9,6 +9,7 @@ import { withDashboard } from './dashboard-request.server'
 import { getPortalAnalyticsDto } from '../portal-results/contracts'
 export type { PortalAnalyticsData } from '../portal-results/contracts'
 import { propertyId, portalId } from '#/shared/domain/ids'
+import { dashboardError } from '../domain/dashboard-errors'
 import { resolvePropertyPeriod } from './resolve-property-period'
 
 export const getPortalAnalyticsFn = createServerFn({ method: 'GET' })
@@ -24,15 +25,13 @@ export const getPortalAnalyticsFn = createServerFn({ method: 'GET' })
           })
           const { dashboardPublicApi, clock, propertyPublicApi } = getContainer()
           const pid = propertyId(data.propertyId)
-          const { startDate, endDate, propertyTimezone } = await resolvePropertyPeriod(
-            { propertyFacts: propertyPublicApi, clock },
-            {
-              organizationId: ctx.organizationId,
-              propertyId: pid,
-              timeRange: data.timeRange,
-              wholeLocalDays: true,
-            },
+          const propertyTimezone = await propertyPublicApi.getPropertyTimezone(
+            ctx.organizationId,
+            pid,
           )
+          if (!propertyTimezone) {
+            throw dashboardError('not_found', 'Property timezone unavailable')
+          }
 
           // The use case authorizes this reader for the Property (D6-001).
           return await dashboardPublicApi.getPortalAnalytics(
@@ -40,11 +39,10 @@ export const getPortalAnalyticsFn = createServerFn({ method: 'GET' })
               organizationId: ctx.organizationId,
               propertyId: pid,
               portalId: portalId(data.portalId),
-              startDate,
-              endDate,
-              timeRange: data.timeRange,
-              propertyTimezone,
+              period: data.period,
               compare: data.compare,
+              now: clock(),
+              propertyTimezone,
             },
             ctx,
           )

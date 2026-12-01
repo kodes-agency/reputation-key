@@ -43,7 +43,7 @@ const meta: Meta<typeof PortalGroupPage> = {
     members: baseArgs.members,
     results: {
       state: READY,
-      timeRange: '30d',
+      timeRange: '28d',
       onTimeRangeChange: fn(),
       onRetry: fn(),
     },
@@ -100,7 +100,7 @@ export const ResultsAreTheGroupsOwn: Story = {
     await expect(strip.getByText('17% of scans')).toBeInTheDocument()
     await expect(strip.getByText('13')).toBeInTheDocument()
     await expect(
-      within(canvasElement).getByText(/1–30 Sep, Sofia time · this group/),
+      within(canvasElement).getByText(/Sep 1 – Sep 30, Sofia time · this group/),
     ).toBeInTheDocument()
   },
 }

@@ -4,6 +4,8 @@ import { CheckInSection } from '#/components/ui/check-in-section'
 import { InlineLink } from '#/components/ui/inline-link'
 import { portalResultsCheckIn } from './portal-results-check-in'
 import { portalResultsQuietLines } from './portal-results-quiet-lines'
+import { BandChangeLine } from './portal-results-band-change'
+import { scanDaysLine } from './portal-results-period-words'
 import { PortalResultsTrend } from './portal-results-trend'
 import { PortalResultsLinks } from './portal-results-links'
 import { RESULTS_LINK_CLASS, type PortalResultsPlace } from './portal-results-place'
@@ -26,7 +28,7 @@ function chartIsDrawn({ data, place }: CardsProps): boolean {
     value !== null &&
     value > 0 &&
     evidence.state === 'ready' &&
-    data.series !== null
+    data.periodView.scanDays === null
   )
 }
 
@@ -44,12 +46,17 @@ function ScansEvidence({ data, place }: CardsProps) {
           See the code
         </InlineLink>
       ) : null}
-      {data.series && chartIsDrawn({ data, place }) ? (
+      {chartIsDrawn({ data, place }) ? (
         <PortalResultsTrend
-          key={`${data.localDays?.start}:${data.localDays?.end}`}
+          key={`${data.localDays.start}:${data.localDays.end}`}
           series={data.series}
           markers={data.versionMarkers}
         />
+      ) : null}
+      {data.periodView.scanDays !== null ? (
+        <p className="py-2 text-sm text-muted-foreground">
+          {scanDaysLine(data.periodView.scanDays)}
+        </p>
       ) : null}
     </>
   )
@@ -105,8 +112,10 @@ export function PortalResultsCards({ data, place }: CardsProps) {
       <CheckInSection
         title="Are guests using it?"
         icon={<QrCode aria-hidden="true" className="size-4" />}
-        {...cards.using}
+        answer={cards.using.answer}
+        tone={cards.using.tone}
         hint={cards.using.hint ?? undefined}
+        aside={<BandChangeLine change={cards.using.change} />}
       >
         <Evidence lines={cards.using.lines} />
         <ScansEvidence data={data} place={place} />
@@ -114,8 +123,10 @@ export function PortalResultsCards({ data, place }: CardsProps) {
       <CheckInSection
         title="Are they happy?"
         icon={<Star aria-hidden="true" className="size-4" />}
-        {...cards.happy}
+        answer={cards.happy.answer}
+        tone={cards.happy.tone}
         hint={cards.happy.hint ?? undefined}
+        aside={<BandChangeLine change={cards.happy.change} />}
       >
         <Evidence lines={cards.happy.lines} />
         <NotesEvidence notes={cards.notes ?? null} place={place} />
@@ -123,8 +134,10 @@ export function PortalResultsCards({ data, place }: CardsProps) {
       <CheckInSection
         title="Are they going on to Google?"
         icon={<strong aria-hidden="true">G</strong>}
-        {...cards.google}
+        answer={cards.google.answer}
+        tone={cards.google.tone}
         hint={cards.google.hint ?? undefined}
+        aside={<BandChangeLine change={cards.google.change} />}
       >
         <Evidence lines={cards.google.lines} />
       </CheckInSection>
@@ -132,7 +145,8 @@ export function PortalResultsCards({ data, place }: CardsProps) {
         <CheckInSection
           title="What else do they tap?"
           icon={<Link2 aria-hidden="true" className="size-4" />}
-          {...cards.links}
+          answer={cards.links.answer}
+          tone={cards.links.tone}
           hint={cards.links.hint ?? undefined}
         >
           {cards.links.lines.length > 0 ? (

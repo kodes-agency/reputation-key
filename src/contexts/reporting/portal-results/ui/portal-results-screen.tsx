@@ -8,6 +8,9 @@ export function PortalResultsScreen({
   propertyId,
   tokenStatus,
   getPortalAnalytics,
+  period,
+  compare,
+  onSelectionChange,
   goalLine,
   goalLinePending,
 }: Readonly<{
@@ -16,6 +19,10 @@ export function PortalResultsScreen({
   propertyId: string
   tokenStatus: PortalOverviewRow['token']
   getPortalAnalytics: ComponentProps<typeof PortalAnalyticsTab>['getPortalAnalytics']
+  /** The period and comparison of the page's address, and where a new choice goes. */
+  period: ComponentProps<typeof PortalAnalyticsTab>['period']
+  compare: ComponentProps<typeof PortalAnalyticsTab>['compare']
+  onSelectionChange: ComponentProps<typeof PortalAnalyticsTab>['onSelectionChange']
   goalLine?: ReactNode
   goalLinePending?: boolean
 }>) {
@@ -25,6 +32,9 @@ export function PortalResultsScreen({
       portalId={portal.id}
       propertyId={propertyId}
       getPortalAnalytics={getPortalAnalytics}
+      period={period}
+      compare={compare}
+      onSelectionChange={onSelectionChange}
       // A portal guests cannot open has nothing to count: its Results says to publish.
       pageIsLive={portal.publicationState === 'published'}
       publicationState={portal.publicationState}
