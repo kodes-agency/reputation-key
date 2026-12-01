@@ -13,6 +13,8 @@ Accepted 2026-08-10 and amended 2026-08-12 under the former `railway_closed_beta
 
 **Amended 2026-12-01 (owner decisions 2026-11-30).** §3 keeps the last result on screen while the next period loads. §7 swaps `BUSINESS_CONVERSATIONS` for `MESSAGING_CLICKS` (shown as "Taps on Message") and moves the catalogue version to `2026-12-01`; the swap is live. §10 adds months and comparisons and always shows the change. The contract becomes `PropertyGooglePerformanceResultV2`.
 
+**Amended 2026-12-01 (comparison is optional).** §10: comparison is optional; default off (owner decision 2026-12-01). The period control carries a Compare switch; with it off the page reads and shows the current window alone, and a comparison is requested only when the switch is on. An old `?compare=previous|month_before|last_year` link opens with comparing on. The contract stays `PropertyGooglePerformanceResultV2`; with the switch off `period.compare` is `off`, `period.comparison` is null and `comparison.kind` and `comparison.status` are `off`.
+
 **Amended 2026-12-01 (search keywords).** Live Performance also reads the searches that showed a Property, one month at a time, through the typed route `performance.keywords` (§7). The keywords and their counts are Performance values: they live under the same lease and 15-minute limit, and their text appears only in the open page (§3). The route catalogue version moves to `2026-12-01`. The Privacy Notice (3.10) and the Google Business Profile Access Disclosure (2.8) describe the read when it ships; the 14-day wait is waived for that notice and no note goes to Google first (`docs/obligations.md` §2, 2026-11-30).
 
 ## Context
@@ -138,7 +140,7 @@ The comparison is one of:
 - `month_before`: for months, and their default. It is the previous month; for a month so far, the same day numbers, clipped.
 - `last_year`: for presets, 364 days earlier; for months, the same month, with the same day numbers when so far.
 
-There is no option to switch the comparison off, and a comparison the period does not offer falls back to its default. `previous` and `month_before` use one request; `last_year` adds a second under the same deadline and quota. If it fails, the current period still shows, the page says so, and nothing is estimated. A comparison that would start before the look-back is not requested. One request covers at most 360 days.
+Comparing is a switch, off by default (amended 2026-12-01: comparison is optional; default off, owner decision 2026-12-01). With it off, `?compare=` is absent or `off`, Google is asked for the current window only (one shorter request), and the report carries no comparison window, comparison totals, change or seasonal hint; the page asks neutral questions and gives plain answers. With it on, everything below applies: a comparison the period does not offer falls back to the period's default, and an old `?compare=` link opens with the switch on. `previous` and `month_before` use one request; `last_year` adds a second under the same deadline and quota. If it fails, the current period still shows, the page says so, and nothing is estimated. A comparison that would start before the look-back is not requested. One request covers at most 360 days.
 
 Omitted provider values are zero. Missing dates are unavailable, not zero. The change rule is RepKey's own rule, not a Google promise:
 

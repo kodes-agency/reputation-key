@@ -148,6 +148,13 @@ export function googlePerformanceComparisonReady(
   )
 }
 
+/** The dates of the earlier window; none while comparing is off. */
+function earlierDatesOf(report: PropertyGooglePerformanceReportV2): readonly string[] {
+  return report.period.comparison
+    ? googlePerformanceWindowDates(report.period.comparison)
+    : []
+}
+
 export type GooglePerformanceUsedDays = Readonly<{
   current: readonly string[]
   comparison: readonly string[]
@@ -159,7 +166,7 @@ export function googlePerformanceUsedDays(
 ): GooglePerformanceUsedDays {
   const daily = dailyOf(report, 'views')
   const currentDates = googlePerformanceWindowDates(report.period.current)
-  const comparisonDates = googlePerformanceWindowDates(report.period.comparison)
+  const comparisonDates = earlierDatesOf(report)
   const comparisonDaily = googlePerformanceComparisonReady(report)
     ? (daily?.comparison ?? null)
     : null
@@ -213,17 +220,21 @@ function periodLabel(report: PropertyGooglePerformanceReportV2): string {
 }
 
 function comparisonMonthShown(report: PropertyGooglePerformanceReportV2): boolean {
+  const earlier = report.period.comparison
   return (
     report.comparison.kind === 'last_year' ||
-    report.period.comparison.startLocalDate.slice(0, 4) !==
-      report.period.current.startLocalDate.slice(0, 4)
+    (earlier !== null &&
+      earlier.startLocalDate.slice(0, 4) !==
+        report.period.current.startLocalDate.slice(0, 4))
   )
 }
 
 /** "in October", "the same weekdays last year", "the 28 days before". */
 function googlePerformanceBeforeWords(report: PropertyGooglePerformanceReportV2): string {
+  const earlier = report.period.comparison
+  if (earlier === null) return ''
   if (report.period.kind === 'month')
-    return `in ${monthWords(report.period.comparison.startLocalDate, comparisonMonthShown(report))}`
+    return `in ${monthWords(earlier.startLocalDate, comparisonMonthShown(report))}`
   return report.comparison.kind === 'last_year'
     ? 'the same weekdays last year'
     : `the ${periodLabel(report)} before`
@@ -233,22 +244,25 @@ function googlePerformanceBeforeWords(report: PropertyGooglePerformanceReportV2)
 function googlePerformanceBaselineNoun(
   report: PropertyGooglePerformanceReportV2,
 ): string {
+  const earlier = report.period.comparison
+  if (earlier === null) return ''
   if (report.period.kind === 'month')
-    return monthWords(
-      report.period.comparison.startLocalDate,
-      comparisonMonthShown(report),
-    )
+    return monthWords(earlier.startLocalDate, comparisonMonthShown(report))
   return report.comparison.kind === 'last_year'
     ? 'last year'
     : `the ${periodLabel(report)} before`
 }
 
-const earlierRange = (report: PropertyGooglePerformanceReportV2): string =>
-  windowWords(
-    report.period.comparison,
-    report.period.comparison.startLocalDate.slice(0, 4) !==
-      report.period.confirmedThroughLocalDate.slice(0, 4),
-  )
+const earlierRange = (report: PropertyGooglePerformanceReportV2): string => {
+  const earlier = report.period.comparison
+  return earlier === null
+    ? ''
+    : windowWords(
+        earlier,
+        earlier.startLocalDate.slice(0, 4) !==
+          report.period.confirmedThroughLocalDate.slice(0, 4),
+      )
+}
 
 /** Whether the two windows have different lengths and their totals are compared whole. */
 export function googlePerformanceLengthsDiffer(
@@ -257,6 +271,7 @@ export function googlePerformanceLengthsDiffer(
 ): boolean {
   return (
     change?.basis === 'all_days' &&
+    report.period.comparison !== null &&
     report.period.current.dayCount !== report.period.comparison.dayCount
   )
 }
@@ -357,6 +372,7 @@ function noComparisonHint(
   days: number,
 ): string {
   const perDay = `${number(current)} views, about ${number(current / Math.max(1, days))} a day.`
+  if (report.comparison.status === 'off') return perDay
   if (report.comparison.status === 'failed')
     return `${perDay} Last year did not load, so there is nothing to compare with.`
   return `${perDay} Google has no figures for ${earlierRange(report)}, so there is nothing to compare with.`
@@ -367,7 +383,12 @@ export function googlePerformanceViewsHint(
 ): string {
   const { current, comparison, change, days } = googlePerformanceFigures(report, 'views')
   if (days === 0 || current === null) return 'Google has no figures for this period yet.'
-  if (!change || comparison === null || report.comparison.status !== 'ready')
+  if (
+    !change ||
+    comparison === null ||
+    report.period.comparison === null ||
+    report.comparison.status !== 'ready'
+  )
     return noComparisonHint(report, current, days)
   const tail = changeTail(change)
   if (googlePerformanceLengthsDiffer(report, change)) {
@@ -456,7 +477,7 @@ export function googlePerformanceWeekdays(
   )
   const comparisonMean = comparisonValues
     ? weekdayAverages(
-        googlePerformanceWindowDates(report.period.comparison),
+        earlierDatesOf(report),
         comparisonValues,
         (offset) => !matching || currentValues[offset] != null,
       )
@@ -635,6 +656,7 @@ export function googlePerformanceActionsHint(
   report: PropertyGooglePerformanceReportV2,
 ): string {
   const lengths =
+    report.period.comparison !== null &&
     googlePerformanceComparisonReady(report) &&
     googlePerformanceLengthsDiffer(
       report,

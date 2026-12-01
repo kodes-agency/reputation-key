@@ -18,13 +18,13 @@ import {
   firstPartyPeriodProfile,
   type PeriodProfile,
 } from './period-profile'
-import type { Period, PeriodCompare } from './period-vocabulary'
+import type { Period, PeriodCompareChoice } from './period-vocabulary'
 
 const THROUGH = '2026-11-29'
 
 function planned(
   period: Period,
-  compare: PeriodCompare,
+  compare: PeriodCompareChoice,
   profile: PeriodProfile,
   through = THROUGH,
 ): PeriodPlan {
@@ -69,7 +69,7 @@ describe('a source that ends today', () => {
       endLocalDate: '2026-11-30',
       dayCount: 28,
     })
-    expect(plan.comparison.endLocalDate).toBe('2026-11-02')
+    expect(plan.comparison?.endLocalDate).toBe('2026-11-02')
     expect(plan.throughLocalDate).toBe('2026-11-30')
   })
 
@@ -127,7 +127,7 @@ describe('look-back months', () => {
 
 describe('a source whose data began recently', () => {
   const profile = firstPartyPeriodProfile(24)
-  const plan = (compare: PeriodCompare, dataStartLocalDate: string | null) => {
+  const plan = (compare: PeriodCompareChoice, dataStartLocalDate: string | null) => {
     const outcome = planPeriod({
       period: '28d',
       compare,
@@ -228,5 +228,34 @@ describe('defaultCompareOf', () => {
     expect(defaultCompareOf('28d', { preset: 'last_year', month: 'last_year' })).toBe(
       'last_year',
     )
+  })
+})
+
+describe('comparing switched off', () => {
+  it('plans the current window only, whatever the period', () => {
+    const profile = firstPartyPeriodProfile(24)
+    for (const period of ['7d', '28d', '175d', '2026-10', '2026-11'] as const) {
+      const on = planned(
+        period,
+        defaultCompareOf(period, profile.defaultCompare),
+        profile,
+      )
+      const off = planned(period, 'off', profile)
+      expect(off.compare).toBe('off')
+      expect(off.comparison).toBeNull()
+      expect(off.comparisonKind).toBe('off')
+      expect(off.current).toEqual(on.current)
+      expect(off.requests).toEqual({ primary: off.current, secondary: null })
+    }
+  })
+
+  it('still refuses a period outside the look-back', () => {
+    const outcome = planPeriod({
+      period: '2020-01',
+      compare: 'off',
+      throughLocalDate: THROUGH,
+      profile: firstPartyPeriodProfile(6),
+    })
+    expect(outcome.status).toBe('out_of_range')
   })
 })

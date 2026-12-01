@@ -79,7 +79,7 @@ function TotalsReadout({
             {lengths ? (
               <small className="text-xs font-normal">
                 {' '}
-                {report.period.comparison.dayCount} days
+                {report.period.comparison?.dayCount} days
               </small>
             ) : null}
           </ReadoutCell>
@@ -92,9 +92,11 @@ function TotalsReadout({
           <ReadoutCell term="A day" dim>
             {number(current / Math.max(1, days))}
           </ReadoutCell>
-          <ReadoutCell term="Compared with" dim>
-            {report.comparison.status === 'failed' ? 'Didn’t load' : 'No figures'}
-          </ReadoutCell>
+          {report.comparison.status === 'off' ? null : (
+            <ReadoutCell term="Compared with" dim>
+              {report.comparison.status === 'failed' ? 'Didn’t load' : 'No figures'}
+            </ReadoutCell>
+          )}
         </>
       )}
     </dl>
@@ -205,7 +207,11 @@ export function GooglePerformanceViewsBand({
   const nudge = onCompareLastYear && googlePerformanceSeasonalNudge(report)
   return (
     <CheckInSection
-      title="Is your profile being seen more?"
+      title={
+        report.comparison.status === 'off'
+          ? 'How many saw your profile?'
+          : 'Is your profile being seen more?'
+      }
       icon={<Eye aria-hidden="true" className="size-4" />}
       answer={answer}
       hint={googlePerformanceViewsHint(report)}

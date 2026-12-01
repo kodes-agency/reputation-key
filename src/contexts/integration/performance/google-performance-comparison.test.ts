@@ -6,7 +6,7 @@ import {
   type PropertyGooglePerformanceReportV2,
 } from '#/shared/google-contracts/google-performance-report-contract'
 import type {
-  GooglePerformanceCompare,
+  GooglePerformanceCompareChoice,
   GooglePerformancePeriod,
 } from '#/shared/dashboard/google-performance-search'
 import type {
@@ -68,7 +68,7 @@ const step =
 function compose(
   input: Readonly<{
     period: GooglePerformancePeriod
-    compare: GooglePerformanceCompare
+    compare: GooglePerformanceCompareChoice
     primary: GooglePerformanceSourceReport
     secondary?: GooglePerformanceComparisonRead | null
     retrievedAt?: Date
@@ -176,6 +176,41 @@ describe('Google Performance V2 report', () => {
     })
     expect(daily(report, 'views').current).toEqual(Array(28).fill(19))
     expect(daily(report, 'views').comparison).toEqual(Array(28).fill(16))
+  })
+
+  it('reports the current window alone, with no comparison fields, when comparing is off', () => {
+    const report = compose({
+      period: '28d',
+      compare: 'off',
+      primary: source(CURRENT_28, {
+        [MOBILE_SEARCH]: () => 10,
+        [DESKTOP_SEARCH]: () => 3,
+        [MOBILE_MAPS]: () => 5,
+        [DESKTOP_MAPS]: () => 1,
+        CALL_CLICKS: () => 2,
+      }),
+    })
+
+    expect(report.period.compare).toBe('off')
+    expect(report.period.comparison).toBeNull()
+    expect(report.comparison).toEqual({
+      kind: 'off',
+      status: 'off',
+      returnedDays: 0,
+      failure: null,
+    })
+    expect(metric(report, 'views').current).toEqual({ total: 19 * 28, days: 28 })
+    for (const entry of report.metrics) {
+      expect(entry.comparison).toBeNull()
+      expect(entry.change).toBeNull()
+    }
+    expect(report.daily.every((entry) => entry.comparison === null)).toBe(true)
+  })
+
+  it('refuses a read whose window is not the single current one when comparing is off', () => {
+    expect(() => compose({ period: '28d', compare: 'off', primary: busy28() })).toThrow(
+      GooglePerformanceReportError,
+    )
   })
 
   it('derives the Search, Maps, phone and computer splits from the four counters', () => {

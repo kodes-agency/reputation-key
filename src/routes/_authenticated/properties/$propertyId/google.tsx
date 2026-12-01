@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, stripSearchParams } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import {
   getPropertyGooglePerformance,
@@ -7,7 +7,10 @@ import {
 } from '#/contexts/integration/server/google-performance'
 import { PropertyGooglePage } from '#/contexts/integration/performance/ui/property-google-page'
 import { propertyQuery } from '#/routes/-queries/route-queries'
-import { googlePerformanceSearch } from '#/shared/dashboard/google-performance-search'
+import {
+  GOOGLE_PERFORMANCE_COMPARE_OFF,
+  googlePerformanceSearch,
+} from '#/shared/dashboard/google-performance-search'
 import type { GooglePerformanceSelection } from '#/contexts/integration/performance/ui/google-performance-period-words'
 
 // The Google report is leased and fetched by its own hook inside the section,
@@ -26,6 +29,11 @@ export const Route = createFileRoute('/_authenticated/properties/$propertyId/goo
   // First paint: zod only. Every fallback is already applied (a retired or
   // mismatched value reads as the default), so the page never sees a bad one.
   validateSearch: googlePerformanceSearch,
+  // Comparing off is the default, so the address never spells it out: the
+  // validated `off` is stripped, and switching Compare off leaves no `?compare=`.
+  search: {
+    middlewares: [stripSearchParams({ compare: GOOGLE_PERFORMANCE_COMPARE_OFF })],
+  },
   component: PropertyGoogleRoute,
 })
 
@@ -38,8 +46,15 @@ function PropertyGoogleRoute() {
   const onSelectionChange = (selection: GooglePerformanceSelection) => {
     // A window on the page, not a place: replace, so arrowing through the
     // segments (a radio group chooses on focus) is no history entry per step.
+    // Comparing is off unless the address says so, so the switch off leaves
+    // `?compare=` out rather than writing `off`.
+    const { compare: chosen, ...rest } = selection
     void navigate({
-      search: (previous) => ({ ...previous, ...selection }),
+      search: (previous) => ({
+        ...previous,
+        ...rest,
+        compare: chosen === 'off' ? undefined : chosen,
+      }),
       replace: true,
     })
   }

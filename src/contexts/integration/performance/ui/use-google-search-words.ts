@@ -13,6 +13,7 @@ import { usePageVisible } from '#/components/hooks/use-page-visible'
 import {
   PerformanceQueryError,
   toPerformanceErrorResult,
+  volatilePerformanceReadOptions,
 } from './google-performance-query'
 import {
   useClearPerformanceOnLifecycle,
@@ -27,10 +28,24 @@ export type GoogleSearchWordsServerFns = Readonly<{
 
 /** The key for "the latest month Google has published". */
 const LATEST_MONTH = 'latest'
+/** Added to the key when the month is read without the month before (comparing off). */
+const ALONE_SUFFIX = ':alone'
+
+/** What the key says to ask for: the month (or the latest), and whether to compare. */
+function searchWordsRequestOf(
+  monthKey: string,
+): Readonly<{ month?: string; compare?: false }> {
+  const alone = monthKey.endsWith(ALONE_SUFFIX)
+  const month = alone ? monthKey.slice(0, -ALONE_SUFFIX.length) : monthKey
+  return {
+    ...(month === LATEST_MONTH ? {} : { month }),
+    ...(alone ? { compare: false as const } : {}),
+  }
+}
 
 type GetWords = (
   args: Readonly<{
-    data: Readonly<{ propertyId: string; month?: string }>
+    data: Readonly<{ propertyId: string; month?: string; compare?: boolean }>
     signal?: AbortSignal
   }>,
 ) => Promise<PropertyGoogleSearchWordsResultV1>
@@ -50,20 +65,13 @@ function useSearchWordsRead(
     queryKey: dashboardKeys.googleSearchWords(propertyId, monthKey, viewEpoch),
     queryFn: async ({ signal }): Promise<PropertyGoogleSearchWordsResultV1> => {
       const result = await getWords({
-        data: { propertyId, ...(monthKey === LATEST_MONTH ? {} : { month: monthKey }) },
+        data: { propertyId, ...searchWordsRequestOf(monthKey) },
         signal,
       })
       if (result.status === 'error') throw new PerformanceQueryError(result)
       return result
     },
-    enabled: input.enabled,
-    retry: false,
-    staleTime: Number.POSITIVE_INFINITY,
-    gcTime: 0,
-    refetchOnMount: false,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    meta: { googlePerformanceViewEpoch: viewEpoch },
+    ...volatilePerformanceReadOptions({ enabled: input.enabled, viewEpoch }),
   })
 }
 
@@ -112,6 +120,8 @@ export function useGoogleSearchWords(
   input: Readonly<{
     propertyId: string
     month: string | undefined
+    /** The Compare switch is on: read the month before too. Default: on. */
+    comparing?: boolean
     serverFns: GoogleSearchWordsServerFns
   }>,
 ) {
@@ -119,7 +129,8 @@ export function useGoogleSearchWords(
   const renewLease = useServerFn(input.serverFns.renewLease)
   const pageVisible = usePageVisible()
   const hydrated = useHydrated()
-  const monthKey = input.month ?? LATEST_MONTH
+  const comparing = input.comparing ?? true
+  const monthKey = `${input.month ?? LATEST_MONTH}${comparing ? '' : ALONE_SUFFIX}`
   const { viewEpoch, clearReason, clear, reset } = useVolatileClear({
     propertyId: input.propertyId,
     monthKey,

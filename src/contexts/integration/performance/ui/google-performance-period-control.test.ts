@@ -110,3 +110,32 @@ describe('GooglePerformancePeriodControl', () => {
     expect(phonePicker(html, 'Time range')).not.toContain('Loading…')
   })
 })
+
+describe('GooglePerformancePeriodControl with comparing off', () => {
+  it('shows the Compare switch off and only the period dates', () => {
+    const html = render({ compare: 'off' })
+
+    expect(html).toMatch(/role="switch"[^>]*aria-checked="false"/)
+    expect(html).toContain('Compare')
+    expect(html).not.toContain('Compare with')
+    expect(html).not.toContain('Previous period')
+    expect(html).toContain('Nov 2 – Nov 29')
+    expect(html).not.toContain('Oct 5 – Nov 1')
+  })
+
+  it('shows the switch on, with the comparison and its dates, once comparing', () => {
+    const html = render({ compare: 'previous' })
+
+    expect(html).toMatch(/role="switch"[^>]*aria-checked="true"/)
+    expect(phonePicker(html, 'Compare with')).toContain('Oct 5 – Nov 1')
+  })
+
+  it('spins by the switch while it is being turned on or off', () => {
+    const turningOn = render({
+      compare: 'off',
+      pending: { period: '28d', compare: 'previous' },
+    })
+    expect(turningOn).toContain('animate-spin')
+    expect(turningOn).toContain('aria-busy="true"')
+  })
+})

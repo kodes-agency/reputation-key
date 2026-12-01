@@ -21,12 +21,19 @@ export type PeriodMonth = `${number}-${number}`
 export type Period = PeriodPreset | PeriodMonth
 
 /**
- * There is no "don't compare": the difference is always shown (owner decision
- * 3, 2026-11-30).
+ * What a period can be compared with. Comparing is a switch, off by default
+ * (owner decision, 2026-12-01); when it is on the difference is always shown
+ * (owner decision 3, 2026-11-30). The switch's off state is `PERIOD_COMPARE_OFF`.
  */
 export const PERIOD_COMPARES = ['previous', 'month_before', 'last_year'] as const
 
 export type PeriodCompare = (typeof PERIOD_COMPARES)[number]
+
+/** The compare switch is off: one window, no comparison. */
+export const PERIOD_COMPARE_OFF = 'off'
+
+/** What the page address and the control carry: a comparison, or `off`. */
+export type PeriodCompareChoice = PeriodCompare | typeof PERIOD_COMPARE_OFF
 
 /** A preset compares with the equal range before it, or 364 days back. */
 export const PERIOD_PRESET_COMPARES = ['previous', 'last_year'] as const
@@ -54,4 +61,9 @@ export function periodCompareFits(period: Period, compare: PeriodCompare): boole
     ? PERIOD_MONTH_COMPARES
     : PERIOD_PRESET_COMPARES
   return offered.includes(compare)
+}
+
+/** Whether comparing is on: the choice is a comparison, not `off`. */
+export function isComparing(choice: PeriodCompareChoice): choice is PeriodCompare {
+  return choice !== PERIOD_COMPARE_OFF
 }

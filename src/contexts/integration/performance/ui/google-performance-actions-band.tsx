@@ -64,7 +64,9 @@ function ActionDays({
 }>) {
   const daily = report.daily.find((series) => series.key === metricKey)
   const currentDates = googlePerformanceWindowDates(report.period.current)
-  const earlierDates = googlePerformanceWindowDates(report.period.comparison)
+  const earlierDates = report.period.comparison
+    ? googlePerformanceWindowDates(report.period.comparison)
+    : []
   const day = (date: string | undefined) =>
     date ? (formatLocalDate(date, { year: false }) ?? date) : '–'
   const figure = (value: number | null | undefined) =>

@@ -13,6 +13,7 @@ import {
 import { createPeriodSearch, periodSchema } from '#/shared/dashboard/period-search'
 import {
   PERIOD_COMPARES,
+  PERIOD_COMPARE_OFF,
   PERIOD_MONTH_COMPARES,
   PERIOD_PRESETS,
   PERIOD_PRESET_COMPARES,
@@ -22,18 +23,22 @@ import {
   periodCompareFits,
   type Period,
   type PeriodCompare,
+  type PeriodCompareChoice,
   type PeriodMonth,
   type PeriodPreset,
 } from '#/shared/domain/period/period-vocabulary'
 
 export const GOOGLE_PERFORMANCE_PRESETS = PERIOD_PRESETS
 export const GOOGLE_PERFORMANCE_COMPARES = PERIOD_COMPARES
+export const GOOGLE_PERFORMANCE_COMPARE_OFF = PERIOD_COMPARE_OFF
 export const GOOGLE_PERFORMANCE_PRESET_COMPARES = PERIOD_PRESET_COMPARES
 export const GOOGLE_PERFORMANCE_MONTH_COMPARES = PERIOD_MONTH_COMPARES
 export type GooglePerformancePreset = PeriodPreset
 export type GooglePerformanceMonth = PeriodMonth
 export type GooglePerformancePeriod = Period
 export type GooglePerformanceCompare = PeriodCompare
+/** A comparison, or `off`: comparing is a switch, off by default (2026-12-01). */
+export type GooglePerformanceCompareChoice = PeriodCompareChoice
 
 export const GOOGLE_PERFORMANCE_PERIOD_DEFAULT: GooglePerformancePreset =
   GOOGLE_PERIOD_PROFILE.defaultPeriod
@@ -50,10 +55,10 @@ export function googlePerformanceCompareDefault(
   return defaultCompareOf(period, GOOGLE_PERIOD_PROFILE.defaultCompare)
 }
 
-/** `?period=` and `?compare=` under Google's defaults; `?range=` is not read. */
+/** `?period=` and `?compare=` under Google's defaults (comparing off unless asked for); `?range=` is not read. */
 export const googlePerformanceSearch = createPeriodSearch(GOOGLE_PERIOD_PROFILE)
 
 export type GooglePerformanceSearch = Readonly<{
   period: GooglePerformancePeriod
-  compare: GooglePerformanceCompare
+  compare: GooglePerformanceCompareChoice
 }>

@@ -1,10 +1,12 @@
-// The period control (ADR 0050 §10): which period a page covers and what it is
-// compared with, drawn once for every width and for every source; a
-// `PeriodProfile` says how far back the source reaches. From `md` it is the
-// shared RangeControl (7 days, 28 days, 3 months, 6 months), a "Pick a
-// month" button that opens the shared month grid, and a Select for the
-// comparison that names each choice's exact dates. Below `md` it is two pickers
-// that show the period and the comparison with their dates and open sheets.
+// The period control (ADR 0050 §10): which period a page covers and, when the
+// Compare switch is on, what it is compared with, drawn once for every width and
+// for every source; a `PeriodProfile` says how far back the source reaches.
+// From `md` it is the shared RangeControl (7 days, 28 days, 3 months, 6
+// months), a "Pick a month" button that opens the shared month grid, the
+// Compare switch (off by default, owner decision 2026-12-01) and, once it is
+// on, a Select for the comparison that names each choice's exact dates. Below
+// `md` it is the period picker and the switch, and a second picker for the
+// comparison once the switch is on; each picker shows its dates and opens a sheet.
 //
 // The control is controlled and remembers nothing. `period` and `compare` are
 // what is on screen; `pending` is what was just chosen and is still loading. While
@@ -13,6 +15,7 @@
 // reading and that the next one is coming.
 import { useState } from 'react'
 import { Button, Spinner } from '#/components/ui/button'
+import { Label } from '#/components/ui/label'
 import { MonthPicker, MONTH_PICKER_LABEL } from '#/components/ui/month-picker'
 import { RangeControl, type RangeOption } from '#/components/ui/range-control'
 import {
@@ -22,12 +25,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from '#/components/ui/select'
+import { Switch } from '#/components/ui/switch'
 import { planPeriod, periodMonths } from '#/shared/domain/period/period-plan'
 import type { PeriodProfile } from '#/shared/domain/period/period-profile'
 import {
+  isComparing,
   isPeriodPreset,
   type Period,
   type PeriodCompare,
+  type PeriodCompareChoice,
 } from '#/shared/domain/period/period-vocabulary'
 import { CompareSheet, PhonePicker, RangeSheet } from './period-control-sheets'
 import {
@@ -37,14 +43,15 @@ import {
   periodLabel,
   periodOptions,
   periodSelectionAfter,
+  periodSelectionWithSwitch,
   type PeriodSelection,
 } from './period-control-words'
 
 export type PeriodControlProps = Readonly<{
   /** The period on screen. */
   period: Period
-  /** The comparison on screen. */
-  compare: PeriodCompare
+  /** The comparison on screen, or `off` while the Compare switch is off. */
+  compare: PeriodCompareChoice
   /** The latest day the source's figures cover (Property-local). */
   throughLocalDate: string
   /** The first day the source has data, or null when it reaches the look-back. */
@@ -58,6 +65,7 @@ export type PeriodControlProps = Readonly<{
 
 const PERIOD_LABEL = 'Time range'
 const COMPARE_LABEL = 'Compare with'
+const COMPARE_SWITCH_LABEL = 'Compare'
 const SPIN = (
   <span className="inline-flex size-3.5 shrink-0 text-primary [&_svg]:size-full">
     <Spinner />
@@ -87,7 +95,7 @@ function describeControl({
   dataStart,
 }: Readonly<{
   period: Period
-  compare: PeriodCompare
+  compare: PeriodCompareChoice
   pending: PeriodSelection | null
   through: string
   profile: PeriodProfile
@@ -102,19 +110,29 @@ function describeControl({
   })
   const planned = plan.status === 'planned' ? plan.plan : null
   const compareOptions = periodCompareOptions(period, through, profile, dataStart)
-  const shownCompare = compareOptions.find((option) => option.value === compare)
+  const shownCompare = isComparing(compare)
+    ? compareOptions.find((option) => option.value === compare)
+    : undefined
   const presets = periodOptions(through, profile, dataStart)
   const months = periodMonths(through, profile)
   const latest = months.at(-1) ?? period
   return {
     periodLabel: periodLabel(period, planned?.monthInProgress ?? false),
-    compareLabel: periodCompareLabel(period, compare),
+    compareLabel: isComparing(compare) ? periodCompareLabel(period, compare) : '',
     periodDates: planned ? formatPeriodRange(planned.current, yearOf(through)) : '',
     compareOptions,
     compareDates: shownCompare?.dates ?? shownCompare?.reason ?? '',
     periodPending: pending !== null && pending.period !== period,
     comparePending:
-      pending !== null && pending.period === period && pending.compare !== compare,
+      pending !== null &&
+      pending.period === period &&
+      isComparing(pending.compare) &&
+      isComparing(compare) &&
+      pending.compare !== compare,
+    switchPending:
+      pending !== null &&
+      pending.period === period &&
+      isComparing(pending.compare) !== isComparing(compare),
     presets,
     rangeOptions: presets.map(({ value, label }): RangeOption<string> => ({
       value,
@@ -250,6 +268,21 @@ function DesktopCompareSelect({
   )
 }
 
+/** The Compare switch: off by default; on opens the period's default comparison. */
+function CompareSwitch({
+  on,
+  isLoading,
+  onToggle,
+}: Readonly<{ on: boolean; isLoading: boolean; onToggle: (on: boolean) => void }>) {
+  return (
+    <Label className="flex min-h-11 items-center gap-2 pr-1 text-sm font-semibold md:self-end">
+      {isLoading ? SPIN : null}
+      {COMPARE_SWITCH_LABEL}
+      <Switch checked={on} onCheckedChange={onToggle} />
+    </Label>
+  )
+}
+
 export function PeriodControl({
   period,
   compare,
@@ -276,6 +309,10 @@ export function PeriodControl({
       periodSelectionAfter({ period, compare }, { period: next }, profile.defaultCompare),
     )
   }
+  const toggleCompare = (on: boolean) => {
+    setSheet(null)
+    onChange(periodSelectionWithSwitch({ period, compare }, on, profile.defaultCompare))
+  }
   const chooseCompare = (next: PeriodCompare) => {
     setSheet(null)
     onChange(
@@ -293,7 +330,7 @@ export function PeriodControl({
       aria-busy={pending !== null || undefined}
       className="flex flex-col gap-3"
     >
-      <div className="grid grid-cols-2 gap-2 md:hidden">
+      <div className="grid grid-cols-2 items-center gap-2 md:hidden">
         <PhonePicker
           name={PERIOD_LABEL}
           value={view.periodLabel}
@@ -301,13 +338,22 @@ export function PeriodControl({
           isLoading={view.periodPending}
           onOpen={() => setSheet('range')}
         />
-        <PhonePicker
-          name={COMPARE_LABEL}
-          value={view.compareLabel}
-          dates={view.compareDates}
-          isLoading={view.comparePending}
-          onOpen={() => setSheet('compare')}
-        />
+        {isComparing(compare) ? (
+          <PhonePicker
+            name={COMPARE_LABEL}
+            value={view.compareLabel}
+            dates={view.compareDates}
+            isLoading={view.comparePending}
+            onOpen={() => setSheet('compare')}
+          />
+        ) : null}
+        <div className={isComparing(compare) ? 'col-span-2' : undefined}>
+          <CompareSwitch
+            on={isComparing(compare)}
+            isLoading={view.switchPending}
+            onToggle={toggleCompare}
+          />
+        </div>
       </div>
 
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3 max-md:hidden">
@@ -320,15 +366,25 @@ export function PeriodControl({
           periodPending={view.periodPending}
           onChoose={choose}
         />
-        <DesktopCompareSelect
-          compare={compare}
-          compareLabel={view.compareLabel}
-          compareDates={view.compareDates}
-          options={view.compareOptions}
-          isLoading={view.comparePending}
-          onChoose={chooseCompare}
+        <CompareSwitch
+          on={isComparing(compare)}
+          isLoading={view.switchPending}
+          onToggle={toggleCompare}
         />
+        {isComparing(compare) ? (
+          <DesktopCompareSelect
+            compare={compare}
+            compareLabel={view.compareLabel}
+            compareDates={view.compareDates}
+            options={view.compareOptions}
+            isLoading={view.comparePending}
+            onChoose={chooseCompare}
+          />
+        ) : null}
       </div>
+      {!isComparing(compare) && view.periodDates !== '' ? (
+        <p className="text-sm text-muted-foreground max-md:hidden">{view.periodDates}</p>
+      ) : null}
 
       <RangeSheet
         open={sheet === 'range'}
@@ -345,7 +401,7 @@ export function PeriodControl({
       <CompareSheet
         open={sheet === 'compare'}
         onOpenChange={(open) => setSheet(open ? 'compare' : null)}
-        value={compare}
+        value={isComparing(compare) ? compare : ''}
         options={view.compareOptions}
         onChoose={chooseCompare}
       />

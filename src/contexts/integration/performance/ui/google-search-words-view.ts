@@ -116,7 +116,11 @@ function beforeOf(
   comparison: Comparison,
   comparisonLabel: string,
 ): Readonly<{ before: SearchWordFigure | null; note: string | null }> {
-  if (comparison === 'no_figures' || comparison === 'unavailable') {
+  if (
+    comparison === 'no_figures' ||
+    comparison === 'unavailable' ||
+    comparison === 'off'
+  ) {
     return { before: null, note: null }
   }
   const before = figureOf(row.comparisonValue, row.comparisonThreshold)
@@ -217,6 +221,7 @@ function plainAnswer(
 function comparisonNote(comparison: Comparison, comparisonLabel: string): string | null {
   switch (comparison) {
     case 'available':
+    case 'off':
       return null
     case 'no_figures':
       return `Google has no search words for ${comparisonLabel}, so there is nothing to compare with.`
@@ -237,11 +242,12 @@ export function searchWordsView(
   periodKey: string,
 ): SearchWordsView {
   const monthLabel = searchWordsMonthLabel(report.month)
-  const comparisonLabel = searchWordsMonthLabel(report.comparisonMonth)
+  const comparisonLabel =
+    report.comparisonMonth === null ? '' : searchWordsMonthLabel(report.comparisonMonth)
   const usesName = createPropertyNameMatcher(propertyName)
   const counted = report.rows.filter((row) => row.value !== null)
   const withoutName = counted.filter((row) => !usesName(row.keyword)).length
-  const drawn = report.comparison !== 'no_figures' && report.comparison !== 'unavailable'
+  const drawn = report.comparison === 'available' || report.comparison === 'partial'
   const notes = [
     comparisonNote(report.comparison, comparisonLabel),
     report.truncated
