@@ -146,7 +146,8 @@ and actions supply server state.
   2026-12-01): every page
   that adopts it takes its look-back, window end and defaults from a `PeriodProfile`
   (`#/shared/domain/period/period-profile`) and keeps no list of its own; the Property
-  Google page is its first user, and Ratings, Portal Results and Staff move to it
+  Google and Ratings pages are its users (Ratings: `?period=&compare=`, an old `?range=`
+  is replaced once by `ratingsLegacyRedirect`), and Portal Results and Staff move to it
   in their own changes. Until then a dashboard
   topic page keeps the range in `?range=` (`dashboardRangeSearch`; Guest voice has
   its own list, `GUEST_VOICE_RANGES`, which adds Automatic, the default, and 12

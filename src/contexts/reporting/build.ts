@@ -129,6 +129,11 @@ import {
   listPropertySetupSummaries,
   type ListPropertySetupSummaries,
 } from './property-overview/list-property-setup-summaries.server'
+import {
+  getRatingsCheckIn,
+  type GetRatingsCheckIn,
+} from './ratings-check-in/get-ratings-check-in.server'
+import { createRatingsPropertyFactsReader } from './ratings-check-in/property-facts.server'
 
 export type ReportingContextBuildInput = Readonly<{
   staffScanTargetsEnabled?: boolean
@@ -145,7 +150,9 @@ export type ReportingContextBuildInput = Readonly<{
   reviewGoogleRatingReads: ReviewGoogleRatingReads
   inboxTargets: Pick<
     InboxPublicApi,
-    'getGoogleReviewTargetCountsByProperty' | 'getReviewInboxItemIds'
+    | 'getGoogleReviewTargetAnalytics'
+    | 'getGoogleReviewTargetCountsByProperty'
+    | 'getReviewInboxItemIds'
   >
   guestResponseIntegrity: GetPortalAnalyticsDeps['responseIntegrity']
 }>
@@ -537,6 +544,14 @@ function buildDashboardModule(
     clock: input.clock,
     googleNumbers,
   })
+  const getRatings: GetRatingsCheckIn = getRatingsCheckIn({
+    serving: input.reviewServingStats,
+    shownNumbers: input.reviewGoogleRatingReads,
+    inbox: input.inboxTargets,
+    facts: createRatingsPropertyFactsReader(input.db),
+    propertyAccess,
+    clock: input.clock,
+  })
   const getFleet: GetFleetOverview = getFleetOverview({
     projection: fleetOverviewProjection,
     resolveAccessiblePropertyIds: (organizationId, scope) =>
@@ -567,6 +582,7 @@ function buildDashboardModule(
       getPortalAnalytics: getPortal,
       getPortalResultsOverview: getResultsOverview,
       getPropertyOverview: getOverview,
+      getRatingsCheckIn: getRatings,
       getFleetOverview: getFleet,
       getPropertySetup: getPropertySetupRead,
       listPropertySetupSummaries: listPropertySetupSummariesRead,

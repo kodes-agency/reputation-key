@@ -9,12 +9,8 @@ import { CheckInSection } from '#/components/ui/check-in-section'
 import { Skeleton } from '#/components/ui/skeleton'
 import { cn } from '#/shared/class-names/utils'
 import type { PropertyGoogleSearchWordsReportV1 } from '#/shared/google-contracts/google-search-words-contract'
-import {
-  BAND_INK,
-  BandDisclosure,
-  BandSwatch,
-  GooglePerformanceChange,
-} from './google-performance-band-parts'
+import { BandDisclosure, BandSwatch } from '#/components/ui/check-in-parts'
+import { BAND_INK, GooglePerformanceChange } from './google-performance-band-parts'
 import { googlePerformanceErrorWords } from './google-performance-status-words'
 import {
   searchWordsMonthLabel,

@@ -74,6 +74,9 @@ export const dashboardKeys = {
     [...dashboardKeys.all, 'staff', args] as const,
   property: (args: Readonly<Record<string, unknown>>) =>
     [...dashboardKeys.all, 'property', args] as const,
+  /** One period (and comparison) of a Property's Ratings check-in. */
+  ratingsCheckIn: (args: Readonly<Record<string, unknown>>) =>
+    [...dashboardKeys.all, 'ratings-check-in', args] as const,
   googlePerformance: (
     propertyId: string,
     preset: string,

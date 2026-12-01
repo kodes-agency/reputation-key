@@ -67,6 +67,7 @@ const meta: Meta<typeof ResponseTargetSettingsCard> = {
           historicalOnboardingExcludedCount: 3,
           legacyUnknownExcludedCount: 0,
           averageTimeToResponseMinutes: 400,
+          latestTargetMinutes: 2880,
         }}
       />
     ),
