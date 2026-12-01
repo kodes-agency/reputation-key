@@ -43,7 +43,7 @@ const meta: Meta<typeof PortalGroupPage> = {
     members: baseArgs.members,
     results: {
       state: READY,
-      timeRange: '30d',
+      timeRange: '28d',
       onTimeRangeChange: fn(),
       onRetry: fn(),
     },

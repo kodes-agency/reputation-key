@@ -42,6 +42,27 @@ describe('getPortalAnalyticsFn', () => {
     })
   })
 
+  it('opens on 28 days ending yesterday with comparing off, and compares only when asked', async () => {
+    const { admin, property, portal } = await hotel()
+
+    const alone = await harness.callAs(admin, () => analytics(property.id, portal.id))
+    expect(alone.periodView).toMatchObject({ period: '28d', compare: 'off' })
+    expect(alone.localDays).toMatchObject({ compareStart: null, compareEnd: null })
+
+    // A portal with no counted reading has nothing earlier to compare with.
+    const compared = await harness.callAs(admin, () =>
+      getPortalAnalyticsFn({
+        data: { propertyId: property.id, portalId: portal.id, compare: 'previous' },
+      }),
+    )
+    expect(compared.periodView).toMatchObject({
+      compare: 'previous',
+      earlierState: 'none_yet',
+      dataStartLocalDate: null,
+    })
+    expect(compared.comparePeriod).toBeNull()
+  })
+
   it('gives a PropertyManager the Property was granted to the same results', async () => {
     const { manager, property, portal } = await hotel()
     await harness.grantProperty(manager, property)

@@ -1,17 +1,16 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import {
   getPortalAnalytics as authorizedGetPortalAnalytics,
   type GetPortalAnalyticsDeps,
 } from './get-portal-analytics.server'
 import { propertyId } from '#/shared/domain/ids'
 import { buildTestAuthContext } from '#/shared/testing/fixtures'
-import type { PortalAnalyticsData } from '../domain/dashboard-types'
 import type { PortalAnalyticsRepository } from './portal-analytics.repository.port.server'
 import {
   ORG,
   PROP,
   PORT,
-  createAuthorizedPortalAnalytics,
+  RESULTS_NOW,
   createFakePortalMetrics,
   metricEvidence,
   readyEvidence,
@@ -19,34 +18,16 @@ import {
   createFakePortalVersions,
   SOFIA_START,
   SOFIA_END,
+  SOFIA_PRIOR_START,
+  SOFIA_PRIOR_END,
   resultsTabDeps,
   runResultsTab,
 } from './portal-analytics.test-fixtures'
 
-beforeEach(() => vi.setSystemTime(new Date('2026-10-15T12:00:00Z')))
-afterEach(() => vi.useRealTimers())
-
 describe('getPortalAnalytics (use case)', () => {
-  it('composes portal KPI sums into PortalAnalyticsData', async () => {
+  it('composes portal KPI sums into PortalAnalyticsData for a whole month', async () => {
     const metrics = createFakePortalMetrics()
-    const analytics = createAuthorizedPortalAnalytics({
-      portalMetrics: metrics,
-
-      responseIntegrity: createFakeResponseIntegrity(),
-      portalVersions: createFakePortalVersions(),
-    })
-    const now = new Date()
-    const start = new Date(now.getTime() - 30 * 86_400_000)
-
-    const result: PortalAnalyticsData = await analytics({
-      organizationId: ORG,
-      propertyId: PROP,
-      portalId: PORT,
-      startDate: start,
-      endDate: now,
-      timeRange: '30d',
-      propertyTimezone: 'UTC',
-    })
+    const result = await runResultsTab(resultsTabDeps({ metrics }))
 
     // KPIs have correct values from fake data
     expect(result.kpis.scans.value).toBe(100)
@@ -59,10 +40,17 @@ describe('getPortalAnalytics (use case)', () => {
       state: 'ready',
       sampleCount: 5,
     })
+    // October, whole days: it ends where yesterday ends, not at the clock.
     expect(result.period).toEqual({
-      startAt: start,
-      endAt: now,
-      timezone: 'UTC',
+      startAt: SOFIA_START,
+      endAt: SOFIA_END,
+      timezone: 'Europe/Sofia',
+    })
+    expect(result.localDays).toEqual({
+      start: '2026-10-01',
+      end: '2026-10-31',
+      compareStart: '2026-09-01',
+      compareEnd: '2026-09-30',
     })
 
     expect(result.engagementFunnel).toEqual({
@@ -73,7 +61,8 @@ describe('getPortalAnalytics (use case)', () => {
 
     // Rating data from metrics port
     expect(result.ratingDistribution).toHaveLength(2)
-    expect(result.series?.buckets.length).toBeGreaterThan(0)
+    expect(result.priorRatingDistribution).toHaveLength(2)
+    expect(result.series.buckets.length).toBeGreaterThan(0)
     expect(metrics.calls).toContain('getPortalKpiSums')
     expect(result.responseIntegrity).toEqual({
       accepted: 8,
@@ -92,22 +81,7 @@ describe('getPortalAnalytics (use case)', () => {
         { metricKey: 'portal.review_link_click', total: 0, count: 0 },
       ],
     })
-    const analytics = createAuthorizedPortalAnalytics({
-      portalMetrics: metrics,
-      responseIntegrity: createFakeResponseIntegrity(),
-      portalVersions: createFakePortalVersions(),
-    })
-    const now = new Date()
-
-    const result = await analytics({
-      organizationId: ORG,
-      propertyId: PROP,
-      portalId: PORT,
-      startDate: new Date(0),
-      endDate: now,
-      timeRange: 'all',
-      propertyTimezone: 'UTC',
-    })
+    const result = await runResultsTab(resultsTabDeps({ metrics }))
 
     expect(result.kpis.scans.value).toBe(0)
     expect(result.kpis.scans.trend).toBeNull() // prior is 0 → null trend
@@ -142,24 +116,7 @@ describe('getPortalAnalytics (use case)', () => {
       },
     }
 
-    const analytics = createAuthorizedPortalAnalytics({
-      portalMetrics: dynamicMetrics,
-
-      responseIntegrity: createFakeResponseIntegrity(),
-      portalVersions: createFakePortalVersions(),
-    })
-    const now = new Date()
-    const start = new Date(now.getTime() - 30 * 86_400_000)
-
-    const result = await analytics({
-      organizationId: ORG,
-      propertyId: PROP,
-      portalId: PORT,
-      startDate: start,
-      endDate: now,
-      timeRange: '30d',
-      propertyTimezone: 'UTC',
-    })
+    const result = await runResultsTab(resultsTabDeps({ metrics: dynamicMetrics }))
 
     // Trend: (200-100)/100 * 100 = 100%
     expect(result.kpis.scans.value).toBe(200)
@@ -174,130 +131,37 @@ describe('getPortalAnalytics (use case)', () => {
     expect(result.kpis.avgRating.comparison).toBe(0.5)
   })
 
-  it('reads the prior window in the Property-local calendar', async () => {
+  it('reads the earlier month in the Property-local calendar', async () => {
     const metrics = createFakePortalMetrics()
     const getPortalKpiSums = vi.fn(metrics.getPortalKpiSums)
-    const analytics = createAuthorizedPortalAnalytics({
-      portalMetrics: { ...metrics, getPortalKpiSums },
 
-      responseIntegrity: createFakeResponseIntegrity(),
-      portalVersions: createFakePortalVersions(),
-    })
-    const startDate = new Date('2026-02-18T17:00:00.000Z')
-    const endDate = new Date('2026-03-20T16:00:00.000Z')
-
-    await analytics({
-      organizationId: ORG,
-      propertyId: PROP,
-      portalId: PORT,
-      startDate,
-      endDate,
-      timeRange: '30d',
+    await runResultsTab(resultsTabDeps({ metrics: { ...metrics, getPortalKpiSums } }), {
+      period: '2026-02',
+      compare: 'month_before',
       propertyTimezone: 'America/New_York',
     })
 
+    // February in New York, then January before it: whole local days, half-open.
+    expect(getPortalKpiSums).toHaveBeenNthCalledWith(
+      1,
+      ORG,
+      PROP,
+      PORT,
+      new Date('2026-02-01T05:00:00.000Z'),
+      new Date('2026-03-01T05:00:00.000Z'),
+    )
     expect(getPortalKpiSums).toHaveBeenNthCalledWith(
       2,
       ORG,
       PROP,
       PORT,
-      new Date('2026-01-19T17:00:00.000Z'),
-      startDate,
+      new Date('2026-01-01T05:00:00.000Z'),
+      new Date('2026-02-01T05:00:00.000Z'),
     )
   })
 
-  it('serves All Time from effective readings without inventing a trend', async () => {
-    const metrics = createFakePortalMetrics({
-      kpiSums: [
-        { metricKey: 'portal.qualified_scan', total: 42, count: 42 },
-        { metricKey: 'portal.rating', total: 20, count: 5 },
-        { metricKey: 'portal.feedback', total: 7, count: 7 },
-        { metricKey: 'portal.review_link_click', total: 9, count: 9 },
-      ],
-      ratingDistribution: [
-        { stars: 2, count: 1 },
-        { stars: 3, count: 1 },
-        { stars: 5, count: 3 },
-      ],
-    })
-    const result = await runResultsTab(resultsTabDeps({ metrics }), {
-      startDate: new Date(0),
-      timeRange: 'all',
-    })
-    expect(result.kpis.scans.value).toBe(42)
-    expect(result.kpis.avgRating.value).toBe(4)
-    expect(result.kpis.avgRating.sampleCount).toBe(5)
-    expect(result.kpis.feedback.value).toBe(7)
-    expect(result.kpis.googleOpens.value).toBe(9)
-    expect(result.ratingDistribution).toEqual([
-      { stars: 2, count: 1 },
-      { stars: 3, count: 1 },
-      { stars: 5, count: 3 },
-    ])
-    for (const kpi of [
-      result.kpis.scans,
-      result.kpis.feedback,
-      result.kpis.googleOpens,
-    ]) {
-      expect(kpi.priorValue).toBeNull()
-      expect(kpi.trend).toBeNull()
-    }
-    expect(result.kpis.avgRating.comparison).toBeNull()
-    expect(result.series).toBeNull()
-    expect(result.comparePeriod).toBeNull()
-    expect(result.versionMarkers).toEqual([])
-    expect(metrics.calls).toEqual([
-      'getPortalKpiSums',
-      'getPortalMetricEvidence',
-      'getPortalRatingDistribution',
-    ])
-  })
-
-  it('withholds All Time totals while source delivery is incomplete', async () => {
-    const evidence = readyEvidence()
-    const pending = {
-      ...evidence.scans,
-      state: 'updating' as const,
-      completeness: 0,
-      availabilityReason: 'consumer_receipt_pending',
-    }
-    const metrics = createFakePortalMetrics({
-      evidence: {
-        scans: pending,
-        privateRatings: pending,
-        privateFeedback: pending,
-        reviewLinkClicks: pending,
-      },
-    })
-    const result = await runResultsTab(resultsTabDeps({ metrics }), {
-      startDate: new Date(0),
-      timeRange: 'all',
-    })
-    for (const kpi of Object.values(result.kpis)) expect(kpi.value).toBeNull()
-    expect(result.kpis.scans.evidence.state).toBe('updating')
-    expect(result.engagementFunnel).toBeNull()
-    expect(result.series).toBeNull()
-  })
-
   it('derives one correction-aware engagement funnel from governed rows', async () => {
-    const metrics = createFakePortalMetrics()
-    const analytics = createAuthorizedPortalAnalytics({
-      portalMetrics: metrics,
-
-      responseIntegrity: createFakeResponseIntegrity(),
-      portalVersions: createFakePortalVersions(),
-    })
-    const now = new Date()
-
-    const result = await analytics({
-      organizationId: ORG,
-      propertyId: PROP,
-      portalId: PORT,
-      startDate: new Date(now.getTime() - 30 * 86_400_000),
-      endDate: now,
-      timeRange: '30d',
-      propertyTimezone: 'UTC',
-    })
+    const result = await runResultsTab(resultsTabDeps())
 
     expect(result.engagementFunnel).toEqual({
       qualifiedScans: 100,
@@ -327,46 +191,182 @@ describe('getPortalAnalytics (use case)', () => {
         },
       },
     })
-    const analytics = createAuthorizedPortalAnalytics({
-      portalMetrics: metrics,
-
-      responseIntegrity: createFakeResponseIntegrity(),
-      portalVersions: createFakePortalVersions(),
-    })
-
-    const result = await analytics({
-      organizationId: ORG,
-      propertyId: PROP,
-      portalId: PORT,
-      startDate: new Date('2025-05-16T12:00:00Z'),
-      endDate: new Date('2025-06-15T12:00:00Z'),
-      timeRange: '30d',
-      propertyTimezone: 'UTC',
-    })
+    const result = await runResultsTab(resultsTabDeps({ metrics }))
 
     expect(result.kpis.scans.value).toBeNull()
     expect(result.kpis.scans.evidence.state).toBe('updating')
     expect(result.kpis.avgRating.value).toBeNull()
     expect(result.kpis.avgRating.evidence.state).toBe('temporarily_unavailable')
     expect(result.engagementFunnel).toBeNull()
+    expect(result.periodView.todaySoFar).toBeNull()
+  })
+})
+
+describe('getPortalAnalytics: the period and what it is compared with', () => {
+  it('reads nothing earlier while the Compare switch is off', async () => {
+    const metrics = createFakePortalMetrics()
+    const getPortalKpiSums = vi.fn(metrics.getPortalKpiSums)
+    const result = await runResultsTab(
+      resultsTabDeps({ metrics: { ...metrics, getPortalKpiSums } }),
+      { compare: 'off' },
+    )
+
+    expect(result.comparePeriod).toBeNull()
+    expect(result.localDays).toMatchObject({ compareStart: null, compareEnd: null })
+    expect(result.kpis.scans.priorValue).toBeNull()
+    expect(result.priorRatingDistribution).toEqual([])
+    expect(result.periodView).toMatchObject({ compare: 'off', earlierState: 'off' })
+    // The month, and today so far: no earlier window.
+    expect(getPortalKpiSums).toHaveBeenCalledTimes(2)
+    expect(result.series.buckets.every((week) => week.priorScans === null)).toBe(true)
+  })
+
+  it('says nothing earlier exists when counting began inside the period', async () => {
+    const result = await runResultsTab(
+      resultsTabDeps({
+        metrics: createFakePortalMetrics({ firstReadingLocalDate: '2026-10-10' }),
+      }),
+    )
+
+    expect(result.periodView).toMatchObject({
+      earlierState: 'none_yet',
+      dataStartLocalDate: '2026-10-10',
+      earlierDates: { start: '2026-09-01', end: '2026-09-30', dayCount: 30 },
+    })
+    expect(result.comparePeriod).toBeNull()
+    expect(result.kpis.scans.priorValue).toBeNull()
+  })
+
+  it('reads the change over the days both periods have when counting began part-way into the earlier one', async () => {
+    const metrics = createFakePortalMetrics({ firstReadingLocalDate: '2026-09-18' })
+    const getPortalKpiSums = vi.fn(metrics.getPortalKpiSums)
+    const result = await runResultsTab(
+      resultsTabDeps({ metrics: { ...metrics, getPortalKpiSums } }),
+    )
+
+    // The headline stays the whole month and September is read whole; the
+    // change is read over 18-30 September against 18-30 October.
+    expect(result.periodView.earlierState).toBe('matched')
+    expect(result.periodView.matched?.days).toBe(13)
+    expect(result.comparePeriod).toEqual({
+      startAt: SOFIA_PRIOR_START,
+      endAt: SOFIA_PRIOR_END,
+    })
+    expect(getPortalKpiSums).toHaveBeenCalledWith(
+      ORG,
+      PROP,
+      PORT,
+      new Date('2026-10-17T21:00:00.000Z'),
+      new Date('2026-10-30T22:00:00.000Z'),
+    )
+    expect(getPortalKpiSums).toHaveBeenCalledWith(
+      ORG,
+      PROP,
+      PORT,
+      new Date('2026-09-17T21:00:00.000Z'),
+      SOFIA_START,
+    )
+    expect(result.periodView.matched?.kpis.scans.value).toBe(100)
+  })
+
+  it('offers no last year before a year of records exists', async () => {
+    const result = await runResultsTab(
+      resultsTabDeps({
+        metrics: createFakePortalMetrics({ firstReadingLocalDate: '2026-03-01' }),
+      }),
+      { period: '28d', compare: 'last_year' },
+    )
+
+    expect(result.periodView.earlierState).toBe('unavailable')
+    expect(result.comparePeriod).toBeNull()
+  })
+
+  it('falls back to the default period when the month asked for is out of reach', async () => {
+    const result = await runResultsTab(resultsTabDeps(), { period: '2020-01' })
+
+    expect(result.periodView.period).toBe('28d')
+    expect(result.periodView.compare).toBe('off')
+    expect(result.localDays).toMatchObject({ start: '2026-10-04', end: '2026-10-31' })
+  })
+
+  it('reports today so far on its own line, from midnight to now', async () => {
+    const metrics = createFakePortalMetrics()
+    const getPortalKpiSums = vi.fn(metrics.getPortalKpiSums)
+    const result = await runResultsTab(
+      resultsTabDeps({ metrics: { ...metrics, getPortalKpiSums } }),
+    )
+
+    expect(getPortalKpiSums).toHaveBeenLastCalledWith(
+      ORG,
+      PROP,
+      PORT,
+      SOFIA_END,
+      RESULTS_NOW,
+    )
+    expect(result.periodView.todaySoFar).toEqual({
+      scans: 100,
+      ratings: 5,
+      googleOpens: 8,
+      notes: 20,
+    })
+    expect(result.periodView.throughLocalDate).toBe('2026-10-31')
+  })
+
+  it('names the days of a handful of scans in place of a weekly pattern', async () => {
+    const metrics = createFakePortalMetrics({
+      kpiSums: [
+        { metricKey: 'portal.qualified_scan', total: 3, count: 3 },
+        { metricKey: 'portal.rating', total: 0, count: 0 },
+      ],
+    })
+    const getPortalWeeklyReadings = vi.fn(
+      async (
+        ...args: Parameters<PortalAnalyticsRepository['getPortalWeeklyReadings']>
+      ) =>
+        args[6] === 1
+          ? [
+              { bucket: 2, metricKey: 'portal.qualified_scan', total: 1, count: 1 },
+              { bucket: 8, metricKey: 'portal.qualified_scan', total: 2, count: 2 },
+            ]
+          : [],
+    )
+    const result = await runResultsTab(
+      resultsTabDeps({ metrics: { ...metrics, getPortalWeeklyReadings } }),
+    )
+
+    expect(result.periodView.scanDays).toEqual(['2026-10-03', '2026-10-09'])
+  })
+
+  it('draws each day of a short period however few the scans', async () => {
+    const metrics = createFakePortalMetrics({
+      kpiSums: [{ metricKey: 'portal.qualified_scan', total: 2, count: 2 }],
+    })
+    const result = await runResultsTab(resultsTabDeps({ metrics }), {
+      period: '7d',
+      compare: 'off',
+    })
+
+    expect(result.periodView.scanDays).toBeNull()
+  })
+
+  it('draws the pattern when there are enough scans', async () => {
+    const result = await runResultsTab(resultsTabDeps())
+    expect(result.periodView.scanDays).toBeNull()
   })
 })
 
 describe('getPortalAnalytics authorization', () => {
   const OTHER_PROPERTY = propertyId('a0000000-0000-0000-0000-000000000002')
   const manager = buildTestAuthContext({ organizationId: ORG, role: 'PropertyManager' })
-  const last30Days = () => {
-    const endDate = new Date()
-    return {
-      organizationId: ORG,
-      propertyId: PROP,
-      portalId: PORT,
-      startDate: new Date(endDate.getTime() - 30 * 86_400_000),
-      endDate,
-      timeRange: '30d' as const,
-      propertyTimezone: 'UTC',
-    }
-  }
+  const october = () => ({
+    organizationId: ORG,
+    propertyId: PROP,
+    portalId: PORT,
+    period: '2026-10' as const,
+    compare: 'month_before' as const,
+    now: RESULTS_NOW,
+    propertyTimezone: 'UTC',
+  })
   const readsFor = (propertyAccess: GetPortalAnalyticsDeps['propertyAccess']) => {
     const metrics = createFakePortalMetrics()
     const analytics = authorizedGetPortalAnalytics({
@@ -382,32 +382,23 @@ describe('getPortalAnalytics authorization', () => {
   it('refuses a manager with no grant on the Property before anything is read', async () => {
     const { metrics, analytics } = readsFor(async () => [OTHER_PROPERTY])
 
-    await expect(analytics(last30Days(), manager)).rejects.toMatchObject({
+    await expect(analytics(october(), manager)).rejects.toMatchObject({
       _tag: 'DashboardError',
       code: 'forbidden',
     })
     expect(metrics.calls).toEqual([])
   })
 
-  it('refuses the lifetime read the same way', async () => {
-    const { metrics, analytics } = readsFor(async () => [OTHER_PROPERTY])
-
-    await expect(
-      analytics({ ...last30Days(), startDate: new Date(0), timeRange: 'all' }, manager),
-    ).rejects.toMatchObject({ _tag: 'DashboardError', code: 'forbidden' })
-    expect(metrics.calls).toEqual([])
-  })
-
   it('serves a manager granted the Property', async () => {
     const { analytics } = readsFor(async () => [PROP])
 
-    const result = await analytics(last30Days(), manager)
+    const result = await analytics(october(), manager)
 
     expect(result.kpis.scans.value).toBe(100)
   })
 })
 
-it('reads link counts and current Portal labels for windows and All Time', async () => {
+it('reads link counts and current Portal labels for the period', async () => {
   const deps = resultsTabDeps()
   const listResultsLinks = vi.fn(async () => ({
     enabled: true,
@@ -442,19 +433,9 @@ it('reads link counts and current Portal labels for windows and All Time', async
     startAt: SOFIA_START,
     endAt: SOFIA_END,
   })
-  const lifetime = await runResultsTab(readDeps, { timeRange: 'all' })
-  expect(lifetime.linkTaps).toEqual(result.linkTaps)
-  expect(lifetime.scanPatterns).toBeNull()
-  expect(getPortalLinkTapCounts).toHaveBeenLastCalledWith({
-    organizationId: ORG,
-    propertyId: PROP,
-    portalId: PORT,
-    startAt: null,
-    endAt: SOFIA_END,
-  })
 })
 
-it('reduces Guest scan counts to a summary and never reads them for All Time', async () => {
+it('reduces Guest scan counts to a summary', async () => {
   const deps = resultsTabDeps()
   const getPortalScanPatterns = vi.fn(async () => [
     { channel: 'qr' as const, hour: 12, weekday: 5, scans: 30 },
@@ -475,6 +456,4 @@ it('reduces Guest scan counts to a summary and never reads them for All Time', a
     endAt: SOFIA_END,
     timezone: 'Europe/Sofia',
   })
-  await runResultsTab(readDeps, { timeRange: 'all' })
-  expect(getPortalScanPatterns).toHaveBeenCalledTimes(1)
 })

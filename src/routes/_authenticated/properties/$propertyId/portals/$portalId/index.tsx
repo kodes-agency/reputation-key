@@ -6,6 +6,8 @@ import { propertyQuery } from '#/routes/-queries/route-queries'
 import { usePortalLinkIssuance } from '#/contexts/portal/workspace/ui/portal-workspace/portal-link-issuance'
 import { PortalShareSection } from '#/contexts/portal/workspace/ui/portal-share-section'
 import { PortalHistorySection } from '#/contexts/portal/workspace/ui/portal-history-section'
+import type { PeriodSelection } from '#/components/ui/period-control-words'
+import { PORTAL_RESULTS_PROFILE } from '#/contexts/reporting/portal-results/contracts'
 import { PortalResultsScreen } from '#/contexts/reporting/portal-results/ui/portal-results-screen'
 import { PortalWorkspaceBodyFrame } from '#/contexts/portal/workspace/ui/portal-workspace/portal-workspace-body-frame'
 import { PortalUnsavedChangesPrompt } from '#/contexts/portal/workspace/ui/portal-unsaved-changes-prompt'
@@ -146,6 +148,20 @@ function PortalHistoryTab({ actions }: PortalTabActions) {
 function PortalResultsTab() {
   const { propertyId, portal, tokenStatus } = useWorkspaceResources()
   const goal = usePortalGoalLine({ propertyId, portal, onResults: true })
+  const search = Route.useSearch()
+  const navigate = Route.useNavigate()
+  // The period is a window on the page, not a place: replace, so choosing among
+  // the presets leaves no history entry per step. Comparing is off unless the
+  // address says so, so the switch off leaves `?compare=` out rather than `off`.
+  const onSelectionChange = (selection: PeriodSelection) =>
+    void navigate({
+      search: (previous) => ({
+        ...previous,
+        period: selection.period,
+        compare: selection.compare === 'off' ? undefined : selection.compare,
+      }),
+      replace: true,
+    })
   return (
     <PortalWorkspaceBodyFrame wide>
       <PortalResultsScreen
@@ -153,6 +169,9 @@ function PortalResultsTab() {
         propertyId={propertyId}
         tokenStatus={tokenStatus}
         getPortalAnalytics={getPortalAnalyticsFn}
+        period={search.period ?? PORTAL_RESULTS_PROFILE.defaultPeriod}
+        compare={search.compare ?? 'off'}
+        onSelectionChange={onSelectionChange}
         goalLine={goal.line}
         goalLinePending={goal.pending}
       />

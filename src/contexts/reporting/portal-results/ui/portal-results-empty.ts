@@ -66,17 +66,21 @@ function windowName(days: PortalAnalyticsData['localDays']): {
   now: string
   before: string
   length: number
-} | null {
-  if (days === null) return null
+} {
   const length = dayCount(days.start, days.end)
-  return length === 1
-    ? { now: 'on this day', before: 'the day before', length }
-    : { now: `in these ${length} days`, before: `the ${length} days before`, length }
+  const earlier =
+    days.compareStart === null || days.compareEnd === null
+      ? length
+      : dayCount(days.compareStart, days.compareEnd)
+  return {
+    now: length === 1 ? 'on this day' : `in these ${length} days`,
+    before: earlier === 1 ? 'the day before' : `the ${earlier} days before`,
+    length,
+  }
 }
 
 export function quietLine(data: PortalAnalyticsData): string | null {
   const name = windowName(data.localDays)
-  if (name === null) return null
   const { scans, others } = priorOf(data.kpis)
   const inPrior = name.length === 1 ? name.before : `in ${name.before}`
   if (scans > 0) {
@@ -90,13 +94,6 @@ export function quietLine(data: PortalAnalyticsData): string | null {
 
 function nothingRecorded(data: PortalAnalyticsData, scansCounted: boolean): EmptyResults {
   const name = windowName(data.localDays)
-  if (name === null) {
-    return {
-      kind: 'nothing',
-      title: 'No data yet',
-      description: 'Results appear once guests start scanning this portal’s code.',
-    }
-  }
   return {
     kind: 'nothing',
     title:

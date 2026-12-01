@@ -1,4 +1,16 @@
 import { z } from 'zod/v4'
+import { periodSchema } from '#/shared/dashboard/period-search'
+import {
+  PERIOD_COMPARES,
+  PERIOD_COMPARE_OFF,
+  type Period,
+  type PeriodCompareChoice,
+} from '#/shared/domain/period/period-vocabulary'
+import type { EarlierState } from '../domain/portal-results-windows'
+export {
+  PORTAL_RESULTS_PROFILE,
+  comparisonDataStart,
+} from '../domain/portal-results-windows'
 import type {
   MetricAvailabilityState,
   RatingDistribution,
@@ -21,16 +33,29 @@ export type {
 export const timeRangePreset = z.enum(['7d', '30d', '60d', '90d', '180d', 'all'])
 export type TimeRangePreset = z.infer<typeof timeRangePreset>
 
-/** A window preset the overview can read; All Time has no comparison window. */
+/**
+ * A window preset the overview can read. The four whole-week presets of the
+ * shared period control end on yesterday; the older day counts and the
+ * calendar words are read today-so-far, as the Staff screens read them.
+ */
 export type PortalResultsTimeRange =
-  Exclude<TimeRangePreset, 'all'> | 'today' | 'week' | 'month' | 'last-month'
+  | Exclude<TimeRangePreset, 'all'>
+  | '28d'
+  | '91d'
+  | '175d'
+  | 'today'
+  | 'week'
+  | 'month'
+  | 'last-month'
 
-// Organization scope comes from the authenticated session.
+// Organization scope comes from the authenticated session. The period and the
+// Compare switch are the shared period control's: `compare` is `off` unless a
+// comparison is asked for.
 export const getPortalAnalyticsDto = z.object({
   propertyId: z.uuid(),
   portalId: z.uuid(),
-  timeRange: timeRangePreset.default('30d'),
-  compare: z.boolean().default(true),
+  period: periodSchema.default('28d'),
+  compare: z.enum([...PERIOD_COMPARES, PERIOD_COMPARE_OFF]).default(PERIOD_COMPARE_OFF),
 })
 
 // ─── Portal Analytics ───
@@ -136,31 +161,77 @@ export type PortalResultsThresholds = Readonly<{
   comparisonMinSample: number
 }>
 
+/**
+ * What is true of the period on screen beyond its figures: the days it covers
+ * and what, if anything, it is compared with.
+ */
+export type PortalResultsPeriodView = Readonly<{
+  /** The period shown: the one asked for, or the default when that was out of reach. */
+  period: Period
+  /** The comparison shown, `off` while the Compare switch is off. */
+  compare: PeriodCompareChoice
+  /** The last whole day the figures cover (Property-local). */
+  throughLocalDate: string
+  /** The day counting began, or null when readings reach back past the look-back. */
+  dataStartLocalDate: string | null
+  /** Whether the earlier period is read whole, in part, not yet, or cannot be. */
+  earlierState: EarlierState
+  /** Where the earlier period falls, even when it has no records. Null while off. */
+  earlierDates: Readonly<{ start: string; end: string; dayCount: number }> | null
+  /**
+   * Counting began part-way into the earlier period: the change is read over
+   * the days both periods have, and says so. The headline stays the whole period.
+   */
+  matched: Readonly<{
+    days: number
+    kpis: PortalKPIs
+    ratingDistribution: RatingDistribution
+    priorRatingDistribution: RatingDistribution
+  }> | null
+  /**
+   * Today's events so far, which the period (ending yesterday) does not hold.
+   * Null while scans are not ready to be counted.
+   */
+  todaySoFar: Readonly<{
+    scans: number
+    ratings: number
+    googleOpens: number
+    notes: number
+  }> | null
+  /**
+   * With a handful of scans, the days they fell on, in place of a weekly
+   * pattern too thin to read. Null when there are enough to draw.
+   */
+  scanDays: readonly string[] | null
+}>
+
 export type PortalAnalyticsData = Readonly<{
-  /** Whether scheduled retention limits the readings to their retained window. */
-  retentionActive?: boolean
   period: Readonly<{ startAt: Date; endAt: Date; timezone: string }>
-  /** The equal-length window before, when compared; null for All Time or "off". */
+  /** The window compared with, whole; null while comparing is off or there is none. */
   comparePeriod: Readonly<{ startAt: Date; endAt: Date }> | null
   /**
    * The window and its comparison as Property-local calendar days (`YYYY-MM-DD`,
    * both ends inclusive), for labels like "1-30 Sep" that a client must not
-   * work out from instants and a zone. Null for All Time.
+   * work out from instants and a zone. The comparison dates are those of the
+   * window read, null when none is.
    */
   localDays: Readonly<{
     start: string
     end: string
     compareStart: string | null
     compareEnd: string | null
-  }> | null
+  }>
+  periodView: PortalResultsPeriodView
   /** The first day qualified scans were counted, from the metric registry. */
   qualifiedScansSince: Date
   kpis: PortalKPIs
   engagementFunnel: PortalEngagementFunnel | null
   ratingDistribution: RatingDistribution
-  /** Weekly qualified scans and average, anchored to the window start. Null for All Time. */
-  series: PortalResultsSeries | null
-  /** Versions that went live inside the window; empty for All Time. */
+  /** The star mix of the comparison window, kept back like the current one below the floor. */
+  priorRatingDistribution: RatingDistribution
+  /** Weekly qualified scans and average, anchored to the window start. */
+  series: PortalResultsSeries
+  /** Versions that went live inside the window. */
   versionMarkers: readonly PortalVersionMarker[]
   linkTaps: PortalLinkTaps | null
   scanPatterns: PortalScanPatterns | null

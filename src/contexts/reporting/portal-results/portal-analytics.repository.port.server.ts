@@ -102,4 +102,14 @@ export type PortalAnalyticsRepository = Readonly<{
     startDate: Date,
     endDate: Date,
   ): Promise<MetricPortalMetricEvidenceSet>
+  /**
+   * The Property-local date of the Portal's first counted scan or rating, or
+   * null when it has none: the day counting began, which an earlier period
+   * cannot reach back past. Counted as the sums count (governed, corrected).
+   */
+  getPortalFirstReadingLocalDate(
+    organizationId: OrganizationId,
+    propertyId: PropertyId,
+    portalId: PortalId,
+  ): Promise<string | null>
 }>

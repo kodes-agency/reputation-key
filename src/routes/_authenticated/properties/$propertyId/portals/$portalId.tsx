@@ -6,6 +6,7 @@ import {
   derivePortalDetailView,
   normalizePortalWorkspaceSearch,
   portalWorkspaceTitle,
+  type PortalWorkspaceSearch,
   type PortalDetailTab,
 } from '#/contexts/portal/workspace/ui/portal-detail-rules'
 import type { PortalEditorSection } from '#/contexts/portal/editor/ui/portal-editor-sections'
@@ -18,6 +19,10 @@ import { documentTitle } from '#/components/layout/page-identity'
 import { useRenderedPathname } from '#/components/layout/rendered-location'
 import { RouteNotFound } from '#/components/layout/route-page-state'
 import { gateControlledRoute } from '#/shared/shell-context/remembered-route-gate'
+import {
+  portalResultsPeriodSearch,
+  type PortalResultsPeriodSearch,
+} from '#/contexts/reporting/portal-results/portal-results-search.contracts'
 import { PortalWorkspaceHeaderSlot } from './-portal-workspace-header-slot'
 import { PortalWorkspaceNoticeSlot } from './-portal-workspace-notice-slot'
 import { loadPortalWorkspace, portalQuery } from './-portal-detail-data'
@@ -31,7 +36,13 @@ export const Route = createFileRoute(
   // anything a bookmark carries; normalization maps the pre-workspace names.
   validateSearch: (
     search: { tab?: PortalDetailTab; section?: PortalEditorSection } & SearchSchemaInput,
-  ) => normalizePortalWorkspaceSearch(search),
+  ): PortalWorkspaceSearch & PortalResultsPeriodSearch => {
+    const workspace = normalizePortalWorkspaceSearch(search)
+    // The Results tab alone carries a period; every other tab leaves it out.
+    return workspace.tab === 'results'
+      ? { ...workspace, ...portalResultsPeriodSearch(search) }
+      : workspace
+  },
   beforeLoad: async ({ context }) => {
     await gateControlledRoute({
       context,

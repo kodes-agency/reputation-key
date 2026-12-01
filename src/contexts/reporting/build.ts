@@ -105,7 +105,6 @@ import {
   getPortalAnalytics,
   type GetPortalAnalyticsDeps,
 } from './portal-results/get-portal-analytics.server'
-import { SCHEDULED_RETENTION_ACTIVE } from '#/shared/db/retention/scheduled-retention-activation'
 import { getPortalResultsOverview } from './portal-results/get-portal-results-overview.server'
 import {
   getPropertyOverview,
@@ -518,7 +517,6 @@ function buildDashboardModule(
     readGoogleNumbers: googleNumbers,
   })
   const getPortal = getPortalAnalytics({
-    retentionActive: SCHEDULED_RETENTION_ACTIVE,
     portalMetrics,
     responseIntegrity: input.guestResponseIntegrity,
     portalVersions: input.portalApi,

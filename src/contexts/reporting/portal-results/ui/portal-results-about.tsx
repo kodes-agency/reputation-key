@@ -13,7 +13,7 @@ import { formatLongDate } from '#/shared/format/format'
 type Definition = Readonly<{ term: string; meaning: string }>
 
 function definitions(data: PortalAnalyticsData): readonly Definition[] {
-  const { averageMinSample, comparisonMinSample } = data.thresholds
+  const { averageMinSample } = data.thresholds
   return [
     {
       term: 'Scans',
@@ -26,7 +26,7 @@ function definitions(data: PortalAnalyticsData): readonly Definition[] {
     },
     {
       term: 'Average rating',
-      meaning: `The stars added up, over the number of ratings. Shown from ${averageMinSample} ratings. Two averages are compared only when both periods have at least ${comparisonMinSample}.`,
+      meaning: `The stars added up, over the number of ratings. Shown from ${averageMinSample} ratings. Its change against the earlier period shows when both periods have that many; below it the page gives the counts only.`,
     },
     {
       term: 'Went to Google',
@@ -54,7 +54,7 @@ function definitions(data: PortalAnalyticsData): readonly Definition[] {
     {
       term: 'Days and weeks',
       meaning:
-        'Up to 7 days shows days. A longer range shows weeks that start on its first day, not on Monday, so the last week can be shorter. Days follow the property’s own time zone.',
+        'Up to 7 days shows days. A longer range shows weeks that start on its first day, not on Monday, so the last week can be shorter. A period ends yesterday, and today so far has its own line. Days follow the property’s own time zone.',
     },
   ]
 }
@@ -68,12 +68,7 @@ export function PortalResultsAbout({
     <div className="space-y-4 text-sm">
       <SectionTitle>How we count</SectionTitle>
       <p className="text-xs text-muted-foreground">
-        {windowFooter(
-          data.localDays,
-          data.period.timezone,
-          data.thresholds.comparisonMinSample,
-          data.retentionActive,
-        )}
+        {windowFooter(data.localDays, data.period.timezone)}
       </p>
       <div className="space-y-5 pt-2 pb-2">
         <dl className="grid gap-x-8 gap-y-3 @3xl:grid-cols-2">

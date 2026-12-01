@@ -274,6 +274,38 @@ export const createPortalAnalyticsRepository = (
     })
   },
 
+  async getPortalFirstReadingLocalDate(organizationId, propertyId, portalId) {
+    return trace('metric.portalAnalytics.getPortalFirstReadingLocalDate', async () => {
+      const correctionTips = currentCorrectionTips(db)
+      const value = effectiveValue(correctionTips)
+      const [row] = await withStatementTimeout(db, (tx) =>
+        tx
+          .select({ first: sql<string | null>`MIN(${metricReadings.propertyLocalDate})` })
+          .from(metricReadings)
+          .leftJoin(correctionTips, eq(correctionTips.readingId, metricReadings.id))
+          .where(
+            and(
+              governedPortalWhere(
+                and(
+                  eq(metricReadings.organizationId, organizationId),
+                  eq(metricReadings.propertyId, propertyId),
+                  eq(metricReadings.portalId, portalId),
+                ),
+              ),
+              inArray(metricReadings.metricKey, [
+                QUALIFIED_SCAN_POLICY.metric.definition.key,
+                PORTAL_RATING_KEY,
+              ]),
+              isNotNull(metricReadings.propertyLocalDate),
+              isNotNull(value),
+              countedPortalReadingWhere(value),
+            ),
+          ),
+      )
+      return row?.first ?? null
+    })
+  },
+
   async getPortalMetricEvidence(
     organizationId: OrganizationId,
     propertyId: PropertyId,

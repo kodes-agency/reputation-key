@@ -55,6 +55,28 @@ describe('MetricDelta', () => {
     expect(down).toMatch(/<svg[^>]*aria-hidden="true"/)
   })
 
+  it('draws a change inside ordinary ups and downs in neutral ink, whatever the unit', () => {
+    const stars = render({ value: 0.1, noise: true, comparisonLabel: BASELINE })
+
+    expect(stars).toContain('data-noise="true"')
+    expect(stars).toContain('text-muted-foreground')
+    expect(stars).not.toContain('text-positive')
+    expect(stars).toContain('0.1')
+  })
+
+  it('gives the change of a share in whole percentage points', () => {
+    const html = render({ value: 9.4, unit: 'share', comparisonLabel: BASELINE })
+
+    expect(html).toContain('9 pts vs')
+    expect(html).toContain('text-positive')
+    expect(render({ value: -4, unit: 'share', comparisonLabel: BASELINE })).toContain(
+      '4 pts vs',
+    )
+    expect(render({ value: 0.3, unit: 'share', comparisonLabel: BASELINE })).toContain(
+      'No change',
+    )
+  })
+
   it('prints a percent sign for a percent change and none for a point change', () => {
     expect(render({ value: 12.5, unit: 'percent', comparisonLabel: BASELINE })).toContain(
       '12.5%',

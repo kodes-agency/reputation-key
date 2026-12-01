@@ -10,9 +10,10 @@ export type MetricDeltaProps = Readonly<{
   /**
    * `percent` prints a trailing % and drops trailing zeros ("12%"). `points` (the
    * default, a rating) prints the bare figure and keeps its decimals ("1.0"), as
-   * the headline figure it qualifies does ("4.0").
+   * the headline figure it qualifies does ("4.0"). `share` is the change of a
+   * share in whole percentage points ("9 pts").
    */
-  unit?: 'points' | 'percent' | 'count'
+  unit?: 'points' | 'percent' | 'count' | 'share'
   /**
    * `count` only: the change as a percent of the earlier figure, or `null` when
    * the earlier figure was zero ("+5 · none before"). The count (`value`) is
@@ -20,8 +21,8 @@ export type MetricDeltaProps = Readonly<{
    */
   percent?: number | null
   /**
-   * `count` only: the move is within what chance explains. It keeps its number
-   * and its arrow but drops the red / green for neutral ink.
+   * The move is within what chance explains. It keeps its number and its arrow
+   * but drops the red / green for neutral ink.
    */
   noise?: boolean
   /** The decimals to keep, at most for `percent` and exactly for `points`. Defaults to one. */
@@ -85,7 +86,8 @@ export function MetricDelta({
   className,
 }: MetricDeltaProps) {
   const isCount = unit === 'count'
-  const direction = metricDeltaDirection(value, isCount ? 0 : fractionDigits)
+  const digits = isCount || unit === 'share' ? 0 : fractionDigits
+  const direction = metricDeltaDirection(value, digits)
   if (direction === 'flat') {
     return (
       <span data-slot="metric-delta" data-direction="flat" className={className}>
@@ -116,19 +118,25 @@ export function MetricDelta({
     )
   }
   const size = formatNumber(Math.abs(value), {
-    maximumFractionDigits: fractionDigits,
-    ...(unit === 'points' ? { minimumFractionDigits: fractionDigits } : {}),
+    maximumFractionDigits: digits,
+    ...(unit === 'points' ? { minimumFractionDigits: digits } : {}),
   })
+  const suffix = unit === 'percent' ? '%' : unit === 'share' ? ' pts' : ''
   return (
     <span
       data-slot="metric-delta"
       data-direction={direction}
-      className={cn('inline-flex items-baseline gap-1 tabular-nums', ink, className)}
+      data-noise={noise || undefined}
+      className={cn(
+        'inline-flex items-baseline gap-1 tabular-nums',
+        noise ? 'text-muted-foreground' : ink,
+        className,
+      )}
     >
       <Icon aria-hidden="true" className="size-3.5 shrink-0 self-center" />
       <span>
         <span className="sr-only">{word} </span>
-        {`${size}${unit === 'percent' ? '%' : ''} ${comparisonLabel}`}
+        {`${size}${suffix} ${comparisonLabel}`}
       </span>
     </span>
   )

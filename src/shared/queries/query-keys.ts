@@ -304,18 +304,9 @@ export const portalKeys = {
     ] as const,
   analyticsRoot: (propertyId: string, portalId: string) =>
     [...portalKeys.forPropertyPortal(propertyId, portalId), 'analytics'] as const,
-  /** One window, with or without the period before: each is its own read. */
-  analytics: (
-    propertyId: string,
-    portalId: string,
-    timeRange: string,
-    compare: boolean,
-  ) =>
-    [
-      ...portalKeys.analyticsRoot(propertyId, portalId),
-      timeRange,
-      compare ? 'compare' : 'alone',
-    ] as const,
+  /** One period and what it is compared with (`off` when the switch is off): each is its own read. */
+  analytics: (propertyId: string, portalId: string, period: string, compare: string) =>
+    [...portalKeys.analyticsRoot(propertyId, portalId), period, compare] as const,
 }
 
 // ── Guest / public portal ────────────────────────────────────────────────

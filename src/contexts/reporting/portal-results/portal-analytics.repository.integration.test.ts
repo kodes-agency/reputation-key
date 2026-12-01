@@ -299,6 +299,23 @@ describe('governed Portal analytics repository (integration)', () => {
     ])
   })
 
+  it('finds the day counting began from the first counted reading', async () => {
+    const adapter = createPortalAnalyticsRepository(db, () => COMPUTED_AT)
+
+    // The 1-star reading of 15 May is the first counted one. The retracted
+    // 3-star and the invalid 7-star readings count for nothing.
+    await expect(adapter.getPortalFirstReadingLocalDate(ORG, PROP, PORTAL)).resolves.toBe(
+      '2026-05-15',
+    )
+    await expect(
+      adapter.getPortalFirstReadingLocalDate(
+        ORG,
+        PROP,
+        portalId('c2000000-0000-4000-8000-0000000000ff'),
+      ),
+    ).resolves.toBeNull()
+  })
+
   it('includes a late-ingested reading and excludes one that truly predates the window', async () => {
     const adapter = createPortalAnalyticsRepository(db, () => COMPUTED_AT)
 

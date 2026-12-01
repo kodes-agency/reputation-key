@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { portalLinkName, portalResultsCheckIn } from './portal-results-check-in'
 import { portalResultsQuietLines } from './portal-results-quiet-lines'
 import {
+  RESULTS_COMPARE_OFF,
   RESULTS_HEALTHY as data,
+  RESULTS_MATCHED,
+  RESULTS_NOTHING_EARLIER,
   resultsCount,
   resultsEvidence,
 } from './portal-results-stories-data'
@@ -31,23 +34,32 @@ describe('Are guests using it?', () => {
     ),
   )
   it.each([
-    [443, '31 more than the 30 days before'],
-    [400, '12 fewer than the 30 days before'],
-    [412, 'The same as the 30 days before'],
-  ])('compares %i', (n, hint) =>
-    expect(read({ kpis: { ...kpis, scans: resultsCount(n, 412) } }).using.hint).toBe(
-      hint,
-    ),
+    [443, 31, true],
+    [400, -12, true],
+    [412, 0, true],
+  ])('compares %i with a number, grey inside ordinary ups and downs', (n, diff, noise) =>
+    expect(
+      read({ kpis: { ...kpis, scans: resultsCount(n, 412) } }).using.change,
+    ).toMatchObject({ kind: 'count', diff, noise, label: 'vs 6 Aug – 2 Sep' }),
   )
-  it('does not compare a missing prior figure', () =>
+  it('gives a move well beyond ordinary ups and downs its colour', () =>
     expect(
-      read({ kpis: { ...kpis, scans: resultsCount(3, null) } }).using.hint,
-    ).toBeNull())
-  it('uses the day before for a single day', () =>
+      read({ kpis: { ...kpis, scans: resultsCount(640, 412) } }).using.change,
+    ).toMatchObject({ kind: 'count', diff: 228, noise: false }))
+  it('gives no change while the Compare switch is off', () =>
+    expect(portalResultsCheckIn(RESULTS_COMPARE_OFF, place).using.change).toBeNull())
+  it('says there are no figures for the earlier period instead of guessing', () =>
     expect(
-      read({ localDays: { ...data.localDays!, start: '2026-09-30', end: '2026-09-30' } })
-        .using.hint,
-    ).toBe('31 more than the day before'))
+      read({ kpis: { ...kpis, scans: resultsCount(3, null) } }).using.change,
+    ).toEqual({ kind: 'note', text: 'No figures for the earlier period.' }))
+  it('reads the change over the days both periods have when counting began part-way', () =>
+    expect(portalResultsCheckIn(RESULTS_MATCHED, place).using.change).toMatchObject({
+      kind: 'count',
+      diff: 56,
+      label: 'vs the same 14 days (20 Aug – 2 Sep)',
+    }))
+  it('gives no change when nothing earlier exists', () =>
+    expect(portalResultsCheckIn(RESULTS_NOTHING_EARLIER, place).using.change).toBeNull())
   it('names an all-NFC code', () =>
     expect(
       read({
@@ -85,31 +97,6 @@ describe('Are guests using it?', () => {
     expect(
       read({ kpis: { ...kpis, scans: { ...kpis.scans, value: null } } }).using.answer,
     ).toBe('Scans are updating'))
-  it('explains why All Time has no chart', () =>
-    expect(read({ localDays: null }).using.lines).toEqual([
-      'All time shows the total. Choose a range to see days and weeks.',
-    ]))
-})
-it('names retained history accurately when retention is active', () => {
-  expect(
-    read({
-      localDays: null,
-      retentionActive: true,
-      period: {
-        ...data.period,
-        endAt: new Date('2028-10-01T00:00:00.000Z'),
-      },
-    }).using.lines,
-  ).toEqual(['Last 24 months shows the total. Choose a range to see days and weeks.'])
-})
-it('keeps All time after October 2028 while retention is inactive', () => {
-  expect(
-    read({
-      localDays: null,
-      retentionActive: false,
-      period: { ...data.period, endAt: new Date('2029-02-01T00:00:00Z') },
-    }).using.lines,
-  ).toEqual(['All time shows the total. Choose a range to see days and weeks.'])
 })
 describe('Are they happy?', () => {
   it.each([
@@ -144,17 +131,42 @@ describe('Are they happy?', () => {
       read({ kpis: { ...kpis, avgRating: { ...kpis.avgRating, value: average } } }).happy,
     ).toMatchObject({ answer: `${word}. ${average.toFixed(1)}★ from 118 ratings`, tone }),
   )
-  it.each([
-    [0.1, 'Up 0.1 from the 30 days before'],
-    [-0.2, 'Down 0.2 from the 30 days before'],
-    [0, 'About the same as the 30 days before'],
-    [null, null],
-  ])('comparison %s', (comparison, hint) =>
+  it('gives the change of the average in stars, grey inside ordinary ups and downs', () =>
+    expect(read().happy.change).toMatchObject({
+      kind: 'stars',
+      diff: 0.1,
+      noise: true,
+      label: 'vs 6 Aug – 2 Sep',
+    }))
+  it('gives a large move of the average its colour', () =>
     expect(
-      read({ kpis: { ...kpis, avgRating: { ...kpis.avgRating, comparison } } }).happy
-        .hint,
-    ).toBe(hint),
-  )
+      read({
+        ratingDistribution: [
+          { stars: 4, count: 20 },
+          { stars: 5, count: 98 },
+        ],
+        priorRatingDistribution: [
+          { stars: 3, count: 40 },
+          { stars: 4, count: 63 },
+        ],
+      }).happy.change,
+    ).toMatchObject({ kind: 'stars', noise: false }))
+  it('gives the counts only when the earlier period has too few ratings for an average', () =>
+    expect(
+      read({
+        kpis: {
+          ...kpis,
+          avgRating: {
+            ...kpis.avgRating,
+            priorValue: null,
+            priorSampleCount: 3,
+          },
+        },
+      }).happy.change,
+    ).toEqual({
+      kind: 'note',
+      text: '3 ratings vs 6 Aug – 2 Sep: too few to compare averages.',
+    }))
   it('keeps notes independent from low ratings', () => {
     expect(read().happy.lines).toEqual([
       '100 guests gave 4 or 5★.',
@@ -207,8 +219,8 @@ describe('Are they going on to Google?', () => {
       read({ engagementFunnel: { qualifiedScans: 200, ratings: 3, googleOpens: 64 } })
         .google.lines,
     ).toEqual(['We can’t see whether they posted a review.']))
-  it('uses the scan comparison wording', () =>
-    expect(read().google.hint).toBe('4 more than the 30 days before'))
+  it('gives the change of Google opens as a count', () =>
+    expect(read().google.change).toMatchObject({ kind: 'count', diff: 4 }))
 })
 describe('What else do they tap?', () => {
   it('keeps taps unknown while the click readings are updating', () => {
