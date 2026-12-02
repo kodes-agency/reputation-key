@@ -3,7 +3,6 @@
 // compared window the key carries the days both sides counted, so no chip names
 // days one side never had.
 import type { PortalAnalyticsData } from '#/contexts/reporting/portal-results/contracts'
-import { addLocalDays, daysBetween } from '#/shared/domain/local-days'
 import {
   compareKeyWords,
   type CompareKeyWords,
@@ -25,28 +24,20 @@ export function trendComparison(
   thisYear: number,
 ): TrendComparison | null {
   const { start, end, compareStart, compareEnd } = data.localDays
-  const { earlierState, matched, dataStartLocalDate } = data.periodView
+  const { earlierState, matched } = data.periodView
   if (compareStart === null || compareEnd === null) return null
   if (earlierState !== 'full' && earlierState !== 'matched') return null
   const compared: WindowDates = { startLocalDate: compareStart, endLocalDate: compareEnd }
   const shown: WindowDates = { startLocalDate: start, endLocalDate: end }
   const compare: TrendCompare = { comparedStart: compareStart }
-  if (earlierState === 'full' || matched === null || dataStartLocalDate === null) {
+  if (earlierState === 'full' || matched === null) {
     return { key: compareKeyWords(shown, compared, thisYear), compare }
   }
   // Day k of the compared window sits against day k of the shown one.
-  const skipped = Math.max(0, daysBetween(compareStart, dataStartLocalDate))
-  const shownFirst = addLocalDays(start, skipped)
   return {
     key: compareKeyWords(
-      {
-        startLocalDate: shownFirst,
-        endLocalDate: addLocalDays(shownFirst, matched.days - 1),
-      },
-      {
-        startLocalDate: dataStartLocalDate,
-        endLocalDate: addLocalDays(dataStartLocalDate, matched.days - 1),
-      },
+      { startLocalDate: matched.shown.start, endLocalDate: matched.shown.end },
+      { startLocalDate: matched.compared.start, endLocalDate: matched.compared.end },
       thisYear,
     ),
     compare,

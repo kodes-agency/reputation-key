@@ -55,7 +55,7 @@ export const Month: Story = {
   play: playInThemes(async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     expect(canvas.getAllByText('October 2026').length).toBeGreaterThan(0)
-    expect(canvas.getAllByText('Sep 1 – Sep 30').length).toBeGreaterThan(0)
+    expect(canvas.getAllByText('Sep 1 – 30').length).toBeGreaterThan(0)
   }),
 }
 
@@ -72,7 +72,7 @@ export const MonthSoFar: Story = {
   play: playInThemes(async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     expect(canvas.getAllByText('November so far').length).toBeGreaterThan(0)
-    expect(canvas.getAllByText('Oct 1 – Oct 27').length).toBeGreaterThan(0)
+    expect(canvas.getAllByText('Oct 1 – 27').length).toBeGreaterThan(0)
   }),
 }
 

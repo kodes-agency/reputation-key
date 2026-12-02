@@ -32,8 +32,14 @@ export type PeriodCompare = (typeof PERIOD_COMPARES)[number]
 /** The compare switch is off: one window, no comparison. */
 export const PERIOD_COMPARE_OFF = 'off'
 
+/**
+ * A comparison that is switched on: one of the three words, or a calendar month
+ * (`YYYY-MM`) that a month period is compared with (ADR 0050 §10, amended 2026-12-02).
+ */
+export type PeriodComparison = PeriodCompare | PeriodMonth
+
 /** What the page address and the control carry: a comparison, or `off`. */
-export type PeriodCompareChoice = PeriodCompare | typeof PERIOD_COMPARE_OFF
+export type PeriodCompareChoice = PeriodComparison | typeof PERIOD_COMPARE_OFF
 
 /** A preset compares with the equal range before it, or 364 days back. */
 export const PERIOD_PRESET_COMPARES = ['previous', 'last_year'] as const
@@ -55,15 +61,40 @@ export function isPeriod(value: unknown): value is Period {
   return isPeriodPreset(value) || isPeriodMonth(value)
 }
 
-/** Whether the period offers this comparison: `month_before` is a month's, `previous` a preset's. */
-export function periodCompareFits(period: Period, compare: PeriodCompare): boolean {
+/** The calendar month before `month`. */
+export function previousPeriodMonth(month: PeriodMonth): PeriodMonth {
+  const [year = 0, number = 1] = month.split('-').map(Number)
+  const index = year * 12 + (number - 1) - 1
+  const pad = (value: number, width: number) => String(value).padStart(width, '0')
+  return `${pad(Math.floor(index / 12), 4)}-${pad((index % 12) + 1, 2)}` as PeriodMonth
+}
+
+/**
+ * Whether the period offers this comparison: `month_before` is a month's,
+ * `previous` a preset's, and a month is a month period's, any month but itself.
+ */
+export function periodCompareFits(period: Period, compare: PeriodComparison): boolean {
+  if (isPeriodMonth(compare)) return isPeriodMonth(period) && compare !== period
   const offered: readonly PeriodCompare[] = isPeriodMonth(period)
     ? PERIOD_MONTH_COMPARES
     : PERIOD_PRESET_COMPARES
   return offered.includes(compare)
 }
 
+/**
+ * The one address a comparison has: the month before the period is
+ * `month_before`, so picking it never forks the link of the default.
+ */
+export function canonicalCompare(
+  period: Period,
+  compare: PeriodCompareChoice,
+): PeriodCompareChoice {
+  return isPeriodMonth(period) && compare === previousPeriodMonth(period)
+    ? 'month_before'
+    : compare
+}
+
 /** Whether comparing is on: the choice is a comparison, not `off`. */
-export function isComparing(choice: PeriodCompareChoice): choice is PeriodCompare {
+export function isComparing(choice: PeriodCompareChoice): choice is PeriodComparison {
   return choice !== PERIOD_COMPARE_OFF
 }

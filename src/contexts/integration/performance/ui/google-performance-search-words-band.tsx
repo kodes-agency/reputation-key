@@ -290,6 +290,7 @@ export function GooglePerformanceSearchWordsBand({
   periodKey,
   confirmedThrough,
   month,
+  compareMonth,
   comparing = true,
   onSwitchPeriod,
   serverFns,
@@ -306,13 +307,21 @@ export function GooglePerformanceSearchWordsBand({
   confirmedThrough: string
   /** `YYYY-MM` to read, or undefined for the latest month Google has. */
   month: string | undefined
+  /** `YYYY-MM`: the page compares two whole months, so this one is read in place of the month before. */
+  compareMonth?: string | undefined
   /** The Compare switch is on: the month before is read and drawn. Off: the month alone. */
   comparing?: boolean
   /** Moves the whole page to a month, from "Switch the page to …". */
   onSwitchPeriod: (month: string) => void
   serverFns: GoogleSearchWordsServerFns
 }>) {
-  const words = useGoogleSearchWords({ propertyId, month, comparing, serverFns })
+  const words = useGoogleSearchWords({
+    propertyId,
+    month,
+    compareMonth,
+    comparing,
+    serverFns,
+  })
   const areaTerms = useMemo(() => areaTermsFromAddress(address), [address])
 
   if (!words.cleared && words.report) {

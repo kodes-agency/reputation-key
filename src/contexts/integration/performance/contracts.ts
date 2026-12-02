@@ -1,7 +1,7 @@
 import { z } from 'zod/v4'
 import {
-  GOOGLE_PERFORMANCE_COMPARES,
   GOOGLE_PERFORMANCE_COMPARE_OFF,
+  googlePerformanceCompareChoiceSchema,
   googlePerformanceCompareFits,
   googlePerformancePeriodSchema,
 } from '#/shared/dashboard/google-performance-search'
@@ -40,7 +40,7 @@ export const getPropertyGooglePerformanceInputSchema = z
   .object({
     propertyId: z.uuid(),
     period: googlePerformancePeriodSchema,
-    compare: z.enum([...GOOGLE_PERFORMANCE_COMPARES, GOOGLE_PERFORMANCE_COMPARE_OFF]),
+    compare: googlePerformanceCompareChoiceSchema,
   })
   .strict()
   .refine(

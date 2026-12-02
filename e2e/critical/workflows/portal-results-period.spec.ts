@@ -91,7 +91,7 @@ test.describe('Critical workflow: Portal Results on the shared period control', 
     await expect(page).toHaveURL(/compare=previous/)
     await expect(
       region.getByText(
-        /^First scan or rating on [A-Z][a-z]{2} \d{1,2}: nothing earlier to compare with yet\.$/,
+        /^First scan or rating on [A-Z][a-z]{2} \d{1,2}: no counted days to compare with yet\.$/,
       ),
     ).toBeVisible()
 
@@ -107,7 +107,7 @@ test.describe('Critical workflow: Portal Results on the shared period control', 
 
     await region.getByRole('switch', { name: 'Compare' }).click()
     await expect(page).not.toHaveURL(/compare=/)
-    await expect(region.getByText(/nothing earlier to compare with yet/)).toHaveCount(0)
+    await expect(region.getByText(/no counted days to compare with yet/)).toHaveCount(0)
   })
 
   test('opens an old ?compare=previous link with comparing on', async ({

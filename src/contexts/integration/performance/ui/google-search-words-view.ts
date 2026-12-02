@@ -65,6 +65,23 @@ export function searchWordsMonthFor(
   return MONTH_PATTERN.test(periodKey) && periodKey < todayMonth ? periodKey : undefined
 }
 
+/**
+ * The month the band compares with when the page compares two whole months
+ * (decision 7, 2026-12-02): the page's compared month, so the words and the daily
+ * figures answer the same pair. Otherwise none, and the band reads the month
+ * before, naming both months in its header.
+ */
+export function searchWordsCompareMonthFor(
+  periodKey: string,
+  compareMonth: string | null,
+  confirmedThrough: string,
+): string | undefined {
+  if (searchWordsMonthFor(periodKey, confirmedThrough) === undefined) return undefined
+  return compareMonth !== null && MONTH_PATTERN.test(compareMonth)
+    ? compareMonth
+    : undefined
+}
+
 /** Where the Property's local day stands against Google's lag, for "not in yet". */
 type MonthClock = Readonly<{ lastMonth: string; withinLag: boolean }>
 

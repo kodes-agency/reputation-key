@@ -38,6 +38,8 @@ export type GetPropertyGoogleSearchWords = (
     month?: string
     /** `false`: the month alone, no read of the month before. Default: compare. */
     compare?: boolean
+    /** `YYYY-MM`: the month compared with instead of the month before `month`; needs `month`. */
+    compareMonth?: string
     actor: AuthContext
     signal?: AbortSignal
   }>,
@@ -132,6 +134,8 @@ export function composeComparisonOnlyRows(
 
 type ReadMonth = (month: string) => Promise<GoogleSearchKeywordsSourceReport>
 type MonthPair = Readonly<{
+  /** The month the comparison reads; null when comparing is off. */
+  comparisonMonth: string | null
   chosen: GoogleSearchKeywordsSourceReport
   /** Null when comparing is off: the month before was not read. */
   comparison: Settled | null
@@ -175,6 +179,21 @@ function latestMonth(
 }
 
 /**
+ * The month to compare with: the one the page compares two whole months with when
+ * Google serves it and it is not the month itself, else the month before.
+ */
+function comparisonMonthFor(
+  requested: string | undefined,
+  compareMonth: string | undefined,
+  window: Readonly<{ lastMonth: string }>,
+): string | undefined {
+  if (requested === undefined || compareMonth === undefined) return undefined
+  const oldest = shiftMonth(window.lastMonth, -(GOOGLE_SEARCH_WORDS_LOOK_BACK_MONTHS - 1))
+  const served = compareMonth >= oldest && compareMonth <= window.lastMonth
+  return served && compareMonth !== requested ? compareMonth : undefined
+}
+
+/**
  * The month alone: a month asked for is the one read; otherwise last month, or
  * the month before when Google has not listed last month yet.
  */
@@ -187,13 +206,14 @@ async function readMonthAlone(
   const primary = await settle(read(primaryMonth))
   if (primary.status === 'rejected') return mapProviderError(primary.reason)
   if (requested !== undefined || primary.value.keywords.length > 0) {
-    return { chosen: primary.value, comparison: null }
+    return { chosen: primary.value, comparison: null, comparisonMonth: null }
   }
   const following = await settle(read(shiftMonth(primaryMonth, -1)))
   if (following.status === 'rejected') return mapProviderError(following.reason)
   return {
     chosen: following.value.keywords.length === 0 ? primary.value : following.value,
     comparison: null,
+    comparisonMonth: null,
   }
 }
 
@@ -207,24 +227,38 @@ async function readMonths(
   requested: string | undefined,
   lastMonth: string,
   compare: boolean,
+  compareMonth: string | undefined,
 ): Promise<MonthPair | UnavailableResult> {
   if (!compare) return readMonthAlone(read, requested, lastMonth)
   const primaryMonth = requested ?? lastMonth
+  const comparedMonth =
+    comparisonMonthFor(requested, compareMonth, { lastMonth }) ??
+    shiftMonth(primaryMonth, -1)
   const [primary, following] = await Promise.all([
     settle(read(primaryMonth)),
-    settle(read(shiftMonth(primaryMonth, -1))),
+    settle(read(comparedMonth)),
   ])
   if (primary.status === 'rejected') return mapProviderError(primary.reason)
   if (requested !== undefined || primary.value.keywords.length > 0) {
-    return { chosen: primary.value, comparison: following }
+    return {
+      chosen: primary.value,
+      comparison: following,
+      comparisonMonth: comparedMonth,
+    }
   }
   if (following.status === 'rejected') return mapProviderError(following.reason)
   if (following.value.keywords.length === 0) {
-    return { chosen: primary.value, comparison: following }
+    return {
+      chosen: primary.value,
+      comparison: following,
+      comparisonMonth: comparedMonth,
+    }
   }
+  const monthBefore = shiftMonth(following.value.month, -1)
   return {
     chosen: following.value,
-    comparison: await settle(read(shiftMonth(following.value.month, -1))),
+    comparison: await settle(read(monthBefore)),
+    comparisonMonth: monthBefore,
   }
 }
 
@@ -304,6 +338,7 @@ export function createGetPropertyGoogleSearchWords(
       input.month,
       window.lastMonth,
       input.compare !== false,
+      input.compareMonth,
     )
     if ('status' in months) return months
     if (monotonicNowMs() >= deadlineAtMs) return unavailable('provider_timeout')
@@ -330,7 +365,7 @@ export function createGetPropertyGoogleSearchWords(
       contentTtlSeconds: Math.round(CONTENT_TTL_MS / 1_000),
       authorizationLease: issued.lease,
       month: chosen.month,
-      comparisonMonth: comparison === null ? null : shiftMonth(chosen.month, -1),
+      comparisonMonth: comparison === null ? null : months.comparisonMonth,
       comparison: comparisonState(comparison),
       truncated: chosen.truncated,
       rows: composeSearchWordRows(chosen.keywords, comparisonKeywords),

@@ -7,6 +7,7 @@ import type {
   PropertyGooglePerformanceReportV2,
 } from '#/shared/google-contracts/google-performance-report-contract'
 import { isGooglePerformancePreset } from '#/shared/dashboard/google-performance-search'
+import { isPeriodMonth } from '#/shared/domain/period/period-vocabulary'
 import { formatMonthYear } from '#/shared/format/format'
 import { planGooglePerformancePeriod } from '../contracts'
 import {
@@ -61,6 +62,9 @@ function loadingWhat(
   }
   if (pending.compare === shown.period.compare) return 'fresh figures'
   if (pending.compare === 'off') return 'this period on its own'
+  if (isPeriodMonth(pending.compare)) {
+    return formatMonthYear(monthInstant(pending.compare), 'UTC') ?? pending.compare
+  }
   if (pending.compare !== 'last_year') return 'the earlier period'
   if (isGooglePerformancePreset(pending.period)) return 'the same weekdays last year'
   const [year = 0, month = 1] = pending.period.split('-').map(Number)

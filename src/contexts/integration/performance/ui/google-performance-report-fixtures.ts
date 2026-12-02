@@ -224,6 +224,7 @@ export function googlePerformanceReportFixture(
       key: plan.key,
       kind: plan.kind,
       compare: plan.compare,
+      compareMonth: plan.compareMonth,
       monthInProgress: plan.monthInProgress,
       timezone: TIMEZONE,
       confirmedThroughLocalDate: plan.confirmedThroughLocalDate,

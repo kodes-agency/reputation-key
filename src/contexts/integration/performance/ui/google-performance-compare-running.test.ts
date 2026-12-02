@@ -113,6 +113,33 @@ describe('buildRunningChartModel', () => {
     expect(model.strip).not.toBeNull()
   })
 
+  it('says which window ends earlier when the lengths differ, and stays silent when equal', () => {
+    expect(build({ period: '2026-10', compare: 'month_before' }).strip?.note).toBe(
+      'Sep 1 – 30 ends earlier: it has 30 days.',
+    )
+    expect(build({ period: '2026-02', compare: '2026-03' }).strip?.note).toBe(
+      'Feb 1 – 28 ends earlier: it has 28 days.',
+    )
+    expect(build({ period: '2026-09', compare: '2026-06' }).strip?.note).toBeNull()
+  })
+
+  it('keeps the two end labels apart when the longer month is the one compared', () => {
+    const model = build({ period: '2026-02', compare: '2026-03' })
+    const [shown, compared] = model.endLabels
+    expect(shown?.text).toContain('Feb 28')
+    expect(compared?.text).toContain('Mar 31')
+    if (Math.abs((shown?.y ?? 0) - (compared?.y ?? 0)) < 18) {
+      expect(shown?.above).not.toBe(compared?.above)
+    }
+  })
+
+  it('does not call a move real at rest when it is flat day for day', () => {
+    const model = build({ period: '2026-02', compare: '2026-03' })
+    const change = model.restRows.find((row) => row.key === 'change')
+    // 28 days against 31: the total falls, a day does not, so the change is quiet.
+    expect(change?.change?.noise).toBe(true)
+  })
+
   it('names the compared dates in a table headed by the two windows', () => {
     const model = build({ period: '2026-10', compare: 'month_before' })
     expect(model.table).toMatchObject({ currentHead: 'Oct', comparisonHead: 'Sep' })

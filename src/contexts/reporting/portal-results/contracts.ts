@@ -1,7 +1,6 @@
 import { z } from 'zod/v4'
-import { periodSchema } from '#/shared/dashboard/period-search'
+import { periodCompareChoiceSchema, periodSchema } from '#/shared/dashboard/period-search'
 import {
-  PERIOD_COMPARES,
   PERIOD_COMPARE_OFF,
   type Period,
   type PeriodCompareChoice,
@@ -55,7 +54,7 @@ export const getPortalAnalyticsDto = z.object({
   propertyId: z.uuid(),
   portalId: z.uuid(),
   period: periodSchema.default('28d'),
-  compare: z.enum([...PERIOD_COMPARES, PERIOD_COMPARE_OFF]).default(PERIOD_COMPARE_OFF),
+  compare: periodCompareChoiceSchema.default(PERIOD_COMPARE_OFF),
 })
 
 // ─── Portal Analytics ───
@@ -198,6 +197,10 @@ export type PortalResultsPeriodView = Readonly<{
    */
   matched: Readonly<{
     days: number
+    /** The shown days both periods have, by date (lined up by day number). */
+    shown: Readonly<{ start: string; end: string }>
+    /** The compared days both periods have, by date. */
+    compared: Readonly<{ start: string; end: string }>
     kpis: PortalKPIs
     ratingDistribution: RatingDistribution
     priorRatingDistribution: RatingDistribution

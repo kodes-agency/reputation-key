@@ -12,6 +12,7 @@ import {
 } from '../../../../contexts/reporting/portal-results/ui/portal-results-cells'
 import {
   currentPeriodLabel,
+  dayCount,
   windowCaption,
   zoneTimeLabel,
 } from '../../../../contexts/reporting/portal-results/ui/portal-results-window'
@@ -76,6 +77,10 @@ export function totalStripOf(
         // One shared zone says what its own readings say; mixed zones name none.
         timezone: zones.size === 1 && onlyZone ? onlyZone : null,
         localDays: days,
+        // Each Property reads its own days: the total can only name their length.
+        priorLabel: days
+          ? `the ${dayCount(days.start, days.end)} days before`
+          : undefined,
         funnel: overview.total.engagementFunnel,
       },
       {

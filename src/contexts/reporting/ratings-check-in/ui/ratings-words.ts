@@ -80,6 +80,15 @@ export function earlierWords(period: RatingsPeriodReport): EarlierWords | null {
       const month = monthName(earlier.startLocalDate)
       return { noun: month, when: `in ${month}` }
     }
+    case 'month': {
+      // A picked month, earlier or later: the year is named when it is not the shown one.
+      const sameYear =
+        earlier.startLocalDate.slice(0, 4) === period.current.startLocalDate.slice(0, 4)
+      const month = sameYear
+        ? monthName(earlier.startLocalDate)
+        : `${monthName(earlier.startLocalDate)} ${earlier.startLocalDate.slice(0, 4)}`
+      return { noun: month, when: `in ${month}` }
+    }
     case 'last_year':
       return period.kind === 'month'
         ? lastYearMonthWords(earlier.startLocalDate)

@@ -150,11 +150,15 @@ export function Readout({
           </dt>
           <dd
             className={cn(
-              'm-0 inline-flex items-baseline gap-1.5 whitespace-nowrap tabular-nums',
+              'm-0 inline-flex min-w-0 flex-wrap items-baseline gap-x-1.5 tabular-nums',
               row.dim ? 'text-xs text-muted-foreground' : 'text-sm font-bold',
             )}
           >
-            {row.change ? <Change words={row.change} /> : row.value}
+            {row.change ? (
+              <Change words={row.change} />
+            ) : (
+              <span className="whitespace-nowrap">{row.value}</span>
+            )}
             {row.note === null ? null : (
               <small className="text-xs font-medium text-muted-foreground">
                 {row.note}

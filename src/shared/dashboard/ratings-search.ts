@@ -8,7 +8,7 @@ import { firstPartyPeriodProfile } from '#/shared/domain/period/period-profile'
 import {
   PERIOD_COMPARE_OFF,
   type Period,
-  type PeriodCompare,
+  type PeriodComparison,
 } from '#/shared/domain/period/period-vocabulary'
 
 /** Ratings holds the 18 months of reviews Google's own page reaches. */
@@ -42,7 +42,7 @@ export function ratingsSearchOfLocation(
  */
 export function ratingsLegacyRedirect(
   location: Readonly<{ search: unknown }>,
-): Readonly<{ period: Period; compare?: PeriodCompare }> | null {
+): Readonly<{ period: Period; compare?: PeriodComparison }> | null {
   const raw = searchRecord(location.search)
   if (!('range' in raw)) return null
   const { range, ...rest } = raw

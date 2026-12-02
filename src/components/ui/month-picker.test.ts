@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import {
   MonthGrid,
   monthGridMove,
+  monthGridReasons,
   monthGridYears,
   type MonthGridProps,
 } from './month-picker'
@@ -36,6 +37,25 @@ describe('monthGridYears', () => {
       reason: 'More than 18 months back',
     })
     expect(years()[1]?.cells[4]).toMatchObject({ value: '2025-05', disabled: false })
+  })
+
+  it('disables the months a page names, each with its own reason', () => {
+    const grid = monthGridYears({
+      ...WINDOW,
+      value: null,
+      disabledMonths: [
+        { month: '2026-10', reason: 'This is the month you are looking at' },
+        { month: '2026-11', reason: 'Still in progress: pick it once the month ends' },
+      ],
+    })
+    expect(grid[0]?.cells[9]).toMatchObject({
+      value: '2026-10',
+      disabled: true,
+      reason: 'This is the month you are looking at',
+    })
+    expect(grid[0]?.cells[10]).toMatchObject({ disabled: true, soFar: false })
+    expect(grid[0]?.cells[10]?.name).toContain('not available: Still in progress')
+    expect(grid[0]?.cells[8]).toMatchObject({ value: '2026-09', disabled: false })
   })
 
   it('disables the months that have not started', () => {
@@ -69,6 +89,38 @@ describe('monthGridYears', () => {
     expect(cells.find((cell) => cell.value === '2025-01')?.name).toBe(
       'January 2025, not available: More than 18 months back',
     )
+  })
+})
+
+describe('monthGridReasons', () => {
+  const grid = (disabledMonths: { month: string; reason: string }[]) =>
+    monthGridYears({ ...WINDOW, value: null, shownMonth: '2026-10', disabledMonths })
+
+  it('says why each greyed month is greyed, with the viewed month marked', () => {
+    const lines = monthGridReasons(
+      grid([
+        { month: '2026-10', reason: 'This is the month you are looking at' },
+        { month: '2026-11', reason: 'Still in progress' },
+      ]),
+    )
+
+    expect(lines).toContainEqual({
+      months: 'October 2026',
+      reason: 'This is the month you are looking at',
+    })
+    expect(lines).toContainEqual({ months: 'November 2026', reason: 'Still in progress' })
+    expect(lines.at(-1)).toEqual({ months: 'December 2026', reason: 'Has not started' })
+    expect(grid([])[0]?.cells[9]).toMatchObject({ shown: true })
+  })
+
+  it('folds the months before the first pickable one into one line', () => {
+    const lines = monthGridReasons(grid([]))
+
+    expect(lines[0]).toEqual({
+      months: 'Before May 2025',
+      reason: 'More than 18 months back',
+    })
+    expect(lines.filter((line) => line.reason.startsWith('More than'))).toHaveLength(1)
   })
 })
 
@@ -116,6 +168,19 @@ describe('MonthGrid', () => {
     expect(html.match(/aria-pressed="true"/g)).toHaveLength(1)
     expect(html.match(/tabindex="0"/g)).toHaveLength(1)
     expect(html).toContain('aria-label="October 2026"')
+  })
+
+  it('never puts the tab stop on a month that cannot be picked', () => {
+    const html = render({
+      value: null,
+      shownMonth: '2026-10',
+      disabledMonths: [{ month: '2026-11', reason: 'Still in progress' }],
+    })
+
+    const stop = html.match(/<button[^>]*tabindex="0"[^>]*>/)?.[0] ?? ''
+
+    expect(stop).toContain('data-month="2026-10"')
+    expect(html).toContain('viewing')
   })
 
   it('puts the tab stop on the month in progress when nothing is chosen', () => {

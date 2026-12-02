@@ -33,6 +33,21 @@ describe('portalResultsPeriodSearch', () => {
     })
   })
 
+  it('carries a month to compare with, and writes the month before as month_before', () => {
+    expect(portalResultsPeriodSearch({ period: '2026-08', compare: '2026-11' })).toEqual({
+      period: '2026-08',
+      compare: '2026-11',
+    })
+    expect(portalResultsPeriodSearch({ period: '2026-08', compare: '2026-07' })).toEqual({
+      period: '2026-08',
+      compare: 'month_before',
+    })
+    expect(portalResultsPeriodSearch({ period: '28d', compare: '2026-07' })).toEqual({
+      period: '28d',
+      compare: 'previous',
+    })
+  })
+
   it('gives a comparison the period does not offer that period’s own, still on', () => {
     expect(portalResultsPeriodSearch({ period: '28d', compare: 'month_before' })).toEqual(
       { period: '28d', compare: 'previous' },

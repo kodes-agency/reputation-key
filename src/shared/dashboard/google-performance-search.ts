@@ -10,7 +10,11 @@ import {
   GOOGLE_PERIOD_PROFILE,
   defaultCompareOf,
 } from '#/shared/domain/period/period-profile'
-import { createPeriodSearch, periodSchema } from '#/shared/dashboard/period-search'
+import {
+  createPeriodSearch,
+  periodCompareChoiceSchema,
+  periodSchema,
+} from '#/shared/dashboard/period-search'
 import {
   PERIOD_COMPARES,
   PERIOD_COMPARE_OFF,
@@ -48,6 +52,8 @@ export const isGooglePerformanceMonth = isPeriodMonth
 export const isGooglePerformancePeriod = isPeriod
 export const googlePerformanceCompareFits = periodCompareFits
 export const googlePerformancePeriodSchema = periodSchema
+/** What a request may carry for `compare`: a comparison word, a month, or `off`. */
+export const googlePerformanceCompareChoiceSchema = periodCompareChoiceSchema
 
 export function googlePerformanceCompareDefault(
   period: GooglePerformancePeriod,

@@ -26,6 +26,12 @@ export const getPropertyGoogleSearchWordsInputSchema = z
      * before. Omitted or `true`: the month before is read for comparison.
      */
     compare: z.boolean().optional(),
+    /**
+     * `YYYY-MM`: the month to read instead of the month before `month`, when
+     * the page compares two whole months (ADR 0050 §10, amended 2026-12-02). Ignored
+     * without `month`, when it is `month` itself, or when Google does not serve it.
+     */
+    compareMonth: z.string().regex(GOOGLE_SEARCH_WORDS_MONTH_PATTERN).optional(),
   })
   .strict()
 

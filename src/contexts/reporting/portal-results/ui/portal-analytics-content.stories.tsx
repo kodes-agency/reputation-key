@@ -7,6 +7,7 @@ import {
   RESULTS_COMPARE_OFF,
   RESULTS_HEALTHY as healthy,
   RESULTS_MATCHED,
+  RESULTS_MATCHED_MONTH,
   RESULTS_SHORTER_MONTH,
   RESULTS_NOTHING_EARLIER,
   RESULTS_THIN,
@@ -482,6 +483,27 @@ export const CountingBeganPartWay390: Story = {
   parameters: PHONE,
 }
 
+/** A month picked against July, counted from 14 July: days 14 to 30 of each are compared. */
+export const MonthCountedFromJul14: Story = {
+  args: { data: RESULTS_MATCHED_MONTH },
+  play: playInThemes(async ({ canvas }) => {
+    await expect(
+      canvas.getByText(
+        'First scan or rating on Jul 14, so the change is read over the same 17 days in both periods.',
+      ),
+    ).toBeVisible()
+    await expect(canvas.getAllByText(/Nov 14 – 30 against Jul 14 – 30/)[0]).toBeVisible()
+  }),
+}
+export const MonthCountedFromJul14At320: Story = {
+  ...MonthCountedFromJul14,
+  parameters: NARROW,
+}
+export const MonthCountedFromJul14At390: Story = {
+  ...MonthCountedFromJul14,
+  parameters: PHONE,
+}
+
 /** A month against a shorter one: the totals AND a day's rate must agree before it wears colour. */
 export const MonthAgainstShorterMonth: Story = {
   args: { data: RESULTS_SHORTER_MONTH },
@@ -496,7 +518,7 @@ export const NoEarlierRecords: Story = {
   play: playInThemes(async ({ canvas }) => {
     await expect(
       canvas.getByText(
-        'First scan or rating on Sep 10: nothing earlier to compare with yet.',
+        'First scan or rating on Sep 10: no counted days to compare with yet.',
       ),
     ).toBeVisible()
     await expect(canvas.getByText('Yes, 412 guests scanned the code')).toBeVisible()

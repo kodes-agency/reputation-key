@@ -9,7 +9,7 @@
 
 import type { PortalAnalyticsData } from '#/contexts/reporting/portal-results/contracts'
 import { formatNumber } from '#/shared/format/format'
-import { dayCount } from './portal-results-window'
+import { dayCount, formatDayRange } from './portal-results-window'
 
 export type EmptyResults =
   /** Not live: there is nothing to count until it is published and its code is out. */
@@ -68,13 +68,12 @@ function windowName(days: PortalAnalyticsData['localDays']): {
   length: number
 } {
   const length = dayCount(days.start, days.end)
-  const earlier =
-    days.compareStart === null || days.compareEnd === null
-      ? length
-      : dayCount(days.compareStart, days.compareEnd)
   return {
     now: length === 1 ? 'on this day' : `in these ${length} days`,
-    before: earlier === 1 ? 'the day before' : `the ${earlier} days before`,
+    before:
+      days.compareStart === null || days.compareEnd === null
+        ? 'the compared days'
+        : formatDayRange(days.compareStart, days.compareEnd),
     length,
   }
 }
@@ -82,7 +81,7 @@ function windowName(days: PortalAnalyticsData['localDays']): {
 export function quietLine(data: PortalAnalyticsData): string | null {
   const name = windowName(data.localDays)
   const { scans, others } = priorOf(data.kpis)
-  const inPrior = name.length === 1 ? name.before : `in ${name.before}`
+  const inPrior = `in ${name.before}`
   if (scans > 0) {
     return `No scans ${name.now} (${formatNumber(scans)} ${inPrior}). Check the printed code is still in place.`
   }

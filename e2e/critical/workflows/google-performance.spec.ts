@@ -522,6 +522,62 @@ test.describe('Critical workflow: live Google Performance', () => {
     await expect(page).toHaveURL(new RegExp(`period=${month.period}`))
   })
 
+  test('picks a month to compare with, and opens the same link again', async ({
+    page,
+  }) => {
+    const { propertyId } = await seedPerformanceProperty()
+    await signIn(page)
+    const month = lastWholeMonth()
+    const today = propertyLocalDate(0)
+    // Three whole months back: neither the month shown nor the month before it.
+    const other = new Date(Date.UTC(today.year, today.month - 4, 1))
+    const otherPeriod = `${other.getUTCFullYear()}-${String(other.getUTCMonth() + 1).padStart(2, '0')}`
+    const otherLabel = new Intl.DateTimeFormat('en-US', {
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'UTC',
+    }).format(other)
+
+    await page.goto(
+      `/properties/${propertyId}/google?period=${month.period}&compare=month_before`,
+    )
+    const region = page.getByRole('main')
+    await expect(region.getByText('Is your profile being seen more?')).toBeVisible()
+
+    await region.getByRole('combobox', { name: 'Compare with' }).click()
+    await page.getByRole('option', { name: 'Pick a month…' }).click()
+    const grid = page.getByRole('group', { name: 'Pick a month' })
+    // The month being looked at cannot be compared with itself.
+    await expect(
+      grid.getByRole('button', {
+        name: `${month.label}, not available: This is the month you are looking at`,
+      }),
+    ).toHaveAttribute('aria-disabled', 'true')
+    await grid.getByRole('button', { name: otherLabel }).click()
+
+    await expect(page).toHaveURL(new RegExp(`compare=${otherPeriod}`))
+    await expect(region.getByText('Is your profile being seen more?')).toBeVisible()
+    await expect(region.getByRole('combobox', { name: 'Compare with' })).toContainText(
+      otherLabel,
+    )
+
+    // The link carries the pair, so it opens the same comparison.
+    await page.reload()
+    await expect(region.getByText('Is your profile being seen more?')).toBeVisible()
+    await expect(region.getByRole('combobox', { name: 'Compare with' })).toContainText(
+      otherLabel,
+    )
+
+    // A month that cannot be compared with opens the default comparison, still on.
+    await page.goto(
+      `/properties/${propertyId}/google?period=${month.period}&compare=${month.period}`,
+    )
+    await expect(region.getByText('Is your profile being seen more?')).toBeVisible()
+    await expect(region.getByRole('combobox', { name: 'Compare with' })).toContainText(
+      'The month before',
+    )
+  })
+
   test('compares with last year, and says so when Google has no figures for those dates', async ({
     page,
   }) => {

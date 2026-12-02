@@ -107,6 +107,9 @@ function GapStripPlot({ model }: Readonly<{ model: RunningChartModel }>) {
             />
           </PlotSvg>
         </div>
+        {strip.note === null ? null : (
+          <p className="text-xs text-muted-foreground">{strip.note}</p>
+        )}
       </div>
     </div>
   )

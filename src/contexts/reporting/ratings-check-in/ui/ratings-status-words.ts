@@ -2,6 +2,7 @@
 // today has added so far, and what is loading while the old report stays on
 // screen. Dates come from the report's own windows, so the words and the figures
 // cannot disagree. Pure.
+import { isPeriodMonth } from '#/shared/domain/period/period-vocabulary'
 import { periodLabel, type PeriodSelection } from '#/components/ui/period-control-words'
 import { isPeriodPreset } from '#/shared/domain/period/period-vocabulary'
 import type { RatingsCheckIn } from '../contracts'
@@ -37,7 +38,9 @@ function loadingWhat(pending: PeriodSelection, report: RatingsCheckIn): string {
       : periodLabel(pending.period, false)
   }
   if (pending.compare === report.period.compare) return 'fresh figures'
-  return pending.compare === 'off' ? 'this period on its own' : 'the earlier period'
+  if (pending.compare === 'off') return 'this period on its own'
+  if (isPeriodMonth(pending.compare)) return periodLabel(pending.compare, false)
+  return 'the earlier period'
 }
 
 /** "Loading October 2026… still showing Nov 4 – Dec 1". */

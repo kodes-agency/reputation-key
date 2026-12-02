@@ -3,6 +3,7 @@ import type { ProviderContentLeaseDto } from '#/shared/domain/provider-content-l
 import type {
   GooglePerformanceCompare,
   GooglePerformanceCompareChoice,
+  GooglePerformanceMonth,
   GooglePerformancePeriod,
 } from '#/shared/dashboard/google-performance-search'
 
@@ -141,6 +142,11 @@ export type GooglePerformancePeriodV2 = Readonly<{
    * `comparison.kind` says what was read.
    */
   compare: GooglePerformanceCompareChoice
+  /**
+   * The month compared with when `comparison.kind` is `month`, earlier or later
+   * than the period's own (ADR 0050 §10, amended 2026-12-02); null otherwise.
+   */
+  compareMonth: GooglePerformanceMonth | null
   /** A month that holds confirmed local yesterday runs through it ("November so far"). */
   monthInProgress: boolean
   timezone: string
@@ -167,7 +173,7 @@ export type GooglePerformanceComparisonV2 = Readonly<{
    * there is no comparison. `none`: the comparison starts before the look-back,
    * so it was not requested.
    */
-  kind: GooglePerformanceCompare | 'none' | 'off'
+  kind: GooglePerformanceCompare | 'month' | 'none' | 'off'
   /**
    * `off`: comparing is off; the page shows the current window alone and says
    * nothing about a comparison. `ready`: Google returned figures for some earlier day. `no_figures`: none,

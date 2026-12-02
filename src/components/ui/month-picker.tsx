@@ -40,6 +40,19 @@ export type MonthGridProps = Readonly<{
   earliestReason: string
   /** The latest month is still running: it reads "so far". Defaults to true. */
   latestInProgress?: boolean
+  /**
+   * Months inside the window that still cannot be chosen, each with its reason:
+   * "This is the month you are looking at", "Still in progress", "Not counted
+   * before Jul 14". They are drawn disabled, never hidden.
+   */
+  disabledMonths?: readonly Readonly<{ month: string; reason: string }>[]
+  /** The month the page is looking at: it reads "viewing" and is never pickable. */
+  shownMonth?: string
+  /**
+   * The line under the grid; "{first}" becomes the first month that can be
+   * picked. Left out, the grid says nothing there.
+   */
+  note?: string
 }>
 
 export type MonthGridCell = Readonly<{
@@ -52,6 +65,8 @@ export type MonthGridCell = Readonly<{
   reason: string | null
   soFar: boolean
   chosen: boolean
+  /** The month the page is looking at. */
+  shown: boolean
 }>
 
 export type MonthGridYear = Readonly<{ year: number; cells: readonly MonthGridCell[] }>
@@ -76,7 +91,10 @@ export function monthGridYears({
   latest,
   earliestReason,
   latestInProgress = true,
-}: Omit<MonthGridProps, 'onValueChange'>): readonly MonthGridYear[] {
+  disabledMonths = [],
+  shownMonth,
+}: Omit<MonthGridProps, 'onValueChange' | 'note'>): readonly MonthGridYear[] {
+  const reasons = new Map(disabledMonths.map(({ month, reason }) => [month, reason]))
   const first = monthOrdinal(earliest)
   const last = monthOrdinal(latest)
   const years: MonthGridYear[] = []
@@ -87,8 +105,12 @@ export function monthGridYears({
       const key = `${year}-${pad(month)}`
       const ordinal = year * MONTHS_PER_YEAR + index
       const reason =
-        ordinal < first ? earliestReason : ordinal > last ? NOT_STARTED : null
-      const soFar = ordinal === last && latestInProgress
+        ordinal < first
+          ? earliestReason
+          : ordinal > last
+            ? NOT_STARTED
+            : (reasons.get(key) ?? null)
+      const soFar = ordinal === last && latestInProgress && reason === null
       const title = formatMonthYear(monthInstant(year, month), 'UTC') ?? key
       return {
         value: key,
@@ -101,6 +123,7 @@ export function monthGridYears({
         reason,
         soFar,
         chosen: key === value,
+        shown: key === shownMonth,
       }
     })
     years.push({ year, cells })
@@ -141,10 +164,19 @@ export function MonthGrid(props: MonthGridProps) {
   const years = monthGridYears(props)
   const cells = years.flatMap((year) => year.cells)
   const rootRef = useRef<HTMLDivElement>(null)
+  const reasons = monthGridReasons(years)
+  const firstPickable = earliestName(
+    cells
+      .filter((cell) => !cell.disabled)
+      .map((cell) => cell.value)
+      .sort()[0] ?? props.earliest,
+  )
   // One tab stop: the chosen month, else the latest one that can be chosen.
   const fallback =
     cells.find((cell) => cell.chosen && !cell.disabled) ??
-    cells.find((cell) => cell.value === props.latest)
+    cells
+      .filter((cell) => !cell.disabled)
+      .sort((a, b) => b.value.localeCompare(a.value))[0]
   const [stop, setStop] = useState<string | null>(null)
   const stopValue = cells.some((cell) => cell.value === stop)
     ? stop
@@ -187,7 +219,7 @@ export function MonthGrid(props: MonthGridProps) {
                   aria-disabled={cell.disabled || undefined}
                   title={cell.reason ?? undefined}
                   tabIndex={cell.value === stopValue ? 0 : -1}
-                  className={CELL_CLASS}
+                  className={cn(CELL_CLASS, cell.shown && 'border-primary')}
                   onClick={() => {
                     if (!cell.disabled) onValueChange(cell.value)
                   }}
@@ -198,16 +230,80 @@ export function MonthGrid(props: MonthGridProps) {
                   {cell.soFar ? (
                     <small className="text-[10.5px] font-normal opacity-80">so far</small>
                   ) : null}
+                  {cell.shown ? (
+                    <small className="text-[10.5px] font-normal">viewing</small>
+                  ) : null}
                 </button>
               )
             })}
           </div>
         </section>
       ))}
-      <p className="mt-1 text-xs text-muted-foreground">
-        {`Months from ${earliestName(props.earliest)} on. If Google has nothing for one, the page says so.`}
-      </p>
+      <MonthReasons lines={reasons} />
+      {props.note === undefined ? null : (
+        <p className="mt-1 text-xs text-muted-foreground">
+          {props.note.replace('{first}', firstPickable)}
+        </p>
+      )}
     </div>
+  )
+}
+
+export type MonthReasonLine = Readonly<{ months: string; reason: string }>
+
+/**
+ * Why each greyed month is greyed, one line per reason, oldest first. The
+ * months before the first one that can be picked read "Before Jul 2026" with
+ * the reason nearest to it; a longer run elsewhere reads "Apr – Dec 2026".
+ */
+export function monthGridReasons(years: readonly MonthGridYear[]): MonthReasonLine[] {
+  const cells = [...years].reverse().flatMap((year) => year.cells)
+  const name = (cell: MonthGridCell) => earliestName(cell.value)
+  const firstOpen = cells.findIndex((cell) => !cell.disabled)
+  const runs: { from: number; to: number; reason: string }[] = []
+  for (let at = 0; at < cells.length;) {
+    const reason = cells[at]?.reason ?? null
+    let end = at + 1
+    while (reason !== null && cells[end]?.reason === reason) end += 1
+    if (reason !== null) runs.push({ from: at, to: end - 1, reason })
+    at = end
+  }
+  const leading = runs.filter((run) => firstOpen > 0 && run.to < firstOpen)
+  const nearest = leading[leading.length - 1]
+  const opening = cells[firstOpen]
+  return runs.flatMap((run): MonthReasonLine[] => {
+    const first = cells[run.from]
+    const last = cells[run.to]
+    if (first === undefined || last === undefined) return []
+    if (leading.includes(run)) {
+      return run === nearest && opening !== undefined
+        ? [{ months: `Before ${name(opening)}`, reason: run.reason }]
+        : []
+    }
+    const months =
+      run.from === run.to
+        ? name(first)
+        : first.value.slice(0, 4) === last.value.slice(0, 4)
+          ? `${first.label} – ${name(last)}`
+          : `${name(first)} – ${name(last)}`
+    return [{ months, reason: run.reason }]
+  })
+}
+
+function MonthReasons({ lines }: Readonly<{ lines: readonly MonthReasonLine[] }>) {
+  if (lines.length === 0) return null
+  return (
+    <ul
+      data-slot="month-reasons"
+      className="m-0 mt-1 flex list-none flex-col gap-0.5 p-0 text-xs text-muted-foreground"
+    >
+      {lines.map((line) => (
+        <li key={line.months}>
+          <span className="font-medium text-foreground">{line.months}</span>
+          {`: ${line.reason}`}
+        </li>
+      ))}
+    </ul>
   )
 }
 

@@ -143,7 +143,9 @@ and actions supply server state.
   and a Compare switch, off by default, that opens the comparison choice with its
   dates; `?period=&compare=`, where an absent or `off` `?compare=` is off and an old
   `previous|month_before|last_year` link opens with the switch on; owner decision
-  2026-12-01): every page
+  2026-12-01; for a month period Compare with ends with "Pick a month…", which opens the
+  month grid with the months that cannot be compared with disabled and their reason, and
+  `?compare=YYYY-MM` names the pick, 2026-12-02): every page
   that adopts it takes its look-back, window end and defaults from a `PeriodProfile`
   (`#/shared/domain/period/period-profile`) and keeps no list of its own; the Property
   Google and Ratings pages are its users (Ratings: `?period=&compare=`, an old `?range=`

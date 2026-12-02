@@ -259,5 +259,9 @@ describe('status words', () => {
     expect(ratingsLoadingWords({ period: '28d', compare: 'previous' }, BUSY)).toBe(
       'Loading the earlier period… still showing Nov 4 – Dec 1',
     )
+    // A picked month can be later than the one shown: it is named, never "earlier".
+    expect(ratingsLoadingWords({ period: '28d', compare: '2026-12' }, BUSY)).toBe(
+      'Loading December 2026… still showing Nov 4 – Dec 1',
+    )
   })
 })

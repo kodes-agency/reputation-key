@@ -69,7 +69,7 @@ describe('emptyResults', () => {
   it('keeps the strip for a quiet window on a live portal and names the drop', () => {
     expect(emptyResults(quiet({ scans: 40 }), live)).toEqual({
       kind: 'quiet',
-      line: 'No scans in these 28 days (40 in the 28 days before). Check the printed code is still in place.',
+      line: 'No scans in these 28 days (40 in Aug 6 – Sep 2). Check the printed code is still in place.',
     })
   })
 
@@ -98,14 +98,14 @@ describe('emptyResults', () => {
     }
     expect(emptyResults(day, live)).toEqual({
       kind: 'quiet',
-      line: 'No scans on this day (3 the day before). Check the printed code is still in place.',
+      line: 'No scans on this day (3 in Sep 29). Check the printed code is still in place.',
     })
   })
 
   it('still calls a window quiet when only notes were left in the period before', () => {
     expect(emptyResults(quiet({ notes: 2 }), live)).toEqual({
       kind: 'quiet',
-      line: 'Nothing was recorded in these 28 days, but there was activity in the 28 days before. Check the printed code is still in place.',
+      line: 'Nothing was recorded in these 28 days, but there was activity in Aug 6 – Sep 2. Check the printed code is still in place.',
     })
   })
 

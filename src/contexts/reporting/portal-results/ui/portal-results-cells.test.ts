@@ -42,7 +42,7 @@ describe('cellsFor on a healthy window', () => {
   it('compares qualified scans by the absolute change, against the named period', () => {
     expect(cell(RESULTS_HEALTHY, 'scans')).toMatchObject({
       value: '412',
-      detail: '+31 vs the 28 days before',
+      detail: '+31 vs Aug 6 – Sep 2',
     })
   })
 
@@ -68,7 +68,7 @@ describe('cellsFor on a healthy window', () => {
   it('compares private notes by the absolute change', () => {
     expect(cell(RESULTS_HEALTHY, 'notes')).toMatchObject({
       value: '9',
-      detail: '+2 vs the 28 days before',
+      detail: '+2 vs Aug 6 – Sep 2',
     })
   })
 })
@@ -84,8 +84,8 @@ describe('cellsFor: signs and the comparison toggle', () => {
       kpis: { ...RESULTS_HEALTHY.kpis, scans: resultsCount(412, 412) },
     }
 
-    expect(cell(fell, 'scans')?.detail).toBe('−12 vs the 28 days before')
-    expect(cell(flat, 'scans')?.detail).toBe('No change vs the 28 days before')
+    expect(cell(fell, 'scans')?.detail).toBe('−12 vs Aug 6 – Sep 2')
+    expect(cell(flat, 'scans')?.detail).toBe('No change vs Aug 6 – Sep 2')
   })
 
   it('says a fall in Google opens beside the share, with a true minus sign', () => {
@@ -133,7 +133,7 @@ describe('cellsFor: honest about what it cannot say', () => {
       },
     }
 
-    expect(cell(more, 'ratings')?.detail).toBe('+15 vs the 28 days before')
+    expect(cell(more, 'ratings')?.detail).toBe('+15 vs Aug 6 – Sep 2')
   })
 
   it('shows no average below the floor and says how many ratings there are', () => {
@@ -203,7 +203,7 @@ describe('cellsFor: honest about what it cannot say', () => {
       detail: 'Recent activity is still processing.',
     })
     // Shares cannot be stated over a scan count that is not known.
-    expect(cell(updating, 'ratings')?.detail).toBe('+15 vs the 28 days before')
+    expect(cell(updating, 'ratings')?.detail).toBe('+15 vs Aug 6 – Sep 2')
   })
 
   it('says Google opens cannot be counted when clicks never recorded their link', () => {
@@ -274,8 +274,8 @@ describe('measureCells: the overview strip, which has no single-Portal payload',
   it('gives no share when the funnel is withheld, and says the change instead', () => {
     const cells = measureCells({ ...input, funnel: null }, { compare: true })
 
-    expect(find(cells, 'ratings')?.detail).toBe('+15 vs the 28 days before')
-    expect(find(cells, 'googleOpens')?.detail).toBe('+4 vs the 28 days before')
+    expect(find(cells, 'ratings')?.detail).toBe('+15 vs Aug 6 – Sep 2')
+    expect(find(cells, 'googleOpens')?.detail).toBe('+4 vs Aug 6 – Sep 2')
   })
 
   it('never prints a share over 100% from the funnel either', () => {
@@ -284,7 +284,7 @@ describe('measureCells: the overview strip, which has no single-Portal payload',
       { compare: true },
     )
 
-    expect(find(cells, 'ratings')?.detail).toBe('+15 vs the 28 days before')
+    expect(find(cells, 'ratings')?.detail).toBe('+15 vs Aug 6 – Sep 2')
     // Each share is held to its own 100%: Google opens still fit within the scans.
     expect(find(cells, 'googleOpens')?.detail).toBe('64% of scans')
   })

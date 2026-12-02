@@ -56,10 +56,10 @@ describe('earlierNote', () => {
         earlierState: 'none_yet',
         dataStartLocalDate: '2026-09-10',
       }),
-    ).toBe('First scan or rating on Sep 10: nothing earlier to compare with yet.')
+    ).toBe('First scan or rating on Sep 10: no counted days to compare with yet.')
     expect(
       earlierNote({ ...view, earlierState: 'none_yet', dataStartLocalDate: null }),
-    ).toBe('Nothing has been counted yet, so there is nothing earlier to compare with.')
+    ).toBe('Nothing has been counted yet, so there are no counted days to compare with.')
   })
 
   it('says the change is read over the days both periods have', () => {
@@ -70,6 +70,8 @@ describe('earlierNote', () => {
         dataStartLocalDate: '2026-08-20',
         matched: {
           days: 14,
+          shown: { start: '2026-09-17', end: '2026-09-30' },
+          compared: { start: '2026-08-20', end: '2026-09-02' },
           kpis: view.matched?.kpis ?? RESULTS_HEALTHY.kpis,
           ratingDistribution: [],
           priorRatingDistribution: [],

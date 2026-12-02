@@ -86,7 +86,7 @@ export const StripShowsTheFiveMeasures: Story = {
     const strip = within(within(canvasElement).getByLabelText('Portal results'))
     await expect(strip.getByText('Scans')).toBeInTheDocument()
     await expect(strip.getByText('1,607')).toBeInTheDocument()
-    await expect(strip.getByText('+117 vs the 30 days before')).toBeInTheDocument()
+    await expect(strip.getByText('+117 vs Aug 2 – Aug 31')).toBeInTheDocument()
     await expect(strip.getByText('450')).toBeInTheDocument()
     await expect(strip.getByText('28% of scans')).toBeInTheDocument()
     await expect(strip.getByText('236')).toBeInTheDocument()

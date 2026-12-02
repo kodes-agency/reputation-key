@@ -29,6 +29,9 @@ const buttonVariants = cva(
         link: 'text-link underline-offset-4 hover:underline',
         'row-name':
           'min-w-0 shrink justify-start whitespace-normal break-words text-left text-link underline-offset-4 hover:underline',
+        // A full-width row in a list of choices: label left, chevron right.
+        'choice-row':
+          'w-full justify-between rounded-lg px-2 text-left font-medium hover:bg-muted',
         'scope-label':
           'flex max-w-full min-w-0 shrink items-center justify-start gap-1 rounded-sm text-xs font-normal text-muted-foreground transition-none outline-none hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 max-md:-ml-2 max-md:h-(--control-touch) max-md:rounded-md max-md:px-2 max-md:text-[13px] max-md:font-medium max-md:text-foreground',
       },

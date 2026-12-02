@@ -11,7 +11,7 @@ const shown = googlePerformanceReportFixture()
 
 describe('googlePerformanceShownDates', () => {
   it('names the window on screen', () => {
-    expect(googlePerformanceShownDates(shown)).toBe('Nov 2 – Nov 29')
+    expect(googlePerformanceShownDates(shown)).toBe('Nov 2 – 29')
   })
 })
 
@@ -30,10 +30,10 @@ describe('googlePerformanceLoadingWords', () => {
         { period: '2026-10', compare: 'month_before' },
         shown,
       ),
-    ).toBe('Loading October 2026 from Google… still showing Nov 2 – Nov 29')
+    ).toBe('Loading October 2026 from Google… still showing Nov 2 – 29')
     expect(
       googlePerformanceLoadingWords({ period: '91d', compare: 'previous' }, shown),
-    ).toBe('Loading the last 3 months from Google… still showing Nov 2 – Nov 29')
+    ).toBe('Loading the last 3 months from Google… still showing Nov 2 – 29')
   })
 
   it('names the month so far for the month in progress', () => {
@@ -48,7 +48,7 @@ describe('googlePerformanceLoadingWords', () => {
   it('says fresh figures when only a refresh is under way', () => {
     expect(
       googlePerformanceLoadingWords({ period: '28d', compare: 'previous' }, shown),
-    ).toBe('Loading fresh figures from Google… still showing Nov 2 – Nov 29')
+    ).toBe('Loading fresh figures from Google… still showing Nov 2 – 29')
   })
 
   it('says what a comparison change loads', () => {

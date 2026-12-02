@@ -391,6 +391,88 @@ describe('getPropertyGooglePerformance', () => {
     expect(calls(result)?.current).toEqual({ total: 112, days: 28 })
   })
 
+  it('reads a month against a later month with one request when both fit in 360 days', async () => {
+    const { read, fetchReport } = setup()
+
+    const result = await read('2026-08', '2026-10')
+
+    expect(fetchReport).toHaveBeenCalledTimes(1)
+    expect(fetchReport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        startLocalDate: '2026-08-01',
+        endLocalDate: '2026-10-31',
+      }),
+      ACTOR,
+      expect.anything(),
+      'access-token',
+    )
+    const report = ready(result)
+    expect(report.period).toMatchObject({
+      compare: '2026-10',
+      compareMonth: '2026-10',
+      comparison: { startLocalDate: '2026-10-01', endLocalDate: '2026-10-31' },
+    })
+    expect(report.comparison).toEqual({
+      kind: 'month',
+      status: 'ready',
+      returnedDays: 31,
+      failure: null,
+    })
+    expect(calls(result)?.change).toMatchObject({ current: 93, comparison: 93 })
+  })
+
+  it('reads a month against a month a year away with two requests sent together', async () => {
+    const { read, fetchReport } = setup()
+
+    const result = await read('2026-10', '2025-07')
+
+    expect(fetchReport).toHaveBeenCalledTimes(2)
+    expect(
+      fetchReport.mock.calls.map(([request]) => [
+        request.startLocalDate,
+        request.endLocalDate,
+      ]),
+    ).toEqual([
+      ['2026-10-01', '2026-10-31'],
+      ['2025-07-01', '2025-07-31'],
+    ])
+    expect(ready(result).comparison).toMatchObject({
+      kind: 'month',
+      status: 'ready',
+      returnedDays: 31,
+    })
+  })
+
+  it('keeps the current month and says so when the far month fails', async () => {
+    const { read } = setup({
+      fetchReport: async (request) => {
+        if (request.startLocalDate === '2025-07-01') {
+          throw createGoogleCallError('fetchPerformanceReport', 'upstream_error')
+        }
+        return answer(request)
+      },
+    })
+
+    const result = await read('2026-10', '2025-07')
+
+    expect(ready(result).comparison).toMatchObject({ kind: 'month', status: 'failed' })
+    expect(calls(result)?.current).toEqual({ total: 93, days: 31 })
+    expect(ready(result).daily.every((series) => series.comparison === null)).toBe(true)
+  })
+
+  it('reads the default comparison, still on, when the month compared with is still running', async () => {
+    const { read, fetchReport } = setup()
+
+    const result = await read('2026-08', '2026-11')
+
+    expect(fetchReport).toHaveBeenCalledTimes(1)
+    expect(ready(result).period).toMatchObject({
+      compare: 'month_before',
+      compareMonth: null,
+    })
+    expect(ready(result).comparison.kind).toBe('month_before')
+  })
+
   it('does not send last year when under three seconds are left', async () => {
     const { read, fetchReport } = setup({ readings: [0, 12_500, 12_600] })
 

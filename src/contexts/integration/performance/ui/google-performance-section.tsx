@@ -33,7 +33,10 @@ import {
   GooglePerformanceSourceStatus,
 } from './google-performance-report'
 import { GooglePerformanceSearchWordsBand } from './google-performance-search-words-band'
-import { searchWordsMonthFor } from './google-search-words-view'
+import {
+  searchWordsCompareMonthFor,
+  searchWordsMonthFor,
+} from './google-search-words-view'
 import type { GoogleSearchWordsServerFns } from './use-google-search-words'
 import { GooglePerformanceSkeleton } from './google-performance-states'
 import { useFocusLeavesInert } from '#/components/hooks/use-focus-leaves-inert'
@@ -349,6 +352,11 @@ function GooglePerformanceRetained({
                         comparing={report.comparison.status !== 'off'}
                         month={searchWordsMonthFor(
                           report.period.key,
+                          report.period.confirmedThroughLocalDate,
+                        )}
+                        compareMonth={searchWordsCompareMonthFor(
+                          report.period.key,
+                          report.period.compareMonth,
                           report.period.confirmedThroughLocalDate,
                         )}
                       />
