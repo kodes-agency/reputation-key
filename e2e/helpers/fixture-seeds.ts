@@ -181,6 +181,10 @@ export async function seedProperty(input: {
   name: string
   slug: string
   grantAccessToUserId?: string
+  /** As the import stores it: street lines, town, region, postal code, joined by ", ". */
+  address?: string
+  /** Google's display name for the primary category ("Hotel", "Italian restaurant"). */
+  googlePrimaryCategory?: string
   googleBinding?: Readonly<{
     connectionId: string
     accountId: string
@@ -208,10 +212,12 @@ export async function seedProperty(input: {
         lifecycle_state, source_epoch,
         google_connection_id, gbp_account_id, gbp_location_id,
         google_binding_state, profile_source, profile_confirmed_at,
-        profile_confirmed_by)
+        profile_confirmed_by, address, google_primary_category,
+        google_primary_category_updated_at)
      VALUES ($1, $2, $3, 'America/New_York', 'US', 'manual',
              'active', $4,
-             $5, $6, $7, $8, $9, $10, $11)
+             $5, $6, $7, $8, $9, $10, $11, $12, $13,
+             CASE WHEN $13::varchar IS NULL THEN NULL ELSE now() END)
      RETURNING id`,
     [
       input.organizationId,
@@ -225,6 +231,8 @@ export async function seedProperty(input: {
       binding ? 'tenant_confirmed' : 'legacy',
       binding ? new Date() : null,
       confirmedBy,
+      input.address ?? null,
+      input.googlePrimaryCategory ?? null,
     ],
   )
   const propertyId = rows[0].id
