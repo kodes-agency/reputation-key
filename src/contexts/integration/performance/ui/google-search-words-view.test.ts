@@ -55,7 +55,7 @@ const group = (view: GroupsView, id: string) => view.groups.find((line) => line.
 
 describe('the groups', () => {
   it('puts each search where its words say, with Other always listed', () => {
-    const view = groupsView()
+    const view = groupsView({ ...alone() })
     expect(view.groups.map((line) => line.label)).toEqual([
       'Your name',
       'Your area',
@@ -85,11 +85,15 @@ describe('the groups', () => {
   })
 
   it('weighs each group as a share "of counted"', () => {
-    expect(group(groupsView(), 'name')?.share).toBe('42% of counted')
+    expect(group(groupsView({ ...alone() }), 'name')?.share).toBe('42% of counted')
+  })
+
+  it('claims no share beside paired bars, which count only the phrases in both months', () => {
+    expect(groupsView().groups.every((line) => line.share === '')).toBe(true)
   })
 
   it('has only name, area and Other for a business with no word list', () => {
-    const view = groupsView({}, { family: null })
+    const view = groupsView({ ...alone() }, { family: null })
     expect(group(view, 'want')).toBeUndefined()
     expect(group(view, 'kind')).toBeUndefined()
     // every search that names Boston is area, with or without a want or a kind
@@ -218,7 +222,8 @@ describe('a list cut at the cap', () => {
     const view = cut()
     expect(view.answer).toBe('RepKey read the first 11 phrases Google sent')
     expect(view.hint).toMatch(/does not say in what order/)
-    expect(view.bar).toEqual([])
+    expect(view.pairLabel).toBeNull()
+    expect(view.key.compared).toBeNull()
     expect(view.groups.every((line) => line.share === '')).toBe(true)
     expect(view.coverage).toMatch(/RepKey read the first 11 phrases Google sent/)
     expect(view.coverage).not.toMatch(/Google sent no more than this/)
@@ -256,14 +261,52 @@ describe('Compare on', () => {
     })
   })
 
-  it('draws the month before as a thinner bar that includes searches only it listed', () => {
+  it('pairs each group on the phrases counted in both months, so bar and number agree', () => {
     const view = groupsView()
-    expect(view.barBefore).not.toBeNull()
-    const before = (id: string) =>
-      view.barBefore?.find((segment) => segment.id === id)?.weight
-    // last month: "harborline restaurant" (20) is only in the month before and "harborline suites parking" (18) was counted then
-    expect(before('name')).toBe(268)
-    expect(before('area')).toBe(61)
+    const figures = view.groups.map((line) => [line.id, line.value, line.was])
+    // "cheap hotel boston waterfront" (fewer than 15 then) and the aquarium search (not listed then) are not in both
+    expect(figures).toEqual([
+      ['name', '252', '230 in Sep'],
+      ['area', '96', '61 in Sep'],
+      ['want', '53', '45 in Sep'],
+      ['kind', '140', '138 in Sep'],
+      ['other', '0', '0 in Sep'],
+    ])
+    expect(group(view, 'want')?.change).toMatchObject({
+      change: { current: 53, comparison: 45 },
+    })
+  })
+
+  it('puts every group on one zero-based scale, the shown bar first and the compared one grey', () => {
+    const view = groupsView()
+    // the highest figure is 252, so its bar is the full track
+    expect(group(view, 'name')?.bars).toEqual({ shown: 1, compared: 230 / 252 })
+    expect(group(view, 'area')?.bars.shown).toBeCloseTo(96 / 252)
+    expect(group(view, 'other')?.bars).toEqual({ shown: 0, compared: 0 })
+    expect(group(view, 'name')?.barWords).toBe(
+      'Your name: 252 in October 2026, 230 in September 2026',
+    )
+  })
+
+  it('names the two months in the header and the key, shown first', () => {
+    const view = groupsView()
+    expect(view.pairLabel).toBe('October against September')
+    expect(view.key).toEqual({ shown: 'October 2026', compared: 'September 2026' })
+    expect(view.comparedName).toBe('September')
+    expect(view.caption).toMatch(/on the 6 phrases counted in both months/)
+  })
+
+  it('adds the year to a month only when the two months are in different years', () => {
+    const view = groupsView({ month: '2027-01', comparisonMonth: '2026-12' })
+    expect(view.pairLabel).toBe('January 2027 against December 2026')
+    expect(view.comparedName).toBe('December 2026')
+  })
+
+  it('draws a single bar per group when no month is compared', () => {
+    const view = groupsView({ ...alone() })
+    expect(view.groups.every((line) => line.bars.compared === null)).toBe(true)
+    expect(view.groups.every((line) => line.was === null)).toBe(true)
+    expect(group(view, 'name')?.bars.shown).toBe(1)
   })
 
   it('has "New in" and "Moved most" for a tap, new meaning not counted last month', () => {
@@ -296,7 +339,7 @@ describe('Compare on', () => {
       '17 · not in the first 11 last month',
     )
     expect(view.comparisonCut).toMatch(/September's list was cut at 11 phrases/)
-    expect(view.barBefore).toBeNull()
+    expect(view.pairLabel).not.toBeNull()
     expect(
       view.list
         .flatMap((entry) => entry.counted)
@@ -316,7 +359,8 @@ describe('Compare on', () => {
   it('says nothing about a comparison when it is off', () => {
     const view = groupsView({ ...alone() })
     expect(view.compare).toBeNull()
-    expect(view.barBefore).toBeNull()
+    expect(view.pairLabel).toBeNull()
+    expect(view.comparedName).toBe('')
     expect(view.news).toEqual([])
     expect(view.changesNote).toBeNull()
     expect(view.groups.every((line) => line.change === null)).toBe(true)
