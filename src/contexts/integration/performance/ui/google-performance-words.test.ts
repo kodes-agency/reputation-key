@@ -15,7 +15,6 @@ import {
   googlePerformanceActionRows,
   googlePerformanceActionsAnswer,
   googlePerformanceActionsHint,
-  googlePerformanceChangeWords,
   googlePerformanceDiscovery,
   googlePerformanceRangeWords,
   googlePerformanceSeasonalNudge,
@@ -89,38 +88,6 @@ describe('googlePerformanceRangeWords', () => {
   })
 })
 
-describe('googlePerformanceChangeWords', () => {
-  it('prints the count first and the percent after it, at any size', () => {
-    expect(googlePerformanceChangeWords(changeOf(3, 6))).toMatchObject({
-      count: '−3',
-      tail: '−50%',
-      direction: 'down',
-    })
-  })
-
-  it('says none before when the earlier total was zero', () => {
-    expect(googlePerformanceChangeWords(changeOf(5, 0))).toMatchObject({
-      count: '+5',
-      tail: 'none before',
-    })
-  })
-
-  it('says No change for a zero difference', () => {
-    expect(googlePerformanceChangeWords(changeOf(8, 8))).toMatchObject({
-      count: 'No change',
-      tail: null,
-      moved: false,
-    })
-  })
-
-  it('keeps the number of a noise-level move but does not call it a move', () => {
-    const words = googlePerformanceChangeWords(changeOf(103, 100))
-    expect(words.count).toBe('+3')
-    expect(words.moved).toBe(false)
-    expect(words.lead).toBe('Within ordinary ups and downs: ')
-  })
-})
-
 describe('the views band', () => {
   it('leads with the count of more or fewer views, never people', () => {
     const up = withFigures(fixture(), { views: [1500, 1000] })
@@ -172,7 +139,7 @@ describe('the views band', () => {
   it('says none before when the earlier total was zero', () => {
     const report = withFigures(fixture(), { views: [20, 0] })
     expect(googlePerformanceViewsHint(report)).toBe(
-      '20 against 0 the 28 days before, none before.',
+      '20 against 0 the 28 days before, none in the 28 days before.',
     )
   })
 
@@ -356,6 +323,82 @@ describe('the actions band', () => {
   })
 })
 
+describe('the actions headline tests the band total as well as each row', () => {
+  // Every row up 12 to 23% and ordinary alone, the sum past 2·√(a+b).
+  const together = () =>
+    withFigures(fixture(), {
+      website: [430, 380],
+      calls: [150, 130],
+      directions: [240, 210],
+      messages: [60, 50],
+    })
+
+  it('says a little more of everything, with the band total, when no row stands out alone', () => {
+    const report = together()
+    const answer = googlePerformanceActionsAnswer(report, rows(report))
+    expect(answer).toBe('A little more of everything · 880 actions, +110 (+14%)')
+  })
+
+  it('says why the rows stay grey while the section is up', () => {
+    const report = together()
+    expect(googlePerformanceActionsHint(report, rows(report))).toBe(
+      'Each alone is an ordinary move; together they are up. Tap a row to see its days.',
+    )
+  })
+
+  it('keeps Much like when the rows and the total are all ordinary', () => {
+    const report = withFigures(fixture(), {
+      website: [51, 50],
+      calls: [31, 30],
+      directions: [21, 20],
+      messages: [11, 10],
+    })
+    expect(googlePerformanceActionsAnswer(report, rows(report))).toBe(
+      'Much like the 28 days before',
+    )
+  })
+
+  const rows = (report: PropertyGooglePerformanceReportV2) =>
+    googlePerformanceActionRows(report)
+})
+
+describe('different lengths', () => {
+  it('leads with the per-day change when the lengths are far apart and both tests agree', () => {
+    const report = withFigures(fixture({ period: '2026-03', compare: 'month_before' }), {
+      views: [4900, 5200],
+    })
+    expect(googlePerformanceViewsAnswer(report)).toMatchObject({
+      answer: 'About 15% fewer profile views a day than in February',
+      tone: 'neutral',
+    })
+  })
+
+  it('says day for day when only the total passes', () => {
+    const report = withFigures(fixture({ period: '2026-03', compare: 'month_before' }), {
+      views: [5000, 4500],
+    })
+    expect(googlePerformanceViewsAnswer(report).answer).toBe(
+      'Much like February, day for day',
+    )
+  })
+
+  it('prints the per-day rate beside the totals when one window is more than 10% longer', () => {
+    const report = withFigures(fixture({ period: '2026-03', compare: 'month_before' }), {
+      views: [4900, 5200],
+    })
+    expect(googlePerformanceViewsHint(report)).toMatch(
+      / A day: [\d,]+ against [\d,]+, −[\d.]+% a day\.$/,
+    )
+  })
+
+  it('does not add a per-day line for a month and the month before it', () => {
+    const report = withFigures(fixture({ period: '2026-10', compare: 'month_before' }), {
+      views: [3100, 3000],
+    })
+    expect(googlePerformanceViewsHint(report)).not.toContain('A day:')
+  })
+})
+
 describe('the discovery band', () => {
   const split = (
     maps: Pair,
@@ -399,7 +442,7 @@ describe('the discovery band', () => {
     )
     const near = split([515, 500], [485, 500], [500, 500], [500, 500])
     expect(googlePerformanceDiscovery(near).hint).toBe(
-      'Almost the same as before: Maps 52% (50% before), phones 50% (50% before).',
+      'Almost the same as the 28 days before: Maps 52% against 50%, phones 50% against 50%.',
     )
   })
 

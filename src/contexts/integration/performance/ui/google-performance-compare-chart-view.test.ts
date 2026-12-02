@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { googlePerformanceReportFixture } from './google-performance-report-fixtures'
 import {
   buildCompareChartModel,
-  changeWords,
   dayGroups,
   rangeWords,
 } from './google-performance-compare-chart-view'
+import { changeWords } from './google-performance-compare-readout'
 
 const build = (
   options: Parameters<typeof googlePerformanceReportFixture>[0],
@@ -60,7 +60,7 @@ describe('changeWords', () => {
   } as const
 
   it('keeps the count and percent for a noise-level move', () => {
-    expect(changeWords(base)).toMatchObject({
+    expect(changeWords(base, 'November')).toMatchObject({
       count: '−3',
       percent: '−50%',
       noise: true,
@@ -68,14 +68,17 @@ describe('changeWords', () => {
     })
   })
 
-  it('says none before when the earlier total was zero', () => {
+  it('names the compared window when its total was zero, never its place in time', () => {
     expect(
-      changeWords({ ...base, current: 5, comparison: 0, diff: 5, percent: null }),
-    ).toMatchObject({ count: '+5', percent: 'none before' })
+      changeWords(
+        { ...base, current: 5, comparison: 0, diff: 5, percent: null },
+        'November',
+      ),
+    ).toMatchObject({ count: '+5', percent: 'none in November' })
   })
 
   it('says no change at zero', () => {
-    expect(changeWords({ ...base, diff: 0, percent: 0 })).toMatchObject({
+    expect(changeWords({ ...base, diff: 0, percent: 0 }, 'November')).toMatchObject({
       count: 'No change',
       direction: 'flat',
     })
@@ -127,7 +130,7 @@ describe('buildCompareChartModel', () => {
     expect(model.restRows[0]?.note).toBe('31 days')
     expect(model.restRows[1]?.note).toBe('30 days')
     expect(model.points.at(-1)?.comparisonDrawn).toBeNull()
-    expect(model.table).toHaveLength(31)
+    expect(model.table.rows).toHaveLength(31)
   })
 
   it('reads a month in progress against the same days', () => {
@@ -137,11 +140,52 @@ describe('buildCompareChartModel', () => {
     expect(model.restRows[1]?.label).toBe('Oct 1 – 27')
   })
 
-  it('uses paired bars for small counts', () => {
+  it('uses paired columns for small counts, by the week on a phone, shown on the left', () => {
     const model = build({ period: '28d', scale: 0.5 }, 280, 'calls')
     expect(model.bars).toBe(true)
+    expect(model.weekly).toBe(true)
+    expect(model.points).toHaveLength(4)
     expect(model.currentPath).toBe('')
-    expect(model.currentBars.length).toBeGreaterThan(0)
+    const shown = model.currentBars[0]
+    const compared = model.comparisonBars[0]
+    expect(shown?.x).toBeLessThan(compared?.x ?? 0)
+    expect(compared?.width).toBeLessThan(shown?.width ?? 0)
+  })
+
+  it('prints both values over each pair of columns, the shown one first', () => {
+    const model = build({ period: '28d', scale: 0.5 }, 280, 'calls')
+    const first = model.valueLabels.filter((label) => label.side === 'current')[0]
+    const second = model.valueLabels.filter((label) => label.side === 'comparison')[0]
+    expect(model.valueLabels.length).toBeGreaterThanOrEqual(8)
+    expect(first?.x).toBeLessThan(second?.x ?? 0)
+  })
+
+  it('keeps small counts by the day only for up to 14 days on a wide plot', () => {
+    expect(build({ period: '7d', scale: 0.1 }, 520, 'calls').points).toHaveLength(7)
+    expect(build({ period: '7d', scale: 0.1 }, 300, 'calls').weekly).toBe(true)
+  })
+
+  it('names the dates both totals counted when Google is late, never the whole window', () => {
+    const model = build({ period: '28d', lateDays: 3 })
+    expect(model.restRows[0]).toMatchObject({ label: 'Nov 2 – 26', note: 'same 25 days' })
+    expect(model.restRows[1]?.label).toBe('Oct 5 – 29')
+  })
+
+  it('says the weekday alignment once, under the plot', () => {
+    expect(build({ period: '28d' }).alignmentNote).toBe(
+      'Dashed: Oct 5 – Nov 1, same weekdays',
+    )
+    expect(build({ period: '2026-10', compare: 'month_before' }).alignmentNote).toBe(
+      'Oct starts on a Thursday, Sep on a Tuesday',
+    )
+  })
+
+  it('adds the per-day rate when one window is more than 10% longer', () => {
+    const model = build({ period: '2026-03', compare: 'month_before' })
+    expect(model.restRows.map((row) => row.key)).toContain('per-day')
+    expect(
+      build({ period: '2026-10', compare: 'month_before' }).restRows.map((r) => r.key),
+    ).not.toContain('per-day')
   })
 
   it('says why there is no comparison', () => {
@@ -163,8 +207,15 @@ describe('buildCompareChartModel', () => {
     expect(model.comparisonBars).toHaveLength(0)
     expect(model.restRows.map((row) => row.key)).toEqual(['current', 'average'])
     expect(model.rowsAt(5).map((row) => row.key)).toEqual(['current'])
-    expect(model.table[0]).toMatchObject({ comparisonDay: '–', comparison: '–' })
+    expect(model.table.rows[0]).toMatchObject({ comparisonDay: '–', comparison: '–' })
     expect(model.sentence).not.toContain('Compared with')
+  })
+
+  it('heads the table by the two windows, shown first', () => {
+    expect(build({ period: '2026-10', compare: 'month_before' }).table).toMatchObject({
+      currentHead: 'Oct',
+      comparisonHead: 'Sep',
+    })
   })
 
   it('reads one point with both days and the change', () => {
@@ -191,7 +242,7 @@ describe('buildCompareChartModel', () => {
 
   it('lists every day in the table with formatted dates', () => {
     const model = build({ period: '7d' })
-    expect(model.table[0]).toMatchObject({ day: 'Nov 23, 2026' })
-    expect(model.table).toHaveLength(7)
+    expect(model.table.rows[0]).toMatchObject({ day: 'Nov 23, 2026' })
+    expect(model.table.rows).toHaveLength(7)
   })
 })

@@ -23,9 +23,13 @@ import {
   formatNumber,
   formatSignedPercent,
 } from '#/shared/format/format'
+import { lengthRule, type LengthRule } from '#/shared/domain/period/period-length-rule'
+import {
+  sectionTotalTest,
+  type SectionTotalTest,
+} from '#/shared/domain/period/section-total-test'
 import { googlePerformanceWindowDates, planGooglePerformancePeriod } from '../contracts'
 
-const MINUS = '−'
 const DASH = ' – '
 const SEASONAL_DROP_PERCENT = -10
 const SHARE_MOVE = 0.03
@@ -241,7 +245,7 @@ function googlePerformanceBeforeWords(report: PropertyGooglePerformanceReportV2)
 }
 
 /** The baseline as a noun: "October", "last year", "the 28 days before". */
-function googlePerformanceBaselineNoun(
+export function googlePerformanceBaselineNoun(
   report: PropertyGooglePerformanceReportV2,
 ): string {
   const earlier = report.period.comparison
@@ -278,48 +282,12 @@ export function googlePerformanceLengthsDiffer(
 
 // ── a change ──────────────────────────────────────────────────────────────────
 
-export type GooglePerformanceChangeWords = Readonly<{
-  direction: 'up' | 'down' | 'flat'
-  /** A move past ordinary ups and downs, which may lead a headline. */
-  moved: boolean
-  /** "+3", "−12", or "No change". */
-  count: string
-  /** "50%", "−50%", "none before"; null when there is no change at all. */
-  tail: string | null
-  /** For a screen reader, ahead of the count. */
-  lead: string
-}>
-
 const googlePerformancePercentWords = formatSignedPercent
 
-function googlePerformanceSignedCount(diff: number): string {
-  return `${diff > 0 ? '+' : diff < 0 ? MINUS : ''}${number(Math.abs(diff))}`
-}
-
-export function googlePerformanceChangeWords(
-  change: GooglePerformanceChangeV2,
-): GooglePerformanceChangeWords {
-  if (change.diff === 0)
-    return { direction: 'flat', moved: false, count: 'No change', tail: null, lead: '' }
-  const direction = change.diff > 0 ? 'up' : 'down'
-  return {
-    direction,
-    moved: !change.noise,
-    count: googlePerformanceSignedCount(change.diff),
-    tail:
-      change.percent === null
-        ? 'none before'
-        : googlePerformancePercentWords(change.percent),
-    lead: change.noise
-      ? 'Within ordinary ups and downs: '
-      : `${direction === 'up' ? 'Up' : 'Down'} `,
-  }
-}
-
-function changeTail(change: GooglePerformanceChangeV2): string {
+function changeTail(change: GooglePerformanceChangeV2, comparedName: string): string {
   if (change.diff === 0) return ', no change'
   return change.percent === null
-    ? ', none before'
+    ? `, none in ${comparedName}`
     : `, ${googlePerformancePercentWords(change.percent)}`
 }
 
@@ -329,6 +297,19 @@ export type GooglePerformanceAnswer = Readonly<{
   answer: string
   tone: 'positive' | 'neutral'
 }>
+
+/** The length rule for two windows of different lengths, or null when they match. */
+function googlePerformanceLengthRule(
+  report: PropertyGooglePerformanceReportV2,
+  change: GooglePerformanceChangeV2,
+): LengthRule | null {
+  const earlier = report.period.comparison
+  if (earlier === null || !googlePerformanceLengthsDiffer(report, change)) return null
+  return lengthRule(
+    { total: change.current, days: report.period.current.dayCount },
+    { total: change.comparison, days: earlier.dayCount },
+  )
+}
 
 export function googlePerformanceViewsAnswer(
   report: PropertyGooglePerformanceReportV2,
@@ -340,6 +321,16 @@ export function googlePerformanceViewsAnswer(
     return { answer: `${number(current)} profile views`, tone: 'neutral' }
   const noun = googlePerformanceBaselineNoun(report)
   if (change.diff === 0) return { answer: `No change from ${noun}`, tone: 'neutral' }
+  const rule = googlePerformanceLengthRule(report, change)
+  if (rule?.far && rule.perDayPercent !== null) {
+    if (!rule.matters)
+      return { answer: `Much like ${noun}, day for day`, tone: 'neutral' }
+    const rate = Math.round(Math.abs(rule.perDayPercent))
+    return {
+      answer: `About ${rate}% ${rule.perDayPercent > 0 ? 'more' : 'fewer'} profile views a day than ${googlePerformanceBeforeWords(report)}`,
+      tone: rule.perDayPercent > 0 ? 'positive' : 'neutral',
+    }
+  }
   if (change.noise) return { answer: `Much like ${noun}`, tone: 'neutral' }
   return {
     answer: `${number(Math.abs(change.diff))} ${change.diff > 0 ? 'more' : 'fewer'} profile views`,
@@ -390,11 +381,16 @@ export function googlePerformanceViewsHint(
     report.comparison.status !== 'ready'
   )
     return noComparisonHint(report, current, days)
-  const tail = changeTail(change)
+  const tail = changeTail(change, googlePerformanceBaselineNoun(report))
   if (googlePerformanceLengthsDiffer(report, change)) {
     const now = report.period.current.dayCount
     const before = report.period.comparison.dayCount
-    return `${number(current)} in ${monthWords(report.period.current.startLocalDate, false)}’s ${now} days against ${number(comparison)} in ${googlePerformanceBaselineNoun(report)}’s ${before} days${tail}.`
+    const rule = googlePerformanceLengthRule(report, change)
+    const perDay =
+      rule?.far && rule.perDayPercent !== null
+        ? ` A day: ${number(rule.shownPerDay)} against ${number(rule.comparedPerDay)}, ${googlePerformancePercentWords(rule.perDayPercent)} a day.`
+        : ''
+    return `${number(current)} in ${monthWords(report.period.current.startLocalDate, false)}’s ${now} days against ${number(comparison)} in ${googlePerformanceBaselineNoun(report)}’s ${before} days${tail}.${perDay}`
   }
   const same =
     change.basis === 'matching_days' ? `, on the same ${change.matchingDays} days` : ''
@@ -591,7 +587,7 @@ function saidOf(
   const how =
     change.diff === 0
       ? 'no change from'
-      : `${number(Math.abs(change.diff))} ${change.diff > 0 ? 'more' : 'fewer'}${change.percent === null ? ' (none before)' : ` (${googlePerformancePercentWords(change.percent)})`} than`
+      : `${number(Math.abs(change.diff))} ${change.diff > 0 ? 'more' : 'fewer'}${change.percent === null ? ` (none in ${googlePerformanceBaselineNoun(report)})` : ` (${googlePerformancePercentWords(change.percent)})`} than`
   return `${number(current)}, ${how} ${number(comparison)} ${googlePerformanceBeforeWords(report)}`
 }
 
@@ -627,6 +623,13 @@ export function googlePerformanceActionsAnswer(
         .slice(0, 2)
         .map((row) => `${number(row.current)} ${row.noun}`),
     )
+  const section = googlePerformanceSectionTest(rows)
+  if (
+    section !== null &&
+    section.verdict !== 'rows_matter' &&
+    section.verdict !== 'ordinary'
+  )
+    return googlePerformanceSectionAnswer(section)
   // Only moves past ordinary ups and downs lead, the biggest gap in people
   // first (not the biggest percent: 3 to 6 is not news).
   const movers = rows
@@ -652,9 +655,39 @@ export function googlePerformanceActionsAnswer(
     .join('; ')
 }
 
+/** The band's total tested beside each row (owner decision 6); null without two rows to add up. */
+function googlePerformanceSectionTest(
+  rows: readonly GooglePerformanceActionRow[],
+): SectionTotalTest | null {
+  const pairs = rows.flatMap((row) =>
+    row.comparison === null ? [] : [{ current: row.current, comparison: row.comparison }],
+  )
+  return pairs.length < 2 ? null : sectionTotalTest(pairs)
+}
+
+function googlePerformanceSectionAnswer(section: SectionTotalTest): string {
+  const { total, commonDirection, verdict } = section
+  const lead =
+    verdict === 'together'
+      ? `A little ${commonDirection === 'up' ? 'more' : 'less'} of everything`
+      : `${total.diff > 0 ? 'More' : 'Fewer'} actions overall`
+  const percent =
+    total.percent === null ? '' : ` (${googlePerformancePercentWords(total.percent)})`
+  const diff = `${total.diff > 0 ? '+' : '−'}${number(Math.abs(total.diff))}`
+  return `${lead} · ${number(total.current)} actions, ${diff}${percent}`
+}
+
 export function googlePerformanceActionsHint(
   report: PropertyGooglePerformanceReportV2,
+  rows: readonly GooglePerformanceActionRow[] = [],
 ): string {
+  const section = googlePerformanceComparisonReady(report)
+    ? googlePerformanceSectionTest(rows)
+    : null
+  const together =
+    section?.verdict === 'together'
+      ? `Each alone is an ordinary move; together they are ${section.commonDirection === 'up' ? 'up' : 'down'}. `
+      : ''
   const lengths =
     report.period.comparison !== null &&
     googlePerformanceComparisonReady(report) &&
@@ -664,7 +697,7 @@ export function googlePerformanceActionsHint(
     )
       ? `${report.period.current.dayCount} days against ${report.period.comparison.dayCount}: totals, not daily averages. `
       : ''
-  return `${lengths}Tap a row to see its days.`
+  return `${together}${lengths}Tap a row to see its days.`
 }
 
 // ── "How do they find you?" ───────────────────────────────────────────────────
@@ -754,5 +787,5 @@ function discoveryHint(
   const pct = googlePerformancePercentOf
   if (pct(maps.share) === pct(maps.before) && pct(device.share) === pct(device.before))
     return `The same split as ${googlePerformanceBeforeWords(report)}.`
-  return `Almost the same as before: Maps ${pct(maps.share)} (${pct(maps.before)} before), phones ${pct(device.share)} (${pct(device.before)} before).`
+  return `Almost the same as ${googlePerformanceBeforeWords(report)}: Maps ${pct(maps.share)} against ${pct(maps.before)}, phones ${pct(device.share)} against ${pct(device.before)}.`
 }
