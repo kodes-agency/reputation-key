@@ -93,10 +93,7 @@ export const Months: Story = {
     // October met, November missed by 4; December has no figure yet, so no bar.
     await expect(
       barLines(
-        barsOf(
-          canvas,
-          'Private ratings each month. The short line is that month’s number.',
-        ),
+        barsOf(canvas, 'Private ratings each month. The line is the month’s goal.'),
       ),
     ).toEqual(['October 2026: 41 of 40. Met.', 'November 2026: 36 of 40. Missed by 4.'])
     const months = monthsOf(canvas, 'Each month of Monthly portal goal')

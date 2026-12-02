@@ -108,11 +108,11 @@ describe('volumeBandView', () => {
   it("pairs each bar with the earlier period's bar while comparing", () => {
     const view = volumeBandView(BUSY_COMPARING)
     if (view.evidence.kind !== 'bars') throw new Error('expected bars')
-    expect(view.evidence.bars.map((bar) => bar.earlier?.count)).toEqual([3, 4, 3, 2])
-    expect(view.evidence.bars[0]?.earlier?.label).toBe('Oct 7 – Oct 13')
+    expect(view.evidence.bars.map((bar) => bar.compared?.count)).toEqual([3, 4, 3, 2])
+    expect(view.evidence.bars[0]?.compared?.label).toBe('Oct 7 – 13')
     const off = volumeBandView(BUSY)
     if (off.evidence.kind !== 'bars') throw new Error('expected bars')
-    expect(off.evidence.bars.every((bar) => bar.earlier === null)).toBe(true)
+    expect(off.evidence.bars.every((bar) => bar.compared === null)).toBe(true)
   })
 
   it('says so when nothing came', () => {
@@ -147,8 +147,8 @@ describe('replyBandView', () => {
       /^89% against 50% \(6 of 12\) the 28 days before: up 39 pts/,
     )
     expect(view.cells[0]?.change).toMatchObject({ text: '+39 pts', direction: 'up' })
-    expect(view.cells[1]?.note).toContain('about 30 hours before')
-    expect(view.cells[2]?.note).toContain('4 of 8 before')
+    expect(view.cells[1]?.note).toContain('about 30 hours in Oct 7 – Nov 3')
+    expect(view.cells[2]?.note).toContain('4 of 8 in Oct 7 – Nov 3')
   })
 
   it('shows how much faster or slower the typical time got while comparing', () => {
@@ -225,15 +225,14 @@ describe('shownBandView', () => {
 
   it('names the earlier number and the change while comparing', () => {
     const view = shownBandView(BUSY_COMPARING)
-    expect(view.hint).toContain('Google showed 4.3★ at the end of the 28 days before.')
+    expect(view.comparedLevel).toBe('4.3★ at the end of Oct 7 – Nov 3')
+    expect(view.hint).not.toContain('28 days before')
     expect(view.change).toMatchObject({ text: '+0.1★', direction: 'up', moved: true })
   })
 
   it('says where records begin when there is nothing earlier to compare with', () => {
     const view = shownBandView(THIN_COMPARING)
-    expect(view.note).toBe(
-      'Recorded from Nov 10. Recorded since Nov 10: nothing earlier to compare with yet.',
-    )
+    expect(view.note).toBe('Recorded from Nov 10: none recorded in Oct 7 – Nov 3.')
   })
 
   it('says it is not recorded when no number exists for the dates', () => {

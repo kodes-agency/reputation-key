@@ -14,6 +14,12 @@ export type GoalLiveBar = Readonly<{
   max: number
   label: string
   valueText: string
+  /**
+   * Where a steady month would be, 0 to 1, when the pill judges the pace: the
+   * same small mark the goal's page draws, so "Below pace" has something on the
+   * bar to point at. Null when nothing was judged.
+   */
+  marker: number | null
 }>
 
 export type GoalLiveView = Readonly<{
@@ -56,14 +62,16 @@ function countPace(belowPace: number | null): StatusPresentation | null {
 function countLine(goal: GoalListProgress, month: Month, value: number): GoalLiveView {
   const target = goalFigure(goal.metric, month.targetValue)
   const soFar = `${goalFigure(goal.metric, value)} of ${target} so far`
+  const pace = countPace(goal.belowPace)
   return {
     text: `${soFar} · ${daysLeftWords(goal.daysLeft)}`,
-    pace: countPace(goal.belowPace),
+    pace,
     bar: {
       value,
       max: month.targetValue,
       label: `${goalMetricLabel(goal.metric)} so far this month`,
       valueText: soFar,
+      marker: pace === null ? null : (month.steadyShare ?? null),
     },
   }
 }

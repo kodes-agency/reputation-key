@@ -208,6 +208,14 @@ export const RESULTS_COMPARE_OFF: PortalAnalyticsData = {
  */
 export const RESULTS_MATCHED: PortalAnalyticsData = {
   ...RESULTS_HEALTHY,
+  series: {
+    bucketDays: 7,
+    // Counting began on 20 Aug: the first two compared weeks were never counted.
+    buckets: RESULTS_WEEKS.map((week, index) => ({
+      ...week,
+      priorScans: index < 2 ? null : week.priorScans,
+    })),
+  },
   periodView: {
     ...RESULTS_HEALTHY.periodView,
     dataStartLocalDate: '2026-08-20',
@@ -242,6 +250,27 @@ export const RESULTS_MATCHED: PortalAnalyticsData = {
         { stars: 5, count: 22 },
       ],
     },
+  },
+}
+
+/**
+ * March (31 days) against February (28): the totals rise by 31 scans but a day
+ * came to about the same, so the change stays grey and says what a day came to.
+ */
+export const RESULTS_SHORTER_MONTH: PortalAnalyticsData = {
+  ...RESULTS_HEALTHY,
+  localDays: {
+    start: '2026-03-01',
+    end: '2026-03-31',
+    compareStart: '2026-02-01',
+    compareEnd: '2026-02-28',
+  },
+  periodView: {
+    ...RESULTS_HEALTHY.periodView,
+    period: '2026-03',
+    compare: 'month_before',
+    throughLocalDate: '2026-03-31',
+    earlierDates: { start: '2026-02-01', end: '2026-02-28', dayCount: 28 },
   },
 }
 

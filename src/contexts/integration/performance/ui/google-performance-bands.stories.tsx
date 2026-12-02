@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
+import { playInThemes } from '../../../../../.storybook/play-in-themes'
 import type { PropertyGooglePerformanceReportV2 } from '#/shared/google-contracts/google-performance-report-contract'
 import { GooglePerformanceActionsBand } from './google-performance-actions-band'
 import { GooglePerformanceDiscoveryBand } from './google-performance-discovery-band'
@@ -45,10 +46,15 @@ const withReport = (options: GooglePerformanceReportFixtureOptions): Story => ({
   args: { report: googlePerformanceReportFixture(options) },
 })
 
-export const Default: Story = {}
+export const Default: Story = { play: playInThemes() }
 
 export const Phone320: Story = {
   parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
+  play: playInThemes(async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    // Both windows are named by their dates, the shown one first.
+    await expect(canvas.getAllByText('Oct 5 – Nov 1').length).toBeGreaterThan(0)
+  }),
 }
 
 export const Phone390: Story = {
@@ -58,6 +64,17 @@ export const Phone390: Story = {
 export const Month: Story = {
   ...withReport({ period: '2026-10' }),
   parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
+  play: playInThemes(),
+}
+
+/** Every row up and ordinary alone, the band up together: the headline says so. */
+export const LittleMoreOfEverything: Story = {
+  ...withReport({ period: '2026-10' }),
+  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
+  play: playInThemes(async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('What did they do?')).toBeVisible()
+  }),
 }
 
 export const MonthSoFar: Story = {
@@ -75,6 +92,17 @@ export const GoogleLate: Story = {
 export const SmallNumbers: Story = {
   ...withReport({ scale: 0.02 }),
   parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
+  play: playInThemes(),
+}
+
+/** Compare off: the bands count only the shown period, with no grey mark and no key. */
+export const CompareOff: Story = {
+  ...withReport({ compare: 'off' }),
+  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
+  play: playInThemes(async ({ canvasElement }) => {
+    await expect(canvasElement.querySelector('[data-slot="compare-key"]')).toBeNull()
+    await expect(canvasElement.querySelector('[data-slot="compared-split"]')).toBeNull()
+  }),
 }
 
 export const NoFiguresBefore: Story = {
@@ -103,11 +131,17 @@ export const RowOpensItsDays: Story = {
 
 export const WeekdayDisclosure: Story = {
   parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
-  play: async ({ canvasElement }) => {
+  play: playInThemes(async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: 'By weekday' }))
     await expect(
-      canvas.getByRole('img', { name: /Average profile views a day by weekday/ }),
+      canvas.getByRole('group', { name: /Average profile views a day by weekday/ }),
     ).toBeVisible()
-  },
+    // The shown column comes first in each pair, the compared one grey after it.
+    const pair = canvasElement.querySelector('[data-pair]')
+    const bars = [...(pair?.querySelectorAll('[data-bar]') ?? [])].map((bar) =>
+      bar.getAttribute('data-bar'),
+    )
+    await expect(bars).toEqual(['shown', 'compared'])
+  }),
 }

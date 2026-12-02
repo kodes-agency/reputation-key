@@ -1,24 +1,25 @@
 // "What did they search for?": the month's searches that showed the profile,
-// grouped by what people were looking for. The answer first, one bar split into
-// groups, one line per group, every search behind "See every search". Google
+// grouped by what people were looking for. The answer first, a paired bar row
+// per group (the month you picked in colour, the month before in grey), every search behind "See every search". Google
 // sends search words once a month, so the band reads its own month whatever the
 // period.
 import { useMemo, type ReactNode } from 'react'
 import { Search } from 'lucide-react'
 import { Button } from '#/components/ui/button'
 import { CheckInSection } from '#/components/ui/check-in-section'
+import { CompareKey } from '#/components/ui/compare-key'
 import { Skeleton } from '#/components/ui/skeleton'
 import { BandDisclosure } from '#/components/ui/check-in-parts'
 import type { BusinessFamily } from '#/shared/google-contracts/google-business-family'
 import type { PropertyGoogleSearchWordsReportV1 } from '#/shared/google-contracts/google-search-words-contract'
-import { GooglePerformanceChange } from './google-performance-band-parts'
 import { googlePerformanceErrorWords } from './google-performance-status-words'
 import { areaTermsFromAddress } from './google-search-words-area'
 import {
-  GroupBar,
+  GROUP_VARS,
   GroupedSearchList,
   GroupLines,
   NewsLines,
+  SearchChange,
 } from './google-search-words-parts'
 import {
   searchWordsMonthLabel,
@@ -68,24 +69,26 @@ function Said({
 
 function CompareLine({
   compare,
-}: Readonly<{ compare: NonNullable<GroupsView['compare']> }>) {
+  comparedName,
+}: Readonly<{ compare: NonNullable<GroupsView['compare']>; comparedName: string }>) {
   return (
     <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
       <span>{compare.lead}</span>
-      {compare.change ? <GooglePerformanceChange change={compare.change} /> : null}
+      {compare.change ? (
+        <SearchChange change={compare.change} comparedName={comparedName} />
+      ) : null}
     </p>
   )
 }
 
 function GroupsBand({
   view,
-  monthLabel,
   onSwitchPeriod,
 }: Readonly<{
   view: GroupsView
-  monthLabel: string
   onSwitchPeriod: (month: string) => void
 }>) {
+  const comparedName = view.comparedName
   return (
     <CheckInSection
       title={TITLE}
@@ -101,21 +104,32 @@ function GroupsBand({
             </>
           ) : null}
           <p>{view.monthLine}</p>
-          {view.compare ? <CompareLine compare={view.compare} /> : null}
+          {view.compare ? (
+            <CompareLine compare={view.compare} comparedName={comparedName} />
+          ) : null}
           {view.comparisonCut ? <p>{view.comparisonCut}</p> : null}
         </div>
       }
     >
       <div className="flex flex-col gap-3 py-2">
-        <p className="text-xs text-muted-foreground">{view.caption}</p>
-        <GroupBar
-          bar={view.bar}
-          barBefore={view.barBefore}
-          monthShort={view.monthShort}
-          comparisonShort={view.comparisonShort}
-          monthLabel={monthLabel}
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <p className="min-w-0 text-xs text-muted-foreground">{view.caption}</p>
+          {view.pairLabel ? (
+            <span
+              data-slot="search-words-pair"
+              className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground"
+            >
+              {view.pairLabel}
+            </span>
+          ) : null}
+        </div>
+        <CompareKey
+          shape="category"
+          categoryInks={GROUP_VARS}
+          shown={view.key.shown}
+          {...(view.key.compared ? { compared: view.key.compared } : {})}
         />
-        <GroupLines groups={view.groups} />
+        <GroupLines groups={view.groups} comparedName={comparedName} />
         {view.changesNote ? (
           <p className="text-xs text-muted-foreground">{view.changesNote}</p>
         ) : null}
@@ -176,13 +190,7 @@ function GoogleSearchWordsBandView({
       </Said>
     )
   }
-  return (
-    <GroupsBand
-      view={view}
-      monthLabel={searchWordsMonthLabel(report.month)}
-      onSwitchPeriod={onSwitchPeriod}
-    />
-  )
+  return <GroupsBand view={view} onSwitchPeriod={onSwitchPeriod} />
 }
 
 function Skeletons() {

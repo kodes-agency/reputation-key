@@ -6,10 +6,11 @@
 import type { RatingsCheckIn, RatingsShownPoint } from '../contracts'
 import {
   dayText,
-  earlierWords,
   reviewsText,
   shownChangeView,
   starsText,
+  windowText,
+  yearOf,
   type ChangeView,
 } from './ratings-words'
 
@@ -18,6 +19,11 @@ export type ShownBandView = Readonly<{
   hint: string
   /** The change since the comparison's last day, while comparing and recorded. */
   change: ChangeView | null
+  /**
+   * The compared level, named by its dates: "4.3★ at the end of Oct 7 – Nov 3". It is
+   * the grey dashed level's label and the end of the change's one sentence.
+   */
+  comparedLevel: string | null
   /** Under the chart: what is missing, or where the records begin. */
   note: string
   /** The steps to draw; fewer than two draw a sentence, not a line. */
@@ -38,13 +44,21 @@ function lastTwo(steps: readonly RatingsShownPoint[]) {
   return { last: rated.at(-1), before: rated.at(-2) }
 }
 
+function comparedDates(report: RatingsCheckIn): string {
+  const window = report.period.comparison
+  return window === null
+    ? 'the compared period'
+    : windowText(window, yearOf(report.period.throughLocalDate))
+}
+
 function comparisonNote(report: RatingsCheckIn): string {
   const { comparison } = report.shown
-  if (comparison.status === 'unavailable') return 'No earlier figures to compare with.'
+  if (comparison.status === 'unavailable')
+    return `No figures to compare with in ${comparedDates(report)}.`
   if (comparison.status === 'no_earlier_records') {
     return report.shown.recordedSince === null
-      ? 'Nothing was recorded earlier to compare with yet.'
-      : `Recorded since ${dayText(report.shown.recordedSince)}: nothing earlier to compare with yet.`
+      ? `None recorded in ${comparedDates(report)}.`
+      : `Recorded from ${dayText(report.shown.recordedSince)}: none recorded in ${comparedDates(report)}.`
   }
   return ''
 }
@@ -52,11 +66,9 @@ function comparisonNote(report: RatingsCheckIn): string {
 function comparisonRead(report: RatingsCheckIn, now: number) {
   const { comparison } = report.shown
   if (comparison.status !== 'ready' || comparison.point.rating === null) return null
-  const words = earlierWords(report.period)
-  const view = shownChangeView(comparison.point.rating, now)
   return {
-    view,
-    text: `Google showed ${starsText(comparison.point.rating)} at the end of ${words?.noun ?? 'the earlier period'}.`,
+    view: shownChangeView(comparison.point.rating, now),
+    level: `${starsText(comparison.point.rating)} at the end of ${comparedDates(report)}`,
   }
 }
 
@@ -68,6 +80,7 @@ export function shownBandView(report: RatingsCheckIn): ShownBandView {
       answer: 'Not recorded for these dates',
       hint: 'RepKey records the rating Google shows from the day it began reading Google’s numbers for this property.',
       change: null,
+      comparedLevel: null,
       note: comparisonNote(report),
       steps: [],
       recorded: false,
@@ -80,16 +93,16 @@ export function shownBandView(report: RatingsCheckIn): ShownBandView {
   const earlier = comparisonRead(report, last.rating)
   return {
     answer: `${starsText(last.rating)}${moved}`,
-    hint: [
-      `From ${reviewsText(last.reviewCount)} on Google.`,
-      earlier ? earlier.text : '',
-      ROUNDING,
-    ]
+    hint: [`From ${reviewsText(last.reviewCount)} on Google.`, ROUNDING]
       .filter((part) => part !== '')
       .join(' '),
     change: earlier?.view ?? null,
+    comparedLevel: earlier?.level ?? null,
     note: [
-      recordedSince === null ? '' : `Recorded from ${dayText(recordedSince)}.`,
+      // One sentence: the "no earlier records" note already says when recording began.
+      recordedSince === null || report.shown.comparison.status === 'no_earlier_records'
+        ? ''
+        : `Recorded from ${dayText(recordedSince)}.`,
       comparisonNote(report),
     ]
       .filter((part) => part !== '')

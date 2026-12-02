@@ -28,7 +28,8 @@ describe('GooglePerformanceViewsBand', () => {
   it('reads the change as a count then a percent in the totals readout', () => {
     const markup = html(createElement(GooglePerformanceViewsBand, { report }))
     expect(markup).toMatch(/data-slot="google-performance-change"/)
-    expect(markup).toContain('Within ordinary ups and downs: ')
+    expect(markup).toMatch(/data-noise="true"[^>]*>.*\+132 · \+1%/)
+    expect(markup).not.toContain('lucide-arrow')
   })
 
   it('says Google sent nothing for a period with no day', () => {
@@ -80,6 +81,21 @@ describe('GooglePerformanceActionsBand', () => {
     expect(markup).not.toContain('Booked through Google')
   })
 
+  it('draws the shown bar first and the compared one thin and grey below it', () => {
+    const markup = html(createElement(GooglePerformanceActionsBand, { report }))
+    expect(markup).toContain('data-slot="paired-bar"')
+    expect(markup.indexOf('h-3 rounded-r-sm bg-chart-1')).toBeLessThan(
+      markup.indexOf('h-1.5 rounded-r-sm border border-chart-compared'),
+    )
+    expect(markup).not.toContain('muted-foreground/35')
+  })
+
+  it('names both windows by their dates in a key, shown first', () => {
+    const markup = html(createElement(GooglePerformanceActionsBand, { report }))
+    expect(markup.indexOf('Nov 2 – 29')).toBeLessThan(markup.indexOf('Oct 5 – Nov 1'))
+    expect(markup).toContain('data-slot="compare-key"')
+  })
+
   it('opens every row onto its days, closed until asked', () => {
     const markup = html(createElement(GooglePerformanceActionsBand, { report }))
     expect(markup).toContain('aria-expanded="false"')
@@ -88,19 +104,56 @@ describe('GooglePerformanceActionsBand', () => {
   })
 })
 
+describe('the views band with a chart', () => {
+  it('stops printing the totals twice when a chart carries them', () => {
+    const withChart = html(
+      createElement(GooglePerformanceViewsBand, {
+        report,
+        chart: createElement('div'),
+      }),
+    )
+    expect(withChart).not.toContain('<dl')
+  })
+})
+
 describe('GooglePerformanceDiscoveryBand', () => {
-  it('draws both splits as labelled images with the share before', () => {
+  it('draws both splits as labelled images, the compared window named by its dates', () => {
     const markup = html(createElement(GooglePerformanceDiscoveryBand, { report }))
     expect(markup).toContain('How do they find you?')
     expect(markup).toContain('Where they saw you')
     expect(markup).toContain('What they used')
-    expect(markup).toMatch(/aria-label="Maps \d+%, Search \d+%; before, Maps \d+%"/)
-    expect(markup).toMatch(/aria-label="Phone \d+%, Computer \d+%; before, Phone \d+%"/)
+    expect(markup).toMatch(
+      /aria-label="Maps \d+%, Search \d+%; Oct 5 – Nov 1, Maps \d+%"/,
+    )
+    expect(markup).toMatch(
+      /aria-label="Phone \d+%, Computer \d+%; Oct 5 – Nov 1, Phone \d+%"/,
+    )
   })
 
-  it('draws no mark for a before it does not have', () => {
+  it('draws the compared split as a thin grey bar under the shown one, with no tick', () => {
+    const markup = html(createElement(GooglePerformanceDiscoveryBand, { report }))
+    expect(markup).toContain('data-slot="compared-split"')
+    expect(markup).toContain('border-chart-compared bg-chart-compared-fill')
+    expect(markup).not.toContain('bg-foreground')
+    expect(markup).not.toContain('Before:')
+  })
+
+  it('keeps the grey of the compared period out of the Computer hue', () => {
+    const markup = html(createElement(GooglePerformanceDiscoveryBand, { report }))
+    expect(markup).toContain('bg-chart-5')
+    expect(markup).not.toContain('muted-foreground/35')
+  })
+
+  it('names the shown period as a run of category hues, not the picked violet swatch', () => {
+    const markup = html(createElement(GooglePerformanceDiscoveryBand, { report }))
+    expect(markup).toContain('a colour for each')
+    expect(markup).toContain('Oct 5 – Nov 1')
+  })
+
+  it('draws no compared split for a before it does not have', () => {
     const none = googlePerformanceReportFixture({ comparison: 'no_figures' })
     const markup = html(createElement(GooglePerformanceDiscoveryBand, { report: none }))
-    expect(markup).not.toContain('before, Maps')
+    expect(markup).not.toContain('compared-split')
+    expect(markup).not.toContain('data-period="compared"')
   })
 })

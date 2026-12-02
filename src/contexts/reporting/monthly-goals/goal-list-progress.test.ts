@@ -221,6 +221,7 @@ describe('the month so far of the goals on the Goals list', () => {
         month: {
           reading: { kind: 'live', value: 100, sampleCount: 100 },
           targetValue: 120,
+          steadyShare: 0.8,
         },
         belowPace: 0,
       },

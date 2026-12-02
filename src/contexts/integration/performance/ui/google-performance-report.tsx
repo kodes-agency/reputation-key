@@ -150,7 +150,7 @@ const ABOUT_LINES: readonly AboutLine[] = [
   },
   {
     term: 'The change',
-    text: 'is always shown, as a count and a percentage: “−3 · −50%”. If the earlier period had none, it reads “+5 · none before”; no difference reads “No change”.',
+    text: 'is always shown, as a count and a percentage: “−3 · −50%”. If the period it is compared with had none, it reads “+5 · none in November”; no difference reads “No change”.',
   },
   {
     term: 'Red and green',
@@ -162,7 +162,7 @@ const ABOUT_LINES: readonly AboutLine[] = [
   },
   {
     term: 'A month against a month',
-    text: 'compares totals, even when one has more days (“31 days against 30”). A month still in progress is compared with the same days of the month before.',
+    text: 'compares totals, even when one has more days (“31 days against 30”), and is drawn added up: both climb from 0 and a strip under them says who is ahead. When one is more than 10% longer the per-day rate is printed too. A month still in progress is compared with the same days of the month before.',
   },
   {
     term: 'Live figures.',

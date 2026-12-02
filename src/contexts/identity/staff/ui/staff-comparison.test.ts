@@ -64,6 +64,30 @@ describe('staffCompareLabel', () => {
   })
 })
 
+describe('staffCountChange over days of different lengths', () => {
+  const MARCH: StaffCompareDays = {
+    start: '2026-03-01',
+    end: '2026-03-31',
+    compareStart: '2026-02-01',
+    compareEnd: '2026-02-28',
+  }
+  it('adds the per-day rate when one period is more than 10% longer', () => {
+    expect(staffCountChange(310, 252, MARCH)).toMatchObject({
+      perDay: { shown: '10', compared: '9' },
+    })
+  })
+  it('keeps arrow and colour for the total and the per-day change together', () => {
+    // +58 passes on the totals, but per day it is 10 against 9 and inside chance.
+    expect(staffCountChange(310, 252, MARCH).noise).toBe(true)
+    // 400 against 252: +148 in total and 12.9 against 9 a day: both pass.
+    expect(staffCountChange(400, 252, MARCH).noise).toBe(false)
+  })
+  it('prints no per-day rate for periods of one length', () => {
+    expect(staffCountChange(40, 10, MONTH).perDay).toBeNull()
+    expect(staffCountChange(40, 10, MONTH).noise).toBe(false)
+  })
+})
+
 describe('staffCountChange', () => {
   it('gives the count and the percent, grey inside chance', () => {
     expect(staffCountChange(12, 10)).toMatchObject({ diff: 2, noise: true })

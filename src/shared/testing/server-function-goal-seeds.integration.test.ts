@@ -63,7 +63,11 @@ describe('server-function harness goal seeds', () => {
     expect(progress.goals).toEqual([
       expect.objectContaining({
         programId: seeded.programId,
-        month: { reading: { kind: 'live', sampleCount: 3, value: 3 }, targetValue: 25 },
+        month: {
+          reading: { kind: 'live', sampleCount: 3, value: 3 },
+          targetValue: 25,
+          steadyShare: expect.any(Number),
+        },
       }),
     ])
   })

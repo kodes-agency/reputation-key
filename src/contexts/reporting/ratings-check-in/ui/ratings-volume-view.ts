@@ -1,12 +1,21 @@
 // "Are more guests reviewing?": how many new reviews came, week by week and by
 // stars. Below 10 reviews a sentence that names the days replaces the bars: a
-// bar of 0 or 1 says less than the dates do. Pure.
+// bar of 0 or 1 says less than the dates do. When the two windows differ in
+// length by more than 10% the per-day rate joins the totals, and the headline,
+// the arrow and the tint need both to agree (owner decision 4). Pure.
+import {
+  compareKeyWords,
+  windowWords,
+  type CompareKeyWords,
+} from '#/shared/domain/period/compare-window-words'
+import { lengthRule, type LengthRule } from '#/shared/domain/period/period-length-rule'
 import {
   MIN_EVENTS,
   countChange,
   type StarMix,
 } from '#/shared/domain/period/period-change'
 import type { RatingsBar, RatingsCheckIn } from '../contracts'
+import { formatSignedPercent } from '#/shared/format/format'
 import {
   changeSentence,
   countChangeView,
@@ -17,7 +26,6 @@ import {
   noiseNote,
   reviewsText,
   starsListText,
-  windowText,
   yearOf,
   type ChangeView,
   type EarlierWords,
@@ -34,15 +42,18 @@ export type VolumeBarView = Readonly<{
   count: number
   /** The bar's average, from 5 reviews; null below. */
   average: number | null
-  /** The earlier period's bar in the same place while comparing; null otherwise. */
-  earlier: Readonly<{ label: string; count: number }> | null
+  /** The compared period's bar in the same place while comparing; null otherwise. */
+  compared: Readonly<{ label: string; count: number }> | null
 }>
 
 export type VolumeBandView = Readonly<{
   answer: string
   hint: string
-  tone: 'positive' | 'neutral'
+  /** Tinted only when the headline states a change that matters. */
+  tone: 'positive' | 'negative' | 'neutral'
   change: ChangeView | null
+  /** The key's two chips (dates, with lengths when they differ); null while not comparing. */
+  key: CompareKeyWords | null
   /** What the evidence is: a sentence naming the days, or bars (with a table). */
   evidence:
     | Readonly<{ kind: 'dates'; sentence: string }>
@@ -52,16 +63,11 @@ export type VolumeBandView = Readonly<{
 const sum = (mix: StarMix): number => mix.reduce((total, count) => total + count, 0)
 
 function labelOf(bar: RatingsBar, referenceYear: number): string {
-  return bar.unit === 'day'
-    ? dayText(bar.startLocalDate)
-    : windowText(
-        {
-          startLocalDate: bar.startLocalDate,
-          endLocalDate: bar.endLocalDate,
-          dayCount: 0,
-        },
-        referenceYear,
-      )
+  if (bar.unit === 'day') return dayText(bar.startLocalDate)
+  const withYear =
+    yearOf(bar.startLocalDate) !== referenceYear ||
+    yearOf(bar.endLocalDate) !== referenceYear
+  return windowWords(bar, withYear)
 }
 
 function barOf(
@@ -73,7 +79,7 @@ function barOf(
   const stars = bar.stars.reduce((total, n, index) => total + n * (index + 1), 0)
   return {
     label: labelOf(bar, referenceYear),
-    earlier:
+    compared:
       earlier === null
         ? null
         : { label: labelOf(earlier, referenceYear), count: sum(earlier.stars) },
@@ -98,12 +104,35 @@ function earlierCount(words: EarlierWords | null, before: number | null): string
   return ` ${words.noun.charAt(0).toUpperCase()}${words.noun.slice(1)}: ${reviewsText(before)}.`
 }
 
-function answerOf(count: number, before: number | null, nounWhen: string | null): string {
-  if (before === null || nounWhen === null) return newReviewsText(count)
+function answerOf(
+  count: number,
+  before: number | null,
+  nounWhen: string | null,
+  rule: LengthRule | null,
+): string {
+  if (before === null || nounWhen === null || rule === null) return newReviewsText(count)
   const change = countChange(count, before)
+  if (rule.wording === 'per_day_change' && rule.perDayPercent !== null) {
+    const percent = Math.round(Math.abs(rule.perDayPercent))
+    return `About ${percent}% ${rule.perDayPercent > 0 ? 'more' : 'fewer'} reviews a day than ${nounWhen}`
+  }
+  if (rule.wording === 'much_like_day_for_day')
+    return `${newReviewsText(count)}, much like ${nounWhen}, day for day`
   if (change.diff === 0) return `${newReviewsText(count)}, the same as ${nounWhen}`
   if (change.noise) return `${newReviewsText(count)}, much like ${nounWhen}`
   return `${Math.abs(change.diff)} ${change.diff > 0 ? 'more' : 'fewer'} reviews than ${nounWhen}`
+}
+
+const oneDecimal = (value: number): string => String(Number(value.toFixed(1)))
+
+/** "Reviews a day: 1.1 against 1.4 · −21% a day", printed when one period is far longer. */
+function perDayText(rule: LengthRule | null): string {
+  if (rule === null || !rule.far) return ''
+  const percent =
+    rule.perDayPercent === null
+      ? ''
+      : ` · ${formatSignedPercent(rule.perDayPercent)} a day`
+  return ` Reviews a day: ${oneDecimal(rule.shownPerDay)} against ${oneDecimal(rule.comparedPerDay)}${percent}.`
 }
 
 function hintOf(
@@ -111,27 +140,56 @@ function hintOf(
   count: number,
   before: number | null,
   change: ChangeView | null,
+  rule: LengthRule | null,
 ): string {
   const words = earlierWords(report.period)
   if (before === null || change === null || words === null) {
     const perWeek = (count / Math.max(1, report.period.current.dayCount)) * 7
     return `About ${Number(perWeek.toFixed(1))} a week.`
   }
-  return `${count} against ${before} ${words.when}: ${changeSentence(change)}${noiseNote(change)}.`
+  return `${count} against ${before} ${words.when}: ${changeSentence(change)}${noiseNote(change)}.${perDayText(rule)}`
+}
+
+function toneOf(change: ChangeView | null): VolumeBandView['tone'] {
+  if (change === null || !change.moved) return 'neutral'
+  return change.direction === 'up'
+    ? 'positive'
+    : change.direction === 'down'
+      ? 'negative'
+      : 'neutral'
 }
 
 export function volumeBandView(report: RatingsCheckIn): VolumeBandView {
   const count = sum(report.stars.current)
   const before = report.stars.comparison === null ? null : sum(report.stars.comparison)
+  const compared = report.period.comparison
   const words = earlierWords(report.period)
-  const change = before === null ? null : countChangeView(countChange(count, before))
+  const rule =
+    before === null || compared === null
+      ? null
+      : lengthRule(
+          { total: count, days: report.period.current.dayCount },
+          { total: before, days: compared.dayCount },
+        )
+  const change =
+    before === null
+      ? null
+      : countChangeView(countChange(count, before), {
+          noneIn: words?.noun ?? 'the compared period',
+          ...(rule === null ? {} : { moved: rule.matters }),
+        })
   const noun = words === null || before === null ? null : words.noun
   const referenceYear = yearOf(report.period.throughLocalDate)
   return {
-    answer: answerOf(count, before, noun),
-    hint: count === 0 && before === null ? '' : hintOf(report, count, before, change),
-    tone: change?.direction === 'up' && change.moved ? 'positive' : 'neutral',
+    answer: answerOf(count, before, noun, rule),
+    hint:
+      count === 0 && before === null ? '' : hintOf(report, count, before, change, rule),
+    tone: toneOf(change),
     change,
+    key:
+      compared === null
+        ? null
+        : compareKeyWords(report.period.current, compared, referenceYear),
     evidence:
       count < FEW_REVIEWS
         ? {

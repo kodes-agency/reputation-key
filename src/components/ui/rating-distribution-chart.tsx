@@ -88,7 +88,7 @@ export function RatingDistributionChart({
               aria-hidden="true"
             >
               <span
-                className="block h-full rounded-full bg-muted-foreground"
+                className="block h-full rounded-full bg-chart-1"
                 style={{ width: `${bucket.percentage}%` }}
               />
             </span>

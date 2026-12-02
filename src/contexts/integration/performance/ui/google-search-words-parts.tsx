@@ -1,14 +1,15 @@
-// The pieces of the search words band: one bar split into groups, one line per
-// group, what changed, and every search grouped. The words are worked out in
+// The pieces of the search words band: a paired bar row per group, what changed, and every search grouped. The words are worked out in
 // google-search-words-view.ts; these only draw them.
 import { BandSwatch } from '#/components/ui/check-in-parts'
 import { cn } from '#/shared/class-names/utils'
-import { BAND_INK, GooglePerformanceChange } from './google-performance-band-parts'
+import { MetricDelta } from '#/components/ui/metric-delta'
+import type { GooglePerformanceChangeV2 } from '#/shared/google-contracts/google-performance-report-contract'
+import { BAND_INK } from './google-performance-band-parts'
 import type { GroupId } from './google-search-words-groups'
 import type { SearchListGroup } from './google-search-words-list'
 import { formatNumber } from '#/shared/format/format'
 import { SEARCH_GROUP_LABEL } from './google-search-words-view'
-import type { BarSegment, GroupLine, NewsLine } from './google-search-words-view'
+import type { GroupLine, NewsLine } from './google-search-words-view'
 
 const GROUP_INK: Readonly<Record<GroupId, string>> = {
   name: BAND_INK.groupName,
@@ -18,61 +19,71 @@ const GROUP_INK: Readonly<Record<GroupId, string>> = {
   other: BAND_INK.groupOther,
 }
 
-function Bar({
-  segments,
-  label,
-  thin = false,
-}: Readonly<{ segments: readonly BarSegment[]; label: string; thin?: boolean }>) {
-  const words = segments.map((segment) => segment.tip).join('; ')
+/** The group hues as colours, for the key's run of swatches. */
+export const GROUP_VARS: readonly string[] = [
+  'var(--chart-1)',
+  'var(--chart-2)',
+  'var(--chart-4)',
+  'var(--chart-3)',
+  'var(--chart-5)',
+]
+
+/**
+ * A group's bars on one shared scale: the month you picked in the group's hue,
+ * the compared month in grey with its outline (VISUAL-SYSTEM §6). Both count the
+ * same matched phrases as the number and the change beside them.
+ */
+function PairedBars({ group }: Readonly<{ group: GroupLine }>) {
   return (
     <div
       role="img"
-      aria-label={`${label}: ${words}`}
-      className={cn(
-        'flex w-full gap-px overflow-hidden rounded-full',
-        thin ? 'h-1.5' : 'h-3',
-      )}
+      aria-label={group.barWords}
+      data-slot="search-word-bars"
+      className="col-span-2 flex flex-col gap-1"
     >
-      {segments.map((segment) => (
+      <span className="flex h-2.5 items-center">
         <span
-          key={segment.id}
-          title={segment.tip}
-          style={{ flexGrow: segment.weight }}
-          className={cn('min-w-1', GROUP_INK[segment.id])}
+          data-bar="shown"
+          className={cn('h-full rounded-full', GROUP_INK[group.id])}
+          style={{ width: `${group.bars.shown * 100}%` }}
         />
-      ))}
+      </span>
+      {group.bars.compared === null ? null : (
+        <span className="flex h-1.5 items-center">
+          <span
+            data-bar="compared"
+            className="h-full rounded-full border border-chart-compared bg-chart-compared-fill"
+            style={{ width: `${group.bars.compared * 100}%` }}
+          />
+        </span>
+      )}
     </div>
   )
 }
 
-/** The month as one bar, and the month before as a thinner one under it when comparing. */
-export function GroupBar({
-  bar,
-  barBefore,
-  monthShort,
-  comparisonShort,
-  monthLabel,
-}: Readonly<{
-  bar: readonly BarSegment[]
-  barBefore: readonly BarSegment[] | null
-  monthShort: string
-  comparisonShort: string | null
-  monthLabel: string
-}>) {
-  if (bar.length === 0) return null
-  if (!barBefore) return <Bar segments={bar} label={monthLabel} />
+/** A change on the one renderer: the count, then the percent, naming the compared month. */
+export function SearchChange({
+  change,
+  comparedName,
+}: Readonly<{ change: GooglePerformanceChangeV2; comparedName: string }>) {
   return (
-    <div className="grid grid-cols-[2.25rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1">
-      <span className="text-xs text-muted-foreground">{monthShort}</span>
-      <Bar segments={bar} label={monthLabel} />
-      <span className="text-xs text-muted-foreground">{comparisonShort}</span>
-      <Bar segments={barBefore} label={comparisonShort ?? ''} thin />
-    </div>
+    <MetricDelta
+      unit="count"
+      value={change.diff}
+      percent={change.percent}
+      noise={change.noise}
+      noneIn={comparedName}
+      comparisonLabel={`vs ${comparedName}`}
+      className="text-sm"
+    />
   )
 }
 
-/** One line per group: its name, what it holds, its people and share, and its change. */
-export function GroupLines({ groups }: Readonly<{ groups: readonly GroupLine[] }>) {
+/** One row per group: its name and examples, its figure and the compared one, paired bars, its change. */
+export function GroupLines({
+  groups,
+  comparedName,
+}: Readonly<{ groups: readonly GroupLine[]; comparedName: string }>) {
   return (
     <ul className="flex flex-col divide-y">
       {groups.map((group) => (
@@ -80,7 +91,7 @@ export function GroupLines({ groups }: Readonly<{ groups: readonly GroupLine[] }
           key={group.id}
           data-slot="search-word-group"
           data-group={group.id}
-          className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 py-2"
+          className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 py-2"
         >
           <span className="flex items-center gap-2 text-sm font-medium">
             <BandSwatch ink={GROUP_INK[group.id]} />
@@ -93,15 +104,23 @@ export function GroupLines({ groups }: Readonly<{ groups: readonly GroupLine[] }
                 {group.unit}
               </span>
             ) : null}
+            {group.was ? (
+              <span className="ml-1 text-xs font-normal text-muted-foreground">
+                · {group.was}
+              </span>
+            ) : null}
           </span>
           <span className="min-w-0 break-words text-xs text-muted-foreground">
             {group.line}
           </span>
           <span className="text-right text-xs text-muted-foreground">{group.share}</span>
+          {group.bars.shown > 0 || group.bars.compared ? (
+            <PairedBars group={group} />
+          ) : null}
           {group.change ? (
             <span className="col-span-2 text-right">
               {group.change.kind === 'change' ? (
-                <GooglePerformanceChange change={group.change.change} />
+                <SearchChange change={group.change.change} comparedName={comparedName} />
               ) : (
                 <span className="text-xs text-muted-foreground">{group.change.text}</span>
               )}
@@ -169,7 +188,7 @@ export function GroupedSearchList({
                       {formatNumber(row.value)}
                       {row.was ? (
                         <span className="ml-1 text-xs text-muted-foreground">
-                          {row.was}
+                          · {row.was}
                         </span>
                       ) : null}
                     </span>

@@ -94,7 +94,7 @@ export function ProgressBar({
           className="absolute inset-0"
           style={{ transform: `translateX(${notch * 100}%)` }}
         >
-          <span className="absolute inset-y-0 left-0 w-0.5 -translate-x-1/2 bg-background" />
+          <span className="absolute inset-y-0 left-0 w-0.5 -translate-x-1/2 bg-foreground/70" />
         </span>
       )}
     </div>

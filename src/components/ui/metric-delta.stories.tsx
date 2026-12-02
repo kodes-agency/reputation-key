@@ -25,7 +25,7 @@ export const Up: Story = {
   play: playInThemes(async ({ canvasElement }) => {
     const delta = canvasElement.querySelector('[data-slot="metric-delta"]')
     expect(delta).toHaveAttribute('data-direction', 'up')
-    expect(delta).toHaveTextContent('Up 12.5% vs the previous 90 days')
+    expect(delta).toHaveTextContent('Up +12.5% vs the previous 90 days')
     expect(delta?.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
     await expectTokenColor(delta!, '--positive')
   }),
@@ -37,7 +37,7 @@ export const Down: Story = {
   play: playInThemes(async ({ canvasElement }) => {
     const delta = canvasElement.querySelector('[data-slot="metric-delta"]')
     expect(delta).toHaveAttribute('data-direction', 'down')
-    expect(delta).toHaveTextContent('Down 3.1 vs the previous 30 days')
+    expect(delta).toHaveTextContent('Down −3.1 vs the previous 30 days')
     await expectTokenColor(delta!, '--negative')
   }),
 }
@@ -47,7 +47,7 @@ export const KeepsTheDecimal: Story = {
   args: { value: 1, unit: 'points', comparisonLabel: 'vs the previous 30 days' },
   play: async ({ canvasElement }) => {
     expect(canvasElement.querySelector('[data-slot="metric-delta"]')).toHaveTextContent(
-      'Up 1.0 vs the previous 30 days',
+      'Up +1.0 vs the previous 30 days',
     )
   },
 }
@@ -75,7 +75,7 @@ export const WholePoints: Story = {
   args: { value: 11.6, fractionDigits: 0, comparisonLabel: 'vs the previous 30 days' },
   play: async ({ canvasElement }) => {
     expect(canvasElement.querySelector('[data-slot="metric-delta"]')).toHaveTextContent(
-      'Up 12% vs the previous 30 days',
+      'Up +12% vs the previous 30 days',
     )
   },
 }
@@ -92,7 +92,7 @@ export const InASentence: Story = {
   args: { value: 0.2, unit: 'points', comparisonLabel: 'vs the previous 30 days' },
   play: async ({ canvasElement }) => {
     expect(canvasElement.querySelector('p')).toHaveTextContent(
-      '4.3 over the last 30 days · Up 0.2 vs the previous 30 days',
+      '4.3 over the last 30 days · Up +0.2 vs the previous 30 days',
     )
   },
 }
@@ -109,22 +109,23 @@ export const CountFall: Story = {
   }),
 }
 
-/** An earlier period of zero has no percent: it says "none before". */
-export const CountNoneBefore: Story = {
-  args: { ...COUNT, value: 5, percent: null },
+/** A compared period of zero has no percent: it names the window, "none in November". */
+export const CountNoneInTheComparedWindow: Story = {
+  args: { ...COUNT, value: 5, percent: null, noneIn: 'November' },
   play: playInThemes(async ({ canvasElement }) => {
     const delta = canvasElement.querySelector('[data-slot="metric-delta"]')
-    expect(delta).toHaveTextContent('Up +5 · none before vs the 28 days before')
+    expect(delta).toHaveTextContent('Up +5 · none in November')
     await expectTokenColor(delta!, '--positive')
   }),
 }
 
-/** A move inside noise keeps its number and arrow, in neutral ink. */
+/** A move inside noise keeps its number, in neutral ink, with no arrow. */
 export const CountNoise: Story = {
   args: { ...COUNT, value: -3, percent: -50, noise: true },
   play: playInThemes(async ({ canvasElement }) => {
     const delta = canvasElement.querySelector('[data-slot="metric-delta"]')
     expect(delta).toHaveAttribute('data-noise', 'true')
+    expect(delta?.querySelector('svg')).toBeNull()
     expect(delta).toHaveTextContent('Down −3 · −50% vs the 28 days before')
     await expectTokenColor(delta!, '--muted-foreground')
   }),
@@ -153,5 +154,48 @@ export const CountAtPhoneWidth: Story = {
     expect(canvasElement.querySelector('[data-slot="metric-delta"]')).toHaveTextContent(
       'Up +12,345 · +142% vs the same weekdays last year',
     )
+  }),
+}
+
+const THAN = { comparisonLabel: 'than in November' } as const
+
+/** A rating's change keeps its star and its sign. */
+export const StarsRise: Story = {
+  args: { ...THAN, unit: 'stars', value: 0.2 },
+  play: playInThemes(async ({ canvasElement }) => {
+    const delta = canvasElement.querySelector('[data-slot="metric-delta"]')
+    expect(delta).toHaveTextContent('Up +0.2★ than in November')
+    await expectTokenColor(delta!, '--positive')
+  }),
+}
+
+/** A share's change is in signed points. */
+export const SharePoints: Story = {
+  args: { ...THAN, unit: 'share', value: -9 },
+  play: playInThemes(async ({ canvasElement }) => {
+    const delta = canvasElement.querySelector('[data-slot="metric-delta"]')
+    expect(delta).toHaveTextContent('Down −9 pts than in November')
+    await expectTokenColor(delta!, '--negative')
+  }),
+}
+
+/** A faster reply time says so in words, green, and draws no arrow. */
+export const TimeFaster: Story = {
+  args: { ...THAN, unit: 'time', value: -24 },
+  play: playInThemes(async ({ canvasElement }) => {
+    const delta = canvasElement.querySelector('[data-slot="metric-delta"]')
+    expect(delta).toHaveTextContent('24 hours faster than in November')
+    expect(delta?.querySelector('svg')).toBeNull()
+    await expectTokenColor(delta!, '--positive')
+  }),
+}
+
+/** An ordinary time move keeps its words in grey. */
+export const TimeOrdinary: Story = {
+  args: { ...THAN, unit: 'time', value: -2, noise: true },
+  play: playInThemes(async ({ canvasElement }) => {
+    const delta = canvasElement.querySelector('[data-slot="metric-delta"]')
+    expect(delta).toHaveTextContent('2 hours faster than in November')
+    await expectTokenColor(delta!, '--muted-foreground')
   }),
 }

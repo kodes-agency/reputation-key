@@ -14,6 +14,7 @@ import {
   googlePerformanceCompareLabel,
   type GooglePerformanceSelection,
 } from './google-performance-period-words'
+import { googlePerformanceDidNotLoad } from './google-performance-words'
 import {
   googlePerformanceEarlierDates,
   googlePerformanceErrorWords,
@@ -80,8 +81,8 @@ export function GooglePerformanceComparisonNote({
           </>
         }
       >
-        <b>Last year didn’t load.</b> Google answered for this period but not for the
-        comparison, so it is shown alone.
+        <b>{googlePerformanceDidNotLoad(report)}.</b> Google answered for this period but
+        not for the comparison, so it is shown alone.
       </Note>
     )
   }

@@ -1,12 +1,16 @@
-// "How do they find you?": Maps against Search, phone against computer, each a
-// split bar with a mark where the share stood before. Four numbers sit behind a
-// disclosure for a reader who wants the counts.
+// "How do they find you?": Maps against Search, phone against computer, each a split
+// bar in the shown period's category hues with a thin grey split bar under it for the
+// compared window, named by its dates. Four numbers sit behind a disclosure for a
+// reader who wants the counts.
 import { MapPin } from 'lucide-react'
 import { CheckInSection } from '#/components/ui/check-in-section'
 import { formatNumber } from '#/shared/format/format'
 import type { PropertyGooglePerformanceReportV2 } from '#/shared/google-contracts/google-performance-report-contract'
 import { BandDisclosure, BandSwatch } from '#/components/ui/check-in-parts'
-import { BAND_INK } from './google-performance-band-parts'
+import { CompareKey } from '#/components/ui/compare-key'
+import { cn } from '#/shared/class-names/utils'
+import { BAND_INK, COMPARED_BAR } from './google-performance-band-parts'
+import { googlePerformanceKeyWords } from './google-performance-compare-words'
 import {
   googlePerformanceDiscovery,
   googlePerformanceFigures,
@@ -20,19 +24,27 @@ const number = (value: number): string => formatNumber(Math.round(value))
 
 type Side = Readonly<{ name: string; ink: string }>
 
+/** The shown split in its category hues, and under it the compared split as a thin grey bar. */
 function SplitBar({
   label,
   first,
   second,
   split,
+  comparedWindow,
 }: Readonly<{
   label: string
   first: Side
   second: Side
   split: GooglePerformanceShare
+  /** The compared window by its dates ("Oct 5 – Nov 1"); null while nothing is compared. */
+  comparedWindow: string | null
 }>) {
   const pct = googlePerformancePercentOf
-  const spoken = `${first.name} ${pct(split.share)}, ${second.name} ${pct(1 - split.share)}${split.before === null ? '' : `; before, ${first.name} ${pct(split.before)}`}`
+  const against =
+    split.before === null || comparedWindow === null
+      ? ''
+      : `; ${comparedWindow}, ${first.name} ${pct(split.before)}`
+  const spoken = `${first.name} ${pct(split.share)}, ${second.name} ${pct(1 - split.share)}${against}`
   return (
     <div className="flex flex-col gap-1.5">
       <p className="text-sm font-medium">{label}</p>
@@ -46,17 +58,19 @@ function SplitBar({
           <BandSwatch ink={second.ink} />
         </span>
       </p>
-      <div role="img" aria-label={spoken} className="relative flex h-3 rounded-full">
-        <span
-          className={`rounded-l-full ${first.ink}`}
-          style={{ width: `${split.share * 100}%` }}
-        />
-        <span className={`flex-1 rounded-r-full ${second.ink}`} />
+      <div role="img" aria-label={spoken} className="flex flex-col gap-1">
+        <div className="flex h-3.5 overflow-hidden rounded-full">
+          <span className={first.ink} style={{ width: `${split.share * 100}%` }} />
+          <span className={cn('flex-1', second.ink)} />
+        </div>
         {split.before === null ? null : (
-          <span
-            className="absolute -inset-y-0.5 w-0.5 -translate-x-1/2 rounded-full bg-foreground"
-            style={{ left: `${split.before * 100}%` }}
-          />
+          <div className="flex h-1.5 gap-0.5" data-slot="compared-split">
+            <span
+              className={cn('rounded-l-full', COMPARED_BAR)}
+              style={{ width: `${split.before * 100}%` }}
+            />
+            <span className={cn('flex-1 rounded-r-full', COMPARED_BAR)} />
+          </div>
         )}
       </div>
     </div>
@@ -102,10 +116,20 @@ function NumbersTable({
   )
 }
 
+/** The four hues the shown period wears here, one for each of Maps, Search, phone and computer. */
+const CATEGORY_INKS = [
+  'var(--chart-1)',
+  'var(--chart-2)',
+  'var(--chart-4)',
+  'var(--chart-5)',
+] as const
+
 export function GooglePerformanceDiscoveryBand({
   report,
 }: Readonly<{ report: PropertyGooglePerformanceReportV2 }>) {
   const { maps, device, answer, hint } = googlePerformanceDiscovery(report)
+  const words = googlePerformanceKeyWords(report)
+  const comparedWindow = words === null ? null : words.compared
   return (
     <CheckInSection
       title="How do they find you?"
@@ -114,28 +138,34 @@ export function GooglePerformanceDiscoveryBand({
       hint={hint}
     >
       <div className="flex flex-col gap-4 py-2">
+        {words === null ? null : (
+          <CompareKey
+            shape="category"
+            categoryInks={CATEGORY_INKS}
+            shown={`${words.shown} · a colour for each`}
+            compared={words.compared}
+          />
+        )}
         <SplitBar
           label="Where they saw you"
           first={{ name: 'Maps', ink: BAND_INK.maps }}
           second={{ name: 'Search', ink: BAND_INK.search }}
           split={maps}
+          comparedWindow={comparedWindow}
         />
         <SplitBar
           label="What they used"
           first={{ name: 'Phone', ink: BAND_INK.phone }}
           second={{ name: 'Computer', ink: BAND_INK.computer }}
           split={device}
+          comparedWindow={comparedWindow}
         />
         <BandDisclosure
           label="Numbers"
           lead={
-            maps.before !== null && device.before !== null ? (
-              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <span
-                  aria-hidden="true"
-                  className="inline-block h-3 w-0.5 rounded-full bg-foreground"
-                />
-                Before: {googlePerformancePercentOf(maps.before)} Maps,{' '}
+            maps.before !== null && device.before !== null && comparedWindow !== null ? (
+              <p className="text-xs text-muted-foreground">
+                {comparedWindow}: {googlePerformancePercentOf(maps.before)} Maps,{' '}
                 {googlePerformancePercentOf(device.before)} phone
               </p>
             ) : undefined

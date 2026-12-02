@@ -19,7 +19,7 @@ describe('funnelOf', () => {
     expect(funnel).toMatchObject({
       comparing: true,
       label: 'vs Aug 6 – Sep 2',
-      earlierSentence: 'Earlier column: Aug 6 – Sep 2.',
+      comparedSentence: 'Compared with Aug 6 – Sep 2.',
       matchedDays: null,
     })
     expect(funnel.rows.map((row) => row.key)).toEqual([
@@ -29,7 +29,7 @@ describe('funnelOf', () => {
       'notes',
       'taps',
     ])
-    expect(rows.scans).toMatchObject({ value: 412, earlier: 381 })
+    expect(rows.scans).toMatchObject({ value: 412, compared: 381 })
     // 31 more scans than 381 is inside ordinary ups and downs: shown, in grey.
     expect(rows.scans?.change).toMatchObject({
       diff: 31,
@@ -38,10 +38,10 @@ describe('funnelOf', () => {
     })
     expect(rows.ratings).toMatchObject({
       value: 118,
-      earlier: 103,
+      compared: 103,
       share: '29% of scans',
     })
-    expect(rows.ratings?.earlierShare).toBe('27% of scans')
+    expect(rows.ratings?.comparedShare).toBe('27% of scans')
     expect(rows.googleOpens).toMatchObject({
       value: 64,
       share: '54% of those who rated',
@@ -77,8 +77,8 @@ describe('funnelOf', () => {
     expect(funnel).toMatchObject({ comparing: false, label: null })
     for (const row of funnel.rows) {
       expect(row).toMatchObject({
-        earlier: null,
-        earlierShare: null,
+        compared: null,
+        comparedShare: null,
         change: null,
         shareChange: null,
       })
@@ -90,11 +90,9 @@ describe('funnelOf', () => {
     const funnel = funnelOf(RESULTS_MATCHED)
 
     expect(funnel.matchedDays).toBe(14)
-    expect(funnel.label).toBe('vs the same 14 days (Aug 20 – Sep 2)')
-    expect(funnel.earlierSentence).toBe(
-      'Earlier column: the same 14 days, Aug 20 – Sep 2.',
-    )
-    expect(byKey(funnel).scans).toMatchObject({ value: 214, earlier: 158 })
+    expect(funnel.label).toBe('vs Aug 20 – Sep 2')
+    expect(funnel.comparedSentence).toBe('Compared with Aug 20 – Sep 2.')
+    expect(byKey(funnel).scans).toMatchObject({ value: 214, compared: 158 })
   })
 
   it('has no earlier figures when nothing earlier exists, and keeps the period itself', () => {
@@ -107,7 +105,7 @@ describe('funnelOf', () => {
   it('keeps a handful of events as counts: no share change below 5 in a period', () => {
     const rows = byKey(funnelOf(RESULTS_THIN))
 
-    expect(rows.scans).toMatchObject({ value: 3, earlier: 1 })
+    expect(rows.scans).toMatchObject({ value: 3, compared: 1 })
     expect(rows.ratings?.shareChange).toBeNull()
     expect(rows.googleOpens?.shareChange).toBeNull()
   })
@@ -125,14 +123,14 @@ describe('funnelOf', () => {
     )
 
     expect(rows.ratings?.share).toBe('1 of 2 scans')
-    expect(rows.ratings?.earlierShare).toBe('2 of 4 scans')
+    expect(rows.ratings?.comparedShare).toBe('2 of 4 scans')
   })
 
   it('leaves out link taps when the Portal has none to show, and never compares them', () => {
     expect(byKey(funnelOf(RESULTS_THIN)).taps).toBeUndefined()
     expect(byKey(funnelOf(RESULTS_HEALTHY)).taps).toMatchObject({
       value: 169,
-      earlier: null,
+      compared: null,
       change: null,
     })
   })

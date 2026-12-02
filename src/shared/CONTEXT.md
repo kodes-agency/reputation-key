@@ -22,7 +22,8 @@ Primary areas:
 - `domain/`, `http/`, `email/`, `cache/`, and `lifecycle/` hold small mechanisms.
   `domain/period/` is the one period model every page that reads a period shares:
   vocabulary, per-source `PeriodProfile`, planner, change rules and the legacy
-  `?range=` map; its address (`?period=&compare=`) is `dashboard/period-search.ts`.
+  `?range=` map, and the comparison rules every visual shares (length rule,
+  section-total test, running totals, paired columns, window words); its address (`?period=&compare=`) is `dashboard/period-search.ts`.
 - `hooks/` and `queries/` are browser-safe cross-feature access/cache utilities.
 - `ops/` and `release/` own operational and promotion contracts. Restore apply
   requires `--yes closed-beta-v2`, logged with the operator and time, after the

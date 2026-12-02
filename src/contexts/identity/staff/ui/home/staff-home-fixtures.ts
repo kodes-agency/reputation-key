@@ -55,29 +55,54 @@ const STAFF_COMPARISON = {
     },
   },
   week: {
-    scans: 6,
+    scans: 9,
+    series: {
+      unit: 'day',
+      columns: [
+        { start: '2026-11-09', scans: 5, open: false },
+        { start: '2026-11-10', scans: 4, open: false },
+      ],
+    },
     days: {
-      start: '2026-11-08',
-      end: '2026-11-10',
-      compareStart: '2026-11-01',
-      compareEnd: '2026-11-03',
+      start: '2026-11-16',
+      end: '2026-11-17',
+      compareStart: '2026-11-09',
+      compareEnd: '2026-11-10',
     },
     ratingMix: [0, 0, 1, 1, 1],
     priorRatingMix: [0, 0, 0, 1, 1],
   },
   month: {
     scans: 38,
+    series: {
+      unit: 'week',
+      columns: [
+        { start: '2026-10-01', scans: 6, open: false },
+        { start: '2026-10-02', scans: 12, open: false },
+        { start: '2026-10-09', scans: 14, open: false },
+        { start: '2026-10-16', scans: 6, open: false },
+      ],
+    },
     days: {
       start: '2026-11-01',
-      end: '2026-11-09',
+      end: '2026-11-16',
       compareStart: '2026-10-01',
-      compareEnd: '2026-10-09',
+      compareEnd: '2026-10-16',
     },
     ratingMix: [0, 1, 1, 3, 7],
     priorRatingMix: [0, 1, 2, 4, 3],
   },
   last_month: {
     scans: 52,
+    series: {
+      unit: 'week',
+      columns: [
+        { start: '2026-09-01', scans: 10, open: false },
+        { start: '2026-09-02', scans: 17, open: false },
+        { start: '2026-09-09', scans: 12, open: false },
+        { start: '2026-09-16', scans: 9, open: false },
+      ],
+    },
     days: {
       start: '2026-10-01',
       end: '2026-10-31',

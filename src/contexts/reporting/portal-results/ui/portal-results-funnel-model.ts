@@ -1,6 +1,6 @@
 // Portal results — how guests moved through the page, row by row: scans, those
 // who rated, those who went on to Google, private notes, link taps. With the
-// Compare switch on, the earlier period stands beside each row and the change
+// Compare switch on, the compared period stands beside each row, in grey and the change
 // is given as a number (grey inside ordinary ups and downs). A share of the step
 // before ("29% of scans") has its own change in percentage points, from 5
 // guests in each period; below that the counts stand alone.
@@ -33,8 +33,8 @@ export type FunnelRow = Readonly<{
   /** "29% of scans": the share of the step before, in the period shown. */
   share: string | null
   /** The earlier period's count; null while comparing is off or it has none. */
-  earlier: number | null
-  earlierShare: string | null
+  compared: number | null
+  comparedShare: string | null
   change: CountChange | null
   shareChange: ShareChange | null
 }>
@@ -47,8 +47,10 @@ export type Funnel = Readonly<{
   label: string | null
   /** The days both periods have, when counting began part-way. */
   matchedDays: number | null
-  /** "Earlier column: 6 Aug – 2 Sep."; null while not comparing. */
-  earlierSentence: string | null
+  /** "Grey bars: Aug 6 – Sep 2."; null while not comparing. */
+  comparedSentence: string | null
+  /** The compared days by name, "Aug 6 – Sep 2"; null while not comparing. */
+  comparedName: string | null
 }>
 
 type Counts = Readonly<{
@@ -116,26 +118,26 @@ function row(
     label,
     value: kpi.value,
     share: step && shareOf(counts, 'value', step),
-    earlier: comparing ? kpi.priorValue : null,
-    earlierShare: comparing && step ? shareOf(counts, 'priorValue', step) : null,
+    compared: comparing ? kpi.priorValue : null,
+    comparedShare: comparing && step ? shareOf(counts, 'priorValue', step) : null,
     change: comparing ? countDelta(kpi) : null,
     shareChange: comparing && step ? shareChangeOf(counts, step) : null,
   }
 }
 
-/** What the Earlier column holds: the days both periods have, or the earlier period. */
-function earlierSentence(data: PortalAnalyticsData, matchedDays: number | null) {
+/** The days the grey bars hold: the ones both periods have, or the compared period. */
+function comparedName(data: PortalAnalyticsData, matchedDays: number | null) {
   const { earlierDates, dataStartLocalDate } = data.periodView
   if (matchedDays !== null && dataStartLocalDate !== null) {
     const range = formatDayRange(
       dataStartLocalDate,
       addLocalDays(dataStartLocalDate, matchedDays - 1),
     )
-    return `Earlier column: the same ${matchedDays} days, ${range}.`
+    return range
   }
   return earlierDates === null
-    ? 'Earlier column: the period before.'
-    : `Earlier column: ${formatDayRange(earlierDates.start, earlierDates.end)}.`
+    ? 'the compared days'
+    : formatDayRange(earlierDates.start, earlierDates.end)
 }
 
 export function funnelOf(data: PortalAnalyticsData): Funnel {
@@ -143,6 +145,7 @@ export function funnelOf(data: PortalAnalyticsData): Funnel {
   const comparing = basis !== null
   const counts: Counts = basis?.kpis ?? data.kpis
   const taps = data.linkTaps
+  const name = comparing ? comparedName(data, basis?.matchedDays ?? null) : null
   return {
     rows: [
       row('scans', 'Scans', counts, comparing),
@@ -157,8 +160,8 @@ export function funnelOf(data: PortalAnalyticsData): Funnel {
               label: 'Link taps',
               value: taps.total,
               share: null,
-              earlier: null,
-              earlierShare: null,
+              compared: null,
+              comparedShare: null,
               change: null,
               shareChange: null,
             },
@@ -167,7 +170,8 @@ export function funnelOf(data: PortalAnalyticsData): Funnel {
     comparing,
     label: comparing ? comparisonLabel(data) : null,
     matchedDays: basis?.matchedDays ?? null,
-    earlierSentence: comparing ? earlierSentence(data, basis?.matchedDays ?? null) : null,
+    comparedSentence: name === null ? null : `Compared with ${name}.`,
+    comparedName: name,
   }
 }
 

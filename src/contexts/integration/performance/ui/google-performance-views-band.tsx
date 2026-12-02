@@ -7,16 +7,15 @@ import { Button } from '#/components/ui/button'
 import { CheckInSection } from '#/components/ui/check-in-section'
 import { formatNumber } from '#/shared/format/format'
 import type { PropertyGooglePerformanceReportV2 } from '#/shared/google-contracts/google-performance-report-contract'
-import {
-  BandDisclosure,
-  BandSwatch,
-  READOUT_GRID,
-  ReadoutCell,
-} from '#/components/ui/check-in-parts'
-import { BAND_INK, GooglePerformanceChange } from './google-performance-band-parts'
+import { CompareKey } from '#/components/ui/compare-key'
+import { PairedColumns } from '#/components/ui/paired-columns'
+import { BandDisclosure, READOUT_GRID, ReadoutCell } from '#/components/ui/check-in-parts'
+import { GooglePerformanceChange } from './google-performance-band-parts'
+import { googlePerformanceKeyWords } from './google-performance-compare-words'
 import {
   GOOGLE_PERFORMANCE_SEASONAL_ACTION,
   GOOGLE_PERFORMANCE_SEASONAL_NUDGE,
+  googlePerformanceBaselineNoun,
   googlePerformanceComparisonReady,
   googlePerformanceComparisonYearShown,
   googlePerformanceFigures,
@@ -31,9 +30,9 @@ import {
 } from './google-performance-words'
 
 const WEEK_DAYS = 7
-const MIN_BAR_PERCENT = 2
 const number = (value: number): string => formatNumber(Math.round(value))
 
+/** The totals when no chart carries them: the shown total, the compared one and the change. */
 function TotalsReadout({
   report,
 }: Readonly<{ report: PropertyGooglePerformanceReportV2 }>) {
@@ -51,28 +50,17 @@ function TotalsReadout({
   const ready = googlePerformanceComparisonReady(report) && comparison !== null
   return (
     <dl className={READOUT_GRID}>
-      <ReadoutCell
-        term={
-          <>
-            <BandSwatch ink={BAND_INK.now} /> {googlePerformanceUsedRange(used.current)}
-          </>
-        }
-      >
+      <ReadoutCell term={googlePerformanceUsedRange(used.current)}>
         {number(current)}
         {lengths ? <small className="text-xs font-normal"> {days} days</small> : null}
       </ReadoutCell>
       {ready && change ? (
         <>
           <ReadoutCell
-            term={
-              <>
-                <BandSwatch ink={BAND_INK.before} />{' '}
-                {googlePerformanceUsedRange(
-                  used.comparison,
-                  googlePerformanceComparisonYearShown(used),
-                )}
-              </>
-            }
+            term={googlePerformanceUsedRange(
+              used.comparison,
+              googlePerformanceComparisonYearShown(used),
+            )}
           >
             {number(comparison)}
             {lengths ? (
@@ -83,7 +71,11 @@ function TotalsReadout({
             ) : null}
           </ReadoutCell>
           <ReadoutCell term="Change">
-            <GooglePerformanceChange change={change} className="text-base" />
+            <GooglePerformanceChange
+              change={change}
+              comparedName={googlePerformanceBaselineNoun(report)}
+              className="text-base"
+            />
           </ReadoutCell>
         </>
       ) : (
@@ -102,20 +94,6 @@ function TotalsReadout({
   )
 }
 
-function WeekdayBar({
-  value,
-  max,
-  ink,
-}: Readonly<{ value: number | null; max: number; ink: string }>) {
-  if (value === null) return null
-  return (
-    <span
-      className={`w-2.5 rounded-t-sm ${ink}`}
-      style={{ height: `${Math.max(MIN_BAR_PERCENT, (value / max) * 100)}%` }}
-    />
-  )
-}
-
 function WeekdayPanel({
   report,
   weekdays,
@@ -123,66 +101,33 @@ function WeekdayPanel({
   report: PropertyGooglePerformanceReportV2
   weekdays: GooglePerformanceWeekdays
 }>) {
-  const used = googlePerformanceUsedDays(report)
-  const max = Math.max(
-    1,
-    ...weekdays.columns.flatMap((column) => [
-      column.current ?? 0,
-      column.comparison ?? 0,
-    ]),
-  )
-  const label = weekdays.columns
-    .map(
-      (column) =>
-        `${column.name} ${column.current === null ? 'none yet' : number(column.current)}${column.comparison === null ? '' : `, earlier ${number(column.comparison)}`}`,
-    )
-    .join('; ')
-  const hasEarlier = weekdays.columns.some((column) => column.comparison !== null)
+  const words = googlePerformanceKeyWords(report)
+  const hasCompared = weekdays.columns.some((column) => column.comparison !== null)
   return (
     <div className="flex flex-col gap-2">
-      <div
-        role="img"
-        aria-label={`${weekdays.short ? 'Profile views on each day' : 'Average profile views a day by weekday'}. ${label}`}
-        className="grid grid-cols-7 gap-1"
-      >
-        {weekdays.columns.map((column) => (
-          <div key={column.weekday} className="flex min-w-0 flex-col items-center gap-1">
-            <span className="text-xs tabular-nums">
-              {column.current === null ? '–' : number(column.current)}
-            </span>
-            <span className="flex h-20 items-end gap-0.5">
-              <WeekdayBar value={column.comparison} max={max} ink={BAND_INK.before} />
-              <WeekdayBar
-                value={column.current}
-                max={max}
-                ink={
-                  weekdays.top.includes(column.weekday) ? BAND_INK.now : BAND_INK.nowSoft
-                }
-              />
-            </span>
-            <span className="text-xs text-muted-foreground">{column.short}</span>
-          </div>
-        ))}
-      </div>
-      <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        <span className="inline-flex items-center gap-1.5">
-          <BandSwatch ink={BAND_INK.now} />
-          {weekdays.short ? 'Each day' : 'Average a day'},{' '}
-          {googlePerformanceUsedRange(used.current)}
-        </span>
-        {hasEarlier ? (
-          <span className="inline-flex items-center gap-1.5">
-            <BandSwatch ink={BAND_INK.before} />
-            {googlePerformanceUsedRange(
-              used.comparison,
-              googlePerformanceComparisonYearShown(used),
-            )}
-          </span>
-        ) : null}
-      </p>
+      {words === null || !hasCompared ? null : (
+        <CompareKey shown={words.shown} compared={words.compared} shape="bar" />
+      )}
+      <PairedColumns
+        caption={weekdays.short ? 'Each day' : 'Average a day'}
+        label={`${weekdays.short ? 'Profile views on each day' : 'Average profile views a day by weekday'}; use left and right arrows to inspect each day.`}
+        hint=""
+        showCompared={hasCompared}
+        columns={weekdays.columns.map((column) => ({
+          key: String(column.weekday),
+          label: column.short,
+          shown: roundedOrNull(column.current),
+          compared: roundedOrNull(column.comparison),
+          strong: weekdays.top.includes(column.weekday),
+          line: `${column.name} ${column.current === null ? 'none yet' : number(column.current)}${column.comparison === null ? '' : `, ${words?.compared ?? 'compared'} ${number(column.comparison)}`}`,
+        }))}
+      />
     </div>
   )
 }
+
+const roundedOrNull = (value: number | null): number | null =>
+  value === null ? null : Math.round(value)
 
 /**
  * `chart` is the day-by-day chart, drawn by the chart slice; `readout` replaces
@@ -234,7 +179,7 @@ export function GooglePerformanceViewsBand({
             · Search and Maps together
           </span>
         </p>
-        {readout ?? <TotalsReadout report={report} />}
+        {readout ?? (chart === undefined ? <TotalsReadout report={report} /> : null)}
         {chart}
         <BandDisclosure
           label="By weekday"

@@ -149,7 +149,7 @@ function barsOf(latest: readonly Dated[], metric: GoalMetric): ResultGoal['bars'
   if (counted.length < MIN_BARS) return null
   const label = goalMetricLabel(metric)
   return {
-    caption: `${label} each month. The short line is that month’s number.`,
+    caption: `${label} each month. The line is the month’s goal.`,
     columns: [...counted]
       .reverse()
       .slice(-MAX_BARS)

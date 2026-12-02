@@ -20,7 +20,11 @@ const goal = (patch: Partial<GoalListProgress> = {}): GoalListProgress => ({
   metric: 'qualified_scans',
   subjectCount: 1,
   daysLeft: 14,
-  month: { reading: { kind: 'live', value: 64, sampleCount: 64 }, targetValue: 120 },
+  month: {
+    reading: { kind: 'live', value: 64, sampleCount: 64 },
+    targetValue: 120,
+    steadyShare: 0.6,
+  },
   belowPace: null,
   ...patch,
 })
@@ -110,6 +114,10 @@ export const OneCountSubjectBelowPace: Story = {
     })
     expect(bar).toHaveAttribute('aria-valuetext', '64 of 120 so far')
     expect(bar).toHaveAttribute('data-tone', 'neutral')
+    // The claim has its anchor: the small mark where a steady month would be.
+    expect(
+      canvasElement.querySelector('[data-slot="progress-bar-marker"]'),
+    ).not.toBeNull()
   }),
 }
 

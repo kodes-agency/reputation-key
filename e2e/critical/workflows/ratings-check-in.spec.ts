@@ -73,7 +73,7 @@ test.describe('Critical workflow: Ratings check-in', () => {
     await expect(region.getByRole('switch', { name: 'Compare' })).not.toBeChecked()
     await expect(region.getByRole('combobox', { name: 'Compare with' })).toHaveCount(0)
     await expect(region.getByText(/the 28 days before/)).toHaveCount(0)
-    await expect(region.locator('[data-slot="ratings-change"]')).toHaveCount(0)
+    await expect(region.locator('[data-slot="metric-delta"]')).toHaveCount(0)
     await expect(page).not.toHaveURL(/compare=/)
   })
 

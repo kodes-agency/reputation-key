@@ -2,7 +2,12 @@ import {
   propertyWallClockAt,
   shiftPropertyLocalDays,
 } from '#/shared/domain/property-calendar'
-import { addLocalDays, localDateOf, localMidnight } from '#/shared/domain/local-days'
+import {
+  addLocalDays,
+  daysBetween,
+  localDateOf,
+  localMidnight,
+} from '#/shared/domain/local-days'
 
 export type StaffPeriod = 'today' | 'week' | 'month' | 'last_month'
 
@@ -135,4 +140,47 @@ export function priorStaffWindow(
     endAt: new Date(Math.min(sameDay.getTime() + elapsed, window.startAt.getTime())),
     ratingsCutoff: new Date(Math.min(sameDay.getTime(), window.startAt.getTime())),
   }
+}
+
+/** Property days, `count` of them from `first`. */
+const daysFrom = (first: string, count: number): readonly string[] =>
+  Array.from({ length: count }, (_, index) => addLocalDays(first, index))
+
+/**
+ * The window a period is compared with, cut into the bars the period itself has.
+ * Bar i holds the same days of the compared window as bar i holds of the period
+ * (day 2 to 8 of the month against day 2 to 8 of the month before, Monday to
+ * Wednesday against Monday to Wednesday last week), so a part week stands
+ * beside as many days. Days the compared window does not reach (a shorter
+ * month) are left out, and a bar it does not reach at all is dropped. Today has
+ * none. `lastDay` is the period's last Property day.
+ */
+export function staffComparedSeries(
+  series: StaffResultsSeries | null,
+  lastDay: string,
+  prior: Readonly<{ startAt: Date; endAt: Date }>,
+  timezone: string,
+  scansByDay: ReadonlyMap<string, number>,
+): StaffResultsSeries | null {
+  const first = series?.columns[0]
+  if (series === null || first === undefined) return null
+  const priorFirst = localDateOf(prior.startAt, timezone)
+  const priorLast = localDateOf(new Date(prior.endAt.getTime() - 1), timezone)
+  const columns = series.columns.flatMap((column, index) => {
+    const next = series.columns[index + 1]?.start ?? addLocalDays(lastDay, 1)
+    const start = addLocalDays(priorFirst, daysBetween(first.start, column.start))
+    const days = daysFrom(start, daysBetween(column.start, next)).filter(
+      (day) => day <= priorLast,
+    )
+    return days.length === 0
+      ? []
+      : [
+          {
+            start,
+            scans: days.reduce((sum, day) => sum + (scansByDay.get(day) ?? 0), 0),
+            open: false,
+          },
+        ]
+  })
+  return { unit: series.unit, columns }
 }

@@ -89,9 +89,18 @@ export const CompareMonth: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
-      await canvas.findByText(/This month so far, Nov 1 – Nov 9, against Oct 1 – Oct 9/u),
+      await canvas.findByText(
+        /This month so far, Nov 1 – Nov 16, against Oct 1 – Oct 16/u,
+      ),
     ).toBeVisible()
     await expect((await canvas.findAllByText(/vs last month/u)).length).toBeGreaterThan(0)
+    // The columns set each part of the month against the same days of the month before.
+    await expect(canvasElement.querySelectorAll('[data-bar="compared"]')).toHaveLength(4)
+    // Two figures in one band are named by what they count.
+    await expect(
+      (await canvas.findAllByText(/ratings vs last month/u)).length,
+    ).toBeGreaterThan(0)
+    await expect(canvas.getAllByText(/average vs last month/u).length).toBeGreaterThan(0)
   },
 }
 export const CompareMonth320: Story = {
@@ -102,7 +111,7 @@ export const CompareWeekBelowFive: Story = {
   play: async ({ canvasElement }) => {
     await expect(
       await within(canvasElement).findByText(
-        /This week so far, Sun–Tue, against Sun–Tue last week/u,
+        /This week so far, Mon–Tue, against Mon–Tue last week/u,
       ),
     ).toBeVisible()
     await expect(

@@ -16,6 +16,7 @@ const goal = (patch: Partial<GoalListProgress> = {}): GoalListProgress => ({
   month: {
     reading: { kind: 'live', value: 64, sampleCount: 64 },
     targetValue: 120,
+    steadyShare: 0.5,
   },
   belowPace: null,
   ...patch,
@@ -33,6 +34,7 @@ describe('the live line of a goal with one count subject', () => {
         max: 120,
         label: 'Scans so far this month',
         valueText: '64 of 120 so far',
+        marker: null,
       },
     })
   })
@@ -114,8 +116,15 @@ describe('the pace pill of a goal with one count subject', () => {
         max: 120,
         label: 'Scans so far this month',
         valueText: '64 of 120 so far',
+        marker: 0.5,
       },
     })
+  })
+
+  it('marks where a steady month would be on the bar only while the pace is judged', () => {
+    expect(paced(1)?.bar?.marker).toBe(0.5)
+    expect(paced(0)?.bar?.marker).toBe(0.5)
+    expect(paced(null)?.bar?.marker).toBeNull()
   })
 
   it('is the shared pill: the same words and tone the card and the page wear', () => {
