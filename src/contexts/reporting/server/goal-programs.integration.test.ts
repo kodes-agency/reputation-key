@@ -144,7 +144,11 @@ describe('goal progress', () => {
       expect.objectContaining({
         programId: goal.programId,
         subjectCount: 1,
-        month: { reading: { kind: 'live', sampleCount: 4, value: 4 }, targetValue: 25 },
+        month: {
+          reading: { kind: 'live', sampleCount: 4, value: 4 },
+          targetValue: 25,
+          steadyShare: expect.any(Number),
+        },
       }),
     ])
   })
