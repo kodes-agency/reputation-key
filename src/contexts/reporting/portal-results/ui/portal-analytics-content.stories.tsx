@@ -487,7 +487,7 @@ export const MonthAgainstShorterMonth: Story = {
   args: { data: RESULTS_SHORTER_MONTH },
   play: playInThemes(async ({ canvas }) => {
     await expect(canvas.getByText(/Scans a day: 13 against 14/)).toBeVisible()
-    await expect(canvas.getByText(/31 days against 28/)).toBeVisible()
+    await expect(canvas.getAllByText(/31 days against 28/)[0]).toBeVisible()
   }),
 }
 
