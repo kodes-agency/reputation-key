@@ -76,6 +76,8 @@ export type GapStrip = Readonly<{
   area: string
   zeroY: number
   words: string
+  /** "Nov 1 – 30 ends earlier: it has 30 days." when the windows differ in length; else null. */
+  note: string | null
 }>
 
 export type RunningChartModel = Readonly<{
@@ -152,6 +154,7 @@ function stripOf(
   gap: readonly (number | null)[],
   x: (i: number) => number,
   words: string,
+  note: string | null,
 ): GapStrip {
   const { low, high } = gapDomain(gap)
   const y = (value: number) => 100 - ((value - low) / (high - low)) * 100
@@ -171,7 +174,7 @@ function stripOf(
       : `M${fixed(x(first.index))},${fixed(zeroY)}${known
           .map(({ value, index }) => `L${fixed(x(index))},${fixed(y(value))}`)
           .join('')}L${fixed(x(last.index))},${fixed(zeroY)}Z`
-  return { line, area, zeroY, words }
+  return { line, area, zeroY, words, note }
 }
 
 /** A mark higher than this many percent from the top has room for a label above it. */
@@ -209,7 +212,12 @@ function endLabelsOf(
   ]
   const [first, second] = labels
   if (first === undefined || second === undefined) return labels
-  if (Math.abs(first.y - second.y) >= END_LABEL_CLASH) return labels
+  // Labels facing each other (the upper one below its mark, the lower one above)
+  // need room for both.
+  const higher = first.y < second.y ? first : second
+  const facing = !higher.above && (higher === first ? second : first).above
+  const room = facing ? 2 * END_LABEL_CLASH : END_LABEL_CLASH
+  if (Math.abs(first.y - second.y) >= room) return labels
   // The lower mark (larger y) of a close pair takes its label below.
   const lower = first.y >= second.y ? first : second
   // The higher mark of a close pair keeps its label above, whatever the room.
@@ -307,6 +315,16 @@ function dayRows(
   return [...current, ...compared, ...change]
 }
 
+type Window = Readonly<{ startLocalDate: string; endLocalDate: string; dayCount: number }>
+
+/** Names the shorter window when the two differ in length: the gap line stops there. */
+function endsEarlierNote(shown: Window, compared: Window): string | null {
+  if (shown.dayCount === compared.dayCount) return null
+  const shorter = shown.dayCount < compared.dayCount ? shown : compared
+  const range = rangeWords(shorter.startLocalDate, shorter.endLocalDate, false)
+  return `${range} ends earlier: it has ${shorter.dayCount} days.`
+}
+
 export function buildRunningChartModel(
   report: PropertyGooglePerformanceReportV2,
   metricKey: Parameters<typeof buildSource>[1],
@@ -338,7 +356,12 @@ export function buildRunningChartModel(
   const strip =
     gapResult === null
       ? null
-      : stripOf(gapResult.gap, x, aheadBehindWords(gapResult, dayWords(dateOfEnd)))
+      : stripOf(
+          gapResult.gap,
+          x,
+          aheadBehindWords(gapResult, dayWords(dateOfEnd)),
+          endsEarlierNote(period.current, earlier),
+        )
   const lateFrom = lastShown + 1
   const notIn =
     lateFrom < period.current.dayCount

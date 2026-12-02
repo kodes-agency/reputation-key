@@ -46,6 +46,8 @@ export type PeriodProfile = Readonly<{
     monthInProgress: string
     /** Starts the reason for a month before the source began counting; the date follows. */
     beforeCounting: string
+    /** The line under a month grid; "{first}" is the first month that can be picked. */
+    monthGridNote: string
   }>
 }>
 
@@ -71,6 +73,8 @@ export const GOOGLE_PERIOD_PROFILE: PeriodProfile = Object.freeze({
     monthIsShown: 'This is the month you are looking at',
     monthInProgress: 'Still in progress: pick it once the month ends',
     beforeCounting: 'Not counted before',
+    monthGridNote:
+      'Months from {first} on. If Google has nothing for one, the page says so.',
   }),
 })
 
@@ -93,6 +97,7 @@ export function firstPartyPeriodProfile(lookBackMonths: number): PeriodProfile {
       monthIsShown: 'This is the month you are looking at',
       monthInProgress: 'Still in progress: pick it once the month ends',
       beforeCounting: 'Not counted before',
+      monthGridNote: 'Months from {first} on.',
     }),
   })
 }

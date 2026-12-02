@@ -95,6 +95,8 @@ function yearOf(localDate: string): number {
   return Number(localDate.slice(0, 4))
 }
 
+const MONTH_SO_FAR_NOTE = 'Month so far, compared on the same days of each month.'
+
 type CompareOption = ReturnType<typeof periodCompareOptions>[number]
 type PeriodMonths = Readonly<{
   earliest: string
@@ -102,6 +104,7 @@ type PeriodMonths = Readonly<{
   latestInProgress: boolean
   /** Why an older month cannot be picked. */
   earliestReason: string
+  note: string
 }>
 
 /**
@@ -112,7 +115,7 @@ function pairLine(
   planned: PeriodPlan | null,
   comparing: boolean,
   thisYear: number,
-): Readonly<{ shown: string; rest: string }> | null {
+): Readonly<{ shown: string; rest: string; note: string | null }> | null {
   if (!comparing || planned === null || planned.comparison === null) return null
   const words = compareKeyWords(planned.current, planned.comparison, thisYear)
   const withYear = words.compared.includes(',') || words.shown.includes(',')
@@ -123,6 +126,10 @@ function pairLine(
   return {
     shown,
     rest: ` against ${windowWords(planned.comparison, withYear)}${lengths}`,
+    note:
+      planned.monthInProgress && planned.comparisonKind === 'month'
+        ? MONTH_SO_FAR_NOTE
+        : null,
   }
 }
 
@@ -227,6 +234,7 @@ function describeControl({
       latest,
       latestInProgress: monthIsInProgress(latest, through, profile),
       earliestReason: profile.words.monthsUnavailable,
+      note: profile.words.monthGridNote,
     } satisfies PeriodMonths,
   }
 }
@@ -278,6 +286,7 @@ function DesktopPeriodPicker({
           latest={months.latest}
           latestInProgress={months.latestInProgress}
           earliestReason={months.earliestReason}
+          note={months.note}
           open={monthOpen}
           onOpenChange={setMonthOpen}
           onValueChange={(month) => choose(month as Period)}
@@ -512,6 +521,9 @@ export function PeriodControl({
         <p className="text-sm text-muted-foreground">
           <b className="font-semibold text-foreground">{view.pair.shown}</b>
           {view.pair.rest}
+          {view.pair.note === null ? null : (
+            <span className="block text-xs">{view.pair.note}</span>
+          )}
         </p>
       ) : !isComparing(compare) && view.periodDates !== '' ? (
         <p className="text-sm text-muted-foreground max-md:hidden">{view.periodDates}</p>
@@ -527,6 +539,7 @@ export function PeriodControl({
         latestMonth={view.months.latest}
         latestMonthInProgress={view.months.latestInProgress}
         earliestReason={view.months.earliestReason}
+        note={view.months.note}
         onChoose={choose}
       />
       <CompareSheet

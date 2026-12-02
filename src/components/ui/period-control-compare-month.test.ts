@@ -88,7 +88,7 @@ describe('the picked month in Compare with', () => {
     ])
     expect(options.at(-1)).toMatchObject({
       label: 'August 2026',
-      dates: 'Aug 1 – Aug 31',
+      dates: 'Aug 1 – 31',
       disabled: false,
     })
   })
@@ -101,8 +101,8 @@ describe('the picked month in Compare with', () => {
   it('names the picked month and the two windows in the control', () => {
     const html = render()
     expect(html).toContain('August 2026')
-    expect(html).toContain('Aug 1 – Aug 31')
-    expect(html).toContain('Oct 1 – Oct 31')
+    expect(html).toContain('Aug 1 – 31')
+    expect(html).toContain('Oct 1 – 31')
   })
 
   it('names a later month and both lengths when they differ', () => {

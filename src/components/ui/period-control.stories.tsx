@@ -53,7 +53,7 @@ export const CompareOff: Story = {
     expect(canvas.getByRole('switch', { name: 'Compare' })).not.toBeChecked()
     expect(canvas.queryByRole('combobox', { name: 'Compare with' })).toBeNull()
     expect(canvas.queryByText('Previous period')).toBeNull()
-    expect(canvas.getAllByText('Nov 2 – Nov 29').length).toBeGreaterThan(0)
+    expect(canvas.getAllByText('Nov 2 – 29').length).toBeGreaterThan(0)
   }),
 }
 
@@ -103,7 +103,7 @@ export const PickAMonthToCompare: Story = {
       expect(body.getByTestId('selection')).toHaveTextContent('2026-10 2026-08'),
     )
     expect(canvas.getAllByText('August 2026').length).toBeGreaterThan(0)
-    expect(canvas.getAllByText('Aug 1 – Aug 31').length).toBeGreaterThan(0)
+    expect(canvas.getAllByText('Aug 1 – 31').length).toBeGreaterThan(0)
   },
 }
 

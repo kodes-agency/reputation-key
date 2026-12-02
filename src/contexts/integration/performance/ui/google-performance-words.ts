@@ -61,6 +61,8 @@ const PRESET_LABEL: Readonly<Record<string, string>> = {
 }
 
 const number = (value: number): string => formatNumber(Math.round(value))
+const perDayNumber = (value: number): string =>
+  formatNumber(value, { maximumFractionDigits: value < 100 ? 1 : 0 })
 
 const sum = (values: readonly number[]): number =>
   values.reduce((total, value) => total + value, 0)
@@ -175,18 +177,24 @@ export function googlePerformanceUsedDays(
     ? (daily?.comparison ?? null)
     : null
   const matching = report.metrics.find((m) => m.key === 'views')?.change?.basis
+  if (matching !== 'matching_days') {
+    // Each side keeps every day it has: a longer compared month is named whole.
+    return {
+      current: currentDates.filter((_, offset) => daily?.current[offset] != null),
+      comparison: comparisonDaily
+        ? comparisonDates.filter((_, offset) => comparisonDaily[offset] != null)
+        : [],
+    }
+  }
   const offsets = currentDates
     .map((_, offset) => offset)
-    .filter((offset) => {
-      if (daily?.current[offset] == null) return false
-      return matching === 'matching_days' ? comparisonDaily?.[offset] != null : true
-    })
+    .filter(
+      (offset) => daily?.current[offset] != null && comparisonDaily?.[offset] != null,
+    )
   return {
     current: offsets.flatMap((offset) => currentDates[offset] ?? []),
     comparison: comparisonDaily
-      ? offsets.flatMap((offset) =>
-          comparisonDaily[offset] == null ? [] : (comparisonDates[offset] ?? []),
-        )
+      ? offsets.flatMap((offset) => comparisonDates[offset] ?? [])
       : [],
   }
 }
@@ -415,8 +423,9 @@ export function googlePerformanceSeasonalNudge(
   const { change } = googlePerformanceFigures(report, 'views')
   if (!change || change.noise || change.diff >= 0) return false
   if (change.percent === null || change.percent > SEASONAL_DROP_PERCENT) return false
-  if (report.comparison.kind === 'last_year' || report.comparison.status !== 'ready')
+  if (report.comparison.kind === 'last_year' || report.comparison.kind === 'month')
     return false
+  if (report.comparison.status !== 'ready') return false
   const lastYear = planGooglePerformancePeriod({
     period: report.period.key,
     compare: 'last_year',
@@ -619,6 +628,26 @@ export function googlePerformanceActionRows(
   })
 }
 
+/** The length rule for the actions section total, or null when the windows match in length. */
+function googlePerformanceActionsLengthRule(
+  report: PropertyGooglePerformanceReportV2,
+  section: SectionTotalTest | null,
+): LengthRule | null {
+  const earlier = report.period.comparison
+  if (section === null || earlier === null) return null
+  if (
+    !googlePerformanceLengthsDiffer(
+      report,
+      googlePerformanceFigures(report, 'views').change,
+    )
+  )
+    return null
+  return lengthRule(
+    { total: section.total.current, days: report.period.current.dayCount },
+    { total: section.total.comparison, days: earlier.dayCount },
+  )
+}
+
 export function googlePerformanceActionsAnswer(
   report: PropertyGooglePerformanceReportV2,
   rows: readonly GooglePerformanceActionRow[],
@@ -632,6 +661,13 @@ export function googlePerformanceActionsAnswer(
         .map((row) => `${number(row.current)} ${row.noun}`),
     )
   const section = googlePerformanceSectionTest(rows)
+  const rule = googlePerformanceActionsLengthRule(report, section)
+  if (rule?.far && rule.perDayPercent !== null) {
+    if (!rule.matters)
+      return `Much like ${googlePerformanceBaselineNoun(report)}, day for day`
+    const rate = Math.round(Math.abs(rule.perDayPercent))
+    return `About ${rate}% ${rule.perDayPercent > 0 ? 'more' : 'fewer'} actions a day than ${googlePerformanceBeforeWords(report)}`
+  }
   if (
     section !== null &&
     section.verdict !== 'rows_matter' &&
@@ -673,6 +709,11 @@ export function googlePerformanceActionsTone(
 ): GooglePerformanceAnswer['tone'] {
   if (rows.length === 0 || !googlePerformanceComparisonReady(report)) return 'neutral'
   const section = googlePerformanceSectionTest(rows)
+  const rule = googlePerformanceActionsLengthRule(report, section)
+  if (rule?.far && rule.perDayPercent !== null) {
+    if (!rule.matters) return 'neutral'
+    return rule.perDayPercent > 0 ? 'positive' : 'negative'
+  }
   if (
     section !== null &&
     section.verdict !== 'rows_matter' &&
@@ -723,15 +764,18 @@ export function googlePerformanceActionsHint(
     section?.verdict === 'together'
       ? `Each alone is an ordinary move; together they are ${section.commonDirection === 'up' ? 'up' : 'down'}. `
       : ''
+  const rule = googlePerformanceActionsLengthRule(report, section)
   const lengths =
-    report.period.comparison !== null &&
-    googlePerformanceComparisonReady(report) &&
-    googlePerformanceLengthsDiffer(
-      report,
-      googlePerformanceFigures(report, 'views').change,
-    )
-      ? `${report.period.current.dayCount} days against ${report.period.comparison.dayCount}: totals, not daily averages. `
-      : ''
+    report.period.comparison === null || !googlePerformanceComparisonReady(report)
+      ? ''
+      : rule?.far
+        ? `Actions a day: ${perDayNumber(rule.shownPerDay)} against ${perDayNumber(rule.comparedPerDay)}. `
+        : googlePerformanceLengthsDiffer(
+              report,
+              googlePerformanceFigures(report, 'views').change,
+            )
+          ? `${report.period.current.dayCount} days against ${report.period.comparison.dayCount}: totals, not daily averages. `
+          : ''
   return `${together}${lengths}Tap a row to see its days.`
 }
 

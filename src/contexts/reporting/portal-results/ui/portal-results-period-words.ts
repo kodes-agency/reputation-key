@@ -67,8 +67,8 @@ export function earlierNote(view: PeriodView): string | null {
   const began = countingBegan(view)
   if (view.earlierState === 'none_yet') {
     return began === null
-      ? 'Nothing has been counted yet, so there is nothing earlier to compare with.'
-      : `First scan or rating on ${began}: nothing earlier to compare with yet.`
+      ? 'Nothing has been counted yet, so there are no counted days to compare with.'
+      : `First scan or rating on ${began}: no counted days to compare with yet.`
   }
   if (view.earlierState === 'matched' && view.matched !== null && began !== null) {
     return `First scan or rating on ${began}, so the change is read over the same ${view.matched.days} days in both periods.`

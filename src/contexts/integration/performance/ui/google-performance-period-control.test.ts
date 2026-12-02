@@ -56,7 +56,7 @@ describe('GooglePerformancePeriodControl', () => {
     const html = render()
 
     expect(phonePicker(html, 'Time range')).toContain('Time range: 28 days. Change')
-    expect(phonePicker(html, 'Time range')).toContain('Nov 2 – Nov 29')
+    expect(phonePicker(html, 'Time range')).toContain('Nov 2 – 29')
     expect(phonePicker(html, 'Compare with')).toContain(
       'Compare with: Previous period. Change',
     )
@@ -68,7 +68,7 @@ describe('GooglePerformancePeriodControl', () => {
 
     expect(html).toContain('October 2026')
     expect(phonePicker(html, 'Compare with')).toContain('The month before')
-    expect(phonePicker(html, 'Compare with')).toContain('Sep 1 – Sep 30')
+    expect(phonePicker(html, 'Compare with')).toContain('Sep 1 – 30')
     expect(html.match(/role="radio"[^>]*aria-checked="true"/g) ?? []).toHaveLength(0)
   })
 
@@ -80,7 +80,7 @@ describe('GooglePerformancePeriodControl', () => {
     })
 
     expect(html).toContain('November so far')
-    expect(phonePicker(html, 'Compare with')).toContain('Oct 1 – Oct 27')
+    expect(phonePicker(html, 'Compare with')).toContain('Oct 1 – 27')
   })
 
   it('shows nothing loading when nothing is pending', () => {
@@ -119,7 +119,7 @@ describe('GooglePerformancePeriodControl with comparing off', () => {
     expect(html).toContain('Compare')
     expect(html).not.toContain('Compare with')
     expect(html).not.toContain('Previous period')
-    expect(html).toContain('Nov 2 – Nov 29')
+    expect(html).toContain('Nov 2 – 29')
     expect(html).not.toContain('Oct 5 – Nov 1')
   })
 

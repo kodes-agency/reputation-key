@@ -56,10 +56,10 @@ describe('earlierNote', () => {
         earlierState: 'none_yet',
         dataStartLocalDate: '2026-09-10',
       }),
-    ).toBe('First scan or rating on Sep 10: nothing earlier to compare with yet.')
+    ).toBe('First scan or rating on Sep 10: no counted days to compare with yet.')
     expect(
       earlierNote({ ...view, earlierState: 'none_yet', dataStartLocalDate: null }),
-    ).toBe('Nothing has been counted yet, so there is nothing earlier to compare with.')
+    ).toBe('Nothing has been counted yet, so there are no counted days to compare with.')
   })
 
   it('says the change is read over the days both periods have', () => {

@@ -3,6 +3,7 @@
 // come from the same plan the server reads (`planPeriod`), so the control and
 // the report agree on every window. Pure.
 import { RANGE_PRESET_LABELS } from '#/shared/dashboard/dashboard-range'
+import { windowWords } from '#/shared/domain/period/compare-window-words'
 import { formatLocalDate, formatMonthName, formatMonthYear } from '#/shared/format/format'
 import {
   periodMonths,
@@ -74,6 +75,10 @@ export function formatPeriodRange(
   const withYear =
     yearOf(window.startLocalDate) !== referenceYear ||
     yearOf(window.endLocalDate) !== referenceYear
+  // Inside one month the end repeats nothing: "Aug 1 – 31", as the pair line says it.
+  if (window.startLocalDate.slice(0, 7) === window.endLocalDate.slice(0, 7)) {
+    return windowWords(window, withYear)
+  }
   const day = (localDate: string) =>
     formatLocalDate(localDate, { year: withYear }) ?? localDate
   return `${day(window.startLocalDate)} ${EN_DASH} ${day(window.endLocalDate)}`
@@ -206,6 +211,9 @@ export type CompareMonthGrid = Readonly<{
   earliestReason: string
   /** Months inside the look-back that cannot be picked, each with its reason. */
   disabledMonths: readonly Readonly<{ month: string; reason: string }>[]
+  /** The month being looked at: marked "viewing" in the grid. */
+  shownMonth: string
+  note: string
 }>
 
 function lastDayOfMonth(month: string): string {
@@ -263,6 +271,8 @@ export function compareMonthGrid(
     latestInProgress: lastDayOfMonth(latest) > throughLocalDate,
     earliestReason: profile.words.monthsUnavailable,
     disabledMonths,
+    shownMonth: period,
+    note: profile.words.monthGridNote,
   }
 }
 

@@ -24,7 +24,7 @@ import {
   metricEvidenceLine,
   type MetricEvidenceSubject,
 } from '#/contexts/reporting/portal-results/ui/metric-availability-presentation'
-import { dayCount } from './portal-results-window'
+import { formatDayRange } from './portal-results-window'
 import { formatNumber } from '#/shared/format/format'
 
 export type ResultsCellKey = 'scans' | 'ratings' | 'average' | 'googleOpens' | 'notes'
@@ -66,6 +66,11 @@ export type ResultsMeasuresInput = Readonly<{
    * withheld (null) gives no share at all.
    */
   funnel?: PortalEngagementFunnel | null
+  /**
+   * What the compared days are called when no one window's dates can say it (an
+   * Organization total spans Properties that each read their own days).
+   */
+  priorLabel?: string
 }>
 
 /** What each cell counts, in words a manager would use; the strip prints them in this order. */
@@ -87,12 +92,16 @@ function signed(delta: number): string {
   return `${delta > 0 ? '+' : '−'}${formatNumber(Math.abs(delta))}`
 }
 
-/** "the 30 days before", from the window's own local days. */
-export function priorName(data: Pick<ResultsMeasuresInput, 'localDays'>): string {
+/** "Aug 6 – Sep 2": the compared days by their dates, never by their place in time. */
+export function priorName(
+  data: Pick<ResultsMeasuresInput, 'localDays' | 'priorLabel'>,
+): string {
+  if (data.priorLabel !== undefined) return data.priorLabel
   const days = data.localDays
-  if (days === null) return 'the period before'
-  const length = dayCount(days.start, days.end)
-  return length === 1 ? 'the day before' : `the ${length} days before`
+  if (days === null || days.compareStart === null || days.compareEnd === null) {
+    return 'the compared days'
+  }
+  return formatDayRange(days.compareStart, days.compareEnd)
 }
 
 function changeLine(kpi: Count, data: ResultsMeasuresInput, options: Options) {

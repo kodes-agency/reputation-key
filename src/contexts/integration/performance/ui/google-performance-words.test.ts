@@ -15,9 +15,11 @@ import {
   googlePerformanceActionRows,
   googlePerformanceActionsAnswer,
   googlePerformanceActionsHint,
+  googlePerformanceActionsTone,
   googlePerformanceDiscovery,
   googlePerformanceRangeWords,
   googlePerformanceSeasonalNudge,
+  googlePerformanceUsedDays,
   googlePerformanceTileBaseline,
   googlePerformanceTileNoChange,
   googlePerformanceViewsAnswer,
@@ -184,11 +186,28 @@ describe('the views band', () => {
     expect(quiet([800, 1000], { compare: 'last_year' })).toBe(false)
   })
 
+  it('stays quiet when a picked month is compared, however it reads', () => {
+    const base = withFigures(fixture(), { views: [800, 1000] })
+    const report = { ...base, comparison: { ...base.comparison, kind: 'month' as const } }
+    expect(googlePerformanceSeasonalNudge(report)).toBe(false)
+  })
+
   it('stays quiet when last year lies before what Google serves', () => {
     const report = withFigures(fixture({ period: '2025-06', compare: 'month_before' }), {
       views: [800, 1000],
     })
     expect(googlePerformanceSeasonalNudge(report)).toBe(false)
+  })
+})
+
+describe('the days the figures rest on', () => {
+  it('names a longer compared month whole, not cut to the shown month’s days', () => {
+    const used = googlePerformanceUsedDays(
+      googlePerformanceReportFixture({ period: '2026-02', compare: '2026-03' }),
+    )
+    expect(used.current).toHaveLength(28)
+    expect(used.comparison).toHaveLength(31)
+    expect(used.comparison.at(-1)).toBe('2026-03-31')
   })
 })
 
@@ -313,6 +332,22 @@ describe('the actions band', () => {
     const report = withFigures(fixture(), { website: [12, 9] })
     const website = rows(report).find((row) => row.key === 'website')
     expect(website?.said).toBe('12, 3 more (+33%) than 9 the 28 days before')
+  })
+
+  it('reads the band per day when a month is compared with a much longer one', () => {
+    const report = withFigures(fixture({ period: '2026-02', compare: '2026-03' }), {
+      website: [280, 310],
+      calls: [140, 155],
+      directions: [280, 310],
+      messages: [28, 31],
+    })
+    expect(googlePerformanceActionsAnswer(report, rows(report))).toBe(
+      'Much like March, day for day',
+    )
+    expect(googlePerformanceActionsTone(report, rows(report))).toBe('neutral')
+    expect(googlePerformanceActionsHint(report, rows(report))).toBe(
+      'Actions a day: 26 against 26. Tap a row to see its days.',
+    )
   })
 
   it('prints both lengths under the rows when unequal months are compared', () => {

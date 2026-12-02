@@ -259,8 +259,40 @@ export const RESULTS_MATCHED: PortalAnalyticsData = {
  * November against July, a month picked with "Pick a month…": counting began on
  * 14 July, so the change is read over days 14 to 30 of each month.
  */
+const NOVEMBER_WEEKS: readonly PortalSeriesBucket[] = [
+  ['2026-11-01', '2026-11-07', 7, 98, null, 24, 4.4],
+  ['2026-11-08', '2026-11-14', 7, 104, 61, 29, 4.3],
+  ['2026-11-15', '2026-11-21', 7, 96, 84, 27, 4.4],
+  ['2026-11-22', '2026-11-28', 7, 110, 91, 31, 4.5],
+  ['2026-11-29', '2026-11-30', 2, 34, 22, 8, 4.4],
+].map(
+  ([startLocalDate, endLocalDate, days, scans, priorScans, ratings, average], index) => ({
+    index,
+    startLocalDate: String(startLocalDate),
+    endLocalDate: String(endLocalDate),
+    days: Number(days),
+    scans: Number(scans),
+    // July was counted from the 14th: its first week has no scans to put beside.
+    priorScans: priorScans === null ? null : Number(priorScans),
+    ratings: Number(ratings),
+    average: Number(average),
+    averageWithheld: null,
+  }),
+)
+
 export const RESULTS_MATCHED_MONTH: PortalAnalyticsData = {
   ...RESULTS_MATCHED,
+  series: { bucketDays: 7, buckets: NOVEMBER_WEEKS },
+  versionMarkers: [
+    {
+      version: 5,
+      kind: 'publish',
+      activatedAt: new Date('2026-11-18T06:00:00.000Z'),
+      localDate: '2026-11-18',
+      bucket: 2,
+      dayInBucket: 3,
+    },
+  ],
   localDays: {
     start: '2026-11-01',
     end: '2026-11-30',

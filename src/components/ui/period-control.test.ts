@@ -63,7 +63,7 @@ describe('period words under a profile', () => {
     const long = periodCompareOptions('28d', THROUGH, LONG)
     expect(long.find((option) => option.value === 'last_year')).toMatchObject({
       disabled: false,
-      dates: 'Nov 3, 2025 – Nov 30, 2025',
+      dates: 'Nov 3 – 30, 2025',
     })
   })
 
@@ -94,7 +94,7 @@ describe('period words under a profile', () => {
   })
 
   it('words the presets with the dates up to the day the source covers', () => {
-    expect(periodOptions('2026-11-30', LONG)[0]?.dates).toBe('Nov 24 – Nov 30')
+    expect(periodOptions('2026-11-30', LONG)[0]?.dates).toBe('Nov 24 – 30')
   })
 
   it('opens a period on the profile default when the comparison no longer fits', () => {
@@ -117,14 +117,14 @@ describe('the Compare switch', () => {
     expect(html).toMatch(/role="switch"[^>]*aria-checked="false"/)
     expect(html).not.toContain('Compare with')
     expect(html).not.toContain('Previous period')
-    expect(html).toContain('Nov 2 – Nov 29')
+    expect(html).toContain('Nov 2 – 29')
   })
 
   it('is on and shows the comparison with its dates when comparing', () => {
     const html = render({ compare: 'last_year' })
     expect(html).toMatch(/role="switch"[^>]*aria-checked="true"/)
     expect(html).toContain('Same weekdays last year')
-    expect(html).toContain('Nov 3, 2025 – Nov 30, 2025')
+    expect(html).toContain('Nov 3 – 30, 2025')
   })
 
   it('turns on to the period default comparison and off to off', () => {

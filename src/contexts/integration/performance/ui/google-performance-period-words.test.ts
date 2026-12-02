@@ -19,7 +19,7 @@ describe('formatGooglePerformanceRange', () => {
         { startLocalDate: '2026-11-02', endLocalDate: '2026-11-29', dayCount: 28 },
         2026,
       ),
-    ).toBe('Nov 2 – Nov 29')
+    ).toBe('Nov 2 – 29')
   })
 
   it('prints both years when the window is not in the reference year', () => {
@@ -28,7 +28,7 @@ describe('formatGooglePerformanceRange', () => {
         { startLocalDate: '2025-11-03', endLocalDate: '2025-11-30', dayCount: 28 },
         2026,
       ),
-    ).toBe('Nov 3, 2025 – Nov 30, 2025')
+    ).toBe('Nov 3 – 30, 2025')
   })
 
   it('prints the years when the window crosses New Year', () => {
@@ -80,7 +80,7 @@ describe('googlePerformancePeriodOptions', () => {
       '3 months',
       '6 months',
     ])
-    expect(options[1]?.dates).toBe('Nov 2 – Nov 29')
+    expect(options[1]?.dates).toBe('Nov 2 – 29')
   })
 })
 
@@ -95,21 +95,21 @@ describe('googlePerformanceCompareOptions', () => {
       disabled: false,
       reason: null,
     })
-    expect(options[1]?.dates).toBe('Nov 3, 2025 – Nov 30, 2025')
+    expect(options[1]?.dates).toBe('Nov 3 – 30, 2025')
   })
 
   it('offers the month before and last year for a month', () => {
     const options = googlePerformanceCompareOptions('2026-10', THROUGH)
 
     expect(options.map((option) => option.value)).toEqual(['month_before', 'last_year'])
-    expect(options[0]?.dates).toBe('Sep 1 – Sep 30')
-    expect(options[1]?.dates).toBe('Oct 1, 2025 – Oct 31, 2025')
+    expect(options[0]?.dates).toBe('Sep 1 – 30')
+    expect(options[1]?.dates).toBe('Oct 1 – 31, 2025')
   })
 
   it('compares a month in progress with the same days of the month before', () => {
     const options = googlePerformanceCompareOptions('2026-11', '2026-11-27')
 
-    expect(options[0]?.dates).toBe('Oct 1 – Oct 27')
+    expect(options[0]?.dates).toBe('Oct 1 – 27')
   })
 
   it('disables a comparison older than the look-back, with the reason', () => {

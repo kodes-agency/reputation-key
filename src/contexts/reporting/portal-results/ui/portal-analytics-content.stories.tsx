@@ -518,7 +518,7 @@ export const NoEarlierRecords: Story = {
   play: playInThemes(async ({ canvas }) => {
     await expect(
       canvas.getByText(
-        'First scan or rating on Sep 10: nothing earlier to compare with yet.',
+        'First scan or rating on Sep 10: no counted days to compare with yet.',
       ),
     ).toBeVisible()
     await expect(canvas.getByText('Yes, 412 guests scanned the code')).toBeVisible()

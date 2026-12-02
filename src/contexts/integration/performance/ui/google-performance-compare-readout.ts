@@ -245,15 +245,20 @@ function countedRanges(source: Source): Readonly<{ shown: string; compared: stri
   }
 }
 
-/** When one window is more than 10% longer, the per-day rate joins the totals. */
-function perDayRow(source: Source, change: GooglePerformanceChangeV2) {
+/** The length rule for whole-window totals; null when the days are paired or one side is missing. */
+function lengthRuleOf(source: Source, change: GooglePerformanceChangeV2) {
   const earlier = source.period.comparison
-  if (earlier === null || change.basis !== 'all_days') return []
-  const rule = lengthRule(
+  if (earlier === null || change.basis !== 'all_days') return null
+  return lengthRule(
     { total: change.current, days: source.period.current.dayCount },
     { total: change.comparison, days: earlier.dayCount },
   )
-  if (!rule.far) return []
+}
+
+/** When one window is more than 10% longer, the per-day rate joins the totals. */
+function perDayRow(source: Source, change: GooglePerformanceChangeV2) {
+  const rule = lengthRuleOf(source, change)
+  if (rule === null || !rule.far) return []
   const rate = (value: number) => formatNumber(Math.round(value))
   return [
     cell(
@@ -286,6 +291,9 @@ export function restRows(source: Source): readonly ReadoutRow[] {
   const ranges = countedRanges(source)
   const change = metric.change
   if (comparisonReady && change !== null && period.comparison !== null) {
+    // Far apart in length, a total move that is flat day for day is no move.
+    const rule = lengthRuleOf(source, change)
+    const said = rule?.far && !rule.matters ? { ...change, noise: true } : change
     const lengthsDiffer = period.current.dayCount !== period.comparison.dayCount
     const matching = change.basis === 'matching_days'
     const days = (count: number) =>
@@ -314,7 +322,7 @@ export function restRows(source: Source): readonly ReadoutRow[] {
         '',
         null,
         false,
-        changeWords(change, source.comparedName),
+        changeWords(said, source.comparedName),
       ),
       ...perDayRow(source, change),
     ]
