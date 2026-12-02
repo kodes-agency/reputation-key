@@ -20,7 +20,7 @@ describe('monthBars: each month against its own number', () => {
   it('draws the months oldest first, each with its own figure, number and words', () => {
     // Dec 22: December running against 45, November met, October not.
     expect(monthBars(PAGE_LATER.months, ratings, PAGE_LATER.today)).toEqual({
-      caption: 'Private ratings each month. The short line is that month’s number.',
+      caption: 'Private ratings each month. The line is the month’s goal.',
       earlier: null,
       columns: [
         {
@@ -88,7 +88,7 @@ describe('monthBars: each month against its own number', () => {
     const scans = monthBars(months, 'qualified_scans', '2026-12-22')
     expect(scans?.columns.map(({ key }) => key)).toEqual(['2026-11', '2026-12'])
     expect(scans).toMatchObject({
-      caption: 'Scans each month. The short line is that month’s number.',
+      caption: 'Scans each month. The line is the month’s goal.',
       earlier: 'Earlier months counted private ratings.',
     })
     const before = [

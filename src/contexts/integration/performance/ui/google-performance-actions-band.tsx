@@ -12,7 +12,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '#/components/ui/collapsible'
-import { PairedBars } from '#/components/ui/paired-bars'
+import { PairedBar } from '#/components/ui/paired-bar'
 import { cn } from '#/shared/class-names/utils'
 import { formatNumber } from '#/shared/format/format'
 import { pairRows } from '#/shared/domain/period/paired-columns'
@@ -128,7 +128,7 @@ function ActionRow({
             <small className="text-xs text-muted-foreground">{row.note}</small>
           </span>
           <span className="order-last col-span-3 min-w-0 @lg:order-none @lg:col-span-1">
-            <PairedBars
+            <PairedBar
               shown={{ share: bars?.shownShare ?? 0, text: number(row.current) }}
               compared={
                 row.comparison === null || bars?.comparedShare == null

@@ -7,7 +7,7 @@ import { pairRows } from '#/shared/domain/period/paired-columns'
 import { PairedBar } from './paired-bar'
 
 const meta: Meta<typeof PairedBar> = {
-  title: 'Patterns/Paired bars',
+  title: 'Patterns/Paired bar (one pair)',
   component: PairedBar,
   tags: ['autodocs'],
   parameters: { layout: 'padded' },

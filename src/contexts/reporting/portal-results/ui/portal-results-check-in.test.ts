@@ -121,15 +121,31 @@ describe('Are they happy?', () => {
     expect(happy.answer).not.toContain('★')
   })
   it.each([
-    [4.5, 'Yes', 'positive'],
-    [4.4, 'Mostly', 'positive'],
-    [4, 'Mostly', 'positive'],
-    [3, 'Mixed', 'warn'],
-    [2.9, 'Not really', 'negative'],
-  ])('verdict at %i', (average, word, tone) =>
+    [4.5, 'Yes'],
+    [4.4, 'Mostly'],
+    [4, 'Mostly'],
+    [3, 'Mixed'],
+    [2.9, 'Not really'],
+  ])('verdict at %i is a status answer and is never tinted', (average, word) =>
     expect(
-      read({ kpis: { ...kpis, avgRating: { ...kpis.avgRating, value: average } } }).happy,
-    ).toMatchObject({ answer: `${word}. ${average.toFixed(1)}★ from 118 ratings`, tone }),
+      read({
+        kpis: { ...kpis, avgRating: { ...kpis.avgRating, value: average } },
+        // Compare off: no change to tint for.
+        periodView: { ...data.periodView, earlierState: 'off' },
+      }).happy,
+    ).toMatchObject({
+      answer: `${word}. ${average.toFixed(1)}★ from 118 ratings`,
+      tone: 'neutral',
+    }),
+  )
+  it.each([
+    [640, 'positive'],
+    [100, 'negative'],
+    [443, 'neutral'],
+  ])('tints the band only when its change matters (%i scans)', (n, tone) =>
+    expect(read({ kpis: { ...kpis, scans: resultsCount(n, 412) } }).using.tone).toBe(
+      tone,
+    ),
   )
   it('gives the change of the average in stars, grey inside ordinary ups and downs', () =>
     expect(read().happy.change).toMatchObject({

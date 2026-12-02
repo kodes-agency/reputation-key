@@ -42,7 +42,15 @@ export type GoalListProgress = Readonly<{
   /** Whole local days still to begin after today. */
   daysLeft: number
   /** The one subject's month so far; null for a goal with several subjects. */
-  month: Readonly<{ reading: CountingReading; targetValue: number }> | null
+  month: Readonly<{
+    reading: CountingReading
+    targetValue: number
+    /**
+     * How far through the month it is, 0 to 1: where a steady month would be on
+     * the bar. Left out where the server did not say.
+     */
+    steadyShare?: number
+  }> | null
   /**
    * Subjects below pace, for a count goal: how many of several, or 1 or 0 for
    * a goal with one subject. Null when nothing was judged: an average, a month

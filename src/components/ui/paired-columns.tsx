@@ -1,143 +1,286 @@
-// Paired columns: counts per week, the period you picked as the full column on the
-// left and the one you compare it with as a grey column on its right at 60% width,
-// touching (VISUAL-SYSTEM §3, §7, §10). Both values are printed, because a phone
-// has no hover: above the pair up to 8 pairs, as one small line under the axis
-// beyond that. Columns start at zero. The grey column carries a 1 px outline in
-// the compared ink, because its fill alone is not a 3:1 mark on the card.
-import { useId } from 'react'
+// Paired columns (VISUAL-SYSTEM §3, §7): per day or week, the period you picked as a
+// full column on the left and the period you compare it with as a thinner grey one
+// beside it, both values printed. One zero-based scale; a column still counting is
+// hatched; a pair whose compared side was never counted shows the picked column
+// alone over a hatch band. Pointer, touch and keyboard share the chosen pair, and
+// the list under the plot says the same without relying on height.
+import { useId, type CSSProperties, type ReactNode } from 'react'
+import { useBarSelection } from '#/components/hooks/use-bar-selection'
 import { cn } from '#/shared/class-names/utils'
-import { pairColumns, underAxisValues } from '#/shared/domain/period/paired-columns'
+import {
+  pairedColumnsView,
+  type PairedColumnItem,
+  type PairedColumnView,
+} from './paired-columns-model'
 
-export type PairedColumnInput = Readonly<{
-  key: string
-  /** The shown period's own dates for this pair: "Nov 4 – 10". */
-  label: string
-  shown: number
-  /** The compared count; null draws the shown column alone. */
-  compared: number | null
-}>
+export type { PairedColumnItem } from './paired-columns-model'
 
-export type PairedColumnsProps = Readonly<{
-  pairs: readonly PairedColumnInput[]
-  /** The chart's reading in one line; also its accessible description. */
+type Props = Readonly<{
+  /** What the columns count, above them. */
   caption: string
-  'aria-label': string
-  className?: string
+  columns: readonly PairedColumnItem[]
+  /** Draw the compared period beside each column. */
+  showCompared: boolean
+  /** Names the keyboard stop: "Scans; use left and right arrows to inspect each week." */
+  label: string
+  /** Under the columns until one is chosen. */
+  hint: string
+  /** Names what the hatch band stands for: "Not counted in Aug 6 – 19". */
+  notCountedWords?: string | null
+  /** The key, above the plot. */
+  compareKey?: ReactNode
 }>
 
-/** The room above a pair for its two printed values. */
-const VALUES_ABOVE = '2.25rem'
-/** Past this many pairs the dates under the axis thin out to the first and the last. */
-const MAX_LABELLED_PAIRS = 6
-/** The compared column is this share of the shown column's width. */
-const COMPARED_WIDTH = 0.6
-const SHOWN_SHARE = 1 / (1 + COMPARED_WIDTH)
+const PLOT_REM = 8
+const PLOT = { height: `${PLOT_REM}rem` } as const
+const PAN = { touchAction: 'pan-y' } as const
+const PAIR_WIDTH = { maxWidth: '3.5rem' } as const
+const COMPARED_SHARE = 0.6
 
-function Values({
-  shown,
-  compared,
-}: Readonly<{ shown: number; compared: number | null }>) {
+/** "Not complete yet": the one hatch of the comparison grammar. */
+const HATCH: CSSProperties = {
+  backgroundImage:
+    'repeating-linear-gradient(135deg, var(--chart-hatch-line) 0 2px, var(--chart-hatch-bg) 2px 6px)',
+}
+const SHOWN_OPEN: CSSProperties = { ...HATCH, borderColor: 'var(--chart-1)' }
+const COMPARED_BAR: CSSProperties = {
+  background: 'var(--chart-compared-fill)',
+  borderColor: 'var(--chart-compared)',
+}
+
+/** A column's own height, never shorter than a sliver so a small count is still a mark. */
+const barHeight = (percent: number): CSSProperties => ({
+  height: `${percent}%`,
+  minHeight: percent > 0 ? 3 : 0,
+})
+
+/** One side of a pair: its column and, above it, its value (which never dims with it). */
+function Side({
+  side,
+  percent,
+  figure,
+  share,
+  dimmed,
+  chosen = false,
+  barClass,
+  barStyle,
+}: Readonly<{
+  side: 'shown' | 'compared'
+  percent: number
+  figure: string | null
+  share: number
+  dimmed: boolean
+  chosen?: boolean
+  barClass: string
+  barStyle?: CSSProperties
+}>) {
   return (
-    <span
-      className="flex shrink-0 flex-col items-center justify-end text-xs leading-4 tabular-nums"
-      style={{ height: VALUES_ABOVE }}
-    >
-      <span className="font-medium text-foreground">{shown}</span>
-      {compared === null ? null : (
-        <span className="text-muted-foreground">{compared}</span>
+    <div className="relative h-full min-w-0" style={{ flex: `${share} 1 0` }}>
+      <div
+        data-bar={side}
+        className={cn(
+          'absolute inset-x-0 bottom-0 rounded-t-sm',
+          barClass,
+          chosen && percent > 0 && 'outline-2 outline-offset-2 outline-primary',
+        )}
+        style={{ ...barHeight(percent), opacity: dimmed ? 0.45 : 1, ...barStyle }}
+      />
+      {figure === null ? null : (
+        <span
+          className={cn(
+            'absolute inset-x-0 pb-1 text-center text-xs tabular-nums',
+            side === 'compared' ? 'text-muted-foreground' : 'font-medium text-foreground',
+          )}
+          style={{ bottom: percent > 0 ? `max(3px, ${percent}%)` : 0 }}
+        >
+          {figure}
+        </span>
       )}
-    </span>
+    </div>
+  )
+}
+
+function Pair({
+  view,
+  showCompared,
+  chosen,
+  dimmed,
+  spotlightMatched,
+}: Readonly<{
+  view: PairedColumnView
+  showCompared: boolean
+  chosen: boolean
+  dimmed: boolean
+  spotlightMatched: boolean
+}>) {
+  const { column } = view
+  return (
+    <div
+      data-pair={view.item.key}
+      data-counted={column.notCounted ? 'no' : 'yes'}
+      className={cn(
+        'relative flex h-full min-w-0 flex-1 items-end justify-center',
+        spotlightMatched && view.inMatched && 'bg-muted/60',
+      )}
+      style={showCompared && column.notCounted ? HATCH : undefined}
+    >
+      <div className="flex h-full w-full gap-0.5" style={PAIR_WIDTH}>
+        <Side
+          side="shown"
+          percent={view.shownPercent}
+          figure={view.shownFigure}
+          share={1}
+          dimmed={dimmed}
+          chosen={chosen}
+          barClass={column.soFar ? 'border border-solid' : 'bg-chart-1'}
+          barStyle={column.soFar ? SHOWN_OPEN : undefined}
+        />
+        {showCompared && view.comparedPercent !== null ? (
+          <Side
+            side="compared"
+            percent={view.comparedPercent}
+            figure={view.comparedFigure}
+            share={COMPARED_SHARE}
+            dimmed={dimmed}
+            barClass="border"
+            barStyle={COMPARED_BAR}
+          />
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
+function Labels({
+  views,
+  many,
+}: Readonly<{ views: readonly PairedColumnView[]; many: boolean }>) {
+  return (
+    <div
+      className={cn(
+        'flex gap-1 text-center text-muted-foreground',
+        many ? 'text-xs' : 'text-sm',
+      )}
+    >
+      {views.map((view, index) => (
+        <span
+          key={view.item.key}
+          className={cn(
+            'flex min-w-0 flex-1 justify-center',
+            // The ends keep their words inside the plot, so a long line never scrolls the page.
+            many && index === 0 && 'justify-start',
+            many && index === views.length - 1 && 'justify-end',
+          )}
+        >
+          <span
+            className={cn(
+              'shrink-0 whitespace-nowrap',
+              view.item.strong === true && 'font-bold text-foreground',
+              // Every third until the plot has room for them all, so no two ever touch.
+              many &&
+                index % 3 !== 0 &&
+                index !== views.length - 1 &&
+                'hidden @3xl:inline',
+            )}
+          >
+            {view.item.label}
+            {view.item.sublabel ? (
+              <>
+                <br />
+                {view.item.sublabel}
+              </>
+            ) : null}
+            {view.underAxis === null ? null : (
+              <>
+                <br />
+                <span className="text-xs tabular-nums">{view.underAxis}</span>
+              </>
+            )}
+          </span>
+        </span>
+      ))}
+    </div>
   )
 }
 
 export function PairedColumns({
-  pairs,
   caption,
-  className,
-  'aria-label': ariaLabel,
-}: PairedColumnsProps) {
-  const captionId = useId()
-  const layout = pairColumns(pairs.map(({ shown, compared }) => ({ shown, compared })))
-  const above = layout.valuesAt === 'above'
-  const everyLabel = pairs.length <= MAX_LABELLED_PAIRS
-  // Many pairs leave no room for wide gaps: the values under the axis need the width.
-  const gap = above ? 'gap-x-2' : 'gap-x-1'
+  columns,
+  showCompared,
+  label,
+  hint,
+  notCountedWords = null,
+  compareKey,
+}: Props) {
+  const id = useId()
+  const model = pairedColumnsView(columns, showCompared)
+  const { active, selected, interactionProps } = useBarSelection(model.views.length)
+  if (model.views.length === 0) return null
+  const many = model.views.length > 7
   return (
-    <figure data-slot="paired-columns" className={cn('min-w-0 space-y-2', className)}>
-      <figcaption id={captionId} className="text-sm text-muted-foreground">
+    <figure aria-labelledby={id} className="flex flex-col gap-2 py-2">
+      <figcaption id={id} className="text-sm text-muted-foreground">
         {caption}
       </figcaption>
-      <div role="img" aria-label={ariaLabel} aria-describedby={captionId}>
-        <div className={cn('flex h-44 items-end border-b border-border', gap)}>
-          {layout.columns.map((column, index) => {
-            const pair = pairs[index]
-            if (pair === undefined) return null
-            const tallest = Math.max(column.shownHeight ?? 0, column.comparedHeight ?? 0)
-            const zone = above ? `(100% - ${VALUES_ABOVE})` : '100%'
-            return (
-              <div
-                key={pair.key}
-                data-slot="paired-columns-pair"
-                className="flex h-full min-w-0 flex-1 flex-col justify-end"
-              >
-                {above ? <Values shown={pair.shown} compared={pair.compared} /> : null}
-                <div
-                  className="flex items-end gap-px"
-                  style={{ height: `calc(${zone} * ${tallest})` }}
-                >
-                  <span
-                    data-period="shown"
-                    className="block rounded-t-sm"
-                    style={{
-                      width: `${(pair.compared === null ? 1 : SHOWN_SHARE) * 100}%`,
-                      height: `${tallest === 0 ? 0 : ((column.shownHeight ?? 0) / tallest) * 100}%`,
-                      background: 'var(--chart-1)',
-                    }}
-                  />
-                  {column.comparedHeight === null ? null : (
-                    <span
-                      data-period="compared"
-                      className="block rounded-t-sm border border-b-0 border-chart-compared bg-chart-compared-fill"
-                      style={{
-                        width: `${SHOWN_SHARE * COMPARED_WIDTH * 100}%`,
-                        height: `${tallest === 0 ? 0 : (column.comparedHeight / tallest) * 100}%`,
-                        minHeight: pair.compared === 0 ? '2px' : undefined,
-                      }}
-                    />
-                  )}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-        <div
-          className={cn(
-            'mt-1 flex items-start text-muted-foreground',
-            above ? 'text-xs' : 'text-[10px]',
-            gap,
-          )}
-        >
-          {pairs.map((pair) => (
-            <span key={pair.key} className="min-w-0 flex-1 text-center leading-tight">
-              <span className={cn(!everyLabel && 'sr-only')}>{pair.label}</span>
-              {above ? null : (
-                <span className="block tabular-nums">
-                  {underAxisValues(pair.shown, pair.compared)}
-                </span>
-              )}
-            </span>
-          ))}
-        </div>
-        {everyLabel ? null : (
-          <div
-            aria-hidden="true"
-            className="mt-1 flex justify-between text-xs text-muted-foreground"
-          >
-            <span>{pairs[0]?.label}</span>
-            <span>{pairs[pairs.length - 1]?.label}</span>
+      {compareKey}
+      <div
+        role="group"
+        tabIndex={0}
+        aria-label={label}
+        aria-describedby={`${id}-value`}
+        className="min-w-0 rounded focus-ring"
+        style={PAN}
+        {...interactionProps}
+      >
+        <div aria-hidden="true" className="@container pt-6">
+          <div className="relative flex items-end gap-1 border-b" style={PLOT}>
+            {model.views.map((view, index) => (
+              <Pair
+                key={view.item.key}
+                view={view}
+                showCompared={showCompared}
+                chosen={active !== null && index === selected}
+                dimmed={active !== null && index !== selected}
+                spotlightMatched={model.hasUncounted}
+              />
+            ))}
           </div>
-        )}
+          {model.views.some((view) => view.item.mark === true) ? (
+            <div className="flex h-4 items-center gap-1">
+              {model.views.map((view) => (
+                <span key={view.item.key} className="flex min-w-0 flex-1 justify-center">
+                  {view.item.mark === true ? (
+                    <span className="size-1.5 rounded-full bg-primary" />
+                  ) : null}
+                </span>
+              ))}
+            </div>
+          ) : null}
+          <Labels views={model.views} many={many} />
+        </div>
       </div>
+      {model.hasUncounted && notCountedWords !== null ? (
+        <p className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span
+            aria-hidden="true"
+            className="inline-block h-2.5 w-4 shrink-0 rounded-xs border"
+            style={{ ...HATCH, borderColor: 'var(--chart-compared)' }}
+          />
+          {notCountedWords}
+        </p>
+      ) : null}
+      <p
+        id={`${id}-value`}
+        aria-live="polite"
+        className="min-h-5 text-sm text-muted-foreground"
+      >
+        {active === null ? hint : model.views[selected]?.item.line}
+      </p>
+      <ul className="sr-only" aria-label={caption}>
+        {model.views.map((view) => (
+          <li key={view.item.key}>{view.item.line}</li>
+        ))}
+      </ul>
     </figure>
   )
 }

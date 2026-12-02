@@ -208,6 +208,14 @@ export const RESULTS_COMPARE_OFF: PortalAnalyticsData = {
  */
 export const RESULTS_MATCHED: PortalAnalyticsData = {
   ...RESULTS_HEALTHY,
+  series: {
+    bucketDays: 7,
+    // Counting began on 20 Aug: the first two compared weeks were never counted.
+    buckets: RESULTS_WEEKS.map((week, index) => ({
+      ...week,
+      priorScans: index < 2 ? null : week.priorScans,
+    })),
+  },
   periodView: {
     ...RESULTS_HEALTHY.periodView,
     dataStartLocalDate: '2026-08-20',

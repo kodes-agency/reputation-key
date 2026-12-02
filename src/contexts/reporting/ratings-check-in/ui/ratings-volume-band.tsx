@@ -31,13 +31,16 @@ function BarsChart({
   const total = bars.reduce((sum, bar) => sum + bar.count, 0)
   return (
     <PairedColumns
-      aria-label={`New reviews each ${unit}`}
+      label={`New reviews each ${unit}; use left and right arrows to inspect each ${unit}.`}
       caption={`${newReviewsText(total)} in ${bars.length} ${unit === 'day' ? 'days' : 'weeks'}`}
-      pairs={bars.map((bar) => ({
+      hint=""
+      showCompared={bars.some((bar) => bar.compared !== null)}
+      columns={bars.map((bar) => ({
         key: bar.startLocalDate,
         label: bar.label,
         shown: bar.count,
         compared: bar.compared === null ? null : bar.compared.count,
+        line: `${bar.label}: ${newReviewsText(bar.count)}${bar.compared === null ? '' : `, ${bar.compared.label}: ${newReviewsText(bar.compared.count)}`}`,
       }))}
     />
   )

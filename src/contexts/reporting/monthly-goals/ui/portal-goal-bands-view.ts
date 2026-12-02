@@ -212,7 +212,7 @@ export function monthBars(
   const unit = portalGoalUnit(measure, 2)
   return {
     columns,
-    caption: `${unit.charAt(0).toUpperCase()}${unit.slice(1)} each month. The short line is that month’s number.`,
+    caption: `${unit.charAt(0).toUpperCase()}${unit.slice(1)} each month. The line is the month’s goal.`,
     earlier:
       same.length < months.length
         ? `Earlier months counted ${measure === 'qualified_scans' ? 'private ratings' : 'scans'}.`

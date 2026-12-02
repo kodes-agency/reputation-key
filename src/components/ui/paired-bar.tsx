@@ -47,7 +47,7 @@ function Line({
   )
 }
 
-export function PairedBars({
+export function PairedBar({
   shown,
   compared,
   shownInk = 'bg-chart-1',

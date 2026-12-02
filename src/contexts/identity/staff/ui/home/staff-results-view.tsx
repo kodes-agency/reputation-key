@@ -1,11 +1,12 @@
 import { Flag, QrCode, Star } from 'lucide-react'
 import { CheckInSection } from '#/components/ui/check-in-section'
-import { GoalColumns } from '#/components/goals/goal-columns'
+import { CompareKey } from '#/components/ui/compare-key'
+import { PairedColumns } from '#/components/ui/paired-columns'
 import { GoalMeter } from '#/components/goals/goal-meter'
 import { SectionTitle } from '#/components/ui/section-title'
+import { compareKeyWords } from '#/shared/domain/period/compare-window-words'
 import { formatNumber } from '#/shared/format/format'
 import {
-  staffColumns,
   staffGoalAnswer,
   staffGoalCaption,
   staffRatingsAnswer,
@@ -13,13 +14,24 @@ import {
   staffScansAnswer,
   staffScansQuestion,
 } from './staff-results-words'
+import { staffNothingToSetAgainst, staffPairs } from './staff-results-columns'
 import {
   StaffAverageDelta,
   StaffCompareLine,
   StaffCountDelta,
 } from '../staff-comparison-view'
-import { staffAverageChange } from '../staff-comparison'
+import { staffAverageChange, type StaffCompareDays } from '../staff-comparison'
 import type { StaffColleague, StaffGoal, StaffPeriod, StaffResults } from './types'
+
+/** The key under the columns: the days of the period, then the days it is set against. */
+function StaffKey({ days }: Readonly<{ days: StaffCompareDays }>) {
+  const words = compareKeyWords(
+    { startLocalDate: days.start, endLocalDate: days.end },
+    { startLocalDate: days.compareStart, endLocalDate: days.compareEnd },
+    new Date().getFullYear(),
+  )
+  return <CompareKey shape="bar" shown={words.shown} compared={words.compared} />
+}
 
 export function StaffResultsView({
   period,
@@ -46,14 +58,19 @@ export function StaffResultsView({
           />
         ) : null}
         {series && results.scans > 0 ? (
-          <GoalColumns
+          <PairedColumns
             caption={`Scans each ${unit}`}
-            columns={staffColumns(series)}
+            columns={staffPairs(series, against ?? null)}
+            showCompared={Boolean(against?.series)}
             label={`Scans; use left and right arrows to inspect each ${unit}.`}
             hint={
               series.columns.at(-1)?.open
-                ? `The dashed bar is this ${unit} so far.`
+                ? `The hatched column is this ${unit} so far.`
                 : `Each ${unit} of the month.`
+            }
+            notCountedWords={staffNothingToSetAgainst(against ?? null)}
+            compareKey={
+              against === undefined ? undefined : <StaffKey days={against.days} />
             }
           />
         ) : null}
@@ -85,6 +102,7 @@ export function StaffResultsView({
                   )}
                   period={period}
                   days={against.days}
+                  what="ratings"
                 />
               ) : null}
               <StaffAverageDelta
@@ -92,6 +110,7 @@ export function StaffResultsView({
                 before={against.priorRatingMix}
                 period={period}
                 days={against.days}
+                what="average"
                 className="text-sm"
                 withNote
               />
