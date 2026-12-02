@@ -15,7 +15,7 @@ export type SearchListRow = Readonly<{
   value: number
   /** Width of the bar as a percent of its track. */
   width: number
-  /** "was 12", "was fewer than 15", "new" or "not in the first 200 last month"; null when not comparing. */
+  /** "12 in Sep", "under 15 in Sep", "new" or "not in the first 200 in Sep"; null when not comparing. */
   was: string | null
 }>
 
@@ -33,22 +33,25 @@ function wasText(
   keyword: string,
   before: ComparisonMonth,
   lookup: ReadonlyMap<string, { value: number | null }>,
+  previous: string,
 ): string {
   const earlier = lookup.get(keyword)
   if (earlier === undefined) {
     return before.cut
-      ? `not in the first ${formatNumber(before.groups.phrases)} last month`
+      ? `not in the first ${formatNumber(before.groups.phrases)} in ${previous}`
       : 'new'
   }
   return earlier.value === null
-    ? `was ${fewerThanText(before.groups.threshold)}`
-    : `was ${formatNumber(earlier.value)}`
+    ? `${fewerThanText(before.groups.threshold).replace(/^fewer than /u, 'under ')} in ${previous}`
+    : `${formatNumber(earlier.value)} in ${previous}`
 }
 
 /** Every group that holds a search, with its counted rows and its small ones. */
 export function searchList(
   now: MonthGroups,
   before: ComparisonMonth | null,
+  /** The compared month's short name, "Sep". */
+  previous: string,
 ): readonly SearchListGroup[] {
   const top = Math.max(1, ...now.rows.map((row) => row.value ?? 0))
   const lookup = before
@@ -69,7 +72,10 @@ export function searchList(
                   keyword: row.keyword,
                   value: row.value,
                   width: Math.max(BAR_MIN_SHARE, (row.value / top) * BAR_MAX_SHARE),
-                  was: before && lookup ? wasText(row.keyword, before, lookup) : null,
+                  was:
+                    before && lookup
+                      ? wasText(row.keyword, before, lookup, previous)
+                      : null,
                 },
               ],
         ),

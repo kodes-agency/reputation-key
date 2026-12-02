@@ -17,13 +17,21 @@ describe('pairedColumnsView', () => {
     expect(view.views[0]?.underAxis).toBeNull()
   })
 
-  test('moves both values under the axis when three digits crowd six pairs', () => {
-    const items = Array.from({ length: 6 }, (_, i) => item(`d${i}`, 120 + i, 100 + i))
+  test('keeps three-digit values above up to eight pairs; the drawing stacks them when narrow', () => {
+    const items = Array.from({ length: 7 }, (_, i) => item(`d${i}`, 380 + i, 400 + i))
     const view = pairedColumnsView(items, true)
-    expect(view.valuesAt).toBe('under_axis')
-    expect(view.views[0]?.underAxis).toBe('120 · 100')
-    expect(view.views[0]?.shownFigure).toBeNull()
-    expect(view.views[0]?.comparedFigure).toBeNull()
+    expect(view.valuesAt).toBe('above')
+    expect(view.views[0]?.shownFigure).toBe('380')
+    expect(view.views[0]?.comparedFigure).toBe('400')
+    expect(view.views[0]?.underAxis).toBeNull()
+  })
+
+  test('a week with no compared pair draws alone: no compared figure, no hatch', () => {
+    const items = [item('a', 5, 4), { ...item('b', 3, null), noComparedPair: true }]
+    const view = pairedColumnsView(items, true)
+    expect(view.hasUncounted).toBe(false)
+    expect(view.views[1]?.comparedFigure).toBeNull()
+    expect(view.views[1]?.comparedPercent).toBeNull()
   })
 
   test('keeps short numbers above up to eight pairs and goes under the axis beyond', () => {

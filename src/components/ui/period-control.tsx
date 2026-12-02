@@ -26,7 +26,12 @@ import {
   SelectValue,
 } from '#/components/ui/select'
 import { Switch } from '#/components/ui/switch'
-import { planPeriod, periodMonths } from '#/shared/domain/period/period-plan'
+import { compareKeyWords, windowWords } from '#/shared/domain/period/compare-window-words'
+import {
+  planPeriod,
+  periodMonths,
+  type PeriodPlan,
+} from '#/shared/domain/period/period-plan'
 import type { PeriodProfile } from '#/shared/domain/period/period-profile'
 import {
   isComparing,
@@ -85,6 +90,28 @@ type PeriodMonths = Readonly<{
   earliestReason: string
 }>
 
+/**
+ * With Compare on, the one line that names both windows: the shown dates in
+ * bold, then "against" the compared dates, then the lengths when they differ.
+ */
+function pairLine(
+  planned: PeriodPlan | null,
+  comparing: boolean,
+  thisYear: number,
+): Readonly<{ shown: string; rest: string }> | null {
+  if (!comparing || planned === null || planned.comparison === null) return null
+  const words = compareKeyWords(planned.current, planned.comparison, thisYear)
+  const withYear = words.compared.includes(',') || words.shown.includes(',')
+  const shown = windowWords(planned.current, withYear)
+  const lengths = words.lengthsDiffer
+    ? ` · ${words.shownDays} days against ${words.comparedDays}`
+    : ''
+  return {
+    shown,
+    rest: ` against ${windowWords(planned.comparison, withYear)}${lengths}`,
+  }
+}
+
 /** What the control says about the shown selection, worked out once per render. */
 function describeControl({
   period,
@@ -117,6 +144,7 @@ function describeControl({
   const months = periodMonths(through, profile)
   const latest = months.at(-1) ?? period
   return {
+    pair: pairLine(planned, isComparing(compare), yearOf(through)),
     periodLabel: periodLabel(period, planned?.monthInProgress ?? false),
     compareLabel: isComparing(compare) ? periodCompareLabel(period, compare) : '',
     periodDates: planned ? formatPeriodRange(planned.current, yearOf(through)) : '',
@@ -333,13 +361,18 @@ export function PeriodControl({
       aria-busy={pending !== null || undefined}
       className="flex flex-col gap-3"
     >
-      <div className="grid grid-cols-2 items-center gap-2 md:hidden">
+      <div className="flex flex-col gap-2 md:hidden">
         <PhonePicker
           name={PERIOD_LABEL}
           value={view.periodLabel}
           dates={view.periodDates}
           isLoading={view.periodPending}
           onOpen={() => setSheet('range')}
+        />
+        <CompareSwitch
+          on={isComparing(compare)}
+          isLoading={view.switchPending}
+          onToggle={toggleCompare}
         />
         {isComparing(compare) ? (
           <PhonePicker
@@ -350,13 +383,6 @@ export function PeriodControl({
             onOpen={() => setSheet('compare')}
           />
         ) : null}
-        <div className={isComparing(compare) ? 'col-span-2' : undefined}>
-          <CompareSwitch
-            on={isComparing(compare)}
-            isLoading={view.switchPending}
-            onToggle={toggleCompare}
-          />
-        </div>
       </div>
 
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3 max-md:hidden">
@@ -385,7 +411,12 @@ export function PeriodControl({
           />
         ) : null}
       </div>
-      {!isComparing(compare) && view.periodDates !== '' ? (
+      {view.pair !== null ? (
+        <p className="text-sm text-muted-foreground">
+          <b className="font-semibold text-foreground">{view.pair.shown}</b>
+          {view.pair.rest}
+        </p>
+      ) : !isComparing(compare) && view.periodDates !== '' ? (
         <p className="text-sm text-muted-foreground max-md:hidden">{view.periodDates}</p>
       ) : null}
 

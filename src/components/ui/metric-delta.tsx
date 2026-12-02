@@ -47,6 +47,16 @@ export type MetricDeltaProps = Readonly<{
   riseIsBad?: boolean
   /** The decimals to keep, at most for `percent` and exactly for `points`. Defaults to one. */
   fractionDigits?: number
+  /**
+   * A count beside its own share ("12 (44%)") leaves the percent change out: "+9".
+   * A compared zero still says "none in …", because there is no percent to leave.
+   */
+  withPercent?: boolean
+  /**
+   * What a count counts ("ratings"), written after the number when the compared
+   * figure was zero: "+5 ratings · none in last month". Ignored otherwise.
+   */
+  noun?: string
   /** Names the compared window, e.g. "than in November" or "vs the 28 days before". */
   comparisonLabel: string
   className?: string
@@ -80,11 +90,13 @@ function countText(
   value: number,
   percent: number | null,
   noneIn: string | undefined,
+  noun: string | undefined,
+  withPercent: boolean,
 ): string {
   const count = signed(value, formatNumber(Math.abs(value), { maximumFractionDigits: 0 }))
   if (percent === null)
-    return `${count} \u00b7 none in ${noneIn ?? 'the compared period'}`
-  return `${count} \u00b7 ${formatSignedPercent(percent)}`
+    return `${noun ? `${count} ${noun}` : count} \u00b7 none in ${noneIn ?? 'the compared period'}`
+  return withPercent ? `${count} \u00b7 ${formatSignedPercent(percent)}` : count
 }
 
 function plural(count: number, one: string): string {
@@ -108,8 +120,16 @@ function readChange(
   {
     percent,
     noneIn,
+    noun,
+    withPercent,
     fractionDigits,
-  }: { percent: number | null; noneIn?: string; fractionDigits: number },
+  }: {
+    percent: number | null
+    noneIn?: string
+    noun?: string
+    withPercent: boolean
+    fractionDigits: number
+  },
 ): Reading {
   if (unit === 'time') {
     const words = timeSpanWords(value)
@@ -125,7 +145,7 @@ function readChange(
   const direction = metricDeltaDirection(value, digits)
   const good = value > 0
   if (unit === 'count')
-    return { text: countText(value, percent, noneIn), direction, good }
+    return { text: countText(value, percent, noneIn, noun, withPercent), direction, good }
   if (unit === 'stars')
     return { text: signed(value, `${Math.abs(value).toFixed(1)}\u2605`), direction, good }
   if (unit === 'share')
@@ -134,13 +154,23 @@ function readChange(
     maximumFractionDigits: digits,
     ...(unit === 'points' ? { minimumFractionDigits: digits } : {}),
   })
-  return { text: `${size}${unit === 'percent' ? '%' : ''}`, direction, good }
+  return {
+    text: signed(value, `${size}${unit === 'percent' ? '%' : ''}`),
+    direction,
+    good,
+  }
 }
 
 const DIRECTION_STYLE = {
   up: { Icon: ArrowUp, word: 'Up' },
   down: { Icon: ArrowDown, word: 'Down' },
 } as const
+
+const withLabel = (text: string, label: string): string =>
+  label === '' ? text : `${text} ${label}`
+
+const inkOf = (noise: boolean, isGood: boolean): string =>
+  noise ? 'text-muted-foreground' : isGood ? 'text-positive' : 'text-negative'
 
 /**
  * A period-over-period change, the one renderer every page uses (VISUAL-SYSTEM §5).
@@ -158,6 +188,8 @@ export function MetricDelta({
   unit = 'points',
   percent = null,
   noneIn,
+  noun,
+  withPercent = true,
   noise = false,
   riseIsBad = false,
   fractionDigits = DEFAULT_FRACTION_DIGITS,
@@ -167,19 +199,20 @@ export function MetricDelta({
   const { text, direction, good } = readChange(value, unit, {
     percent,
     noneIn,
+    noun,
+    withPercent,
     fractionDigits,
   })
   if (direction === 'flat') {
     return (
       <span data-slot="metric-delta" data-direction="flat" className={className}>
-        {comparisonLabel === '' ? 'No change' : `No change ${comparisonLabel}`}
+        {withLabel('No change', comparisonLabel)}
       </span>
     )
   }
 
   const { Icon, word } = DIRECTION_STYLE[direction]
-  const isGood = riseIsBad && unit !== 'time' ? !good : good
-  const ink = noise ? 'text-muted-foreground' : isGood ? 'text-positive' : 'text-negative'
+  const ink = inkOf(noise, riseIsBad && unit !== 'time' ? !good : good)
   const showsArrow = !noise && unit !== 'time'
   return (
     <span
@@ -193,7 +226,8 @@ export function MetricDelta({
       ) : null}
       <span>
         {unit === 'time' ? null : <span className="sr-only">{word} </span>}
-        {comparisonLabel === '' ? text : `${text} ${comparisonLabel}`}
+        {/* "none in <window>" already names the window; saying it again would repeat it. */}
+        {withLabel(text, unit === 'count' && percent === null ? '' : comparisonLabel)}
       </span>
     </span>
   )

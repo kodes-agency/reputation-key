@@ -40,7 +40,7 @@ function widthFrame(widthPx: number): NonNullable<Story['decorators']> {
 function expectCaption(canvasElement: HTMLElement): void {
   const caption = canvasElement.querySelector('[data-slot="tile-caption"]')
   expect(caption).toHaveTextContent(
-    '4.3 over the last 30 days · Up 0.2 vs the previous 30 days',
+    '4.3 over the last 30 days · Up +0.2 vs the previous 30 days',
   )
   expect(caption?.querySelector('[aria-hidden="true"]')).toHaveTextContent('·')
 }

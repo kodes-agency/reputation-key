@@ -61,7 +61,7 @@ function EndLabels({ model }: Readonly<{ model: RunningChartModel }>) {
           key={label.side}
           aria-hidden="true"
           className={cn(
-            'absolute -translate-x-full whitespace-nowrap text-xs tabular-nums',
+            'absolute -translate-x-full whitespace-nowrap rounded-sm bg-card/85 px-1 text-xs tabular-nums',
             label.above ? '-translate-y-full pb-1' : 'pt-1',
             label.side === 'current'
               ? 'font-bold text-foreground'

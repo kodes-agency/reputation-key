@@ -45,7 +45,7 @@ describe('PairedBar', () => {
 
   it('keeps a mark for a count that is nearly nothing', () => {
     expect(render({ shown: { share: 0, text: '0' }, compared: null })).toContain(
-      'width:0.4%',
+      'min-width:2px',
     )
   })
 })

@@ -257,6 +257,14 @@ export function googlePerformanceBaselineNoun(
     : `the ${periodLabel(report)} before`
 }
 
+/** The one wording for a comparison that failed: "Last year didn't load". */
+export function googlePerformanceDidNotLoad(
+  report: PropertyGooglePerformanceReportV2,
+): string {
+  const noun = googlePerformanceBaselineNoun(report)
+  return `${noun.charAt(0).toUpperCase()}${noun.slice(1)} didn’t load`
+}
+
 const earlierRange = (report: PropertyGooglePerformanceReportV2): string => {
   const earlier = report.period.comparison
   return earlier === null
@@ -295,7 +303,7 @@ function changeTail(change: GooglePerformanceChangeV2, comparedName: string): st
 
 export type GooglePerformanceAnswer = Readonly<{
   answer: string
-  tone: 'positive' | 'neutral'
+  tone: 'positive' | 'negative' | 'neutral'
 }>
 
 /** The length rule for two windows of different lengths, or null when they match. */
@@ -328,13 +336,13 @@ export function googlePerformanceViewsAnswer(
     const rate = Math.round(Math.abs(rule.perDayPercent))
     return {
       answer: `About ${rate}% ${rule.perDayPercent > 0 ? 'more' : 'fewer'} profile views a day than ${googlePerformanceBeforeWords(report)}`,
-      tone: rule.perDayPercent > 0 ? 'positive' : 'neutral',
+      tone: rule.perDayPercent > 0 ? 'positive' : 'negative',
     }
   }
   if (change.noise) return { answer: `Much like ${noun}`, tone: 'neutral' }
   return {
     answer: `${number(Math.abs(change.diff))} ${change.diff > 0 ? 'more' : 'fewer'} profile views`,
-    tone: change.diff > 0 ? 'positive' : 'neutral',
+    tone: change.diff > 0 ? 'positive' : 'negative',
   }
 }
 
@@ -345,7 +353,7 @@ export function googlePerformanceTileBaseline(
 ): string {
   if (!change || report.comparison.status !== 'ready') return 'vs the 28 days before'
   return change.basis === 'matching_days'
-    ? `vs the 28 days before, on the same ${change.matchingDays} days`
+    ? `vs the ${change.matchingDays} days Google has for both`
     : 'vs the 28 days before'
 }
 
@@ -353,7 +361,7 @@ export function googlePerformanceTileBaseline(
 export function googlePerformanceTileNoChange(
   report: PropertyGooglePerformanceReportV2,
 ): string {
-  if (report.comparison.status === 'failed') return "The 28 days before didn't load"
+  if (report.comparison.status === 'failed') return googlePerformanceDidNotLoad(report)
   return `Google has no figures for ${earlierRange(report)}`
 }
 
@@ -365,7 +373,7 @@ function noComparisonHint(
   const perDay = `${number(current)} views, about ${number(current / Math.max(1, days))} a day.`
   if (report.comparison.status === 'off') return perDay
   if (report.comparison.status === 'failed')
-    return `${perDay} Last year did not load, so there is nothing to compare with.`
+    return `${perDay} ${googlePerformanceDidNotLoad(report)}, so there is nothing to compare with.`
   return `${perDay} Google has no figures for ${earlierRange(report)}, so there is nothing to compare with.`
 }
 
@@ -392,9 +400,9 @@ export function googlePerformanceViewsHint(
         : ''
     return `${number(current)} in ${monthWords(report.period.current.startLocalDate, false)}’s ${now} days against ${number(comparison)} in ${googlePerformanceBaselineNoun(report)}’s ${before} days${tail}.${perDay}`
   }
-  const same =
-    change.basis === 'matching_days' ? `, on the same ${change.matchingDays} days` : ''
-  return `${number(current)} against ${number(comparison)} ${googlePerformanceBeforeWords(report)}${same}${tail}.`
+  if (change.basis === 'matching_days')
+    return `${number(current)} against ${number(comparison)} on the ${change.matchingDays} days Google has for both${tail}.`
+  return `${number(current)} against ${number(comparison)} ${googlePerformanceBeforeWords(report)}${tail}.`
 }
 
 /**
@@ -653,6 +661,33 @@ export function googlePerformanceActionsAnswer(
         `${index ? group.word.toLowerCase() : group.word} ${listWords(group.items)}`,
     )
     .join('; ')
+}
+
+/**
+ * The tint of the actions headline: green or red only when the section total or
+ * a row moved past ordinary ups and downs (decision 6), else none.
+ */
+export function googlePerformanceActionsTone(
+  report: PropertyGooglePerformanceReportV2,
+  rows: readonly GooglePerformanceActionRow[],
+): GooglePerformanceAnswer['tone'] {
+  if (rows.length === 0 || !googlePerformanceComparisonReady(report)) return 'neutral'
+  const section = googlePerformanceSectionTest(rows)
+  if (
+    section !== null &&
+    section.verdict !== 'rows_matter' &&
+    section.verdict !== 'ordinary'
+  )
+    return section.total.diff > 0
+      ? 'positive'
+      : section.total.diff < 0
+        ? 'negative'
+        : 'neutral'
+  const lead = [...rows]
+    .filter((row) => row.change !== null && !row.change.noise && row.change.diff !== 0)
+    .sort((a, b) => Math.abs(b.change?.diff ?? 0) - Math.abs(a.change?.diff ?? 0))[0]
+  if (lead?.change == null) return 'neutral'
+  return lead.change.diff > 0 ? 'positive' : 'negative'
 }
 
 /** The band's total tested beside each row (owner decision 6); null without two rows to add up. */

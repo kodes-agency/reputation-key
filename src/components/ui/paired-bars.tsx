@@ -39,6 +39,9 @@ const DEFAULT_SHOWN_INK = 'var(--chart-1)'
 
 /** A compared zero is a 2 px grey stub on the baseline, so zero is a mark and not a gap. */
 const STUB_PX = 2
+/** Room kept after the longest bar for its value; below 22rem the values move to a text line. */
+const VALUE_ROOM = '5rem'
+const MIN_BAR_PX = 2
 
 export function PairedBars({
   rows,
@@ -55,57 +58,71 @@ export function PairedBars({
       data-slot="paired-bars"
       aria-label={ariaLabel}
       className={cn(
-        'grid items-center gap-x-3 gap-y-2.5 text-sm [grid-template-columns:var(--paired-label-width)_minmax(0,1fr)_auto]',
+        '@container grid items-start gap-x-3 gap-y-3 text-sm [grid-template-columns:var(--paired-label-width)_minmax(0,1fr)]',
         className,
       )}
       style={{ '--paired-label-width': labelWidth } as CSSProperties}
     >
       {rows.map((row, index) => {
         const share = bars[index]
+        const shownText =
+          row.shown === null ? null : (row.shownValue ?? formatNumber(row.shown))
+        const comparedText =
+          row.compared === null ? null : (row.comparedValue ?? formatNumber(row.compared))
         return (
           <li
             key={row.key}
             data-slot="paired-bars-row"
-            className="col-span-3 grid grid-cols-subgrid items-center gap-y-1"
+            className="col-span-2 grid grid-cols-subgrid items-center gap-y-1"
           >
-            <span className="row-span-2 font-medium tabular-nums">{row.label}</span>
-            <span className="block h-3 border-l border-border">
+            <span className="font-medium tabular-nums">{row.label}</span>
+            <span className="flex min-w-0 items-center gap-1.5 border-l border-border">
               {row.shown === null ? null : (
-                <span
-                  data-period="shown"
-                  className="block h-full rounded-r-sm"
-                  style={{
-                    width: `${(share?.shownShare ?? 0) * 100}%`,
-                    background: shownInk?.(row) ?? DEFAULT_SHOWN_INK,
-                  }}
-                />
-              )}
-            </span>
-            <span className="flex flex-wrap items-baseline justify-end gap-x-2 font-medium tabular-nums">
-              {row.shown === null ? null : (row.shownValue ?? formatNumber(row.shown))}
-              {row.change}
-            </span>
-            {row.compared === null ? null : (
-              <>
-                <span className="block h-1.5 border-l border-border">
+                <>
                   <span
-                    data-period="compared"
-                    className="block h-full rounded-r-sm border border-chart-compared bg-chart-compared-fill"
+                    data-period="shown"
+                    className="block h-3 rounded-r-sm"
                     style={{
-                      width:
-                        row.compared === 0
-                          ? `${STUB_PX}px`
-                          : `${(share?.comparedShare ?? 0) * 100}%`,
+                      width: `max(${MIN_BAR_PX}px, calc((100% - ${VALUE_ROOM}) * ${share?.shownShare ?? 0}))`,
+                      minWidth: `${MIN_BAR_PX}px`,
+                      background: shownInk?.(row) ?? DEFAULT_SHOWN_INK,
                     }}
                   />
+                  <span className="shrink-0 font-medium tabular-nums @max-[22rem]:hidden">
+                    {shownText}
+                  </span>
+                </>
+              )}
+            </span>
+            {row.compared === null ? null : (
+              <span className="col-start-2 flex min-w-0 items-center gap-1.5 border-l border-border">
+                <span
+                  data-period="compared"
+                  className="block h-1.5 rounded-r-sm border border-chart-compared bg-chart-compared-fill"
+                  style={{
+                    width:
+                      row.compared === 0
+                        ? `${STUB_PX}px`
+                        : `max(${MIN_BAR_PX}px, calc((100% - ${VALUE_ROOM}) * ${share?.comparedShare ?? 0}))`,
+                    minWidth: `${MIN_BAR_PX}px`,
+                  }}
+                />
+                <span className="shrink-0 text-xs tabular-nums text-muted-foreground @max-[22rem]:hidden">
+                  {comparedText}
                 </span>
-                <span className="text-right text-xs tabular-nums text-muted-foreground">
-                  {row.comparedValue ?? formatNumber(row.compared)}
-                </span>
-              </>
+              </span>
             )}
-            {row.detail === undefined ? null : (
-              <span className="col-span-2 col-start-2 text-xs text-muted-foreground">
+            {shownText === null ? null : (
+              <span className="col-start-2 text-xs tabular-nums @min-[22rem]:hidden">
+                <span className="font-medium">{shownText}</span>
+                {comparedText === null ? null : (
+                  <span className="text-muted-foreground"> · {comparedText}</span>
+                )}
+              </span>
+            )}
+            {row.change === undefined && row.detail === undefined ? null : (
+              <span className="col-start-2 flex flex-col gap-0.5 text-xs text-muted-foreground">
+                {row.change}
                 {row.detail}
               </span>
             )}

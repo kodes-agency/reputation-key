@@ -110,6 +110,7 @@ export type ChangeView = Readonly<{
     value: number
     unit: 'count' | 'stars' | 'share' | 'time'
     percent?: number | null
+    withPercent?: boolean
     noneIn?: string
   }>
 }>
@@ -130,16 +131,21 @@ export function countChangeView(
     risingIsGood?: boolean
     /** The compared window by name, "October": what "none in …" says when it had none. */
     noneIn?: string
+    /** Leave the percent out of a count that sits beside its own share: "+9". */
+    withPercent?: boolean
     /** Overrides the noise test when another rule (the per-day rule) decides what matters. */
     moved?: boolean
   }> = {},
 ): ChangeView {
   const direction = directionOf(change.diff)
   const count = `${signOf(change.diff)}${formatNumber(Math.abs(change.diff))}`
+  const withPercent = options.withPercent ?? true
   const tail =
     change.percent === null
       ? ` · none in ${options.noneIn ?? 'the compared period'}`
-      : ` · ${formatSignedPercent(change.percent)}`
+      : withPercent
+        ? ` · ${formatSignedPercent(change.percent)}`
+        : ''
   return {
     text: direction === 'flat' ? 'No change' : `${count}${tail}`,
     lead: leadOf(direction),
@@ -150,6 +156,7 @@ export function countChangeView(
       value: change.diff,
       unit: 'count',
       percent: change.percent,
+      withPercent,
       ...(options.noneIn === undefined ? {} : { noneIn: options.noneIn }),
     },
   }

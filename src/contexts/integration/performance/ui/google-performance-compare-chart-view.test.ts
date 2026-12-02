@@ -192,7 +192,7 @@ describe('buildCompareChartModel', () => {
     const failed = build({ period: '28d', comparison: 'failed' })
     expect(failed.restRows.at(-1)).toMatchObject({
       label: 'Compared with',
-      value: 'Did not load',
+      value: 'Didn’t load',
     })
     expect(failed.comparisonPath).toBe('')
     expect(
@@ -242,7 +242,7 @@ describe('buildCompareChartModel', () => {
 
   it('lists every day in the table with formatted dates', () => {
     const model = build({ period: '7d' })
-    expect(model.table.rows[0]).toMatchObject({ day: 'Nov 23, 2026' })
+    expect(model.table.rows[0]).toMatchObject({ day: 'Nov 23' })
     expect(model.table.rows).toHaveLength(7)
   })
 })

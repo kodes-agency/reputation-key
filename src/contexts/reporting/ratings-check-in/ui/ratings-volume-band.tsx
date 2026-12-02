@@ -24,6 +24,14 @@ import { newReviewsText, starsText } from './ratings-words'
 
 type Unit = 'day' | 'week'
 
+/** "Nov 25 – Dec 1" under a narrow column: the start, then "– Dec 1" below it. */
+function weekLabels(label: string): { label: string; sublabel: string | null } {
+  const [start = label, ...rest] = label.split(' – ')
+  return rest.length === 0
+    ? { label, sublabel: null }
+    : { label: start, sublabel: `– ${rest.join(' – ')}` }
+}
+
 function BarsChart({
   bars,
   unit,
@@ -37,9 +45,11 @@ function BarsChart({
       showCompared={bars.some((bar) => bar.compared !== null)}
       columns={bars.map((bar) => ({
         key: bar.startLocalDate,
-        label: bar.label,
+        ...weekLabels(bar.label),
         shown: bar.count,
         compared: bar.compared === null ? null : bar.compared.count,
+        // A week the compared period does not have (March's fifth against February) draws alone.
+        noComparedPair: bar.compared === null,
         line: `${bar.label}: ${newReviewsText(bar.count)}${bar.compared === null ? '' : `, ${bar.compared.label}: ${newReviewsText(bar.compared.count)}`}`,
       }))}
     />

@@ -116,8 +116,8 @@ function WeekdayPanel({
         columns={weekdays.columns.map((column) => ({
           key: String(column.weekday),
           label: column.short,
-          shown: column.current,
-          compared: column.comparison,
+          shown: roundedOrNull(column.current),
+          compared: roundedOrNull(column.comparison),
           strong: weekdays.top.includes(column.weekday),
           line: `${column.name} ${column.current === null ? 'none yet' : number(column.current)}${column.comparison === null ? '' : `, ${words?.compared ?? 'compared'} ${number(column.comparison)}`}`,
         }))}
@@ -125,6 +125,9 @@ function WeekdayPanel({
     </div>
   )
 }
+
+const roundedOrNull = (value: number | null): number | null =>
+  value === null ? null : Math.round(value)
 
 /**
  * `chart` is the day-by-day chart, drawn by the chart slice; `readout` replaces

@@ -297,14 +297,14 @@ const monthShort = (localDate: string): string =>
  * presets name the dashed dates, and two months that start on different weekdays
  * say so (day 1 is lined up against day 1, whatever its weekday).
  */
-function alignmentNoteOf(source: Source): string | null {
+function alignmentNoteOf(source: Source, columns = false): string | null {
   const { period, comparisonReady } = source
   const earlier = period.comparison
   if (!comparisonReady || earlier === null) return null
   if (period.kind === 'preset') {
     const withYear =
       earlier.startLocalDate.slice(0, 4) !== period.current.endLocalDate.slice(0, 4)
-    return `Dashed: ${rangeWords(earlier.startLocalDate, earlier.endLocalDate, withYear)}, same weekdays`
+    return `${columns ? 'Grey' : 'Dashed'}: ${rangeWords(earlier.startLocalDate, earlier.endLocalDate, withYear)}, same weekdays`
   }
   const now = weekdayOf(period.current.startLocalDate)
   const before = weekdayOf(earlier.startLocalDate)
@@ -335,6 +335,9 @@ type Drawing = Readonly<{
   underAxis: CompareChartModel['underAxis']
 }>
 
+const MIN_COLUMN_PX = 6
+const MAX_COLUMN_PX = 28
+
 /** Paired columns, shown left and compared right, with both values printed. */
 function drawColumns(
   points: readonly ChartPoint[],
@@ -343,9 +346,11 @@ function drawColumns(
   plotPx: number,
 ): Drawing {
   const stepPct = 100 / Math.max(1, points.length)
+  // From the pair's own step: wide enough to read and to carry its figure,
+  // never a sliver (6 px) and never a slab (28 px).
   const barWidth = Math.max(
-    (2 / plotPx) * 100,
-    Math.min(stepPct * 0.32, (9 / plotPx) * 100),
+    (MIN_COLUMN_PX / plotPx) * 100,
+    Math.min(stepPct * 0.32, (MAX_COLUMN_PX / plotPx) * 100),
   )
   const comparedWidth = barWidth * COMPARED_WIDTH_SHARE
   const height = (value: number) => (value / top) * 100
@@ -484,7 +489,7 @@ export function buildCompareChartModel(
       const point = points[index]
       return point ? pointRows(point, source, weekly ? 'week' : unit) : restingRows
     },
-    alignmentNote: alignmentNoteOf(source),
+    alignmentNote: alignmentNoteOf(source, bars),
     sentence: sentenceOf(restingRows, title),
     table: tableModel(source),
   }

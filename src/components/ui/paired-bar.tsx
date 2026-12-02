@@ -5,10 +5,10 @@
 // is grey fill with a 1 px outline, because the fill alone is not a 3:1 mark.
 import { cn } from '#/shared/class-names/utils'
 
-/** The longest bar's share of its track, leaving room for its value to sit at its end. */
-const BAR_SCALE = 82
+/** Room kept after the longest bar for its value ("1,204"). */
+const VALUE_ROOM = '3rem'
 /** A bar never vanishes: a small count still draws a mark. */
-const MIN_BAR_PERCENT = 0.4
+const MIN_BAR_PX = 2
 
 export type PairedBarSide = Readonly<{
   /** 0 to 1 of the card's shared scale, from `pairRows`. */
@@ -26,23 +26,21 @@ export type PairedBarProps = Readonly<{
   className?: string
 }>
 
-function width(share: number): string {
-  return `${Math.max(MIN_BAR_PERCENT, share * BAR_SCALE)}%`
-}
-
 function Line({
   side,
   bar,
   value,
 }: Readonly<{ side: PairedBarSide; bar: string; value: string }>) {
   return (
-    <span className="flex items-center gap-2">
-      <span className="flex min-w-0 flex-1 items-center">
-        <span className={bar} style={{ width: width(side.share) }} />
-      </span>
-      <span className={cn('w-12 shrink-0 text-right tabular-nums', value)}>
-        {side.text}
-      </span>
+    <span className="flex min-w-0 items-center gap-1.5">
+      <span
+        className={bar}
+        style={{
+          width: `max(${MIN_BAR_PX}px, calc((100% - ${VALUE_ROOM}) * ${side.share}))`,
+          minWidth: `${MIN_BAR_PX}px`,
+        }}
+      />
+      <span className={cn('shrink-0 tabular-nums', value)}>{side.text}</span>
     </span>
   )
 }

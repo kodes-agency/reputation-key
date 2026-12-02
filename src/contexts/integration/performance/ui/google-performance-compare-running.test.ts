@@ -68,7 +68,9 @@ describe('buildRunningChartModel', () => {
     const top = Number(labels.at(-1))
     expect(top).toBeGreaterThan(0)
     const highest = Math.max(
-      ...model.endLabels.map((l) => Number(l.text.replace(/,/g, ''))),
+      ...model.endLabels.map((l) =>
+        Number(l.text.split(' · ').at(-1)?.replace(/,/g, '')),
+      ),
     )
     expect(top).toBeLessThanOrEqual(highest * 1.05)
   })
@@ -114,7 +116,7 @@ describe('buildRunningChartModel', () => {
   it('names the compared dates in a table headed by the two windows', () => {
     const model = build({ period: '2026-10', compare: 'month_before' })
     expect(model.table).toMatchObject({ currentHead: 'Oct', comparisonHead: 'Sep' })
-    expect(model.table.rows[0]?.day).toBe('Oct 1, 2026')
+    expect(model.table.rows[0]?.day).toBe('Oct 1')
   })
 })
 

@@ -253,6 +253,27 @@ export const RESULTS_MATCHED: PortalAnalyticsData = {
   },
 }
 
+/**
+ * March (31 days) against February (28): the totals rise by 31 scans but a day
+ * came to about the same, so the change stays grey and says what a day came to.
+ */
+export const RESULTS_SHORTER_MONTH: PortalAnalyticsData = {
+  ...RESULTS_HEALTHY,
+  localDays: {
+    start: '2026-03-01',
+    end: '2026-03-31',
+    compareStart: '2026-02-01',
+    compareEnd: '2026-02-28',
+  },
+  periodView: {
+    ...RESULTS_HEALTHY.periodView,
+    period: '2026-03',
+    compare: 'month_before',
+    throughLocalDate: '2026-03-31',
+    earlierDates: { start: '2026-02-01', end: '2026-02-28', dayCount: 28 },
+  },
+}
+
 /** Counting began on 10 Sep, inside the period: nothing earlier exists yet. */
 export const RESULTS_NOTHING_EARLIER: PortalAnalyticsData = {
   ...RESULTS_COMPARE_OFF,

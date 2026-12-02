@@ -133,10 +133,10 @@ function comparedName(data: PortalAnalyticsData, matchedDays: number | null) {
       dataStartLocalDate,
       addLocalDays(dataStartLocalDate, matchedDays - 1),
     )
-    return `the same ${matchedDays} days, ${range}`
+    return range
   }
   return earlierDates === null
-    ? 'the period before'
+    ? 'the compared days'
     : formatDayRange(earlierDates.start, earlierDates.end)
 }
 
@@ -170,7 +170,7 @@ export function funnelOf(data: PortalAnalyticsData): Funnel {
     comparing,
     label: comparing ? comparisonLabel(data) : null,
     matchedDays: basis?.matchedDays ?? null,
-    comparedSentence: name === null ? null : `Grey bars: ${name}.`,
+    comparedSentence: name === null ? null : `Compared with ${name}.`,
     comparedName: name,
   }
 }

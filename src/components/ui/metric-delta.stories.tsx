@@ -25,7 +25,7 @@ export const Up: Story = {
   play: playInThemes(async ({ canvasElement }) => {
     const delta = canvasElement.querySelector('[data-slot="metric-delta"]')
     expect(delta).toHaveAttribute('data-direction', 'up')
-    expect(delta).toHaveTextContent('Up 12.5% vs the previous 90 days')
+    expect(delta).toHaveTextContent('Up +12.5% vs the previous 90 days')
     expect(delta?.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
     await expectTokenColor(delta!, '--positive')
   }),
@@ -37,7 +37,7 @@ export const Down: Story = {
   play: playInThemes(async ({ canvasElement }) => {
     const delta = canvasElement.querySelector('[data-slot="metric-delta"]')
     expect(delta).toHaveAttribute('data-direction', 'down')
-    expect(delta).toHaveTextContent('Down 3.1 vs the previous 30 days')
+    expect(delta).toHaveTextContent('Down −3.1 vs the previous 30 days')
     await expectTokenColor(delta!, '--negative')
   }),
 }
@@ -47,7 +47,7 @@ export const KeepsTheDecimal: Story = {
   args: { value: 1, unit: 'points', comparisonLabel: 'vs the previous 30 days' },
   play: async ({ canvasElement }) => {
     expect(canvasElement.querySelector('[data-slot="metric-delta"]')).toHaveTextContent(
-      'Up 1.0 vs the previous 30 days',
+      'Up +1.0 vs the previous 30 days',
     )
   },
 }
@@ -75,7 +75,7 @@ export const WholePoints: Story = {
   args: { value: 11.6, fractionDigits: 0, comparisonLabel: 'vs the previous 30 days' },
   play: async ({ canvasElement }) => {
     expect(canvasElement.querySelector('[data-slot="metric-delta"]')).toHaveTextContent(
-      'Up 12% vs the previous 30 days',
+      'Up +12% vs the previous 30 days',
     )
   },
 }
@@ -92,7 +92,7 @@ export const InASentence: Story = {
   args: { value: 0.2, unit: 'points', comparisonLabel: 'vs the previous 30 days' },
   play: async ({ canvasElement }) => {
     expect(canvasElement.querySelector('p')).toHaveTextContent(
-      '4.3 over the last 30 days · Up 0.2 vs the previous 30 days',
+      '4.3 over the last 30 days · Up +0.2 vs the previous 30 days',
     )
   },
 }
@@ -114,7 +114,7 @@ export const CountNoneInTheComparedWindow: Story = {
   args: { ...COUNT, value: 5, percent: null, noneIn: 'November' },
   play: playInThemes(async ({ canvasElement }) => {
     const delta = canvasElement.querySelector('[data-slot="metric-delta"]')
-    expect(delta).toHaveTextContent('Up +5 · none in November vs the 28 days before')
+    expect(delta).toHaveTextContent('Up +5 · none in November')
     await expectTokenColor(delta!, '--positive')
   }),
 }

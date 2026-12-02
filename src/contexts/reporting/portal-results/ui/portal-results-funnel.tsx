@@ -22,7 +22,7 @@ function ChangeCell({
 }: Readonly<{ row: FunnelRow; comparedName: string }>) {
   if (row.change === null) return <span className="text-muted-foreground">—</span>
   return (
-    <span className="inline-flex flex-col items-end gap-0.5">
+    <span className="inline-flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
       <MetricDelta
         unit="count"
         value={row.change.diff}
@@ -52,9 +52,13 @@ function RowDetail({
 }: Readonly<{ row: FunnelRow; comparedName: string }>) {
   if (row.share === null && row.change === null) return null
   return (
-    <span className="flex flex-wrap items-baseline gap-x-3">
-      {row.share ? <span>{row.share}</span> : null}
-      {row.comparedShare ? <span>{row.comparedShare} in grey</span> : null}
+    <span className="flex flex-col items-start gap-0.5">
+      {row.share ? (
+        <span>
+          {row.share}
+          {row.comparedShare ? ` · ${row.comparedShare} in ${comparedName}` : ''}
+        </span>
+      ) : null}
       {row.change ? <ChangeCell row={row} comparedName={comparedName} /> : null}
     </span>
   )

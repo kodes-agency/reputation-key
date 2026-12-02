@@ -411,7 +411,7 @@ export function DailyValues({
         aria-label={`${title} daily values`}
         className="focus-ring -mx-3 max-h-72 overflow-auto px-3 pb-3"
       >
-        <Table className="min-w-max">
+        <Table>
           <TableCaption>{title}, day by day, in property-local dates.</TableCaption>
           <TableHeader>
             <TableRow>

@@ -7,6 +7,7 @@ import {
   RESULTS_COMPARE_OFF,
   RESULTS_HEALTHY as healthy,
   RESULTS_MATCHED,
+  RESULTS_SHORTER_MONTH,
   RESULTS_NOTHING_EARLIER,
   RESULTS_THIN,
   RESULTS_WEEKS,
@@ -460,7 +461,10 @@ export const CountingBeganPartWay: Story = {
     ).toBeVisible()
     // The headline is the whole period; the change is read over the days both have.
     await expect(canvas.getByText('Yes, 412 guests scanned the code')).toBeVisible()
-    await expect(canvas.getAllByText(/vs the same 14 days/)[0]).toBeVisible()
+    // Both matched windows are named before the change; the total says it is the whole period.
+    await expect(
+      canvas.getAllByText(/Sep 17 – 30 against Aug 20 – Sep 2/)[0],
+    ).toBeVisible()
     // The weeks counted on one side only stand alone over a hatch band, and say so.
     const chart = canvas.getByRole('group', { name: /Scans;/ })
     await expect(chart.querySelectorAll('[data-bar="compared"]')).toHaveLength(2)
@@ -476,6 +480,15 @@ export const CountingBeganPartWay320: Story = {
 export const CountingBeganPartWay390: Story = {
   ...CountingBeganPartWay,
   parameters: PHONE,
+}
+
+/** A month against a shorter one: the totals AND a day's rate must agree before it wears colour. */
+export const MonthAgainstShorterMonth: Story = {
+  args: { data: RESULTS_SHORTER_MONTH },
+  play: playInThemes(async ({ canvas }) => {
+    await expect(canvas.getByText(/Scans a day: 13 against 14/)).toBeVisible()
+    await expect(canvas.getByText(/31 days against 28/)).toBeVisible()
+  }),
 }
 
 export const NoEarlierRecords: Story = {

@@ -19,7 +19,7 @@ describe('funnelOf', () => {
     expect(funnel).toMatchObject({
       comparing: true,
       label: 'vs Aug 6 – Sep 2',
-      comparedSentence: 'Grey bars: Aug 6 – Sep 2.',
+      comparedSentence: 'Compared with Aug 6 – Sep 2.',
       matchedDays: null,
     })
     expect(funnel.rows.map((row) => row.key)).toEqual([
@@ -90,8 +90,8 @@ describe('funnelOf', () => {
     const funnel = funnelOf(RESULTS_MATCHED)
 
     expect(funnel.matchedDays).toBe(14)
-    expect(funnel.label).toBe('vs the same 14 days (Aug 20 – Sep 2)')
-    expect(funnel.comparedSentence).toBe('Grey bars: the same 14 days, Aug 20 – Sep 2.')
+    expect(funnel.label).toBe('vs Aug 20 – Sep 2')
+    expect(funnel.comparedSentence).toBe('Compared with Aug 20 – Sep 2.')
     expect(byKey(funnel).scans).toMatchObject({ value: 214, compared: 158 })
   })
 

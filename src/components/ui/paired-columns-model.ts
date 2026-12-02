@@ -20,6 +20,11 @@ export type PairedColumnItem = Readonly<{
   shown: number | null
   /** Null while comparing marks a side that was not counted: a hatched slot, not a zero. */
   compared: number | null
+  /**
+   * The compared period has no such pair (March's fifth week against February):
+   * the shown column draws alone, with no hatch and no compared figure.
+   */
+  noComparedPair?: boolean
   /** Still counting: the shown column draws hatched. */
   stillCounting?: boolean
   /** The shown column's printed figure when no compared period is drawn; null prints none. */
@@ -54,10 +59,6 @@ export type PairedColumnsView = Readonly<{
   valuesAt: 'above' | 'under_axis' | 'none'
 }>
 
-/** Above the columns only while two numbers fit one pair: few pairs, or short numbers. */
-const MOST_PAIRS_WITH_LONG_FIGURES = 5
-const LONGEST_FIGURE_WITH_MANY_PAIRS = 2
-
 const figureOf = (value: number | null): string | null =>
   value === null ? null : formatNumber(value)
 
@@ -68,23 +69,15 @@ export function pairedColumnsView(
   const paired = pairColumns(
     items.map((item) => ({
       shown: item.shown,
-      compared: showCompared ? item.compared : 0,
+      compared: showCompared ? (item.noComparedPair === true ? 0 : item.compared) : 0,
       stillCounting: item.stillCounting === true,
     })),
   )
-  const longest = Math.max(
-    0,
-    ...items
-      .flatMap((item) => [item.shown, item.compared])
-      .map((value) => String(value ?? 0).length),
-  )
-  const fitsAbove =
-    paired.valuesAt === 'above' &&
-    (items.length <= MOST_PAIRS_WITH_LONG_FIGURES ||
-      longest <= LONGEST_FIGURE_WITH_MANY_PAIRS)
+  const fitsAbove = paired.valuesAt === 'above'
   const valuesAt = showCompared ? (fitsAbove ? 'above' : 'under_axis') : 'none'
   const matched = paired.matched
   const hasUncounted = showCompared && paired.columns.some((column) => column.notCounted)
+  const hasNoPair = (index: number): boolean => items[index]?.noComparedPair === true
   const aboveFigure = (value: number | null, own: string | null | undefined) => {
     if (!showCompared) return own ?? null
     return valuesAt === 'above' ? figureOf(value) : null
@@ -97,13 +90,16 @@ export function pairedColumnsView(
       column,
       shownPercent: (column.shownHeight ?? 0) * 100,
       comparedPercent:
-        showCompared && column.comparedHeight !== null
+        showCompared && column.comparedHeight !== null && !hasNoPair(index)
           ? column.comparedHeight * 100
           : null,
       shownFigure: aboveFigure(item.shown, item.figure),
-      comparedFigure: valuesAt === 'above' ? figureOf(item.compared) : null,
+      comparedFigure:
+        valuesAt === 'above' && !hasNoPair(index) ? figureOf(item.compared) : null,
       underAxis:
-        valuesAt === 'under_axis' ? underAxisValues(item.shown, item.compared) : null,
+        valuesAt === 'under_axis'
+          ? underAxisValues(item.shown, hasNoPair(index) ? null : item.compared)
+          : null,
       inMatched: matched !== null && index >= matched.from && index <= matched.to,
     }
   })

@@ -188,7 +188,7 @@ export function GroupedSearchList({
                       {formatNumber(row.value)}
                       {row.was ? (
                         <span className="ml-1 text-xs text-muted-foreground">
-                          {row.was}
+                          · {row.was}
                         </span>
                       ) : null}
                     </span>

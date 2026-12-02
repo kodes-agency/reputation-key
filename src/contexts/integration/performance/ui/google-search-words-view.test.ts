@@ -323,7 +323,7 @@ describe('Compare on', () => {
     expect(news[1]?.items.map((item) => item.keyword)).toEqual([
       'cheap hotel boston waterfront',
     ])
-    expect(news[1]?.items[0]?.figure).toBe('44 · was fewer than 15')
+    expect(news[1]?.items[0]?.figure).toBe('44 · under 15 in Sep')
     // boutique hotel boston 61 → 96 and pet friendly hotels boston 9 → 22 are past ordinary ups and downs
     expect(news[2]?.items.map((item) => item.keyword)).toEqual([
       'boutique hotel boston',
@@ -336,14 +336,14 @@ describe('Compare on', () => {
     const arrivals = view.news.find((line) => line.title.startsWith('New in'))
     expect(arrivals?.title).toBe("New in October, not in September's first 11")
     expect(arrivals?.items.map((item) => item.figure)).toContain(
-      '17 · not in the first 11 last month',
+      '17 · not in the first 11 in Sep',
     )
     expect(view.comparisonCut).toMatch(/September's list was cut at 11 phrases/)
     expect(view.pairLabel).not.toBeNull()
     expect(
       view.list
         .flatMap((entry) => entry.counted)
-        .some((row) => row.was === 'not in the first 11 last month'),
+        .some((row) => row.was === 'not in the first 11 in Sep'),
     ).toBe(true)
   })
 
@@ -372,8 +372,8 @@ describe('every search, grouped', () => {
     const list = groupsView().list
     const name = list.find((entry) => entry.id === 'name')
     expect(name?.counted.map((row) => [row.keyword, row.value, row.was])).toEqual([
-      ['harborline suites', 180, 'was 150'],
-      ['harborline', 72, 'was 80'],
+      ['harborline suites', 180, '150 in Sep'],
+      ['harborline', 72, '80 in Sep'],
     ])
     expect(name?.small).toEqual(['harborline suites parking'])
     expect(name?.smallLabel).toBe('fewer than 15 people each')

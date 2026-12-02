@@ -174,24 +174,45 @@ function stripOf(
   return { line, area, zeroY, words }
 }
 
+/** A mark higher than this many percent from the top has room for a label above it. */
+const END_LABEL_TOP_ROOM = 14
+
 function endLabelsOf(
   shown: readonly (number | null)[],
   compared: readonly (number | null)[],
   x: (i: number) => number,
   y: (v: number) => number,
+  dates: Readonly<{ shown: readonly string[]; compared: readonly string[] }>,
 ): readonly EndLabel[] {
-  const at = (side: EndLabel['side'], series: readonly (number | null)[]) => {
+  const at = (
+    side: EndLabel['side'],
+    series: readonly (number | null)[],
+    days: readonly string[],
+  ) => {
     const index = lastKnownIndex(series)
     const value = series[index]
     if (value === null || value === undefined) return []
-    return [{ side, x: x(index), y: y(value), text: formatNumber(value), above: true }]
+    const date = days[index]
+    const total = formatNumber(value)
+    const mark = {
+      side,
+      x: x(index),
+      y: y(value),
+      text: date === undefined ? total : `${dayWords(date)} \u00b7 ${total}`,
+    }
+    // A mark near the top of the plot takes its label below, so it stays inside.
+    return [{ ...mark, above: mark.y > END_LABEL_TOP_ROOM }]
   }
-  const labels = [...at('current', shown), ...at('comparison', compared)]
+  const labels = [
+    ...at('current', shown, dates.shown),
+    ...at('comparison', compared, dates.compared),
+  ]
   const [first, second] = labels
   if (first === undefined || second === undefined) return labels
   if (Math.abs(first.y - second.y) >= END_LABEL_CLASH) return labels
   // The lower mark (larger y) of a close pair takes its label below.
   const lower = first.y >= second.y ? first : second
+  // The higher mark of a close pair keeps its label above, whatever the room.
   return labels.map((label) => ({ ...label, above: label !== lower }))
 }
 
@@ -341,7 +362,10 @@ export function buildRunningChartModel(
     yTicks: ticks.map((value) => ({ y: y(value), label: formatNumber(value) })),
     xTicks: axisTicks(days, plotPx, dates),
     gaps: notIn,
-    endLabels: endLabelsOf(shownRun, comparedRun, x, y),
+    endLabels: endLabelsOf(shownRun, comparedRun, x, y, {
+      shown: dates,
+      compared: googlePerformanceWindowDates(earlier),
+    }),
     strip,
     dotsAt: (index) => {
       const shown = shownRun[index] ?? null

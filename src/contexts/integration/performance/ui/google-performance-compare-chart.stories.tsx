@@ -153,7 +153,7 @@ export const ComparisonDidNotLoad: Story = {
   args: { report: googlePerformanceReportFixture({ comparison: 'failed' }) },
   parameters: PHONE_320,
   play: async ({ canvas }) => {
-    await expect(canvas.getByText('Did not load')).toBeVisible()
+    await expect(canvas.getByText('Didn’t load')).toBeVisible()
   },
 }
 

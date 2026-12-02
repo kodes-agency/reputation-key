@@ -27,6 +27,7 @@ import {
   googlePerformanceActionRows,
   googlePerformanceActionsAnswer,
   googlePerformanceActionsHint,
+  googlePerformanceActionsTone,
   googlePerformanceBaselineNoun,
   googlePerformanceComparisonReady,
   type GooglePerformanceActionRow,
@@ -195,6 +196,7 @@ export function GooglePerformanceActionsBand({
       icon={<MousePointerClick aria-hidden="true" className="size-4" />}
       answer={googlePerformanceActionsAnswer(report, rows)}
       hint={googlePerformanceActionsHint(report, rows)}
+      tone={googlePerformanceActionsTone(report, rows)}
     >
       <div className="@container flex flex-col gap-2 py-2">
         {words === null ? null : (

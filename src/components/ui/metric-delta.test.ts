@@ -177,13 +177,19 @@ describe('MetricDelta count variant', () => {
 
   it('names the compared window when it had nothing to take a percent of', () => {
     expect(text(count({ value: 5, percent: null, noneIn: 'November' }))).toBe(
-      `Up +5 · none in November ${COUNT}`,
+      'Up +5 · none in November',
     )
+  })
+
+  it('keeps a noun after the number when the compared figure was zero', () => {
+    expect(
+      text(count({ value: 5, percent: null, noneIn: 'last month', noun: 'ratings' })),
+    ).toBe('Up +5 ratings · none in last month')
   })
 
   it('never says "before" for a compared window it cannot name', () => {
     expect(text(count({ value: 5, percent: null }))).toBe(
-      `Up +5 · none in the compared period ${COUNT}`,
+      'Up +5 · none in the compared period',
     )
   })
 

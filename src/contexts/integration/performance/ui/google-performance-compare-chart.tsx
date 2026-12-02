@@ -4,7 +4,7 @@
 // brings the days back), day lines for equal whole weeks, and paired columns for small
 // counts. A `dl` above the plot reads both totals at rest and both days, with the change,
 // when a day is hovered, tapped or reached by the arrow keys.
-import { useId, useState } from 'react'
+import { useId, useState, type ComponentProps } from 'react'
 import { useBarSelection } from '#/components/hooks/use-bar-selection'
 import { Button } from '#/components/ui/button'
 import { CompareKey } from '#/components/ui/compare-key'
@@ -300,6 +300,37 @@ function ReadoutBar({
 
 type View = CompareChartModel | RunningChartModel
 
+function ChartReadout({
+  id,
+  view,
+  chosen,
+  count,
+  bars,
+  select,
+  waits,
+}: Readonly<{
+  id: string
+  view: View
+  chosen: number | null
+  count: number
+  bars: boolean
+  select: ComponentProps<typeof ReadoutBar>['select']
+  waits: boolean
+}>) {
+  return (
+    <div className={waits && chosen === null ? 'md:hidden' : undefined}>
+      <ReadoutBar
+        id={id}
+        rows={chosen === null ? view.restRows : view.rowsAt(chosen)}
+        chosen={chosen}
+        count={count}
+        bars={bars}
+        select={select}
+      />
+    </div>
+  )
+}
+
 export function GooglePerformanceCompareChart({
   report,
   metricKey,
@@ -353,13 +384,15 @@ export function GooglePerformanceCompareChart({
           setMode(next)
         }}
       />
-      <ReadoutBar
+      <ChartReadout
         id={`${id}-readout`}
-        rows={chosen === null ? view.restRows : view.rowsAt(chosen)}
+        view={view}
         chosen={chosen}
         count={count}
         bars={columns}
         select={selection.select}
+        // Added up, the ends carry the totals: from md the readout waits for a chosen day.
+        waits={running !== null}
       />
       {running ? (
         <RunningPlot

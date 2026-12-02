@@ -232,9 +232,7 @@ describe('shownBandView', () => {
 
   it('says where records begin when there is nothing earlier to compare with', () => {
     const view = shownBandView(THIN_COMPARING)
-    expect(view.note).toBe(
-      'Recorded from Nov 10. Recorded since Nov 10: nothing earlier to compare with yet.',
-    )
+    expect(view.note).toBe('Recorded from Nov 10: none recorded in Oct 7 – Nov 3.')
   })
 
   it('says it is not recorded when no number exists for the dates', () => {

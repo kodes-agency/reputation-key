@@ -7,17 +7,19 @@ import {
   metricAvailabilityDetail,
   metricEvidenceLine,
 } from '#/contexts/reporting/portal-results/ui/metric-availability-presentation'
+import { dayCount, formatDayRange } from './portal-results-window'
+import { lengthRule } from '#/shared/domain/period/period-length-rule'
 import { formatNumber } from '#/shared/format/format'
 import {
   changeBasis,
   comparisonLabel,
   countDelta,
+  matchedWindows,
   starsChange,
   type ChangeBasis,
 } from './portal-results-change'
 import { quietLine } from './portal-results-empty'
 import type { PortalResultsPlace } from './portal-results-place'
-import { formatDayRange } from './portal-results-window'
 
 /**
  * How a band's figure moved against the earlier period, while the Compare
@@ -31,9 +33,28 @@ export type BandChange =
       percent: number | null
       noise: boolean
       label: string
+      /** "Sep 17 – 30 against Aug 20 – Sep 2" when only matched days are compared. */
+      windows: string | null
+      /** What a day came to in each period, when the lengths are far apart. */
+      perDay: PerDay | null
     }>
-  | Readonly<{ kind: 'stars'; diff: number; noise: boolean; label: string }>
+  | Readonly<{
+      kind: 'stars'
+      diff: number
+      noise: boolean
+      label: string
+      windows: string | null
+    }>
   | Readonly<{ kind: 'note'; text: string }>
+
+/** "Scans a day: 12 against 11 · 31 days against 30" (owner decision 4). */
+export type PerDay = Readonly<{
+  noun: string
+  shown: string
+  compared: string
+  shownDays: number
+  comparedDays: number
+}>
 
 type Card = Readonly<{
   tone: Tone
@@ -68,11 +89,31 @@ const card = (
 })
 
 /** What the earlier period is, worked out once and handed to every band. */
-type Earlier = Readonly<{ basis: ChangeBasis; label: string }> | null
+type Earlier = Readonly<{
+  basis: ChangeBasis
+  label: string
+  windows: string | null
+  /** Days of the shown and compared windows read; equal when matched days are read. */
+  days: Readonly<{ shown: number; compared: number }>
+}> | null
 
 function earlierOf(data: PortalAnalyticsData): Earlier {
   const basis = changeBasis(data)
-  return basis && { basis, label: comparisonLabel(data) }
+  if (basis === null) return null
+  const matched = matchedWindows(data)
+  const { start, end, compareStart, compareEnd } = data.localDays
+  const shown = basis.matchedDays ?? dayCount(start, end)
+  const compared =
+    basis.matchedDays ??
+    (compareStart !== null && compareEnd !== null
+      ? dayCount(compareStart, compareEnd)
+      : shown)
+  return {
+    basis,
+    label: comparisonLabel(data),
+    windows: matched === null ? null : `${matched.shown} against ${matched.compared}`,
+    days: { shown, compared },
+  }
 }
 const guests = (n: number) => `${formatNumber(n)} ${n === 1 ? 'guest' : 'guests'}`
 
@@ -80,6 +121,7 @@ const guests = (n: number) => `${formatNumber(n)} ${n === 1 ? 'guest' : 'guests'
 function countChange(
   pick: (kpis: ChangeBasis['kpis']) => PortalCountKPIValue,
   earlier: Earlier,
+  noun: string,
 ): BandChange | null {
   if (earlier === null) return null
   const kpi = pick(earlier.basis.kpis)
@@ -90,18 +132,37 @@ function countChange(
       kind: 'note',
       text:
         kpi.priorUnavailableReason === undefined
-          ? 'No figures for the earlier period.'
-          : 'The earlier period predates this measure.',
+          ? `No figures for ${earlier.label.replace(/^vs /u, '')}.`
+          : `${earlier.label.replace(/^vs /u, '')} predates this measure.`,
     }
   }
+  const rule = lengthRule(
+    { total: kpi.value, days: earlier.days.shown },
+    { total: kpi.priorValue ?? 0, days: earlier.days.compared },
+  )
   return {
     kind: 'count',
     diff: delta.diff,
     percent: delta.percent,
-    noise: delta.noise,
+    // Far-apart lengths: the arrow and colour need the total and the day rate to agree.
+    noise: rule.far ? !rule.matters : delta.noise,
     label: earlier.label,
+    windows: earlier.windows,
+    perDay: rule.far
+      ? {
+          shown: rateText(rule.shownPerDay),
+          compared: rateText(rule.comparedPerDay),
+          shownDays: earlier.days.shown,
+          comparedDays: earlier.days.compared,
+          noun,
+        }
+      : null,
   }
 }
+
+/** "12", "1.4": a rate keeps a decimal only while it is small. */
+const rateText = (rate: number): string =>
+  formatNumber(rate, { maximumFractionDigits: rate < 10 ? 1 : 0 })
 function evidence(
   kpi: PortalAnalyticsData['kpis']['scans'],
   data: PortalAnalyticsData,
@@ -151,7 +212,7 @@ function using(
       [quiet ?? 'If the code is out already, check it is still in place.'],
       null,
       quiet ? 'warn' : 'neutral',
-      countChange((kpis) => kpis.scans, earlier),
+      countChange((kpis) => kpis.scans, earlier, 'Scans'),
     )
   }
   const nfc = data.scanPatterns?.channels
@@ -164,7 +225,7 @@ function using(
     [],
     null,
     'neutral',
-    countChange((kpis) => kpis.scans, earlier),
+    countChange((kpis) => kpis.scans, earlier, 'Scans'),
   )
 }
 function ratingWord(average: number): string {
@@ -190,6 +251,7 @@ function starsBandChange(earlier: Earlier): BandChange | null {
       diff: result.change.diff,
       noise: result.change.noise,
       label: earlier.label,
+      windows: earlier.windows,
     }
   }
   return {
@@ -211,7 +273,7 @@ function happy(data: PortalAnalyticsData, earlier: Earlier): Card {
       ['Guests rate on your page after they scan.'],
       null,
       'neutral',
-      countChange((kpis) => kpis.ratings, earlier),
+      countChange((kpis) => kpis.ratings, earlier, 'Ratings'),
     )
   if (avgRating.value === null) {
     if (avgRating.evidence.availabilityReason === 'below_minimum_sample')
@@ -222,7 +284,7 @@ function happy(data: PortalAnalyticsData, earlier: Earlier): Card {
         ],
         null,
         'neutral',
-        countChange((kpis) => kpis.ratings, earlier),
+        countChange((kpis) => kpis.ratings, earlier, 'Ratings'),
       )
     return card('Ratings are updating', [
       evidence({ ...ratings, evidence: avgRating.evidence }, data, 'ratings'),
@@ -259,7 +321,7 @@ function google(
       skipPrivateRating ? [] : ['Every guest sees the Google button after they rate.'],
       null,
       'neutral',
-      countChange((kpis) => kpis.googleOpens, earlier),
+      countChange((kpis) => kpis.googleOpens, earlier, 'Google opens'),
     )
   const funnel = data.engagementFunnel
   const lines: string[] = []
@@ -281,7 +343,7 @@ function google(
     lines,
     null,
     'neutral',
-    countChange((kpis) => kpis.googleOpens, earlier),
+    countChange((kpis) => kpis.googleOpens, earlier, 'Google opens'),
   )
 }
 /** A link's name in the manager's words: a link with no text yet still has one. */

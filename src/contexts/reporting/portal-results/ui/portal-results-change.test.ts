@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   changeBasis,
   comparisonLabel,
+  matchedWindows,
   countDelta,
   starMixOf,
   starsChange,
@@ -78,6 +79,19 @@ describe('comparisonLabel', () => {
   })
 
   it('names the days both periods have when counting began part-way', () => {
-    expect(comparisonLabel(RESULTS_MATCHED)).toBe('vs the same 14 days (Aug 20 – Sep 2)')
+    expect(comparisonLabel(RESULTS_MATCHED)).toBe('vs Aug 20 – Sep 2')
+  })
+})
+
+describe('matchedWindows', () => {
+  it('names the shown days that line up against the compared days counted', () => {
+    expect(matchedWindows(RESULTS_MATCHED)).toEqual({
+      shown: 'Sep 17 – 30',
+      compared: 'Aug 20 – Sep 2',
+    })
+  })
+
+  it('is null when the whole periods are compared', () => {
+    expect(matchedWindows(RESULTS_HEALTHY)).toBeNull()
   })
 })

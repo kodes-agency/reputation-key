@@ -87,7 +87,7 @@ function Column({
                   ? 'font-semibold text-background'
                   : 'bottom-full pb-1 font-medium text-foreground',
               )}
-              style={inside ? { bottom: '0.25rem' } : undefined}
+              style={inside ? { top: '0.25rem' } : undefined}
             >
               {column.figure}
               {column.met ? <Check aria-hidden="true" className="size-3" /> : null}

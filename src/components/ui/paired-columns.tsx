@@ -4,7 +4,14 @@
 // hatched; a pair whose compared side was never counted shows the picked column
 // alone over a hatch band. Pointer, touch and keyboard share the chosen pair, and
 // the list under the plot says the same without relying on height.
-import { useId, type CSSProperties, type ReactNode } from 'react'
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
 import { useBarSelection } from '#/components/hooks/use-bar-selection'
 import { cn } from '#/shared/class-names/utils'
 import {
@@ -36,6 +43,26 @@ const PLOT = { height: `${PLOT_REM}rem` } as const
 const PAN = { touchAction: 'pan-y' } as const
 const PAIR_WIDTH = { maxWidth: '3.5rem' } as const
 const COMPARED_SHARE = 0.6
+/** A pair's widest figure needs this many px a character; the compared bar is about 37% of the pair. */
+const FIGURE_CHAR_PX = 7
+const COMPARED_BAR_SHARE = 0.375
+const PAIR_MAX_PX = 56
+
+/** The plot's width, 0 until it is measured (the server draws the wide form). */
+function useWidth() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  useEffect(() => {
+    const node = ref.current
+    if (node === null || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setWidth(entry.contentRect.width)
+    })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+  return { ref, width }
+}
 
 /** "Not complete yet": the one hatch of the comparison grammar. */
 const HATCH: CSSProperties = {
@@ -83,7 +110,7 @@ function Side({
           barClass,
           chosen && percent > 0 && 'outline-2 outline-offset-2 outline-primary',
         )}
-        style={{ ...barHeight(percent), opacity: dimmed ? 0.45 : 1, ...barStyle }}
+        style={{ ...barHeight(percent), opacity: dimmed ? 0.7 : 1, ...barStyle }}
       />
       {figure === null ? null : (
         <span
@@ -106,14 +133,17 @@ function Pair({
   chosen,
   dimmed,
   spotlightMatched,
+  stacked,
 }: Readonly<{
   view: PairedColumnView
   showCompared: boolean
   chosen: boolean
   dimmed: boolean
   spotlightMatched: boolean
+  stacked: boolean
 }>) {
   const { column } = view
+  const hasFigures = view.shownFigure !== null || view.comparedFigure !== null
   return (
     <div
       data-pair={view.item.key}
@@ -124,11 +154,22 @@ function Pair({
       )}
       style={showCompared && column.notCounted ? HATCH : undefined}
     >
+      {stacked && hasFigures ? (
+        <span
+          className="absolute inset-x-0 flex flex-col items-center pb-1 text-xs leading-4 tabular-nums"
+          style={{
+            bottom: `max(3px, ${Math.max(view.shownPercent, view.comparedPercent ?? 0)}%)`,
+          }}
+        >
+          <span className="font-medium text-foreground">{view.shownFigure}</span>
+          <span className="text-muted-foreground">{view.comparedFigure}</span>
+        </span>
+      ) : null}
       <div className="flex h-full w-full gap-0.5" style={PAIR_WIDTH}>
         <Side
           side="shown"
           percent={view.shownPercent}
-          figure={view.shownFigure}
+          figure={stacked ? null : view.shownFigure}
           share={1}
           dimmed={dimmed}
           chosen={chosen}
@@ -139,7 +180,7 @@ function Pair({
           <Side
             side="compared"
             percent={view.comparedPercent}
-            figure={view.comparedFigure}
+            figure={stacked ? null : view.comparedFigure}
             share={COMPARED_SHARE}
             dimmed={dimmed}
             barClass="border"
@@ -174,7 +215,7 @@ function Labels({
         >
           <span
             className={cn(
-              'shrink-0 whitespace-nowrap',
+              many ? 'shrink-0 whitespace-nowrap' : 'min-w-0 break-words',
               view.item.strong === true && 'font-bold text-foreground',
               // Every third until the plot has room for them all, so no two ever touch.
               many &&
@@ -215,8 +256,21 @@ export function PairedColumns({
   const id = useId()
   const model = pairedColumnsView(columns, showCompared)
   const { active, selected, interactionProps } = useBarSelection(model.views.length)
+  const { ref: plotRef, width } = useWidth()
   if (model.views.length === 0) return null
   const many = model.views.length > 7
+  const widestFigure = Math.max(
+    0,
+    ...model.views
+      .flatMap((view) => [view.shownFigure, view.comparedFigure])
+      .map((f) => f?.length ?? 0),
+  )
+  // Two figures side by side need room over each bar; where the pair cannot give it they stack.
+  const stacked =
+    model.valuesAt === 'above' &&
+    width > 0 &&
+    Math.min(width / model.views.length, PAIR_MAX_PX) * COMPARED_BAR_SHARE <
+      widestFigure * FIGURE_CHAR_PX
   return (
     <figure aria-labelledby={id} className="flex flex-col gap-2 py-2">
       <figcaption id={id} className="text-sm text-muted-foreground">
@@ -232,7 +286,11 @@ export function PairedColumns({
         style={PAN}
         {...interactionProps}
       >
-        <div aria-hidden="true" className="@container pt-6">
+        <div
+          ref={plotRef}
+          aria-hidden="true"
+          className={cn('@container', stacked ? 'pt-10' : 'pt-6')}
+        >
           <div className="relative flex items-end gap-1 border-b" style={PLOT}>
             {model.views.map((view, index) => (
               <Pair
@@ -242,6 +300,7 @@ export function PairedColumns({
                 chosen={active !== null && index === selected}
                 dimmed={active !== null && index !== selected}
                 spotlightMatched={model.hasUncounted}
+                stacked={stacked}
               />
             ))}
           </div>

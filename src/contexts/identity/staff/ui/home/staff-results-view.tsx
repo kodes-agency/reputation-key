@@ -81,8 +81,6 @@ export function StaffResultsView({
         <CheckInSection
           title="What did they think?"
           icon={<Star className="size-4" />}
-          // Amber is the star's own colour here, not a warning.
-          tone="warn"
           answer={staffRatingsAnswer(results, period)}
           hint={staffRatingsHint(results, period)}
         >

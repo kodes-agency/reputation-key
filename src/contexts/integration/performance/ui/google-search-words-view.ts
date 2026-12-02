@@ -335,12 +335,13 @@ function newsLines(
   const month = monthName(report.month)
   const previous = monthName(report.comparisonMonth ?? '')
   const cutCount = formatNumber(before.groups.phrases)
+  const short = previous.slice(0, 3)
   const wasWords = (was: 'new' | 'not_in_first' | 'below'): string =>
     was === 'below'
-      ? `was ${fewerThanText(before.groups.threshold ?? now.threshold)}`
+      ? `${fewerThanText(before.groups.threshold ?? now.threshold).replace(/^fewer than /u, 'under ')} in ${short}`
       : was === 'new'
         ? 'new'
-        : `not in the first ${cutCount} last month`
+        : `not in the first ${cutCount} in ${short}`
   const isBelow = (item: (typeof fresh)[number]): boolean => item.was === 'below'
   const arrivals = fresh.filter((item) => !isBelow(item))
   const risen = fresh.filter(isBelow)
@@ -377,7 +378,7 @@ function newsLines(
             title: 'Moved most',
             items: moved.map((item) => ({
               keyword: item.keyword,
-              figure: `${formatNumber(item.was)} → ${formatNumber(item.now)}`,
+              figure: `${formatNumber(item.now)} · ${formatNumber(item.was)} in ${short}`,
             })),
           },
         ]
@@ -499,7 +500,11 @@ function comparisonParts(
           ? `Bars, numbers and changes use only the ${pair.total.searches} phrases counted in both months, so a phrase that slipped below the line doesn't pull a group down.`
           : null,
       news: comparable ? newsLines(report, now, before) : [],
-      list: searchList(now, comparable ? before : null),
+      list: searchList(
+        now,
+        comparable ? before : null,
+        monthName(report.comparisonMonth ?? '').slice(0, 3),
+      ),
     },
   }
 }

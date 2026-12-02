@@ -51,12 +51,13 @@ describe('Are guests using it?', () => {
   it('says there are no figures for the earlier period instead of guessing', () =>
     expect(
       read({ kpis: { ...kpis, scans: resultsCount(3, null) } }).using.change,
-    ).toEqual({ kind: 'note', text: 'No figures for the earlier period.' }))
+    ).toEqual({ kind: 'note', text: 'No figures for Aug 6 – Sep 2.' }))
   it('reads the change over the days both periods have when counting began part-way', () =>
     expect(portalResultsCheckIn(RESULTS_MATCHED, place).using.change).toMatchObject({
       kind: 'count',
       diff: 56,
-      label: 'vs the same 14 days (Aug 20 – Sep 2)',
+      label: 'vs Aug 20 – Sep 2',
+      windows: 'Sep 17 – 30 against Aug 20 – Sep 2',
     }))
   it('gives no change when nothing earlier exists', () =>
     expect(portalResultsCheckIn(RESULTS_NOTHING_EARLIER, place).using.change).toBeNull())

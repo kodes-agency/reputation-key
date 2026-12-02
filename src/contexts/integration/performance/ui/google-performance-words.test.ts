@@ -98,7 +98,7 @@ describe('the views band', () => {
     const down = withFigures(fixture(), { views: [1000, 1500] })
     expect(googlePerformanceViewsAnswer(down)).toEqual({
       answer: '500 fewer profile views',
-      tone: 'neutral',
+      tone: 'negative',
     })
     expect(googlePerformanceViewsAnswer(up).answer).not.toMatch(/people/i)
   })
@@ -152,7 +152,7 @@ describe('the views band', () => {
 
   it('says it compared the same days when Google is late with recent ones', () => {
     expect(googlePerformanceViewsHint(fixture({ lateDays: 3 }))).toMatch(
-      /the 28 days before, on the same 25 days, /,
+      /on the 25 days Google has for both, /,
     )
   })
 
@@ -166,7 +166,7 @@ describe('the views band', () => {
   it('says last year did not load rather than hiding the period', () => {
     const report = fixture({ compare: 'last_year', comparison: 'failed' })
     expect(googlePerformanceViewsHint(report)).toMatch(
-      /Last year did not load, so there is nothing to compare with\.$/,
+      /Last year didn’t load, so there is nothing to compare with\.$/,
     )
   })
 
@@ -369,7 +369,7 @@ describe('different lengths', () => {
     })
     expect(googlePerformanceViewsAnswer(report)).toMatchObject({
       answer: 'About 15% fewer profile views a day than in February',
-      tone: 'neutral',
+      tone: 'negative',
     })
   })
 
@@ -459,7 +459,7 @@ describe('the Overview tile baseline', () => {
     const report = googlePerformanceReportFixture({ lateDays: 3 })
     const change = report.metrics.find((m) => m.key === 'views')?.change ?? null
     expect(googlePerformanceTileBaseline(report, change)).toBe(
-      'vs the 28 days before, on the same 25 days',
+      'vs the 25 days Google has for both',
     )
   })
 
@@ -478,6 +478,6 @@ describe('the Overview tile baseline', () => {
 
   it('says the earlier period did not load when it failed', () => {
     const report = googlePerformanceReportFixture({ comparison: 'failed' })
-    expect(googlePerformanceTileNoChange(report)).toMatch(/didn't load/)
+    expect(googlePerformanceTileNoChange(report)).toMatch(/didn’t load/)
   })
 })

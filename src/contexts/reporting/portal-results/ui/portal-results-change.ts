@@ -8,6 +8,7 @@
 //
 // Pure: the page, the funnel and the words read it, and tests pin it.
 
+import { windowWords } from '#/shared/domain/period/compare-window-words'
 import { addLocalDays } from '#/shared/domain/local-days'
 import {
   averageChange,
@@ -21,7 +22,7 @@ import type {
   PortalCountKPIValue,
   PortalKPIs,
 } from '#/contexts/reporting/portal-results/contracts'
-import { formatDayRange } from './portal-results-window'
+import { dayCount, formatDayRange } from './portal-results-window'
 
 type Distribution = PortalAnalyticsData['ratingDistribution']
 
@@ -89,14 +90,39 @@ export function starsChange(basis: ChangeBasis): StarsChange {
   return change.status === 'change' ? { status: 'change', change } : countsOnly
 }
 
-/** "vs 1–30 Sep", or the days both periods have when counting began part-way. */
-export function comparisonLabel(data: PortalAnalyticsData): string {
+/**
+ * The two windows a change over matched days compares, by their dates: the
+ * shown days that line up ("Sep 17 – 30") against the compared days counting
+ * has reached ("Aug 20 – Sep 2"). Null when the whole periods are compared.
+ */
+export function matchedWindows(
+  data: PortalAnalyticsData,
+): Readonly<{ shown: string; compared: string }> | null {
   const { earlierDates, dataStartLocalDate, matched } = data.periodView
-  if (matched !== null && dataStartLocalDate !== null) {
-    const end = addLocalDays(dataStartLocalDate, matched.days - 1)
-    return `vs the same ${matched.days} days (${formatDayRange(dataStartLocalDate, end)})`
+  if (matched === null || dataStartLocalDate === null || earlierDates === null)
+    return null
+  const offset = dayCount(earlierDates.start, dataStartLocalDate) - 1
+  const comparedEnd = addLocalDays(dataStartLocalDate, matched.days - 1)
+  const shownStart = addLocalDays(data.localDays.start, offset)
+  return {
+    shown: windowWords({ startLocalDate: shownStart, endLocalDate: data.localDays.end }),
+    compared: windowWords({
+      startLocalDate: dataStartLocalDate,
+      endLocalDate: comparedEnd,
+    }),
   }
-  return earlierDates === null
-    ? 'vs the period before'
-    : `vs ${formatDayRange(earlierDates.start, earlierDates.end)}`
+}
+
+/** "vs Aug 6 – Sep 2": the compared days by their dates, never by their place in time. */
+export function comparisonLabel(data: PortalAnalyticsData): string {
+  const { earlierDates } = data.periodView
+  const matched = matchedWindows(data)
+  if (matched !== null) return `vs ${matched.compared}`
+  if (earlierDates !== null) {
+    return `vs ${formatDayRange(earlierDates.start, earlierDates.end)}`
+  }
+  const { compareStart, compareEnd } = data.localDays
+  return compareStart !== null && compareEnd !== null
+    ? `vs ${formatDayRange(compareStart, compareEnd)}`
+    : 'vs the compared days'
 }

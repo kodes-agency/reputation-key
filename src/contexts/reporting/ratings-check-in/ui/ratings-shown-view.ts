@@ -44,13 +44,21 @@ function lastTwo(steps: readonly RatingsShownPoint[]) {
   return { last: rated.at(-1), before: rated.at(-2) }
 }
 
+function comparedDates(report: RatingsCheckIn): string {
+  const window = report.period.comparison
+  return window === null
+    ? 'the compared period'
+    : windowText(window, yearOf(report.period.throughLocalDate))
+}
+
 function comparisonNote(report: RatingsCheckIn): string {
   const { comparison } = report.shown
-  if (comparison.status === 'unavailable') return 'No earlier figures to compare with.'
+  if (comparison.status === 'unavailable')
+    return `No figures to compare with in ${comparedDates(report)}.`
   if (comparison.status === 'no_earlier_records') {
     return report.shown.recordedSince === null
-      ? 'Nothing was recorded earlier to compare with yet.'
-      : `Recorded since ${dayText(report.shown.recordedSince)}: nothing earlier to compare with yet.`
+      ? `None recorded in ${comparedDates(report)}.`
+      : `Recorded from ${dayText(report.shown.recordedSince)}: none recorded in ${comparedDates(report)}.`
   }
   return ''
 }
@@ -58,14 +66,9 @@ function comparisonNote(report: RatingsCheckIn): string {
 function comparisonRead(report: RatingsCheckIn, now: number) {
   const { comparison } = report.shown
   if (comparison.status !== 'ready' || comparison.point.rating === null) return null
-  const window = report.period.comparison
-  const dates =
-    window === null
-      ? 'the compared period'
-      : windowText(window, yearOf(report.period.throughLocalDate))
   return {
     view: shownChangeView(comparison.point.rating, now),
-    level: `${starsText(comparison.point.rating)} at the end of ${dates}`,
+    level: `${starsText(comparison.point.rating)} at the end of ${comparedDates(report)}`,
   }
 }
 
@@ -96,7 +99,10 @@ export function shownBandView(report: RatingsCheckIn): ShownBandView {
     change: earlier?.view ?? null,
     comparedLevel: earlier?.level ?? null,
     note: [
-      recordedSince === null ? '' : `Recorded from ${dayText(recordedSince)}.`,
+      // One sentence: the "no earlier records" note already says when recording began.
+      recordedSince === null || report.shown.comparison.status === 'no_earlier_records'
+        ? ''
+        : `Recorded from ${dayText(recordedSince)}.`,
       comparisonNote(report),
     ]
       .filter((part) => part !== '')

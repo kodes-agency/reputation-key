@@ -92,6 +92,7 @@ function rowsOf(
           ? null
           : countChangeView(countChange(count, before), {
               risingIsGood: stars > LOW_STARS,
+              withPercent: false,
               noneIn,
             }),
     }

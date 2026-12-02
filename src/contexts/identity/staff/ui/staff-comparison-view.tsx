@@ -41,6 +41,7 @@ export function StaffCountDelta({
       percent={change.percent}
       noise={change.noise}
       noneIn={staffComparedName(period, days)}
+      {...(what && change.percent === null ? { noun: what } : {})}
       comparisonLabel={what ? `${what} ${label}` : label}
       {...(className ? { className } : {})}
     />

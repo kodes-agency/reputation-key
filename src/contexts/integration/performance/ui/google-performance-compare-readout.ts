@@ -335,7 +335,7 @@ export function restRows(source: Source): readonly ReadoutRow[] {
             'comparison',
             'none',
             'Compared with',
-            comparisonStatus === 'failed' ? 'Did not load' : 'No figures',
+            comparisonStatus === 'failed' ? 'Didn’t load' : 'No figures',
             null,
             true,
           ),
@@ -369,8 +369,11 @@ export function tableModel(source: Source): TableModel {
   const comparison = period.comparison
     ? googlePerformanceWindowDates(period.comparison)
     : []
+  // The year only when the two windows sit in different years.
+  const withYear =
+    new Set([...current, ...comparison].map((date) => date.slice(0, 4))).size > 1
   const day = (date: string | undefined) =>
-    date === undefined ? '–' : (formatLocalDate(date) ?? date)
+    date === undefined ? '–' : (formatLocalDate(date, { year: withYear }) ?? date)
   const value = (v: number | null | undefined, missing: string) =>
     v === null || v === undefined ? missing : formatNumber(v)
   const rows = Array.from(
