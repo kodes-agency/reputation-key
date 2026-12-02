@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { PropertyGoogleSearchWordsReportV1 } from '#/shared/google-contracts/google-search-words-contract'
+import type {
+  GoogleSearchWordRowV1,
+  PropertyGoogleSearchWordsReportV1,
+} from '#/shared/google-contracts/google-search-words-contract'
 import {
+  SEARCH_WORDS_AREA_TERMS,
   SEARCH_WORDS_PROPERTY_NAME,
   SEARCH_WORDS_ROWS,
   searchWordsReportFixture,
@@ -9,171 +13,389 @@ import {
   searchWordsMonthFor,
   searchWordsMonthLabel,
   searchWordsView,
+  type SearchWordsView,
 } from './google-search-words-view'
 
-const view = (
-  overrides: Partial<PropertyGoogleSearchWordsReportV1> = {},
-  periodKey = '28d',
-) =>
-  searchWordsView(
-    searchWordsReportFixture(overrides),
-    SEARCH_WORDS_PROPERTY_NAME,
-    periodKey,
-  )
+type GroupsView = Extract<SearchWordsView, { kind: 'groups' }>
 
-describe('searchWordsView answer', () => {
-  it('counts the searches with a count that do not seem to use the name', () => {
-    // Eight counts; "harborline suites" and "harborline" seem to use the name.
-    expect(view().answer).toBe(
-      "6 of the 8 searches with a count don't seem to use your name",
+const build = (
+  overrides: Partial<PropertyGoogleSearchWordsReportV1> = {},
+  options: Readonly<{
+    periodKey?: string
+    confirmedThrough?: string
+    family?: 'lodging' | 'food_drink' | 'beauty_wellness' | null
+  }> = {},
+): SearchWordsView =>
+  searchWordsView({
+    report: searchWordsReportFixture(overrides),
+    propertyName: SEARCH_WORDS_PROPERTY_NAME,
+    areaTerms: SEARCH_WORDS_AREA_TERMS,
+    family: options.family === undefined ? 'lodging' : options.family,
+    periodKey: options.periodKey ?? '28d',
+    confirmedThrough: options.confirmedThrough ?? '2026-11-20',
+  })
+
+function groupsView(
+  overrides: Partial<PropertyGoogleSearchWordsReportV1> = {},
+  options: Parameters<typeof build>[1] = {},
+): GroupsView {
+  const view = build(overrides, options)
+  if (view.kind !== 'groups') throw new Error(`expected groups, got ${view.kind}`)
+  return view
+}
+
+const alone = (rows: readonly GoogleSearchWordRowV1[] = SEARCH_WORDS_ROWS) => ({
+  comparison: 'off' as const,
+  comparisonMonth: null,
+  comparisonOnlyRows: [],
+  rows: rows.map((row) => ({ ...row, comparisonValue: null, comparisonThreshold: null })),
+})
+
+const group = (view: GroupsView, id: string) => view.groups.find((line) => line.id === id)
+
+describe('the groups', () => {
+  it('puts each search where its words say, with Other always listed', () => {
+    const view = groupsView()
+    expect(view.groups.map((line) => line.label)).toEqual([
+      'Your name',
+      'Your area',
+      'Something specific',
+      'Kind of place',
+      'Other',
+    ])
+    // harborline suites 180 + harborline 72
+    expect(group(view, 'name')?.value).toBe('252')
+    // boutique hotel boston 96
+    expect(group(view, 'area')?.value).toBe('96')
+    // waterfront 44, parking 31, pets 22
+    expect(group(view, 'want')?.value).toBe('97')
+    // hotels near the harbor 140, where to stay near the aquarium 17
+    expect(group(view, 'kind')?.value).toBe('157')
+    expect(group(view, 'other')?.value).toBe('0')
+  })
+
+  it('names what was asked for, most people first', () => {
+    expect(group(groupsView(), 'want')?.line).toBe('the water, parking or charging, pets')
+  })
+
+  it('gives Kind of place and Other a description, not example phrases', () => {
+    const view = groupsView()
+    expect(group(view, 'kind')?.line).toMatch(/kind of place/)
+    expect(group(view, 'other')?.line).toMatch(/Other places/)
+  })
+
+  it('weighs each group as a share "of counted"', () => {
+    expect(group(groupsView(), 'name')?.share).toBe('42% of counted')
+  })
+
+  it('has only name, area and Other for a business with no word list', () => {
+    const view = groupsView({}, { family: null })
+    expect(group(view, 'want')).toBeUndefined()
+    expect(group(view, 'kind')).toBeUndefined()
+    // every search that names Boston is area, with or without a want or a kind
+    expect(group(view, 'area')?.value).toBe('193')
+  })
+})
+
+describe('the answer and the people counted', () => {
+  it('says "most" only when the hidden phrases cannot flip it', () => {
+    const view = groupsView()
+    expect(view.answer).toBe('Most found you without your name')
+    expect(view.hint).toBe(
+      'Of the 602 people Google counted, 58% don’t seem to use your name. 3 more phrases were too small to list. Even at their most, your name stays under 45%. The biggest group of those asked for a kind of place.',
     )
   })
 
-  it('says one search with a count in the singular', () => {
-    const answer = view({ rows: [SEARCH_WORDS_ROWS[1]!, SEARCH_WORDS_ROWS[9]!] }).answer
-    expect(answer).toBe("1 of the 1 search with a count doesn't seem to use your name")
+  it('claims no "most" when the hidden tail could move the share across half', () => {
+    const rows: GoogleSearchWordRowV1[] = [
+      {
+        keyword: 'harborline suites',
+        value: 50,
+        threshold: null,
+        comparisonValue: null,
+        comparisonThreshold: null,
+      },
+      {
+        keyword: 'hotels near the harbor',
+        value: 48,
+        threshold: null,
+        comparisonValue: null,
+        comparisonThreshold: null,
+      },
+      {
+        keyword: 'hotels in boston',
+        value: 20,
+        threshold: null,
+        comparisonValue: null,
+        comparisonThreshold: null,
+      },
+      {
+        keyword: 'inns near the harbor',
+        value: 20,
+        threshold: null,
+        comparisonValue: null,
+        comparisonThreshold: null,
+      },
+      {
+        keyword: 'harborline',
+        value: 18,
+        threshold: null,
+        comparisonValue: null,
+        comparisonThreshold: null,
+      },
+      ...Array.from({ length: 12 }, (_, index) => ({
+        keyword: `harborline suites extra ${index}`,
+        value: null,
+        threshold: 15,
+        comparisonValue: null,
+        comparisonThreshold: null,
+      })),
+    ]
+    const view = groupsView({ ...alone(rows) })
+    expect(view.answer).toMatch(/^Google counted 156 people/)
+    expect(view.hint).toMatch(/so there is no “most” to claim/)
   })
 
-  it("names Google's line when no search reached a count", () => {
-    expect(view({ rows: SEARCH_WORDS_ROWS.filter((r) => r.value === null) }).answer).toBe(
-      'No search word was made 15 or more times',
+  it('says what the coverage is, with N read from the rows', () => {
+    expect(groupsView().coverage).toBe(
+      'Google counted people for 8 phrases, 602 in all; someone who typed two is in both. 3 more phrases had fewer than 15 people each.',
+    )
+    const rows = SEARCH_WORDS_ROWS.map((row) =>
+      row.threshold === null ? row : { ...row, threshold: 10 },
+    )
+    expect(groupsView({ ...alone(rows) }).coverage).toMatch(/fewer than 10 people each/)
+  })
+
+  it('never says "searches" for a sum of people', () => {
+    const view = groupsView()
+    expect(`${view.answer} ${view.hint} ${view.coverage} ${view.caption}`).not.toMatch(
+      /searches Google counted|total of people/,
+    )
+    expect(view.caption).toMatch(/A person who typed two phrases is in both/)
+  })
+
+  it('counts phrases for a quiet profile, and says so, adding the people Google counted', () => {
+    const quiet = SEARCH_WORDS_ROWS.filter(
+      (row) => row.value === null || row.value > 100,
+    ).slice(0, 5)
+    const view = groupsView({ ...alone(quiet) })
+    expect(view.answer).toMatch(/phrases/)
+    expect(view.hint).toMatch(
+      /Google gave a count for only 2 phrases; 3 more had fewer than 15 people each/,
+    )
+    expect(view.hint).toMatch(/So the groups count phrases, not people/)
+    expect(view.hint).toMatch(
+      /Of the 320 people Google did count, 180 seem to use your name/,
+    )
+    expect(view.groups[0]?.unit).toBe('phrases')
+    expect(view.groups[0]?.share).toMatch(/of phrases$/)
+  })
+
+  it('says Google is starting to list searches when none has a count', () => {
+    const none = SEARCH_WORDS_ROWS.filter((row) => row.value === null)
+    const view = groupsView({ ...alone(none) })
+    expect(view.answer).toBe('Google is starting to list your searches')
+    expect(view.hint).toMatch(
+      /each searched by fewer than 15 people, so there are no counts yet/,
     )
   })
 
   it('says so when Google listed nothing', () => {
-    const empty = view({ rows: [] })
-    expect(empty.empty).toBe(true)
-    expect(empty.answer).toBe('Google listed no search words for October 2026')
-  })
-})
-
-describe('searchWordsView rows', () => {
-  it('keeps the report order: counts largest first, "fewer than" last', () => {
-    const rows = view().rows
-    expect(rows[0]?.keyword).toBe('harborline suites')
-    expect(rows[1]?.keyword).toBe('hotels near the harbor')
-    const firstThreshold = rows.findIndex((r) => r.now.text.startsWith('fewer'))
-    expect(rows.slice(firstThreshold).every((r) => r.now.text.startsWith('fewer'))).toBe(
-      true,
-    )
-  })
-
-  it('words a threshold as "fewer than N"', () => {
-    expect(view().rows.at(-1)?.now.text).toBe('fewer than 15')
-  })
-
-  it('gives a count change, flagging small moves as noise', () => {
-    const rows = view().rows
-    expect(rows.find((r) => r.keyword === 'boutique hotel boston')?.change).toMatchObject(
-      { diff: 35, noise: false },
-    )
-    expect(
-      rows.find((r) => r.keyword === 'hotels near the harbor')?.change,
-    ).toMatchObject({ diff: 2, noise: true })
-  })
-
-  it('says what a "fewer than" row was when the month before gave a count', () => {
-    const row = view().rows.find(
-      (r) => r.now.text.startsWith('fewer') && r.before && !r.before.soft,
-    )
-    expect(row).toBeDefined()
-    expect(row?.change).toBeNull()
-    expect(row?.note).toBe(`was ${row?.before?.text}`)
-    expect(row?.spoken).toContain(`was ${row?.before?.text}`)
-  })
-
-  it('marks "fewer than" figures soft, counts solid', () => {
-    const rows = view().rows
-    expect(rows.at(-1)?.now.soft).toBe(true)
-    expect(rows[0]?.now.soft).toBe(false)
-  })
-
-  it('words the caption and legend in searches, not people', () => {
-    const v = view()
-    expect(v.caption).toBe('Searches that showed your profile in October 2026')
-    expect(v.caption).not.toMatch(/people/i)
-  })
-
-  it('notes what a count was when the month before only said "fewer than"', () => {
-    const row = view().rows.find((r) => r.keyword === 'cheap hotel boston waterfront')
-    expect(row?.change).toBeNull()
-    expect(row?.note).toBe('was fewer than 15')
-  })
-
-  it('notes a search the month before did not list', () => {
-    const row = view().rows.find((r) => r.keyword === 'where to stay near the aquarium')
-    expect(row?.note).toBe('not listed in September 2026')
-  })
-
-  it('draws no before bars when the month before has no figures', () => {
-    const v = view({ comparison: 'no_figures' })
-    expect(v.comparisonLabel).toBeNull()
-    expect(v.rows.every((r) => r.before === null && r.note === null)).toBe(true)
-    expect(v.notes[0]).toMatch(/no search words for September 2026/)
-  })
-
-  it('does not call a search new when the month before was cut at the cap', () => {
-    const row = view({ comparison: 'partial' }).rows.find(
-      (r) => r.keyword === 'where to stay near the aquarium',
-    )
-    expect(row?.note).toBeNull()
-  })
-
-  it('keeps every bar inside its track and visible', () => {
-    for (const r of view().rows) {
-      expect(r.nowWidth).toBeGreaterThanOrEqual(0.6)
-      expect(r.nowWidth).toBeLessThanOrEqual(80)
-    }
-  })
-
-  it('marks searches that seem to use the name', () => {
-    const used = view()
-      .rows.filter((r) => r.usesName)
-      .map((r) => r.keyword)
-    expect(used).toEqual(['harborline suites', 'harborline', 'harborline suites parking'])
-  })
-})
-
-describe('searchWordsView with comparing off', () => {
-  const alone = () =>
-    view({
-      comparison: 'off',
-      comparisonMonth: null,
-      rows: SEARCH_WORDS_ROWS.map((row) => ({
-        ...row,
-        comparisonValue: null,
-        comparisonThreshold: null,
-      })),
+    const view = build({ rows: [], comparisonOnlyRows: [] })
+    expect(view).toMatchObject({
+      kind: 'empty',
+      answer: 'Google listed no search words for October 2026',
     })
-
-  it('lists the month with no before bars, changes, notes or comparison month', () => {
-    const words = alone()
-    expect(words.comparisonLabel).toBeNull()
-    expect(words.notes).toEqual([])
-    expect(words.rows.length).toBeGreaterThan(0)
-    for (const row of words.rows) {
-      expect(row.before).toBeNull()
-      expect(row.change).toBeNull()
-      expect(row.note).toBeNull()
-    }
   })
 })
 
-describe('searchWordsView month lines', () => {
+describe('a list cut at the cap', () => {
+  const cut = () => groupsView({ truncated: true })
+
+  it('claims no share and says only what RepKey read', () => {
+    const view = cut()
+    expect(view.answer).toBe('RepKey read the first 11 phrases Google sent')
+    expect(view.hint).toMatch(/does not say in what order/)
+    expect(view.bar).toEqual([])
+    expect(view.groups.every((line) => line.share === '')).toBe(true)
+    expect(view.coverage).toMatch(/RepKey read the first 11 phrases Google sent/)
+    expect(view.coverage).not.toMatch(/Google sent no more than this/)
+  })
+
+  it('draws no change and says the comparison would be unfair', () => {
+    const view = cut()
+    expect(view.compare?.lead).toMatch(
+      /cut at 11 phrases, so a comparison with September would be unfair/,
+    )
+    expect(view.groups.every((line) => line.change === null)).toBe(true)
+    expect(view.news).toEqual([])
+  })
+})
+
+describe('Compare on', () => {
+  it('draws each group change over the phrases counted in both months, and says so', () => {
+    const view = groupsView()
+    // six phrases counted both months: 541 people now against 474
+    expect(view.compare?.lead).toBe(
+      'On the 6 phrases counted in both months: 541 people now against 474 in September:',
+    )
+    expect(view.changesNote).toMatch(/only the 6 phrases counted in both months/)
+    const name = group(view, 'name')?.change
+    expect(name).toMatchObject({
+      kind: 'change',
+      change: { current: 252, comparison: 230 },
+    })
+  })
+
+  it('says "no phrase counted both months" for a group with none', () => {
+    expect(group(groupsView(), 'other')?.change).toEqual({
+      kind: 'none',
+      text: 'no phrase counted both months',
+    })
+  })
+
+  it('draws the month before as a thinner bar that includes searches only it listed', () => {
+    const view = groupsView()
+    expect(view.barBefore).not.toBeNull()
+    const before = (id: string) =>
+      view.barBefore?.find((segment) => segment.id === id)?.weight
+    // last month: "harborline restaurant" (20) is only in the month before and "harborline suites parking" (18) was counted then
+    expect(before('name')).toBe(268)
+    expect(before('area')).toBe(61)
+  })
+
+  it('has "New in" and "Moved most" for a tap, new meaning not counted last month', () => {
+    const news = groupsView().news
+    expect(news.map((line) => line.title)).toEqual(['New in October', 'Moved most'])
+    const fresh = news[0]?.items.map((item) => item.keyword)
+    expect(fresh).toEqual([
+      'cheap hotel boston waterfront',
+      'where to stay near the aquarium',
+    ])
+    expect(news[0]?.items[0]?.figure).toBe('44 · was fewer than 15')
+    expect(news[0]?.items[1]?.figure).toBe('17 · new')
+    // boutique hotel boston 61 → 96 and pet friendly hotels boston 9 → 22 are past ordinary ups and downs
+    expect(news[1]?.items.map((item) => item.keyword)).toEqual([
+      'boutique hotel boston',
+      'pet friendly hotels boston',
+    ])
+  })
+
+  it('says "not in the first N last month" when the month before was cut', () => {
+    const view = groupsView({ comparison: 'partial' })
+    expect(view.news[0]?.title).toBe("New in October, not in September's first 11")
+    expect(view.news[0]?.items[1]?.figure).toBe('17 · not in the first 11 last month')
+    expect(view.comparisonCut).toMatch(/September's list was cut at 11 phrases/)
+    expect(view.barBefore).toBeNull()
+    expect(
+      view.list
+        .flatMap((entry) => entry.counted)
+        .some((row) => row.was === 'not in the first 11 last month'),
+    ).toBe(true)
+  })
+
+  it('says what is missing when the month before has nothing or failed', () => {
+    expect(groupsView({ comparison: 'no_figures' }).compare?.lead).toBe(
+      'Google has no search words for September 2026, so there is nothing to compare with.',
+    )
+    expect(groupsView({ comparison: 'unavailable' }).compare?.lead).toBe(
+      'September 2026 could not be read just now, so there is no comparison.',
+    )
+  })
+
+  it('says nothing about a comparison when it is off', () => {
+    const view = groupsView({ ...alone() })
+    expect(view.compare).toBeNull()
+    expect(view.barBefore).toBeNull()
+    expect(view.news).toEqual([])
+    expect(view.changesNote).toBeNull()
+    expect(view.groups.every((line) => line.change === null)).toBe(true)
+  })
+})
+
+describe('every search, grouped', () => {
+  it('lists counts with what they were, then the small ones', () => {
+    const list = groupsView().list
+    const name = list.find((entry) => entry.id === 'name')
+    expect(name?.counted.map((row) => [row.keyword, row.value, row.was])).toEqual([
+      ['harborline suites', 180, 'was 150'],
+      ['harborline', 72, 'was 80'],
+    ])
+    expect(name?.small).toEqual(['harborline suites parking'])
+    expect(name?.smallLabel).toBe('fewer than 15 people each')
+  })
+})
+
+describe('an early month', () => {
+  it('says the month is not in yet on the first days, with a switch to the month before', () => {
+    // Dec 2: the page is on November, nothing listed
+    const view = build(
+      {
+        month: '2026-11',
+        comparisonMonth: null,
+        comparison: 'off',
+        rows: [],
+        comparisonOnlyRows: [],
+      },
+      { periodKey: '2026-11', confirmedThrough: '2026-12-01' },
+    )
+    expect(view).toMatchObject({
+      kind: 'not_in_yet',
+      answer: "November's search words aren't in from Google yet (up to 5 days)",
+      switchTo: { month: '2026-10', label: 'October 2026' },
+    })
+  })
+
+  it('holds on Dec 1 too, when yesterday is still November', () => {
+    const view = build(
+      { month: '2026-11', rows: [], comparisonOnlyRows: [] },
+      { periodKey: '2026-11', confirmedThrough: '2026-11-30' },
+    )
+    expect(view.kind).toBe('not_in_yet')
+  })
+
+  it('says nothing is wrong after the fifth day: the profile simply has none', () => {
+    const view = build(
+      { month: '2026-11', rows: [], comparisonOnlyRows: [] },
+      { periodKey: '2026-11', confirmedThrough: '2026-12-05' },
+    )
+    expect(view).toMatchObject({
+      kind: 'empty',
+      answer: 'Google listed no search words for November 2026',
+    })
+  })
+
+  it('shows the month before with a switch when the page is on a preset', () => {
+    const view = groupsView(
+      { month: '2026-10' },
+      { periodKey: '28d', confirmedThrough: '2026-12-01' },
+    )
+    expect(view.early).toEqual({
+      text: "November's search words aren't in from Google yet (up to 5 days).",
+      switchTo: { month: '2026-10', label: 'October 2026' },
+    })
+  })
+
+  it('says nothing about an early month when the page is already on the month shown', () => {
+    const view = groupsView(
+      { month: '2026-10' },
+      { periodKey: '2026-10', confirmedThrough: '2026-12-01' },
+    )
+    expect(view.early).toBeNull()
+  })
+})
+
+describe('the month line', () => {
   it('says search words come monthly, whatever the period', () => {
-    expect(view().monthLine).toBe(
+    expect(groupsView().monthLine).toBe(
       'October 2026. Google sends search words once a month, whatever the period.',
     )
   })
 
   it('drops "whatever the period" when the period is that month', () => {
-    expect(view({}, '2026-10').monthLine).toBe(
+    expect(groupsView({}, { periodKey: '2026-10' }).monthLine).toBe(
       'October 2026. Google sends search words once a month.',
     )
-  })
-
-  it('says "top N" when the list was cut at the cap', () => {
-    expect(view({ truncated: true }).notes.join(' ')).toMatch(/^Top 11:/)
   })
 })
 
@@ -185,6 +407,10 @@ describe('searchWordsMonthFor', () => {
   it('asks for the latest when the month is in progress or the period is a preset', () => {
     expect(searchWordsMonthFor('2026-11', '2026-11-29')).toBeUndefined()
     expect(searchWordsMonthFor('28d', '2026-11-29')).toBeUndefined()
+  })
+
+  it('asks for the month that ended yesterday on the 1st, not for the latest', () => {
+    expect(searchWordsMonthFor('2026-11', '2026-11-30')).toBe('2026-11')
   })
 })
 

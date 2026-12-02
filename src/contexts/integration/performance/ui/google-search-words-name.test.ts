@@ -35,6 +35,50 @@ describe('createPropertyNameMatcher', () => {
     expect(createPropertyNameMatcher('  ---  ')('anything')).toBe(false)
   })
 
+  describe('typos', () => {
+    const uses = createPropertyNameMatcher('Harbor View Inn')
+
+    it('forgives two swapped letters on a word of four or more letters', () => {
+      expect(uses('harbor veiw inn')).toBe(true)
+    })
+
+    it('forgives one letter more or less on a word of six or more letters', () => {
+      expect(uses('harbour view inn')).toBe(true)
+      expect(uses('harbr view inn')).toBe(false)
+    })
+
+    it('forgives no letter edit on a short word, so "wren" is not "when"', () => {
+      const wren = createPropertyNameMatcher('The Wren Hotel')
+      expect(wren('wren hotel')).toBe(true)
+      expect(wren('when to visit bramwell')).toBe(false)
+      expect(wren('wern hotel')).toBe(true)
+      expect(wren('wrens')).toBe(false)
+    })
+
+    it('does not forgive a swap in a word of three letters', () => {
+      expect(createPropertyNameMatcher('Sol Spa')('slo')).toBe(false)
+    })
+  })
+
+  describe('"&" and B&B names', () => {
+    it('does not count the two "b"s of B&B as name words', () => {
+      const uses = createPropertyNameMatcher('Maple Leaf B&B')
+      expect(uses('maple leaf')).toBe(true)
+      expect(uses('maple leaf bed and breakfast')).toBe(true)
+      expect(uses('leaf peeping')).toBe(false)
+    })
+
+    it('reads "&" as "and" in a name', () => {
+      const uses = createPropertyNameMatcher('Smith & Daughters Bakery')
+      expect(uses('smith and daughters')).toBe(true)
+      expect(uses('smith daughters bakery')).toBe(true)
+    })
+
+    it('matches nothing for a name that is only B&B', () => {
+      expect(createPropertyNameMatcher('B&B')('bed and breakfast near me')).toBe(false)
+    })
+  })
+
   it('does not match a search about somewhere to stay', () => {
     const uses = createPropertyNameMatcher('Hotel Grand Plaza')
     expect(uses('hotels near me')).toBe(false)

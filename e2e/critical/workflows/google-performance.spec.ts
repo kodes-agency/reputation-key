@@ -54,6 +54,9 @@ const STUB_DAYS = 120
 const STEP_FROM_DAY = 90
 const PARTIAL_DAY = 115
 
+/** Google adds a month's search words up to this many days into the next month. */
+const GOOGLE_LAG_DAYS = 5
+
 function propertyLocalDate(offsetDays: number): Readonly<{
   year: number
   month: number
@@ -118,20 +121,25 @@ function searchWordMonths(): Readonly<{ latest: string; before: string }> {
   return { latest: month(1), before: month(2) }
 }
 
-// Two of the three searches with a count do not use the Property's name; "quiet
-// inn" is under Google's line and has no count.
+// Five searches with a count, so the page counts people: one uses the Property's
+// name, one names its town, two ask for something specific, one for a kind of
+// place; "quiet inn" is under Google's line and has no count. The month before
+// lists one search this month does not.
 function searchWordsFixture(): StubKeywordMonths {
   const { latest, before } = searchWordMonths()
   return {
     [latest]: [
       { keyword: `e2e performance hotel ${e2eRunId}`, value: 80 },
       { keyword: 'hotels near the harbor', value: 120 },
+      { keyword: 'hotels in port ellis', value: 60 },
+      { keyword: 'pet friendly hotels', value: 40 },
       { keyword: 'cheap rooms', value: 30 },
       { keyword: 'quiet inn', threshold: 15 },
     ],
     [before]: [
-      { keyword: 'hotels near the harbor', value: 100 },
+      { keyword: 'hotels near the harbor', value: 60 },
       { keyword: 'cheap rooms', value: 30 },
+      { keyword: 'old hotel deals', value: 22 },
     ],
   }
 }
@@ -170,6 +178,8 @@ async function seedPerformanceProperty(): Promise<{ propertyId: string }> {
     organizationId: seed.organizationId,
     name: `E2E Performance Hotel ${e2eRunId}`,
     slug: `${PREFIX}${e2eRunId}`,
+    address: '1 Pier St, Port Ellis, ME, 04107',
+    googlePrimaryCategory: 'Hotel',
     googleBinding: {
       connectionId,
       accountId: ACCOUNT,
@@ -345,7 +355,7 @@ test.describe('Critical workflow: live Google Performance', () => {
     ).toBeVisible()
   })
 
-  test('lists last month’s searches and which seem not to use the name', async ({
+  test('groups last month’s searches by what people were looking for', async ({
     page,
   }) => {
     const { propertyId } = await seedPerformanceProperty()
@@ -380,37 +390,67 @@ test.describe('Critical workflow: live Google Performance', () => {
       expect(answer.data.rows.map((row) => row.keyword)).toEqual([
         'hotels near the harbor',
         `e2e performance hotel ${e2eRunId}`,
+        'hotels in port ellis',
+        'pet friendly hotels',
         'cheap rooms',
         'quiet inn',
+      ])
+      // What only the month before listed reaches the page, with no extra read.
+      expect(answer.data.comparisonOnlyRows).toEqual([
+        { keyword: 'old hotel deals', value: 22, threshold: null },
       ])
     }
 
     await page.goto(`/properties/${propertyId}/google`)
     const region = page.getByRole('main')
     await expect(region.getByText('What did they search for?')).toBeVisible()
-    await expect(
-      region.getByText("2 of the 3 searches with a count don't seem to use your name"),
-    ).toBeVisible()
+    await expect(region.getByText('Most found you without your name')).toBeVisible()
     await expect(
       region.getByText(
         `${month.label}. Google sends search words once a month, whatever the period.`,
       ),
     ).toBeVisible()
-    await expect(region.locator('[data-slot="search-word-row"]')).toHaveCount(4)
+    const groups = region.locator('[data-slot="search-word-group"]')
+    await expect(groups).toHaveCount(5)
+    await expect(groups.filter({ hasText: 'Your name' })).toContainText('80')
+    await expect(groups.filter({ hasText: 'Your area' })).toContainText('60')
+    await expect(groups.filter({ hasText: 'Something specific' })).toContainText('70')
+    await expect(groups.filter({ hasText: 'Kind of place' })).toContainText('120')
     await expect(
-      region
-        .locator('[data-slot="search-word-row"]')
-        .filter({ hasText: 'quiet inn' })
-        .getByText('fewer than 15', { exact: true }),
+      region.getByText(
+        'Google counted people for 5 phrases, 330 in all; someone who typed two is in both. 1 more phrase had fewer than 15 people each.',
+      ),
     ).toBeVisible()
+
+    // Every search sits behind a tap, grouped; the small one is not counted.
+    await expect(region.locator('[data-slot="search-word-row"]')).toHaveCount(0)
+    await region.getByRole('button', { name: 'See every search' }).click()
+    await expect(region.locator('[data-slot="search-word-row"]')).toHaveCount(5)
     await expect(
-      region.locator('[data-slot="search-word-tag"]').getByText('your name', {
-        exact: true,
-      }),
-    ).toHaveCount(1)
+      region.locator('[data-slot="search-word-small"]').getByText('quiet inn'),
+    ).toBeVisible()
   })
 
-  test('keeps the list behind "See the top words" on a phone', async ({ page }) => {
+  test('compares each group over the phrases counted in both months', async ({
+    page,
+  }) => {
+    const { propertyId } = await seedPerformanceProperty()
+    await signIn(page)
+
+    await page.goto(`/properties/${propertyId}/google?period=28d&compare=previous`)
+    const region = page.getByRole('main')
+    await expect(region.getByText('What did they search for?')).toBeVisible()
+    await expect(
+      region.getByText(
+        /On the 2 phrases counted in both months: 150 people now against 90/,
+      ),
+    ).toBeVisible()
+    await region.getByRole('button', { name: "What's new and what moved" }).click()
+    await expect(region.getByText(/^New in /)).toBeVisible()
+    await expect(region.getByText('Moved most')).toBeVisible()
+  })
+
+  test('keeps the list behind "See every search" on a phone', async ({ page }) => {
     const { propertyId } = await seedPerformanceProperty()
     await signIn(page)
     await page.setViewportSize({ width: 320, height: 800 })
@@ -418,9 +458,10 @@ test.describe('Critical workflow: live Google Performance', () => {
     await page.goto(`/properties/${propertyId}/google`)
     const region = page.getByRole('main')
     await expect(region.getByText('What did they search for?')).toBeVisible()
+    await expect(region.locator('[data-slot="search-word-group"]')).toHaveCount(5)
     const rows = region.locator('[data-slot="search-word-row"]')
-    await expect(rows.filter({ hasText: 'cheap rooms' })).toBeHidden()
-    await region.getByRole('button', { name: 'See the top words' }).click()
+    await expect(rows).toHaveCount(0)
+    await region.getByRole('button', { name: 'See every search' }).click()
     await expect(rows.filter({ hasText: 'cheap rooms' })).toBeVisible()
     await expectNoHorizontalOverflow(page)
   })
@@ -441,18 +482,28 @@ test.describe('Critical workflow: live Google Performance', () => {
     ).toBeVisible()
   })
 
-  test('says so when Google lists no search words', async ({ page }) => {
+  test('says so when Google lists no search words, or that last month is not in yet', async ({
+    page,
+  }) => {
     const { propertyId } = await seedPerformanceProperty()
     await gbpStubControl.putScope(providerScope('complete', {}))
     await signIn(page)
     const month = lastWholeMonth()
+    const region = page.getByRole('main')
 
-    await page.goto(`/properties/${propertyId}/google`)
+    await page.goto(`/properties/${propertyId}/google?period=${month.period}`)
+    if (propertyLocalDate(0).day > GOOGLE_LAG_DAYS) {
+      await expect(
+        region.getByText(`Google listed no search words for ${month.label}`),
+      ).toBeVisible()
+      return
+    }
+    // The first five days of a month are Google's lag: the profile is not at fault.
     await expect(
-      page
-        .getByRole('main')
-        .getByText(`Google listed no search words for ${month.label}`),
+      region.getByText(/search words aren't in from Google yet \(up to 5 days\)/),
     ).toBeVisible()
+    await region.getByRole('button', { name: /^Switch the page to / }).click()
+    await expect(page).not.toHaveURL(new RegExp(`period=${month.period}`))
   })
 
   test('picks a whole month and opens an old month link comparing with the month before', async ({

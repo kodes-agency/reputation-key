@@ -1,23 +1,31 @@
-// "What did they search for?": last month's searches that showed the profile,
-// each with a bar for now and one for the month before. Google sends search
-// words once a month, so the band reads its own month whatever the period.
-import { useState, type ReactNode } from 'react'
+// "What did they search for?": the month's searches that showed the profile,
+// grouped by what people were looking for. The answer first, one bar split into
+// groups, one line per group, every search behind "See every search". Google
+// sends search words once a month, so the band reads its own month whatever the
+// period.
+import { useMemo, type ReactNode } from 'react'
 import { Search } from 'lucide-react'
-import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
 import { CheckInSection } from '#/components/ui/check-in-section'
 import { Skeleton } from '#/components/ui/skeleton'
-import { cn } from '#/shared/class-names/utils'
+import { BandDisclosure } from '#/components/ui/check-in-parts'
+import type { BusinessFamily } from '#/shared/google-contracts/google-business-family'
 import type { PropertyGoogleSearchWordsReportV1 } from '#/shared/google-contracts/google-search-words-contract'
-import { BandDisclosure, BandSwatch } from '#/components/ui/check-in-parts'
-import { BAND_INK, GooglePerformanceChange } from './google-performance-band-parts'
+import { GooglePerformanceChange } from './google-performance-band-parts'
 import { googlePerformanceErrorWords } from './google-performance-status-words'
+import { areaTermsFromAddress } from './google-search-words-area'
+import {
+  GroupBar,
+  GroupedSearchList,
+  GroupLines,
+  NewsLines,
+} from './google-search-words-parts'
 import {
   searchWordsMonthLabel,
   searchWordsView,
-  SEARCH_WORDS_PREVIEW_ROWS,
+  type SearchWordsView,
+  type SwitchPeriod,
 } from './google-search-words-view'
-import type { SearchWordRowView, SearchWordsView } from './google-search-words-view'
 import {
   useGoogleSearchWords,
   type GoogleSearchWordsServerFns,
@@ -26,165 +34,154 @@ import {
 const TITLE = 'What did they search for?'
 const ICON = <Search aria-hidden="true" className="size-4" />
 
-function Bar({
-  width,
-  ink,
-  text,
-}: Readonly<{ width: number; ink: string; text: string }>) {
-  return (
-    <span className="flex items-center gap-2">
-      <span className="flex h-2 min-w-0 flex-1 items-center">
-        <span className={cn('h-full rounded-full', ink)} style={{ width: `${width}%` }} />
-      </span>
-      <span className="w-24 shrink-0 text-xs tabular-nums text-muted-foreground">
-        {text}
-      </span>
-    </span>
-  )
-}
+type GroupsView = Extract<SearchWordsView, { kind: 'groups' }>
 
-function WordRow({ row }: Readonly<{ row: SearchWordRowView }>) {
+function SwitchButton({
+  target,
+  onSwitch,
+}: Readonly<{ target: SwitchPeriod; onSwitch: (month: string) => void }>) {
   return (
-    <li
-      data-slot="search-word-row"
-      className="grid grid-cols-1 gap-x-4 gap-y-1 py-2 @xl:grid-cols-[minmax(0,1fr)_auto]"
-    >
-      <span className="sr-only">{row.spoken}</span>
-      <div aria-hidden="true" className="flex min-w-0 flex-col gap-1">
-        <span className="break-words text-sm font-medium">
-          {row.keyword}
-          {row.usesName ? (
-            <Badge
-              variant="neutral"
-              data-slot="search-word-tag"
-              className="ml-2 font-normal"
-            >
-              your name
-            </Badge>
-          ) : null}
-        </span>
-        <Bar
-          width={row.nowWidth}
-          ink={row.now.soft ? BAND_INK.nowSoft : BAND_INK.now}
-          text={row.now.text}
-        />
-        {row.before ? (
-          <Bar
-            width={row.beforeWidth}
-            ink={row.before.soft ? BAND_INK.beforeSoft : BAND_INK.before}
-            text={row.before.text}
-          />
-        ) : null}
-      </div>
-      <span aria-hidden="true" className="self-end text-sm @xl:text-right">
-        {row.change ? (
-          <GooglePerformanceChange change={row.change} />
-        ) : row.note ? (
-          <span className="text-xs text-muted-foreground">{row.note}</span>
-        ) : null}
-      </span>
-    </li>
-  )
-}
-
-function WordList({
-  view,
-  showAll,
-  onToggleAll,
-}: Readonly<{ view: SearchWordsView; showAll: boolean; onToggleAll: () => void }>) {
-  const shown = showAll ? view.rows : view.rows.slice(0, SEARCH_WORDS_PREVIEW_ROWS)
-  const hidden = view.rows.length - SEARCH_WORDS_PREVIEW_ROWS
-  return (
-    <div className="flex flex-col gap-2">
-      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        <span>{view.caption}</span>
-        <span className="inline-flex items-center gap-1.5">
-          <BandSwatch ink={BAND_INK.now} />
-          {view.monthLabel}
-        </span>
-        {view.comparisonLabel ? (
-          <span className="inline-flex items-center gap-1.5">
-            <BandSwatch ink={BAND_INK.before} />
-            {view.comparisonLabel}
-          </span>
-        ) : null}
+    <div className="flex flex-col items-start gap-1">
+      <Button variant="outline" size="sm" onClick={() => onSwitch(target.month)}>
+        Switch the page to {target.label}
+      </Button>
+      <p className="text-xs text-muted-foreground">
+        This changes the period for the whole page, not only this band.
       </p>
-      <ol
-        // A long list scrolls inside its own box, reachable by keyboard.
-        {...(showAll
-          ? { tabIndex: 0, 'aria-label': 'All search words, scrollable' }
-          : {})}
-        className={cn(
-          'divide-y',
-          showAll &&
-            'max-h-96 overflow-y-auto rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
-        )}
-      >
-        {shown.map((row) => (
-          <WordRow key={row.keyword} row={row} />
-        ))}
-      </ol>
-      {hidden > 0 ? (
-        <Button
-          variant="link"
-          size="sm"
-          className="self-start"
-          aria-expanded={showAll}
-          onClick={onToggleAll}
-        >
-          {showAll
-            ? `Show top ${SEARCH_WORDS_PREVIEW_ROWS}`
-            : `Show all ${view.rows.length}`}
-        </Button>
-      ) : null}
     </div>
   )
 }
 
-/** The words as a band: the answer first, the list behind "See the top words" on a phone. */
+function Said({
+  answer,
+  hint,
+  children,
+}: Readonly<{ answer: string; hint?: string; children?: ReactNode }>) {
+  return (
+    <CheckInSection title={TITLE} icon={ICON} answer={answer} {...(hint ? { hint } : {})}>
+      <div className="flex flex-col items-start gap-2 py-2 text-sm text-muted-foreground">
+        {children}
+      </div>
+    </CheckInSection>
+  )
+}
+
+function CompareLine({
+  compare,
+}: Readonly<{ compare: NonNullable<GroupsView['compare']> }>) {
+  return (
+    <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
+      <span>{compare.lead}</span>
+      {compare.change ? <GooglePerformanceChange change={compare.change} /> : null}
+    </p>
+  )
+}
+
+function GroupsBand({
+  view,
+  monthLabel,
+  onSwitchPeriod,
+}: Readonly<{
+  view: GroupsView
+  monthLabel: string
+  onSwitchPeriod: (month: string) => void
+}>) {
+  return (
+    <CheckInSection
+      title={TITLE}
+      icon={ICON}
+      answer={view.answer}
+      hint={view.hint}
+      aside={
+        <div className="flex flex-col items-start gap-2 text-xs text-muted-foreground">
+          {view.early ? (
+            <>
+              <p>{view.early.text}</p>
+              <SwitchButton target={view.early.switchTo} onSwitch={onSwitchPeriod} />
+            </>
+          ) : null}
+          <p>{view.monthLine}</p>
+          {view.compare ? <CompareLine compare={view.compare} /> : null}
+          {view.comparisonCut ? <p>{view.comparisonCut}</p> : null}
+        </div>
+      }
+    >
+      <div className="flex flex-col gap-3 py-2">
+        <p className="text-xs text-muted-foreground">{view.caption}</p>
+        <GroupBar
+          bar={view.bar}
+          barBefore={view.barBefore}
+          monthShort={view.monthShort}
+          comparisonShort={view.comparisonShort}
+          monthLabel={monthLabel}
+        />
+        <GroupLines groups={view.groups} />
+        {view.changesNote ? (
+          <p className="text-xs text-muted-foreground">{view.changesNote}</p>
+        ) : null}
+        <p className="text-xs text-muted-foreground">{view.coverage}</p>
+        {view.news.length > 0 ? (
+          <BandDisclosure label="What's new and what moved">
+            <NewsLines lines={view.news} />
+          </BandDisclosure>
+        ) : null}
+        <BandDisclosure label="See every search">
+          <GroupedSearchList groups={view.list} />
+        </BandDisclosure>
+      </div>
+    </CheckInSection>
+  )
+}
+
 function GoogleSearchWordsBandView({
   report,
   propertyName,
+  areaTerms,
+  family,
   periodKey,
+  confirmedThrough,
+  onSwitchPeriod,
 }: Readonly<{
   report: PropertyGoogleSearchWordsReportV1
   propertyName: string
+  areaTerms: readonly string[]
+  family: BusinessFamily | null
   periodKey: string
+  confirmedThrough: string
+  onSwitchPeriod: (month: string) => void
 }>) {
-  const [showAll, setShowAll] = useState(false)
-  const view = searchWordsView(report, propertyName, periodKey)
+  const view = useMemo(
+    () =>
+      searchWordsView({
+        report,
+        propertyName,
+        areaTerms,
+        family,
+        periodKey,
+        confirmedThrough,
+      }),
+    [report, propertyName, areaTerms, family, periodKey, confirmedThrough],
+  )
+  if (view.kind === 'not_in_yet') {
+    return (
+      <Said answer={view.answer} hint={view.hint}>
+        <SwitchButton target={view.switchTo} onSwitch={onSwitchPeriod} />
+      </Said>
+    )
+  }
+  if (view.kind === 'empty') {
+    return (
+      <Said answer={view.answer} hint={view.hint}>
+        <p>{view.monthLine}</p>
+      </Said>
+    )
+  }
   return (
-    <CheckInSection title={TITLE} icon={ICON} answer={view.answer} hint={view.monthLine}>
-      <div className="flex flex-col gap-3 py-2">
-        {view.empty ? (
-          <p className="text-sm text-muted-foreground">
-            Google sent no search words for {view.monthLabel}. Small profiles often get
-            none: Google lists a search only once it was made enough times.
-          </p>
-        ) : (
-          <>
-            <BandDisclosure label="See the top words" phoneOnly>
-              <WordList
-                view={view}
-                showAll={showAll}
-                onToggleAll={() => setShowAll((current) => !current)}
-              />
-            </BandDisclosure>
-          </>
-        )}
-        {view.notes.map((note) => (
-          <p key={note} className="text-xs text-muted-foreground">
-            {note}
-          </p>
-        ))}
-        {view.empty ? null : (
-          <p className="text-xs text-muted-foreground">
-            When a search was made only a few times, Google shows “fewer than N” instead
-            of a count.
-          </p>
-        )}
-      </div>
-    </CheckInSection>
+    <GroupsBand
+      view={view}
+      monthLabel={searchWordsMonthLabel(report.month)}
+      onSwitchPeriod={onSwitchPeriod}
+    />
   )
 }
 
@@ -202,40 +199,19 @@ function Skeletons() {
   )
 }
 
-function Said({ answer, children }: Readonly<{ answer: string; children?: ReactNode }>) {
-  return (
-    <CheckInSection title={TITLE} icon={ICON} answer={answer}>
-      <div className="flex flex-col items-start gap-2 py-2 text-sm text-muted-foreground">
-        {children}
-      </div>
-    </CheckInSection>
-  )
-}
+/** What is said while a month loads: the month asked for by name, or the latest one. */
+const loadingWords = (month: string | undefined): string =>
+  month
+    ? `Reading the search words for ${searchWordsMonthLabel(month)}…`
+    : 'Reading the latest search words…'
 
-/**
- * The band with its own leased read. The month is the page's when the page is
- * on a whole month Google has published; any other period reads the latest.
- */
-export function GooglePerformanceSearchWordsBand({
-  propertyId,
-  propertyName,
-  periodKey,
+type Words = ReturnType<typeof useGoogleSearchWords>
+
+/** What the band says when it has no report: cleared, loading, out of range, or failed. */
+function WordsStatus({
+  words,
   month,
-  comparing = true,
-  serverFns,
-}: Readonly<{
-  propertyId: string
-  propertyName: string
-  /** The page's period key, to say whether the month shown is the one asked for. */
-  periodKey: string
-  /** `YYYY-MM` to read, or undefined for the latest month Google has. */
-  month: string | undefined
-  /** The Compare switch is on: the month before is read and drawn. Off: the month alone. */
-  comparing?: boolean
-  serverFns: GoogleSearchWordsServerFns
-}>) {
-  const words = useGoogleSearchWords({ propertyId, month, comparing, serverFns })
-
+}: Readonly<{ words: Words; month: string | undefined }>) {
   if (words.cleared) {
     return (
       <Said answer="Search words were cleared">
@@ -248,18 +224,9 @@ export function GooglePerformanceSearchWordsBand({
       </Said>
     )
   }
-  if (words.report) {
-    return (
-      <GoogleSearchWordsBandView
-        report={words.report}
-        propertyName={propertyName}
-        periodKey={periodKey}
-      />
-    )
-  }
   if (words.isPending) {
     return (
-      <CheckInSection title={TITLE} icon={ICON} answer="Reading last month’s searches…">
+      <CheckInSection title={TITLE} icon={ICON} answer={loadingWords(month)}>
         <Skeletons />
       </CheckInSection>
     )
@@ -301,4 +268,57 @@ export function GooglePerformanceSearchWordsBand({
       </Button>
     </Said>
   )
+}
+
+/**
+ * The band with its own leased read. The month is the page's when the page is
+ * on a whole month Google has published; any other period reads the latest.
+ */
+export function GooglePerformanceSearchWordsBand({
+  propertyId,
+  propertyName,
+  address = null,
+  businessFamily = null,
+  periodKey,
+  confirmedThrough,
+  month,
+  comparing = true,
+  onSwitchPeriod,
+  serverFns,
+}: Readonly<{
+  propertyId: string
+  propertyName: string
+  /** The Property's address as imported: its end names the town, region and postal code. */
+  address?: string | null
+  /** The broad kind of business, which picks the word lists; null for any other. */
+  businessFamily?: BusinessFamily | null
+  /** The page's period key, to say whether the month shown is the one asked for. */
+  periodKey: string
+  /** The local date of the day before today: says whether Google's newest month is in yet. */
+  confirmedThrough: string
+  /** `YYYY-MM` to read, or undefined for the latest month Google has. */
+  month: string | undefined
+  /** The Compare switch is on: the month before is read and drawn. Off: the month alone. */
+  comparing?: boolean
+  /** Moves the whole page to a month, from "Switch the page to …". */
+  onSwitchPeriod: (month: string) => void
+  serverFns: GoogleSearchWordsServerFns
+}>) {
+  const words = useGoogleSearchWords({ propertyId, month, comparing, serverFns })
+  const areaTerms = useMemo(() => areaTermsFromAddress(address), [address])
+
+  if (!words.cleared && words.report) {
+    return (
+      <GoogleSearchWordsBandView
+        report={words.report}
+        propertyName={propertyName}
+        areaTerms={areaTerms}
+        family={businessFamily}
+        periodKey={periodKey}
+        confirmedThrough={confirmedThrough}
+        onSwitchPeriod={onSwitchPeriod}
+      />
+    )
+  }
+  return <WordsStatus words={words} month={month} />
 }

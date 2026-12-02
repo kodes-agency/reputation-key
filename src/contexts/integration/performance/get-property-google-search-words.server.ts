@@ -3,6 +3,7 @@ import type { PropertyId } from '#/shared/domain/ids'
 import { localDateOf } from '#/shared/domain/local-days'
 import {
   GOOGLE_SEARCH_WORDS_LOOK_BACK_MONTHS,
+  type GoogleSearchWordComparisonOnlyRowV1,
   type GoogleSearchWordRowV1,
   type PropertyGoogleSearchWordsReportV1,
   type PropertyGoogleSearchWordsResultV1,
@@ -106,6 +107,26 @@ export function composeSearchWordRows(
         comparisonThreshold: other?.threshold ?? null,
       })
     }),
+  )
+}
+
+/** What the month before listed and this month did not: no extra read, they were already fetched. */
+export function composeComparisonOnlyRows(
+  main: readonly GoogleSearchKeywordCount[],
+  comparison: readonly GoogleSearchKeywordCount[],
+): readonly GoogleSearchWordComparisonOnlyRowV1[] {
+  const listed = new Set(main.map((entry) => entry.keyword))
+  return Object.freeze(
+    comparison
+      .filter((entry) => !listed.has(entry.keyword))
+      .sort(compareKeywords)
+      .map((entry) =>
+        Object.freeze({
+          keyword: entry.keyword,
+          value: entry.value,
+          threshold: entry.threshold,
+        }),
+      ),
   )
 }
 
@@ -299,6 +320,8 @@ export function createGetPropertyGoogleSearchWords(
     if (!issued.ok) return failed()
 
     const { chosen, comparison } = months
+    const comparisonKeywords =
+      comparison?.status === 'fulfilled' ? comparison.value.keywords : []
     const data: PropertyGoogleSearchWordsReportV1 = Object.freeze({
       contractVersion: 1,
       sourceLabel: 'Google Business Profile',
@@ -310,10 +333,8 @@ export function createGetPropertyGoogleSearchWords(
       comparisonMonth: comparison === null ? null : shiftMonth(chosen.month, -1),
       comparison: comparisonState(comparison),
       truncated: chosen.truncated,
-      rows: composeSearchWordRows(
-        chosen.keywords,
-        comparison?.status === 'fulfilled' ? comparison.value.keywords : [],
-      ),
+      rows: composeSearchWordRows(chosen.keywords, comparisonKeywords),
+      comparisonOnlyRows: composeComparisonOnlyRows(chosen.keywords, comparisonKeywords),
     })
     return Object.freeze({ status: 'ready', data })
   }

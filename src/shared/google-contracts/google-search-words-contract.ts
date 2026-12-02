@@ -7,8 +7,8 @@ import type { PropertyGooglePerformanceResultV2 } from './google-performance-rep
  * time (ADR 0050 §3 and §7, amended 2026-12-01). They are Performance values
  * under the same lease and 15-minute limit as the daily figures; the keyword
  * text appears only in the open page. Matching a keyword against the
- * Property's name is chart composition in the browser, not part of this
- * contract.
+ * Property's name or area, and grouping them, is chart composition in the
+ * browser, not part of this contract.
  */
 
 /** RepKey's limit: a month older than this is refused. Not a figure Google documents. */
@@ -47,6 +47,17 @@ export type GoogleSearchWordRowV1 = Readonly<{
   comparisonThreshold: number | null
 }>
 
+/**
+ * A search the month before listed and this month did not. They are read with
+ * the month before already (no extra Google request) and let the page say which
+ * searches went quiet. Empty when comparing is off.
+ */
+export type GoogleSearchWordComparisonOnlyRowV1 = Readonly<{
+  keyword: string
+  value: number | null
+  threshold: number | null
+}>
+
 export type PropertyGoogleSearchWordsReportV1 = Readonly<{
   contractVersion: 1
   sourceLabel: 'Google Business Profile'
@@ -66,10 +77,12 @@ export type PropertyGoogleSearchWordsReportV1 = Readonly<{
    * the read failed; the page says so and does not estimate.
    */
   comparison: 'available' | 'partial' | 'no_figures' | 'unavailable' | 'off'
-  /** True when the month's list was cut at the page cap (the top 200 searches). */
+  /** True when the month's list was cut at the page cap: RepKey read two pages, the first 200 searches Google sent. */
   truncated: boolean
   /** Counts first, largest first; "fewer than" entries last. */
   rows: readonly GoogleSearchWordRowV1[]
+  /** Searches only the comparison month listed, counts first. */
+  comparisonOnlyRows: readonly GoogleSearchWordComparisonOnlyRowV1[]
 }>
 
 export type PropertyGoogleSearchWordsResultV1 =
