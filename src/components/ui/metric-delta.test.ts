@@ -4,7 +4,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { MetricDelta, metricDeltaDirection } from './metric-delta'
+import { MetricDelta, metricDeltaDirection, timeSpanWords } from './metric-delta'
 
 const BASELINE = 'vs the previous 90 days'
 
@@ -62,15 +62,32 @@ describe('MetricDelta', () => {
     expect(stars).toContain('text-muted-foreground')
     expect(stars).not.toContain('text-positive')
     expect(stars).toContain('0.1')
+    expect(stars).not.toContain('<svg')
+  })
+
+  it('gives an arrow and the ink together only when the move matters', () => {
+    const matters = render({ value: 0.4, unit: 'stars', comparisonLabel: BASELINE })
+    const ordinary = render({
+      value: 0.1,
+      unit: 'stars',
+      noise: true,
+      comparisonLabel: BASELINE,
+    })
+
+    expect(matters).toContain('<svg')
+    expect(matters).toContain('text-positive')
+    expect(ordinary).not.toContain('<svg')
+    expect(ordinary).not.toContain('text-positive')
+    expect(ordinary).toContain('Up ')
   })
 
   it('gives the change of a share in whole percentage points', () => {
     const html = render({ value: 9.4, unit: 'share', comparisonLabel: BASELINE })
 
-    expect(html).toContain('9 pts vs')
+    expect(html).toContain('+9 pts vs')
     expect(html).toContain('text-positive')
     expect(render({ value: -4, unit: 'share', comparisonLabel: BASELINE })).toContain(
-      '4 pts vs',
+      '\u22124 pts vs',
     )
     expect(render({ value: 0.3, unit: 'share', comparisonLabel: BASELINE })).toContain(
       'No change',
@@ -158,8 +175,16 @@ describe('MetricDelta count variant', () => {
     expect(html).toContain('text-positive')
   })
 
-  it('says "none before" when the earlier period had nothing to take a percent of', () => {
-    expect(text(count({ value: 5, percent: null }))).toBe(`Up +5 · none before ${COUNT}`)
+  it('names the compared window when it had nothing to take a percent of', () => {
+    expect(text(count({ value: 5, percent: null, noneIn: 'November' }))).toBe(
+      `Up +5 · none in November ${COUNT}`,
+    )
+  })
+
+  it('never says "before" for a compared window it cannot name', () => {
+    expect(text(count({ value: 5, percent: null }))).toBe(
+      `Up +5 · none in the compared period ${COUNT}`,
+    )
   })
 
   it('says "No change" for no difference, whatever else is passed', () => {
@@ -169,10 +194,11 @@ describe('MetricDelta count variant', () => {
     expect(html).toContain('data-direction="flat"')
   })
 
-  it('keeps a noise-level move in neutral ink with its number and its arrow', () => {
+  it('keeps a noise-level move in neutral ink with its number and without an arrow', () => {
     const html = count({ value: -3, percent: -50, noise: true })
 
     expect(text(html)).toBe(`Down −3 · −50% ${COUNT}`)
+    expect(html).not.toContain('<svg')
     expect(html).toContain('data-noise="true"')
     expect(html).toContain('text-muted-foreground')
     expect(html).not.toContain('text-negative')
@@ -182,5 +208,60 @@ describe('MetricDelta count variant', () => {
   it('groups thousands and keeps one decimal on a small percent', () => {
     expect(text(count({ value: 1234, percent: 2.46 }))).toBe(`Up +1,234 · +2.5% ${COUNT}`)
     expect(text(count({ value: 90, percent: 12.4 }))).toBe(`Up +90 · +12% ${COUNT}`)
+  })
+})
+
+describe('MetricDelta units', () => {
+  const words = (props: Parameters<typeof MetricDelta>[0]) =>
+    render(props).replace(/<[^>]+>/g, '')
+
+  it('writes a rating change with its star and a sign', () => {
+    expect(
+      words({ value: 0.2, unit: 'stars', comparisonLabel: 'than in November' }),
+    ).toBe('Up +0.2★ than in November')
+    expect(
+      words({ value: -0.4, unit: 'stars', comparisonLabel: 'than in November' }),
+    ).toBe('Down −0.4★ than in November')
+  })
+
+  it('writes a share in signed points', () => {
+    expect(words({ value: 9, unit: 'share', comparisonLabel: BASELINE })).toBe(
+      `Up +9 pts ${BASELINE}`,
+    )
+  })
+
+  it('writes a faster time in words, green, without an arrow', () => {
+    const html = render({ value: -24, unit: 'time', comparisonLabel: 'than in November' })
+
+    expect(html.replace(/<[^>]+>/g, '')).toBe('24 hours faster than in November')
+    expect(html).toContain('text-positive')
+    expect(html).not.toContain('<svg')
+  })
+
+  it('writes a slower time in red and a small one in grey', () => {
+    expect(render({ value: 5, unit: 'time', comparisonLabel: BASELINE })).toContain(
+      'text-negative',
+    )
+    const small = render({
+      value: -2,
+      unit: 'time',
+      noise: true,
+      comparisonLabel: BASELINE,
+    })
+    expect(small.replace(/<[^>]+>/g, '')).toBe(`2 hours faster ${BASELINE}`)
+    expect(small).toContain('text-muted-foreground')
+  })
+
+  it('counts minutes under an hour and days from two', () => {
+    expect(timeSpanWords(0.5)).toBe('30 minutes')
+    expect(timeSpanWords(1)).toBe('1 hour')
+    expect(timeSpanWords(-72)).toBe('3 days')
+    expect(timeSpanWords(0.001)).toBeNull()
+  })
+
+  it('says no change for a time that rounds away', () => {
+    expect(words({ value: 0.001, unit: 'time', comparisonLabel: BASELINE })).toBe(
+      `No change ${BASELINE}`,
+    )
   })
 })
