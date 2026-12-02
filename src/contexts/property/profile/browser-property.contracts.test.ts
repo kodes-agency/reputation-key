@@ -29,6 +29,7 @@ describe('toBrowserProperty', () => {
         .filter(
           (key) => !['gbpAccountId', 'gbpLocationId', 'googleConnectionId'].includes(key),
         )
+        .concat('businessFamily')
         .sort(),
     )
   })
@@ -43,6 +44,18 @@ describe('toBrowserProperty', () => {
     expect(Object.keys(browser)).not.toContain('googlePrimaryCategory')
     expect(Object.keys(browser)).not.toContain('googlePrimaryCategoryUpdatedAt')
     expect(JSON.stringify(browser)).not.toContain('Boat rental service')
+  })
+
+  it('tells the browser only the broad family of the category, to pick search word lists', () => {
+    expect(
+      toBrowserProperty({ ...linked, googlePrimaryCategory: 'Boutique hotel' })
+        .businessFamily,
+    ).toBe('lodging')
+    expect(
+      toBrowserProperty({ ...linked, googlePrimaryCategory: 'Boat rental service' })
+        .businessFamily,
+    ).toBeNull()
+    expect(toBrowserProperty(linked).businessFamily).toBeNull()
   })
 
   it('keeps the destination state and read time, and no URI or pin, even when verified', () => {

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, fn, userEvent, within } from 'storybook/test'
 import { AuthedRouterDecorator } from '../../../../../.storybook/AuthedRouterDecorator'
 import type {
   getPropertyGoogleSearchWords,
@@ -7,7 +7,9 @@ import type {
 } from '#/contexts/integration/server/google-performance'
 import { GooglePerformanceSearchWordsBand } from './google-performance-search-words-band'
 import {
+  SEARCH_WORDS_ADDRESS,
   SEARCH_WORDS_PROPERTY_NAME,
+  SEARCH_WORDS_ROWS,
   searchWordsReportFixture,
 } from './google-search-words-fixtures'
 
@@ -44,8 +46,13 @@ const meta = {
   args: {
     propertyId: PROPERTY_ID,
     propertyName: SEARCH_WORDS_PROPERTY_NAME,
+    address: SEARCH_WORDS_ADDRESS,
+    businessFamily: 'lodging',
     periodKey: '28d',
+    confirmedThrough: '2026-11-20',
     month: undefined,
+    comparing: true,
+    onSwitchPeriod: fn(),
     serverFns: { getSearchWords: ready(), renewLease },
   },
 } satisfies Meta<typeof GooglePerformanceSearchWordsBand>
@@ -60,27 +67,74 @@ const withRead = (read: typeof getPropertyGoogleSearchWords): Story['args'] => (
 const PHONE_320 = { viewport: { defaultViewport: 'mobileNarrow' } } as const
 const PHONE_390 = { viewport: { defaultViewport: 'mobileStaff' } } as const
 
+/** Compare on: the answer, one bar, a line per group with its change, every search behind a tap. */
 export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
-      await canvas.findByText(
-        "6 of the 8 searches with a count don't seem to use your name",
-      ),
+      await canvas.findByText('Most found you without your name'),
     ).toBeVisible()
     await expect(canvas.getByText(/whatever the period/)).toBeVisible()
+    await expect(
+      canvasElement.querySelectorAll('[data-slot="search-word-group"]'),
+    ).toHaveLength(5)
+    await expect(
+      canvas.getByText(/^Changes use only the 6 phrases counted in both months/),
+    ).toBeVisible()
   },
 }
 
-/** On a phone the list waits behind "See the top words". */
+export const CompareOff: Story = {
+  args: {
+    comparing: false,
+    ...withRead(
+      ready({
+        comparison: 'off',
+        comparisonMonth: null,
+        comparisonOnlyRows: [],
+        rows: SEARCH_WORDS_ROWS.map((row) => ({
+          ...row,
+          comparisonValue: null,
+          comparisonThreshold: null,
+        })),
+      }),
+    ),
+  },
+}
+
+/** "See every search" opens the whole month, grouped. */
+export const SeeEverySearch: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: 'See every search' }))
+    await expect(canvas.getByLabelText('Every search, grouped, scrollable')).toBeVisible()
+    await expect(canvas.getByText('where to stay near the aquarium')).toBeVisible()
+    await expect(
+      canvasElement.querySelectorAll('[data-slot="search-word-row"]'),
+    ).toHaveLength(8)
+  },
+}
+
+export const WhatIsNew: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(
+      await canvas.findByRole('button', { name: "What's new and what moved" }),
+    )
+    await expect(canvas.getByText('New in October')).toBeVisible()
+    await expect(canvas.getByText('Moved most')).toBeVisible()
+  },
+}
+
+/** On a phone the band stays compact; the list waits behind its tap. */
 export const Phone320: Story = {
   parameters: PHONE_320,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const toggle = await canvas.findByRole('button', { name: 'See the top words' })
-    await expect(canvas.getByText('boutique hotel boston')).not.toBeVisible()
+    const toggle = await canvas.findByRole('button', { name: 'See every search' })
+    await expect(canvas.queryByText('where to stay near the aquarium')).toBeNull()
     await userEvent.click(toggle)
-    await expect(canvas.getByText('boutique hotel boston')).toBeVisible()
+    await expect(canvas.getByText('where to stay near the aquarium')).toBeVisible()
     await expect(
       canvasElement.ownerDocument.documentElement.scrollWidth,
     ).toBeLessThanOrEqual(canvasElement.ownerDocument.documentElement.clientWidth)
@@ -91,26 +145,8 @@ export const Phone390: Story = {
   parameters: PHONE_390,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(
-      await canvas.findByRole('button', { name: 'See the top words' }),
-    )
-    await userEvent.click(canvas.getByRole('button', { name: /Show all/ }))
-    await expect(
-      canvas.getByRole('list', { name: 'All search words, scrollable' }),
-    ).toBeVisible()
-  },
-}
-
-export const ShowAll: Story = {
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const rowCount = () =>
-      canvasElement.querySelectorAll('[data-slot="search-word-row"]').length
-    await canvas.findByRole('button', { name: /Show all 11/ })
-    await expect(rowCount()).toBe(5)
-    await userEvent.click(canvas.getByRole('button', { name: /Show all 11/ }))
-    await expect(rowCount()).toBe(11)
-    await expect(canvas.getByRole('button', { name: 'Show top 5' })).toBeVisible()
+    await userEvent.click(await canvas.findByRole('button', { name: 'See every search' }))
+    await expect(canvas.getByLabelText('Every search, grouped, scrollable')).toBeVisible()
   },
 }
 
@@ -118,8 +154,105 @@ export const MonthPicked: Story = {
   args: { periodKey: '2026-10', month: '2026-10' },
 }
 
-export const TopTwoHundred: Story = {
+/** Fewer than five phrases with a count: phrases are counted, and the page says so. */
+export const QuietProfile: Story = {
+  args: withRead(
+    ready({
+      comparison: 'off',
+      comparisonMonth: null,
+      comparisonOnlyRows: [],
+      rows: SEARCH_WORDS_ROWS.filter((row) => row.value === null || row.value > 100).map(
+        (row) => ({ ...row, comparisonValue: null, comparisonThreshold: null }),
+      ),
+    }),
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      await canvas.findByText(/Google gave a count for only 2 phrases/),
+    ).toBeVisible()
+  },
+}
+
+/** Only "fewer than N" phrases: no counts yet. */
+export const NoCountsYet: Story = {
+  args: withRead(
+    ready({
+      comparison: 'off',
+      comparisonMonth: null,
+      comparisonOnlyRows: [],
+      rows: SEARCH_WORDS_ROWS.filter((row) => row.value === null).map((row) => ({
+        ...row,
+        comparisonValue: null,
+        comparisonThreshold: null,
+      })),
+    }),
+  ),
+}
+
+export const NoWordListForThisBusiness: Story = {
+  args: { businessFamily: null },
+}
+
+/** Cut at the cap: no share and no claim, only what RepKey read. */
+export const FirstTwoHundredPhrases: Story = {
   args: withRead(ready({ truncated: true })),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      await canvas.findByText('RepKey read the first 11 phrases Google sent'),
+    ).toBeVisible()
+  },
+}
+
+export const MonthBeforeCutShort: Story = {
+  args: withRead(ready({ comparison: 'partial' })),
+}
+
+/** Dec 2, the page on November: Google has not sent it yet. */
+export const MonthNotInYet: Story = {
+  args: {
+    periodKey: '2026-11',
+    month: '2026-11',
+    confirmedThrough: '2026-12-01',
+    ...withRead(
+      ready({
+        month: '2026-11',
+        comparison: 'off',
+        comparisonMonth: null,
+        comparisonOnlyRows: [],
+        rows: [],
+      }),
+    ),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      await canvas.findByText(
+        "November's search words aren't in from Google yet (up to 5 days)",
+      ),
+    ).toBeVisible()
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Switch the page to October 2026' }),
+    )
+    await expect(args.onSwitchPeriod).toHaveBeenCalledWith('2026-10')
+  },
+}
+
+/** The page is on 28 days and Google's newest month is not in: the month before is shown, with a way to move the page to it. */
+export const EarlyInTheMonth: Story = {
+  args: { confirmedThrough: '2026-12-01' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      await canvas.findByText(
+        "November's search words aren't in from Google yet (up to 5 days).",
+      ),
+    ).toBeVisible()
+    await expect(
+      canvas.getByRole('button', { name: 'Switch the page to October 2026' }),
+    ).toBeVisible()
+  },
 }
 
 export const NoFiguresForTheMonthBefore: Story = {
@@ -128,10 +261,6 @@ export const NoFiguresForTheMonthBefore: Story = {
 
 export const MonthBeforeCouldNotBeRead: Story = {
   args: withRead(ready({ comparison: 'unavailable' })),
-}
-
-export const MonthBeforeCutShort: Story = {
-  args: withRead(ready({ comparison: 'partial' })),
 }
 
 export const NothingListed: Story = {
@@ -192,6 +321,6 @@ export const ExpiredContent: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(await canvas.findByText('Search words were cleared')).toBeVisible()
-    await expect(canvas.queryByText('boutique hotel boston')).toBeNull()
+    await expect(canvas.queryByText('where to stay near the aquarium')).toBeNull()
   },
 }

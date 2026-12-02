@@ -1,5 +1,9 @@
 // Property context — the Property as a browser may receive it.
 
+import {
+  businessFamilyOfCategory,
+  type BusinessFamily,
+} from '#/shared/google-contracts/google-business-family'
 import type { Property } from '../domain/types'
 
 /**
@@ -18,7 +22,9 @@ export type BrowserGoogleReviewDestination = Readonly<
  * binding and destination states, never the identifiers behind them. The Google
  * primary category is server-only too: it is a vocabulary hint for review
  * analysis and never shown as a venue type (docs/BETA.md §3), so no browser is
- * sent it to show.
+ * sent it to show. What a browser does get is `businessFamily`: lodging, food
+ * and drink, beauty and wellness, or null. It only picks the plain word lists
+ * the Google page groups search words with, in the browser, and is never shown.
  */
 export type BrowserProperty = Readonly<
   Omit<
@@ -29,7 +35,10 @@ export type BrowserProperty = Readonly<
     | 'googleReviewDestination'
     | 'googlePrimaryCategory'
     | 'googlePrimaryCategoryUpdatedAt'
-  > & { googleReviewDestination?: BrowserGoogleReviewDestination }
+  > & {
+    googleReviewDestination?: BrowserGoogleReviewDestination
+    businessFamily: BusinessFamily | null
+  }
 >
 
 /** The one mapping every Property server function answers through. */
@@ -39,13 +48,15 @@ export function toBrowserProperty(property: Property): BrowserProperty {
     gbpLocationId: _location,
     googleConnectionId: _connection,
     googleReviewDestination: destination,
-    googlePrimaryCategory: _category,
+    googlePrimaryCategory: category,
     googlePrimaryCategoryUpdatedAt: _categoryReadAt,
     ...browserSafe
   } = property
-  if (!destination) return browserSafe
+  const businessFamily = businessFamilyOfCategory(category)
+  if (!destination) return { ...browserSafe, businessFamily }
   return {
     ...browserSafe,
+    businessFamily,
     googleReviewDestination: {
       state: destination.state,
       retrievedAt: destination.retrievedAt,

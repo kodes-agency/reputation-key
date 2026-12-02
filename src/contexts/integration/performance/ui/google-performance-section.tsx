@@ -15,6 +15,8 @@ import { BusyBar } from '#/components/ui/progress-bar'
 import { RegionError } from '#/components/ui/region-error'
 import { Tooltip, TooltipContent, TooltipTrigger } from '#/components/ui/tooltip'
 import { cn } from '#/shared/class-names/utils'
+import type { BusinessFamily } from '#/shared/google-contracts/google-business-family'
+import { isPeriodMonth } from '#/shared/domain/period/period-vocabulary'
 import { usePermissions } from '#/shared/hooks/usePermissions'
 import { confirmedLocalYesterday } from '../contracts'
 import {
@@ -175,6 +177,9 @@ type Choose = (selection: GooglePerformanceSelection) => void
 type SearchWordsProps = Readonly<{
   propertyId: string
   propertyName: string
+  /** The address as imported; its end names the Property's area. */
+  address: string | null
+  businessFamily: BusinessFamily | null
   serverFns: GoogleSearchWordsServerFns
 }>
 
@@ -334,6 +339,13 @@ function GooglePerformanceRetained({
                       <GooglePerformanceSearchWordsBand
                         {...searchWords}
                         periodKey={report.period.key}
+                        confirmedThrough={report.period.confirmedThroughLocalDate}
+                        onSwitchPeriod={(month) => {
+                          if (!isPeriodMonth(month)) return
+                          onChoose(
+                            googlePerformanceSelectionAfter(shown, { period: month }),
+                          )
+                        }}
                         comparing={report.comparison.status !== 'off'}
                         month={searchWordsMonthFor(
                           report.period.key,
@@ -419,10 +431,16 @@ export function GooglePerformanceSection({
   serverFns,
   searchWordsFns,
   propertyName,
+  address = null,
+  businessFamily = null,
   onSelectionChange,
 }: Readonly<{
   propertyId: string
   propertyName: string
+  /** The Property's address as imported, for the "Your area" group of search words. */
+  address?: string | null
+  /** The broad kind of business, for the search words' word lists. */
+  businessFamily?: BusinessFamily | null
   timezone: string
   period: GooglePerformancePeriod
   compare: GooglePerformanceCompareChoice
@@ -470,7 +488,15 @@ export function GooglePerformanceSection({
         retainedRef={retainedRef}
         focusNotes={focusNotes}
         {...(searchWordsFns
-          ? { searchWords: { propertyId, propertyName, serverFns: searchWordsFns } }
+          ? {
+              searchWords: {
+                propertyId,
+                propertyName,
+                address,
+                businessFamily,
+                serverFns: searchWordsFns,
+              },
+            }
           : {})}
         onChoose={choose}
       />

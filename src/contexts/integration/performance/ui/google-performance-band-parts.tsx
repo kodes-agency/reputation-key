@@ -15,6 +15,11 @@ export const BAND_INK = {
   search: 'bg-chart-2',
   phone: 'bg-chart-4',
   computer: 'bg-chart-5',
+  groupName: 'bg-chart-1',
+  groupArea: 'bg-chart-2',
+  groupWant: 'bg-chart-4',
+  groupKind: 'bg-chart-3',
+  groupOther: 'bg-muted-foreground/35',
 } as const
 
 /**

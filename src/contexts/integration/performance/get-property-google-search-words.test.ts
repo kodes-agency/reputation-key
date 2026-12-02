@@ -13,6 +13,7 @@ import type {
 } from '../provider/contracts'
 import type { GooglePerformanceAuthorizationSnapshot } from './get-property-google-performance.server'
 import {
+  composeComparisonOnlyRows,
   composeSearchWordRows,
   createGetPropertyGoogleSearchWords,
   shiftMonth,
@@ -147,6 +148,31 @@ describe('composeSearchWordRows', () => {
   })
 })
 
+describe('composeComparisonOnlyRows', () => {
+  it('lists what only the month before listed, counts first, with no extra read', () => {
+    expect(
+      composeComparisonOnlyRows(
+        [count('kept', 5)],
+        [
+          count('small', null, 15),
+          count('gone', 9),
+          count('kept', 7),
+          count('bigger', 40),
+        ],
+      ),
+    ).toEqual([
+      { keyword: 'bigger', value: 40, threshold: null },
+      { keyword: 'gone', value: 9, threshold: null },
+      { keyword: 'small', value: null, threshold: 15 },
+    ])
+  })
+
+  it('is empty when comparing is off or nothing went quiet', () => {
+    expect(composeComparisonOnlyRows([count('a', 5)], [])).toEqual([])
+    expect(composeComparisonOnlyRows([count('a', 5)], [count('a', 3)])).toEqual([])
+  })
+})
+
 describe('getPropertyGoogleSearchWords', () => {
   it('defaults to last month, compares with the month before, and issues one lease', async () => {
     const { getWords, fetchKeywords, issueLease, authorize } = setup({
@@ -185,6 +211,7 @@ describe('getPropertyGoogleSearchWords', () => {
             comparisonThreshold: null,
           },
         ],
+        comparisonOnlyRows: [],
       },
     })
     expect(readMonths(fetchKeywords)).toEqual(['2026-09', '2026-10'])
@@ -301,6 +328,20 @@ describe('getPropertyGoogleSearchWords', () => {
     expect(result).toMatchObject({
       status: 'ready',
       data: { truncated: false, comparison: 'partial' },
+    })
+  })
+
+  it('carries the searches only the month before listed to the page', async () => {
+    const { getWords } = setup({
+      '2026-10': month('2026-10', [count('hotel', 20)]),
+      '2026-09': month('2026-09', [count('hotel', 8), count('pool', 30)]),
+    })
+
+    const result = await getWords({ propertyId: PROPERTY_ID, actor: ACTOR })
+
+    expect(result).toMatchObject({
+      status: 'ready',
+      data: { comparisonOnlyRows: [{ keyword: 'pool', value: 30, threshold: null }] },
     })
   })
 

@@ -64,7 +64,7 @@ The controlled runtime uses read-only roots, tmpfs-only writable/temp locations,
 
 Request-lifetime period sums and chart composition are reporting transformations, not durable manipulation.
 
-Search keywords and their counts are Performance values under the same lease and 15-minute deadline; their text appears only in the open page. Matching them against the Property's name is chart composition in the browser.
+Search keywords and their counts are Performance values under the same lease and 15-minute deadline; their text appears only in the open page. Matching them against the Property's name is chart composition in the browser, and so is grouping them (your name, your area, something specific, kind of place, other) from word lists chosen by the Property's broad business family and from the town, region and postal code of its address, with the month before's rows already read; none of it is sent, stored or logged.
 
 ### 5. OAuth/OIDC integrity
 

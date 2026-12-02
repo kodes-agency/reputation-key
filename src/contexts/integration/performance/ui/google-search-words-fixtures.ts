@@ -1,10 +1,15 @@
-// A search words report for tests and stories. The Property is "Harborline Suites".
+// A search words report for tests and stories. The Property is "Harborline
+// Suites", a lodging business in Boston.
 import type {
+  GoogleSearchWordComparisonOnlyRowV1,
   GoogleSearchWordRowV1,
   PropertyGoogleSearchWordsReportV1,
 } from '#/shared/google-contracts/google-search-words-contract'
 
 export const SEARCH_WORDS_PROPERTY_NAME = 'Harborline Suites'
+/** The town and postal code of "1 Pier St, Boston, MA, 02110" (a two-letter region names no area). */
+export const SEARCH_WORDS_AREA_TERMS: readonly string[] = ['boston', '02110']
+export const SEARCH_WORDS_ADDRESS = '1 Pier St, Boston, MA, 02110'
 
 const row = (
   keyword: string,
@@ -33,6 +38,12 @@ export const SEARCH_WORDS_ROWS: readonly GoogleSearchWordRowV1[] = [
   row('late checkout hotel', null, 15),
 ]
 
+/** Listed last month, not this month: one counted, one "fewer than 15". */
+const SEARCH_WORDS_COMPARISON_ONLY: readonly GoogleSearchWordComparisonOnlyRowV1[] = [
+  { keyword: 'harborline restaurant', value: 20, threshold: null },
+  { keyword: 'boston harbor hotel', value: null, threshold: 15 },
+]
+
 export function searchWordsReportFixture(
   overrides: Partial<PropertyGoogleSearchWordsReportV1> = {},
 ): PropertyGoogleSearchWordsReportV1 {
@@ -53,6 +64,7 @@ export function searchWordsReportFixture(
     comparison: 'available',
     truncated: false,
     rows: SEARCH_WORDS_ROWS,
+    comparisonOnlyRows: SEARCH_WORDS_COMPARISON_ONLY,
     ...overrides,
   }
 }
