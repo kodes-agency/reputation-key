@@ -7,6 +7,7 @@ import { AuthedRouterDecorator } from '../../../../../.storybook/AuthedRouterDec
 import {
   BUSY,
   BUSY_COMPARING,
+  MONTH_AGAINST_SHORTER,
   QUIET,
   THIN,
   THIN_COMPARING,
@@ -59,15 +60,13 @@ export const CompareOff: Story = {
     expect(canvas.getByRole('switch', { name: 'Compare' })).not.toBeChecked()
     expect(canvas.getByText('4.1★ from 27 reviews')).toBeVisible()
     expect(canvas.getByText('Replied to 24 of 27')).toBeVisible()
-    expect(canvasElement.querySelector('[data-slot="ratings-change"]')).toBeNull()
+    expect(canvasElement.querySelector('[data-slot="metric-delta"]')).toBeNull()
     expect(canvas.getByText('4.4★, up from 4.3★ on Nov 12')).toBeVisible()
     expect(canvas.getByText('Reviews through Dec 1')).toBeVisible()
     expect(
       canvas.getByText('Today so far: 1 new review (1★) · counted from tomorrow'),
     ).toBeVisible()
-    expect(
-      canvas.getByRole('img', { name: 'New reviews each week, by stars' }),
-    ).toBeVisible()
+    expect(canvas.getByRole('img', { name: 'New reviews each week' })).toBeVisible()
   },
 }
 
@@ -85,16 +84,56 @@ export const CompareOn: Story = {
     expect(canvas.getByText('15 more reviews than the 28 days before')).toBeVisible()
     expect(canvas.getByText(/Against 3\.4★ from 12 reviews/)).toBeVisible()
     expect(
-      canvasElement.querySelectorAll('[data-slot="ratings-change"]').length,
+      canvasElement.querySelectorAll('[data-slot="metric-delta"]').length,
     ).toBeGreaterThan(3)
+    // Colour is the period you picked, grey the one you compare it with, named by dates.
+    const keys = canvasElement.querySelectorAll('[data-slot="compare-key"]')
+    expect(keys.length).toBeGreaterThanOrEqual(3)
+    for (const key of keys) {
+      expect(key.querySelector('[data-period="shown"]')).toHaveTextContent(
+        'Nov 4 – Dec 1',
+      )
+    }
     expect(
-      canvas.getByText(/Google showed 4\.3★ at the end of the 28 days before/),
-    ).toBeVisible()
+      canvas.getAllByText(/4\.3★ at the end of Oct 7 – Nov 3/).length,
+    ).toBeGreaterThan(0)
+    expect(canvas.queryByText('Earlier')).toBeNull()
+    const rows = canvasElement.querySelectorAll('[data-slot="paired-bars-row"]')
+    expect(rows).toHaveLength(5)
+    expect(rows[0]).toHaveTextContent('12 (44%)')
+    expect(rows[0]).toHaveTextContent('3 (25%)')
+    expect(
+      canvasElement.querySelectorAll('[data-slot="paired-columns-pair"]'),
+    ).toHaveLength(4)
   },
 }
 
 export const CompareOn390: Story = { ...CompareOn, parameters: PHONE_390 }
 export const CompareOn320: Story = { ...CompareOn, parameters: PHONE_320 }
+
+/** March against the shorter February: both lengths printed, the per-day rate leads. */
+export const MonthAgainstShorterMonth: Story = {
+  args: {
+    result: ready(MONTH_AGAINST_SHORTER),
+    selection: { period: '2026-03', compare: 'month_before' },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(canvas.getByText('About 81% more reviews a day than February')).toBeVisible()
+    expect(canvas.getByText(/Reviews a day: 1\.9 against 1\.1/)).toBeVisible()
+    expect(canvas.getAllByText('Mar 1 – 31 · 31 days').length).toBeGreaterThan(0)
+    expect(canvas.getAllByText('Feb 1 – 28 · 28 days').length).toBeGreaterThan(0)
+  },
+}
+
+export const MonthAgainstShorterMonth390: Story = {
+  ...MonthAgainstShorterMonth,
+  parameters: PHONE_390,
+}
+export const MonthAgainstShorterMonth320: Story = {
+  ...MonthAgainstShorterMonth,
+  parameters: PHONE_320,
+}
 
 /** A typical Property: 4 reviews in 28 days, so counts, stars and dates, never an average. */
 export const ThinCountsOnly: Story = {

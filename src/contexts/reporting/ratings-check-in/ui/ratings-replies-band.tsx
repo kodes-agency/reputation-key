@@ -33,7 +33,6 @@ export function RatingsRepliesBand({ report }: Readonly<{ report: RatingsCheckIn
       icon={<Reply aria-hidden="true" className="size-4" />}
       answer={view.answer}
       hint={view.hint}
-      tone={view.status === 'ready' ? view.tone : 'neutral'}
     >
       <div className="flex flex-col gap-3 py-2">
         {view.status === 'hidden' ? (

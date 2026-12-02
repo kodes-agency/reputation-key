@@ -211,6 +211,41 @@ describe('MetricDelta count variant', () => {
   })
 })
 
+describe('MetricDelta riseIsBad and an empty baseline', () => {
+  it('swaps the green and the red where a rise is bad news, and keeps the arrow', () => {
+    const html = render({
+      value: 3,
+      unit: 'count',
+      percent: 50,
+      riseIsBad: true,
+      comparisonLabel: '',
+    })
+    expect(html).toContain('text-negative')
+    expect(html).toContain('data-direction="up"')
+    expect(html).toContain('<svg')
+  })
+
+  it('writes a fall as good news where a rise is bad', () => {
+    const html = render({
+      value: -2,
+      unit: 'count',
+      percent: -40,
+      riseIsBad: true,
+      comparisonLabel: '',
+    })
+    expect(html).toContain('text-positive')
+  })
+
+  it('leaves no trailing space when there is no baseline to name', () => {
+    expect(render({ value: 0.2, unit: 'stars', comparisonLabel: '' })).toContain(
+      '+0.2\u2605</span>',
+    )
+    expect(render({ value: 0, unit: 'stars', comparisonLabel: '' })).toContain(
+      '>No change</span>',
+    )
+  })
+})
+
 describe('MetricDelta units', () => {
   const words = (props: Parameters<typeof MetricDelta>[0]) =>
     render(props).replace(/<[^>]+>/g, '')

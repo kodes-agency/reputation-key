@@ -1,9 +1,12 @@
 // "What do people see on Google?": the rating and review count Google shows, as
 // RepKey recorded them, drawn as a step line. It never interpolates between
-// records, and says plainly where the records begin.
+// records, and says plainly where the records begin. While comparing, the
+// rating Google showed at the end of the compared dates is a grey dashed level,
+// named by those dates in the key and in the one sentence under the chart.
 import { Globe } from 'lucide-react'
-import { CartesianGrid, Line, LineChart, XAxis, YAxis } from 'recharts'
+import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from 'recharts'
 import { CheckInSection } from '#/components/ui/check-in-section'
+import { CompareKey } from '#/components/ui/compare-key'
 import { READOUT_GRID, ReadoutCell } from '#/components/ui/check-in-parts'
 import {
   ChartTooltip,
@@ -11,12 +14,13 @@ import {
   type ChartConfig,
 } from '#/components/ui/chart'
 import { ChartFrame } from '#/components/ui/chart-frame'
+import { windowWords } from '#/shared/domain/period/compare-window-words'
 import { formatLocalDate } from '#/shared/format/format'
 import type { RatingsCheckIn } from '../contracts'
 import { RatingsChange } from './ratings-band-parts'
 import { shownChartModel, type ShownChartModel } from './ratings-shown-chart-model'
 import { shownBandView } from './ratings-shown-view'
-import { reviewsText, starsText } from './ratings-words'
+import { reviewsText, starsText, yearOf } from './ratings-words'
 
 const config = {
   rating: { label: 'Google shows', color: 'var(--chart-1)' },
@@ -33,6 +37,7 @@ function StepChart({
   model,
   caption,
 }: Readonly<{ model: ShownChartModel; caption: string }>) {
+  const labelled = new Set(model.labelledTicks)
   return (
     <ChartFrame
       label="The rating Google showed"
@@ -45,7 +50,7 @@ function StepChart({
         data={[...model.points]}
         margin={{ left: 0, right: 8, top: 8 }}
       >
-        <CartesianGrid vertical={false} strokeDasharray="3 3" />
+        <CartesianGrid vertical={false} />
         <XAxis
           dataKey="day"
           type="number"
@@ -58,7 +63,9 @@ function StepChart({
         />
         <YAxis
           domain={[...model.yDomain]}
-          tickFormatter={(value: number) => value.toFixed(1)}
+          ticks={[...model.ticks]}
+          interval={0}
+          tickFormatter={(value: number) => (labelled.has(value) ? value.toFixed(1) : '')}
           width={32}
           tickLine={false}
           axisLine={false}
@@ -70,6 +77,14 @@ function StepChart({
             />
           }
         />
+        {model.reference === null ? null : (
+          <ReferenceLine
+            y={model.reference}
+            stroke="var(--chart-compared)"
+            strokeWidth={2}
+            strokeDasharray="5 4"
+          />
+        )}
         <Line
           type="stepAfter"
           dataKey="rating"
@@ -87,6 +102,10 @@ export function RatingsShownBand({ report }: Readonly<{ report: RatingsCheckIn }
   const view = shownBandView(report)
   const model = shownChartModel(report)
   const last = view.steps.at(-1)
+  const year = yearOf(report.period.throughLocalDate)
+  const { current } = report.period
+  const withYear =
+    yearOf(current.startLocalDate) !== year || yearOf(current.endLocalDate) !== year
   return (
     <CheckInSection
       title="What do people see on Google?"
@@ -95,6 +114,13 @@ export function RatingsShownBand({ report }: Readonly<{ report: RatingsCheckIn }
       hint={view.hint}
     >
       <div className="flex flex-col gap-3 py-2">
+        {model !== null && view.comparedLevel !== null ? (
+          <CompareKey
+            shown={windowWords(current, withYear)}
+            compared={view.comparedLevel}
+            shape="line"
+          />
+        ) : null}
         {model === null ? (
           view.recorded && last ? (
             <dl className={READOUT_GRID}>
@@ -109,10 +135,12 @@ export function RatingsShownBand({ report }: Readonly<{ report: RatingsCheckIn }
         ) : (
           <StepChart model={model} caption="As Google showed it, each time it changed" />
         )}
-        {view.change === null ? null : (
-          <p className="flex items-baseline gap-2 text-sm">
-            <span className="text-muted-foreground">Since the earlier period</span>
-            <RatingsChange view={view.change} />
+        {view.change === null || view.comparedLevel === null ? null : (
+          <p className="text-sm">
+            <RatingsChange
+              view={view.change}
+              comparisonLabel={`against ${view.comparedLevel}`}
+            />
           </p>
         )}
         {view.note === '' ? null : (

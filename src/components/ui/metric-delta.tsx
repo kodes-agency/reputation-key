@@ -40,6 +40,11 @@ export type MetricDeltaProps = Readonly<{
    * when the move matters.
    */
   noise?: boolean
+  /**
+   * A rise is bad news (1 to 3 stars): the red and green swap. The arrow still points
+   * the way the figure went. Ignored for `time`, where faster is always the good way.
+   */
+  riseIsBad?: boolean
   /** The decimals to keep, at most for `percent` and exactly for `points`. Defaults to one. */
   fractionDigits?: number
   /** Names the compared window, e.g. "than in November" or "vs the 28 days before". */
@@ -154,6 +159,7 @@ export function MetricDelta({
   percent = null,
   noneIn,
   noise = false,
+  riseIsBad = false,
   fractionDigits = DEFAULT_FRACTION_DIGITS,
   comparisonLabel,
   className,
@@ -166,13 +172,14 @@ export function MetricDelta({
   if (direction === 'flat') {
     return (
       <span data-slot="metric-delta" data-direction="flat" className={className}>
-        {`No change ${comparisonLabel}`}
+        {comparisonLabel === '' ? 'No change' : `No change ${comparisonLabel}`}
       </span>
     )
   }
 
   const { Icon, word } = DIRECTION_STYLE[direction]
-  const ink = noise ? 'text-muted-foreground' : good ? 'text-positive' : 'text-negative'
+  const isGood = riseIsBad && unit !== 'time' ? !good : good
+  const ink = noise ? 'text-muted-foreground' : isGood ? 'text-positive' : 'text-negative'
   const showsArrow = !noise && unit !== 'time'
   return (
     <span
@@ -186,7 +193,7 @@ export function MetricDelta({
       ) : null}
       <span>
         {unit === 'time' ? null : <span className="sr-only">{word} </span>}
-        {`${text} ${comparisonLabel}`}
+        {comparisonLabel === '' ? text : `${text} ${comparisonLabel}`}
       </span>
     </span>
   )
