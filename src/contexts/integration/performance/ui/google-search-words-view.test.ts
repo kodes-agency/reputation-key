@@ -102,7 +102,7 @@ describe('the answer and the people counted', () => {
     const view = groupsView()
     expect(view.answer).toBe('Most found you without your name')
     expect(view.hint).toBe(
-      'Of the 602 people Google counted, 58% don’t seem to use your name. 3 more phrases were too small to list. Even at their most, your name stays under 45%. The biggest group of those asked for a kind of place.',
+      'Of the 602 counted (someone who typed two phrases is in both), 58% don’t seem to use your name. 3 more phrases were too small to list. Whatever those small phrases hold, your name stays under 45%. The biggest group of those asked for a kind of place.',
     )
   })
 
@@ -152,7 +152,9 @@ describe('the answer and the people counted', () => {
       })),
     ]
     const view = groupsView({ ...alone(rows) })
-    expect(view.answer).toMatch(/^Google counted 156 people/)
+    expect(view.answer).toBe(
+      'Google counted people for 5 phrases; 12 more were too small to list',
+    )
     expect(view.hint).toMatch(/so there is no “most” to claim/)
   })
 
@@ -185,7 +187,7 @@ describe('the answer and the people counted', () => {
     )
     expect(view.hint).toMatch(/So the groups count phrases, not people/)
     expect(view.hint).toMatch(
-      /Of the 320 people Google did count, 180 seem to use your name/,
+      /Of the 320 counted \(someone who typed two phrases is in both\), 180 seem to use your name/,
     )
     expect(view.groups[0]?.unit).toBe('phrases')
     expect(view.groups[0]?.share).toMatch(/of phrases$/)
@@ -266,16 +268,21 @@ describe('Compare on', () => {
 
   it('has "New in" and "Moved most" for a tap, new meaning not counted last month', () => {
     const news = groupsView().news
-    expect(news.map((line) => line.title)).toEqual(['New in October', 'Moved most'])
-    const fresh = news[0]?.items.map((item) => item.keyword)
-    expect(fresh).toEqual([
-      'cheap hotel boston waterfront',
+    expect(news.map((line) => line.title)).toEqual([
+      'New in October',
+      'Was under the line',
+      'Moved most',
+    ])
+    expect(news[0]?.items.map((item) => item.keyword)).toEqual([
       'where to stay near the aquarium',
     ])
-    expect(news[0]?.items[0]?.figure).toBe('44 · was fewer than 15')
-    expect(news[0]?.items[1]?.figure).toBe('17 · new')
-    // boutique hotel boston 61 → 96 and pet friendly hotels boston 9 → 22 are past ordinary ups and downs
+    expect(news[0]?.items[0]?.figure).toBe('17 · new')
     expect(news[1]?.items.map((item) => item.keyword)).toEqual([
+      'cheap hotel boston waterfront',
+    ])
+    expect(news[1]?.items[0]?.figure).toBe('44 · was fewer than 15')
+    // boutique hotel boston 61 → 96 and pet friendly hotels boston 9 → 22 are past ordinary ups and downs
+    expect(news[2]?.items.map((item) => item.keyword)).toEqual([
       'boutique hotel boston',
       'pet friendly hotels boston',
     ])
@@ -283,8 +290,11 @@ describe('Compare on', () => {
 
   it('says "not in the first N last month" when the month before was cut', () => {
     const view = groupsView({ comparison: 'partial' })
-    expect(view.news[0]?.title).toBe("New in October, not in September's first 11")
-    expect(view.news[0]?.items[1]?.figure).toBe('17 · not in the first 11 last month')
+    const arrivals = view.news.find((line) => line.title.startsWith('New in'))
+    expect(arrivals?.title).toBe("New in October, not in September's first 11")
+    expect(arrivals?.items.map((item) => item.figure)).toContain(
+      '17 · not in the first 11 last month',
+    )
     expect(view.comparisonCut).toMatch(/September's list was cut at 11 phrases/)
     expect(view.barBefore).toBeNull()
     expect(
@@ -417,5 +427,62 @@ describe('searchWordsMonthFor', () => {
 describe('searchWordsMonthLabel', () => {
   it('names the month', () => {
     expect(searchWordsMonthLabel('2026-03')).toBe('March 2026')
+  })
+})
+
+describe('quiet profiles and small counts', () => {
+  const counted = (
+    keyword: string,
+    value: number,
+    comparisonValue: number | null = null,
+  ) => ({
+    keyword,
+    value,
+    threshold: null,
+    comparisonValue,
+    comparisonThreshold: null,
+  })
+  const quiet = [
+    counted('harborline suites', 100, 90),
+    counted('harborline', 50, 40),
+    counted('late checkout hotel', 20, 10),
+    counted('boston hotel deals', 10, 8),
+  ]
+
+  it('says "most" only for more than half of the phrases', () => {
+    const view = groupsView({ ...alone(quiet) })
+    expect(view.answer).toBe('The biggest group of phrases used your name')
+  })
+
+  it('does not set phrases listed against a month cut at the cap', () => {
+    const view = groupsView({
+      rows: quiet,
+      comparison: 'partial',
+      comparisonOnlyRows: [],
+    })
+    expect(view.compare?.change).toBeNull()
+    expect(view.compare?.lead).toMatch(/September's list was cut at/)
+  })
+
+  it('names no people total in the headline, and puts a count with its bound the right way round', () => {
+    const view = groupsView()
+    expect(`${view.answer} ${view.hint}`).not.toMatch(/Even at their|people Google/)
+  })
+
+  it('formats thousands of small phrases and reads a missing threshold plainly', () => {
+    const rows = [
+      ...SEARCH_WORDS_ROWS.filter((row) => row.value !== null),
+      ...Array.from({ length: 1204 }, (_, index) => ({
+        keyword: `small ${index}`,
+        value: null,
+        threshold: null,
+        comparisonValue: null,
+        comparisonThreshold: null,
+      })),
+    ]
+    const view = groupsView({ ...alone(rows) })
+    expect(view.hint).toMatch(/1,204 more phrases were too small to list/)
+    expect(view.coverage).toMatch(/1,204 more phrases had too few to list\./)
+    expect(view.coverage).not.toMatch(/people each/)
   })
 })

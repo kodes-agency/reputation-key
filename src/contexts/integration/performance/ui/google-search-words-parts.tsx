@@ -1,6 +1,7 @@
 // The pieces of the search words band: one bar split into groups, one line per
 // group, what changed, and every search grouped. The words are worked out in
 // google-search-words-view.ts; these only draw them.
+import { BandSwatch } from '#/components/ui/check-in-parts'
 import { cn } from '#/shared/class-names/utils'
 import { BAND_INK, GooglePerformanceChange } from './google-performance-band-parts'
 import type { GroupId } from './google-search-words-groups'
@@ -15,15 +16,6 @@ const GROUP_INK: Readonly<Record<GroupId, string>> = {
   want: BAND_INK.groupWant,
   kind: BAND_INK.groupKind,
   other: BAND_INK.groupOther,
-}
-
-function Swatch({ id }: Readonly<{ id: GroupId }>) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cn('inline-block size-2.5 shrink-0 rounded-full', GROUP_INK[id])}
-    />
-  )
 }
 
 function Bar({
@@ -91,7 +83,7 @@ export function GroupLines({ groups }: Readonly<{ groups: readonly GroupLine[] }
           className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 py-2"
         >
           <span className="flex items-center gap-2 text-sm font-medium">
-            <Swatch id={group.id} />
+            <BandSwatch ink={GROUP_INK[group.id]} />
             {group.label}
           </span>
           <span className="text-right text-sm font-medium tabular-nums">
@@ -149,6 +141,7 @@ export function GroupedSearchList({
   return (
     <div
       tabIndex={0}
+      role="region"
       aria-label="Every search, grouped, scrollable"
       className="flex max-h-96 flex-col gap-4 overflow-y-auto rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
@@ -159,7 +152,7 @@ export function GroupedSearchList({
           className="flex flex-col gap-1"
         >
           <p className="flex items-center gap-2 text-sm font-medium">
-            <Swatch id={group.id} />
+            <BandSwatch ink={GROUP_INK[group.id]} />
             {SEARCH_GROUP_LABEL[group.id]}
           </p>
           {group.counted.length > 0 ? (

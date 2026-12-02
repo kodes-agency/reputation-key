@@ -13,6 +13,8 @@ export type Vocabulary = Readonly<{
   wants: readonly WantRule[]
   /** Words for a kind of place ("hotels", "restaurants"). */
   kinds: readonly string[]
+  /** The kinds that mean this business itself: only these make "near me" the area. */
+  core: readonly string[]
 }>
 
 const OPENING_HOURS: WantRule = {
@@ -24,19 +26,59 @@ const A_DEAL = (...more: string[]): WantRule => ({
   phrases: ['cheap', 'deal', 'deals', 'discount', 'coupon', 'coupons', ...more],
 })
 
+/** Pets as a guest asks for them; a bare "dog" is also a hot dog. */
+const DOG_FRIENDLY: readonly string[] = [
+  'dog friendly',
+  'dogs allowed',
+  'pet friendly',
+  'pets allowed',
+]
+
+const LODGING_KINDS: readonly string[] = [
+  'hotel',
+  'hotels',
+  'inn',
+  'inns',
+  'motel',
+  'motels',
+  'lodging',
+  'lodge',
+  'lodges',
+  'bnb',
+  'resort',
+  'resorts',
+  'hostel',
+  'hostels',
+  'guest house',
+  'guesthouse',
+  'suite',
+  'suites',
+  'accommodation',
+  'accommodations',
+  'cottage',
+  'cottages',
+  'cabin',
+  'cabins',
+  'vacation rental',
+  'vacation rentals',
+  'places to stay',
+  'where to stay',
+]
+
 const LODGING: Vocabulary = {
   wants: [
-    { label: 'pets', phrases: ['pet', 'pets', 'dog', 'dogs'] },
+    { label: 'pets', phrases: ['pet', 'pets', ...DOG_FRIENDLY] },
     {
       label: 'the water',
       phrases: [
-        'ocean',
         'oceanfront',
         'waterfront',
-        'beach',
         'beachfront',
-        'lake',
         'lakefront',
+        'lake view',
+        'ocean view',
+        'beach access',
+        'on the beach',
         'seaside',
       ],
     },
@@ -45,8 +87,8 @@ const LODGING: Vocabulary = {
       phrases: [
         'christmas',
         'thanksgiving',
-        'holiday',
-        'holidays',
+        'holiday weekend',
+        'holiday season',
         'new years',
         'easter',
       ],
@@ -74,41 +116,13 @@ const LODGING: Vocabulary = {
     { label: 'adults only', phrases: ['adults only'] },
     { label: 'a room tonight', phrases: ['tonight', 'late check in'] },
   ],
-  kinds: [
-    'hotel',
-    'hotels',
-    'inn',
-    'inns',
-    'motel',
-    'motels',
-    'lodging',
-    'lodge',
-    'lodges',
-    'bnb',
-    'resort',
-    'resorts',
-    'hostel',
-    'hostels',
-    'guest house',
-    'guesthouse',
-    'suite',
-    'suites',
-    'accommodation',
-    'accommodations',
-    'cottage',
-    'cottages',
-    'cabin',
-    'cabins',
-    'vacation rental',
-    'vacation rentals',
-    'places to stay',
-    'where to stay',
-  ],
+  kinds: LODGING_KINDS,
+  core: LODGING_KINDS,
 }
 
 const FOOD_DRINK: Vocabulary = {
   wants: [
-    { label: 'pets', phrases: ['pet', 'pets', 'dog', 'dogs'] },
+    { label: 'pets', phrases: DOG_FRIENDLY },
     {
       label: 'outdoor seating',
       phrases: [
@@ -126,7 +140,14 @@ const FOOD_DRINK: Vocabulary = {
     },
     {
       label: 'delivery or takeout',
-      phrases: ['delivery', 'takeout', 'take out', 'to go', 'order online'],
+      phrases: [
+        'delivery',
+        'takeout',
+        'take out',
+        'order to go',
+        'food to go',
+        'order online',
+      ],
     },
     { label: 'the menu', phrases: ['menu', 'menus', 'prices', 'specials'] },
     { label: 'happy hour', phrases: ['happy hour'] },
@@ -149,7 +170,6 @@ const FOOD_DRINK: Vocabulary = {
   kinds: [
     'restaurant',
     'restaurants',
-    'bar',
     'bars',
     'pub',
     'pubs',
@@ -175,7 +195,29 @@ const FOOD_DRINK: Vocabulary = {
     'where to eat',
     'food',
   ],
+  // Other kinds of food and drink ("coffee near me") are somebody else's town search.
+  core: ['restaurant', 'restaurants', 'food', 'places to eat', 'where to eat'],
 }
+
+const BEAUTY_KINDS: readonly string[] = [
+  'salon',
+  'salons',
+  'hair salon',
+  'nail salon',
+  'barber',
+  'barbers',
+  'barber shop',
+  'barbershop',
+  'spa',
+  'spas',
+  'day spa',
+  'beauty',
+  'hair',
+  'hairdresser',
+  'hair stylist',
+  'beauty parlour',
+  'wellness',
+]
 
 const BEAUTY_WELLNESS: Vocabulary = {
   wants: [
@@ -211,6 +253,7 @@ const BEAUTY_WELLNESS: Vocabulary = {
       label: 'lashes or brows',
       phrases: [
         'lashes',
+        'lash extensions',
         'eyelash',
         'eyelashes',
         'brows',
@@ -232,26 +275,8 @@ const BEAUTY_WELLNESS: Vocabulary = {
     },
     OPENING_HOURS,
   ],
-  kinds: [
-    'salon',
-    'salons',
-    'hair salon',
-    'nail salon',
-    'barber',
-    'barbers',
-    'barber shop',
-    'barbershop',
-    'spa',
-    'spas',
-    'day spa',
-    'beauty',
-    'hair',
-    'nail',
-    'hairdresser',
-    'hair stylist',
-    'beauty parlour',
-    'wellness',
-  ],
+  kinds: BEAUTY_KINDS,
+  core: BEAUTY_KINDS,
 }
 
 const VOCABULARIES: Readonly<Record<BusinessFamily, Vocabulary>> = {

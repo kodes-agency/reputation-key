@@ -47,11 +47,15 @@ const SWAP_MIN_LETTERS = 4
  */
 const EDIT_MIN_LETTERS = 6
 
+/** "joe" and "joes" are one word: forgiven on words of this many letters or more. */
+const PLURAL_MIN_LETTERS = 3
+
 const tokensOf = (text: string): readonly string[] =>
   text
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
     .toLowerCase()
+    .replace(/['’]/g, '')
     .replace(/&/g, ' and ')
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
@@ -89,41 +93,94 @@ function isOneEdit(a: string, b: string): boolean {
 function sameWord(word: string, found: string): boolean {
   if (word === found) return true
   const shortest = Math.min(word.length, found.length)
+  if (shortest >= PLURAL_MIN_LETTERS && (word === `${found}s` || found === `${word}s`))
+    return true
   if (shortest >= SWAP_MIN_LETTERS && isSwap(word, found)) return true
   return shortest >= EDIT_MIN_LETTERS && isOneEdit(word, found)
 }
 
+type NameWords = Readonly<{
+  /** Words a search must hold (a long name may miss one). */
+  words: readonly string[]
+  /** True when `words` is the whole name, common words included: matched exactly. */
+  wholeName: boolean
+}>
+
+/** Marks the words of `tokens` that are a whole area term (a town of two words) in a row. */
+function areaIndexes(
+  tokens: readonly string[],
+  areaTerms: readonly string[],
+): ReadonlySet<number> {
+  const marked = new Set<number>()
+  for (const term of areaTerms) {
+    const words = tokensOf(term)
+    if (words.length === 0) continue
+    for (let start = 0; start + words.length <= tokens.length; start += 1) {
+      if (words.every((word, offset) => tokens[start + offset] === word)) {
+        words.forEach((_, offset) => marked.add(start + offset))
+      }
+    }
+  }
+  return marked
+}
+
 /**
- * The words of the name that identify it: the name without common words, unless
- * that leaves nothing. Single letters are set aside too: the "B"s of "B&B" are
- * not words anyone searches for.
+ * The words of the name that identify it: the name without common words and
+ * without the town it sits in, unless that leaves nothing. A name made only of
+ * a town and common words ("Port Ellis Inn") needs the whole name, or a search
+ * for "hotels in port ellis" would be taken for it. Single letters are set
+ * aside too: the "B"s of "B&B" are not words anyone searches for. A single
+ * identifying word that is also an everyday word for the business ("The Coffee
+ * House") asks for the whole name too.
  */
-function identifyingWords(name: string): readonly string[] {
-  const all = tokensOf(name).filter((token) => token.length > 1)
-  const rest = all.filter((token) => !COMMON_WORDS.has(token))
-  return rest.length > 0
-    ? rest
-    : all.filter((token) => token !== 'the' && token !== 'and')
+function nameWords(
+  name: string,
+  areaTerms: readonly string[],
+  genericWords: ReadonlySet<string>,
+): NameWords {
+  const tokens = tokensOf(name).filter((token) => token.length > 1)
+  const inArea = areaIndexes(tokens, areaTerms)
+  const identifying = tokens.filter(
+    (token, index) => !COMMON_WORDS.has(token) && !inArea.has(index),
+  )
+  const whole = tokens.filter((token) => token !== 'the' && token !== 'and')
+  if (identifying.length === 0) {
+    return { words: whole, wholeName: inArea.size > 0 }
+  }
+  const onlyGeneric = identifying.length === 1 && genericWords.has(identifying[0] ?? '')
+  return onlyGeneric
+    ? { words: whole, wholeName: true }
+    : { words: identifying, wholeName: false }
 }
 
 /**
  * A matcher for one Property name. A search matches when it holds every
- * identifying word of the name (a name of three or more may miss one), allowing
- * the small typos above, or the name run together ("grandplaza"). A name with
- * nothing to look for matches nothing.
+ * identifying word of the name, allowing the small typos above, or the name
+ * run together ("grandplaza"). A name of three may miss one word, never its
+ * first. A name with nothing to look for matches nothing.
  */
-export function createPropertyNameMatcher(name: string): (keyword: string) => boolean {
-  const words = identifyingWords(name)
+export function createPropertyNameMatcher(
+  name: string,
+  areaTerms: readonly string[] = [],
+  genericWords: ReadonlySet<string> = new Set(),
+): (keyword: string) => boolean {
+  const { words, wholeName } = nameWords(name, areaTerms, genericWords)
   if (words.length === 0) return () => false
-  const needed = words.length >= LONG_NAME_WORDS ? words.length - 1 : words.length
+  const flexible = !wholeName && words.length >= LONG_NAME_WORDS
   const runTogether = words.join('')
+  const same = (word: string, found: string): boolean =>
+    wholeName && COMMON_WORDS.has(word) ? word === found : sameWord(word, found)
 
   return (keyword) => {
     const found = tokensOf(keyword)
-    const present = words.filter((word) =>
-      found.some((one) => sameWord(word, one)),
-    ).length
-    if (present >= needed) return true
+    const has = (word: string): boolean => found.some((one) => same(word, one))
+    if (flexible) {
+      const present = words.filter(has).length
+      const enough = words.length === LONG_NAME_WORDS ? has(words[0] ?? '') : true
+      if (present >= words.length - 1 && enough) return true
+    } else if (words.every(has)) {
+      return true
+    }
     return words.length > 1 && found.join('').includes(runTogether)
   }
 }

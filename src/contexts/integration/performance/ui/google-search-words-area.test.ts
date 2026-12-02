@@ -56,4 +56,52 @@ describe('areaTermsFromAddress', () => {
       '29001',
     ])
   })
+
+  it('keeps the town and drops the street and the country in a postal-first address', () => {
+    expect(areaTermsFromAddress('Rue de Rivoli, 75001 Paris, France')).toEqual([
+      'paris',
+      '75001',
+    ])
+    expect(areaTermsFromAddress('Calle Mayor 5, 28013 Madrid, Spain')).toEqual([
+      'madrid',
+      '28013',
+    ])
+    expect(areaTermsFromAddress('Hauptstrasse 5, 10115 Berlin, Germany')).toEqual([
+      'berlin',
+      '10115',
+    ])
+  })
+
+  it('reads the post town beside a UK postcode', () => {
+    expect(areaTermsFromAddress('1 High St, Bath BA1 1AA, UK')).toEqual([
+      'bath',
+      'ba1 1aa',
+    ])
+  })
+
+  it('does not add the country after a US zip', () => {
+    expect(areaTermsFromAddress('12 Harbor Rd, Port Ellis, ME 04107, USA')).toEqual([
+      'port ellis',
+      '04107',
+    ])
+  })
+
+  it('keeps a region written in full beside its zip, and the town before it', () => {
+    expect(areaTermsFromAddress('9 Quay Lane, Bramwell, Oregon 97365')).toEqual([
+      'bramwell',
+      'oregon',
+      '97365',
+    ])
+  })
+
+  it('drops a street whose number has four digits', () => {
+    expect(areaTermsFromAddress('1234 Main St, Port Ellis, ME 04107')).toEqual([
+      'port ellis',
+      '04107',
+    ])
+  })
+
+  it('drops a trailing USA when there is no postal code', () => {
+    expect(areaTermsFromAddress('12 Harbor Rd, Port Ellis, USA')).toEqual(['port ellis'])
+  })
 })

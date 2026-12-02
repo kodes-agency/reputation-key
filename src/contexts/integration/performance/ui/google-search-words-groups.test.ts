@@ -59,7 +59,10 @@ describe('lodging', () => {
   })
 
   it('asks for your name before anything else', () => {
-    expect(groupOf('lodging', 'Pool House Hotel', ['boston'], 'pool house')).toBe('name')
+    expect(groupOf('lodging', 'Pool House Hotel', ['boston'], 'pool house hotel')).toBe(
+      'name',
+    )
+    expect(groupOf('lodging', 'Pool House Hotel', ['boston'], 'pool')).toBe('want')
   })
 })
 
@@ -71,7 +74,9 @@ describe('food and drink', () => {
     ['casa lupe menu', 'name'],
     ['restaurants in austin', 'area'],
     ['restaurants near me', 'area'],
-    ['coffee near me', 'area'],
+    ['coffee near me', 'kind'],
+    ['bakery near me', 'kind'],
+    ['pizza near me', 'kind'],
     ['happy hour', 'want'],
     ['patio dining', 'want'],
     ['brunch', 'want'],
@@ -192,5 +197,67 @@ describe('groupMonth', () => {
     // name: 100 counted + its one hidden phrase (1 to 14 people); the other hidden phrase 1 to 14
     expect(low).toBeCloseTo(101 / (200 + 1 + 14))
     expect(high).toBeCloseTo(114 / (200 + 14 + 1))
+  })
+})
+
+describe('word lists, everyday phrases', () => {
+  const lodging = (keyword: string) =>
+    groupOf('lodging', 'Harbor View Inn', ['port ellis'], keyword)
+  const food = (keyword: string) =>
+    groupOf('food_drink', 'Casa Lupe', ['port ellis'], keyword)
+
+  it.each([
+    ['holiday inn port ellis', 'area'],
+    ['holiday inn express', 'kind'],
+    ['virginia beach hotels', 'kind'],
+    ['myrtle beach hotel deals', 'want'],
+    ['lake placid lodging', 'kind'],
+    ['holiday weekend getaway', 'want'],
+    ['oceanfront rooms', 'want'],
+    ['pet friendly hotels', 'want'],
+    ['dogs allowed', 'want'],
+  ] as const)('lodging "%s" is %s', (keyword, expected) => {
+    expect(lodging(keyword)).toBe(expected)
+  })
+
+  it.each([
+    ['hot dogs', 'other'],
+    ['best hot dog near me', 'other'],
+    ['where to go for dinner', 'want'],
+    ['bar harbor', 'other'],
+    ['food to go', 'want'],
+    ['dog friendly patio', 'want'],
+  ] as const)('food "%s" is %s', (keyword, expected) => {
+    expect(food(keyword)).toBe(expected)
+  })
+
+  it('keeps a product out of Kind of place for a salon', () => {
+    expect(groupOf('beauty_wellness', 'Glow', ['denver'], 'nail polish')).toBe('other')
+    expect(groupOf('beauty_wellness', 'Glow', ['denver'], 'lash extensions')).toBe('want')
+  })
+})
+
+describe('a name that holds the town', () => {
+  const group = (name: string, keyword: string) =>
+    groupOf('lodging', name, ['port ellis', '04107'], keyword)
+
+  it('does not take the area for the name', () => {
+    expect(group('Port Ellis Inn', 'hotels in port ellis')).toBe('area')
+    expect(group('Port Ellis Inn', 'port ellis hotels')).toBe('area')
+    expect(group('Port Ellis Inn', 'port ellis inn')).toBe('name')
+    expect(group('Port Ellis Inn', 'portellisinn')).toBe('name')
+    expect(groupOf('lodging', 'Hotel Paris', ['paris'], 'paris hotels')).toBe('area')
+    expect(groupOf('lodging', 'Hotel Paris', ['paris'], 'hotel paris')).toBe('name')
+  })
+})
+
+describe('a lone generic word in the name', () => {
+  it('asks for the whole name', () => {
+    const group = (keyword: string) =>
+      groupOf('food_drink', 'The Coffee House', ['reno'], keyword)
+    expect(group('coffee near me')).toBe('kind')
+    expect(group('coffee shop')).toBe('kind')
+    expect(group('the coffee house')).toBe('name')
+    expect(group('coffee house reno')).toBe('name')
   })
 })

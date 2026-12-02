@@ -11,46 +11,76 @@ const TRAILING_PARTS = 3
 /** A region of two letters ("ME", "OR", "IN") is also an everyday word, so it names no area. */
 const MIN_AREA_LETTERS = 3
 
-/** Postal codes: numbers only (US zip, most of Europe), a zip+4, UK "SW1A 1AA", Canada "K1A 0B1". */
-const POSTAL_FORMS: readonly RegExp[] = [
-  /^\d{4,6}$/,
-  /^\d{5}-\d{4}$/,
-  /^[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}$/i,
-  /^[A-Z]\d[A-Z] ?\d[A-Z]\d$/i,
-]
+/** A postal code inside a part: numbers (US zip, zip+4, most of Europe), UK "SW1A 1AA", Canada "K1A 0B1". */
+const POSTAL_TOKEN =
+  /(?:^|\s)(\d{5}-\d{4}|\d{4,6}|[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}|[A-Z]\d[A-Z] ?\d[A-Z]\d)(?=\s|$)/i
+/** A country at the end of an address that has no postal code to tell it apart. */
+const COUNTRIES_DROPPED: ReadonlySet<string> = new Set(['usa', 'us', 'united states'])
 
-const isPostal = (text: string): boolean => POSTAL_FORMS.some((form) => form.test(text))
+type AreaPart = Readonly<{
+  postal: string | null
+  town: string
+  /** The town is in this part ("75001 Paris", "Bath BA1 1AA"), so earlier parts are street lines. */
+  holdsTown: boolean
+}>
 
-/** The postal code a part holds, alone ("04107") or after a region ("ME 04107"). */
-function postalOf(part: string): string | null {
-  const bare = part.trim()
-  if (isPostal(bare)) return bare
-  const [region, rest, ...more] = bare.split(' ')
-  return more.length === 0 && region?.length === 2 && rest !== undefined && isPostal(rest)
-    ? rest
-    : null
+/**
+ * What one part of the address says. A part with a postal code gives the code
+ * and the letters left beside it as the town ("75001 Paris"). Any other part
+ * with a digit is a street ("12 Harbor Rd"); so is the first part of several
+ * when it holds a number, whatever the number ("1234 Main St").
+ */
+function readPart(part: string, isFirstOfMany: boolean): AreaPart {
+  const found = isFirstOfMany ? null : POSTAL_TOKEN.exec(part)
+  const postal = found?.[1] ?? null
+  if (postal !== null) {
+    const town = part.replace(postal, ' ')
+    // "Oregon 97365" is a region after the town; "75001 Paris" and "Bath BA1 1AA" are the town.
+    const regionStyle = /^\d/.test(postal) && part.trimEnd().endsWith(postal)
+    return {
+      postal,
+      town,
+      holdsTown: !regionStyle && normalizeSearch(town).trim().length >= MIN_AREA_LETTERS,
+    }
+  }
+  return { postal: null, town: /\d/.test(part) ? '' : part, holdsTown: false }
 }
 
 /**
  * The town, region and postal code words in the address, normalised the way
- * searches are, without the street (a part with a digit that is not a postal
- * code) and without a region of two letters. Empty for no address.
+ * searches are, without the street, without the country after a postal code and
+ * without a region of two letters. Empty for no address.
  */
 export function areaTermsFromAddress(
   address: string | null | undefined,
 ): readonly string[] {
   if (!address) return []
-  const parts = address
+  const all = address
     .split(',')
     .map((part) => part.trim())
     .filter((part) => part.length > 0)
-    .slice(-TRAILING_PARTS)
+  const read = all.map((part, index) => readPart(part, index === 0 && all.length > 1))
+  const lastPostal = read.map((one) => one.postal !== null).lastIndexOf(true)
+  const upToPostal = lastPostal >= 0 ? read.slice(0, lastPostal + 1) : read
+  const kept = upToPostal
+    .slice(
+      Math.max(
+        0,
+        upToPostal.findIndex((one) => one.holdsTown),
+      ),
+    )
+    .filter(
+      (one, index, list) =>
+        lastPostal >= 0 ||
+        index < list.length - 1 ||
+        !COUNTRIES_DROPPED.has(normalizeSearch(one.town).trim()),
+    )
   const terms = new Set<string>()
-  for (const part of parts) {
-    const postal = postalOf(part)
-    const text = postal ?? (/\d/.test(part) ? '' : part)
-    const term = normalizeSearch(text).trim()
-    if (term.length >= (postal ? MIN_AREA_LETTERS + 1 : MIN_AREA_LETTERS)) terms.add(term)
+  for (const one of kept.slice(-TRAILING_PARTS)) {
+    const town = normalizeSearch(one.town).trim()
+    if (town.length >= MIN_AREA_LETTERS) terms.add(town)
+    const postal = one.postal === null ? '' : normalizeSearch(one.postal).trim()
+    if (postal.length > MIN_AREA_LETTERS) terms.add(postal)
   }
   return [...terms]
 }

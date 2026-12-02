@@ -52,7 +52,6 @@ describe('createPropertyNameMatcher', () => {
       expect(wren('wren hotel')).toBe(true)
       expect(wren('when to visit bramwell')).toBe(false)
       expect(wren('wern hotel')).toBe(true)
-      expect(wren('wrens')).toBe(false)
     })
 
     it('does not forgive a swap in a word of three letters', () => {
@@ -83,5 +82,19 @@ describe('createPropertyNameMatcher', () => {
     const uses = createPropertyNameMatcher('Hotel Grand Plaza')
     expect(uses('hotels near me')).toBe(false)
     expect(uses('cheap rooms')).toBe(false)
+  })
+
+  it('forgives a missing apostrophe and a plural', () => {
+    const uses = createPropertyNameMatcher("Joe's Pizza")
+    expect(uses('joes pizza')).toBe(true)
+    expect(uses("joe's pizza menu")).toBe(true)
+    expect(uses('joe pizza')).toBe(true)
+  })
+
+  it('needs the first word of a three-word name', () => {
+    const uses = createPropertyNameMatcher('Blue Heron Beach Resort')
+    expect(uses('blue heron')).toBe(true)
+    expect(uses('blue beach')).toBe(true)
+    expect(uses('heron beach')).toBe(false)
   })
 })

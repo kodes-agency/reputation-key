@@ -7,10 +7,11 @@ import { addLocalDays } from '#/shared/domain/local-days'
 import type { GooglePerformanceChangeV2 } from '#/shared/google-contracts/google-performance-report-contract'
 import type { BusinessFamily } from '#/shared/google-contracts/google-business-family'
 import type { PropertyGoogleSearchWordsReportV1 } from '#/shared/google-contracts/google-search-words-contract'
-import { formatMonthYear, formatNumber, plural } from '#/shared/format/format'
+import { formatMonthYear, formatNumber } from '#/shared/format/format'
 import {
   coverageLine,
   fewerThanText,
+  phrasesText,
   searchWordsAnswer,
 } from './google-search-words-answer'
 import {
@@ -204,9 +205,7 @@ function segments(month: MonthGroups, label: string): readonly BarSegment[] {
     const group = month.groups[id]
     if (group.weight <= 0) return []
     const weight =
-      month.mode === 'people'
-        ? formatNumber(group.weight)
-        : plural(group.weight, 'phrase')
+      month.mode === 'people' ? formatNumber(group.weight) : phrasesText(group.weight)
     return [
       {
         id,
@@ -298,6 +297,12 @@ function compareLine(
       change: changeOf(total.now, total.was),
     }
   }
+  if (before.cut) {
+    return {
+      lead: `${previous}'s list was cut at ${formatNumber(before.groups.phrases)} phrases, so a comparison of how many were listed would be unfair.`,
+      change: null,
+    }
+  }
   return {
     lead: `${formatNumber(now.phrases)} phrases listed against ${formatNumber(before.groups.phrases)} in ${previous}:`,
     change: changeOf(now.phrases, before.groups.phrases),
@@ -328,16 +333,32 @@ function newsLines(
       : was === 'new'
         ? 'new'
         : `not in the first ${cutCount} last month`
+  const isBelow = (item: (typeof fresh)[number]): boolean => item.was === 'below'
+  const arrivals = fresh.filter((item) => !isBelow(item))
+  const risen = fresh.filter(isBelow)
+  const figureOf = (item: (typeof fresh)[number]): string =>
+    `${formatNumber(item.value)} · ${wasWords(item.was)}`
   return [
-    ...(fresh.length > 0
+    ...(arrivals.length > 0
       ? [
           {
             title: before.cut
               ? `New in ${month}, not in ${previous}'s first ${cutCount}`
               : `New in ${month}`,
-            items: fresh.map((item) => ({
+            items: arrivals.map((item) => ({
               keyword: item.keyword,
-              figure: `${formatNumber(item.value)} · ${wasWords(item.was)}`,
+              figure: figureOf(item),
+            })),
+          },
+        ]
+      : []),
+    ...(risen.length > 0
+      ? [
+          {
+            title: 'Was under the line',
+            items: risen.map((item) => ({
+              keyword: item.keyword,
+              figure: figureOf(item),
             })),
           },
         ]

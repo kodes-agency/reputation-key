@@ -2,7 +2,7 @@
 // what they were the month before when comparing), then the searches Google
 // listed only as "fewer than N". Pure, so the words can be tested.
 import { formatNumber } from '#/shared/format/format'
-import { fewerThanText } from './google-search-words-answer'
+import { fewerThanText, smallEachText } from './google-search-words-answer'
 import type { ComparisonMonth } from './google-search-words-change'
 import { GROUP_IDS, type GroupId, type MonthGroups } from './google-search-words-groups'
 
@@ -54,7 +54,7 @@ export function searchList(
   const lookup = before
     ? new Map(before.groups.rows.map((row) => [row.keyword, row]))
     : null
-  const smallLabel = `${fewerThanText(now.threshold)} people each`
+  const smallLabel = smallEachText(now.threshold)
   return GROUP_IDS.flatMap((id) => {
     const rows = now.groups[id].rows
     if (rows.length === 0) return []

@@ -9,6 +9,7 @@ import {
   NEAR_ME_PHRASES,
   normalizeSearch,
   vocabularyFor,
+  type Vocabulary,
 } from './google-search-words-vocabulary'
 
 export const GROUP_IDS = ['name', 'area', 'want', 'kind', 'other'] as const
@@ -74,6 +75,16 @@ export type SearchClassifierInput = Readonly<{
   family: BusinessFamily | null
 }>
 
+/** Single words that mean a kind of place or a want ("coffee", "pizza"), never a name on their own. */
+function genericWordsOf(vocabulary: Vocabulary | null): ReadonlySet<string> {
+  if (vocabulary === null) return new Set()
+  const phrases = [
+    ...vocabulary.kinds,
+    ...vocabulary.wants.flatMap((rule) => rule.phrases),
+  ]
+  return new Set(phrases.filter((phrase) => !phrase.includes(' ')))
+}
+
 type Classification = Readonly<{ group: GroupId; want: string | null }>
 
 /**
@@ -86,8 +97,12 @@ type Classification = Readonly<{ group: GroupId; want: string | null }>
 export function createSearchClassifier(
   input: SearchClassifierInput,
 ): (keyword: string) => Classification {
-  const usesName = createPropertyNameMatcher(input.propertyName)
   const vocabulary = vocabularyFor(input.family)
+  const usesName = createPropertyNameMatcher(
+    input.propertyName,
+    input.areaTerms,
+    genericWordsOf(vocabulary),
+  )
   return (keyword) => {
     if (usesName(keyword)) return { group: 'name', want: null }
     const text = normalizeSearch(keyword)
@@ -95,7 +110,8 @@ export function createSearchClassifier(
     if (want) return { group: 'want', want: want.label }
     if (hasAnyPhrase(text, input.areaTerms)) return { group: 'area', want: null }
     const isKind = vocabulary !== null && hasAnyPhrase(text, vocabulary.kinds)
-    if (isKind && hasAnyPhrase(text, NEAR_ME_PHRASES))
+    const isCore = vocabulary !== null && hasAnyPhrase(text, vocabulary.core)
+    if (isCore && hasAnyPhrase(text, NEAR_ME_PHRASES))
       return { group: 'area', want: null }
     return { group: isKind ? 'kind' : 'other', want: null }
   }

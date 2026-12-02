@@ -4,7 +4,7 @@
 // phrase Google lists as "fewer than N" is a bound, never added into a total,
 // so a share is claimed only when it holds with every hidden phrase at its
 // worst case.
-import { formatNumber, plural } from '#/shared/format/format'
+import { formatNumber } from '#/shared/format/format'
 import {
   GROUP_IDS,
   shareBounds,
@@ -17,7 +17,21 @@ export type SearchWordsAnswer = Readonly<{ answer: string; hint: string }>
 
 /** "fewer than 15", with N read off the rows, or a plain fallback when no row carries one. */
 export const fewerThanText = (threshold: number | null): string =>
-  threshold === null ? 'too few to count' : `fewer than ${formatNumber(threshold)}`
+  threshold === null ? 'too few to list' : `fewer than ${formatNumber(threshold)}`
+
+/** "fewer than 15 people each", or just "too few to list" when no row says how few. */
+export const smallEachText = (threshold: number | null): string =>
+  threshold === null
+    ? 'too few to list'
+    : `fewer than ${formatNumber(threshold)} people each`
+
+/** "1,204 phrases": a count with thousands separated, which `plural` does not do. */
+export const phrasesText = (count: number): string =>
+  `${formatNumber(count)} ${count === 1 ? 'phrase' : 'phrases'}`
+
+/** "1,204 more phrases were", "1 more phrase was". */
+const morePhrasesWere = (count: number): string =>
+  `${formatNumber(count)} more ${count === 1 ? 'phrase was' : 'phrases were'}`
 
 const percent = (share: number): string => `${Math.round(share * 100)}%`
 /** A round figure above `share`, for "stays under". */
@@ -92,24 +106,27 @@ function peopleAnswer(month: MonthGroups): SearchWordsAnswer {
       ? ` ${holdsMostOfOthers(month, top) ? 'Most of those' : 'The biggest group of those'} ${leadWords(top)}.`
       : ''
   const small =
+    month.hidden > 0 ? ` ${morePhrasesWere(month.hidden)} too small to list.` : ''
+  const countedNote = `Of the ${counted} counted (someone who typed two phrases is in both)`
+  const bound = (kind: 'under' | 'over', figure: number): string =>
     month.hidden > 0
-      ? ` ${plural(month.hidden, 'more phrase was', 'more phrases were')} too small to list.`
+      ? ` Whatever those small phrases hold, your name stays ${kind} ${figure}%.`
       : ''
   if (high < 0.5) {
     return {
       answer: 'Most found you without your name',
-      hint: `Of the ${counted} people Google counted, ${percent(1 - nameShare)} don’t seem to use your name.${small} Even at their most, your name stays under ${roundUpTo5(high)}%.${next}`,
+      hint: `${countedNote}, ${percent(1 - nameShare)} don’t seem to use your name.${small}${bound('under', roundUpTo5(high))}${next}`,
     }
   }
   if (low > 0.5) {
     return {
       answer: 'Most used your name',
-      hint: `Of the ${counted} people Google counted, ${percent(nameShare)} seem to use your name: people who already knew you.${small} Even at their least, your name stays over ${roundDownTo5(low)}%.${next}`,
+      hint: `${countedNote}, ${percent(nameShare)} seem to use your name: people who already knew you.${small}${bound('over', roundDownTo5(low))}${next}`,
     }
   }
   return {
-    answer: `Google counted ${counted} people${month.hidden > 0 ? `; ${plural(month.hidden, 'more phrase was', 'more phrases were')} too small to list` : ''}`,
-    hint: `Of the people counted, ${percent(nameShare)} seem to use your name. The small phrases could move that anywhere from ${percent(low)} to ${percent(high)}, so there is no “most” to claim.${next}`,
+    answer: `Google counted people for ${phrasesText(month.counted)}${month.hidden > 0 ? `; ${formatNumber(month.hidden)} more ${month.hidden === 1 ? 'was' : 'were'} too small to list` : ''}`,
+    hint: `${countedNote}, ${percent(nameShare)} seem to use your name. The small phrases could move that anywhere from ${percent(low)} to ${percent(high)}, so there is no “most” to claim.${next}`,
   }
 }
 
@@ -117,20 +134,20 @@ function phrasesAnswer(month: MonthGroups): SearchWordsAnswer {
   const lead = GROUP_IDS.map((id) => month.groups[id]).sort(
     (a, b) => b.weight - a.weight,
   )[0]
-  const most = lead !== undefined && lead.weight / month.weight >= 0.5
-  const people = ` Of the ${formatNumber(month.countedSum)} people Google did count, ${formatNumber(month.groups.name.sum)} seem to use your name.`
+  const most = lead !== undefined && lead.weight / month.weight > 0.5
+  const people = ` Of the ${formatNumber(month.countedSum)} counted (someone who typed two phrases is in both), ${formatNumber(month.groups.name.sum)} seem to use your name.`
   if (month.counted === 0) {
-    const counts = `${plural(month.phrases, 'phrase')} so far, each searched by ${fewerThanText(month.threshold)} people, so there are no counts yet.`
+    const counts = `${phrasesText(month.phrases)} so far, ${month.threshold === null ? 'each too small to list' : `each searched by fewer than ${formatNumber(month.threshold)} people`}, so there are no counts yet.`
     return {
       answer: 'Google is starting to list your searches',
       hint: lead ? `${counts} ${leadClause(lead.id, most, false)}.` : counts,
     }
   }
-  const counts = `Google gave a count for only ${plural(month.counted, 'phrase')}; ${month.hidden} more had ${fewerThanText(month.threshold)} people each. So the groups count phrases, not people.${people}`
+  const counts = `Google gave a count for only ${phrasesText(month.counted)}; ${formatNumber(month.hidden)} more had ${smallEachText(month.threshold)}. So the groups count phrases, not people.${people}`
   return {
     answer: lead
       ? leadClause(lead.id, most, true)
-      : `Google counted ${plural(month.counted, 'phrase')}`,
+      : `Google counted ${phrasesText(month.counted)}`,
     hint: counts,
   }
 }
@@ -160,10 +177,10 @@ export function coverageLine(month: MonthGroups, cutAt: number | null): string {
   }
   const hidden =
     month.hidden > 0
-      ? ` ${formatNumber(month.hidden)} more ${month.hidden === 1 ? 'phrase' : 'phrases'} had ${fewerThanText(month.threshold)} people each.`
+      ? ` ${formatNumber(month.hidden)} more ${month.hidden === 1 ? 'phrase' : 'phrases'} had ${smallEachText(month.threshold)}.`
       : ''
   if (month.mode === 'people') {
-    return `Google counted people for ${plural(month.counted, 'phrase')}, ${formatNumber(month.countedSum)} in all; someone who typed two is in both.${hidden}`
+    return `Google counted people for ${phrasesText(month.counted)}, ${formatNumber(month.countedSum)} in all; someone who typed two is in both.${hidden}`
   }
-  return `Google gave a count for ${plural(month.counted, 'phrase')} and listed ${formatNumber(month.hidden)} more with ${fewerThanText(month.threshold)} people each.`
+  return `Google gave a count for ${phrasesText(month.counted)} and listed ${formatNumber(month.hidden)} more with ${smallEachText(month.threshold)}.`
 }
