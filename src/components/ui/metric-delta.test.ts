@@ -11,6 +11,18 @@ const BASELINE = 'vs the previous 90 days'
 const render = (props: Parameters<typeof MetricDelta>[0]) =>
   renderToStaticMarkup(createElement(MetricDelta, props))
 
+/** The words of rendered markup: everything outside a tag. */
+const plainText = (html: string) => {
+  let inTag = false
+  let text = ''
+  for (const char of html) {
+    if (char === '<') inTag = true
+    else if (char === '>') inTag = false
+    else if (!inTag) text += char
+  }
+  return text
+}
+
 describe('metricDeltaDirection', () => {
   it('reads the sign of the change', () => {
     expect(metricDeltaDirection(0.2)).toBe('up')
@@ -253,8 +265,7 @@ describe('MetricDelta riseIsBad and an empty baseline', () => {
 })
 
 describe('MetricDelta units', () => {
-  const words = (props: Parameters<typeof MetricDelta>[0]) =>
-    render(props).replace(/<[^>]+>/g, '')
+  const words = (props: Parameters<typeof MetricDelta>[0]) => plainText(render(props))
 
   it('writes a rating change with its star and a sign', () => {
     expect(
@@ -274,7 +285,7 @@ describe('MetricDelta units', () => {
   it('writes a faster time in words, green, without an arrow', () => {
     const html = render({ value: -24, unit: 'time', comparisonLabel: 'than in November' })
 
-    expect(html.replace(/<[^>]+>/g, '')).toBe('24 hours faster than in November')
+    expect(plainText(html)).toBe('24 hours faster than in November')
     expect(html).toContain('text-positive')
     expect(html).not.toContain('<svg')
   })
@@ -289,7 +300,7 @@ describe('MetricDelta units', () => {
       noise: true,
       comparisonLabel: BASELINE,
     })
-    expect(small.replace(/<[^>]+>/g, '')).toBe(`2 hours faster ${BASELINE}`)
+    expect(plainText(small)).toBe(`2 hours faster ${BASELINE}`)
     expect(small).toContain('text-muted-foreground')
   })
 
