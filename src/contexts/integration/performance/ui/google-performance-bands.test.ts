@@ -83,7 +83,7 @@ describe('GooglePerformanceActionsBand', () => {
 
   it('draws the shown bar first and the compared one thin and grey below it', () => {
     const markup = html(createElement(GooglePerformanceActionsBand, { report }))
-    expect(markup).toContain('data-slot="paired-bars"')
+    expect(markup).toContain('data-slot="paired-bar"')
     expect(markup.indexOf('h-3 rounded-r-sm bg-chart-1')).toBeLessThan(
       markup.indexOf('h-1.5 rounded-r-sm border border-chart-compared'),
     )

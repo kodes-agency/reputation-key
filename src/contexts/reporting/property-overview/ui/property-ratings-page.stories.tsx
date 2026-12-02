@@ -66,7 +66,7 @@ export const CompareOff: Story = {
     expect(
       canvas.getByText('Today so far: 1 new review (1★) · counted from tomorrow'),
     ).toBeVisible()
-    expect(canvas.getByRole('img', { name: 'New reviews each week' })).toBeVisible()
+    expect(canvas.getByRole('group', { name: /^New reviews each week/ })).toBeVisible()
   },
 }
 
@@ -102,9 +102,7 @@ export const CompareOn: Story = {
     expect(rows).toHaveLength(5)
     expect(rows[0]).toHaveTextContent('12 (44%)')
     expect(rows[0]).toHaveTextContent('3 (25%)')
-    expect(
-      canvasElement.querySelectorAll('[data-slot="paired-columns-pair"]'),
-    ).toHaveLength(4)
+    expect(canvasElement.querySelectorAll('[data-pair]')).toHaveLength(4)
   },
 }
 

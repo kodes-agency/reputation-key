@@ -102,37 +102,26 @@ function WeekdayPanel({
   weekdays: GooglePerformanceWeekdays
 }>) {
   const words = googlePerformanceKeyWords(report)
-  const label = weekdays.columns
-    .map(
-      (column) =>
-        `${column.name} ${column.current === null ? 'none yet' : number(column.current)}${column.comparison === null ? '' : `, ${words?.compared ?? 'compared'} ${number(column.comparison)}`}`,
-    )
-    .join('; ')
   const hasCompared = weekdays.columns.some((column) => column.comparison !== null)
   return (
     <div className="flex flex-col gap-2">
       {words === null || !hasCompared ? null : (
         <CompareKey shown={words.shown} compared={words.compared} shape="bar" />
       )}
-      <div
-        role="img"
-        aria-label={`${weekdays.short ? 'Profile views on each day' : 'Average profile views a day by weekday'}. ${label}`}
-      >
-        <PairedColumns
-          caption={weekdays.short ? 'Each day' : 'Average a day'}
-          label="Profile views by weekday; use left and right arrows to inspect each day."
-          hint=""
-          showCompared={hasCompared}
-          columns={weekdays.columns.map((column) => ({
-            key: String(column.weekday),
-            label: column.short,
-            shown: column.current,
-            compared: column.comparison,
-            strong: weekdays.top.includes(column.weekday),
-            line: `${column.name} ${column.current === null ? 'none yet' : number(column.current)}${column.comparison === null ? '' : `, ${words?.compared ?? 'compared'} ${number(column.comparison)}`}`,
-          }))}
-        />
-      </div>
+      <PairedColumns
+        caption={weekdays.short ? 'Each day' : 'Average a day'}
+        label={`${weekdays.short ? 'Profile views on each day' : 'Average profile views a day by weekday'}; use left and right arrows to inspect each day.`}
+        hint=""
+        showCompared={hasCompared}
+        columns={weekdays.columns.map((column) => ({
+          key: String(column.weekday),
+          label: column.short,
+          shown: column.current,
+          compared: column.comparison,
+          strong: weekdays.top.includes(column.weekday),
+          line: `${column.name} ${column.current === null ? 'none yet' : number(column.current)}${column.comparison === null ? '' : `, ${words?.compared ?? 'compared'} ${number(column.comparison)}`}`,
+        }))}
+      />
     </div>
   )
 }

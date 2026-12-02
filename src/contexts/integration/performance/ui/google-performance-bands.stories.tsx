@@ -135,12 +135,13 @@ export const WeekdayDisclosure: Story = {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: 'By weekday' }))
     await expect(
-      canvas.getByRole('img', { name: /Average profile views a day by weekday/ }),
+      canvas.getByRole('group', { name: /Average profile views a day by weekday/ }),
     ).toBeVisible()
     // The shown column comes first in each pair, the compared one grey after it.
-    const pair = canvasElement.querySelector('[data-slot="paired-columns"] > div')
-    await expect(pair?.innerHTML.indexOf('bg-chart-1')).toBeLessThan(
-      pair?.innerHTML.indexOf('bg-chart-compared-fill') ?? -1,
+    const pair = canvasElement.querySelector('[data-pair]')
+    const bars = [...(pair?.querySelectorAll('[data-bar]') ?? [])].map((bar) =>
+      bar.getAttribute('data-bar'),
     )
+    await expect(bars).toEqual(['shown', 'compared'])
   }),
 }
