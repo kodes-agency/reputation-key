@@ -30,22 +30,48 @@ export type GoogleSearchWordsServerFns = Readonly<{
 const LATEST_MONTH = 'latest'
 /** Added to the key when the month is read without the month before (comparing off). */
 const ALONE_SUFFIX = ':alone'
+/** Added to the key, with the month, when the page compares two whole months. */
+const AGAINST_PREFIX = ':against-'
 
-/** What the key says to ask for: the month (or the latest), and whether to compare. */
+/**
+ * The key for one read: the month (or the latest), the month it is compared with
+ * when the page compares two whole months, and whether comparing is off.
+ */
+function searchWordsKeyOf(
+  month: string | undefined,
+  compareMonth: string | undefined,
+  comparing: boolean,
+): string {
+  if (!comparing) return `${month ?? LATEST_MONTH}${ALONE_SUFFIX}`
+  const against =
+    month !== undefined && compareMonth !== undefined
+      ? `${AGAINST_PREFIX}${compareMonth}`
+      : ''
+  return `${month ?? LATEST_MONTH}${against}`
+}
+
+/** What the key says to ask for: the month (or the latest), what to compare it with, or nothing. */
 function searchWordsRequestOf(
   monthKey: string,
-): Readonly<{ month?: string; compare?: false }> {
+): Readonly<{ month?: string; compare?: false; compareMonth?: string }> {
   const alone = monthKey.endsWith(ALONE_SUFFIX)
-  const month = alone ? monthKey.slice(0, -ALONE_SUFFIX.length) : monthKey
+  const withoutAlone = alone ? monthKey.slice(0, -ALONE_SUFFIX.length) : monthKey
+  const [month = LATEST_MONTH, compareMonth] = withoutAlone.split(AGAINST_PREFIX)
   return {
     ...(month === LATEST_MONTH ? {} : { month }),
     ...(alone ? { compare: false as const } : {}),
+    ...(compareMonth === undefined ? {} : { compareMonth }),
   }
 }
 
 type GetWords = (
   args: Readonly<{
-    data: Readonly<{ propertyId: string; month?: string; compare?: boolean }>
+    data: Readonly<{
+      propertyId: string
+      month?: string
+      compare?: boolean
+      compareMonth?: string
+    }>
     signal?: AbortSignal
   }>,
 ) => Promise<PropertyGoogleSearchWordsResultV1>
@@ -122,6 +148,8 @@ export function useGoogleSearchWords(
     month: string | undefined
     /** The Compare switch is on: read the month before too. Default: on. */
     comparing?: boolean
+    /** `YYYY-MM`: the page compares two whole months, so this one is read in place of the month before. */
+    compareMonth?: string | undefined
     serverFns: GoogleSearchWordsServerFns
   }>,
 ) {
@@ -130,7 +158,7 @@ export function useGoogleSearchWords(
   const pageVisible = usePageVisible()
   const hydrated = useHydrated()
   const comparing = input.comparing ?? true
-  const monthKey = `${input.month ?? LATEST_MONTH}${comparing ? '' : ALONE_SUFFIX}`
+  const monthKey = searchWordsKeyOf(input.month, input.compareMonth, comparing)
   const { viewEpoch, clearReason, clear, reset } = useVolatileClear({
     propertyId: input.propertyId,
     monthKey,

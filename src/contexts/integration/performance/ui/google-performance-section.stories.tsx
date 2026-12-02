@@ -209,6 +209,59 @@ export const MonthAgainstTheMonthBefore: Story = {
   },
 }
 
+/** December 2: November has ended, so a month can be set against it, later than the one shown. */
+const DEC_2 = { confirmedThroughLocalDate: '2026-12-02' } as const
+
+/** The headline answers, and the control names both windows (and their lengths). */
+const playsComparingTwoMonths =
+  (words: RegExp): Story['play'] =>
+  async ({ canvas }) => {
+    await expect(
+      canvas.findByText('Is your profile being seen more?'),
+    ).resolves.toBeVisible()
+    await expect(canvas.getAllByText(words)[0]).toBeVisible()
+  }
+
+/** August against November, picked with "Pick a month…": a later month, two lengths. */
+export const AugustAgainstNovember: Story = {
+  args: {
+    ...withFns(read(() => DEC_2)),
+    start: { period: '2026-08', compare: '2026-11' },
+  },
+  play: playsComparingTwoMonths(/31 days against 30/),
+}
+
+export const AugustAgainstNovemberAt320: Story = {
+  ...AugustAgainstNovember,
+  parameters: PHONE_320,
+}
+export const AugustAgainstNovemberAt390: Story = {
+  ...AugustAgainstNovember,
+  parameters: PHONE_390,
+}
+
+/** February against March: the shorter month first, so the per-day rate joins the totals. */
+export const FebruaryAgainstMarch: Story = {
+  args: {
+    ...withFns(read(() => DEC_2)),
+    start: { period: '2026-02', compare: '2026-03' },
+  },
+  play: playsComparingTwoMonths(/28 days against 31/),
+}
+
+/** December so far (2 days) against August: both cut to the same day numbers. */
+export const DecemberSoFarAgainstAugust: Story = {
+  args: {
+    ...withFns(read(() => DEC_2)),
+    start: { period: '2026-12', compare: '2026-08' },
+  },
+  play: playsComparingTwoMonths(/against Aug 1 – 2/),
+}
+export const DecemberSoFarAgainstAugustAt390: Story = {
+  ...DecemberSoFarAgainstAugust,
+  parameters: PHONE_390,
+}
+
 export const MonthInProgressAt390: Story = {
   args: {
     ...withFns(read(() => ({ confirmedThroughLocalDate: '2026-11-27' }))),

@@ -11,6 +11,7 @@ import {
   RESULTS_COMPARE_OFF,
   RESULTS_HEALTHY,
   RESULTS_MATCHED,
+  RESULTS_MATCHED_MONTH,
   RESULTS_NOTHING_EARLIER,
   RESULTS_THIN,
   resultsCount,
@@ -88,6 +89,30 @@ describe('matchedWindows', () => {
     expect(matchedWindows(RESULTS_MATCHED)).toEqual({
       shown: 'Sep 17 – 30',
       compared: 'Aug 20 – Sep 2',
+    })
+  })
+
+  it('names the matched days of a month picked against another, whatever the order', () => {
+    expect(matchedWindows(RESULTS_MATCHED_MONTH)).toEqual({
+      shown: 'Nov 14 – 30',
+      compared: 'Jul 14 – 30',
+    })
+    expect(comparisonLabel(RESULTS_MATCHED_MONTH)).toBe('vs Jul 14 – 30')
+    // Counting began inside the shown month: the shown side is the short one.
+    const later = {
+      ...RESULTS_MATCHED_MONTH,
+      periodView: {
+        ...RESULTS_MATCHED_MONTH.periodView,
+        matched: RESULTS_MATCHED_MONTH.periodView.matched && {
+          ...RESULTS_MATCHED_MONTH.periodView.matched,
+          shown: { start: '2026-08-14', end: '2026-08-30' },
+          compared: { start: '2026-11-14', end: '2026-11-30' },
+        },
+      },
+    }
+    expect(matchedWindows(later)).toEqual({
+      shown: 'Aug 14 – 30',
+      compared: 'Nov 14 – 30',
     })
   })
 

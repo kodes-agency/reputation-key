@@ -6,6 +6,7 @@ import type {
 import type { LocalDateWindow } from '#/contexts/integration/domain/google-performance-period'
 import type {
   GooglePerformanceCompare,
+  GooglePerformanceMonth,
   GooglePerformancePeriod,
 } from '#/shared/dashboard/google-performance-search'
 import {
@@ -70,13 +71,16 @@ describe('Property Google Performance contract V2', () => {
       GooglePerformancePeriodV2['key']
     >().toEqualTypeOf<GooglePerformancePeriod>()
     expectTypeOf<GooglePerformancePeriodV2['compare']>().toEqualTypeOf<
-      GooglePerformanceCompare | 'off'
+      GooglePerformanceCompare | GooglePerformanceMonth | 'off'
     >()
+    expectTypeOf<
+      GooglePerformancePeriodV2['compareMonth']
+    >().toEqualTypeOf<GooglePerformanceMonth | null>()
     expectTypeOf<
       GooglePerformancePeriodV2['comparison']
     >().toEqualTypeOf<GooglePerformanceWindow | null>()
     expectTypeOf<GooglePerformanceComparisonV2['kind']>().toEqualTypeOf<
-      GooglePerformanceCompare | 'none' | 'off'
+      GooglePerformanceCompare | 'month' | 'none' | 'off'
     >()
   })
 

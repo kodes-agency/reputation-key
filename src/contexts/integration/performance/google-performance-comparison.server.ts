@@ -385,6 +385,7 @@ export function composePropertyGooglePerformanceReportV2(
       key: plan.key,
       kind: plan.kind,
       compare: plan.compare,
+      compareMonth: plan.compareMonth,
       monthInProgress: plan.monthInProgress,
       timezone: input.timezone,
       confirmedThroughLocalDate: plan.confirmedThroughLocalDate,

@@ -9,7 +9,6 @@
 // Pure: the page, the funnel and the words read it, and tests pin it.
 
 import { windowWords } from '#/shared/domain/period/compare-window-words'
-import { addLocalDays } from '#/shared/domain/local-days'
 import {
   averageChange,
   countChange,
@@ -22,7 +21,7 @@ import type {
   PortalCountKPIValue,
   PortalKPIs,
 } from '#/contexts/reporting/portal-results/contracts'
-import { dayCount, formatDayRange } from './portal-results-window'
+import { formatDayRange } from './portal-results-window'
 
 type Distribution = PortalAnalyticsData['ratingDistribution']
 
@@ -98,17 +97,16 @@ export function starsChange(basis: ChangeBasis): StarsChange {
 export function matchedWindows(
   data: PortalAnalyticsData,
 ): Readonly<{ shown: string; compared: string }> | null {
-  const { earlierDates, dataStartLocalDate, matched } = data.periodView
-  if (matched === null || dataStartLocalDate === null || earlierDates === null)
-    return null
-  const offset = dayCount(earlierDates.start, dataStartLocalDate) - 1
-  const comparedEnd = addLocalDays(dataStartLocalDate, matched.days - 1)
-  const shownStart = addLocalDays(data.localDays.start, offset)
+  const { matched } = data.periodView
+  if (matched === null) return null
   return {
-    shown: windowWords({ startLocalDate: shownStart, endLocalDate: data.localDays.end }),
+    shown: windowWords({
+      startLocalDate: matched.shown.start,
+      endLocalDate: matched.shown.end,
+    }),
     compared: windowWords({
-      startLocalDate: dataStartLocalDate,
-      endLocalDate: comparedEnd,
+      startLocalDate: matched.compared.start,
+      endLocalDate: matched.compared.end,
     }),
   }
 }

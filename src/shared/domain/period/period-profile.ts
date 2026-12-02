@@ -40,6 +40,12 @@ export type PeriodProfile = Readonly<{
     historyTooShort: string
     /** Why an older month cannot be picked: "Google keeps about 18 months". */
     monthsUnavailable: string
+    /** Why the month being looked at cannot also be the one compared with. */
+    monthIsShown: string
+    /** Why a month that has not ended cannot be compared with yet. */
+    monthInProgress: string
+    /** Starts the reason for a month before the source began counting; the date follows. */
+    beforeCounting: string
   }>
 }>
 
@@ -62,6 +68,9 @@ export const GOOGLE_PERIOD_PROFILE: PeriodProfile = Object.freeze({
     comparisonUnavailable: 'More than 18 months back',
     historyTooShort: 'Not enough history yet',
     monthsUnavailable: 'Google keeps about 18 months',
+    monthIsShown: 'This is the month you are looking at',
+    monthInProgress: 'Still in progress: pick it once the month ends',
+    beforeCounting: 'Not counted before',
   }),
 })
 
@@ -81,6 +90,9 @@ export function firstPartyPeriodProfile(lookBackMonths: number): PeriodProfile {
       comparisonUnavailable: `More than ${lookBackMonths} months back`,
       historyTooShort: 'A year of history does not exist yet',
       monthsUnavailable: `Kept for ${lookBackMonths} months`,
+      monthIsShown: 'This is the month you are looking at',
+      monthInProgress: 'Still in progress: pick it once the month ends',
+      beforeCounting: 'Not counted before',
     }),
   })
 }

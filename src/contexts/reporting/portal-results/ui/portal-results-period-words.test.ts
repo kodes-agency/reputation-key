@@ -70,6 +70,8 @@ describe('earlierNote', () => {
         dataStartLocalDate: '2026-08-20',
         matched: {
           days: 14,
+          shown: { start: '2026-09-17', end: '2026-09-30' },
+          compared: { start: '2026-08-20', end: '2026-09-02' },
           kpis: view.matched?.kpis ?? RESULTS_HEALTHY.kpis,
           ratingDistribution: [],
           priorRatingDistribution: [],

@@ -8,7 +8,6 @@
 // When counting began part-way into the earlier period the rows read the days
 // both periods have and say how many. Pure: the page draws it, tests pin it.
 
-import { addLocalDays } from '#/shared/domain/local-days'
 import { formatNumber } from '#/shared/format/format'
 import {
   MIN_EVENTS,
@@ -127,13 +126,9 @@ function row(
 
 /** The days the grey bars hold: the ones both periods have, or the compared period. */
 function comparedName(data: PortalAnalyticsData, matchedDays: number | null) {
-  const { earlierDates, dataStartLocalDate } = data.periodView
-  if (matchedDays !== null && dataStartLocalDate !== null) {
-    const range = formatDayRange(
-      dataStartLocalDate,
-      addLocalDays(dataStartLocalDate, matchedDays - 1),
-    )
-    return range
+  const { earlierDates, matched } = data.periodView
+  if (matchedDays !== null && matched !== null) {
+    return formatDayRange(matched.compared.start, matched.compared.end)
   }
   return earlierDates === null
     ? 'the compared days'

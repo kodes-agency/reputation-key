@@ -13,7 +13,7 @@ import {
   PERIOD_COMPARE_OFF,
   isPeriod,
   type Period,
-  type PeriodCompare,
+  type PeriodComparison,
 } from '#/shared/domain/period/period-vocabulary'
 
 /** Every first-party source opens on the same defaults; only they are read here. */
@@ -21,7 +21,7 @@ const RESULTS_PERIOD_ADDRESS = createPeriodSearch(firstPartyPeriodProfile(0))
 
 export type PortalResultsPeriodSearch = Readonly<{
   period?: Period
-  compare?: PeriodCompare
+  compare?: PeriodComparison
 }>
 
 function valueAt(search: unknown, key: string): unknown {

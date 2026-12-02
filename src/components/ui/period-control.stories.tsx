@@ -4,7 +4,7 @@
 // stories cover the Google profile. The stories at 320 and 390 px open both
 // sheets; the pending story proves the control keeps naming the shown period.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { playInThemes } from '../../../.storybook/play-in-themes'
 import { firstPartyPeriodProfile } from '#/shared/domain/period/period-profile'
 import { PeriodControl } from './period-control'
@@ -68,6 +68,104 @@ export const CompareTurnedOn: Story = {
     expect(canvas.getAllByText('Previous period').length).toBeGreaterThan(0)
     expect(canvas.getAllByText('Oct 5 – Nov 1').length).toBeGreaterThan(0)
   },
+}
+
+/** Opens Compare with, picks "Pick a month…" and returns the month grid it opens. */
+async function openCompareMonthGrid(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement)
+  const body = within(canvasElement.ownerDocument.body)
+  await userEvent.click(canvas.getByRole('combobox', { name: 'Compare with' }))
+  await userEvent.click(await body.findByRole('option', { name: 'Pick a month…' }))
+  return within(await body.findByRole('group', { name: 'Pick a month' }))
+}
+
+/** A month period: "Pick a month…" is the last row of Compare with and opens the month grid. */
+export const PickAMonthToCompare: Story = {
+  args: { period: '2026-10', compare: 'month_before', dataStartLocalDate: null },
+  render: (args) => <SelectedControl Control={PeriodControl} props={args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const body = within(canvasElement.ownerDocument.body)
+    const grid = await openCompareMonthGrid(canvasElement)
+    // The month being looked at, and the one still running, are drawn disabled with their reason.
+    expect(
+      grid.getByRole('button', {
+        name: 'October 2026, not available: This is the month you are looking at',
+      }),
+    ).toHaveAttribute('aria-disabled', 'true')
+    expect(
+      grid.getByRole('button', {
+        name: /November 2026.*not available: Still in progress/,
+      }),
+    ).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(grid.getByRole('button', { name: 'August 2026' }))
+    await waitFor(() =>
+      expect(body.getByTestId('selection')).toHaveTextContent('2026-10 2026-08'),
+    )
+    expect(canvas.getAllByText('August 2026').length).toBeGreaterThan(0)
+    expect(canvas.getAllByText('Aug 1 – Aug 31').length).toBeGreaterThan(0)
+  },
+}
+
+/** A month counted from 14 July: months wholly before it are disabled with "Not counted before". */
+export const PickAMonthBeforeCountingBegan: Story = {
+  args: {
+    period: '2026-10',
+    compare: 'month_before',
+    dataStartLocalDate: '2026-07-14',
+    firstDataLocalDate: '2026-07-14',
+  },
+  render: (args) => <SelectedControl Control={PeriodControl} props={args} />,
+  play: async ({ canvasElement }) => {
+    const grid = await openCompareMonthGrid(canvasElement)
+    expect(
+      grid.getByRole('button', {
+        name: 'June 2026, not available: Not counted before Jul 14',
+      }),
+    ).toHaveAttribute('aria-disabled', 'true')
+    // July began part-way: it can be picked, and the page reads the days both months have.
+    expect(grid.getByRole('button', { name: 'July 2026' })).not.toHaveAttribute(
+      'aria-disabled',
+    )
+  },
+}
+
+async function pickAMonthAtPhoneWidth(canvasElement: HTMLElement) {
+  const body = within(canvasElement.ownerDocument.body)
+  await userEvent.click(
+    body.getByRole('button', {
+      name: 'Compare with: The month before. Change',
+      hidden: true,
+    }),
+  )
+  const sheet = within(await body.findByRole('dialog'))
+  await userEvent.click(sheet.getByRole('button', { name: 'Pick a month…' }))
+  expect(
+    sheet.getByRole('button', {
+      name: 'October 2026, not available: This is the month you are looking at',
+    }),
+  ).toHaveAttribute('aria-disabled', 'true')
+  await userEvent.click(sheet.getByRole('button', { name: 'August 2026' }))
+  await waitFor(() => expect(body.queryByRole('dialog')).toBeNull())
+  await waitFor(() =>
+    expect(body.getByTestId('selection')).toHaveTextContent('2026-10 2026-08'),
+  )
+}
+
+/** The narrowest phone: "Pick a month…" is the last row of the Compare with sheet. */
+export const PickAMonthToCompare320: Story = {
+  args: { period: '2026-10', compare: 'month_before' },
+  render: (args) => <SelectedControl Control={PeriodControl} props={args} />,
+  parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
+  play: async ({ canvasElement }) => pickAMonthAtPhoneWidth(canvasElement),
+}
+
+/** A common phone width. */
+export const PickAMonthToCompare390: Story = {
+  args: { period: '2026-10', compare: 'month_before' },
+  render: (args) => <SelectedControl Control={PeriodControl} props={args} />,
+  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
+  play: async ({ canvasElement }) => pickAMonthAtPhoneWidth(canvasElement),
 }
 
 /** A source counting for 3 months: last year is disabled with its reason. */

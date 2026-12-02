@@ -7,6 +7,7 @@ import {
   RESULTS_COMPARE_OFF,
   RESULTS_HEALTHY as healthy,
   RESULTS_MATCHED,
+  RESULTS_MATCHED_MONTH,
   RESULTS_SHORTER_MONTH,
   RESULTS_NOTHING_EARLIER,
   RESULTS_THIN,
@@ -479,6 +480,27 @@ export const CountingBeganPartWay320: Story = {
 }
 export const CountingBeganPartWay390: Story = {
   ...CountingBeganPartWay,
+  parameters: PHONE,
+}
+
+/** A month picked against July, counted from 14 July: days 14 to 30 of each are compared. */
+export const MonthCountedFromJul14: Story = {
+  args: { data: RESULTS_MATCHED_MONTH },
+  play: playInThemes(async ({ canvas }) => {
+    await expect(
+      canvas.getByText(
+        'First scan or rating on Jul 14, so the change is read over the same 17 days in both periods.',
+      ),
+    ).toBeVisible()
+    await expect(canvas.getAllByText(/Nov 14 – 30 against Jul 14 – 30/)[0]).toBeVisible()
+  }),
+}
+export const MonthCountedFromJul14At320: Story = {
+  ...MonthCountedFromJul14,
+  parameters: NARROW,
+}
+export const MonthCountedFromJul14At390: Story = {
+  ...MonthCountedFromJul14,
   parameters: PHONE,
 }
 

@@ -343,6 +343,10 @@ quota, ranking, incentive or employment input.
   not at all when counting began after it (`none_yet`) or when it cannot be had
   (`unavailable`: last year before a year of records, or past the 24 months kept). The day
   counting began is `getPortalFirstReadingLocalDate` (the first counted scan or rating).
+  A month can also be set against any other whole month, earlier or later (`?compare=YYYY-MM`,
+  ADR 0050 §10): the matched days are lined up by day number on whichever side counting began
+  part-way into (`periodView.matched.shown` and `.compared` name them), and a month wholly
+  before counting began is disabled in the picker with "Not counted before …".
   The Portals overview reads the same four presets (`portalResultsWindow`, ending
   yesterday) under its own remembered choice; a stored 30, 60 or 90 days reads as the
   nearest preset. With fewer than ten scans the page names the days they fell on instead of

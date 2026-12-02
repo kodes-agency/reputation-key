@@ -10,6 +10,7 @@ import {
   searchWordsReportFixture,
 } from './google-search-words-fixtures'
 import {
+  searchWordsCompareMonthFor,
   searchWordsMonthFor,
   searchWordsMonthLabel,
   searchWordsView,
@@ -465,6 +466,20 @@ describe('searchWordsMonthFor', () => {
 
   it('asks for the month that ended yesterday on the 1st, not for the latest', () => {
     expect(searchWordsMonthFor('2026-11', '2026-11-30')).toBe('2026-11')
+  })
+})
+
+describe('searchWordsCompareMonthFor', () => {
+  it('follows the page when it compares two whole months', () => {
+    expect(searchWordsCompareMonthFor('2026-08', '2026-11', '2026-12-02')).toBe('2026-11')
+    expect(searchWordsCompareMonthFor('2026-11', '2026-08', '2026-12-02')).toBe('2026-08')
+  })
+
+  it('reads the month before, naming both months, when the page does not compare two whole months', () => {
+    expect(searchWordsCompareMonthFor('2026-08', null, '2026-12-02')).toBeUndefined()
+    expect(searchWordsCompareMonthFor('28d', '2026-08', '2026-12-02')).toBeUndefined()
+    // A month still in progress reads the latest month Google has, against the one before it.
+    expect(searchWordsCompareMonthFor('2026-12', '2026-08', '2026-12-02')).toBeUndefined()
   })
 })
 

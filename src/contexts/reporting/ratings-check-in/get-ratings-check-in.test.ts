@@ -93,8 +93,9 @@ function build(
 }
 
 const ask = (
-  period: '28d' | '7d' | '2026-11' | '2027-01' = '28d',
-  compare: 'off' | 'previous' | 'month_before' | 'last_year' = 'off',
+  period: '28d' | '7d' | '2026-08' | '2026-11' | '2027-01' = '28d',
+  compare:
+    'off' | 'previous' | 'month_before' | 'last_year' | `${number}-${number}` = 'off',
 ) => ({ organizationId: ORG, propertyId: PROPERTY, period, compare })
 
 describe('getRatingsCheckIn', () => {
@@ -148,6 +149,33 @@ describe('getRatingsCheckIn', () => {
       status: 'ready',
       point: { rating: 4.3 },
     })
+  })
+
+  it('reads a month against a later month in the same one star read, at the cost of one reply read more', async () => {
+    const { read, getStarCountsByDay, getReplyFigures } = build()
+    const result = await read(ask('2026-08', '2026-11'), reader)
+    if (result.status !== 'ready') throw new Error('expected a report')
+    expect(result.report.period).toMatchObject({
+      compare: '2026-11',
+      comparisonKind: 'month',
+      current: { startLocalDate: '2026-08-01', endLocalDate: '2026-08-31', dayCount: 31 },
+      comparison: {
+        startLocalDate: '2026-11-01',
+        endLocalDate: '2026-11-30',
+        dayCount: 30,
+      },
+    })
+    expect(getStarCountsByDay).toHaveBeenCalledTimes(1)
+    const [, , from, to] = getStarCountsByDay.mock.calls[0] as unknown as [
+      string,
+      string,
+      Date,
+      Date,
+    ]
+    // The read starts at the earlier of the two windows and runs to the end of today.
+    expect(from.toISOString()).toBe('2026-07-31T21:00:00.000Z')
+    expect(to.toISOString()).toBe('2026-12-02T22:00:00.000Z')
+    expect(getReplyFigures).toHaveBeenCalledTimes(2)
   })
 
   it('leaves reply figures out for a reader who may not reply', async () => {

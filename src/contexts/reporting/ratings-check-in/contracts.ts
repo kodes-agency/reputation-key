@@ -3,8 +3,8 @@
 // with (`?compare=`), answered in four bands: the stars guests gave, how many
 // reviews came, how replies are going, and the rating Google shows.
 import { z } from 'zod/v4'
+import { periodCompareChoiceSchema } from '#/shared/dashboard/period-search'
 import {
-  PERIOD_COMPARES,
   PERIOD_COMPARE_OFF,
   isPeriod,
   type Period,
@@ -17,7 +17,7 @@ import type { StarMix } from '#/shared/domain/period/period-change'
 export const getRatingsCheckInDto = z.object({
   propertyId: z.uuid(),
   period: z.custom<Period>(isPeriod),
-  compare: z.enum([...PERIOD_COMPARES, PERIOD_COMPARE_OFF]),
+  compare: periodCompareChoiceSchema,
 })
 
 /** One bar of new reviews: a day or a week, with the stars given in it. */
@@ -98,8 +98,11 @@ export type RatingsPeriodReport = Readonly<{
   key: Period
   kind: PeriodPlan['kind']
   compare: PeriodCompareChoice
-  /** `none`: the comparison asked for is not offered; `off`: the switch is off. */
-  comparisonKind: PeriodCompare | 'none' | typeof PERIOD_COMPARE_OFF
+  /**
+   * `month`: a picked whole month, earlier or later than the period's own.
+   * `none`: the comparison asked for is not offered; `off`: the switch is off.
+   */
+  comparisonKind: PeriodCompare | 'month' | 'none' | typeof PERIOD_COMPARE_OFF
   monthInProgress: boolean
   /** The last day the figures cover: yesterday, in the Property's zone. */
   throughLocalDate: string

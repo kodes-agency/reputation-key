@@ -1,9 +1,9 @@
 // Reporting domain: the windows a Portal's Results page reads for one period
 // (ADR 0050 §10, owner decisions of 2026-12-01). The shared planner works out
 // the dates; this adds what is specific to readings kept by RepKey itself: a
-// period ends on the last whole day, an earlier period may exist only in part
-// (counting began part-way through it), and last year waits for a year of
-// records. Pure: Property-local dates in, Property-local dates and instants out.
+// period ends on the last whole day, the period compared with may exist only in
+// part (counting began part-way through it, or through the shown month when the
+// compared month is a later one), and last year waits for a year of records. Pure: Property-local dates in, Property-local dates and instants out.
 import { addLocalDays, daysBetween, localMidnight } from '#/shared/domain/local-days'
 import {
   firstPartyPeriodProfile,
@@ -28,12 +28,12 @@ export const PORTAL_RESULTS_PROFILE: PeriodProfile = firstPartyPeriodProfile(
 )
 
 /**
- * What the earlier period is, for the page:
+ * What the period compared with is (earlier, or a later month), for the page:
  * - `off`: the Compare switch is off.
- * - `full`: the whole earlier period has records.
- * - `matched`: counting began part-way into it; change is read over the days
- *   both periods have.
- * - `none_yet`: counting began after it ended; there is nothing earlier.
+ * - `full`: both periods have records throughout.
+ * - `matched`: counting began part-way into one of them; change is read over
+ *   the days both periods have, lined up by day number.
+ * - `none_yet`: counting began after it ended; there is nothing to compare with.
  * - `unavailable`: the comparison cannot be had (last year before a year of
  *   records, or before the look-back).
  */
@@ -80,18 +80,33 @@ export function comparisonDataStart(
     : dataStartLocalDate
 }
 
+/**
+ * The days both periods have records for, lined up by day number: counting
+ * began part-way into the compared period (the usual case, it is earlier), or
+ * into the shown one (a later compared month). Null when no day is in both.
+ */
 function overlapOf(
   current: LocalDateWindow,
   earlier: LocalDateWindow,
   dataStartLocalDate: string,
-): MatchedWindows {
-  const lacking = daysBetween(earlier.startLocalDate, dataStartLocalDate)
-  const days = Math.min(earlier.dayCount - lacking, current.dayCount - lacking)
-  const start = addLocalDays(current.startLocalDate, lacking)
+): MatchedWindows | null {
+  const lackingCurrent = Math.max(
+    0,
+    daysBetween(current.startLocalDate, dataStartLocalDate),
+  )
+  const lackingEarlier = Math.max(
+    0,
+    daysBetween(earlier.startLocalDate, dataStartLocalDate),
+  )
+  const skipped = Math.max(lackingCurrent, lackingEarlier)
+  const days = Math.min(current.dayCount, earlier.dayCount) - skipped
+  if (days < 1) return null
+  const currentStart = addLocalDays(current.startLocalDate, skipped)
+  const earlierStart = addLocalDays(earlier.startLocalDate, skipped)
   return {
     days,
-    current: window(start, addLocalDays(start, days - 1)),
-    earlier: window(dataStartLocalDate, addLocalDays(dataStartLocalDate, days - 1)),
+    current: window(currentStart, addLocalDays(currentStart, days - 1)),
+    earlier: window(earlierStart, addLocalDays(earlierStart, days - 1)),
   }
 }
 
@@ -123,10 +138,18 @@ export function resolveResultsWindows(
   if (plan.comparisonKind === 'none' || dates === null) {
     return { ...base, earlierDates: dates, earlierState: 'unavailable' }
   }
-  if (dataStartLocalDate !== null && dataStartLocalDate <= dates.startLocalDate) {
+  const firstDay =
+    plan.current.startLocalDate < dates.startLocalDate
+      ? plan.current.startLocalDate
+      : dates.startLocalDate
+  if (dataStartLocalDate !== null && dataStartLocalDate <= firstDay) {
     return { ...base, earlier: dates, earlierDates: dates, earlierState: 'full' }
   }
-  if (dataStartLocalDate === null || dataStartLocalDate > dates.endLocalDate) {
+  const matched =
+    dataStartLocalDate === null || dataStartLocalDate > dates.endLocalDate
+      ? null
+      : overlapOf(plan.current, dates, dataStartLocalDate)
+  if (matched === null) {
     return { ...base, earlierDates: dates, earlierState: 'none_yet' }
   }
   return {
@@ -134,7 +157,7 @@ export function resolveResultsWindows(
     earlier: dates,
     earlierDates: dates,
     earlierState: 'matched',
-    matched: overlapOf(plan.current, dates, dataStartLocalDate),
+    matched,
   }
 }
 

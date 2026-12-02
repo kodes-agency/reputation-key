@@ -75,6 +75,9 @@ export const getPropertyGoogleSearchWords = createServerFn({ method: 'GET' })
             propertyId: propertyId(data.propertyId),
             ...(data.month === undefined ? {} : { month: data.month }),
             ...(data.compare === undefined ? {} : { compare: data.compare }),
+            ...(data.compareMonth === undefined
+              ? {}
+              : { compareMonth: data.compareMonth }),
             actor,
           })
         } catch (error) {

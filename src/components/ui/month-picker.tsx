@@ -40,6 +40,12 @@ export type MonthGridProps = Readonly<{
   earliestReason: string
   /** The latest month is still running: it reads "so far". Defaults to true. */
   latestInProgress?: boolean
+  /**
+   * Months inside the window that still cannot be chosen, each with its reason:
+   * "This is the month you are looking at", "Still in progress", "Not counted
+   * before Jul 14". They are drawn disabled, never hidden.
+   */
+  disabledMonths?: readonly Readonly<{ month: string; reason: string }>[]
 }>
 
 export type MonthGridCell = Readonly<{
@@ -76,7 +82,9 @@ export function monthGridYears({
   latest,
   earliestReason,
   latestInProgress = true,
+  disabledMonths = [],
 }: Omit<MonthGridProps, 'onValueChange'>): readonly MonthGridYear[] {
+  const reasons = new Map(disabledMonths.map(({ month, reason }) => [month, reason]))
   const first = monthOrdinal(earliest)
   const last = monthOrdinal(latest)
   const years: MonthGridYear[] = []
@@ -87,7 +95,11 @@ export function monthGridYears({
       const key = `${year}-${pad(month)}`
       const ordinal = year * MONTHS_PER_YEAR + index
       const reason =
-        ordinal < first ? earliestReason : ordinal > last ? NOT_STARTED : null
+        ordinal < first
+          ? earliestReason
+          : ordinal > last
+            ? NOT_STARTED
+            : (reasons.get(key) ?? null)
       const soFar = ordinal === last && latestInProgress
       const title = formatMonthYear(monthInstant(year, month), 'UTC') ?? key
       return {

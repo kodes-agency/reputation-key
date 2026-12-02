@@ -26,6 +26,25 @@ type Props = Readonly<{
   onSelectionChange: (selection: PeriodSelection) => void
 }>
 
+/**
+ * The day counting began, when the page knows it: the first reading is read from
+ * just before the earliest window shown, so a date inside the windows is the true
+ * first day (nothing is older), while one at their start only says there is data.
+ * The month grid disables months wholly before a true first day.
+ */
+function firstCountedDay(
+  view: PortalAnalyticsData['periodView'],
+  currentStartLocalDate: string,
+): string | null {
+  const { dataStartLocalDate: began, earlierDates } = view
+  if (began === null) return null
+  const earliest =
+    earlierDates !== null && earlierDates.start < currentStartLocalDate
+      ? earlierDates.start
+      : currentStartLocalDate
+  return began > earliest ? began : null
+}
+
 export function PortalResultsToolbar({
   periodView,
   timezone,
@@ -46,6 +65,7 @@ export function PortalResultsToolbar({
           periodView.dataStartLocalDate,
           periodView.throughLocalDate,
         )}
+        firstDataLocalDate={firstCountedDay(periodView, currentStartLocalDate)}
         profile={PORTAL_RESULTS_PROFILE}
         pending={pending}
         onChange={onSelectionChange}

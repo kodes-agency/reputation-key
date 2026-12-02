@@ -174,6 +174,14 @@ function matchedView(
   )
   return {
     days: windows.matched.days,
+    shown: {
+      start: windows.matched.current.startLocalDate,
+      end: windows.matched.current.endLocalDate,
+    },
+    compared: {
+      start: windows.matched.earlier.startLocalDate,
+      end: windows.matched.earlier.endLocalDate,
+    },
     kpis,
     ratingDistribution: shownDistribution(kpis, 'now', facts.current.distribution),
     priorRatingDistribution: shownDistribution(
@@ -276,14 +284,15 @@ const DATA_START_SLACK_MS = 2 * 86_400_000
  */
 function dataStartBounds(windows: ResultsWindows, timezone: string) {
   const current = instantsOf(windows.current, timezone)
-  const earliest = windows.earlierDates
-    ? instantsOf(windows.earlierDates, timezone).startAt
-    : current.startAt
+  const other = windows.earlierDates
+    ? instantsOf(windows.earlierDates, timezone)
+    : current
   return {
     from: new Date(
-      Math.min(current.startAt.getTime(), earliest.getTime()) - DATA_START_SLACK_MS,
+      Math.min(current.startAt.getTime(), other.startAt.getTime()) - DATA_START_SLACK_MS,
     ),
-    before: current.endAt,
+    // The compared month may be a later one, so counting is looked for up to the end of both.
+    before: new Date(Math.max(current.endAt.getTime(), other.endAt.getTime())),
   }
 }
 

@@ -88,6 +88,82 @@ describe('resolveResultsWindows', () => {
   it('refuses a month the records do not reach', () => {
     expect(resolve({ period: '2020-01' })).toBeNull()
   })
+
+  describe('a month against any other whole month', () => {
+    it('reads an earlier month whole when counting began before it', () => {
+      const windows = resolve({ period: '2026-11', compare: '2026-08' })
+      expect(windows?.plan.comparisonKind).toBe('month')
+      expect(windows?.earlierState).toBe('full')
+      expect(windows?.earlier).toMatchObject({
+        startLocalDate: '2026-08-01',
+        endLocalDate: '2026-08-31',
+      })
+    })
+
+    it('trims to matched days when counting began part-way into an earlier month', () => {
+      // November against July, counted from 14 July: days 14 to 30 of each.
+      const windows = resolve({
+        period: '2026-11',
+        compare: '2026-07',
+        dataStartLocalDate: '2026-07-14',
+      })
+      expect(windows?.earlierState).toBe('matched')
+      expect(windows?.matched).toMatchObject({
+        days: 17,
+        earlier: { startLocalDate: '2026-07-14', endLocalDate: '2026-07-30' },
+        current: { startLocalDate: '2026-11-14', endLocalDate: '2026-11-30' },
+      })
+      expect(windows?.current.dayCount).toBe(30)
+    })
+
+    it('trims to matched days when the compared month is later and counting began inside the shown one', () => {
+      // August against November, counted from 14 August: the shown month is the short side.
+      const windows = resolve({
+        period: '2026-08',
+        compare: '2026-11',
+        dataStartLocalDate: '2026-08-14',
+      })
+      expect(windows?.plan.comparison).toMatchObject({ startLocalDate: '2026-11-01' })
+      expect(windows?.earlierState).toBe('matched')
+      expect(windows?.matched).toMatchObject({
+        days: 17,
+        current: { startLocalDate: '2026-08-14', endLocalDate: '2026-08-30' },
+        earlier: { startLocalDate: '2026-11-14', endLocalDate: '2026-11-30' },
+      })
+      expect(windows?.earlier).toMatchObject({ endLocalDate: '2026-11-30' })
+    })
+
+    it('reads a later month whole when counting began before both', () => {
+      const windows = resolve({ period: '2026-08', compare: '2026-11' })
+      expect(windows?.earlierState).toBe('full')
+      expect(windows?.matched).toBeNull()
+    })
+
+    it('has nothing to compare with when counting began after the compared month ended', () => {
+      const windows = resolve({
+        period: '2026-11',
+        compare: '2026-07',
+        dataStartLocalDate: '2026-09-02',
+      })
+      expect(windows?.earlierState).toBe('none_yet')
+      expect(windows?.earlier).toBeNull()
+    })
+
+    it('stays on the previous month when the month asked for is still running', () => {
+      const windows = resolve({ period: '2026-08', compare: '2026-12' })
+      expect(windows?.plan.comparisonKind).toBe('month_before')
+    })
+
+    it('keeps a month compared with whatever year of records exists', () => {
+      // Last year waits for a year of records; a picked month needs only its own days.
+      const windows = resolve({
+        period: '2026-11',
+        compare: '2026-08',
+        dataStartLocalDate: '2026-07-01',
+      })
+      expect(windows?.earlierState).toBe('full')
+    })
+  })
 })
 
 describe('comparisonDataStart', () => {

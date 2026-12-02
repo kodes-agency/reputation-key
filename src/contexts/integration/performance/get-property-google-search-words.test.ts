@@ -364,6 +364,76 @@ describe('getPropertyGoogleSearchWords', () => {
     expect(readMonths(fetchKeywords)).toEqual(['2026-06', '2026-07'])
   })
 
+  it('reads the month the page compares with, earlier or later, instead of the month before', async () => {
+    const { getWords, fetchKeywords } = setup({
+      '2026-08': month('2026-08', [count('hotel', 40)]),
+      '2026-10': month('2026-10', [count('hotel', 25), count('spa', 5)]),
+    })
+
+    const result = await getWords({
+      propertyId: PROPERTY_ID,
+      month: '2026-08',
+      compareMonth: '2026-10',
+      actor: ACTOR,
+    })
+
+    expect(result).toMatchObject({
+      status: 'ready',
+      data: {
+        month: '2026-08',
+        comparisonMonth: '2026-10',
+        comparison: 'available',
+        rows: [{ keyword: 'hotel', value: 40, comparisonValue: 25 }],
+        comparisonOnlyRows: [{ keyword: 'spa', value: 5 }],
+      },
+    })
+    expect(readMonths(fetchKeywords)).toEqual(['2026-08', '2026-10'])
+  })
+
+  it.each([
+    ['the month itself', '2026-08', '2026-08'],
+    ['a month Google does not serve yet', '2026-08', '2026-11'],
+    ['a month older than Google keeps', '2026-08', '2024-10'],
+    ['no month at all', undefined, '2026-10'],
+  ])(
+    'reads the month before when it is given %s',
+    async (_name, requested, compareMonth) => {
+      const { getWords, fetchKeywords } = setup({})
+
+      const result = await getWords({
+        propertyId: PROPERTY_ID,
+        ...(requested === undefined ? {} : { month: requested }),
+        compareMonth,
+        actor: ACTOR,
+      })
+
+      const first = requested ?? '2026-10'
+      expect(result).toMatchObject({
+        status: 'ready',
+        data: { comparisonMonth: shiftMonth(first, -1) },
+      })
+      expect(readMonths(fetchKeywords)).toContain(shiftMonth(first, -1))
+    },
+  )
+
+  it('does not read a comparison month while comparing is off', async () => {
+    const { getWords, fetchKeywords } = setup({})
+
+    const result = await getWords({
+      propertyId: PROPERTY_ID,
+      month: '2026-08',
+      compare: false,
+      compareMonth: '2026-10',
+      actor: ACTOR,
+    })
+
+    expect(result).toMatchObject({
+      status: 'ready',
+      data: { comparisonMonth: null, comparison: 'off' },
+    })
+    expect(readMonths(fetchKeywords)).toEqual(['2026-08'])
+  })
+
   it.each([
     ['this month', '2026-11'],
     ['a future month', '2027-01'],

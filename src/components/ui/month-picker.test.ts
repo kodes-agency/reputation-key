@@ -38,6 +38,25 @@ describe('monthGridYears', () => {
     expect(years()[1]?.cells[4]).toMatchObject({ value: '2025-05', disabled: false })
   })
 
+  it('disables the months a page names, each with its own reason', () => {
+    const grid = monthGridYears({
+      ...WINDOW,
+      value: null,
+      disabledMonths: [
+        { month: '2026-10', reason: 'This is the month you are looking at' },
+        { month: '2026-11', reason: 'Still in progress: pick it once the month ends' },
+      ],
+    })
+    expect(grid[0]?.cells[9]).toMatchObject({
+      value: '2026-10',
+      disabled: true,
+      reason: 'This is the month you are looking at',
+    })
+    expect(grid[0]?.cells[10]).toMatchObject({ disabled: true, soFar: true })
+    expect(grid[0]?.cells[10]?.name).toContain('not available: Still in progress')
+    expect(grid[0]?.cells[8]).toMatchObject({ value: '2026-09', disabled: false })
+  })
+
   it('disables the months that have not started', () => {
     expect(years()[0]?.cells[11]).toMatchObject({
       value: '2026-12',

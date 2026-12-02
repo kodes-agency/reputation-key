@@ -222,6 +222,8 @@ export const RESULTS_MATCHED: PortalAnalyticsData = {
     earlierState: 'matched',
     matched: {
       days: 14,
+      shown: { start: '2026-09-17', end: '2026-09-30' },
+      compared: { start: '2026-08-20', end: '2026-09-02' },
       kpis: {
         scans: resultsCount(214, 158),
         ratings: resultsCount(61, 47),
@@ -249,6 +251,34 @@ export const RESULTS_MATCHED: PortalAnalyticsData = {
         { stars: 4, count: 12 },
         { stars: 5, count: 22 },
       ],
+    },
+  },
+}
+
+/**
+ * November against July, a month picked with "Pick a month…": counting began on
+ * 14 July, so the change is read over days 14 to 30 of each month.
+ */
+export const RESULTS_MATCHED_MONTH: PortalAnalyticsData = {
+  ...RESULTS_MATCHED,
+  localDays: {
+    start: '2026-11-01',
+    end: '2026-11-30',
+    compareStart: '2026-07-01',
+    compareEnd: '2026-07-31',
+  },
+  periodView: {
+    ...RESULTS_MATCHED.periodView,
+    period: '2026-11',
+    compare: '2026-07',
+    throughLocalDate: '2026-11-30',
+    dataStartLocalDate: '2026-07-14',
+    earlierDates: { start: '2026-07-01', end: '2026-07-31', dayCount: 31 },
+    matched: RESULTS_MATCHED.periodView.matched && {
+      ...RESULTS_MATCHED.periodView.matched,
+      days: 17,
+      shown: { start: '2026-11-14', end: '2026-11-30' },
+      compared: { start: '2026-07-14', end: '2026-07-30' },
     },
   },
 }

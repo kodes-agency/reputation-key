@@ -2,9 +2,10 @@
 // and the comparison with their dates, and the sheets they open. Each sheet is a
 // radio group of choices that name their dates; the time range sheet also holds
 // the month grid, so a month is one tap away without a second surface.
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
+import { useState } from 'react'
 import { MonthGrid } from '#/components/ui/month-picker'
-import { Spinner } from '#/components/ui/button'
+import { Button, Spinner } from '#/components/ui/button'
 import { PickerButton } from '#/components/ui/button-layouts'
 import { Label } from '#/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '#/components/ui/radio-group'
@@ -16,8 +17,17 @@ import {
   SheetTitle,
 } from '#/components/ui/sheet'
 import { cn } from '#/shared/class-names/utils'
-import type { Period } from '#/shared/domain/period/period-vocabulary'
-import type { PeriodCompareOption, PeriodOption } from './period-control-words'
+import {
+  isPeriodMonth,
+  type Period,
+  type PeriodComparison,
+} from '#/shared/domain/period/period-vocabulary'
+import {
+  PICK_A_MONTH_COMPARE,
+  type CompareMonthGrid,
+  type PeriodCompareOption,
+  type PeriodOption,
+} from './period-control-words'
 
 export type PhonePickerProps = Readonly<{
   /** "Time range" or "Compare with": the control's name. */
@@ -165,38 +175,84 @@ export type CompareSheetProps = Readonly<{
   onOpenChange: (open: boolean) => void
   value: string
   options: readonly PeriodCompareOption[]
-  onChoose: (compare: PeriodCompareOption['value']) => void
+  /** The month grid behind "Pick a month…"; null for a preset, which has none. */
+  months: CompareMonthGrid | null
+  onChoose: (compare: PeriodComparison) => void
 }>
+
+const PICK_ROW_ID = 'period-compare-pick-a-month'
 
 export function CompareSheet({
   open,
   onOpenChange,
   value,
   options,
+  months,
   onChoose,
 }: CompareSheetProps) {
+  const [picking, setPicking] = useState(false)
+  const change = (next: boolean) => {
+    if (!next) setPicking(false)
+    onOpenChange(next)
+  }
   return (
-    <SheetShell open={open} onOpenChange={onOpenChange} title="Compare with">
-      <RadioGroup
-        aria-label="Compare with"
-        value={value}
-        onValueChange={(next) => {
-          const option = options.find((candidate) => candidate.value === next)
-          if (option && !option.disabled) onChoose(option.value)
-        }}
-        className="gap-0"
-      >
-        {options.map((option) => (
-          <ChoiceRow
-            key={option.value}
-            id={`period-compare-${option.value}`}
-            value={option.value}
-            label={option.label}
-            detail={option.dates ?? option.reason ?? ''}
-            disabled={option.disabled}
+    <SheetShell open={open} onOpenChange={change} title="Compare with">
+      {picking && months ? (
+        <>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setPicking(false)}
+          >
+            <ChevronLeft aria-hidden="true" />
+            Back
+          </Button>
+          <MonthGrid
+            value={isPeriodMonth(value) ? value : null}
+            {...months}
+            onValueChange={(month) => {
+              setPicking(false)
+              onChoose(month as PeriodComparison)
+            }}
           />
-        ))}
-      </RadioGroup>
+        </>
+      ) : (
+        <>
+          <RadioGroup
+            aria-label="Compare with"
+            value={value}
+            onValueChange={(next) => {
+              const option = options.find((candidate) => candidate.value === next)
+              if (option && !option.disabled) onChoose(option.value)
+            }}
+            className="gap-0"
+          >
+            {options.map((option) => (
+              <ChoiceRow
+                key={option.value}
+                id={`period-compare-${option.value}`}
+                value={option.value}
+                label={option.label}
+                detail={option.dates ?? option.reason ?? ''}
+                disabled={option.disabled}
+              />
+            ))}
+          </RadioGroup>
+          {months ? (
+            <Button
+              id={PICK_ROW_ID}
+              type="button"
+              variant="ghost"
+              touch
+              onClick={() => setPicking(true)}
+            >
+              {PICK_A_MONTH_COMPARE}
+              <ChevronRight aria-hidden="true" />
+            </Button>
+          ) : null}
+        </>
+      )}
     </SheetShell>
   )
 }

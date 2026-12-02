@@ -13,7 +13,7 @@
 // it loads the control keeps naming the shown period and puts a spinner and
 // "Loading…" on the control that was used, so a manager sees both what they are
 // reading and that the next one is coming.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Button, Spinner } from '#/components/ui/button'
 import { Label } from '#/components/ui/label'
 import { MonthPicker, MONTH_PICKER_LABEL } from '#/components/ui/month-picker'
@@ -22,6 +22,7 @@ import {
   Select,
   SelectContent,
   SelectItem,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from '#/components/ui/select'
@@ -34,14 +35,18 @@ import {
 } from '#/shared/domain/period/period-plan'
 import type { PeriodProfile } from '#/shared/domain/period/period-profile'
 import {
+  canonicalCompare,
   isComparing,
+  isPeriodMonth,
   isPeriodPreset,
   type Period,
-  type PeriodCompare,
   type PeriodCompareChoice,
+  type PeriodComparison,
 } from '#/shared/domain/period/period-vocabulary'
 import { CompareSheet, PhonePicker, RangeSheet } from './period-control-sheets'
 import {
+  PICK_A_MONTH_COMPARE,
+  compareMonthGrid,
   formatPeriodRange,
   periodCompareLabel,
   periodCompareOptions,
@@ -49,6 +54,7 @@ import {
   periodOptions,
   periodSelectionAfter,
   periodSelectionWithSwitch,
+  type CompareMonthGrid,
   type PeriodSelection,
 } from './period-control-words'
 
@@ -61,6 +67,12 @@ export type PeriodControlProps = Readonly<{
   throughLocalDate: string
   /** The first day the source has data, or null when it reaches the look-back. */
   dataStartLocalDate?: string | null
+  /**
+   * The first day with a counted reading, as it is (not lifted to a year back),
+   * so a month wholly before it is disabled with "Not counted before …". Null
+   * when the source has data back to the look-back.
+   */
+  firstDataLocalDate?: string | null
   /** How the source differs: its look-back, its defaults, its reasons. */
   profile: PeriodProfile
   /** What was just chosen and is still loading; the control keeps naming the shown period. */
@@ -71,6 +83,8 @@ export type PeriodControlProps = Readonly<{
 const PERIOD_LABEL = 'Time range'
 const COMPARE_LABEL = 'Compare with'
 const COMPARE_SWITCH_LABEL = 'Compare'
+/** The Select value of the last row; never the selected value, so choosing it always fires. */
+const PICK_MONTH_VALUE = 'pick-a-month'
 const SPIN = (
   <span className="inline-flex size-3.5 shrink-0 text-primary [&_svg]:size-full">
     <Spinner />
@@ -112,6 +126,59 @@ function pairLine(
   }
 }
 
+/** Which control was just used and is still loading its answer. */
+function pendingFlags(
+  pending: PeriodSelection | null,
+  period: Period,
+  compare: PeriodCompareChoice,
+) {
+  const samePeriod = pending !== null && pending.period === period
+  return {
+    periodPending: pending !== null && pending.period !== period,
+    comparePending:
+      samePeriod &&
+      isComparing(pending.compare) &&
+      isComparing(compare) &&
+      pending.compare !== compare,
+    switchPending: samePeriod && isComparing(pending.compare) !== isComparing(compare),
+  }
+}
+
+/**
+ * The comparison on screen in words: the choice the planner reads (a month the
+ * source cannot compare with is the default, still on), its label and dates, and
+ * the choices Compare with offers.
+ */
+function compareWords(
+  input: Readonly<{
+    period: Period
+    compare: PeriodCompareChoice
+    planned: PeriodPlan | null
+    through: string
+    profile: PeriodProfile
+    dataStart: string | null
+  }>,
+) {
+  const { period, planned, through, profile, dataStart } = input
+  const shownChoice = planned?.compare ?? canonicalCompare(period, input.compare)
+  const compareOptions = periodCompareOptions(
+    period,
+    through,
+    profile,
+    dataStart,
+    shownChoice,
+  )
+  const shown = isComparing(shownChoice)
+    ? compareOptions.find((option) => option.value === shownChoice)
+    : undefined
+  return {
+    shownChoice,
+    compareOptions,
+    compareLabel: isComparing(shownChoice) ? periodCompareLabel(period, shownChoice) : '',
+    compareDates: shown?.dates ?? shown?.reason ?? '',
+  }
+}
+
 /** What the control says about the shown selection, worked out once per render. */
 function describeControl({
   period,
@@ -120,6 +187,7 @@ function describeControl({
   through,
   profile,
   dataStart,
+  firstData,
 }: Readonly<{
   period: Period
   compare: PeriodCompareChoice
@@ -127,6 +195,7 @@ function describeControl({
   through: string
   profile: PeriodProfile
   dataStart: string | null
+  firstData: string | null
 }>) {
   const plan = planPeriod({
     period,
@@ -136,31 +205,18 @@ function describeControl({
     dataStartLocalDate: dataStart,
   })
   const planned = plan.status === 'planned' ? plan.plan : null
-  const compareOptions = periodCompareOptions(period, through, profile, dataStart)
-  const shownCompare = isComparing(compare)
-    ? compareOptions.find((option) => option.value === compare)
-    : undefined
   const presets = periodOptions(through, profile, dataStart)
   const months = periodMonths(through, profile)
   const latest = months.at(-1) ?? period
   return {
+    ...pendingFlags(pending, period, compare),
+    ...compareWords({ period, compare, planned, through, profile, dataStart }),
     pair: pairLine(planned, isComparing(compare), yearOf(through)),
     periodLabel: periodLabel(period, planned?.monthInProgress ?? false),
-    compareLabel: isComparing(compare) ? periodCompareLabel(period, compare) : '',
+    compareMonths: isPeriodMonth(period)
+      ? compareMonthGrid(period, through, profile, firstData)
+      : null,
     periodDates: planned ? formatPeriodRange(planned.current, yearOf(through)) : '',
-    compareOptions,
-    compareDates: shownCompare?.dates ?? shownCompare?.reason ?? '',
-    periodPending: pending !== null && pending.period !== period,
-    comparePending:
-      pending !== null &&
-      pending.period === period &&
-      isComparing(pending.compare) &&
-      isComparing(compare) &&
-      pending.compare !== compare,
-    switchPending:
-      pending !== null &&
-      pending.period === period &&
-      isComparing(pending.compare) !== isComparing(compare),
     presets,
     rangeOptions: presets.map(({ value, label }): RangeOption<string> => ({
       value,
@@ -248,22 +304,33 @@ function DesktopCompareSelect({
   compareLabel,
   compareDates,
   options,
+  months,
   isLoading,
   onChoose,
 }: Readonly<{
-  compare: PeriodCompare
+  compare: PeriodComparison
   compareLabel: string
   compareDates: string
   options: ReadonlyArray<CompareOption>
+  /** The month grid behind "Pick a month…"; null for a preset, which has none. */
+  months: CompareMonthGrid | null
   isLoading: boolean
-  onChoose: (next: PeriodCompare) => void
+  onChoose: (next: PeriodComparison) => void
 }>) {
+  const [monthOpen, setMonthOpen] = useState(false)
+  // The grid opens once the Select has closed and handed focus back, or that
+  // hand-back would count as a click outside the grid and close it again.
+  const pickedMonthRow = useRef(false)
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="relative flex flex-col gap-1.5">
       <span className="text-xs font-semibold text-muted-foreground">{COMPARE_LABEL}</span>
       <Select
         value={compare}
         onValueChange={(next) => {
+          if (next === PICK_MONTH_VALUE) {
+            pickedMonthRow.current = true
+            return
+          }
           const option = options.find((candidate) => candidate.value === next)
           if (option && !option.disabled) onChoose(option.value)
         }}
@@ -277,7 +344,14 @@ function DesktopCompareSelect({
             </span>
           </SelectValue>
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent
+          onCloseAutoFocus={(event) => {
+            if (!pickedMonthRow.current) return
+            pickedMonthRow.current = false
+            event.preventDefault()
+            setMonthOpen(true)
+          }}
+        >
           {options.map((option) => (
             <SelectItem
               key={option.value}
@@ -290,8 +364,28 @@ function DesktopCompareSelect({
               </span>
             </SelectItem>
           ))}
+          {months ? (
+            <>
+              <SelectSeparator />
+              <SelectItem value={PICK_MONTH_VALUE}>{PICK_A_MONTH_COMPARE}</SelectItem>
+            </>
+          ) : null}
         </SelectContent>
       </Select>
+      {months ? (
+        <MonthPicker
+          value={isPeriodMonth(compare) ? compare : null}
+          {...months}
+          open={monthOpen}
+          onOpenChange={setMonthOpen}
+          onValueChange={(month) => onChoose(month as PeriodComparison)}
+        >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-0"
+          />
+        </MonthPicker>
+      ) : null}
     </div>
   )
 }
@@ -319,6 +413,7 @@ export function PeriodControl({
   compare,
   throughLocalDate: through,
   dataStartLocalDate = null,
+  firstDataLocalDate = null,
   profile,
   pending = null,
   onChange,
@@ -331,6 +426,7 @@ export function PeriodControl({
     through,
     profile,
     dataStart: dataStartLocalDate,
+    firstData: firstDataLocalDate,
   })
   const isPreset = isPeriodPreset(period)
 
@@ -344,7 +440,7 @@ export function PeriodControl({
     setSheet(null)
     onChange(periodSelectionWithSwitch({ period, compare }, on, profile.defaultCompare))
   }
-  const chooseCompare = (next: PeriodCompare) => {
+  const chooseCompare = (next: PeriodComparison) => {
     setSheet(null)
     onChange(
       periodSelectionAfter(
@@ -400,12 +496,13 @@ export function PeriodControl({
           isLoading={view.switchPending}
           onToggle={toggleCompare}
         />
-        {isComparing(compare) ? (
+        {isComparing(view.shownChoice) ? (
           <DesktopCompareSelect
-            compare={compare}
+            compare={view.shownChoice}
             compareLabel={view.compareLabel}
             compareDates={view.compareDates}
             options={view.compareOptions}
+            months={view.compareMonths}
             isLoading={view.comparePending}
             onChoose={chooseCompare}
           />
@@ -435,8 +532,9 @@ export function PeriodControl({
       <CompareSheet
         open={sheet === 'compare'}
         onOpenChange={(open) => setSheet(open ? 'compare' : null)}
-        value={isComparing(compare) ? compare : ''}
+        value={isComparing(view.shownChoice) ? view.shownChoice : ''}
         options={view.compareOptions}
+        months={view.compareMonths}
         onChoose={chooseCompare}
       />
     </section>

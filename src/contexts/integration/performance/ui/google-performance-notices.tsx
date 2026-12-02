@@ -59,7 +59,7 @@ export function GooglePerformanceComparisonNote({
   if (status === 'ready' || status === 'off') return null
   const period = report.period.key
   const fallback = googlePerformanceCompareDefault(period)
-  const toFallback = kind === 'last_year' || kind === 'none'
+  const toFallback = kind === 'last_year' || kind === 'month' || kind === 'none'
   const fallbackAction = toFallback ? (
     <Button
       variant="outline"
