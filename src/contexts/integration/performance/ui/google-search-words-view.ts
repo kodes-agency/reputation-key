@@ -11,7 +11,6 @@ import { formatMonthYear, formatNumber } from '#/shared/format/format'
 import {
   coverageLine,
   fewerThanText,
-  phrasesText,
   searchWordsAnswer,
 } from './google-search-words-answer'
 import {
@@ -31,6 +30,7 @@ import {
   type SearchGroup,
 } from './google-search-words-groups'
 import { searchList, type SearchListGroup } from './google-search-words-list'
+import { pairRows } from '#/shared/domain/period/paired-columns'
 
 const MONTH_PATTERN = /^[0-9]{4}-(0[1-9]|1[0-2])$/
 /** Google adds a month's search words up to this many days into the next month. */
@@ -88,14 +88,6 @@ export type SearchWordsInput = Readonly<{
   confirmedThrough: string
 }>
 
-export type BarSegment = Readonly<{
-  id: GroupId
-  label: string
-  weight: number
-  /** Spoken and hover text: "Your area: 640, 39%". */
-  tip: string
-}>
-
 export type GroupLine = Readonly<{
   id: GroupId
   label: string
@@ -104,8 +96,14 @@ export type GroupLine = Readonly<{
   /** People ("1,204") or phrases ("14"), and the unit under it for phrases. */
   value: string
   unit: string | null
-  /** "39% of counted" (people) or "41% of phrases"; empty when no share is claimed. */
+  /** "39% of counted" (people) or "41% of phrases"; empty when no share is claimed or the bars count matched phrases. */
   share: string
+  /** The compared figure on the same matched phrases, "229 in Sep"; null when no month is drawn. */
+  was: string | null
+  /** The paired bars on one zero-based scale shared by every group: 0 to 1 of the track. */
+  bars: Readonly<{ shown: number; compared: number | null }>
+  /** Spoken text for the bars: "Your name: 251 in October 2026, 229 in September 2026". */
+  barWords: string
   change:
     | Readonly<{ kind: 'change'; change: GooglePerformanceChangeV2 }>
     | Readonly<{ kind: 'none'; text: string }>
@@ -134,13 +132,14 @@ export type SearchWordsView =
       monthLine: string
       /** Said when the page is on a preset and the newest month is not in yet. */
       early: Readonly<{ text: string; switchTo: SwitchPeriod }> | null
-      /** The line above the bar: what the bar counts. */
+      /** The line above the bars: what they count. */
       caption: string
-      bar: readonly BarSegment[]
-      /** The month before as a thinner bar; null when it is not drawn. */
-      barBefore: readonly BarSegment[] | null
-      monthShort: string
-      comparisonShort: string | null
+      /** The compared month named for a change, "September" ("September 2025" across years); empty when none is read. */
+      comparedName: string
+      /** "October against September", the header chip; null when no pair of months is drawn. */
+      pairLabel: string | null
+      /** The key's two chips: the shown month, then the compared one (null when not drawn). */
+      key: Readonly<{ shown: string; compared: string | null }>
       groups: readonly GroupLine[]
       /** One line about the comparison: a note, or a total with its change. */
       compare: Readonly<{ lead: string; change: GooglePerformanceChangeV2 | null }> | null
@@ -200,24 +199,13 @@ function lineOf(group: SearchGroup, hasKinds: boolean): string {
   return examples || 'none this month'
 }
 
-function segments(month: MonthGroups, label: string): readonly BarSegment[] {
-  return GROUP_IDS.flatMap((id) => {
-    const group = month.groups[id]
-    if (group.weight <= 0) return []
-    const weight =
-      month.mode === 'people' ? formatNumber(group.weight) : phrasesText(group.weight)
-    return [
-      {
-        id,
-        label: SEARCH_GROUP_LABEL[id],
-        weight: group.weight,
-        tip: `${label ? `${label} · ` : ''}${SEARCH_GROUP_LABEL[id]}: ${weight}, ${percent(group.weight / month.weight)}`,
-      },
-    ]
-  })
-}
-
 type Pair = ReturnType<typeof pairChange>
+
+type LineBase = Readonly<{
+  line: Omit<GroupLine, 'bars'>
+  shown: number
+  compared: number | null
+}>
 
 function groupLines(
   now: MonthGroups,
@@ -225,9 +213,10 @@ function groupLines(
   cutAt: number | null,
   hasKinds: boolean,
   earlier: MonthGroups | null,
+  names: Readonly<{ shown: string; compared: string; comparedShort: string }>,
 ): readonly GroupLine[] {
   const people = now.mode === 'people'
-  return GROUP_IDS.filter(
+  const bases: readonly LineBase[] = GROUP_IDS.filter(
     (id) =>
       id === 'other' ||
       now.groups[id].rows.length > 0 ||
@@ -235,23 +224,42 @@ function groupLines(
   ).map((id) => {
     const group = now.groups[id]
     const total = pair?.byGroup[id]
-    return {
+    // With a month drawn, the bar and its number count the same matched phrases.
+    const shown = total ? total.now : people ? group.sum : group.rows.length
+    const compared = total ? total.was : null
+    const phrases = group.rows.length
+    const entry: LineBase['line'] = {
       id,
       label: SEARCH_GROUP_LABEL[id],
       line: lineOf(group, hasKinds),
-      value: people ? formatNumber(group.sum) : String(group.rows.length),
-      unit: people ? null : group.rows.length === 1 ? 'phrase' : 'phrases',
+      value: formatNumber(shown),
+      unit: people ? null : phrases === 1 ? 'phrase' : 'phrases',
       share:
-        cutAt !== null || now.weight === 0
+        pair !== null || cutAt !== null || now.weight === 0
           ? ''
           : `${percent(group.weight / now.weight)} ${people ? 'of counted' : 'of phrases'}`,
+      was:
+        compared === null ? null : `${formatNumber(compared)} in ${names.comparedShort}`,
+      barWords:
+        compared === null
+          ? `${SEARCH_GROUP_LABEL[id]}: ${formatNumber(shown)}`
+          : `${SEARCH_GROUP_LABEL[id]}: ${formatNumber(shown)} in ${names.shown}, ${formatNumber(compared)} in ${names.compared}`,
       change: total
         ? total.searches > 0
           ? { kind: 'change' as const, change: changeOf(total.now, total.was) }
           : { kind: 'none' as const, text: 'no phrase counted both months' }
         : null,
     }
+    return { line: entry, shown, compared }
   })
+  const shares = pairRows(bases)
+  return bases.map(({ line }, index) => ({
+    ...line,
+    bars: {
+      shown: shares[index]?.shownShare ?? 0,
+      compared: shares[index]?.comparedShare ?? null,
+    },
+  }))
 }
 
 type Compare = Extract<SearchWordsView, { kind: 'groups' }>['compare']
@@ -427,27 +435,44 @@ function earlyNote(
 type GroupsView = Extract<SearchWordsView, { kind: 'groups' }>
 
 /** The line above the bar: what the bar counts. */
-function captionOf(label: string, now: MonthGroups, cutAt: number | null): string {
+function captionOf(
+  label: string,
+  now: MonthGroups,
+  cutAt: number | null,
+  pair: Pair | null,
+): string {
   const what =
     cutAt !== null
       ? `the first ${formatNumber(cutAt)} phrases Google sent, by what people typed`
-      : now.mode === 'people'
-        ? 'people Google counted, by what they typed. A person who typed two phrases is in both.'
-        : 'every phrase Google listed, by what people typed'
+      : pair !== null && pair.total.searches > 0
+        ? `people on the ${pair.total.searches} phrases counted in both months, by what they typed. A person who typed two phrases is in both.`
+        : now.mode === 'people'
+          ? 'people Google counted, by what they typed. A person who typed two phrases is in both.'
+          : 'every phrase Google listed, by what people typed'
   return `${label} · ${what}`
+}
+
+function comparedNameOf(report: PropertyGoogleSearchWordsReportV1): string {
+  const compared = report.comparisonMonth ?? ''
+  return report.month.slice(0, 4) === compared.slice(0, 4)
+    ? monthName(compared)
+    : searchWordsMonthLabel(compared)
+}
+
+/** "October against September"; the year joins a month only when the two years differ. */
+function pairLabelOf(report: PropertyGoogleSearchWordsReportV1): string | null {
+  if (report.comparisonMonth === null) return null
+  const sameYear = report.month.slice(0, 4) === report.comparisonMonth.slice(0, 4)
+  const name = (month: string): string =>
+    sameYear ? monthName(month) : searchWordsMonthLabel(month)
+  return `${name(report.month)} against ${name(report.comparisonMonth)}`
 }
 
 type ComparisonParts = Readonly<{
   pair: Pair | null
   fields: Pick<
     GroupsView,
-    | 'barBefore'
-    | 'comparisonShort'
-    | 'compare'
-    | 'comparisonCut'
-    | 'changesNote'
-    | 'news'
-    | 'list'
+    'pairLabel' | 'compare' | 'comparisonCut' | 'changesNote' | 'news' | 'list'
   >
 }>
 
@@ -460,16 +485,10 @@ function comparisonParts(
 ): ComparisonParts {
   const comparable = before !== null && cutAt === null
   const pair = comparable && now.mode === 'people' ? pairChange(now, before.groups) : null
-  const previous =
-    report.comparisonMonth === null ? '' : searchWordsMonthLabel(report.comparisonMonth)
   return {
     pair,
     fields: {
-      barBefore:
-        comparable && !before.cut && before.groups.phrases > 0
-          ? segments(before.groups, previous)
-          : null,
-      comparisonShort: previous === '' ? null : previous.slice(0, 3),
+      pairLabel: pair && pair.total.searches > 0 ? pairLabelOf(report) : null,
       compare:
         report.comparison === 'off'
           ? null
@@ -477,7 +496,7 @@ function comparisonParts(
       comparisonCut: comparable && before.cut ? comparisonCutNote(report, before) : null,
       changesNote:
         pair && pair.total.searches > 0
-          ? `Changes use only the ${pair.total.searches} phrases counted in both months, so a phrase that slipped below the line doesn't pull a group down.`
+          ? `Bars, numbers and changes use only the ${pair.total.searches} phrases counted in both months, so a phrase that slipped below the line doesn't pull a group down.`
           : null,
       news: comparable ? newsLines(report, now, before) : [],
       list: searchList(now, comparable ? before : null),
@@ -511,10 +530,20 @@ export function searchWordsView(input: SearchWordsInput): SearchWordsView {
     hint,
     monthLine: monthLineOf(report.month, input.periodKey),
     early: earlyNote(report, input),
-    caption: captionOf(month, now, cutAt),
-    bar: cutAt !== null ? [] : segments(now, month),
-    monthShort: month.slice(0, 3),
-    groups: groupLines(now, pair, cutAt, input.family !== null, before?.groups ?? null),
+    caption: captionOf(month, now, cutAt, pair),
+    comparedName: report.comparisonMonth === null ? '' : comparedNameOf(report),
+    key: {
+      shown: month,
+      compared:
+        pair && pair.total.searches > 0 && report.comparisonMonth !== null
+          ? searchWordsMonthLabel(report.comparisonMonth)
+          : null,
+    },
+    groups: groupLines(now, pair, cutAt, input.family !== null, before?.groups ?? null, {
+      shown: month,
+      compared: searchWordsMonthLabel(report.comparisonMonth ?? ''),
+      comparedShort: monthName(report.comparisonMonth ?? '').slice(0, 3),
+    }),
     coverage: coverageLine(now, cutAt),
     ...fields,
   }

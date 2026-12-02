@@ -67,7 +67,11 @@ const withRead = (read: typeof getPropertyGoogleSearchWords): Story['args'] => (
 const PHONE_320 = { viewport: { defaultViewport: 'mobileNarrow' } } as const
 const PHONE_390 = { viewport: { defaultViewport: 'mobileStaff' } } as const
 
-/** Compare on: the answer, one bar, a line per group with its change, every search behind a tap. */
+/**
+ * Compare on: the answer, a paired bar row per group (the month picked in the group's
+ * hue, September in outlined grey) on the phrases counted in both months, the month
+ * pair named in the header, every search behind a tap.
+ */
 export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -79,11 +83,28 @@ export const Default: Story = {
       canvasElement.querySelectorAll('[data-slot="search-word-group"]'),
     ).toHaveLength(5)
     await expect(
-      canvas.getByText(/^Changes use only the 6 phrases counted in both months/),
+      canvas.getByText(/^Bars, numbers and changes use only the 6 phrases counted/),
     ).toBeVisible()
+    await expect(canvas.getByText('October against September')).toBeVisible()
+    const key = canvasElement.querySelector('[data-slot="compare-key"]')
+    await expect(key?.querySelector('[data-period="shown"]')).toHaveTextContent(
+      'October 2026',
+    )
+    await expect(key?.querySelector('[data-period="compared"]')).toHaveTextContent(
+      'September 2026',
+    )
+    await expect(canvas.getByText(/· 61 in Sep/)).toBeVisible()
+    // one shown bar and one grey compared bar for each group that has a figure
+    await expect(
+      canvasElement.querySelectorAll('[data-bar="shown"]').length,
+    ).toBeGreaterThan(0)
+    await expect(canvasElement.querySelectorAll('[data-bar="compared"]')).toHaveLength(
+      canvasElement.querySelectorAll('[data-bar="shown"]').length,
+    )
   },
 }
 
+/** Compare off: one bar per group in its hue, no grey, no pair chip, a key of one. */
 export const CompareOff: Story = {
   args: {
     comparing: false,
@@ -99,6 +120,16 @@ export const CompareOff: Story = {
         })),
       }),
     ),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await canvas.findByText('Most found you without your name')
+    await expect(canvas.queryByText('October against September')).toBeNull()
+    await expect(canvasElement.querySelectorAll('[data-bar="compared"]')).toHaveLength(0)
+    await expect(
+      canvasElement.querySelectorAll('[data-bar="shown"]').length,
+    ).toBeGreaterThan(0)
+    await expect(canvasElement.querySelector('[data-period="compared"]')).toBeNull()
   },
 }
 
@@ -131,6 +162,7 @@ export const Phone320: Story = {
   parameters: PHONE_320,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    await expect(await canvas.findByText('October against September')).toBeVisible()
     const toggle = await canvas.findByRole('button', { name: 'See every search' })
     await expect(canvas.queryByText('where to stay near the aquarium')).toBeNull()
     await userEvent.click(toggle)
@@ -145,6 +177,10 @@ export const Phone390: Story = {
   parameters: PHONE_390,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    await expect(await canvas.findByText('October against September')).toBeVisible()
+    await expect(
+      canvasElement.ownerDocument.documentElement.scrollWidth,
+    ).toBeLessThanOrEqual(canvasElement.ownerDocument.documentElement.clientWidth)
     await userEvent.click(await canvas.findByRole('button', { name: 'See every search' }))
     await expect(canvas.getByLabelText('Every search, grouped, scrollable')).toBeVisible()
   },

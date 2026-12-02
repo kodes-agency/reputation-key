@@ -19,7 +19,7 @@ export const BAND_INK = {
   groupArea: 'bg-chart-2',
   groupWant: 'bg-chart-4',
   groupKind: 'bg-chart-3',
-  groupOther: 'bg-muted-foreground/35',
+  groupOther: 'bg-chart-5',
 } as const
 
 /**
