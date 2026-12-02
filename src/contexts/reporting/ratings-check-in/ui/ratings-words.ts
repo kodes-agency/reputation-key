@@ -9,6 +9,7 @@ import {
   type TimeChange,
 } from '#/shared/domain/period/period-change'
 import type { LocalDateWindow } from '#/shared/domain/period/period-plan'
+import { windowWords } from '#/shared/domain/period/compare-window-words'
 import {
   formatLocalDate,
   formatMonthName,
@@ -50,14 +51,12 @@ const monthName = (localDate: string): string => {
   return formatMonthName(new Date(Date.UTC(year, month - 1, 1)), 'UTC') ?? localDate
 }
 
-/** Both ends of a window, "Nov 3 – Nov 30", years only when it is not this year's. */
+/** Both ends of a window, "Nov 3 – 30", years only when it is not this year's. */
 export function windowText(window: LocalDateWindow, referenceYear: number): string {
   const withYear =
     Number(window.startLocalDate.slice(0, 4)) !== referenceYear ||
     Number(window.endLocalDate.slice(0, 4)) !== referenceYear
-  const day = (localDate: string) =>
-    formatLocalDate(localDate, { year: withYear }) ?? localDate
-  return `${day(window.startLocalDate)} – ${day(window.endLocalDate)}`
+  return windowWords(window, withYear)
 }
 
 /** What the earlier window is called in a sentence: "the 28 days before", "October". */
@@ -106,6 +105,13 @@ export type ChangeView = Readonly<{
   moved: boolean
   /** Whether a rise is good news; false for the stars that are bad when they grow. */
   risingIsGood: boolean
+  /** What `MetricDelta` draws, so one renderer writes every change (VISUAL-SYSTEM §5). */
+  delta: Readonly<{
+    value: number
+    unit: 'count' | 'stars' | 'share' | 'time'
+    percent?: number | null
+    noneIn?: string
+  }>
 }>
 
 const signOf = (value: number): string => (value < 0 ? MINUS : '+')
@@ -120,20 +126,32 @@ const leadOf = (direction: ChangeView['direction']): string =>
 
 export function countChangeView(
   change: CountChange,
-  options: Readonly<{ risingIsGood?: boolean }> = {},
+  options: Readonly<{
+    risingIsGood?: boolean
+    /** The compared window by name, "October": what "none in …" says when it had none. */
+    noneIn?: string
+    /** Overrides the noise test when another rule (the per-day rule) decides what matters. */
+    moved?: boolean
+  }> = {},
 ): ChangeView {
   const direction = directionOf(change.diff)
   const count = `${signOf(change.diff)}${formatNumber(Math.abs(change.diff))}`
   const tail =
     change.percent === null
-      ? ' · none before'
+      ? ` · none in ${options.noneIn ?? 'the compared period'}`
       : ` · ${formatSignedPercent(change.percent)}`
   return {
     text: direction === 'flat' ? 'No change' : `${count}${tail}`,
     lead: leadOf(direction),
     direction,
-    moved: !change.noise,
+    moved: options.moved ?? !change.noise,
     risingIsGood: options.risingIsGood ?? true,
+    delta: {
+      value: change.diff,
+      unit: 'count',
+      percent: change.percent,
+      ...(options.noneIn === undefined ? {} : { noneIn: options.noneIn }),
+    },
   }
 }
 
@@ -148,6 +166,7 @@ export function averageChangeView(change: AverageChange): ChangeView {
     direction,
     moved: !change.noise,
     risingIsGood: true,
+    delta: { value: change.diff, unit: 'stars' },
   }
 }
 
@@ -162,6 +181,7 @@ export function shareChangeView(change: ShareChange): ChangeView {
     direction,
     moved: !change.noise,
     risingIsGood: true,
+    delta: { value: change.diffPoints, unit: 'share' },
   }
 }
 
@@ -181,6 +201,7 @@ export function timeChangeView(change: TimeChange): ChangeView {
     direction,
     moved: !change.noise,
     risingIsGood: false,
+    delta: { value: change.diffHours, unit: 'time' },
   }
 }
 
@@ -195,6 +216,7 @@ export function shownChangeView(from: number, to: number): ChangeView {
     direction,
     moved: direction !== 'flat',
     risingIsGood: true,
+    delta: { value: diff, unit: 'stars' },
   }
 }
 

@@ -1,57 +1,84 @@
-// Paired columns: the shown period on the left, the compared one grey on its right at
-// 60% width, both values printed. One ink for the shown period, however busy a day was.
+// Paired columns: the shown column on the left, the grey compared column on its
+// right at 60% width, both values printed. Both themes, and 320 px.
 import { playInThemes } from '../../../.storybook/play-in-themes'
 import type { Meta, StoryObj } from '@storybook/react'
 import { expect } from 'storybook/test'
-import { PairedColumns } from './paired-columns'
+import { CompareKey } from './compare-key'
+import { PairedColumns, type PairedColumnInput } from './paired-columns'
+
+const WEEKS: readonly PairedColumnInput[] = [
+  { key: 'a', label: 'Nov 4 – 10', shown: 9, compared: 3 },
+  { key: 'b', label: 'Nov 11 – 17', shown: 5, compared: 4 },
+  { key: 'c', label: 'Nov 18 – 24', shown: 8, compared: 3 },
+  { key: 'd', label: 'Nov 25 – Dec 1', shown: 5, compared: 2 },
+]
+
+const THIRTEEN: readonly PairedColumnInput[] = Array.from({ length: 13 }, (_, index) => ({
+  key: `w${index}`,
+  label: `Week ${index + 1}`,
+  shown: 80 + ((index * 17) % 40),
+  compared: 60 + ((index * 11) % 40),
+}))
 
 const meta: Meta<typeof PairedColumns> = {
   title: 'Patterns/Paired columns',
   component: PairedColumns,
   tags: ['autodocs'],
   parameters: { layout: 'padded' },
+  args: {
+    pairs: WEEKS,
+    caption: '27 new reviews in 4 weeks',
+    'aria-label': 'New reviews each week',
+  },
+  decorators: [
+    (Story) => (
+      <div className="flex max-w-lg flex-col gap-3">
+        <CompareKey shown="Nov 4 – Dec 1" compared="Oct 7 – Nov 3" shape="bar" />
+        <Story />
+      </div>
+    ),
+  ],
 }
 
 export default meta
 type Story = StoryObj<typeof PairedColumns>
 
-const WEEK = [
-  { label: 'Mon', shown: 410, compared: 380 },
-  { label: 'Tue', shown: 395, compared: 402 },
-  { label: 'Wed', shown: 420, compared: 360 },
-  { label: 'Thu', shown: 430, compared: 371 },
-  { label: 'Fri', shown: 520, compared: 440 },
-  { label: 'Sat', shown: 610, compared: 505, strong: true },
-  { label: 'Sun', shown: 580, compared: 490 },
-]
-
-/** A weekly shape, seven pairs, the busiest day's name in bold. */
-export const ByWeekday: Story = {
-  args: { columns: WEEK },
+/** Shown left, compared right and narrower, both printed above the pair. */
+export const ShownLeftComparedRight: Story = {
   play: playInThemes(async ({ canvasElement }) => {
-    expect(
-      canvasElement.querySelectorAll('[data-slot="paired-columns"] > div'),
-    ).toHaveLength(7)
+    const pair = canvasElement.querySelector('[data-slot="paired-columns-pair"]')!
+    const shown = pair.querySelector<HTMLElement>('[data-period="shown"]')!
+    const compared = pair.querySelector<HTMLElement>('[data-period="compared"]')!
+    expect(shown.getBoundingClientRect().left).toBeLessThan(
+      compared.getBoundingClientRect().left,
+    )
+    expect(compared.getBoundingClientRect().width).toBeLessThan(
+      shown.getBoundingClientRect().width,
+    )
+    expect(pair).toHaveTextContent('9')
+    expect(pair).toHaveTextContent('3')
   }),
 }
 
-/** Beyond eight pairs both values move under the axis, one small line per pair. */
-export const ManyPairs: Story = {
-  args: {
-    columns: Array.from({ length: 12 }, (_, index) => ({
-      label: `W${index + 1}`,
-      shown: 100 + index * 4,
-      compared: 90 + index * 2,
-    })),
-  },
+/** Compare off: the shown columns alone, at full width. */
+export const ShownOnly: Story = {
+  args: { pairs: WEEKS.map((week) => ({ ...week, compared: null })) },
 }
 
-/** A compared side that was not counted draws no column: a gap is never a zero. */
-export const NotCountedBefore: Story = {
-  args: {
-    columns: WEEK.map((column, index) => ({
-      ...column,
-      compared: index < 3 ? null : column.compared,
-    })),
-  },
+/** Past 8 pairs the values move under the axis as one small line each. */
+export const ThirteenWeeks: Story = {
+  args: { pairs: THIRTEEN, caption: 'Reviews in 13 weeks' },
+  play: playInThemes(async ({ canvasElement }) => {
+    expect(canvasElement).toHaveTextContent('80 · 60')
+  }),
+}
+
+export const At320: Story = {
+  parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
+  play: playInThemes(async ({ canvasElement }) => {
+    const figure = canvasElement.querySelector<HTMLElement>(
+      '[data-slot="paired-columns"]',
+    )!
+    expect(figure.scrollWidth).toBeLessThanOrEqual(figure.clientWidth)
+  }),
 }

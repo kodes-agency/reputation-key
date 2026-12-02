@@ -28,7 +28,16 @@ export type ShownChartModel = Readonly<{
   lastDay: number
   /** The y range, padded so one tenth of a star is visible. */
   yDomain: readonly [number, number]
+  /** Every tenth inside the range: the grid and the ticks (tenths, never Recharts' own). */
+  ticks: readonly number[]
+  /** The ticks that carry a label: all of them while few, else the lowest and the highest. */
+  labelledTicks: readonly number[]
+  /** The compared window's last rating, drawn as a grey dashed level; null when none. */
+  reference: number | null
 }>
+
+/** Up to this many ticks all carry a label; more, and only the ends do. */
+const MAX_LABELLED_TICKS = 6
 
 const rated = (
   point: RatingsShownPoint,
@@ -47,19 +56,40 @@ function yDomainOf(ratings: readonly number[]): readonly [number, number] {
   ]
 }
 
+const TENTH = 10
+
+/** Every tenth from the range's low end to its high end, as exact decimals. */
+export function tenthTicks(domain: readonly [number, number]): readonly number[] {
+  const first = Math.round(domain[0] * TENTH)
+  const last = Math.round(domain[1] * TENTH)
+  return Array.from({ length: last - first + 1 }, (_, index) => (first + index) / TENTH)
+}
+
 /** Null when fewer than two numbers were recorded: a line needs a step to show. */
 export function shownChartModel(report: RatingsCheckIn): ShownChartModel | null {
   const steps = report.shown.steps.filter(rated)
   if (steps.length < 2) return null
-  const firstDay = epochDay(report.period.current.startLocalDate)
+  const windowFirst = epochDay(report.period.current.startLocalDate)
   const lastDay = epochDay(report.period.current.endLocalDate)
   const points = steps.map((step) => ({
-    day: Math.max(firstDay, epochDay(step.atLocalDate)),
+    day: Math.max(windowFirst, epochDay(step.atLocalDate)),
     rating: step.rating,
     reviewCount: step.reviewCount,
     label: dayText(step.atLocalDate),
     held: false,
   }))
+  const reference =
+    report.shown.comparison.status === 'ready'
+      ? report.shown.comparison.point.rating
+      : null
+  const yDomain = yDomainOf([
+    ...points.map((point) => point.rating),
+    ...(reference === null ? [] : [reference]),
+  ])
+  const ticks = tenthTicks(yDomain)
+  // The line starts at the first record: before RepKey read Google's numbers there is
+  // nothing to draw, and an empty stretch at the left would read as a flat line.
+  const firstDay = points[0]?.day ?? windowFirst
   const last = points.at(-1)
   const held =
     last !== undefined && last.day < lastDay
@@ -69,6 +99,14 @@ export function shownChartModel(report: RatingsCheckIn): ShownChartModel | null 
     points: [...points, ...held],
     firstDay,
     lastDay,
-    yDomain: yDomainOf(points.map((point) => point.rating)),
+    yDomain,
+    ticks,
+    labelledTicks:
+      ticks.length <= MAX_LABELLED_TICKS
+        ? ticks
+        : [ticks[0], ticks[ticks.length - 1]].flatMap((tick) =>
+            tick === undefined ? [] : [tick],
+          ),
+    reference,
   }
 }

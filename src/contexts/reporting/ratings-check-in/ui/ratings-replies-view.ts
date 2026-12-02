@@ -2,7 +2,9 @@
 // typical time a reply took, and how many replies were on time against the
 // Organization's reply target. Replies written on Google count (Google's own
 // reply head), so the share is not RepKey's alone. Below 5 reviews the figures
-// are counts only; compare off shows the numbers without a change. Pure.
+// are counts only; compare off shows the numbers without a change. Every figure
+// here is a status, so the band is never tinted (VISUAL-SYSTEM §5). The compared
+// numbers are named by their dates, never as "before". Pure.
 import {
   MIN_EVENTS,
   shareChange,
@@ -18,6 +20,8 @@ import {
   percentText,
   shareChangeView,
   timeChangeView,
+  windowText,
+  yearOf,
   type ChangeView,
 } from './ratings-words'
 
@@ -39,7 +43,6 @@ export type ReplyBandView =
       status: 'ready'
       answer: string
       hint: string
-      tone: 'positive' | 'neutral'
       cells: readonly ReplyCellView[]
     }>
 
@@ -74,6 +77,7 @@ function repliedCell(
   now: RatingsReplyFigures,
   before: RatingsReplyFigures | null,
   change: ShareChange | null,
+  when: string,
 ): ReplyCellView {
   const label = 'Replied'
   if (now.reviews === 0) {
@@ -92,8 +96,8 @@ function repliedCell(
     before === null || before.reviews === 0
       ? ''
       : before.reviews < MIN_EVENTS
-        ? ` · ${before.replied} of ${before.reviews} before`
-        : ` · ${percentText(before.replied, before.reviews)} before`
+        ? ` · ${before.replied} of ${before.reviews} ${when}`
+        : ` · ${percentText(before.replied, before.reviews)} ${when}`
   return {
     label,
     value: percentText(now.replied, now.reviews),
@@ -106,6 +110,7 @@ function repliedCell(
 function typicalCell(
   now: RatingsReplyFigures,
   before: RatingsReplyFigures | null,
+  when: string,
 ): ReplyCellView {
   const label = 'Typical reply time'
   const dim = { label, value: '–', change: null, dim: true } as const
@@ -120,7 +125,7 @@ function typicalCell(
   const earlier =
     before?.medianReplyHours == null || before.timedReplies < MIN_EVENTS
       ? ''
-      : ` · ${aboutHoursText(before.medianReplyHours)} before`
+      : ` · ${aboutHoursText(before.medianReplyHours)} ${when}`
   const change = before
     ? timeChange(
         { hours: now.medianReplyHours, events: now.timedReplies },
@@ -140,6 +145,7 @@ function onTimeCell(
   onTime: RatingsOnTime,
   before: RatingsOnTime | null,
   targetMinutes: number | null,
+  when: string,
 ): ReplyCellView {
   const label = 'On time'
   const target =
@@ -168,7 +174,7 @@ function onTimeCell(
   }
   const earlier =
     before?.status === 'measured' && before.onTime + before.late > 0
-      ? ` · ${before.onTime} of ${before.onTime + before.late} before`
+      ? ` · ${before.onTime} of ${before.onTime + before.late} ${when}`
       : ''
   const change =
     before?.status === 'measured' && before.onTime + before.late > 0
@@ -203,35 +209,26 @@ function hintOf(
   now: RatingsReplyFigures,
   before: RatingsReplyFigures | null,
   change: ShareChange | null,
-): Readonly<{ hint: string; positive: boolean }> {
+): string {
   const words = earlierWords(report.period)
   const open = now.reviews - now.replied
   const waiting =
     open > 0 && now.reviews > 0
       ? ` ${open === 1 ? 'One has' : `${open} have`} no reply.`
       : ''
-  if (now.reviews === 0) return { hint: '', positive: false }
+  if (now.reviews === 0) return ''
   if (now.reviews < MIN_EVENTS) {
-    return {
-      hint: `Too few reviews for a percentage or a comparison.${waiting}`,
-      positive: false,
-    }
+    return `Too few reviews for a percentage or a comparison.${waiting}`
   }
   if (change && before && words) {
     const view = shareChangeView(change)
-    return {
-      hint: `${percentText(now.replied, now.reviews)} against ${percentText(before.replied, before.reviews)} (${before.replied} of ${before.reviews}) ${words.when}: ${changeSentence(view)}${noiseNote(view)}.${waiting}`,
-      positive: view.direction === 'up' && view.moved,
-    }
+    return `${percentText(now.replied, now.reviews)} against ${percentText(before.replied, before.reviews)} (${before.replied} of ${before.reviews}) ${words.when}: ${changeSentence(view)}${noiseNote(view)}.${waiting}`
   }
   const tooFew =
     before && words && before.reviews > 0
       ? ` ${words.noun.charAt(0).toUpperCase()}${words.noun.slice(1)} had ${before.reviews} ${before.reviews === 1 ? 'review' : 'reviews'}, too few to compare.`
       : ''
-  return {
-    hint: `${percentText(now.replied, now.reviews)} of these reviews have a reply on Google.${tooFew}${waiting}`,
-    positive: false,
-  }
+  return `${percentText(now.replied, now.reviews)} of these reviews have a reply on Google.${tooFew}${waiting}`
 }
 
 export function replyBandView(report: RatingsCheckIn): ReplyBandView {
@@ -252,16 +249,19 @@ export function replyBandView(report: RatingsCheckIn): ReplyBandView {
         )
       : null
   const change = shared?.status === 'change' ? shared : null
-  const { hint, positive } = hintOf(report, current, comparison, change)
+  const compared = report.period.comparison
+  const when =
+    compared === null
+      ? ''
+      : `in ${windowText(compared, yearOf(report.period.throughLocalDate))}`
   return {
     status: 'ready',
     answer: answerOf(current),
-    hint,
-    tone: positive ? 'positive' : 'neutral',
+    hint: hintOf(report, current, comparison, change),
     cells: [
-      repliedCell(current, comparison, change),
-      typicalCell(current, comparison),
-      onTimeCell(current.onTime, comparison?.onTime ?? null, targetMinutes),
+      repliedCell(current, comparison, change, when),
+      typicalCell(current, comparison, when),
+      onTimeCell(current.onTime, comparison?.onTime ?? null, targetMinutes, when),
     ],
   }
 }

@@ -1,12 +1,12 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { PairedBars } from './paired-bars'
+import { PairedBar } from './paired-bar'
 
-const render = (props: Parameters<typeof PairedBars>[0]) =>
-  renderToStaticMarkup(createElement(PairedBars, props))
+const render = (props: Parameters<typeof PairedBar>[0]) =>
+  renderToStaticMarkup(createElement(PairedBar, props))
 
-describe('PairedBars', () => {
+describe('PairedBar', () => {
   it('draws the shown bar first and the compared one below it, each with its value', () => {
     const html = render({
       shown: { share: 1, text: '344' },

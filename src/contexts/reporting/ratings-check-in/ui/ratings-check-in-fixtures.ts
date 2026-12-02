@@ -213,3 +213,47 @@ export const YOUNG_COMPARING: RatingsCheckIn = {
   ...BUSY_COMPARING,
   dataStartLocalDate: '2026-09-01',
 }
+
+const MARCH = { startLocalDate: '2026-03-01', endLocalDate: '2026-03-31', dayCount: 31 }
+const FEBRUARY = {
+  startLocalDate: '2026-02-01',
+  endLocalDate: '2026-02-28',
+  dayCount: 28,
+}
+
+const MARCH_WEEKS: ReadonlyArray<readonly [string, string]> = [
+  ['2026-03-01', '2026-03-07'],
+  ['2026-03-08', '2026-03-14'],
+  ['2026-03-15', '2026-03-21'],
+  ['2026-03-22', '2026-03-28'],
+  ['2026-03-29', '2026-03-31'],
+]
+
+const FEBRUARY_WEEKS: ReadonlyArray<readonly [string, string]> = [
+  ['2026-02-01', '2026-02-07'],
+  ['2026-02-08', '2026-02-14'],
+  ['2026-02-15', '2026-02-21'],
+  ['2026-02-22', '2026-02-28'],
+]
+
+/**
+ * March against February: 31 days against 28, more than 10% apart, so the per-day
+ * rate joins the totals. 60 reviews against 30, so both the total and the rate pass.
+ */
+export const MONTH_AGAINST_SHORTER: RatingsCheckIn = {
+  ...BUSY_COMPARING,
+  period: {
+    ...PERIOD_PREVIOUS,
+    key: '2026-03',
+    kind: 'month',
+    compare: 'month_before',
+    comparisonKind: 'month_before',
+    throughLocalDate: '2026-03-31',
+    current: MARCH,
+    comparison: FEBRUARY,
+  },
+  stars: { current: [2, 3, 6, 19, 30], comparison: [1, 2, 3, 10, 14] },
+  bars: weeklyBars([2, 3, 6, 19, 30], MARCH_WEEKS),
+  comparisonBars: weeklyBars([1, 2, 3, 10, 14], FEBRUARY_WEEKS),
+  shown: { ...BUSY.shown, comparison: { status: 'off' } },
+}

@@ -1,55 +1,100 @@
-// Paired rows: the shown period's bar on top, the compared one thin and grey below,
-// both values printed at their ends. Rows of a card share one scale.
+// Paired rows: the shown period thick on top, the compared one thin and grey
+// below, both values at the bars' ends, on one scale. Both themes, and 320 px.
 import { playInThemes } from '../../../.storybook/play-in-themes'
 import type { Meta, StoryObj } from '@storybook/react'
 import { expect } from 'storybook/test'
-import { pairRows } from '#/shared/domain/period/paired-columns'
-import { PairedBars } from './paired-bars'
+import { CompareKey } from './compare-key'
+import { MetricDelta } from './metric-delta'
+import { PairedBars, type PairedBarRow } from './paired-bars'
+
+const delta = (value: number, percent: number | null, noise = false) => (
+  <MetricDelta
+    value={value}
+    unit="count"
+    percent={percent}
+    noise={noise}
+    comparisonLabel=""
+  />
+)
+
+const ROWS: readonly PairedBarRow[] = [
+  {
+    key: '5',
+    label: '5★',
+    shown: 12,
+    shownValue: '12 (44%)',
+    compared: 3,
+    comparedValue: '3 (25%)',
+    change: delta(9, 300),
+  },
+  {
+    key: '4',
+    label: '4★',
+    shown: 9,
+    shownValue: '9 (33%)',
+    compared: 4,
+    comparedValue: '4 (33%)',
+    change: delta(5, 125),
+  },
+  {
+    key: '3',
+    label: '3★',
+    shown: 3,
+    shownValue: '3 (11%)',
+    compared: 0,
+    comparedValue: '0 (0%)',
+    change: delta(3, null, true),
+  },
+]
 
 const meta: Meta<typeof PairedBars> = {
   title: 'Patterns/Paired bars',
   component: PairedBars,
   tags: ['autodocs'],
   parameters: { layout: 'padded' },
+  args: { rows: ROWS, 'aria-label': 'Reviews by stars' },
+  decorators: [
+    (Story) => (
+      <div className="flex max-w-lg flex-col gap-3">
+        <CompareKey shown="Nov 4 – Dec 1" compared="Oct 7 – Nov 3" shape="bar" />
+        <Story />
+      </div>
+    ),
+  ],
 }
 
 export default meta
 type Story = StoryObj<typeof PairedBars>
 
-const [website, calls] = pairRows([
-  { shown: 344, compared: 306 },
-  { shown: 60, compared: 71 },
-])
-
-/** The longest row fills its track; the others share its scale. */
-export const Rows: Story = {
-  render: () => (
-    <div className="flex max-w-md flex-col gap-3">
-      <PairedBars
-        shown={{ share: website?.shownShare ?? 0, text: '344' }}
-        compared={{ share: website?.comparedShare ?? 0, text: '306' }}
-      />
-      <PairedBars
-        shown={{ share: calls?.shownShare ?? 0, text: '60' }}
-        compared={{ share: calls?.comparedShare ?? 0, text: '71' }}
-      />
-    </div>
-  ),
+/** Shown above compared; a compared zero is a 2 px stub, never a gap. */
+export const ShownAboveCompared: Story = {
   play: playInThemes(async ({ canvasElement }) => {
-    expect(canvasElement.querySelectorAll('[data-slot="paired-bars"]')).toHaveLength(2)
+    const rows = canvasElement.querySelectorAll('[data-slot="paired-bars-row"]')
+    expect(rows).toHaveLength(3)
+    const first = rows[0]!
+    const shown = first.querySelector<HTMLElement>('[data-period="shown"]')!
+    const compared = first.querySelector<HTMLElement>('[data-period="compared"]')!
+    expect(shown.getBoundingClientRect().top).toBeLessThan(
+      compared.getBoundingClientRect().top,
+    )
+    expect(shown.getBoundingClientRect().height).toBeGreaterThan(
+      compared.getBoundingClientRect().height,
+    )
+    const stub = rows[2]!.querySelector<HTMLElement>('[data-period="compared"]')!
+    expect(stub.getBoundingClientRect().width).toBeGreaterThanOrEqual(2)
   }),
 }
 
-/** A category row wears its own hue for the shown period; the compared bar stays grey. */
-export const InACategoryHue: Story = {
-  args: {
-    shown: { share: 0.7, text: '96' },
-    compared: { share: 0.5, text: '61' },
-    shownInk: 'bg-chart-2',
-  },
+/** Compare off: the shown bars alone. */
+export const ShownOnly: Story = {
+  args: { rows: ROWS.map((row) => ({ ...row, compared: null, change: null })) },
 }
 
-/** Nothing to compare with: the shown bar alone. */
-export const ShownOnly: Story = {
-  args: { shown: { share: 0.6, text: '12' }, compared: null },
+/** The narrowest phone: both values stay at the bar ends, nothing overflows. */
+export const At320: Story = {
+  parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
+  play: playInThemes(async ({ canvasElement }) => {
+    const list = canvasElement.querySelector<HTMLElement>('[data-slot="paired-bars"]')!
+    expect(list.scrollWidth).toBeLessThanOrEqual(list.clientWidth)
+  }),
 }

@@ -1,16 +1,13 @@
-// "Are more guests reviewing?": new reviews each week (each day for 7 days),
-// stacked by stars. Below 10 reviews the bars give way to a sentence that
-// names the days: a bar of 0 or 1 says less than the dates do.
+// "Are more guests reviewing?": new reviews each week (each day for 7 days) as
+// paired columns, the period you picked on the left and the one you compare it
+// with in grey on its right, both counts printed. Counts only: the star mix is
+// the band above. Below 10 reviews the columns give way to a sentence that names
+// the days: a column of 0 or 1 says less than the dates do.
 import { MessageSquarePlus } from 'lucide-react'
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 import { BandDisclosure } from '#/components/ui/check-in-parts'
 import { CheckInSection } from '#/components/ui/check-in-section'
-import {
-  ChartTooltip,
-  ChartTooltipContent,
-  type ChartConfig,
-} from '#/components/ui/chart'
-import { ChartFrame } from '#/components/ui/chart-frame'
+import { CompareKey } from '#/components/ui/compare-key'
+import { PairedColumns } from '#/components/ui/paired-columns'
 import {
   Table,
   TableBody,
@@ -21,86 +18,36 @@ import {
 } from '#/components/ui/table'
 import { formatNumber } from '#/shared/format/format'
 import type { RatingsCheckIn } from '../contracts'
-import { EARLIER_INK, RatingsChange, STAR_INK, StarSwatch } from './ratings-band-parts'
+import { RatingsChange } from './ratings-band-parts'
 import { volumeBandView, type VolumeBarView } from './ratings-volume-view'
 import { newReviewsText, starsText } from './ratings-words'
 
-const STARS = [5, 4, 3, 2, 1] as const
-
-const config = Object.fromEntries(
-  STARS.map((stars) => [`s${stars}`, { label: `${stars}★`, color: STAR_INK[stars] }]),
-) satisfies ChartConfig
-
-const chartConfig = {
-  ...config,
-  earlier: { label: 'Earlier', color: EARLIER_INK },
-} satisfies ChartConfig
-
-type BarDatum = Readonly<Record<string, number | string>>
-
-const datumOf = (bar: VolumeBarView): BarDatum => ({
-  label: bar.label,
-  ...(bar.earlier === null ? {} : { earlier: bar.earlier.count }),
-  s1: bar.stars[0],
-  s2: bar.stars[1],
-  s3: bar.stars[2],
-  s4: bar.stars[3],
-  s5: bar.stars[4],
-})
+type Unit = 'day' | 'week'
 
 function BarsChart({
   bars,
   unit,
-}: Readonly<{ bars: readonly VolumeBarView[]; unit: 'day' | 'week' }>) {
+}: Readonly<{ bars: readonly VolumeBarView[]; unit: Unit }>) {
   const total = bars.reduce((sum, bar) => sum + bar.count, 0)
-  const comparing = bars.some((bar) => bar.earlier !== null)
   return (
-    <ChartFrame
-      label={`New reviews each ${unit}, by stars`}
+    <PairedColumns
+      aria-label={`New reviews each ${unit}`}
       caption={`${newReviewsText(total)} in ${bars.length} ${unit === 'day' ? 'days' : 'weeks'}`}
-      size="standard"
-      config={comparing ? chartConfig : config}
-    >
-      <BarChart
-        accessibilityLayer
-        data={bars.map(datumOf)}
-        margin={{ left: 0, right: 0, top: 4 }}
-      >
-        <CartesianGrid vertical={false} strokeDasharray="3 3" />
-        <XAxis
-          dataKey="label"
-          tickLine={false}
-          axisLine={false}
-          interval="preserveStartEnd"
-          minTickGap={24}
-        />
-        <YAxis allowDecimals={false} width={28} tickLine={false} axisLine={false} />
-        <ChartTooltip
-          content={<ChartTooltipContent labelFormatter={(label) => String(label)} />}
-        />
-        {comparing ? (
-          <Bar dataKey="earlier" fill={EARLIER_INK} isAnimationActive={false} />
-        ) : null}
-        {[...STARS].reverse().map((stars) => (
-          <Bar
-            key={stars}
-            dataKey={`s${stars}`}
-            stackId="stars"
-            fill={STAR_INK[stars]}
-            isAnimationActive={false}
-          />
-        ))}
-      </BarChart>
-    </ChartFrame>
+      pairs={bars.map((bar) => ({
+        key: bar.startLocalDate,
+        label: bar.label,
+        shown: bar.count,
+        compared: bar.compared === null ? null : bar.compared.count,
+      }))}
+    />
   )
 }
 
 function BarsTable({
   bars,
   unit,
-}: Readonly<{ bars: readonly VolumeBarView[]; unit: 'day' | 'week' }>) {
-  const comparing = bars.some((bar) => bar.earlier !== null)
-  const earlierName = unit === 'day' ? 'Earlier day' : 'Earlier week'
+}: Readonly<{ bars: readonly VolumeBarView[]; unit: Unit }>) {
+  const comparing = bars.some((bar) => bar.compared !== null)
   return (
     <Table aria-label={`New reviews by ${unit}`}>
       <TableHeader>
@@ -110,7 +57,7 @@ function BarsTable({
           <TableHead className="text-right">Average</TableHead>
           {comparing ? (
             <>
-              <TableHead>{earlierName}</TableHead>
+              <TableHead>{unit === 'day' ? 'Compared day' : 'Compared week'}</TableHead>
               <TableHead className="text-right">Reviews</TableHead>
             </>
           ) : null}
@@ -129,10 +76,10 @@ function BarsTable({
             {comparing ? (
               <>
                 <TableCell className="text-muted-foreground">
-                  {bar.earlier?.label ?? '–'}
+                  {bar.compared?.label ?? '–'}
                 </TableCell>
                 <TableCell className="text-right tabular-nums text-muted-foreground">
-                  {bar.earlier === null ? '–' : formatNumber(bar.earlier.count)}
+                  {bar.compared === null ? '–' : formatNumber(bar.compared.count)}
                 </TableCell>
               </>
             ) : null}
@@ -140,29 +87,6 @@ function BarsTable({
         ))}
       </TableBody>
     </Table>
-  )
-}
-
-function Legend({ comparing }: Readonly<{ comparing: boolean }>) {
-  return (
-    <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-      {comparing ? (
-        <span className="inline-flex items-center gap-1.5">
-          <span
-            aria-hidden="true"
-            className="inline-block size-2.5 shrink-0 rounded-sm"
-            style={{ background: EARLIER_INK }}
-          />
-          Earlier
-        </span>
-      ) : null}
-      {STARS.map((stars) => (
-        <span key={stars} className="inline-flex items-center gap-1.5">
-          <StarSwatch stars={stars} />
-          {stars}★
-        </span>
-      ))}
-    </p>
   )
 }
 
@@ -185,15 +109,21 @@ export function RatingsVolumeBand({ report }: Readonly<{ report: RatingsCheckIn 
         ) : (
           <>
             <p className="text-sm font-medium">
-              New reviews each {view.evidence.unit}, by stars
+              New reviews each {view.evidence.unit}
               {view.change === null ? null : (
                 <span className="ml-2 font-normal">
                   <RatingsChange view={view.change} />
                 </span>
               )}
             </p>
+            {view.key === null ? null : (
+              <CompareKey
+                shown={view.key.shown}
+                compared={view.key.compared}
+                shape="bar"
+              />
+            )}
             <BarsChart bars={view.evidence.bars} unit={view.evidence.unit} />
-            <Legend comparing={view.evidence.bars.some((bar) => bar.earlier !== null)} />
             <BandDisclosure label="Table">
               <BarsTable bars={view.evidence.bars} unit={view.evidence.unit} />
             </BandDisclosure>

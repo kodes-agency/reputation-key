@@ -1,7 +1,10 @@
 // "How did guests rate you?": the average of the period's stars and the star
 // mix, with the earlier period beside it when the Compare switch is on. The
 // average shows from 5 reviews; below that the answer is the counts and the
-// stars themselves (owner decision 3, 2026-12-01). Pure.
+// stars themselves (owner decision 3, 2026-12-01). The band's answer is a status,
+// so it is never tinted; the star rows share a verdict with their total, so a
+// little more of every star is said as a section (owner decision 6). Pure.
+import { sectionTotalTest } from '#/shared/domain/period/section-total-test'
 import {
   MIN_EVENTS,
   averageChange,
@@ -32,15 +35,18 @@ export type StarRowView = Readonly<{
   count: number
   /** "40%", or null while there are too few reviews for a percentage. */
   share: string | null
-  /** The earlier period's count for the same stars, while comparing. */
+  /** The compared period's count for the same stars, while comparing. */
   before: number | null
+  /** "12 (44%)": the shown count, then its share once there are reviews enough. */
+  shownText: string
+  /** "3 (25%)": the same for the compared period; null while not comparing. */
+  beforeText: string | null
   change: ChangeView | null
 }>
 
 export type RatingBandView = Readonly<{
   answer: string
   hint: string
-  tone: 'positive' | 'neutral'
   rows: readonly StarRowView[]
   total: number
   /** The earlier period's total, while comparing and it had reviews. */
@@ -58,7 +64,15 @@ function starsOf(mix: StarMix): readonly number[] {
   )
 }
 
-function rowsOf(current: StarMix, earlier: StarMix | null): readonly StarRowView[] {
+/** "12 (44%)", or just "12" while there are too few reviews for a percentage. */
+const countWithShare = (count: number, all: number): string =>
+  all >= MIN_EVENTS ? `${count} (${percentText(count, all)})` : String(count)
+
+function rowsOf(
+  current: StarMix,
+  earlier: StarMix | null,
+  noneIn: string,
+): readonly StarRowView[] {
   const all = total(current)
   return STAR_ORDER.map((stars) => {
     const count = current[stars - 1] ?? 0
@@ -68,39 +82,57 @@ function rowsOf(current: StarMix, earlier: StarMix | null): readonly StarRowView
       count,
       share: all >= MIN_EVENTS ? percentText(count, all) : null,
       before,
+      shownText: countWithShare(count, all),
+      beforeText:
+        before === null || earlier === null
+          ? null
+          : countWithShare(before, total(earlier)),
       change:
         before === null
           ? null
           : countChangeView(countChange(count, before), {
               risingIsGood: stars > LOW_STARS,
+              noneIn,
             }),
     }
   })
 }
 
-function earlierHint(
-  report: RatingsCheckIn,
-  current: StarMix,
-  earlier: StarMix,
-): Readonly<{ hint: string; positive: boolean }> {
+/**
+ * "Each star is an ordinary move alone; together there are 15 more reviews": the
+ * rows are all inside their own ordinary range but move one way, and the total is
+ * past it. Empty when the rows say it themselves.
+ */
+function togetherSentence(current: StarMix, earlier: StarMix): string {
+  const test = sectionTotalTest(
+    STAR_ORDER.map((stars) => ({
+      current: current[stars - 1] ?? 0,
+      comparison: earlier[stars - 1] ?? 0,
+    })),
+  )
+  if (test.verdict !== 'together') return ''
+  const more = test.total.diff > 0
+  return `Each star count is an ordinary move alone; together there are ${Math.abs(test.total.diff)} ${more ? 'more' : 'fewer'} reviews.`
+}
+
+function earlierHint(report: RatingsCheckIn, current: StarMix, earlier: StarMix): string {
   const words = earlierWords(report.period)
   const noun = words?.noun ?? 'the earlier period'
   const sentenceNoun = noun.charAt(0).toUpperCase() + noun.slice(1)
-  if (total(earlier) === 0)
-    return { hint: `${sentenceNoun} had no reviews.`, positive: false }
+  if (total(earlier) === 0) return `${sentenceNoun} had no reviews.`
   if (total(current) < MIN_EVENTS || total(earlier) < MIN_EVENTS) {
-    return {
-      hint: `${sentenceNoun} had ${reviewsText(total(earlier))}: an average shows from ${MIN_EVENTS} reviews in each period.`,
-      positive: false,
-    }
+    return `${sentenceNoun} had ${reviewsText(total(earlier))}: an average shows from ${MIN_EVENTS} reviews in each period.`
   }
   const result = averageChange(current, earlier)
-  if (result.status !== 'change') return { hint: '', positive: false }
+  if (result.status !== 'change') return ''
   const view = averageChangeView(result)
-  return {
-    hint: `Against ${starsText(result.comparison)} from ${reviewsText(result.comparisonEvents)} ${words?.when ?? noun}: ${changeSentence(view)}${noiseNote(view)}.`,
-    positive: view.direction === 'up' && view.moved,
-  }
+  const together = togetherSentence(current, earlier)
+  return [
+    `Against ${starsText(result.comparison)} from ${reviewsText(result.comparisonEvents)} ${words?.when ?? noun}: ${changeSentence(view)}${noiseNote(view)}.`,
+    together,
+  ]
+    .filter((part) => part !== '')
+    .join(' ')
 }
 
 function plainHint(current: StarMix): string {
@@ -120,12 +152,15 @@ function answerOf(current: StarMix): string {
 export function ratingBandView(report: RatingsCheckIn): RatingBandView {
   const current = report.stars.current
   const earlier = report.stars.comparison
-  const earlierPart = earlier ? earlierHint(report, current, earlier) : null
+  const words = earlierWords(report.period)
   return {
     answer: answerOf(current),
-    hint: earlierPart ? earlierPart.hint : total(current) === 0 ? '' : plainHint(current),
-    tone: earlierPart?.positive ? 'positive' : 'neutral',
-    rows: rowsOf(current, earlier),
+    hint: earlier
+      ? earlierHint(report, current, earlier)
+      : total(current) === 0
+        ? ''
+        : plainHint(current),
+    rows: rowsOf(current, earlier, words?.noun ?? 'the compared period'),
     total: total(current),
     beforeTotal: earlier && total(earlier) > 0 ? total(earlier) : null,
   }
