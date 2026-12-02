@@ -1,7 +1,6 @@
 // My results' plain answers (pure): the check-in pattern's question, answer and
 // evidence, in a receptionist's words. Nothing here compares a person with anyone.
-import { formatMonthDay, formatNumber } from '#/shared/format/format'
-import type { GoalColumn } from '#/components/goals/goal-columns-view'
+import { formatNumber } from '#/shared/format/format'
 import type { StaffGoal, StaffPeriod, StaffResults } from './types'
 
 const WHEN: Readonly<Record<StaffPeriod, string>> = {
@@ -60,24 +59,4 @@ export function staffGoalAnswer(goals: readonly StaffGoal[]) {
   return isOwnGoal(lead)
     ? `${scans} to go this month`
     : `${scans} to go, shared with ${lead.name}`
-}
-
-/** The server's Property days, as the bars show them. */
-export function staffColumns(
-  series: NonNullable<StaffResults['series']>,
-): readonly GoalColumn[] {
-  return series.columns.map((column) => {
-    const label = formatMonthDay(`${column.start}T12:00:00Z`, 'UTC') ?? column.start
-    const scans = counted(column.scans, 'scan', 'scans')
-    return {
-      key: column.start,
-      label,
-      value: column.scans,
-      figure: formatNumber(column.scans),
-      tone: column.open ? 'open' : 'since',
-      mark: null,
-      met: false,
-      line: series.unit === 'day' ? `${label}: ${scans}` : `Week of ${label}: ${scans}`,
-    }
-  })
 }

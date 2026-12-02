@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  staffColumns,
   staffGoalAnswer,
   staffGoalCaption,
   staffRatingsAnswer,
@@ -52,17 +51,5 @@ describe('My results in plain words', () => {
     expect(staffGoalCaption(own)).toBe('Your goal this month')
     expect(staffGoalCaption(shared)).toBe('Reception, shared this month')
     expect(staffGoalAnswer([])).toBe('')
-  })
-  it('marks only the column still counting as open', () => {
-    const columns = staffColumns({
-      unit: 'week',
-      columns: [
-        { start: '2026-11-02', scans: 19, open: false },
-        { start: '2026-11-09', scans: 1, open: true },
-      ],
-    })
-    expect(columns.map((column) => column.tone)).toEqual(['since', 'open'])
-    expect(columns[0]?.label).toBe('Nov 2')
-    expect(columns[1]?.line).toBe('Week of Nov 9: 1 scan')
   })
 })

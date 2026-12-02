@@ -93,7 +93,7 @@ describe('resultGoals: the bars', () => {
 
   it('draws a goal’s months oldest first, each against its own number', () => {
     expect(barsOf(FOUR_MONTHS)).toEqual({
-      caption: 'Scans each month. The short line is that month’s number.',
+      caption: 'Scans each month. The line is the month’s goal.',
       columns: [
         {
           key: 'scans-2026-05',
@@ -147,7 +147,7 @@ describe('resultGoals: the bars', () => {
 
     // December has no figure yet and the two scans months were an earlier block.
     expect(goal?.bars?.caption).toBe(
-      'Private ratings each month. The short line is that month’s number.',
+      'Private ratings each month. The line is the month’s goal.',
     )
     expect(goal?.bars?.columns.map(({ label, value }) => [label, value])).toEqual([
       ['Oct', 41],

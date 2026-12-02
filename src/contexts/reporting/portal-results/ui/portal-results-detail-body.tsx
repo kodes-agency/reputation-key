@@ -29,7 +29,7 @@ export default function PortalResultsDetailBody({
           priorLabel={
             compareStart !== null && compareEnd !== null
               ? formatDayRange(compareStart, compareEnd)
-              : 'Earlier'
+              : 'Compared period'
           }
         />
       </section>

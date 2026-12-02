@@ -306,21 +306,25 @@ export const OwnersSevenDays: Story = {
   args: { data: ownerData },
   play: playInThemes(async ({ canvas }) => {
     const chart = canvas.getByRole('group', { name: /Scans;/ })
-    await expect(chart.querySelectorAll('[data-bucket]')).toHaveLength(7)
+    await expect(chart.querySelectorAll('[data-bar="shown"]')).toHaveLength(7)
     await expect(canvas.getByText('Page updated Oct 26, Oct 27')).toBeVisible()
     chart.focus()
     await userEvent.keyboard('{Home}{ArrowRight}')
     await expect(
-      canvas.getAllByText('Tue Oct 27 · 2 scans · page updated')[0],
+      canvas.getAllByText(
+        /^Tue Oct 27 · 2 scans · page updated · against 0 in Oct 20$/,
+      )[0],
     ).toBeVisible()
     await userEvent.keyboard('{End}')
-    await expect(canvas.getAllByText('Sun Nov 1 · 0 scans')[0]).toBeVisible()
+    await expect(
+      canvas.getAllByText(/^Sun Nov 1 · 0 scans · against 0 in Oct 25$/)[0],
+    ).toBeVisible()
   }),
 }
 export const OnlyOneNonzeroBar: Story = {
   play: playInThemes(async ({ canvas }) => {
     const chart = canvas.getByRole('group', { name: /Scans;/ })
-    const bars = [...chart.querySelectorAll<HTMLElement>('[data-bucket]')]
+    const bars = [...chart.querySelectorAll<HTMLElement>('[data-bar="shown"]')]
     const heights = bars.map((bar) => bar.getBoundingClientRect().height)
     // The one week with scans is the only one that rises above the baseline.
     await expect(heights.filter((height) => height > 0)).toHaveLength(1)
@@ -401,7 +405,8 @@ export const NinetyDaysPhone: Story = {
   },
   play: playInThemes(async ({ canvas }) => {
     await expect(
-      within(canvas.getByRole('group', { name: /Scans;/ })).getAllByText(/^134$/),
+      // Thirteen pairs: both values of each sit under the axis, shown first.
+      within(canvas.getByRole('group', { name: /Scans;/ })).getAllByText(/^134 · 0$/),
     ).toHaveLength(1)
   }),
 }
@@ -430,6 +435,15 @@ export const CompareOn: Story = {
     await expect(canvas.getByRole('switch', { name: 'Compare' })).toBeChecked()
     // Grey for an ordinary move, with its number and the dates it is against.
     await expect(canvas.getAllByText(/vs Aug 6 – Sep 2/)[0]).toBeVisible()
+    // The chart sets each week against the compared week: grey columns, both values printed.
+    const chart = canvas.getByRole('group', { name: /Scans;/ })
+    await expect(chart.querySelectorAll('[data-bar="shown"]')).toHaveLength(4)
+    await expect(chart.querySelectorAll('[data-bar="compared"]')).toHaveLength(4)
+    const figure = chart.closest('figure')!
+    await expect(within(figure).getAllByText('86')[0]).toBeVisible()
+    // The key names both windows by their dates, the picked one first.
+    await expect(within(figure).getByText('Sep 3 – 30')).toBeVisible()
+    await expect(within(figure).getByText('Aug 6 – Sep 2')).toBeVisible()
   }),
 }
 export const CompareOn320: Story = { ...CompareOn, parameters: NARROW }
@@ -447,6 +461,12 @@ export const CountingBeganPartWay: Story = {
     // The headline is the whole period; the change is read over the days both have.
     await expect(canvas.getByText('Yes, 412 guests scanned the code')).toBeVisible()
     await expect(canvas.getAllByText(/vs the same 14 days/)[0]).toBeVisible()
+    // The weeks counted on one side only stand alone over a hatch band, and say so.
+    const chart = canvas.getByRole('group', { name: /Scans;/ })
+    await expect(chart.querySelectorAll('[data-bar="compared"]')).toHaveLength(2)
+    await expect(canvas.getByText('Not counted in Aug 6 – 19')).toBeVisible()
+    // The key carries the days both sides counted.
+    await expect(canvas.getByText('Aug 20 – Sep 2')).toBeVisible()
   }),
 }
 export const CountingBeganPartWay320: Story = {

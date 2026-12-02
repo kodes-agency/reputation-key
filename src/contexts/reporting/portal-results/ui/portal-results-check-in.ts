@@ -42,13 +42,30 @@ type Card = Readonly<{
   lines: readonly string[]
   change: BandChange | null
 }>
+
+/**
+ * A band tints for one thing only (owner decision 6, 2026-12-02): its change
+ * matters. An ordinary move, a status answer ("Mostly. 4.4★") and a band with no
+ * comparison stay neutral. `warn` is a problem with the code itself, not a mood.
+ */
+function changeTone(change: BandChange | null): Tone {
+  if (change === null || change.kind === 'note' || change.noise) return 'neutral'
+  if (change.diff === 0) return 'neutral'
+  return change.diff > 0 ? 'positive' : 'negative'
+}
 const card = (
   answer: string,
   lines: readonly string[],
   hint: string | null = null,
   tone: Tone = 'neutral',
   change: BandChange | null = null,
-): Card => ({ answer, lines, hint, tone, change })
+): Card => ({
+  answer,
+  lines,
+  hint,
+  tone: tone === 'warn' ? tone : changeTone(change),
+  change,
+})
 
 /** What the earlier period is, worked out once and handed to every band. */
 type Earlier = Readonly<{ basis: ChangeBasis; label: string }> | null
@@ -150,12 +167,10 @@ function using(
     countChange((kpis) => kpis.scans, earlier),
   )
 }
-function ratingBand(average: number): Readonly<{ word: string; tone: Tone }> {
-  if (average >= 4.5) return { word: 'Yes', tone: 'positive' }
-  if (average >= 4) return { word: 'Mostly', tone: 'positive' }
-  return average >= 3
-    ? { word: 'Mixed', tone: 'warn' }
-    : { word: 'Not really', tone: 'negative' }
+function ratingWord(average: number): string {
+  if (average >= 4.5) return 'Yes'
+  if (average >= 4) return 'Mostly'
+  return average >= 3 ? 'Mixed' : 'Not really'
 }
 function countStars(
   data: PortalAnalyticsData,
@@ -214,7 +229,7 @@ function happy(data: PortalAnalyticsData, earlier: Earlier): Card {
     ])
   }
   const average = avgRating.value
-  const { word, tone } = ratingBand(average)
+  const word = ratingWord(average)
   const starsAtLeast4 = (row: Readonly<{ stars: number }>) => row.stars >= 4
   const high = countStars(data, starsAtLeast4)
   const low = countStars(data, (row) => !starsAtLeast4(row))
@@ -222,7 +237,7 @@ function happy(data: PortalAnalyticsData, earlier: Earlier): Card {
     `${word}. ${average.toFixed(1)}★ from ${formatNumber(ratings.value)} ${ratings.value === 1 ? 'rating' : 'ratings'}`,
     [`${guests(high)} gave 4 or 5★.`, `${formatNumber(low)} gave 3★ or less.`],
     null,
-    tone,
+    'neutral',
     starsBandChange(earlier),
   )
 }

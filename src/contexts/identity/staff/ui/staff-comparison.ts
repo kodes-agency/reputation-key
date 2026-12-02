@@ -5,6 +5,8 @@
 // an average gives its change in stars from 5 ratings in each period, and below
 // that the counts only. Nothing compares one person with another.
 import { formatMonthDay, formatNumber } from '#/shared/format/format'
+import { windowDays } from '#/shared/domain/period/compare-window-words'
+import { lengthRule } from '#/shared/domain/period/period-length-rule'
 import {
   averageChange,
   countChange,
@@ -99,9 +101,57 @@ export function staffCompareLabel(
   return 'vs the month before'
 }
 
-/** The change of a counted figure (scans, ratings). */
-export const staffCountChange = (current: number, before: number): CountChange =>
-  countChange(current, before)
+/** The compared days by name, for "none in Oct 1 – Oct 9": never their place in time. */
+export function staffComparedName(
+  period: StaffComparePeriod,
+  days: StaffCompareDays,
+): string {
+  if (period === 'today') return `last ${weekdayOf(days.compareStart)}`
+  return dayRange(days.compareStart, days.compareEnd)
+}
+
+/** The change of a counted figure, and the per-day rate when the two lengths are far apart. */
+export type StaffCountChange = CountChange &
+  Readonly<{ perDay: Readonly<{ shown: string; compared: string }> | null }>
+
+/** "12", "1.4": a rate keeps a decimal only while it is small. */
+const rateText = (rate: number): string =>
+  formatNumber(rate, { maximumFractionDigits: rate < 10 ? 1 : 0 })
+
+/**
+ * The change of a counted figure (scans, ratings). Where the days differ by more
+ * than 10% (this month so far against a shorter month) the per-day rate joins
+ * the totals, and the arrow and colour need both to matter (owner decision 4,
+ * 2026-12-02). Days are the Property-local days of both windows.
+ */
+export function staffCountChange(
+  current: number,
+  before: number,
+  days?: StaffCompareDays,
+): StaffCountChange {
+  const change = countChange(current, before)
+  if (days === undefined) return { ...change, perDay: null }
+  const rule = lengthRule(
+    {
+      total: current,
+      days: windowDays({ startLocalDate: days.start, endLocalDate: days.end }),
+    },
+    {
+      total: before,
+      days: windowDays({
+        startLocalDate: days.compareStart,
+        endLocalDate: days.compareEnd,
+      }),
+    },
+  )
+  return {
+    ...change,
+    noise: !rule.matters,
+    perDay: rule.far
+      ? { shown: rateText(rule.shownPerDay), compared: rateText(rule.comparedPerDay) }
+      : null,
+  }
+}
 
 export type StaffAverageChange =
   | Readonly<{ status: 'change'; change: AverageChange }>

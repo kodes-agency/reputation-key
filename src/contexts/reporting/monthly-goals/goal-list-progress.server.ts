@@ -133,11 +133,12 @@ function entryOf(
     ? first.period
     : calendarPeriodRange(now, bundle.version.propertyTimezone, 'monthly')
   const timezone = first ? first.timezone : bundle.version.propertyTimezone
+  const days = goalMonthDays(period, now, timezone)
   const base = {
     programId: bundle.program.id,
     metric: first ? first.metric : bundle.version.metric,
     subjectCount: subjects.length,
-    daysLeft: goalMonthDays(period, now, timezone).daysLeft,
+    daysLeft: days.daysLeft,
   }
   if (subjects.length > 1) {
     return { ...base, month: null, belowPace: belowPaceOf(read, now) }
@@ -145,7 +146,11 @@ function entryOf(
   if (!first || !isCounting(first.reading)) return null
   return {
     ...base,
-    month: { reading: first.reading, targetValue: first.targetValue },
+    month: {
+      reading: first.reading,
+      targetValue: first.targetValue,
+      steadyShare: days.elapsedDays / days.totalDays,
+    },
     belowPace: belowPaceOf(read, now),
   }
 }

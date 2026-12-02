@@ -7,6 +7,7 @@ import { portalResultsQuietLines } from './portal-results-quiet-lines'
 import { BandChangeLine } from './portal-results-band-change'
 import { scanDaysLine } from './portal-results-period-words'
 import { PortalResultsTrend } from './portal-results-trend'
+import { trendComparison } from './portal-results-trend-key'
 import { PortalResultsLinks } from './portal-results-links'
 import { RESULTS_LINK_CLASS, type PortalResultsPlace } from './portal-results-place'
 import { INBOX_WAITING_QUEUE } from '#/components/features/portal/portal-overview/portal-overview-inbox'
@@ -51,6 +52,7 @@ function ScansEvidence({ data, place }: CardsProps) {
           key={`${data.localDays.start}:${data.localDays.end}`}
           series={data.series}
           markers={data.versionMarkers}
+          comparison={trendComparison(data, new Date().getFullYear())}
         />
       ) : null}
       {data.periodView.scanDays !== null ? (

@@ -14,12 +14,14 @@ import { sql } from 'drizzle-orm'
 import type { Database } from '#/shared/db'
 import {
   priorStaffWindow,
+  staffComparedSeries,
   staffResultsSeries,
   staffResultsWindow,
   type StaffPeriod,
   type StaffResultsSeries,
   type StaffWindow,
 } from '../domain/staff-results-window'
+import { localDateOf } from '#/shared/domain/local-days'
 import { localDayRange } from '../domain/portal-results-series'
 import { PORTAL_AVERAGE_MIN_SAMPLE } from '../domain/portal-results-thresholds'
 import { METRIC_VERSION_IDS, findMetricVersionById } from '../readings/contracts'
@@ -64,6 +66,8 @@ export type StaffStarMix = readonly [number, number, number, number, number]
  */
 export type StaffResultsComparison = Readonly<{
   scans: number
+  /** The compared window's bars, cut like the period's own; null for Today. */
+  series?: StaffResultsSeries | null
   days: Readonly<{ start: string; end: string; compareStart: string; compareEnd: string }>
   /** Both star mixes, so the change in the average knows its own noise. Not for Today. */
   ratingMix?: StaffStarMix
@@ -123,17 +127,31 @@ export function createStaffResultsReader(
       Number(rows.rows.find((row) => Number(row.stars) === stars)?.count ?? 0)
     return [countOf(1), countOf(2), countOf(3), countOf(4), countOf(5)]
   }
+  /** A window's qualified scans for each Property day. */
+  const dayScans = async (scope: StaffResultsScope, start: Date, end: Date) => {
+    const days = await db.execute(
+      sql`SELECT to_char(event_at AT TIME ZONE ${scope.timezone}::text, 'YYYY-MM-DD') AS day, COALESCE(sum(value), 0)::int AS scans FROM (${readingsSql(scope, [scope.portalId], METRIC_VERSION_IDS.qualifiedScanGoal, start, end, null)}) counted GROUP BY 1`,
+    )
+    return new Map(days.rows.map((row) => [String(row.day), Number(row.scans)]))
+  }
   /** The same elapsed days of the period before, read as the period itself is. */
   const readComparison = async (
     scope: StaffResultsScope,
     period: StaffPeriod,
     window: StaffWindow,
+    current: StaffResultsSeries | null,
+    lastDay: string,
   ) => {
     const prior = priorStaffWindow(period, window, scope.timezone)
-    const scansResult = await db.execute(
-      sql`SELECT COALESCE(sum(value), 0)::int AS scans FROM (${readingsSql(scope, [scope.portalId], METRIC_VERSION_IDS.qualifiedScanGoal, prior.startAt, prior.endAt, null)}) counted`,
+    const scansByDay = await dayScans(scope, prior.startAt, prior.endAt)
+    const priorScans = [...scansByDay.values()].reduce((sum, scans) => sum + scans, 0)
+    const series = staffComparedSeries(
+      current,
+      lastDay,
+      prior,
+      scope.timezone,
+      scansByDay,
     )
-    const priorScans = Number(scansResult.rows[0]?.scans ?? 0)
     const local = (range: Readonly<{ startAt: Date; endAt: Date }>) =>
       localDayRange(range.startAt, range.endAt, scope.timezone)
     const { start, end } = local(window)
@@ -144,12 +162,13 @@ export function createStaffResultsReader(
       compareStart: compared.start,
       compareEnd: compared.end,
     }
-    if (period === 'today') return { comparison: { scans: priorScans, days } }
+    if (period === 'today') return { comparison: { scans: priorScans, days, series } }
     const priorEnd = period === 'last_month' ? prior.endAt : prior.ratingsCutoff
     return {
       comparison: {
         scans: priorScans,
         days,
+        series,
         priorRatingMix: await readStarMix(
           scope,
           prior.startAt,
@@ -177,18 +196,28 @@ export function createStaffResultsReader(
       const scans =
         (await reader.scans(scope, [scope.portalId], period, now)).get(scope.portalId) ??
         0
-      const before = compare ? await readComparison(scope, period, window) : undefined
-      if (period === 'today') return { scans, series: null, ...before }
-      const days = await db.execute(
-        sql`SELECT to_char(event_at AT TIME ZONE ${scope.timezone}::text, 'YYYY-MM-DD') AS day, COALESCE(sum(value), 0)::int AS scans FROM (${readingsSql(scope, [scope.portalId], METRIC_VERSION_IDS.qualifiedScanGoal, window.startAt, window.endAt, null)}) counted GROUP BY 1`,
-      )
+      const days =
+        period === 'today'
+          ? new Map<string, number>()
+          : await dayScans(scope, window.startAt, window.endAt)
       const series = staffResultsSeries(
         now,
         scope.timezone,
         scope.countryCode,
         period,
-        new Map(days.rows.map((row) => [String(row.day), Number(row.scans)])),
+        days,
       )
+      const lastAt = period === 'last_month' ? new Date(window.endAt.getTime() - 1) : now
+      const before = compare
+        ? await readComparison(
+            scope,
+            period,
+            window,
+            series,
+            localDateOf(lastAt, scope.timezone),
+          )
+        : undefined
+      if (period === 'today') return { scans, series: null, ...before }
       const ratingsEnd = period === 'last_month' ? window.endAt : window.ratingsCutoff
       const mix = await readStarMix(
         scope,

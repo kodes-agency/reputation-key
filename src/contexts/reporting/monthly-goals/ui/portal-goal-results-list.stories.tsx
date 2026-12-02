@@ -196,7 +196,7 @@ export const ACorrectedMonth: Story = {
   },
 }
 
-const BARS = 'Scans each month. The short line is that month’s number.'
+const BARS = 'Scans each month. The line is the month’s goal.'
 
 /** Four months of one goal: a bar for each against its own number, and a row each, newest first. */
 export const MonthsAsBars: Story = {

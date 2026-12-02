@@ -39,6 +39,13 @@ const widthOf = (count: number, hasPlan: boolean) => {
 const MARK_REACH = '-0.3125rem'
 const BAR_WIDTH = { width: '56%', maxWidth: '3.25rem' } as const
 
+/** A month still counting: the one hatch of the comparison grammar, never a dashed edge. */
+const OPEN_BAR = {
+  backgroundImage:
+    'repeating-linear-gradient(135deg, var(--chart-hatch-line) 0 2px, var(--chart-hatch-bg) 2px 6px)',
+  borderColor: 'var(--chart-compared)',
+} as const
+
 /** The column's bar, its own number's mark, and its figure. */
 function Column({
   column,
@@ -51,7 +58,9 @@ function Column({
   dimmed: boolean
   atFoot: boolean
 }>) {
-  const inside = atFoot && column.tall && column.tone === 'since'
+  // A figure keeps to its own bar: over the bar, or in its foot where the goal's mark is close above.
+  const inside =
+    (atFoot || column.figureAboveTick) && column.tall && column.tone === 'since'
   return (
     <div className="flex h-full min-w-0 flex-1 justify-center">
       <div className="relative h-full" style={BAR_WIDTH}>
@@ -60,14 +69,14 @@ function Column({
             'absolute inset-x-0 bottom-0 rounded-t-sm',
             column.tone === 'since' && 'bg-chart-1',
             column.tone === 'before' && 'bg-muted-foreground/40',
-            column.tone === 'open' && 'border border-dashed bg-muted',
+            column.tone === 'open' && 'border border-solid',
             chosen && column.height > 0 && 'outline-2 outline-offset-2 outline-primary',
           )}
           style={{
             height: `${column.height}%`,
             minHeight: column.height > 0 ? 3 : 0,
             opacity: dimmed ? 0.45 : 1,
-            borderColor: column.tone === 'open' ? 'var(--border-control)' : undefined,
+            ...(column.tone === 'open' ? OPEN_BAR : undefined),
           }}
         >
           {column.figure === null ? null : (
@@ -78,15 +87,7 @@ function Column({
                   ? 'font-semibold text-background'
                   : 'bottom-full pb-1 font-medium text-foreground',
               )}
-              style={
-                inside
-                  ? { bottom: '0.25rem' }
-                  : column.figureAboveTick
-                    ? {
-                        paddingBottom: `calc(${(column.tickGap * PLOT_REM) / 100}rem + 0.375rem)`,
-                      }
-                    : undefined
-              }
+              style={inside ? { bottom: '0.25rem' } : undefined}
             >
               {column.figure}
               {column.met ? <Check aria-hidden="true" className="size-3" /> : null}

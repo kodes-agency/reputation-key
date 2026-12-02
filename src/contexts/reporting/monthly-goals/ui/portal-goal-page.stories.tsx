@@ -103,7 +103,7 @@ type Canvas = ReturnType<typeof within>
 const WHERE = 'Where are they coming from?'
 const COMPARE = 'How does this month compare?'
 const TODO = 'What can you do this week?'
-const MONTH_BARS = 'Private ratings each month. The short line is that month’s number.'
+const MONTH_BARS = 'Private ratings each month. The line is the month’s goal.'
 
 /** One of the three questions, as the region it is. */
 const band = (canvas: Canvas, question: string) =>
@@ -511,10 +511,7 @@ export const EarlierMonthsCountedSomethingElse: Story = {
   args: { page: PAGE_EARLIER_RATINGS },
   play: async ({ canvasElement }) => {
     const compare = band(within(canvasElement), COMPARE)
-    const bars = barsOf(
-      compare,
-      'Scans each month. The short line is that month’s number.',
-    )
+    const bars = barsOf(compare, 'Scans each month. The line is the month’s goal.')
     await expect(barLines(bars)).toEqual([
       'October: 52 of 55 scans · not met · Final on Nov 2 · Number in October: 55',
       'November: 23 of 40 scans · running · Final on Dec 2 · Number in November: 40',

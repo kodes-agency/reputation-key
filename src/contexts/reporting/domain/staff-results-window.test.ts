@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { staffResultsSeries, staffResultsWindow } from './staff-results-window'
+import {
+  priorStaffWindow,
+  staffComparedSeries,
+  staffResultsSeries,
+  staffResultsWindow,
+} from './staff-results-window'
 
 describe('staff periods in the Property calendar', () => {
   it('cuts ratings at local midnight, including a DST day', () => {
@@ -103,5 +108,78 @@ describe('the bars under a person’s scans', () => {
     expect(series?.columns[0]).toEqual({ start: '2026-10-01', scans: 1, open: false })
     expect(series?.columns.at(-1)).toEqual({ start: '2026-10-26', scans: 6, open: false })
     expect(series?.columns.every((column) => !column.open)).toBe(true)
+  })
+})
+
+describe('the bars of the window a period is compared with', () => {
+  const at = new Date('2026-11-11T10:00:00Z')
+  const tz = 'Europe/Sofia'
+  const compared = (
+    period: 'week' | 'month' | 'last_month',
+    now: Date,
+    days: Map<string, number>,
+  ) => {
+    const window = staffResultsWindow(now, tz, 'BG', period)
+    const series = staffResultsSeries(now, tz, 'BG', period, new Map())
+    const lastAt = period === 'last_month' ? new Date(window.endAt.getTime() - 1) : now
+    return staffComparedSeries(
+      series,
+      lastAt.toISOString().slice(0, 10),
+      priorStaffWindow(period, window, tz),
+      tz,
+      days,
+    )
+  }
+  it('has none for today, which has no bars', () => {
+    const window = staffResultsWindow(at, tz, 'BG', 'week')
+    expect(staffComparedSeries(null, '2026-11-11', window, tz, new Map())).toBeNull()
+  })
+  it('puts each day of last week beside the same day of this one, none still counting', () => {
+    const series = compared(
+      'week',
+      at,
+      new Map([
+        ['2026-11-02', 4],
+        ['2026-11-04', 6],
+      ]),
+    )
+    expect(series?.unit).toBe('day')
+    expect(series?.columns).toEqual([
+      { start: '2026-11-02', scans: 4, open: false },
+      { start: '2026-11-03', scans: 0, open: false },
+      { start: '2026-11-04', scans: 6, open: false },
+    ])
+  })
+  it('sets each part of this month against the same days of the month before', () => {
+    // This month so far is Nov 1, Nov 2 – 8 and Nov 9 – 11; October's are the same day numbers.
+    const series = compared(
+      'month',
+      at,
+      new Map([
+        ['2026-10-01', 3],
+        ['2026-10-02', 2],
+        ['2026-10-08', 5],
+        ['2026-10-09', 1],
+      ]),
+    )
+    expect(series?.columns).toEqual([
+      { start: '2026-10-01', scans: 3, open: false },
+      { start: '2026-10-02', scans: 7, open: false },
+      { start: '2026-10-09', scans: 1, open: false },
+    ])
+  })
+  it('leaves out days a shorter month does not reach', () => {
+    const march = new Date('2026-03-31T10:00:00Z')
+    const series = compared(
+      'month',
+      march,
+      new Map([
+        ['2026-02-28', 9],
+        ['2026-03-01', 50],
+      ]),
+    )
+    // March so far runs to the 30th; February ends on the 28th, so the last bar holds fewer days.
+    expect(series?.columns.at(-1)).toMatchObject({ scans: 9 })
+    expect(series?.columns.every((column) => column.start <= '2026-02-28')).toBe(true)
   })
 })

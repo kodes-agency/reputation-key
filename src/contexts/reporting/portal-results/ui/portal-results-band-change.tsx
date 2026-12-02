@@ -16,6 +16,7 @@ export function BandChangeLine({ change }: Readonly<{ change: BandChange | null 
         value={change.diff}
         percent={change.percent}
         noise={change.noise}
+        noneIn={change.label.replace(/^vs /u, '')}
         comparisonLabel={change.label}
         className="text-sm"
       />
@@ -23,9 +24,10 @@ export function BandChangeLine({ change }: Readonly<{ change: BandChange | null 
   }
   return (
     <MetricDelta
+      unit="stars"
       value={change.diff}
       noise={change.noise}
-      comparisonLabel={`stars ${change.label}`}
+      comparisonLabel={change.label}
       className="text-sm"
     />
   )
