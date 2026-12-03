@@ -66,8 +66,8 @@
     },
     {
       "rule": "rules:11",
-      "reviewOnly": true,
-      "why": "Removal dates and the list of switches are not read by any check; the expiry-marker check covers comments only once code carries a marker."
+      "enforcedBy": ["script:check:expiry-markers"],
+      "note": "Temporary code marked remove-by: YYYY-MM-DD fails after its date. That code is marked, and the list of operational switches, are review."
     },
     {
       "rule": "rules:12",
@@ -214,8 +214,8 @@
     },
     {
       "rule": "rules:35",
-      "reviewOnly": true,
-      "why": "Which documents stay active is a decision; only their references are checked, by check:doc-references where it exists."
+      "enforcedBy": ["script:check:doc-references"],
+      "note": "References in the kept documents must resolve. Which documents stay active, and archiving behind tags, are review."
     },
     {
       "rule": "rules:36",
