@@ -21,7 +21,8 @@ import {
   SheetTrigger,
 } from '#/components/ui/sheet'
 import { cn } from '#/shared/class-names/utils'
-import { formatMonthName, formatMonthYear } from '#/shared/format/format'
+import { monthAbbreviation } from '#/shared/domain/period/month-abbreviations'
+import { monthKeyLabel } from '#/shared/format/month-names'
 
 const MONTHS_PER_YEAR = 12
 const COLUMNS = 6
@@ -76,10 +77,6 @@ function monthOrdinal(month: string): number {
   return year * MONTHS_PER_YEAR + (number - 1)
 }
 
-function monthInstant(year: number, month: number): Date {
-  return new Date(Date.UTC(year, month - 1, 1))
-}
-
 function pad(month: number): string {
   return String(month).padStart(2, '0')
 }
@@ -111,10 +108,10 @@ export function monthGridYears({
             ? NOT_STARTED
             : (reasons.get(key) ?? null)
       const soFar = ordinal === last && latestInProgress && reason === null
-      const title = formatMonthYear(monthInstant(year, month), 'UTC') ?? key
+      const title = monthKeyLabel(key)
       return {
         value: key,
-        label: (formatMonthName(monthInstant(year, month), 'UTC') ?? key).slice(0, 3),
+        label: monthAbbreviation(month),
         name:
           reason === null
             ? `${title}${soFar ? ', so far' : ''}`
@@ -165,7 +162,7 @@ export function MonthGrid(props: MonthGridProps) {
   const cells = years.flatMap((year) => year.cells)
   const rootRef = useRef<HTMLDivElement>(null)
   const reasons = monthGridReasons(years)
-  const firstPickable = earliestName(
+  const firstPickable = monthKeyLabel(
     cells
       .filter((cell) => !cell.disabled)
       .map((cell) => cell.value)
@@ -258,7 +255,7 @@ export type MonthReasonLine = Readonly<{ months: string; reason: string }>
  */
 export function monthGridReasons(years: readonly MonthGridYear[]): MonthReasonLine[] {
   const cells = [...years].reverse().flatMap((year) => year.cells)
-  const name = (cell: MonthGridCell) => earliestName(cell.value)
+  const name = (cell: MonthGridCell) => monthKeyLabel(cell.value)
   const firstOpen = cells.findIndex((cell) => !cell.disabled)
   const runs: { from: number; to: number; reason: string }[] = []
   for (let at = 0; at < cells.length;) {
@@ -305,11 +302,6 @@ function MonthReasons({ lines }: Readonly<{ lines: readonly MonthReasonLine[] }>
       ))}
     </ul>
   )
-}
-
-function earliestName(month: string): string {
-  const [year = 0, number = 1] = month.split('-').map(Number)
-  return formatMonthYear(monthInstant(year, number), 'UTC') ?? month
 }
 
 type MonthPickerProps = MonthGridProps &

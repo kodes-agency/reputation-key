@@ -16,18 +16,22 @@ import {
   GOOGLE_PERFORMANCE_SEASONAL_ACTION,
   GOOGLE_PERFORMANCE_SEASONAL_NUDGE,
   googlePerformanceBaselineNoun,
+  googlePerformanceLengthsDiffer,
+  googlePerformanceSeasonalNudge,
+  googlePerformanceViewsAnswer,
+  googlePerformanceViewsHint,
+} from './google-performance-baseline-words'
+import {
   googlePerformanceComparisonReady,
   googlePerformanceComparisonYearShown,
   googlePerformanceFigures,
-  googlePerformanceLengthsDiffer,
-  googlePerformanceSeasonalNudge,
   googlePerformanceUsedDays,
   googlePerformanceUsedRange,
-  googlePerformanceViewsAnswer,
-  googlePerformanceViewsHint,
+} from './google-performance-words'
+import {
   googlePerformanceWeekdays,
   type GooglePerformanceWeekdays,
-} from './google-performance-words'
+} from './google-performance-weekday-words'
 
 const WEEK_DAYS = 7
 const number = (value: number): string => formatNumber(Math.round(value))

@@ -3,7 +3,7 @@
 // phone walk that opens both sheets. Stories only.
 import { useState, type ComponentType } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import type { PeriodSelection } from './period-control-words'
+import type { PeriodSelection } from '#/components/ui/period-control-words'
 
 type SelectableProps = PeriodSelection & {
   onChange: (next: PeriodSelection) => void

@@ -12,7 +12,7 @@ import {
   SelectedControl,
   expectRangeLoading,
   openPhoneSheets,
-} from './period-control-story-kit'
+} from '../../../.storybook/period-control-story-kit'
 
 const THROUGH = '2026-11-29'
 const RECENT_DATA_START = '2026-08-29'

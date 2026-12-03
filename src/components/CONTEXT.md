@@ -148,19 +148,18 @@ and actions supply server state.
   `?compare=YYYY-MM` names the pick, 2026-12-02): every page
   that adopts it takes its look-back, window end and defaults from a `PeriodProfile`
   (`#/shared/domain/period/period-profile`) and keeps no list of its own; the Property
-  Google and Ratings pages are its users (Ratings: `?period=&compare=`, an old `?range=`
-  is replaced once by `ratingsLegacyRedirect`), and Portal Results and Staff move to it
-  in their own changes. Until then a dashboard
-  topic page keeps the range in `?range=` (`dashboardRangeSearch`; Guest voice has
-  its own list, `GUEST_VOICE_RANGES`, which adds Automatic, the default, and 12
-  months, because its evidence is reviews with text and the other pages' reads
-  cannot answer 12 months); the Portal
-  Results window is a reader-wide preference that follows the reader from portal to
-  portal and to the overview, so it is remembered per reader. An old `?range=` maps
+  Google, Ratings and Portal Results pages are its users (`?period=&compare=` on each; Ratings
+  replaces an old `?range=` once with `ratingsLegacyRedirect`, and the Portals overview
+  maps a choice remembered before the control with `legacyRangeToPeriod`). Staff keeps its own calendar periods and
+  shows the same `CompareSwitch`, comparing the same days of the last week or month. The
+  Portals overview strip keeps a `RangeControl` over the same four presets with its
+  own remembered choice, because the overview has no period in its address, and Guest
+  voice keeps `?range=` with its own list, `GUEST_VOICE_RANGES` (Automatic, the default,
+  30, 90 and 180 days, 12 months and All time, because its evidence is reviews with text
+  and the other pages' reads cannot answer 12 months). An old `?range=` maps
   to the nearest period choice with `legacyRangeToPeriod`
-  (`#/shared/domain/period/legacy-range`). That is two mechanisms
-  for one vocabulary until those pages move: the URL becomes the source of truth and
-  the stored preference its default only when the URL is empty. Review catches a pill on a page, a
+  (`#/shared/domain/period/legacy-range`), kept until 2027-03-01. On the pages that use
+  the control the URL is the source of truth. Review catches a pill on a page, a
   hand-drawn underline, a toggled-Button view switch, a second range picker and a
   range change that pushes history; Review catches a router
   `Link` that writes its own `aria-current` and on a `Link` inside a `LinkTab`.

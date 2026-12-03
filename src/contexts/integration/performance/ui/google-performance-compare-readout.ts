@@ -13,7 +13,7 @@ import type { WindowDates } from '#/shared/domain/period/compare-window-words'
 import { lengthRule } from '#/shared/domain/period/period-length-rule'
 import type { PropertyGooglePerformanceReportV2 } from '#/shared/google-contracts/google-performance-report-contract'
 import { googlePerformanceWindowDates } from '../contracts'
-import { googlePerformanceBaselineNoun } from './google-performance-words'
+import { googlePerformanceBaselineNoun } from './google-performance-baseline-words'
 import type {
   ChangeWords,
   ChartPoint,

@@ -384,7 +384,7 @@ export const LoadingTheNextPeriodDimsTheOldReport: Story = {
     // The read starts a beat after the pick (the debounce); release it only then.
     await waitFor(() => expect(releaseNext).not.toBeNull(), { timeout: 3_000 })
     const line = await canvas.findByText(
-      /Loading the last 7 days from Google… still showing/,
+      /Still showing .* while the last 7 days loads/,
       undefined,
       { timeout: 3_000 },
     )

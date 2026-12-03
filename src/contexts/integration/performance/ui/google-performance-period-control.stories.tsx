@@ -9,7 +9,7 @@ import {
   SelectedControl,
   expectRangeLoading,
   openPhoneSheets,
-} from '#/components/ui/period-control-story-kit'
+} from '../../../../../.storybook/period-control-story-kit'
 import { GooglePerformancePeriodControl } from './google-performance-period-control'
 
 const THROUGH = '2026-11-29'

@@ -7,6 +7,7 @@ import {
   THIN_COMPARING,
   WITHOUT_REPLIES,
 } from './ratings-check-in-fixtures'
+import { earlierWords } from './ratings-words'
 import { ratingBandView } from './ratings-rating-view'
 import { replyBandView } from './ratings-replies-view'
 import { shownBandView } from './ratings-shown-view'
@@ -232,7 +233,7 @@ describe('shownBandView', () => {
 
   it('says where records begin when there is nothing earlier to compare with', () => {
     const view = shownBandView(THIN_COMPARING)
-    expect(view.note).toBe('Recorded from Nov 10: none recorded in Oct 7 – Nov 3.')
+    expect(view.note).toBe('Recorded since Nov 10: nothing earlier to compare with yet')
   })
 
   it('says it is not recorded when no number exists for the dates', () => {
@@ -257,11 +258,26 @@ describe('status words', () => {
       'Loading the last 3 months… still showing Nov 4 – Dec 1',
     )
     expect(ratingsLoadingWords({ period: '28d', compare: 'previous' }, BUSY)).toBe(
-      'Loading the earlier period… still showing Nov 4 – Dec 1',
+      'Loading Oct 7 – Nov 3… still showing Nov 4 – Dec 1',
     )
     // A picked month can be later than the one shown: it is named, never "earlier".
     expect(ratingsLoadingWords({ period: '28d', compare: '2026-12' }, BUSY)).toBe(
       'Loading December 2026… still showing Nov 4 – Dec 1',
     )
+  })
+})
+
+describe('earlierWords', () => {
+  it('keeps "the 28 days before" for the default 28 days', () => {
+    expect(earlierWords(BUSY_COMPARING.period)).toEqual({
+      noun: 'the 28 days before',
+      when: 'the 28 days before',
+    })
+  })
+
+  it('names the dates for any other length, never "before"', () => {
+    const words = earlierWords({ ...BUSY_COMPARING.period, key: '7d' })
+    expect(words?.noun).not.toMatch(/before/)
+    expect(words?.when).toBe(`in ${words?.noun}`)
   })
 })

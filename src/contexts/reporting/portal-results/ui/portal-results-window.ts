@@ -11,6 +11,7 @@ import { RANGE_PRESET_LABELS } from '#/shared/dashboard/dashboard-range'
 import { legacyRangeToPeriod } from '#/shared/domain/period/legacy-range'
 import { PERIOD_PRESETS } from '#/shared/domain/period/period-vocabulary'
 import { MIN_EVENTS } from '#/shared/domain/period/period-change'
+import { monthAbbreviation } from '#/shared/domain/period/month-abbreviations'
 import { describeTimezone } from '#/shared/format/timezone-display'
 
 type LocalDays = NonNullable<PortalAnalyticsData['localDays']>
@@ -34,36 +35,18 @@ const DEFAULT_OVERVIEW_RANGE = '28d' satisfies PortalResultsTimeRange
 /**
  * A remembered range as the overview reads it. Choices kept before the shared
  * control (30, 60 and 90 days, All time) map to the nearest preset, and
- * anything unreadable opens on the default.
+ * anything unreadable opens on the default. The mapping goes on 2027-03-01
+ * with `legacyRangeToPeriod`; the remembered value is then read as it is.
  */
 export function storedOverviewRange(stored: string | null): PortalResultsTimeRange {
   return legacyRangeToPeriod(stored) ?? DEFAULT_OVERVIEW_RANGE
 }
-
-const MONTHS = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-] as const
 
 type Day = Readonly<{ year: number; month: number; day: number }>
 
 function parseDay(localDate: string): Day {
   const [year = 0, month = 1, day = 1] = localDate.split('-').map(Number)
   return { year, month, day }
-}
-
-function monthName(month: number): string {
-  return MONTHS[month - 1] ?? ''
 }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
@@ -82,7 +65,7 @@ export function formatDayRange(startLocalDate: string, endLocalDate: string): st
   const end = parseDay(endLocalDate)
   const withYear = start.year !== end.year
   const name = ({ year, month, day }: Day) =>
-    `${monthName(month)} ${day}${withYear ? `, ${year}` : ''}`
+    `${monthAbbreviation(month)} ${day}${withYear ? `, ${year}` : ''}`
   return startLocalDate === endLocalDate ? name(end) : `${name(start)} – ${name(end)}`
 }
 

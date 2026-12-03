@@ -13,7 +13,7 @@ import { GooglePerformanceActionsBand } from './google-performance-actions-band'
 import { GooglePerformanceCompareChart } from './google-performance-compare-chart'
 import { GooglePerformanceDiscoveryBand } from './google-performance-discovery-band'
 import { GooglePerformanceViewsBand } from './google-performance-views-band'
-import { GOOGLE_PERFORMANCE_ACTIONS } from './google-performance-words'
+import { GOOGLE_PERFORMANCE_ACTIONS } from './google-performance-actions-words'
 
 const SOURCE_STATUS: StatusMap<
   PropertyGooglePerformanceReportV2['sourceHealth']['state']

@@ -57,8 +57,8 @@ function comparisonNote(report: RatingsCheckIn): string {
     return `No figures to compare with in ${comparedDates(report)}.`
   if (comparison.status === 'no_earlier_records') {
     return report.shown.recordedSince === null
-      ? `None recorded in ${comparedDates(report)}.`
-      : `Recorded from ${dayText(report.shown.recordedSince)}: none recorded in ${comparedDates(report)}.`
+      ? `Nothing recorded in ${comparedDates(report)} to compare with yet`
+      : `Recorded since ${dayText(report.shown.recordedSince)}: nothing earlier to compare with yet`
   }
   return ''
 }

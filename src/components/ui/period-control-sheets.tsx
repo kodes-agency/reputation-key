@@ -17,7 +17,7 @@ import {
   SheetTitle,
 } from '#/components/ui/sheet'
 import { cn } from '#/shared/class-names/utils'
-import { formatMonthYear } from '#/shared/format/format'
+import { monthKeyLabel } from '#/shared/format/month-names'
 import {
   isPeriodMonth,
   type Period,
@@ -196,7 +196,9 @@ export function RangeSheet(props: RangeSheetProps) {
         latestInProgress={props.latestMonthInProgress}
         earliestReason={props.earliestReason}
         note={props.note}
-        onValueChange={(month) => onChoose(month as Period)}
+        onValueChange={(month) => {
+          if (isPeriodMonth(month)) onChoose(month)
+        }}
       />
     </SheetShell>
   )
@@ -211,11 +213,6 @@ export type CompareSheetProps = Readonly<{
   months: CompareMonthGrid | null
   onChoose: (compare: PeriodComparison) => void
 }>
-
-function monthName(month: string): string {
-  const [year = 0, number = 1] = month.split('-').map(Number)
-  return formatMonthYear(new Date(Date.UTC(year, number - 1, 1)), 'UTC') ?? month
-}
 
 const PICK_ROW_ID = 'period-compare-pick-a-month'
 
@@ -238,7 +235,7 @@ export function CompareSheet({
       onOpenChange={change}
       title={
         picking && months
-          ? `Compare ${monthName(months.shownMonth)} with`
+          ? `Compare ${monthKeyLabel(months.shownMonth)} with`
           : 'Compare with'
       }
       description={
@@ -254,7 +251,7 @@ export function CompareSheet({
           {...months}
           onValueChange={(month) => {
             setPicking(false)
-            onChoose(month as PeriodComparison)
+            if (isPeriodMonth(month)) onChoose(month)
           }}
         />
       ) : (

@@ -13,11 +13,13 @@ import { BAND_INK, COMPARED_BAR } from './google-performance-band-parts'
 import { googlePerformanceKeyWords } from './google-performance-compare-words'
 import {
   googlePerformanceDiscovery,
-  googlePerformanceFigures,
   googlePerformancePercentOf,
+  type GooglePerformanceShare,
+} from './google-performance-discovery-words'
+import {
+  googlePerformanceFigures,
   googlePerformanceUsedDays,
   googlePerformanceUsedRange,
-  type GooglePerformanceShare,
 } from './google-performance-words'
 
 const number = (value: number): string => formatNumber(Math.round(value))

@@ -30,10 +30,10 @@ describe('googlePerformanceLoadingWords', () => {
         { period: '2026-10', compare: 'month_before' },
         shown,
       ),
-    ).toBe('Loading October 2026 from Google… still showing Nov 2 – 29')
+    ).toBe('Still showing Nov 2 – 29 while October loads')
     expect(
       googlePerformanceLoadingWords({ period: '91d', compare: 'previous' }, shown),
-    ).toBe('Loading the last 3 months from Google… still showing Nov 2 – 29')
+    ).toBe('Still showing Nov 2 – 29 while the last 3 months loads')
   })
 
   it('names the month so far for the month in progress', () => {
@@ -42,26 +42,26 @@ describe('googlePerformanceLoadingWords', () => {
         { period: '2026-11', compare: 'month_before' },
         shown,
       ),
-    ).toContain('Loading November so far from Google')
+    ).toContain('while November so far loads')
   })
 
   it('says fresh figures when only a refresh is under way', () => {
     expect(
       googlePerformanceLoadingWords({ period: '28d', compare: 'previous' }, shown),
-    ).toBe('Loading fresh figures from Google… still showing Nov 2 – 29')
+    ).toBe('Still showing Nov 2 – 29 while fresh figures load')
   })
 
   it('says what a comparison change loads', () => {
     expect(
       googlePerformanceLoadingWords({ period: '28d', compare: 'last_year' }, shown),
-    ).toContain('Loading the same weekdays last year from Google')
+    ).toContain('while the same weekdays last year loads')
     const month = googlePerformanceReportFixture({
       period: '2026-10',
       compare: 'month_before',
     })
     expect(
       googlePerformanceLoadingWords({ period: '2026-10', compare: 'last_year' }, month),
-    ).toContain('Loading October 2025 from Google')
+    ).toContain('while October 2025 loads')
   })
 })
 

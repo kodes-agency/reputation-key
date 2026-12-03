@@ -28,10 +28,10 @@ import {
   googlePerformanceActionsAnswer,
   googlePerformanceActionsHint,
   googlePerformanceActionsTone,
-  googlePerformanceBaselineNoun,
-  googlePerformanceComparisonReady,
   type GooglePerformanceActionRow,
-} from './google-performance-words'
+} from './google-performance-actions-words'
+import { googlePerformanceBaselineNoun } from './google-performance-baseline-words'
+import { googlePerformanceComparisonReady } from './google-performance-words'
 
 const number = (value: number): string => formatNumber(Math.round(value))
 

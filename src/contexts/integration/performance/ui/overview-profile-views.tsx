@@ -16,7 +16,7 @@ import {
 import {
   googlePerformanceTileBaseline,
   googlePerformanceTileNoChange,
-} from './google-performance-words'
+} from './google-performance-baseline-words'
 import { useGooglePerformance } from './use-google-performance'
 import type { GooglePerformanceServerFns } from './use-google-performance'
 import { usePermissions } from '#/shared/hooks/usePermissions'

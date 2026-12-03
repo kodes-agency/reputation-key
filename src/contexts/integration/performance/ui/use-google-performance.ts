@@ -128,7 +128,7 @@ function isWaitingForPick(
   if (input.authorizationLost || report === null) return false
   if (input.hasError || input.unavailable) return false
   const shown = {
-    period: report.period.key as GooglePerformancePeriod,
+    period: report.period.key,
     compare: report.period.compare,
   }
   return !sameSelection(shown, wanted)
