@@ -346,7 +346,8 @@
         "script:check:unchecked-indexed-access",
         "ci:audit",
         "script:check:test-only-modules",
-        "script:check:async-button-actions"
+        "script:check:async-button-actions",
+        "eslint:no-restricted-syntax"
       ],
       "note": "The lint cap, file-length ratchet, suppression check, unchecked-index ratchet fallow audit, the test-only-module check and the async-Button pending check. Fallow trace before deleting is review."
     }
