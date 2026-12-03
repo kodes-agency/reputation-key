@@ -175,15 +175,13 @@ function comparisonWithheld(
   return 'sample_too_small'
 }
 
-const RATING_STARS = [1, 2, 3, 4, 5] as const
-
 /** How many ratings gave 1 to 5 stars; null when the read carried no mix that adds up. */
 function starMixOf(reading: PortalPeriodReading | null): RatingMix | null {
   const row = sumFor(reading, METRIC_KEY.rating)
   if (!row) return null
-  const mix = RATING_STARS.map(
-    (stars) => sumFor(reading, `${METRIC_KEY.rating}.star.${stars}`)?.count ?? 0,
-  ) as unknown as RatingMix
+  const stars = (count: 1 | 2 | 3 | 4 | 5): number =>
+    sumFor(reading, `${METRIC_KEY.rating}.star.${count}`)?.count ?? 0
+  const mix: RatingMix = [stars(1), stars(2), stars(3), stars(4), stars(5)]
   return mix.reduce((total, count) => total + count, 0) === row.count ? mix : null
 }
 

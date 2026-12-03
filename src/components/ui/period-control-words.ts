@@ -4,7 +4,8 @@
 // the report agree on every window. Pure.
 import { RANGE_PRESET_LABELS } from '#/shared/dashboard/dashboard-range'
 import { windowWords } from '#/shared/domain/period/compare-window-words'
-import { formatLocalDate, formatMonthName, formatMonthYear } from '#/shared/format/format'
+import { formatLocalDate } from '#/shared/format/format'
+import { monthKeyLabel, monthKeyName } from '#/shared/format/month-names'
 import {
   periodMonths,
   planPeriod,
@@ -84,18 +85,13 @@ export function formatPeriodRange(
   return `${day(window.startLocalDate)} ${EN_DASH} ${day(window.endLocalDate)}`
 }
 
-function monthInstant(period: string): Date {
-  const [year = 0, month = 1] = period.split('-').map(Number)
-  return new Date(Date.UTC(year, month - 1, 1))
-}
-
 /** "28 days", "3 months", "October 2026", "November so far". */
 export function periodLabel(period: Period, monthInProgress: boolean): string {
   if (isPeriodPreset(period)) return RANGE_PRESET_LABELS[period]
   if (monthInProgress) {
-    return `${formatMonthName(monthInstant(period), 'UTC') ?? period} so far`
+    return `${monthKeyName(period)} so far`
   }
-  return formatMonthYear(monthInstant(period), 'UTC') ?? period
+  return monthKeyLabel(period)
 }
 
 export function periodCompareLabel(period: Period, compare: PeriodComparison): string {

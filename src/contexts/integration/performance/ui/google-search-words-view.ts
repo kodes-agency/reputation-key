@@ -7,7 +7,8 @@ import { addLocalDays } from '#/shared/domain/local-days'
 import type { GooglePerformanceChangeV2 } from '#/shared/google-contracts/google-performance-report-contract'
 import type { BusinessFamily } from '#/shared/google-contracts/google-business-family'
 import type { PropertyGoogleSearchWordsReportV1 } from '#/shared/google-contracts/google-search-words-contract'
-import { formatMonthYear, formatNumber } from '#/shared/format/format'
+import { formatNumber } from '#/shared/format/format'
+import { monthKeyLabel, monthKeyName } from '#/shared/format/month-names'
 import {
   coverageLine,
   fewerThanText,
@@ -35,15 +36,6 @@ import { pairRows } from '#/shared/domain/period/paired-columns'
 const MONTH_PATTERN = /^[0-9]{4}-(0[1-9]|1[0-2])$/
 /** Google adds a month's search words up to this many days into the next month. */
 const GOOGLE_LAG_DAYS = 5
-
-/** "March 2026" for `2026-03`; the raw text when it is not a month. */
-export function searchWordsMonthLabel(month: string): string {
-  if (!MONTH_PATTERN.test(month)) return month
-  return formatMonthYear(`${month}-01T00:00:00.000Z`, 'UTC') ?? month
-}
-
-const monthName = (month: string): string =>
-  searchWordsMonthLabel(month).split(' ')[0] ?? month
 
 /** `2026-01` shifted by `delta` calendar months. */
 function shiftSearchWordsMonth(month: string, delta: number): string {
@@ -289,16 +281,16 @@ function compareLine(
   cutAt: number | null,
 ): Compare {
   const previous =
-    report.comparisonMonth === null ? '' : monthName(report.comparisonMonth)
+    report.comparisonMonth === null ? '' : monthKeyName(report.comparisonMonth)
   if (report.comparison === 'no_figures') {
     return {
-      lead: `Google has no search words for ${searchWordsMonthLabel(report.comparisonMonth ?? '')}, so there is nothing to compare with.`,
+      lead: `Google has no search words for ${monthKeyLabel(report.comparisonMonth ?? '')}, so there is nothing to compare with.`,
       change: null,
     }
   }
   if (report.comparison === 'unavailable') {
     return {
-      lead: `${searchWordsMonthLabel(report.comparisonMonth ?? '')} could not be read just now, so there is no comparison.`,
+      lead: `${monthKeyLabel(report.comparisonMonth ?? '')} could not be read just now, so there is no comparison.`,
       change: null,
     }
   }
@@ -339,7 +331,7 @@ function comparisonCutNote(
   before: ComparisonMonth,
 ): string {
   const count = formatNumber(before.groups.phrases)
-  return `${monthName(report.comparisonMonth ?? '')}'s list was cut at ${count} phrases, so “new” means “not in its first ${count}”.`
+  return `${monthKeyName(report.comparisonMonth ?? '')}'s list was cut at ${count} phrases, so “new” means “not in its first ${count}”.`
 }
 
 function newsLines(
@@ -349,8 +341,8 @@ function newsLines(
 ): readonly NewsLine[] {
   const fresh = newSearches(now, before)
   const moved = movedMost(now, before.groups)
-  const month = monthName(report.month)
-  const previous = monthName(report.comparisonMonth ?? '')
+  const month = monthKeyName(report.month)
+  const previous = monthKeyName(report.comparisonMonth ?? '')
   const cutCount = formatNumber(before.groups.phrases)
   const short = previous.slice(0, 3)
   const wasWords = (was: 'new' | 'not_in_first' | 'below'): string =>
@@ -405,14 +397,14 @@ function newsLines(
 
 const switchTo = (month: string): SwitchPeriod => ({
   month,
-  label: searchWordsMonthLabel(month),
+  label: monthKeyLabel(month),
 })
 
 /** The page period's line: a month asked for says only that Google sends them monthly. */
 const monthLineOf = (month: string, periodKey: string): string =>
   periodKey === month
-    ? `${searchWordsMonthLabel(month)}. Google sends search words once a month.`
-    : `${searchWordsMonthLabel(month)}. Google sends search words once a month, whatever the period.`
+    ? `${monthKeyLabel(month)}. Google sends search words once a month.`
+    : `${monthKeyLabel(month)}. Google sends search words once a month, whatever the period.`
 
 function nothingListed(
   report: PropertyGoogleSearchWordsReportV1,
@@ -423,14 +415,14 @@ function nothingListed(
     const previous = shiftSearchWordsMonth(report.month, -1)
     return {
       kind: 'not_in_yet',
-      answer: `${monthName(report.month)}'s search words aren't in from Google yet (up to ${GOOGLE_LAG_DAYS} days)`,
+      answer: `${monthKeyName(report.month)}'s search words aren't in from Google yet (up to ${GOOGLE_LAG_DAYS} days)`,
       hint: `Nothing is wrong with your profile. Google adds a month's search words a few days into the next one.`,
       switchTo: switchTo(previous),
     }
   }
   return {
     kind: 'empty',
-    answer: `Google listed no search words for ${searchWordsMonthLabel(report.month)}`,
+    answer: `Google listed no search words for ${monthKeyLabel(report.month)}`,
     hint: 'Google lists a search only once enough people make it. New and quiet profiles often have none for a while.',
     monthLine: monthLineOf(report.month, input.periodKey),
   }
@@ -445,7 +437,7 @@ function earlyNote(
   if (input.periodKey === report.month || report.month >= lastMonth || !withinLag)
     return null
   return {
-    text: `${monthName(lastMonth)}'s search words aren't in from Google yet (up to ${GOOGLE_LAG_DAYS} days).`,
+    text: `${monthKeyName(lastMonth)}'s search words aren't in from Google yet (up to ${GOOGLE_LAG_DAYS} days).`,
     switchTo: switchTo(report.month),
   }
 }
@@ -473,8 +465,8 @@ function captionOf(
 function comparedNameOf(report: PropertyGoogleSearchWordsReportV1): string {
   const compared = report.comparisonMonth ?? ''
   return report.month.slice(0, 4) === compared.slice(0, 4)
-    ? monthName(compared)
-    : searchWordsMonthLabel(compared)
+    ? monthKeyName(compared)
+    : monthKeyLabel(compared)
 }
 
 /** "October against September"; the year joins a month only when the two years differ. */
@@ -482,7 +474,7 @@ function pairLabelOf(report: PropertyGoogleSearchWordsReportV1): string | null {
   if (report.comparisonMonth === null) return null
   const sameYear = report.month.slice(0, 4) === report.comparisonMonth.slice(0, 4)
   const name = (month: string): string =>
-    sameYear ? monthName(month) : searchWordsMonthLabel(month)
+    sameYear ? monthKeyName(month) : monthKeyLabel(month)
   return `${name(report.month)} against ${name(report.comparisonMonth)}`
 }
 
@@ -520,7 +512,7 @@ function comparisonParts(
       list: searchList(
         now,
         comparable ? before : null,
-        monthName(report.comparisonMonth ?? '').slice(0, 3),
+        monthKeyName(report.comparisonMonth ?? '').slice(0, 3),
       ),
     },
   }
@@ -545,7 +537,7 @@ export function searchWordsView(input: SearchWordsInput): SearchWordsView {
     : null
   const { pair, fields } = comparisonParts(report, now, before, cutAt)
   const { answer, hint } = searchWordsAnswer(now, cutAt)
-  const month = searchWordsMonthLabel(report.month)
+  const month = monthKeyLabel(report.month)
   return {
     kind: 'groups',
     answer,
@@ -558,13 +550,13 @@ export function searchWordsView(input: SearchWordsInput): SearchWordsView {
       shown: month,
       compared:
         pair && pair.total.searches > 0 && report.comparisonMonth !== null
-          ? searchWordsMonthLabel(report.comparisonMonth)
+          ? monthKeyLabel(report.comparisonMonth)
           : null,
     },
     groups: groupLines(now, pair, cutAt, input.family !== null, before?.groups ?? null, {
       shown: month,
-      compared: searchWordsMonthLabel(report.comparisonMonth ?? ''),
-      comparedShort: monthName(report.comparisonMonth ?? '').slice(0, 3),
+      compared: monthKeyLabel(report.comparisonMonth ?? ''),
+      comparedShort: monthKeyName(report.comparisonMonth ?? '').slice(0, 3),
     }),
     coverage: coverageLine(now, cutAt),
     ...fields,

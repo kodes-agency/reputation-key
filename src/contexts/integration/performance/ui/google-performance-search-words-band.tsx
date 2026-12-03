@@ -21,8 +21,8 @@ import {
   NewsLines,
   SearchChange,
 } from './google-search-words-parts'
+import { monthKeyLabel } from '#/shared/format/month-names'
 import {
-  searchWordsMonthLabel,
   searchWordsView,
   type SearchWordsView,
   type SwitchPeriod,
@@ -210,7 +210,7 @@ function Skeletons() {
 /** What is said while a month loads: the month asked for by name, or the latest one. */
 const loadingWords = (month: string | undefined): string =>
   month
-    ? `Reading the search words for ${searchWordsMonthLabel(month)}…`
+    ? `Reading the search words for ${monthKeyLabel(month)}…`
     : 'Reading the latest search words…'
 
 type Words = ReturnType<typeof useGoogleSearchWords>
@@ -244,7 +244,7 @@ function WordsStatus({
       <Said
         answer={
           month
-            ? `Google has no search words for ${searchWordsMonthLabel(month)}`
+            ? `Google has no search words for ${monthKeyLabel(month)}`
             : 'Google has no search words for that month'
         }
       >
@@ -269,7 +269,8 @@ function WordsStatus({
       <Button
         variant="outline"
         size="sm"
-        disabled={words.isFetching}
+        pending={words.isFetching}
+        pendingLabel="Trying again…"
         onClick={words.refresh}
       >
         Try again

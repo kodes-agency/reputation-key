@@ -3,6 +3,12 @@
 // 2, 2026-12-01). Each maps to the preset with the nearest number of days; a tie
 // goes to the longer one, and "all" to the longest, since a link that asked for
 // everything should still show as much as the control can.
+//
+// Removal: 2027-03-01. By then every shared link and every remembered choice
+// from before the shared control has been opened or has aged out. Delete this
+// file with `ratingsLegacyRedirect` (`#/shared/dashboard/ratings-search`) and
+// `storedOverviewRange` (Portal Results window words) in one change; nothing
+// else reads it.
 import {
   PERIOD_PRESET_DAYS,
   PERIOD_PRESETS,

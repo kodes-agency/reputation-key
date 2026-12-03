@@ -14,7 +14,7 @@ import {
   googlePerformanceCompareLabel,
   type GooglePerformanceSelection,
 } from './google-performance-period-words'
-import { googlePerformanceDidNotLoad } from './google-performance-words'
+import { googlePerformanceDidNotLoad } from './google-performance-baseline-words'
 import {
   googlePerformanceEarlierDates,
   googlePerformanceErrorWords,

@@ -8,7 +8,7 @@ import type {
 } from '#/shared/google-contracts/google-performance-report-contract'
 import { isGooglePerformancePreset } from '#/shared/dashboard/google-performance-search'
 import { isPeriodMonth } from '#/shared/domain/period/period-vocabulary'
-import { formatMonthYear } from '#/shared/format/format'
+import { monthKeyLabel } from '#/shared/format/month-names'
 import { planGooglePerformancePeriod } from '../contracts'
 import {
   formatGooglePerformanceRange,
@@ -40,11 +40,6 @@ export function googlePerformanceEarlierDates(
     : ''
 }
 
-const monthInstant = (period: string): Date => {
-  const [year = 0, month = 1] = period.split('-').map(Number)
-  return new Date(Date.UTC(year, month - 1, 1))
-}
-
 function loadingWhat(
   pending: GooglePerformanceSelection,
   shown: PropertyGooglePerformanceReportV2,
@@ -63,17 +58,12 @@ function loadingWhat(
   if (pending.compare === shown.period.compare) return 'fresh figures'
   if (pending.compare === 'off') return 'this period on its own'
   if (isPeriodMonth(pending.compare)) {
-    return formatMonthYear(monthInstant(pending.compare), 'UTC') ?? pending.compare
+    return monthKeyLabel(pending.compare)
   }
   if (pending.compare !== 'last_year') return 'the earlier period'
   if (isGooglePerformancePreset(pending.period)) return 'the same weekdays last year'
   const [year = 0, month = 1] = pending.period.split('-').map(Number)
-  return (
-    formatMonthYear(
-      monthInstant(`${year - 1}-${String(month).padStart(2, '0')}`),
-      'UTC',
-    ) ?? 'last year'
-  )
+  return monthKeyLabel(`${year - 1}-${String(month).padStart(2, '0')}`)
 }
 
 /** The status line while the next period loads: "Loading October 2026 from Google… still showing Nov 2 – Nov 29". */

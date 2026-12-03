@@ -289,7 +289,9 @@ function DesktopPeriodPicker({
           note={months.note}
           open={monthOpen}
           onOpenChange={setMonthOpen}
-          onValueChange={(month) => choose(month as Period)}
+          onValueChange={(month) => {
+            if (isPeriodMonth(month)) choose(month)
+          }}
         >
           <Button
             type="button"
@@ -387,7 +389,9 @@ function DesktopCompareSelect({
           {...months}
           open={monthOpen}
           onOpenChange={setMonthOpen}
-          onValueChange={(month) => onChoose(month as PeriodComparison)}
+          onValueChange={(month) => {
+            if (isPeriodMonth(month)) onChoose(month)
+          }}
         >
           <span
             aria-hidden="true"

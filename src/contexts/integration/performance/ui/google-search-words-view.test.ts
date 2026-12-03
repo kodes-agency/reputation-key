@@ -12,7 +12,6 @@ import {
 import {
   searchWordsCompareMonthFor,
   searchWordsMonthFor,
-  searchWordsMonthLabel,
   searchWordsView,
   type SearchWordsView,
 } from './google-search-words-view'
@@ -480,12 +479,6 @@ describe('searchWordsCompareMonthFor', () => {
     expect(searchWordsCompareMonthFor('28d', '2026-08', '2026-12-02')).toBeUndefined()
     // A month still in progress reads the latest month Google has, against the one before it.
     expect(searchWordsCompareMonthFor('2026-12', '2026-08', '2026-12-02')).toBeUndefined()
-  })
-})
-
-describe('searchWordsMonthLabel', () => {
-  it('names the month', () => {
-    expect(searchWordsMonthLabel('2026-03')).toBe('March 2026')
   })
 })
 

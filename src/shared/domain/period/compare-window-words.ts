@@ -3,20 +3,7 @@
 // The length is added only when the two lengths differ; the year only when the
 // windows sit in different years or are not this year.
 
-const MONTHS = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-] as const
+import { monthAbbreviation } from './month-abbreviations'
 
 const EN_DASH = '–'
 const MS_PER_DAY = 86_400_000
@@ -45,7 +32,7 @@ export function windowDays(window: WindowDates): number {
 /** "Oct 31", or "Oct 31, 2025" when the year is asked for. */
 export function dayWords(localDate: string, withYear = false): string {
   const date = parts(localDate)
-  return `${MONTHS[date.month]} ${date.day}${withYear ? `, ${date.year}` : ''}`
+  return `${monthAbbreviation(date.month + 1)} ${date.day}${withYear ? `, ${date.year}` : ''}`
 }
 
 /** "Aug 1 – 31", "Oct 5 – Nov 1", with ", 2025" after when asked. */
@@ -54,10 +41,10 @@ export function windowWords(window: WindowDates, withYear = false): string {
   const end = parts(window.endLocalDate)
   const tail = withYear ? `, ${end.year}` : ''
   if (start.year === end.year && start.month === end.month) {
-    return `${MONTHS[start.month]} ${start.day} ${EN_DASH} ${end.day}${tail}`
+    return `${monthAbbreviation(start.month + 1)} ${start.day} ${EN_DASH} ${end.day}${tail}`
   }
-  const left = `${MONTHS[start.month]} ${start.day}${start.year === end.year ? '' : `, ${start.year}`}`
-  return `${left} ${EN_DASH} ${MONTHS[end.month]} ${end.day}${tail}`
+  const left = `${monthAbbreviation(start.month + 1)} ${start.day}${start.year === end.year ? '' : `, ${start.year}`}`
+  return `${left} ${EN_DASH} ${monthAbbreviation(end.month + 1)} ${end.day}${tail}`
 }
 
 export type CompareKeyWords = Readonly<{

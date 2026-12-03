@@ -149,8 +149,8 @@ and actions supply server state.
   that adopts it takes its look-back, window end and defaults from a `PeriodProfile`
   (`#/shared/domain/period/period-profile`) and keeps no list of its own; the Property
   Google, Ratings and Portal Results pages are its users (`?period=&compare=` on each; Ratings
-  replaces an old `?range=` once with `ratingsLegacyRedirect`, and Portal Results maps
-  old windows with `legacyRangeToPeriod`). Staff keeps its own calendar periods and
+  replaces an old `?range=` once with `ratingsLegacyRedirect`, and the Portals overview
+  maps a choice remembered before the control with `legacyRangeToPeriod`). Staff keeps its own calendar periods and
   shows the same `CompareSwitch`, comparing the same days of the last week or month. The
   Portals overview strip keeps a `RangeControl` over the same four presets with its
   own remembered choice, because the overview has no period in its address, and Guest

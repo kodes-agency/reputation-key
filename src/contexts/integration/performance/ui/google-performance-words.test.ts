@@ -16,16 +16,20 @@ import {
   googlePerformanceActionsAnswer,
   googlePerformanceActionsHint,
   googlePerformanceActionsTone,
-  googlePerformanceDiscovery,
+} from './google-performance-actions-words'
+import { googlePerformanceDiscovery } from './google-performance-discovery-words'
+import {
   googlePerformanceRangeWords,
-  googlePerformanceSeasonalNudge,
   googlePerformanceUsedDays,
+} from './google-performance-words'
+import {
+  googlePerformanceSeasonalNudge,
   googlePerformanceTileBaseline,
   googlePerformanceTileNoChange,
   googlePerformanceViewsAnswer,
   googlePerformanceViewsHint,
-  googlePerformanceWeekdays,
-} from './google-performance-words'
+} from './google-performance-baseline-words'
+import { googlePerformanceWeekdays } from './google-performance-weekday-words'
 
 // Dates print with a no-break space; the sentences are read with plain ones.
 const plain = (text: string): string => text.replace(/\s/g, ' ')
