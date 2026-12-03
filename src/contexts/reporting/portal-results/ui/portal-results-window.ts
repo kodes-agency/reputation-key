@@ -35,8 +35,10 @@ const DEFAULT_OVERVIEW_RANGE = '28d' satisfies PortalResultsTimeRange
 /**
  * A remembered range as the overview reads it. Choices kept before the shared
  * control (30, 60 and 90 days, All time) map to the nearest preset, and
- * anything unreadable opens on the default. The mapping goes on 2027-03-01
- * with `legacyRangeToPeriod`; the remembered value is then read as it is.
+ * anything unreadable opens on the default. The mapping goes with
+ * `legacyRangeToPeriod`; the remembered value is then read as it is.
+ *
+ * remove-by: 2027-03-01 — with `legacyRangeToPeriod`.
  */
 export function storedOverviewRange(stored: string | null): PortalResultsTimeRange {
   return legacyRangeToPeriod(stored) ?? DEFAULT_OVERVIEW_RANGE

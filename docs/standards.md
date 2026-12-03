@@ -388,6 +388,8 @@ Clean → proceed. A newly-orphaned export/file → remove it, but **confirm rea
 
 **Unchecked-index ratchet** (`pnpm check:unchecked-indexed-access`, run by `lint:ci`): `tsconfig.json` does not set `noUncheckedIndexedAccess` yet, so this gate type-checks the repository with it and fails when a file gains an index-access diagnostic beyond `scripts/ci/unchecked-indexed-access.baseline.json`. Guard new reads (`?.`, `??`, an explicit check) instead of raising an entry, and lower the baseline with `pnpm check:unchecked-indexed-access --write-baseline` as files are fixed. When the baseline is empty, set the flag in `tsconfig.json` and delete the gate.
 
+**Expiry markers** (`pnpm check:expiry-markers`, run by `lint:static`): code that is temporary or kept only for compatibility (a redirect for old links, a column that mirrors a new one for a release) carries a comment `remove-by: YYYY-MM-DD`, optionally followed by `— reason`. The date is the last day the code may stay. The gate fails on the day after, printing the file, line and reason, and fails on a date that is not a real calendar date. Delete the code, or move the date in the same review and say why. Do not put a marker on code that is not temporary, and do not invent a date for temporary code whose end nobody has decided; say what ends it in words instead.
+
 ---
 
 ## Documentation map
