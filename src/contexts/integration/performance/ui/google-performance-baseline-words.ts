@@ -20,22 +20,7 @@ import {
 const windowWords = (window: GooglePerformanceWindow, withYear = false): string =>
   googlePerformanceRangeWords(window.startLocalDate, window.endLocalDate, withYear)
 
-const PRESET_LABEL: Readonly<Record<string, string>> = {
-  '7d': '7 days',
-  '28d': '28 days',
-  '91d': '3 months',
-  '175d': '6 months',
-}
-
 const SEASONAL_DROP_PERCENT = -10
-
-function periodLabel(report: PropertyGooglePerformanceReportV2): string {
-  const { period } = report
-  if (period.kind === 'preset')
-    return PRESET_LABEL[period.key] ?? `${period.current.dayCount} days`
-  const name = monthWords(period.current.startLocalDate, false)
-  return period.monthInProgress ? `${name} so far` : name
-}
 
 function comparisonMonthShown(report: PropertyGooglePerformanceReportV2): boolean {
   const earlier = report.period.comparison
@@ -47,7 +32,23 @@ function comparisonMonthShown(report: PropertyGooglePerformanceReportV2): boolea
   )
 }
 
-/** "in October", "the same weekdays last year", "the 28 days before". */
+/**
+ * The default 28 days keep "the 28 days before": the default comparison is
+ * before, so its words stay (VISUAL-SYSTEM.md line 131: "A headline says 'than
+ * in November' or 'than the 28 days before'"). Any other length names its dates.
+ */
+const DEFAULT_PREVIOUS_WORDS = 'the 28 days before'
+
+function previousPeriodNoun(
+  report: PropertyGooglePerformanceReportV2,
+  earlier: GooglePerformanceWindow,
+): string {
+  return report.period.key === '28d'
+    ? DEFAULT_PREVIOUS_WORDS
+    : windowWords(earlier, comparisonMonthShown(report))
+}
+
+/** "in October", "the same weekdays last year", "the 28 days before", "in Oct 28 – Nov 3". */
 export function googlePerformanceBeforeWords(
   report: PropertyGooglePerformanceReportV2,
 ): string {
@@ -57,10 +58,12 @@ export function googlePerformanceBeforeWords(
     return `in ${monthWords(earlier.startLocalDate, comparisonMonthShown(report))}`
   return report.comparison.kind === 'last_year'
     ? 'the same weekdays last year'
-    : `the ${periodLabel(report)} before`
+    : report.period.key === '28d'
+      ? DEFAULT_PREVIOUS_WORDS
+      : `in ${windowWords(earlier, comparisonMonthShown(report))}`
 }
 
-/** The baseline as a noun: "October", "last year", "the 28 days before". */
+/** The baseline as a noun: "October", "last year", "the 28 days before", "Oct 28 – Nov 3". */
 export function googlePerformanceBaselineNoun(
   report: PropertyGooglePerformanceReportV2,
 ): string {
@@ -70,7 +73,7 @@ export function googlePerformanceBaselineNoun(
     return monthWords(earlier.startLocalDate, comparisonMonthShown(report))
   return report.comparison.kind === 'last_year'
     ? 'last year'
-    : `the ${periodLabel(report)} before`
+    : previousPeriodNoun(report, earlier)
 }
 
 /** The one wording for a comparison that failed: "Last year didn't load". */

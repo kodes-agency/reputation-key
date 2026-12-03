@@ -157,7 +157,9 @@ export const ThinComparingNoEarlierRecords: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    expect(canvas.getByText(/Recorded from Nov 10: none recorded in/)).toBeVisible()
+    expect(
+      canvas.getByText(/Recorded since Nov 10: nothing earlier to compare with yet/),
+    ).toBeVisible()
     expect(canvas.getByText(/The 28 days before had 2 reviews/)).toBeVisible()
   },
 }

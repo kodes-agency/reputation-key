@@ -58,7 +58,7 @@ Performance values and derivatives are live-only. RepKey must not persist, prefe
 2. normalized/derived request memory; and
 3. the currently observed, non-persisted browser query state, and the one earlier result the open page keeps on screen while a newly chosen period loads.
 
-While a newly chosen period loads, the page may keep the last successful result on screen, dimmed and inert. It is labelled with its own dates ("Still showing Nov 2–29 while October loads"), and a visible loading indication shows. It lives only in the open page's component state, never in a query cache, storage or persister. It is cleared when the new result arrives, at its own absolute deadline, when its lease is refused or lapses, and on every clear event. Nothing extends its deadline.
+While a newly chosen period loads, the page may keep the last successful result on screen, dimmed and inert. It is labelled with its own dates ("Still showing Nov 2 – 29 while October loads", dates written as everywhere else on the page), and a visible loading indication shows. It lives only in the open page's component state, never in a query cache, storage or persister. It is cleared when the new result arrives, at its own absolute deadline, when its lease is refused or lapses, and on every clear event. Nothing extends its deadline.
 
 Every successful result has an absolute deadline of at most 15 minutes. HTTP responses are `private, no-store, max-age=0`; SSR never prefetches or dehydrates the report; browser queries have no persister, `gcTime: 0`, `retry: false`, and no focus/reconnect/background refetch.
 

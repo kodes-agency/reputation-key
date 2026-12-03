@@ -2,6 +2,8 @@
 // today has added so far, and what is loading while the old report stays on
 // screen. Dates come from the report's own windows, so the words and the figures
 // cannot disagree. Pure.
+import { RATINGS_PERIOD_PROFILE } from '#/shared/dashboard/ratings-search'
+import { planPeriod } from '#/shared/domain/period/period-plan'
 import { isPeriodMonth } from '#/shared/domain/period/period-vocabulary'
 import { periodLabel, type PeriodSelection } from '#/components/ui/period-control-words'
 import { isPeriodPreset } from '#/shared/domain/period/period-vocabulary'
@@ -40,7 +42,16 @@ function loadingWhat(pending: PeriodSelection, report: RatingsCheckIn): string {
   if (pending.compare === report.period.compare) return 'fresh figures'
   if (pending.compare === 'off') return 'this period on its own'
   if (isPeriodMonth(pending.compare)) return periodLabel(pending.compare, false)
-  return 'the earlier period'
+  // The comparison is named by its dates, never by its place in time.
+  const outcome = planPeriod({
+    period: pending.period,
+    compare: pending.compare,
+    throughLocalDate: report.period.throughLocalDate,
+    profile: RATINGS_PERIOD_PROFILE,
+  })
+  return outcome.status === 'planned' && outcome.plan.comparison
+    ? windowText(outcome.plan.comparison, yearOf(report.period.throughLocalDate))
+    : 'the comparison'
 }
 
 /** "Loading October 2026… still showing Nov 4 – Dec 1". */

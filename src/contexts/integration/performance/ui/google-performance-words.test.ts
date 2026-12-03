@@ -23,6 +23,8 @@ import {
   googlePerformanceUsedDays,
 } from './google-performance-words'
 import {
+  googlePerformanceBaselineNoun,
+  googlePerformanceBeforeWords,
   googlePerformanceSeasonalNudge,
   googlePerformanceTileBaseline,
   googlePerformanceTileNoChange,
@@ -518,5 +520,22 @@ describe('the Overview tile baseline', () => {
   it('says the earlier period did not load when it failed', () => {
     const report = googlePerformanceReportFixture({ comparison: 'failed' })
     expect(googlePerformanceTileNoChange(report)).toMatch(/didn’t load/)
+  })
+})
+
+describe('naming the previous period', () => {
+  it('keeps "the 28 days before" for the default 28 days', () => {
+    const report = googlePerformanceReportFixture()
+    expect(googlePerformanceBaselineNoun(report)).toBe('the 28 days before')
+    expect(googlePerformanceBeforeWords(report)).toBe('the 28 days before')
+  })
+
+  it('names the dates for any other length, never "before"', () => {
+    const week = googlePerformanceReportFixture({ period: '7d' })
+    expect(plain(googlePerformanceBaselineNoun(week))).toBe('Nov 16 – 22')
+    expect(plain(googlePerformanceBeforeWords(week))).toBe('in Nov 16 – 22')
+    const months = googlePerformanceReportFixture({ period: '91d' })
+    expect(googlePerformanceBaselineNoun(months)).not.toMatch(/before/)
+    expect(googlePerformanceBeforeWords(months)).not.toMatch(/before/)
   })
 })

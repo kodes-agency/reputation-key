@@ -649,7 +649,7 @@ test.describe('Critical workflow: live Google Performance', () => {
     })
     await region.getByRole('radio', { name: '7 days' }).click()
     await expect(
-      region.getByText(/Loading the last 7 days from Google… still showing/),
+      region.getByText(/Still showing .* while the last 7 days loads/),
     ).toBeVisible()
     await expect(
       region.getByRole('progressbar', { name: 'Loading from Google' }),

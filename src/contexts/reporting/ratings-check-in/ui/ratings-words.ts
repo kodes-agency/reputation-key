@@ -59,11 +59,16 @@ export function windowText(window: LocalDateWindow, referenceYear: number): stri
   return windowWords(window, withYear)
 }
 
-/** What the earlier window is called in a sentence: "the 28 days before", "October". */
+/**
+ * What the compared window is called in a sentence: "the 28 days before" for
+ * the default 28 days (VISUAL-SYSTEM.md line 131: "A headline says 'than in
+ * November' or 'than the 28 days before'"), its dates for any other length,
+ * "October" for a month.
+ */
 export type EarlierWords = Readonly<{
-  /** "the 28 days before", "October", "the same days last year". */
+  /** "the 28 days before", "Oct 28 – Nov 3", "October", "the same days last year". */
   noun: string
-  /** After "against 4.2★": "in October", "the 28 days before". */
+  /** After "against 4.2★": "in October", "in Oct 28 – Nov 3", "the 28 days before". */
   when: string
 }>
 
@@ -71,11 +76,13 @@ export function earlierWords(period: RatingsPeriodReport): EarlierWords | null {
   const earlier = period.comparison
   if (earlier === null) return null
   switch (period.comparisonKind) {
-    case 'previous':
-      return {
-        noun: `the ${earlier.dayCount} days before`,
-        when: `the ${earlier.dayCount} days before`,
+    case 'previous': {
+      if (period.key === '28d') {
+        return { noun: 'the 28 days before', when: 'the 28 days before' }
       }
+      const dates = windowText(earlier, Number(period.current.startLocalDate.slice(0, 4)))
+      return { noun: dates, when: `in ${dates}` }
+    }
     case 'month_before': {
       const month = monthName(earlier.startLocalDate)
       return { noun: month, when: `in ${month}` }
