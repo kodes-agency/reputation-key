@@ -241,7 +241,7 @@ function dailyValues(
  * Google answers dates older than its history (about 18 months) and before a
  * young profile's first day with every value zero, so they read as real zeros.
  * A leading run of days on which every metric Google sent is zero is therefore
- * a gap, not a figure (history probe, 2026-11-30): a window's figures start at
+ * a gap, not a figure: a window's figures start at
  * its first day with any figure, and a window of nothing but zeros has none.
  */
 function windowFigures(

@@ -26,8 +26,9 @@ export type { LocalDateWindow }
 
 /**
  * How far back the page asks Google: the first day of the month this many
- * months before the month of confirmed local yesterday. The history probe
- * (PR #2590) sets the real value, in the Google profile.
+ * months before the month of confirmed local yesterday: 18 months, because
+ * Google keeps about 18 months and answers older dates with zeros. The value
+ * lives in the Google period profile.
  */
 export const LOOK_BACK_MONTHS = GOOGLE_PERIOD_PROFILE.lookBackMonths
 
