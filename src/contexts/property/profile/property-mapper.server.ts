@@ -49,7 +49,9 @@ type PropertyField<K extends keyof Property> = Readonly<{
 }>
 
 // A column named like the field. The row types narrow some strings to unions
-// the column type does not carry, hence the casts.
+// the column type does not carry, hence the casts. The generic key cannot say how
+// plain strings become the entity's branded ids and unions, so this is a double
+// cast on purpose, and the mapper tests read every column back. Listed in DOUBLE_CAST_BOUNDARIES in eslint.config.js.
 const column = <K extends ColumnKey>(key: K, settable: boolean): PropertyField<K> => ({
   fromRow: (row) => row[key] as unknown as Property[K],
   toColumns: (value) => ({ [key]: value }),

@@ -445,6 +445,9 @@ type ProcessMonitorStore = { [PROCESS_MONITOR_KEY]?: ErrorMonitor }
 function processMonitor(): ErrorMonitor {
   const store = globalThis as ProcessMonitorStore
   store[PROCESS_MONITOR_KEY] ??= createErrorMonitor({
+    // A double cast on purpose: the seam is SDK-free (unknown events, readonly
+    // lists) so unit tests pass fakes, and the SDK's option types are narrower.
+    // Listed in DOUBLE_CAST_BOUNDARIES in eslint.config.js.
     sentry: Sentry as unknown as ErrorMonitoringSdk,
     // Monitoring is preloaded before the application environment parser. Keep
     // this diagnostic sink dependency-free and content-free;

@@ -30,6 +30,7 @@ export function drawImage(
   box: Readonly<{ x: number; y: number; width: number; height: number }>,
 ): void {
   // PDFKit takes an opened image anywhere it takes bytes; the typings only say bytes.
+  // A double cast on purpose: a PDFKit typings gap. Listed in DOUBLE_CAST_BOUNDARIES in eslint.config.js.
 
   doc.image(image as unknown as Buffer, box.x, box.y, {
     width: box.width,
