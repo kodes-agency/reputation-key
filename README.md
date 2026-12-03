@@ -48,7 +48,7 @@ Two migration systems run in a fixed order, both behind one command:
 DEPLOY_MIGRATE=1 pnpm db:migrate-deploy
 ```
 
-It provisions the pinned Better Auth tables, applies the Drizzle journal, performs provider-subject initialization, and then applies the declared capability posture (a no-op unless `GOOGLE_CONTENT_CAPABILITIES_ALLOWED` / `AI_CAPABILITIES_ENABLED` are set — see "Capability kill switches after a database reset" below). Railway invokes the same runner under platform identity instead of setting `DEPLOY_MIGRATE`. Use this same journaled workflow in development, CI and production. **Never** run `pnpm db:push` against this schema — it bypasses the authoritative journal and conceals deploy-time drift.
+It provisions the pinned Better Auth tables, applies the Drizzle journal, performs provider-subject initialization, and then applies the declared capability posture (a no-op unless `GOOGLE_CONTENT_CAPABILITIES_ALLOWED` / `AI_CAPABILITIES_ENABLED` are set — see "Capability kill switches after a database reset" below). Railway invokes the same runner under platform identity instead of setting `DEPLOY_MIGRATE`. Use this same journaled workflow in development, CI and production. **Never** run `pnpm db:push` against this schema — it bypasses the authoritative journal and conceals deploy-time drift. <!-- doc-ref-ignore: a command the text forbids, not a script to run -->
 
 - **Auth schema change:** edit `src/shared/auth/org-schema.ts` (the single source for `additionalFields`), then add the column as a journal migration ([docs/auth-migrations.md](docs/auth-migrations.md)).
 - **Business schema change:** edit `src/shared/db/schema/`, write the migration by hand as the next `drizzle/NNNN_<name>.sql`, append its entry to `drizzle/meta/_journal.json`, then run `DEPLOY_MIGRATE=1 pnpm db:migrate-deploy` and `pnpm check:schema-drift`. The journal is history: the deployed database has applied it and keeps its data, so never regenerate it. Steps and journal rules: `src/shared/db/CONTEXT.md`, "Change loop".
@@ -117,7 +117,7 @@ sharded run) so that the inventory covers every state.
 Both stacks share the committed `e2e/stack.env` and the same Compose services:
 Postgres, Redis, the TLS Google Business Profile sandbox, the AI provider stub
 and the mail stub. `scripts/e2e/stack-services.sh` issues a run-scoped local CA
-with `openssl` into the ignored `e2e/.certs/` (the sandbox is TLS-only,
+with `openssl` into the ignored `e2e/.certs/` (the sandbox is TLS-only, <!-- doc-ref-ignore: created at run time and git-ignored -->
 ADR 0050), starts the services, runs the deploy migration and the e2e seed.
 Nothing here talks to real Google, OpenAI or Resend.
 

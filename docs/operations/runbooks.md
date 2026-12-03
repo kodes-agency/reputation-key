@@ -1431,7 +1431,7 @@ Record the identifiers, epochs and counts only.
 
 **A trend that dead-letters on its population read (2026-10-27).** The
 `generate-property-ai-trend` job of one Property fails all three attempts, the
-error is `PropertyTrendRetryRequired` with the message "AI property trend retry
+error is `PropertyTrendRetryRequired` with the message "AI property trend retry <!-- doc-ref-ignore: dated incident entry; the error class went with Property Trends -->
 required: trend_population_policy_unavailable", `worker.job-runtime-unready` and
 `queue.quarantine-nonempty` fire (§14, §17), and the error-monitoring issue
 carries the tag `failure_code:trend_population_policy_unavailable`. Before

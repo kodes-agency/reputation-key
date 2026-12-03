@@ -7,7 +7,7 @@ Review, Inbox and Reputation are one bounded context (rule 7 of
 file is the feature map: where each feature lives and the rules it must keep.
 The longer narrative of the former Review and Inbox guides is at the protected
 tag `docs-archive-2026-11-05`
-(`git show docs-archive-2026-11-05:src/contexts/review/CONTEXT.md`, and the same
+(`git show docs-archive-2026-11-05:src/contexts/review/CONTEXT.md`, and the same <!-- doc-ref-ignore: paths inside the docs-archive tag, not this checkout -->
 for `src/contexts/inbox/CONTEXT.md`). Decisions are in `docs/adr/` (0046
 notifications, 0055 handling cycles and reply truth, 0057 queues, 0060 property
 fence, 0067 Google rating goal, 0071 manual priority); operations are in

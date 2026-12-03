@@ -319,7 +319,7 @@ what a migrated database holds. `organization_lifecycle_events` stays, unused. `
 `organizationRole` once the auth tables exist without it, so `auth:migrate` does not
 recreate the table; `scripts/verify-auth-schema.mjs` fails if it reappears.
 
-Never run `pnpm db:push` against a shared database; it bypasses the journal.
+Never run `pnpm db:push` against a shared database; it bypasses the journal. <!-- doc-ref-ignore: a command the text forbids, not a script to run -->
 
 ## Seed and auth mirror
 
