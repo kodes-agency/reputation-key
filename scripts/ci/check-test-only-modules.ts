@@ -11,10 +11,10 @@
 // is neither unused nor wrong by any other check.
 //
 // FIXING A HIT. Move the module next to the story or test that uses it, into
-// `.storybook/`, or rename it `*.test-fixtures.ts` (a name that says what it
+// `.storybook/`, or rename it to a test-fixtures file name (a name that says what it
 // is). If production should be using it, that is the finding: wire it in.
 //
-// EXEMPT. A module that is itself a test, a story or a `*.test-fixtures.*`
+// EXEMPT. A module that is itself a test, a story or a test-fixtures file
 // file, or named as test support already (`__fixtures__/`, `testing/`,
 // `*-fixtures.ts`, `*.stories.*.ts`); routes, the worker entry and every path of `.fallowrc.json`'s `entry`
 // and `dynamicallyLoaded` lists, which load without an importer. A module with
@@ -220,7 +220,7 @@ function main(): number {
       `test-only-modules: ${unexplained.length} src module(s) are imported only by tests or stories\n\n` +
         `${unexplained.map(describeHit).join('\n')}\n\n` +
         'Move each next to the story or test that uses it, into .storybook/, or rename it\n' +
-        '*.test-fixtures.ts. If production should use it, wire it in; if it is built but\n' +
+        'a test-fixtures name (x.test-fixtures.ts). If production should use it, wire it in; if it is built but\n' +
         'not wired yet, list it in UNWIRED_MODULES with the reason. See docs/standards.md.',
     )
   }
