@@ -13,6 +13,7 @@ import sourcePolicy from './eslint-rules/source-policy.mjs'
 import fileLength from './eslint-rules/file-length.mjs'
 import schemaWriters from './eslint-rules/schema-writers.mjs'
 import testQuality from './eslint-rules/test-quality.mjs'
+import { DOUBLE_CAST } from './eslint-rules/double-cast-selector.mjs'
 
 // BQC-5.1: local rules enforcing what eslint-plugin-boundaries cannot express.
 const local = {
@@ -195,6 +196,45 @@ const AMBIENT_CONFIG_READS = [
       'Read configuration through the container, not process.env — routes and contexts receive config as a dependency.',
   },
 ]
+
+// Production code does not cast through `unknown` (`x as unknown as T`): fix the
+// types, or disable the line with the reason a trust boundary needs it. Tests,
+// stories and test support are exempt. The files below are exempt by name, the
+// same names scripts/ci/check-test-only-modules.ts takes for test support.
+const NO_DOUBLE_CAST = [DOUBLE_CAST]
+// Casts through `unknown` that a boundary needs, by file. A disable comment
+// would do, but `eslint --fix` in the pre-commit hook deletes one while the rule
+// is not yet configured, so these are listed here instead. Add a new one inline
+// (`// eslint-disable-next-line no-restricted-syntax -- <reason>`), not here.
+const DOUBLE_CAST_BOUNDARIES = [
+  // PDFKit's typings take bytes where it also accepts an opened image or a raster.
+  'src/contexts/portal/printing/print-kit-pdf-image.server.ts',
+  'src/contexts/portal/printing/print-kit-raster.server.ts',
+  // A generic column key cannot say how plain strings become branded ids and unions.
+  'src/contexts/property/profile/property-mapper.server.ts',
+  // The opaque, branded transaction handle Review lends to its authorities.
+  'src/contexts/reputation/reviews/open-transaction.server.ts',
+  // A Drizzle transaction is a Database without `$client`: the one join of the two.
+  'src/shared/db/transaction-database.ts',
+  // The error-monitor seam is SDK-free so tests pass fakes; the SDK's types are narrower.
+  'src/shared/observability/telemetry.ts',
+  // A JSON import cannot carry the library's unions; builtin-library.test.ts parses it.
+  'src/shared/reply-library/builtin-library.ts',
+]
+const DOUBLE_CAST_EXEMPT = [
+  ...DOUBLE_CAST_BOUNDARIES,
+  ...NOT_A_UI_SOURCE,
+  '**/*.stories.*',
+  '**/*-{fixtures,harness,story,stories-data}.{ts,tsx}',
+  '**/*-fixtures-*.{ts,tsx}',
+  '**/*.test-*.{ts,tsx}',
+  '**/{testing,__fixtures__}/**',
+  'src/test-setup.ts',
+]
+// A flat-config block replaces `no-restricted-syntax` options for the files it
+// matches. Exempt files inside a scope that sets its own selectors need that
+// scope's selectors back, and `files` entries that are arrays must all match.
+const exemptWithin = (scope) => DOUBLE_CAST_EXEMPT.map((exempt) => [scope, exempt])
 
 // `no-restricted-imports` bans every src/** file gets from the global block.
 // A block that sets its own `no-restricted-imports` replaces those options, so
@@ -1248,10 +1288,19 @@ export default tseslint.config(
   // domain code; callers inject `now`/`asOf`. (Test files are exempt via
   // the test-files override below.) Context domain code gets its selectors
   // from the block after the process.env one.
+  // Every other src file gets the double-cast ban alone; the blocks that set
+  // their own selectors below carry it as well.
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: DOUBLE_CAST_EXEMPT,
+    rules: {
+      'no-restricted-syntax': ['error', ...NO_DOUBLE_CAST],
+    },
+  },
   {
     files: ['src/shared/domain/**/*.{ts,tsx}'],
     rules: {
-      'no-restricted-syntax': ['error', ...WALL_CLOCK_READS],
+      'no-restricted-syntax': ['error', ...WALL_CLOCK_READS, ...NO_DOUBLE_CAST],
     },
   },
 
@@ -1263,7 +1312,7 @@ export default tseslint.config(
   {
     files: ['src/routes/**/*.{ts,tsx}', 'src/contexts/**/*.{ts,tsx}'],
     rules: {
-      'no-restricted-syntax': ['error', ...AMBIENT_CONFIG_READS],
+      'no-restricted-syntax': ['error', ...AMBIENT_CONFIG_READS, ...NO_DOUBLE_CAST],
     },
   },
 
@@ -1272,6 +1321,36 @@ export default tseslint.config(
   // (src/shared/architecture/ambient-reads-eslint-rule.test.ts).
   {
     files: ['src/contexts/*/domain/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...WALL_CLOCK_READS,
+        ...AMBIENT_CONFIG_READS,
+        ...NO_DOUBLE_CAST,
+      ],
+    },
+  },
+
+  // Exempt files in the scopes above keep the selectors their folder always had,
+  // without the double-cast ban. The test-files block below still turns the rule
+  // off for tests.
+  {
+    files: [...exemptWithin('src/shared/domain/**/*.{ts,tsx}')],
+    rules: {
+      'no-restricted-syntax': ['error', ...WALL_CLOCK_READS],
+    },
+  },
+  {
+    files: [
+      ...exemptWithin('src/routes/**/*.{ts,tsx}'),
+      ...exemptWithin('src/contexts/**/*.{ts,tsx}'),
+    ],
+    rules: {
+      'no-restricted-syntax': ['error', ...AMBIENT_CONFIG_READS],
+    },
+  },
+  {
+    files: [...exemptWithin('src/contexts/*/domain/**/*.{ts,tsx}')],
     rules: {
       'no-restricted-syntax': ['error', ...WALL_CLOCK_READS, ...AMBIENT_CONFIG_READS],
     },
