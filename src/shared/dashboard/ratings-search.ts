@@ -40,7 +40,7 @@ export function ratingsSearchOfLocation(
  * that names nothing readable opens the default. An address that already names
  * a `?period=` keeps it. The page replaces the address once.
  *
- * Removal: 2027-03-01, with `legacyRangeToPeriod`.
+ * remove-by: 2027-03-01 — with `legacyRangeToPeriod`.
  */
 export function ratingsLegacyRedirect(
   location: Readonly<{ search: unknown }>,

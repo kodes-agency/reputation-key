@@ -42,9 +42,11 @@ export type PeriodSearch = Readonly<{ period: Period; compare: PeriodCompareChoi
  * before the period is written `month_before`. Whether a month lies inside the
  * source's look-back is the planner's answer, not the address's.
  * `?range=` is not read here; `legacyRangeToPeriod` maps it where a page still
- * has old links, until 2027-03-01 (see `legacy-range.ts`). The three comparison
+ * has old links (see `legacy-range.ts`). The three comparison
  * words are today's vocabulary as well as the old links', so reading them
  * stays.
+ *
+ * remove-by: 2027-03-01 — the `?range=` mapping, with `legacyRangeToPeriod`.
  */
 export function createPeriodSearch(
   profile: Pick<PeriodProfile, 'defaultPeriod' | 'defaultCompare'>,
