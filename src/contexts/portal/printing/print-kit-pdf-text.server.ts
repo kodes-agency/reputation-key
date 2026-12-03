@@ -63,7 +63,7 @@ function featuresOf(style: PdfTextStyle): PDFKit.Mixins.TextOptions['features'] 
     ...(style.spacing > 0 ? NO_LIGATURES : {}),
   }
   if (Object.keys(features).length === 0) return undefined
-  return features as unknown as PDFKit.Mixins.TextOptions['features']
+  return features as PDFKit.Mixins.TextOptions['features']
 }
 
 type MeasuredRun = Readonly<{ subset: FontSubset; text: string; width: number }>

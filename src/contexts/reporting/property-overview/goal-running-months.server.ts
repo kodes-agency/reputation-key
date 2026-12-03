@@ -125,8 +125,8 @@ export async function readRunningCountMonths(
   tx: Pick<Tx, 'execute'>,
   scope: RunningCountMonthsScope,
 ): Promise<readonly RunningCountMonth[]> {
-  const result = await tx.execute(runningCountMonthsQuery(scope))
-  return (result.rows as unknown as readonly Row[]).flatMap((row) => {
+  const result = await tx.execute<Row>(runningCountMonthsQuery(scope))
+  return result.rows.flatMap((row) => {
     const month = monthOf(row)
     return month ? [month] : []
   })

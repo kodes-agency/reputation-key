@@ -138,7 +138,7 @@ export const createAiReviewAnalysisBacklogAdapter = (
       return db.transaction(async (tx) => {
         // Properties with ready work, in random order: every property with a
         // backlog gets its turn without a fairness ledger, however many there are.
-        const ready = await tx.execute(sql`
+        const ready = await tx.execute<Readonly<{ property_id: string }>>(sql`
           SELECT property_id
           FROM ai_review_analysis_backlog
           WHERE (state = 'queued' AND next_attempt_at <= ${now})
@@ -148,12 +148,10 @@ export const createAiReviewAnalysisBacklogAdapter = (
           LIMIT ${propertyCount}
         `)
         const claimed: AiReviewAnalysisBacklogEntry[] = []
-        for (const row of ready.rows as unknown as ReadonlyArray<
-          Readonly<{ property_id: string }>
-        >) {
+        for (const row of ready.rows) {
           if (claimed.length >= input.limit) break
           const take = Math.min(input.perProperty, input.limit - claimed.length)
-          const result = await tx.execute(sql`
+          const result = await tx.execute<BacklogRow>(sql`
             WITH candidates AS (
               SELECT backlog.event_envelope_id
               FROM ai_review_analysis_backlog AS backlog
@@ -182,7 +180,7 @@ export const createAiReviewAnalysisBacklogAdapter = (
               target.source_revision, target.analysis_sequence, target.origin,
               target.priority, target.attempts, target.first_started_at
           `)
-          claimed.push(...(result.rows as unknown as BacklogRow[]).map(mapEntry))
+          claimed.push(...result.rows.map(mapEntry))
         }
         return claimed
       })

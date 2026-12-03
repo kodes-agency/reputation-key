@@ -63,7 +63,7 @@ export const createReviewProviderSubjectKeyInventoryRepository = (
 ): ReviewProviderSubjectKeyInventoryRepository => {
   return Object.freeze({
     readInventory: async () => {
-      const result = await db.execute(sql`
+      const result = await db.execute<InventoryRow>(sql`
         SELECT
           key_version,
           key_digest,
@@ -73,9 +73,7 @@ export const createReviewProviderSubjectKeyInventoryRepository = (
         FROM public.review_provider_subject_hmac_key_inventory_v1()
         ORDER BY generation, key_version
       `)
-      return Object.freeze(
-        result.rows.map((row) => parseInventoryRow(row as unknown as InventoryRow)),
-      )
+      return Object.freeze(result.rows.map((row) => parseInventoryRow(row)))
     },
     stageTrustedNext: async (input) => {
       await db.execute(sql`

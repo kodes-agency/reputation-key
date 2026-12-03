@@ -17,7 +17,7 @@
 export type ScrimStop = readonly [distance: number, alpha: number]
 
 /** The scrim's ink: the page's near-black, so a scrim darkens without tinting. */
-const HERO_SCRIM_RGB = [6, 9, 8] as const
+const HERO_SCRIM_RGB: Rgb = [6, 9, 8]
 
 /** The hero's height on a phone, and the least it is anywhere. */
 export const HERO_PHONE_HEIGHT = 236
@@ -150,7 +150,7 @@ export function heroBackgroundAt(
 ): string {
   const fromBottom = height - y
   const white: Rgb = [255, 255, 255]
-  const ink = HERO_SCRIM_RGB as unknown as Rgb
+  const ink = HERO_SCRIM_RGB
   const photo = mix(white, scrimAlphaAt(HERO_PHOTO_MASK, fromBottom), backdrop)
   const beneathTitle = mix(ink, scrimAlphaAt(HERO_TOP_SCRIM, y), photo)
   return toHex(mix(ink, scrimAlphaAt(HERO_TITLE_SCRIM, fromBottom), beneathTitle))

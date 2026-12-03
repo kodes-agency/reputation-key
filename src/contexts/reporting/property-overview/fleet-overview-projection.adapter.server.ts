@@ -90,7 +90,7 @@ export const createFleetOverviewProjectionAdapter = (
       db,
       DASHBOARD_READ_BUDGET_MS,
       async (tx) => {
-        const mainResult = await tx.execute(sql`
+        const mainResult = await tx.execute<MainRow>(sql`
           WITH scoped AS MATERIALIZED (
             SELECT properties.id AS property_id,
               properties.name,
@@ -230,7 +230,7 @@ export const createFleetOverviewProjectionAdapter = (
       0,
     )
 
-    const main = mainResult.rows as unknown as readonly MainRow[]
+    const main = mainResult.rows
     const head = main[0]
     const page = main.filter(
       (

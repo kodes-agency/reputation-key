@@ -27,18 +27,15 @@ export const OPERATOR_QUEUE_CONFIGURATION_ERROR =
  * refuses every other use, so no queue namespace is reachable through it.
  */
 function refusedRestoreQueue(): Queue {
-  return new Proxy(
-    { close: async () => {} },
-    {
-      get(target, property) {
-        if (property === 'close') return target.close
-        if (typeof property === 'symbol' || property === 'then') return undefined
-        throw new Error(
-          '[RESTORE MODE] queue access is refused during restore verification',
-        )
-      },
+  return new Proxy({ close: async () => {} } as Queue, {
+    get(target, property) {
+      if (property === 'close') return target.close
+      if (typeof property === 'symbol' || property === 'then') return undefined
+      throw new Error(
+        '[RESTORE MODE] queue access is refused during restore verification',
+      )
     },
-  ) as unknown as Queue
+  })
 }
 
 /**

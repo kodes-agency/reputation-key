@@ -125,12 +125,9 @@ function kickerOnPhoto(
   tones: Readonly<{ warm: string; cool: string }>,
 ): string {
   const text = liftedFrom(accent, ACCENT_TEXT_WHITE_SHARE)
-  const photo = [255, 255, 255].map((channel) => channel * PHOTO_BACKDROP.brightness)
-  const base = over(
-    parseHexColour(field) as Rgb,
-    PHOTO_BACKDROP.fieldMix,
-    photo as unknown as Rgb,
-  )
+  const level = 255 * PHOTO_BACKDROP.brightness
+  const photo: Rgb = [level, level, level]
+  const base = over(parseHexColour(field) as Rgb, PHOTO_BACKDROP.fieldMix, photo)
   const backdrops = [
     base,
     over(parseHexColour(tones.warm) as Rgb, PHOTO_BACKDROP.warmWash, base),

@@ -265,9 +265,9 @@ const wrapHue = (hue: number) => ((hue % 360) + 360) % 360
 
 /** Whether the page text keeps AA on `wash` painted at `alpha` over `field`. */
 function washKeepsTextReadable(wash: Rgb, field: Rgb, alpha: number): boolean {
-  const painted = wash.map(
-    (channel, index) => alpha * channel + (1 - alpha) * (field[index] as number),
-  ) as unknown as Rgb
+  const blend = (index: 0 | 1 | 2): number =>
+    alpha * wash[index] + (1 - alpha) * field[index]
+  const painted: Rgb = [blend(0), blend(1), blend(2)]
   const text = luminanceOfChannels(parseHexColour(IMMERSIVE_TEXT_COLOUR) as Rgb)
   const ratio = (text + 0.05) / (luminanceOfChannels(painted) + 0.05)
   return ratio >= MIN_TEXT_CONTRAST + WASH_CONTRAST_HEADROOM

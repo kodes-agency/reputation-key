@@ -223,7 +223,7 @@ function parseQuarantineEnvelope(data: unknown): QuarantineEnvelope | null {
     return null
   }
   if (!('data' in data)) return null
-  return data as unknown as QuarantineEnvelope
+  return data as QuarantineEnvelope
 }
 
 function isRedacted(data: unknown): boolean {

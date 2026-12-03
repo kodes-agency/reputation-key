@@ -199,7 +199,7 @@ export function createJobWorker<T>(
   }
 
   const worker = new Worker<T>(name, handlerWithQuarantineBarrier, {
-    connection: connection as unknown as import('bullmq').ConnectionOptions,
+    connection,
     concurrency,
     // Ordering invariant documented on the constants above: the domain claim
     // lease must expire before BullMQ hands the job to a stalled recovery.

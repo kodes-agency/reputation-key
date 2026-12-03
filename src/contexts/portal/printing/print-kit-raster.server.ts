@@ -130,6 +130,7 @@ export function drawRaster(
   box: PrintBox,
 ): void {
   // PDFKit draws any object shaped like its own images; its typings only say bytes.
+
   doc.image(image as unknown as Buffer, box.leftPt, box.topPt, {
     width: box.rightPt - box.leftPt,
     height: box.bottomPt - box.topPt,

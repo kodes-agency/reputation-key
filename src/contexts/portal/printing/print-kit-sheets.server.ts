@@ -188,7 +188,9 @@ function drawNote(
  * for no scaling. PDFKit writes the dictionary when the document ends.
  */
 function askForActualSize(doc: PDFKit.PDFDocument): void {
-  const catalogue = (doc as unknown as { _root: { data: Record<string, unknown> } })._root
+  const catalogue = (
+    doc as PDFKit.PDFDocument & { _root: { data: Record<string, unknown> } }
+  )._root
   catalogue.data.ViewerPreferences = doc.ref({ PrintScaling: 'None' })
 }
 

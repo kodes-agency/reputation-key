@@ -47,7 +47,7 @@ function connectionStore(): Set<Redis> {
 function createQueueOnConnection(name: string, connection: Redis): Queue {
   connectionStore().add(connection)
   const queue = new Queue(name, {
-    connection: connection as unknown as import('bullmq').ConnectionOptions,
+    connection,
     defaultJobOptions: DEFAULT_JOB_OPTIONS,
   })
   queue.on('error', (err) => {

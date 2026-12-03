@@ -358,9 +358,8 @@ export function watchPerson(tab: StaleTab, target: PersonTarget): () => void {
   }
   const onOnline = (): void => tab.noteReturn()
   const onEdit = (event: Event): void => {
-    const control = event.target as unknown as ChangedControl &
-      Readonly<{ type?: string }>
-    if (control.type !== 'search') tab.noteEdit(control)
+    const control = event.target as (ChangedControl & Readonly<{ type?: string }>) | null
+    if (control && control.type !== 'search') tab.noteEdit(control)
   }
   const onPress = (event: Event): void => {
     const pressed = event.target as Partial<ChangedControl> | null

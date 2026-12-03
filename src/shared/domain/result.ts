@@ -31,7 +31,7 @@ class Err<T, E> {
     return true
   }
   map<U>(_mapper: (value: T) => U): Result<U, E> {
-    return this as unknown as Err<U, E>
+    return new Err<U, E>(this.error)
   }
   match<U, V>(_onOk: (value: T) => U, onErr: (error: E) => V): U | V {
     return onErr(this.error)
