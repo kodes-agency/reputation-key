@@ -11,6 +11,7 @@ export function GuestVoiceTeamSummaryButton({
   copy = copyToClipboard,
 }: Readonly<{ read: GuestVoiceV2Ready; copy?: typeof copyToClipboard }>) {
   const [outcome, setOutcome] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const [copying, setCopying] = useState(false)
   const manual = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
     if (outcome === 'failed') {
@@ -25,11 +26,17 @@ export function GuestVoiceTeamSummaryButton({
     <div className="flex flex-col items-start gap-2">
       <Button
         type="button"
-
         variant={outcome === 'copied' ? 'secondary' : 'default'}
-        onClick={async () =>
-          setOutcome((await copy(guestVoiceTeamSummary(read))) ? 'copied' : 'failed')
-        }
+        pending={copying}
+        pendingLabel="Copying…"
+        onClick={async () => {
+          setCopying(true)
+          try {
+            setOutcome((await copy(guestVoiceTeamSummary(read))) ? 'copied' : 'failed')
+          } finally {
+            setCopying(false)
+          }
+        }}
       >
         {outcome === 'copied' ? (
           <Check aria-hidden="true" className="text-positive" />

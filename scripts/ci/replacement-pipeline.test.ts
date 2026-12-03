@@ -154,10 +154,11 @@ describe('CI pipeline', () => {
 
   it('splits `lint:ci` into the two commands its jobs run, losing none', () => {
     expect(packageJson.scripts['lint:ci']).toBe(
-      'pnpm lint:static && pnpm check:unchecked-indexed-access',
+      'pnpm lint:static && pnpm check:unchecked-indexed-access && pnpm check:async-button-actions',
     )
     expect(job('lint')).toContain('pnpm lint:static')
     expect(job('typecheck')).toContain('pnpm check:unchecked-indexed-access')
+    expect(job('typecheck')).toContain('pnpm check:async-button-actions')
   })
 
   it('shards the unit and integration tests over every file once', () => {

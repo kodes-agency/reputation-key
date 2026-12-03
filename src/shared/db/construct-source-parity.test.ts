@@ -12,7 +12,7 @@ import {
   type ConstructDefinition,
 } from './construct-sql.test-fixtures'
 import { readMigrationJournal } from './migration-journal-order'
-import { DB_ONLY_CONSTRUCTS } from './schema/db-only-constructs'
+import { DB_ONLY_CONSTRUCTS } from './schema/db-only-constructs.test-fixtures'
 import { withoutForwardOnlyConstructs } from './construct-baseline-parity.test-fixtures'
 
 const FILE_FUNCTION = `CREATE OR REPLACE FUNCTION public.count_rows(p_table text, p_limit integer DEFAULT 10)

@@ -5,7 +5,7 @@ import {
   BUILTIN_REPLY_LIBRARY_DIGEST,
   BUILTIN_REPLY_LIBRARY_VERSION,
 } from './builtin-library'
-import { parseBuiltinReplyLibrary } from './builtin-library.schema'
+import { parseBuiltinReplyLibrary } from './builtin-library.test-fixtures'
 import { canonicalizeRfc8785 } from '../json/canonical-json'
 import { checkReplyText } from './reply-checks'
 

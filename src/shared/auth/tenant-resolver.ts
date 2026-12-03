@@ -173,9 +173,7 @@ async function versionedEntryStillCurrent(
   key: string,
   entry: TenantCacheEntry,
 ): Promise<boolean> {
-  const current = await readCurrentPermissionVersion(
-    entry.ctx.organizationId as unknown as string,
-  )
+  const current = await readCurrentPermissionVersion(entry.ctx.organizationId)
   if (entry.version !== null && versionedEntryIsFresh(entry.version, current)) {
     return true
   }

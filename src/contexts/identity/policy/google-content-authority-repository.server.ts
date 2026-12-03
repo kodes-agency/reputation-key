@@ -1,6 +1,7 @@
 import { and, eq, inArray, lt, sql } from 'drizzle-orm'
 import { z } from 'zod/v4'
 import type { Database } from '#/shared/db'
+import { transactionAsDatabase } from '#/shared/db/transaction-database'
 import {
   authorizationExecutionPermits,
   capabilityExecutionControl,
@@ -140,7 +141,7 @@ export const createGoogleContentAuthorityRepository = (
   db: Database,
 ): GoogleContentAuthorityRepository => {
   return {
-    transaction: (run) => db.transaction((tx) => run(tx as unknown as Database)),
+    transaction: (run) => db.transaction((tx) => run(transactionAsDatabase(tx))),
 
     loadControl: async (tx) => {
       const controls = await tx

@@ -1,0 +1,156 @@
+// Async Button actions use the pending contract.
+//
+// WHAT. Type-checks the repository once and finds every JSX element whose
+// props take `pending` (Button, IconButton, LoadMoreButton, ...) and whose
+// `onClick` returns a promise, but that is not given `pending`. Such a button
+// stays clickable while its action runs, shows no spinner and cannot say what
+// it is doing; a second click starts a second action.
+//
+// WHY A SCRIPT, NOT LINT. `@typescript-eslint/no-misused-promises` with
+// `checksVoidReturn.attributes` needs type-aware linting of the whole tree
+// (about 90 s), and flags every promise-returning attribute, not only buttons:
+// `navigate()` on a menu item and `onNavigate` props are hits that need
+// no pending state. Matching the element against the `pending` prop in its own
+// type has no such false positives.
+//
+// SCOPE. Production source in `src/`. Tests, stories and test fixtures are
+// exempt. An element with a spread attribute or `asChild` is skipped: the
+// first may carry `pending`, and Button draws no pending state with the second
+// (the caller owns it). A handler that starts the work and returns nothing
+// (`() => void run()`) passes; the contract is for work the button waits on.
+//
+// COST. One program build, the time of `tsc --noEmit`: about 40 s.
+//
+// FIXING A HIT. Pass `pending` from the action's state, as
+// `src/components/ui/button.tsx` documents, usually `useAction`'s `isPending`
+// or a mutation's `isPending`.
+
+import { relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import ts from 'typescript'
+import {
+  loadRepositoryProgram,
+  type ProgramInput,
+} from './check-unchecked-indexed-access'
+import { isEntryPoint } from './entry-point'
+
+const ROOT = fileURLToPath(new URL('../..', import.meta.url))
+const PENDING = 'pending'
+const HANDLER = 'onClick'
+const NOT_PRODUCTION =
+  /\.(?:test|stories)\.tsx?$|\.test-fixtures\.tsx?$|(?:^|\/)__fixtures__\//
+
+export type AsyncActionHit = Readonly<{ file: string; line: number; tag: string }>
+
+function isPromiseLike(checker: ts.TypeChecker, type: ts.Type): boolean {
+  return type.isUnion()
+    ? type.types.some((member) => isPromiseLike(checker, member))
+    : type.getProperty('then') !== undefined
+}
+
+function returnsPromise(checker: ts.TypeChecker, node: ts.Node): boolean {
+  const type = checker.getTypeAtLocation(node)
+  return checker
+    .getSignaturesOfType(type, ts.SignatureKind.Call)
+    .some((signature) => isPromiseLike(checker, signature.getReturnType()))
+}
+
+function propsAccept(checker: ts.TypeChecker, tag: ts.JsxTagNameExpression): boolean {
+  const [signature] = checker.getSignaturesOfType(
+    checker.getTypeAtLocation(tag),
+    ts.SignatureKind.Call,
+  )
+  const props = signature?.getParameters()[0]
+  if (!props) return false
+  const type = checker.getTypeOfSymbolAtLocation(props, tag)
+  return type.getProperty(PENDING) !== undefined
+}
+
+function attribute(
+  element: ts.JsxOpeningLikeElement,
+  name: string,
+): ts.JsxAttribute | undefined {
+  return element.attributes.properties.find(
+    (property): property is ts.JsxAttribute =>
+      ts.isJsxAttribute(property) && property.name.getText() === name,
+  )
+}
+
+function isUnchecked(element: ts.JsxOpeningLikeElement): boolean {
+  return (
+    element.attributes.properties.some(ts.isJsxSpreadAttribute) ||
+    attribute(element, 'asChild') !== undefined ||
+    attribute(element, PENDING) !== undefined
+  )
+}
+
+function handlerOf(element: ts.JsxOpeningLikeElement): ts.Expression | undefined {
+  const initializer = attribute(element, HANDLER)?.initializer
+  return initializer && ts.isJsxExpression(initializer)
+    ? initializer.expression
+    : undefined
+}
+
+function hitsIn(
+  checker: ts.TypeChecker,
+  file: ts.SourceFile,
+  path: string,
+): readonly AsyncActionHit[] {
+  const hits: AsyncActionHit[] = []
+  const visit = (node: ts.Node): void => {
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const handler = handlerOf(node)
+      if (
+        handler &&
+        !isUnchecked(node) &&
+        propsAccept(checker, node.tagName) &&
+        returnsPromise(checker, handler)
+      ) {
+        const { line } = file.getLineAndCharacterOfPosition(node.getStart(file))
+        hits.push({ file: path, line: line + 1, tag: node.tagName.getText(file) })
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(file)
+  return hits
+}
+
+/** Every async action on a pending-capable element that does not pass `pending`. */
+export function findAsyncActionsWithoutPending(
+  input: ProgramInput,
+): readonly AsyncActionHit[] {
+  const program = ts.createProgram({
+    rootNames: input.rootNames,
+    options: { ...input.options, noEmit: true },
+  })
+  const checker = program.getTypeChecker()
+  return program
+    .getSourceFiles()
+    .flatMap((file) => {
+      const path = relative(input.root, file.fileName)
+      const inScope =
+        path.startsWith('src/') && path.endsWith('.tsx') && !NOT_PRODUCTION.test(path)
+      return inScope ? hitsIn(checker, file, path) : []
+    })
+    .sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line)
+}
+
+function main(): number {
+  const hits = findAsyncActionsWithoutPending(loadRepositoryProgram(resolve(ROOT)))
+  if (hits.length === 0) {
+    console.log('async-button-actions: every async action passes `pending`')
+    return 0
+  }
+  console.error(
+    `async-button-actions: ${hits.length} async action(s) without \`pending\`\n\n` +
+      hits.map(({ file, line, tag }) => `  ${file}:${line}  <${tag}>`).join('\n') +
+      "\n\nPass `pending` from the action's state (`useAction`, a mutation's `isPending`),\n" +
+      'as src/components/ui/button.tsx documents. See docs/standards.md.',
+  )
+  return 1
+}
+
+if (isEntryPoint(import.meta.url)) {
+  process.exitCode = main()
+}

@@ -34,12 +34,10 @@ const DOUBLE_CAST = /\bas unknown\s+as Database\b/gu
  * remove a cast, then lower or delete its entry here in the same change.
  */
 const REMAINING_SITES: Readonly<Record<string, number>> = {
-  // The notice write passes the transaction to the audience and insert helpers
-  // typed `db: Database`; they need narrowing to the query surface they use.
-  'src/contexts/feed/notify/notice-write.server.ts': 1,
-  // The repository's port types every method `tx: Database`; the port needs a
-  // transaction type of its own.
-  'src/contexts/identity/policy/google-content-authority-repository.server.ts': 1,
+  // The one helper that joins a transaction and a `Database`; callers go through
+  // `transactionAsDatabase` instead of casting. Listed in DOUBLE_CAST_BOUNDARIES in
+  // eslint.config.js. The callees it feeds still want narrowing to what they use.
+  'src/shared/db/transaction-database.ts': 1,
 }
 
 const TEST_FILE = /\.(?:test|spec)\.tsx?$/u

@@ -73,7 +73,7 @@ function toPayload(event: AlertEvent, firedAt: string): Record<string, unknown> 
 }
 
 export function createAlertDispatcher(deps: AlertDispatcherDeps): AlertDispatcher {
-  const fetchFn = (deps.fetchFn ?? fetch) as unknown as AlertFetchFn
+  const fetchFn = deps.fetchFn ?? fetch
 
   async function postWebhook(
     url: string,

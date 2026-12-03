@@ -138,7 +138,7 @@ export type MigrationCreatedConstruct = Readonly<{
  * Functions and triggers that belong to a table a migration after 0001 created.
  * `db-constructs.sql` is copied byte for byte into 0001, which runs before such
  * a table exists, so it cannot state them: the migration that creates the table
- * creates them too, `./schema/db-only-constructs.ts` registers their names, and
+ * creates them too, `./schema/db-only-constructs.test-fixtures.ts` registers their names, and
  * the drift check expects the migration's text for them.
  */
 export const MIGRATION_CREATED_CONSTRUCTS: readonly MigrationCreatedConstruct[] = [

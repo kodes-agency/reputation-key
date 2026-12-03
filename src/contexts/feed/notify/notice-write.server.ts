@@ -1,4 +1,5 @@
 import type { Database, Tx } from '#/shared/db'
+import { transactionAsDatabase } from '#/shared/db/transaction-database'
 import type { LoggerPort } from '#/shared/domain/logger.port'
 import type { NotificationEmailId, NotificationId } from '#/shared/domain/ids'
 import { unbrand } from '#/shared/domain/ids'
@@ -66,9 +67,7 @@ export async function writeNoticeInTransaction(
   input: InsertNotificationInput,
   audience: NotificationAudience,
 ): Promise<NotificationEmail | null> {
-  // Drizzle's transaction handle implements the same query surface the
-  // adapters need; keep the cast at this infrastructure boundary.
-  const transactionDb = tx as unknown as Database
+  const transactionDb = transactionAsDatabase(tx)
 
   const { email } = await insertNotification({
     db: transactionDb,

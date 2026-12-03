@@ -240,7 +240,7 @@ export async function readGoalRecommendationCounts(
   query: GoalRecommendationCountsQuery,
 ): Promise<GoalRecommendationCounts> {
   const result = await withStatementTimeout(db, DASHBOARD_READ_BUDGET_MS, (tx) =>
-    tx.execute(countsStatement(query)),
+    tx.execute<Row>(countsStatement(query)),
   )
-  return countsOf(result.rows as unknown as readonly Row[])
+  return countsOf(result.rows)
 }

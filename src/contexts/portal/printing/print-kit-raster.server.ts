@@ -130,6 +130,8 @@ export function drawRaster(
   box: PrintBox,
 ): void {
   // PDFKit draws any object shaped like its own images; its typings only say bytes.
+  // A double cast on purpose: a PDFKit typings gap. Listed in DOUBLE_CAST_BOUNDARIES in eslint.config.js.
+
   doc.image(image as unknown as Buffer, box.leftPt, box.topPt, {
     width: box.rightPt - box.leftPt,
     height: box.bottomPt - box.topPt,

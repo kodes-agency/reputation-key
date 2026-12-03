@@ -132,7 +132,7 @@ function resultFromRow(
     id: row.id,
     generation: Number(row.generation),
     replayed,
-    counts: countsFromRow(row.counts as unknown as CountRow),
+    counts: countsFromRow(row.counts),
     completedAt:
       row.completed_at instanceof Date ? row.completed_at : new Date(row.completed_at),
   }
@@ -333,7 +333,7 @@ export async function applyRecoveryFence(
       aiBackfillRunsStalled: 0,
     }
     const counts = existingRow
-      ? addCounts(countsFromRow(existingRow.counts as unknown as CountRow), deltaCounts)
+      ? addCounts(countsFromRow(existingRow.counts), deltaCounts)
       : deltaCounts
     const completed = await tx.execute(sql`
       UPDATE recovery_runs

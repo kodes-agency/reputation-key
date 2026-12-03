@@ -344,9 +344,11 @@
         "eslint:max-lines",
         "test:scripts/ci/check-lint-suppressions.test.ts",
         "script:check:unchecked-indexed-access",
-        "ci:audit"
+        "ci:audit",
+        "script:check:test-only-modules",
+        "script:check:async-button-actions"
       ],
-      "note": "The lint cap, file-length ratchet, suppression check, unchecked-index ratchet and fallow audit. Fallow trace before deleting is review."
+      "note": "The lint cap, file-length ratchet, suppression check, unchecked-index ratchet fallow audit, the test-only-module check and the async-Button pending check. Fallow trace before deleting is review."
     }
   ]
 }
