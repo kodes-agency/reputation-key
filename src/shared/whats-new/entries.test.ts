@@ -3,7 +3,7 @@ import { icons } from 'lucide-react'
 import { describe, expect, it } from 'vitest'
 import { PRODUCT_UPDATES } from './entries'
 import { PRODUCT_UPDATE_ICONS, PRODUCT_UPDATE_ROUTES, type ProductUpdate } from './types'
-import { productUpdateCopyProblems } from './copy-check'
+import { productUpdateCopyProblems } from './copy-check.test-fixtures'
 
 const entry: ProductUpdate = {
   id: '2026-10-31-example',
