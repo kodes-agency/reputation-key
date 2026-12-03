@@ -206,6 +206,9 @@ jobs:
       - name: Unchecked-index ratchet
         run: pnpm check:unchecked-indexed-access
 
+      - name: Async Button actions pass pending
+        run: pnpm check:async-button-actions
+
   unit:
     name: unit (${{ matrix.shard }}/4)
     runs-on: ubuntu-24.04
