@@ -1,0 +1,352 @@
+{
+  "rules": [
+    {
+      "rule": "rules:1",
+      "reviewOnly": true,
+      "why": "Whether a feature is authorized is an owner decision; nothing can read that."
+    },
+    {
+      "rule": "rules:2",
+      "enforcedBy": ["eslint:max-lines"],
+      "note": "Only the 800-line limit. That a change simplifies a responsibility, and its explanation, are review."
+    },
+    {
+      "rule": "rules:3",
+      "reviewOnly": true,
+      "why": "Process between people and sessions."
+    },
+    {
+      "rule": "rules:4",
+      "reviewOnly": true,
+      "why": "Branch protection and merge order are GitHub settings outside the repository; the ci job only aggregates the gates."
+    },
+    {
+      "rule": "rules:5",
+      "enforcedBy": [
+        "script:check:migration-journal",
+        "test:scripts/ci/migration-sql-immutability.test.ts",
+        "ci:populated-upgrade"
+      ],
+      "note": "Immutability and the populated upgrade. Verified backups, the isolated restore and owner approval are review."
+    },
+    {
+      "rule": "rules:6",
+      "reviewOnly": true,
+      "why": "A principle. Individual hand-kept lists are tested against their authority, but nothing finds a list that is not."
+    },
+    {
+      "rule": "rules:7",
+      "enforcedBy": [
+        "eslint:schema-writers/owner",
+        "test:scripts/ci/schema-writers-eslint.test.ts",
+        "test:src/shared/architecture/single-entry-authorities.test.ts"
+      ],
+      "note": "Who may write a table. One owner per schema file and one transaction owner per workflow are review."
+    },
+    {
+      "rule": "rules:8",
+      "enforcedBy": [
+        "eslint:local/cross-context-public-api",
+        "eslint:boundaries/dependencies",
+        "eslint:source-policy/browser-server",
+        "test:src/shared/architecture/cross-context-public-api.test.ts",
+        "test:src/shared/architecture/browser-reachability.test.ts"
+      ],
+      "note": "Imports and browser reach. Catch-all barrels are review."
+    },
+    {
+      "rule": "rules:9",
+      "reviewOnly": true,
+      "why": "Cutover proof is judgement; fallow finds unused code but not that a replacement has no callers left."
+    },
+    {
+      "rule": "rules:10",
+      "reviewOnly": true,
+      "why": "Whether a replacement is unfinished, and who owns it, is not visible in code."
+    },
+    {
+      "rule": "rules:11",
+      "enforcedBy": ["script:check:expiry-markers"],
+      "note": "Temporary code marked remove-by: YYYY-MM-DD fails after its date. That code is marked, and the list of operational switches, are review."
+    },
+    {
+      "rule": "rules:12",
+      "enforcedBy": [
+        "script:check:layout",
+        "eslint:boundaries/no-unknown-files",
+        "ci:lint"
+      ]
+    },
+    {
+      "rule": "rules:13",
+      "reviewOnly": true,
+      "why": "Judgement about what is a real provider or alternative."
+    },
+    {
+      "rule": "rules:14",
+      "reviewOnly": true,
+      "why": "Judgement about three real uses."
+    },
+    {
+      "rule": "rules:15",
+      "reviewOnly": true,
+      "why": "No check tells assembly from a business decision."
+    },
+    {
+      "rule": "rules:16",
+      "reviewOnly": true,
+      "why": "No lint rule or test finds a network call inside a transaction."
+    },
+    {
+      "rule": "rules:17",
+      "reviewOnly": true,
+      "why": "Comment quality is judgement."
+    },
+    {
+      "rule": "rules:18",
+      "enforcedBy": ["eslint:max-lines"],
+      "note": "The 800-line limit. When to split by responsibility is review."
+    },
+    {
+      "rule": "rules:19",
+      "enforcedBy": [
+        "test:src/shared/architecture/tenant-predicate-canary.test.ts",
+        "test:src/shared/architecture/tenant-predicate-raw-sql.test.ts",
+        "test:src/shared/architecture/tenant-cross-schedule-authorization.test.ts"
+      ],
+      "note": "Tenant predicates in queries. The restricted roles and row-level security rollout are plan and review."
+    },
+    {
+      "rule": "rules:20",
+      "reviewOnly": true,
+      "why": "Whether copy or policy wording sits in DDL is not checked."
+    },
+    {
+      "rule": "rules:21",
+      "enforcedBy": [
+        "script:check:migration-journal",
+        "test:scripts/ci/migration-sql-immutability.test.ts",
+        "ci:populated-upgrade"
+      ],
+      "note": "Immutability and the populated upgrade. Expand, migrate and contract as separate releases, and bounded locks, are review."
+    },
+    {
+      "rule": "rules:22",
+      "enforcedBy": ["test:src/shared/governance/data-fate-authority.test.ts"],
+      "note": "Every table has a recorded fate. That retention is scheduled and alerted, and the journal object written before an erasure, are review and runbooks."
+    },
+    {
+      "rule": "rules:23",
+      "enforcedBy": [
+        "test:src/shared/architecture/worker-queue-requirement.test.ts",
+        "test:src/shared/architecture/worker-scheduler-watchdog.test.ts",
+        "test:src/shared/architecture/outbox-consumer-registration.test.ts"
+      ],
+      "note": "A worker needs a queue, its schedulers stay installed, and outbox consumers are registered. Durable due time and a visible stuck state per job are review."
+    },
+    {
+      "rule": "rules:24",
+      "reviewOnly": true,
+      "why": "No check finds a timeout that releases capacity while the handler runs."
+    },
+    {
+      "rule": "rules:25",
+      "reviewOnly": true,
+      "why": "The reply send has its own test (reply-command-store.uncertain-send), but nothing checks other external writes."
+    },
+    {
+      "rule": "rules:26",
+      "reviewOnly": true,
+      "why": "Bounded progress and tenant fairness of a loop are judgement."
+    },
+    {
+      "rule": "rules:27",
+      "enforcedBy": [
+        "test:src/shared/architecture/observability-schema.test.ts",
+        "test:src/shared/architecture/observability-canary.test.ts",
+        "test:src/shared/architecture/privacy-exfiltration-canary.test.ts"
+      ],
+      "note": "Logged fields are allowlisted and a synthetic marker must not leave. Flattening an error into a string is review."
+    },
+    {
+      "rule": "rules:28",
+      "reviewOnly": true,
+      "why": "Which commands get a real-PostgreSQL test is not checked; the integration job only runs the tests that exist."
+    },
+    {
+      "rule": "rules:29",
+      "enforcedBy": ["script:check:test-text-reads", "eslint:test-quality/checks"],
+      "note": "Tests that read source as text, and test-file policy. That each test fails for a named behavioural reason is review."
+    },
+    {
+      "rule": "rules:30",
+      "reviewOnly": true,
+      "why": "Process: acceptance examples, a separate review session and owner review."
+    },
+    {
+      "rule": "rules:31",
+      "reviewOnly": true,
+      "why": "pnpm mutation:sample and its target list exist, but nothing schedules the monthly run."
+    },
+    {
+      "rule": "rules:32",
+      "enforcedBy": [
+        "script:check:bundles",
+        "script:check:production-artifacts",
+        "eslint:max-lines",
+        "ci:probes"
+      ],
+      "note": "Bundle budgets, the built artifact boundary and file length. A migrated database or observed outcome check per feature is review."
+    },
+    {
+      "rule": "rules:33",
+      "enforcedBy": [
+        "test:.storybook/phone-width-baseline.test.ts",
+        "ci:storybook-test",
+        "ci:guest-quality"
+      ],
+      "note": "Phone-width overflow and 44 px targets (the register may only shrink) and the guest suites. That each gate was proven with a planted fault is review."
+    },
+    {
+      "rule": "rules:34",
+      "reviewOnly": true,
+      "why": "Whether a gate is justified, or one was removed for it, is judgement."
+    },
+    {
+      "rule": "rules:35",
+      "enforcedBy": ["script:check:doc-references"],
+      "note": "References in the kept documents must resolve. Which documents stay active, and archiving behind tags, are review."
+    },
+    {
+      "rule": "rules:36",
+      "reviewOnly": true,
+      "why": "Where plans live and what a public description says is not checked."
+    },
+    {
+      "rule": "rules:37",
+      "reviewOnly": true,
+      "why": "Whether a newcomer can build without an AI tool or a particular machine is not checked."
+    },
+    {
+      "rule": "rules:38",
+      "reviewOnly": true,
+      "why": "Done is a judgement across wiring, schedule, recovery, tests and deploy."
+    },
+    {
+      "rule": "standards:1.1",
+      "reviewOnly": true,
+      "why": "Event tag form (context.entity.verb) is not checked; registry.test.ts checks only that each type and version is defined once."
+    },
+    {
+      "rule": "standards:1.2",
+      "reviewOnly": true,
+      "why": "Type naming is not checked."
+    },
+    {
+      "rule": "standards:1.3",
+      "reviewOnly": true,
+      "why": "Constructor naming is not checked."
+    },
+    {
+      "rule": "standards:1.4",
+      "reviewOnly": true,
+      "why": "Constructor assertions are not checked."
+    },
+    {
+      "rule": "standards:1.5",
+      "reviewOnly": true,
+      "why": "The envelope fields are not checked; descriptor.test.ts only requires a descriptor for every event."
+    },
+    {
+      "rule": "standards:1.6",
+      "reviewOnly": true,
+      "why": "A flat payload is not checked."
+    },
+    {
+      "rule": "standards:1.7",
+      "reviewOnly": true,
+      "why": "Union naming is not checked."
+    },
+    {
+      "rule": "standards:1.8",
+      "reviewOnly": true,
+      "why": "Event module placement is not checked."
+    },
+    {
+      "rule": "standards:1.9",
+      "reviewOnly": true,
+      "why": "Field naming is not checked."
+    },
+    {
+      "rule": "standards:2.1",
+      "reviewOnly": true,
+      "why": "Guidance, stated as not gated."
+    },
+    {
+      "rule": "standards:2.2",
+      "reviewOnly": true,
+      "why": "The order of steps is shape; server-function-policy.test.ts checks only that a server function asks the execution policy."
+    },
+    {
+      "rule": "standards:3.1",
+      "reviewOnly": true,
+      "why": "The return shape of a build is not checked; composed-authority-wiring.test.ts holds specific wiring only."
+    },
+    {
+      "rule": "standards:5.1",
+      "reviewOnly": true,
+      "why": "Port naming is not checked."
+    },
+    {
+      "rule": "standards:5.2",
+      "enforcedBy": ["test:src/shared/architecture/tenant-predicate-canary.test.ts"],
+      "note": "Tenant restriction only. Port signatures and domain-generated ids are review."
+    },
+    {
+      "rule": "standards:6",
+      "enforcedBy": [
+        "eslint:boundaries/dependencies",
+        "eslint:boundaries/no-unknown-dependencies",
+        "eslint:local/cross-context-public-api",
+        "script:lint",
+        "test:src/shared/architecture/browser-reachability.test.ts"
+      ]
+    },
+    {
+      "rule": "standards:7",
+      "reviewOnly": true,
+      "why": "A migration order for people refactoring a context."
+    },
+    {
+      "rule": "standards:8.1",
+      "reviewOnly": true,
+      "why": "Guidance, stated as not gated; source-policy/component-filename covers component files only."
+    },
+    {
+      "rule": "standards:8.2",
+      "reviewOnly": true,
+      "why": "Guidance, stated as not gated; the file name selects the Vitest project, nothing checks the mirror."
+    },
+    {
+      "rule": "standards:8.3",
+      "reviewOnly": true,
+      "why": "Guidance, stated as not gated; a description of pnpm test:affected."
+    },
+    {
+      "rule": "standards:8.4",
+      "reviewOnly": true,
+      "why": "pnpm mutation:sample and its target list exist, but nothing schedules the monthly run."
+    },
+    {
+      "rule": "standards:9",
+      "enforcedBy": [
+        "script:lint",
+        "eslint:max-lines",
+        "test:scripts/ci/check-lint-suppressions.test.ts",
+        "script:check:unchecked-indexed-access",
+        "ci:audit"
+      ],
+      "note": "The lint cap, file-length ratchet, suppression check, unchecked-index ratchet and fallow audit. Fallow trace before deleting is review."
+    }
+  ]
+}
