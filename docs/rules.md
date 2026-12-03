@@ -5,6 +5,9 @@ These rules apply to engineers and AI sessions. External commitments and the
 [architecture map](../ARCHITECTURE.md) and [ADR index](adr/README.md) locate
 current decisions. The [standards reference](standards.md) still supplies
 implementation details and naming conventions used by existing tools.
+[`rules-map.json`](rules-map.json) names the check that enforces each rule here
+and in the standards, or marks it review-only; `pnpm check:rules-map` keeps it
+complete.
 
 ## Scope and delivery
 
