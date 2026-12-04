@@ -1,9 +1,9 @@
 import { seedReviewContent } from '../analysis/review-content.test-fixtures'
 import { randomUUID } from 'node:crypto'
-import { sql } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { getDb } from '#/shared/db'
-import { aiReviewAnalysisBacklog, properties } from '#/shared/db/schema'
+import { aiReviewAnalysisBacklog, properties, reviews } from '#/shared/db/schema'
 import { deleteTestOrganizations } from '#/shared/testing/integration-helpers'
 import { organizationId, propertyId, reviewId } from '#/shared/domain/ids'
 import { createAiReviewAnalysisBacklogAdapter } from './backlog-store.server'
@@ -382,6 +382,65 @@ describe.sequential('AI review analysis backlog adapter (real PostgreSQL)', () =
         reviewId: review.id,
       }),
     ).resolves.toBe(false)
+  })
+
+  async function storedReviewedAt(eventEnvelopeId: string): Promise<Date | null> {
+    const [row] = await db
+      .select({ reviewedAt: aiReviewAnalysisBacklog.reviewedAt })
+      .from(aiReviewAnalysisBacklog)
+      .where(eq(aiReviewAnalysisBacklog.eventEnvelopeId, eventEnvelopeId))
+    return row?.reviewedAt ?? null
+  }
+
+  it("stores the review's publication time from its source content", async () => {
+    const review = await seedReview(PROPERTY_A, 400)
+
+    const envelope = await enqueue(PROPERTY_A, review)
+
+    expect(await storedReviewedAt(envelope)).toEqual(new Date(NOW - 400 * DAY))
+  })
+
+  it("falls back to the review's creation time when it has no source content", async () => {
+    sequence += 1
+    const id = reviewId(randomUUID())
+    const createdAt = new Date(NOW - 90 * DAY)
+    await db.insert(reviews).values({
+      id,
+      organizationId: ORGANIZATION_ID,
+      propertyId: PROPERTY_A,
+      platform: 'google',
+      sourceEpoch: 1,
+      sourceRevision: 1,
+      analysisSequence: sequence,
+      createdAt,
+    })
+
+    const envelope = await enqueue(PROPERTY_A, { id, sequence })
+
+    expect(await storedReviewedAt(envelope)).toEqual(createdAt)
+  })
+
+  it('keeps the first stored time when the same origin event is enqueued again', async () => {
+    const review = await seedReview(PROPERTY_A, 5)
+    const envelope = await enqueue(PROPERTY_A, review)
+    await db
+      .update(aiReviewAnalysisBacklog)
+      .set({ reviewedAt: null })
+      .where(eq(aiReviewAnalysisBacklog.eventEnvelopeId, envelope))
+
+    await backlog.enqueue({
+      eventEnvelopeId: envelope,
+      organizationId: ORGANIZATION_ID,
+      propertyId: PROPERTY_A,
+      reviewId: review.id,
+      sourceEpoch: 1,
+      sourceRevision: 1,
+      analysisSequence: review.sequence,
+      origin: 'historical_onboarding',
+      nowEpochMillis: NOW,
+    })
+
+    expect(await storedReviewedAt(envelope)).toBeNull()
   })
 
   it('claims one requested review as interactive ahead of the queue', async () => {

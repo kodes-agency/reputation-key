@@ -4216,6 +4216,7 @@ CREATE TABLE "public"."ai_review_analysis_backlog" (
     "first_started_at" timestamp with time zone,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "reviewed_at" timestamp with time zone,
     CONSTRAINT "ai_review_analysis_backlog_values_valid" CHECK (((("origin")::"text" = ANY ((ARRAY['historical_onboarding'::character varying, 'backfill'::character varying, 'deferred_live'::character varying])::"text"[])) AND (("priority")::"text" = ANY ((ARRAY['background'::character varying, 'interactive'::character varying])::"text"[])) AND (("state")::"text" = ANY ((ARRAY['queued'::character varying, 'claimed'::character varying])::"text"[])) AND ((("state")::"text" = 'claimed'::"text") = ("claimed_until" IS NOT NULL)) AND (("attempts" >= 0) AND ("attempts" <= 2147483647)) AND (("source_epoch" >= 0) AND ("source_epoch" <= 2147483647)) AND (("source_revision" >= 1) AND ("source_revision" <= 2147483647)) AND (("analysis_sequence" >= 1) AND ("analysis_sequence" <= '9007199254740991'::bigint))))
 );
 
@@ -9821,6 +9822,20 @@ CREATE INDEX "ai_review_analyses_expiry_idx" ON "public"."ai_review_analyses" US
 --
 
 CREATE UNIQUE INDEX "ai_review_analyses_operation_unique" ON "public"."ai_review_analyses" USING "btree" ("operation_id");
+
+
+--
+-- Name: ai_review_analysis_backlog_age_ready_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "ai_review_analysis_backlog_age_ready_idx" ON "public"."ai_review_analysis_backlog" USING "btree" ("organization_id", "property_id", "priority", "reviewed_at", "analysis_sequence") WHERE (("state")::"text" = 'queued'::"text");
+
+
+--
+-- Name: ai_review_analysis_backlog_claimed_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "ai_review_analysis_backlog_claimed_idx" ON "public"."ai_review_analysis_backlog" USING "btree" ("claimed_until") WHERE (("state")::"text" = 'claimed'::"text");
 
 
 --
