@@ -99,4 +99,49 @@ describe('enrollment sweep cursor', () => {
     fail = false
     expect((await cursor.nextPage()).map((row) => row.id)).toEqual(['d'])
   })
+
+  it('gives overlapping calls successive pages and never moves the resume point back', async () => {
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
+    const releases: Array<() => void> = []
+    const { list } = fakeList(ids)
+    // Every read waits to be released, so both calls are in flight together.
+    const cursor = createEnrollmentSweepCursor(async (limit, after) => {
+      await new Promise<void>((resolve) => releases.push(resolve))
+      return list(limit, after)
+    }, BATCH)
+
+    const first = cursor.nextPage()
+    const second = cursor.nextPage()
+    // Release reads as they are issued, newest first, to provoke reordering.
+    for (let spin = 0; spin < 20; spin += 1) {
+      await Promise.resolve()
+      releases
+        .splice(0)
+        .reverse()
+        .forEach((release) => release())
+    }
+    expect((await first).map((row) => row.id)).toEqual(['a', 'b', 'c'])
+    expect((await second).map((row) => row.id)).toEqual(['d', 'e', 'f'])
+
+    const third = cursor.nextPage()
+    for (let spin = 0; spin < 20; spin += 1) {
+      await Promise.resolve()
+      releases.splice(0).forEach((release) => release())
+    }
+    expect((await third).map((row) => row.id)).toEqual(['g'])
+  })
+
+  it('lets the next call run after an overlapping call failed', async () => {
+    let reads = 0
+    const { list } = fakeList(['a', 'b', 'c', 'd'])
+    const cursor = createEnrollmentSweepCursor(async (limit, after) => {
+      reads += 1
+      if (reads === 1) throw new Error('database unavailable')
+      return list(limit, after)
+    }, BATCH)
+    const failed = cursor.nextPage()
+    const queued = cursor.nextPage()
+    await expect(failed).rejects.toThrow('database unavailable')
+    expect((await queued).map((row) => row.id)).toEqual(['a', 'b', 'c'])
+  })
 })
