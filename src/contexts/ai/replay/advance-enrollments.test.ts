@@ -710,7 +710,24 @@ describe('stopping when the worker closes', () => {
 
     await expect(
       test.advance.advanceProperty(scope, { isClosing: () => true }),
-    ).resolves.toEqual({ status: 'waiting_for_replay' })
+    ).resolves.toEqual({ status: 'stopped' })
     expect(test.reconcile).not.toHaveBeenCalled()
+  })
+
+  it('does not count an enrollment the stop reached before any work, and visits it next tick', async () => {
+    let closing = false
+    const test = harness({ heads: [HEAD, second] })
+    // The stop lands while the first enrollment is being checked, before its first page.
+    test.readMerchantAuthorization.mockImplementationOnce(async () => {
+      closing = true
+      return authorization()
+    })
+
+    const result = await test.advance.sweep({ isClosing: () => closing })
+    expect(result).toMatchObject({ enrollmentsVisited: 0, waitingForReplay: 0 })
+    expect(test.reconcile).not.toHaveBeenCalled()
+
+    await test.advance.sweep()
+    expect(test.reconcile.mock.calls[0]?.[0].enrollmentId).toBe(HEAD.id)
   })
 })

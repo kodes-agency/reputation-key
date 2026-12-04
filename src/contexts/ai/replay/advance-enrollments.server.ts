@@ -52,6 +52,8 @@ export type ReviewAnalysisEnrollmentAdvance =
   | Readonly<{ status: 'runtime_blocked' }>
   /** The Property has no queued or running enrollment. */
   | Readonly<{ status: 'not_actionable' }>
+  /** The worker began closing before the first page, so nothing was done. */
+  | Readonly<{ status: 'stopped' }>
   | ReviewAnalysisEnrollmentReconcileResult
 
 /**
@@ -241,9 +243,8 @@ export function createAdvanceReviewAnalysisEnrollments(
       pinnedRevisionCount += result.pinnedRevisionCount
       if (result.pinnedRevisionCount < AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE) break
     }
-    return runId === null
-      ? { status: 'waiting_for_replay' }
-      : { status: 'replay_started', runId, pinnedRevisionCount }
+    if (runId === null) return { status: 'stopped' }
+    return { status: 'replay_started', runId, pinnedRevisionCount }
   }
 
   /**
@@ -342,6 +343,13 @@ export function createAdvanceReviewAnalysisEnrollments(
         if (result === null) {
           counts.enrollmentsFailed += 1
           continue
+        }
+        // The stop landed before this enrollment did any work: it was not
+        // visited, so give it back with the rest of the page.
+        if (result.status === 'stopped') {
+          counts.enrollmentsVisited -= 1
+          sweepCursor.giveBack(heads, index)
+          break
         }
         switch (result.status) {
           case 'fence_moved':

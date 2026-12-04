@@ -834,7 +834,7 @@ enrollments oldest first past an optional resume enrollment; the sweep keeps the
 resume point in process memory, serialises overlapping ticks, waits at most 30
 seconds on a previous read (a stale read that settles late cannot move the resume
 point), wraps on a short or empty page and visits every actionable enrollment
-within `ceil(n / batch)` ticks. Once the worker is closing (or the job signal aborts) the sweep starts no further enrollment and the feed no further page; the one in progress finishes and commits, and the unvisited rest of a page is given back to the cursor so the next tick resumes after the last enrollment visited. A restart restarts from the oldest; several
+within `ceil(n / batch)` ticks. Once the worker is closing (or the job signal aborts) the sweep starts no further enrollment and the feed no further page; the one in progress finishes and commits, and the unvisited rest of a page (including an enrollment the stop reached before its first page, which is neither counted as visited nor as waiting for a replay) is given back to the cursor so the next tick resumes after the last enrollment visited. A restart restarts from the oldest; several
 processes rotate independently. A full page is logged at info, not warn. Limits come from one constant,
 `AI_BACKGROUND_ANALYSES_PER_MINUTE` in `domain/admission-lanes.ts` (first step 350,
 target 700): Organization and Property get 90% of the rate and of the in-flight
