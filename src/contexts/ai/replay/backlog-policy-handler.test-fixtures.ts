@@ -180,10 +180,14 @@ function inMemoryBacklog(rows: QueuedEntry[]) {
         .filter(
           (row) =>
             row.state === 'queued' &&
-            row.nextAttemptAtEpochMillis <= input.nowEpochMillis,
+            row.nextAttemptAtEpochMillis <= input.nowEpochMillis &&
+            !input.excludedOrganizationIds.includes(row.organizationId) &&
+            !input.excludedPropertyIds.includes(row.propertyId),
         )
         .slice(0, input.limit)
         .map((row) => claim(row, input.nowEpochMillis, 'background')),
+    // Claims here never outlive the test that makes them.
+    requeueExpiredClaims: async () => 0,
     claimForReview: async (input) => {
       const row = rows.find(
         (candidate) =>

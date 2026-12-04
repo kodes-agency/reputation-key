@@ -7,7 +7,10 @@
 
 import { describe, expect, it } from 'vitest'
 import { RAILWAY_SERVICE_SETTINGS } from '#/shared/release/railway-service-settings'
-import { AI_BACKLOG_DRAIN_CONCURRENCY } from '#/contexts/ai/public-api'
+import {
+  AI_BACKLOG_DRAIN_CONCURRENCY,
+  AI_BACKLOG_DRAIN_PEAK_CLIENTS,
+} from '#/contexts/ai/public-api'
 import { POOL_MAX_CONNECTIONS } from '#/shared/db/pool'
 import {
   BACKGROUND_QUEUE_CONCURRENCY,
@@ -41,9 +44,11 @@ describe('worker pool budget', () => {
     expect(WORKER_POOL_CLIENT_BUDGET.defaultQueue).toBeGreaterThanOrEqual(
       DEFAULT_QUEUE_CONCURRENCY * WORST_CASE_POOL_CLIENTS_PER_JOB,
     )
-    // One drain per worker runs its analyses at once, beside the other slots.
+    // One drain per worker keeps its analyses in flight, with its refill claim
+    // and enrollment top-up beside them, next to the other slots.
+    expect(AI_BACKLOG_DRAIN_PEAK_CLIENTS).toBeGreaterThan(AI_BACKLOG_DRAIN_CONCURRENCY)
     expect(WORKER_POOL_CLIENT_BUDGET.backgroundQueue).toBeGreaterThanOrEqual(
-      AI_BACKLOG_DRAIN_CONCURRENCY + BACKGROUND_QUEUE_CONCURRENCY - 1,
+      AI_BACKLOG_DRAIN_PEAK_CLIENTS + BACKGROUND_QUEUE_CONCURRENCY - 1,
     )
     expect(WORKER_POOL_CLIENT_BUDGET.domainEvents).toBeGreaterThanOrEqual(
       DOMAIN_EVENTS_QUEUE_CONCURRENCY,

@@ -110,10 +110,10 @@ export const AI_ADMISSION_RATE_PER_MINUTE: ScopeBudget = Object.freeze({
  * analysis (p50 4.8 s, p90 9.3 s on the beta, 2026-10-30), set the pace as much
  * as the rates do, so the background caps are sized from the rate (see
  * `backgroundSlotsFor`); the organization and property caps are 90% of the
- * global one, as for the rates. A drain runs as many at once as an organization
- * may have in flight (`AI_BACKLOG_DRAIN_CONCURRENCY`); the slots above that
- * share are left for reviews analysed on delivery. The interactive caps are
- * unchanged.
+ * global one, as for the rates. The drain keeps the global cap in flight
+ * (`AI_BACKLOG_DRAIN_CONCURRENCY`); the organization cap below it leaves slots
+ * one organization's history can never take, for other organizations and for
+ * reviews analysed on delivery. The interactive caps are unchanged.
  */
 export const AI_ADMISSION_IN_FLIGHT: ScopeBudget = Object.freeze({
   global: Object.freeze({

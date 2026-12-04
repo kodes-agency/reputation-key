@@ -263,10 +263,14 @@ export type AiReviewAnalysisBacklogPort = Readonly<{
     }>,
   ): Promise<void>
   /**
-   * Claim ready entries: at most `perProperty` for each property, newest review
-   * first (interactive-priority entries ahead of the rest), and at most
-   * `limit` in total. A claim expires after `leaseMillis`, so a crashed drainer
-   * cannot strand an entry.
+   * Claim queued entries that are ready, by age stage (ADR 0058,
+   * `review-analysis-stages.ts`): each Organization works its own lowest
+   * stage, its Properties in that stage share it, and Organizations take turns
+   * from the one `turn` names. Within a Property the newest review goes first.
+   * At most `perProperty` for each Property and `limit` in total; scopes in
+   * the exclusion lists are left out as if they had no work. A claim expires
+   * after `leaseMillis`; an expired claim is queued again only by
+   * `requeueExpiredClaims`, never taken here.
    */
   claimReady(
     input: Readonly<{
@@ -274,8 +278,17 @@ export type AiReviewAnalysisBacklogPort = Readonly<{
       leaseMillis: number
       perProperty: number
       limit: number
+      excludedOrganizationIds: ReadonlyArray<OrganizationId>
+      excludedPropertyIds: ReadonlyArray<PropertyId>
+      turn: number
     }>,
   ): Promise<ReadonlyArray<AiReviewAnalysisBacklogEntry>>
+  /**
+   * Return claimed entries whose lease has run out to the queue, ready now, so
+   * a crashed or stopped drainer cannot strand them. Their first start is kept:
+   * the attempt was taken. Returns how many came back.
+   */
+  requeueExpiredClaims(input: Readonly<{ nowEpochMillis: number }>): Promise<number>
   /**
    * Claim the newest waiting entry for one review and mark it interactive.
    * Null when the review has nothing waiting or its entry is already claimed.
@@ -362,15 +375,24 @@ export type AiReviewAnalysisReopenPort = Readonly<{
 /** How long a drainer owns a claimed entry before another may take it. */
 export const AI_BACKLOG_CLAIM_LEASE_MILLIS = 3 * 60_000
 /**
- * Provider calls one drain runs at once. It equals an organization's
- * background in-flight budget, so one organization's import can use the whole
- * drain. It stays below the worker's database pool: an analysis holds a client
- * only for one short transaction at a time, never across its provider call.
+ * Provider calls the drain keeps in flight. It equals the global background
+ * in-flight cap, for one worker replica, so the drain alone can fill the lane;
+ * the Organization and Property caps (90% of it) keep any one tenant from
+ * taking every slot. It stays below the worker's database pool: an analysis
+ * holds a client only for one short transaction at a time, never across its
+ * provider call.
  */
-export const AI_BACKLOG_DRAIN_CONCURRENCY = AI_ADMISSION_IN_FLIGHT.organization.background
+export const AI_BACKLOG_DRAIN_CONCURRENCY = AI_ADMISSION_IN_FLIGHT.global.background
 /**
- * A drain keeps claiming rounds for this long, then leaves the rest to the
- * next tick. It stays under the worker's 25-second shutdown budget, so a
- * deploy rarely interrupts a round.
+ * Pool clients the drain can hold at once: one per analysis in flight, plus
+ * the claim that refills free slots and the enrollment top-up, both of which
+ * run while analyses are in flight.
  */
-export const AI_BACKLOG_DRAIN_TIME_BUDGET_MILLIS = 20_000
+export const AI_BACKLOG_DRAIN_PEAK_CLIENTS = AI_BACKLOG_DRAIN_CONCURRENCY + 2
+/**
+ * How long one drain keeps claiming. It then stops claiming and lets the
+ * analyses in flight finish (each ends by its provider deadline), and the next
+ * firing starts a fresh drain. The drain job's timeout covers this window, the
+ * longest provider deadline and a margin.
+ */
+export const AI_BACKLOG_CLAIM_WINDOW_MILLIS = 120_000

@@ -127,7 +127,9 @@ export const JOB_DEFINITIONS: ReadonlyArray<JobDefinition> = [
       schedule: 'every:5000',
       registration: 'enabled',
     },
-    { backoff: 'fixed:5000', timeoutMs: 120_000 },
+    // A firing pumps for a 120 s claim window, then lets its analyses finish,
+    // each by its 70 s provider deadline: 240 s covers both with a margin.
+    { backoff: 'fixed:5000', timeoutMs: 240_000 },
   ),
   // The Monday email's sweep (decision 11): hourly, it records a Guest voice summary for
   // each Property whose Monday morning it is and that has something to say. Five minutes

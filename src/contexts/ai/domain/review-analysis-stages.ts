@@ -1,0 +1,248 @@
+// The order Review Analysis history is worked in (ADR 0058, amendment
+// 2026-12-04). An import brings years of reviews, and a page shows only the
+// newest of them: Guest voice reads at most a 12-month window and the 12 months
+// before it. So history is analysed in stages by the review's own age, and the
+// pages a manager opens fill long before the history behind them is done.
+//
+// Stage 0 is a review a manager asked for (interactive priority). Stage 1 is a
+// review published within `recent` days, or one whose publication time is not
+// known; stage 2 reaches back to `comparison` days; stage 3 is the rest. Within
+// one Organization every Property finishes a stage before any of its Properties
+// starts the next. Organizations take turns, and one never waits for another
+// (docs/rules.md rule 26).
+
+import type { OrganizationId, PropertyId } from '#/shared/domain/ids'
+import type { AiAdmissionLane } from './admission-lanes'
+
+const DAY_MILLIS = 24 * 60 * 60 * 1_000
+
+/**
+ * How old a review may be, in days, to belong to each stage that has an end.
+ * `recent` covers the longest window a page reads (365 days) and `comparison`
+ * the 12 months that window is measured against (read back to about 736 days),
+ * each with a few days to spare so a window counted in a Property's local days
+ * is never cut at its edge. Reviews older than that feed no page.
+ */
+export const REVIEW_ANALYSIS_STAGE_AGE_DAYS = Object.freeze({
+  recent: 372,
+  comparison: 760,
+})
+
+export const REVIEW_ANALYSIS_STAGES = [0, 1, 2, 3] as const
+export type ReviewAnalysisStage = (typeof REVIEW_ANALYSIS_STAGES)[number]
+
+/** The oldest instant each bounded stage reaches back to, from `nowEpochMillis`. */
+export function reviewAnalysisStageStarts(
+  nowEpochMillis: number,
+): Readonly<{ recent: Date; comparison: Date }> {
+  return {
+    recent: new Date(nowEpochMillis - REVIEW_ANALYSIS_STAGE_AGE_DAYS.recent * DAY_MILLIS),
+    comparison: new Date(
+      nowEpochMillis - REVIEW_ANALYSIS_STAGE_AGE_DAYS.comparison * DAY_MILLIS,
+    ),
+  }
+}
+
+/**
+ * The stage a queued entry belongs to. An entry without a publication time (one
+ * queued before the time was stored) counts as recent, so it is never left to
+ * the end.
+ */
+export function reviewAnalysisStage(
+  entry: Readonly<{ priority: AiAdmissionLane; reviewedAtEpochMillis: number | null }>,
+  nowEpochMillis: number,
+): ReviewAnalysisStage {
+  if (entry.priority === 'interactive') return 0
+  if (entry.reviewedAtEpochMillis === null) return 1
+  const starts = reviewAnalysisStageStarts(nowEpochMillis)
+  if (entry.reviewedAtEpochMillis >= starts.recent.getTime()) return 1
+  if (entry.reviewedAtEpochMillis >= starts.comparison.getTime()) return 2
+  return 3
+}
+
+/**
+ * The entries one stage holds, as a query reads them: the lane they wait in and
+ * the publication times they span. `reviewedBefore` is exclusive and
+ * `reviewedFrom` inclusive; null leaves that side open. Only stage 1 takes an
+ * entry whose publication time is unknown.
+ */
+export type ReviewAnalysisStageRange = Readonly<{
+  lane: AiAdmissionLane
+  reviewedBefore: Date | null
+  reviewedFrom: Date | null
+  includesUnknownTime: boolean
+}>
+
+export function reviewAnalysisStageRange(
+  stage: ReviewAnalysisStage,
+  nowEpochMillis: number,
+): ReviewAnalysisStageRange {
+  if (stage === 0) {
+    return {
+      lane: 'interactive',
+      reviewedBefore: null,
+      reviewedFrom: null,
+      includesUnknownTime: true,
+    }
+  }
+  const starts = reviewAnalysisStageStarts(nowEpochMillis)
+  if (stage === 1) {
+    return {
+      lane: 'background',
+      reviewedBefore: null,
+      reviewedFrom: starts.recent,
+      includesUnknownTime: true,
+    }
+  }
+  if (stage === 2) {
+    return {
+      lane: 'background',
+      reviewedBefore: starts.recent,
+      reviewedFrom: starts.comparison,
+      includesUnknownTime: false,
+    }
+  }
+  return {
+    lane: 'background',
+    reviewedBefore: starts.comparison,
+    reviewedFrom: null,
+    includesUnknownTime: false,
+  }
+}
+
+/** A Property with ready work, and the stage of the first entry it would hand out. */
+export type ReviewAnalysisBacklogHead = Readonly<{
+  organizationId: OrganizationId
+  propertyId: PropertyId
+  stage: ReviewAnalysisStage
+}>
+
+/** How many of one Property's entries, all of one stage, a claim should take. */
+export type ReviewAnalysisHandOut = Readonly<{
+  organizationId: OrganizationId
+  propertyId: PropertyId
+  stage: ReviewAnalysisStage
+  count: number
+}>
+
+export type PlanReviewAnalysisHandOutInput = Readonly<{
+  heads: ReadonlyArray<ReviewAnalysisBacklogHead>
+  /** Entries in total. */
+  limit: number
+  /** Entries per Property. */
+  perProperty: number
+  /** Scopes the caller is waiting on: left out as if they had no work. */
+  excludedOrganizationIds: ReadonlyArray<OrganizationId>
+  excludedPropertyIds: ReadonlyArray<PropertyId>
+  /**
+   * Which Organization goes first, and which of its Properties: the plan is
+   * the same for the same `turn`, and advancing it moves both on by one.
+   */
+  turn: number
+}>
+
+function rotate<T>(items: ReadonlyArray<T>, turn: number): ReadonlyArray<T> {
+  if (items.length === 0) return items
+  const offset = ((turn % items.length) + items.length) % items.length
+  return [...items.slice(offset), ...items.slice(0, offset)]
+}
+
+type OrganizationQueue = Readonly<{
+  organizationId: OrganizationId
+  stage: ReviewAnalysisStage
+  properties: ReadonlyArray<ReviewAnalysisBacklogHead>
+}>
+
+/**
+ * Each Organization's current stage and the Properties that are in it. The
+ * stage is the lowest of its Properties' heads; a Property the caller is
+ * waiting on has no say in it, so a refused Property never holds back the
+ * Organization's other Properties.
+ */
+function organizationQueues(
+  input: PlanReviewAnalysisHandOutInput,
+): ReadonlyArray<OrganizationQueue> {
+  const excludedOrganizations = new Set<string>(input.excludedOrganizationIds)
+  const excludedProperties = new Set<string>(input.excludedPropertyIds)
+  const byOrganization = new Map<OrganizationId, ReviewAnalysisBacklogHead[]>()
+  for (const head of input.heads) {
+    if (excludedOrganizations.has(head.organizationId)) continue
+    if (excludedProperties.has(head.propertyId)) continue
+    const heads = byOrganization.get(head.organizationId) ?? []
+    byOrganization.set(head.organizationId, [...heads, head])
+  }
+  return [...byOrganization.entries()]
+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+    .map(([organizationId, heads]) => {
+      const stage = Math.min(...heads.map((head) => head.stage)) as ReviewAnalysisStage
+      const properties = heads
+        .filter((head) => head.stage === stage)
+        .sort((left, right) =>
+          left.propertyId < right.propertyId
+            ? -1
+            : left.propertyId > right.propertyId
+              ? 1
+              : 0,
+        )
+      return { organizationId, stage, properties }
+    })
+}
+
+/**
+ * Plan one hand-out from each Property's head (ADR 0058, age stages). Every
+ * Organization works its own current stage, and only its Properties in that
+ * stage take part. The Organizations take turns, one entry each per turn,
+ * starting from the one `turn` names; each gives its entry to its next
+ * Property in rotation. No Property gets more than `perProperty` and the plan
+ * never more than `limit`. A head says only that a Property has at least one
+ * entry of its stage, so a claim may find fewer than planned.
+ */
+export function planReviewAnalysisHandOut(
+  input: PlanReviewAnalysisHandOutInput,
+): ReadonlyArray<ReviewAnalysisHandOut> {
+  if (
+    !Number.isSafeInteger(input.limit) ||
+    input.limit < 1 ||
+    !Number.isSafeInteger(input.perProperty) ||
+    input.perProperty < 1
+  ) {
+    return []
+  }
+  const queues = rotate(organizationQueues(input), input.turn).map((queue) => ({
+    queue,
+    properties: rotate(queue.properties, input.turn),
+    next: 0,
+  }))
+  const counts = new Map<PropertyId, number>()
+  let planned = 0
+  let gaveThisRound = true
+  while (planned < input.limit && gaveThisRound) {
+    gaveThisRound = false
+    for (const organization of queues) {
+      if (planned >= input.limit) break
+      // The Organization's next Property that still has room, in rotation.
+      for (let tried = 0; tried < organization.properties.length; tried += 1) {
+        const head =
+          organization.properties[organization.next % organization.properties.length]
+        organization.next += 1
+        if (head === undefined) break
+        const count = counts.get(head.propertyId) ?? 0
+        if (count >= input.perProperty) continue
+        counts.set(head.propertyId, count + 1)
+        planned += 1
+        gaveThisRound = true
+        break
+      }
+    }
+  }
+  return queues.flatMap(({ queue, properties }) =>
+    properties
+      .filter((head) => (counts.get(head.propertyId) ?? 0) > 0)
+      .map((head) => ({
+        organizationId: queue.organizationId,
+        propertyId: head.propertyId,
+        stage: queue.stage,
+        count: counts.get(head.propertyId) ?? 0,
+      })),
+  )
+}

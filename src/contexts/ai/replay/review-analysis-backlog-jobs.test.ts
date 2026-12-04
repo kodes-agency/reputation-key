@@ -49,6 +49,35 @@ describe('review analysis backlog jobs', () => {
     )
   })
 
+  it("hands the drain the job's deadline signal and the worker's closing check", async () => {
+    const drain = vi.fn(async () => ({
+      claimed: 0,
+      completed: 0,
+      rescheduled: 0,
+      waitingForLane: 0,
+      failed: 0,
+      denied: 0,
+      stopped: 0,
+    }))
+    const authorizeScope = vi.fn(async () => true)
+    const isClosing = () => false
+    const deadline = new AbortController()
+    const handler = createDrainReviewAnalysisBacklogJobHandler({
+      drain,
+      authorizeScope,
+      logger: { info: vi.fn() },
+      isClosing,
+    })
+
+    await handler(job({}), deadline.signal)
+
+    expect(drain).toHaveBeenCalledExactlyOnceWith({
+      authorizeScope,
+      signal: deadline.signal,
+      isClosing,
+    })
+  })
+
   it('analyses exactly the requested review', async () => {
     const drainReview = vi.fn(async () => ({ status: 'completed' as const }))
     const handler = createAnalyzeReviewNowJobHandler({ drainReview })

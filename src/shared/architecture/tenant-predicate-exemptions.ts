@@ -292,6 +292,20 @@ export const TENANT_PREDICATE_EXEMPTIONS: readonly TenantPredicateExemption[] = 
     category: 'LEGITIMATE-GLOBAL',
   },
   {
+    file: 'src/contexts/ai/replay/backlog-store.server.ts',
+    symbol: 'readHeads',
+    reason:
+      "The backlog drain's hand-out lists, across tenants, each Property with ready review-analysis work and its first entry's priority and publication time, keyed by Organization and Property; it returns no review content.",
+    category: 'LEGITIMATE-GLOBAL',
+  },
+  {
+    file: 'src/contexts/ai/replay/backlog-store.server.ts',
+    symbol: 'requeueExpiredClaims',
+    reason:
+      'The backlog drain returns every review-analysis claim whose lease has lapsed to the queue, across tenants, by lease time; it returns a count only.',
+    category: 'LEGITIMATE-GLOBAL',
+  },
+  {
     file: 'src/contexts/ai/replay/enrollment-store.server.ts',
     symbol: 'listActionable',
     reason:

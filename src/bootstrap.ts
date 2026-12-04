@@ -15,7 +15,10 @@ import {
 
 import type { Container } from './composition'
 import { RETENTION_RULES } from './composition/retention-rules'
-import { assertContainerCanBuild } from './composition/container-lifecycle'
+import {
+  assertContainerCanBuild,
+  containerLifecycleState,
+} from './composition/container-lifecycle'
 import { createHealthCheckHandler, JOB_NAME } from '#/shared/jobs/health-check.job'
 import { isDbHealthy } from '#/shared/health/db-probe'
 import { areRedisDependenciesHealthy } from '#/shared/health/redis-dependencies'
@@ -346,6 +349,12 @@ export async function bootstrap(
         'system:ai.review_analysis_backlog_drain',
       ),
       logger,
+      // A shutdown waits for this job: the pump stops claiming at once and
+      // only its analyses in flight finish.
+      isClosing: () => {
+        const state = containerLifecycleState()
+        return state === 'draining' || state === 'failed'
+      },
     }),
   )
   // ── The Monday email (decision 11 of the v3 contract) ────────────────

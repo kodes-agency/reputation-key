@@ -12,7 +12,7 @@
 // consumers) are not bounded here. They hold no lock while waiting for
 // a client, so past the budget they only queue.
 
-import { AI_BACKLOG_DRAIN_CONCURRENCY } from '#/contexts/ai/public-api'
+import { AI_BACKLOG_DRAIN_PEAK_CLIENTS } from '#/contexts/ai/public-api'
 import {
   BACKGROUND_QUEUE_CONCURRENCY,
   DEFAULT_QUEUE_CONCURRENCY,
@@ -45,10 +45,11 @@ const RUNTIME_CLIENTS = 4
 
 export const WORKER_POOL_CLIENT_BUDGET = Object.freeze({
   defaultQueue: DEFAULT_QUEUE_CONCURRENCY * PEAK_CLIENTS_PER_JOB.default,
-  // A worker runs one drain at a time (a second returns at once); the other
-  // background slots run sweeps.
+  // A worker runs one drain at a time (a second returns at once): its analyses
+  // in flight plus the refill claim and enrollment top-up beside them. The
+  // other background slots run sweeps.
   backgroundQueue:
-    AI_BACKLOG_DRAIN_CONCURRENCY +
+    AI_BACKLOG_DRAIN_PEAK_CLIENTS +
     (BACKGROUND_QUEUE_CONCURRENCY - 1) * PEAK_CLIENTS_PER_JOB.background,
   domainEvents: DOMAIN_EVENTS_QUEUE_CONCURRENCY * PEAK_CLIENTS_PER_JOB['domain-events'],
   runtime: RUNTIME_CLIENTS,
