@@ -8,9 +8,9 @@
 // intent queued and returns a content-free `runtimeBlocked` count.
 //
 // One tick visits at most the application-owned batch limit. A full batch is
-// reported for operators and left for the next five-minute recurrence; this
-// seam deliberately has no continuation enqueue, so sustained backlog cannot
-// create an unbounded queue fan-out.
+// reported for operators and left for the next one-minute recurrence
+// (`every:60000`); this seam deliberately has no continuation enqueue, so
+// sustained backlog cannot create an unbounded queue fan-out.
 
 import type { Job } from 'bullmq'
 import type { LoggerPort } from '#/shared/domain/logger.port'
