@@ -14,6 +14,10 @@ import type {
   AiReviewAnalysisReopenPort,
   AiReviewAnalysisReopenResult,
 } from './contracts'
+import {
+  AI_REVIEW_ANALYSIS_ENROLLMENT_PAGES_PER_ADVANCE,
+  AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE,
+} from './contracts'
 import { resolveAiExecutionStopFence } from '../application/ai-workflow-support'
 
 /** Enrollment heads visited per recovery tick. */
@@ -157,16 +161,50 @@ export function createAdvanceReviewAnalysisEnrollments(
     })
     if (stopFence === null) return { status: 'runtime_blocked' }
 
-    return dependencies.enrollments.reconcile({
-      enrollmentId: target.id,
-      organizationId: target.organizationId,
-      expectedFence: target.fence,
-      // Enrollment ids are UUIDs and are content-free. Reusing the durable
-      // authority id makes every replay generation traceable without
-      // introducing a non-recoverable random correlation in the sweep.
-      correlationId: target.id,
-      occurredAt: new Date(dependencies.nowEpochMillis()),
-    })
+    return feed(target)
+  }
+
+  /**
+   * Pin history page after page, each in its own transaction, so the drain
+   * is fed faster than one page a call. It stops at a short page (nothing is
+   * left to pin), when the store answers anything but a pinned page (the
+   * Property's queue reached the low-water mark, or the enrollment moved on),
+   * or at the per-advance cap, which bounds a call however far the queue is
+   * from the mark. The next advance carries on.
+   */
+  async function feed(
+    target: EnrollmentTarget,
+  ): Promise<ReviewAnalysisEnrollmentAdvance> {
+    let runId: string | null = null
+    let pinnedRevisionCount = 0
+    for (
+      let page = 0;
+      page < AI_REVIEW_ANALYSIS_ENROLLMENT_PAGES_PER_ADVANCE;
+      page += 1
+    ) {
+      const result = await dependencies.enrollments.reconcile({
+        enrollmentId: target.id,
+        organizationId: target.organizationId,
+        expectedFence: target.fence,
+        // Enrollment ids are UUIDs and are content-free. Reusing the durable
+        // authority id makes every replay generation traceable without
+        // introducing a non-recoverable random correlation in the sweep.
+        correlationId: target.id,
+        occurredAt: new Date(dependencies.nowEpochMillis()),
+        alreadyPinnedRevisionCount: pinnedRevisionCount,
+      })
+      if (result.status !== 'replay_started') {
+        // Pages already pinned are the outcome; the next advance sees the rest.
+        if (runId === null) return result
+        break
+      }
+      runId = result.runId
+      pinnedRevisionCount += result.pinnedRevisionCount
+      if (result.pinnedRevisionCount < AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE) break
+    }
+    return runId === null
+      ? { status: 'waiting_for_replay' }
+      : { status: 'replay_started', runId, pinnedRevisionCount }
   }
 
   /**

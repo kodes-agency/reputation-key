@@ -149,7 +149,7 @@ function reviewAnalysisOutstandingSql(reviewAnalysisEpoch: number): SQL {
  * enrollment waiting until that settles too.
  */
 export async function enrollmentOwesAnalysis(
-  tx: Tx,
+  tx: Pick<Database, 'execute'>,
   input: Readonly<{
     organizationId: string
     propertyId: string
