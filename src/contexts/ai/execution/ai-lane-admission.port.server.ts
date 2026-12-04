@@ -1,5 +1,5 @@
 import type { OrganizationId, PropertyId, UserId } from '#/shared/domain/ids'
-import type { AiAdmissionLane } from '../domain/admission-lanes'
+import type { AiAdmissionLane, AiAdmissionScope } from '../domain/admission-lanes'
 
 export type AiAdmissionClaim =
   | Readonly<{
@@ -12,6 +12,12 @@ export type AiAdmissionClaim =
       /** Our own capacity is in use; nothing was consumed by asking. */
       code: 'admission_busy'
       retryAfterEpochMillis: number
+      /**
+       * The widest scope that refused (global, then organization, then
+       * property); background-draft actor and Organization caps count as
+       * organization. Callers wait on that scope, not on the whole lane.
+       */
+      scope: AiAdmissionScope
     }>
   | Readonly<{
       ok: false

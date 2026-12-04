@@ -340,6 +340,7 @@ async function createHarness(
                 ok: false as const,
                 code: 'admission_busy' as const,
                 retryAfterEpochMillis: NOW + 15_000,
+                scope: 'organization' as const,
               }
             : { ok: false as const, code: 'admission_unavailable' as const },
       ),
