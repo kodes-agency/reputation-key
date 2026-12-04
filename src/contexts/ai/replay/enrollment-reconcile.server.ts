@@ -488,7 +488,12 @@ async function catchUp(
       terminalAt: caughtUpAt,
       updatedAt: caughtUpAt,
     })
-    .where(eq(aiReviewAnalysisEnrollments.id, String(row.id)))
+    .where(
+      and(
+        eq(aiReviewAnalysisEnrollments.id, String(row.id)),
+        eq(aiReviewAnalysisEnrollments.organizationId, String(row.organization_id)),
+      ),
+    )
   return {
     status: 'caught_up',
     eligibleRevisionCount: count,
