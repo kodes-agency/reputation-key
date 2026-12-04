@@ -176,26 +176,34 @@ export const SmallWithConcern: Story = {
     expect(canvas.getByText(NOT_ENOUGH_TO_SPOT_PATTERNS)).toBeVisible()
   },
 }
+/** The window's basis lives in "How we count": open it and read its popover. */
+const openHowWeCount = async (canvas: ReturnType<typeof within>) => {
+  await userEvent.click(canvas.getByRole('button', { name: 'How we count' }))
+  return within(await within(document.body).findByRole('dialog'))
+}
 export const Provisional: Story = {
   args: { read: CHECK_IN_PROVISIONAL },
   play: async ({ canvas }) => {
-    expect(
-      canvas.getByText(/Some reviews in this period are still being analysed/u),
-    ).toBeVisible()
-    expect(
-      canvas.getByText(/Comparisons with the 12 months before appear/u),
-    ).toBeVisible()
+    expect(canvas.getByText(/Some reviews are still being analysed/u)).toBeVisible()
     expect(canvas.getByText('Not enough reviews to compare yet')).toBeVisible()
+    const howWeCount = await openHowWeCount(canvas)
+    expect(
+      howWeCount.getByText(/Some reviews in this period are still being analysed/u),
+    ).toBeVisible()
+    expect(
+      howWeCount.getByText(/Comparisons with the 12 months before appear/u),
+    ).toBeVisible()
   },
 }
 export const ComparisonProvisional: Story = {
   args: { read: CHECK_IN_COMPARISON_PROVISIONAL },
   play: async ({ canvas }) => {
+    const howWeCount = await openHowWeCount(canvas)
     expect(
-      canvas.queryByText(/Some reviews in this period are still being analysed/u),
+      howWeCount.queryByText(/Some reviews in this period are still being analysed/u),
     ).toBeNull()
     expect(
-      canvas.getByText(/Comparisons with the 12 months before appear/u),
+      howWeCount.getByText(/Comparisons with the 12 months before appear/u),
     ).toBeVisible()
   },
 }
