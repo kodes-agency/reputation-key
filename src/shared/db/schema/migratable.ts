@@ -12,6 +12,7 @@
 // table is missing from the model.
 
 export * from './ai.schema'
+export * from './ai-review-analysis-backlog.schema'
 export * from './ai-draft-measurements.schema'
 export * from './ai-review-analysis-v3.schema'
 export * from './ai-property-issue-groups.schema'

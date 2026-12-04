@@ -116,6 +116,18 @@ export const createAiReviewAnalysisBacklogAdapter = (
           sourceRevision: input.sourceRevision,
           analysisSequence: input.analysisSequence,
           origin: input.origin,
+          // The review's publication time, read in the same statement: its
+          // source content's, or the review's own creation time once that
+          // content has been cleared. The age-staged hand-out orders by it.
+          reviewedAt: sql`COALESCE(
+            (SELECT content.reviewed_at FROM review_source_contents content
+              WHERE content.review_id = ${input.reviewId}
+                AND content.organization_id = ${input.organizationId}
+                AND content.property_id = ${input.propertyId}),
+            (SELECT review.created_at FROM reviews review
+              WHERE review.id = ${input.reviewId}
+                AND review.organization_id = ${input.organizationId}
+                AND review.property_id = ${input.propertyId}))`,
           nextAttemptAt: now,
           createdAt: now,
           updatedAt: now,
