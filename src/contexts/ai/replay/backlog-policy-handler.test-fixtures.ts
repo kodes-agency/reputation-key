@@ -287,6 +287,7 @@ async function analysisWithOpenGates(
               ok: false as const,
               code: 'admission_busy' as const,
               retryAfterEpochMillis: clock.now + LANE_RETRY_MILLIS,
+              scope: 'property' as const,
             }
           : {
               ok: true as const,

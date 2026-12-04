@@ -181,10 +181,11 @@ describe('analyze review event', () => {
         operationCreatedAtEpochMillis: NOW - AI_ANALYSIS_OPERATION_HORIZON_MILLIS,
       })
 
-      await expect(harness.analyze(agedBackfillInput)).resolves.toMatchObject({
-        status: 'retry',
-        code: 'admission_unavailable',
-      })
+      const result = await harness.analyze(agedBackfillInput)
+
+      expect(result).toMatchObject({ status: 'retry', code: 'admission_unavailable' })
+      // Only a busy lane names the scope that refused.
+      expect(result).not.toHaveProperty('admissionScope')
       expect(harness.mocks.advanceWithoutAnalysis).not.toHaveBeenCalled()
       expect(harness.mocks.applyReviewAnalysis).not.toHaveBeenCalled()
     })
@@ -199,6 +200,7 @@ describe('analyze review event', () => {
         status: 'retry',
         retryAtEpochMillis: NOW + 15_000,
         code: 'admission_busy',
+        admissionScope: 'organization',
       })
       expect(harness.mocks.acquire).toHaveBeenCalledWith(
         expect.objectContaining({ lane: 'background' }),

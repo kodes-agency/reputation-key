@@ -301,6 +301,7 @@ async function createHarness(
               ok: false as const,
               code: 'admission_busy' as const,
               retryAfterEpochMillis: busyUntil,
+              scope: 'global' as const,
             }
       }),
       release,

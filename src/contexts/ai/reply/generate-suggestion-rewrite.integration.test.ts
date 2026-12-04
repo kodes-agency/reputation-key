@@ -26,6 +26,7 @@ describe('dark reply v2 rewrite orchestration', () => {
           ok: false,
           code: 'admission_busy',
           retryAfterEpochMillis: NOW + 10_000,
+          scope: 'global',
         })
       expect(await h.generate(INPUT)).toMatchObject({
         status: 'unavailable',
@@ -92,6 +93,7 @@ describe('dark reply v2 rewrite orchestration', () => {
         ok: false,
         code: 'admission_busy',
         retryAfterEpochMillis: NOW + 60_000,
+        scope: 'global',
       })
     expect(await h.generate(INPUT)).toMatchObject({
       status: 'unavailable',
@@ -276,6 +278,7 @@ describe('dark v2 background drafting', () => {
       ok: false,
       code: 'admission_busy',
       retryAfterEpochMillis: NOW + 1000,
+      scope: 'global',
     })
     const response = replyProgressResponse(
       (onProgress) => h.generate({ ...INPUT, intent: 'background', onProgress }),
@@ -497,7 +500,12 @@ it('lets concurrent explicit joins take interactive capacity after a zero-work b
   const original = vi.mocked(h.base.mocks.acquire).getMockImplementation()!
   vi.mocked(h.base.mocks.acquire).mockImplementation(async (input) =>
     input.lane === 'background'
-      ? { ok: false, code: 'admission_busy', retryAfterEpochMillis: NOW + 1000 }
+      ? {
+          ok: false,
+          code: 'admission_busy',
+          retryAfterEpochMillis: NOW + 1000,
+          scope: 'global',
+        }
       : original(input),
   )
   const [background, explicit, duplicate] = await Promise.all([

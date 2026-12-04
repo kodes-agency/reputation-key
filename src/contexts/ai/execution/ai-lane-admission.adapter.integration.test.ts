@@ -68,11 +68,151 @@ describe('AI lane admission adapter (real Redis)', () => {
       ok: false,
       code: 'admission_busy',
       retryAfterEpochMillis: NOW + AI_ADMISSION_RATE_WINDOW_MILLIS,
+      scope: 'property',
     })
     expect(await redis.zcard(`${base}:rate:global:interactive`)).toBe(globalBefore)
     const organizationKeys = await redis.keys(`${base}:rate:organization:*:interactive`)
     expect(organizationKeys).toHaveLength(1)
     expect(await redis.zcard(organizationKeys[0] as string)).toBe(cap)
+  })
+
+  describe('names the widest scope that refused', () => {
+    const interactive = AI_ADMISSION_RATE_PER_MINUTE
+    // Admit one at a time, releasing each so only the rate sets fill up.
+    const fillRate = async (
+      count: number,
+      target: (index: number) => {
+        organization: typeof organization
+        property: typeof property
+      },
+    ) => {
+      for (let index = 0; index < count; index += 1) {
+        const { organization: org, property: prop } = target(index)
+        const claim = await admission.acquire({
+          organizationId: org,
+          propertyId: prop,
+          lane: 'interactive',
+          nowEpochMillis: NOW + index,
+        })
+        expect(claim.ok).toBe(true)
+        if (claim.ok) await admission.release({ admissionId: claim.admissionId })
+      }
+    }
+
+    it('reports the property when only the property rate is full', async () => {
+      await fillRate(interactive.property.interactive, () => ({ organization, property }))
+
+      await expect(acquire('interactive', NOW + 100)).resolves.toMatchObject({
+        ok: false,
+        code: 'admission_busy',
+        scope: 'property',
+      })
+    })
+
+    it('reports the organization when its rate is full but this property has room', async () => {
+      const perProperty = interactive.property.interactive
+      const properties = Math.ceil(interactive.organization.interactive / perProperty)
+      const own = Array.from({ length: properties }, () => propertyId(randomUUID()))
+      await fillRate(interactive.organization.interactive, (index) => ({
+        organization,
+        property: own[Math.floor(index / perProperty)] as typeof property,
+      }))
+
+      await expect(acquire('interactive', NOW + 100)).resolves.toMatchObject({
+        ok: false,
+        code: 'admission_busy',
+        scope: 'organization',
+      })
+    })
+
+    it('reports global when the lane rate is full for every organization', async () => {
+      await fillRate(interactive.global.interactive, () => ({
+        organization: organizationId(`org-${randomUUID()}`),
+        property: propertyId(randomUUID()),
+      }))
+
+      await expect(acquire('interactive', NOW + 100)).resolves.toMatchObject({
+        ok: false,
+        code: 'admission_busy',
+        scope: 'global',
+      })
+    })
+
+    it('reports the property when its in-flight slots are held', async () => {
+      for (
+        let index = 0;
+        index < AI_ADMISSION_IN_FLIGHT.property.interactive;
+        index += 1
+      ) {
+        expect((await acquire('interactive', NOW + index)).ok).toBe(true)
+      }
+
+      await expect(acquire('interactive', NOW + 100)).resolves.toMatchObject({
+        ok: false,
+        code: 'admission_busy',
+        scope: 'property',
+      })
+    })
+
+    it('reports the organization when its in-flight slots are held across properties', async () => {
+      const perProperty = AI_ADMISSION_IN_FLIGHT.property.interactive
+      for (
+        let index = 0;
+        index < AI_ADMISSION_IN_FLIGHT.organization.interactive;
+        index += 1
+      ) {
+        const claim = await acquire('interactive', NOW + index, {
+          property: propertyId(randomUUID()),
+        })
+        expect(claim.ok).toBe(true)
+      }
+      expect(perProperty).toBeLessThan(AI_ADMISSION_IN_FLIGHT.organization.interactive)
+
+      await expect(
+        acquire('interactive', NOW + 100, { property: propertyId(randomUUID()) }),
+      ).resolves.toMatchObject({
+        ok: false,
+        code: 'admission_busy',
+        scope: 'organization',
+      })
+    })
+
+    it('reports global when the lane has no free in-flight slot', async () => {
+      for (let index = 0; index < AI_ADMISSION_IN_FLIGHT.global.interactive; index += 1) {
+        const claim = await admission.acquire({
+          organizationId: organizationId(`org-${randomUUID()}`),
+          propertyId: propertyId(randomUUID()),
+          lane: 'interactive',
+          nowEpochMillis: NOW + index,
+        })
+        expect(claim.ok).toBe(true)
+      }
+
+      await expect(acquire('interactive', NOW + 100)).resolves.toMatchObject({
+        ok: false,
+        code: 'admission_busy',
+        scope: 'global',
+      })
+    })
+
+    it('reports the widest scope when several refuse at once', async () => {
+      // Fill the property's own rate first, then the global rate through others:
+      // both the property and global scopes now refuse this property.
+      await fillRate(interactive.property.interactive, () => ({ organization, property }))
+      await fillRate(
+        interactive.global.interactive - interactive.property.interactive,
+        () => ({
+          organization: organizationId(`org-${randomUUID()}`),
+          property: propertyId(randomUUID()),
+        }),
+      )
+
+      await expect(acquire('interactive', NOW + 100)).resolves.toMatchObject({
+        ok: false,
+        code: 'admission_busy',
+        scope: 'global',
+      })
+    })
   })
 
   it('keeps the interactive lane open while the background lane is saturated', async () => {
@@ -147,6 +287,7 @@ describe('AI lane admission adapter (real Redis)', () => {
         ok: false,
         code: 'admission_busy',
         retryAfterEpochMillis: NOW + AI_ADMISSION_RATE_WINDOW_MILLIS,
+        scope: 'organization',
       },
     ])
     expect(await redis.zcard(`${base}:rate:global:background`)).toBe(6)
@@ -189,6 +330,7 @@ describe('AI lane admission adapter (real Redis)', () => {
       ok: false,
       code: 'admission_busy',
       retryAfterEpochMillis: NOW + AI_ADMISSION_RATE_WINDOW_MILLIS,
+      scope: 'organization',
     })
     expect(await redis.zcard(`${base}:rate:global:background`)).toBe(30)
     expect(
