@@ -40,6 +40,11 @@ const DEFERRED_RETRY_DELAY_MILLIS = 30_000
  * refused Property, or with a stopped control all claiming, alone as long.
  */
 export const HELD_RETRY_DELAY_MILLIS = 60_000
+/**
+ * Longest the pump sleeps at once while it waits, with nothing in flight, for
+ * a busy scope's retry time, so it sees a deadline or a shutdown within it.
+ */
+const IDLE_CHECK_MILLIS = 1_000
 /** How often the drain tops up one Property's enrollment, at most. */
 export const ENROLLMENT_TOP_UP_INTERVAL_MILLIS = 10_000
 
@@ -116,6 +121,8 @@ export type DrainReviewAnalysisBacklogDependencies = Readonly<{
    * enrollment sweep. Optional; the sweep does it too.
    */
   advanceEnrollment?: (scope: PropertyScope) => Promise<unknown>
+  /** Waits `millis` of real time. Optional; tests pass one that moves their clock. */
+  sleep?: (millis: number) => Promise<void>
 }>
 
 type EntryOutcome =
@@ -157,11 +164,35 @@ function waitUntil<K>(waits: Map<K, number>, key: K, untilEpochMillis: number): 
   waits.set(key, Math.max(waits.get(key) ?? 0, untilEpochMillis))
 }
 
+/** The earliest wait still running at `nowEpochMillis`, or null. */
+function earliestWaitEnd(
+  waits: ReadonlyArray<ReadonlyMap<unknown, number>>,
+  nowEpochMillis: number,
+): number | null {
+  const ends = waits.flatMap((wait) =>
+    [...wait.values()].filter((until) => until > nowEpochMillis),
+  )
+  return ends.length === 0 ? null : Math.min(...ends)
+}
+
+/** Moves a key's count by `delta`, forgetting it at zero. */
+function addTo<K>(counts: Map<K, number>, key: K, delta: number): void {
+  const next = (counts.get(key) ?? 0) + delta
+  if (next === 0) counts.delete(key)
+  else counts.set(key, next)
+}
+
+/** The room each key has left under `cap`, given what it holds. */
+function roomUnder<K>(held: ReadonlyMap<K, number>, cap: number): Map<K, number> {
+  return new Map([...held].map(([key, count]) => [key, Math.max(0, cap - count)]))
+}
+
 /**
  * Drain Review Analysis waiting in the backlog (ADR 0058). A drain is a pump:
  * it keeps up to `AI_BACKLOG_DRAIN_CONCURRENCY` analyses in flight through the
- * ordinary analysis use case, refilling freed slots in batches from the
- * age-staged hand-out, for a claim window; then it claims nothing more and
+ * ordinary analysis use case, and never more for one Organization or Property
+ * than the lane's in-flight cap for it, refilling freed slots in batches from
+ * the age-staged hand-out, for a claim window; then it claims nothing more and
  * lets the analyses in flight finish. One pump runs per process.
  *
  * A refusal never makes a tight loop. A busy lane leaves its scope alone until
@@ -176,6 +207,12 @@ export function createDrainReviewAnalysisBacklog(
   dependencies: DrainReviewAnalysisBacklogDependencies,
 ) {
   const now = () => dependencies.nowEpochMillis()
+  const sleep =
+    dependencies.sleep ??
+    ((millis: number) =>
+      new Promise<void>((resolve) => {
+        setTimeout(resolve, millis).unref()
+      }))
 
   /**
    * Scopes the drain is waiting on, kept for the life of the process: until
@@ -190,8 +227,14 @@ export function createDrainReviewAnalysisBacklog(
     busyProperties: new Map<PropertyId, number>(),
     refusedProperties: new Map<PropertyId, number>(),
   }
-  /** Advances the hand-out's rotation from one claim to the next. */
+  /** Advances the hand-out's rotation of Organizations from one claim to the next. */
   let turn = 0
+  /**
+   * Where each Organization's rotation through its Properties stands, moved
+   * on by the entries the Organization was handed, so each of its Properties
+   * comes first in turn however often the Organization is served.
+   */
+  const propertyCursors = new Map<OrganizationId, number>()
 
   /**
    * Return an entry a stop holds to the queue, untried: no attempt counted,
@@ -309,14 +352,21 @@ export function createDrainReviewAnalysisBacklog(
    * its next pages of history into the backlog: at most once per
    * `ENROLLMENT_TOP_UP_INTERVAL_MILLIS` per Property, one Property at a time,
    * beside the analyses and never in the way of a refill. A Property that
-   * settles again inside its interval waits for the interval's end. A failure
-   * loses nothing: the enrollment sweep advances every Property too.
-   * Identifiers only.
+   * settles again inside its interval waits for the interval's end. Only the
+   * pump runs it, and only while it claims: once the job is aborted, the
+   * worker closes or the claim window ends, no further advance starts, and
+   * the Properties still due wait for the next pump. A failure loses nothing:
+   * the enrollment sweep advances every Property too. Identifiers only.
    */
   const topUp = {
     due: new Map<PropertyId, PropertyScope>(),
     lastAdvancedAt: new Map<PropertyId, number>(),
     running: null as Promise<void> | null,
+    /**
+     * Whether the chain may start another advance: only while the pump that
+     * owns it is claiming. Due Properties left then wait for the next pump.
+     */
+    mayStart: (): boolean => false,
   }
 
   function nextTopUp(): PropertyScope | undefined {
@@ -332,30 +382,38 @@ export function createDrainReviewAnalysisBacklog(
     return undefined
   }
 
-  async function runTopUps(advance: (scope: PropertyScope) => Promise<unknown>) {
-    for (let scope = nextTopUp(); scope !== undefined; scope = nextTopUp()) {
+  /** Advance one Property's enrollment; a failure is logged, never thrown. */
+  async function advanceEnrollment(scope: PropertyScope): Promise<void> {
+    try {
+      await dependencies.advanceEnrollment?.(scope)
+    } catch (error) {
+      dependencies.logger?.warn(
+        {
+          ...(error instanceof Error ? { err: error } : {}),
+          organizationId: scope.organizationId,
+          propertyId: scope.propertyId,
+        },
+        'AI review analysis enrollment advance failed',
+      )
+    }
+  }
+
+  async function runTopUps(): Promise<void> {
+    for (
+      let scope = topUp.mayStart() ? nextTopUp() : undefined;
+      scope !== undefined;
+      scope = topUp.mayStart() ? nextTopUp() : undefined
+    ) {
       topUp.due.delete(scope.propertyId)
       topUp.lastAdvancedAt.set(scope.propertyId, now())
-      try {
-        await advance(scope)
-      } catch (error) {
-        dependencies.logger?.warn(
-          {
-            ...(error instanceof Error ? { err: error } : {}),
-            organizationId: scope.organizationId,
-            propertyId: scope.propertyId,
-          },
-          'AI review analysis enrollment advance failed',
-        )
-      }
+      await advanceEnrollment(scope)
     }
   }
 
   function kickTopUps(): void {
-    const advance = dependencies.advanceEnrollment
-    if (advance === undefined || topUp.running !== null) return
-    if (nextTopUp() === undefined) return
-    topUp.running = runTopUps(advance).finally(() => {
+    if (dependencies.advanceEnrollment === undefined || topUp.running !== null) return
+    if (!topUp.mayStart() || nextTopUp() === undefined) return
+    topUp.running = runTopUps().finally(() => {
       topUp.running = null
     })
   }
@@ -364,15 +422,6 @@ export function createDrainReviewAnalysisBacklog(
     if (dependencies.advanceEnrollment === undefined) return
     topUp.due.set(scope.propertyId, scope)
     kickTopUps()
-  }
-
-  /** Every top-up that is due now has run. */
-  async function topUpsDone(): Promise<void> {
-    kickTopUps()
-    while (topUp.running !== null) {
-      await topUp.running
-      kickTopUps()
-    }
   }
 
   /** Records a refusal or a stop as a wait on its scope. */
@@ -482,16 +531,26 @@ export function createDrainReviewAnalysisBacklog(
    * work the hand-out may give is running low) it waits for a further batch to
    * finish before asking again, so a thin backlog is not asked once per slot.
    * The loop ends when claiming has stopped, or a claim finds nothing, and
-   * nothing is in flight.
+   * nothing is in flight, unless a busy scope's retry time falls inside the
+   * claim window: then it sleeps until that time and claims again.
    */
   async function pump(input: DrainReviewAnalysisBacklogInput): Promise<DrainCounts> {
     const counts: DrainCounts = { ...NOTHING_DRAINED }
     const startedAt = now()
     const claimingEndsAt = startedAt + AI_BACKLOG_CLAIM_WINDOW_MILLIS
     await dependencies.backlog.requeueExpiredClaims({ nowEpochMillis: startedAt })
-    kickTopUps()
 
     const inFlight = new Set<string>()
+    /**
+     * Entries in flight per Organization and per Property. The hand-out never
+     * gives a scope more than its in-flight cap allows, so the pump's own
+     * claims are never refused for a full scope, and a refusal it does meet
+     * (a rate, or another process's work) is the lane's to time.
+     */
+    const held = {
+      organizations: new Map<OrganizationId, number>(),
+      properties: new Map<PropertyId, number>(),
+    }
     const state = {
       failure: null as Readonly<{ error: unknown }> | null,
       cameBackShort: false,
@@ -504,6 +563,12 @@ export function createDrainReviewAnalysisBacklog(
       input.isClosing?.() !== true &&
       now() < claimingEndsAt &&
       !claimingPaused()
+    // Top-ups start only while this pump claims; the rest wait for the next.
+    topUp.mayStart = () =>
+      input.signal?.aborted !== true &&
+      input.isClosing?.() !== true &&
+      now() < claimingEndsAt
+    kickTopUps()
     const wantsClaim = () => {
       const free = AI_BACKLOG_DRAIN_CONCURRENCY - inFlight.size
       if (free <= 0 || !claimingOpen()) return false
@@ -513,14 +578,41 @@ export function createDrainReviewAnalysisBacklog(
         (!state.cameBackShort || state.finishedSinceClaim >= AI_BACKLOG_REFILL_BATCH)
       )
     }
+    /**
+     * With nothing in flight and nothing handed out, sleep until the earliest
+     * busy Organization or Property may be asked again, when that is before
+     * claiming stops. A refusal's retry time is exact, so its scope resumes on
+     * time rather than at the next firing. It sleeps in slices, to see a
+     * deadline or shutdown within one, and never longer than the wait it read,
+     * whatever the clock does meanwhile. True when that time has come.
+     */
+    const idleUntilRetry = async (): Promise<boolean> => {
+      const retryAt = earliestWaitEnd(
+        [waits.busyOrganizations, waits.busyProperties],
+        now(),
+      )
+      if (retryAt === null || retryAt >= claimingEndsAt) return false
+      for (
+        let left = retryAt - now();
+        left > 0 && claimingOpen();
+        left -= IDLE_CHECK_MILLIS
+      ) {
+        await sleep(Math.min(left, IDLE_CHECK_MILLIS))
+      }
+      return now() >= retryAt && claimingOpen()
+    }
     const start = (entry: AiReviewAnalysisBacklogEntry) => {
       inFlight.add(entry.eventEnvelopeId)
+      addTo(held.organizations, entry.organizationId, 1)
+      addTo(held.properties, entry.propertyId, 1)
       void work(entry, input, counts)
         .catch((error: unknown) => {
           state.failure ??= { error }
         })
         .finally(() => {
           inFlight.delete(entry.eventEnvelopeId)
+          addTo(held.organizations, entry.organizationId, -1)
+          addTo(held.properties, entry.propertyId, -1)
           state.finishedSinceClaim += 1
           state.wake()
         })
@@ -536,26 +628,36 @@ export function createDrainReviewAnalysisBacklog(
             nowEpochMillis: claimedAt,
             leaseMillis: AI_BACKLOG_CLAIM_LEASE_MILLIS,
             perProperty: AI_ADMISSION_IN_FLIGHT.property.background,
+            perOrganization: AI_ADMISSION_IN_FLIGHT.organization.background,
             limit: free,
-            // Scopes waiting for a retry time. An Organization or Property
-            // past its in-flight cap is the lane's to refuse, which then
-            // leaves it out here until its retry time.
+            // Scopes waiting for a retry time the lane or policy gave.
             excludedOrganizationIds: stillWaiting(waits.busyOrganizations, claimedAt),
             excludedPropertyIds: [
               ...stillWaiting(waits.busyProperties, claimedAt),
               ...stillWaiting(waits.refusedProperties, claimedAt),
             ],
             turn,
+            propertyCursors: new Map(propertyCursors),
+            organizationRoom: roomUnder(
+              held.organizations,
+              AI_ADMISSION_IN_FLIGHT.organization.background,
+            ),
+            propertyRoom: roomUnder(
+              held.properties,
+              AI_ADMISSION_IN_FLIGHT.property.background,
+            ),
           })
         } catch (error) {
           state.failure ??= { error }
         }
         turn += 1
         counts.claimed += entries.length
+        for (const entry of entries) addTo(propertyCursors, entry.organizationId, 1)
         state.cameBackShort = entries.length < free
         state.finishedSinceClaim = 0
         for (const entry of entries) start(entry)
-        if (entries.length === 0 && inFlight.size === 0) break
+        if (entries.length === 0 && inFlight.size === 0 && !(await idleUntilRetry()))
+          break
         continue
       }
       if (inFlight.size === 0) break
@@ -563,7 +665,10 @@ export function createDrainReviewAnalysisBacklog(
         state.wake = resolve
       })
     }
-    await topUpsDone()
+    // Only the top-up already running is waited for; due Properties left are
+    // the next pump's.
+    topUp.mayStart = () => false
+    await topUp.running
     if (state.failure !== null) throw state.failure.error
     return counts
   }
@@ -609,11 +714,12 @@ export function createDrainReviewAnalysisBacklog(
       if (entry === null) return { status: 'not_pending' }
       const outcome = await run(entry, 'interactive')
       if (outcome.kind === 'completed') {
-        topUpAfterSettling({
+        // Its own Property only, directly: this job is scoped to one tenant,
+        // so it never runs or waits for the pump's top-ups of others.
+        await advanceEnrollment({
           organizationId: entry.organizationId,
           propertyId: entry.propertyId,
         })
-        await topUpsDone()
         return { status: 'completed' }
       }
       if (outcome.kind === 'failed') return { status: 'failed' }

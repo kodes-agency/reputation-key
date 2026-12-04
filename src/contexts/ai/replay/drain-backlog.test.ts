@@ -1,240 +1,29 @@
-import { describe, expect, it, vi } from 'vitest'
-import { organizationId, propertyId, reviewId } from '#/shared/domain/ids'
-import type { OrganizationId, PropertyId } from '#/shared/domain/ids'
-import {
-  AI_ADMISSION_IN_FLIGHT,
-  AI_ON_DEMAND_ANALYSIS_INTERACTIVE_HEADROOM,
-  type AiAdmissionScope,
-} from '../domain/admission-lanes'
-import type {
-  AiReviewAnalysisBacklogEntry,
-  AiReviewAnalysisBacklogPort,
-} from './contracts'
-import {
-  AI_BACKFILL_OPERATION_HORIZON_MILLIS,
-  type AnalyzeReviewEventResult,
-} from '../analysis/analyze-review-event.server'
+import { describe, expect, it } from 'vitest'
+import { organizationId } from '#/shared/domain/ids'
+import { AI_ADMISSION_IN_FLIGHT } from '../domain/admission-lanes'
+import { AI_BACKFILL_OPERATION_HORIZON_MILLIS } from '../analysis/analyze-review-event.server'
 import {
   AI_BACKLOG_CLAIM_LEASE_MILLIS,
   AI_BACKLOG_CLAIM_WINDOW_MILLIS,
-  AI_BACKLOG_DRAIN_CONCURRENCY,
 } from './contracts'
+import { HELD_RETRY_DELAY_MILLIS } from './drain-backlog.server'
 import {
-  AI_BACKLOG_REFILL_BATCH,
-  createDrainReviewAnalysisBacklog,
-  ENROLLMENT_TOP_UP_INTERVAL_MILLIS,
-  HELD_RETRY_DELAY_MILLIS,
-  type DrainReviewAnalysisBacklogInput,
-} from './drain-backlog.server'
-
-const NOW = Date.parse('2026-09-15T12:00:00.000Z')
-const ORGANIZATION_ID = organizationId('drain-backlog-org')
-const PROPERTY_A = propertyId('7a000000-0000-4000-8000-000000000001')
-const PROPERTY_B = propertyId('7a000000-0000-4000-8000-000000000002')
-const CONCURRENCY = AI_BACKLOG_DRAIN_CONCURRENCY
-const BATCH = AI_BACKLOG_REFILL_BATCH
-
-function property(index: number) {
-  return propertyId(`7a000000-0000-4000-8000-${String(index).padStart(12, '0')}`)
-}
-
-function organization(index: number) {
-  return organizationId(`drain-backlog-org-${index}`)
-}
-
-function entry(
-  index: number,
-  overrides: Partial<AiReviewAnalysisBacklogEntry> = {},
-): AiReviewAnalysisBacklogEntry {
-  return {
-    eventEnvelopeId: `7b000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
-    organizationId: ORGANIZATION_ID,
-    propertyId: PROPERTY_A,
-    reviewId: reviewId(`7c000000-0000-4000-8000-${String(index).padStart(12, '0')}`),
-    sourceEpoch: 1,
-    sourceRevision: 1,
-    analysisSequence: index,
-    origin: 'historical_onboarding',
-    priority: 'background',
-    attempts: 0,
-    firstStartedAtEpochMillis: NOW - 1_000,
-    ...overrides,
-  }
-}
-
-/**
- * `count` entries spread over several Organizations and many Properties, so no
- * Organization or Property reaches its in-flight cap by itself.
- */
-function spread(count: number, first = 1): AiReviewAnalysisBacklogEntry[] {
-  return Array.from({ length: count }, (_, offset) => {
-    const index = first + offset
-    return entry(index, {
-      organizationId: organization(index % 4),
-      propertyId: property(index),
-    })
-  })
-}
-
-function deferred<T>() {
-  let resolve: (value: T) => void = () => {}
-  const promise = new Promise<T>((settle) => {
-    resolve = settle
-  })
-  return { promise, resolve }
-}
-
-/** Let every promise chain the pump started run to its next real wait. */
-async function settle() {
-  for (let round = 0; round < 5; round += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 0))
-  }
-}
-
-type Answer = (
-  entry: AiReviewAnalysisBacklogEntry,
-  index: number,
-) => AnalyzeReviewEventResult | Promise<AnalyzeReviewEventResult>
-
-/**
- * The drain over an in-memory backlog and a clock the test moves. The backlog
- * hands out its queue in order, honouring the claim's caps and exclusions; an
- * entry that is put back is not offered again in the same test.
- */
-function harness(
-  queue: ReadonlyArray<AiReviewAnalysisBacklogEntry>,
-  answer: Answer,
-  options: Readonly<{
-    /** Current policy for one Organization and Property. Allows by default. */
-    authorize?: (organizationId: OrganizationId, propertyId: PropertyId) => boolean
-  }> = {},
-) {
-  const time = { now: NOW }
-  const waiting = [...queue]
-  const everything = [...queue]
-  let calls = 0
-  let running = 0
-  const stats = { mostAtOnce: 0 }
-  const analyzeReviewEvent = vi.fn(
-    async (input: Readonly<{ eventEnvelopeId: string }>) => {
-      const claimed = everything.find((e) => e.eventEnvelopeId === input.eventEnvelopeId)
-      if (!claimed) throw new Error('analysed an entry nobody claimed')
-      running += 1
-      stats.mostAtOnce = Math.max(stats.mostAtOnce, running)
-      try {
-        return await answer(claimed, calls++)
-      } finally {
-        running -= 1
-      }
-    },
-  )
-  const backlog = {
-    enqueue: vi.fn(),
-    claimReady: vi.fn(
-      async (input: Parameters<AiReviewAnalysisBacklogPort['claimReady']>[0]) => {
-        const perProperty = new Map<string, number>()
-        const taken: AiReviewAnalysisBacklogEntry[] = []
-        for (const candidate of [...waiting]) {
-          if (taken.length >= input.limit) break
-          if (input.excludedOrganizationIds.includes(candidate.organizationId)) continue
-          if (input.excludedPropertyIds.includes(candidate.propertyId)) continue
-          const count = perProperty.get(candidate.propertyId) ?? 0
-          if (count >= input.perProperty) continue
-          perProperty.set(candidate.propertyId, count + 1)
-          taken.push(candidate)
-          waiting.splice(waiting.indexOf(candidate), 1)
-        }
-        return taken
-      },
-    ),
-    requeueExpiredClaims: vi.fn(async () => 0),
-    claimForReview: vi.fn(async () => queue[0] ?? null),
-    complete: vi.fn(async () => {}),
-    reschedule: vi.fn(async () => {}),
-    release: vi.fn(async () => {}),
-    readProgress: vi.fn(),
-    hasPendingForReview: vi.fn(),
-  } satisfies AiReviewAnalysisBacklogPort
-  const logger = { warn: vi.fn() }
-  const advanceEnrollment = vi.fn(async (_scope: unknown): Promise<unknown> => ({
-    status: 'waiting_for_replay',
-  }))
-  const authorizeScope = vi.fn(
-    async (organizationId: OrganizationId, propertyId: PropertyId) =>
-      options.authorize?.(organizationId, propertyId) ?? true,
-  )
-  const backlogDrain = createDrainReviewAnalysisBacklog({
-    backlog,
-    analyzeReviewEvent,
-    nowEpochMillis: () => time.now,
-    logger,
-    advanceEnrollment,
-  })
-  return {
-    time,
-    stats,
-    backlog,
-    analyzeReviewEvent,
-    authorizeScope,
-    logger,
-    advanceEnrollment,
-    /** One firing of the recurring drain, under the test's policy. */
-    drain: (input: Partial<DrainReviewAnalysisBacklogInput> = {}) =>
-      backlogDrain.drain({ authorizeScope, ...input }),
-    drainReview: backlogDrain.drainReview,
-    /** The exclusions the n-th claim passed (from 0). */
-    claimInput: (index: number) => {
-      const call = backlog.claimReady.mock.calls[index]
-      if (!call) throw new Error(`no claim ${index}`)
-      return call[0]
-    },
-  }
-}
-
-/**
- * Analyses the test finishes by hand: `next()` is the oldest unanswered one.
- */
-function manualAnswers() {
-  const open: Array<{
-    entry: AiReviewAnalysisBacklogEntry
-    finish: (result: AnalyzeReviewEventResult) => void
-  }> = []
-  const answer: Answer = (claimed) => {
-    const pending = deferred<AnalyzeReviewEventResult>()
-    open.push({ entry: claimed, finish: pending.resolve })
-    return pending.promise
-  }
-  const finish = async (count: number, result: AnalyzeReviewEventResult) => {
-    for (const item of open.splice(0, count)) item.finish(result)
-    await settle()
-  }
-  /** Finish every open analysis of an entry `which` picks. */
-  const finishWhere = async (
-    which: (entry: AiReviewAnalysisBacklogEntry) => boolean,
-    result: AnalyzeReviewEventResult,
-  ) => {
-    for (const item of open.filter((candidate) => which(candidate.entry))) {
-      open.splice(open.indexOf(item), 1)
-      item.finish(result)
-    }
-    await settle()
-  }
-  return { answer, open, finish, finishWhere }
-}
-
-const COMPLETED: AnalyzeReviewEventResult = { status: 'completed' }
-
-function busy(
-  scope: AiAdmissionScope,
-  retryAtEpochMillis: number,
-): AnalyzeReviewEventResult {
-  return {
-    status: 'retry',
-    retryAtEpochMillis,
-    code: 'admission_busy',
-    admissionScope: scope,
-  }
-}
+  BATCH,
+  busy,
+  COMPLETED,
+  CONCURRENCY,
+  entry,
+  harness,
+  manualAnswers,
+  NOW,
+  organization,
+  ORGANIZATION_ID,
+  property,
+  PROPERTY_A,
+  PROPERTY_B,
+  settle,
+  spread,
+} from './drain-backlog.test-fixtures'
 
 describe('drainReviewAnalysisBacklog', () => {
   it('runs claimed entries in their lane from their first start and removes settled ones', async () => {
@@ -254,10 +43,14 @@ describe('drainReviewAnalysisBacklog', () => {
       nowEpochMillis: NOW,
       leaseMillis: AI_BACKLOG_CLAIM_LEASE_MILLIS,
       perProperty: AI_ADMISSION_IN_FLIGHT.property.background,
+      perOrganization: AI_ADMISSION_IN_FLIGHT.organization.background,
       limit: CONCURRENCY,
       excludedOrganizationIds: [],
       excludedPropertyIds: [],
       turn: 0,
+      propertyCursors: new Map(),
+      organizationRoom: new Map(),
+      propertyRoom: new Map(),
     })
     expect(test.analyzeReviewEvent).toHaveBeenCalledWith({
       organizationId: ORGANIZATION_ID,
@@ -337,6 +130,82 @@ describe('drainReviewAnalysisBacklog', () => {
       completed: CONCURRENCY * 3,
     })
     expect(test.stats.mostAtOnce).toBe(CONCURRENCY)
+  })
+
+  it("never hands out more of one Organization's or Property's work than its in-flight cap", async () => {
+    const manual = manualAnswers()
+    const cap = AI_ADMISSION_IN_FLIGHT.property.background
+    const test = harness(
+      Array.from({ length: CONCURRENCY * 3 }, (_, index) => entry(index + 1)),
+      manual.answer,
+    )
+
+    const drained = test.drain()
+    await settle()
+    // One Property of one Organization: its caps, not the pump's, bound it.
+    expect(manual.open).toHaveLength(
+      Math.min(cap, AI_ADMISSION_IN_FLIGHT.organization.background),
+    )
+
+    // The claim came back short of the pump's slots: a batch must finish.
+    await manual.finish(BATCH, COMPLETED)
+    const refill = test.claimInput(1)
+    expect(refill.limit).toBe(CONCURRENCY - cap + BATCH)
+    expect(refill.propertyRoom).toEqual(new Map([[PROPERTY_A, BATCH]]))
+    expect(refill.organizationRoom).toEqual(
+      new Map([
+        [ORGANIZATION_ID, AI_ADMISSION_IN_FLIGHT.organization.background - cap + BATCH],
+      ]),
+    )
+    expect(manual.open).toHaveLength(cap)
+
+    while (manual.open.length > 0) await manual.finish(BATCH, COMPLETED)
+    await drained
+    expect(test.stats.mostAtOnce).toBe(cap)
+  })
+
+  it("caps an Organization's work across its Properties from the first claim", async () => {
+    const manual = manualAnswers()
+    const cap = AI_ADMISSION_IN_FLIGHT.organization.background
+    // More Properties than slots, so no Property cap binds.
+    const test = harness(
+      Array.from({ length: CONCURRENCY * 2 }, (_, index) =>
+        entry(index + 1, { propertyId: property(index + 1) }),
+      ),
+      manual.answer,
+    )
+
+    const drained = test.drain()
+    await settle()
+    expect(test.claimInput(0).perOrganization).toBe(cap)
+    expect(manual.open).toHaveLength(cap)
+
+    while (manual.open.length > 0) await manual.finish(BATCH, COMPLETED)
+    await drained
+    expect(test.stats.mostAtOnce).toBe(cap)
+  })
+
+  it("moves an Organization's Property cursor on by the entries it was handed", async () => {
+    const manual = manualAnswers()
+    const queue = [
+      entry(1, { organizationId: organization(1), propertyId: property(1) }),
+      entry(2, { organizationId: organization(1), propertyId: property(2) }),
+      entry(3, { organizationId: organization(2), propertyId: property(3) }),
+    ]
+    const test = harness(queue, manual.answer)
+
+    const drained = test.drain()
+    await settle()
+    expect(test.claimInput(0).propertyCursors).toEqual(new Map())
+
+    while (manual.open.length > 0) await manual.finish(BATCH, COMPLETED)
+    await drained
+    expect(test.claimInput(1).propertyCursors).toEqual(
+      new Map([
+        [organization(1), 2],
+        [organization(2), 1],
+      ]),
+    )
   })
 
   it('after a short claim, waits for a further batch before asking again', async () => {
@@ -501,13 +370,65 @@ describe('drainReviewAnalysisBacklog', () => {
 
     const first = test.drain()
     await settle()
-    await manual.finish(3, busy('organization', NOW + 4_000))
+    // A retry time after this pump stops claiming: it ends rather than wait.
+    await manual.finish(
+      3,
+      busy('organization', NOW + AI_BACKLOG_CLAIM_WINDOW_MILLIS + 4_000),
+    )
     await first
+    expect(test.stats.slept).toEqual([])
 
     test.time.now = NOW + 1_000
     await test.drain()
     const lastClaim = test.backlog.claimReady.mock.calls.at(-1)?.[0]
     expect(lastClaim?.excludedOrganizationIds).toContain(organization(1))
+  })
+
+  it.each(['organization', 'property'] as const)(
+    'with nothing in flight, sleeps until a busy %s may be asked again, then claims it',
+    async (scope) => {
+      const manual = manualAnswers()
+      const queue = [1, 2].map((index) => entry(index))
+      const test = harness(queue, manual.answer)
+      const retryAt = NOW + 4_000
+
+      const drained = test.drain()
+      await settle()
+      await manual.finish(2, busy(scope, retryAt))
+      // Nothing is in flight: the pump waits for the retry time, a second at a time.
+      expect(test.time.now).toBe(retryAt)
+      expect(test.stats.slept.every((millis) => millis <= 1_000)).toBe(true)
+      const resumed = test.backlog.claimReady.mock.calls.length - 1
+      expect(test.claimInput(resumed).excludedOrganizationIds).toEqual([])
+      expect(test.claimInput(resumed).excludedPropertyIds).toEqual([])
+      await drained
+    },
+  )
+
+  it('never sleeps longer than the wait it read, even when its clock stands still', async () => {
+    const manual = manualAnswers()
+    const test = harness([entry(1)], manual.answer, { clockMoves: false })
+
+    const drained = test.drain()
+    await settle()
+    await manual.finish(1, busy('organization', NOW + 4_000))
+    await drained
+
+    expect(test.stats.slept.reduce((total, millis) => total + millis, 0)).toBe(4_000)
+  })
+
+  it('does not sleep for a busy scope once the job is aborted', async () => {
+    const manual = manualAnswers()
+    const test = harness([entry(1)], manual.answer)
+    const deadline = new AbortController()
+
+    const drained = test.drain({ signal: deadline.signal })
+    await settle()
+    deadline.abort()
+    await manual.finish(1, busy('organization', NOW + 4_000))
+    await drained
+
+    expect(test.stats.slept).toEqual([])
   })
 
   it("waits a requested review's busy lane on its Property only", async () => {
@@ -694,170 +615,5 @@ describe('drainReviewAnalysisBacklog', () => {
     test.time.now = NOW + HELD_RETRY_DELAY_MILLIS
     await test.drain()
     expect(test.backlog.claimReady).toHaveBeenCalledTimes(2)
-  })
-
-  it('tops up a Property whose analyses settled, at most once per interval', async () => {
-    const manual = manualAnswers()
-    const test = harness(
-      Array.from({ length: 4 }, (_, index) => entry(index + 1)),
-      manual.answer,
-    )
-
-    const drained = test.drain()
-    await settle()
-    await manual.finish(1, COMPLETED)
-    expect(test.advanceEnrollment).toHaveBeenCalledExactlyOnceWith({
-      organizationId: ORGANIZATION_ID,
-      propertyId: PROPERTY_A,
-    })
-    test.time.now = NOW + ENROLLMENT_TOP_UP_INTERVAL_MILLIS - 1
-    await manual.finish(1, COMPLETED)
-    expect(test.advanceEnrollment).toHaveBeenCalledOnce()
-    test.time.now = NOW + ENROLLMENT_TOP_UP_INTERVAL_MILLIS
-    await manual.finish(1, COMPLETED)
-    expect(test.advanceEnrollment).toHaveBeenCalledTimes(2)
-    await manual.finish(1, COMPLETED)
-    await drained
-    expect(test.advanceEnrollment).toHaveBeenCalledTimes(2)
-  })
-
-  it('tops up a Property left within its interval on a later firing', async () => {
-    const test = harness([entry(1), entry(2)], () => COMPLETED)
-
-    await test.drain()
-    expect(test.advanceEnrollment).toHaveBeenCalledOnce()
-
-    test.time.now = NOW + ENROLLMENT_TOP_UP_INTERVAL_MILLIS
-    await test.drain()
-    expect(test.advanceEnrollment).toHaveBeenCalledTimes(2)
-  })
-
-  it('keeps refilling slots while a top-up is slow', async () => {
-    const manual = manualAnswers()
-    const test = harness(spread(CONCURRENCY * 2), manual.answer)
-    const slow = deferred<unknown>()
-    test.advanceEnrollment.mockImplementationOnce(() => slow.promise)
-
-    const drained = test.drain()
-    await settle()
-    await manual.finish(BATCH, COMPLETED)
-
-    expect(test.advanceEnrollment).toHaveBeenCalledOnce()
-    expect(test.backlog.claimReady).toHaveBeenCalledTimes(2)
-    slow.resolve(undefined)
-    while (manual.open.length > 0) await manual.finish(CONCURRENCY, COMPLETED)
-    await drained
-  })
-
-  it('keeps its settled work when a top-up fails, and records it', async () => {
-    const test = harness([entry(1)], () => COMPLETED)
-    const failure = new Error('enrollment store unavailable')
-    test.advanceEnrollment.mockRejectedValueOnce(failure)
-
-    await expect(test.drain()).resolves.toMatchObject({ completed: 1 })
-    expect(test.logger.warn).toHaveBeenCalledWith(
-      { err: failure, organizationId: ORGANIZATION_ID, propertyId: PROPERTY_A },
-      'AI review analysis enrollment advance failed',
-    )
-  })
-
-  it('leaves an on-demand review queued, untried, while an AI execution control is stopped', async () => {
-    const requested = entry(1, { priority: 'interactive' })
-    const test = harness([requested], () => ({ status: 'stopped' }))
-
-    await expect(
-      test.drainReview({
-        organizationId: ORGANIZATION_ID,
-        propertyId: PROPERTY_A,
-        reviewId: requested.reviewId,
-      }),
-    ).resolves.toEqual({ status: 'waiting', retryAtEpochMillis: NOW + 60_000 })
-    expect(test.backlog.release).toHaveBeenCalledExactlyOnceWith({
-      eventEnvelopeId: requested.eventEnvelopeId,
-      organizationId: ORGANIZATION_ID,
-      nextAttemptAtEpochMillis: NOW + 60_000,
-      nowEpochMillis: NOW,
-    })
-    expect(test.backlog.reschedule).not.toHaveBeenCalled()
-    expect(test.backlog.complete).not.toHaveBeenCalled()
-  })
-
-  it('runs an on-demand review on the interactive lane with headroom for drafts', async () => {
-    const requested = entry(1, { priority: 'interactive' })
-    const test = harness([requested], () => COMPLETED)
-
-    await expect(
-      test.drainReview({
-        organizationId: ORGANIZATION_ID,
-        propertyId: PROPERTY_A,
-        reviewId: requested.reviewId,
-      }),
-    ).resolves.toEqual({ status: 'completed' })
-    expect(test.analyzeReviewEvent).toHaveBeenCalledWith(
-      expect.objectContaining({
-        lane: 'interactive',
-        admissionHeadroom: AI_ON_DEMAND_ANALYSIS_INTERACTIVE_HEADROOM,
-      }),
-    )
-    expect(test.advanceEnrollment).toHaveBeenCalledWith({
-      organizationId: ORGANIZATION_ID,
-      propertyId: PROPERTY_A,
-    })
-  })
-
-  it('records an on-demand attempt that threw on the interactive lane', async () => {
-    const requested = entry(1, { priority: 'interactive', attempts: 2 })
-    const failure = new Error('operation store unavailable')
-    const test = harness([requested], () => {
-      throw failure
-    })
-
-    await expect(
-      test.drainReview({
-        organizationId: ORGANIZATION_ID,
-        propertyId: PROPERTY_A,
-        reviewId: requested.reviewId,
-      }),
-    ).resolves.toEqual({ status: 'failed' })
-    expect(test.logger.warn).toHaveBeenCalledExactlyOnceWith(
-      {
-        err: failure,
-        eventEnvelopeId: requested.eventEnvelopeId,
-        organizationId: ORGANIZATION_ID,
-        propertyId: PROPERTY_A,
-        reviewId: requested.reviewId,
-        attempts: 2,
-        lane: 'interactive',
-      },
-      'AI review analysis backlog entry failed',
-    )
-    expect(test.advanceEnrollment).not.toHaveBeenCalled()
-  })
-
-  it('reports an on-demand review that is not waiting', async () => {
-    const test = harness([], () => COMPLETED)
-
-    await expect(
-      test.drainReview({
-        organizationId: ORGANIZATION_ID,
-        propertyId: PROPERTY_A,
-        reviewId: reviewId('7c000000-0000-4000-8000-000000000999'),
-      }),
-    ).resolves.toEqual({ status: 'not_pending' })
-    expect(test.analyzeReviewEvent).not.toHaveBeenCalled()
-  })
-
-  it('leaves a busy on-demand review queued for the next drain', async () => {
-    const requested = entry(1, { priority: 'interactive' })
-    const test = harness([requested], () => busy('property', NOW + 20_000))
-
-    await expect(
-      test.drainReview({
-        organizationId: ORGANIZATION_ID,
-        propertyId: PROPERTY_A,
-        reviewId: requested.reviewId,
-      }),
-    ).resolves.toEqual({ status: 'waiting', retryAtEpochMillis: NOW + 20_000 })
-    expect(test.backlog.reschedule).toHaveBeenCalledOnce()
   })
 })

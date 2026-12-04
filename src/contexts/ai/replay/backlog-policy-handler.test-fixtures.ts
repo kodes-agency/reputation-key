@@ -504,6 +504,8 @@ function createWorker(helpers: WorkerHelpers) {
       backlog,
       analyzeReviewEvent: analysis.analyzeReviewEvent,
       nowEpochMillis: () => clock.now,
+      // Time here moves only when the case advances it: a pump never waits.
+      sleep: async () => {},
     })
     const arrive = reviewEventDelivery({
       analyzeReviewEvent: analysis.analyzeReviewEvent,
