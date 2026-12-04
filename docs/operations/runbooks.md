@@ -1314,7 +1314,11 @@ global background refusal pauses history only (stage 1 and later): requested
 reviews (stage 0) keep being claimed under the interactive lane's own caps. An
 Organization refusal skips only that Organization's history; a Property refusal
 only that Property's. An interactive refusal of a requested review skips only
-that Property's requested reviews until its retry time; its history goes on. While the global background lane is busy the drain still
+that Property's requested reviews until its retry time; its history goes on. An
+unavailable lane store (`admission_unavailable`) parks all history as a global refusal
+does, and an unreadable Property profile (`property_profile_*`) parks that Property.
+A pump logs its first 5 thrown entries one by one, then one summary line with the
+count and error names. While the global background lane is busy the drain still
 fires every 5 seconds, runs `requeueExpiredClaims` and one heads read, and claims
 only requested reviews. A short claim is followed by another within one slice
 (1 second or less), so while analyses are in flight or a scope is parked the pump

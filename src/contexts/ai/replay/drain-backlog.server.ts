@@ -32,6 +32,10 @@ export const AI_BACKLOG_REFILL_BATCH = Math.max(
 )
 /** Spacing after an unexpected failure, so a poisoned entry cannot spin. */
 const FAILURE_RETRY_DELAY_MILLIS = 60_000
+const ADMISSION_UNAVAILABLE_CODE = 'admission_unavailable'
+const PROPERTY_PROFILE_CODE_PREFIX = 'property_profile_'
+/** Thrown entries logged one by one in a pump; the rest are counted in one summary. */
+const FAILURE_LOG_LIMIT_PER_PUMP = 5
 const DEFERRED_RETRY_DELAY_MILLIS = 30_000
 /**
  * How long an entry held by a stop waits before it is asked about again:
@@ -130,10 +134,42 @@ export type DrainReviewAnalysisBacklogDependencies = Readonly<{
 
 type EntryOutcome =
   | Readonly<{ kind: 'completed' }>
-  | Readonly<{ kind: 'rescheduled'; retryAtEpochMillis: number }>
+  | Readonly<{ kind: 'rescheduled'; retryAtEpochMillis: number; code?: string }>
   | Readonly<{ kind: 'busy'; retryAtEpochMillis: number; scope: AiAdmissionScope }>
   | Readonly<{ kind: 'stopped'; retryAtEpochMillis: number }>
   | Readonly<{ kind: 'failed' }>
+
+/**
+ * The thrown attempts of one pump. `record` says whether this one is logged on
+ * its own (the first few); the rest are counted by error name and `summarize`
+ * writes them as one line at the end of the pump. Names only, never messages.
+ */
+type FailureLog = Readonly<{
+  record: (error: unknown) => boolean
+  summarize: (logger: Pick<LoggerPort, 'warn'> | undefined) => void
+}>
+
+function createFailureLog(): FailureLog {
+  let total = 0
+  let logged = 0
+  const errorNames = new Set<string>()
+  return {
+    record(error) {
+      total += 1
+      errorNames.add(error instanceof Error ? error.name : 'non-Error')
+      if (logged >= FAILURE_LOG_LIMIT_PER_PUMP) return false
+      logged += 1
+      return true
+    },
+    summarize(logger) {
+      if (total <= logged) return
+      logger?.warn(
+        { failed: total, logged, omitted: total - logged, errorNames: [...errorNames] },
+        'AI review analysis backlog entries failed',
+      )
+    },
+  }
+}
 
 type DrainCounts = {
   claimed: number
@@ -276,6 +312,7 @@ export function createDrainReviewAnalysisBacklog(
   async function run(
     entry: AiReviewAnalysisBacklogEntry,
     lane: AiAdmissionLane,
+    failures?: FailureLog,
   ): Promise<EntryOutcome> {
     try {
       const result = await dependencies.analyzeReviewEvent({
@@ -318,7 +355,11 @@ export function createDrainReviewAnalysisBacklog(
               // narrowest, which still cannot loop: it is left out until then.
               scope: result.admissionScope ?? 'property',
             }
-          : { kind: 'rescheduled', retryAtEpochMillis: result.retryAtEpochMillis }
+          : {
+              kind: 'rescheduled',
+              retryAtEpochMillis: result.retryAtEpochMillis,
+              code: result.code,
+            }
       }
       if (result.status === 'deferred') {
         const retryAtEpochMillis = answeredAt + DEFERRED_RETRY_DELAY_MILLIS
@@ -340,19 +381,23 @@ export function createDrainReviewAnalysisBacklog(
       // is the only place an operator can see which entry keeps failing
       // (`attempts` counts its reschedules) and why. Identifiers only (AI
       // invariant 12): the shared logger reduces an Error to its name and
-      // code, and a thrown value that is not an Error is left out.
-      dependencies.logger?.warn(
-        {
-          ...(error instanceof Error ? { err: error } : {}),
-          eventEnvelopeId: entry.eventEnvelopeId,
-          organizationId: entry.organizationId,
-          propertyId: entry.propertyId,
-          reviewId: entry.reviewId,
-          attempts: entry.attempts,
-          lane,
-        },
-        'AI review analysis backlog entry failed',
-      )
+      // code, and a thrown value that is not an Error is left out. A failure
+      // that hits every entry would log hundreds of lines a second, so a pump
+      // logs the first few and counts the rest for its one summary line.
+      if (failures === undefined || failures.record(error)) {
+        dependencies.logger?.warn(
+          {
+            ...(error instanceof Error ? { err: error } : {}),
+            eventEnvelopeId: entry.eventEnvelopeId,
+            organizationId: entry.organizationId,
+            propertyId: entry.propertyId,
+            reviewId: entry.reviewId,
+            attempts: entry.attempts,
+            lane,
+          },
+          'AI review analysis backlog entry failed',
+        )
+      }
       const failedAt = now()
       await dependencies.backlog
         .reschedule({
@@ -444,10 +489,38 @@ export function createDrainReviewAnalysisBacklog(
     kickTopUps()
   }
 
+  /**
+   * A retry before any provider attempt that is not a lane refusal leaves
+   * nothing in the lane's own accounting, so it would be asked again as fast
+   * as slots free. Two causes repeat for every entry they touch: the lane's
+   * store is unavailable (all background work waits, as for a busy global
+   * lane), or a Property's profile is not readable yet (that Property
+   * waits). Any other retry keeps its entry's own retry time and no wait.
+   */
+  function waitOnRetryCause(
+    entry: AiReviewAnalysisBacklogEntry,
+    code: string | undefined,
+    retryAtEpochMillis: number,
+  ): void {
+    const isProfileCause = code?.startsWith(PROPERTY_PROFILE_CODE_PREFIX) === true
+    if (code !== ADMISSION_UNAVAILABLE_CODE && !isProfileCause) return
+    if (entry.priority === 'interactive') {
+      waitUntil(waits.busyInteractiveProperties, entry.propertyId, retryAtEpochMillis)
+    } else if (isProfileCause) {
+      waitUntil(waits.busyProperties, entry.propertyId, retryAtEpochMillis)
+    } else {
+      waits.laneBusyUntil = Math.max(waits.laneBusyUntil, retryAtEpochMillis)
+    }
+  }
+
   /** Records a refusal or a stop as a wait on its scope. */
   function waitOn(entry: AiReviewAnalysisBacklogEntry, outcome: EntryOutcome): void {
     if (outcome.kind === 'stopped') {
       waits.stoppedUntil = Math.max(waits.stoppedUntil, outcome.retryAtEpochMillis)
+      return
+    }
+    if (outcome.kind === 'rescheduled') {
+      waitOnRetryCause(entry, outcome.code, outcome.retryAtEpochMillis)
       return
     }
     if (outcome.kind !== 'busy') return
@@ -513,6 +586,7 @@ export function createDrainReviewAnalysisBacklog(
     entry: AiReviewAnalysisBacklogEntry,
     input: DrainReviewAnalysisBacklogInput,
     counts: DrainCounts,
+    failures: FailureLog,
   ): Promise<void> {
     // Asked outside `run`, so a policy that cannot be read fails the drain
     // instead of being recorded as this entry's failed attempt. The entry then
@@ -546,7 +620,7 @@ export function createDrainReviewAnalysisBacklog(
       })
       return
     }
-    const outcome = await run(entry, entry.priority)
+    const outcome = await run(entry, entry.priority, failures)
     waitOn(entry, outcome)
     if (outcome.kind === 'completed') {
       counts.completed += 1
@@ -580,6 +654,7 @@ export function createDrainReviewAnalysisBacklog(
    */
   async function pump(input: DrainReviewAnalysisBacklogInput): Promise<DrainCounts> {
     const counts: DrainCounts = { ...NOTHING_DRAINED }
+    const failures = createFailureLog()
     const startedAt = now()
     const claimingEndsAt = startedAt + AI_BACKLOG_CLAIM_WINDOW_MILLIS
     await dependencies.backlog.requeueExpiredClaims({ nowEpochMillis: startedAt })
@@ -692,7 +767,7 @@ export function createDrainReviewAnalysisBacklog(
       inFlight.add(entry.eventEnvelopeId)
       addTo(lane.organizations, entry.organizationId, 1)
       addTo(lane.properties, entry.propertyId, 1)
-      void work(entry, input, counts)
+      void work(entry, input, counts, failures)
         .catch((error: unknown) => {
           state.failure ??= { error }
         })
@@ -792,6 +867,7 @@ export function createDrainReviewAnalysisBacklog(
     // the next pump's.
     topUp.mayStart = () => false
     await topUp.running
+    failures.summarize(dependencies.logger)
     if (state.failure !== null) throw state.failure.error
     return counts
   }

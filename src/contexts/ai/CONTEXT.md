@@ -814,7 +814,11 @@ take turns, so the hand-out is by Organization turns, not by Property. Two index
 `ai_review_analysis_backlog_age_ready_idx` for the hand-out and
 `ai_review_analysis_backlog_claimed_idx` for lapsed claims. The drain parks a
 scope a refusal names (global, Organization or Property) until its retry time and
-the hand-out leaves it out. The pump caps itself: it holds at most
+the hand-out leaves it out. A retry before any provider attempt waits too: an
+unavailable lane store (`admission_unavailable`) pauses all history until the retry
+time, and a Property profile that cannot be read (`property_profile_*`) leaves that
+Property out until then; other retries wait for nothing. A pump logs its first 5
+thrown entries one by one and the rest in one summary line (count and error names). The pump caps itself: it holds at most
 `AI_ADMISSION_IN_FLIGHT.organization.background` per Organization and
 `.property.background` per Property, counted apart from the interactive lane,
 so its own claims do not provoke in-flight refusals. A short claim is followed by

@@ -625,6 +625,92 @@ describe('drainReviewAnalysisBacklog', () => {
     )
   })
 
+  it('pauses claiming history after the lane store is unavailable, until the retry time', async () => {
+    const manual = manualAnswers()
+    const test = harness(spread(CONCURRENCY * 3), manual.answer)
+    const retryAt = NOW + 4_000
+
+    const drained = test.drain()
+    await settle()
+    await manual.finish(1, {
+      status: 'retry',
+      retryAtEpochMillis: retryAt,
+      code: 'admission_unavailable',
+    })
+    await manual.finish(BATCH * 2, COMPLETED)
+    expect(test.claimInput(1).backgroundPaused).toBe(true)
+    expect(manual.open).toHaveLength(CONCURRENCY - 1 - BATCH * 2)
+
+    await test.tick(retryAt - test.time.now)
+    expect(test.backlog.claimReady.mock.calls.at(-1)?.[0].backgroundPaused).toBe(false)
+
+    while (manual.open.length > 0) await manual.finish(CONCURRENCY, COMPLETED)
+    await drained
+  })
+
+  it('leaves a Property out of the claims after its profile cannot be read, until the retry time', async () => {
+    const manual = manualAnswers()
+    const test = harness(spread(CONCURRENCY * 3), manual.answer)
+    const retryAt = NOW + 4_000
+
+    const drained = test.drain()
+    await settle()
+    await manual.finish(1, {
+      status: 'retry',
+      retryAtEpochMillis: retryAt,
+      code: 'property_profile_not_found',
+    })
+    await manual.finish(BATCH - 1, COMPLETED)
+    expect(test.claimInput(1).excludedBackgroundPropertyIds).toContain(property(1))
+    expect(test.claimInput(1).backgroundPaused).toBeFalsy()
+
+    test.time.now = retryAt
+    await manual.finish(BATCH, COMPLETED)
+    expect(test.claimInput(2).excludedBackgroundPropertyIds).not.toContain(property(1))
+
+    while (manual.open.length > 0) await manual.finish(CONCURRENCY, COMPLETED)
+    await drained
+  })
+
+  it('makes no wait of any other retry code', async () => {
+    const manual = manualAnswers()
+    const test = harness(spread(CONCURRENCY * 3), manual.answer)
+
+    const drained = test.drain()
+    await settle()
+    await manual.finish(1, {
+      status: 'retry',
+      retryAtEpochMillis: NOW + 4_000,
+      code: 'provider_unavailable',
+    })
+    await manual.finish(BATCH - 1, COMPLETED)
+    expect(test.claimInput(1).backgroundPaused).toBeFalsy()
+    expect(test.claimInput(1).excludedBackgroundPropertyIds).toEqual([])
+
+    while (manual.open.length > 0) await manual.finish(CONCURRENCY, COMPLETED)
+    await drained
+  })
+
+  it('logs the first thrown entries of a pump one by one, then one summary line', async () => {
+    const count = CONCURRENCY
+    const test = harness(spread(count), () => {
+      throw new TypeError('store unavailable')
+    })
+
+    await expect(test.drain()).resolves.toMatchObject({ failed: count })
+    const lines = test.logger.warn.mock.calls
+    const single = lines.filter(([, message]) => message.endsWith('entry failed'))
+    const summaries = lines.filter(([, message]) => message.endsWith('entries failed'))
+    expect(single).toHaveLength(5)
+    expect(summaries).toHaveLength(1)
+    expect(summaries[0]?.[0]).toEqual({
+      failed: count,
+      logged: 5,
+      omitted: count - 5,
+      errorNames: ['TypeError'],
+    })
+  })
+
   it('records a thrown non-Error by identifier only, never the thrown value', async () => {
     const test = harness([entry(1)], () => COMPLETED)
     test.analyzeReviewEvent.mockRejectedValueOnce('Guest wrote: the room was cold')
