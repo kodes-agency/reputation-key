@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { PrerequisiteNotReadyError } from '#/shared/outbox/prerequisite-not-ready'
-import { catalogueJobSlowAfterMs, jobTimeoutMs } from './job-policy'
+import { catalogueJobSlowAfterMs } from './job-policy'
 
 const logger = vi.hoisted(() => ({
   info: vi.fn(),
@@ -61,7 +61,7 @@ vi.mock('bullmq', async (importOriginal) => {
 })
 
 import { Worker, type Job, type Queue } from 'bullmq'
-import { createJobWorker } from './worker'
+import { createJobWorker, SLOW_JOB_THRESHOLD_MS } from './worker'
 import { getRequestContext } from '#/shared/observability/request-context'
 import { createDispatcherHandler } from '#/shared/outbox/dispatcher'
 import { createConsumerRegistry } from '#/shared/outbox/consumer-registry'
@@ -640,7 +640,7 @@ describe('worker observability', () => {
     )
   })
 
-  it('judges a long-running job against half of its own timeout, not the default', () => {
+  it('keeps the default slow threshold for a long job that names none of its own', () => {
     logger.debug.mockClear()
     logger.warn.mockClear()
     createJobWorker(
@@ -649,10 +649,10 @@ describe('worker observability', () => {
       1,
     )
     const listeners = fakeWorkers().at(-1)!.listeners
-    const half = jobTimeoutMs(LONG_JOB) / 2
+    const threshold = SLOW_JOB_THRESHOLD_MS
 
     listeners.get('completed')?.(
-      { id: 'c', name: LONG_JOB, data: {}, processedOn: 0, finishedOn: half - 1 },
+      { id: 'c', name: LONG_JOB, data: {}, processedOn: 0, finishedOn: threshold - 1 },
       undefined,
       'active',
     )
@@ -663,12 +663,12 @@ describe('worker observability', () => {
     )
 
     listeners.get('completed')?.(
-      { id: 'd', name: LONG_JOB, data: {}, processedOn: 0, finishedOn: half + 1 },
+      { id: 'd', name: LONG_JOB, data: {}, processedOn: 0, finishedOn: threshold + 1 },
       undefined,
       'active',
     )
     expect(logger.warn).toHaveBeenCalledWith(
-      { queue: 'background', jobName: LONG_JOB, durationMs: half + 1 },
+      { queue: 'background', jobName: LONG_JOB, durationMs: threshold + 1 },
       'job completed slowly',
     )
   })

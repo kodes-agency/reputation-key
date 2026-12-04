@@ -21,7 +21,7 @@ import {
 } from './failure-quarantine'
 import { PrerequisiteNotReadyError } from '#/shared/outbox/prerequisite-not-ready'
 import { isGateDeniedResult } from './gate-denial'
-import { catalogueJobSlowAfterMs, catalogueJobTimeoutMs } from './job-policy'
+import { catalogueJobSlowAfterMs } from './job-policy'
 import type { JobHandler } from './registry'
 import { Redis } from 'ioredis'
 import { getJobRedisUrl } from './redis-topology'
@@ -68,17 +68,11 @@ export const SLOW_JOB_THRESHOLD_MS = 30_000
 /**
  * The duration above which a completed run of this job is slow. A job whose
  * normal run is long on purpose names its own threshold in the catalogue (the
- * backlog drain pumps for two minutes and then waits for its analyses). Another
- * job whose catalogue timeout is above the default threshold is slow only past
- * half of that timeout; every other job keeps the default.
+ * backlog drain pumps for two minutes and then waits for its analyses); every
+ * other job keeps the default.
  */
 function slowJobThresholdMs(jobName: string): number {
-  const slowAfterMs = catalogueJobSlowAfterMs(jobName)
-  if (slowAfterMs !== undefined) return slowAfterMs
-  const timeoutMs = catalogueJobTimeoutMs(jobName)
-  return timeoutMs !== undefined && timeoutMs > SLOW_JOB_THRESHOLD_MS
-    ? timeoutMs / 2
-    : SLOW_JOB_THRESHOLD_MS
+  return catalogueJobSlowAfterMs(jobName) ?? SLOW_JOB_THRESHOLD_MS
 }
 
 /**

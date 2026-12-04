@@ -51,11 +51,6 @@ export function isCatalogueKnownWork(name: string): boolean {
   return JOB_DEFINITIONS.some((def) => def.name === name) || EVENT_TYPES.has(name)
 }
 
-/** The catalogue timeout of a job, or undefined for a name with no definition. */
-export function catalogueJobTimeoutMs(jobName: string): number | undefined {
-  return jobDefinition(jobName)?.timeoutMs
-}
-
 /** The duration past which the catalogue calls a completed run of a job slow, if it names one. */
 export function catalogueJobSlowAfterMs(jobName: string): number | undefined {
   return jobDefinition(jobName)?.slowAfterMs
