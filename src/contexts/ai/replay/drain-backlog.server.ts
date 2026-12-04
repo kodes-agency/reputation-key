@@ -33,6 +33,7 @@ export const AI_BACKLOG_REFILL_BATCH = Math.max(
 /** Spacing after an unexpected failure, so a poisoned entry cannot spin. */
 const FAILURE_RETRY_DELAY_MILLIS = 60_000
 const ADMISSION_UNAVAILABLE_CODE = 'admission_unavailable'
+const LANGUAGE_RUNTIME_UNAVAILABLE_CODE = 'language_runtime_unavailable'
 const PROPERTY_PROFILE_CODE_PREFIX = 'property_profile_'
 /** Thrown entries logged one by one in a pump; the rest are counted in one summary. */
 const FAILURE_LOG_LIMIT_PER_PUMP = 5
@@ -493,9 +494,10 @@ export function createDrainReviewAnalysisBacklog(
    * A retry before any provider attempt that is not a lane refusal leaves
    * nothing in the lane's own accounting, so it would be asked again as fast
    * as slots free. Two causes repeat for every entry they touch: the lane's
-   * store is unavailable (all background work waits, as for a busy global
-   * lane), or a Property's profile is not readable yet (that Property
-   * waits). Any other retry keeps its entry's own retry time and no wait.
+   * store is unavailable, or the process's language runtime does not match the
+   * pinned catalogue (every review in this process meets it too); all
+   * background work waits then, as for a busy global lane. The third is a
+   * Property's profile that is not readable yet (that Property waits). Any other retry keeps its entry's own retry time and no wait.
    */
   function waitOnRetryCause(
     entry: AiReviewAnalysisBacklogEntry,
@@ -503,7 +505,9 @@ export function createDrainReviewAnalysisBacklog(
     retryAtEpochMillis: number,
   ): void {
     const isProfileCause = code?.startsWith(PROPERTY_PROFILE_CODE_PREFIX) === true
-    if (code !== ADMISSION_UNAVAILABLE_CODE && !isProfileCause) return
+    const isProcessCause =
+      code === ADMISSION_UNAVAILABLE_CODE || code === LANGUAGE_RUNTIME_UNAVAILABLE_CODE
+    if (!isProcessCause && !isProfileCause) return
     if (entry.priority === 'interactive') {
       waitUntil(waits.busyInteractiveProperties, entry.propertyId, retryAtEpochMillis)
     } else if (isProfileCause) {

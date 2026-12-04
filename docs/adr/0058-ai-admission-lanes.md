@@ -114,7 +114,7 @@ retry and a repeated click reuse it, and any finished answer rotates it.
    claiming rounds while they settle work, for up to 20 seconds, and one drain
    runs per worker at a time. A busy lane parks the property's remaining
    entries at the lane's retry time without asking again. So does an
-   unavailable lane store (all background work waits) and an unreadable
+   unavailable lane store or language runtime (all background work waits) and an unreadable
    property profile (that property waits).
    Any settled outcome deletes the entry. A claim expires after three minutes.
    The operation horizon of a drained entry starts when the drain first takes

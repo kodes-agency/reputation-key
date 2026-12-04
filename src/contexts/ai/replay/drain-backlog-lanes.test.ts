@@ -67,6 +67,101 @@ describe('drainReviewAnalysisBacklog lanes', () => {
     await drained
   })
 
+  it("parks a requested review's Property when its lane store is unavailable, without pausing history", async () => {
+    const manual = manualAnswers()
+    const requested = entry(1, { priority: 'interactive', propertyId: property(1) })
+    const test = harness([requested, ...spread(CONCURRENCY * 2, 2)], manual.answer, {
+      autoSleep: true,
+    })
+
+    const drained = test.drain()
+    await settle()
+    await manual.finish(1, {
+      status: 'retry',
+      retryAtEpochMillis: NOW + 4_000,
+      code: 'admission_unavailable',
+    })
+    await manual.finish(BATCH - 1, COMPLETED)
+
+    expect(test.claimInput(1).excludedInteractivePropertyIds).toContain(property(1))
+    expect(test.claimInput(1).backgroundPaused).toBeFalsy()
+
+    while (manual.open.length > 0) await manual.finish(CONCURRENCY, COMPLETED)
+    await drained
+  })
+
+  it('parks a requested review Property, and pauses no history, when the language runtime is unavailable', async () => {
+    const manual = manualAnswers()
+    const requested = entry(1, { priority: 'interactive', propertyId: property(1) })
+    const test = harness([requested, ...spread(CONCURRENCY * 2, 2)], manual.answer, {
+      autoSleep: true,
+    })
+
+    const drained = test.drain()
+    await settle()
+    await manual.finish(1, {
+      status: 'retry',
+      retryAtEpochMillis: NOW + 4_000,
+      code: 'language_runtime_unavailable',
+    })
+    await manual.finish(BATCH - 1, COMPLETED)
+
+    expect(test.claimInput(1).excludedInteractivePropertyIds).toContain(property(1))
+    expect(test.claimInput(1).backgroundPaused).toBeFalsy()
+
+    while (manual.open.length > 0) await manual.finish(CONCURRENCY, COMPLETED)
+    await drained
+  })
+
+  it('pauses history until the retry time when the language runtime is unavailable', async () => {
+    const manual = manualAnswers()
+    const test = harness(spread(CONCURRENCY * 3), manual.answer)
+    const retryAt = NOW + 4_000
+
+    const drained = test.drain()
+    await settle()
+    await manual.finish(1, {
+      status: 'retry',
+      retryAtEpochMillis: retryAt,
+      code: 'language_runtime_unavailable',
+    })
+    await manual.finish(BATCH * 2, COMPLETED)
+    expect(test.claimInput(1).backgroundPaused).toBe(true)
+
+    await test.tick(retryAt - test.time.now)
+    expect(test.backlog.claimReady.mock.calls.at(-1)?.[0].backgroundPaused).toBe(false)
+
+    while (manual.open.length > 0) await manual.finish(CONCURRENCY, COMPLETED)
+    await drained
+  })
+
+  it("leaves a Property's requested review eligible when its history cannot read the profile", async () => {
+    const manual = manualAnswers()
+    const history = entry(1, { propertyId: property(1) })
+    const requested = entry(2, { priority: 'interactive', propertyId: property(1) })
+    const test = harness([history], manual.answer)
+
+    const drained = test.drain()
+    await settle()
+    await manual.finish(1, {
+      status: 'retry',
+      retryAtEpochMillis: NOW + 30_000,
+      code: 'property_profile_not_found',
+    })
+    test.arrive(requested)
+    await test.tick(IDLE_CHECK_MILLIS)
+
+    // The Property's history waits; its requested review is claimed and runs.
+    expect(test.claimInput(1).excludedBackgroundPropertyIds).toContain(property(1))
+    expect(test.claimInput(1).excludedInteractivePropertyIds).not.toContain(property(1))
+    expect(manual.open.map((item) => item.entry)).toEqual([requested])
+
+    await manual.finish(1, COMPLETED)
+    await test.tick(30_000)
+    await manual.finish(1, COMPLETED)
+    await drained
+  })
+
   it('moves the interactive Property cursor by requested reviews and the history cursor by history', async () => {
     const manual = manualAnswers()
     const queue = [
