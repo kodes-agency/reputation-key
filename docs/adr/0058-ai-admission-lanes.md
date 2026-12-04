@@ -510,8 +510,8 @@ scope }`, with `scope` one of `global`, `organization` or `property`. The
      never a requested review (stage 0). A requested review is held to the
      interactive lane's own caps and room, counted apart from background in
      flight, so a busy background lane cannot starve it. A refusal of a requested
-     (interactive) entry parks only its Property, and all of that Property's
-     work waits. A policy refusal (2026-10-12) still holds the entry for 60
+     (interactive) entry parks only its Property's requested reviews; that
+     Property's history goes on in the background lane. A policy refusal (2026-10-12) still holds the entry for 60
      seconds and now also leaves its Property out for 60 seconds. A stopped AI
      control holds the entry and pauses all claiming for 60 seconds. When the
      worker starts to shut down, or the job's abort signal fires, the pump stops
@@ -520,27 +520,34 @@ scope }`, with `scope` one of `global`, `organization` or `property`. The
      is a review published within 372 days, or one whose date is unknown; stage 2
      reaches back to 760 days; stage 3 is the rest. The limits cover the longest
      window Guest voice reads (365 days) and the 12 months it is compared with,
-     each with a few days to spare. Within one Organization every Property
-     finishes a stage before any Property starts the next: the Organization's
-     stage is the lowest stage among its Properties that are not parked.
-     Organizations take turns, one slot each, so one never blocks another
-     (rule 26). Inside a stage the newest review goes first.
+     each with a few days to spare. Requested reviews (stage 0) are planned in
+     their own lane, first and beside history, so a requested review never
+     holds its Organization's history back. Within one Organization every
+     Property finishes a history stage before any Property starts the next: the
+     Organization's history stage is the lowest stage among the best history
+     entries of its Properties that are not parked. Organizations take turns,
+     one slot each, so one never blocks another (rule 26). Inside a stage the
+     newest review goes first.
   6. Hand-out. `claimReady` lists each (Organization, Property) with a ready
-     queued entry and its head entry, by a loose index scan with a probe on
+     queued entry and up to two head entries, its best requested review and its
+     best history entry, by a loose index scan with one probe per priority on
      `ai_review_analysis_backlog_age_ready_idx`; the pure planner
-     (`review-analysis-stages.ts`) picks the stage per Organization and the
-     slots per Property, rotating by a turn counter; and one claim statement
-     takes each planned Property's newest ready entries of that stage with
+     (`review-analysis-stages.ts`) plans requested reviews first, then picks
+     the history stage per Organization, and the slots per Property in each
+     lane, rotating by a turn counter; and one claim statement takes each
+     planned Property's newest ready entries of the planned stage with
      `FOR UPDATE SKIP LOCKED`. Only Organizations rotate by turn. Each
-     Organization's Properties rotate from a per-Organization cursor the drain
-     keeps in the process and advances by the entries that Organization was
-     handed, so each of its Properties comes first in turn however often the
-     Organization is served. The call takes optional `perOrganization`,
+     Organization's Properties rotate from a per-Organization cursor, one per
+     lane, that the drain keeps in the process and advances by the entries of
+     that lane the Organization was handed, so each of its Properties comes
+     first in turn however often the Organization is served. The call takes optional `perOrganization`,
      `organizationRoom` and `propertyRoom` (what the background in-flight caps
      leave free), so it never hands out more of one Organization's or Property's
      work than they allow; the background exclusions (`excludedBackground...`,
-     `backgroundPaused`) leave out stage 1 and later only; and `interactive`
-     carries the interactive lane's own caps and room for stage 0. The order reads the stored
+     `backgroundPaused`) leave out stage 1 and later only;
+     `excludedInteractivePropertyIds` (Properties the interactive lane refused)
+     leaves out stage 0 only; and `interactive` carries the interactive lane's
+     own caps, room and cursor for stage 0. The order reads the stored
      `ai_review_analysis_backlog.reviewed_at`, copied at enqueue from the
      review's publication time (the review's creation time when none is
      stored), not a correlated subselect: `priority DESC, reviewed_at DESC NULLS

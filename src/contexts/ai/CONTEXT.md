@@ -805,9 +805,12 @@ rows. History is worked in age stages by the review's own publication time,
 stored in the queue's `reviewed_at` column at enqueue (null from an older image,
 treated as stage 1): stage 0 is an entry a manager asked for (interactive), stage
 1 is within 372 days or of unknown date, stage 2 within 760 days, stage 3 older
-(`domain/review-analysis-stages.ts`). Within one Organization every Property
-finishes a stage before any starts the next, and Organizations take turns, so the
-hand-out is by Organization turns, not by Property. Two indexes serve it:
+(`domain/review-analysis-stages.ts`). Requested reviews are planned in their own
+lane, first and beside history, from each Property's best requested review; the
+history plan reads each Property's best history entry, so a requested review
+never holds its Organization's history back. Within one Organization every
+Property finishes a history stage before any starts the next, and Organizations
+take turns, so the hand-out is by Organization turns, not by Property. Two indexes serve it:
 `ai_review_analysis_backlog_age_ready_idx` for the hand-out and
 `ai_review_analysis_backlog_claimed_idx` for lapsed claims. The drain parks a
 scope a refusal names (global, Organization or Property) until its retry time and
@@ -820,13 +823,15 @@ it sleeps in slices and claims after every slice until the earliest parked
 Organization or Property can be asked again. A park from a background-lane refusal
 (Organization, Property or the global background pause) holds back history
 (stage 1 and later) only; a requested review (stage 0) is held to the interactive
-lane's own caps and room. `claimReady` takes the optional `perOrganization`,
-`organizationRoom`, `propertyRoom`, `excludedBackgroundOrganizationIds`,
-`excludedBackgroundPropertyIds`, `backgroundPaused` and `interactive` (the
-interactive lane's caps and room); `excludedOrganizationIds` is always empty from
-the pump. Each Organization's Properties rotate from a per-Organization cursor
-the drain advances by the entries the Organization was handed; only Organizations
-rotate by turn. Enrollment top-ups run only from the pump and start nothing after
+lane's own caps and room, and an interactive refusal parks only its Property's
+requested reviews, never that Property's history. `claimReady` takes the optional
+`perOrganization`, `organizationRoom`, `propertyRoom`,
+`excludedBackgroundOrganizationIds`, `excludedBackgroundPropertyIds`,
+`backgroundPaused`, `excludedInteractivePropertyIds` and `interactive` (the
+interactive lane's caps, room and Property cursor); `excludedOrganizationIds` is
+always empty from the pump. Each Organization's Properties rotate from a
+per-Organization cursor, one per lane, that the drain advances by the entries of
+that lane the Organization was handed; only Organizations rotate by turn. Enrollment top-ups run only from the pump and start nothing after
 abort, close or the end of the claim window; the pump's end waits only for the one
 already running, and `drainReview` advances only its own Property. The enrollment
 sweep rotates: `listActionable(limit, after?)` returns queued and running

@@ -574,8 +574,8 @@ describe.sequential('AI review analysis backlog adapter (real PostgreSQL)', () =
     )
   })
 
-  it('hands out a requested review before any history, however old', async () => {
-    await queueAged(PROPERTY_A, STAGE_1_DAYS)
+  it('hands out a requested review first, however old, beside its Organization history', async () => {
+    const history = await queueAged(PROPERTY_A, STAGE_1_DAYS)
     const requested = await seedReview(PROPERTY_B, STAGE_3_DAYS)
     const requestedEnvelope = await enqueue(PROPERTY_B, requested)
     await db
@@ -583,13 +583,14 @@ describe.sequential('AI review analysis backlog adapter (real PostgreSQL)', () =
       .set({ priority: 'interactive' })
       .where(eq(aiReviewAnalysisBacklog.eventEnvelopeId, requestedEnvelope))
 
-    const claimed = await claim()
+    const claimed = await claim({ interactive: { perProperty: 1 } })
 
     expect(claimed).toEqual([
       expect.objectContaining({
         eventEnvelopeId: requestedEnvelope,
         priority: 'interactive',
       }),
+      expect.objectContaining({ eventEnvelopeId: history, priority: 'background' }),
     ])
   })
 
@@ -613,6 +614,52 @@ describe.sequential('AI review analysis backlog adapter (real PostgreSQL)', () =
     })
 
     expect(envelopes(claimed)).toEqual([requested])
+  })
+
+  it("reads a Property's best requested review and its best history as two heads", async () => {
+    const requested = await queueRequested(PROPERTY_A, STAGE_1_DAYS)
+    // The Property's history starts in stage 2, and so does the Organization's:
+    // the requested review has no say in the history stage.
+    const comparisonA = await queueAged(PROPERTY_A, STAGE_2_DAYS)
+    const comparisonB = await queueAged(PROPERTY_B, STAGE_2_DAYS)
+    await queueAged(PROPERTY_B, STAGE_3_DAYS)
+
+    const claimed = await claim({ interactive: { perProperty: 2 } })
+
+    expect(envelopes(claimed)[0]).toBe(requested)
+    expect(new Set(envelopes(claimed))).toEqual(
+      new Set([requested, comparisonA, comparisonB]),
+    )
+  })
+
+  it('keeps each head to its own Organization and Property', async () => {
+    await queueRequested(PROPERTY_A, STAGE_3_DAYS)
+    await queueAged(PROPERTY_A, STAGE_1_DAYS)
+    const requestedC = await queueRequested(PROPERTY_C, STAGE_3_DAYS)
+    const historyC = await queueAged(PROPERTY_C, STAGE_1_DAYS)
+
+    const claimed = await claim({
+      excludedOrganizationIds: [ORGANIZATION_ID],
+      interactive: { perProperty: 1 },
+    })
+
+    expect(envelopes(claimed)).toEqual([requestedC, historyC])
+    for (const entry of claimed) {
+      expect(entry.organizationId).toBe(ownerOf(entry.propertyId))
+    }
+  })
+
+  it("leaves out only a Property's requested reviews for an interactive park, not its history", async () => {
+    await queueRequested(PROPERTY_A, STAGE_1_DAYS)
+    const history = await queueAged(PROPERTY_A, STAGE_1_DAYS)
+    const requestedB = await queueRequested(PROPERTY_B, STAGE_1_DAYS)
+
+    const claimed = await claim({
+      excludedInteractivePropertyIds: [PROPERTY_A],
+      interactive: { perProperty: 1 },
+    })
+
+    expect(envelopes(claimed)).toEqual([requestedB, history])
   })
 
   it('hands out only requested reviews while the background lane is paused', async () => {

@@ -295,7 +295,7 @@ export const TENANT_PREDICATE_EXEMPTIONS: readonly TenantPredicateExemption[] = 
     file: 'src/contexts/ai/replay/backlog-store.server.ts',
     symbol: 'readHeads',
     reason:
-      "The backlog drain's hand-out lists, across tenants, each Property with ready review-analysis work and its first entry's priority and publication time, keyed by Organization and Property; it returns no review content.",
+      "The backlog drain's hand-out lists, across tenants, each Property with ready review-analysis work and the priority and publication time of its first entry of each priority, keyed by Organization and Property; it returns no review content.",
     category: 'LEGITIMATE-GLOBAL',
   },
   {

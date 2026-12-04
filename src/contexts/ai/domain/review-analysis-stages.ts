@@ -7,9 +7,11 @@
 // Stage 0 is a review a manager asked for (interactive priority). Stage 1 is a
 // review published within `recent` days, or one whose publication time is not
 // known; stage 2 reaches back to `comparison` days; stage 3 is the rest. Within
-// one Organization every Property finishes a stage before any of its Properties
-// starts the next. Organizations take turns, and one never waits for another
-// (docs/rules.md rule 26).
+// one Organization every Property finishes a history stage before any of its
+// Properties starts the next. Requested reviews are planned in their own lane
+// beside history, so one never holds the Organization's history back.
+// Organizations take turns, and one never waits for another (docs/rules.md
+// rule 26).
 
 import type { OrganizationId, PropertyId } from '#/shared/domain/ids'
 import type { AiAdmissionLane } from './admission-lanes'
@@ -125,15 +127,35 @@ export type ReviewAnalysisHandOut = Readonly<{
   count: number
 }>
 
-export type PlanReviewAnalysisHandOutInput = Readonly<{
-  heads: ReadonlyArray<ReviewAnalysisBacklogHead>
-  /** Entries in total. */
-  limit: number
-  /** Entries per Property. */
+/**
+ * One lane's caps: entries per Property and per Organization, the room the
+ * caller has left under the lane's in-flight caps for each listed scope, and
+ * where each Organization's turn through its Properties stands (its first
+ * entry goes to the Property at that offset in its rotation, 0 when not
+ * listed). A scope not listed in a room is limited only by the caps.
+ */
+export type ReviewAnalysisLaneCaps = Readonly<{
   perProperty: number
-  /** Entries per Organization; only `limit` bounds an Organization without it. */
+  /** Only the plan's limit bounds an Organization without it. */
   perOrganization?: number
-  /** Scopes the caller is waiting on: left out as if they had no work. */
+  organizationRoom?: ReadonlyMap<OrganizationId, number>
+  propertyRoom?: ReadonlyMap<PropertyId, number>
+  propertyCursors?: ReadonlyMap<OrganizationId, number>
+}>
+
+export type PlanReviewAnalysisHandOutInput = Readonly<{
+  /**
+   * Up to two heads per Property: its best requested review (stage 0) and its
+   * best history entry (stage 1 and later).
+   */
+  heads: ReadonlyArray<ReviewAnalysisBacklogHead>
+  /** Entries in total, across both lanes. */
+  limit: number
+  /** History entries per Property. */
+  perProperty: number
+  /** History entries per Organization; only `limit` bounds an Organization without it. */
+  perOrganization?: number
+  /** Scopes the caller is waiting on for all their work: left out as if they had none. */
   excludedOrganizationIds: ReadonlyArray<OrganizationId>
   excludedPropertyIds: ReadonlyArray<PropertyId>
   /**
@@ -142,58 +164,61 @@ export type PlanReviewAnalysisHandOutInput = Readonly<{
    */
   turn: number
   /**
-   * Where each Organization's turn through its Properties stands: its first
-   * entry goes to the Property at that offset in its rotation (0 when not
-   * listed). The caller advances an Organization's cursor by the entries the
-   * Organization got, so every Property in a stage comes first in turn,
-   * however many Organizations share a claim.
+   * Where each Organization's turn through its Properties with history stands.
+   * The caller advances an Organization's cursor by the history entries it
+   * got, so every Property in a stage comes first in turn, however many
+   * Organizations share a claim.
    */
   propertyCursors?: ReadonlyMap<OrganizationId, number>
   /**
-   * Entries each listed Organization or Property may still be given, beside
-   * `limit` and `perProperty`: the caller's room under the in-flight caps, so
-   * a hand-out never claims work the lane would refuse for being full. A scope
-   * not listed is limited only by `perOrganization`, `perProperty` and `limit`.
+   * History entries each listed Organization or Property may still be given:
+   * the caller's room under the background lane's in-flight caps, so a
+   * hand-out never claims work the lane would refuse for being full.
    */
   organizationRoom?: ReadonlyMap<OrganizationId, number>
   propertyRoom?: ReadonlyMap<PropertyId, number>
   /**
    * Scopes the caller is waiting on because background work was refused there
-   * (a rate or in-flight cap of the background lane). They hold back only the
-   * heads of stage 1 and later: a requested review (stage 0) waits in the
-   * interactive lane, whose limits are its own, so it stays eligible unless
-   * its Property is in `excludedPropertyIds`.
+   * (a rate or in-flight cap of the background lane). They hold back only
+   * history (stage 1 and later): a requested review waits in the interactive
+   * lane, whose limits are its own.
    */
   excludedBackgroundOrganizationIds?: ReadonlyArray<OrganizationId>
   excludedBackgroundPropertyIds?: ReadonlyArray<PropertyId>
   /** Background work is paused everywhere: only requested reviews are planned. */
   backgroundPaused?: boolean
   /**
-   * The interactive lane's own caps, used instead of `perProperty`,
-   * `perOrganization` and the rooms for an Organization working stage 0, so a
-   * requested review is neither held to the background caps nor counted
-   * against background work in flight. Without it stage 0 is limited like any
-   * other stage.
+   * Properties the caller is waiting on because the interactive lane refused a
+   * requested review there. They hold back only requested reviews (stage 0):
+   * the Property's history goes on in the background lane.
    */
-  interactive?: Readonly<{
-    perProperty: number
-    perOrganization?: number
-    organizationRoom?: ReadonlyMap<OrganizationId, number>
-    propertyRoom?: ReadonlyMap<PropertyId, number>
-    /**
-     * Requested reviews the interactive lane can still take in total, across
-     * Organizations (its global in-flight cap less what is held). The plan
-     * gives no more stage-0 entries than this. Without it only the other
-     * caps bound them.
-     */
-    globalRoom?: number
-  }>
+  excludedInteractivePropertyIds?: ReadonlyArray<PropertyId>
+  /**
+   * The interactive lane's own caps, room and cursors, for requested reviews,
+   * so a requested review is neither held to the background caps nor counted
+   * against background work in flight. Without it requested reviews take the
+   * background caps, counted apart from history.
+   */
+  interactive?: ReviewAnalysisLaneCaps &
+    Readonly<{
+      /**
+       * Requested reviews the interactive lane can still take in total, across
+       * Organizations (its global in-flight cap less what is held). The plan
+       * gives no more stage-0 entries than this. Without it only the other
+       * caps bound them.
+       */
+      globalRoom?: number
+    }>
 }>
 
 function rotate<T>(items: ReadonlyArray<T>, turn: number): ReadonlyArray<T> {
   if (items.length === 0) return items
   const offset = ((turn % items.length) + items.length) % items.length
   return [...items.slice(offset), ...items.slice(0, offset)]
+}
+
+function byId(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0
 }
 
 type OrganizationQueue = Readonly<{
@@ -203,62 +228,138 @@ type OrganizationQueue = Readonly<{
 }>
 
 /**
- * Each Organization's current stage and the Properties that are in it. The
- * stage is the lowest of its Properties' heads; a Property the caller is
- * waiting on has no say in it, so a refused Property never holds back the
- * Organization's other Properties. A scope waited on for background work
- * loses only its heads of stage 1 and later.
+ * Each Organization's current stage in one lane and the Properties that are
+ * in it, from at most one head per Property: the stage is the lowest of the
+ * heads given, so only the heads the caller has not left out have a say in
+ * it, and a refused Property never holds back the Organization's other
+ * Properties.
  */
 function organizationQueues(
-  input: PlanReviewAnalysisHandOutInput,
+  heads: ReadonlyArray<ReviewAnalysisBacklogHead>,
 ): ReadonlyArray<OrganizationQueue> {
-  const excludedOrganizations = new Set<string>(input.excludedOrganizationIds)
-  const excludedProperties = new Set<string>(input.excludedPropertyIds)
-  const backgroundOrganizations = new Set<string>(
-    input.excludedBackgroundOrganizationIds ?? [],
-  )
-  const backgroundProperties = new Set<string>(input.excludedBackgroundPropertyIds ?? [])
   const byOrganization = new Map<OrganizationId, ReviewAnalysisBacklogHead[]>()
-  for (const head of input.heads) {
-    if (excludedOrganizations.has(head.organizationId)) continue
-    if (excludedProperties.has(head.propertyId)) continue
-    if (
-      head.stage > 0 &&
-      (input.backgroundPaused === true ||
-        backgroundOrganizations.has(head.organizationId) ||
-        backgroundProperties.has(head.propertyId))
-    ) {
-      continue
-    }
-    const heads = byOrganization.get(head.organizationId) ?? []
-    byOrganization.set(head.organizationId, [...heads, head])
+  for (const head of heads) {
+    const organizationHeads = byOrganization.get(head.organizationId) ?? []
+    byOrganization.set(head.organizationId, [...organizationHeads, head])
   }
   return [...byOrganization.entries()]
-    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-    .map(([organizationId, heads]) => {
-      const stage = Math.min(...heads.map((head) => head.stage)) as ReviewAnalysisStage
-      const properties = heads
+    .sort(([left], [right]) => byId(left, right))
+    .map(([organizationId, organizationHeads]) => {
+      const stage = Math.min(
+        ...organizationHeads.map((head) => head.stage),
+      ) as ReviewAnalysisStage
+      const properties = organizationHeads
         .filter((head) => head.stage === stage)
-        .sort((left, right) =>
-          left.propertyId < right.propertyId
-            ? -1
-            : left.propertyId > right.propertyId
-              ? 1
-              : 0,
-        )
+        .sort((left, right) => byId(left.propertyId, right.propertyId))
       return { organizationId, stage, properties }
     })
 }
 
 /**
- * Plan one hand-out from each Property's head (ADR 0058, age stages). Every
- * Organization works its own current stage, and only its Properties in that
- * stage take part. The Organizations take turns, one entry each per turn,
+ * Plan one lane: the Organizations take turns, one entry each per turn,
  * starting from the one `turn` names; each gives its entry to its next
  * Property in rotation, starting from its own cursor. No Property gets more
  * than `perProperty` or its room, no Organization more than `perOrganization`
- * or its room, and the plan never more than `limit`. A head says only that a Property has at least
- * one entry of its stage, so a claim may find fewer than planned.
+ * or its room, and the lane never more than `limit`.
+ */
+function planLane(
+  queues: ReadonlyArray<OrganizationQueue>,
+  caps: ReviewAnalysisLaneCaps,
+  turn: number,
+  limit: number,
+): ReadonlyArray<ReviewAnalysisHandOut> {
+  if (!(limit >= 1)) return []
+  const organizations = rotate(queues, turn).map((queue) => ({
+    queue,
+    properties: rotate(
+      queue.properties,
+      caps.propertyCursors?.get(queue.organizationId) ?? 0,
+    ),
+    next: 0,
+    given: 0,
+    room: Math.min(
+      caps.perOrganization ?? limit,
+      caps.organizationRoom?.get(queue.organizationId) ?? limit,
+    ),
+  }))
+  const propertyCap = (property: PropertyId) =>
+    Math.min(caps.perProperty, caps.propertyRoom?.get(property) ?? caps.perProperty)
+  const counts = new Map<PropertyId, number>()
+  let planned = 0
+  let gaveThisRound = true
+  while (planned < limit && gaveThisRound) {
+    gaveThisRound = false
+    for (const organization of organizations) {
+      if (planned >= limit) break
+      if (organization.given >= organization.room) continue
+      // The Organization's next Property that still has room, in rotation.
+      for (let tried = 0; tried < organization.properties.length; tried += 1) {
+        const head =
+          organization.properties[organization.next % organization.properties.length]
+        organization.next += 1
+        if (head === undefined) break
+        const count = counts.get(head.propertyId) ?? 0
+        if (count >= propertyCap(head.propertyId)) continue
+        counts.set(head.propertyId, count + 1)
+        organization.given += 1
+        planned += 1
+        gaveThisRound = true
+        break
+      }
+    }
+  }
+  return organizations.flatMap(({ queue, properties }) =>
+    properties
+      .filter((head) => (counts.get(head.propertyId) ?? 0) > 0)
+      .map((head) => ({
+        organizationId: queue.organizationId,
+        propertyId: head.propertyId,
+        stage: queue.stage,
+        count: counts.get(head.propertyId) ?? 0,
+      })),
+  )
+}
+
+/** The heads each lane may plan, after the caller's exclusions. */
+function laneHeads(input: PlanReviewAnalysisHandOutInput) {
+  const excludedOrganizations = new Set<string>(input.excludedOrganizationIds)
+  const excludedProperties = new Set<string>(input.excludedPropertyIds)
+  const interactiveProperties = new Set<string>(
+    input.excludedInteractivePropertyIds ?? [],
+  )
+  const backgroundOrganizations = new Set<string>(
+    input.excludedBackgroundOrganizationIds ?? [],
+  )
+  const backgroundProperties = new Set<string>(input.excludedBackgroundPropertyIds ?? [])
+  const eligible = input.heads.filter(
+    (head) =>
+      !excludedOrganizations.has(head.organizationId) &&
+      !excludedProperties.has(head.propertyId),
+  )
+  return {
+    requested: eligible.filter(
+      (head) => head.stage === 0 && !interactiveProperties.has(head.propertyId),
+    ),
+    history:
+      input.backgroundPaused === true
+        ? []
+        : eligible.filter(
+            (head) =>
+              head.stage > 0 &&
+              !backgroundOrganizations.has(head.organizationId) &&
+              !backgroundProperties.has(head.propertyId),
+          ),
+  }
+}
+
+/**
+ * Plan one hand-out from each Property's heads (ADR 0058, age stages). The two
+ * lanes are planned apart, requested reviews first. Requested reviews (stage 0)
+ * are held to the interactive caps and its global room. For history, every
+ * Organization works its own current stage, the lowest of its Properties'
+ * history heads, and only its Properties in that stage take part; a requested
+ * review has no say in that stage. A head says only that a Property has at
+ * least one entry of its stage, so a claim may find fewer than planned.
  */
 export function planReviewAnalysisHandOut(
   input: PlanReviewAnalysisHandOutInput,
@@ -271,71 +372,26 @@ export function planReviewAnalysisHandOut(
   ) {
     return []
   }
-  // An Organization working stage 0 is held to the interactive lane's caps.
-  const capsFor = (stage: ReviewAnalysisStage) =>
-    stage === 0 && input.interactive !== undefined
-      ? input.interactive
-      : {
-          perProperty: input.perProperty,
-          perOrganization: input.perOrganization,
-          organizationRoom: input.organizationRoom,
-          propertyRoom: input.propertyRoom,
-        }
-  const queues = rotate(organizationQueues(input), input.turn).map((queue) => {
-    const caps = capsFor(queue.stage)
-    return {
-      queue,
-      properties: rotate(
-        queue.properties,
-        input.propertyCursors?.get(queue.organizationId) ?? 0,
-      ),
-      next: 0,
-      given: 0,
-      isRequested: queue.stage === 0 && input.interactive !== undefined,
-      propertyCap: (property: PropertyId) =>
-        Math.min(caps.perProperty, caps.propertyRoom?.get(property) ?? caps.perProperty),
-      room: Math.min(
-        caps.perOrganization ?? input.limit,
-        caps.organizationRoom?.get(queue.organizationId) ?? input.limit,
-      ),
-    }
-  })
-  const counts = new Map<PropertyId, number>()
-  let planned = 0
-  let plannedRequested = 0
-  const requestedRoom = input.interactive?.globalRoom ?? Number.POSITIVE_INFINITY
-  let gaveThisRound = true
-  while (planned < input.limit && gaveThisRound) {
-    gaveThisRound = false
-    for (const organization of queues) {
-      if (planned >= input.limit) break
-      if (organization.given >= organization.room) continue
-      if (organization.isRequested && plannedRequested >= requestedRoom) continue
-      // The Organization's next Property that still has room, in rotation.
-      for (let tried = 0; tried < organization.properties.length; tried += 1) {
-        const head =
-          organization.properties[organization.next % organization.properties.length]
-        organization.next += 1
-        if (head === undefined) break
-        const count = counts.get(head.propertyId) ?? 0
-        if (count >= organization.propertyCap(head.propertyId)) continue
-        counts.set(head.propertyId, count + 1)
-        organization.given += 1
-        planned += 1
-        if (organization.isRequested) plannedRequested += 1
-        gaveThisRound = true
-        break
-      }
-    }
+  const background: ReviewAnalysisLaneCaps = {
+    perProperty: input.perProperty,
+    perOrganization: input.perOrganization,
+    organizationRoom: input.organizationRoom,
+    propertyRoom: input.propertyRoom,
+    propertyCursors: input.propertyCursors,
   }
-  return queues.flatMap(({ queue, properties }) =>
-    properties
-      .filter((head) => (counts.get(head.propertyId) ?? 0) > 0)
-      .map((head) => ({
-        organizationId: queue.organizationId,
-        propertyId: head.propertyId,
-        stage: queue.stage,
-        count: counts.get(head.propertyId) ?? 0,
-      })),
+  const heads = laneHeads(input)
+  const requested = planLane(
+    organizationQueues(heads.requested),
+    input.interactive ?? background,
+    input.turn,
+    Math.min(input.limit, input.interactive?.globalRoom ?? input.limit),
   )
+  const planned = requested.reduce((total, item) => total + item.count, 0)
+  const history = planLane(
+    organizationQueues(heads.history),
+    background,
+    input.turn,
+    input.limit - planned,
+  )
+  return [...requested, ...history]
 }

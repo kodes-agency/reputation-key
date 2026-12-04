@@ -139,8 +139,10 @@ export function harness(
     enqueue: vi.fn(),
     claimReady: vi.fn(
       async (input: Parameters<AiReviewAnalysisBacklogPort['claimReady']>[0]) => {
+        // Counted per lane, as the hand-out plans the two lanes apart.
         const perProperty = new Map<string, number>()
         const perOrganization = new Map<string, number>()
+        const laneKey = (lane: string, scope: string) => `${lane}:${scope}`
         const taken: AiReviewAnalysisBacklogEntry[] = []
         for (const candidate of [...waiting]) {
           if (taken.length >= input.limit) break
@@ -161,23 +163,32 @@ export function harness(
           ) {
             continue
           }
+          // An interactive park leaves out requested reviews only.
+          if (
+            !isBackground &&
+            input.excludedInteractivePropertyIds?.includes(candidate.propertyId)
+          ) {
+            continue
+          }
           // A requested review is held to the interactive caps when they are given.
           const caps =
             isBackground || input.interactive === undefined ? input : input.interactive
-          const count = perProperty.get(candidate.propertyId) ?? 0
+          const propertyKey = laneKey(candidate.priority, candidate.propertyId)
+          const organizationKey = laneKey(candidate.priority, candidate.organizationId)
+          const count = perProperty.get(propertyKey) ?? 0
           const propertyCap = Math.min(
             caps.perProperty,
             caps.propertyRoom?.get(candidate.propertyId) ?? caps.perProperty,
           )
           if (count >= propertyCap) continue
-          const organizationCount = perOrganization.get(candidate.organizationId) ?? 0
+          const organizationCount = perOrganization.get(organizationKey) ?? 0
           const organizationRoom = Math.min(
             caps.perOrganization ?? input.limit,
             caps.organizationRoom?.get(candidate.organizationId) ?? input.limit,
           )
           if (organizationCount >= organizationRoom) continue
-          perProperty.set(candidate.propertyId, count + 1)
-          perOrganization.set(candidate.organizationId, organizationCount + 1)
+          perProperty.set(propertyKey, count + 1)
+          perOrganization.set(organizationKey, organizationCount + 1)
           taken.push(candidate)
           waiting.splice(waiting.indexOf(candidate), 1)
         }

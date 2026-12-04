@@ -97,6 +97,16 @@ function countsOf(result: ReturnType<typeof plan>) {
   )
 }
 
+/** Planned entries per Property and stage, as `name@stage`. */
+function stageCountsOf(result: ReturnType<typeof plan>) {
+  return Object.fromEntries(
+    result.map((item) => [
+      `${item.propertyId.replace('property-', '')}@${item.stage}`,
+      item.count,
+    ]),
+  )
+}
+
 describe('review analysis stages', () => {
   it('keeps comparison beyond recent', () => {
     expect(REVIEW_ANALYSIS_STAGE_AGE_DAYS.comparison).toBeGreaterThan(
@@ -194,12 +204,14 @@ describe('planReviewAnalysisHandOut', () => {
     const result = plan({
       heads: [head(ORG_A, 'a1', 1), head(ORG_B, 'b1', 3), head(ORG_C, 'c1', 0)],
       limit: 3,
+      perProperty: 1,
     })
 
+    // Requested reviews are planned first, then each Organization's history.
     expect(result.map((item) => [item.organizationId, item.stage])).toEqual([
+      [ORG_C, 0],
       [ORG_A, 1],
       [ORG_B, 3],
-      [ORG_C, 0],
     ])
   })
 
@@ -386,10 +398,20 @@ describe('planReviewAnalysisHandOut', () => {
       const result = plan({
         heads: [head(ORG_A, 'parked', 0), head(ORG_A, 'other', 1)],
         excludedBackgroundPropertyIds: [property('parked')],
+        limit: 20,
       })
 
-      // Stage 0 comes first for the Organization, and only its own Property is in it.
-      expect(countsOf(result)).toEqual({ parked: 10 })
+      expect(stageCountsOf(result)).toEqual({ 'parked@0': 10, 'other@1': 10 })
+    })
+
+    it("still plans a background-parked Property's requested review beside its Organization's history", () => {
+      const result = plan({
+        heads: [head(ORG_A, 'p1', 0), head(ORG_A, 'p1', 1), head(ORG_A, 'p2', 1)],
+        excludedBackgroundPropertyIds: [property('p1')],
+        limit: 20,
+      })
+
+      expect(stageCountsOf(result)).toEqual({ 'p1@0': 10, 'p2@1': 10 })
     })
 
     it('still drops the stage 1 and later heads of a background-parked scope', () => {
@@ -419,6 +441,87 @@ describe('planReviewAnalysisHandOut', () => {
       })
 
       expect(countsOf(result)).toEqual({ a2: 10 })
+    })
+  })
+
+  describe('an interactive park', () => {
+    it("leaves out only the Property's requested reviews, not its history", () => {
+      const result = plan({
+        heads: [head(ORG_A, 'p1', 0), head(ORG_A, 'p1', 1), head(ORG_A, 'p2', 1)],
+        excludedInteractivePropertyIds: [property('p1')],
+        limit: 20,
+      })
+
+      expect(stageCountsOf(result)).toEqual({ 'p1@1': 10, 'p2@1': 10 })
+    })
+
+    it("leaves another Property's requested review eligible", () => {
+      const result = plan({
+        heads: [head(ORG_A, 'p1', 0), head(ORG_A, 'p2', 0)],
+        excludedInteractivePropertyIds: [property('p1')],
+      })
+
+      expect(stageCountsOf(result)).toEqual({ 'p2@0': 10 })
+    })
+  })
+
+  describe('requested reviews and history are planned apart', () => {
+    const interactive = { perProperty: 2, perOrganization: 4 }
+
+    it('gives an Organization with a requested review both its interactive and its background slots', () => {
+      const result = plan({
+        heads: [
+          head(ORG_A, 'p1', 0),
+          head(ORG_A, 'p1', 1),
+          head(ORG_A, 'p2', 1),
+          head(ORG_A, 'p3', 1),
+        ],
+        limit: 35,
+        perProperty: 31,
+        perOrganization: 31,
+        interactive,
+      })
+
+      expect(stageCountsOf(result)).toEqual({
+        'p1@0': 2,
+        'p1@1': 11,
+        'p2@1': 10,
+        'p3@1': 10,
+      })
+    })
+
+    it("sets an Organization's history stage from its history alone", () => {
+      const result = plan({
+        heads: [head(ORG_A, 'p1', 0), head(ORG_A, 'p2', 2), head(ORG_A, 'p3', 3)],
+        limit: 20,
+        interactive,
+      })
+
+      expect(stageCountsOf(result)).toEqual({ 'p1@0': 2, 'p2@2': 10 })
+    })
+
+    it('plans requested reviews first when the limit is short', () => {
+      const result = plan({
+        heads: [head(ORG_A, 'p1', 0), head(ORG_A, 'p1', 1), head(ORG_B, 'b1', 1)],
+        limit: 3,
+        interactive,
+      })
+
+      expect(stageCountsOf(result)).toEqual({ 'p1@0': 2, 'p1@1': 1 })
+    })
+
+    it("starts an Organization's requested reviews from the interactive cursor", () => {
+      const heads = [head(ORG_A, 'p1', 0), head(ORG_A, 'p2', 0), head(ORG_A, 'p3', 1)]
+
+      const result = plan({
+        heads,
+        limit: 2,
+        interactive: { ...interactive, propertyCursors: new Map([[ORG_A, 1]]) },
+        propertyCursors: new Map([[ORG_A, 0]]),
+      })
+
+      expect(stageCountsOf(result)).toEqual({ 'p2@0': 1, 'p1@0': 1 })
+      expect(result[0]?.propertyId).toBe(property('p2'))
     })
   })
 

@@ -290,16 +290,19 @@ export type AiReviewAnalysisBacklogPort = Readonly<{
   ): Promise<void>
   /**
    * Claim queued entries that are ready, by age stage (ADR 0058,
-   * `review-analysis-stages.ts`): each Organization works its own lowest
-   * stage, its Properties in that stage share it, and Organizations take turns
-   * from the one `turn` names, each through its Properties from its own
+   * `review-analysis-stages.ts`). Requested reviews (stage 0) and history are
+   * planned apart, requested reviews first under the `interactive` caps. For
+   * history each Organization works its own lowest history stage, its
+   * Properties in that stage share it, and Organizations take turns from the
+   * one `turn` names, each through its Properties from its own
    * `propertyCursors` offset. Within a Property the newest review goes first.
-   * At most `perProperty` for each Property, `perOrganization` for each
-   * Organization and `limit` in total, and no more than a listed
-   * Organization's or Property's room; scopes in the exclusion
-   * lists are left out as if they had no work, those in the background lists
-   * only for entries of stage 1 and later. A claim expires
-   * after `leaseMillis`; an expired claim is queued again only by
+   * History gets at most `perProperty` for each Property, `perOrganization`
+   * for each Organization and no more than a listed Organization's or
+   * Property's room; the claim at most `limit` in total. Scopes in the
+   * exclusion lists are left out as if they had no work, those in the
+   * background lists only for entries of stage 1 and later, and those in
+   * `excludedInteractivePropertyIds` only for stage 0. A claim expires after
+   * `leaseMillis`; an expired claim is queued again only by
    * `requeueExpiredClaims`, never taken here.
    */
   claimReady(
@@ -319,20 +322,28 @@ export type AiReviewAnalysisBacklogPort = Readonly<{
        * Scopes waited on because background work was refused there, and a
        * background pause: they leave out only entries of stage 1 and later.
        * A requested review (stage 0, interactive) stays eligible unless its
-       * Property is in `excludedPropertyIds`.
+       * Property is in `excludedPropertyIds` or
+       * `excludedInteractivePropertyIds`.
        */
       excludedBackgroundOrganizationIds?: ReadonlyArray<OrganizationId>
       excludedBackgroundPropertyIds?: ReadonlyArray<PropertyId>
       backgroundPaused?: boolean
       /**
-       * The interactive lane's own caps and room, for the Organizations
-       * working stage 0 (see `planReviewAnalysisHandOut`).
+       * Properties waited on because the interactive lane refused a requested
+       * review there: they leave out only requested reviews (stage 0), never
+       * the Property's history.
+       */
+      excludedInteractivePropertyIds?: ReadonlyArray<PropertyId>
+      /**
+       * The interactive lane's own caps, room and Property cursors, for
+       * requested reviews (see `planReviewAnalysisHandOut`).
        */
       interactive?: Readonly<{
         perProperty: number
         perOrganization?: number
         organizationRoom?: ReadonlyMap<OrganizationId, number>
         propertyRoom?: ReadonlyMap<PropertyId, number>
+        propertyCursors?: ReadonlyMap<OrganizationId, number>
         globalRoom?: number
       }>
     }>,

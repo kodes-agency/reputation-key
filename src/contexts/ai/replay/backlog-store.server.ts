@@ -85,14 +85,15 @@ const NEWEST_FIRST = sql`
 `
 
 /**
- * Each Property with a queued entry that is ready now, and the first such
- * entry in hand-out order. The Properties are found by a loose index scan
- * (one index probe per Property, however long its queue), and each head by one
- * backward probe of the same index; an entry waiting for a later attempt is
- * skipped by that probe, never counted. `priority` in the scan's order is what
- * makes it an index-only scan of `ai_review_analysis_backlog_age_ready_idx`
- * rather than a filtered scan of the review index, which also holds claimed
- * entries.
+ * Each Property with a queued entry that is ready now, and its first such
+ * entry of each priority in hand-out order: up to two heads, its best
+ * requested review and its best history entry, so the two lanes are planned
+ * apart. The Properties are found by a loose index scan (one index probe per
+ * Property, however long its queue), and each head by one backward probe of
+ * the same index per priority; an entry waiting for a later attempt is skipped
+ * by that probe, never counted. `priority` in the scan's order is what makes it
+ * an index-only scan of `ai_review_analysis_backlog_age_ready_idx` rather than
+ * a filtered scan of the review index, which also holds claimed entries.
  */
 async function readHeads(
   db: Database,
@@ -122,11 +123,13 @@ async function readHeads(
     SELECT queued_properties.organization_id, queued_properties.property_id,
       head.priority, head.reviewed_at
     FROM queued_properties
+    CROSS JOIN (VALUES ('interactive'::varchar), ('background'::varchar)) AS lane (priority)
     CROSS JOIN LATERAL (
       SELECT backlog.priority, backlog.reviewed_at
       FROM ai_review_analysis_backlog AS backlog
       WHERE backlog.organization_id = queued_properties.organization_id
         AND backlog.property_id = queued_properties.property_id
+        AND backlog.priority = lane.priority
         AND backlog.state = 'queued'
         AND backlog.next_attempt_at <= ${now}
       ORDER BY ${NEWEST_FIRST}
@@ -165,18 +168,29 @@ function handOutRow(item: ReviewAnalysisHandOut, nowEpochMillis: number): SQL {
   )`
 }
 
-/** Hand-out order for the entries one claim returns: by plan, then newest first. */
+/**
+ * Hand-out order for the entries one claim returns: by plan (requested reviews
+ * first; a Property is in the plan once per lane), then newest first.
+ */
 function handOutOrder(
   plan: ReadonlyArray<ReviewAnalysisHandOut>,
+  nowEpochMillis: number,
 ): (left: BacklogRow, right: BacklogRow) => number {
-  const position = new Map(plan.map((item, index) => [item.propertyId as string, index]))
+  const key = (property: string, lane: string) => `${lane}:${property}`
+  const position = new Map(
+    plan.map((item, index) => [
+      key(item.propertyId, reviewAnalysisStageRange(item.stage, nowEpochMillis).lane),
+      index,
+    ]),
+  )
+  const planned = (row: BacklogRow) =>
+    position.get(key(row.property_id, row.priority)) ?? 0
   const reviewed = (row: BacklogRow) =>
     row.reviewed_at === null || row.reviewed_at === undefined
       ? Number.POSITIVE_INFINITY
       : instant(row.reviewed_at, 'publication time')
   return (left, right) =>
-    (position.get(left.property_id) ?? 0) - (position.get(right.property_id) ?? 0) ||
-    Number(right.priority === 'interactive') - Number(left.priority === 'interactive') ||
+    planned(left) - planned(right) ||
     reviewed(right) - reviewed(left) ||
     Number(right.analysis_sequence) - Number(left.analysis_sequence)
 }
@@ -271,12 +285,14 @@ export const createAiReviewAnalysisBacklogAdapter = (
         excludedBackgroundOrganizationIds: input.excludedBackgroundOrganizationIds,
         excludedBackgroundPropertyIds: input.excludedBackgroundPropertyIds,
         backgroundPaused: input.backgroundPaused,
+        excludedInteractivePropertyIds: input.excludedInteractivePropertyIds,
         interactive: input.interactive,
       })
       if (plan.length === 0) return []
-      // One statement for the whole plan: per Property, its newest ready
-      // entries of the planned stage. SKIP LOCKED leaves an entry another
-      // claim is taking to that claim, so two claims never share one.
+      // One statement for the whole plan: per Property and lane, its newest
+      // ready entries of the planned stage (stage 0 is the interactive one).
+      // SKIP LOCKED leaves an entry another claim is taking to that claim, so
+      // two claims never share one.
       const result = await db.execute<BacklogRow>(sql`
         WITH plan (organization_id, property_id, take, lane, reviewed_before,
           reviewed_from, includes_unknown_time) AS (
@@ -321,7 +337,7 @@ export const createAiReviewAnalysisBacklogAdapter = (
           target.priority, target.attempts, target.first_started_at,
           target.reviewed_at
       `)
-      return [...result.rows].sort(handOutOrder(plan)).map(mapEntry)
+      return [...result.rows].sort(handOutOrder(plan, input.nowEpochMillis)).map(mapEntry)
     },
 
     async requeueExpiredClaims(input) {

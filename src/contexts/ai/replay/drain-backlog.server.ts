@@ -236,18 +236,25 @@ export function createDrainReviewAnalysisBacklog(
     /** Background-lane refusals: they hold back history, never a requested review. */
     busyOrganizations: new Map<OrganizationId, number>(),
     busyProperties: new Map<PropertyId, number>(),
-    /** A requested review's own lane was busy at its Property: holds back all of it. */
+    /**
+     * A requested review's own lane was busy at its Property: holds back its
+     * requested reviews only, never its history.
+     */
     busyInteractiveProperties: new Map<PropertyId, number>(),
     refusedProperties: new Map<PropertyId, number>(),
   }
   /** Advances the hand-out's rotation of Organizations from one claim to the next. */
   let turn = 0
   /**
-   * Where each Organization's rotation through its Properties stands, moved
-   * on by the entries the Organization was handed, so each of its Properties
-   * comes first in turn however often the Organization is served.
+   * Where each Organization's rotation through its Properties stands, one per
+   * lane, moved on by the entries of that lane the Organization was handed, so
+   * each of its Properties comes first in turn however often the Organization
+   * is served.
    */
-  const propertyCursors = new Map<OrganizationId, number>()
+  const propertyCursors = {
+    background: new Map<OrganizationId, number>(),
+    interactive: new Map<OrganizationId, number>(),
+  }
 
   /**
    * Return an entry a stop holds to the queue, untried: no attempt counted,
@@ -445,8 +452,8 @@ export function createDrainReviewAnalysisBacklog(
     }
     if (outcome.kind !== 'busy') return
     // A requested review waits in the interactive lane, which history does
-    // not use: its refusal holds back only its own Property, and no
-    // background wait is made of it.
+    // not use: its refusal holds back only its own Property's requested
+    // reviews, and no background wait is made of it.
     if (entry.priority === 'interactive') {
       waitUntil(
         waits.busyInteractiveProperties,
@@ -473,12 +480,10 @@ export function createDrainReviewAnalysisBacklog(
    */
   function busyUntil(entry: AiReviewAnalysisBacklogEntry): number | null {
     const at = now()
-    const own = waits.busyInteractiveProperties.get(entry.propertyId) ?? 0
     const until =
       entry.priority === 'interactive'
-        ? own
+        ? (waits.busyInteractiveProperties.get(entry.propertyId) ?? 0)
         : Math.max(
-            own,
             waits.laneBusyUntil,
             waits.busyOrganizations.get(entry.organizationId) ?? 0,
             waits.busyProperties.get(entry.propertyId) ?? 0,
@@ -712,13 +717,10 @@ export function createDrainReviewAnalysisBacklog(
             perProperty: AI_ADMISSION_IN_FLIGHT.property.background,
             perOrganization: AI_ADMISSION_IN_FLIGHT.organization.background,
             limit: free,
-            // Scopes waiting for a retry time that policy or a requested
-            // review's own lane gave: all their work waits.
+            // Scopes waiting for a retry time that policy gave: all their
+            // work waits.
             excludedOrganizationIds: [],
-            excludedPropertyIds: [
-              ...stillWaiting(waits.busyInteractiveProperties, claimedAt),
-              ...stillWaiting(waits.refusedProperties, claimedAt),
-            ],
+            excludedPropertyIds: stillWaiting(waits.refusedProperties, claimedAt),
             // Scopes the background lane refused: history waits, a requested
             // review does not.
             excludedBackgroundOrganizationIds: stillWaiting(
@@ -727,8 +729,14 @@ export function createDrainReviewAnalysisBacklog(
             ),
             excludedBackgroundPropertyIds: stillWaiting(waits.busyProperties, claimedAt),
             backgroundPaused: backgroundPaused(),
+            // Properties whose requested review the interactive lane refused:
+            // their requested reviews wait, their history does not.
+            excludedInteractivePropertyIds: stillWaiting(
+              waits.busyInteractiveProperties,
+              claimedAt,
+            ),
             turn,
-            propertyCursors: new Map(propertyCursors),
+            propertyCursors: new Map(propertyCursors.background),
             organizationRoom: roomUnder(
               held.background.organizations,
               AI_ADMISSION_IN_FLIGHT.organization.background,
@@ -753,6 +761,7 @@ export function createDrainReviewAnalysisBacklog(
                 AI_ADMISSION_IN_FLIGHT.global.interactive -
                   sumOf(held.interactive.organizations),
               ),
+              propertyCursors: new Map(propertyCursors.interactive),
             },
           })
         } catch (error) {
@@ -760,7 +769,9 @@ export function createDrainReviewAnalysisBacklog(
         }
         turn += 1
         counts.claimed += entries.length
-        for (const entry of entries) addTo(propertyCursors, entry.organizationId, 1)
+        for (const entry of entries) {
+          addTo(propertyCursors[entry.priority], entry.organizationId, 1)
+        }
         state.cameBackShort = entries.length < free
         state.finishedSinceClaim = 0
         state.claims += 1

@@ -1280,9 +1280,10 @@ the eligibility/watermark defect.
 publication time (ADR 0058, amendment 2026-12-04): stage 0 is a review a manager
 asked for (`priority = 'interactive'`), stage 1 was published within 372 days or
 has no stored date (`reviewed_at IS NULL`), stage 2 within 760 days, stage 3 is
-older. Within one Organization every Property finishes a stage before any starts
-the next, and Organizations take turns, so one Organization's long history never
-holds another's. A big Property's older reviews waiting while its newest are
+older. Requested reviews are handed out first and beside history, never instead
+of it. Within one Organization every Property finishes a history stage before any
+starts the next, and Organizations take turns, so one Organization's long history
+never holds another's. A big Property's older reviews waiting while its newest are
 done is therefore the plan, not a stall. Read the depth by stage with
 identifiers and counts only:
 
@@ -1312,7 +1313,8 @@ alone until the retry time, which the entries carry in `next_attempt_at`. A
 global background refusal pauses history only (stage 1 and later): requested
 reviews (stage 0) keep being claimed under the interactive lane's own caps. An
 Organization refusal skips only that Organization's history; a Property refusal
-only that Property's. While the global background lane is busy the drain still
+only that Property's. An interactive refusal of a requested review skips only
+that Property's requested reviews until its retry time; its history goes on. While the global background lane is busy the drain still
 fires every 5 seconds, runs `requeueExpiredClaims` and one heads read, and claims
 only requested reviews. A short claim is followed by another within one slice
 (1 second or less), so while analyses are in flight or a scope is parked the pump
