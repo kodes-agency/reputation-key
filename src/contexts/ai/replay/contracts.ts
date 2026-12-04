@@ -2,6 +2,17 @@ import type { OrganizationId, PropertyId, ReviewId } from '#/shared/domain/ids'
 import { AI_ADMISSION_IN_FLIGHT, type AiAdmissionLane } from '../domain/admission-lanes'
 
 export const AI_REVIEW_ANALYSIS_ENROLLMENT_SAFETY_CEILING = 10_000
+/** Reviews one history replay page pins, in one transaction. */
+export const AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE = 100
+/**
+ * Queued and claimed analyses of a Property from which an enrollment stops
+ * pinning history and waits for the queue to drain. Enough work for the drain
+ * between two advances, small enough that the queue never holds a Property's
+ * whole history.
+ */
+export const AI_REVIEW_ANALYSIS_ENROLLMENT_LOW_WATER = 1_000
+/** Pages one advance of an enrollment may pin while the queue is below low water. */
+export const AI_REVIEW_ANALYSIS_ENROLLMENT_PAGES_PER_ADVANCE = 5
 export const EMPTY_REVIEW_ANALYSIS_REVISION_SET_DIGEST =
   'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
 
@@ -176,7 +187,16 @@ export type ReviewAnalysisEnrollmentStorePort = Readonly<{
   applyAuthorizationLifecycle(
     input: AiAuthorizationLifecycleTrigger,
   ): Promise<AiAuthorizationLifecycleApplyResult>
-  listActionable(limit: number): Promise<ReadonlyArray<ReviewAnalysisEnrollmentHead>>
+  /**
+   * Queued and running enrollments, oldest first. With `after`, only those
+   * past that enrollment's place in the order (its `created_at`, then id): the
+   * sweep resumes there so a long-running enrollment cannot keep the same page
+   * at the front. An unknown `after` yields an empty page.
+   */
+  listActionable(
+    limit: number,
+    after?: string | null,
+  ): Promise<ReadonlyArray<ReviewAnalysisEnrollmentHead>>
   reconcile(
     input: Readonly<{
       enrollmentId: string
@@ -184,8 +204,32 @@ export type ReviewAnalysisEnrollmentStorePort = Readonly<{
       expectedFence: ReviewAnalysisEnrollmentFence
       correlationId: string
       occurredAt: Date
+      /**
+       * Revisions earlier pages of the same advance pinned. The outbox relay
+       * has not delivered them to the queue yet, so they count towards the
+       * low-water mark on top of the queue depth. Zero when absent.
+       */
+      alreadyPinnedRevisionCount?: number
     }>,
   ): Promise<ReviewAnalysisEnrollmentReconcileResult>
+  /**
+   * Pin one review a manager asked for ahead of the feed (stage 0, ADR 0058):
+   * when the Property's queued or running enrollment would still pin it, it
+   * is pinned now as a page of one, under the Property fence, and queued in
+   * the backlog with `interactive` priority. `not_eligible` when there is no
+   * such enrollment, when its fence is no longer `expectedFence` (the fence
+   * the caller's checks were made against), or the review is not one it
+   * would pin, including one a feed page has pinned meanwhile.
+   */
+  pinRequestedReview(
+    input: Readonly<{
+      organizationId: OrganizationId
+      propertyId: PropertyId
+      reviewId: ReviewId
+      expectedFence: ReviewAnalysisEnrollmentFence
+      occurredAt: Date
+    }>,
+  ): Promise<Readonly<{ status: 'pinned' | 'not_eligible' }>>
   approveAssistedReplay(
     input: Readonly<{
       enrollmentId: string
@@ -263,19 +307,71 @@ export type AiReviewAnalysisBacklogPort = Readonly<{
     }>,
   ): Promise<void>
   /**
-   * Claim ready entries: at most `perProperty` for each property, newest review
-   * first (interactive-priority entries ahead of the rest), and at most
-   * `limit` in total. A claim expires after `leaseMillis`, so a crashed drainer
-   * cannot strand an entry.
+   * Claim queued entries that are ready, by age stage (ADR 0058,
+   * `review-analysis-stages.ts`). Requested reviews (stage 0) and history are
+   * planned apart, requested reviews first under the `interactive` caps. For
+   * history each Organization works its own lowest history stage, its
+   * Properties in that stage share it, and Organizations take turns from the
+   * one `turn` names, each through its Properties from its own
+   * `propertyCursors` offset. Within a Property the newest review goes first.
+   * History gets at most `perProperty` for each Property, `perOrganization`
+   * for each Organization and no more than a listed Organization's or
+   * Property's room; the claim at most `limit` in total. Scopes in the
+   * exclusion lists are left out as if they had no work, those in the
+   * background lists only for entries of stage 1 and later, and those in
+   * `excludedInteractivePropertyIds` only for stage 0. A claim expires after
+   * `leaseMillis`; an expired claim is queued again only by
+   * `requeueExpiredClaims`, never taken here.
    */
   claimReady(
     input: Readonly<{
       nowEpochMillis: number
       leaseMillis: number
       perProperty: number
+      perOrganization?: number
       limit: number
+      excludedOrganizationIds: ReadonlyArray<OrganizationId>
+      excludedPropertyIds: ReadonlyArray<PropertyId>
+      turn: number
+      propertyCursors?: ReadonlyMap<OrganizationId, number>
+      organizationRoom?: ReadonlyMap<OrganizationId, number>
+      propertyRoom?: ReadonlyMap<PropertyId, number>
+      /**
+       * Scopes waited on because background work was refused there, and a
+       * background pause: they leave out only entries of stage 1 and later.
+       * A requested review (stage 0, interactive) stays eligible unless its
+       * Property is in `excludedPropertyIds` or
+       * `excludedInteractivePropertyIds`.
+       */
+      excludedBackgroundOrganizationIds?: ReadonlyArray<OrganizationId>
+      excludedBackgroundPropertyIds?: ReadonlyArray<PropertyId>
+      backgroundPaused?: boolean
+      /**
+       * Properties waited on because the interactive lane refused a requested
+       * review there: they leave out only requested reviews (stage 0), never
+       * the Property's history.
+       */
+      excludedInteractivePropertyIds?: ReadonlyArray<PropertyId>
+      /**
+       * The interactive lane's own caps, room and Property cursors, for
+       * requested reviews (see `planReviewAnalysisHandOut`).
+       */
+      interactive?: Readonly<{
+        perProperty: number
+        perOrganization?: number
+        organizationRoom?: ReadonlyMap<OrganizationId, number>
+        propertyRoom?: ReadonlyMap<PropertyId, number>
+        propertyCursors?: ReadonlyMap<OrganizationId, number>
+        globalRoom?: number
+      }>
     }>,
   ): Promise<ReadonlyArray<AiReviewAnalysisBacklogEntry>>
+  /**
+   * Return claimed entries whose lease has run out to the queue, ready now, so
+   * a crashed or stopped drainer cannot strand them. Their first start is kept:
+   * the attempt was taken. Returns how many came back.
+   */
+  requeueExpiredClaims(input: Readonly<{ nowEpochMillis: number }>): Promise<number>
   /**
    * Claim the newest waiting entry for one review and mark it interactive.
    * Null when the review has nothing waiting or its entry is already claimed.
@@ -362,15 +458,24 @@ export type AiReviewAnalysisReopenPort = Readonly<{
 /** How long a drainer owns a claimed entry before another may take it. */
 export const AI_BACKLOG_CLAIM_LEASE_MILLIS = 3 * 60_000
 /**
- * Provider calls one drain runs at once. It equals an organization's
- * background in-flight budget, so one organization's import can use the whole
- * drain. It stays below the worker's database pool: an analysis holds a client
- * only for one short transaction at a time, never across its provider call.
+ * Provider calls the drain keeps in flight. It equals the global background
+ * in-flight cap, for one worker replica, so the drain alone can fill the lane;
+ * the Organization and Property caps (90% of it) keep any one tenant from
+ * taking every slot. It stays below the worker's database pool: an analysis
+ * holds a client only for one short transaction at a time, never across its
+ * provider call.
  */
-export const AI_BACKLOG_DRAIN_CONCURRENCY = AI_ADMISSION_IN_FLIGHT.organization.background
+export const AI_BACKLOG_DRAIN_CONCURRENCY = AI_ADMISSION_IN_FLIGHT.global.background
 /**
- * A drain keeps claiming rounds for this long, then leaves the rest to the
- * next tick. It stays under the worker's 25-second shutdown budget, so a
- * deploy rarely interrupts a round.
+ * Pool clients the drain can hold at once: one per analysis in flight, plus
+ * the claim that refills free slots and the enrollment top-up, both of which
+ * run while analyses are in flight.
  */
-export const AI_BACKLOG_DRAIN_TIME_BUDGET_MILLIS = 20_000
+export const AI_BACKLOG_DRAIN_PEAK_CLIENTS = AI_BACKLOG_DRAIN_CONCURRENCY + 2
+/**
+ * How long one drain keeps claiming. It then stops claiming and lets the
+ * analyses in flight finish (each ends by its provider deadline), and the next
+ * firing starts a fresh drain. The drain job's timeout covers this window, the
+ * longest provider deadline and a margin.
+ */
+export const AI_BACKLOG_CLAIM_WINDOW_MILLIS = 120_000

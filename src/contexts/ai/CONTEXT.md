@@ -115,7 +115,38 @@ of stalling. Changed snapshots invalidate assisted approval; a population over
 replay evidence remains a durable stalled state, visible as needing attention.
 
 Property locks precede enrollment and Review locks on every page. Settlement
-and outstanding-analysis checks still govern catch-up. Worker drain budgets,
+and outstanding-analysis checks still govern catch-up.
+
+The feed keeps the queue topped up without rescanning (ADR 0060, amendment
+2026-12-04). An advance starts with two plain reads, the enrollment row and the
+Property's queue depth (queued and claimed entries, counted to 1,000), and takes
+no lock when there is nothing to do. It pins pages of
+`AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE` (100, in `replay/contracts.ts`), newest
+publication time first (`review_source_contents.reviewed_at`), while the queue
+depth plus what the call pinned is below `AI_REVIEW_ANALYSIS_ENROLLMENT_LOW_WATER`
+(1,000), at most `AI_REVIEW_ANALYSIS_ENROLLMENT_PAGES_PER_ADVANCE` (5) pages per
+call. The population snapshot is recounted only for an enrollment awaiting
+assisted approval, for a page that finds more than the stored count or nothing,
+and at the final settle step. A review a manager asks for that the enrollment
+would still pin is pinned at once, whatever the queue depth, by the same step
+with a page of one (`pinRequestedReview`), and queued with `interactive`
+priority in that transaction. The request first makes the feed's own checks
+(shared with `advance`: `isFeedableEnrollment` says the enrollment is queued or
+running; `resolveEnrollmentFeedGate` says its authorization still matches its
+fence and the AI execution controls accept work); when one refuses it writes nothing, does not retire the
+enrollment, and answers `not_pending`, and the feed pins the review once the
+checks pass. A review already waiting in the backlog is handed to the worker only
+while the execution controls accept work, otherwise it answers `not_pending`. Between a feed page pinning a review and the
+relay delivering its event, a request for that review answers `not_pending`;
+that is accepted. Caught-up verification runs only when nothing is
+left to pin and the Property's queue is empty; its slow reads run outside the
+fence first and are confirmed once under it. An enrollment can wait in `running`
+while the Property's queue is at 1,000 or its replayed analyses are still
+queued; that is pacing, not a stall. The pure step planner is
+`domain/review-analysis-enrollment-step.ts`; the phased reconcile is
+`replay/enrollment-reconcile.server.ts`; row helpers are in
+`replay/enrollment-row.server.ts`; candidate reads are in
+`replay/enrollment-candidates.server.ts`. Worker drain budgets,
 the approval command and orphan-sequence release retain their existing roles.
 
 ## Model
@@ -772,10 +803,67 @@ order, and only then reserves the budget. Whether an admission is open,
 charged or released is read from that reservation; an operation admits again
 only after a release at zero cost, and the reservation reaper charges every
 stale reservation in full. Historical and backfill analysis events queue their provider work in
-`ai_review_analysis_backlog`, which a 5-second drain empties newest review
-first, sixteen analyses at a time, and records an enrollment caught up as soon as
-its last review settles; a review opened in the Inbox is analysed ahead of the
-queue. The drain's schedule is tenant-cross, so it asks current platform policy
+`ai_review_analysis_backlog` (`src/shared/db/schema/ai-review-analysis-backlog.schema.ts`),
+which a 5-second drain empties as a pump (ADR 0058, amendment 2026-12-04) and
+records an enrollment caught up as soon as its last review settles; a review
+opened in the Inbox is analysed ahead of the queue, pinned first on its own
+when the enrollment has not reached it yet. The pump keeps
+`AI_BACKLOG_DRAIN_CONCURRENCY` analyses in flight (the global background
+in-flight cap), refills freed slots in batches with one claim statement per
+batch, claims for 120 seconds (`AI_BACKLOG_CLAIM_WINDOW_MILLIS`) and lets the
+tail finish; the job's timeout is 240 seconds. It first returns claims past their
+lease to the queue with `requeueExpiredClaims`, so `claimReady` reads only queued
+rows. History is worked in age stages by the review's own publication time,
+stored in the queue's `reviewed_at` column at enqueue (null from an older image,
+treated as stage 1): stage 0 is an entry a manager asked for (interactive), stage
+1 is within 372 days or of unknown date, stage 2 within 760 days, stage 3 older
+(`domain/review-analysis-stages.ts`). Requested reviews are planned in their own
+lane, first and beside history, from each Property's best requested review; the
+history plan reads each Property's best history entry, so a requested review
+never holds its Organization's history back. Within one Organization every
+Property finishes a history stage before any starts the next, and Organizations
+take turns, so the hand-out is by Organization turns, not by Property. Two indexes serve it:
+`ai_review_analysis_backlog_age_ready_idx` for the hand-out and
+`ai_review_analysis_backlog_claimed_idx` for lapsed claims. The drain parks a
+scope a refusal names (global, Organization or Property) until its retry time and
+the hand-out leaves it out. A retry before any provider attempt waits too: an
+unavailable lane store (`admission_unavailable`) or language runtime
+(`language_runtime_unavailable`) pauses all history until the retry
+time, and a Property profile that cannot be read (`property_profile_*`) leaves that
+Property out until then; other retries wait for nothing. A pump logs its first 5
+thrown entries one by one and the rest in one summary line (count and error names). The pump caps itself: it holds at most
+`AI_ADMISSION_IN_FLIGHT.organization.background` per Organization and
+`.property.background` per Property, counted apart from the interactive lane,
+so its own claims do not provoke in-flight refusals. A short claim is followed by
+another within one slice (`IDLE_CHECK_MILLIS`, 1 second); with nothing in flight
+it sleeps in slices and claims after every slice until the earliest parked
+Organization or Property can be asked again. A park from a background-lane refusal
+(Organization, Property or the global background pause) holds back history
+(stage 1 and later) only; a requested review (stage 0) is held to the interactive
+lane's own caps and room, and an interactive refusal parks only its Property's
+requested reviews, never that Property's history. `claimReady` takes the optional
+`perOrganization`, `organizationRoom`, `propertyRoom`,
+`excludedBackgroundOrganizationIds`, `excludedBackgroundPropertyIds`,
+`backgroundPaused`, `excludedInteractivePropertyIds` and `interactive` (the
+interactive lane's caps, room and Property cursor); `excludedOrganizationIds` is
+always empty from the pump. Each Organization's Properties rotate from a
+per-Organization cursor, one per lane, that the drain advances by the entries of
+that lane the Organization was handed; only Organizations rotate by turn. Enrollment top-ups run only from the pump and start nothing after
+abort, close or the end of the claim window; the pump's end waits only for the one
+already running, and `drainReview` advances only its own Property. The enrollment
+sweep rotates: `listActionable(limit, after?)` returns queued and running
+enrollments oldest first past an optional resume enrollment; the sweep keeps the
+resume point in process memory, serialises overlapping ticks, waits at most 30
+seconds on a previous read (a stale read that settles late cannot move the resume
+point), wraps on a short or empty page and visits every actionable enrollment
+within `ceil(n / batch)` ticks. Once the worker is closing (or the job signal aborts) the sweep starts no further enrollment and the feed no further page, and the pump's enrollment top-up is handed the same stop so it starts no further page either (the outbox consumer's advance on a delivered event and `drainReview`'s advance of its own Property carry no stop: each is one bounded advance); the one in progress finishes and commits, and the unvisited rest of a page (including an enrollment the stop reached before its first page, which is neither counted as visited nor as waiting for a replay) is given back to the cursor so the next tick resumes after the last enrollment visited. A restart restarts from the oldest; several
+processes rotate independently. A full page is logged at info, not warn. Limits come from one constant,
+`AI_BACKGROUND_ANALYSES_PER_MINUTE` in `domain/admission-lanes.ts` (first step 350,
+target 700): Organization and Property get 90% of the rate and of the in-flight
+cap, in flight is rate / 10, and a rate step is a deploy that changes that one
+number. A busy admission carries its widest `scope` (`global`, `organization` or
+`property`; background draft caps count as `organization`), and the
+analyze-review-event retry result carries it as `admissionScope`. The drain's schedule is tenant-cross, so it asks current platform policy
 about each claimed entry's own Organization and Property before analysing it
 (ADR 0032): an entry refused by the kill switch, a suspension or the allowlist
 goes back to the queue untried, with no attempt counted and nothing settled,
@@ -806,6 +894,9 @@ unreadable language runtime and a preparation refusal are never settled against 
 review: it stays runnable until the cause clears. Guest voice reads a review settled
 without an analysis by the sequence Review issued for it, so an unsupported language
 no longer holds a figure provisional; a newer sequence still waits.
+The settled counter is no longer recounted on every result: a head whose counter
+is 0 is brought to the ledger once, and a counter above 0 only increments; drift
+above 0 is repaired by the runbook section 22 statement.
 Reply Draft provider output remains session-ephemeral until an explicit,
 atomically revalidated adoption creates Review-owned draft content.
 
@@ -852,7 +943,11 @@ review's latest ready v3 contribution and its effective mentions in one statemen
 aggregate head's share lock, with the Property's issues. A review is counted only where both agree
 on its revision, analysis sequence and day, so an analysis of a review that has since gone or
 changed is never counted; a review with text that has no analysis yet makes the figures
-`provisional`, which also withdraws any claim of change. Issue impact figures are `issueStatistics`'
+provisional. There are two flags: `windowProvisional` (a text review inside the shown
+window is unanalysed) and `comparisonProvisional` (the window, or the 12 months before
+it, still waits); only `comparisonProvisional` withdraws any claim of change. Reviews
+older than both periods never matter, and the age stages are why the window clears
+before the comparison. Issue impact figures are `issueStatistics`'
 (`read-models/issue-statistics.ts`), the PR-1 engine's: an issue is one thing under one topic
 (`ai_property_issue_groups`), counted in reviews, not mentions; three complaint reviews enter Fix
 first, ranked Urgent first, then by stars at stake; one or two are Watch; praise is Guests love;
@@ -891,7 +986,7 @@ One shared grouping pass assigns each urgent review to its primary surviving
 negative issue and reason, else a fixed reason-only group. Safety-topic complaints
 win, then strength, then ordinal. Hidden issues stay in concerns. Group counts
 are distinct from report counts, recency/counts use urgent members only, and
-coverage is complete/provisional. Small states use the same selected-window path
+coverage is complete or provisional by `windowProvisional`. Small states use the same selected-window path
 before returning: the year decides eligibility, while selected-window basis,
 concerns and up to three previews describe exactly the selected days. Failed
 facts reads are preparing, never quiet zeroes.

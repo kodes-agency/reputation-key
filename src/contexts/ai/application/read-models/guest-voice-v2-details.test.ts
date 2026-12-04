@@ -168,7 +168,8 @@ it('keeps the manager issue title on each row while preserving distinct, unique-
     window: '30d',
     startLocalDate: '2026-09-02',
     endLocalDate: '2026-10-01',
-    provisional: false,
+    windowProvisional: false,
+    comparisonProvisional: false,
     groups: new Map([
       [
         'room',

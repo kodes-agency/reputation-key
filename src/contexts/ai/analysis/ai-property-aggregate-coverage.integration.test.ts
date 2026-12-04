@@ -302,7 +302,7 @@ describe.sequential('AI output store analysis persistence (real PostgreSQL)', ()
     })
 
     describe('a head that already missed a stale sequence before the head counted it', () => {
-      it('is brought back to the ledger when the next sequence is applied', async () => {
+      it('is not repaired by the next result once it counts something; the operator statement below repairs it', async () => {
         await seedAnalysis(REVIEW_A_ID, 2)
         await seedAnalysis(REVIEW_B_ID, 3)
         await setSequences({ review: REVIEW_A_ID, sequence: 2 }, 3)
@@ -316,21 +316,24 @@ describe.sequential('AI output store analysis persistence (real PostgreSQL)', ()
         await setSequences({ review: REVIEW_B_ID, sequence: 3 }, 3)
         await expect(apply(REVIEW_B_ID, 3)).resolves.toMatchObject({ status: 'applied' })
 
+        // The result counts itself and nothing else: reading the ledger on
+        // every result is what this path no longer does.
         await expect(settledCounts()).resolves.toEqual({
-          headCounter: 3,
+          headCounter: 2,
           ledgerRows: 3,
           aggregateRevision: 2,
         })
+        // Until the operator statement below runs the Property still awaits one.
         await expect(readWindow()).resolves.toMatchObject({
           coverage: {
-            settledAnalysisCount: 3,
+            settledAnalysisCount: 2,
             expectedAnalysisCount: 3,
-            awaitingAnalysisCount: 0,
+            awaitingAnalysisCount: 1,
           },
         })
       })
 
-      it('is brought back to the ledger when the next settlement is itself stale', async () => {
+      it('is not repaired by a stale settlement either, and a stale one counts one', async () => {
         await seedAnalysis(REVIEW_A_ID, 3)
         await setSequences({ review: REVIEW_A_ID, sequence: 3 }, 3)
         await apply(REVIEW_A_ID, 3)
@@ -341,12 +344,26 @@ describe.sequential('AI output store analysis persistence (real PostgreSQL)', ()
         })
 
         await expect(settledCounts()).resolves.toEqual({
-          headCounter: 3,
+          headCounter: 2,
           ledgerRows: 3,
           aggregateRevision: 1,
         })
-        await expect(readWindow()).resolves.toMatchObject({
-          coverage: { awaitingAnalysisCount: 0 },
+      })
+
+      it('is brought to the ledger when its counter is still 0', async () => {
+        // The head does not exist yet: its first settlement finds two ledger
+        // rows it never counted and takes the ledger's number.
+        await seedUncountedSettlement(REVIEW_A_ID, 1)
+        await seedUncountedSettlement(REVIEW_B_ID, 2)
+        await seedAnalysis(REVIEW_A_ID, 3)
+        await setSequences({ review: REVIEW_A_ID, sequence: 3 }, 3)
+
+        await expect(apply(REVIEW_A_ID, 3)).resolves.toMatchObject({ status: 'applied' })
+
+        await expect(settledCounts()).resolves.toEqual({
+          headCounter: 3,
+          ledgerRows: 3,
+          aggregateRevision: 1,
         })
       })
 
@@ -363,6 +380,21 @@ describe.sequential('AI output store analysis persistence (real PostgreSQL)', ()
 
         await expect(headCountersByProfile()).resolves.toEqual({ 1: 1, 2: 1 })
         await expect(settledCounts()).resolves.toMatchObject({ ledgerRows: 2 })
+      })
+
+      it('opens a rolled generation at 1 however many ledger rows the epoch holds', async () => {
+        await seedAnalysis(REVIEW_A_ID, 1)
+        await setSequences({ review: REVIEW_A_ID, sequence: 1 }, 4)
+        await apply(REVIEW_A_ID, 1)
+        await seedUncountedSettlement(REVIEW_A_ID, 2)
+        await seedUncountedSettlement(REVIEW_A_ID, 3)
+
+        await expect(advanceWithoutAnalysis(REVIEW_B_ID, 4, 2)).resolves.toMatchObject({
+          status: 'applied',
+        })
+
+        await expect(headCountersByProfile()).resolves.toEqual({ 1: 1, 2: 1 })
+        await expect(settledCounts()).resolves.toMatchObject({ ledgerRows: 4 })
       })
     })
 

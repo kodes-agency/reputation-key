@@ -67,6 +67,7 @@ describe('Guest voice page and summary periods', () => {
     )
     expect(built.current).toEqual([])
     expect(built.population.textReviews).toBe(1)
-    expect(built.provisional).toBe(true)
+    expect(built.windowProvisional).toBe(true)
+    expect(built.comparisonProvisional).toBe(true)
   })
 })

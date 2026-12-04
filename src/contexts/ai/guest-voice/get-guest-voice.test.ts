@@ -153,7 +153,8 @@ describe('readGuestVoiceV2 the page', () => {
       window: '30d',
       endLocalDate: END,
       startLocalDate: '2026-07-22',
-      provisional: false,
+      windowProvisional: false,
+      comparisonProvisional: false,
       basis: { textReviewCount: 65, starOnlyCount: 0 },
     })
     // The 12 months before the window are read with it: one read of two years.
@@ -222,11 +223,12 @@ describe('readGuestVoiceV2 the page', () => {
     const draft = drafted(await read(input))
 
     if (draft.read.status !== 'ready') throw new Error('expected a ready page')
-    expect(draft.read.provisional).toBe(true)
+    expect(draft.read.windowProvisional).toBe(true)
+    expect(draft.read.comparisonProvisional).toBe(true)
     expect(draft.read.whatChanged).toEqual([])
   })
 
-  it('makes the figures provisional while the Property’s analysis is behind', async () => {
+  it('shows final figures while only older history still awaits its analysis', async () => {
     const { read } = harness({
       population,
       facts: {
@@ -241,7 +243,24 @@ describe('readGuestVoiceV2 the page', () => {
 
     const draft = drafted(await read(input))
 
-    expect(draft.read.status === 'ready' && draft.read.provisional).toBe(true)
+    expect(draft.read.status === 'ready' && draft.read.windowProvisional).toBe(false)
+    expect(draft.read.status === 'ready' && draft.read.comparisonProvisional).toBe(false)
+  })
+
+  it('keeps the window final while only the 12 months before it still await analysis', async () => {
+    const { read } = harness({
+      population: [...population, counted(900, '2026-03-01')],
+      facts: { reviews },
+    })
+
+    const draft = drafted(await read(input))
+
+    if (draft.read.status !== 'ready') throw new Error('expected a ready page')
+    expect(draft.read.windowProvisional).toBe(false)
+    expect(draft.read.comparisonProvisional).toBe(true)
+    expect(draft.read.whatChanged).toEqual([])
+    expect(draft.read.seriousConcerns.coverage).toBe('complete')
+    expect(draft.read.fixFirst[0]?.statistics.reviewCount).toBe(5)
   })
 
   it('reads the window the manager asked for with the 12 months before it', async () => {
@@ -484,7 +503,8 @@ describe('calendar history never clips the selected rolling year', () => {
     })
     expect(draft.read).toMatchObject({
       status: 'ready',
-      provisional: false,
+      windowProvisional: false,
+      comparisonProvisional: false,
       basis: { textReviewCount: 10, analysedTextReviewCount: 10 },
       seriousConcerns: { groupCount: 1, reviewCount: 1 },
     })

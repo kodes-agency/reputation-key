@@ -35,46 +35,99 @@ export const AI_BACKGROUND_DRAFT_RATE_PER_MINUTE = Object.freeze({
 export const AI_ADMISSION_LEASE_MILLIS = 90_000
 
 /**
- * The provider account's per-minute limits for the pinned model (`gpt-6-luna`),
- * read on 2026-10-30 from the `x-ratelimit-limit-requests` and
- * `x-ratelimit-limit-tokens` headers on the beta key. The provider counts a
- * request's output ceiling against the token limit before it answers.
+ * The provider account's per-minute limits for the pinned model (`gpt-6-luna`).
+ * The account moved to the Launch tier on 2026-12-04; these are the figures on
+ * the owner's OpenAI limits page that day (they were 5,000 requests and
+ * 2,000,000 tokens before). The provider counts a request's output ceiling
+ * against the token limit before it answers.
  */
 export const AI_PROVIDER_ACCOUNT_LIMITS_PER_MINUTE = Object.freeze({
-  requests: 5_000,
-  tokens: 2_000_000,
+  requests: 10_000,
+  tokens: 10_000_000,
 })
 
 /**
- * Admissions per sliding minute. The background lane is sized against the
- * provider account, not against drafts, which have their own lane: a v3
- * analysis counts about 7,900 tokens (about 3,800 of input plus the
- * 4,096-token output ceiling), and both global lanes together stay under half
- * of either account limit. Half of the token limit is 126 analyses a minute, so
- * the global background lane admits 125. One property may use its
- * organization's whole background budget, so a single import runs as fast as
- * the account allows. The interactive lane is sized against a manager: a draft
+ * Review analyses per minute the background lane may admit across the whole
+ * account. This is the one number a rate step changes: the rates and the
+ * in-flight caps below are derived from it. The first deployed step is 350; the
+ * target is 700, which the provider limits above already carry (a v3 analysis
+ * counts about 7,900 tokens, so 700 a minute is about 5.5 million of the 10
+ * million, and both lanes together stay under 60% of the token limit and 50% of
+ * the request limit). Raising it is a deploy, never a runtime setting; the
+ * emergency stop stays `pnpm ops ai-control`.
+ */
+export const AI_BACKGROUND_ANALYSES_PER_MINUTE = 350
+
+/**
+ * Share of the global background budget one organization may use. It stays a
+ * little below the global figure so that one organization's history can never
+ * take every slot: another organization's reviews analysed on delivery always
+ * find room.
+ */
+const ORGANIZATION_BACKGROUND_SHARE = 0.9
+
+/**
+ * Background slots needed to carry a rate. An analysis takes about 5.5 s end to
+ * end on the beta, so one slot does about 11 a minute; a tenth of the rate in
+ * slots leaves about 10% headroom, which keeps the rate, not the slot count, the
+ * binding limit.
+ */
+function backgroundSlotsFor(analysesPerMinute: number): number {
+  return Math.ceil(analysesPerMinute / 10)
+}
+
+function organizationShare(globalBackground: number): number {
+  return Math.floor(globalBackground * ORGANIZATION_BACKGROUND_SHARE)
+}
+
+/**
+ * Admissions per sliding minute. The background lane is derived from
+ * `AI_BACKGROUND_ANALYSES_PER_MINUTE`: the global figure is that rate, and an
+ * organization or one property may use 90% of it, so a single import can run
+ * almost as fast as the account allows while leaving the rest to other
+ * organizations. Property limits equal the organization's until the load test
+ * says otherwise. The interactive lane is sized against a manager: a draft
  * takes about ten seconds, so Draft, Shorter, Tone and Try again straight through
  * ask for six a minute, and that must never read as other requests being busy.
  */
 export const AI_ADMISSION_RATE_PER_MINUTE: ScopeBudget = Object.freeze({
-  global: Object.freeze({ interactive: 24, background: 125 }),
-  organization: Object.freeze({ interactive: 12, background: 120 }),
-  property: Object.freeze({ interactive: 6, background: 120 }),
+  global: Object.freeze({
+    interactive: 24,
+    background: AI_BACKGROUND_ANALYSES_PER_MINUTE,
+  }),
+  organization: Object.freeze({
+    interactive: 12,
+    background: organizationShare(AI_BACKGROUND_ANALYSES_PER_MINUTE),
+  }),
+  property: Object.freeze({
+    interactive: 6,
+    background: organizationShare(AI_BACKGROUND_ANALYSES_PER_MINUTE),
+  }),
 })
 
 /**
- * Concurrent provider calls. For history these, not the rates, set the pace: an
- * analysis takes about 5 s (p50 4.8 s, p90 9.3 s end to end on the beta,
- * 2026-10-30), so 8 at a time ran 45 to 60 a minute against a rate budget of
- * 120. A drain runs as many at once as an organization may have in flight
- * (`AI_BACKLOG_DRAIN_CONCURRENCY`); the global 24 leaves the rest of the lane to
- * reviews analysed on delivery.
+ * Concurrent provider calls. For history these, with the end-to-end time of an
+ * analysis (p50 4.8 s, p90 9.3 s on the beta, 2026-10-30), set the pace as much
+ * as the rates do, so the background caps are sized from the rate (see
+ * `backgroundSlotsFor`); the organization and property caps are 90% of the
+ * global one, as for the rates. The drain keeps the global cap in flight
+ * (`AI_BACKLOG_DRAIN_CONCURRENCY`); the organization cap below it leaves slots
+ * one organization's history can never take, for other organizations and for
+ * reviews analysed on delivery. The interactive caps are unchanged.
  */
 export const AI_ADMISSION_IN_FLIGHT: ScopeBudget = Object.freeze({
-  global: Object.freeze({ interactive: 8, background: 24 }),
-  organization: Object.freeze({ interactive: 4, background: 16 }),
-  property: Object.freeze({ interactive: 2, background: 16 }),
+  global: Object.freeze({
+    interactive: 8,
+    background: backgroundSlotsFor(AI_BACKGROUND_ANALYSES_PER_MINUTE),
+  }),
+  organization: Object.freeze({
+    interactive: 4,
+    background: organizationShare(backgroundSlotsFor(AI_BACKGROUND_ANALYSES_PER_MINUTE)),
+  }),
+  property: Object.freeze({
+    interactive: 2,
+    background: organizationShare(backgroundSlotsFor(AI_BACKGROUND_ANALYSES_PER_MINUTE)),
+  }),
 })
 
 /**
@@ -86,4 +139,8 @@ export const AI_ON_DEMAND_ANALYSIS_INTERACTIVE_HEADROOM = 1
 
 export function isAiAdmissionLane(value: unknown): value is AiAdmissionLane {
   return (AI_ADMISSION_LANES as readonly unknown[]).includes(value)
+}
+
+export function isAiAdmissionScope(value: unknown): value is AiAdmissionScope {
+  return (AI_ADMISSION_SCOPES as readonly unknown[]).includes(value)
 }

@@ -10,29 +10,25 @@ import type {
   AiAuthorizationLifecycleTrigger,
   ReviewAnalysisEnrollmentEvidence,
   ReviewAnalysisEnrollmentFence,
-  ReviewAnalysisEnrollmentReconcileResult,
   ReviewAnalysisEnrollmentStorePort,
 } from './contracts'
 import { AI_REVIEW_ANALYSIS_ENROLLMENT_SAFETY_CEILING } from './contracts'
-import { enrollmentOwesAnalysis } from './reopen-store.server'
-import {
-  eligibleRevisionSnapshot,
-  lockPropertyBeforeReplay,
-  replayEnrollmentCandidates,
-} from './enrollment-candidates.server'
+import { eligibleRevisionSnapshot } from './enrollment-candidates.server'
 import { lockPropertyForAuthorizationChange } from '../analysis/review-analysis-property-fence.server'
-import { planReplaySnapshot } from './snapshot'
-import { rowValues } from './row-values.server'
+import {
+  enrollmentRowValues,
+  enrollmentState as state,
+  fenceFromRow,
+  sameFence,
+} from './enrollment-row.server'
+import { pinRequestedReview, reconcileEnrollment } from './enrollment-reconcile.server'
 
 type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
 type Row = Readonly<Record<string, unknown>>
 
 const CONSUMER_NAME = 'ai.enroll-review-analysis'
-const BACKFILL_EVENT = 'ai.review_analysis.backfill_requested'
 
-const { safeInteger, epochMillis } = rowValues(
-  (field) => `Review Analysis enrollment read an invalid ${field}`,
-)
+const { safeInteger, epochMillis } = enrollmentRowValues
 
 function nullableInteger(value: unknown, field: string): number | null {
   return value === null || value === undefined ? null : safeInteger(value, field)
@@ -40,54 +36,6 @@ function nullableInteger(value: unknown, field: string): number | null {
 
 function nullableEpochMillis(value: unknown, field: string): number | null {
   return value === null || value === undefined ? null : epochMillis(value, field)
-}
-
-function state(value: unknown): ReviewAnalysisEnrollmentEvidence['state'] {
-  if (
-    value !== 'awaiting_assisted_approval' &&
-    value !== 'queued' &&
-    value !== 'running' &&
-    value !== 'caught_up' &&
-    value !== 'superseded' &&
-    value !== 'stalled'
-  ) {
-    throw new Error('Review Analysis enrollment read an invalid state')
-  }
-  return value
-}
-
-function fenceFromRow(row: Row): ReviewAnalysisEnrollmentFence {
-  return {
-    authorizationLineageId: String(row.authorization_lineage_id),
-    authorizationStateVersion: safeInteger(
-      row.authorization_state_version,
-      'authorization state version',
-      1,
-    ),
-    sourceEpoch: safeInteger(row.source_epoch, 'source epoch'),
-    reviewAnalysisEpoch: safeInteger(
-      row.review_analysis_epoch,
-      'Review Analysis epoch',
-      1,
-    ),
-    analysisStartSequence: safeInteger(
-      row.analysis_start_sequence,
-      'analysis start sequence',
-    ),
-  }
-}
-
-function sameFence(
-  left: ReviewAnalysisEnrollmentFence,
-  right: ReviewAnalysisEnrollmentFence,
-) {
-  return (
-    left.authorizationLineageId === right.authorizationLineageId &&
-    left.authorizationStateVersion === right.authorizationStateVersion &&
-    left.sourceEpoch === right.sourceEpoch &&
-    left.reviewAnalysisEpoch === right.reviewAnalysisEpoch &&
-    left.analysisStartSequence === right.analysisStartSequence
-  )
 }
 
 function mapEvidence(row: Row): ReviewAnalysisEnrollmentEvidence {
@@ -202,109 +150,6 @@ function obsoleteReason(
     return 'property_inactive'
   }
   return null
-}
-
-async function catchUp(
-  tx: Tx,
-  row: Row,
-  occurredAt: Date,
-): Promise<Extract<ReviewAnalysisEnrollmentReconcileResult, { status: 'caught_up' }>> {
-  const caughtUpAt = new Date(
-    Math.max(
-      occurredAt.getTime(),
-      epochMillis(row.snapshot_captured_at, 'snapshot capture time'),
-    ),
-  )
-  const headResult = await tx.execute(sql`
-    SELECT COALESCE(head_sequence, 0)::bigint AS head_sequence
-    FROM review_ai_analysis_heads
-    WHERE organization_id = ${String(row.organization_id)}
-      AND property_id = ${String(row.property_id)}::uuid
-      AND source_epoch = ${safeInteger(row.source_epoch, 'source epoch')}
-  `)
-  const headSequence = safeInteger(
-    (headResult.rows[0] as Row | undefined)?.head_sequence ?? 0,
-    'analysis head sequence',
-  )
-  const count = safeInteger(row.snapshot_revision_count, 'snapshot count')
-  const digestValue = String(row.snapshot_revision_set_digest)
-  await tx
-    .update(aiReviewAnalysisEnrollments)
-    .set({
-      state: 'caught_up',
-      caughtUpEligibleRevisionCount: count,
-      caughtUpAnalysisSequence: headSequence,
-      caughtUpRevisionSetDigest: digestValue,
-      caughtUpAt,
-      terminalReason: 'eligible_revision_set_caught_up',
-      terminalAt: caughtUpAt,
-      updatedAt: caughtUpAt,
-    })
-    .where(eq(aiReviewAnalysisEnrollments.id, String(row.id)))
-  return {
-    status: 'caught_up',
-    eligibleRevisionCount: count,
-    caughtUpAnalysisSequence: headSequence,
-    revisionSetDigest: digestValue,
-  }
-}
-
-async function reconcileRunning(
-  tx: Tx,
-  row: Row,
-  input: Readonly<{ enrollmentId: string; occurredAt: Date }>,
-  fence: ReviewAnalysisEnrollmentFence,
-): Promise<ReviewAnalysisEnrollmentReconcileResult> {
-  // The transactionally written settlement ledger is authoritative. A consumer
-  // receipt may lag a committed aggregate mutation across the delivery crash window.
-  const progress = await tx.execute(sql`
-    SELECT
-      count(*)::bigint AS emitted,
-      count(*) FILTER (
-        WHERE EXISTS (
-          SELECT 1
-          FROM ai_property_aggregate_settlements AS settlement
-          WHERE settlement.organization_id = ${String(row.organization_id)}
-            AND settlement.property_id = ${String(row.property_id)}::uuid
-            AND settlement.review_id::text = event.payload->>'reviewId'
-            AND settlement.source_epoch = ${fence.sourceEpoch}
-            AND settlement.review_analysis_epoch = ${fence.reviewAnalysisEpoch}
-            AND settlement.analysis_sequence =
-              (event.payload->>'analysisSequence')::bigint
-        )
-      )::bigint AS settled
-    FROM outbox_events AS event
-    WHERE event.organization_id = ${String(row.organization_id)}
-      AND event.payload->>'correlationId' = ${input.enrollmentId}
-      AND event.event_type = ${BACKFILL_EVENT}
-  `)
-  const enrolled = safeInteger(row.enrolled_revision_count, 'enrolled count')
-  const emitted = safeInteger(
-    (progress.rows[0] as Row | undefined)?.emitted ?? 0,
-    'emitted event count',
-  )
-  if (emitted < enrolled) return { status: 'waiting_for_replay' }
-  if (emitted !== enrolled) {
-    return { status: 'stalled', reason: 'verification_inconsistent' }
-  }
-  const settled = safeInteger(
-    (progress.rows[0] as Row | undefined)?.settled ?? 0,
-    'settled event count',
-  )
-  if (settled < enrolled) return { status: 'waiting_for_replay' }
-  if (settled !== enrolled) {
-    return { status: 'stalled', reason: 'verification_inconsistent' }
-  }
-  // Every replayed event settled, but settling is not analysing: wait for a
-  // review the sweep reopens after a transient failure (ADR 0058).
-  const scope = {
-    organizationId: String(row.organization_id),
-    propertyId: String(row.property_id),
-    enrollmentId: input.enrollmentId,
-    fence,
-  }
-  if (await enrollmentOwesAnalysis(tx, scope)) return { status: 'waiting_for_replay' }
-  return catchUp(tx, row, input.occurredAt)
 }
 
 export const createReviewAnalysisEnrollmentAdapter = (
@@ -457,14 +302,29 @@ export const createReviewAnalysisEnrollmentAdapter = (
     })
   },
 
-  async listActionable(limit) {
+  async listActionable(limit, after = null) {
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
       throw new Error('Review Analysis enrollment list limit is invalid')
     }
+    // The resume point is the enrollment's own row, so the comparison keeps the
+    // column's full precision rather than a millisecond copy of it.
+    const pastResumePoint =
+      after === null
+        ? undefined
+        : sql`(${aiReviewAnalysisEnrollments.createdAt}, ${aiReviewAnalysisEnrollments.id}) > (
+            SELECT resume.created_at, resume.id
+            FROM ai_review_analysis_enrollments AS resume
+            WHERE resume.id = ${after}::uuid
+          )`
     const rows = await db
       .select()
       .from(aiReviewAnalysisEnrollments)
-      .where(inArray(aiReviewAnalysisEnrollments.state, ['queued', 'running']))
+      .where(
+        and(
+          inArray(aiReviewAnalysisEnrollments.state, ['queued', 'running']),
+          pastResumePoint,
+        ),
+      )
       .orderBy(aiReviewAnalysisEnrollments.createdAt, aiReviewAnalysisEnrollments.id)
       .limit(limit)
     return rows.map((row) => ({
@@ -483,172 +343,12 @@ export const createReviewAnalysisEnrollmentAdapter = (
     }))
   },
 
-  async reconcile(input) {
-    return db.transaction(async (tx) => {
-      await lockPropertyBeforeReplay(tx, input)
-      const locked = await tx.execute(sql`
-        SELECT * FROM ai_review_analysis_enrollments
-        WHERE id = ${input.enrollmentId}::uuid
-          AND organization_id = ${input.organizationId}
-        FOR UPDATE
-      `)
-      const row = locked.rows[0] as Row | undefined
-      if (!row) return { status: 'superseded', reason: 'authorization_changed' }
-      const storedFence = fenceFromRow(row)
-      if (!sameFence(input.expectedFence, storedFence)) {
-        return { status: 'superseded', reason: 'authorization_changed' }
-      }
-      const enrollmentState = state(row.state)
-      if (enrollmentState === 'superseded') {
-        return { status: 'superseded', reason: 'authorization_changed' }
-      }
-      if (enrollmentState === 'stalled') {
-        return { status: 'stalled', reason: 'verification_inconsistent' }
-      }
-      if (enrollmentState === 'caught_up') {
-        return {
-          status: 'caught_up',
-          eligibleRevisionCount: safeInteger(
-            row.caught_up_eligible_revision_count,
-            'caught-up count',
-          ),
-          caughtUpAnalysisSequence: safeInteger(
-            row.caught_up_analysis_sequence,
-            'caught-up sequence',
-          ),
-          revisionSetDigest: String(row.caught_up_revision_set_digest),
-        }
-      }
-      if (enrollmentState === 'awaiting_assisted_approval') {
-        return {
-          status: 'awaiting_assisted_approval',
-          eligibleRevisionCount: safeInteger(
-            row.snapshot_revision_count,
-            'snapshot count',
-          ),
-          safetyCeiling: safeInteger(row.safety_ceiling, 'safety ceiling', 1),
-        }
-      }
+  reconcile(input) {
+    return reconcileEnrollment(db, input)
+  },
 
-      const expectedSnapshot = await eligibleRevisionSnapshot(tx, {
-        organizationId: String(row.organization_id),
-        propertyId: String(row.property_id),
-        sourceEpoch: storedFence.sourceEpoch,
-        analysisStartSequence: storedFence.analysisStartSequence,
-        enrollmentId: input.enrollmentId,
-      })
-      const snapshotPlan = planReplaySnapshot(
-        {
-          count: safeInteger(row.snapshot_revision_count, 'snapshot count'),
-          digest: String(row.snapshot_revision_set_digest),
-        },
-        expectedSnapshot,
-        safeInteger(row.safety_ceiling, 'safety ceiling', 1),
-      )
-      if (snapshotPlan.status === 'refresh') {
-        const capturedAt = new Date(
-          Math.max(
-            input.occurredAt.getTime(),
-            epochMillis(row.snapshot_captured_at, 'snapshot capture time'),
-          ),
-        )
-        await tx
-          .update(aiReviewAnalysisEnrollments)
-          .set({
-            state: snapshotPlan.assistedApprovalRequired
-              ? 'awaiting_assisted_approval'
-              : enrollmentState,
-            snapshotRevisionCount: expectedSnapshot.count,
-            snapshotRevisionSetDigest: expectedSnapshot.digest,
-            snapshotCapturedAt: capturedAt,
-            assistedApprovalRequired: snapshotPlan.assistedApprovalRequired,
-            assistedApprovedAt: null,
-            assistedApprovedBy: null,
-            assistedApprovalEvidenceDigest: null,
-            assistedApprovalCorrelationId: null,
-            updatedAt: capturedAt,
-          })
-          .where(
-            and(
-              eq(aiReviewAnalysisEnrollments.id, input.enrollmentId),
-              eq(aiReviewAnalysisEnrollments.organizationId, input.organizationId),
-            ),
-          )
-        if (snapshotPlan.assistedApprovalRequired) {
-          return {
-            status: 'awaiting_assisted_approval',
-            eligibleRevisionCount: expectedSnapshot.count,
-            safetyCeiling: safeInteger(row.safety_ceiling, 'safety ceiling', 1),
-          }
-        }
-      }
-
-      const currentRow: Row = {
-        ...row,
-        snapshot_revision_count: expectedSnapshot.count,
-        snapshot_revision_set_digest: expectedSnapshot.digest,
-      }
-      const enrolled = safeInteger(row.enrolled_revision_count, 'enrolled count')
-      if (expectedSnapshot.count === enrolled) {
-        if (enrollmentState !== 'running')
-          return catchUp(tx, currentRow, input.occurredAt)
-        const result = await reconcileRunning(tx, currentRow, input, storedFence)
-        if (result.status === 'stalled') {
-          const terminalAt = new Date(
-            Math.max(
-              input.occurredAt.getTime(),
-              epochMillis(row.snapshot_captured_at, 'snapshot capture time'),
-            ),
-          )
-          await tx
-            .update(aiReviewAnalysisEnrollments)
-            .set({
-              state: 'stalled',
-              terminalReason: result.reason,
-              terminalAt,
-              updatedAt: terminalAt,
-            })
-            .where(
-              and(
-                eq(aiReviewAnalysisEnrollments.id, input.enrollmentId),
-                eq(aiReviewAnalysisEnrollments.organizationId, input.organizationId),
-              ),
-            )
-        }
-        return result
-      }
-
-      const pinnedRevisionCount = await replayEnrollmentCandidates(tx, {
-        scope: {
-          organizationId: String(row.organization_id),
-          propertyId: String(row.property_id),
-        },
-        fence: storedFence,
-        enrollmentId: input.enrollmentId,
-        occurredAt: input.occurredAt,
-      })
-      const updatedAt = new Date(
-        Math.max(input.occurredAt.getTime(), epochMillis(row.created_at, 'created time')),
-      )
-      await tx
-        .update(aiReviewAnalysisEnrollments)
-        .set({
-          state: 'running',
-          enrolledRevisionCount: enrolled + pinnedRevisionCount,
-          updatedAt,
-        })
-        .where(
-          and(
-            eq(aiReviewAnalysisEnrollments.id, input.enrollmentId),
-            eq(aiReviewAnalysisEnrollments.organizationId, input.organizationId),
-          ),
-        )
-      return {
-        status: 'replay_started',
-        runId: input.enrollmentId,
-        pinnedRevisionCount,
-      }
-    })
+  pinRequestedReview(input) {
+    return pinRequestedReview(db, input)
   },
 
   async approveAssistedReplay(input) {

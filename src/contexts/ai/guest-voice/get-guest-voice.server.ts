@@ -84,7 +84,7 @@ export function createReadGuestVoiceV2(
           context: guestVoiceWindowContext(build),
           seriousConcerns: seriousConcerns(
             groupSeriousConcerns(build.current, build.groups),
-            build.provisional,
+            build.windowProvisional,
           ),
           allReviewCount: build.currentPopulation.length,
           latestReviewCount: latest.length,

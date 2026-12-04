@@ -60,7 +60,8 @@ export type GuestVoiceWindowContext = Readonly<{
   startLocalDate: string
   endLocalDate: string
   dataThroughLocalDate: string
-  provisional: boolean
+  windowProvisional: boolean
+  comparisonProvisional: boolean
   basis: GuestVoiceBasis
 }>
 export type UrgentConcernItem = Readonly<{
@@ -279,7 +280,8 @@ export type GuestVoiceV2Ready = Readonly<{
   startLocalDate: string
   endLocalDate: string
   dataThroughLocalDate: string
-  provisional: boolean
+  windowProvisional: boolean
+  comparisonProvisional: boolean
   /**
    * What the window holds, so the page can name it: "Last 90 days, chosen because
    * it holds 128 reviews with text". The statistics carry these per issue, and a page with

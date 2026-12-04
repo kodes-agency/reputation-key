@@ -51,6 +51,11 @@ export function isCatalogueKnownWork(name: string): boolean {
   return JOB_DEFINITIONS.some((def) => def.name === name) || EVENT_TYPES.has(name)
 }
 
+/** The duration past which the catalogue calls a completed run of a job slow, if it names one. */
+export function catalogueJobSlowAfterMs(jobName: string): number | undefined {
+  return jobDefinition(jobName)?.slowAfterMs
+}
+
 /**
  * Catalogue-declared execution timeout for a job. Enforced by the gated
  * dispatch closure — BullMQ v5 has no job-level timeout option.

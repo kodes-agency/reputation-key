@@ -199,7 +199,10 @@ export const buildAiContext = (input: AiContextBuildInput) => {
   const requestReviewAnalysisNow = createRequestReviewAnalysisNow({
     authorization,
     processingProfiles,
+    control,
     backlog,
+    enrollments,
+    nowEpochMillis,
     enqueueReviewAnalysisNow:
       input.enqueueReviewAnalysisNow ??
       (async () => {

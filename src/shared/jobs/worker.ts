@@ -21,6 +21,7 @@ import {
 } from './failure-quarantine'
 import { PrerequisiteNotReadyError } from '#/shared/outbox/prerequisite-not-ready'
 import { isGateDeniedResult } from './gate-denial'
+import { catalogueJobSlowAfterMs } from './job-policy'
 import type { JobHandler } from './registry'
 import { Redis } from 'ioredis'
 import { getJobRedisUrl } from './redis-topology'
@@ -63,6 +64,16 @@ export const JOB_STALLED_INTERVAL_MS = 90_000
 
 /** A completed run slower than this is logged at warn; faster ones at debug. */
 export const SLOW_JOB_THRESHOLD_MS = 30_000
+
+/**
+ * The duration above which a completed run of this job is slow. A job whose
+ * normal run is long on purpose names its own threshold in the catalogue (the
+ * backlog drain pumps for two minutes and then waits for its analyses); every
+ * other job keeps the default.
+ */
+function slowJobThresholdMs(jobName: string): number {
+  return catalogueJobSlowAfterMs(jobName) ?? SLOW_JOB_THRESHOLD_MS
+}
 
 /**
  * Pool clients a Google-import item job holds at once: `runClaimedEffect`
@@ -261,7 +272,7 @@ export function createJobWorker<T>(
       job.processedOn !== undefined && job.finishedOn !== undefined
         ? job.finishedOn - job.processedOn
         : undefined
-    if (durationMs !== undefined && durationMs > SLOW_JOB_THRESHOLD_MS) {
+    if (durationMs !== undefined && durationMs > slowJobThresholdMs(job.name)) {
       logger.warn({ queue: name, jobName: job.name, durationMs }, 'job completed slowly')
     } else {
       logger.debug({ queue: name, jobName: job.name }, 'job completed')

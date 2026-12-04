@@ -22,6 +22,6 @@ export function guestVoiceTeamSummary(read: GuestVoiceV2Ready): string {
     ...(praise ? [`What guests praised: ${praise}.`] : []),
     ...(fix ? [`What to work on: ${fix}.`] : []),
     `Serious concerns reported: ${groupCount} ${groupCount === 1 ? 'group' : 'groups'} in ${reviewsPhrase(reviewCount)}.`,
-    ...(read.provisional ? ['Figures reflect the reviews analysed so far.'] : []),
+    ...(read.windowProvisional ? ['Figures reflect the reviews analysed so far.'] : []),
   ].join('\n')
 }

@@ -7,6 +7,7 @@ import {
   AI_ADMISSION_RATE_WINDOW_MILLIS,
   AI_BACKGROUND_DRAFT_RATE_PER_MINUTE,
   isAiAdmissionLane,
+  isAiAdmissionScope,
   type AiAdmissionLane,
 } from '../domain/admission-lanes'
 
@@ -21,6 +22,13 @@ import {
  *       in-flight organization, in-flight property, lease; optional draft actor/org rates.
  * ARGV: now, lease expiry, window, three rate caps, three in-flight caps,
  *       token, headroom, draft actor cap, draft organization cap.
+ *
+ * A denial also names the widest scope that refused, because the caller waits
+ * differently for each: a full global lane stops all work in the lane, a full
+ * organization only that organization's, a full property only that property's.
+ * The rate and in-flight sets of a scope count as that scope, and the draft
+ * caps count as organization. `rank` orders the scopes (3 global, 2
+ * organization, 1 property) and `scopes` names them.
  */
 const ACQUIRE_SCRIPT = `
 local now = tonumber(ARGV[1])
@@ -30,6 +38,8 @@ local token = ARGV[10]
 local headroom = tonumber(ARGV[11])
 local retryAt = 0
 local denied = false
+local refusedRank = 0
+local scopes = {'property', 'organization', 'global'}
 for i = 1, 3 do
   redis.call('ZREMRANGEBYSCORE', KEYS[i], '-inf', now - window)
   local allowed = tonumber(ARGV[3 + i]) - headroom
@@ -42,6 +52,7 @@ for i = 1, 3 do
       if freeing[2] then freeAt = tonumber(freeing[2]) + window end
     end
     if freeAt > retryAt then retryAt = freeAt end
+    if 4 - i > refusedRank then refusedRank = 4 - i end
   end
 end
 for i = 4, 6 do
@@ -53,6 +64,7 @@ for i = 4, 6 do
     local earliest = redis.call('ZRANGE', KEYS[i], 0, 0, 'WITHSCORES')
     if earliest[2] then freeAt = math.min(tonumber(earliest[2]), now + 5000) end
     if freeAt > retryAt then retryAt = freeAt end
+    if 7 - i > refusedRank then refusedRank = 7 - i end
   end
 end
 for i = 8, #KEYS do
@@ -64,10 +76,11 @@ for i = 8, #KEYS do
     local freeing = redis.call('ZRANGE', KEYS[i], count - allowed, count - allowed, 'WITHSCORES')
     local freeAt = tonumber(freeing[2]) + window
     if freeAt > retryAt then retryAt = freeAt end
+    if 2 > refusedRank then refusedRank = 2 end
   end
 end
 if denied then
-  return {0, retryAt}
+  return {0, retryAt, scopes[refusedRank]}
 end
 for i = 1, 3 do
   redis.call('ZADD', KEYS[i], now, token)
@@ -82,7 +95,7 @@ for i = 8, #KEYS do
   redis.call('PEXPIRE', KEYS[i], window * 2)
 end
 redis.call('SET', KEYS[7], '1', 'PX', expires - now)
-return {1, expires}
+return {1, expires, ''}
 `
 
 /**
@@ -233,7 +246,7 @@ export const createRedisAiLaneAdmissionAdapter = (
           AI_BACKGROUND_DRAFT_RATE_PER_MINUTE.actor,
           AI_BACKGROUND_DRAFT_RATE_PER_MINUTE.organization,
         )
-        if (!Array.isArray(raw) || raw.length !== 2) {
+        if (!Array.isArray(raw) || raw.length !== 3) {
           return { ok: false, code: 'admission_unavailable' }
         }
         const instant = Number(raw[1])
@@ -241,7 +254,16 @@ export const createRedisAiLaneAdmissionAdapter = (
           return { ok: false, code: 'admission_unavailable' }
         }
         if (Number(raw[0]) !== 1) {
-          return { ok: false, code: 'admission_busy', retryAfterEpochMillis: instant }
+          const scope = raw[2]
+          if (!isAiAdmissionScope(scope)) {
+            return { ok: false, code: 'admission_unavailable' }
+          }
+          return {
+            ok: false,
+            code: 'admission_busy',
+            retryAfterEpochMillis: instant,
+            scope,
+          }
         }
         return { ok: true, admissionId: token, expiresAtEpochMillis }
       } catch {

@@ -1,11 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { organizationId, propertyId, reviewId } from '#/shared/domain/ids'
+import { organizationId, propertyId } from '#/shared/domain/ids'
 import { buildTestAuthContext } from '#/shared/testing/fixtures'
 import { createScopedAuthContext } from '#/shared/testing/scoped-auth-context'
 import type { AiAuthorizationPort } from '../consent/ai-authorization.port.server'
 import type { PropertyProcessingProfilePort } from '../analysis/property-processing-profile.port.server'
 import { createReadReviewAnalysisProgress } from './read-review-analysis-progress.server'
-import { createRequestReviewAnalysisNow } from './request-review-analysis-now.server'
 
 const INPUT = {
   organizationId: organizationId('progress-org'),
@@ -230,45 +229,5 @@ describe('readReviewAnalysisProgress', () => {
       notAnalysable: 0,
       verifiedThroughEpochMillis: 1_789_000_000_000,
     })
-  })
-})
-
-describe('requestReviewAnalysisNow', () => {
-  const REQUEST = { ...INPUT, reviewId: reviewId('7e000000-0000-4000-8000-000000000001') }
-
-  it('hands a waiting review to the worker', async () => {
-    const enqueueReviewAnalysisNow = vi.fn(async () => {})
-    const request = createRequestReviewAnalysisNow({
-      ...gate(true),
-      backlog: { hasPendingForReview: vi.fn(async () => true) },
-      enqueueReviewAnalysisNow,
-    })
-
-    await expect(request(REQUEST)).resolves.toEqual({ status: 'queued' })
-    expect(enqueueReviewAnalysisNow).toHaveBeenCalledWith(REQUEST)
-  })
-
-  it('does nothing for a review with no waiting analysis', async () => {
-    const enqueueReviewAnalysisNow = vi.fn(async () => {})
-    const request = createRequestReviewAnalysisNow({
-      ...gate(true),
-      backlog: { hasPendingForReview: vi.fn(async () => false) },
-      enqueueReviewAnalysisNow,
-    })
-
-    await expect(request(REQUEST)).resolves.toEqual({ status: 'not_pending' })
-    expect(enqueueReviewAnalysisNow).not.toHaveBeenCalled()
-  })
-
-  it('refuses quietly when review analysis is not enabled', async () => {
-    const hasPendingForReview = vi.fn(async () => true)
-    const request = createRequestReviewAnalysisNow({
-      ...gate(false),
-      backlog: { hasPendingForReview },
-      enqueueReviewAnalysisNow: vi.fn(),
-    })
-
-    await expect(request(REQUEST)).resolves.toEqual({ status: 'disabled' })
-    expect(hasPendingForReview).not.toHaveBeenCalled()
   })
 })

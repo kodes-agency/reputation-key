@@ -8,9 +8,16 @@ import type {
   ReviewAnalysisEnrollmentReconcileResult,
   ReviewAnalysisEnrollmentStorePort,
 } from './contracts'
-import { EMPTY_REVIEW_ANALYSIS_REVISION_SET_DIGEST } from './contracts'
+import {
+  AI_REVIEW_ANALYSIS_ENROLLMENT_PAGES_PER_ADVANCE,
+  AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE,
+  EMPTY_REVIEW_ANALYSIS_REVISION_SET_DIGEST,
+} from './contracts'
 import type { AiReviewAnalysisReopenPort } from './contracts'
-import { createAdvanceReviewAnalysisEnrollments } from './advance-enrollments.server'
+import {
+  AI_REVIEW_ANALYSIS_ENROLLMENT_SWEEP_BATCH_SIZE,
+  createAdvanceReviewAnalysisEnrollments,
+} from './advance-enrollments.server'
 
 const ORGANIZATION_ID = organizationId('ai-enrollment-test')
 const PROPERTY_ID = propertyId('8f5508e5-2030-4f11-84aa-529e6bc7f93d')
@@ -91,6 +98,8 @@ function evidence(
   }
 }
 
+type ReconcileInput = Parameters<ReviewAnalysisEnrollmentStorePort['reconcile']>[0]
+
 function harness(
   options: Readonly<{
     currentAuthorization?: ReturnType<typeof authorization> | null
@@ -145,7 +154,7 @@ function harness(
         ],
   )
   const reconcileOutcomes = [...(options.reconcileOutcomes ?? [])]
-  const reconcile = vi.fn(async () => {
+  const reconcile = vi.fn(async (_input: ReconcileInput) => {
     const outcome = reconcileOutcomes.shift()
     if (outcome instanceof Error) throw outcome
     if (outcome !== undefined) return outcome
@@ -165,8 +174,15 @@ function harness(
     applyAuthorizationLifecycle: async () => {
       throw new Error('not used')
     },
-    listActionable: async () => options.heads ?? [HEAD],
+    listActionable: async (limit, after = null) => {
+      const all = options.heads ?? [HEAD]
+      const start = after === null ? 0 : all.findIndex((head) => head.id === after) + 1
+      return start === 0 && after !== null ? [] : all.slice(start, start + limit)
+    },
     reconcile,
+    pinRequestedReview: async () => {
+      throw new Error('not used')
+    },
     approveAssistedReplay: async () => {
       throw new Error('not used')
     },
@@ -194,6 +210,44 @@ function harness(
 }
 
 describe('advance Review Analysis first-enablement enrollment', () => {
+  it('visits every actionable enrollment within ceil(n / batch) sweeps, however long the first ones stay actionable', async () => {
+    const total = AI_REVIEW_ANALYSIS_ENROLLMENT_SWEEP_BATCH_SIZE * 2 + 20
+    const heads = Array.from({ length: total }, (_, index) => ({
+      ...HEAD,
+      id: `enrollment-${String(index).padStart(4, '0')}`,
+    }))
+    const test = harness({ heads, reconcileStatus: { status: 'waiting_for_replay' } })
+    const sweeps = Math.ceil(total / AI_REVIEW_ANALYSIS_ENROLLMENT_SWEEP_BATCH_SIZE)
+
+    for (let sweep = 0; sweep < sweeps; sweep += 1) await test.advance.sweep()
+
+    const visited = new Set(
+      test.reconcile.mock.calls.map(([input]) => input.enrollmentId),
+    )
+    expect(visited).toEqual(new Set(heads.map((head) => head.id)))
+  })
+
+  it('keeps rotating when the oldest enrollment fails every time', async () => {
+    const total = AI_REVIEW_ANALYSIS_ENROLLMENT_SWEEP_BATCH_SIZE + 5
+    const heads = Array.from({ length: total }, (_, index) => ({
+      ...HEAD,
+      id: `enrollment-${String(index).padStart(4, '0')}`,
+    }))
+    const test = harness({ heads, reconcileStatus: { status: 'waiting_for_replay' } })
+    test.reconcile.mockImplementation(async (input) => {
+      if (input.enrollmentId === heads[0]?.id) throw new Error('advance failed')
+      return { status: 'waiting_for_replay' }
+    })
+
+    await test.advance.sweep()
+    await test.advance.sweep()
+
+    const visited = new Set(
+      test.reconcile.mock.calls.map(([input]) => input.enrollmentId),
+    )
+    expect(visited.has(heads[total - 1]?.id ?? '')).toBe(true)
+  })
+
   it('runs pending profile rebuilds from the recurring sweep even without enrollment work', async () => {
     const rebuildProfiles = vi.fn(async () => {})
     const test = harness({ heads: [], rebuildProfiles })
@@ -318,6 +372,7 @@ describe('advance Review Analysis first-enablement enrollment', () => {
       expectedFence: HEAD.fence,
       correlationId: ENROLLMENT_ID,
       occurredAt: NOW,
+      alreadyPinnedRevisionCount: 0,
     })
   })
 
@@ -399,6 +454,7 @@ describe('advance one Property enrollment now', () => {
       expectedFence: HEAD.fence,
       correlationId: ENROLLMENT_ID,
       occurredAt: NOW,
+      alreadyPinnedRevisionCount: 0,
     })
   })
 
@@ -469,5 +525,212 @@ describe('advance one Property enrollment now', () => {
       }),
     )
     expect(test.reconcile).not.toHaveBeenCalled()
+  })
+})
+
+describe('feed one enrollment in pages', () => {
+  const scope = { organizationId: ORGANIZATION_ID, propertyId: PROPERTY_ID }
+  const page = (
+    pinnedRevisionCount: number,
+  ): ReviewAnalysisEnrollmentReconcileResult => ({
+    status: 'replay_started',
+    runId: ENROLLMENT_ID,
+    pinnedRevisionCount,
+  })
+  const fullPage = page(AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE)
+
+  it('pins page after page while each page is full, up to the per-advance cap', async () => {
+    const test = harness({
+      currentEnrollment: evidence(),
+      reconcileOutcomes: Array.from(
+        { length: AI_REVIEW_ANALYSIS_ENROLLMENT_PAGES_PER_ADVANCE + 1 },
+        () => fullPage,
+      ),
+    })
+
+    await expect(test.advance.advanceProperty(scope)).resolves.toEqual(
+      page(
+        AI_REVIEW_ANALYSIS_ENROLLMENT_PAGES_PER_ADVANCE *
+          AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE,
+      ),
+    )
+    expect(test.reconcile).toHaveBeenCalledTimes(
+      AI_REVIEW_ANALYSIS_ENROLLMENT_PAGES_PER_ADVANCE,
+    )
+    // Each page tells the store what the earlier pages pinned: the queue
+    // cannot show them before the outbox relay delivers them.
+    expect(
+      test.reconcile.mock.calls.map(([input]) => input.alreadyPinnedRevisionCount),
+    ).toEqual(
+      Array.from(
+        { length: AI_REVIEW_ANALYSIS_ENROLLMENT_PAGES_PER_ADVANCE },
+        (_, index) => index * AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE,
+      ),
+    )
+    // Authorization and controls are checked once for the whole advance.
+    expect(test.readMerchantAuthorization).toHaveBeenCalledOnce()
+  })
+
+  it('stops after a short page, which pinned the last of the history', async () => {
+    const test = harness({
+      currentEnrollment: evidence(),
+      reconcileOutcomes: [fullPage, page(3), fullPage],
+    })
+
+    await expect(test.advance.advanceProperty(scope)).resolves.toEqual(
+      page(AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE + 3),
+    )
+    expect(test.reconcile).toHaveBeenCalledTimes(2)
+  })
+
+  it('stops when the store waits at the low-water mark and reports what it pinned', async () => {
+    const test = harness({
+      currentEnrollment: evidence(),
+      reconcileOutcomes: [fullPage, { status: 'waiting_for_replay' }, fullPage],
+    })
+
+    await expect(test.advance.advanceProperty(scope)).resolves.toEqual(fullPage)
+    expect(test.reconcile).toHaveBeenCalledTimes(2)
+  })
+
+  it('answers the first step itself when it pins nothing', async () => {
+    const test = harness({
+      currentEnrollment: evidence({ state: 'running', enrolledRevisionCount: 17 }),
+      reconcileOutcomes: [{ status: 'waiting_for_replay' }, fullPage],
+    })
+
+    await expect(test.advance.advanceProperty(scope)).resolves.toEqual({
+      status: 'waiting_for_replay',
+    })
+    expect(test.reconcile).toHaveBeenCalledOnce()
+  })
+
+  it('counts every page a sweep pinned as one replay step', async () => {
+    const test = harness({ reconcileOutcomes: [fullPage, fullPage, page(3)] })
+
+    await expect(test.advance.sweep()).resolves.toMatchObject({
+      replaysStarted: 1,
+      revisionsPinned: 2 * AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE + 3,
+    })
+    expect(test.reconcile).toHaveBeenCalledTimes(3)
+  })
+})
+
+describe('stopping when the worker closes', () => {
+  const scope = { organizationId: ORGANIZATION_ID, propertyId: PROPERTY_ID }
+  const second = { ...HEAD, id: '2f0d9c1e-6a53-4f0b-9d3a-0c1f6b7a8e21' }
+  const fullPage: ReviewAnalysisEnrollmentReconcileResult = {
+    status: 'replay_started',
+    runId: ENROLLMENT_ID,
+    pinnedRevisionCount: AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE,
+  }
+
+  it('visits no enrollment and skips the rebuild and reopen passes when already closing', async () => {
+    const rebuildProfiles = vi.fn(async () => undefined)
+    const test = harness({ heads: [HEAD, second], rebuildProfiles })
+
+    await expect(test.advance.sweep({ isClosing: () => true })).resolves.toMatchObject({
+      enrollmentsVisited: 0,
+    })
+    expect(test.reconcile).not.toHaveBeenCalled()
+    expect(rebuildProfiles).not.toHaveBeenCalled()
+    expect(test.reopenAbandoned).not.toHaveBeenCalled()
+  })
+
+  it('finishes the enrollment in progress and starts no further one once closing begins', async () => {
+    let closing = false
+    const test = harness({ heads: [HEAD, second] })
+    test.reconcile.mockImplementationOnce(async () => {
+      closing = true
+      return { status: 'waiting_for_replay' }
+    })
+
+    await expect(test.advance.sweep({ isClosing: () => closing })).resolves.toMatchObject(
+      {
+        enrollmentsVisited: 1,
+        waitingForReplay: 1,
+      },
+    )
+    expect(test.reconcile).toHaveBeenCalledOnce()
+  })
+
+  it('stops when the abort signal fires between enrollments', async () => {
+    const controller = new AbortController()
+    const test = harness({ heads: [HEAD, second] })
+    test.reconcile.mockImplementationOnce(async () => {
+      controller.abort()
+      return { status: 'waiting_for_replay' }
+    })
+
+    await test.advance.sweep({ signal: controller.signal })
+    expect(test.reconcile).toHaveBeenCalledOnce()
+  })
+
+  it('visits the unvisited tail of a page next tick when a stop cut the page short', async () => {
+    const total = AI_REVIEW_ANALYSIS_ENROLLMENT_SWEEP_BATCH_SIZE * 2
+    const heads = Array.from({ length: total }, (_, index) => ({
+      ...HEAD,
+      id: `enrollment-${String(index).padStart(4, '0')}`,
+    }))
+    const controller = new AbortController()
+    const test = harness({ heads, reconcileStatus: { status: 'waiting_for_replay' } })
+    test.reconcile.mockImplementationOnce(async () => {
+      controller.abort()
+      return { status: 'waiting_for_replay' }
+    })
+
+    await test.advance.sweep({ signal: controller.signal })
+    expect(test.reconcile).toHaveBeenCalledOnce()
+    await test.advance.sweep()
+
+    const second = test.reconcile.mock.calls[1]?.[0].enrollmentId
+    expect(second).toBe(heads[1]?.id)
+  })
+
+  it('commits the page in progress and starts no new page once closing begins', async () => {
+    let closing = false
+    const test = harness({
+      currentEnrollment: evidence(),
+      reconcileOutcomes: [fullPage, fullPage, fullPage],
+    })
+    test.reconcile.mockImplementationOnce(async () => {
+      closing = true
+      return fullPage
+    })
+
+    await expect(
+      test.advance.advanceProperty(scope, { isClosing: () => closing }),
+    ).resolves.toEqual({
+      status: 'replay_started',
+      runId: ENROLLMENT_ID,
+      pinnedRevisionCount: AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE,
+    })
+    expect(test.reconcile).toHaveBeenCalledOnce()
+  })
+
+  it('opens no page when closing before the first one', async () => {
+    const test = harness({ currentEnrollment: evidence() })
+
+    await expect(
+      test.advance.advanceProperty(scope, { isClosing: () => true }),
+    ).resolves.toEqual({ status: 'stopped' })
+    expect(test.reconcile).not.toHaveBeenCalled()
+  })
+
+  it('does not count an enrollment the stop reached before any work, and visits it next tick', async () => {
+    let closing = false
+    const test = harness({ heads: [HEAD, second] })
+    // The stop lands while the first enrollment is being checked, before its first page.
+    test.readMerchantAuthorization.mockImplementationOnce(async () => {
+      closing = true
+      return authorization()
+    })
+
+    const result = await test.advance.sweep({ isClosing: () => closing })
+    expect(result).toMatchObject({ enrollmentsVisited: 0, waitingForReplay: 0 })
+    expect(test.reconcile).not.toHaveBeenCalled()
+
+    await test.advance.sweep()
+    expect(test.reconcile.mock.calls[0]?.[0].enrollmentId).toBe(HEAD.id)
   })
 })

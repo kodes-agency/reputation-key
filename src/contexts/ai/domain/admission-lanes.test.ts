@@ -5,6 +5,7 @@ import {
   AI_ADMISSION_LEASE_MILLIS,
   AI_ADMISSION_RATE_PER_MINUTE,
   AI_ADMISSION_SCOPES,
+  AI_BACKGROUND_ANALYSES_PER_MINUTE,
   AI_ON_DEMAND_ANALYSIS_INTERACTIVE_HEADROOM,
   AI_PROVIDER_ACCOUNT_LIMITS_PER_MINUTE,
   isAiAdmissionLane,
@@ -21,6 +22,12 @@ const V3_ANALYSIS_INPUT_TOKENS = 3_800
 // A reply draft, as the provider counts it: its input (at most 4,015 tokens on the
 // realistic test set of 2026-11-01), plus its output ceiling.
 const V2_DRAFT_TOKENS = 4_200 + 4_096
+// The rate the design aims for once the first step has proven itself; the
+// first deployed step is lower, and the provider limits must already carry this.
+const TARGET_BACKGROUND_ANALYSES_PER_MINUTE = 700
+// One in-flight slot completes about 11 analyses a minute at the measured ~5.5 s
+// end to end, so slots * 11 must cover the rate for the rate to be the binding limit.
+const ANALYSES_PER_SLOT_PER_MINUTE = 11
 
 describe('AI admission lanes', () => {
   it('gives every scope and lane a positive integer budget', () => {
@@ -58,20 +65,51 @@ describe('AI admission lanes', () => {
     expect(AI_ADMISSION_RATE_PER_MINUTE.property.interactive).toBeGreaterThanOrEqual(6)
   })
 
+  it('derives the background rates from the one background rate', () => {
+    const { global, organization, property } = AI_ADMISSION_RATE_PER_MINUTE
+    expect(global.background).toBe(AI_BACKGROUND_ANALYSES_PER_MINUTE)
+    expect(organization.background).toBe(Math.floor(global.background * 0.9))
+    expect(property.background).toBe(organization.background)
+    expect(organization.background).toBeLessThan(global.background)
+  })
+
+  it('derives the background in-flight caps from the one background rate', () => {
+    const { global, organization, property } = AI_ADMISSION_IN_FLIGHT
+    expect(global.background).toBe(Math.ceil(AI_BACKGROUND_ANALYSES_PER_MINUTE / 10))
+    expect(organization.background).toBe(Math.floor(global.background * 0.9))
+    expect(property.background).toBe(organization.background)
+    expect(organization.background).toBeLessThan(global.background)
+  })
+
+  it('has enough in-flight slots for each background rate to be the binding limit', () => {
+    for (const scope of AI_ADMISSION_SCOPES) {
+      expect(
+        AI_ADMISSION_IN_FLIGHT[scope].background * ANALYSES_PER_SLOT_PER_MINUTE,
+      ).toBeGreaterThanOrEqual(AI_ADMISSION_RATE_PER_MINUTE[scope].background)
+    }
+  })
+
   it('keeps the global lanes well inside the provider account limits', () => {
     const analysisTokens =
       V3_ANALYSIS_INPUT_TOKENS + REVIEW_ANALYSIS_V3_LOGICAL_PROFILE.limits.maxOutputTokens
     const { global } = AI_ADMISSION_RATE_PER_MINUTE
+    const { requests, tokens } = AI_PROVIDER_ACCOUNT_LIMITS_PER_MINUTE
 
-    expect(global.interactive + global.background).toBeLessThanOrEqual(
-      AI_PROVIDER_ACCOUNT_LIMITS_PER_MINUTE.requests / 2,
+    // Both the deployed rate and the 700 target must fit, so reaching the target
+    // is a deploy of one number and never needs the account limits to change again.
+    for (const background of [global.background, TARGET_BACKGROUND_ANALYSES_PER_MINUTE]) {
+      expect(global.interactive + background).toBeLessThanOrEqual(requests / 2)
+      expect(background * analysisTokens).toBeLessThanOrEqual(tokens * 0.6)
+      expect(
+        background * analysisTokens + global.interactive * V2_DRAFT_TOKENS,
+      ).toBeLessThanOrEqual(tokens * 0.6)
+    }
+  })
+
+  it('starts below the 700 target', () => {
+    expect(AI_BACKGROUND_ANALYSES_PER_MINUTE).toBeLessThanOrEqual(
+      TARGET_BACKGROUND_ANALYSES_PER_MINUTE,
     )
-    expect(global.background * analysisTokens).toBeLessThanOrEqual(
-      AI_PROVIDER_ACCOUNT_LIMITS_PER_MINUTE.tokens / 2,
-    )
-    expect(
-      global.background * analysisTokens + global.interactive * V2_DRAFT_TOKENS,
-    ).toBeLessThanOrEqual(AI_PROVIDER_ACCOUNT_LIMITS_PER_MINUTE.tokens * 0.6)
   })
 
   it('holds an in-flight slot longer than any admitted request deadline', () => {

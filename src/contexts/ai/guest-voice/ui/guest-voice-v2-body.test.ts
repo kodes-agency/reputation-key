@@ -7,11 +7,13 @@ import {
   RouterContextProvider,
 } from '@tanstack/react-router'
 import { describe, expect, it, vi } from 'vitest'
-import type { GuestVoiceV2Read } from '../contracts'
+import type { GuestVoiceV2Read, GuestVoiceWindowContext } from '../contracts'
+import { GuestVoiceBasis } from './guest-voice-basis'
 import { GuestVoiceV2Body } from './guest-voice-v2-body'
 import {
   HAMPTON_READ,
   CHECK_IN_SMALL_CONCERN,
+  CHECK_IN_COMPARISON_PROVISIONAL,
   CHECK_IN_PROVISIONAL,
   QUIET_READ,
 } from './guest-voice-fixtures-check-in'
@@ -72,6 +74,19 @@ describe('H check-in', () => {
       'Changes appear once your reviews are analysed.',
     )
     expect(body(CHECK_IN_PROVISIONAL)).toContain('Not enough reviews to compare yet')
+  })
+  it('explains what is still being analysed, in the window, the comparison, or both', () => {
+    const basis = (read: GuestVoiceWindowContext) =>
+      render(createElement(GuestVoiceBasis, { read, range: 'auto' }))
+    const windowText = 'Some reviews in this period are still being analysed'
+    const comparisonText =
+      'Comparisons with the 12 months before appear once older reviews'
+    expect(basis(HAMPTON_READ)).not.toContain(windowText)
+    expect(basis(HAMPTON_READ)).not.toContain(comparisonText)
+    expect(basis(CHECK_IN_COMPARISON_PROVISIONAL)).not.toContain(windowText)
+    expect(basis(CHECK_IN_COMPARISON_PROVISIONAL)).toContain(comparisonText)
+    expect(basis(CHECK_IN_PROVISIONAL)).toContain(windowText)
+    expect(basis(CHECK_IN_PROVISIONAL)).toContain(comparisonText)
   })
   it('keeps small-state concerns above exactly three previews and the invite', () => {
     const markup = body(CHECK_IN_SMALL_CONCERN)

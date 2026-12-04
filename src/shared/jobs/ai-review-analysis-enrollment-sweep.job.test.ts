@@ -42,15 +42,41 @@ describe('AI Review Analysis enrollment sweep job', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
-  it('reports a full batch for the next recurring tick without self-enqueueing', async () => {
+  it('hands the worker closing check and the job signal to the sweep', async () => {
+    const sweep = vi.fn(async () => OUTCOME)
+    const isClosing = () => false
+    const signal = new AbortController().signal
+
+    await createAiReviewAnalysisEnrollmentSweepHandler({ sweep, logger, isClosing })(
+      {} as never,
+      signal,
+    )
+
+    expect(sweep).toHaveBeenCalledWith({ signal, isClosing })
+  })
+
+  it('reports a full batch as a normal completion at info, since rotation continues next tick', async () => {
     const sweep = vi.fn(async () => ({ ...OUTCOME, batchFull: true }))
 
     await createAiReviewAnalysisEnrollmentSweepHandler({ sweep, logger })({} as never)
 
     expect(sweep).toHaveBeenCalledTimes(1)
-    expect(warn).toHaveBeenCalledWith(
+    expect(info).toHaveBeenCalledWith(
       { job: JOB_NAME, ...OUTCOME, batchFull: true },
-      'AI Review Analysis enrollment sweep reached its batch cap',
+      'AI Review Analysis enrollment sweep completed',
+    )
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('still warns when a full batch also had a failed enrollment', async () => {
+    const outcome = { ...OUTCOME, batchFull: true, enrollmentsFailed: 1 }
+    const sweep = vi.fn(async () => outcome)
+
+    await createAiReviewAnalysisEnrollmentSweepHandler({ sweep, logger })({} as never)
+
+    expect(warn).toHaveBeenCalledWith(
+      { job: JOB_NAME, ...outcome },
+      'AI Review Analysis enrollment sweep completed',
     )
     expect(info).not.toHaveBeenCalled()
   })

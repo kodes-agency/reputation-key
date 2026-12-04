@@ -180,10 +180,14 @@ function inMemoryBacklog(rows: QueuedEntry[]) {
         .filter(
           (row) =>
             row.state === 'queued' &&
-            row.nextAttemptAtEpochMillis <= input.nowEpochMillis,
+            row.nextAttemptAtEpochMillis <= input.nowEpochMillis &&
+            !input.excludedOrganizationIds.includes(row.organizationId) &&
+            !input.excludedPropertyIds.includes(row.propertyId),
         )
         .slice(0, input.limit)
         .map((row) => claim(row, input.nowEpochMillis, 'background')),
+    // Claims here never outlive the test that makes them.
+    requeueExpiredClaims: async () => 0,
     claimForReview: async (input) => {
       const row = rows.find(
         (candidate) =>
@@ -287,6 +291,7 @@ async function analysisWithOpenGates(
               ok: false as const,
               code: 'admission_busy' as const,
               retryAfterEpochMillis: clock.now + LANE_RETRY_MILLIS,
+              scope: 'property' as const,
             }
           : {
               ok: true as const,
@@ -499,6 +504,8 @@ function createWorker(helpers: WorkerHelpers) {
       backlog,
       analyzeReviewEvent: analysis.analyzeReviewEvent,
       nowEpochMillis: () => clock.now,
+      // Time here moves only when the case advances it: a pump never waits.
+      sleep: async () => {},
     })
     const arrive = reviewEventDelivery({
       analyzeReviewEvent: analysis.analyzeReviewEvent,

@@ -74,7 +74,9 @@ ask for six a minute at one property. At 3 a minute a manager retrying one revie
 read that "other requests" were busy when the only requests were their own.
 
 The table lives in `src/contexts/ai/domain/admission-lanes.ts`. Tuning changes
-that file and this table together.
+that file and this table together. The background columns and the provider
+account figures above were replaced on 2026-12-04: the background limits are
+now derived from one constant (amendment 2026-12-04, below).
 
 Background reply drafts (v2, registered dark) also use the background lane.
 Because intent is client-asserted and this capacity is shared with the analysis
@@ -102,8 +104,8 @@ retry and a repeated click reuse it, and any finished answer rotates it.
    work in `ai_review_analysis_backlog`. A live review whose background lane is
    busy is queued the same way. The origin event is receipted when its row is
    written; the row is the durable authority for the remaining work.
-2. A recurring drain (every 5 seconds, background queue) claims rounds of at
-   most the property background in-flight share per property, newest review
+2. (Replaced by the pump of amendment 2026-12-04.) A recurring drain (every 5
+   seconds, background queue) claims rounds of at most the property background in-flight share per property, newest review
    first, and runs each entry through the ordinary analysis use case, sixteen
    at a time (an organization's background in-flight share). The worker's
    database pool is sized to cover that concurrency (`src/worker/pool-budget.ts`,
@@ -111,7 +113,9 @@ retry and a repeated click reuse it, and any finished answer rotates it.
    short transaction at a time, never across its provider call. It keeps
    claiming rounds while they settle work, for up to 20 seconds, and one drain
    runs per worker at a time. A busy lane parks the property's remaining
-   entries at the lane's retry time without asking again.
+   entries at the lane's retry time without asking again. So does an
+   unavailable lane store or language runtime (all background work waits) and an unreadable
+   property profile (that property waits).
    Any settled outcome deletes the entry. A claim expires after three minutes.
    The operation horizon of a drained entry starts when the drain first takes
    it, not when the review was imported.
@@ -122,16 +126,24 @@ retry and a repeated click reuse it, and any finished answer rotates it.
 4. A review opened in the Inbox for 1.5 seconds with analysis still waiting is
    handed to an on-demand worker job, which analyses it ahead of the queue on
    the interactive lane with headroom. A busy lane leaves it queued with
-   interactive priority, so the next drain takes it first.
+   interactive priority, so the next drain takes it first. A review the
+   history replay has not pinned yet, while the replay would still pin it, is
+   pinned on its own first, under the Property fence, and queued with
+   interactive priority (2026-12-04). That pin makes the feed's own checks
+   first (the enrollment's authorization still matches its fence and the AI
+   execution controls accept work); when one refuses, nothing is written and
+   the request answers `not_pending`.
 5. `readReviewAnalysisProgress` reports queued, running, analysed and
    not-analysable counts and the enrollment's verified-through time.
 
 ## Consequences
 
 - An import's history starts analysing within seconds of AI being switched on
-  and runs at up to 120 reviews a minute per property. The newest reviews,
-  the ones a manager is likeliest to answer, come first, and the one on screen
-  is analysed within seconds.
+  and runs, per property, at the background rate the amendment of 2026-12-04
+  derives (315 a minute at the first step of 350, 630 at the 700 target; the
+  120 a minute of 2026-10-30 is replaced). The newest reviews, the ones a
+  manager is likeliest to answer, come first, and the one on screen is
+  analysed within seconds.
 - Admission refusals are cheap and harmless, so callers may ask again at the
   retry time without amplifying load.
 - The backlog table is identifier-only operational state. It cascades with its
@@ -442,3 +454,135 @@ retry and a repeated click reuse it, and any finished answer rotates it.
   the two unused key-inventory entries remain declared: retiring the entries
   needs a new deployment profile version, and merchant consent is recorded
   against that version, so it waits for a real profile change.
+
+- **2026-12-04** — Import capacity: history analysed at up to 700 a minute, in
+  age stages, handed out fairly between Organizations. The first deployed step
+  is 350 a minute. The owner's goal is 10 Organizations of 100 Properties each
+  (about a million reviews), with a structure that holds to ten times that.
+  1. Limits come from one constant. `AI_BACKGROUND_ANALYSES_PER_MINUTE` in
+     `admission-lanes.ts` is 350 and is the only number a rate step changes; the
+     target is 700. The global background rate is that number. An Organization
+     and a Property may each use 90% of it (`floor(rate * 0.9)`, so 315 at the
+     first step); property limits stay equal to the Organization's until the
+     load test says otherwise. The 90% keeps one Organization's history from
+     taking every slot, so another Organization's reviews analysed on delivery
+     are never refused. Background in flight is `ceil(rate / 10)` globally (35
+     at 350) and 90% of that for an Organization or Property (31). One slot does
+     about 11 analyses a minute at the measured end-to-end time of about 5.5
+     seconds, so rate / 10 slots leave about 10% headroom and the rate, not the
+     slot count, is the binding limit. The interactive lane is unchanged. A rate
+     step is a deploy that changes the one constant; it is never a runtime
+     setting, and the emergency stop stays `pnpm ops ai-control`. The unit test
+     asserts relations, not the literals: the background tokens stay at or under
+     60% of the account token limit at the 700 target too, both lanes' requests
+     stay under half of the request limit, property <= Organization <= global,
+     and in-flight x 11 >= rate.
+  2. Launch tier. On 2026-12-04 the OpenAI account moved to the Launch tier:
+     10,000 requests and 10,000,000 tokens a minute for the pinned model (they
+     were 5,000 and 2,000,000), recorded as
+     `AI_PROVIDER_ACCOUNT_LIMITS_PER_MINUTE`. An analysis counts about 7,900
+     tokens, so 700 a minute is about 5.5 million of the 10 million.
+  3. The refusal names its scope. The admission script returns the widest scope
+     that refused: `{ ok: false, code: 'admission_busy', retryAfterEpochMillis,
+scope }`, with `scope` one of `global`, `organization` or `property`. The
+     background draft caps per actor and per Organization count as
+     `organization`. `AnalyzeReviewEventResult` carries it as `admissionScope`
+     on a retry, set exactly when the code is `admission_busy`.
+  4. The drain is a pump. Each firing (every 5 seconds, when no pump runs in the
+     process) first returns claims past their lease to the queue
+     (`requeueExpiredClaims`), then keeps `AI_BACKLOG_DRAIN_CONCURRENCY` analyses
+     in flight, which equals the global background in-flight cap (35 at the
+     first step). It refills freed slots in batches of `ceil(concurrency / 8)`,
+     one claim statement per batch, never one per slot, for a claim window of
+     120 seconds, then lets the analyses in flight finish. This replaces the
+     rounds of the 2026-10-30 amendment and its 20-second budget.
+     The pump holds back its own claims: it counts what it has in flight per
+     Organization and per Property, apart for each lane, and hands out no more
+     of one Organization's or Property's background work than the background
+     in-flight cap leaves room for (31 each at the first step), so its claims
+     do not provoke in-flight refusals. A refusal that still comes (another
+     worker process, or analyses run on delivery) is handled as below.
+     A short claim (fewer entries than free slots) is followed by another within
+     one slice of at most 1 second, whatever has finished meanwhile, so work made
+     ready anywhere is handed out within a second and not held until a slow call
+     settles. With nothing in flight and nothing handed out, the pump sleeps in
+     slices of at most 1 second until the earliest parked Organization or
+     Property can be asked again, and claims after every slice; it ends when
+     that time has passed with nothing to hand out, when claiming stops, or
+     when its slices add up to the wait it first read plus one slice.
+     A refusal never makes a tight loop, because the pump parks the refused
+     scope until the retry time, and the parked scopes are passed to the
+     hand-out, which leaves them out. They live in the process across firings.
+     A park caused by the background lane (an Organization, a Property, or the
+     global background pause) holds back history (stage 1 and later) only,
+     never a requested review (stage 0). A requested review is held to the
+     interactive lane's own caps and room, counted apart from background in
+     flight, so a busy background lane cannot starve it. A refusal of a requested
+     (interactive) entry parks only its Property's requested reviews; that
+     Property's history goes on in the background lane. A policy refusal (2026-10-12) still holds the entry for 60
+     seconds and now also leaves its Property out for 60 seconds. A stopped AI
+     control holds the entry and pauses all claiming for 60 seconds. When the
+     worker starts to shut down, or the job's abort signal fires, the pump stops
+     claiming and only its in-flight analyses run on.
+  5. Age stages. Stage 0 is an entry a manager asked for (interactive). Stage 1
+     is a review published within 372 days, or one whose date is unknown; stage 2
+     reaches back to 760 days; stage 3 is the rest. The limits cover the longest
+     window Guest voice reads (365 days) and the 12 months it is compared with,
+     each with a few days to spare. Requested reviews (stage 0) are planned in
+     their own lane, first and beside history, so a requested review never
+     holds its Organization's history back. Within one Organization every
+     Property finishes a history stage before any Property starts the next: the
+     Organization's history stage is the lowest stage among the best history
+     entries of its Properties that are not parked. Organizations take turns,
+     one slot each, so one never blocks another (rule 26). Inside a stage the
+     newest review goes first.
+  6. Hand-out. `claimReady` lists each (Organization, Property) with a ready
+     queued entry and up to two head entries, its best requested review and its
+     best history entry, by a loose index scan on
+     `ai_review_analysis_backlog_age_ready_idx` that probes each Property once
+     in hand-out order and a second time, for its history, only when the best
+     entry is a requested review; the pure planner
+     (`review-analysis-stages.ts`) plans requested reviews first, then picks
+     the history stage per Organization, and the slots per Property in each
+     lane, rotating by a turn counter; and one claim statement takes each
+     planned Property's newest ready entries of the planned stage with
+     `FOR UPDATE SKIP LOCKED`. Only Organizations rotate by turn. Each
+     Organization's Properties rotate from a per-Organization cursor, one per
+     lane, that the drain keeps in the process and advances by the entries of
+     that lane the Organization was handed, so each of its Properties comes
+     first in turn however often the Organization is served. The call takes optional `perOrganization`,
+     `organizationRoom` and `propertyRoom` (what the background in-flight caps
+     leave free), so it never hands out more of one Organization's or Property's
+     work than they allow; the background exclusions (`excludedBackground...`,
+     `backgroundPaused`) leave out stage 1 and later only;
+     `excludedInteractivePropertyIds` (Properties the interactive lane refused)
+     leaves out stage 0 only; and `interactive` carries the interactive lane's
+     own caps, room and cursor for stage 0. The order reads the stored
+     `ai_review_analysis_backlog.reviewed_at`, copied at enqueue from the
+     review's publication time (the review's creation time when none is
+     stored), not a correlated subselect: `priority DESC, reviewed_at DESC NULLS
+FIRST, analysis_sequence DESC`, scanned backward on the index (`'interactive'`
+     sorts above `'background'`). A row written by an older image has a null
+     `reviewed_at` and is handed out as stage 1. `claimed_idx` serves
+     `requeueExpiredClaims`, so `claimReady` reads only `state = 'queued'`.
+  7. Enrollment top-up. After an analysis settles, the drain advances that
+     Property's enrollment, at most once every 10 seconds per Property and one
+     Property at a time, beside the slots and never blocking a refill. The
+     enrollment feed itself is described in ADR 0060 (amendment 2026-12-04). The
+     pump starts no new top-up after it is aborted or closed or its claim window
+     has ended, and then waits only for the one already running; the running one is
+     handed the pump's stop, so it starts no further page once the job aborts or
+     the worker closes. The on-demand
+     job advances only its own Property.
+  8. Guest voice. The single `provisional` flag is now two: `windowProvisional`
+     (a text review inside the shown window is still unanalysed) and
+     `comparisonProvisional` (the window, or the 12 months before it, still
+     waits). The Property-wide awaiting count is no longer an input, and reviews
+     older than both periods never matter. The age stages are why the window
+     clears before the comparison. A claim of change is withdrawn only while
+     `comparisonProvisional` holds.
+  9. Settled counter. The per-result path no longer recounts the ledger. A
+     head's counter of 0 is brought to the ledger once; a counter above 0 only
+     increments. A head above 0 but short of the ledger is repaired by the
+     operator statement of runbook section 22 and not by the next result. The
+     beta check of 2026-12-04 found 0 drifted sole heads of 32.

@@ -107,7 +107,8 @@ function input(over: Partial<GuestVoiceBuildInput> = {}): GuestVoiceBuildInput {
     window: '90d',
     startLocalDate: '2026-08-02',
     endLocalDate: '2026-10-30',
-    provisional: false,
+    windowProvisional: false,
+    comparisonProvisional: false,
     currentPopulation: [],
     population: { stars: STARS_OF_THE_WINDOW, textReviews: 40 },
     groups: GROUPS,
@@ -470,7 +471,8 @@ describe('assembleGuestVoiceV2', () => {
     ]
     const { read } = assembleGuestVoiceV2(
       input({
-        provisional: true,
+        windowProvisional: true,
+        comparisonProvisional: true,
         currentPopulation: [],
         population: { stars: [0, 20, 0, 0, 40], textReviews: 60 },
         current,
@@ -478,7 +480,8 @@ describe('assembleGuestVoiceV2', () => {
       }),
     )
 
-    expect(read.provisional).toBe(true)
+    expect(read.windowProvisional).toBe(true)
+    expect(read.comparisonProvisional).toBe(true)
     expect(read.whatChanged).toEqual([])
     expect(read.fixFirst[0]?.statistics.change).toBe('unknown')
     expect(read.inShort.map((line) => line.kind)).toEqual(['fix_first', 'protect'])

@@ -109,3 +109,82 @@ second-client reservation are gone, and the worker budget no longer carries a
 line for exact-current applies (four clients). The burst suite runs the Inbox
 projection on a pool of one client and on a pool smaller than the dispatch
 concurrency.
+
+## Amendment 2026-12-04 — the drain pump, the pool at 85, and a feed that does not rescan
+
+ADR 0058 (amendment of 2026-12-04) turns the Review Analysis drain into a pump
+and derives its concurrency from the background rate. Rule 3 stands: the pool
+is still the sum of every budget.
+
+1. **The pump.** `AI_BACKLOG_DRAIN_CONCURRENCY` equals the global background
+   in-flight cap (`ceil(AI_BACKGROUND_ANALYSES_PER_MINUTE / 10)`, so 35 at the
+   first step of 350 a minute and 70 at the 700 target). One pump runs per
+   worker process. It claims for a window of 120 seconds
+   (`AI_BACKLOG_CLAIM_WINDOW_MILLIS`), then lets the analyses in flight finish,
+   each by its 70-second provider deadline, so the drain job's timeout is 240
+   seconds. It stops claiming when the job's abort signal fires and when the
+   container lifecycle turns to draining; only the analyses already in flight
+   run into the shutdown budget. An analysis still holds a client only for one
+   short transaction at a time, never across its provider call.
+2. **The budget.** The background queue's budget is
+   `AI_BACKLOG_DRAIN_PEAK_CLIENTS` (the concurrency plus 2, for the refill claim
+   and the enrollment top-up, which run beside the analyses) plus 2 other slots
+   of 6 clients each: 37 + 12 = 49 at the first step, up from 28. With the
+   default queue 12, domain events 20 and the runtime timers 4, the worker's
+   pool is 85 (57 before). Both services doubled for the deploy overlap, plus 20
+   for operators: 2 x (10 + 85) + 20 = 210 of the 497 connections the database
+   leaves available. At the 700 target the drain peak is 72, the background
+   budget 84, the pool 120 and the sum 280, which still fits. A rate step
+   re-runs the budget test as part of its deploy.
+3. **The enrollment feed reads outside the fence.** Before, every enrollment
+   advance took the Property fence and rescanned the Property. Now an advance
+   starts with two plain reads, the enrollment row and the Property's queue depth
+   (queued and claimed entries, counted no further than 1,000), and takes no lock
+   when it has nothing to do: the queue is at or above the low-water mark of
+   1,000, or nothing is left to pin. A step that writes takes the Property fence
+   first, then the enrollment row, then the candidate reviews, in the order of
+   rule 4, and judges again from the locked row. It pins one page of 100 reviews,
+   newest publication time first, per transaction, while the depth plus what the
+   call has pinned is below 1,000, at most 5 pages per call. A pin step reads no
+   snapshot recount and no outbox, except for an enrollment that needs assisted
+   approval. The slow reads that prove the replay is complete run first outside
+   the fence, and the fence confirms them once, and only when nothing is left to
+   pin and the Property's queue is empty. A review a manager asks for is the
+   exception to the low-water mark: when the enrollment would still pin it, it
+   is pinned at once through the same step, as a page of one, and queued as
+   interactive work (ADR 0058, stage 0). The request makes the feed's own
+   checks first, from the same code: while the AI execution controls are
+   stopped, or the enrollment's authorization has moved past its fence, it
+   writes nothing.
+4. **The settle path has no `count(*)` per result.** Settling an analysis locks
+   the aggregate head (one `SELECT ... FOR UPDATE` on an existing head) and
+   increments its counter. The ledger is counted only once per head
+   generation, when the counter is still 0, so a long history no longer makes
+   each result scan `ai_property_aggregate_settlements`.
+5. **The sweep rotates.** The enrollment sweep no longer reads the oldest page
+   every tick. `listActionable(limit, after?)` returns queued and running
+   enrollments oldest first past an optional resume enrollment. The sweep keeps
+   the resume point in the memory of its process, wraps to the oldest on a short
+   or empty page, and so visits every actionable enrollment within
+   `ceil(n / batch)` ticks. A restart restarts the rotation from the oldest, and
+   several worker processes each rotate on their own, which is harmless because
+   an advance is fenced and idempotent. Once the worker is closing (or the job's
+   signal aborts), the sweep starts no further enrollment and the feed no
+   further page, and the pump's enrollment top-up is handed the same stop, so it
+   too starts no further page; the one in progress finishes and commits, and the
+   rebuild and reopen
+   passes wait for the next tick. Overlapping ticks in one process are
+   serialised, each taking the next page, and the wait on a previous read is
+   bounded at 30 seconds, so a read that hangs delays the sweep by at most 30
+   seconds and not until a restart; a read that settles late cannot move the
+   resume point. The hung read itself is not cancelled and holds its connection
+   until the database drops it. A full page therefore means more pages follow in
+   the next ticks, not that the same ones repeat.
+6. **The pump stays within the Organization and Property caps.** It holds at most
+   the background in-flight cap per Organization and per Property, so for one
+   Organization it peaks below the 35 the budget above assumes, and the budget
+   is unchanged. Enrollment top-ups start only from the pump, and the on-demand
+   job advances only its own Property. Only the sweep and the pump's top-ups stop
+   between pages on close: the advance the outbox consumer makes on a delivered
+   event (it sees no closing state) and the on-demand job's advance carry no
+   stop, and each is one bounded advance.

@@ -15,7 +15,7 @@ describe('ratingTrendVerdict', () => {
     'compares happy share and requires mean agreement (%s → %s)',
     (beforeStars, recentStars, verdict) => {
       expect(
-        ratingTrendVerdict({ beforeStars, recentStars, provisional: false }),
+        ratingTrendVerdict({ beforeStars, recentStars, windowProvisional: false }),
       ).toEqual({ verdict, reason: 'assessed' })
     },
   )
@@ -26,13 +26,17 @@ describe('ratingTrendVerdict', () => {
     'withholds claims below either sample minimum',
     (beforeStars, recentStars) => {
       expect(
-        ratingTrendVerdict({ beforeStars, recentStars, provisional: false }),
+        ratingTrendVerdict({ beforeStars, recentStars, windowProvisional: false }),
       ).toEqual({ verdict: 'not_enough', reason: 'too_few_reviews' })
     },
   )
   it('withholds a clear improvement while analysis is incomplete', () => {
     expect(
-      ratingTrendVerdict({ beforeStars: low, recentStars: high, provisional: true }),
+      ratingTrendVerdict({
+        beforeStars: low,
+        recentStars: high,
+        windowProvisional: true,
+      }),
     ).toEqual({ verdict: 'not_enough', reason: 'analysis_incomplete' })
   })
   it('accepts exactly 10 recent and 20 before comments', () => {
@@ -40,7 +44,7 @@ describe('ratingTrendVerdict', () => {
       ratingTrendVerdict({
         beforeStars: [0, 0, 20, 0, 0],
         recentStars: [0, 0, 0, 0, 10],
-        provisional: false,
+        windowProvisional: false,
       }).verdict,
     ).toBe('improving')
   })
@@ -50,7 +54,7 @@ describe('ratingTrendVerdict', () => {
       ratingTrendVerdict({
         beforeStars: [0, 0, 300, 0, 700],
         recentStars: [0, 0, 0, 400, 600],
-        provisional: false,
+        windowProvisional: false,
       }).verdict,
     ).toBe('improving')
   })
@@ -68,7 +72,9 @@ it.each([
 ] as const)(
   'withholds a claim just under .20 mean movement despite a decisive happy-share change',
   (beforeStars, recentStars) => {
-    expect(ratingTrendVerdict({ beforeStars, recentStars, provisional: false })).toEqual({
+    expect(
+      ratingTrendVerdict({ beforeStars, recentStars, windowProvisional: false }),
+    ).toEqual({
       verdict: 'steady',
       reason: 'assessed',
     })

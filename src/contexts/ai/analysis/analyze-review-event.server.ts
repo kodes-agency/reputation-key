@@ -16,7 +16,7 @@ import type {
   AiAdmissionClaim,
   AiAdmissionPort,
 } from '../execution/ai-lane-admission.port.server'
-import type { AiAdmissionLane } from '../domain/admission-lanes'
+import type { AiAdmissionLane, AiAdmissionScope } from '../domain/admission-lanes'
 import type {
   AiReviewAnalysisTerminalDisposition,
   AiReviewEventDisposition,
@@ -104,7 +104,13 @@ export type AnalyzeReviewEventInput = Readonly<{
 
 export type AnalyzeReviewEventResult =
   | Readonly<{ status: 'completed' | 'replayed' | 'terminal' | 'generation_changed' }>
-  | Readonly<{ status: 'retry'; retryAtEpochMillis: number; code: string }>
+  | Readonly<{
+      status: 'retry'
+      retryAtEpochMillis: number
+      code: string
+      /** The scope that refused; set exactly when `code` is `admission_busy`. */
+      admissionScope?: AiAdmissionScope
+    }>
   /** Provider work is still needed and the caller asked to queue it. */
   | Readonly<{ status: 'deferred' }>
   /**
@@ -367,6 +373,7 @@ export function createAnalyzeReviewEvent(
         status: 'retry',
         retryAtEpochMillis: refusal.retryAfterEpochMillis,
         code: refusal.code,
+        admissionScope: refusal.scope,
       }
     }
     return deferOrSettle(

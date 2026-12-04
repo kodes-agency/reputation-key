@@ -22,6 +22,7 @@ export function GuestVoiceHowWeCount({
       </ExplainTrigger>
       <PopoverContent
         align="start"
+        aria-label="How we count"
         className="max-h-[min(32rem,80dvh)] w-80 overflow-y-auto"
         onFocusOutside={() => setOpen(false)}
       >

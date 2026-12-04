@@ -67,7 +67,7 @@ export function ratingMonthSeries(
 export function buildRatingTrend(
   population: readonly AiTrendPopulationReview[],
   period: Period,
-  provisional: boolean,
+  windowProvisional: boolean,
 ): GuestVoiceRatingTrend {
   const split = ratingComparisonPeriods(period)
   return {
@@ -79,7 +79,7 @@ export function buildRatingTrend(
     ...ratingTrendVerdict({
       beforeStars: ratingCountsOf(commentsIn(population, split.before)),
       recentStars: ratingCountsOf(commentsIn(population, split.recent)),
-      provisional,
+      windowProvisional,
     }),
   }
 }

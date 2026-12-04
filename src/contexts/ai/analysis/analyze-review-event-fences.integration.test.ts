@@ -294,6 +294,7 @@ describe('analyze review event: an operation claimed before the AI execution con
     await expect(harness.analyze(input)).resolves.toMatchObject({
       status: 'retry',
       code: 'admission_busy',
+      admissionScope: expect.any(String),
     })
     expect(harness.mocks.recordFailure).not.toHaveBeenCalled()
     expect(harness.mocks.advanceWithoutAnalysis).not.toHaveBeenCalled()

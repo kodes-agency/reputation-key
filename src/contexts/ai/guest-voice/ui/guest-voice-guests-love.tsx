@@ -25,7 +25,7 @@ export function GuestVoiceGuestsLove({ read }: Readonly<{ read: GuestVoiceV2Read
             <span className="font-normal text-muted-foreground">
               {item.statistics.reviewCount} guests said so
             </span>
-            {!read.provisional &&
+            {!read.comparisonProvisional &&
             item.statistics.change === 'rising' &&
             item.statistics.evidenceLevel === 'likely' ? (
               <span className="font-normal text-positive">

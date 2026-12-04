@@ -393,7 +393,8 @@ describe.sequential('Guest voice 2.0 read through the real stores (PostgreSQL)',
         endLocalDate: '2026-10-25',
         // Review counted nine reviews in the window; the analysis has all of them.
         basis: { textReviewCount: 9, starOnlyCount: 0 },
-        provisional: false,
+        windowProvisional: false,
+        comparisonProvisional: false,
       })
       // Four reviews with an analysis say air conditioning is not working: three at two
       // stars, and the fourth too, each counted once.
@@ -634,14 +635,14 @@ describe.sequential(
       const joined = await joinedWithReview(new Map())
 
       expect(joined.now.awaitingAnalysis).toBe(0)
-      expect(joined.provisional).toBe(false)
+      expect(joined.windowProvisional).toBe(false)
     })
 
     it('still waits for a review whose current sequence is newer than the exclusion', async () => {
       const joined = await joinedWithReview(new Map([[2, 9]]))
 
       expect(joined.now.awaitingAnalysis).toBe(1)
-      expect(joined.provisional).toBe(true)
+      expect(joined.windowProvisional).toBe(true)
     })
 
     it('stops reading a review as excluded once a later sequence is analysed', async () => {
