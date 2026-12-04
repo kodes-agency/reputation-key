@@ -182,7 +182,7 @@ drizzle-kit` — build tooling, reported). Full tree: 11 high, 0 critical —
   source-map uploader), and `@img/sharp-libvips-*` (LGPL-3.0-or-later,
   dev-only sharp binaries). Each carries owner/reason/expiry in
   `security/license-policy.json`.
-- Grype: 24 won't-fix/not-fixed Debian trixie CVE entries in `.grype.yaml`
+- Grype: 15 won't-fix/not-fixed Debian trixie CVE entries in `.grype.yaml`
   (each with owner/reason/expiry; the Go-stdlib entries for esbuild CLI
   binaries were removed on 2026-11-25 when no scanned esbuild carried one). The base
   moved to `node:22-trixie-slim` (Debian 13) on 2026-09-07. Node 22.23.2's
@@ -194,10 +194,16 @@ drizzle-kit` — build tooling, reported). Full tree: 11 high, 0 critical —
   The one fixable class the trixie base shipped with — OpenSSL 3.5.6 (nine
   CVEs, two Critical) —
   is fixed by pinning `libssl3t64`/`openssl-provider-legacy` to
-  `3.5.7-1~deb13u3` in every base stage, not excepted (bumped from
-  `~deb13u2` on 2026-09-30 for DSA-6531-1, whose three High CVEs —
-  CVE-2026-72897 / -84782 / -84784 — failed every image scan once grype's
-  database listed them). The same three are fixed in the provider Redis by
+  `3.5.10-1~deb13u1` in every base stage, not excepted (bumped from
+  `~deb13u2` to `3.5.7-1~deb13u3` on 2026-09-30 for DSA-6531-1, whose three
+  High CVEs — CVE-2026-72897 / -84782 / -84784 — failed every image scan once
+  grype's database listed them, and from `3.5.7-1~deb13u3` to
+  `3.5.10-1~deb13u1` on 2026-12-04, when trixie-security withdrew the former
+  and the pin's install started failing with "Version not found"). The
+  nine High CVEs that were excepted against 3.5.7 (CVE-2026-107496, -88823,
+  -95691, -95692, -107493, -124709, -84786, -121482, -107494) are named in the
+  3.5.10-1~deb13u1 Debian changelog, and a grype v0.116.1 scan of the built
+  web image reports none of them, so their entries were removed. The same three are fixed in the provider Redis by
   installing Alpine's `libssl3`/`libcrypto3` 3.3.7-r2 over the pinned
   upstream build until upstream rebuilds on it. Two more entries,
   CVE-2026-102010 and CVE-2026-95619 (gcc-14 runtime libraries), have no fix
@@ -476,7 +482,7 @@ land before exceptions: the base digest is bumped deliberately (documented in
 the Dockerfile headers) and the **npm CLI is stripped from runtimes that do not
 execute package management** (the runtime never installs packages — this cleared all six
 npm-bundled findings, including a Critical `tar` advisory). What remains in
-`.grype.yaml` is wont-fix/not-fixed Debian triage noise (24 CVEs, no patched
+`.grype.yaml` is wont-fix/not-fixed Debian triage noise (15 CVEs, no patched
 package exists). SARIF output uploads to code scanning.
 
 ### Secret scanning details

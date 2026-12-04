@@ -80,10 +80,15 @@ ENV PNPM_HOME=/pnpm \
     HUSKY=0
 RUN corepack enable
 # OS packages this base ships with KNOWN FIXES, pinned to their exact
-# patched versions: OpenSSL 3.5.7-1~deb13u3 (DSA-6531-1, 2026-09-30) closes
-# the nine CVEs against the 3.5.6 the image was published with
-# (CVE-2026-63073 / CVE-2026-75803 are Critical) and thirteen more from the
-# 2026-09-29 OpenSSL advisory (CVE-2026-72897 / -84782 / -84784 High), and
+# patched versions: OpenSSL 3.5.10-1~deb13u1 (trixie-security, 2026-12-01)
+# closes the nine CVEs against the 3.5.6 the image was published with
+# (CVE-2026-63073 / CVE-2026-75803 are Critical), thirteen more from the
+# 2026-09-29 OpenSSL advisory (CVE-2026-72897 / -84782 / -84784 High) and
+# the nine High CVEs that were excepted in .grype.yaml against 3.5.7. It
+# replaces 3.5.7-1~deb13u3, which trixie-security withdrew (checked
+# 2026-12-04: the build stage's `openssl=3.5.7-1~deb13u3` failed with
+# "Version not found"; the pinned base still had libssl3t64 3.5.7 installed,
+# so the base stage's pins needed no download and kept passing), and
 # PCRE2 10.46-1~deb13u3 closes CVE-2026-89161 and CVE-2026-103111 (High), and
 # apt 3.0.4 (trixie-security) closes CVE-2026-109518 (High) in `apt` and
 # `libapt-pkg7.0`, and glibc 2.41-12+deb13u5 (`libc6`, `libc-bin`) closes
@@ -100,8 +105,8 @@ RUN apt-get update \
         libc-bin=2.41-12+deb13u5 \
         libc6=2.41-12+deb13u5 \
         libpcre2-8-0=10.46-1~deb13u3 \
-        libssl3t64=3.5.7-1~deb13u3 \
-        openssl-provider-legacy=3.5.7-1~deb13u3 \
+        libssl3t64=3.5.10-1~deb13u1 \
+        openssl-provider-legacy=3.5.10-1~deb13u1 \
         zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1 \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
@@ -124,7 +129,7 @@ FROM deps AS build
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates=20250419+deb13u1 \
-        openssl=3.5.7-1~deb13u3 \
+        openssl=3.5.10-1~deb13u1 \
     && rm -rf /var/lib/apt/lists/*
 ARG SOURCE_REVISION
 ARG SENTRY_ORG
