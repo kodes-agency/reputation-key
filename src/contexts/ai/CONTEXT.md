@@ -811,7 +811,31 @@ hand-out is by Organization turns, not by Property. Two indexes serve it:
 `ai_review_analysis_backlog_age_ready_idx` for the hand-out and
 `ai_review_analysis_backlog_claimed_idx` for lapsed claims. The drain parks a
 scope a refusal names (global, Organization or Property) until its retry time and
-the hand-out leaves it out. Limits come from one constant,
+the hand-out leaves it out. The pump caps itself: it holds at most
+`AI_ADMISSION_IN_FLIGHT.organization.background` per Organization and
+`.property.background` per Property, counted apart from the interactive lane,
+so its own claims do not provoke in-flight refusals. A short claim is followed by
+another within one slice (`IDLE_CHECK_MILLIS`, 1 second); with nothing in flight
+it sleeps in slices and claims after every slice until the earliest parked
+Organization or Property can be asked again. A park from a background-lane refusal
+(Organization, Property or the global background pause) holds back history
+(stage 1 and later) only; a requested review (stage 0) is held to the interactive
+lane's own caps and room. `claimReady` takes the optional `perOrganization`,
+`organizationRoom`, `propertyRoom`, `excludedBackgroundOrganizationIds`,
+`excludedBackgroundPropertyIds`, `backgroundPaused` and `interactive` (the
+interactive lane's caps and room); `excludedOrganizationIds` is always empty from
+the pump. Each Organization's Properties rotate from a per-Organization cursor
+the drain advances by the entries the Organization was handed; only Organizations
+rotate by turn. Enrollment top-ups run only from the pump and start nothing after
+abort, close or the end of the claim window; the pump's end waits only for the one
+already running, and `drainReview` advances only its own Property. The enrollment
+sweep rotates: `listActionable(limit, after?)` returns queued and running
+enrollments oldest first past an optional resume enrollment; the sweep keeps the
+resume point in process memory, serialises overlapping ticks, waits at most 30
+seconds on a previous read (a stale read that settles late cannot move the resume
+point), wraps on a short or empty page and visits every actionable enrollment
+within `ceil(n / batch)` ticks. A restart restarts from the oldest; several
+processes rotate independently. A full page is logged at info, not warn. Limits come from one constant,
 `AI_BACKGROUND_ANALYSES_PER_MINUTE` in `domain/admission-lanes.ts` (first step 350,
 target 700): Organization and Property get 90% of the rate and of the in-flight
 cap, in flight is rate / 10, and a rate step is a deploy that changes that one

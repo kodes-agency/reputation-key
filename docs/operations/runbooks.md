@@ -1167,7 +1167,12 @@ while the count is above zero, and an operation row too corrupt to parse is
 counted in `candidatesFailed` and logged as
 `AI operation recovery row unreadable` with its operation and Organization
 identifiers; read that row by its identifier. A count above zero on consecutive
-ticks names the row to look at. No alert reads these counts, so someone has to
+ticks names the row to look at. The enrollment sweep rotates through the
+actionable enrollments from a resume point kept in the worker process, so
+`batchFull` true on its line, with no failures, is normal info logging while the
+rotation continues and not a cap warning; a restart restarts the rotation from
+the oldest enrollment. A page read that hangs delays that process's sweep by at
+most 30 seconds. No alert reads these counts, so someone has to
 look at the line. A row that keeps failing stays at the front of the reaper's
 listing (ordered by Organization) and takes one of its 100 slots every tick:
 `batchFull` true together with `candidatesFailed` shows the pass is being
@@ -1304,8 +1309,19 @@ busy lane nor a hold needs repair.
 _What a parked scope means._ A refused admission names the widest scope that
 refused (`global`, `organization` or `property`), and the pump leaves that scope
 alone until the retry time, which the entries carry in `next_attempt_at`. A
-global refusal pauses all claiming for a moment; an Organization refusal skips
-only that Organization; a Property refusal only that Property. Parking is held in
+global background refusal pauses history only (stage 1 and later): requested
+reviews (stage 0) keep being claimed under the interactive lane's own caps. An
+Organization refusal skips only that Organization's history; a Property refusal
+only that Property's. While the global background lane is busy the drain still
+fires every 5 seconds, runs `requeueExpiredClaims` and one heads read, and claims
+only requested reviews. A short claim is followed by another within one slice
+(1 second or less), so while analyses are in flight or a scope is parked the pump
+claims about once a second, and a parked Organization never delays another. The
+pump caps itself per Organization and per Property at the background in-flight
+limits, so its own claims no longer cause in-flight refusals: a steady stream of
+Organization-scope in-flight refusals points to another worker process, or to
+analyses run on delivery holding the Organization's background slots. Rate
+refusals are expected whenever one Organization works at its rate cap. Parking is held in
 the worker process, not stored, so a restart forgets it and the next refusal
 sets it again. A Property left out for 60 seconds because platform policy refuses
 it, or all claiming paused for 60 seconds by a stopped AI control, ends by
