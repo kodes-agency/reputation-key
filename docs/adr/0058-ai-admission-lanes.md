@@ -131,9 +131,11 @@ retry and a repeated click reuse it, and any finished answer rotates it.
 ## Consequences
 
 - An import's history starts analysing within seconds of AI being switched on
-  and runs at up to 120 reviews a minute per property. The newest reviews,
-  the ones a manager is likeliest to answer, come first, and the one on screen
-  is analysed within seconds.
+  and runs, per property, at the background rate the amendment of 2026-12-04
+  derives (315 a minute at the first step of 350, 630 at the 700 target; the
+  120 a minute of 2026-10-30 is replaced). The newest reviews, the ones a
+  manager is likeliest to answer, come first, and the one on screen is
+  analysed within seconds.
 - Admission refusals are cheap and harmless, so callers may ask again at the
   retry time without amplifying load.
 - The backlog table is identifier-only operational state. It cascades with its
@@ -485,18 +487,35 @@ scope }`, with `scope` one of `global`, `organization` or `property`. The
      first step). It refills freed slots in batches of `ceil(concurrency / 8)`,
      one claim statement per batch, never one per slot, for a claim window of
      120 seconds, then lets the analyses in flight finish. This replaces the
-     rounds of the 2026-10-30 amendment and its 20-second budget. A refusal
-     never makes a tight loop, because the pump parks the refused scope until
-     the retry time, and the parked scopes are passed to the hand-out, which
-     leaves them out. They live in the process across firings. A global refusal
-     pauses all claiming; an Organization refusal skips that Organization; a
-     Property refusal skips that Property; a refusal of a requested
-     (interactive) entry parks only its Property, since history does not use that
-     lane. A policy refusal (2026-10-12) still holds the entry for 60 seconds
-     and now also leaves its Property out for 60 seconds. A stopped AI control
-     holds the entry and pauses all claiming for 60 seconds. When the worker
-     starts to shut down the pump stops claiming and only its in-flight analyses
-     run on.
+     rounds of the 2026-10-30 amendment and its 20-second budget.
+     The pump holds back its own claims: it counts what it has in flight per
+     Organization and per Property, apart for each lane, and hands out no more
+     of one Organization's or Property's background work than the background
+     in-flight cap leaves room for (31 each at the first step), so its claims
+     do not provoke in-flight refusals. A refusal that still comes (another
+     worker process, or analyses run on delivery) is handled as below.
+     A short claim (fewer entries than free slots) is followed by another within
+     one slice of at most 1 second, whatever has finished meanwhile, so work made
+     ready anywhere is handed out within a second and not held until a slow call
+     settles. With nothing in flight and nothing handed out, the pump sleeps in
+     slices of at most 1 second until the earliest parked Organization or
+     Property can be asked again, and claims after every slice; it ends when
+     that time has passed with nothing to hand out, when claiming stops, or
+     when its slices add up to the wait it first read plus one slice.
+     A refusal never makes a tight loop, because the pump parks the refused
+     scope until the retry time, and the parked scopes are passed to the
+     hand-out, which leaves them out. They live in the process across firings.
+     A park caused by the background lane (an Organization, a Property, or the
+     global background pause) holds back history (stage 1 and later) only,
+     never a requested review (stage 0). A requested review is held to the
+     interactive lane's own caps and room, counted apart from background in
+     flight, so a busy background lane cannot starve it. A refusal of a requested
+     (interactive) entry parks only its Property, and all of that Property's
+     work waits. A policy refusal (2026-10-12) still holds the entry for 60
+     seconds and now also leaves its Property out for 60 seconds. A stopped AI
+     control holds the entry and pauses all claiming for 60 seconds. When the
+     worker starts to shut down, or the job's abort signal fires, the pump stops
+     claiming and only its in-flight analyses run on.
   5. Age stages. Stage 0 is an entry a manager asked for (interactive). Stage 1
      is a review published within 372 days, or one whose date is unknown; stage 2
      reaches back to 760 days; stage 3 is the rest. The limits cover the longest
@@ -512,7 +531,16 @@ scope }`, with `scope` one of `global`, `organization` or `property`. The
      (`review-analysis-stages.ts`) picks the stage per Organization and the
      slots per Property, rotating by a turn counter; and one claim statement
      takes each planned Property's newest ready entries of that stage with
-     `FOR UPDATE SKIP LOCKED`. The order reads the stored
+     `FOR UPDATE SKIP LOCKED`. Only Organizations rotate by turn. Each
+     Organization's Properties rotate from a per-Organization cursor the drain
+     keeps in the process and advances by the entries that Organization was
+     handed, so each of its Properties comes first in turn however often the
+     Organization is served. The call takes optional `perOrganization`,
+     `organizationRoom` and `propertyRoom` (what the background in-flight caps
+     leave free), so it never hands out more of one Organization's or Property's
+     work than they allow; the background exclusions (`excludedBackground...`,
+     `backgroundPaused`) leave out stage 1 and later only; and `interactive`
+     carries the interactive lane's own caps and room for stage 0. The order reads the stored
      `ai_review_analysis_backlog.reviewed_at`, copied at enqueue from the
      review's publication time (the review's creation time when none is
      stored), not a correlated subselect: `priority DESC, reviewed_at DESC NULLS
@@ -523,7 +551,10 @@ FIRST, analysis_sequence DESC`, scanned backward on the index (`'interactive'`
   7. Enrollment top-up. After an analysis settles, the drain advances that
      Property's enrollment, at most once every 10 seconds per Property and one
      Property at a time, beside the slots and never blocking a refill. The
-     enrollment feed itself is described in ADR 0060 (amendment 2026-12-04).
+     enrollment feed itself is described in ADR 0060 (amendment 2026-12-04). The
+     pump starts no new top-up after it is aborted or closed or its claim window
+     has ended, and then waits only for the one already running. The on-demand
+     job advances only its own Property.
   8. Guest voice. The single `provisional` flag is now two: `windowProvisional`
      (a text review inside the shown window is still unanalysed) and
      `comparisonProvisional` (the window, or the 12 months before it, still

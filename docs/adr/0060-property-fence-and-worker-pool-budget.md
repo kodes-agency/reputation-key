@@ -155,3 +155,22 @@ is still the sum of every budget.
    increments its counter. The ledger is counted only once per head
    generation, when the counter is still 0, so a long history no longer makes
    each result scan `ai_property_aggregate_settlements`.
+5. **The sweep rotates.** The enrollment sweep no longer reads the oldest page
+   every tick. `listActionable(limit, after?)` returns queued and running
+   enrollments oldest first past an optional resume enrollment. The sweep keeps
+   the resume point in the memory of its process, wraps to the oldest on a short
+   or empty page, and so visits every actionable enrollment within
+   `ceil(n / batch)` ticks. A restart restarts the rotation from the oldest, and
+   several worker processes each rotate on their own, which is harmless because
+   an advance is fenced and idempotent. Overlapping ticks in one process are
+   serialised, each taking the next page, and the wait on a previous read is
+   bounded at 30 seconds, so a read that hangs delays the sweep by at most 30
+   seconds and not until a restart; a read that settles late cannot move the
+   resume point. The hung read itself is not cancelled and holds its connection
+   until the database drops it. A full page therefore means more pages follow in
+   the next ticks, not that the same ones repeat.
+6. **The pump stays within the Organization and Property caps.** It holds at most
+   the background in-flight cap per Organization and per Property, so for one
+   Organization it peaks below the 35 the budget above assumes, and the budget
+   is unchanged. Enrollment top-ups start only from the pump, and the on-demand
+   job advances only its own Property.
