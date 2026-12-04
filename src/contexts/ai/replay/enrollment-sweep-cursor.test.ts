@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest'
-import { createEnrollmentSweepCursor } from './enrollment-sweep-cursor.server'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  createEnrollmentSweepCursor,
+  PREVIOUS_READ_WAIT_MS,
+} from './enrollment-sweep-cursor.server'
 
 const BATCH = 3
 
@@ -143,5 +146,53 @@ describe('enrollment sweep cursor', () => {
     const queued = cursor.nextPage()
     await expect(failed).rejects.toThrow('database unavailable')
     expect((await queued).map((row) => row.id)).toEqual(['a', 'b', 'c'])
+  })
+
+  describe('a read that never settles', () => {
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('stops blocking later calls after the wait bound', async () => {
+      vi.useFakeTimers()
+      const { list } = fakeList(['a', 'b', 'c', 'd'])
+      let reads = 0
+      const cursor = createEnrollmentSweepCursor(async (limit, after) => {
+        reads += 1
+        if (reads === 1) return new Promise<ReadonlyArray<Row>>(() => undefined)
+        return list(limit, after)
+      }, BATCH)
+      void cursor.nextPage()
+      const next = cursor.nextPage()
+      await vi.advanceTimersByTimeAsync(PREVIOUS_READ_WAIT_MS - 1)
+      expect(reads).toBe(1)
+      await vi.advanceTimersByTimeAsync(1)
+      expect((await next).map((row) => row.id)).toEqual(['a', 'b', 'c'])
+    })
+
+    it('does not move the resume point when the stale read settles late', async () => {
+      vi.useFakeTimers()
+      const { list } = fakeList(['a', 'b', 'c', 'd', 'e', 'f', 'g'])
+      let release: (() => void) | undefined
+      let reads = 0
+      const cursor = createEnrollmentSweepCursor(async (limit, after) => {
+        reads += 1
+        if (reads === 1) {
+          await new Promise<void>((resolve) => {
+            release = resolve
+          })
+        }
+        return list(limit, after)
+      }, BATCH)
+      const stale = cursor.nextPage()
+      const next = cursor.nextPage()
+      await vi.advanceTimersByTimeAsync(PREVIOUS_READ_WAIT_MS)
+      expect((await next).map((row) => row.id)).toEqual(['a', 'b', 'c'])
+      release?.()
+      expect((await stale).map((row) => row.id)).toEqual(['a', 'b', 'c'])
+      const after = cursor.nextPage()
+      await vi.advanceTimersByTimeAsync(0)
+      expect((await after).map((row) => row.id)).toEqual(['d', 'e', 'f'])
+    })
   })
 })
