@@ -129,7 +129,10 @@ retry and a repeated click reuse it, and any finished answer rotates it.
    interactive priority, so the next drain takes it first. A review the
    history replay has not pinned yet, while the replay would still pin it, is
    pinned on its own first, under the Property fence, and queued with
-   interactive priority (2026-12-04).
+   interactive priority (2026-12-04). That pin makes the feed's own checks
+   first (the enrollment's authorization still matches its fence and the AI
+   execution controls accept work); when one refuses, nothing is written and
+   the request answers `not_pending`.
 5. `readReviewAnalysisProgress` reports queued, running, analysed and
    not-analysable counts and the enrollment's verified-through time.
 

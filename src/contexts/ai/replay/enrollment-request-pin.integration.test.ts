@@ -14,11 +14,14 @@ import { getDb } from '#/shared/db'
 import {
   aiPropertyAggregateSettlements,
   aiReviewAnalysisBacklog,
+  aiReviewAnalysisEnrollments,
   outboxEvents,
   reviewSourceContents,
 } from '#/shared/db/schema'
 import { reviewId } from '#/shared/domain/ids'
+import { getAiRuntimeCapability } from '#/shared/merchant-ai-notice/ai-runtime-capability-contract'
 import { createAiAuthorizationAdapter } from '../consent/ai-authorization.adapter.server'
+import type { AiControlHead, AiControlPort } from '../application/ports/ai-control.port'
 import type { PropertyProcessingProfilePort } from '../analysis/property-processing-profile.port.server'
 import { createAiReviewAnalysisBacklogAdapter } from './backlog-store.server'
 import { createReviewAnalysisEnrollmentAdapter } from './enrollment-store.server'
@@ -84,8 +87,56 @@ const pinRequested = (pool: Pool, review: string = REQUESTED) =>
     organizationId: ORG,
     propertyId: PROPERTY,
     reviewId: reviewId(review),
+    expectedFence: FENCE,
     occurredAt: NOW,
   })
+
+const REQUEST_INPUT = {
+  organizationId: ORG,
+  propertyId: PROPERTY,
+  reviewId: reviewId(REQUESTED),
+}
+
+/** The three execution controls the feed reads, all accepting unless `stopped`. */
+function controlHeads(stopped: boolean): AiControlHead[] {
+  const head = (scope: AiControlHead['scope']): AiControlHead => ({
+    scope,
+    controlId: randomUUID(),
+    generation: 1,
+    executionState: stopped ? 'killed' : 'enabled',
+    admissionState: stopped ? 'draining' : 'accepting',
+    updatedAtEpochMillis: NOW.getTime(),
+  })
+  return [
+    head({ kind: 'global' }),
+    head({
+      kind: 'provider_deployment_profile',
+      providerDeploymentProfileVersion:
+        getAiRuntimeCapability('review_analysis').providerDeploymentProfileVersion,
+    }),
+    head({ kind: 'capability', capability: 'review_analysis' }),
+  ]
+}
+
+/** The on-demand request over the real stores, with the controls as given. */
+function requestUseCase(options: Readonly<{ controlsStopped?: boolean }> = {}) {
+  const enqueueReviewAnalysisNow = vi.fn(async () => {})
+  const db = drizzle(requestPool)
+  const request = createRequestReviewAnalysisNow({
+    authorization: createAiAuthorizationAdapter(db),
+    processingProfiles: {
+      readForAi: async () => ({ status: 'available', profile: {} }),
+    } as unknown as PropertyProcessingProfilePort,
+    control: {
+      readHeads: async () => controlHeads(options.controlsStopped === true),
+    } as unknown as AiControlPort,
+    backlog: createAiReviewAnalysisBacklogAdapter(db),
+    enrollments: adapter(requestPool),
+    enqueueReviewAnalysisNow,
+    nowEpochMillis: () => NOW.getTime(),
+  })
+  return { request, enqueueReviewAnalysisNow }
+}
 
 const feedPage = () =>
   adapter(feedPool).reconcile({
@@ -189,23 +240,8 @@ describe('a requested review the replay has not reached', () => {
   })
 
   it('reaches the worker through the request, which answers queued', async () => {
-    const enqueueReviewAnalysisNow = vi.fn(async () => {})
-    const db = drizzle(requestPool)
-    const request = createRequestReviewAnalysisNow({
-      authorization: createAiAuthorizationAdapter(db),
-      processingProfiles: {
-        readForAi: async () => ({ status: 'available', profile: {} }),
-      } as unknown as PropertyProcessingProfilePort,
-      backlog: createAiReviewAnalysisBacklogAdapter(db),
-      enrollments: adapter(requestPool),
-      enqueueReviewAnalysisNow,
-      nowEpochMillis: () => NOW.getTime(),
-    })
-    const input = {
-      organizationId: ORG,
-      propertyId: PROPERTY,
-      reviewId: reviewId(REQUESTED),
-    }
+    const { request, enqueueReviewAnalysisNow } = requestUseCase()
+    const input = REQUEST_INPUT
 
     await expect(request(input)).resolves.toEqual({ status: 'queued' })
     expect(enqueueReviewAnalysisNow).toHaveBeenCalledWith(input)
@@ -362,6 +398,67 @@ describe('a requested review the replay has not reached', () => {
     })
     expect(await enrollment()).toEqual(afterFeed)
     expect(await backfillEvents()).toEqual(events)
+    expect(await backlogRows()).toEqual([])
+  })
+})
+
+describe('a requested review where the feed would not pin', () => {
+  /** Nothing the request could write is there, and the enrollment is as seeded. */
+  async function expectUntouched(enqueue: ReturnType<typeof vi.fn>) {
+    expect(enqueue).not.toHaveBeenCalled()
+    expect(await backfillEvents()).toEqual([])
+    expect(await backlogRows()).toEqual([])
+    expect(await enrollment()).toMatchObject({
+      id: enrollmentId,
+      state: 'queued',
+      enrolledRevisionCount: 0,
+    })
+  }
+
+  it('writes nothing while the AI execution controls are stopped', async () => {
+    const { request, enqueueReviewAnalysisNow } = requestUseCase({
+      controlsStopped: true,
+    })
+
+    await expect(request(REQUEST_INPUT)).resolves.toEqual({ status: 'not_pending' })
+    await expectUntouched(enqueueReviewAnalysisNow)
+  })
+
+  it('pins as soon as the controls accept again', async () => {
+    const stopped = requestUseCase({ controlsStopped: true })
+    await expect(stopped.request(REQUEST_INPUT)).resolves.toEqual({
+      status: 'not_pending',
+    })
+
+    const open = requestUseCase()
+    await expect(open.request(REQUEST_INPUT)).resolves.toEqual({ status: 'queued' })
+    expect(await backfillEvents()).toHaveLength(1)
+  })
+
+  it('writes nothing once the enrollment authorization has been superseded', async () => {
+    // The authorization moved to a newer analysis start while the enrollment
+    // still carries the old one, and the authorization still reads as enabled.
+    await getDb()
+      .update(aiReviewAnalysisEnrollments)
+      .set({ analysisStartSequence: FENCE.analysisStartSequence + 1 })
+      .where(eq(aiReviewAnalysisEnrollments.id, enrollmentId))
+    const { request, enqueueReviewAnalysisNow } = requestUseCase()
+
+    await expect(request(REQUEST_INPUT)).resolves.toEqual({ status: 'not_pending' })
+    await expectUntouched(enqueueReviewAnalysisNow)
+  })
+
+  it('refuses a pin that names a fence the enrollment no longer has', async () => {
+    await expect(
+      adapter(requestPool).pinRequestedReview({
+        organizationId: ORG,
+        propertyId: PROPERTY,
+        reviewId: reviewId(REQUESTED),
+        expectedFence: { ...FENCE, reviewAnalysisEpoch: FENCE.reviewAnalysisEpoch + 1 },
+        occurredAt: NOW,
+      }),
+    ).resolves.toEqual({ status: 'not_eligible' })
+    expect(await backfillEvents()).toEqual([])
     expect(await backlogRows()).toEqual([])
   })
 })
