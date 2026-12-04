@@ -535,8 +535,10 @@ scope }`, with `scope` one of `global`, `organization` or `property`. The
      newest review goes first.
   6. Hand-out. `claimReady` lists each (Organization, Property) with a ready
      queued entry and up to two head entries, its best requested review and its
-     best history entry, by a loose index scan with one probe per priority on
-     `ai_review_analysis_backlog_age_ready_idx`; the pure planner
+     best history entry, by a loose index scan on
+     `ai_review_analysis_backlog_age_ready_idx` that probes each Property once
+     in hand-out order and a second time, for its history, only when the best
+     entry is a requested review; the pure planner
      (`review-analysis-stages.ts`) plans requested reviews first, then picks
      the history stage per Organization, and the slots per Property in each
      lane, rotating by a turn counter; and one claim statement takes each
