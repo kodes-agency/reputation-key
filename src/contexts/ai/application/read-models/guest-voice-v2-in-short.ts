@@ -56,7 +56,7 @@ function changeLine(item: ChangedItem): InShortLine {
 
 /**
  * The top problem, the top strength and the first thing that moved, as far as each
- * exists. A page whose figures may still move (`provisional`) claims no change.
+ * exists. A page whose figures may still move (`comparisonProvisional`) claims no change.
  */
 export function inShortLines(
   sections: Readonly<{

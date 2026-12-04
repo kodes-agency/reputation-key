@@ -139,16 +139,11 @@ describe('joinPeriod', () => {
             localDate: null,
           },
         ],
-        coverage: {
-          settledAnalysisCount: 1,
-          expectedAnalysisCount: 1,
-          awaitingAnalysisCount: 0,
-        },
       },
     })
     expect(joined.now.awaitingAnalysis).toBe(0)
     expect(joined.now.analysed).toEqual([])
-    expect(joined.provisional).toBe(false)
+    expect(joined.windowProvisional).toBe(false)
   })
 
   it('does not let an old terminal exclusion settle a newer sequence or another review', () => {
@@ -186,31 +181,29 @@ describe('joinPeriod', () => {
 
 describe('joinWindows', () => {
   const BEFORE = { startLocalDate: '2026-09-01', endLocalDate: '2026-09-30' } as const
-  const COVERED = {
-    settledAnalysisCount: 2,
-    expectedAnalysisCount: 2,
-    awaitingAnalysisCount: 0,
-  }
-
   function windows(
     over: Readonly<{
       before?: typeof BEFORE | null
-      coverage?: typeof COVERED
       analysedIds?: readonly string[]
+      /** Reviews Review counted outside the two periods. */
+      olderPopulation?: ReturnType<typeof counted>[]
     }> = {},
   ) {
     const analysedIds = over.analysedIds ?? ['a', 'b']
     return joinWindows({
       window: PERIOD,
       before: over.before === undefined ? BEFORE : over.before,
-      population: [counted('a', '2026-10-05'), counted('b', '2026-09-12')],
+      population: [
+        counted('a', '2026-10-05'),
+        counted('b', '2026-09-12'),
+        ...(over.olderPopulation ?? []),
+      ],
       facts: {
         reviews: [
           ...(analysedIds.includes('a') ? [analysed('a', '2026-10-05')] : []),
           ...(analysedIds.includes('b') ? [analysed('b', '2026-09-12')] : []),
         ],
         unavailable: [],
-        coverage: over.coverage ?? COVERED,
       },
     })
   }
@@ -220,27 +213,45 @@ describe('joinWindows', () => {
 
     expect(joined.now.analysed.map((review) => review.reviewId)).toEqual(['a'])
     expect(joined.earlier?.analysed.map((review) => review.reviewId)).toEqual(['b'])
-    expect(joined.provisional).toBe(false)
+    expect(joined.windowProvisional).toBe(false)
+    expect(joined.comparisonProvisional).toBe(false)
   })
 
   it('has no earlier period where the year before the window is too much to read', () => {
     const joined = windows({ before: null })
 
     expect(joined.earlier).toBeNull()
-    expect(joined.provisional).toBe(false)
+    expect(joined.windowProvisional).toBe(false)
+    expect(joined.comparisonProvisional).toBe(false)
   })
 
-  it('is provisional while a review with text in the window waits for its analysis', () => {
-    expect(windows({ analysedIds: ['b'] }).provisional).toBe(true)
+  it('has no earlier period to wait on, so only the window can hold a comparison back', () => {
+    const joined = windows({ before: null, analysedIds: ['b'] })
+
+    expect(joined.windowProvisional).toBe(true)
+    expect(joined.comparisonProvisional).toBe(true)
   })
 
-  it('is provisional while a review with text in the period before waits for its analysis', () => {
-    expect(windows({ analysedIds: ['a'] }).provisional).toBe(true)
+  it('is provisional in both ways while a review with text in the window waits', () => {
+    const joined = windows({ analysedIds: ['b'] })
+
+    expect(joined.windowProvisional).toBe(true)
+    expect(joined.comparisonProvisional).toBe(true)
   })
 
-  it('is provisional while the analysis itself says reviews wait, wherever they are', () => {
-    expect(
-      windows({ coverage: { ...COVERED, awaitingAnalysisCount: 1 } }).provisional,
-    ).toBe(true)
+  it('holds back only the comparison while a review in the period before waits', () => {
+    const joined = windows({ analysedIds: ['a'] })
+
+    expect(joined.windowProvisional).toBe(false)
+    expect(joined.comparisonProvisional).toBe(true)
+  })
+
+  it('is not provisional for reviews that wait outside both periods', () => {
+    // History is analysed by age stage, so the reviews behind the period before
+    // the window are the last to settle and none of these figures reads them.
+    const joined = windows({ olderPopulation: [counted('old', '2025-03-14')] })
+
+    expect(joined.windowProvisional).toBe(false)
+    expect(joined.comparisonProvisional).toBe(false)
   })
 })

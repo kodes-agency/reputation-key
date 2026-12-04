@@ -33,7 +33,8 @@ function draftOf(
         startLocalDate: '2025-10-30',
         endLocalDate: '2026-10-29',
         dataThroughLocalDate: '2026-10-29',
-        provisional: false,
+        windowProvisional: false,
+        comparisonProvisional: false,
         basis: { textReviewCount: 4, starOnlyCount: 0, analysedTextReviewCount: 4 },
       },
       seriousConcerns: {

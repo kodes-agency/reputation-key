@@ -39,7 +39,10 @@ export type GuestVoiceBuildInput = Readonly<{
   startLocalDate: string
   endLocalDate: string
   /** Reviews are still being analysed, so a figure may move and no change is claimed. */
-  provisional: boolean
+  /** A review with text in the shown window still waits for its analysis. */
+  windowProvisional: boolean
+  /** The window or the period before it still waits, so no change can be claimed. */
+  comparisonProvisional: boolean
   currentPopulation: readonly AiTrendPopulationReview[]
   population: WindowPopulation
   groups: ReadonlyMap<string, GuestVoiceIssueGroup>
@@ -67,7 +70,7 @@ export function sectionInput(input: GuestVoiceBuildInput): SectionInput {
       // A change is judged against the 12 months before the window; while any review is
       // still being analysed those months are not whole, so the engine has nothing to
       // compare with and says it does not know.
-      baselineReviews: input.provisional ? 0 : input.baseline.length,
+      baselineReviews: input.comparisonProvisional ? 0 : input.baseline.length,
     },
   }
 }
@@ -80,7 +83,8 @@ export function guestVoiceWindowContext(
     startLocalDate: build.startLocalDate,
     endLocalDate: build.endLocalDate,
     dataThroughLocalDate: build.endLocalDate,
-    provisional: build.provisional,
+    windowProvisional: build.windowProvisional,
+    comparisonProvisional: build.comparisonProvisional,
     basis: {
       textReviewCount: build.population.textReviews,
       starOnlyCount:
@@ -128,14 +132,20 @@ export function assembleGuestVoiceV2(input: GuestVoiceBuildInput): GuestVoiceBui
   const guestsLove = allGuestsLove.slice(0, MAX_GUESTS_LOVE)
   const watch = allWatch.slice(0, MAX_WATCH)
   const concerns = groupSeriousConcerns(input.current, input.groups)
-  const whatChanged = input.provisional ? [] : whatChangedItems(sections, counted)
+  const whatChanged = input.comparisonProvisional
+    ? []
+    : whatChangedItems(sections, counted)
   const urgent = urgentSection(sections, counted, concerns)
   const staffReviews = staffPraiseCount(input.current)
   const read: GuestVoiceV2Ready = {
     status: 'ready',
     checkInVersion: 'guest-voice-check-in-v1',
-    ratingTrend: buildRatingTrend(input.currentPopulation, input, input.provisional),
-    seriousConcerns: seriousConcerns(concerns, input.provisional),
+    ratingTrend: buildRatingTrend(
+      input.currentPopulation,
+      input,
+      input.windowProvisional,
+    ),
+    seriousConcerns: seriousConcerns(concerns, input.windowProvisional),
     sectionTotals: {
       fixFirst: allFixFirst.length,
       guestsLove: allGuestsLove.length,

@@ -116,14 +116,15 @@ function syntheticReview(index: number, quiet = false): GuestVoiceReview {
 }
 function build(
   reviews: readonly GuestVoiceReview[],
-  provisional = false,
+  waiting: 'none' | 'comparison' | 'window' = 'none',
 ): GuestVoiceBuildInput {
   return {
     propertyId: PROPERTY_ID,
     window: '365d',
     startLocalDate: '2025-10-02',
     endLocalDate: '2026-10-01',
-    provisional,
+    windowProvisional: waiting === 'window',
+    comparisonProvisional: waiting !== 'none',
     groups,
     current: reviews,
     baseline: Array.from({ length: 50 }, (_, index) => ({
@@ -151,7 +152,11 @@ export const QUIET_READ = assembleGuestVoiceV2(
   build(Array.from({ length: 132 }, (_, index) => syntheticReview(index, true))),
 ).read
 export const CHECK_IN_PROVISIONAL = assembleGuestVoiceV2(
-  build(CHECK_IN_INPUT.current, true),
+  build(CHECK_IN_INPUT.current, 'window'),
+).read
+// The window is final; only the 12 months before it still wait for their analysis.
+export const CHECK_IN_COMPARISON_PROVISIONAL = assembleGuestVoiceV2(
+  build(CHECK_IN_INPUT.current, 'comparison'),
 ).read
 export function checkInDetail(
   target: GuestVoiceDetailTarget,

@@ -15,7 +15,7 @@ export function ratingTrendVerdict(
   input: Readonly<{
     beforeStars: RatingTrendStars
     recentStars: RatingTrendStars
-    provisional: boolean
+    windowProvisional: boolean
   }>,
 ): Readonly<{
   verdict: 'improving' | 'steady' | 'slipping' | 'not_enough'
@@ -23,7 +23,8 @@ export function ratingTrendVerdict(
 }> {
   const before = input.beforeStars.reduce((sum, count) => sum + count, 0)
   const recent = input.recentStars.reduce((sum, count) => sum + count, 0)
-  if (input.provisional) return { verdict: 'not_enough', reason: 'analysis_incomplete' }
+  if (input.windowProvisional)
+    return { verdict: 'not_enough', reason: 'analysis_incomplete' }
   if (before < CHANGE_BASELINE_MIN_REVIEWS || recent < CHANGE_WINDOW_MIN_REVIEWS)
     return { verdict: 'not_enough', reason: 'too_few_reviews' }
   const change = likelyChange({
