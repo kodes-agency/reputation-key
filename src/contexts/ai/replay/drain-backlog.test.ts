@@ -405,7 +405,7 @@ describe('drainReviewAnalysisBacklog', () => {
     },
   )
 
-  it('never sleeps longer than the wait it read, even when its clock stands still', async () => {
+  it('never sleeps longer than the wait it read and one slice more, even when its clock stands still', async () => {
     const manual = manualAnswers()
     const test = harness([entry(1)], manual.answer, { clockMoves: false })
 
@@ -414,7 +414,51 @@ describe('drainReviewAnalysisBacklog', () => {
     await manual.finish(1, busy('organization', NOW + 4_000))
     await drained
 
-    expect(test.stats.slept.reduce((total, millis) => total + millis, 0)).toBe(4_000)
+    // The extra slice is what a timer that fires early may need to finish.
+    expect(test.stats.slept.reduce((total, millis) => total + millis, 0)).toBe(5_000)
+  })
+
+  it("claims another Organization's work that becomes ready during the wait within one slice", async () => {
+    const manual = manualAnswers()
+    const retryAt = NOW + 30_000
+    const late = entry(2, { organizationId: organization(2), propertyId: property(2) })
+    const claimedAt: number[] = []
+    const test = harness(
+      [entry(1, { organizationId: organization(1), propertyId: property(1) })],
+      (claimed, index) => {
+        claimedAt.push(test.time.now)
+        return manual.answer(claimed, index)
+      },
+      { onSleep: (sleeps) => sleeps === 3 && test.arrive(late) },
+    )
+
+    const drained = test.drain()
+    await settle()
+    await manual.finish(1, busy('organization', retryAt))
+    await settle()
+
+    // It became ready during the third slice and was claimed before the fourth.
+    expect(claimedAt).toHaveLength(2)
+    expect(claimedAt[1]).toBeLessThanOrEqual(NOW + 4_000)
+    expect(claimedAt[1]).toBeLessThan(retryAt)
+    expect(test.stats.slept.every((millis) => millis <= 1_000)).toBe(true)
+    await manual.finish(1, COMPLETED)
+    await drained
+  })
+
+  it('goes on idling when a timer fires a millisecond early', async () => {
+    const manual = manualAnswers()
+    const test = harness([entry(1)], manual.answer, { sleepEarlyMillis: 1 })
+    const retryAt = NOW + 4_000
+
+    const drained = test.drain()
+    await settle()
+    await manual.finish(1, busy('organization', retryAt))
+    await drained
+
+    const last = test.backlog.claimReady.mock.calls.length - 1
+    expect(test.claimInput(last).excludedOrganizationIds).toEqual([])
+    expect(test.time.now).toBeGreaterThanOrEqual(retryAt)
   })
 
   it('does not sleep for a busy scope once the job is aborted', async () => {

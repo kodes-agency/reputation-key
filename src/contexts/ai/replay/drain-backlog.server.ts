@@ -532,7 +532,8 @@ export function createDrainReviewAnalysisBacklog(
    * finish before asking again, so a thin backlog is not asked once per slot.
    * The loop ends when claiming has stopped, or a claim finds nothing, and
    * nothing is in flight, unless a busy scope's retry time falls inside the
-   * claim window: then it sleeps until that time and claims again.
+   * claim window: then it waits a slice at a time, claiming after each, until
+   * that time has passed.
    */
   async function pump(input: DrainReviewAnalysisBacklogInput): Promise<DrainCounts> {
     const counts: DrainCounts = { ...NOTHING_DRAINED }
@@ -555,6 +556,8 @@ export function createDrainReviewAnalysisBacklog(
       failure: null as Readonly<{ error: unknown }> | null,
       cameBackShort: false,
       finishedSinceClaim: 0,
+      /** The idle wait in progress: its length when read and what it has slept. */
+      idle: null as { waitMillis: number; sleptMillis: number } | null,
       wake: () => {},
     }
     const claimingOpen = () =>
@@ -579,27 +582,31 @@ export function createDrainReviewAnalysisBacklog(
       )
     }
     /**
-     * With nothing in flight and nothing handed out, sleep until the earliest
-     * busy Organization or Property may be asked again, when that is before
-     * claiming stops. A refusal's retry time is exact, so its scope resumes on
-     * time rather than at the next firing. It sleeps in slices, to see a
-     * deadline or shutdown within one, and never longer than the wait it read,
-     * whatever the clock does meanwhile. True when that time has come.
+     * With nothing in flight and nothing handed out, wait one slice for the
+     * earliest busy Organization or Property to be askable again, when that is
+     * before claiming stops, then let the loop claim again: work another
+     * Organization or a requested review made ready meanwhile is handed out
+     * within a slice, not after the whole wait. A refusal's retry time is
+     * exact, so its scope resumes on time rather than at the next firing. It
+     * goes on until that time has passed (a claim then finds nothing waiting
+     * and the pump ends), claiming stops, or the slices it has slept add up to
+     * the wait it first read and one slice more: a timer that fires a
+     * millisecond early does not end the pump, and a clock that stands still
+     * cannot spin it. False when the pump should end.
      */
-    const idleUntilRetry = async (): Promise<boolean> => {
+    const idleSlice = async (): Promise<boolean> => {
       const retryAt = earliestWaitEnd(
         [waits.busyOrganizations, waits.busyProperties],
         now(),
       )
-      if (retryAt === null || retryAt >= claimingEndsAt) return false
-      for (
-        let left = retryAt - now();
-        left > 0 && claimingOpen();
-        left -= IDLE_CHECK_MILLIS
-      ) {
-        await sleep(Math.min(left, IDLE_CHECK_MILLIS))
-      }
-      return now() >= retryAt && claimingOpen()
+      if (retryAt === null || retryAt >= claimingEndsAt || !claimingOpen()) return false
+      state.idle ??= { waitMillis: retryAt - now(), sleptMillis: 0 }
+      if (state.idle.sleptMillis >= state.idle.waitMillis + IDLE_CHECK_MILLIS)
+        return false
+      const slice = Math.min(retryAt - now(), IDLE_CHECK_MILLIS)
+      state.idle.sleptMillis += slice
+      await sleep(slice)
+      return true
     }
     const start = (entry: AiReviewAnalysisBacklogEntry) => {
       inFlight.add(entry.eventEnvelopeId)
@@ -656,8 +663,8 @@ export function createDrainReviewAnalysisBacklog(
         state.cameBackShort = entries.length < free
         state.finishedSinceClaim = 0
         for (const entry of entries) start(entry)
-        if (entries.length === 0 && inFlight.size === 0 && !(await idleUntilRetry()))
-          break
+        if (entries.length > 0 || inFlight.size > 0) state.idle = null
+        else if (!(await idleSlice())) break
         continue
       }
       if (inFlight.size === 0) break

@@ -99,6 +99,10 @@ export function harness(
     authorize?: (organizationId: OrganizationId, propertyId: PropertyId) => boolean
     /** Whether sleeping moves the clock on, as real time would. It does by default. */
     clockMoves?: boolean
+    /** How much sooner than asked a sleep returns, as a real timer may. */
+    sleepEarlyMillis?: number
+    /** Runs as each sleep begins, with the count of sleeps so far (from 1). */
+    onSleep?: (sleeps: number) => void
   }> = {},
 ) {
   const time = { now: NOW }
@@ -176,7 +180,10 @@ export function harness(
     // Sleeping moves the test's clock on, as real time would.
     sleep: async (millis: number) => {
       stats.slept.push(millis)
-      if (options.clockMoves !== false) time.now += millis
+      options.onSleep?.(stats.slept.length)
+      if (options.clockMoves !== false) {
+        time.now += Math.max(1, millis - (options.sleepEarlyMillis ?? 0))
+      }
     },
   })
   return {
@@ -187,6 +194,11 @@ export function harness(
     authorizeScope,
     logger,
     advanceEnrollment,
+    /** Work that becomes ready while the drain runs. */
+    arrive: (...entries: ReadonlyArray<AiReviewAnalysisBacklogEntry>) => {
+      waiting.push(...entries)
+      everything.push(...entries)
+    },
     /** One firing of the recurring drain, under the test's policy. */
     drain: (input: Partial<DrainReviewAnalysisBacklogInput> = {}) =>
       backlogDrain.drain({ authorizeScope, ...input }),
