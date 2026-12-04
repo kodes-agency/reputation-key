@@ -6,7 +6,7 @@ import {
   AI_BACKLOG_CLAIM_LEASE_MILLIS,
   AI_BACKLOG_CLAIM_WINDOW_MILLIS,
 } from './contracts'
-import { HELD_RETRY_DELAY_MILLIS } from './drain-backlog.server'
+import { HELD_RETRY_DELAY_MILLIS, IDLE_CHECK_MILLIS } from './drain-backlog.server'
 import {
   BATCH,
   busy,
@@ -24,6 +24,19 @@ import {
   settle,
   spread,
 } from './drain-backlog.test-fixtures'
+
+/** The room each scope has left under `cap`, given the analyses still open. */
+function roomAfter(
+  open: ReadonlyArray<{ entry: Record<string, unknown> }>,
+  key: 'organizationId' | 'propertyId',
+  cap: number,
+) {
+  const held = new Map<unknown, number>()
+  for (const { entry: claimed } of open) {
+    held.set(claimed[key], (held.get(claimed[key]) ?? 0) + 1)
+  }
+  return new Map([...held].map(([scope, count]) => [scope, cap - count]))
+}
 
 describe('drainReviewAnalysisBacklog', () => {
   it('runs claimed entries in their lane from their first start and removes settled ones', async () => {
@@ -47,10 +60,19 @@ describe('drainReviewAnalysisBacklog', () => {
       limit: CONCURRENCY,
       excludedOrganizationIds: [],
       excludedPropertyIds: [],
+      excludedBackgroundOrganizationIds: [],
+      excludedBackgroundPropertyIds: [],
+      backgroundPaused: false,
       turn: 0,
       propertyCursors: new Map(),
       organizationRoom: new Map(),
       propertyRoom: new Map(),
+      interactive: {
+        perProperty: AI_ADMISSION_IN_FLIGHT.property.interactive,
+        perOrganization: AI_ADMISSION_IN_FLIGHT.organization.interactive,
+        organizationRoom: new Map(),
+        propertyRoom: new Map(),
+      },
     })
     expect(test.analyzeReviewEvent).toHaveBeenCalledWith({
       organizationId: ORGANIZATION_ID,
@@ -227,6 +249,95 @@ describe('drainReviewAnalysisBacklog', () => {
     await drained
   })
 
+  describe('after a short claim', () => {
+    // Fewer in flight than a batch: the batch rule can never be met.
+    const inFlight = Math.max(1, BATCH - 1)
+
+    it("claims again within a slice, so another Organization's new work is not held until the slow call ends", async () => {
+      const manual = manualAnswers()
+      const late = spread(3, 100).map((item) => ({
+        ...item,
+        organizationId: organization(9),
+      }))
+      const test = harness(spread(inFlight), manual.answer)
+
+      const drained = test.drain()
+      await settle()
+      expect(manual.open).toHaveLength(inFlight)
+      // All but one finish quickly; the last is slow.
+      await manual.finish(inFlight - 1, COMPLETED)
+      test.arrive(...late)
+      expect(test.backlog.claimReady).toHaveBeenCalledOnce()
+
+      await test.tick(IDLE_CHECK_MILLIS - 1)
+      expect(test.backlog.claimReady).toHaveBeenCalledOnce()
+      await test.tick(1)
+      expect(test.backlog.claimReady).toHaveBeenCalledTimes(2)
+      expect(manual.open.map((item) => item.entry.organizationId)).toContain(
+        organization(9),
+      )
+
+      while (manual.open.length > 0) await manual.finish(CONCURRENCY, COMPLETED)
+      await drained
+    })
+
+    it('claims at most once per slice while the claims keep coming back short', async () => {
+      const manual = manualAnswers()
+      const test = harness(spread(inFlight), manual.answer)
+
+      const drained = test.drain()
+      await settle()
+      for (let slice = 1; slice <= 3; slice += 1) {
+        await test.tick(IDLE_CHECK_MILLIS - 1)
+        expect(test.backlog.claimReady).toHaveBeenCalledTimes(slice)
+        await test.tick(1)
+        expect(test.backlog.claimReady).toHaveBeenCalledTimes(slice + 1)
+      }
+
+      while (manual.open.length > 0) await manual.finish(CONCURRENCY, COMPLETED)
+      await drained
+    })
+
+    it('still gives no Organization or Property more than its in-flight room', async () => {
+      const manual = manualAnswers()
+      const test = harness(spread(inFlight), manual.answer)
+
+      const drained = test.drain()
+      await settle()
+      await test.tick(IDLE_CHECK_MILLIS)
+
+      const second = test.claimInput(1)
+      expect(second.organizationRoom).toEqual(
+        roomAfter(
+          manual.open,
+          'organizationId',
+          AI_ADMISSION_IN_FLIGHT.organization.background,
+        ),
+      )
+      expect(second.propertyRoom).toEqual(
+        roomAfter(manual.open, 'propertyId', AI_ADMISSION_IN_FLIGHT.property.background),
+      )
+
+      while (manual.open.length > 0) await manual.finish(CONCURRENCY, COMPLETED)
+      await drained
+    })
+
+    it('stops asking once claiming has stopped, and does not wake the pump for nothing', async () => {
+      const manual = manualAnswers()
+      const deadline = new AbortController()
+      const test = harness(spread(inFlight), manual.answer)
+
+      const drained = test.drain({ signal: deadline.signal })
+      await settle()
+      deadline.abort()
+      await test.tick(IDLE_CHECK_MILLIS * 3)
+      expect(test.backlog.claimReady).toHaveBeenCalledOnce()
+
+      while (manual.open.length > 0) await manual.finish(CONCURRENCY, COMPLETED)
+      await drained
+    })
+  })
+
   it('leaves the backlog to a pump already running in this process', async () => {
     const manual = manualAnswers()
     const test = harness([entry(1)], manual.answer)
@@ -297,7 +408,7 @@ describe('drainReviewAnalysisBacklog', () => {
     expect(test.backlog.claimReady).toHaveBeenCalledOnce()
   })
 
-  it('pauses all claiming while the global lane is busy, across firings, until its retry time', async () => {
+  it('pauses claiming history while the global lane is busy, across firings, until its retry time', async () => {
     const manual = manualAnswers()
     const test = harness(spread(CONCURRENCY * 3), manual.answer)
     const retryAt = NOW + 4_000
@@ -306,13 +417,16 @@ describe('drainReviewAnalysisBacklog', () => {
     await settle()
     await manual.finish(1, busy('global', retryAt))
     await manual.finish(BATCH * 2, COMPLETED)
-    // Slots are free, but the lane said wait.
-    expect(test.backlog.claimReady).toHaveBeenCalledOnce()
+    // Slots are free, but the lane said wait: the claim asks for requested
+    // reviews only, and finds none.
+    expect(test.claimInput(1).backgroundPaused).toBe(true)
+    expect(manual.open).toHaveLength(CONCURRENCY - 1 - BATCH * 2)
 
-    test.time.now = retryAt
-    await manual.finish(1, COMPLETED)
-    expect(test.backlog.claimReady).toHaveBeenCalledTimes(2)
-    expect(test.claimInput(1).limit).toBe(BATCH * 2 + 2)
+    // A slice after that claim, once the retry time has passed, history resumes.
+    await test.tick(retryAt - test.time.now)
+    const resumed = test.backlog.claimReady.mock.calls.at(-1)?.[0]
+    expect(resumed?.backgroundPaused).toBe(false)
+    expect(resumed?.limit).toBe(BATCH * 2 + 1)
 
     while (manual.open.length > 0) await manual.finish(CONCURRENCY, COMPLETED)
     await drained
@@ -321,22 +435,9 @@ describe('drainReviewAnalysisBacklog', () => {
     )
   })
 
-  it('does not even start a firing while the global lane is busy', async () => {
-    const manual = manualAnswers()
-    const test = harness(spread(2), manual.answer)
-
-    const drained = test.drain()
-    await settle()
-    await manual.finish(2, busy('global', NOW + 4_000))
-    await drained
-
-    await expect(test.drain()).resolves.toMatchObject({ claimed: 0 })
-    expect(test.backlog.requeueExpiredClaims).toHaveBeenCalledOnce()
-  })
-
   it.each([
-    ['organization', 'excludedOrganizationIds', organization(1)],
-    ['property', 'excludedPropertyIds', property(1)],
+    ['organization', 'excludedBackgroundOrganizationIds', organization(1)],
+    ['property', 'excludedBackgroundPropertyIds', property(1)],
   ] as const)(
     'leaves a busy %s out of the claims until its retry time',
     async (scope, field, refused) => {
@@ -376,12 +477,14 @@ describe('drainReviewAnalysisBacklog', () => {
       busy('organization', NOW + AI_BACKLOG_CLAIM_WINDOW_MILLIS + 4_000),
     )
     await first
-    expect(test.stats.slept).toEqual([])
+    // It ends rather than wait for a retry time past its claim window.
+    expect(test.stats.slept.every((millis) => millis <= IDLE_CHECK_MILLIS)).toBe(true)
+    expect(test.time.now).toBe(NOW)
 
     test.time.now = NOW + 1_000
     await test.drain()
     const lastClaim = test.backlog.claimReady.mock.calls.at(-1)?.[0]
-    expect(lastClaim?.excludedOrganizationIds).toContain(organization(1))
+    expect(lastClaim?.excludedBackgroundOrganizationIds).toContain(organization(1))
   })
 
   it.each(['organization', 'property'] as const)(
@@ -389,7 +492,7 @@ describe('drainReviewAnalysisBacklog', () => {
     async (scope) => {
       const manual = manualAnswers()
       const queue = [1, 2].map((index) => entry(index))
-      const test = harness(queue, manual.answer)
+      const test = harness(queue, manual.answer, { autoSleep: true })
       const retryAt = NOW + 4_000
 
       const drained = test.drain()
@@ -399,15 +502,18 @@ describe('drainReviewAnalysisBacklog', () => {
       expect(test.time.now).toBe(retryAt)
       expect(test.stats.slept.every((millis) => millis <= 1_000)).toBe(true)
       const resumed = test.backlog.claimReady.mock.calls.length - 1
-      expect(test.claimInput(resumed).excludedOrganizationIds).toEqual([])
-      expect(test.claimInput(resumed).excludedPropertyIds).toEqual([])
+      expect(test.claimInput(resumed).excludedBackgroundOrganizationIds).toEqual([])
+      expect(test.claimInput(resumed).excludedBackgroundPropertyIds).toEqual([])
       await drained
     },
   )
 
   it('never sleeps longer than the wait it read and one slice more, even when its clock stands still', async () => {
     const manual = manualAnswers()
-    const test = harness([entry(1)], manual.answer, { clockMoves: false })
+    const test = harness([entry(1)], manual.answer, {
+      autoSleep: true,
+      clockMoves: false,
+    })
 
     const drained = test.drain()
     await settle()
@@ -429,7 +535,7 @@ describe('drainReviewAnalysisBacklog', () => {
         claimedAt.push(test.time.now)
         return manual.answer(claimed, index)
       },
-      { onSleep: (sleeps) => sleeps === 3 && test.arrive(late) },
+      { autoSleep: true, onSleep: (sleeps) => sleeps === 3 && test.arrive(late) },
     )
 
     const drained = test.drain()
@@ -448,7 +554,10 @@ describe('drainReviewAnalysisBacklog', () => {
 
   it('goes on idling when a timer fires a millisecond early', async () => {
     const manual = manualAnswers()
-    const test = harness([entry(1)], manual.answer, { sleepEarlyMillis: 1 })
+    const test = harness([entry(1)], manual.answer, {
+      autoSleep: true,
+      sleepEarlyMillis: 1,
+    })
     const retryAt = NOW + 4_000
 
     const drained = test.drain()
@@ -457,13 +566,13 @@ describe('drainReviewAnalysisBacklog', () => {
     await drained
 
     const last = test.backlog.claimReady.mock.calls.length - 1
-    expect(test.claimInput(last).excludedOrganizationIds).toEqual([])
+    expect(test.claimInput(last).excludedBackgroundOrganizationIds).toEqual([])
     expect(test.time.now).toBeGreaterThanOrEqual(retryAt)
   })
 
   it('does not sleep for a busy scope once the job is aborted', async () => {
     const manual = manualAnswers()
-    const test = harness([entry(1)], manual.answer)
+    const test = harness([entry(1)], manual.answer, { autoSleep: true })
     const deadline = new AbortController()
 
     const drained = test.drain({ signal: deadline.signal })
@@ -478,7 +587,9 @@ describe('drainReviewAnalysisBacklog', () => {
   it("waits a requested review's busy lane on its Property only", async () => {
     const manual = manualAnswers()
     const requested = entry(1, { priority: 'interactive', propertyId: property(1) })
-    const test = harness([requested, ...spread(CONCURRENCY * 2, 2)], manual.answer)
+    const test = harness([requested, ...spread(CONCURRENCY * 2, 2)], manual.answer, {
+      autoSleep: true,
+    })
 
     const drained = test.drain()
     await settle()
@@ -491,6 +602,140 @@ describe('drainReviewAnalysisBacklog', () => {
 
     while (manual.open.length > 0) await manual.finish(CONCURRENCY, COMPLETED)
     await drained
+  })
+
+  describe('a park caused by background work', () => {
+    const requestedFor = (index: number, overrides = {}) =>
+      entry(index, { priority: 'interactive', ...overrides })
+
+    it("keeps a parked Organization's requested review eligible, and sends the park as a background wait", async () => {
+      const manual = manualAnswers()
+      const parked = organization(1)
+      const requested = requestedFor(50, {
+        organizationId: parked,
+        propertyId: property(50),
+      })
+      const test = harness(
+        [entry(1, { organizationId: parked, propertyId: property(1) })],
+        manual.answer,
+      )
+
+      const drained = test.drain()
+      await settle()
+      await manual.finish(1, busy('organization', NOW + 30_000))
+      test.arrive(requested)
+      await test.tick(IDLE_CHECK_MILLIS)
+
+      const claim = test.claimInput(1)
+      expect(claim.excludedBackgroundOrganizationIds).toContain(parked)
+      expect(claim.excludedOrganizationIds).not.toContain(parked)
+      expect(manual.open.map((item) => item.entry)).toEqual([requested])
+
+      await manual.finish(1, COMPLETED)
+      await test.tick(30_000)
+      await drained
+    })
+
+    it('claims only requested reviews while the global background lane is busy', async () => {
+      const manual = manualAnswers()
+      const retryAt = NOW + 4_000
+      const requested = requestedFor(500, { propertyId: property(500) })
+      const test = harness(spread(CONCURRENCY * 3), manual.answer)
+
+      const drained = test.drain()
+      await settle()
+      await manual.finish(1, busy('global', retryAt))
+      test.arrive(requested)
+      await manual.finish(BATCH * 2, COMPLETED)
+
+      const paused = test.claimInput(1)
+      expect(paused.backgroundPaused).toBe(true)
+      expect(manual.open.map((item) => item.entry)).toContain(requested)
+      // No background entry was claimed after the lane said wait.
+      expect(
+        manual.open.filter((item) => item.entry.priority === 'background'),
+      ).toHaveLength(CONCURRENCY - 1 - BATCH * 2)
+
+      await test.tick(retryAt - test.time.now)
+      await manual.finish(1, COMPLETED)
+      expect(test.backlog.claimReady.mock.calls.at(-1)?.[0].backgroundPaused).toBeFalsy()
+
+      while (manual.open.length > 0) await manual.finish(CONCURRENCY, COMPLETED)
+      await test.tick(IDLE_CHECK_MILLIS)
+      await drained
+    })
+
+    it('starts a firing while only the background lane is busy, for the requested reviews', async () => {
+      const manual = manualAnswers()
+      const test = harness([entry(1)], manual.answer)
+
+      const first = test.drain()
+      await settle()
+      await manual.finish(1, busy('global', NOW + 4_000))
+      await first
+
+      const requested = requestedFor(2)
+      test.arrive(requested)
+      const second = test.drain()
+      await settle()
+      expect(manual.open.map((item) => item.entry)).toEqual([requested])
+      await manual.finish(1, COMPLETED)
+      await expect(second).resolves.toMatchObject({ claimed: 1, completed: 1 })
+    })
+
+    it('waits a requested review that was refused by its own lane at its Property, whatever it is in', async () => {
+      const manual = manualAnswers()
+      const requested = requestedFor(1, { propertyId: property(1) })
+      const test = harness([requested, ...spread(CONCURRENCY * 2, 2)], manual.answer, {
+        autoSleep: true,
+      })
+
+      const drained = test.drain()
+      await settle()
+      await manual.finish(1, busy('organization', NOW + 4_000))
+      await manual.finish(BATCH - 1, COMPLETED)
+
+      const claim = test.claimInput(1)
+      expect(claim.excludedPropertyIds).toContain(property(1))
+      expect(claim.excludedBackgroundOrganizationIds).not.toContain(ORGANIZATION_ID)
+
+      while (manual.open.length > 0) await manual.finish(CONCURRENCY, COMPLETED)
+      await drained
+    })
+  })
+
+  describe("the interactive lane's own room", () => {
+    it("holds a requested review to the interactive caps and counts only the lane's own in flight", async () => {
+      const manual = manualAnswers()
+      const requested = entry(1, {
+        priority: 'interactive',
+        organizationId: organization(1),
+        propertyId: property(500),
+      })
+      const test = harness([requested, ...spread(CONCURRENCY * 3, 2)], manual.answer)
+
+      const drained = test.drain()
+      await settle()
+      expect(test.claimInput(0).interactive).toMatchObject({
+        perProperty: AI_ADMISSION_IN_FLIGHT.property.interactive,
+        perOrganization: AI_ADMISSION_IN_FLIGHT.organization.interactive,
+      })
+
+      await manual.finishWhere((claimed) => claimed.priority === 'background', COMPLETED)
+      const second = test.claimInput(1)
+      // The requested review in flight uses interactive room, not background room.
+      expect(second.interactive?.organizationRoom?.get(organization(1))).toBe(
+        AI_ADMISSION_IN_FLIGHT.organization.interactive - 1,
+      )
+      expect(second.interactive?.propertyRoom?.get(property(500))).toBe(
+        AI_ADMISSION_IN_FLIGHT.property.interactive - 1,
+      )
+      expect(second.propertyRoom?.has(property(500))).toBe(false)
+      expect(second.organizationRoom?.get(organization(1))).toBeUndefined()
+
+      while (manual.open.length > 0) await manual.finish(CONCURRENCY, COMPLETED)
+      await drained
+    })
   })
 
   it('reschedules a provider retry and a thrown attempt without losing the entry', async () => {

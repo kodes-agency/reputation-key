@@ -13,8 +13,11 @@ import type { AiReviewAnalysisBacklogPort } from './contracts'
 const NOW = Date.parse('2026-09-15T12:00:00.000Z')
 const ORGANIZATION_ID = organizationId(`ai-backlog-${randomUUID()}`)
 const OTHER_ORGANIZATION_ID = organizationId(`ai-backlog-${randomUUID()}`)
-const PROPERTY_A = propertyId(randomUUID())
-const PROPERTY_B = propertyId(randomUUID())
+// The hand-out rotates an Organization's Properties in id order: A comes first.
+const [PROPERTY_A, PROPERTY_B] = [randomUUID(), randomUUID()].sort().map(propertyId) as [
+  PropertyId,
+  PropertyId,
+]
 /** The other Organization's Property. */
 const PROPERTY_C = propertyId(randomUUID())
 const DAY = 24 * 60 * 60 * 1_000
@@ -588,6 +591,54 @@ describe.sequential('AI review analysis backlog adapter (real PostgreSQL)', () =
         priority: 'interactive',
       }),
     ])
+  })
+
+  async function queueRequested(property: PropertyId, reviewedDaysAgo: number) {
+    const envelope = await queueAged(property, reviewedDaysAgo)
+    await db
+      .update(aiReviewAnalysisBacklog)
+      .set({ priority: 'interactive' })
+      .where(eq(aiReviewAnalysisBacklog.eventEnvelopeId, envelope))
+    return envelope
+  }
+
+  it('lets a requested review through a background park of its Organization or Property, and not history', async () => {
+    await queueAged(PROPERTY_A, STAGE_1_DAYS)
+    const requested = await queueRequested(PROPERTY_A, STAGE_3_DAYS)
+    await queueAged(PROPERTY_C, STAGE_1_DAYS)
+
+    const claimed = await claim({
+      excludedBackgroundOrganizationIds: [ORGANIZATION_ID],
+      excludedBackgroundPropertyIds: [PROPERTY_C],
+    })
+
+    expect(envelopes(claimed)).toEqual([requested])
+  })
+
+  it('hands out only requested reviews while the background lane is paused', async () => {
+    await queueAged(PROPERTY_A, STAGE_1_DAYS)
+    const requested = await queueRequested(PROPERTY_B, STAGE_3_DAYS)
+    await queueAged(PROPERTY_C, STAGE_1_DAYS)
+
+    expect(envelopes(await claim({ backgroundPaused: true }))).toEqual([requested])
+  })
+
+  it('still holds a requested review back when its own Property is excluded', async () => {
+    await queueRequested(PROPERTY_A, STAGE_3_DAYS)
+    const otherHistory = await queueAged(PROPERTY_C, STAGE_1_DAYS)
+
+    const claimed = await claim({ excludedPropertyIds: [PROPERTY_A] })
+
+    expect(envelopes(claimed)).toEqual([otherHistory])
+  })
+
+  it('holds a requested review to the interactive caps when they are given', async () => {
+    await queueRequested(PROPERTY_A, STAGE_1_DAYS)
+    await queueRequested(PROPERTY_A, STAGE_1_DAYS)
+
+    const claimed = await claim({ perProperty: 10, interactive: { perProperty: 1 } })
+
+    expect(claimed).toHaveLength(1)
   })
 
   it('hands out an entry without a publication time with the recent stage, first', async () => {

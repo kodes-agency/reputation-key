@@ -268,6 +268,10 @@ export const createAiReviewAnalysisBacklogAdapter = (
         propertyCursors: input.propertyCursors,
         organizationRoom: input.organizationRoom,
         propertyRoom: input.propertyRoom,
+        excludedBackgroundOrganizationIds: input.excludedBackgroundOrganizationIds,
+        excludedBackgroundPropertyIds: input.excludedBackgroundPropertyIds,
+        backgroundPaused: input.backgroundPaused,
+        interactive: input.interactive,
       })
       if (plan.length === 0) return []
       // One statement for the whole plan: per Property, its newest ready

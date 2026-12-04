@@ -43,8 +43,11 @@ export const HELD_RETRY_DELAY_MILLIS = 60_000
 /**
  * Longest the pump sleeps at once while it waits, with nothing in flight, for
  * a busy scope's retry time, so it sees a deadline or a shutdown within it.
+ * It is also how long after a claim that came back short the pump asks again
+ * whatever has finished meanwhile: work made ready anywhere is handed out
+ * within one slice, never held until a slow call settles.
  */
-const IDLE_CHECK_MILLIS = 1_000
+export const IDLE_CHECK_MILLIS = 1_000
 /** How often the drain tops up one Property's enrollment, at most. */
 export const ENROLLMENT_TOP_UP_INTERVAL_MILLIS = 10_000
 
@@ -196,7 +199,8 @@ function roomUnder<K>(held: ReadonlyMap<K, number>, cap: number): Map<K, number>
  * lets the analyses in flight finish. One pump runs per process.
  *
  * A refusal never makes a tight loop. A busy lane leaves its scope alone until
- * the lane's retry time: the global lane pauses all claiming, an Organization
+ * the lane's retry time: the global background lane pauses all history (a
+ * requested review is still claimed), an Organization
  * or a Property is left out of the hand-out. An entry current policy refuses is
  * returned untried and its Property left out for a minute; an entry that meets
  * a stopped AI execution control is returned untried and all claiming pauses
@@ -219,12 +223,15 @@ export function createDrainReviewAnalysisBacklog(
    * each time, the hand-out leaves them out.
    */
   const waits = {
-    /** The global lane was busy: no claiming. */
+    /** The global background lane was busy: no background claiming. */
     laneBusyUntil: 0,
     /** An AI execution control was stopped: no claiming. */
     stoppedUntil: 0,
+    /** Background-lane refusals: they hold back history, never a requested review. */
     busyOrganizations: new Map<OrganizationId, number>(),
     busyProperties: new Map<PropertyId, number>(),
+    /** A requested review's own lane was busy at its Property: holds back all of it. */
+    busyInteractiveProperties: new Map<PropertyId, number>(),
     refusedProperties: new Map<PropertyId, number>(),
   }
   /** Advances the hand-out's rotation of Organizations from one claim to the next. */
@@ -432,8 +439,17 @@ export function createDrainReviewAnalysisBacklog(
     }
     if (outcome.kind !== 'busy') return
     // A requested review waits in the interactive lane, which history does
-    // not use: its refusal holds back only its own Property.
-    const scope = entry.priority === 'interactive' ? 'property' : outcome.scope
+    // not use: its refusal holds back only its own Property, and no
+    // background wait is made of it.
+    if (entry.priority === 'interactive') {
+      waitUntil(
+        waits.busyInteractiveProperties,
+        entry.propertyId,
+        outcome.retryAtEpochMillis,
+      )
+      return
+    }
+    const scope = outcome.scope
     if (scope === 'global') {
       waits.laneBusyUntil = Math.max(waits.laneBusyUntil, outcome.retryAtEpochMillis)
     } else if (scope === 'organization') {
@@ -445,22 +461,36 @@ export function createDrainReviewAnalysisBacklog(
 
   /**
    * When a scope this entry belongs to became busy after the entry was
-   * claimed, the time to put it back for, without asking the lane again.
+   * claimed, the time to put it back for, without asking the lane again. A
+   * requested review answers only to its own lane's wait; history to the
+   * background lane's.
    */
   function busyUntil(entry: AiReviewAnalysisBacklogEntry): number | null {
     const at = now()
-    const until = Math.max(
-      waits.laneBusyUntil,
-      waits.busyOrganizations.get(entry.organizationId) ?? 0,
-      waits.busyProperties.get(entry.propertyId) ?? 0,
-    )
+    const own = waits.busyInteractiveProperties.get(entry.propertyId) ?? 0
+    const until =
+      entry.priority === 'interactive'
+        ? own
+        : Math.max(
+            own,
+            waits.laneBusyUntil,
+            waits.busyOrganizations.get(entry.organizationId) ?? 0,
+            waits.busyProperties.get(entry.propertyId) ?? 0,
+          )
     return until > at ? until : null
   }
 
-  /** Whether all claiming waits: a busy global lane or a stopped control. */
+  /** Whether all claiming waits: a stopped AI execution control. */
   function claimingPaused(): boolean {
-    const at = now()
-    return waits.laneBusyUntil > at || waits.stoppedUntil > at
+    return waits.stoppedUntil > now()
+  }
+
+  /**
+   * Whether history waits: the global background lane is busy. Requested
+   * reviews are still claimed, for their own lane has room of its own.
+   */
+  function backgroundPaused(): boolean {
+    return waits.laneBusyUntil > now()
   }
 
   /**
@@ -529,7 +559,9 @@ export function createDrainReviewAnalysisBacklog(
    * finishes frees its slot and wakes the loop, which claims again once a
    * batch of slots is free. After a claim that came back short (the ready
    * work the hand-out may give is running low) it waits for a further batch to
-   * finish before asking again, so a thin backlog is not asked once per slot.
+   * finish before asking again, so a thin backlog is not asked once per slot,
+   * or for one slice (`IDLE_CHECK_MILLIS`) to pass, whichever comes first, so
+   * work made ready anywhere meanwhile is not held for a slow call.
    * The loop ends when claiming has stopped, or a claim finds nothing, and
    * nothing is in flight, unless a busy scope's retry time falls inside the
    * claim window: then it waits a slice at a time, claiming after each, until
@@ -543,19 +575,33 @@ export function createDrainReviewAnalysisBacklog(
 
     const inFlight = new Set<string>()
     /**
-     * Entries in flight per Organization and per Property. The hand-out never
-     * gives a scope more than its in-flight cap allows, so the pump's own
+     * Entries in flight per Organization and per Property, in each lane. The
+     * hand-out never gives a scope more than its lane's in-flight cap allows
+     * (history the background lane's, a requested review the interactive
+     * lane's, each counted apart as the lane counts them), so the pump's own
      * claims are never refused for a full scope, and a refusal it does meet
      * (a rate, or another process's work) is the lane's to time.
      */
     const held = {
-      organizations: new Map<OrganizationId, number>(),
-      properties: new Map<PropertyId, number>(),
+      background: {
+        organizations: new Map<OrganizationId, number>(),
+        properties: new Map<PropertyId, number>(),
+      },
+      interactive: {
+        organizations: new Map<OrganizationId, number>(),
+        properties: new Map<PropertyId, number>(),
+      },
     }
+    const heldIn = (lane: AiAdmissionLane) => held[lane]
     const state = {
       failure: null as Readonly<{ error: unknown }> | null,
       cameBackShort: false,
       finishedSinceClaim: 0,
+      /** Claims made so far, so a slice timer knows which claim it belongs to. */
+      claims: 0,
+      /** A slice passed since the last claim, which came back short. */
+      sliceDue: false,
+      sliceArmed: false,
       /** The idle wait in progress: its length when read and what it has slept. */
       idle: null as { waitMillis: number; sleptMillis: number } | null,
       wake: () => {},
@@ -576,6 +622,10 @@ export function createDrainReviewAnalysisBacklog(
       const free = AI_BACKLOG_DRAIN_CONCURRENCY - inFlight.size
       if (free <= 0 || !claimingOpen()) return false
       if (inFlight.size === 0) return true
+      // A claim that came back short is asked again after one slice, whatever
+      // has finished: new work anywhere is then picked up, never held for a
+      // slow call. At most one claim per slice, so it cannot spin.
+      if (state.cameBackShort && state.sliceDue) return true
       return (
         free >= AI_BACKLOG_REFILL_BATCH &&
         (!state.cameBackShort || state.finishedSinceClaim >= AI_BACKLOG_REFILL_BATCH)
@@ -596,7 +646,7 @@ export function createDrainReviewAnalysisBacklog(
      */
     const idleSlice = async (): Promise<boolean> => {
       const retryAt = earliestWaitEnd(
-        [waits.busyOrganizations, waits.busyProperties],
+        [waits.busyOrganizations, waits.busyProperties, waits.busyInteractiveProperties],
         now(),
       )
       if (retryAt === null || retryAt >= claimingEndsAt || !claimingOpen()) return false
@@ -608,18 +658,37 @@ export function createDrainReviewAnalysisBacklog(
       await sleep(slice)
       return true
     }
+    /**
+     * After a short claim, wakes the loop once a slice has passed, so it
+     * claims again without a batch having finished. One timer per claim; a
+     * timer of an earlier claim does nothing.
+     */
+    const armSlice = () => {
+      if (!state.cameBackShort || state.sliceArmed || !claimingOpen()) return
+      state.sliceArmed = true
+      const claim = state.claims
+      const armedAt = now()
+      void sleep(IDLE_CHECK_MILLIS).then(() => {
+        // A clock that has not moved at all did not time a slice: ignore the
+        // timer rather than let a broken clock make the pump spin.
+        if (state.claims !== claim || now() <= armedAt) return
+        state.sliceDue = true
+        state.wake()
+      })
+    }
     const start = (entry: AiReviewAnalysisBacklogEntry) => {
+      const lane = heldIn(entry.priority)
       inFlight.add(entry.eventEnvelopeId)
-      addTo(held.organizations, entry.organizationId, 1)
-      addTo(held.properties, entry.propertyId, 1)
+      addTo(lane.organizations, entry.organizationId, 1)
+      addTo(lane.properties, entry.propertyId, 1)
       void work(entry, input, counts)
         .catch((error: unknown) => {
           state.failure ??= { error }
         })
         .finally(() => {
           inFlight.delete(entry.eventEnvelopeId)
-          addTo(held.organizations, entry.organizationId, -1)
-          addTo(held.properties, entry.propertyId, -1)
+          addTo(lane.organizations, entry.organizationId, -1)
+          addTo(lane.properties, entry.propertyId, -1)
           state.finishedSinceClaim += 1
           state.wake()
         })
@@ -637,22 +706,43 @@ export function createDrainReviewAnalysisBacklog(
             perProperty: AI_ADMISSION_IN_FLIGHT.property.background,
             perOrganization: AI_ADMISSION_IN_FLIGHT.organization.background,
             limit: free,
-            // Scopes waiting for a retry time the lane or policy gave.
-            excludedOrganizationIds: stillWaiting(waits.busyOrganizations, claimedAt),
+            // Scopes waiting for a retry time that policy or a requested
+            // review's own lane gave: all their work waits.
+            excludedOrganizationIds: [],
             excludedPropertyIds: [
-              ...stillWaiting(waits.busyProperties, claimedAt),
+              ...stillWaiting(waits.busyInteractiveProperties, claimedAt),
               ...stillWaiting(waits.refusedProperties, claimedAt),
             ],
+            // Scopes the background lane refused: history waits, a requested
+            // review does not.
+            excludedBackgroundOrganizationIds: stillWaiting(
+              waits.busyOrganizations,
+              claimedAt,
+            ),
+            excludedBackgroundPropertyIds: stillWaiting(waits.busyProperties, claimedAt),
+            backgroundPaused: backgroundPaused(),
             turn,
             propertyCursors: new Map(propertyCursors),
             organizationRoom: roomUnder(
-              held.organizations,
+              held.background.organizations,
               AI_ADMISSION_IN_FLIGHT.organization.background,
             ),
             propertyRoom: roomUnder(
-              held.properties,
+              held.background.properties,
               AI_ADMISSION_IN_FLIGHT.property.background,
             ),
+            interactive: {
+              perProperty: AI_ADMISSION_IN_FLIGHT.property.interactive,
+              perOrganization: AI_ADMISSION_IN_FLIGHT.organization.interactive,
+              organizationRoom: roomUnder(
+                held.interactive.organizations,
+                AI_ADMISSION_IN_FLIGHT.organization.interactive,
+              ),
+              propertyRoom: roomUnder(
+                held.interactive.properties,
+                AI_ADMISSION_IN_FLIGHT.property.interactive,
+              ),
+            },
           })
         } catch (error) {
           state.failure ??= { error }
@@ -662,12 +752,16 @@ export function createDrainReviewAnalysisBacklog(
         for (const entry of entries) addTo(propertyCursors, entry.organizationId, 1)
         state.cameBackShort = entries.length < free
         state.finishedSinceClaim = 0
+        state.claims += 1
+        state.sliceDue = false
+        state.sliceArmed = false
         for (const entry of entries) start(entry)
         if (entries.length > 0 || inFlight.size > 0) state.idle = null
         else if (!(await idleSlice())) break
         continue
       }
       if (inFlight.size === 0) break
+      armSlice()
       await new Promise<void>((resolve) => {
         state.wake = resolve
       })

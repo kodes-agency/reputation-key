@@ -288,7 +288,8 @@ export type AiReviewAnalysisBacklogPort = Readonly<{
    * At most `perProperty` for each Property, `perOrganization` for each
    * Organization and `limit` in total, and no more than a listed
    * Organization's or Property's room; scopes in the exclusion
-   * lists are left out as if they had no work. A claim expires
+   * lists are left out as if they had no work, those in the background lists
+   * only for entries of stage 1 and later. A claim expires
    * after `leaseMillis`; an expired claim is queued again only by
    * `requeueExpiredClaims`, never taken here.
    */
@@ -305,6 +306,25 @@ export type AiReviewAnalysisBacklogPort = Readonly<{
       propertyCursors?: ReadonlyMap<OrganizationId, number>
       organizationRoom?: ReadonlyMap<OrganizationId, number>
       propertyRoom?: ReadonlyMap<PropertyId, number>
+      /**
+       * Scopes waited on because background work was refused there, and a
+       * background pause: they leave out only entries of stage 1 and later.
+       * A requested review (stage 0, interactive) stays eligible unless its
+       * Property is in `excludedPropertyIds`.
+       */
+      excludedBackgroundOrganizationIds?: ReadonlyArray<OrganizationId>
+      excludedBackgroundPropertyIds?: ReadonlyArray<PropertyId>
+      backgroundPaused?: boolean
+      /**
+       * The interactive lane's own caps and room, for the Organizations
+       * working stage 0 (see `planReviewAnalysisHandOut`).
+       */
+      interactive?: Readonly<{
+        perProperty: number
+        perOrganization?: number
+        organizationRoom?: ReadonlyMap<OrganizationId, number>
+        propertyRoom?: ReadonlyMap<PropertyId, number>
+      }>
     }>,
   ): Promise<ReadonlyArray<AiReviewAnalysisBacklogEntry>>
   /**

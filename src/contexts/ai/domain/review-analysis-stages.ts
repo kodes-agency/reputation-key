@@ -157,6 +157,30 @@ export type PlanReviewAnalysisHandOutInput = Readonly<{
    */
   organizationRoom?: ReadonlyMap<OrganizationId, number>
   propertyRoom?: ReadonlyMap<PropertyId, number>
+  /**
+   * Scopes the caller is waiting on because background work was refused there
+   * (a rate or in-flight cap of the background lane). They hold back only the
+   * heads of stage 1 and later: a requested review (stage 0) waits in the
+   * interactive lane, whose limits are its own, so it stays eligible unless
+   * its Property is in `excludedPropertyIds`.
+   */
+  excludedBackgroundOrganizationIds?: ReadonlyArray<OrganizationId>
+  excludedBackgroundPropertyIds?: ReadonlyArray<PropertyId>
+  /** Background work is paused everywhere: only requested reviews are planned. */
+  backgroundPaused?: boolean
+  /**
+   * The interactive lane's own caps, used instead of `perProperty`,
+   * `perOrganization` and the rooms for an Organization working stage 0, so a
+   * requested review is neither held to the background caps nor counted
+   * against background work in flight. Without it stage 0 is limited like any
+   * other stage.
+   */
+  interactive?: Readonly<{
+    perProperty: number
+    perOrganization?: number
+    organizationRoom?: ReadonlyMap<OrganizationId, number>
+    propertyRoom?: ReadonlyMap<PropertyId, number>
+  }>
 }>
 
 function rotate<T>(items: ReadonlyArray<T>, turn: number): ReadonlyArray<T> {
@@ -175,17 +199,30 @@ type OrganizationQueue = Readonly<{
  * Each Organization's current stage and the Properties that are in it. The
  * stage is the lowest of its Properties' heads; a Property the caller is
  * waiting on has no say in it, so a refused Property never holds back the
- * Organization's other Properties.
+ * Organization's other Properties. A scope waited on for background work
+ * loses only its heads of stage 1 and later.
  */
 function organizationQueues(
   input: PlanReviewAnalysisHandOutInput,
 ): ReadonlyArray<OrganizationQueue> {
   const excludedOrganizations = new Set<string>(input.excludedOrganizationIds)
   const excludedProperties = new Set<string>(input.excludedPropertyIds)
+  const backgroundOrganizations = new Set<string>(
+    input.excludedBackgroundOrganizationIds ?? [],
+  )
+  const backgroundProperties = new Set<string>(input.excludedBackgroundPropertyIds ?? [])
   const byOrganization = new Map<OrganizationId, ReviewAnalysisBacklogHead[]>()
   for (const head of input.heads) {
     if (excludedOrganizations.has(head.organizationId)) continue
     if (excludedProperties.has(head.propertyId)) continue
+    if (
+      head.stage > 0 &&
+      (input.backgroundPaused === true ||
+        backgroundOrganizations.has(head.organizationId) ||
+        backgroundProperties.has(head.propertyId))
+    ) {
+      continue
+    }
     const heads = byOrganization.get(head.organizationId) ?? []
     byOrganization.set(head.organizationId, [...heads, head])
   }
@@ -227,21 +264,34 @@ export function planReviewAnalysisHandOut(
   ) {
     return []
   }
-  const queues = rotate(organizationQueues(input), input.turn).map((queue) => ({
-    queue,
-    properties: rotate(
-      queue.properties,
-      input.propertyCursors?.get(queue.organizationId) ?? 0,
-    ),
-    next: 0,
-    given: 0,
-    room: Math.min(
-      input.perOrganization ?? input.limit,
-      input.organizationRoom?.get(queue.organizationId) ?? input.limit,
-    ),
-  }))
-  const propertyCap = (property: PropertyId) =>
-    Math.min(input.perProperty, input.propertyRoom?.get(property) ?? input.perProperty)
+  // An Organization working stage 0 is held to the interactive lane's caps.
+  const capsFor = (stage: ReviewAnalysisStage) =>
+    stage === 0 && input.interactive !== undefined
+      ? input.interactive
+      : {
+          perProperty: input.perProperty,
+          perOrganization: input.perOrganization,
+          organizationRoom: input.organizationRoom,
+          propertyRoom: input.propertyRoom,
+        }
+  const queues = rotate(organizationQueues(input), input.turn).map((queue) => {
+    const caps = capsFor(queue.stage)
+    return {
+      queue,
+      properties: rotate(
+        queue.properties,
+        input.propertyCursors?.get(queue.organizationId) ?? 0,
+      ),
+      next: 0,
+      given: 0,
+      propertyCap: (property: PropertyId) =>
+        Math.min(caps.perProperty, caps.propertyRoom?.get(property) ?? caps.perProperty),
+      room: Math.min(
+        caps.perOrganization ?? input.limit,
+        caps.organizationRoom?.get(queue.organizationId) ?? input.limit,
+      ),
+    }
+  })
   const counts = new Map<PropertyId, number>()
   let planned = 0
   let gaveThisRound = true
@@ -257,7 +307,7 @@ export function planReviewAnalysisHandOut(
         organization.next += 1
         if (head === undefined) break
         const count = counts.get(head.propertyId) ?? 0
-        if (count >= propertyCap(head.propertyId)) continue
+        if (count >= organization.propertyCap(head.propertyId)) continue
         counts.set(head.propertyId, count + 1)
         organization.given += 1
         planned += 1

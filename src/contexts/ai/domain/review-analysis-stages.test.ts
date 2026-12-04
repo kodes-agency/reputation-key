@@ -370,4 +370,95 @@ describe('planReviewAnalysisHandOut', () => {
       { organizationId: ORG_A, propertyId: property('a1'), stage: 2, count: 3 },
     ])
   })
+  describe('a park caused by background work', () => {
+    it('leaves a requested review of a background-parked Organization eligible', () => {
+      const result = plan({
+        heads: [head(ORG_A, 'a1', 0), head(ORG_A, 'a2', 1), head(ORG_B, 'b1', 1)],
+        excludedBackgroundOrganizationIds: [ORG_A],
+        limit: 20,
+      })
+
+      expect(countsOf(result)).toEqual({ a1: 10, b1: 10 })
+      expect(result.find((item) => item.organizationId === ORG_A)?.stage).toBe(0)
+    })
+
+    it('leaves a requested review of a background-parked Property eligible', () => {
+      const result = plan({
+        heads: [head(ORG_A, 'parked', 0), head(ORG_A, 'other', 1)],
+        excludedBackgroundPropertyIds: [property('parked')],
+      })
+
+      // Stage 0 comes first for the Organization, and only its own Property is in it.
+      expect(countsOf(result)).toEqual({ parked: 10 })
+    })
+
+    it('still drops the stage 1 and later heads of a background-parked scope', () => {
+      const result = plan({
+        heads: [head(ORG_A, 'a1', 1), head(ORG_A, 'a2', 3), head(ORG_B, 'b1', 2)],
+        excludedBackgroundOrganizationIds: [ORG_A],
+        excludedBackgroundPropertyIds: [property('b1')],
+      })
+
+      expect(result).toEqual([])
+    })
+
+    it('hands out only requested reviews while background is paused', () => {
+      const result = plan({
+        heads: [head(ORG_A, 'a1', 0), head(ORG_B, 'b1', 1), head(ORG_C, 'c1', 3)],
+        backgroundPaused: true,
+      })
+
+      expect(countsOf(result)).toEqual({ a1: 10 })
+    })
+
+    it('does not set aside a requested review for an interactive park of its own scope', () => {
+      const result = plan({
+        heads: [head(ORG_A, 'a1', 0), head(ORG_A, 'a2', 0)],
+        excludedPropertyIds: [property('a1')],
+        excludedBackgroundOrganizationIds: [ORG_A],
+      })
+
+      expect(countsOf(result)).toEqual({ a2: 10 })
+    })
+  })
+
+  describe('the interactive lane has its own caps', () => {
+    const interactive = { perProperty: 2, perOrganization: 3 }
+
+    it('limits a requested review stage by the interactive caps, not the background ones', () => {
+      const heads = [head(ORG_A, 'a1', 0), head(ORG_A, 'a2', 0), head(ORG_B, 'b1', 1)]
+
+      const result = plan({ heads, limit: 20, perProperty: 10, interactive })
+
+      expect(countsOf(result)).toEqual({ a1: 2, a2: 1, b1: 10 })
+    })
+
+    it('limits it by the interactive room, whatever background holds', () => {
+      const heads = [head(ORG_A, 'a1', 0), head(ORG_A, 'a2', 0)]
+
+      const result = plan({
+        heads,
+        interactive: {
+          ...interactive,
+          organizationRoom: new Map([[ORG_A, 1]]),
+          propertyRoom: new Map([[property('a2'), 0]]),
+        },
+        // Full of background work: no effect on a requested review.
+        organizationRoom: new Map([[ORG_A, 0]]),
+        propertyRoom: new Map([[property('a1'), 0]]),
+      })
+
+      expect(countsOf(result)).toEqual({ a1: 1 })
+    })
+
+    it('leaves later stages to the background caps', () => {
+      const result = plan({
+        heads: [head(ORG_A, 'a1', 2)],
+        perProperty: 7,
+        interactive,
+      })
+
+      expect(countsOf(result)).toEqual({ a1: 7 })
+    })
+  })
 })

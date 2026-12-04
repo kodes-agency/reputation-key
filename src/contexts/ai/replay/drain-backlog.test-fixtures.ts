@@ -103,6 +103,14 @@ export function harness(
     sleepEarlyMillis?: number
     /** Runs as each sleep begins, with the count of sleeps so far (from 1). */
     onSleep?: (sleeps: number) => void
+    /**
+     * An idle wait (nothing claimed is unsettled) moves the clock on at once,
+     * as real time would while nothing else happens, and is counted in
+     * `stats.slept`. Every other sleep, and every sleep by default, waits until
+     * the test calls `tick`, which moves the clock on and wakes the sleeps that
+     * have come due, so work held in flight is not overtaken by time.
+     */
+    autoSleep?: boolean
   }> = {},
 ) {
   const time = { now: NOW }
@@ -111,6 +119,9 @@ export function harness(
   let calls = 0
   let running = 0
   const stats = { mostAtOnce: 0, slept: [] as number[] }
+  /** Claimed entries not yet completed, rescheduled or released. */
+  let outstanding = 0
+  const sleepers: Array<{ dueAt: number; wake: () => void }> = []
   const analyzeReviewEvent = vi.fn(
     async (input: Readonly<{ eventEnvelopeId: string }>) => {
       const claimed = everything.find((e) => e.eventEnvelopeId === input.eventEnvelopeId)
@@ -135,16 +146,34 @@ export function harness(
           if (taken.length >= input.limit) break
           if (input.excludedOrganizationIds.includes(candidate.organizationId)) continue
           if (input.excludedPropertyIds.includes(candidate.propertyId)) continue
+          // Background waits and a background pause leave out background work only.
+          const isBackground = candidate.priority === 'background'
+          if (isBackground && input.backgroundPaused === true) continue
+          if (
+            isBackground &&
+            input.excludedBackgroundOrganizationIds?.includes(candidate.organizationId)
+          ) {
+            continue
+          }
+          if (
+            isBackground &&
+            input.excludedBackgroundPropertyIds?.includes(candidate.propertyId)
+          ) {
+            continue
+          }
+          // A requested review is held to the interactive caps when they are given.
+          const caps =
+            isBackground || input.interactive === undefined ? input : input.interactive
           const count = perProperty.get(candidate.propertyId) ?? 0
           const propertyCap = Math.min(
-            input.perProperty,
-            input.propertyRoom?.get(candidate.propertyId) ?? input.perProperty,
+            caps.perProperty,
+            caps.propertyRoom?.get(candidate.propertyId) ?? caps.perProperty,
           )
           if (count >= propertyCap) continue
           const organizationCount = perOrganization.get(candidate.organizationId) ?? 0
           const organizationRoom = Math.min(
-            input.perOrganization ?? input.limit,
-            input.organizationRoom?.get(candidate.organizationId) ?? input.limit,
+            caps.perOrganization ?? input.limit,
+            caps.organizationRoom?.get(candidate.organizationId) ?? input.limit,
           )
           if (organizationCount >= organizationRoom) continue
           perProperty.set(candidate.propertyId, count + 1)
@@ -152,14 +181,21 @@ export function harness(
           taken.push(candidate)
           waiting.splice(waiting.indexOf(candidate), 1)
         }
+        outstanding += taken.length
         return taken
       },
     ),
     requeueExpiredClaims: vi.fn(async () => 0),
     claimForReview: vi.fn(async () => queue[0] ?? null),
-    complete: vi.fn(async () => {}),
-    reschedule: vi.fn(async () => {}),
-    release: vi.fn(async () => {}),
+    complete: vi.fn(async () => {
+      outstanding -= 1
+    }),
+    reschedule: vi.fn(async () => {
+      outstanding -= 1
+    }),
+    release: vi.fn(async () => {
+      outstanding -= 1
+    }),
     readProgress: vi.fn(),
     hasPendingForReview: vi.fn(),
   } satisfies AiReviewAnalysisBacklogPort
@@ -179,6 +215,12 @@ export function harness(
     advanceEnrollment,
     // Sleeping moves the test's clock on, as real time would.
     sleep: async (millis: number) => {
+      if (options.autoSleep !== true || outstanding > 0) {
+        await new Promise<void>((wake) =>
+          sleepers.push({ dueAt: time.now + millis, wake }),
+        )
+        return
+      }
       stats.slept.push(millis)
       options.onSleep?.(stats.slept.length)
       if (options.clockMoves !== false) {
@@ -194,6 +236,15 @@ export function harness(
     authorizeScope,
     logger,
     advanceEnrollment,
+    /** Moves the clock on and wakes the manual sleeps that have come due. */
+    tick: async (millis: number) => {
+      time.now += millis
+      for (const sleeper of sleepers.splice(0)) {
+        if (sleeper.dueAt <= time.now) sleeper.wake()
+        else sleepers.push(sleeper)
+      }
+      await settle()
+    },
     /** Work that becomes ready while the drain runs. */
     arrive: (...entries: ReadonlyArray<AiReviewAnalysisBacklogEntry>) => {
       waiting.push(...entries)
