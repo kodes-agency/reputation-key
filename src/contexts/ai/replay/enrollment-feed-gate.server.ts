@@ -2,7 +2,10 @@ import { getAiRuntimeCapability } from '#/shared/merchant-ai-notice/ai-runtime-c
 import type { AiMerchantAuthorizationSnapshot } from '../consent/ai-authorization.port.server'
 import type { AiControlPort } from '../application/ports/ai-control.port'
 import { resolveAiExecutionStopFence } from '../application/ai-workflow-support'
-import type { ReviewAnalysisEnrollmentFence } from './contracts'
+import type {
+  ReviewAnalysisEnrollmentEvidence,
+  ReviewAnalysisEnrollmentFence,
+} from './contracts'
 
 /** Why an enrollment's authorization no longer holds. */
 export type EnrollmentSupersessionReason =
@@ -49,6 +52,25 @@ function supersessionReason(
   return matchesFence(authorization, fence) ? null : 'authorization_changed'
 }
 
+/** Whether the enrollment is still queued or running, so the feed may pin for it. */
+export function isFeedableEnrollment(
+  current: Pick<ReviewAnalysisEnrollmentEvidence, 'state'> | null,
+): boolean {
+  return current !== null && (current.state === 'queued' || current.state === 'running')
+}
+
+/** Whether the AI execution controls accept review analysis work right now. */
+export async function acceptsReviewAnalysisWork(
+  control: AiControlPort,
+): Promise<boolean> {
+  const stopFence = await resolveAiExecutionStopFence(control, {
+    providerDeploymentProfileVersion:
+      getAiRuntimeCapability('review_analysis').providerDeploymentProfileVersion,
+    capability: 'review_analysis',
+  })
+  return stopFence !== null
+}
+
 /**
  * Judge one enrollment against the live merchant authorization and the AI
  * execution controls. Reads only: retiring a superseded enrollment is the
@@ -75,10 +97,7 @@ export async function resolveEnrollmentFeedGate(
   const moved = supersessionReason(authorization, fence)
   if (moved !== null) return { status: 'fence_moved', reason: moved }
 
-  const stopFence = await resolveAiExecutionStopFence(control, {
-    providerDeploymentProfileVersion:
-      getAiRuntimeCapability('review_analysis').providerDeploymentProfileVersion,
-    capability: 'review_analysis',
-  })
-  return stopFence === null ? { status: 'runtime_blocked' } : { status: 'open' }
+  return (await acceptsReviewAnalysisWork(control))
+    ? { status: 'open' }
+    : { status: 'runtime_blocked' }
 }

@@ -117,15 +117,29 @@ function request(
 }
 
 describe('requestReviewAnalysisNow', () => {
-  it('hands a waiting review to the worker without pinning it again or judging the feed', async () => {
+  it('hands a waiting review to the worker without pinning it again or judging the enrollment', async () => {
     const test = request({ pending: true })
 
     await expect(test.run(REQUEST)).resolves.toEqual({ status: 'queued' })
     expect(test.enqueueReviewAnalysisNow).toHaveBeenCalledWith(REQUEST)
     expect(test.pinRequestedReview).not.toHaveBeenCalled()
     expect(test.readCurrent).not.toHaveBeenCalled()
-    expect(test.readHeads).not.toHaveBeenCalled()
   })
+
+  it.each([
+    ['global', 'global'],
+    ['provider deployment profile', 'provider_deployment_profile'],
+    ['capability', 'capability'],
+  ] as const)(
+    'answers not_pending for a waiting review while the %s control is stopped',
+    async (_label, scope) => {
+      const test = request({ pending: true, heads: controlHeads(scope) })
+
+      await expect(test.run(REQUEST)).resolves.toEqual({ status: 'not_pending' })
+      expect(test.enqueueReviewAnalysisNow).not.toHaveBeenCalled()
+      expect(test.pinRequestedReview).not.toHaveBeenCalled()
+    },
+  )
 
   it('pins a review the enrollment has not reached yet under the fence it judged, then hands it to the worker', async () => {
     const test = request({ pinned: 'pinned' })
@@ -219,7 +233,7 @@ describe('requestReviewAnalysisNow where the feed would not pin', () => {
     },
   )
 
-  it('writes nothing while the lifecycle event has yet to carry the enrollment to a newer state version', async () => {
+  it('writes nothing while the authorization is ahead of the enrollment fence', async () => {
     const test = request({
       authorization: authorization({
         stateVersion: FENCE.authorizationStateVersion + 1,

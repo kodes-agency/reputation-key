@@ -8,7 +8,11 @@ import type {
   AiReviewAnalysisBacklogPort,
   ReviewAnalysisEnrollmentStorePort,
 } from './contracts'
-import { resolveEnrollmentFeedGate } from './enrollment-feed-gate.server'
+import {
+  acceptsReviewAnalysisWork,
+  isFeedableEnrollment,
+  resolveEnrollmentFeedGate,
+} from './enrollment-feed-gate.server'
 
 export type RequestReviewAnalysisNowResult = Readonly<{
   status: 'queued' | 'not_pending' | 'disabled'
@@ -44,7 +48,8 @@ export type RequestReviewAnalysisNowDependencies = AiReadGateDependencies &
  * and when one refuses nothing is written and the answer is `not_pending`:
  * the review waits for the feed, which pins it once the checks pass. Nothing
  * runs in the request: analysis is worker-only, and the answer only says
- * whether there was anything to hurry.
+ * whether there was anything to hurry. A review already waiting in the
+ * backlog is handed over only while the execution controls accept work.
  */
 export function createRequestReviewAnalysisNow(
   dependencies: RequestReviewAnalysisNowDependencies,
@@ -60,10 +65,7 @@ export function createRequestReviewAnalysisNow(
     if (gate.status === 'disabled') return { status: 'disabled' }
     if (!(await dependencies.backlog.hasPendingForReview(input))) {
       const current = await dependencies.enrollments.readCurrent(input)
-      if (
-        current === null ||
-        (current.state !== 'queued' && current.state !== 'running')
-      ) {
+      if (current === null || !isFeedableEnrollment(current)) {
         return { status: 'not_pending' }
       }
       const feed = await resolveEnrollmentFeedGate(
@@ -78,6 +80,10 @@ export function createRequestReviewAnalysisNow(
         occurredAt: new Date(dependencies.nowEpochMillis()),
       })
       if (pinned.status !== 'pinned') return { status: 'not_pending' }
+    } else if (!(await acceptsReviewAnalysisWork(dependencies.control))) {
+      // The drain does not claim work while a control is stopped, so queueing
+      // would only keep the Inbox polling for an analysis that cannot start.
+      return { status: 'not_pending' }
     }
     await dependencies.enqueueReviewAnalysisNow(input)
     return { status: 'queued' }

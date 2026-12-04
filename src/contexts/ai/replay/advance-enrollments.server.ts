@@ -17,7 +17,10 @@ import {
   AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE,
 } from './contracts'
 import { resolveAiExecutionStopFence } from '../application/ai-workflow-support'
-import { resolveEnrollmentFeedGate } from './enrollment-feed-gate.server'
+import {
+  isFeedableEnrollment,
+  resolveEnrollmentFeedGate,
+} from './enrollment-feed-gate.server'
 import { createEnrollmentSweepCursor } from './enrollment-sweep-cursor.server'
 
 /** Enrollment heads visited per recovery tick. */
@@ -357,10 +360,7 @@ export function createAdvanceReviewAnalysisEnrollments(
 
     async advanceProperty(input, stop) {
       const current = await dependencies.enrollments.readCurrent(input)
-      if (
-        current === null ||
-        (current.state !== 'queued' && current.state !== 'running')
-      ) {
+      if (current === null || !isFeedableEnrollment(current)) {
         return { status: 'not_actionable' }
       }
       return advance(current, stop)
