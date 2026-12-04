@@ -663,6 +663,27 @@ describe('stopping when the worker closes', () => {
     expect(test.reconcile).toHaveBeenCalledOnce()
   })
 
+  it('visits the unvisited tail of a page next tick when a stop cut the page short', async () => {
+    const total = AI_REVIEW_ANALYSIS_ENROLLMENT_SWEEP_BATCH_SIZE * 2
+    const heads = Array.from({ length: total }, (_, index) => ({
+      ...HEAD,
+      id: `enrollment-${String(index).padStart(4, '0')}`,
+    }))
+    const controller = new AbortController()
+    const test = harness({ heads, reconcileStatus: { status: 'waiting_for_replay' } })
+    test.reconcile.mockImplementationOnce(async () => {
+      controller.abort()
+      return { status: 'waiting_for_replay' }
+    })
+
+    await test.advance.sweep({ signal: controller.signal })
+    expect(test.reconcile).toHaveBeenCalledOnce()
+    await test.advance.sweep()
+
+    const second = test.reconcile.mock.calls[1]?.[0].enrollmentId
+    expect(second).toBe(heads[1]?.id)
+  })
+
   it('commits the page in progress and starts no new page once closing begins', async () => {
     let closing = false
     const test = harness({

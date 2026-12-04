@@ -30,6 +30,12 @@ export const PREVIOUS_READ_WAIT_MS = 30_000
 export type EnrollmentSweepCursor<Head extends Readonly<{ id: string }>> = Readonly<{
   /** The next page to visit; advances the resume point. */
   nextPage: () => Promise<ReadonlyArray<Head>>
+  /**
+   * Gives back the unvisited tail of a page the sweep stopped part-way through,
+   * so the resume point sits after the last head actually visited (or where it
+   * was before the page when none was). Ignored if a newer read has moved it.
+   */
+  giveBack: (page: ReadonlyArray<Head>, visited: number) => void
 }>
 
 export function createEnrollmentSweepCursor<Head extends Readonly<{ id: string }>>(
@@ -47,7 +53,11 @@ export function createEnrollmentSweepCursor<Head extends Readonly<{ id: string }
   // the calls behind it.
   let previous: Promise<unknown> = Promise.resolve()
 
+  // Per returned page: its call number and the resume point it started from.
+  const origins = new WeakMap<object, { call: number; before: string | null }>()
+
   const readNextPage = async (call: number): Promise<ReadonlyArray<Head>> => {
+    const before = resumeAfter
     let page = await list(batchSize, resumeAfter)
     // Nothing follows the resume point (the previous page ended exactly at the
     // end, or its enrollment is gone): wrap now rather than waste a tick.
@@ -57,10 +67,17 @@ export function createEnrollmentSweepCursor<Head extends Readonly<{ id: string }
       committed = call
       resumeAfter = page.length === batchSize && last !== undefined ? last.id : null
     }
+    origins.set(page, { call, before })
     return page
   }
 
   return {
+    giveBack(page, visited) {
+      const origin = origins.get(page)
+      if (origin === undefined || origin.call !== committed || visited >= page.length)
+        return
+      resumeAfter = visited > 0 ? (page[visited - 1]?.id ?? origin.before) : origin.before
+    },
     nextPage() {
       issued += 1
       const call = issued

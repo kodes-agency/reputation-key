@@ -44,6 +44,25 @@ describe('enrollment sweep cursor', () => {
     ])
   })
 
+  it('resumes after the last visited head when the tail of a page is given back', async () => {
+    const { list } = fakeList(['a', 'b', 'c', 'd', 'e', 'f', 'g'])
+    const cursor = createEnrollmentSweepCursor(list, BATCH)
+
+    const first = await cursor.nextPage()
+    cursor.giveBack(first, 1)
+    expect((await cursor.nextPage()).map((row) => row.id)).toEqual(['b', 'c', 'd'])
+  })
+
+  it('resumes from where the page started when none of it was visited', async () => {
+    const { list } = fakeList(['a', 'b', 'c', 'd', 'e', 'f', 'g'])
+    const cursor = createEnrollmentSweepCursor(list, BATCH)
+
+    await cursor.nextPage()
+    const second = await cursor.nextPage()
+    cursor.giveBack(second, 0)
+    expect((await cursor.nextPage()).map((row) => row.id)).toEqual(['d', 'e', 'f'])
+  })
+
   it('wraps to the start after a short page', async () => {
     const visited = await visitedOverSweeps(['a', 'b', 'c', 'd', 'e'], 3)
     expect(visited).toEqual([

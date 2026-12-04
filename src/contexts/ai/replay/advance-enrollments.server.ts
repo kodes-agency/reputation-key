@@ -328,9 +328,13 @@ export function createAdvanceReviewAnalysisEnrollments(
         batchFull: heads.length === AI_REVIEW_ANALYSIS_ENROLLMENT_SWEEP_BATCH_SIZE,
       }
 
-      for (const head of heads) {
-        // Between enrollments only: the one in progress always finishes.
-        if (isStopping(stop)) break
+      for (const [index, head] of heads.entries()) {
+        // Between enrollments only: the one in progress always finishes. The
+        // cursor already moved past this page, so hand back what was not visited.
+        if (isStopping(stop)) {
+          sweepCursor.giveBack(heads, index)
+          break
+        }
         counts.enrollmentsVisited += 1
         // One that cannot be advanced must not stop the enrollments after it,
         // nor the reopen pass below; the next tick resumes past this page.
