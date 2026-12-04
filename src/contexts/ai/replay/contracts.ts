@@ -187,7 +187,16 @@ export type ReviewAnalysisEnrollmentStorePort = Readonly<{
   applyAuthorizationLifecycle(
     input: AiAuthorizationLifecycleTrigger,
   ): Promise<AiAuthorizationLifecycleApplyResult>
-  listActionable(limit: number): Promise<ReadonlyArray<ReviewAnalysisEnrollmentHead>>
+  /**
+   * Queued and running enrollments, oldest first. With `after`, only those
+   * past that enrollment's place in the order (its `created_at`, then id): the
+   * sweep resumes there so a long-running enrollment cannot keep the same page
+   * at the front. An unknown `after` yields an empty page.
+   */
+  listActionable(
+    limit: number,
+    after?: string | null,
+  ): Promise<ReadonlyArray<ReviewAnalysisEnrollmentHead>>
   reconcile(
     input: Readonly<{
       enrollmentId: string

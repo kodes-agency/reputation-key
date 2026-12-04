@@ -302,14 +302,29 @@ export const createReviewAnalysisEnrollmentAdapter = (
     })
   },
 
-  async listActionable(limit) {
+  async listActionable(limit, after = null) {
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
       throw new Error('Review Analysis enrollment list limit is invalid')
     }
+    // The resume point is the enrollment's own row, so the comparison keeps the
+    // column's full precision rather than a millisecond copy of it.
+    const pastResumePoint =
+      after === null
+        ? undefined
+        : sql`(${aiReviewAnalysisEnrollments.createdAt}, ${aiReviewAnalysisEnrollments.id}) > (
+            SELECT resume.created_at, resume.id
+            FROM ai_review_analysis_enrollments AS resume
+            WHERE resume.id = ${after}::uuid
+          )`
     const rows = await db
       .select()
       .from(aiReviewAnalysisEnrollments)
-      .where(inArray(aiReviewAnalysisEnrollments.state, ['queued', 'running']))
+      .where(
+        and(
+          inArray(aiReviewAnalysisEnrollments.state, ['queued', 'running']),
+          pastResumePoint,
+        ),
+      )
       .orderBy(aiReviewAnalysisEnrollments.createdAt, aiReviewAnalysisEnrollments.id)
       .limit(limit)
     return rows.map((row) => ({

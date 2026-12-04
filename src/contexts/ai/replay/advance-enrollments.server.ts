@@ -19,9 +19,10 @@ import {
   AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE,
 } from './contracts'
 import { resolveAiExecutionStopFence } from '../application/ai-workflow-support'
+import { createEnrollmentSweepCursor } from './enrollment-sweep-cursor.server'
 
 /** Enrollment heads visited per recovery tick. */
-const AI_REVIEW_ANALYSIS_ENROLLMENT_SWEEP_BATCH_SIZE = 50
+export const AI_REVIEW_ANALYSIS_ENROLLMENT_SWEEP_BATCH_SIZE = 50
 /** Abandoned analyses reopened per recovery tick; the rest wait for the next. */
 const AI_REVIEW_ANALYSIS_REOPEN_BATCH_SIZE = 50
 
@@ -263,11 +264,15 @@ export function createAdvanceReviewAnalysisEnrollments(
     }
   }
 
+  // One rotation per sweep instance, which the application builds once.
+  const sweepCursor = createEnrollmentSweepCursor(
+    (limit, after) => dependencies.enrollments.listActionable(limit, after),
+    AI_REVIEW_ANALYSIS_ENROLLMENT_SWEEP_BATCH_SIZE,
+  )
+
   return {
     async sweep() {
-      const heads = await dependencies.enrollments.listActionable(
-        AI_REVIEW_ANALYSIS_ENROLLMENT_SWEEP_BATCH_SIZE,
-      )
+      const heads = await sweepCursor.nextPage()
       const counts = {
         enrollmentsVisited: heads.length,
         runtimeBlocked: 0,
@@ -282,9 +287,8 @@ export function createAdvanceReviewAnalysisEnrollments(
       }
 
       for (const head of heads) {
-        // The oldest enrollments come first every tick, so one that cannot be
-        // advanced would otherwise stop every later Organization's enrollment,
-        // and the reopen pass below, for as long as it stays that way.
+        // One that cannot be advanced must not stop the enrollments after it,
+        // nor the reopen pass below; the next tick resumes past this page.
         const result = await advanceIsolated(head)
         if (result === null) {
           counts.enrollmentsFailed += 1
