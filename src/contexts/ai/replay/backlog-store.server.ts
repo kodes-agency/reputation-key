@@ -224,40 +224,54 @@ async function requeue(
     )
 }
 
+/**
+ * Queue one analysis, idempotent by its origin event. The adapter's `enqueue`
+ * and a requested review's pin (in the pin's own transaction) both write
+ * through here, so a later delivery of the same event changes nothing.
+ */
+export async function insertBacklogEntry(
+  executor: Pick<Database, 'insert'>,
+  input: Parameters<AiReviewAnalysisBacklogPort['enqueue']>[0] &
+    Readonly<{ priority: AiAdmissionLane }>,
+): Promise<void> {
+  const now = new Date(input.nowEpochMillis)
+  await executor
+    .insert(aiReviewAnalysisBacklog)
+    .values({
+      eventEnvelopeId: input.eventEnvelopeId,
+      organizationId: input.organizationId,
+      propertyId: input.propertyId,
+      reviewId: input.reviewId,
+      sourceEpoch: input.sourceEpoch,
+      sourceRevision: input.sourceRevision,
+      analysisSequence: input.analysisSequence,
+      origin: input.origin,
+      priority: input.priority,
+      // The review's publication time, read in the same statement: its
+      // source content's, or the review's own creation time once that
+      // content has been cleared. The age-staged hand-out orders by it.
+      reviewedAt: sql`COALESCE(
+        (SELECT content.reviewed_at FROM review_source_contents content
+          WHERE content.review_id = ${input.reviewId}
+            AND content.organization_id = ${input.organizationId}
+            AND content.property_id = ${input.propertyId}),
+        (SELECT review.created_at FROM reviews review
+          WHERE review.id = ${input.reviewId}
+            AND review.organization_id = ${input.organizationId}
+            AND review.property_id = ${input.propertyId}))`,
+      nextAttemptAt: now,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoNothing({ target: aiReviewAnalysisBacklog.eventEnvelopeId })
+}
+
 export const createAiReviewAnalysisBacklogAdapter = (
   db: Database,
 ): AiReviewAnalysisBacklogPort =>
   Object.freeze({
     async enqueue(input) {
-      const now = new Date(input.nowEpochMillis)
-      await db
-        .insert(aiReviewAnalysisBacklog)
-        .values({
-          eventEnvelopeId: input.eventEnvelopeId,
-          organizationId: input.organizationId,
-          propertyId: input.propertyId,
-          reviewId: input.reviewId,
-          sourceEpoch: input.sourceEpoch,
-          sourceRevision: input.sourceRevision,
-          analysisSequence: input.analysisSequence,
-          origin: input.origin,
-          // The review's publication time, read in the same statement: its
-          // source content's, or the review's own creation time once that
-          // content has been cleared. The age-staged hand-out orders by it.
-          reviewedAt: sql`COALESCE(
-            (SELECT content.reviewed_at FROM review_source_contents content
-              WHERE content.review_id = ${input.reviewId}
-                AND content.organization_id = ${input.organizationId}
-                AND content.property_id = ${input.propertyId}),
-            (SELECT review.created_at FROM reviews review
-              WHERE review.id = ${input.reviewId}
-                AND review.organization_id = ${input.organizationId}
-                AND review.property_id = ${input.propertyId}))`,
-          nextAttemptAt: now,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .onConflictDoNothing({ target: aiReviewAnalysisBacklog.eventEnvelopeId })
+      await insertBacklogEntry(db, { ...input, priority: 'background' })
     },
 
     async claimReady(input) {

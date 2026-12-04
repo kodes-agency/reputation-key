@@ -127,7 +127,12 @@ depth plus what the call pinned is below `AI_REVIEW_ANALYSIS_ENROLLMENT_LOW_WATE
 (1,000), at most `AI_REVIEW_ANALYSIS_ENROLLMENT_PAGES_PER_ADVANCE` (5) pages per
 call. The population snapshot is recounted only for an enrollment awaiting
 assisted approval, for a page that finds more than the stored count or nothing,
-and at the final settle step. Caught-up verification runs only when nothing is
+and at the final settle step. A review a manager asks for that the enrollment
+would still pin is pinned at once, whatever the queue depth, by the same step
+with a page of one (`pinRequestedReview`), and queued with `interactive`
+priority in that transaction. Between a feed page pinning a review and the
+relay delivering its event, a request for that review answers `not_pending`;
+that is accepted. Caught-up verification runs only when nothing is
 left to pin and the Property's queue is empty; its slow reads run outside the
 fence first and are confirmed once under it. An enrollment can wait in `running`
 while the Property's queue is at 1,000 or its replayed analyses are still
@@ -795,7 +800,8 @@ stale reservation in full. Historical and backfill analysis events queue their p
 `ai_review_analysis_backlog` (`src/shared/db/schema/ai-review-analysis-backlog.schema.ts`),
 which a 5-second drain empties as a pump (ADR 0058, amendment 2026-12-04) and
 records an enrollment caught up as soon as its last review settles; a review
-opened in the Inbox is analysed ahead of the queue. The pump keeps
+opened in the Inbox is analysed ahead of the queue, pinned first on its own
+when the enrollment has not reached it yet. The pump keeps
 `AI_BACKLOG_DRAIN_CONCURRENCY` analyses in flight (the global background
 in-flight cap), refills freed slots in batches with one claim statement per
 batch, claims for 120 seconds (`AI_BACKLOG_CLAIM_WINDOW_MILLIS`) and lets the

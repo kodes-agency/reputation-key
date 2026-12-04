@@ -212,6 +212,22 @@ export type ReviewAnalysisEnrollmentStorePort = Readonly<{
       alreadyPinnedRevisionCount?: number
     }>,
   ): Promise<ReviewAnalysisEnrollmentReconcileResult>
+  /**
+   * Pin one review a manager asked for ahead of the feed (stage 0, ADR 0058):
+   * when the Property's queued or running enrollment would still pin it, it
+   * is pinned now as a page of one, under the Property fence, and queued in
+   * the backlog with `interactive` priority. `not_eligible` when there is no
+   * such enrollment or the review is not one it would pin, including one a
+   * feed page has pinned meanwhile.
+   */
+  pinRequestedReview(
+    input: Readonly<{
+      organizationId: OrganizationId
+      propertyId: PropertyId
+      reviewId: ReviewId
+      occurredAt: Date
+    }>,
+  ): Promise<Readonly<{ status: 'pinned' | 'not_eligible' }>>
   approveAssistedReplay(
     input: Readonly<{
       enrollmentId: string

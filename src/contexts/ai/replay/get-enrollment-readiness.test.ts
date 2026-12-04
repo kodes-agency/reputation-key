@@ -141,6 +141,9 @@ function read(
     reconcile: async () => {
       throw new Error('not used')
     },
+    pinRequestedReview: async () => {
+      throw new Error('not used')
+    },
     approveAssistedReplay: async () => {
       throw new Error('not used')
     },

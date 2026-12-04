@@ -149,7 +149,10 @@ is still the sum of every budget.
    snapshot recount and no outbox, except for an enrollment that needs assisted
    approval. The slow reads that prove the replay is complete run first outside
    the fence, and the fence confirms them once, and only when nothing is left to
-   pin and the Property's queue is empty.
+   pin and the Property's queue is empty. A review a manager asks for is the
+   exception to the low-water mark: when the enrollment would still pin it, it
+   is pinned at once through the same step, as a page of one, and queued as
+   interactive work (ADR 0058, stage 0).
 4. **The settle path has no `count(*)` per result.** Settling an analysis locks
    the aggregate head (one `SELECT ... FOR UPDATE` on an existing head) and
    increments its counter. The ledger is counted only once per head
