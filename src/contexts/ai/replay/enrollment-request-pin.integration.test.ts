@@ -33,6 +33,19 @@ import {
   seedQueuedEnrollment,
 } from './enrollment-replay.test-fixtures'
 
+// The feed's page size, lowered by one test so a feed page pins only part of
+// the population.
+const page = vi.hoisted(() => ({ size: 100 }))
+vi.mock('./contracts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./contracts')>()
+  return {
+    ...original,
+    get AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE() {
+      return page.size
+    },
+  }
+})
+
 /** How an authorization change holds the Property. */
 const PROPERTY_LOCK = `SELECT 1 FROM properties WHERE organization_id = $1 AND id = $2::uuid FOR UPDATE`
 const APPLICATION = 'ai-enrollment-request-pin'
@@ -58,6 +71,7 @@ afterAll(async () => {
 })
 
 beforeEach(async () => {
+  page.size = 100
   await clear()
   enrollmentId = await seedQueuedEnrollment()
 })
@@ -300,4 +314,54 @@ describe('a requested review the replay has not reached', () => {
       })
     },
   )
+
+  it('answers not_eligible and changes nothing when a feed page pinned it while the enrollment still had reviews left', async () => {
+    // The feed pins one review per page, REVIEWS[0] first: the one requested.
+    page.size = 1
+    const before = await enrollment()
+    const release = await holdProperty()
+    let requested: Promise<{ status: string }> | undefined
+    let feed: Promise<unknown> | undefined
+    try {
+      feed = feedPage()
+      await vi.waitFor(async () => expect(await lockWaiters()).toBe(1))
+      requested = pinRequested(requestPool, REVIEWS[0])
+      await vi.waitFor(async () => expect(await lockWaiters()).toBe(2))
+      // The population shrinks meanwhile: a recount by the request would show.
+      await getDb()
+        .update(reviewSourceContents)
+        .set({ contentExpiresAt: new Date(0) })
+        .where(eq(reviewSourceContents.reviewId, REVIEWS[2]))
+    } finally {
+      await release()
+    }
+    await feed
+    await expect(feed).resolves.toMatchObject({
+      status: 'replay_started',
+      pinnedRevisionCount: 1,
+    })
+    await expect(requested).resolves.toEqual({ status: 'not_eligible' })
+
+    // The request reached the page path, found the review already pinned and
+    // left the enrollment and its count exactly as the feed page left them.
+    const afterFeed = await enrollment()
+    expect(afterFeed).toMatchObject({ state: 'running', enrolledRevisionCount: 1 })
+    // No recount: the snapshot, its digest and its capture time are as before.
+    expect(afterFeed).toMatchObject({
+      snapshotRevisionCount: before?.snapshotRevisionCount,
+      snapshotRevisionSetDigest: before?.snapshotRevisionSetDigest,
+      snapshotCapturedAtEpochMillis: before?.snapshotCapturedAtEpochMillis,
+    })
+    const events = await backfillEvents()
+    expect(events.map((event) => event.reviewId)).toEqual([REVIEWS[0]])
+    expect(await backlogRows()).toEqual([])
+
+    // A later request for the same review, with reviews still left, is the same.
+    await expect(pinRequested(requestPool, REVIEWS[0])).resolves.toEqual({
+      status: 'not_eligible',
+    })
+    expect(await enrollment()).toEqual(afterFeed)
+    expect(await backfillEvents()).toEqual(events)
+    expect(await backlogRows()).toEqual([])
+  })
 })

@@ -130,7 +130,9 @@ assisted approval, for a page that finds more than the stored count or nothing,
 and at the final settle step. A review a manager asks for that the enrollment
 would still pin is pinned at once, whatever the queue depth, by the same step
 with a page of one (`pinRequestedReview`), and queued with `interactive`
-priority in that transaction. Caught-up verification runs only when nothing is
+priority in that transaction. Between a feed page pinning a review and the
+relay delivering its event, a request for that review answers `not_pending`;
+that is accepted. Caught-up verification runs only when nothing is
 left to pin and the Property's queue is empty; its slow reads run outside the
 fence first and are confirmed once under it. An enrollment can wait in `running`
 while the Property's queue is at 1,000 or its replayed analyses are still
