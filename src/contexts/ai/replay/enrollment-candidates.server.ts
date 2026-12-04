@@ -23,7 +23,7 @@ const { safeInteger: integer } = rowValues(
  * The reviews an enrollment snapshots and replays: current, unanalysed since
  * the authorization started, and analysable. Expects the `review` alias.
  */
-export function eligibleReviewsSql(
+function eligibleReviewsSql(
   input: Scope & Readonly<{ sourceEpoch: number; analysisStartSequence: number }>,
 ) {
   return sql`

@@ -5,7 +5,7 @@
 // A seeded generator makes two runs draw the same sequence.
 
 export const PROVIDER_LATENCY_MEDIAN_MILLIS = 2_800
-export const PROVIDER_LATENCY_SIGMA = 0.68
+const PROVIDER_LATENCY_SIGMA = 0.68
 
 /** mulberry32: a small, fast, seeded generator of uniform numbers in [0, 1). */
 export function createSeededRandom(seed: number): () => number {

@@ -25,7 +25,7 @@ import type {
   AggregateTransaction,
 } from './ai-property-aggregate-contributions.server'
 
-export function safeSequence(value: unknown): number | null {
+function safeSequence(value: unknown): number | null {
   const parsed = typeof value === 'string' ? Number(value) : value
   return typeof parsed === 'number' && Number.isSafeInteger(parsed) && parsed >= 0
     ? parsed

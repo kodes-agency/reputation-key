@@ -88,7 +88,7 @@ function errorCode(error: unknown): string | undefined {
 }
 
 /** A logger that counts the failures the load test must report, and prints nothing. */
-export function createFailureCounter() {
+function createFailureCounter() {
   const counts: ErrorCounts = {
     lockTimeouts: 0,
     statementTimeouts: 0,
@@ -149,7 +149,7 @@ export type FakeInferenceStats = Readonly<{
  * The provider, as the analysis use case sees it. See the file header for what
  * it does and does not stand for.
  */
-export function createFakeInference(
+function createFakeInference(
   dependencies: Readonly<{
     db: Database
     budget: AiBudgetControl

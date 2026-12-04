@@ -23,7 +23,7 @@ export const LOAD_ORGANIZATION_PREFIX = 'ai-load-'
 const DAY_MILLIS = 24 * 60 * 60 * 1_000
 
 /** The text every analysable review carries: one sentence the fake provider's answer cites. */
-export const LOAD_REVIEW_TEXT = 'The kitchen made several guests sick.'
+const LOAD_REVIEW_TEXT = 'The kitchen made several guests sick.'
 const LOAD_REVIEW_RATING = 4
 const LOAD_REVIEW_LANGUAGE = 'en'
 

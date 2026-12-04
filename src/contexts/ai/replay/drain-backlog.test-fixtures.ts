@@ -82,6 +82,44 @@ export async function settle() {
   }
 }
 
+type ClaimInput = Parameters<AiReviewAnalysisBacklogPort['claimReady']>[0]
+
+/** Whether a claim's exclusions leave this entry out of the hand-out. */
+function isLeftOut(candidate: AiReviewAnalysisBacklogEntry, input: ClaimInput): boolean {
+  if (input.excludedOrganizationIds.includes(candidate.organizationId)) return true
+  if (input.excludedPropertyIds.includes(candidate.propertyId)) return true
+  // An interactive park leaves out requested reviews only.
+  if (candidate.priority !== 'background') {
+    return input.excludedInteractivePropertyIds?.includes(candidate.propertyId) === true
+  }
+  // Background waits and a background pause leave out background work only.
+  return (
+    input.backgroundPaused === true ||
+    input.excludedBackgroundOrganizationIds?.includes(candidate.organizationId) ===
+      true ||
+    input.excludedBackgroundPropertyIds?.includes(candidate.propertyId) === true
+  )
+}
+
+/** The most a claim may give this entry's Property and Organization in its lane. */
+function capsFor(candidate: AiReviewAnalysisBacklogEntry, input: ClaimInput) {
+  // A requested review is held to the interactive caps when they are given.
+  const caps =
+    candidate.priority === 'background' || input.interactive === undefined
+      ? input
+      : input.interactive
+  return {
+    property: Math.min(
+      caps.perProperty,
+      caps.propertyRoom?.get(candidate.propertyId) ?? caps.perProperty,
+    ),
+    organization: Math.min(
+      caps.perOrganization ?? input.limit,
+      caps.organizationRoom?.get(candidate.organizationId) ?? input.limit,
+    ),
+  }
+}
+
 type Answer = (
   entry: AiReviewAnalysisBacklogEntry,
   index: number,
@@ -138,65 +176,30 @@ export function harness(
   )
   const backlog = {
     enqueue: vi.fn(),
-    claimReady: vi.fn(
-      async (input: Parameters<AiReviewAnalysisBacklogPort['claimReady']>[0]) => {
-        // Counted per lane, as the hand-out plans the two lanes apart.
-        const perProperty = new Map<string, number>()
-        const perOrganization = new Map<string, number>()
-        const laneKey = (lane: string, scope: string) => `${lane}:${scope}`
-        const taken: AiReviewAnalysisBacklogEntry[] = []
-        for (const candidate of [...waiting]) {
-          if (taken.length >= input.limit) break
-          if (input.excludedOrganizationIds.includes(candidate.organizationId)) continue
-          if (input.excludedPropertyIds.includes(candidate.propertyId)) continue
-          // Background waits and a background pause leave out background work only.
-          const isBackground = candidate.priority === 'background'
-          if (isBackground && input.backgroundPaused === true) continue
-          if (
-            isBackground &&
-            input.excludedBackgroundOrganizationIds?.includes(candidate.organizationId)
-          ) {
-            continue
-          }
-          if (
-            isBackground &&
-            input.excludedBackgroundPropertyIds?.includes(candidate.propertyId)
-          ) {
-            continue
-          }
-          // An interactive park leaves out requested reviews only.
-          if (
-            !isBackground &&
-            input.excludedInteractivePropertyIds?.includes(candidate.propertyId)
-          ) {
-            continue
-          }
-          // A requested review is held to the interactive caps when they are given.
-          const caps =
-            isBackground || input.interactive === undefined ? input : input.interactive
-          const propertyKey = laneKey(candidate.priority, candidate.propertyId)
-          const organizationKey = laneKey(candidate.priority, candidate.organizationId)
-          const count = perProperty.get(propertyKey) ?? 0
-          const propertyCap = Math.min(
-            caps.perProperty,
-            caps.propertyRoom?.get(candidate.propertyId) ?? caps.perProperty,
-          )
-          if (count >= propertyCap) continue
-          const organizationCount = perOrganization.get(organizationKey) ?? 0
-          const organizationRoom = Math.min(
-            caps.perOrganization ?? input.limit,
-            caps.organizationRoom?.get(candidate.organizationId) ?? input.limit,
-          )
-          if (organizationCount >= organizationRoom) continue
-          perProperty.set(propertyKey, count + 1)
-          perOrganization.set(organizationKey, organizationCount + 1)
-          taken.push(candidate)
-          waiting.splice(waiting.indexOf(candidate), 1)
-        }
-        outstanding += taken.length
-        return taken
-      },
-    ),
+    claimReady: vi.fn(async (input: ClaimInput) => {
+      // Counted per lane, as the hand-out plans the two lanes apart.
+      const perProperty = new Map<string, number>()
+      const perOrganization = new Map<string, number>()
+      const laneKey = (lane: string, scope: string) => `${lane}:${scope}`
+      const taken: AiReviewAnalysisBacklogEntry[] = []
+      for (const candidate of [...waiting]) {
+        if (taken.length >= input.limit) break
+        if (isLeftOut(candidate, input)) continue
+        const caps = capsFor(candidate, input)
+        const propertyKey = laneKey(candidate.priority, candidate.propertyId)
+        const organizationKey = laneKey(candidate.priority, candidate.organizationId)
+        const count = perProperty.get(propertyKey) ?? 0
+        if (count >= caps.property) continue
+        const organizationCount = perOrganization.get(organizationKey) ?? 0
+        if (organizationCount >= caps.organization) continue
+        perProperty.set(propertyKey, count + 1)
+        perOrganization.set(organizationKey, organizationCount + 1)
+        taken.push(candidate)
+        waiting.splice(waiting.indexOf(candidate), 1)
+      }
+      outstanding += taken.length
+      return taken
+    }),
     requeueExpiredClaims: vi.fn(async () => 0),
     claimForReview: vi.fn(async () => queue[0] ?? null),
     complete: vi.fn(async () => {

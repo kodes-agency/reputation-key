@@ -239,6 +239,28 @@ function roomUnder<K>(held: ReadonlyMap<K, number>, cap: number): Map<K, number>
   return new Map([...held].map(([key, count]) => [key, Math.max(0, cap - count)]))
 }
 
+/** Entries in flight per Organization and per Property, in each lane. */
+type HeldInFlight = Readonly<
+  Record<
+    AiAdmissionLane,
+    Readonly<{
+      organizations: Map<OrganizationId, number>
+      properties: Map<PropertyId, number>
+    }>
+  >
+>
+
+/** The stops a pump hands its top-ups. Undefined when the pump has neither. */
+function topUpStop(
+  input: DrainReviewAnalysisBacklogInput,
+): AdvanceReviewAnalysisEnrollmentStop | undefined {
+  if (input.signal === undefined && input.isClosing === undefined) return undefined
+  return {
+    ...(input.signal === undefined ? {} : { signal: input.signal }),
+    ...(input.isClosing === undefined ? {} : { isClosing: input.isClosing }),
+  }
+}
+
 /**
  * Drain Review Analysis waiting in the backlog (ADR 0058). A drain is a pump:
  * it keeps up to `AI_BACKLOG_DRAIN_CONCURRENCY` analyses in flight through the
@@ -660,6 +682,84 @@ export function createDrainReviewAnalysisBacklog(
   }
 
   /**
+   * What one claim asks the hand-out for: at most `free` entries, each lane
+   * held to its in-flight caps less what the pump already holds there, with
+   * the scopes still waiting left out.
+   */
+  function claimRequest(
+    free: number,
+    claimedAt: number,
+    held: HeldInFlight,
+  ): Parameters<AiReviewAnalysisBacklogPort['claimReady']>[0] {
+    return {
+      nowEpochMillis: claimedAt,
+      leaseMillis: AI_BACKLOG_CLAIM_LEASE_MILLIS,
+      perProperty: AI_ADMISSION_IN_FLIGHT.property.background,
+      perOrganization: AI_ADMISSION_IN_FLIGHT.organization.background,
+      limit: free,
+      // Scopes waiting for a retry time that policy gave: all their
+      // work waits.
+      excludedOrganizationIds: [],
+      excludedPropertyIds: stillWaiting(waits.refusedProperties, claimedAt),
+      // Scopes the background lane refused: history waits, a requested
+      // review does not.
+      excludedBackgroundOrganizationIds: stillWaiting(waits.busyOrganizations, claimedAt),
+      excludedBackgroundPropertyIds: stillWaiting(waits.busyProperties, claimedAt),
+      backgroundPaused: backgroundPaused(),
+      // Properties whose requested review the interactive lane refused:
+      // their requested reviews wait, their history does not.
+      excludedInteractivePropertyIds: stillWaiting(
+        waits.busyInteractiveProperties,
+        claimedAt,
+      ),
+      turn,
+      propertyCursors: new Map(propertyCursors.background),
+      organizationRoom: roomUnder(
+        held.background.organizations,
+        AI_ADMISSION_IN_FLIGHT.organization.background,
+      ),
+      propertyRoom: roomUnder(
+        held.background.properties,
+        AI_ADMISSION_IN_FLIGHT.property.background,
+      ),
+      interactive: {
+        perProperty: AI_ADMISSION_IN_FLIGHT.property.interactive,
+        perOrganization: AI_ADMISSION_IN_FLIGHT.organization.interactive,
+        organizationRoom: roomUnder(
+          held.interactive.organizations,
+          AI_ADMISSION_IN_FLIGHT.organization.interactive,
+        ),
+        propertyRoom: roomUnder(
+          held.interactive.properties,
+          AI_ADMISSION_IN_FLIGHT.property.interactive,
+        ),
+        globalRoom: Math.max(
+          0,
+          AI_ADMISSION_IN_FLIGHT.global.interactive -
+            sumOf(held.interactive.organizations),
+        ),
+        propertyCursors: new Map(propertyCursors.interactive),
+      },
+    }
+  }
+
+  /**
+   * Lets top-ups start only while this pump claims, and hands them its stops;
+   * the Properties left wait for the next pump.
+   */
+  function openTopUps(
+    input: DrainReviewAnalysisBacklogInput,
+    claimingEndsAt: number,
+  ): void {
+    topUp.mayStart = () =>
+      input.signal?.aborted !== true &&
+      input.isClosing?.() !== true &&
+      now() < claimingEndsAt
+    topUp.stop = topUpStop(input)
+    kickTopUps()
+  }
+
+  /**
    * The pump. `inFlight` holds the claimed entries being worked; each that
    * finishes frees its slot and wakes the loop, which claims again once a
    * batch of slots is free. After a claim that came back short (the ready
@@ -688,7 +788,7 @@ export function createDrainReviewAnalysisBacklog(
      * claims are never refused for a full scope, and a refusal it does meet
      * (a rate, or another process's work) is the lane's to time.
      */
-    const held = {
+    const held: HeldInFlight = {
       background: {
         organizations: new Map<OrganizationId, number>(),
         properties: new Map<PropertyId, number>(),
@@ -718,19 +818,7 @@ export function createDrainReviewAnalysisBacklog(
       input.isClosing?.() !== true &&
       now() < claimingEndsAt &&
       !claimingPaused()
-    // Top-ups start only while this pump claims; the rest wait for the next.
-    topUp.mayStart = () =>
-      input.signal?.aborted !== true &&
-      input.isClosing?.() !== true &&
-      now() < claimingEndsAt
-    topUp.stop =
-      input.signal === undefined && input.isClosing === undefined
-        ? undefined
-        : {
-            ...(input.signal === undefined ? {} : { signal: input.signal }),
-            ...(input.isClosing === undefined ? {} : { isClosing: input.isClosing }),
-          }
-    kickTopUps()
+    openTopUps(input, claimingEndsAt)
     const wantsClaim = () => {
       const free = AI_BACKLOG_DRAIN_CONCURRENCY - inFlight.size
       if (free <= 0 || !claimingOpen()) return false
@@ -807,82 +895,42 @@ export function createDrainReviewAnalysisBacklog(
         })
     }
 
+    /**
+     * One claim: starts what it hands out and records it. False when the pump
+     * should end: the claim found nothing, nothing is in flight, and no busy
+     * scope's retry time is left to wait for inside the claim window.
+     */
+    const claimAndStart = async (): Promise<boolean> => {
+      const free = AI_BACKLOG_DRAIN_CONCURRENCY - inFlight.size
+      const claimedAt = now()
+      let entries: ReadonlyArray<AiReviewAnalysisBacklogEntry> = []
+      try {
+        entries = await dependencies.backlog.claimReady(
+          claimRequest(free, claimedAt, held),
+        )
+      } catch (error) {
+        state.failure ??= { error }
+      }
+      turn += 1
+      counts.claimed += entries.length
+      for (const entry of entries) {
+        addTo(propertyCursors[entry.priority], entry.organizationId, 1)
+      }
+      state.cameBackShort = entries.length < free
+      state.finishedSinceClaim = 0
+      state.claims += 1
+      state.sliceDue = false
+      state.sliceArmed = false
+      for (const entry of entries) start(entry)
+      if (entries.length === 0 && inFlight.size === 0) return idleSlice()
+      state.idle = null
+      return true
+    }
+
     for (;;) {
       if (wantsClaim()) {
-        const free = AI_BACKLOG_DRAIN_CONCURRENCY - inFlight.size
-        const claimedAt = now()
-        let entries: ReadonlyArray<AiReviewAnalysisBacklogEntry> = []
-        try {
-          entries = await dependencies.backlog.claimReady({
-            nowEpochMillis: claimedAt,
-            leaseMillis: AI_BACKLOG_CLAIM_LEASE_MILLIS,
-            perProperty: AI_ADMISSION_IN_FLIGHT.property.background,
-            perOrganization: AI_ADMISSION_IN_FLIGHT.organization.background,
-            limit: free,
-            // Scopes waiting for a retry time that policy gave: all their
-            // work waits.
-            excludedOrganizationIds: [],
-            excludedPropertyIds: stillWaiting(waits.refusedProperties, claimedAt),
-            // Scopes the background lane refused: history waits, a requested
-            // review does not.
-            excludedBackgroundOrganizationIds: stillWaiting(
-              waits.busyOrganizations,
-              claimedAt,
-            ),
-            excludedBackgroundPropertyIds: stillWaiting(waits.busyProperties, claimedAt),
-            backgroundPaused: backgroundPaused(),
-            // Properties whose requested review the interactive lane refused:
-            // their requested reviews wait, their history does not.
-            excludedInteractivePropertyIds: stillWaiting(
-              waits.busyInteractiveProperties,
-              claimedAt,
-            ),
-            turn,
-            propertyCursors: new Map(propertyCursors.background),
-            organizationRoom: roomUnder(
-              held.background.organizations,
-              AI_ADMISSION_IN_FLIGHT.organization.background,
-            ),
-            propertyRoom: roomUnder(
-              held.background.properties,
-              AI_ADMISSION_IN_FLIGHT.property.background,
-            ),
-            interactive: {
-              perProperty: AI_ADMISSION_IN_FLIGHT.property.interactive,
-              perOrganization: AI_ADMISSION_IN_FLIGHT.organization.interactive,
-              organizationRoom: roomUnder(
-                held.interactive.organizations,
-                AI_ADMISSION_IN_FLIGHT.organization.interactive,
-              ),
-              propertyRoom: roomUnder(
-                held.interactive.properties,
-                AI_ADMISSION_IN_FLIGHT.property.interactive,
-              ),
-              globalRoom: Math.max(
-                0,
-                AI_ADMISSION_IN_FLIGHT.global.interactive -
-                  sumOf(held.interactive.organizations),
-              ),
-              propertyCursors: new Map(propertyCursors.interactive),
-            },
-          })
-        } catch (error) {
-          state.failure ??= { error }
-        }
-        turn += 1
-        counts.claimed += entries.length
-        for (const entry of entries) {
-          addTo(propertyCursors[entry.priority], entry.organizationId, 1)
-        }
-        state.cameBackShort = entries.length < free
-        state.finishedSinceClaim = 0
-        state.claims += 1
-        state.sliceDue = false
-        state.sliceArmed = false
-        for (const entry of entries) start(entry)
-        if (entries.length > 0 || inFlight.size > 0) state.idle = null
-        else if (!(await idleSlice())) break
-        continue
+        if (await claimAndStart()) continue
+        break
       }
       if (inFlight.size === 0) break
       armSlice()

@@ -30,8 +30,7 @@ export const REVIEW_ANALYSIS_STAGE_AGE_DAYS = Object.freeze({
   comparison: 760,
 })
 
-export const REVIEW_ANALYSIS_STAGES = [0, 1, 2, 3] as const
-export type ReviewAnalysisStage = (typeof REVIEW_ANALYSIS_STAGES)[number]
+export type ReviewAnalysisStage = 0 | 1 | 2 | 3
 
 /** The oldest instant each bounded stage reaches back to, from `nowEpochMillis`. */
 export function reviewAnalysisStageStarts(
@@ -255,6 +254,38 @@ function organizationQueues(
     })
 }
 
+/** One Organization's place in a lane's plan while the plan is built. */
+type LaneOrganization = {
+  readonly queue: OrganizationQueue
+  readonly properties: ReadonlyArray<OrganizationQueue['properties'][number]>
+  next: number
+  given: number
+  readonly room: number
+}
+
+/**
+ * Gives one entry to the Organization's next Property that still has room, in
+ * rotation. False when none of its Properties has room left.
+ */
+function giveToNextProperty(
+  organization: LaneOrganization,
+  counts: Map<PropertyId, number>,
+  propertyCap: (property: PropertyId) => number,
+): boolean {
+  for (let tried = 0; tried < organization.properties.length; tried += 1) {
+    const head =
+      organization.properties[organization.next % organization.properties.length]
+    organization.next += 1
+    if (head === undefined) return false
+    const count = counts.get(head.propertyId) ?? 0
+    if (count >= propertyCap(head.propertyId)) continue
+    counts.set(head.propertyId, count + 1)
+    organization.given += 1
+    return true
+  }
+  return false
+}
+
 /**
  * Plan one lane: the Organizations take turns, one entry each per turn,
  * starting from the one `turn` names; each gives its entry to its next
@@ -269,7 +300,7 @@ function planLane(
   limit: number,
 ): ReadonlyArray<ReviewAnalysisHandOut> {
   if (!(limit >= 1)) return []
-  const organizations = rotate(queues, turn).map((queue) => ({
+  const organizations = rotate(queues, turn).map((queue): LaneOrganization => ({
     queue,
     properties: rotate(
       queue.properties,
@@ -292,20 +323,9 @@ function planLane(
     for (const organization of organizations) {
       if (planned >= limit) break
       if (organization.given >= organization.room) continue
-      // The Organization's next Property that still has room, in rotation.
-      for (let tried = 0; tried < organization.properties.length; tried += 1) {
-        const head =
-          organization.properties[organization.next % organization.properties.length]
-        organization.next += 1
-        if (head === undefined) break
-        const count = counts.get(head.propertyId) ?? 0
-        if (count >= propertyCap(head.propertyId)) continue
-        counts.set(head.propertyId, count + 1)
-        organization.given += 1
-        planned += 1
-        gaveThisRound = true
-        break
-      }
+      if (!giveToNextProperty(organization, counts, propertyCap)) continue
+      planned += 1
+      gaveThisRound = true
     }
   }
   return organizations.flatMap(({ queue, properties }) =>
