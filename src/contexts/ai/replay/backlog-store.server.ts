@@ -85,17 +85,21 @@ const NEWEST_FIRST = sql`
 `
 
 /**
- * Each Property with a queued entry that is ready now, and its first such
- * entry of each priority in hand-out order: up to two heads, its best
- * requested review and its best history entry, so the two lanes are planned
- * apart. The Properties are found by a loose index scan (one index probe per
- * Property, however long its queue), and each head by one backward probe of
- * the same index per priority; an entry waiting for a later attempt is skipped
- * by that probe, never counted. `priority` in the scan's order is what makes it
- * an index-only scan of `ai_review_analysis_backlog_age_ready_idx` rather than
- * a filtered scan of the review index, which also holds claimed entries.
+ * Each Property with a queued entry that is ready now, and its heads: up to
+ * two, its best requested review and its best history entry, so the two lanes
+ * are planned apart. The Properties are found by a loose index scan (one index
+ * probe per Property, however long its queue). A Property's best ready entry in
+ * hand-out order is found by one backward probe of the same index, which sorts
+ * requested reviews first, so one probe finds the requested head or, when there
+ * is none, the history head. Only when that best entry is a requested review is
+ * there a second probe, for the best history entry: requested reviews are rare,
+ * so most Properties cost one probe, not two. An entry waiting for a later
+ * attempt is skipped by a probe, never counted. `priority` in the scan's order
+ * is what makes it an index scan of `ai_review_analysis_backlog_age_ready_idx`
+ * rather than a filtered scan of the review index, which also holds claimed
+ * entries.
  */
-async function readHeads(
+export async function readHeads(
   db: Database,
   now: Date,
 ): Promise<ReadonlyArray<ReviewAnalysisBacklogHead>> {
@@ -123,18 +127,32 @@ async function readHeads(
     SELECT queued_properties.organization_id, queued_properties.property_id,
       head.priority, head.reviewed_at
     FROM queued_properties
-    CROSS JOIN (VALUES ('interactive'::varchar), ('background'::varchar)) AS lane (priority)
     CROSS JOIN LATERAL (
       SELECT backlog.priority, backlog.reviewed_at
       FROM ai_review_analysis_backlog AS backlog
       WHERE backlog.organization_id = queued_properties.organization_id
         AND backlog.property_id = queued_properties.property_id
-        AND backlog.priority = lane.priority
         AND backlog.state = 'queued'
         AND backlog.next_attempt_at <= ${now}
       ORDER BY ${NEWEST_FIRST}
       LIMIT 1
-    ) AS head
+    ) AS best
+    LEFT JOIN LATERAL (
+      SELECT backlog.priority, backlog.reviewed_at
+      FROM ai_review_analysis_backlog AS backlog
+      WHERE best.priority = 'interactive'
+        AND backlog.organization_id = queued_properties.organization_id
+        AND backlog.property_id = queued_properties.property_id
+        AND backlog.priority = 'background'
+        AND backlog.state = 'queued'
+        AND backlog.next_attempt_at <= ${now}
+      ORDER BY ${NEWEST_FIRST}
+      LIMIT 1
+    ) AS history ON true
+    CROSS JOIN LATERAL (
+      VALUES (best.priority, best.reviewed_at), (history.priority, history.reviewed_at)
+    ) AS head (priority, reviewed_at)
+    WHERE head.priority IS NOT NULL
   `)
   const nowEpochMillis = now.getTime()
   return result.rows.map((row) => {

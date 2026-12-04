@@ -7,7 +7,7 @@ import { aiReviewAnalysisBacklog, properties, reviews } from '#/shared/db/schema
 import { deleteTestOrganizations } from '#/shared/testing/integration-helpers'
 import { organizationId, propertyId, reviewId } from '#/shared/domain/ids'
 import type { OrganizationId, PropertyId } from '#/shared/domain/ids'
-import { createAiReviewAnalysisBacklogAdapter } from './backlog-store.server'
+import { createAiReviewAnalysisBacklogAdapter, readHeads } from './backlog-store.server'
 import type { AiReviewAnalysisBacklogPort } from './contracts'
 
 const NOW = Date.parse('2026-09-15T12:00:00.000Z')
@@ -630,6 +630,32 @@ describe.sequential('AI review analysis backlog adapter (real PostgreSQL)', () =
     expect(new Set(envelopes(claimed))).toEqual(
       new Set([requested, comparisonA, comparisonB]),
     )
+  })
+
+  it('reads one head for a Property whose only ready entries are history', async () => {
+    await queueAged(PROPERTY_A, STAGE_1_DAYS)
+    await queueAged(PROPERTY_A, STAGE_3_DAYS)
+
+    const heads = await readHeads(db, new Date(NOW + 1))
+
+    expect(heads).toEqual([
+      { organizationId: ORGANIZATION_ID, propertyId: PROPERTY_A, stage: 1 },
+    ])
+  })
+
+  it('reads only a history head while the requested review is not ready yet', async () => {
+    const requested = await queueRequested(PROPERTY_A, STAGE_1_DAYS)
+    await queueAged(PROPERTY_A, STAGE_2_DAYS)
+    await db
+      .update(aiReviewAnalysisBacklog)
+      .set({ nextAttemptAt: new Date(NOW + DAY) })
+      .where(eq(aiReviewAnalysisBacklog.eventEnvelopeId, requested))
+
+    const heads = await readHeads(db, new Date(NOW + 1))
+
+    expect(heads).toEqual([
+      { organizationId: ORGANIZATION_ID, propertyId: PROPERTY_A, stage: 2 },
+    ])
   })
 
   it('keeps each head to its own Organization and Property', async () => {
