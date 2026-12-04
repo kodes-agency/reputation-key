@@ -1270,15 +1270,83 @@ advance heads manually. For an inconsistent empty enrollment, supersede and
 recreate it through the governed merchant-AI enrollment path after correcting
 the eligibility/watermark defect.
 
+**Reading the history queue (2026-12-04).** Imported history waits in
+`ai_review_analysis_backlog` and is worked in age stages by the review's own
+publication time (ADR 0058, amendment 2026-12-04): stage 0 is a review a manager
+asked for (`priority = 'interactive'`), stage 1 was published within 372 days or
+has no stored date (`reviewed_at IS NULL`), stage 2 within 760 days, stage 3 is
+older. Within one Organization every Property finishes a stage before any starts
+the next, and Organizations take turns, so one Organization's long history never
+holds another's. A big Property's older reviews waiting while its newest are
+done is therefore the plan, not a stall. Read the depth by stage with
+identifiers and counts only:
+
+```sql
+SELECT organization_id, priority, state,
+       CASE WHEN priority = 'interactive' THEN 0
+            WHEN reviewed_at IS NULL OR reviewed_at >= now() - interval '372 days' THEN 1
+            WHEN reviewed_at >= now() - interval '760 days' THEN 2
+            ELSE 3 END AS stage,
+       count(*) AS entries
+FROM ai_review_analysis_backlog
+GROUP BY 1, 2, 3, 4
+ORDER BY 1, 4, 3;
+```
+
+Queued entries of a stage that falls to zero are followed by the next stage; the
+total should fall at about the deployed rate (350 a minute at the first step)
+while an import runs. The worker's `AI Review Analysis backlog drain completed`
+line counts one pump firing (a firing lasts up to 120 seconds of claiming plus
+the tail of its analyses). `waitingForLane` counts entries put back because a
+lane was full, `denied` and `stopped` entries held by a stop (above). Neither a
+busy lane nor a hold needs repair.
+
+_What a parked scope means._ A refused admission names the widest scope that
+refused (`global`, `organization` or `property`), and the pump leaves that scope
+alone until the retry time, which the entries carry in `next_attempt_at`. A
+global refusal pauses all claiming for a moment; an Organization refusal skips
+only that Organization; a Property refusal only that Property. Parking is held in
+the worker process, not stored, so a restart forgets it and the next refusal
+sets it again. A Property left out for 60 seconds because platform policy refuses
+it, or all claiming paused for 60 seconds by a stopped AI control, ends by
+itself once the stop is lifted. An Organization or Property parked over and over
+means its limit (90% of the global rate) is the binding one: that is the plan.
+
+_An enrollment that waits in `running` (2026-12-04)._ The enrollment feed adds
+reviews only while the Property's queue is below 1,000 entries. An enrollment
+that stays in `running` or waiting for replay while its Property's queue holds
+about 1,000 entries, or while its replayed analyses are still queued, is
+pacing. It is a stall only when the queue is empty and the enrollment does not
+move.
+
+_Changing the rate._ The rate is `AI_BACKGROUND_ANALYSES_PER_MINUTE` in
+`src/contexts/ai/domain/admission-lanes.ts`, and a rate step is a deploy that
+changes that one constant (first step 350, target 700); the Organization and
+Property limits, the in-flight caps, the drain concurrency and the worker pool
+all follow from it, and the tests that tie them to the provider account's limits
+and to the database connection limit must pass in the same change. There is no
+runtime setting to turn the rate up. The emergency stop is unchanged:
+`pnpm ops ai-control kill global` (or `drain global`), restored with the
+matching `restore` (§25, §32).
+
+_Deploy and shutdown._ The drain job's timeout is 240 seconds, so its
+derived last-success objective is 250 seconds. On a worker stop the pump stops
+claiming when the container turns to draining and only its analyses in flight
+run into the 25-second drain budget. A typical analysis takes about 5 seconds; a
+provider stall can reach the 70-second deadline and make the stop unclean. Claims
+left behind are returned to the queue by the next pump once their three-minute
+lease has lapsed.
+
 **Data written before the head counted every sequence (2026-10-14).** Two
 read-only statements size what the code does not repair; run them after the
 release that counts every settled sequence is deployed.
 
 1. A head short of the ledger. A head that missed a stale sequence keeps
    `awaitingAnalysisCount` above zero, so every Property Trend schedule of that
-   Property keeps retrying. The next settlement of the Property corrects it. A
-   Property with no further review activity waits for one, and this statement
-   finds it. Only a head that is the only head of its epoch is listed: a rolled
+   Property keeps retrying. A settlement does not correct it (since 2026-12-04 a
+   counter above 0 only increments, and a counter of 0 is brought to the ledger
+   once), so this statement is the repair path, and it finds the Property. The
+   beta check of 2026-12-04 found 0 drifted sole heads of 32. Only a head that is the only head of its epoch is listed: a rolled
    profile generation counts its own settlements, and recounting it from the
    ledger would report it complete over an empty window.
 
@@ -1310,7 +1378,8 @@ release that counts every settled sequence is deployed.
    (insights reads of that Property throw "coverage is invalid"): do not run the
    recount, escalate. When every listed head is short, recount them. It bumps no
    revision, so a Trend schedule already made stays valid, and it is safe while
-   the worker runs, for a settlement racing it recounts the head itself:
+   the worker runs, for it takes the head's row lock and a racing settlement then
+   increments the recounted number:
 
    ```sql
    UPDATE ai_property_aggregate_heads AS head
