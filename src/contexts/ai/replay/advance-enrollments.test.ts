@@ -180,6 +180,9 @@ function harness(
       return start === 0 && after !== null ? [] : all.slice(start, start + limit)
     },
     reconcile,
+    pinRequestedReview: async () => {
+      throw new Error('not used')
+    },
     approveAssistedReplay: async () => {
       throw new Error('not used')
     },

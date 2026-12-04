@@ -2,11 +2,13 @@ import { sql } from 'drizzle-orm'
 import type { Database } from '#/shared/db'
 import { organizationId, propertyId, reviewId } from '#/shared/domain/ids'
 import { insertOutboxRow } from '#/shared/outbox/commit'
+import type { AiAdmissionLane } from '../domain/admission-lanes'
 import { aiReviewAnalysisBackfillRequested } from '../domain/events'
 import type { ReviewAnalysisEnrollmentFence } from './contracts'
 import { AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE } from './contracts'
 import { ANALYSABLE_REVIEW_SQL } from './reopen-store.server'
 import { lockReviewAnalysisPropertyFence } from '../analysis/review-analysis-property-fence.server'
+import { insertBacklogEntry } from './backlog-store.server'
 import { rowValues } from './row-values.server'
 
 type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
@@ -91,20 +93,51 @@ export async function eligibleRevisionSnapshot(
 
 export type ReplayCandidate = Readonly<{ reviewId: string; sourceRevision: number }>
 
+/** Whether one review is still in the eligible set, read without a lock. */
+export async function isReplayCandidate(
+  executor: Pick<Database, 'execute'>,
+  input: Readonly<{
+    scope: Scope
+    fence: ReviewAnalysisEnrollmentFence
+    reviewId: string
+  }>,
+): Promise<boolean> {
+  const { scope, fence } = input
+  const result = await executor.execute(sql`
+    SELECT EXISTS (
+      SELECT 1
+      ${eligibleReviewsSql({
+        ...scope,
+        sourceEpoch: fence.sourceEpoch,
+        analysisStartSequence: fence.analysisStartSequence,
+      })}
+        AND review.id = ${input.reviewId}::uuid
+    ) AS eligible
+  `)
+  return (result.rows[0] as Row | undefined)?.eligible === true
+}
+
 /**
  * Lock the next page of reviews to replay, the newest first: the drain works
  * history by age, so the reviews it wants first must be the first it is
- * given. The start-sequence predicate is the durable cursor: committed
- * reviews cannot be selected again. The fence is taken again first, a no-op
- * once the caller holds it, so candidates are never locked ahead of the
- * Property.
+ * given. With `reviewId`, the page is that one review, or empty when it is no
+ * longer eligible. The start-sequence predicate is the durable cursor:
+ * committed reviews cannot be selected again. The fence is taken again first,
+ * a no-op once the caller holds it, so candidates are never locked ahead of
+ * the Property.
  */
 export async function selectReplayCandidates(
   tx: Tx,
-  input: Readonly<{ scope: Scope; fence: ReviewAnalysisEnrollmentFence }>,
+  input: Readonly<{
+    scope: Scope
+    fence: ReviewAnalysisEnrollmentFence
+    reviewId?: string
+  }>,
 ): Promise<ReadonlyArray<ReplayCandidate>> {
   const { scope, fence } = input
   await lockReviewAnalysisPropertyFence(tx, scope)
+  const only =
+    input.reviewId === undefined ? sql`` : sql`AND review.id = ${input.reviewId}::uuid`
   const candidates = await tx.execute(sql`
     SELECT review.id, review.source_revision
     ${eligibleReviewsSql({
@@ -112,6 +145,7 @@ export async function selectReplayCandidates(
       sourceEpoch: fence.sourceEpoch,
       analysisStartSequence: fence.analysisStartSequence,
     })}
+      ${only}
     ORDER BY (
       SELECT content.reviewed_at
       FROM review_source_contents AS content
@@ -133,7 +167,10 @@ export async function selectReplayCandidates(
 
 /**
  * Pin locked candidates to fresh sequences and request their backfill, all in
- * the caller's transaction: a page commits whole or not at all. Returns the
+ * the caller's transaction: a page commits whole or not at all. With
+ * `backlogPriority`, each pinned review is also queued in the backlog under
+ * its backfill event's id, so the drain can take it before the outbox relay
+ * delivers the event; that delivery then finds it queued already. Returns the
  * number replayed.
  */
 export async function pinReplayCandidates(
@@ -144,6 +181,7 @@ export async function pinReplayCandidates(
     enrollmentId: string
     occurredAt: Date
     candidates: ReadonlyArray<ReplayCandidate>
+    backlogPriority?: AiAdmissionLane
   }>,
 ): Promise<number> {
   const { scope, fence } = input
@@ -173,20 +211,31 @@ export async function pinReplayCandidates(
     if (updated.rowCount !== 1) {
       throw new Error('Review Analysis enrollment candidate changed while locked')
     }
-    await insertOutboxRow(
-      tx,
-      aiReviewAnalysisBackfillRequested({
-        organizationId: organizationId(scope.organizationId),
-        propertyId: propertyId(scope.propertyId),
-        reviewId: reviewId(candidate.reviewId),
-        sourceEpoch: fence.sourceEpoch,
-        sourceRevision: candidate.sourceRevision,
-        analysisSequence: sequence,
-        occurredAt: input.occurredAt,
-        correlationId: input.enrollmentId,
-      }),
-      { recordedAt: input.occurredAt },
-    )
+    const event = aiReviewAnalysisBackfillRequested({
+      organizationId: organizationId(scope.organizationId),
+      propertyId: propertyId(scope.propertyId),
+      reviewId: reviewId(candidate.reviewId),
+      sourceEpoch: fence.sourceEpoch,
+      sourceRevision: candidate.sourceRevision,
+      analysisSequence: sequence,
+      occurredAt: input.occurredAt,
+      correlationId: input.enrollmentId,
+    })
+    await insertOutboxRow(tx, event, { recordedAt: input.occurredAt })
+    if (input.backlogPriority !== undefined) {
+      await insertBacklogEntry(tx, {
+        eventEnvelopeId: event.eventId,
+        organizationId: event.organizationId,
+        propertyId: event.propertyId,
+        reviewId: event.reviewId,
+        sourceEpoch: event.sourceEpoch,
+        sourceRevision: event.sourceRevision,
+        analysisSequence: event.analysisSequence,
+        origin: 'backfill',
+        priority: input.backlogPriority,
+        nowEpochMillis: input.occurredAt.getTime(),
+      })
+    }
   }
   return input.candidates.length
 }

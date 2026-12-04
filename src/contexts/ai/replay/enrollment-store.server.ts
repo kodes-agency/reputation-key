@@ -21,7 +21,7 @@ import {
   fenceFromRow,
   sameFence,
 } from './enrollment-row.server'
-import { reconcileEnrollment } from './enrollment-reconcile.server'
+import { pinRequestedReview, reconcileEnrollment } from './enrollment-reconcile.server'
 
 type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
 type Row = Readonly<Record<string, unknown>>
@@ -345,6 +345,10 @@ export const createReviewAnalysisEnrollmentAdapter = (
 
   reconcile(input) {
     return reconcileEnrollment(db, input)
+  },
+
+  pinRequestedReview(input) {
+    return pinRequestedReview(db, input)
   },
 
   async approveAssistedReplay(input) {

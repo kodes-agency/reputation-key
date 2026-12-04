@@ -200,6 +200,8 @@ export const buildAiContext = (input: AiContextBuildInput) => {
     authorization,
     processingProfiles,
     backlog,
+    enrollments,
+    nowEpochMillis,
     enqueueReviewAnalysisNow:
       input.enqueueReviewAnalysisNow ??
       (async () => {

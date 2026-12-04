@@ -124,7 +124,10 @@ retry and a repeated click reuse it, and any finished answer rotates it.
 4. A review opened in the Inbox for 1.5 seconds with analysis still waiting is
    handed to an on-demand worker job, which analyses it ahead of the queue on
    the interactive lane with headroom. A busy lane leaves it queued with
-   interactive priority, so the next drain takes it first.
+   interactive priority, so the next drain takes it first. A review the
+   history replay has not pinned yet, while the replay would still pin it, is
+   pinned on its own first, under the Property fence, and queued with
+   interactive priority (2026-12-04).
 5. `readReviewAnalysisProgress` reports queued, running, analysed and
    not-analysable counts and the enrollment's verified-through time.
 

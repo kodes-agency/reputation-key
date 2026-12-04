@@ -11,6 +11,7 @@ import type {
 import { AI_REVIEW_ANALYSIS_ENROLLMENT_LOW_WATER } from './contracts'
 import {
   eligibleRevisionSnapshot,
+  isReplayCandidate,
   pinReplayCandidates,
   selectReplayCandidates,
 } from './enrollment-candidates.server'
@@ -29,6 +30,12 @@ type Executor = Pick<Database, 'execute'>
 type Result = ReviewAnalysisEnrollmentReconcileResult
 type AwaitingApproval = Extract<Result, { status: 'awaiting_assisted_approval' }>
 type ReconcileInput = Parameters<ReviewAnalysisEnrollmentStorePort['reconcile']>[0]
+type RequestInput = Parameters<ReviewAnalysisEnrollmentStorePort['pinRequestedReview']>[0]
+type RequestResult = Awaited<
+  ReturnType<ReviewAnalysisEnrollmentStorePort['pinRequestedReview']>
+>
+/** A page of one review a manager asked for. */
+type Requested = Readonly<{ reviewId: string }>
 
 const BACKFILL_EVENT = 'ai.review_analysis.backfill_requested'
 const WAITING: Result = { status: 'waiting_for_replay' }
@@ -156,6 +163,53 @@ export async function reconcileEnrollment(
   }
 }
 
+const NOT_ELIGIBLE: RequestResult = { status: 'not_eligible' }
+
+/**
+ * Pin one review a manager asked for, ahead of the feed and regardless of the
+ * low-water mark. Two plain reads first, the Property's current enrollment and
+ * whether the review is still in its eligible set, so asking for a review that
+ * is analysed already, or one no enrollment wants, takes no lock. Then the
+ * feed's own pin step, under the Property fence and from the locked
+ * enrollment row, with a page of that one review: a feed page that pinned it
+ * meanwhile has moved its sequence past the start, so it is not selected
+ * again and the enrollment's count is never raised twice.
+ */
+export async function pinRequestedReview(
+  db: Database,
+  input: RequestInput,
+): Promise<RequestResult> {
+  const current = await db.execute(sql`
+    SELECT * FROM ai_review_analysis_enrollments
+    WHERE organization_id = ${input.organizationId}
+      AND property_id = ${input.propertyId}::uuid
+    ORDER BY created_at DESC, id DESC
+    LIMIT 1
+  `)
+  const row = current.rows[0] as EnrollmentRow | undefined
+  if (row === undefined) return NOT_ELIGIBLE
+  const fence = fenceFromRow(row)
+  if (settledResult(row, fence) !== null) return NOT_ELIGIBLE
+  const requested = { reviewId: input.reviewId }
+  const eligible = await isReplayCandidate(db, {
+    scope: scopeOf(row),
+    fence,
+    ...requested,
+  })
+  if (!eligible) return NOT_ELIGIBLE
+  const reconcileInput: ReconcileInput = {
+    enrollmentId: String(row.id),
+    organizationId: input.organizationId,
+    expectedFence: fence,
+    correlationId: String(row.id),
+    occurredAt: input.occurredAt,
+  }
+  const result = await underFence(db, row, reconcileInput, (tx, locked) =>
+    pinStep(tx, locked, reconcileInput, requested),
+  )
+  return result.status === 'replay_started' ? { status: 'pinned' } : NOT_ELIGIBLE
+}
+
 async function underFence(
   db: Database,
   row: EnrollmentRow,
@@ -181,13 +235,16 @@ async function pinStep(
   tx: Tx,
   row: EnrollmentRow,
   input: ReconcileInput,
+  requested?: Requested,
 ): Promise<Result> {
   // Another advance pinned the rest since the plain read.
   if (enrolledCount(row) >= snapshotCount(row)) return WAITING
-  if (row.assisted_approval_required !== true) return pinPage(tx, row, input, false)
+  if (row.assisted_approval_required !== true) {
+    return pinPage(tx, row, input, false, requested)
+  }
   const refreshed = await refreshSnapshot(tx, row, input)
   return refreshed.status === 'refreshed'
-    ? pinPage(tx, refreshed.row, input, true)
+    ? pinPage(tx, refreshed.row, input, true, requested)
     : refreshed
 }
 
@@ -219,11 +276,19 @@ async function pinPage(
   row: EnrollmentRow,
   input: ReconcileInput,
   snapshotFresh: boolean,
+  requested?: Requested,
 ): Promise<Result> {
   const scope = scopeOf(row)
   const fence = fenceFromRow(row)
   const enrolled = enrolledCount(row)
-  const candidates = await selectReplayCandidates(tx, { scope, fence })
+  const candidates = await selectReplayCandidates(tx, {
+    scope,
+    fence,
+    reviewId: requested?.reviewId,
+  })
+  // A requested review that is no longer eligible, pinned by a feed page
+  // meanwhile for one, says nothing about the rest of the population.
+  if (requested !== undefined && candidates.length === 0) return WAITING
   let current = row
   if (
     !snapshotFresh &&
@@ -246,6 +311,8 @@ async function pinPage(
     enrollmentId: input.enrollmentId,
     occurredAt: input.occurredAt,
     candidates: candidates.slice(0, remaining),
+    // A manager asked for it: stage 0, queued with the pin (ADR 0058).
+    ...(requested === undefined ? {} : { backlogPriority: 'interactive' as const }),
   })
   const updatedAt = new Date(
     Math.max(input.occurredAt.getTime(), epochMillis(row.created_at, 'created time')),
