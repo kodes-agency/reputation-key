@@ -24,7 +24,8 @@ describe('manual team note', () => {
         },
         first,
       ],
-      provisional: true,
+      windowProvisional: true,
+      comparisonProvisional: true,
     }
     const note = guestVoiceTeamSummary(read)
     const topic = read.everyTopic.find((row) => row.topic === first.topic)

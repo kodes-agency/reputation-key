@@ -21,7 +21,8 @@ const context = {
   startLocalDate: '2026-10-01',
   endLocalDate: '2026-10-30',
   dataThroughLocalDate: '2026-10-30',
-  provisional: false,
+  windowProvisional: false,
+  comparisonProvisional: false,
   basis: { textReviewCount: 12, starOnlyCount: 2, analysedTextReviewCount: 12 },
 }
 const target = {

@@ -101,9 +101,16 @@ export function joinPeriod(
 }
 
 /**
- * A window and the period before it, joined with Review's answer, and whether the figures
- * are provisional: some review with text, in either period or anywhere the analysis reads,
- * still waits for its analysis.
+ * A window and the period before it, joined with Review's answer, and two answers about
+ * whether the figures can still move:
+ * - `windowProvisional`: some review with text in the shown window still waits for its
+ *   analysis, so the window's own figures can still move;
+ * - `comparisonProvisional`: the window is provisional, or some review with text in the
+ *   period before it waits, so no claim of change can be made yet.
+ * Reviews older than both periods do not count. History is analysed by age stage
+ * (ADR 0058), so the window settles before the period before it, and older reviews last;
+ * none of these figures reads them. The Property-wide count of reviews awaiting analysis
+ * is deliberately not an input.
  */
 export function joinWindows(
   input: Readonly<{
@@ -111,18 +118,21 @@ export function joinWindows(
     /** The period before the window; null where a year before it is too much to read. */
     before: Period | null
     population: readonly AiTrendPopulationReview[]
-    facts: Pick<GuestVoiceFactsRead, 'reviews' | 'unavailable' | 'coverage'>
+    facts: Pick<GuestVoiceFactsRead, 'reviews' | 'unavailable'>
   }>,
-): Readonly<{ now: JoinedPeriod; earlier: JoinedPeriod | null; provisional: boolean }> {
+): Readonly<{
+  now: JoinedPeriod
+  earlier: JoinedPeriod | null
+  windowProvisional: boolean
+  comparisonProvisional: boolean
+}> {
   const { window, before, population, facts } = input
   const now = joinPeriod(window, population, facts.reviews, facts.unavailable)
   const earlier =
     before === null
       ? null
       : joinPeriod(before, population, facts.reviews, facts.unavailable)
-  const provisional =
-    facts.coverage.awaitingAnalysisCount > 0 ||
-    now.awaitingAnalysis > 0 ||
-    (earlier?.awaitingAnalysis ?? 0) > 0
-  return { now, earlier, provisional }
+  const windowProvisional = now.awaitingAnalysis > 0
+  const comparisonProvisional = windowProvisional || (earlier?.awaitingAnalysis ?? 0) > 0
+  return { now, earlier, windowProvisional, comparisonProvisional }
 }

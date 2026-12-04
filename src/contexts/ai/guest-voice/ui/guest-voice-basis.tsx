@@ -25,10 +25,15 @@ export function GuestVoiceBasis({
       </p>
       {dates === null ? null : <p>{dates}</p>}
       <p>Through {formatLocalDate(read.dataThroughLocalDate)} (Property-local date).</p>
-      {read.provisional ? (
+      {read.windowProvisional ? (
         <p>
-          Some reviews are still being analysed, so these figures can still move. Changes
-          are hidden until the analysis is complete.
+          Some reviews in this period are still being analysed, so these figures can still
+          move.
+        </p>
+      ) : null}
+      {read.comparisonProvisional ? (
+        <p>
+          Comparisons with the 12 months before appear once older reviews are analysed.
         </p>
       ) : null}
     </div>

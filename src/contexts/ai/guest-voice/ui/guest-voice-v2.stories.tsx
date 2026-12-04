@@ -17,6 +17,7 @@ import {
   QUIET_READ,
   CHECK_IN_SMALL,
   CHECK_IN_SMALL_CONCERN,
+  CHECK_IN_COMPARISON_PROVISIONAL,
   CHECK_IN_PROVISIONAL,
   checkInDetail,
 } from './guest-voice-fixtures-check-in'
@@ -178,8 +179,24 @@ export const SmallWithConcern: Story = {
 export const Provisional: Story = {
   args: { read: CHECK_IN_PROVISIONAL },
   play: async ({ canvas }) => {
-    expect(canvas.getByText(/Some reviews are still being analysed/u)).toBeVisible()
+    expect(
+      canvas.getByText(/Some reviews in this period are still being analysed/u),
+    ).toBeVisible()
+    expect(
+      canvas.getByText(/Comparisons with the 12 months before appear/u),
+    ).toBeVisible()
     expect(canvas.getByText('Not enough reviews to compare yet')).toBeVisible()
+  },
+}
+export const ComparisonProvisional: Story = {
+  args: { read: CHECK_IN_COMPARISON_PROVISIONAL },
+  play: async ({ canvas }) => {
+    expect(
+      canvas.queryByText(/Some reviews in this period are still being analysed/u),
+    ).toBeNull()
+    expect(
+      canvas.getByText(/Comparisons with the 12 months before appear/u),
+    ).toBeVisible()
   },
 }
 export const NoGoal: Story = {

@@ -86,7 +86,7 @@ export function groupSeriousConcerns(
 
 export function seriousConcerns(
   groups: readonly ConcernGroup[],
-  provisional: boolean,
+  windowProvisional: boolean,
 ): GuestVoiceSeriousConcerns {
   return {
     items: groups.slice(0, MAX_URGENT).map((g) => g.item),
@@ -96,6 +96,6 @@ export function seriousConcerns(
     remainingReviewCount: groups
       .slice(MAX_URGENT)
       .reduce((n, g) => n + g.item.reviewCount, 0),
-    coverage: provisional ? 'provisional' : 'complete',
+    coverage: windowProvisional ? 'provisional' : 'complete',
   }
 }
