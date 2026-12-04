@@ -338,6 +338,11 @@
       "why": "pnpm mutation:sample and its target list exist, but nothing schedules the monthly run."
     },
     {
+      "rule": "standards:8.5",
+      "reviewOnly": true,
+      "why": "Guidance, stated as not gated; a description of pnpm test:load, which CI does not run."
+    },
+    {
       "rule": "standards:9",
       "enforcedBy": [
         "script:lint",

@@ -31,6 +31,7 @@
     "test:affected": "tsx scripts/local/test-affected-run.ts",
     "mutation:sample": "tsx scripts/review/mutation-sample-run.ts",
     "test:integration": "vitest run --project=integration",
+    "test:load": "vitest run --project=load --silent=false --reporter=verbose",
     "test:watch": "vitest --project=unit",
     "test:e2e": "playwright test",
     "test:e2e:compatibility": "playwright test --project=compat-firefox --project=compat-webkit --project=compat-mobile-android --project=compat-mobile-ios",
