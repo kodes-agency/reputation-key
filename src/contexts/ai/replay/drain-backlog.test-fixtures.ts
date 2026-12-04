@@ -6,6 +6,7 @@ import { organizationId, propertyId, reviewId } from '#/shared/domain/ids'
 import type { OrganizationId, PropertyId } from '#/shared/domain/ids'
 import type { AiAdmissionScope } from '../domain/admission-lanes'
 import type { AnalyzeReviewEventResult } from '../analysis/analyze-review-event.server'
+import type { AdvanceReviewAnalysisEnrollmentStop } from './advance-enrollments.server'
 import {
   AI_BACKLOG_DRAIN_CONCURRENCY,
   type AiReviewAnalysisBacklogEntry,
@@ -211,9 +212,14 @@ export function harness(
     hasPendingForReview: vi.fn(),
   } satisfies AiReviewAnalysisBacklogPort
   const logger = { warn: vi.fn() }
-  const advanceEnrollment = vi.fn(async (_scope: unknown): Promise<unknown> => ({
-    status: 'waiting_for_replay',
-  }))
+  const advanceEnrollment = vi.fn(
+    async (
+      _scope: unknown,
+      _stop?: AdvanceReviewAnalysisEnrollmentStop,
+    ): Promise<unknown> => ({
+      status: 'waiting_for_replay',
+    }),
+  )
   const authorizeScope = vi.fn(
     async (organizationId: OrganizationId, propertyId: PropertyId) =>
       options.authorize?.(organizationId, propertyId) ?? true,

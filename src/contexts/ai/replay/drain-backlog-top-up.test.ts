@@ -147,6 +147,41 @@ describe('drainReviewAnalysisBacklog top-ups and on-demand reviews', () => {
     expect(test.advanceEnrollment).toHaveBeenCalledOnce()
   })
 
+  it('lets a top-up stop between pages when the worker begins closing mid-top-up', async () => {
+    const PAGES_A_TOP_UP_WOULD_PIN = 5
+    const test = harness([entry(1), entry(2)], () => COMPLETED)
+    const deadline = new AbortController()
+    let closing = false
+    let pagesPinned = 0
+    // A feed that pins a page, then looks at the stop it was handed before the
+    // next one, as the real advance does. The worker begins closing after page one.
+    test.advanceEnrollment.mockImplementation(async (_scope, stop) => {
+      for (let page = 0; page < PAGES_A_TOP_UP_WOULD_PIN; page += 1) {
+        if (stop?.signal?.aborted === true || stop?.isClosing?.() === true) break
+        pagesPinned += 1
+        closing = true
+      }
+      return { status: 'waiting_for_replay' }
+    })
+
+    await test.drain({ signal: deadline.signal, isClosing: () => closing })
+
+    expect(test.advanceEnrollment).toHaveBeenCalled()
+    expect(pagesPinned).toBe(1)
+  })
+
+  it("hands a top-up the drain's job signal", async () => {
+    const test = harness([entry(1)], () => COMPLETED)
+    const deadline = new AbortController()
+
+    await test.drain({ signal: deadline.signal, isClosing: () => false })
+
+    expect(test.advanceEnrollment).toHaveBeenCalledExactlyOnceWith(
+      { organizationId: ORGANIZATION_ID, propertyId: PROPERTY_A },
+      expect.objectContaining({ signal: deadline.signal }),
+    )
+  })
+
   it("advances only its own Property after an on-demand review, never the pump's due top-ups", async () => {
     const manual = manualAnswers()
     const requested = entry(9, { priority: 'interactive', propertyId: property(9) })

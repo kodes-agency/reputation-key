@@ -567,7 +567,9 @@ FIRST, analysis_sequence DESC`, scanned backward on the index (`'interactive'`
      Property at a time, beside the slots and never blocking a refill. The
      enrollment feed itself is described in ADR 0060 (amendment 2026-12-04). The
      pump starts no new top-up after it is aborted or closed or its claim window
-     has ended, and then waits only for the one already running. The on-demand
+     has ended, and then waits only for the one already running; the running one is
+     handed the pump's stop, so it starts no further page once the job aborts or
+     the worker closes. The on-demand
      job advances only its own Property.
   8. Guest voice. The single `provisional` flag is now two: `windowProvisional`
      (a text review inside the shown window is still unanalysed) and
