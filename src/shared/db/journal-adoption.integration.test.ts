@@ -10,7 +10,10 @@ import { dropTestDatabase } from '#/shared/testing/drop-test-database'
 import { testEnvironment } from '#/shared/testing/test-environment'
 import { acquireTestLease, type TestLease } from '#/shared/testing/test-environment-lease'
 import { buildConcurrentIndex } from './concurrent-index-migration'
-import { journalConcurrentIndex } from './journal-concurrent-index'
+import {
+  type ConcurrentIndexSpec,
+  journalConcurrentIndex,
+} from './journal-concurrent-index'
 import { migrateJournal } from './migrate-journal.server'
 import { readMigrationJournal } from './migration-journal-order'
 import { readStructure } from './structure.server'
@@ -100,37 +103,56 @@ function deploy() {
   })
 }
 
-async function objectIds() {
+async function objectIds(adopted: readonly ConcurrentIndexSpec[]) {
   const { rows } = await lease.pool.query<{ relname: string; oid: string }>(
     'SELECT relname, oid::text FROM pg_class WHERE relname = ANY($1) ORDER BY relname',
-    [[...AUTH_TABLES, ...indexes.map((spec) => spec.name)]],
+    [[...AUTH_TABLES, ...adopted.map((spec) => spec.name)]],
   )
   return rows
 }
 
+// The separate step could only build an index whose columns the 0132 schema
+// already had. An index on a column that a later journal file adds is built by
+// the deploy itself, after that file; the structure check below covers it.
+async function buildableAtAdoption(client: Client, spec: ConcurrentIndexSpec) {
+  const { rows } = await client.query<{ present: number }>(
+    `SELECT count(*)::int AS present FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = $1 AND column_name = ANY($2)`,
+    [spec.table, spec.columns],
+  )
+  return rows[0]?.present === spec.columns.length
+}
+
 it('adopts runtime-created auth tables and existing indexes without rebuilding them', async () => {
-  expect(indexes).toHaveLength(18)
+  expect(indexes).toHaveLength(20)
   run('scripts/better-auth-schema.ts', {})
   const client = new Client({ connectionString: url })
   await client.connect()
+  const adopted: ConcurrentIndexSpec[] = []
   try {
     await migrateJournal(client, folder)
     for (const spec of indexes) {
+      if (await buildableAtAdoption(client, spec)) adopted.push(spec)
+    }
+    for (const spec of adopted) {
       expect((await buildConcurrentIndex(client, spec)).ok, spec.name).toBe(true)
     }
   } finally {
     await client.end()
   }
+  expect(
+    indexes.filter((spec) => !adopted.includes(spec)).map((spec) => spec.name),
+  ).toEqual(['ai_review_analysis_backlog_age_ready_idx'])
   await lease.pool.query(
     `INSERT INTO "user" (id, name, email, "emailVerified") VALUES ('adopted-user', 'Adopted', 'adopted@example.com', true)`,
   )
-  const before = await objectIds()
-  expect(before).toHaveLength(AUTH_TABLES.length + indexes.length)
+  const before = await objectIds(adopted)
+  expect(before).toHaveLength(AUTH_TABLES.length + adopted.length)
 
   const output = deploy()
 
   expect(output).toContain('"missingTables":[],"missingColumns":[]')
-  expect(await objectIds()).toEqual(before)
+  expect(await objectIds(adopted)).toEqual(before)
   expect(
     (await lease.pool.query('SELECT email FROM "user" WHERE id = $1', ['adopted-user']))
       .rows,
@@ -160,5 +182,5 @@ it('adopts runtime-created auth tables and existing indexes without rebuilding t
   )
 
   deploy()
-  expect(await objectIds()).toEqual(before)
+  expect(await objectIds(adopted)).toEqual(before)
 }, 300_000)
