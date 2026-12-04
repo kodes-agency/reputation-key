@@ -131,14 +131,32 @@ export type PlanReviewAnalysisHandOutInput = Readonly<{
   limit: number
   /** Entries per Property. */
   perProperty: number
+  /** Entries per Organization; only `limit` bounds an Organization without it. */
+  perOrganization?: number
   /** Scopes the caller is waiting on: left out as if they had no work. */
   excludedOrganizationIds: ReadonlyArray<OrganizationId>
   excludedPropertyIds: ReadonlyArray<PropertyId>
   /**
-   * Which Organization goes first, and which of its Properties: the plan is
-   * the same for the same `turn`, and advancing it moves both on by one.
+   * Which Organization goes first: the plan is the same for the same `turn`,
+   * and advancing it moves the first Organization on by one.
    */
   turn: number
+  /**
+   * Where each Organization's turn through its Properties stands: its first
+   * entry goes to the Property at that offset in its rotation (0 when not
+   * listed). The caller advances an Organization's cursor by the entries the
+   * Organization got, so every Property in a stage comes first in turn,
+   * however many Organizations share a claim.
+   */
+  propertyCursors?: ReadonlyMap<OrganizationId, number>
+  /**
+   * Entries each listed Organization or Property may still be given, beside
+   * `limit` and `perProperty`: the caller's room under the in-flight caps, so
+   * a hand-out never claims work the lane would refuse for being full. A scope
+   * not listed is limited only by `perOrganization`, `perProperty` and `limit`.
+   */
+  organizationRoom?: ReadonlyMap<OrganizationId, number>
+  propertyRoom?: ReadonlyMap<PropertyId, number>
 }>
 
 function rotate<T>(items: ReadonlyArray<T>, turn: number): ReadonlyArray<T> {
@@ -193,9 +211,10 @@ function organizationQueues(
  * Organization works its own current stage, and only its Properties in that
  * stage take part. The Organizations take turns, one entry each per turn,
  * starting from the one `turn` names; each gives its entry to its next
- * Property in rotation. No Property gets more than `perProperty` and the plan
- * never more than `limit`. A head says only that a Property has at least one
- * entry of its stage, so a claim may find fewer than planned.
+ * Property in rotation, starting from its own cursor. No Property gets more
+ * than `perProperty` or its room, no Organization more than `perOrganization`
+ * or its room, and the plan never more than `limit`. A head says only that a Property has at least
+ * one entry of its stage, so a claim may find fewer than planned.
  */
 export function planReviewAnalysisHandOut(
   input: PlanReviewAnalysisHandOutInput,
@@ -210,9 +229,19 @@ export function planReviewAnalysisHandOut(
   }
   const queues = rotate(organizationQueues(input), input.turn).map((queue) => ({
     queue,
-    properties: rotate(queue.properties, input.turn),
+    properties: rotate(
+      queue.properties,
+      input.propertyCursors?.get(queue.organizationId) ?? 0,
+    ),
     next: 0,
+    given: 0,
+    room: Math.min(
+      input.perOrganization ?? input.limit,
+      input.organizationRoom?.get(queue.organizationId) ?? input.limit,
+    ),
   }))
+  const propertyCap = (property: PropertyId) =>
+    Math.min(input.perProperty, input.propertyRoom?.get(property) ?? input.perProperty)
   const counts = new Map<PropertyId, number>()
   let planned = 0
   let gaveThisRound = true
@@ -220,6 +249,7 @@ export function planReviewAnalysisHandOut(
     gaveThisRound = false
     for (const organization of queues) {
       if (planned >= input.limit) break
+      if (organization.given >= organization.room) continue
       // The Organization's next Property that still has room, in rotation.
       for (let tried = 0; tried < organization.properties.length; tried += 1) {
         const head =
@@ -227,8 +257,9 @@ export function planReviewAnalysisHandOut(
         organization.next += 1
         if (head === undefined) break
         const count = counts.get(head.propertyId) ?? 0
-        if (count >= input.perProperty) continue
+        if (count >= propertyCap(head.propertyId)) continue
         counts.set(head.propertyId, count + 1)
+        organization.given += 1
         planned += 1
         gaveThisRound = true
         break

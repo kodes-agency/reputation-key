@@ -44,6 +44,52 @@ function plan(overrides: Partial<PlanReviewAnalysisHandOutInput>) {
   })
 }
 
+/**
+ * Claims as the pump makes them: the turn advances by one per claim and each
+ * Organization's cursor by the entries it got. Returns how many Properties
+ * were served at least once, each one's count, and the widest gap between two
+ * Properties of one Organization.
+ */
+function simulateClaims(
+  heads: ReadonlyArray<ReviewAnalysisBacklogHead>,
+  limitFor: (turn: number) => number,
+  turns: number,
+) {
+  const counts = new Map<string, number>(heads.map((item) => [item.propertyId, 0]))
+  const cursors = new Map<ReturnType<typeof organizationId>, number>()
+  for (let turn = 0; turn < turns; turn += 1) {
+    const result = plan({
+      heads,
+      limit: limitFor(turn),
+      perProperty: 31,
+      turn,
+      propertyCursors: cursors,
+    })
+    for (const item of result) {
+      counts.set(item.propertyId, (counts.get(item.propertyId) ?? 0) + item.count)
+      cursors.set(
+        item.organizationId,
+        (cursors.get(item.organizationId) ?? 0) + item.count,
+      )
+    }
+  }
+  const byOrganization = new Map<string, number[]>()
+  for (const item of heads) {
+    byOrganization.set(item.organizationId, [
+      ...(byOrganization.get(item.organizationId) ?? []),
+      counts.get(item.propertyId) ?? 0,
+    ])
+  }
+  const gaps = [...byOrganization.values()].map(
+    (values) => Math.max(...values) - Math.min(...values),
+  )
+  return {
+    served: [...counts.values()].filter((count) => count > 0).length,
+    counts,
+    mostUneven: Math.max(...gaps),
+  }
+}
+
 /** Planned entries per Property, by Property name. */
 function countsOf(result: ReturnType<typeof plan>) {
   return Object.fromEntries(
@@ -220,14 +266,85 @@ describe('planReviewAnalysisHandOut', () => {
     expect(plan({ heads, limit: 2, turn: 7 })).toEqual(plan({ heads, limit: 2, turn: 7 }))
   })
 
-  it("rotates an Organization's Properties with the turn", () => {
+  it("starts an Organization's Properties from its own cursor, whatever the turn", () => {
     const heads = [head(ORG_A, 'a1', 1), head(ORG_A, 'a2', 1), head(ORG_A, 'a3', 1)]
 
-    const first = (turn: number) => countsOf(plan({ heads, limit: 1, turn }))
+    const first = (cursor: number, turn = 0) =>
+      countsOf(
+        plan({ heads, limit: 1, turn, propertyCursors: new Map([[ORG_A, cursor]]) }),
+      )
 
     expect(first(0)).toEqual({ a1: 1 })
     expect(first(1)).toEqual({ a2: 1 })
     expect(first(2)).toEqual({ a3: 1 })
+    expect(first(3)).toEqual({ a1: 1 })
+    // The turn moves the Organizations on, not an Organization's Properties.
+    expect(first(1, 5)).toEqual({ a2: 1 })
+    expect(countsOf(plan({ heads, limit: 1, turn: 2 }))).toEqual({ a1: 1 })
+  })
+
+  it('serves every Property in turn when fewer entries are asked for than there are Organizations', () => {
+    const organizations = Array.from({ length: 10 }, (_, index) =>
+      organizationId(`org-${index}`),
+    )
+    const heads = organizations.flatMap((organization) =>
+      Array.from({ length: 10 }, (_, index) =>
+        head(organization, `${organization}-${index}`, 1),
+      ),
+    )
+    const properties = heads.length
+    const fixed = simulateClaims(heads, () => 5, 2 * (properties / 5))
+    expect(fixed.served).toBe(properties)
+    expect(fixed.mostUneven).toBeLessThanOrEqual(1)
+
+    // A limit that changes from one claim to the next, as the free slots do.
+    const varying = simulateClaims(heads, (turn) => 1 + (turn % 8), 200)
+    expect(varying.served).toBe(properties)
+    expect(varying.mostUneven).toBeLessThanOrEqual(1)
+  })
+
+  it('alternates two Properties of each of two Organizations one entry at a time', () => {
+    const heads = [
+      head(ORG_A, 'a1', 1),
+      head(ORG_A, 'a2', 1),
+      head(ORG_B, 'b1', 1),
+      head(ORG_B, 'b2', 1),
+    ]
+
+    const result = simulateClaims(heads, () => 1, 8)
+
+    expect(result.served).toBe(4)
+    expect(Object.fromEntries(result.counts)).toEqual({
+      [property('a1')]: 2,
+      [property('a2')]: 2,
+      [property('b1')]: 2,
+      [property('b2')]: 2,
+    })
+  })
+
+  it('caps each Organization at perOrganization across its Properties', () => {
+    const heads = [head(ORG_A, 'a1', 1), head(ORG_A, 'a2', 1), head(ORG_B, 'b1', 1)]
+
+    const result = plan({ heads, limit: 10, perProperty: 10, perOrganization: 3 })
+
+    expect(countsOf(result)).toEqual({ a1: 2, a2: 1, b1: 3 })
+  })
+
+  it('gives an Organization and a Property no more than their room', () => {
+    const heads = [head(ORG_A, 'a1', 1), head(ORG_A, 'a2', 1), head(ORG_B, 'b1', 1)]
+
+    const result = plan({
+      heads,
+      limit: 10,
+      perProperty: 10,
+      organizationRoom: new Map([[ORG_A, 3]]),
+      propertyRoom: new Map([
+        [property('a2'), 1],
+        [property('b1'), 0],
+      ]),
+    })
+
+    expect(countsOf(result)).toEqual({ a1: 2, a2: 1 })
   })
 
   it('spreads an Organization across its Properties before doubling up', () => {

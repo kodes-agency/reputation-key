@@ -283,9 +283,12 @@ export type AiReviewAnalysisBacklogPort = Readonly<{
    * Claim queued entries that are ready, by age stage (ADR 0058,
    * `review-analysis-stages.ts`): each Organization works its own lowest
    * stage, its Properties in that stage share it, and Organizations take turns
-   * from the one `turn` names. Within a Property the newest review goes first.
-   * At most `perProperty` for each Property and `limit` in total; scopes in
-   * the exclusion lists are left out as if they had no work. A claim expires
+   * from the one `turn` names, each through its Properties from its own
+   * `propertyCursors` offset. Within a Property the newest review goes first.
+   * At most `perProperty` for each Property, `perOrganization` for each
+   * Organization and `limit` in total, and no more than a listed
+   * Organization's or Property's room; scopes in the exclusion
+   * lists are left out as if they had no work. A claim expires
    * after `leaseMillis`; an expired claim is queued again only by
    * `requeueExpiredClaims`, never taken here.
    */
@@ -294,10 +297,14 @@ export type AiReviewAnalysisBacklogPort = Readonly<{
       nowEpochMillis: number
       leaseMillis: number
       perProperty: number
+      perOrganization?: number
       limit: number
       excludedOrganizationIds: ReadonlyArray<OrganizationId>
       excludedPropertyIds: ReadonlyArray<PropertyId>
       turn: number
+      propertyCursors?: ReadonlyMap<OrganizationId, number>
+      organizationRoom?: ReadonlyMap<OrganizationId, number>
+      propertyRoom?: ReadonlyMap<PropertyId, number>
     }>,
   ): Promise<ReadonlyArray<AiReviewAnalysisBacklogEntry>>
   /**

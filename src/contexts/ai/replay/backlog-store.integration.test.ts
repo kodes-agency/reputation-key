@@ -614,6 +614,40 @@ describe.sequential('AI review analysis backlog adapter (real PostgreSQL)', () =
     await expect(claim({ nowEpochMillis: NOW + 2, limit: 3 })).resolves.toHaveLength(3)
   })
 
+  it("holds each Organization and Property to its cap and room, from the Organization's cursor", async () => {
+    for (let index = 0; index < 4; index += 1) {
+      await queueAged(PROPERTY_A, STAGE_1_DAYS + index)
+      await queueAged(PROPERTY_B, STAGE_1_DAYS + index)
+      await queueAged(PROPERTY_C, STAGE_1_DAYS + index)
+    }
+    const countBy = (entries: Awaited<ReturnType<typeof claim>>) => ({
+      a: entries.filter((entry) => entry.propertyId === PROPERTY_A).length,
+      b: entries.filter((entry) => entry.propertyId === PROPERTY_B).length,
+      c: entries.filter((entry) => entry.propertyId === PROPERTY_C).length,
+    })
+
+    // The cursor names the Organization's second Property as its first.
+    expect(
+      countBy(
+        await claim({
+          limit: 1,
+          propertyCursors: new Map([[ORGANIZATION_ID, 1]]),
+          excludedOrganizationIds: [OTHER_ORGANIZATION_ID],
+        }),
+      ),
+    ).toEqual({ a: 0, b: 1, c: 0 })
+    expect(
+      countBy(
+        await claim({
+          nowEpochMillis: NOW + 2,
+          perOrganization: 3,
+          organizationRoom: new Map([[OTHER_ORGANIZATION_ID, 1]]),
+          propertyRoom: new Map([[PROPERTY_B, 0]]),
+        }),
+      ),
+    ).toEqual({ a: 3, b: 0, c: 1 })
+  })
+
   it('skips an entry another claim holds, and two claims at once never share one', async () => {
     for (let index = 0; index < 6; index += 1) {
       await queueAged(PROPERTY_A, STAGE_1_DAYS + index)

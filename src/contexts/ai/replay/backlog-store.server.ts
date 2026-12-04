@@ -261,9 +261,13 @@ export const createAiReviewAnalysisBacklogAdapter = (
         heads: await readHeads(db, now),
         limit: input.limit,
         perProperty: input.perProperty,
+        perOrganization: input.perOrganization,
         excludedOrganizationIds: input.excludedOrganizationIds,
         excludedPropertyIds: input.excludedPropertyIds,
         turn: input.turn,
+        propertyCursors: input.propertyCursors,
+        organizationRoom: input.organizationRoom,
+        propertyRoom: input.propertyRoom,
       })
       if (plan.length === 0) return []
       // One statement for the whole plan: per Property, its newest ready
