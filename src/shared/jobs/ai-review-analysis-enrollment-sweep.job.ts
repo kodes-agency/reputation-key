@@ -7,10 +7,13 @@
 // not turn the scheduler into an activation switch: a dark runtime leaves the
 // intent queued and returns a content-free `runtimeBlocked` count.
 //
-// One tick visits at most the application-owned batch limit. A full batch is
-// reported for operators and left for the next one-minute recurrence
-// (`every:60000`); this seam deliberately has no continuation enqueue, so
-// sustained backlog cannot create an unbounded queue fan-out.
+// One tick visits at most the application-owned batch limit. The sweep rotates
+// through the actionable enrollments, so a full batch is normal while there are
+// more than one page of them: the next one-minute recurrence (`every:60000`)
+// continues the rotation, and the tick logs its usual completion line with
+// `batchFull` in the fields. Only a failed enrollment raises the line to warn.
+// This seam deliberately has no continuation enqueue, so sustained backlog
+// cannot create an unbounded queue fan-out.
 
 import type { Job } from 'bullmq'
 import type { LoggerPort } from '#/shared/domain/logger.port'
@@ -52,14 +55,6 @@ export const createAiReviewAnalysisEnrollmentSweepHandler =
     trace(`job.${JOB_NAME}`, async () => {
       const outcome = await dependencies.sweep()
       const fields = { job: JOB_NAME, ...outcome }
-
-      if (outcome.batchFull) {
-        dependencies.logger.warn(
-          fields,
-          'AI Review Analysis enrollment sweep reached its batch cap',
-        )
-        return
-      }
 
       // A failed enrollment is swallowed so the others and the reopen pass still
       // run, which leaves this line as the only signal that one keeps failing.

@@ -14,7 +14,10 @@ import {
   EMPTY_REVIEW_ANALYSIS_REVISION_SET_DIGEST,
 } from './contracts'
 import type { AiReviewAnalysisReopenPort } from './contracts'
-import { createAdvanceReviewAnalysisEnrollments } from './advance-enrollments.server'
+import {
+  AI_REVIEW_ANALYSIS_ENROLLMENT_SWEEP_BATCH_SIZE,
+  createAdvanceReviewAnalysisEnrollments,
+} from './advance-enrollments.server'
 
 const ORGANIZATION_ID = organizationId('ai-enrollment-test')
 const PROPERTY_ID = propertyId('8f5508e5-2030-4f11-84aa-529e6bc7f93d')
@@ -171,7 +174,11 @@ function harness(
     applyAuthorizationLifecycle: async () => {
       throw new Error('not used')
     },
-    listActionable: async () => options.heads ?? [HEAD],
+    listActionable: async (limit, after = null) => {
+      const all = options.heads ?? [HEAD]
+      const start = after === null ? 0 : all.findIndex((head) => head.id === after) + 1
+      return start === 0 && after !== null ? [] : all.slice(start, start + limit)
+    },
     reconcile,
     approveAssistedReplay: async () => {
       throw new Error('not used')
@@ -200,6 +207,44 @@ function harness(
 }
 
 describe('advance Review Analysis first-enablement enrollment', () => {
+  it('visits every actionable enrollment within ceil(n / batch) sweeps, however long the first ones stay actionable', async () => {
+    const total = AI_REVIEW_ANALYSIS_ENROLLMENT_SWEEP_BATCH_SIZE * 2 + 20
+    const heads = Array.from({ length: total }, (_, index) => ({
+      ...HEAD,
+      id: `enrollment-${String(index).padStart(4, '0')}`,
+    }))
+    const test = harness({ heads, reconcileStatus: { status: 'waiting_for_replay' } })
+    const sweeps = Math.ceil(total / AI_REVIEW_ANALYSIS_ENROLLMENT_SWEEP_BATCH_SIZE)
+
+    for (let sweep = 0; sweep < sweeps; sweep += 1) await test.advance.sweep()
+
+    const visited = new Set(
+      test.reconcile.mock.calls.map(([input]) => input.enrollmentId),
+    )
+    expect(visited).toEqual(new Set(heads.map((head) => head.id)))
+  })
+
+  it('keeps rotating when the oldest enrollment fails every time', async () => {
+    const total = AI_REVIEW_ANALYSIS_ENROLLMENT_SWEEP_BATCH_SIZE + 5
+    const heads = Array.from({ length: total }, (_, index) => ({
+      ...HEAD,
+      id: `enrollment-${String(index).padStart(4, '0')}`,
+    }))
+    const test = harness({ heads, reconcileStatus: { status: 'waiting_for_replay' } })
+    test.reconcile.mockImplementation(async (input) => {
+      if (input.enrollmentId === heads[0]?.id) throw new Error('advance failed')
+      return { status: 'waiting_for_replay' }
+    })
+
+    await test.advance.sweep()
+    await test.advance.sweep()
+
+    const visited = new Set(
+      test.reconcile.mock.calls.map(([input]) => input.enrollmentId),
+    )
+    expect(visited.has(heads[total - 1]?.id ?? '')).toBe(true)
+  })
+
   it('runs pending profile rebuilds from the recurring sweep even without enrollment work', async () => {
     const rebuildProfiles = vi.fn(async () => {})
     const test = harness({ heads: [], rebuildProfiles })
