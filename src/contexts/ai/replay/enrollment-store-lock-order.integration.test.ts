@@ -1,4 +1,3 @@
-import { seedReviewContent } from '../analysis/review-content.test-fixtures'
 // The enrollment replay must take the Property fence before anything a
 // concurrent writer takes after it.
 //
@@ -12,7 +11,7 @@ import { seedReviewContent } from '../analysis/review-content.test-fixtures'
 
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
 import { getEnv } from '#/shared/config/env'
@@ -20,187 +19,30 @@ import { getDb } from '#/shared/db'
 import {
   aiPropertyAggregateSettlements,
   aiReviewAnalysisEnrollments,
-  materialReviewRevisions,
-  merchantAiConsentEvidence,
-  merchantAiEnablement,
   outboxEvents,
-  properties,
-  reviewAiAnalysisHeads,
   reviews,
   reviewSourceContents,
 } from '#/shared/db/schema'
-import { organizationId, propertyId } from '#/shared/domain/ids'
-import {
-  MERCHANT_AI_NOTICE_DIGEST,
-  MERCHANT_AI_NOTICE_VERSION,
-} from '#/shared/merchant-ai-notice-contract'
-import { deleteTestOrganizations } from '#/shared/testing/integration-helpers'
 import { createReviewAnalysisEnrollmentAdapter } from './enrollment-store.server'
-import { AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE } from './enrollment-candidates.server'
+import { AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE } from './contracts'
+import {
+  clear,
+  FENCE,
+  NOW,
+  ORG,
+  PROPERTY,
+  REVIEWS,
+  seedQueuedEnrollment,
+  seedReviews,
+} from './enrollment-replay.test-fixtures'
 
-const NOW = new Date('2026-09-29T17:37:00.000Z')
-const ORG = organizationId('ai-enrollment-lock-order-org')
-const PROPERTY = propertyId('75000000-0000-4000-8000-000000000001')
-const LINEAGE = '75000000-0000-4000-8000-000000000002'
-const REVIEWS = [
-  '75000000-0000-4000-8000-000000000011',
-  '75000000-0000-4000-8000-000000000012',
-  '75000000-0000-4000-8000-000000000013',
-] as const
 const APPLICATION_NAME = 'rk-enrollment-replay-order'
 const WRITER_APPLICATION_NAME = 'rk-enrollment-replay-writer'
-const FENCE = {
-  authorizationLineageId: LINEAGE,
-  authorizationStateVersion: 1,
-  sourceEpoch: 0,
-  reviewAnalysisEpoch: 1,
-  analysisStartSequence: 0,
-} as const
 const WAIT_LIMIT_MS = 5_000
 
 let replayPool: Pool
 let writerPool: Pool
 let enrollmentId: string
-
-async function clear(): Promise<void> {
-  const db = getDb()
-  await db.execute(sql`
-    DELETE FROM event_consumer_receipts
-    WHERE event_id IN (SELECT id FROM outbox_events WHERE organization_id = ${ORG})
-  `)
-  await db.delete(outboxEvents).where(eq(outboxEvents.organizationId, ORG))
-  await db.delete(properties).where(eq(properties.id, PROPERTY))
-  await deleteTestOrganizations(db, [ORG])
-}
-
-function authorization() {
-  return {
-    organizationId: ORG,
-    propertyId: PROPERTY,
-    authorizationLineageId: LINEAGE,
-    state: 'enabled',
-    capabilities: ['review_analysis'],
-    capabilityRuntimeProfileVersions: { review_analysis: 'review-analysis-runtime-v1' },
-    reviewAnalysisEpoch: 1,
-    replyDraftingEpoch: 1,
-    propertyTrendsEpoch: 1,
-    authorizedSourceEpoch: 0,
-    analysisStartSequence: 0,
-    noticeVersion: MERCHANT_AI_NOTICE_VERSION,
-    noticeDigest: MERCHANT_AI_NOTICE_DIGEST,
-    sourcePolicyId: 'google-business-profile-source-policy-v1',
-    routingPolicyVersion: 1,
-    processingRegion: 'global',
-    providerDeploymentProfileVersion: 'private-beta-global-v2',
-    redactionProfileFamily: 'gbp-review-global-v1',
-  }
-}
-
-/** An enabled Property with three unanalysed text reviews and a queued enrollment. */
-async function seedQueuedEnrollment(): Promise<string> {
-  const db = getDb()
-  await db.execute(sql`
-    INSERT INTO organization (id, name, slug, "createdAt")
-    VALUES (${ORG}, 'AI enrollment lock order', ${ORG}, ${NOW})
-  `)
-  await db.insert(properties).values({
-    id: PROPERTY,
-    organizationId: ORG,
-    name: 'AI enrollment lock order',
-    slug: 'ai-enrollment-lock-order',
-    timezone: 'Europe/Sofia',
-    countryCode: 'BG',
-    profileVersion: 1,
-    sourceEpoch: 0,
-  })
-  await db.insert(reviewAiAnalysisHeads).values({
-    organizationId: ORG,
-    propertyId: PROPERTY,
-    sourceEpoch: 0,
-    headSequence: 0,
-    createdAt: NOW,
-    updatedAt: NOW,
-  })
-  await db.transaction(async (tx) => {
-    await tx.execute(sql`SELECT set_config('repkey.merchant_ai_transition', '1', true)`)
-    await tx.insert(merchantAiConsentEvidence).values({
-      ...authorization(),
-      stateVersion: 1,
-      transitionKind: 'enable',
-      actorUserId: 'ai-enrollment-lock-order-actor',
-      reasonCode: 'merchant_enabled',
-      idempotencyKey: 'ai-enrollment-lock-order-enable',
-      requestHash: 'c'.repeat(64),
-      occurredAt: NOW,
-    })
-    await tx.insert(merchantAiEnablement).values({
-      ...authorization(),
-      stateVersion: 1,
-      updatedBy: 'ai-enrollment-lock-order-actor',
-      updatedAt: NOW,
-    })
-  })
-  for (const id of REVIEWS) {
-    await seedReviewContent({
-      id,
-      organizationId: ORG,
-      propertyId: PROPERTY,
-      platform: 'google',
-      externalId: `ai-enrollment-lock-order-${id}`,
-      reviewerName: 'Synthetic reviewer',
-      rating: 4,
-      text: 'Synthetic review content',
-      languageCode: 'en',
-      reviewedAt: NOW,
-      contentExpiresAt: new Date('2027-09-29T00:00:00.000Z'),
-      sourceEpoch: 0,
-      sourceRevision: 1,
-      analysisSequence: 0,
-      aiSourceByteLength: 24,
-      aiSourceDigest: 'a'.repeat(64),
-    })
-    await db.insert(materialReviewRevisions).values({
-      reviewId: id,
-      revision: 1,
-      organizationId: ORG,
-      propertyId: PROPERTY,
-      sourceEpoch: 0,
-      normalizationVersion: 'legacy-unverified-v0',
-      rating: 4,
-      normalizedText: 'Synthetic review content',
-    })
-  }
-  const triggerEventId = randomUUID()
-  await db.insert(outboxEvents).values({
-    id: triggerEventId,
-    eventType: 'identity.merchant_ai.changed',
-    eventVersion: 1,
-    payload: { state: 'enabled' },
-    organizationId: ORG,
-    propertyId: PROPERTY,
-    sourceContext: 'identity',
-    sourceAggregateId: PROPERTY,
-    createdAt: NOW,
-  })
-  const id = randomUUID()
-  const applied = await createReviewAnalysisEnrollmentAdapter(
-    db,
-    () => id,
-  ).applyAuthorizationLifecycle({
-    eventEnvelopeId: triggerEventId,
-    organizationId: ORG,
-    propertyId: PROPERTY,
-    authorizationState: 'enabled',
-    fence: { ...FENCE, replyDraftingEpoch: 1, propertyTrendsEpoch: 1 },
-    correlationId: null,
-    occurredAt: NOW,
-  })
-  expect(applied).toEqual({
-    status: 'applied',
-    enrollment: { status: 'queued', enrollmentId: id },
-  })
-  return id
-}
 
 async function waitForReplayToQueueOnALock(): Promise<void> {
   const deadline = Date.now() + WAIT_LIMIT_MS
@@ -420,34 +262,6 @@ describe('Review Analysis authorization lifecycle lock order', () => {
 })
 
 describe('Review Analysis history replay recovery', () => {
-  async function addReviews(count: number): Promise<void> {
-    for (let offset = 0; offset < count; offset += 1_000) {
-      await seedReviewContent(
-        Array.from({ length: Math.min(1_000, count - offset) }, () => {
-          const id = randomUUID()
-          return {
-            id,
-            organizationId: ORG,
-            propertyId: PROPERTY,
-            platform: 'google' as const,
-            externalId: id,
-            reviewerName: 'Synthetic reviewer',
-            rating: 4,
-            text: 'Synthetic review content',
-            languageCode: 'en',
-            reviewedAt: NOW,
-            contentExpiresAt: new Date('2027-09-29T00:00:00.000Z'),
-            sourceEpoch: 0,
-            sourceRevision: 1,
-            analysisSequence: 0,
-            aiSourceByteLength: 24,
-            aiSourceDigest: 'a'.repeat(64),
-          }
-        }),
-      )
-    }
-  }
-
   const reconcile = () =>
     adapter().reconcile({
       enrollmentId,
@@ -497,30 +311,7 @@ describe('Review Analysis history replay recovery', () => {
 
   it('resumes after a committed page without replaying its sequences or events', async () => {
     const db = getDb()
-    const additionalIds = Array.from(
-      { length: AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE },
-      () => randomUUID(),
-    )
-    await seedReviewContent(
-      additionalIds.map((id) => ({
-        id,
-        organizationId: ORG,
-        propertyId: PROPERTY,
-        platform: 'google' as const,
-        externalId: id,
-        reviewerName: 'Synthetic reviewer',
-        rating: 4,
-        text: 'Synthetic review content',
-        languageCode: 'en',
-        reviewedAt: NOW,
-        contentExpiresAt: new Date('2027-09-29T00:00:00.000Z'),
-        sourceEpoch: 0,
-        sourceRevision: 1,
-        analysisSequence: 0,
-        aiSourceByteLength: 24,
-        aiSourceDigest: 'a'.repeat(64),
-      })),
-    )
+    await seedReviews(AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE)
     await expect(reconcile()).resolves.toMatchObject({
       status: 'replay_started',
       pinnedRevisionCount: AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE,
@@ -607,7 +398,7 @@ describe('Review Analysis history replay recovery', () => {
   })
   it('refreshes sources between pages without replaying the committed page', async () => {
     const db = getDb()
-    await addReviews(AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE)
+    await seedReviews(AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE)
     await expect(reconcile()).resolves.toMatchObject({
       pinnedRevisionCount: AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE,
     })
@@ -636,7 +427,7 @@ describe('Review Analysis history replay recovery', () => {
   })
 
   it('requires fresh approval of a changed oversized snapshot before emitting any page', async () => {
-    await addReviews(10_000)
+    await seedReviews(10_000)
     await expect(reconcile()).resolves.toEqual({
       status: 'awaiting_assisted_approval',
       eligibleRevisionCount: 10_003,

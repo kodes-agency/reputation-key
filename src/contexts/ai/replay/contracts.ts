@@ -2,6 +2,17 @@ import type { OrganizationId, PropertyId, ReviewId } from '#/shared/domain/ids'
 import { AI_ADMISSION_IN_FLIGHT, type AiAdmissionLane } from '../domain/admission-lanes'
 
 export const AI_REVIEW_ANALYSIS_ENROLLMENT_SAFETY_CEILING = 10_000
+/** Reviews one history replay page pins, in one transaction. */
+export const AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE = 100
+/**
+ * Queued and claimed analyses of a Property from which an enrollment stops
+ * pinning history and waits for the queue to drain. Enough work for the drain
+ * between two advances, small enough that the queue never holds a Property's
+ * whole history.
+ */
+export const AI_REVIEW_ANALYSIS_ENROLLMENT_LOW_WATER = 1_000
+/** Pages one advance of an enrollment may pin while the queue is below low water. */
+export const AI_REVIEW_ANALYSIS_ENROLLMENT_PAGES_PER_ADVANCE = 5
 export const EMPTY_REVIEW_ANALYSIS_REVISION_SET_DIGEST =
   'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
 
@@ -184,6 +195,12 @@ export type ReviewAnalysisEnrollmentStorePort = Readonly<{
       expectedFence: ReviewAnalysisEnrollmentFence
       correlationId: string
       occurredAt: Date
+      /**
+       * Revisions earlier pages of the same advance pinned. The outbox relay
+       * has not delivered them to the queue yet, so they count towards the
+       * low-water mark on top of the queue depth. Zero when absent.
+       */
+      alreadyPinnedRevisionCount?: number
     }>,
   ): Promise<ReviewAnalysisEnrollmentReconcileResult>
   approveAssistedReplay(

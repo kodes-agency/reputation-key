@@ -8,7 +8,11 @@ import type {
   ReviewAnalysisEnrollmentReconcileResult,
   ReviewAnalysisEnrollmentStorePort,
 } from './contracts'
-import { EMPTY_REVIEW_ANALYSIS_REVISION_SET_DIGEST } from './contracts'
+import {
+  AI_REVIEW_ANALYSIS_ENROLLMENT_PAGES_PER_ADVANCE,
+  AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE,
+  EMPTY_REVIEW_ANALYSIS_REVISION_SET_DIGEST,
+} from './contracts'
 import type { AiReviewAnalysisReopenPort } from './contracts'
 import { createAdvanceReviewAnalysisEnrollments } from './advance-enrollments.server'
 
@@ -91,6 +95,8 @@ function evidence(
   }
 }
 
+type ReconcileInput = Parameters<ReviewAnalysisEnrollmentStorePort['reconcile']>[0]
+
 function harness(
   options: Readonly<{
     currentAuthorization?: ReturnType<typeof authorization> | null
@@ -145,7 +151,7 @@ function harness(
         ],
   )
   const reconcileOutcomes = [...(options.reconcileOutcomes ?? [])]
-  const reconcile = vi.fn(async () => {
+  const reconcile = vi.fn(async (_input: ReconcileInput) => {
     const outcome = reconcileOutcomes.shift()
     if (outcome instanceof Error) throw outcome
     if (outcome !== undefined) return outcome
@@ -318,6 +324,7 @@ describe('advance Review Analysis first-enablement enrollment', () => {
       expectedFence: HEAD.fence,
       correlationId: ENROLLMENT_ID,
       occurredAt: NOW,
+      alreadyPinnedRevisionCount: 0,
     })
   })
 
@@ -399,6 +406,7 @@ describe('advance one Property enrollment now', () => {
       expectedFence: HEAD.fence,
       correlationId: ENROLLMENT_ID,
       occurredAt: NOW,
+      alreadyPinnedRevisionCount: 0,
     })
   })
 
@@ -469,5 +477,93 @@ describe('advance one Property enrollment now', () => {
       }),
     )
     expect(test.reconcile).not.toHaveBeenCalled()
+  })
+})
+
+describe('feed one enrollment in pages', () => {
+  const scope = { organizationId: ORGANIZATION_ID, propertyId: PROPERTY_ID }
+  const page = (
+    pinnedRevisionCount: number,
+  ): ReviewAnalysisEnrollmentReconcileResult => ({
+    status: 'replay_started',
+    runId: ENROLLMENT_ID,
+    pinnedRevisionCount,
+  })
+  const fullPage = page(AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE)
+
+  it('pins page after page while each page is full, up to the per-advance cap', async () => {
+    const test = harness({
+      currentEnrollment: evidence(),
+      reconcileOutcomes: Array.from(
+        { length: AI_REVIEW_ANALYSIS_ENROLLMENT_PAGES_PER_ADVANCE + 1 },
+        () => fullPage,
+      ),
+    })
+
+    await expect(test.advance.advanceProperty(scope)).resolves.toEqual(
+      page(
+        AI_REVIEW_ANALYSIS_ENROLLMENT_PAGES_PER_ADVANCE *
+          AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE,
+      ),
+    )
+    expect(test.reconcile).toHaveBeenCalledTimes(
+      AI_REVIEW_ANALYSIS_ENROLLMENT_PAGES_PER_ADVANCE,
+    )
+    // Each page tells the store what the earlier pages pinned: the queue
+    // cannot show them before the outbox relay delivers them.
+    expect(
+      test.reconcile.mock.calls.map(([input]) => input.alreadyPinnedRevisionCount),
+    ).toEqual(
+      Array.from(
+        { length: AI_REVIEW_ANALYSIS_ENROLLMENT_PAGES_PER_ADVANCE },
+        (_, index) => index * AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE,
+      ),
+    )
+    // Authorization and controls are checked once for the whole advance.
+    expect(test.readMerchantAuthorization).toHaveBeenCalledOnce()
+  })
+
+  it('stops after a short page, which pinned the last of the history', async () => {
+    const test = harness({
+      currentEnrollment: evidence(),
+      reconcileOutcomes: [fullPage, page(3), fullPage],
+    })
+
+    await expect(test.advance.advanceProperty(scope)).resolves.toEqual(
+      page(AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE + 3),
+    )
+    expect(test.reconcile).toHaveBeenCalledTimes(2)
+  })
+
+  it('stops when the store waits at the low-water mark and reports what it pinned', async () => {
+    const test = harness({
+      currentEnrollment: evidence(),
+      reconcileOutcomes: [fullPage, { status: 'waiting_for_replay' }, fullPage],
+    })
+
+    await expect(test.advance.advanceProperty(scope)).resolves.toEqual(fullPage)
+    expect(test.reconcile).toHaveBeenCalledTimes(2)
+  })
+
+  it('answers the first step itself when it pins nothing', async () => {
+    const test = harness({
+      currentEnrollment: evidence({ state: 'running', enrolledRevisionCount: 17 }),
+      reconcileOutcomes: [{ status: 'waiting_for_replay' }, fullPage],
+    })
+
+    await expect(test.advance.advanceProperty(scope)).resolves.toEqual({
+      status: 'waiting_for_replay',
+    })
+    expect(test.reconcile).toHaveBeenCalledOnce()
+  })
+
+  it('counts every page a sweep pinned as one replay step', async () => {
+    const test = harness({ reconcileOutcomes: [fullPage, fullPage, page(3)] })
+
+    await expect(test.advance.sweep()).resolves.toMatchObject({
+      replaysStarted: 1,
+      revisionsPinned: 2 * AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE + 3,
+    })
+    expect(test.reconcile).toHaveBeenCalledTimes(3)
   })
 })
