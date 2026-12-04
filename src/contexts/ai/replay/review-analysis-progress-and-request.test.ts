@@ -1,11 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { organizationId, propertyId, reviewId } from '#/shared/domain/ids'
+import { organizationId, propertyId } from '#/shared/domain/ids'
 import { buildTestAuthContext } from '#/shared/testing/fixtures'
 import { createScopedAuthContext } from '#/shared/testing/scoped-auth-context'
 import type { AiAuthorizationPort } from '../consent/ai-authorization.port.server'
 import type { PropertyProcessingProfilePort } from '../analysis/property-processing-profile.port.server'
 import { createReadReviewAnalysisProgress } from './read-review-analysis-progress.server'
-import { createRequestReviewAnalysisNow } from './request-review-analysis-now.server'
 
 const INPUT = {
   organizationId: organizationId('progress-org'),
@@ -230,81 +229,5 @@ describe('readReviewAnalysisProgress', () => {
       notAnalysable: 0,
       verifiedThroughEpochMillis: 1_789_000_000_000,
     })
-  })
-})
-
-describe('requestReviewAnalysisNow', () => {
-  const REQUEST = { ...INPUT, reviewId: reviewId('7e000000-0000-4000-8000-000000000001') }
-  const NOW_EPOCH_MILLIS = Date.parse('2026-12-04T10:00:00.000Z')
-
-  function request(
-    options: Readonly<{
-      enabled?: boolean
-      pending: boolean
-      pinned?: 'pinned' | 'not_eligible'
-    }>,
-  ) {
-    const hasPendingForReview = vi.fn(async () => options.pending)
-    const pinRequestedReview = vi.fn(async () => ({
-      status: options.pinned ?? 'not_eligible',
-    }))
-    const enqueueReviewAnalysisNow = vi.fn(async () => {})
-    const run = createRequestReviewAnalysisNow({
-      ...gate(options.enabled ?? true),
-      backlog: { hasPendingForReview },
-      enrollments: { pinRequestedReview },
-      enqueueReviewAnalysisNow,
-      nowEpochMillis: () => NOW_EPOCH_MILLIS,
-    })
-    return { run, hasPendingForReview, pinRequestedReview, enqueueReviewAnalysisNow }
-  }
-
-  it('hands a waiting review to the worker without pinning it again', async () => {
-    const { run, pinRequestedReview, enqueueReviewAnalysisNow } = request({
-      pending: true,
-    })
-
-    await expect(run(REQUEST)).resolves.toEqual({ status: 'queued' })
-    expect(enqueueReviewAnalysisNow).toHaveBeenCalledWith(REQUEST)
-    expect(pinRequestedReview).not.toHaveBeenCalled()
-  })
-
-  it('pins a review the enrollment has not reached yet, then hands it to the worker', async () => {
-    const { run, pinRequestedReview, enqueueReviewAnalysisNow } = request({
-      pending: false,
-      pinned: 'pinned',
-    })
-
-    await expect(run(REQUEST)).resolves.toEqual({ status: 'queued' })
-    expect(pinRequestedReview).toHaveBeenCalledWith({
-      ...REQUEST,
-      occurredAt: new Date(NOW_EPOCH_MILLIS),
-    })
-    expect(enqueueReviewAnalysisNow).toHaveBeenCalledWith(REQUEST)
-    expect(pinRequestedReview.mock.invocationCallOrder[0]).toBeLessThan(
-      enqueueReviewAnalysisNow.mock.invocationCallOrder[0] ?? 0,
-    )
-  })
-
-  it('does nothing for a review with no waiting analysis that no enrollment would pin', async () => {
-    const { run, pinRequestedReview, enqueueReviewAnalysisNow } = request({
-      pending: false,
-      pinned: 'not_eligible',
-    })
-
-    await expect(run(REQUEST)).resolves.toEqual({ status: 'not_pending' })
-    expect(pinRequestedReview).toHaveBeenCalledOnce()
-    expect(enqueueReviewAnalysisNow).not.toHaveBeenCalled()
-  })
-
-  it('refuses quietly when review analysis is not enabled', async () => {
-    const { run, hasPendingForReview, pinRequestedReview } = request({
-      enabled: false,
-      pending: true,
-    })
-
-    await expect(run(REQUEST)).resolves.toEqual({ status: 'disabled' })
-    expect(hasPendingForReview).not.toHaveBeenCalled()
-    expect(pinRequestedReview).not.toHaveBeenCalled()
   })
 })

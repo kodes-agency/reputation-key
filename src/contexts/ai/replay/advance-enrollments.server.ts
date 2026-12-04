@@ -1,11 +1,9 @@
-import { getAiRuntimeCapability } from '#/shared/merchant-ai-notice/ai-runtime-capability-contract'
 import type { OrganizationId, PropertyId } from '#/shared/domain/ids'
 import type { LoggerPort } from '#/shared/domain/logger.port'
 import { AI_PROVIDER_DEPLOYMENT_PROFILE } from '#/shared/ai-operation/ai-operation-profiles'
 import type { AiAuthorizationPort } from '../consent/ai-authorization.port.server'
 import type { AiControlPort } from '../application/ports/ai-control.port'
 import type {
-  ReviewAnalysisEnrollmentFence,
   ReviewAnalysisEnrollmentHead,
   ReviewAnalysisEnrollmentReconcileResult,
   ReviewAnalysisEnrollmentStorePort,
@@ -19,6 +17,7 @@ import {
   AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE,
 } from './contracts'
 import { resolveAiExecutionStopFence } from '../application/ai-workflow-support'
+import { resolveEnrollmentFeedGate } from './enrollment-feed-gate.server'
 import { createEnrollmentSweepCursor } from './enrollment-sweep-cursor.server'
 
 /** Enrollment heads visited per recovery tick. */
@@ -105,34 +104,6 @@ type EnrollmentTarget = Pick<
   'id' | 'organizationId' | 'propertyId' | 'fence'
 >
 
-function matchesFence(
-  authorization: NonNullable<
-    Awaited<ReturnType<AiAuthorizationPort['readMerchantAuthorization']>>
-  >,
-  fence: ReviewAnalysisEnrollmentFence,
-): boolean {
-  return (
-    authorization.state === 'enabled' &&
-    authorization.capabilities.includes('review_analysis') &&
-    authorization.authorizationLineageId === fence.authorizationLineageId &&
-    authorization.stateVersion === fence.authorizationStateVersion &&
-    authorization.authorizedSourceEpoch === fence.sourceEpoch &&
-    authorization.capabilityEpochs.review_analysis.epoch === fence.reviewAnalysisEpoch &&
-    authorization.reviewAnalysisStartSequence === fence.analysisStartSequence
-  )
-}
-
-function supersessionReason(
-  authorization: Awaited<ReturnType<AiAuthorizationPort['readMerchantAuthorization']>>,
-  target: EnrollmentTarget,
-): 'authorization_changed' | 'source_epoch_changed' | null {
-  if (authorization === null) return 'authorization_changed'
-  if (authorization.authorizedSourceEpoch !== target.fence.sourceEpoch) {
-    return 'source_epoch_changed'
-  }
-  return matchesFence(authorization, target.fence) ? null : 'authorization_changed'
-}
-
 function stoppedSweepResult(): AdvanceReviewAnalysisEnrollmentSweepResult {
   return {
     enrollmentsVisited: 0,
@@ -167,37 +138,22 @@ export function createAdvanceReviewAnalysisEnrollments(
       organizationId: target.organizationId,
       propertyId: target.propertyId,
     })
-    // The lifecycle event will carry an unchanged analysis epoch's enrollment
-    // forward to the new state-version fence. Until then, refuse replay without
-    // retiring its progress; a sweep can race that event after re-consent.
-    if (
-      authorization !== null &&
-      authorization.stateVersion > target.fence.authorizationStateVersion &&
-      matchesFence(authorization, {
-        ...target.fence,
-        authorizationStateVersion: authorization.stateVersion,
-      })
-    ) {
-      return { status: 'runtime_blocked' }
-    }
-    const moved = supersessionReason(authorization, target)
-    if (moved !== null) {
+    const gate = await resolveEnrollmentFeedGate(
+      dependencies.control,
+      authorization,
+      target.fence,
+    )
+    if (gate.status === 'fence_moved') {
       const marked = await dependencies.enrollments.markSuperseded({
         enrollmentId: target.id,
         organizationId: target.organizationId,
         expectedFence: target.fence,
-        reason: moved,
+        reason: gate.reason,
         occurredAt: new Date(dependencies.nowEpochMillis()),
       })
       return { status: 'fence_moved', marked }
     }
-
-    const stopFence = await resolveAiExecutionStopFence(dependencies.control, {
-      providerDeploymentProfileVersion:
-        getAiRuntimeCapability('review_analysis').providerDeploymentProfileVersion,
-      capability: 'review_analysis',
-    })
-    if (stopFence === null) return { status: 'runtime_blocked' }
+    if (gate.status === 'runtime_blocked') return { status: 'runtime_blocked' }
 
     return feed(target, stop)
   }

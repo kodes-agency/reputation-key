@@ -188,7 +188,8 @@ export async function pinRequestedReview(
   `)
   const row = current.rows[0] as EnrollmentRow | undefined
   if (row === undefined) return NOT_ELIGIBLE
-  const fence = fenceFromRow(row)
+  // A newer enrollment than the one the caller judged is not one it may pin for.
+  const fence = input.expectedFence
   if (settledResult(row, fence) !== null) return NOT_ELIGIBLE
   const requested = { reviewId: input.reviewId }
   const eligible = await isReplayCandidate(db, {

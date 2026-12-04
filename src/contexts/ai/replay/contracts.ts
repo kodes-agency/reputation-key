@@ -217,14 +217,16 @@ export type ReviewAnalysisEnrollmentStorePort = Readonly<{
    * when the Property's queued or running enrollment would still pin it, it
    * is pinned now as a page of one, under the Property fence, and queued in
    * the backlog with `interactive` priority. `not_eligible` when there is no
-   * such enrollment or the review is not one it would pin, including one a
-   * feed page has pinned meanwhile.
+   * such enrollment, when its fence is no longer `expectedFence` (the fence
+   * the caller's checks were made against), or the review is not one it
+   * would pin, including one a feed page has pinned meanwhile.
    */
   pinRequestedReview(
     input: Readonly<{
       organizationId: OrganizationId
       propertyId: PropertyId
       reviewId: ReviewId
+      expectedFence: ReviewAnalysisEnrollmentFence
       occurredAt: Date
     }>,
   ): Promise<Readonly<{ status: 'pinned' | 'not_eligible' }>>
