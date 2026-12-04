@@ -185,6 +185,12 @@ function addTo<K>(counts: Map<K, number>, key: K, delta: number): void {
   else counts.set(key, next)
 }
 
+function sumOf(counts: ReadonlyMap<unknown, number>): number {
+  let total = 0
+  for (const count of counts.values()) total += count
+  return total
+}
+
 /** The room each key has left under `cap`, given what it holds. */
 function roomUnder<K>(held: ReadonlyMap<K, number>, cap: number): Map<K, number> {
   return new Map([...held].map(([key, count]) => [key, Math.max(0, cap - count)]))
@@ -741,6 +747,11 @@ export function createDrainReviewAnalysisBacklog(
               propertyRoom: roomUnder(
                 held.interactive.properties,
                 AI_ADMISSION_IN_FLIGHT.property.interactive,
+              ),
+              globalRoom: Math.max(
+                0,
+                AI_ADMISSION_IN_FLIGHT.global.interactive -
+                  sumOf(held.interactive.organizations),
               ),
             },
           })

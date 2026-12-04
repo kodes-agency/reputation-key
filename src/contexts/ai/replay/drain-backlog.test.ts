@@ -70,6 +70,7 @@ describe('drainReviewAnalysisBacklog', () => {
       interactive: {
         perProperty: AI_ADMISSION_IN_FLIGHT.property.interactive,
         perOrganization: AI_ADMISSION_IN_FLIGHT.organization.interactive,
+        globalRoom: AI_ADMISSION_IN_FLIGHT.global.interactive,
         organizationRoom: new Map(),
         propertyRoom: new Map(),
       },
@@ -732,6 +733,32 @@ describe('drainReviewAnalysisBacklog', () => {
       )
       expect(second.propertyRoom?.has(property(500))).toBe(false)
       expect(second.organizationRoom?.get(organization(1))).toBeUndefined()
+
+      while (manual.open.length > 0) await manual.finish(CONCURRENCY, COMPLETED)
+      await drained
+    })
+  })
+
+  describe("the interactive lane's global room", () => {
+    it('offers the global interactive cap less requested reviews in flight', async () => {
+      const manual = manualAnswers()
+      const requested = entry(1, {
+        priority: 'interactive',
+        organizationId: organization(1),
+        propertyId: property(500),
+      })
+      const test = harness([requested, ...spread(CONCURRENCY * 3, 2)], manual.answer)
+
+      const drained = test.drain()
+      await settle()
+      expect(test.claimInput(0).interactive?.globalRoom).toBe(
+        AI_ADMISSION_IN_FLIGHT.global.interactive,
+      )
+
+      await manual.finishWhere((claimed) => claimed.priority === 'background', COMPLETED)
+      expect(test.claimInput(1).interactive?.globalRoom).toBe(
+        AI_ADMISSION_IN_FLIGHT.global.interactive - 1,
+      )
 
       while (manual.open.length > 0) await manual.finish(CONCURRENCY, COMPLETED)
       await drained

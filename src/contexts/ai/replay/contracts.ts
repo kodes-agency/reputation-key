@@ -333,6 +333,7 @@ export type AiReviewAnalysisBacklogPort = Readonly<{
         perOrganization?: number
         organizationRoom?: ReadonlyMap<OrganizationId, number>
         propertyRoom?: ReadonlyMap<PropertyId, number>
+        globalRoom?: number
       }>
     }>,
   ): Promise<ReadonlyArray<AiReviewAnalysisBacklogEntry>>

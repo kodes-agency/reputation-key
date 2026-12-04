@@ -451,6 +451,39 @@ describe('planReviewAnalysisHandOut', () => {
       expect(countsOf(result)).toEqual({ a1: 1 })
     })
 
+    it('stops handing out requested reviews at the interactive global room, across Organizations', () => {
+      const heads = [
+        head(ORG_A, 'a1', 0),
+        head(ORG_A, 'a2', 0),
+        head(ORG_B, 'b1', 0),
+        head(ORG_B, 'b2', 0),
+        head(ORG_C, 'c1', 0),
+        head(ORG_C, 'c2', 0),
+      ]
+
+      const result = plan({
+        heads,
+        limit: 20,
+        interactive: { ...interactive, globalRoom: 4 },
+      })
+
+      const total = result.reduce((sum, item) => sum + item.count, 0)
+      expect(total).toBe(4)
+    })
+
+    it('leaves history out of the interactive global room', () => {
+      const heads = [head(ORG_A, 'a1', 0), head(ORG_B, 'b1', 1)]
+
+      const result = plan({
+        heads,
+        limit: 20,
+        perProperty: 3,
+        interactive: { ...interactive, globalRoom: 0 },
+      })
+
+      expect(countsOf(result)).toEqual({ b1: 3 })
+    })
+
     it('leaves later stages to the background caps', () => {
       const result = plan({
         heads: [head(ORG_A, 'a1', 2)],

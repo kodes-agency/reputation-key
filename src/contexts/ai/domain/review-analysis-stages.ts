@@ -180,6 +180,13 @@ export type PlanReviewAnalysisHandOutInput = Readonly<{
     perOrganization?: number
     organizationRoom?: ReadonlyMap<OrganizationId, number>
     propertyRoom?: ReadonlyMap<PropertyId, number>
+    /**
+     * Requested reviews the interactive lane can still take in total, across
+     * Organizations (its global in-flight cap less what is held). The plan
+     * gives no more stage-0 entries than this. Without it only the other
+     * caps bound them.
+     */
+    globalRoom?: number
   }>
 }>
 
@@ -284,6 +291,7 @@ export function planReviewAnalysisHandOut(
       ),
       next: 0,
       given: 0,
+      isRequested: queue.stage === 0 && input.interactive !== undefined,
       propertyCap: (property: PropertyId) =>
         Math.min(caps.perProperty, caps.propertyRoom?.get(property) ?? caps.perProperty),
       room: Math.min(
@@ -294,12 +302,15 @@ export function planReviewAnalysisHandOut(
   })
   const counts = new Map<PropertyId, number>()
   let planned = 0
+  let plannedRequested = 0
+  const requestedRoom = input.interactive?.globalRoom ?? Number.POSITIVE_INFINITY
   let gaveThisRound = true
   while (planned < input.limit && gaveThisRound) {
     gaveThisRound = false
     for (const organization of queues) {
       if (planned >= input.limit) break
       if (organization.given >= organization.room) continue
+      if (organization.isRequested && plannedRequested >= requestedRoom) continue
       // The Organization's next Property that still has room, in rotation.
       for (let tried = 0; tried < organization.properties.length; tried += 1) {
         const head =
@@ -311,6 +322,7 @@ export function planReviewAnalysisHandOut(
         counts.set(head.propertyId, count + 1)
         organization.given += 1
         planned += 1
+        if (organization.isRequested) plannedRequested += 1
         gaveThisRound = true
         break
       }
