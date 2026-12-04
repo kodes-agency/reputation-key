@@ -39,7 +39,7 @@ export function GuestVoiceHowWeCount({
             can report it. These are reports, not verified findings.
           </p>
           <details>
-            <summary className="cursor-pointer py-2 font-medium text-foreground focus-ring">
+            <summary className="min-h-11 cursor-pointer py-3 font-medium text-foreground focus-ring">
               More detail
             </summary>
             <div className="flex flex-col gap-3 pt-2">
