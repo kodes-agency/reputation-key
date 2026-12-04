@@ -52,10 +52,28 @@ export type ReviewAnalysisEnrollmentAdvance =
   | Readonly<{ status: 'runtime_blocked' }>
   /** The Property has no queued or running enrollment. */
   | Readonly<{ status: 'not_actionable' }>
+  /** The worker began closing before the first page, so nothing was done. */
+  | Readonly<{ status: 'stopped' }>
   | ReviewAnalysisEnrollmentReconcileResult
 
+/**
+ * How a caller tells the loops the worker is shutting down. Either one stops
+ * new work: the enrollment or page in progress finishes and commits, and the
+ * next waits for a later tick.
+ */
+export type AdvanceReviewAnalysisEnrollmentStop = Readonly<{
+  signal?: AbortSignal
+  isClosing?: () => boolean
+}>
+
+function isStopping(stop: AdvanceReviewAnalysisEnrollmentStop | undefined): boolean {
+  return stop?.signal?.aborted === true || stop?.isClosing?.() === true
+}
+
 export type AdvanceReviewAnalysisEnrollments = Readonly<{
-  sweep: () => Promise<AdvanceReviewAnalysisEnrollmentSweepResult>
+  sweep: (
+    stop?: AdvanceReviewAnalysisEnrollmentStop,
+  ) => Promise<AdvanceReviewAnalysisEnrollmentSweepResult>
   /**
    * Advance one Property's current enrollment now rather than at the next
    * sweep: open its replay as soon as the intent is committed, and record it
@@ -64,6 +82,7 @@ export type AdvanceReviewAnalysisEnrollments = Readonly<{
    */
   advanceProperty: (
     input: Readonly<{ organizationId: OrganizationId; propertyId: PropertyId }>,
+    stop?: AdvanceReviewAnalysisEnrollmentStop,
   ) => Promise<ReviewAnalysisEnrollmentAdvance>
 }>
 
@@ -114,6 +133,23 @@ function supersessionReason(
   return matchesFence(authorization, target.fence) ? null : 'authorization_changed'
 }
 
+function stoppedSweepResult(): AdvanceReviewAnalysisEnrollmentSweepResult {
+  return {
+    enrollmentsVisited: 0,
+    runtimeBlocked: 0,
+    replaysStarted: 0,
+    revisionsPinned: 0,
+    waitingForReplay: 0,
+    enrollmentsCaughtUp: 0,
+    enrollmentsSuperseded: 0,
+    enrollmentsStalled: 0,
+    enrollmentsFailed: 0,
+    batchFull: false,
+    analysesReopened: 0,
+    analysesLeftUnanalysed: 0,
+  }
+}
+
 /**
  * Advance durable first-enablement intents without making the intent itself an
  * activation switch. The exact global/provider/capability control triple must
@@ -125,6 +161,7 @@ export function createAdvanceReviewAnalysisEnrollments(
 ): AdvanceReviewAnalysisEnrollments {
   async function advance(
     target: EnrollmentTarget,
+    stop?: AdvanceReviewAnalysisEnrollmentStop,
   ): Promise<ReviewAnalysisEnrollmentAdvance> {
     const authorization = await dependencies.authorization.readMerchantAuthorization({
       organizationId: target.organizationId,
@@ -162,7 +199,7 @@ export function createAdvanceReviewAnalysisEnrollments(
     })
     if (stopFence === null) return { status: 'runtime_blocked' }
 
-    return feed(target)
+    return feed(target, stop)
   }
 
   /**
@@ -171,10 +208,12 @@ export function createAdvanceReviewAnalysisEnrollments(
    * left to pin), when the store answers anything but a pinned page (the
    * Property's queue reached the low-water mark, or the enrollment moved on),
    * or at the per-advance cap, which bounds a call however far the queue is
-   * from the mark. The next advance carries on.
+   * from the mark. The next advance carries on. Once the worker is closing no
+   * new page starts; a page in progress has committed by then.
    */
   async function feed(
     target: EnrollmentTarget,
+    stop?: AdvanceReviewAnalysisEnrollmentStop,
   ): Promise<ReviewAnalysisEnrollmentAdvance> {
     let runId: string | null = null
     let pinnedRevisionCount = 0
@@ -183,6 +222,7 @@ export function createAdvanceReviewAnalysisEnrollments(
       page < AI_REVIEW_ANALYSIS_ENROLLMENT_PAGES_PER_ADVANCE;
       page += 1
     ) {
+      if (isStopping(stop)) break
       const result = await dependencies.enrollments.reconcile({
         enrollmentId: target.id,
         organizationId: target.organizationId,
@@ -203,9 +243,8 @@ export function createAdvanceReviewAnalysisEnrollments(
       pinnedRevisionCount += result.pinnedRevisionCount
       if (result.pinnedRevisionCount < AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE) break
     }
-    return runId === null
-      ? { status: 'waiting_for_replay' }
-      : { status: 'replay_started', runId, pinnedRevisionCount }
+    if (runId === null) return { status: 'stopped' }
+    return { status: 'replay_started', runId, pinnedRevisionCount }
   }
 
   /**
@@ -217,9 +256,10 @@ export function createAdvanceReviewAnalysisEnrollments(
    */
   async function advanceIsolated(
     target: EnrollmentTarget,
+    stop?: AdvanceReviewAnalysisEnrollmentStop,
   ): Promise<ReviewAnalysisEnrollmentAdvance | null> {
     try {
-      return await advance(target)
+      return await advance(target, stop)
     } catch (error) {
       dependencies.logger?.warn(
         {
@@ -271,10 +311,13 @@ export function createAdvanceReviewAnalysisEnrollments(
   )
 
   return {
-    async sweep() {
+    async sweep(stop) {
+      // Closing already: take no page, so the next worker's tick rotates from
+      // the same place.
+      if (isStopping(stop)) return stoppedSweepResult()
       const heads = await sweepCursor.nextPage()
       const counts = {
-        enrollmentsVisited: heads.length,
+        enrollmentsVisited: 0,
         runtimeBlocked: 0,
         replaysStarted: 0,
         revisionsPinned: 0,
@@ -286,13 +329,27 @@ export function createAdvanceReviewAnalysisEnrollments(
         batchFull: heads.length === AI_REVIEW_ANALYSIS_ENROLLMENT_SWEEP_BATCH_SIZE,
       }
 
-      for (const head of heads) {
+      for (const [index, head] of heads.entries()) {
+        // Between enrollments only: the one in progress always finishes. The
+        // cursor already moved past this page, so hand back what was not visited.
+        if (isStopping(stop)) {
+          sweepCursor.giveBack(heads, index)
+          break
+        }
+        counts.enrollmentsVisited += 1
         // One that cannot be advanced must not stop the enrollments after it,
         // nor the reopen pass below; the next tick resumes past this page.
-        const result = await advanceIsolated(head)
+        const result = await advanceIsolated(head, stop)
         if (result === null) {
           counts.enrollmentsFailed += 1
           continue
+        }
+        // The stop landed before this enrollment did any work: it was not
+        // visited, so give it back with the rest of the page.
+        if (result.status === 'stopped') {
+          counts.enrollmentsVisited -= 1
+          sweepCursor.giveBack(heads, index)
+          break
         }
         switch (result.status) {
           case 'fence_moved':
@@ -325,6 +382,10 @@ export function createAdvanceReviewAnalysisEnrollments(
         }
       }
 
+      // A closing worker leaves the rebuild and the reopen pass to the next tick.
+      if (isStopping(stop))
+        return { ...counts, analysesReopened: 0, analysesLeftUnanalysed: 0 }
+
       // After the enrollments, so a failing or slow rebuild cannot hold them
       // back; a failure waits for the next tick.
       await rebuildProfilesIsolated()
@@ -338,7 +399,7 @@ export function createAdvanceReviewAnalysisEnrollments(
       }
     },
 
-    async advanceProperty(input) {
+    async advanceProperty(input, stop) {
       const current = await dependencies.enrollments.readCurrent(input)
       if (
         current === null ||
@@ -346,7 +407,7 @@ export function createAdvanceReviewAnalysisEnrollments(
       ) {
         return { status: 'not_actionable' }
       }
-      return advance(current)
+      return advance(current, stop)
     },
   }
 }

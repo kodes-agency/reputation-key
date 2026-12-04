@@ -45,15 +45,25 @@ type AiReviewAnalysisEnrollmentSweepOutcome = Readonly<{
 }>
 
 type AiReviewAnalysisEnrollmentSweepDependencies = Readonly<{
-  sweep: () => Promise<AiReviewAnalysisEnrollmentSweepOutcome>
+  sweep: (stop?: {
+    signal?: AbortSignal
+    isClosing?: () => boolean
+  }) => Promise<AiReviewAnalysisEnrollmentSweepOutcome>
   logger: Pick<LoggerPort, 'info' | 'warn'>
+  /** True once the worker has begun shutting down; the sweep starts no new enrollment. */
+  isClosing?: () => boolean
 }>
 
 export const createAiReviewAnalysisEnrollmentSweepHandler =
   (dependencies: AiReviewAnalysisEnrollmentSweepDependencies) =>
-  async (_job: Job): Promise<void> =>
+  async (_job: Job, signal?: AbortSignal): Promise<void> =>
     trace(`job.${JOB_NAME}`, async () => {
-      const outcome = await dependencies.sweep()
+      const outcome = await dependencies.sweep({
+        ...(signal === undefined ? {} : { signal }),
+        ...(dependencies.isClosing === undefined
+          ? {}
+          : { isClosing: dependencies.isClosing }),
+      })
       const fields = { job: JOB_NAME, ...outcome }
 
       // A failed enrollment is swallowed so the others and the reopen pass still

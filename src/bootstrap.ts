@@ -160,6 +160,12 @@ export const createBootstrapRuntimeConfig = (env: Env): BootstrapRuntimeConfig =
   },
 })
 
+/** True once the worker has begun shutting down. */
+function isWorkerClosing(): boolean {
+  const state = containerLifecycleState()
+  return state === 'draining' || state === 'failed'
+}
+
 /**
  * BQR-0: Register a job only when its capability is globally enabled. The
  * capability is the one the job's definition declares. Dark/blocked work has no
@@ -351,10 +357,7 @@ export async function bootstrap(
       logger,
       // A shutdown waits for this job: the pump stops claiming at once and
       // only its analyses in flight finish.
-      isClosing: () => {
-        const state = containerLifecycleState()
-        return state === 'draining' || state === 'failed'
-      },
+      isClosing: isWorkerClosing,
     }),
   )
   // ── The Monday email (decision 11 of the v3 contract) ────────────────
@@ -524,6 +527,9 @@ export async function bootstrap(
     createAiReviewAnalysisEnrollmentSweepHandler({
       sweep: container.aiWorkerRuntime.advanceReviewAnalysisEnrollments.sweep,
       logger: container.logger,
+      // Same as the drain: a shutdown lets the enrollment and page in progress
+      // finish and starts no new one.
+      isClosing: isWorkerClosing,
     }),
   )
   logger.info(
