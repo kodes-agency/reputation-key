@@ -8,10 +8,7 @@
 # every runtime stage, and OpenSSL is pinned to the patched 3.5.10-1~deb13u1 in
 # every Dockerfile base stage (nine CVEs incl. CVE-2026-63073 / CVE-2026-75803
 # Critical — the only fixable class trixie shipped with — plus DSA-6531-1's
-# thirteen, 2026-09-30, incl. CVE-2026-72897 / -84782 / -84784 High, plus the
-# nine High CVEs that were excepted against 3.5.7 until 2026-12-04, which
-# 3.5.10-1~deb13u1 fixes: its Debian changelog names all nine and grype
-# v0.116.1 reports none of them against it). What
+# thirteen, 2026-09-30, incl. CVE-2026-72897 / -84782 / -84784 High). What
 # remains is marked won't-fix / not-fixed by Debian for trixie as well; the
 # base swap did not clear these, it only moved their package versions. Every
 # entry carries owner/reason/expiresAt and is re-justified at the quarterly
@@ -149,3 +146,60 @@ ignore:
   - vulnerability: CVE-2026-78408 # util-linux, no trixie fix
   - vulnerability: CVE-2026-78409 # util-linux, no trixie fix
   - vulnerability: CVE-2026-78410 # util-linux, no trixie fix
+
+  # ── Debian trixie base packages, libssl3t64 / openssl-provider-legacy
+  #    3.5.10-1~deb13u1: still reported as won't fix (9 CVEs) ───────────
+  # 2026-12-04: the pin moved from 3.5.7-1~deb13u3 (withdrawn from
+  # trixie-security) to 3.5.10-1~deb13u1. That package's Debian changelog
+  # names all nine CVEs below, but grype v0.116.1 with the database of
+  # 2026-12-04T00:27Z still reports every one against 3.5.10-1~deb13u1 as
+  # "won't fix" (CI image scan on #2637), so the entries stay until grype's
+  # Debian data catches up. Drop them when a scan no longer reports them; the
+  # expiry is unchanged. The history below is for 3.5.7 and 3.5.9.
+  # owner: platform — reason: CVE-2026-107496, CVE-2026-88823, CVE-2026-95691
+  # and CVE-2026-95692 (all High) appeared in grype's database on 2026-11-17
+  # against libssl3t64 and openssl-provider-legacy 3.5.7-1~deb13u3 (grype:
+  # `libssl3t64 3.5.7-1~deb13u3 deb CVE-2026-107496 High`, likewise for the
+  # other three and for openssl-provider-legacy) with no fixed version, and apt
+  # in the pinned base offers nothing newer than the 3.5.7-1~deb13u3 every base
+  # stage already pins (checked 2026-11-17). The application cannot reach the
+  # system library: the runtime CMD is node, whose OpenSSL is its own bundled
+  # 3.5.9 (`node_shared_openssl: false`; the node binary links no libssl or
+  # libcrypto); on trixie the system library serves apt, libapt-pkg and the
+  # coreutils hash tools, none of which a runtime process runs. Bump the pin
+  # and drop this entry at the first trixie OpenSSL update that fixes them.
+  # CVE-2026-107493 and CVE-2026-124709 (both High) were added by grype's
+  # database of 2026-11-19 (grype: `libssl3t64 3.5.7-1~deb13u3 deb
+  # CVE-2026-107493 High`, likewise CVE-2026-124709 and for
+  # openssl-provider-legacy), also with no fixed version; apt in the new pinned
+  # base (node:22.23.5-trixie-slim) still offers only 3.5.7-1~deb13u3 (checked
+  # 2026-11-19). Same reachability argument as above. CVE-2026-84786 (High)
+  # was added by grype's database of 2026-11-20 (grype: `libssl3t64
+  # 3.5.7-1~deb13u3 deb CVE-2026-84786 High`, likewise for
+  # openssl-provider-legacy), with no fixed version; apt in the pinned base
+  # still offers only 3.5.7-1~deb13u3 (checked 2026-11-20). Same reachability
+  # argument as above. CVE-2026-121482 (High) was added by grype's database of
+  # 2026-11-22 (grype: `libssl3t64 3.5.7-1~deb13u3 deb CVE-2026-121482 High`,
+  # likewise for openssl-provider-legacy), with no fixed version. Trixie now
+  # offers 3.5.9-1~deb13u1, but grype v0.116.1 reports this CVE and the seven
+  # above against 3.5.9-1~deb13u1 as well, with no fixed version (checked
+  # 2026-11-22 on the pinned base with 3.5.9 installed), so the pin stays.
+  # Same reachability argument as above. CVE-2026-107494 (High) was added by
+  # grype's database of 2026-11-24 against the same packages, with no fixed
+  # version; same reachability argument. Renewed 2026-11-25: the Debian
+  # tracker lists CVE-2026-121482 and CVE-2026-107494 vulnerable with no fixed
+  # version in trixie (3.5.9-1~deb13u1) and trixie-security (3.5.7-1~deb13u3),
+  # forky and sid (3.6.5-1); the 2026-11-24 rebuild of
+  # node:22.23.5-trixie-slim ships 3.5.9-1~deb13u1 and a grype scan of it with
+  # the 2026-11-25 database reports all nine CVEs here against 3.5.9 too with no
+  # fixed version, so neither the pin nor a newer base clears them.
+  # expiresAt: 2026-12-21
+  - vulnerability: CVE-2026-107496 # libssl3t64 / openssl-provider-legacy, no trixie fix
+  - vulnerability: CVE-2026-88823 # libssl3t64 / openssl-provider-legacy, no trixie fix
+  - vulnerability: CVE-2026-95691 # libssl3t64 / openssl-provider-legacy, no trixie fix
+  - vulnerability: CVE-2026-95692 # libssl3t64 / openssl-provider-legacy, no trixie fix
+  - vulnerability: CVE-2026-107493 # libssl3t64 / openssl-provider-legacy, no trixie fix
+  - vulnerability: CVE-2026-124709 # libssl3t64 / openssl-provider-legacy, no trixie fix
+  - vulnerability: CVE-2026-84786 # libssl3t64 / openssl-provider-legacy, no trixie fix
+  - vulnerability: CVE-2026-121482 # libssl3t64 / openssl-provider-legacy, no trixie fix
+  - vulnerability: CVE-2026-107494 # libssl3t64 / openssl-provider-legacy, no trixie fix

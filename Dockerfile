@@ -84,7 +84,8 @@ RUN corepack enable
 # closes the nine CVEs against the 3.5.6 the image was published with
 # (CVE-2026-63073 / CVE-2026-75803 are Critical), thirteen more from the
 # 2026-09-29 OpenSSL advisory (CVE-2026-72897 / -84782 / -84784 High) and
-# the nine High CVEs that were excepted in .grype.yaml against 3.5.7. It
+# the nine High CVEs excepted in .grype.yaml (Debian lists them fixed in
+# 3.5.10; grype still reports them, so the exceptions stay for now). It
 # replaces 3.5.7-1~deb13u3, which trixie-security withdrew (checked
 # 2026-12-04: the build stage's `openssl=3.5.7-1~deb13u3` failed with
 # "Version not found"; the pinned base still had libssl3t64 3.5.7 installed,
