@@ -194,10 +194,17 @@ drizzle-kit` — build tooling, reported). Full tree: 11 high, 0 critical —
   The one fixable class the trixie base shipped with — OpenSSL 3.5.6 (nine
   CVEs, two Critical) —
   is fixed by pinning `libssl3t64`/`openssl-provider-legacy` to
-  `3.5.7-1~deb13u3` in every base stage, not excepted (bumped from
-  `~deb13u2` on 2026-09-30 for DSA-6531-1, whose three High CVEs —
-  CVE-2026-72897 / -84782 / -84784 — failed every image scan once grype's
-  database listed them). The same three are fixed in the provider Redis by
+  `3.5.10-1~deb13u1` in every base stage, not excepted (bumped from
+  `~deb13u2` to `3.5.7-1~deb13u3` on 2026-09-30 for DSA-6531-1, whose three
+  High CVEs — CVE-2026-72897 / -84782 / -84784 — failed every image scan once
+  grype's database listed them, and from `3.5.7-1~deb13u3` to
+  `3.5.10-1~deb13u1` on 2026-12-04, when trixie-security withdrew the former
+  and the pin's install started failing with "Version not found"). The
+  nine High CVEs excepted against 3.5.7 (CVE-2026-107496, -88823, -95691,
+  -95692, -107493, -124709, -84786, -121482, -107494) are named in the
+  3.5.10-1~deb13u1 Debian changelog, but grype still reports them against
+  3.5.10 as won't fix, so their entries stay until it stops. The same three
+  are fixed in the provider Redis by
   installing Alpine's `libssl3`/`libcrypto3` 3.3.7-r2 over the pinned
   upstream build until upstream rebuilds on it. Two more entries,
   CVE-2026-102010 and CVE-2026-95619 (gcc-14 runtime libraries), have no fix
