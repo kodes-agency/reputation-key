@@ -344,7 +344,9 @@ Test files should mirror the source file name with `.test.ts` / `.test.tsx` appe
 
 The name selects the Vitest project (`vitest.config.ts`). Tests that need
 PostgreSQL are named `<source>.integration.test.ts`, beside the source, and run
-in the serial `integration` project; `unit` excludes them. The folder a test sits
+in the serial `integration` project; `unit` excludes them. A load test is named
+`<source>.load.test.ts` and runs only in the `load` project (section 8.5); neither
+`unit` nor `integration` nor CI picks it up. The folder a test sits
 in selects nothing, so a test keeps its project when it moves. A unit test for a `repositories/` source sits one level up
 (`infrastructure/<source>.test.ts`) so it stays in `unit`.
 
@@ -371,6 +373,44 @@ A fault no test catches is reported with the fault that module must not let
 through. Add the missing assertion, or note in the report why the change cannot
 be observed. When such a module moves or a new one takes over the decision,
 update the list; a unit test checks that every listed path exists.
+
+### 8.5 Load test for Review Analysis capacity (Guidance — not gated)
+
+`src/contexts/ai/replay/capacity.load.test.ts` measures what the import
+capacity design (ADR 0058) promises, in real time, against the real code: the
+backlog hand-out, the drain pump, the enrollment feed, the Redis lane admission
+and the analysis use case, with only the provider replaced by a fake that
+answers after a log-normal delay (median 2.8 s, sigma 0.68, seeded) with a
+payload that passes production acceptance. It is not run by CI, because a run
+takes from minutes to hours and needs a database of its own.
+
+```
+export TEST_DATABASE_URL=postgresql://test:test@localhost:5432/<scratch database>
+export REDIS_URL=redis://localhost:6379/<scratch redis database>
+LOAD_SCALE=0.05 pnpm test:load            # smoke: every scenario at 5% of its size
+pnpm test:load -t "hand-out cost"         # one scenario, full size
+```
+
+- The database and Redis must be local and dedicated: the test owns
+  `ai_review_analysis_backlog` (it truncates it) and every organization named
+  `ai-load-*`, and clears Redis's `ai-admission:*` keys. It refuses a remote host
+  or the configured application database.
+- `LOAD_SCALE` (default 1, above 0 and at most 10) scales every size. A run that
+  finishes before its ramp is over reports its rate without judging it.
+- The scenarios are (a) one Property of 10,000 reviews fed by its enrollment,
+  (b) 100 Properties of 750 reviews in one Organization with another
+  Organization's live reviews meanwhile, (c) the hand-out's cost with 500,000
+  entries queued, and (d) an Organization whose policy refuses it beside others.
+  At full size (a) takes 30 to 50 minutes, (b) about an hour (it stops when the
+  newest stage is done and projects the rest), (d) up to two hours (it runs the
+  others twice), and (c) under a minute.
+- Each scenario prints a table (target, measured, PASS or FAIL) and writes the
+  same rows to `test-results/load/*.json`. Settled analyses per minute are read
+  back from `ai_property_aggregate_settlements`; lock timeouts (55P03),
+  statement timeouts and deadlocks are counted from what the code logs.
+- The fake provider stands in for the provider's network time and nothing else.
+  The relay that hands pinned events to their consumer, and the drain and sweep
+  schedules, run from timers in the test process instead of BullMQ.
 
 ## 9. Code Quality Tooling (Invariant gates plus Maintainability migration)
 

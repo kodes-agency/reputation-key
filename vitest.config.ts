@@ -176,6 +176,7 @@ export default defineConfig({
           ],
           exclude: [
             'src/**/*.integration.test.ts',
+            'src/**/*.load.test.ts',
             'src/shared/db/migration-verification.test.ts',
           ],
           setupFiles: ['src/test-setup.ts'],
@@ -211,6 +212,32 @@ export default defineConfig({
           testTimeout: 30_000,
           env: {
             // BQC-6.1: canonical deterministic test env (bare shell runs green).
+            ...testEnvironment(),
+            ALLOW_DESTRUCTIVE_DB_TESTS: '1',
+          },
+        },
+      },
+      {
+        // The capacity load test (`pnpm test:load`): real PostgreSQL and Redis,
+        // real wall-clock time, minutes to an hour per scenario. It is in
+        // neither `unit` nor `integration`, so no CI job picks it up; a person
+        // runs it, on an otherwise idle machine, against its own scratch
+        // database. Same environment as `integration`, one file at a time.
+        extends: true,
+        test: {
+          name: 'load',
+          environment: 'node',
+          include: ['src/**/*.load.test.ts'],
+          setupFiles: ['src/test-setup.ts', 'src/shared/testing/integration-setup.ts'],
+          globalSetup: ['src/shared/testing/integration-global-setup.ts'],
+          pool: 'forks',
+          fileParallelism: false,
+          maxWorkers: 1,
+          // A scenario lasts as long as the work it measures; each test sets its
+          // own limit, this one only bounds a hook or a test that sets none.
+          testTimeout: 3 * 60 * 60_000,
+          hookTimeout: 30 * 60_000,
+          env: {
             ...testEnvironment(),
             ALLOW_DESTRUCTIVE_DB_TESTS: '1',
           },
