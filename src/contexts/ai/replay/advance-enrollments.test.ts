@@ -612,3 +612,84 @@ describe('feed one enrollment in pages', () => {
     expect(test.reconcile).toHaveBeenCalledTimes(3)
   })
 })
+
+describe('stopping when the worker closes', () => {
+  const scope = { organizationId: ORGANIZATION_ID, propertyId: PROPERTY_ID }
+  const second = { ...HEAD, id: '2f0d9c1e-6a53-4f0b-9d3a-0c1f6b7a8e21' }
+  const fullPage: ReviewAnalysisEnrollmentReconcileResult = {
+    status: 'replay_started',
+    runId: ENROLLMENT_ID,
+    pinnedRevisionCount: AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE,
+  }
+
+  it('visits no enrollment and skips the rebuild and reopen passes when already closing', async () => {
+    const rebuildProfiles = vi.fn(async () => undefined)
+    const test = harness({ heads: [HEAD, second], rebuildProfiles })
+
+    await expect(test.advance.sweep({ isClosing: () => true })).resolves.toMatchObject({
+      enrollmentsVisited: 0,
+    })
+    expect(test.reconcile).not.toHaveBeenCalled()
+    expect(rebuildProfiles).not.toHaveBeenCalled()
+    expect(test.reopenAbandoned).not.toHaveBeenCalled()
+  })
+
+  it('finishes the enrollment in progress and starts no further one once closing begins', async () => {
+    let closing = false
+    const test = harness({ heads: [HEAD, second] })
+    test.reconcile.mockImplementationOnce(async () => {
+      closing = true
+      return { status: 'waiting_for_replay' }
+    })
+
+    await expect(test.advance.sweep({ isClosing: () => closing })).resolves.toMatchObject(
+      {
+        enrollmentsVisited: 1,
+        waitingForReplay: 1,
+      },
+    )
+    expect(test.reconcile).toHaveBeenCalledOnce()
+  })
+
+  it('stops when the abort signal fires between enrollments', async () => {
+    const controller = new AbortController()
+    const test = harness({ heads: [HEAD, second] })
+    test.reconcile.mockImplementationOnce(async () => {
+      controller.abort()
+      return { status: 'waiting_for_replay' }
+    })
+
+    await test.advance.sweep({ signal: controller.signal })
+    expect(test.reconcile).toHaveBeenCalledOnce()
+  })
+
+  it('commits the page in progress and starts no new page once closing begins', async () => {
+    let closing = false
+    const test = harness({
+      currentEnrollment: evidence(),
+      reconcileOutcomes: [fullPage, fullPage, fullPage],
+    })
+    test.reconcile.mockImplementationOnce(async () => {
+      closing = true
+      return fullPage
+    })
+
+    await expect(
+      test.advance.advanceProperty(scope, { isClosing: () => closing }),
+    ).resolves.toEqual({
+      status: 'replay_started',
+      runId: ENROLLMENT_ID,
+      pinnedRevisionCount: AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE,
+    })
+    expect(test.reconcile).toHaveBeenCalledOnce()
+  })
+
+  it('opens no page when closing before the first one', async () => {
+    const test = harness({ currentEnrollment: evidence() })
+
+    await expect(
+      test.advance.advanceProperty(scope, { isClosing: () => true }),
+    ).resolves.toEqual({ status: 'waiting_for_replay' })
+    expect(test.reconcile).not.toHaveBeenCalled()
+  })
+})

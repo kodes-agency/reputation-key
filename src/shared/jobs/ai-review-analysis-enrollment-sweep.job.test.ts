@@ -42,6 +42,19 @@ describe('AI Review Analysis enrollment sweep job', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
+  it('hands the worker closing check and the job signal to the sweep', async () => {
+    const sweep = vi.fn(async () => OUTCOME)
+    const isClosing = () => false
+    const signal = new AbortController().signal
+
+    await createAiReviewAnalysisEnrollmentSweepHandler({ sweep, logger, isClosing })(
+      {} as never,
+      signal,
+    )
+
+    expect(sweep).toHaveBeenCalledWith({ signal, isClosing })
+  })
+
   it('reports a full batch as a normal completion at info, since rotation continues next tick', async () => {
     const sweep = vi.fn(async () => ({ ...OUTCOME, batchFull: true }))
 

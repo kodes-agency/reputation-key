@@ -162,7 +162,10 @@ is still the sum of every budget.
    or empty page, and so visits every actionable enrollment within
    `ceil(n / batch)` ticks. A restart restarts the rotation from the oldest, and
    several worker processes each rotate on their own, which is harmless because
-   an advance is fenced and idempotent. Overlapping ticks in one process are
+   an advance is fenced and idempotent. Once the worker is closing (or the job's
+   signal aborts), the sweep starts no further enrollment and the feed no
+   further page; the one in progress finishes and commits, and the rebuild and
+   reopen passes wait for the next tick. Overlapping ticks in one process are
    serialised, each taking the next page, and the wait on a previous read is
    bounded at 30 seconds, so a read that hangs delays the sweep by at most 30
    seconds and not until a restart; a read that settles late cannot move the
