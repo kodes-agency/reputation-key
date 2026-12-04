@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { PrerequisiteNotReadyError } from '#/shared/outbox/prerequisite-not-ready'
-import { jobTimeoutMs } from './job-policy'
+import { catalogueJobSlowAfterMs, jobTimeoutMs } from './job-policy'
 
 const logger = vi.hoisted(() => ({
   info: vi.fn(),
@@ -10,6 +10,7 @@ const logger = vi.hoisted(() => ({
 }))
 const captureObservabilityException = vi.hoisted(() => vi.fn())
 const DRAIN_JOB = 'ai-review-analysis-backlog-drain'
+const LONG_JOB = 'sync-property-reviews'
 
 vi.mock('#/shared/config/env', () => ({
   getEnv: () => ({ REDIS_URL: 'redis://unit-test:6379' }),
@@ -648,7 +649,40 @@ describe('worker observability', () => {
       1,
     )
     const listeners = fakeWorkers().at(-1)!.listeners
-    const half = jobTimeoutMs(DRAIN_JOB) / 2
+    const half = jobTimeoutMs(LONG_JOB) / 2
+
+    listeners.get('completed')?.(
+      { id: 'c', name: LONG_JOB, data: {}, processedOn: 0, finishedOn: half - 1 },
+      undefined,
+      'active',
+    )
+    expect(logger.warn).not.toHaveBeenCalled()
+    expect(logger.debug).toHaveBeenCalledWith(
+      { queue: 'background', jobName: LONG_JOB },
+      'job completed',
+    )
+
+    listeners.get('completed')?.(
+      { id: 'd', name: LONG_JOB, data: {}, processedOn: 0, finishedOn: half + 1 },
+      undefined,
+      'active',
+    )
+    expect(logger.warn).toHaveBeenCalledWith(
+      { queue: 'background', jobName: LONG_JOB, durationMs: half + 1 },
+      'job completed slowly',
+    )
+  })
+
+  it('judges a job that names its own slow threshold against it, not against half its timeout', () => {
+    logger.debug.mockClear()
+    logger.warn.mockClear()
+    createJobWorker(
+      'background',
+      vi.fn(async () => undefined),
+      1,
+    )
+    const listeners = fakeWorkers().at(-1)!.listeners
+    const half = catalogueJobSlowAfterMs(DRAIN_JOB)!
 
     listeners.get('completed')?.(
       { id: 'c', name: DRAIN_JOB, data: {}, processedOn: 0, finishedOn: half - 1 },

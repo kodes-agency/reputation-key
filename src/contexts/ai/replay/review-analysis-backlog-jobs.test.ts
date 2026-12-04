@@ -2,11 +2,30 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Job } from 'bullmq'
 import { ZodError } from 'zod/v4'
 import { createAnalyzeReviewNowJobHandler } from './analyze-review-now-job.server'
-import { createDrainReviewAnalysisBacklogJobHandler } from './drain-review-analysis-backlog-job.server'
+import {
+  createDrainReviewAnalysisBacklogJobHandler,
+  DRAIN_REVIEW_ANALYSIS_BACKLOG_JOB_NAME,
+} from './drain-review-analysis-backlog-job.server'
+import { AI_BACKLOG_CLAIM_WINDOW_MILLIS } from './contracts'
+import { AI_OPERATION_PROFILES } from '#/shared/ai-operation/ai-operation-profiles'
+import { catalogueJobSlowAfterMs, jobTimeoutMs } from '#/shared/jobs/job-policy'
 
 const job = (data: unknown) => ({ data }) as Job
 
 describe('review analysis backlog jobs', () => {
+  it('is slow only past a full pump, which claims for its window and then waits out the longest analysis', () => {
+    const longestDeadline = Math.max(
+      ...AI_OPERATION_PROFILES.filter((profile) => profile.command === 'analysis').map(
+        (profile) => profile.requestDeadlineMs,
+      ),
+    )
+    const slowAfter = catalogueJobSlowAfterMs(DRAIN_REVIEW_ANALYSIS_BACKLOG_JOB_NAME)
+
+    expect(slowAfter).toBeDefined()
+    expect(slowAfter).toBeGreaterThan(AI_BACKLOG_CLAIM_WINDOW_MILLIS + longestDeadline)
+    expect(slowAfter).toBeLessThan(jobTimeoutMs(DRAIN_REVIEW_ANALYSIS_BACKLOG_JOB_NAME))
+  })
+
   it('drains under the scope authorizer and logs only when something was claimed', async () => {
     const info = vi.fn()
     const authorizeScope = vi.fn(async () => true)

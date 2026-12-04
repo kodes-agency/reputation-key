@@ -36,6 +36,12 @@ export type JobDefinition = Readonly<{
    * retention sweep 900s, and everything else the 120s default.
    */
   timeoutMs: number
+  /**
+   * The duration above which a completed run is logged as slow. Only a job
+   * whose normal run is long on purpose sets it, to a little more than that
+   * run takes; every other job is judged by the worker's default rule.
+   */
+  slowAfterMs?: number
   /** Cadence: 'none', 'every:<ms>[,offset:<ms>]', or 'cron:<pattern>'. */
   schedule: string
   /** Capability gate (registration gate, else in-handler gate); 'none' when ungated. */
@@ -62,7 +68,9 @@ type JobBase = Readonly<{
   redrive?: 'queue' | 'domain'
 }>
 
-type JobOpts = Partial<Pick<JobDefinition, 'attempts' | 'backoff' | 'timeoutMs'>>
+type JobOpts = Partial<
+  Pick<JobDefinition, 'attempts' | 'backoff' | 'timeoutMs' | 'slowAfterMs'>
+>
 
 /** A job definition; the retry defaults are the queue's (three attempts, 30 s). */
 function defineJob(
@@ -128,8 +136,9 @@ export const JOB_DEFINITIONS: ReadonlyArray<JobDefinition> = [
       registration: 'enabled',
     },
     // A firing pumps for a 120 s claim window, then lets its analyses finish,
-    // each by its 70 s provider deadline: 240 s covers both with a margin.
-    { backoff: 'fixed:5000', timeoutMs: 240_000 },
+    // each by its 70 s provider deadline: 240 s covers both with a margin. A
+    // full pump therefore runs about 190 s, so it is slow only past 220 s.
+    { backoff: 'fixed:5000', timeoutMs: 240_000, slowAfterMs: 220_000 },
   ),
   // The Monday email's sweep (decision 11): hourly, it records a Guest voice summary for
   // each Property whose Monday morning it is and that has something to say. Five minutes
