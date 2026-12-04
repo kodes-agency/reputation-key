@@ -11,6 +11,7 @@ import {
   type AiAdmissionLane,
   type AiAdmissionScope,
 } from '../domain/admission-lanes'
+import type { AdvanceReviewAnalysisEnrollmentStop } from './advance-enrollments.server'
 import type {
   AiReviewAnalysisBacklogEntry,
   AiReviewAnalysisBacklogPort,
@@ -126,9 +127,14 @@ export type DrainReviewAnalysisBacklogDependencies = Readonly<{
    * Advances the Property's first-enablement enrollment once some of its
    * analyses settle: it pins the Property's next history into the backlog and
    * records it caught up when its last review settles, rather than at the next
-   * enrollment sweep. Optional; the sweep does it too.
+   * enrollment sweep. Optional; the sweep does it too. The pump hands it its
+   * own stop, so a top-up in progress starts no further page once the job is
+   * aborted or the worker closes.
    */
-  advanceEnrollment?: (scope: PropertyScope) => Promise<unknown>
+  advanceEnrollment?: (
+    scope: PropertyScope,
+    stop?: AdvanceReviewAnalysisEnrollmentStop,
+  ) => Promise<unknown>
   /** Waits `millis` of real time. Optional; tests pass one that moves their clock. */
   sleep?: (millis: number) => Promise<void>
 }>
@@ -433,6 +439,11 @@ export function createDrainReviewAnalysisBacklog(
      * owns it is claiming. Due Properties left then wait for the next pump.
      */
     mayStart: (): boolean => false,
+    /**
+     * The pump's stop, handed to each advance so it ends between pages when the
+     * job aborts or the worker closes. Undefined when the pump has neither.
+     */
+    stop: undefined as AdvanceReviewAnalysisEnrollmentStop | undefined,
   }
 
   function nextTopUp(): PropertyScope | undefined {
@@ -449,9 +460,14 @@ export function createDrainReviewAnalysisBacklog(
   }
 
   /** Advance one Property's enrollment; a failure is logged, never thrown. */
-  async function advanceEnrollment(scope: PropertyScope): Promise<void> {
+  async function advanceEnrollment(
+    scope: PropertyScope,
+    stop?: AdvanceReviewAnalysisEnrollmentStop,
+  ): Promise<void> {
     try {
-      await dependencies.advanceEnrollment?.(scope)
+      await (stop === undefined
+        ? dependencies.advanceEnrollment?.(scope)
+        : dependencies.advanceEnrollment?.(scope, stop))
     } catch (error) {
       dependencies.logger?.warn(
         {
@@ -472,7 +488,7 @@ export function createDrainReviewAnalysisBacklog(
     ) {
       topUp.due.delete(scope.propertyId)
       topUp.lastAdvancedAt.set(scope.propertyId, now())
-      await advanceEnrollment(scope)
+      await advanceEnrollment(scope, topUp.stop)
     }
   }
 
@@ -707,6 +723,13 @@ export function createDrainReviewAnalysisBacklog(
       input.signal?.aborted !== true &&
       input.isClosing?.() !== true &&
       now() < claimingEndsAt
+    topUp.stop =
+      input.signal === undefined && input.isClosing === undefined
+        ? undefined
+        : {
+            ...(input.signal === undefined ? {} : { signal: input.signal }),
+            ...(input.isClosing === undefined ? {} : { isClosing: input.isClosing }),
+          }
     kickTopUps()
     const wantsClaim = () => {
       const free = AI_BACKLOG_DRAIN_CONCURRENCY - inFlight.size

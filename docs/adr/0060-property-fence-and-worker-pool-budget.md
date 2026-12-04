@@ -167,8 +167,10 @@ is still the sum of every budget.
    several worker processes each rotate on their own, which is harmless because
    an advance is fenced and idempotent. Once the worker is closing (or the job's
    signal aborts), the sweep starts no further enrollment and the feed no
-   further page; the one in progress finishes and commits, and the rebuild and
-   reopen passes wait for the next tick. Overlapping ticks in one process are
+   further page, and the pump's enrollment top-up is handed the same stop, so it
+   too starts no further page; the one in progress finishes and commits, and the
+   rebuild and reopen
+   passes wait for the next tick. Overlapping ticks in one process are
    serialised, each taking the next page, and the wait on a previous read is
    bounded at 30 seconds, so a read that hangs delays the sweep by at most 30
    seconds and not until a restart; a read that settles late cannot move the
@@ -179,4 +181,7 @@ is still the sum of every budget.
    the background in-flight cap per Organization and per Property, so for one
    Organization it peaks below the 35 the budget above assumes, and the budget
    is unchanged. Enrollment top-ups start only from the pump, and the on-demand
-   job advances only its own Property.
+   job advances only its own Property. Only the sweep and the pump's top-ups stop
+   between pages on close: the advance the outbox consumer makes on a delivered
+   event (it sees no closing state) and the on-demand job's advance carry no
+   stop, and each is one bounded advance.
