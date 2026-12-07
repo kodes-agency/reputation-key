@@ -222,6 +222,7 @@ describe('checkInboxReviewOnGoogle outcomes', () => {
       organizationId: ORG,
       propertyId: PROPERTY,
       reviewId: REVIEW,
+      lane: 'priority',
     })
   })
 

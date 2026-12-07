@@ -59,6 +59,7 @@ describe('Redis Google provider coordination', () => {
       ok: false,
       code: 'quota_exhausted',
       retryAfterMs: 1_000,
+      refusedBucket: 'endpoint-second',
     })
     nowMs = 2_000
     await expect(secondReplica.acquire(quotaKey, 1, 5_000)).resolves.toEqual({
@@ -146,6 +147,40 @@ describe('Redis Google provider coordination', () => {
     })
     await expect(first.acquire(quotaKey, 1, nowMs + 1_000)).resolves.toMatchObject({
       ok: false,
+    })
+  })
+
+  it('never refills the same interval twice when callers disagree about the time', async () => {
+    let nowMs = 100_000
+    const redis = testRedis.create()
+    const create = () =>
+      createRedisGoogleQuotaCoordinator({
+        redis,
+        nowMs: () => nowMs,
+        policyId: 'clock-skew-test-v1',
+        policy: discoveryPolicy,
+      })
+    const web = create()
+    const worker = create()
+    await expect(web.acquire(quotaKey, 2, nowMs + 1_000)).resolves.toEqual({
+      ok: true,
+      remaining: 0,
+    })
+    // A process whose clock runs 30 s behind asks: nothing has refilled for it.
+    nowMs = 70_000
+    await expect(worker.acquire(quotaKey, 1, nowMs + 1_000)).resolves.toMatchObject({
+      ok: false,
+    })
+    // One second after the first call, by the first process's clock: exactly
+    // one token has refilled. Had the slow call moved the stored time back to
+    // 70 s, this would refill the bucket to capacity.
+    nowMs = 101_000
+    await expect(web.acquire(quotaKey, 2, nowMs + 1_000)).resolves.toMatchObject({
+      ok: false,
+    })
+    await expect(web.acquire(quotaKey, 1, nowMs + 1_000)).resolves.toEqual({
+      ok: true,
+      remaining: 0,
     })
   })
 

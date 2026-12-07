@@ -9,6 +9,7 @@ import { googleQuotaCredentialFingerprint } from './quota-coordinator'
 import {
   GOOGLE_PROVIDER_ROUTE_CATALOGUE_VERSION,
   GOOGLE_PROVIDER_ROUTE_POLICIES,
+  googleRouteQuotaPolicyIds,
   type GoogleProviderAdmissionMetadata,
 } from './route-catalogue'
 export type GoogleAdmissionPermitSnapshot = Readonly<{
@@ -72,6 +73,8 @@ export type GoogleAdmissionStartResult =
         | 'coordination_unavailable'
         | 'authorization_changed'
       retryAfterMs: number
+      /** The quota bucket that refused (`project-minute` or a per-connection one). */
+      refusedBucket?: string
     }>
 
 type GoogleAdmissionCompletion = Readonly<{
@@ -122,7 +125,7 @@ function validAdmissionMetadata(metadata: GoogleProviderAdmissionMetadata): bool
     metadata.requestClass === policy.requestClass &&
     metadata.maxRequestBytes === policy.maxRequestBytes &&
     metadata.maxResponseBytes === policy.maxResponseBytes &&
-    metadata.quotaPolicyId === policy.quotaPolicyId &&
+    googleRouteQuotaPolicyIds(metadata.routeKey).includes(metadata.quotaPolicyId) &&
     SHA256.test(metadata.requestBindingSha256) &&
     (metadata.credentialBinding === 'none' || SHA256.test(metadata.credentialBinding)) &&
     (metadata.requestBodySha256 === null || SHA256.test(metadata.requestBodySha256)) &&
@@ -252,7 +255,7 @@ function permitDenial(
 
 /** An elapsed deadline differs from capacity whose next availability is too late. */
 function capacityDenial(
-  result: Readonly<{ code: string; retryAfterMs: number }>,
+  result: Readonly<{ code: string; retryAfterMs: number; refusedBucket?: string }>,
   exhaustedCode: 'quota_exhausted' | 'in_flight_exhausted',
   deadlineMs: number,
   nowMs: () => number,
@@ -269,7 +272,14 @@ function capacityDenial(
   ) {
     code = exhaustedCode
   }
-  return { ok: false, code, retryAfterMs: result.retryAfterMs }
+  return {
+    ok: false,
+    code,
+    retryAfterMs: result.retryAfterMs,
+    ...(code === exhaustedCode && result.refusedBucket !== undefined
+      ? { refusedBucket: result.refusedBucket }
+      : {}),
+  }
 }
 
 type AdmissionDependencies = Readonly<{

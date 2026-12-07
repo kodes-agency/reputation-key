@@ -7,9 +7,10 @@ import {
 import { withReauthorizationCause } from './reauthorization-cause.server'
 import type { GoogleConnectionId, OrganizationId, PropertyId } from '#/shared/domain/ids'
 import { sha256Hex } from '#/shared/domain/sha256'
-import type {
-  GoogleConnectionStatusPort,
-  GoogleReviewApiPort,
+import {
+  PRIORITY_REVIEW_READ,
+  type GoogleConnectionStatusPort,
+  type GoogleReviewApiPort,
 } from '../sync/google-review-api.port.server'
 import type { PropertySourceEpochPort } from '../sync/property-source-epoch.port.server'
 import type { ReviewProviderObservationWriter } from '../sync/sync-reviews.port.server'
@@ -66,6 +67,7 @@ async function getReview(
       locationName: input.locationName,
       reviewName: input.reviewName,
       forReplyPublication: true,
+      lane: PRIORITY_REVIEW_READ,
     })
   } catch (error) {
     if (!isProviderCallFailure(error)) throw error

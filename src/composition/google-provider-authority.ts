@@ -79,7 +79,7 @@ export const OPERATOR_GOOGLE_PROVIDER_REFUSAL_MESSAGE =
 export type GoogleProviderAuthorityInput = Readonly<{
   db: Database
   clock: Clock
-  logger: Pick<LoggerPort, 'warn' | 'info'>
+  logger: Pick<LoggerPort, 'warn' | 'info'> & Partial<Pick<LoggerPort, 'debug'>>
   /** Parsed configuration, supplied once by the composition boundary. */
   env: Env
   /** Operator processes retain the Integration interface but deny provider calls. */

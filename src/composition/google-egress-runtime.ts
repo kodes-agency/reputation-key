@@ -31,6 +31,8 @@ export function createInProcessGoogleEgressRuntime(
     routeTarget?: GoogleProviderRouteTarget
     logger: Readonly<{
       warn: (fields: Readonly<Record<string, unknown>>, message: string) => void
+      info?: (fields: Readonly<Record<string, unknown>>, message: string) => void
+      debug?: (fields: Readonly<Record<string, unknown>>, message: string) => void
     }>
   }>,
 ): InProcessGoogleEgressRuntime {

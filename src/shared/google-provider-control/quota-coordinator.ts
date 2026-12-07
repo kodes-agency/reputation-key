@@ -59,6 +59,117 @@ const bucket = (
 ): GoogleQuotaBucketPolicy =>
   Object.freeze({ id, scope, capacity, refillTokens, refillIntervalMs })
 
+/**
+ * What the three Reviews lanes (bulk reads, priority reads, reply writes) may
+ * spend together, per minute, across the whole Google Cloud project: the
+ * project's "Requests per minute" quota as read in Google Cloud on 2026-12-07.
+ * Google lists two per-minute rows that may apply to the review calls (this one
+ * and "V4 General Requests per minute", 3,000) and does not say which one a
+ * review list, get or reply counts against, so this is the lower of the two,
+ * with reads and reply writes assumed to share it. Raising or lowering it here
+ * resizes every project bucket and the bulk per-connection rate below; no other
+ * number changes by hand.
+ *
+ * The buckets live in this environment's own Redis, so Q is only the whole
+ * project's budget if this environment is the only one calling Google with
+ * the same OAuth client. A second environment on that client (a local stack
+ * with real Google, a staging) spends the same Google quota under its own
+ * separate buckets: keep its real-Google use small (runbooks.md section 3).
+ */
+export const GOOGLE_REVIEWS_PROJECT_QUOTA_PER_MINUTE = 600
+
+/**
+ * Each lane's share of the project quota, as what its project bucket REFILLS
+ * per minute. A bucket also holds a burst (see `projectBurst`), so the most a
+ * lane can admit in any one minute is its burst plus its refill; that sum, over
+ * the three lanes, is what is kept under 0.9 Q (quota-policy-coverage.test.ts).
+ * The tenth left over is margin for a quota row that counts more than we
+ * assume. Retries are not margin: they go through the same buckets.
+ */
+export const GOOGLE_REVIEWS_PROJECT_SHARES = Object.freeze({
+  bulk: 0.55,
+  priority: 0.09,
+  write: 0.05,
+})
+
+/** The most one connection's bulk reads may use in a minute, whatever Q is. */
+const BULK_CONNECTION_MAX_PER_MINUTE = 60
+/**
+ * Fairness rule: four connections importing at once may use at most half of Q,
+ * so the rest of the bulk refill (0.15 Q at Q = 600) is left for every other
+ * organisation's scans and head checks. A refused head check does not retry; it
+ * waits for its next look. Q / 8 is that half split four ways. Nothing in the
+ * import queue enforces "four at once": it is the sizing assumption. With more
+ * connections importing, the bulk project bucket runs empty and other
+ * organisations' head checks are refused until imports finish; the refusal
+ * summary then shows `project-minute` refusals (runbooks.md section 3).
+ */
+const BULK_CONNECTIONS_AT_ONCE = 4
+const BULK_IMPORT_SHARE_OF_PROJECT = 0.5
+const BULK_CONNECTION_PER_MINUTE = Math.min(
+  BULK_CONNECTION_MAX_PER_MINUTE,
+  Math.floor(
+    (GOOGLE_REVIEWS_PROJECT_QUOTA_PER_MINUTE * BULK_IMPORT_SHARE_OF_PROJECT) /
+      BULK_CONNECTIONS_AT_ONCE,
+  ),
+)
+
+const projectPerMinute = (share: number): number =>
+  Math.round(GOOGLE_REVIEWS_PROJECT_QUOTA_PER_MINUTE * share)
+
+/** A project bucket's burst is at least this many seconds of its refill. */
+const PROJECT_BURST_SECONDS = 10
+
+/**
+ * What a lane's project bucket may hold: ten seconds of its refill, and never
+ * less than one connection's own burst, so a single connection (25 approvals at
+ * once, a fresh import) is not throttled by a bucket smaller than its own. A
+ * bucket that held a whole minute would admit twice its share in one rolling
+ * minute (a full burst, then a full minute of refill), and the three lanes
+ * together could pass Q.
+ */
+const projectBurst = (refillPerMinute: number, connectionPerMinute: number): number =>
+  Math.max(connectionPerMinute, Math.ceil((refillPerMinute * PROJECT_BURST_SECONDS) / 60))
+
+/**
+ * One Reviews lane: a bucket per credential + project + endpoint (one Google
+ * connection's token against one API) with the same in-flight scope, and a
+ * project-wide bucket over every connection of the lane, as the notification
+ * policies have. The project bucket is spent together with the connection's in
+ * one all-or-nothing step, so a call it refuses takes nothing from the
+ * connection's bucket.
+ */
+const reviewsLane = (
+  size: Readonly<{
+    perMinute: number
+    projectPerMinute: number
+    maxInFlight: number
+  }>,
+): GoogleQuotaPolicy =>
+  Object.freeze({
+    requestClass: 'reviews' as const,
+    buckets: Object.freeze([
+      bucket(
+        'credential-project-endpoint-minute',
+        'credential_project_endpoint',
+        size.perMinute,
+        size.perMinute,
+        60_000,
+      ),
+      bucket(
+        'project-minute',
+        'project',
+        projectBurst(size.projectPerMinute, size.perMinute),
+        size.projectPerMinute,
+        60_000,
+      ),
+    ]),
+    inFlightScope: 'credential_project_endpoint' as const,
+    maxInFlight: size.maxInFlight,
+    leaseMs: 30_000,
+    maxWaitMs: 2_000,
+  })
+
 export const GOOGLE_QUOTA_POLICIES = Object.freeze({
   'google-identity-v1': Object.freeze({
     requestClass: 'identity' as const,
@@ -129,45 +240,52 @@ export const GOOGLE_QUOTA_POLICIES = Object.freeze({
     leaseMs: 10_000,
     maxWaitMs: 2_000,
   }),
-  'google-reviews-v1': Object.freeze({
-    requestClass: 'reviews' as const,
-    buckets: Object.freeze([
-      bucket(
-        'credential-project-endpoint-minute',
-        'credential_project_endpoint',
-        30,
-        30,
-        60_000,
-      ),
-    ]),
-    inFlightScope: 'credential_project_endpoint' as const,
+  // The three Reviews lanes: bulk reads, priority reads and reply writes. Each
+  // is its own policy, so each has its own buckets (a bucket key names its
+  // policy id) and one lane can never spend another's minute. Each has a
+  // bucket per connection and one for the whole project, sized as a share of
+  // GOOGLE_REVIEWS_PROJECT_QUOTA_PER_MINUTE (above); sizes live in
+  // `reviewsLane` and here, nowhere else.
+  //
+  // Bulk reads: sync scans, confirmation reads, head checks, imports and the
+  // reminder sweep's reads. 60 a minute per connection (2026-12-07; 30 before):
+  // the project bucket (0.55 Q a minute, burst 60) is what protects Google, and
+  // the 60 is capped so four connections importing together use at most half of
+  // Q.
+  'google-reviews-v1': reviewsLane({
+    perMinute: BULK_CONNECTION_PER_MINUTE,
+    projectPerMinute: projectPerMinute(GOOGLE_REVIEWS_PROJECT_SHARES.bulk),
     maxInFlight: 4,
-    leaseMs: 30_000,
-    maxWaitMs: 2_000,
   }),
-  // Reply publishing has its own lane (2026-10, reply pre-read). Every publish
-  // now spends two Google calls: a `reviews.get` read of the review right before
-  // the claim (on `google-reviews-v1`) and the `reviews.reply` write. On one
-  // shared 30-a-minute bucket a sync scan could starve a reply, which is what
-  // the reply-lifecycle incident of 2026-08-23 looked like, and a burst of 25
-  // approvals would have needed 50 tokens. The write keeps the review lane's
-  // size, per credential + project + endpoint, so a reply is never denied
-  // because a scan or a push fetch used the minute first.
-  'google-reviews-write-v1': Object.freeze({
-    requestClass: 'reviews' as const,
-    buckets: Object.freeze([
-      bucket(
-        'credential-project-endpoint-minute',
-        'credential_project_endpoint',
-        30,
-        30,
-        60_000,
-      ),
-    ]),
-    inFlightScope: 'credential_project_endpoint' as const,
+  // Priority reads (2026-12): the five reads a manager or Google is waiting on,
+  // the read before a reply is published, the publish job's read-back of an
+  // uncertain outcome, the publication check, the manual "Check on Google" and
+  // the push fetch of a new review. A busy import or scan on the bulk lane can
+  // no longer delay them. Not smaller than the write lane: every publish spends
+  // one priority read and one write, so a burst of 25 approvals on one
+  // connection needs 25 tokens here as well. The callers are named in
+  // src/shared/architecture/review-priority-lane-callers.test.ts.
+  //
+  // The project bucket is shared by every organisation, push fetches included
+  // (a Pub/Sub backlog drained faster than a minute's refill can refuse another
+  // organisation's reply pre-read). One connection is held to 30 a minute, so
+  // that takes several connections at once; a project-bucket refusal on this
+  // lane shows as `refusalsByBucket.project-minute` in the refusal summary. A
+  // separate push lane would remove the coupling and is not built.
+  'google-reviews-priority-v1': reviewsLane({
+    perMinute: 30,
+    projectPerMinute: projectPerMinute(GOOGLE_REVIEWS_PROJECT_SHARES.priority),
     maxInFlight: 4,
-    leaseMs: 30_000,
-    maxWaitMs: 2_000,
+  }),
+  // Reply publishing has its own lane (2026-10, reply pre-read). On one shared
+  // bucket a sync scan could starve a reply, which is what the reply-lifecycle
+  // incident of 2026-08-23 looked like, and a burst of 25 approvals would have
+  // needed 50 tokens. A reply is never denied because a scan or a push fetch
+  // used the minute first.
+  'google-reviews-write-v1': reviewsLane({
+    perMinute: 30,
+    projectPerMinute: projectPerMinute(GOOGLE_REVIEWS_PROJECT_SHARES.write),
+    maxInFlight: 4,
   }),
   // GBP Pub/Sub notification settings (My Business Notifications API). The
   // setting is one resource per Google account, touched once per account by an
@@ -340,7 +458,13 @@ function quotaBucketArguments(
 
 /** Quota and semaphore scripts share the same collision/refusal/success reply. */
 type CoordinationReply =
-  | Readonly<{ ok: true; outcome: 0 | 1; advice: number }>
+  | Readonly<{
+      ok: true
+      outcome: 0 | 1
+      advice: number
+      /** 1-based position of the refusing bucket (quota script only); 0 when unknown. */
+      refusedIndex: number
+    }>
   | Readonly<{
       ok: false
       code: 'coordination_unavailable' | 'key_collision'
@@ -353,13 +477,19 @@ function coordinationReply(raw: unknown): CoordinationReply {
     code: 'coordination_unavailable',
     retryAfterMs: 0,
   } as const
-  if (!Array.isArray(raw) || raw.length !== 2) return unavailable
+  if (!Array.isArray(raw) || (raw.length !== 2 && raw.length !== 3)) return unavailable
   const outcome = Number(raw[0])
   const advice = Number(raw[1])
   if (!Number.isFinite(advice) || advice < 0) return unavailable
   if (outcome === -2) return { ok: false, code: 'key_collision', retryAfterMs: 0 }
   if (outcome !== 0 && outcome !== 1) return unavailable
-  return { ok: true, outcome, advice }
+  const refusedIndex = raw.length === 3 ? Number(raw[2]) : 0
+  return {
+    ok: true,
+    outcome,
+    advice,
+    refusedIndex: Number.isSafeInteger(refusedIndex) ? refusedIndex : 0,
+  }
 }
 
 export function createRedisGoogleQuotaCoordinator(
@@ -407,7 +537,7 @@ export function createRedisGoogleQuotaCoordinator(
         )
         const reply = coordinationReply(raw)
         if (!reply.ok) return reply
-        const { outcome, advice } = reply
+        const { outcome, advice, refusedIndex } = reply
         if (outcome === 1) {
           return {
             ok: true,
@@ -415,10 +545,12 @@ export function createRedisGoogleQuotaCoordinator(
           }
         }
         const retryAfterMs = Math.max(1, Math.ceil(advice))
+        const refusedBucket = deps.policy.buckets[refusedIndex - 1]?.id
+        const refusal = refusedBucket === undefined ? {} : { refusedBucket }
         if (nowMs + retryAfterMs > deadlineMs) {
-          return { ok: false, code: 'deadline_exceeded', retryAfterMs }
+          return { ok: false, code: 'deadline_exceeded', retryAfterMs, ...refusal }
         }
-        return { ok: false, code: 'quota_exhausted', retryAfterMs }
+        return { ok: false, code: 'quota_exhausted', retryAfterMs, ...refusal }
       } catch {
         return { ok: false, code: 'coordination_unavailable', retryAfterMs: 0 }
       }

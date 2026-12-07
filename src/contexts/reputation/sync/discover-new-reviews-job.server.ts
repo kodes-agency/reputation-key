@@ -24,7 +24,7 @@
 //     id, inside DISCOVERY_SPREAD_WINDOW_MS (10 minutes: the 15-minute sweep
 //     cadence less the sweep's own 5-minute timeout; reputation/domain/discovery-spread.ts).
 //     The snapshot runs of one sweep share a per-credential reviews.list quota
-//     of 30 calls a minute, and a connection with a few dozen properties spent
+//     of 30 calls a minute (60 since 2026-12-07), and a connection with a few dozen properties spent
 //     it in the sweep's first seconds. Only this sweep spreads: push, import
 //     and user-initiated syncs enqueue with no delay.
 //     The delay moves when a job STARTS, never when its property is next DUE:

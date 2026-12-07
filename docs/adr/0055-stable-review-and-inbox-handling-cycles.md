@@ -140,7 +140,7 @@ Google's own count and average as usual, and the worker logs
 The discovery sweep used to hand every due Property to the queue in the same
 second, so the snapshot runs of a Google connection with a few dozen
 Properties read `reviews.list` together and spent its per-minute provider
-quota (30 calls per credential) in the sweep's first seconds. The sync job a
+quota (30 calls per credential then, 60 since 2026-12-07) in the sweep's first seconds. The sync job a
 sweep enqueues now carries a start delay: a stable offset in the first ten
 minutes of the sweep, derived from the Property id (`discovery-spread.ts`).
 Only the sweep delays; Pub/Sub, import and manual syncs start immediately.
@@ -465,8 +465,8 @@ would act on, before any of it is stored.
   data.
 - **Cost.** About 400 to 450 head calls a day on the beta (one per skipped hot
   or warm look; a cold Property's 6-hour interval always reaches the full look,
-  so it is never skipped), inside the 30-a-minute reviews lane that the scans and
-  pushes already share.
+  so it is never skipped), inside the reviews lane that the scans and pushes already share
+  (30 a minute per connection then, 60 since 2026-12-07).
 
 What this does not do: it does not prove a listing, so it never moves
 `lastReconciledAt`, the first-import proof or a deletion check; and a review

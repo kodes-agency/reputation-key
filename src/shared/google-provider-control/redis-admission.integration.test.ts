@@ -195,6 +195,7 @@ describe('Redis Google admission across processes', () => {
       ok: false,
       code: 'quota_exhausted',
       retryAfterMs: 60_000,
+      refusedBucket: 'endpoint-minute',
     })
     nowMs += 60_000
     await expect(second.quota.acquire(quotaKey, 1, quotaDeadline())).resolves.toEqual({
@@ -318,6 +319,7 @@ describe('Redis Google admission across processes', () => {
       ok: false,
       code: 'quota_exhausted',
       retryAfterMs: 60_000,
+      refusedBucket: 'endpoint-minute',
     })
     expect(start).toHaveBeenCalledTimes(1)
 

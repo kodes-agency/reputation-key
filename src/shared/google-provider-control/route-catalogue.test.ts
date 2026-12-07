@@ -1,8 +1,13 @@
 import { createHmac } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import {
+  GOOGLE_LOCATION_PRIMARY_RESOURCE,
+  GOOGLE_REVIEW_PRIMARY_RESOURCE,
+} from '#/shared/testing/google-provider-identifiers-v1'
+import {
   GOOGLE_PROVIDER_ROUTE_CATALOGUE_VERSION,
   compileGoogleProviderRequest,
+  type GoogleProviderRouteDescriptor,
 } from './route-catalogue'
 
 const bindCredential = (value: string) =>
@@ -92,6 +97,42 @@ describe('Google provider route catalogue', () => {
     )
     expect(head.method).toBe('GET')
     expect(head.admission.quotaPolicyId).toBe('google-reviews-v1')
+  })
+
+  it('puts a review read on the priority lane only when its descriptor asks for it', () => {
+    const locationName = GOOGLE_LOCATION_PRIMARY_RESOURCE
+    const reviewName = GOOGLE_REVIEW_PRIMARY_RESOURCE
+    const policyOf = (descriptor: GoogleProviderRouteDescriptor) =>
+      compileGoogleProviderRequest(descriptor, bindCredential).admission.quotaPolicyId
+
+    const get = { routeKey: 'reviews.get', accessToken: 'token', reviewName } as const
+    const list = { routeKey: 'reviews.list', accessToken: 'token', locationName } as const
+    expect(policyOf(get)).toBe('google-reviews-v1')
+    expect(policyOf({ ...get, lane: 'priority' })).toBe('google-reviews-priority-v1')
+    expect(policyOf(list)).toBe('google-reviews-v1')
+    expect(policyOf({ ...list, lane: 'priority' })).toBe('google-reviews-priority-v1')
+    // Same request, same binding: only the bucket it draws on differs.
+    expect(
+      compileGoogleProviderRequest({ ...get, lane: 'priority' }, bindCredential).url,
+    ).toBe(compileGoogleProviderRequest(get, bindCredential).url)
+  })
+
+  it('refuses a lane it does not know, and a lane on a route that has none', () => {
+    const reviewName = GOOGLE_REVIEW_PRIMARY_RESOURCE
+    for (const descriptor of [
+      { routeKey: 'reviews.get', accessToken: 'token', reviewName, lane: 'bulk' },
+      {
+        routeKey: 'reviews.reply',
+        accessToken: 'token',
+        reviewName,
+        comment: 'Thank you.',
+        lane: 'priority',
+      },
+    ] as never[]) {
+      expect(() => compileGoogleProviderRequest(descriptor, bindCredential)).toThrow(
+        'provider route input is invalid',
+      )
+    }
   })
 
   it('refuses any Review list ordering but the one the head read names', () => {

@@ -135,6 +135,10 @@ describe('publish-reply job handler', () => {
 
     expect(deps.googleReviewApi.replyToReview).toHaveBeenCalledTimes(1)
     expect(deps.googleReviewApi.getReview).toHaveBeenCalledTimes(1)
+    // The read-back of an uncertain publish runs on the priority lane.
+    expect(deps.googleReviewApi.getReview).toHaveBeenCalledWith(
+      expect.objectContaining({ lane: 'priority' }),
+    )
     expect(deps.googleReviewApi.getReview.mock.invocationCallOrder[0]).toBeLessThan(
       deps.googleReplyObservationStore.allocateReadGeneration.mock
         .invocationCallOrder[0]!,

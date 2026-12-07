@@ -186,6 +186,7 @@ describe('runTargetedGoogleReviewFetch', () => {
       sourceEpoch: 6,
       locationName: GOOGLE_LOCATION_PRIMARY_RESOURCE,
       reviewName: GOOGLE_REVIEW_PRIMARY_RESOURCE,
+      lane: 'priority',
     })
     expect(getReview.mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(observationWriter.allocateReplyReadGeneration).mock

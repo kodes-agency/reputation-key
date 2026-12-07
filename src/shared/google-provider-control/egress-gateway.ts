@@ -7,6 +7,10 @@ import {
 } from './route-catalogue'
 import { readBoundedStream } from '../security/read-bounded-body'
 import { parseGoogleRetryAfterMs } from './provider-call'
+import {
+  createGoogleRefusalSummary,
+  type GoogleRefusalSummaryLogger,
+} from './refusal-summary'
 import type {
   GoogleAdmissionHandle,
   GoogleAdmissionStartInput,
@@ -72,6 +76,21 @@ export type AdmissionDenialCode = Extract<
   { ok: false }
 >['code']
 
+/**
+ * Our own gate pacing a connection that is using its allowance. A normal
+ * outcome while an import runs, so it is not worth a WARN per refusal; the
+ * per-minute summary keeps it visible. Every other denial code is a fault or a
+ * fence an operator may need to see.
+ */
+const PACING_REFUSAL_CODES: ReadonlySet<string> = new Set([
+  'quota_exhausted',
+  'in_flight_exhausted',
+])
+
+export function isGooglePacingRefusal(code: string): boolean {
+  return PACING_REFUSAL_CODES.has(code)
+}
+
 export type GoogleEgressGateway = Readonly<{
   execute(input: GoogleEgressGatewayRequest): Promise<GoogleEgressGatewayResult>
 }>
@@ -131,9 +150,10 @@ function admissionAccepted(
   return result.ok
 }
 
-type GatewayLogger = Readonly<{
-  warn: (fields: Readonly<Record<string, unknown>>, message: string) => void
-}>
+type GatewayLogger = GoogleRefusalSummaryLogger &
+  Readonly<{
+    debug?: (fields: Readonly<Record<string, unknown>>, message: string) => void
+  }>
 
 type CompletionAttempt = Readonly<{ completed: boolean; error?: unknown }>
 
@@ -311,6 +331,9 @@ async function executeAdmittedRequest(
 export function createGoogleEgressGateway(
   deps: GatewayDependencies,
 ): GoogleEgressGateway {
+  const refusals = deps.logger
+    ? createGoogleRefusalSummary({ nowMs: deps.nowMs, logger: deps.logger })
+    : undefined
   return Object.freeze({
     execute: async (input) => {
       const nowMs = deps.nowMs()
@@ -359,12 +382,14 @@ export function createGoogleEgressGateway(
         // inside the admission service; neither side logged anything, so the
         // failing hop was invisible from both ends. The response is unchanged
         // (the caller must not learn why), but the operator gets the reason.
+        refusals?.record(compiled.admission, 'coordination_unavailable')
         deps.logger?.warn(
           {
             surface: 'google-egress-gateway',
             stage: 'admission-start',
             code: 'coordination_unavailable',
             routeKey: compiled.admission.routeKey,
+            quotaPolicyId: compiled.admission.quotaPolicyId,
             ...timing(),
             ...(error instanceof Error ? { err: summarizeError(error) } : {}),
           },
@@ -381,18 +406,26 @@ export function createGoogleEgressGateway(
       if (!admissionAccepted(started)) {
         // A refusal the admission service actually decided, as opposed to one
         // it never received. Recording which is which is the difference
-        // between "the hop is broken" and "the request was denied".
-        deps.logger?.warn(
-          {
-            surface: 'google-egress-gateway',
-            stage: 'admission-start',
-            code: started.code,
-            routeKey: compiled.admission.routeKey,
-            retryAfterMs: started.retryAfterMs,
-            ...timing(),
-          },
-          'Google admission denied',
-        )
+        // between "the hop is broken" and "the request was denied". Pacing
+        // refusals are counted in the per-minute summary and logged at debug.
+        refusals?.record(compiled.admission, started.code, started.refusedBucket)
+        const denied = {
+          surface: 'google-egress-gateway',
+          stage: 'admission-start',
+          code: started.code,
+          routeKey: compiled.admission.routeKey,
+          quotaPolicyId: compiled.admission.quotaPolicyId,
+          retryAfterMs: started.retryAfterMs,
+          ...(started.refusedBucket === undefined
+            ? {}
+            : { refusedBucket: started.refusedBucket }),
+          ...timing(),
+        }
+        if (isGooglePacingRefusal(started.code)) {
+          deps.logger?.debug?.(denied, 'Google admission denied')
+        } else {
+          deps.logger?.warn(denied, 'Google admission denied')
+        }
         return {
           ok: false,
           code: 'admission_denied',
@@ -401,6 +434,7 @@ export function createGoogleEgressGateway(
           retryAfterMs: started.retryAfterMs,
         }
       }
+      refusals?.record(compiled.admission, null)
       return executeAdmittedRequest(deps, compiled, started.handle, input.deadlineMs)
     },
   })

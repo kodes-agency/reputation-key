@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type {
   GoogleQuotaCoordinator,
   GoogleQuotaKey,
@@ -77,4 +78,22 @@ export function createInMemoryGoogleQuotaCoordinator(
       return { ok: false, code: 'quota_exhausted', retryAfterMs }
     },
   })
+}
+
+/**
+ * One Google connection (its own credential) of the shared Cloud project.
+ * Fingerprints are hashes of the index, so two indices never share a bucket.
+ */
+export function reviewConnectionKey(index: number): GoogleQuotaKey {
+  return {
+    credentialFingerprint: createHash('sha256')
+      .update(`credential-${index}`)
+      .digest('hex'),
+    projectFingerprint: 'b'.repeat(64),
+    endpointClass: 'reviews',
+    organizationId: `org-${index}`,
+    initiatorUserId: null,
+    connectionId: `conn-${index}`,
+    propertyId: `prop-${index}`,
+  }
 }

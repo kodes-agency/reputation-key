@@ -1,11 +1,12 @@
 import { createHmac } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
+import { GOOGLE_REVIEW_PRIMARY_RESOURCE } from '#/shared/testing/google-provider-identifiers-v1'
 import type {
   GoogleAdmissionHandle,
   GoogleAdmissionStartResult,
   GoogleExecutionAdmissionService,
 } from './admission-service'
-import { createGoogleEgressGateway } from './egress-gateway'
+import { createGoogleEgressGateway, type AdmissionDenialCode } from './egress-gateway'
 import { type GoogleProviderRouteDescriptor } from './route-catalogue'
 
 // Every failure must say whether a request could have reached Google. The reply
@@ -44,6 +45,8 @@ function harness(
   )
   const complete = vi.fn(input.complete ?? (async () => true))
   const warn = vi.fn()
+  const info = vi.fn()
+  const debug = vi.fn()
   const admission: AdmissionStub = {
     start:
       input.start ??
@@ -62,9 +65,9 @@ function harness(
     bindCredential,
     admission,
     fetch: fetchMock as unknown as typeof fetch,
-    logger: { warn },
+    logger: { warn, info, debug },
   })
-  return { gateway, fetchMock, complete, warn }
+  return { gateway, fetchMock, complete, warn, info, debug }
 }
 
 const execute = (
@@ -518,6 +521,7 @@ describe('Google egress gateway dispatch evidence: a request left', () => {
         stage: 'admission-start',
         code: 'deadline_exceeded',
         routeKey: DESCRIPTOR.routeKey,
+        quotaPolicyId: 'google-discovery-read-v1',
         retryAfterMs: 0,
         deadlineLeftMs: DEADLINE_MS - NOW_MS,
         admissionMs: 9_500 - NOW_MS,
@@ -543,6 +547,7 @@ describe('Google egress gateway dispatch evidence: a request left', () => {
         stage: 'admission-start',
         code: 'coordination_unavailable',
         routeKey: DESCRIPTOR.routeKey,
+        quotaPolicyId: 'google-discovery-read-v1',
         deadlineLeftMs: DEADLINE_MS - NOW_MS,
         admissionMs: 3_000 - NOW_MS,
         err: { name: 'Error' },
@@ -557,5 +562,157 @@ describe('Google egress gateway dispatch evidence: a request left', () => {
     await expect(execute(gateway)).resolves.toMatchObject({ ok: true, status: 200 })
     expect(complete).toHaveBeenCalledWith(expect.objectContaining({ outcome: 'success' }))
     expect(warn).not.toHaveBeenCalled()
+  })
+})
+
+describe('Google egress gateway admission refusal logging', () => {
+  const refuse =
+    (code: AdmissionDenialCode): AdmissionStub['start'] =>
+    async () => ({ ok: false, code, retryAfterMs: 2_000 })
+
+  it.each(['quota_exhausted', 'in_flight_exhausted'] as const)(
+    'logs our own %s pacing refusal at debug, not at warn',
+    async (code) => {
+      const { gateway, warn, debug } = harness({ start: refuse(code) })
+
+      await expect(execute(gateway)).resolves.toMatchObject({
+        code: 'admission_denied',
+        admissionCode: code,
+        dispatch: 'not_sent',
+        retryAfterMs: 2_000,
+      })
+      expect(warn).not.toHaveBeenCalled()
+      expect(debug).toHaveBeenCalledTimes(1)
+      expect(debug).toHaveBeenCalledWith(
+        expect.objectContaining({
+          stage: 'admission-start',
+          code,
+          routeKey: DESCRIPTOR.routeKey,
+          quotaPolicyId: expect.any(String),
+          retryAfterMs: 2_000,
+        }),
+        'Google admission denied',
+      )
+    },
+  )
+
+  it.each([
+    'malformed_request',
+    'deadline_exceeded',
+    'permit_unknown',
+    'permit_expired',
+    'route_mismatch',
+    'request_mismatch',
+    'coordination_unavailable',
+    'authorization_changed',
+  ] as const)('keeps a %s refusal at warn', async (code) => {
+    const { gateway, warn, debug } = harness({ start: refuse(code) })
+
+    await execute(gateway)
+    expect(debug).not.toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ stage: 'admission-start', code }),
+      'Google admission denied',
+    )
+  })
+
+  it('names the quota policy on the denial line and in the summary, so the lanes of one route tell apart', async () => {
+    let nowMs = Date.UTC(2026, 11, 7, 10, 0, 5)
+    const { gateway, debug, info } = harness({
+      nowMs: () => nowMs,
+      start: refuse('quota_exhausted'),
+    })
+    const read = (lane?: 'priority') =>
+      gateway.execute({
+        permitId: PERMIT_ID,
+        descriptor: {
+          routeKey: 'reviews.get',
+          accessToken: 'provider-access-token',
+          reviewName: GOOGLE_REVIEW_PRIMARY_RESOURCE,
+          ...(lane === undefined ? {} : { lane }),
+        },
+        deadlineMs: nowMs + 10_000,
+      })
+
+    await read()
+    await read('priority')
+    expect(debug.mock.calls.map(([fields]) => fields.quotaPolicyId)).toEqual([
+      'google-reviews-v1',
+      'google-reviews-priority-v1',
+    ])
+
+    nowMs += 60_000
+    await read()
+    await read('priority')
+    const lanes = info.mock.calls.map(([fields]) => fields.quotaPolicyId)
+    expect(lanes.sort()).toEqual(['google-reviews-priority-v1', 'google-reviews-v1'])
+  })
+
+  it('still answers a refusal when the logger has no debug method', async () => {
+    const gateway = createGoogleEgressGateway({
+      nowMs: () => NOW_MS,
+      bindCredential,
+      admission: { start: refuse('quota_exhausted') },
+      fetch: vi.fn() as unknown as typeof fetch,
+      logger: { warn: vi.fn() },
+    })
+
+    await expect(execute(gateway)).resolves.toMatchObject({
+      admissionCode: 'quota_exhausted',
+    })
+  })
+
+  it('counts refusals and admitted calls into the per-minute summary', async () => {
+    let nowMs = Date.UTC(2026, 11, 7, 10, 0, 5)
+    let refusing = true
+    const { gateway, info } = harness({
+      nowMs: () => nowMs,
+      start: async (): Promise<GoogleAdmissionStartResult> =>
+        refusing
+          ? {
+              ok: false,
+              code: 'quota_exhausted',
+              retryAfterMs: 1_000,
+              refusedBucket: 'project-minute',
+            }
+          : {
+              ok: true,
+              handle: {
+                expiresAtMs: nowMs + 20_000,
+                permitCompletion: Promise.resolve(),
+                complete: async () => true,
+              },
+            },
+    })
+    const run = () =>
+      gateway.execute({
+        permitId: PERMIT_ID,
+        descriptor: DESCRIPTOR,
+        deadlineMs: nowMs + 10_000,
+      })
+
+    await run()
+    await run()
+    refusing = false
+    await run()
+    expect(info).not.toHaveBeenCalled()
+
+    nowMs += 60_000
+    refusing = true
+    await run()
+    expect(info).toHaveBeenCalledTimes(1)
+    expect(info).toHaveBeenCalledWith(
+      expect.objectContaining({
+        stage: 'refusal-summary',
+        routeKey: DESCRIPTOR.routeKey,
+        quotaPolicyId: expect.any(String),
+        attempts: 3,
+        refusals: 2,
+        refusalsByCode: { quota_exhausted: 2 },
+        refusalsByBucket: { 'project-minute': 2 },
+      }),
+      expect.any(String),
+    )
   })
 })

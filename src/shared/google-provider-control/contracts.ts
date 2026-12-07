@@ -87,6 +87,13 @@ export type GoogleQuotaResult =
         | 'coordination_unavailable'
         | 'key_collision'
       retryAfterMs: number
+      /**
+       * Which of the policy's buckets refused (the one that would take longest
+       * to refill), by its policy id: `project-minute` or
+       * `credential-project-endpoint-minute`. Set when a bucket refused, on
+       * `quota_exhausted` and on a `deadline_exceeded` that was a refusal too late.
+       */
+      refusedBucket?: string
     }>
 
 export type GoogleQuotaCoordinator = Readonly<{

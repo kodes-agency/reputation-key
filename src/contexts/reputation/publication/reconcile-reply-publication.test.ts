@@ -439,6 +439,7 @@ describe('reconcileReplyPublication', () => {
       sourceEpoch: 0,
       locationName: GOOGLE_LOCATION_PRIMARY_RESOURCE,
       reviewName: GOOGLE_REVIEW_PRIMARY_RESOURCE,
+      lane: 'priority',
     })
   })
 

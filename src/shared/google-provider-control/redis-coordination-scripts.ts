@@ -1,9 +1,10 @@
-export const ACQUIRE_QUOTA_SCRIPT = `-- google-quota-v2
+export const ACQUIRE_QUOTA_SCRIPT = `-- google-quota-v3
 local nowMs = tonumber(ARGV[1])
 local cost = tonumber(ARGV[2])
 local states = {}
 local allowed = 1
 local advice = 0
+local refusedIndex = 0
 for index = 1, #KEYS do
   local offset = 2 + ((index - 1) * 5)
   local binding = ARGV[offset + 1]
@@ -15,14 +16,21 @@ for index = 1, #KEYS do
   if storedBinding and storedBinding ~= binding then return {-2, 0} end
   local tokens = tonumber(redis.call('HGET', KEYS[index], 'tokens')) or capacity
   local updatedAtMs = tonumber(redis.call('HGET', KEYS[index], 'updatedAtMs')) or nowMs
+  -- Callers stamp nowMs from their own clocks. A call stamped before the stored
+  -- time refills nothing and must not move the clock back, or the next call
+  -- would refill the same interval a second time.
   if nowMs > updatedAtMs then
     tokens = math.min(capacity, tokens + ((nowMs - updatedAtMs) * refillPerMs))
   end
   if tokens < bucketCost then
     allowed = 0
-    advice = math.max(advice, math.ceil((bucketCost - tokens) / refillPerMs))
+    local wait = math.ceil((bucketCost - tokens) / refillPerMs)
+    if wait > advice then
+      advice = wait
+      refusedIndex = index
+    end
   end
-  states[index] = {binding, tokens, ttlMs, bucketCost}
+  states[index] = {binding, tokens, ttlMs, bucketCost, math.max(updatedAtMs, nowMs)}
 end
 local remaining = nil
 for index = 1, #KEYS do
@@ -34,13 +42,13 @@ for index = 1, #KEYS do
     KEYS[index],
     'binding', state[1],
     'tokens', tokens,
-    'updatedAtMs', nowMs
+    'updatedAtMs', state[5]
   )
   redis.call('PEXPIRE', KEYS[index], state[3])
   if remaining == nil or tokens < remaining then remaining = tokens end
 end
 if allowed == 1 then return {1, math.floor(remaining or 0)} end
-return {0, advice}
+return {0, advice, refusedIndex}
 `
 
 export const ACQUIRE_IN_FLIGHT_SCRIPT = `-- google-inflight-acquire-v1

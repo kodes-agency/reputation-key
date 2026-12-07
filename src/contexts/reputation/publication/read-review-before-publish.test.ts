@@ -181,6 +181,7 @@ describe('readReviewBeforePublish', () => {
       locationName: GOOGLE_LOCATION_PRIMARY_RESOURCE,
       reviewName: GOOGLE_REVIEW_PRIMARY_RESOURCE,
       forReplyPublication: true,
+      lane: 'priority',
     })
     expect(persist).toHaveBeenCalledWith(
       expect.objectContaining({
