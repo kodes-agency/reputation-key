@@ -13,6 +13,7 @@ import {
 import type { Review } from '../domain/review-types'
 import {
   GOOGLE_REVIEW_API_NOT_CONFIGURED_CODE,
+  PRIORITY_REVIEW_READ,
   type GoogleReviewApiPort,
   type GoogleReviewRead,
 } from './google-review-api.port.server'
@@ -190,6 +191,21 @@ describe('checkReviewOnGoogle', () => {
         locationName: GOOGLE_LOCATION_PRIMARY_RESOURCE,
         reviewName: GOOGLE_REVIEW_PRIMARY_RESOURCE,
       })
+    })
+
+    it('reads on the priority lane only when the caller asks for it, as the manual check does', async () => {
+      const reminder = setup()
+      const manual = setup()
+
+      await reminder.check(request)
+      await manual.check({ ...request, lane: PRIORITY_REVIEW_READ })
+
+      expect(reminder.getReview).toHaveBeenCalledWith(
+        expect.not.objectContaining({ lane: expect.anything() }),
+      )
+      expect(manual.getReview).toHaveBeenCalledWith(
+        expect.objectContaining({ lane: 'priority' }),
+      )
     })
 
     it('persists one observation through the shared writer, after the read', async () => {

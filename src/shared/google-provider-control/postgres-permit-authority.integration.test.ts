@@ -24,6 +24,7 @@ import {
   compiledOAuthExchange,
   compiledPerformance,
   compiledPerformanceKeywords as compiledKeywords,
+  compiledPriorityReviewGet,
   compiledReply,
   compiledReviewList,
   harness,
@@ -167,7 +168,11 @@ describe('Postgres Google admission permit authority', () => {
     })
   })
 
-  it('starts system review sync without connector-user authority', async () => {
+  /** Seeds a system review-sync permit for a fresh active Property, runs `body`, cleans up. */
+  async function withReviewSyncPermit(
+    compiled: typeof compiledReviewList,
+    body: (permitId: string) => Promise<void>,
+  ): Promise<void> {
     const { pool } = harness
     const property = randomUUID()
     const permitId = randomUUID()
@@ -187,8 +192,8 @@ describe('Postgres Google admission permit authority', () => {
           propertyId: property,
           connectionId: CONNECTION_ID,
           initiatorUserId: null,
-          operationKey: 'provider.reviews.list',
-          compiled: compiledReviewList,
+          operationKey: `provider.${compiled.routeKey}`,
+          compiled,
           vector: {
             executionPolicyVersion: 'beta-local-2',
             principalKind: 'system',
@@ -201,19 +206,47 @@ describe('Postgres Google admission permit authority', () => {
             connectionAccessVersion: 1,
             credentialGeneration: 1,
             ...ACTIVE_PROPERTY_VECTOR,
-            ...admissionBindings(compiledReviewList),
+            ...admissionBindings(compiled),
           },
         })
-
-        const snapshot = await loadSnapshot(permitId, 'review sync permit snapshot')
-        expect(snapshot.quotaKey.initiatorUserId).toBeNull()
-        await expect(authority().start(snapshot)).resolves.toBe('started')
+        await body(permitId)
       } finally {
         await pool.query('DELETE FROM authorization_execution_permits WHERE id = $1', [
           permitId,
         ])
         await pool.query('DELETE FROM properties WHERE id = $1', [property])
       }
+    })
+  }
+
+  it.each([
+    ['a bulk review list', compiledReviewList, 'google-reviews-v1'],
+    ['a priority review read', compiledPriorityReviewGet, 'google-reviews-priority-v1'],
+  ] as const)(
+    'starts system review sync without connector-user authority: %s',
+    async (_label, compiled, quotaPolicyId) => {
+      await withReviewSyncPermit(compiled, async (permitId) => {
+        const snapshot = await loadSnapshot(permitId, 'review sync permit snapshot')
+        expect(snapshot.quotaKey.initiatorUserId).toBeNull()
+        // The permit is rebuilt from its stored lane, so admission draws on
+        // that lane's bucket and the gateway's recompiled request matches it.
+        expect(snapshot.expectedAdmission).toEqual(compiled.admission)
+        expect(snapshot.expectedAdmission.quotaPolicyId).toBe(quotaPolicyId)
+        await expect(authority().start(snapshot)).resolves.toBe('started')
+      })
+    },
+  )
+
+  it("loads no permit whose stored quota policy is not on its route's list", async () => {
+    await withReviewSyncPermit(compiledPriorityReviewGet, async (permitId) => {
+      await harness.pool.query(
+        `UPDATE authorization_execution_permits
+            SET quota_policy_id = 'google-reviews-write-v1'
+          WHERE id = $1`,
+        [permitId],
+      )
+
+      await expect(authority().load(permitId)).resolves.toBeNull()
     })
   })
 

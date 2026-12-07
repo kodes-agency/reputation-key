@@ -416,15 +416,35 @@ export const createGoogleReviewApiAdapter = (
     context: ProviderContext,
   ): Promise<unknown> => {
     try {
-      return await trace(`googleReviewApi.${operation}`, () =>
-        executeGoogleProviderJson({
-          operation,
-          descriptor,
-          authorization: context.authorization,
-          executor: deps.executor,
-          nowMs,
-        }),
+      // `trace` logs an ERRO line for anything its callback throws. A
+      // rate_limited failure (our own gate pacing a busy connection, or a
+      // Google 429, which the executor logs as its own WARN) is an expected
+      // answer, not a fault in the span, so the callback hands it back as a
+      // value and it is thrown again, unchanged, once the span has closed.
+      const traced = await trace(
+        `googleReviewApi.${operation}`,
+        async (): Promise<
+          Readonly<{ ok: true; value: unknown }> | Readonly<{ ok: false; error: unknown }>
+        > => {
+          try {
+            const value = await executeGoogleProviderJson({
+              operation,
+              descriptor,
+              authorization: context.authorization,
+              executor: deps.executor,
+              nowMs,
+            })
+            return { ok: true, value }
+          } catch (error) {
+            if (googleCallError(error).code === 'rate_limited') {
+              return { ok: false, error }
+            }
+            throw error
+          }
+        },
       )
+      if (!traced.ok) throw traced.error
+      return traced.value
     } catch (error) {
       throw readFailure(error)
     }
@@ -564,6 +584,7 @@ export const createGoogleReviewApiAdapter = (
 
   const getReview: GoogleReviewApiPort['getReview'] = async (input) => {
     const forReplyPublication = 'forReplyPublication' in input
+    const hasLane = 'lane' in input
     if (
       !exactKeys(input, [
         'organizationId',
@@ -573,8 +594,10 @@ export const createGoogleReviewApiAdapter = (
         'locationName',
         'reviewName',
         ...(forReplyPublication ? ['forReplyPublication'] : []),
+        ...(hasLane ? ['lane'] : []),
       ]) ||
       (forReplyPublication && input.forReplyPublication !== true) ||
+      (hasLane && input.lane !== 'priority') ||
       !isSafeScopeId(input.organizationId) ||
       !isCanonicalUuid(input.propertyId) ||
       !isCanonicalUuid(input.connectionId) ||
@@ -598,6 +621,7 @@ export const createGoogleReviewApiAdapter = (
           routeKey: 'reviews.get',
           accessToken: context.accessToken,
           reviewName: input.reviewName,
+          ...(input.lane === undefined ? {} : { lane: input.lane }),
         },
         authorization: context.authorization,
         executor: deps.executor,

@@ -65,6 +65,16 @@ export const compiledReviewList = compileGoogleProviderRequest(
   },
   bindCredential,
 )
+/** A review read on the priority lane (`google-reviews-priority-v1`). */
+export const compiledPriorityReviewGet = compileGoogleProviderRequest(
+  {
+    routeKey: 'reviews.get',
+    accessToken: 'access-token',
+    reviewName: GOOGLE_REVIEW_PRIMARY_RESOURCE,
+    lane: 'priority',
+  },
+  bindCredential,
+)
 export const compiledPerformance = compileGoogleProviderRequest(
   {
     routeKey: 'performance.fetch',

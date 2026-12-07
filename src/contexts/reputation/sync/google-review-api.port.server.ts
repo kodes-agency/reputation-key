@@ -168,6 +168,20 @@ export type GoogleReviewHeadRequest = Readonly<{
   continuation?: GoogleReviewHeadContinuation
 }>
 
+declare const priorityReviewReadBrand: unique symbol
+
+/**
+ * The one value a review read may carry as `lane`. A plain `'priority'` string,
+ * a shorthand `lane` or a named constant of that string does not type-check, so
+ * a caller can ask for the priority lane only by naming `PRIORITY_REVIEW_READ`,
+ * and the architecture scan can list those callers exactly.
+ */
+export type PriorityReviewRead = 'priority' & {
+  readonly [priorityReviewReadBrand]: true
+}
+
+export const PRIORITY_REVIEW_READ = 'priority' as PriorityReviewRead
+
 export type GoogleReviewGetRequest = Readonly<{
   organizationId: OrganizationId
   propertyId: PropertyId
@@ -184,6 +198,13 @@ export type GoogleReviewGetRequest = Readonly<{
    * other read keeps the authorizer's own codes.
    */
   forReplyPublication?: true
+  /**
+   * `PRIORITY_REVIEW_READ`: the read runs on Google's priority Reviews lane
+   * (`google-reviews-priority-v1`), apart from scans, head checks and imports,
+   * because a manager or Google is waiting on it. Only the callers named in
+   * src/shared/architecture/review-priority-lane-callers.test.ts hold the token.
+   */
+  lane?: PriorityReviewRead
 }>
 
 export type GoogleReviewGetResult =

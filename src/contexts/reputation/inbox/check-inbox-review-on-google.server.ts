@@ -29,6 +29,7 @@ import type {
   GoogleCheckRateLimit,
   GoogleCheckRateLimitPort,
 } from './google-check-rate-limit.port.server'
+import { PRIORITY_REVIEW_READ } from '#/contexts/reputation/sync/google-review-api.port.server'
 import type {
   CheckReviewOnGoogle,
   CheckReviewOnGoogleInput,
@@ -142,6 +143,9 @@ export const checkInboxReviewOnGoogle =
       organizationId: ctx.organizationId,
       propertyId: item.propertyId,
       reviewId: input.reviewId,
+      // A manager is waiting on this read; the reminder sweep's reads of the
+      // same capability stay on the bulk lane.
+      lane: PRIORITY_REVIEW_READ,
     })
     return finish(outcome)
   }

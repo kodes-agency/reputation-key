@@ -9,6 +9,7 @@ import { sha256Hex } from '#/shared/domain/sha256'
 import {
   GOOGLE_CONNECTION_UNUSABLE_CODE,
   isGoogleConnectionUnusable,
+  PRIORITY_REVIEW_READ,
   type GoogleReviewApiPort,
 } from './google-review-api.port.server'
 import type { PropertySourceEpochPort } from './property-source-epoch.port.server'
@@ -108,6 +109,7 @@ export const runTargetedGoogleReviewFetch =
         sourceEpoch: input.sourceEpoch,
         locationName: target.locationName,
         reviewName: target.reviewName,
+        lane: PRIORITY_REVIEW_READ,
       })
     } catch (error) {
       // Only the unusable connection is quiet. A refusal of a connection that

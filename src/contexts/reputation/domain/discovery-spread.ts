@@ -4,8 +4,8 @@
 // every property that is due, all at the same instant. Every one of those
 // snapshot runs reads Google's reviews.list within seconds of the others, and
 // that route's quota is a per-minute bucket per Google credential
-// (quota-coordinator.ts, `google-reviews-v1`): a connection with a couple of
-// dozen properties drained it in the first minute of every sweep, and the
+// (quota-coordinator.ts, `google-reviews-v1`; 30 a minute then, 60 since
+// 2026-12-07): a connection with a couple of dozen properties drained it in the first minute of every sweep, and the
 // runs that came after were refused.
 //
 // The fix is to give each sweep-initiated sync job a START DELAY, so the

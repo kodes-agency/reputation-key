@@ -1088,8 +1088,74 @@ adapter reads a reply as comment and update time), so the read does not see it.
 
 **Quota.** One publish now makes two Google calls. Reply writes moved to their
 own lane, `google-reviews-write-v1` (30 a minute per credential, project and
-endpoint, 4 in flight, the review lane's size), so a sync scan cannot starve a
+endpoint, 4 in flight, the review lane's size then), so a sync scan cannot starve a
 reply (incident of 2026-08-23); the read stays on `google-reviews-v1`.
+
+_Note 2026-12-07 (reply pre-read lane)._ The read before the claim moved to its
+own lane, `google-reviews-priority-v1`, with the read-back of an uncertain
+publish, the publication check, the manual "Check on Google" and the push fetch.
+It has the write lane's size (30 a minute per credential, project and endpoint,
+4 in flight), so a burst of 25 approvals still fits its 25 reads and an import
+or scan on `google-reviews-v1` can no longer delay a publish. The lane is an
+optional `lane: 'priority'` on the `reviews.get` and `reviews.list`
+descriptors: no new route, no catalogue version and no migration. A permit
+stores the policy it was issued under, and admission accepts only a closed list
+per route (`googleRouteQuotaPolicyIds`, `route-catalogue.ts`). The callers are
+named in `src/shared/architecture/review-priority-lane-callers.test.ts`.
+
+_Note 2026-12-07 (project-wide limits and the bulk raise)._ Each of the three
+Reviews lanes now also has a project bucket (`project-minute`), spent with the
+connection's bucket in one all-or-nothing step, as the notification policies
+have. All sizes come from one constant, `GOOGLE_REVIEWS_PROJECT_QUOTA_PER_MINUTE`
+(Q = 600): the project's "Requests per minute" quota in Google Cloud as read on
+2026-12-07, the lower of the two per-minute rows that may apply ("V4 General
+Requests per minute" is 3,000; Google does not say which row reviews.list, get
+or updateReply counts against, so reads and writes are assumed to share Q).
+
+A project bucket refills at its share of Q a minute (bulk 0.55, priority 0.09,
+writes 0.05) and holds a burst of ten seconds of that refill, never less than
+one connection's own burst. The bound that matters is the worst rolling minute,
+a full burst and then a minute of refill, summed over the three lanes: it is
+kept at or under 0.9 Q (534 at Q = 600; `quota-policy-coverage.test.ts` sums
+it). A burst of a whole minute would admit twice a lane's share in one rolling
+minute and let the lanes together pass Q. The tenth left over is margin for a
+quota row that counts more than we assume; retries are not margin, they go
+through the same buckets.
+
+The bulk per-connection rate rose from 30 to `min(60, Q/8)` = 60 a minute: four
+connections importing at once then use at most half of Q, and once the imports
+are under way at least 0.15 Q of the bulk refill stays free for every other
+organisation's scans and head checks, which do not retry a refusal. In the first
+minute or two after several imports start together a few head checks may be
+refused (they wait for their next look): each new connection's full 60-token
+burst can drain the 60-token project burst before the refill catches up. The
+fairness test runs several start staggers and head-check offsets; the refusals
+all fell in the first three minutes (at most 9 of 60 head checks in a run (the test allows 10), all by
+`project-minute`) and none fell after. A larger project burst would not remove
+them without breaking the 0.9 Q worst-minute rule. Four at once is the sizing
+assumption; the import queue does not enforce it, and more importers leave the
+bulk bucket empty (shown by `quota-fairness.integration.test.ts`). A fresh import's newest 100 pages fit
+in two minutes (3 x 60). The priority and write lanes keep 30 a minute per
+connection. A refusal names its bucket (`refusedBucket`, and `refusalsByBucket`
+in the per-minute summary), so a project refusal is told from a connection's
+own pacing. No migration and no catalogue version change.
+
+The buckets live in each environment's own Redis, so Q is the whole project's
+budget only while the beta is the only environment calling Google with this
+OAuth client.
+
+There is no daily bucket. Google also lists 250,000 requests a day and 10,000
+update requests a day for the project, and does not say whether review reads
+count against the first. A property with 750 reviews costs, per day, 30 calls
+for each full reconcile (2 listings x 15 pages) plus one call for each head check
+(`discovery-backoff.ts`, `discovery-reconciliation.ts`; a look is full when the
+next look would pass the six-hour window, so a warm property is reconciled every
+5 hours and a hot one every 5 hours 45 minutes): about 120 cold (4 full, no head
+checks), 163 warm (4.8 full, 19 head checks) and 218 hot (4.2 full, 92 head
+checks). So 250,000 a day would bind at about 1,150 hot properties (1,500 warm,
+2,100 cold) if review reads count. The levers, in order: skip the confirmation listing when the
+main scan found no deletion candidates, and lengthen the reconcile window.
+Operators read this in `docs/operations/runbooks.md` §3.
 
 ## Amended 2026-10-13 — a guest edit also returns a reply that was put forward to draft
 

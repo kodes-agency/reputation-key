@@ -8,6 +8,7 @@ import {
   GOOGLE_CONNECTION_UNUSABLE_CODE,
   GOOGLE_REVIEW_API_NOT_CONFIGURED_CODE,
   type GoogleReviewApiPort,
+  type PriorityReviewRead,
 } from './google-review-api.port.server'
 import type {
   PropertyGoogleReadBindingPort,
@@ -21,6 +22,12 @@ export type CheckReviewOnGoogleInput = Readonly<{
   organizationId: OrganizationId
   propertyId: PropertyId
   reviewId: ReviewId
+  /**
+   * The manual "Check on Google" passes `PRIORITY_REVIEW_READ` (see
+   * `GoogleReviewGetRequest.lane`); the reminder sweep passes nothing and
+   * stays on the bulk lane.
+   */
+  lane?: PriorityReviewRead
 }>
 
 /** Why a review was not read at all: waiting will not change it. */
@@ -200,6 +207,7 @@ const run = async (
       sourceEpoch: binding.sourceEpoch,
       locationName: review.externalLocationId,
       reviewName: `${review.externalLocationId}/reviews/${review.externalId}`,
+      ...(input.lane === undefined ? {} : { lane: input.lane }),
     })
   } catch (error) {
     const kind = classifyFailure(error)

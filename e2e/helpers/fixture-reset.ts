@@ -81,8 +81,9 @@ export async function softDeleteFixturePortals(slugPrefix: string): Promise<void
  * A provider sync that fails keeps retrying, and the retries outlive the spec
  * that enqueued them. They then run against a GBP stub whose scope has moved on
  * to the next spec's account, 404 on every attempt, and burn the shared
- * 30-per-60s reviews quota that the next spec needs — so a suite of Google
- * journeys fails in combination while each one passes alone.
+ * per-connection reviews quota (60 a minute on the bulk lane) that the next
+ * spec needs — so a suite of Google journeys fails in combination while each
+ * one passes alone.
  *
  * Draining before a spec starts is the queue equivalent of
  * resetGuestRateLimits: it resets the counter, not the rule.

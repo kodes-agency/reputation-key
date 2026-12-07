@@ -2,6 +2,7 @@ import type { Pool } from 'pg'
 import {
   GOOGLE_PROVIDER_ROUTE_CATALOGUE_VERSION,
   GOOGLE_PROVIDER_ROUTE_POLICIES,
+  googleRouteQuotaPolicyIds,
   type GoogleProviderAdmissionMetadata,
 } from './route-catalogue'
 import type { GoogleProviderRouteKey } from './contracts'
@@ -83,7 +84,11 @@ function snapshotFromRow(row: PermitRow): GoogleAdmissionPermitSnapshot | null {
   }
   const routeKey = row.route_key as GoogleProviderRouteKey
   const policy = GOOGLE_PROVIDER_ROUTE_POLICIES[routeKey]
-  if (!policy || policy.quotaPolicyId !== row.quota_policy_id) return null
+  // The permit's own policy, from the route's closed list: a review read may
+  // run on the bulk or the priority lane, every other route on its one policy.
+  if (!policy || !googleRouteQuotaPolicyIds(routeKey).includes(row.quota_policy_id)) {
+    return null
+  }
   const vector = parseVector(row.authorization_vector)
   if (!vector) return null
   const quotaCredentialFingerprint = googleQuotaCredentialFingerprint(
@@ -102,7 +107,7 @@ function snapshotFromRow(row: PermitRow): GoogleAdmissionPermitSnapshot | null {
     requestBodyBytes: vector.requestBodyBytes,
     maxRequestBytes: policy.maxRequestBytes,
     maxResponseBytes: policy.maxResponseBytes,
-    quotaPolicyId: policy.quotaPolicyId,
+    quotaPolicyId: row.quota_policy_id,
   })
   return Object.freeze({
     permitId: row.id,

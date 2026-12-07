@@ -12,6 +12,7 @@ import {
   googleRetryDelayMs,
   parseGoogleRetryAfterMs,
 } from '#/shared/google-provider-control/provider-call'
+import { isGooglePacingRefusal } from '#/shared/google-provider-control/egress-gateway'
 import { googleRetryFloorMs } from '#/shared/google-provider-control/retry-floor'
 import { googleProviderErrorStatus } from '#/shared/domain/google-provider-failure'
 import {
@@ -86,6 +87,7 @@ type ExecuteOptions = Parameters<GoogleAuthorizedProviderExecutor['execute']>[1]
 type ExecutionDenial = Extract<GoogleProviderExecutionResult, { ok: false }>
 
 const REJECTION_MESSAGE = 'Google provider execution rejected'
+const GOOGLE_429_MESSAGE = 'Google answered 429'
 
 // Every denial this adapter decides on its own happens before the gateway is
 // asked to send anything, so each is positive evidence of non-dispatch. Only a
@@ -129,6 +131,7 @@ export const createGoogleAuthorizedProviderExecutor = (
     routeTarget?: GoogleProviderRouteTarget
     logger?: Readonly<{
       warn(fields: Readonly<Record<string, unknown>>, message: string): void
+      debug?(fields: Readonly<Record<string, unknown>>, message: string): void
     }>
   }>,
 ): GoogleAuthorizedProviderExecutor => {
@@ -243,24 +246,48 @@ export const createGoogleAuthorizedProviderExecutor = (
         descriptor,
         deadlineMs: options.deadlineMs,
       })
-      if (!executed.ok) {
-        // Keep policy and permit fences distinguishable from quota pressure.
-        deps.logger?.warn(
-          {
-            routeKey: descriptor.routeKey,
-            stage: 'gateway',
-            code: executed.code,
-            ...(executed.admissionCode === undefined
-              ? {}
-              : { admissionCode: executed.admissionCode }),
-            dispatch: executed.dispatch,
-            ...(executed.providerStatus === undefined
-              ? {}
-              : { providerStatus: executed.providerStatus }),
-            retryAfterMs: executed.retryAfterMs,
-          },
-          REJECTION_MESSAGE,
-        )
+      if (executed.ok) {
+        // Google itself said 429. Our own gate's refusals are `not_sent` and
+        // never reach here; only a real answer does.
+        if (executed.status === 429) {
+          deps.logger?.warn(
+            {
+              routeKey: descriptor.routeKey,
+              stage: 'gateway',
+              providerStatus: 429,
+              retryAfterMs: parseGoogleRetryAfterMs(
+                executed.headers.retryAfter,
+                (deps.now?.() ?? new Date()).getTime(),
+              ),
+            },
+            GOOGLE_429_MESSAGE,
+          )
+        }
+        return executed
+      }
+      // Keep policy and permit fences distinguishable from quota pressure.
+      // Our own pacing refusals are a normal outcome during an import: the
+      // gateway's per-minute summary counts them, so they log at debug here.
+      const fields = {
+        routeKey: descriptor.routeKey,
+        stage: 'gateway',
+        code: executed.code,
+        ...(executed.admissionCode === undefined
+          ? {}
+          : { admissionCode: executed.admissionCode }),
+        dispatch: executed.dispatch,
+        ...(executed.providerStatus === undefined
+          ? {}
+          : { providerStatus: executed.providerStatus }),
+        retryAfterMs: executed.retryAfterMs,
+      }
+      if (
+        executed.admissionCode !== undefined &&
+        isGooglePacingRefusal(executed.admissionCode)
+      ) {
+        deps.logger?.debug?.(fields, REJECTION_MESSAGE)
+      } else {
+        deps.logger?.warn(fields, REJECTION_MESSAGE)
       }
       return executed
     } catch {

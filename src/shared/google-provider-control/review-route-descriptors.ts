@@ -10,6 +10,14 @@
  */
 export const REVIEW_LIST_NEWEST_UPDATED_FIRST = 'updateTime desc' as const
 
+/**
+ * The Reviews read lane a caller asks for. Absent is the bulk lane
+ * (`google-reviews-v1`); `'priority'` draws on `google-reviews-priority-v1`
+ * (quota-coordinator.ts), kept for the reads a manager or Google is waiting on.
+ * Only the callers named in review-priority-lane-callers.test.ts ask for it.
+ */
+export type ReviewReadLane = 'priority'
+
 export type ReviewRouteDescriptor =
   | Readonly<{
       routeKey: 'reviews.list'
@@ -17,11 +25,13 @@ export type ReviewRouteDescriptor =
       locationName: string
       pageToken?: string
       orderBy?: typeof REVIEW_LIST_NEWEST_UPDATED_FIRST
+      lane?: ReviewReadLane
     }>
   | Readonly<{
       routeKey: 'reviews.get'
       accessToken: string
       reviewName: string
+      lane?: ReviewReadLane
     }>
   | Readonly<{
       routeKey: 'reviews.reply'

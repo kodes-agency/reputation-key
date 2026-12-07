@@ -43,8 +43,8 @@
       "license": "FSL-1.1-MIT",
       "scope": "dev",
       "owner": "platform",
-      "reason": "Build-time source-map uploader pulled transitively by @sentry/tanstackstart-react → @sentry/vite-plugin → @sentry/bundler-plugins and never imported by application code. The wrapper is a devDependency and `pnpm why @sentry/cli --prod` resolves nothing, so the CLI cannot enter runtime images installed with `pnpm install --prod`. FSL-1.1-MIT permits internal use and converts to MIT; this use is Sentry's own CLI uploading source maps to Sentry.",
-      "expiresAt": "2026-12-04"
+      "reason": "Build-time source-map uploader pulled transitively by @sentry/tanstackstart-react → @sentry/vite-plugin → @sentry/bundler-plugins and never imported by application code. The wrapper is a devDependency and `pnpm why @sentry/cli --prod` resolves nothing, so the CLI cannot enter runtime images installed with `pnpm install --prod`. FSL-1.1-MIT permits internal use and converts to MIT; this use is Sentry's own CLI uploading source maps to Sentry. Re-reviewed 2026-12-07 (owner approved the renewal): still FSL-1.1-MIT (2.58.6), and `pnpm why @sentry/cli --prod` still resolves nothing.",
+      "expiresAt": "2027-01-31"
     },
     {
       "package": "@img/sharp-libvips-*",

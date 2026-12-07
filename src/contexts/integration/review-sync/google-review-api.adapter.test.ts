@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, type Mock } from 'vitest'
+import { PRIORITY_REVIEW_READ } from '#/contexts/reputation/sync/google-review-api.port.server'
 import {
   GOOGLE_LOCATION_PRIMARY_RESOURCE,
   GOOGLE_REVIEW_PRIMARY_RESOURCE,
@@ -441,6 +442,30 @@ describe('GoogleReviewApiAdapter', () => {
     await expect(missingApi.getReview(input)).resolves.toEqual({
       status: 'not_found',
     })
+  })
+
+  it('asks for the priority lane only when the caller does, and refuses any other lane', async () => {
+    const execute = jsonAnswer(providerReview(), PLAIN_JSON)
+    const { api } = createAdapter({ execute })
+    const input = getReviewInput()
+
+    await api.getReview(input)
+    await api.getReview({ ...input, lane: PRIORITY_REVIEW_READ })
+
+    expect(execute).toHaveBeenNthCalledWith(
+      1,
+      expect.not.objectContaining({ lane: expect.anything() }),
+      expect.anything(),
+    )
+    expect(execute).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ routeKey: 'reviews.get', lane: 'priority' }),
+      expect.anything(),
+    )
+    await expect(
+      api.getReview({ ...input, lane: 'bulk' } as unknown as typeof input),
+    ).rejects.toMatchObject({ code: 'invalid_request' })
+    expect(execute).toHaveBeenCalledTimes(2)
   })
 
   it('fails closed on malformed pages, page overflow, and authorization drift', async () => {

@@ -78,9 +78,10 @@ import type { PublishReplyJobData } from './reply-queue.port.server'
 import type { ReplyRepository } from '../replies/reply-repository.port.server'
 import type { ReviewRepository } from '../reviews/review-repository.port.server'
 import type { ReplyCommandStore } from '../replies/reply-command-store.port.server'
-import type {
-  GoogleConnectionStatusPort,
-  GoogleReviewApiPort,
+import {
+  PRIORITY_REVIEW_READ,
+  type GoogleConnectionStatusPort,
+  type GoogleReviewApiPort,
 } from '../sync/google-review-api.port.server'
 import { publishReplyToGoogle } from './publish-reply-to-google.server'
 import type { GoogleReplyObservationStore } from './google-reply-observation-store.port.server'
@@ -518,6 +519,7 @@ async function readUncertainAttempt(
       sourceEpoch: review.sourceEpoch,
       locationName: review.externalLocationId,
       reviewName,
+      lane: PRIORITY_REVIEW_READ,
     })
   } catch (err) {
     return { kind: 'inconclusive', reason: 'read_failed', error: err }

@@ -185,6 +185,47 @@ export const GOOGLE_PROVIDER_ROUTE_POLICIES = Object.freeze({
   }),
 } satisfies Readonly<Record<GoogleProviderRouteKey, GoogleProviderRoutePolicy>>)
 
+/**
+ * The priority Reviews read lane (`google-reviews-priority-v1`, see
+ * quota-coordinator.ts). A review read descriptor asks for it with
+ * `lane: 'priority'`; no other route has a second lane.
+ */
+const PRIORITY_LANE_QUOTA_POLICY_IDS: Readonly<
+  Partial<Record<GoogleProviderRouteKey, string>>
+> = Object.freeze({
+  'reviews.list': 'google-reviews-priority-v1',
+  'reviews.get': 'google-reviews-priority-v1',
+})
+
+/**
+ * The closed list of quota policies a route may be admitted under: its own
+ * catalogue policy and, for a review read, the priority lane. Admission and
+ * the permit authority refuse a permit naming any other policy.
+ */
+export function googleRouteQuotaPolicyIds(routeKey: string): readonly string[] {
+  if (!Object.hasOwn(GOOGLE_PROVIDER_ROUTE_POLICIES, routeKey)) return []
+  const key = routeKey as GoogleProviderRouteKey
+  const priority = Object.hasOwn(PRIORITY_LANE_QUOTA_POLICY_IDS, key)
+    ? PRIORITY_LANE_QUOTA_POLICY_IDS[key]
+    : undefined
+  const own = GOOGLE_PROVIDER_ROUTE_POLICIES[key].quotaPolicyId
+  return priority === undefined ? [own] : [own, priority]
+}
+
+function laneQuotaPolicyId(
+  descriptor: GoogleProviderRouteDescriptor,
+  policy: GoogleProviderRoutePolicy,
+): string {
+  if (!('lane' in descriptor) || descriptor.lane === undefined) {
+    return policy.quotaPolicyId
+  }
+  const priority = Object.hasOwn(PRIORITY_LANE_QUOTA_POLICY_IDS, descriptor.routeKey)
+    ? PRIORITY_LANE_QUOTA_POLICY_IDS[descriptor.routeKey]
+    : undefined
+  if (descriptor.lane !== 'priority' || priority === undefined) return invalidInput()
+  return priority
+}
+
 type CredentialBinder = (credential: string) => string
 
 type CompiledParts = Readonly<{
@@ -601,6 +642,7 @@ export function compileGoogleProviderRequest(
   const policy = GOOGLE_PROVIDER_ROUTE_POLICIES[descriptor.routeKey]
   if (!policy) throw new Error('provider route is unknown')
   const parts = compileParts(descriptor, policy.origin)
+  const quotaPolicyId = laneQuotaPolicyId(descriptor, policy)
   const url = targetRouteUrl(parts.url, target)
   const bodySha256 =
     parts.body === null ? null : createHash('sha256').update(parts.body).digest('hex')
@@ -638,7 +680,7 @@ export function compileGoogleProviderRequest(
       requestBodyBytes: parts.body?.byteLength ?? 0,
       maxRequestBytes: policy.maxRequestBytes,
       maxResponseBytes: policy.maxResponseBytes,
-      quotaPolicyId: policy.quotaPolicyId,
+      quotaPolicyId,
     }),
   })
 }

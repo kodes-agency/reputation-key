@@ -5,7 +5,10 @@
 import { translatedGoogleReviewApi } from '../sync/google-review-api-error.server'
 import type { ReplyRepository } from '../replies/reply-repository.port.server'
 import type { ReviewRepository } from '../reviews/review-repository.port.server'
-import type { GoogleReviewApiPort } from '../sync/google-review-api.port.server'
+import {
+  PRIORITY_REVIEW_READ,
+  type GoogleReviewApiPort,
+} from '../sync/google-review-api.port.server'
 import type { GoogleReplyObservationStore } from './google-reply-observation-store.port.server'
 import type { OrganizationId, ReplyId } from '#/shared/domain/ids'
 import type { ReviewError } from '../domain/review-errors'
@@ -107,6 +110,7 @@ export const reconcileReplyPublication =
         sourceEpoch: review.sourceEpoch,
         locationName: review.externalLocationId,
         reviewName: `${review.externalLocationId}/reviews/${review.externalId}`,
+        lane: PRIORITY_REVIEW_READ,
       })
     } catch (cause: unknown) {
       return err(
