@@ -245,6 +245,24 @@ describe('authorizeGoogleImportCommand', () => {
     expect(JSON.stringify(warn.mock.calls)).not.toContain('tenant-secret')
   })
 
+  // On 2026-12-09 a refresh that Google refused for good (Testing-mode grant
+  // expiry) reached the import page as "temporarily unavailable" and Sentry as
+  // an error; the very next request read the recorded reauth and answered
+  // correctly. A refusal the refresh has just recorded needs a reconnect now.
+  it('asks for a reconnect when the token refresh learns Google refused the grant', async () => {
+    const warn = vi.fn()
+    const failing = setup({ warn })
+    failing.getAccessToken.mockRejectedValueOnce(
+      integrationError('reauthorization_required', 'Google refused the grant'),
+    )
+
+    await expect(providerCall(failing)).resolves.toEqual({
+      ok: false,
+      code: 'connection_unavailable',
+    })
+    expect(warn).not.toHaveBeenCalled()
+  })
+
   it('names the reread after token access separately from the token itself', async () => {
     const failing = setup()
     failing.findById
