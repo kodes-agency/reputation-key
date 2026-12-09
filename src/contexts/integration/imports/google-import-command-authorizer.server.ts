@@ -11,6 +11,7 @@ import {
 import type { AuthContext } from '#/shared/domain/auth-context'
 import type { OrganizationId, PropertyId } from '#/shared/domain/ids'
 import type { GoogleConnection } from '../domain/types'
+import { isIntegrationError } from '../domain/errors'
 import type { GoogleConnectionRepository } from '../connections/google-connection-repository.port.server'
 import type { ActiveConnectionTokenProvider } from '../connections/active-connection-token-provider.server'
 import { errorFactTags } from '#/shared/observability/error-facts'
@@ -340,6 +341,12 @@ export function createGoogleImportCommandAuthorizer(
         input.connectionId,
       )
     } catch (error) {
+      // The refresh found, or just recorded, that Google refuses the grant for
+      // good: the administrator must reconnect, as the next read would say.
+      // Other token failures stay transient (review sync draws the same line).
+      if (isIntegrationError(error) && error.code === 'reauthorization_required') {
+        return deny('connection_unavailable')
+      }
       return denyUnavailable('token_access', error)
     }
     try {
