@@ -213,7 +213,11 @@ drizzle-kit` — build tooling, reported). Full tree: 11 high, 0 critical —
   (CVE-2026-19499, CVE-2026-5435) and zlib `1:1.3.dfsg+really1.3.1-1+deb13u1`
   (CVE-2026-85091) turned out to be fixed in trixie, so every base stage pins
   them exactly and their entries are gone, as are the entries that no longer
-  match anything in the scanned base. The families Debian
+  match anything in the scanned base. On 2026-12-09 the base moved to glibc
+  `2.41-12+deb13u6` (trixie-security), which closes CVE-2026-136270 and,
+  per its changelog, CVE-2026-84243; that day's grype DB also added
+  CVE-2026-146837 and CVE-2026-146838, `<no-dsa>` and unfixed in every
+  Debian release, so they are excepted with the gettext entry. The families Debian
   marks won't-fix (perl-base, glibc gettext, util-linux, ncurses, libacl,
   sqlite) are the same on trixie as they were on bookworm; their
   reachable surface stays removed (npm CLI stripped, setuid/setgid bits

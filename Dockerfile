@@ -92,8 +92,10 @@ RUN corepack enable
 # so the base stage's pins needed no download and kept passing), and
 # PCRE2 10.46-1~deb13u3 closes CVE-2026-89161 and CVE-2026-103111 (High), and
 # apt 3.0.4 (trixie-security) closes CVE-2026-109518 (High) in `apt` and
-# `libapt-pkg7.0`, and glibc 2.41-12+deb13u5 (`libc6`, `libc-bin`) closes
-# CVE-2026-19499 and CVE-2026-5435 (High) and zlib
+# `libapt-pkg7.0`, and glibc 2.41-12+deb13u6 (`libc6`, `libc-bin`;
+# trixie-security, 2026-12-06) closes CVE-2026-19499 and CVE-2026-5435 (High,
+# fixed since deb13u5) plus CVE-2026-136270 (High) and CVE-2026-84243 per its
+# Debian changelog, and zlib
 # 1:1.3.dfsg+really1.3.1-1+deb13u1 closes CVE-2026-85091 (High; all found fixed
 # in trixie on 2026-11-25). Exact so the build FAILS if the archive stops carrying any
 # of these versions rather than silently drifting; every other stage derives
@@ -103,8 +105,8 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         apt=3.0.4 \
         libapt-pkg7.0=3.0.4 \
-        libc-bin=2.41-12+deb13u5 \
-        libc6=2.41-12+deb13u5 \
+        libc-bin=2.41-12+deb13u6 \
+        libc6=2.41-12+deb13u6 \
         libpcre2-8-0=10.46-1~deb13u3 \
         libssl3t64=3.5.10-1~deb13u1 \
         openssl-provider-legacy=3.5.10-1~deb13u1 \
