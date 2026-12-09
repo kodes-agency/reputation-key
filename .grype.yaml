@@ -40,24 +40,49 @@ ignore:
   - vulnerability: CVE-2026-9538 # postponed, minor issue (fixed in forky/sid only)
   - vulnerability: CVE-2026-82560 # no-dsa, minor issue (unfixed in every Debian release)
 
-  # ── glibc 2.41-12+deb13u5 gettext LANGUAGE paths: no fix anywhere (1 CVE) ─
+  # ── glibc 2.41-12+deb13u6 gettext LANGUAGE paths: fixed by Debian (1 CVE) ─
   # owner: platform — reason: CVE-2026-84243 (added 2026-10-31, first reported
-  # by the grype DB the PR #1046 scan used): `libc-bin`/`libc6`
-  # 2.41-12+deb13u5 deb CVE-2026-84243 High, no fixed version. The gettext
-  # family accepts LANGUAGE entries containing "/" or "..", so whoever controls
-  # LANGUAGE can make a program load a message catalog from any path, and a
-  # crafted .mo file can crash it or run code; it also needs another installed
-  # locale selected through LANG or LC_ALL (GLIBC-SA-2026-0025). The Debian
-  # tracker (read 2026-10-31) lists bookworm, trixie, forky and sid all
-  # vulnerable and unfixed (bug 1152640), so there is nothing to pin. Renewed
-  # 2026-11-25: the tracker still lists trixie 2.41-12+deb13u5 and forky/sid
-  # 2.43-7 vulnerable with no fixed version (`<no-dsa>`, minor issue), and the
-  # base pins the newest trixie glibc. In the
-  # images nobody but the deployment sets the environment, no locale beyond the
-  # slim base's C locale is installed, and the CMD is node, which takes its
-  # messages from its bundled ICU, not gettext. Drop this entry at the first
-  # trixie glibc update that fixes it. expiresAt: 2026-12-21
-  - vulnerability: CVE-2026-84243 # gettext LANGUAGE path traversal, unfixed in every Debian release
+  # by the grype DB the PR #1046 scan used): `libc-bin`/`libc6` deb
+  # CVE-2026-84243 High. The gettext family accepts LANGUAGE entries
+  # containing "/" or "..", so whoever controls LANGUAGE can make a program
+  # load a message catalog from any path (GLIBC-SA-2026-0025). 2026-12-09:
+  # the base now pins 2.41-12+deb13u6 (trixie-security, 2026-12-06), whose
+  # Debian changelog lists this CVE fixed (bug 1152640). The entry stays only
+  # until grype stops matching it against deb13u6, as it did for OpenSSL
+  # 3.5.10 (#2637). Unreachable meanwhile: nobody but the deployment sets the
+  # environment, only the slim base's C locale is installed, and the CMD is
+  # node, which takes its messages from its bundled ICU, not gettext.
+  # expiresAt: 2026-12-21
+  - vulnerability: CVE-2026-84243 # gettext LANGUAGE path traversal, fixed in 2.41-12+deb13u6
+
+  # ── glibc 2.41-12+deb13u6 catopen LANG paths: no fix anywhere (1 CVE) ─
+  # owner: platform — reason: CVE-2026-146837 (added 2026-12-09, first
+  # reported by the grype DB built 2026-12-09 that the PR #2642 scan used):
+  # `libc-bin`/`libc6` 2.41-12+deb13u5 deb CVE-2026-146837 High, won't fix.
+  # catopen accepts LANG entries containing "/" or equal to "..", so whoever
+  # controls LANG can make a program that calls catopen load a message
+  # catalog from any path; a crafted catalog can crash it or run code
+  # (GLIBC-SA-2026-0035, same family as CVE-2026-84243). The Debian tracker
+  # (read 2026-12-09) lists trixie 2.41-12+deb13u5 and trixie-security
+  # 2.41-12+deb13u6, forky 2.43-8 and sid 2.43-9 all vulnerable, unfixed,
+  # `<no-dsa>` minor issue, no Debian bug: nothing to pin. In the images
+  # nobody but the deployment sets LANG, no program calls catopen (the CMD is
+  # node, whose messages come from its bundled ICU), and setuid/setgid bits
+  # are stripped. Drop this at the first trixie glibc update that fixes it.
+  # expiresAt: 2026-12-21
+  - vulnerability: CVE-2026-146837 # catopen LANG path traversal, unfixed in every Debian release
+
+  # ── glibc 2.41-12+deb13u6 CP1255 MB_CUR_MAX: no fix anywhere (1 CVE) ─
+  # owner: platform — reason: CVE-2026-146838 (added 2026-12-09, same DB):
+  # `libc-bin`/`libc6` 2.41-12+deb13u5 deb CVE-2026-146838 High, won't fix.
+  # MB_CUR_MAX is 1 for the CP1255 charset, so wcrtomb/wcsrtombs into a
+  # buffer sized by MB_CUR_MAX can overflow (GLIBC-SA-2026-0036). Only the
+  # yi_US locale uses CP1255. The Debian tracker (read 2026-12-09) lists
+  # trixie, trixie-security deb13u6, forky and sid all vulnerable, unfixed,
+  # `<no-dsa>` minor issue, no Debian bug. The images install no locale but
+  # the slim base's C locale, so no process can select CP1255. Drop this at
+  # the first trixie glibc update that fixes it. expiresAt: 2026-12-21
+  - vulnerability: CVE-2026-146838 # CP1255 wcrtomb overflow (yi_US only), unfixed in every Debian release
 
   # ── libgcc-s1 / libstdc++6 / gcc-14-base 14.2.0-19: no fix yet (1 CVE) ─
   # owner: platform — reason: CVE-2026-102010 (High) appeared in grype's
