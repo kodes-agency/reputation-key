@@ -19,7 +19,8 @@
 // (the caller owns it). A handler that starts the work and returns nothing
 // (`() => void run()`) passes; the contract is for work the button waits on.
 //
-// COST. One program build, the time of `tsc --noEmit`: about 40 s.
+// COST. One program build with the TypeScript 6 API (the `typescript`
+// package, not the TypeScript 7 `tsc`): about 8 s.
 //
 // FIXING A HIT. Pass `pending` from the action's state, as
 // `src/components/ui/button.tsx` documents, usually `useAction`'s `isPending`

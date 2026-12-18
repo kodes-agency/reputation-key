@@ -7,6 +7,8 @@ import {
   collectUncheckedIndexDiagnostics,
   compilerOptionsOf,
   countsOf,
+  diagnosticsOfRun,
+  type TscRun,
 } from './check-unchecked-indexed-access'
 import { INVOKED_TYPESCRIPT_PROJECTS } from './check-typescript-project-coverage'
 import { compareWithBaseline, parseBaseline, serializeBaseline } from './ratchet-baseline'
@@ -94,6 +96,32 @@ describe('noUncheckedIndexedAccess ratchet', () => {
 
     expect(() => collectUncheckedIndexDiagnostics(root, ['tsconfig.json'])).toThrow(
       /could not set the project up/,
+    )
+  })
+
+  it('stops when the compiler crashes part-way, whatever it printed before', () => {
+    const crashed: TscRun = {
+      args: ['-p', 'tsconfig.json'],
+      status: 2,
+      signal: null,
+      stdout: "unguarded.ts(1,58): error TS2532: Object is possibly 'undefined'.\n",
+      stderr: 'panic: runtime error: index out of range\n',
+    }
+
+    expect(() => diagnosticsOfRun(root, crashed)).toThrow(/panic: runtime error/)
+  })
+
+  it('stops on a failed run that reports no diagnostic', () => {
+    const silent: TscRun = {
+      args: ['-p', 'tsconfig.json'],
+      status: 2,
+      signal: null,
+      stdout: '',
+      stderr: '',
+    }
+
+    expect(() => diagnosticsOfRun(root, silent)).toThrow(
+      /exited with 2 but reported nothing/,
     )
   })
 

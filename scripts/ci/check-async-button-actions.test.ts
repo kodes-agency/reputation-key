@@ -1,9 +1,12 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import ts from 'typescript'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { findAsyncActionsWithoutPending } from './check-async-button-actions'
+import {
+  findAsyncActionsWithoutPending,
+  loadRepositoryProgram,
+} from './check-async-button-actions'
 
 const OPTIONS: ts.CompilerOptions = {
   strict: true,
@@ -83,5 +86,15 @@ describe('async button actions use pending', () => {
     expect(lines(jsx, 'src/screen.stories.tsx')).toEqual([])
     expect(lines(jsx, 'src/__fixtures__/screen.tsx')).toEqual([])
     expect(lines(jsx, 'scripts/screen.tsx')).toEqual([])
+  })
+
+  it('checks every project pnpm typecheck runs, on the base options', () => {
+    // An empty program finds no hit, so a loader that lost files would pass.
+    const root = resolve(import.meta.dirname, '../..')
+    const input = loadRepositoryProgram(root)
+
+    expect(input.rootNames).toContain(resolve(root, 'src/start.ts'))
+    expect(input.rootNames).toContain(resolve(root, 'scripts/seed-e2e-user.ts'))
+    expect(input.options.strict).toBe(true)
   })
 })

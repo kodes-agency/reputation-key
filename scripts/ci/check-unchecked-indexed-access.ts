@@ -70,20 +70,38 @@ function compilerPath(): string {
   return resolve(dirname(manifestPath), manifest.bin.tsc)
 }
 
-function runTsc(root: string, args: readonly string[]): string {
+/** What one compiler run left behind. */
+export type TscRun = Readonly<{
+  args: readonly string[]
+  status: number | null
+  signal: string | null
+  stdout: string
+  stderr: string
+}>
+
+function runTsc(root: string, args: readonly string[]): TscRun {
   const result = spawnSync(process.execPath, [compilerPath(), ...args], {
     cwd: root,
     encoding: 'utf8',
     maxBuffer: MAX_OUTPUT_BYTES,
   })
   if (result.error) throw result.error
-  // 0: clean; 1 and 2: diagnostics were reported. Anything else is a crash.
-  if (result.status === null || result.status > 2) {
+  const { status, signal, stdout, stderr } = result
+  return { args, status, signal, stdout, stderr }
+}
+
+/**
+ * The output of a run that finished. Exit 0 is clean and 1 or 2 report
+ * diagnostics, all on stdout. A crash (a Go panic) writes to stderr, and can
+ * exit 2 with the check unfinished, so stderr output fails the run.
+ */
+function finishedOutput(run: TscRun): string {
+  if (run.status === null || run.status > 2 || run.stderr.trim() !== '') {
     throw new Error(
-      `tsc ${args.join(' ')} exited with ${result.status ?? result.signal}: ${result.stderr}`,
+      `tsc ${run.args.join(' ')} exited with ${run.status ?? run.signal}: ${run.stderr}`,
     )
   }
-  return result.stdout
+  return run.stdout
 }
 
 function isRepositorySource(root: string, file: string): boolean {
@@ -96,16 +114,21 @@ function isRepositorySource(root: string, file: string): boolean {
   )
 }
 
-/** Parses `tsc --pretty false` output; any line it cannot place is an error. */
-function parseDiagnostics(root: string, output: string): Map<string, Set<string>> {
+/**
+ * The repository diagnostics of one finished run of `tsc --pretty false`. A
+ * line it cannot place is an error, and so is a failed run that reports no
+ * diagnostic at all.
+ */
+export function diagnosticsOfRun(root: string, run: TscRun): Map<string, Set<string>> {
   const perFile = new Map<string, Set<string>>()
+  let reported = 0
   let current: { file: string; text: string } | undefined
   const flush = (): void => {
     if (!current || !isRepositorySource(root, current.file)) return
     const path = relative(root, resolve(root, current.file))
     perFile.set(path, (perFile.get(path) ?? new Set()).add(current.text))
   }
-  for (const line of output.split(/\r?\n/)) {
+  for (const line of finishedOutput(run).split(/\r?\n/)) {
     if (line.trim() === '') continue
     const match = DIAGNOSTIC_LINE.exec(line)?.groups
     if (match?.file?.endsWith('.json')) {
@@ -113,6 +136,7 @@ function parseDiagnostics(root: string, output: string): Map<string, Set<string>
     }
     if (match) {
       flush()
+      reported += 1
       current = {
         file: match.file ?? '',
         text: `${match.line}:${match.column} ${match.code} ${match.message}`,
@@ -124,6 +148,11 @@ function parseDiagnostics(root: string, output: string): Map<string, Set<string>
     }
   }
   flush()
+  if (run.status !== 0 && reported === 0) {
+    throw new Error(
+      `tsc ${run.args.join(' ')} exited with ${run.status} but reported nothing`,
+    )
+  }
   return perFile
 }
 
@@ -135,15 +164,8 @@ export function collectDiagnostics(
 ): IndexDiagnostics {
   const merged = new Map<string, Set<string>>()
   for (const project of projects) {
-    const output = runTsc(root, [
-      '-p',
-      project,
-      '--noEmit',
-      '--pretty',
-      'false',
-      ...flags,
-    ])
-    for (const [file, found] of parseDiagnostics(root, output)) {
+    const run = runTsc(root, ['-p', project, '--noEmit', '--pretty', 'false', ...flags])
+    for (const [file, found] of diagnosticsOfRun(root, run)) {
       merged.set(file, new Set([...(merged.get(file) ?? []), ...found]))
     }
   }
@@ -172,7 +194,9 @@ export function compilerOptionsOf(
   root: string,
   project: string,
 ): Record<string, unknown> {
-  const shown = JSON.parse(runTsc(root, ['-p', project, '--showConfig'])) as {
+  const shown = JSON.parse(
+    finishedOutput(runTsc(root, ['-p', project, '--showConfig'])),
+  ) as {
     compilerOptions?: Record<string, unknown>
   }
   return shown.compilerOptions ?? {}
