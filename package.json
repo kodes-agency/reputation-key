@@ -21,10 +21,10 @@
     "local:doctor": "node scripts/local-doctor.mjs",
     "local:down": "pnpm e2e:stack:down",
     "verify": "pnpm lint:ci && pnpm typecheck && pnpm format:check && pnpm test:unit",
-    "lint": "eslint . --max-warnings 23 && node scripts/check-architecture-boundary-controls.mjs && node scripts/check-lint-suppressions.mjs",
+    "lint": "oxlint --disable-nested-config --max-warnings 23 && node scripts/check-architecture-boundary-controls.mjs && node scripts/check-lint-suppressions.mjs",
     "lint:static": "pnpm lint && node scripts/check-google-provider-identifiers.mjs && pnpm check:runtime-environment-contract && pnpm check:migration-journal && pnpm check:layout && pnpm check:test-only-modules && pnpm check:test-text-reads && pnpm check:doc-references && pnpm check:expiry-markers && pnpm check:rules-map",
     "lint:ci": "pnpm lint:static && pnpm check:unchecked-indexed-access && pnpm check:async-button-actions",
-    "lint:fix": "eslint . --fix",
+    "lint:fix": "oxlint --disable-nested-config --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test:unit": "vitest run --project=unit",
@@ -123,7 +123,6 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.1",
     "@napi-rs/canvas": "1.1.0",
     "@playwright/test": "1.63.0",
     "@sentry/esbuild-plugin": "5.4.0",
@@ -149,8 +148,6 @@
     "@vitest/browser-playwright": "4.1.11",
     "@vitest/coverage-v8": "4.1.11",
     "drizzle-kit": "0.31.10",
-    "eslint": "10.11.0",
-    "eslint-config-prettier": "^10.1.8",
     "eslint-import-resolver-typescript": "^4.4.5",
     "eslint-plugin-boundaries": "^7.2.0",
     "eslint-plugin-react-hooks": "7.1.1",
@@ -158,10 +155,12 @@
     "fallow": "3.27.0",
     "fast-check": "4.10.2",
     "husky": "9.1.7",
+    "ignore": "5.3.2",
     "jsqr": "1.4.0",
     "lint-staged": "17.5.1",
     "nitro": "3.0.261103-rc",
     "opencc-js": "1.4.2",
+    "oxlint": "1.98.0",
     "pdfjs-dist": "6.5.438",
     "pino-pretty": "13.1.3",
     "prettier": "3.9.8",
@@ -171,17 +170,16 @@
     "tsup": "8.5.1",
     "tsx": "4.23.15",
     "typescript": "npm:@typescript/typescript6@6.0.2",
-    "typescript-eslint": "8.70.0",
     "vite": "8.4.0",
     "vitest": "4.1.11"
   },
   "lint-staged": {
     "*.{ts,tsx}": [
-      "eslint --fix",
+      "oxlint --disable-nested-config --fix --no-error-on-unmatched-pattern",
       "prettier --write"
     ],
     "*.{js,jsx,mjs,cjs}": [
-      "eslint --fix",
+      "oxlint --disable-nested-config --fix --no-error-on-unmatched-pattern",
       "prettier --write"
     ],
     "*.{json,md,yaml,yml}": [
@@ -190,8 +188,10 @@
   },
   "pnpm": {
     "overrides": {
+      "@tanstack/eslint-plugin-query>@typescript-eslint/utils": "link:./tooling/typescript-eslint-utils-lite",
       "cross-spawn": "7.1.2",
       "esbuild": "0.28.2",
+      "eslint": "-",
       "handlebars": "4.7.10",
       "hono": "4.12.34",
       "js-yaml": "4.3.2",

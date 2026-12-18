@@ -104,7 +104,7 @@ export function useStaffInstall(enabled = true) {
     }
     if (installed || seen) return
     // Browser install support has no server value; read it once after hydration.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // eslint-disable-next-line react-hooks-js/set-state-in-effect
     setKind(staffInstallKind(navigator.userAgent, false))
     const openedAt = Date.now()
     const offered = (event: Event) => {

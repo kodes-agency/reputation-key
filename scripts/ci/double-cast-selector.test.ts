@@ -57,7 +57,7 @@ describe('double cast through unknown', () => {
 
   it('is silenced by a disable comment with a reason', () => {
     const code = [
-      '// eslint-disable-next-line no-restricted-syntax -- branded at the boundary',
+      '// eslint-disable-next-line local/no-restricted-syntax -- branded at the boundary',
       'const a = value as unknown as Row',
     ].join('\n')
     expect(hits(code)).toBe(0)

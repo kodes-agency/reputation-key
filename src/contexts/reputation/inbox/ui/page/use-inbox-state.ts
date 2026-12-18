@@ -57,7 +57,7 @@ function useViewedUpToLatch(
   }>({ organizationId: undefined, value: undefined })
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the first successful server page is an external watermark snapshot; latch it once so the visit mutation cannot erase row dots
+    // eslint-disable-next-line react-hooks-js/set-state-in-effect -- the first successful server page is an external watermark snapshot; latch it once so the visit mutation cannot erase row dots
     setLatch((current) => {
       if (current.organizationId !== organizationId) {
         return { organizationId, value: pageViewedUpTo }
