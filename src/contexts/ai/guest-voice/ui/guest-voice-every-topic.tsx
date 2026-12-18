@@ -31,7 +31,7 @@ const TOPIC_BADGES: StatusMap<TopicBadge> = {
   neutral_only: { label: NEUTRAL_ONLY_WORDS, tone: 'neutral' },
 }
 
-export function topicBadge(row: TopicRow): TopicBadge {
+function topicBadge(row: TopicRow): TopicBadge {
   return isNeutralOnly(row.assessment) ? 'neutral_only' : row.assessment.status
 }
 

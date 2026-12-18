@@ -36,11 +36,9 @@ export type GuestVoiceKeyParts = Readonly<{
 }>
 
 /** Waits after the first four reads of a visit: rechecks at 10, 20, 40 and 70 seconds. */
-export const GUEST_VOICE_FIRST_READ_DELAYS_MILLIS = [
-  10_000, 10_000, 20_000, 30_000,
-] as const
+const GUEST_VOICE_FIRST_READ_DELAYS_MILLIS = [10_000, 10_000, 20_000, 30_000] as const
 /** Then once a minute while the selected period still has work. */
-export const GUEST_VOICE_POLL_MILLIS = 60_000
+const GUEST_VOICE_POLL_MILLIS = 60_000
 
 const PAGE_KEY_LENGTH = 8
 const DETAIL_KEY_LENGTH = 12

@@ -99,7 +99,7 @@ export type GuestVoiceBuild = Readonly<{
   read: GuestVoiceV2Ready
 }>
 
-export function sectionInput(input: GuestVoiceBuildInput): SectionInput {
+function sectionInput(input: GuestVoiceBuildInput): SectionInput {
   const allReviews = input.population.stars.reduce((sum, count) => sum + count, 0)
   return {
     groups: input.groups,
@@ -117,9 +117,7 @@ export function sectionInput(input: GuestVoiceBuildInput): SectionInput {
   }
 }
 
-export function guestVoiceWindowContext(
-  build: GuestVoiceBuildInput,
-): GuestVoiceWindowContext {
+function guestVoiceWindowContext(build: GuestVoiceBuildInput): GuestVoiceWindowContext {
   return {
     window: build.window,
     startLocalDate: build.startLocalDate,
@@ -154,7 +152,7 @@ function inboxSearchHref(
 }
 
 /** The staff-praise Inbox search, for a reader who may search; null for any other. */
-export function staffPraiseHref(
+function staffPraiseHref(
   build: Pick<GuestVoiceBuildInput, 'propertyId' | 'startLocalDate' | 'endLocalDate'>,
   inboxSearch: GuestVoiceInboxSearch,
 ): string | null {

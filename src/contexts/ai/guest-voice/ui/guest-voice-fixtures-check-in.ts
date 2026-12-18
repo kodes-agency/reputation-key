@@ -373,7 +373,7 @@ function periodRead(input: ScenarioInput) {
 }
 
 /** A full page (`ready`), built exactly as the server projects it. */
-export function fullPageOf(input: ScenarioInput): GuestVoiceFullRead {
+function fullPageOf(input: ScenarioInput): GuestVoiceFullRead {
   return {
     ...periodRead(input),
     status: 'ready',

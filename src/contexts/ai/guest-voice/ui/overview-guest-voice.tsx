@@ -249,6 +249,64 @@ function overviewChanges(
 }
 
 /**
+ * What a period read says: its counts-only answer (with why it may still change), or its
+ * findings: the sentence and the lead praise and complaint, or that none stands out.
+ */
+function PeriodFindings({
+  propertyId,
+  model,
+  counts,
+  searchPermitted,
+}: Readonly<{
+  propertyId: string
+  model: OverviewGuestVoiceModel
+  counts: ReturnType<typeof countsAnswer> | null
+  searchPermitted: boolean
+}>) {
+  if (counts) {
+    return (
+      <>
+        <p className="text-sm">{counts.answer}</p>
+        {counts.offerRetry && counts.hint ? (
+          <p className="text-sm text-muted-foreground">{counts.hint}</p>
+        ) : null}
+      </>
+    )
+  }
+  const { complaint, praise, sentence } = model
+  if (!praise && !complaint) {
+    return (
+      <p className="text-sm">No issue or praise stands out in the reviews assessed.</p>
+    )
+  }
+  return (
+    <>
+      {sentence === null ? null : <p className="text-sm font-medium">{sentence}</p>}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        {praise ? (
+          <IssueChip
+            tone="praise"
+            issue={praise}
+            model={model}
+            propertyId={propertyId}
+            searchPermitted={searchPermitted}
+          />
+        ) : null}
+        {complaint ? (
+          <IssueChip
+            tone="complaint"
+            issue={complaint}
+            model={model}
+            propertyId={propertyId}
+            searchPermitted={searchPermitted}
+          />
+        ) : null}
+      </div>
+    </>
+  )
+}
+
+/**
  * A period read's row. A counts-only answer a read can still change (a start not yet
  * checked, a facts gap, a 12-month total that can't be checked) says why and offers this
  * row's own Try again beside the way to the page; a settled answer stays one sentence.
@@ -265,8 +323,7 @@ function PeriodRow({
   const model = useMemo(() => overviewGuestVoiceModel(read), [read])
   const changes = useMemo(() => overviewChanges(read, model), [read, model])
   const counts = read.status === 'ready' ? null : countsAnswer(read)
-  const searchPermitted = read.inboxSearch === 'permitted'
-  const { serious, complaint, praise, sentence } = model
+  const { serious } = model
   const readMore = (
     <ReadMore
       propertyId={propertyId}
@@ -291,40 +348,12 @@ function PeriodRow({
         <SeriousLead propertyId={propertyId} serious={serious} />
       ) : null}
       <GuestVoiceCoverage coverage={read.coverage.selected} />
-      {counts ? (
-        <>
-          <p className="text-sm">{counts.answer}</p>
-          {counts.offerRetry && counts.hint ? (
-            <p className="text-sm text-muted-foreground">{counts.hint}</p>
-          ) : null}
-        </>
-      ) : !praise && !complaint ? (
-        <p className="text-sm">No issue or praise stands out in the reviews assessed.</p>
-      ) : (
-        <>
-          {sentence === null ? null : <p className="text-sm font-medium">{sentence}</p>}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-            {praise ? (
-              <IssueChip
-                tone="praise"
-                issue={praise}
-                model={model}
-                propertyId={propertyId}
-                searchPermitted={searchPermitted}
-              />
-            ) : null}
-            {complaint ? (
-              <IssueChip
-                tone="complaint"
-                issue={complaint}
-                model={model}
-                propertyId={propertyId}
-                searchPermitted={searchPermitted}
-              />
-            ) : null}
-          </div>
-        </>
-      )}
+      <PeriodFindings
+        propertyId={propertyId}
+        model={model}
+        counts={counts}
+        searchPermitted={read.inboxSearch === 'permitted'}
+      />
     </Row>
   )
 }

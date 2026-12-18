@@ -23,6 +23,7 @@ import { GuestVoiceFixFirst } from './guest-voice-fix-first'
 import { GuestVoiceGuestsLove } from './guest-voice-guests-love'
 import type { GuestVoiceDrawerRead } from './guest-voice-issue-drawer'
 import { GuestVoiceNotEnough } from './guest-voice-not-enough'
+import type { GuestVoiceRetry } from './guest-voice-reads'
 import type { GuestVoiceGoalFacts } from './guest-voice-rating-goal-words'
 import { GuestVoiceUrgent } from './guest-voice-urgent'
 import { GuestVoiceRatingTrend } from './guest-voice-rating-trend'
@@ -35,9 +36,6 @@ const DetailSheet = lazy(() =>
     default: module.GuestVoiceIssueDrawer,
   })),
 )
-
-/** A manual recheck of the page read: reload-aware through `useReadRetry` where it is pressed. */
-export type GuestVoiceRetry = Readonly<{ onRetry: () => void; retrying: boolean }>
 
 /** The URL-backed detail: its target, its read in every state, and how it moves. */
 export type GuestVoiceDrawerHost = Readonly<{

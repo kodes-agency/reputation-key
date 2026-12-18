@@ -265,7 +265,7 @@ export function currentGuestVoiceReadNumber(
  * lose their data, after their reads are cancelled, so a late or reverted answer
  * cannot bring anything back. Only after a refusal do returns stop rechecking.
  */
-export function forgetGuestVoiceProperty(
+function forgetGuestVoiceProperty(
   client: QueryClient,
   propertyId: string,
   error: unknown,

@@ -195,7 +195,7 @@ const INSPECTION_KEYS = new Set([
 ])
 
 /** A port double that fails on any member it was not given. */
-export function strictPort<T extends object>(name: string, members: T): T {
+function strictPort<T extends object>(name: string, members: T): T {
   return new Proxy(members, {
     get(target, property, receiver) {
       if (

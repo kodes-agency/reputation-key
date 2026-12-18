@@ -124,7 +124,7 @@ export const SELECTED = {
   endLocalDate: '2026-10-30',
 } as const
 /** The 365 days before it. */
-export const COMPARISON = {
+const COMPARISON = {
   startLocalDate: addDays(SELECTED.startLocalDate, -365),
   endLocalDate: addDays(SELECTED.startLocalDate, -1),
 } as const
@@ -164,7 +164,7 @@ function starOnlyRow(star: StarOnly) {
 }
 
 /** Review's snapshot of the spec: every comment and rating once, versioned. */
-export function interactivePopulation(spec: InteractiveSpec = {}): SelectedPopulation {
+function interactivePopulation(spec: InteractiveSpec = {}): SelectedPopulation {
   const comments = [
     ...(spec.assessed ?? []),
     ...(spec.pending ?? []),
@@ -205,7 +205,7 @@ function dated(fact: GuestVoiceReview): GuestVoiceDatedUnavailableReview {
 }
 
 /** The locked facts read of the spec: results, exclusions and each comment's settlement. */
-export function interactiveFacts(spec: InteractiveSpec = {}): InteractivePeriodFacts {
+function interactiveFacts(spec: InteractiveSpec = {}): InteractivePeriodFacts {
   const settled = (
     reviews: readonly GuestVoiceReview[] | undefined,
     outcome: GuestVoiceCandidateOutcome,

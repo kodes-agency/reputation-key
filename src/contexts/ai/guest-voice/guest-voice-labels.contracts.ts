@@ -15,8 +15,6 @@ import {
 } from '#/shared/analysis/review-topic-taxonomy'
 import type { Sense } from './guest-voice-v2-facts.contracts'
 
-export const GUEST_VOICE_LABELS_VERSION = 'guest-voice-labels-v1' as const
-
 /** sha256 of `JSON.stringify(Object.entries(GUEST_VOICE_OBJECT_LABELS).sort())`. */
 export const GUEST_VOICE_OBJECT_LABELS_DIGEST =
   '5bd2289b9de61bed5d795ad2587c47310d4e4cb634a33904044ade3b40115742' as const
@@ -510,6 +508,58 @@ function byOrder(left: LabelEntry, right: LabelEntry): number {
   return left.order.localeCompare(right.order) || left.key.localeCompare(right.key)
 }
 
+/** The topics manager labels claim, by their text. */
+function managerTopicsByText(
+  managers: readonly LabelEntry[],
+): ReadonlyMap<string, ReadonlySet<ReviewTopicV3>> {
+  const byText = new Map<string, Set<ReviewTopicV3>>()
+  for (const m of managers) {
+    if (m.topic === null) continue
+    const topics = byText.get(m.text)
+    if (topics) topics.add(m.topic)
+    else byText.set(m.text, new Set([m.topic]))
+  }
+  return byText
+}
+
+/**
+ * Gives each label of one colliding group its fixed topic, into `texts`, when the
+ * collision spans topics (with those manager labels of the same text claim) and the
+ * topic is new information.
+ */
+function addTopics(
+  group: readonly LabelEntry[],
+  managerTopics: ReadonlyMap<string, ReadonlySet<ReviewTopicV3>>,
+  texts: Map<string, string>,
+): void {
+  const topics = new Set(managerTopics.get(group[0]?.text ?? '') ?? [])
+  for (const entry of group) if (entry.topic !== null) topics.add(entry.topic)
+  if (topics.size < 2) return
+  for (const entry of group) {
+    const topic = entry.topic === null ? null : REVIEW_TOPIC_LABELS_V3[entry.topic]
+    if (topic !== null && topic !== entry.text)
+      texts.set(entry.key, `${entry.text} (${topic})`)
+  }
+}
+
+/** Numbers each colliding group's labels in `order`, into `texts`, skipping any in use. */
+function numberGroups(
+  colliding: readonly (readonly LabelEntry[])[],
+  texts: Map<string, string>,
+  occupied: Set<string | undefined>,
+): void {
+  for (const group of colliding) {
+    let n = 0
+    for (const entry of [...group].sort(byOrder)) {
+      const base = texts.get(entry.key) ?? entry.text
+      n += 1
+      while (occupied.has(`${base} · ${n}`)) n += 1
+      occupied.add(`${base} · ${n}`)
+      texts.set(entry.key, `${base} · ${n}`)
+    }
+  }
+}
+
 /**
  * Tells apart equal automatic labels in one view and sentiment. Pass the complete set,
  * collapsed and hidden entries included; the result depends on the set, not its order.
@@ -523,40 +573,18 @@ export function distinguishLabels(
   const managers = entries.filter((e) => e.source === 'manager')
   const automatic = entries.filter((e) => e.source === 'automatic')
   const managerTexts = new Set(managers.map((e) => e.text))
-  const managerTopics = new Map<string, Set<ReviewTopicV3>>()
-  for (const m of managers) {
-    if (m.topic === null) continue
-    const topics = managerTopics.get(m.text)
-    if (topics) topics.add(m.topic)
-    else managerTopics.set(m.text, new Set([m.topic]))
-  }
+  const managerTopics = managerTopicsByText(managers)
   const texts = new Map(automatic.map((e) => [e.key, e.text]))
-  for (const group of collidingGroups(automatic, texts, managerTexts)) {
-    const topics = new Set(managerTopics.get(group[0]?.text ?? '') ?? [])
-    for (const entry of group) if (entry.topic !== null) topics.add(entry.topic)
-    if (topics.size < 2) continue
-    for (const entry of group) {
-      const topic = entry.topic === null ? null : REVIEW_TOPIC_LABELS_V3[entry.topic]
-      if (topic !== null && topic !== entry.text)
-        texts.set(entry.key, `${entry.text} (${topic})`)
-    }
-  }
+  // The groups are found once, before any topic is added.
+  for (const group of collidingGroups(automatic, texts, managerTexts))
+    addTopics(group, managerTopics, texts)
   const colliding = collidingGroups(automatic, texts, managerTexts)
   const numbered = new Set(colliding.flat().map((e) => e.key))
   const occupied = new Set([
     ...managerTexts,
     ...automatic.filter((e) => !numbered.has(e.key)).map((e) => texts.get(e.key)),
   ])
-  for (const group of colliding) {
-    let n = 0
-    for (const entry of [...group].sort(byOrder)) {
-      const base = texts.get(entry.key) ?? entry.text
-      n += 1
-      while (occupied.has(`${base} · ${n}`)) n += 1
-      occupied.add(`${base} · ${n}`)
-      texts.set(entry.key, `${base} · ${n}`)
-    }
-  }
+  numberGroups(colliding, texts, occupied)
   return new Map(
     entries.map((e) => [
       e.key,

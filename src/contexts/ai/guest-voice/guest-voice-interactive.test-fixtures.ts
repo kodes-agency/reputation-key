@@ -442,6 +442,15 @@ function monthsOf(dates: Dates): readonly Dates[] {
   return [month, ...monthsOf({ ...dates, startLocalDate: addDays(end, 1) })]
 }
 
+/** The month key and whether either end of a month clipped to the dates is cut short. */
+function monthMarks(month: Dates) {
+  return {
+    month: month.startLocalDate.slice(0, 7),
+    partialStart: !month.startLocalDate.endsWith('-01'),
+    partialEnd: month.endLocalDate !== monthEnd(month.startLocalDate),
+  }
+}
+
 /** Calendar months clipped to `dates`, each with ten assessed comments and its support. */
 export function supportMonths(
   dates: Dates,
@@ -449,9 +458,7 @@ export function supportMonths(
 ): readonly GuestVoiceSupportMonth[] {
   return monthsOf(dates).map((month, index) => ({
     ...month,
-    month: month.startLocalDate.slice(0, 7),
-    partialStart: !month.startLocalDate.endsWith('-01'),
-    partialEnd: month.endLocalDate !== monthEnd(month.startLocalDate),
+    ...monthMarks(month),
     reviewCount: support[index] ?? 0,
     coverage: knownPeriod(month, 10),
   }))
@@ -475,9 +482,7 @@ export function lateTrend(dates: Dates, recentStart: string): GuestVoiceRatingTr
     population: 'current_reviews_with_text',
     months: months.map((month, index) => ({
       ...month,
-      month: month.startLocalDate.slice(0, 7),
-      partialStart: !month.startLocalDate.endsWith('-01'),
-      partialEnd: month.endLocalDate !== monthEnd(month.startLocalDate),
+      ...monthMarks(month),
       ...(index === months.length - 1 ? LATE_COMMENTS : NO_COMMENTS),
     })),
     before: {

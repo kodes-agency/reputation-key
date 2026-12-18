@@ -91,18 +91,6 @@ export function issueTitles(
   )
 }
 
-/** An effective cause row can name the thing even before issue grouping is available. */
-export function mentionCauseTitle(
-  mention: GuestVoiceMention,
-  group: GuestVoiceIssueGroup | undefined,
-): string {
-  if (group?.displayName?.trim()) return group.displayName
-  const thing = group?.canonicalThing ?? mention.thing
-  const name = thing ? capitalized(thing) : REVIEW_TOPIC_LABELS_V3[mention.topic]
-  const cause = mention.cause?.trim().toLowerCase()
-  return cause ? `${name} — ${cause}` : name
-}
-
 /** The labels of one issue in one sense on an interactive read. */
 export type InteractiveIssueLabel = Readonly<{
   /** The headline: may end in a cause every counted review gives. */
@@ -127,7 +115,7 @@ function issueMentions(
 }
 
 /** A tabled cause that every counted review gives for this issue and sense, if any. */
-export function unanimousCause(tally: IssueTally, topic: ReviewTopicV3): string | null {
+function unanimousCause(tally: IssueTally, topic: ReviewTopicV3): string | null {
   const everyone = causeCounts(tally).find(
     ({ cause, reviewCount }) =>
       reviewCount === tally.reviews.length &&

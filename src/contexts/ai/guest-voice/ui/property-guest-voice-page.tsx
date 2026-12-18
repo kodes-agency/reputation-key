@@ -10,12 +10,8 @@ import type { GuestVoiceRange } from '#/shared/dashboard/dashboard-range'
 import { GuestVoiceHowWeCount } from './guest-voice-how-we-count'
 import { GuestVoiceRatingGoal } from './guest-voice-rating-goal'
 import type { GuestVoiceGoalFacts } from './guest-voice-rating-goal-words'
-import {
-  GuestVoiceV2Body,
-  hasPeriod,
-  type GuestVoiceRetry,
-  type GuestVoiceV2View,
-} from './guest-voice-v2-body'
+import { GuestVoiceV2Body, hasPeriod, type GuestVoiceV2View } from './guest-voice-v2-body'
+import type { GuestVoiceRetry } from './guest-voice-reads'
 import { GUEST_VOICE_V2_RANGE_OPTIONS } from './property-guest-voice-ranges'
 import {
   GuestVoiceDisabled,

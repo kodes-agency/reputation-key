@@ -19,6 +19,8 @@ import {
   useQueryClient,
   type QueryClient,
   type QueryFunctionContext,
+  type QueryKey,
+  type UseQueryResult,
 } from '@tanstack/react-query'
 import { useReadRetry } from '#/components/hooks/use-read-retry'
 import type { GuestVoiceRange } from '#/shared/dashboard/dashboard-range'
@@ -62,11 +64,7 @@ import {
   isGuestVoiceSearchWithdrawn,
 } from './guest-voice-read-withdrawals'
 
-export {
-  isGuestVoiceCacheEntry,
-  nextGuestVoiceReadDelayMillis,
-  type GuestVoicePageEntry,
-} from '../guest-voice-reads.contracts'
+export { type GuestVoicePageEntry } from '../guest-voice-reads.contracts'
 export {
   GuestVoiceReadRetired,
   guestVoiceRequestError,
@@ -75,11 +73,7 @@ export {
   isGuestVoiceRefusal,
   isGuestVoiceSessionChange,
 } from './guest-voice-read-errors'
-export {
-  guestVoicePageWithin,
-  isGuestVoiceSearchWithdrawn,
-  settleGuestVoiceDetail,
-} from './guest-voice-read-withdrawals'
+export { settleGuestVoiceDetail } from './guest-voice-read-withdrawals'
 export {
   currentGuestVoiceReadNumber,
   guestVoiceReadFence,
@@ -314,6 +308,107 @@ type ShownRead = Readonly<{
   range: GuestVoiceReadRange
 }>
 
+/** This visit's accepted read of the key: trusted, and one this visit may show. */
+function acceptedEntry(
+  client: QueryClient,
+  result: Pick<UseQueryResult<GuestVoicePageEntry>, 'status' | 'data'>,
+  key: Readonly<{ queryKey: QueryKey; queryHash: string }>,
+  entry: GuestVoiceVisitEntry,
+): GuestVoicePageEntry | null {
+  const { data } = result
+  if (result.status === 'error' || data === undefined) return null
+  if (!isTrustedGuestVoiceData(key.queryKey, data)) return null
+  return data.readNumber >=
+    guestVoiceVisibleFrom(client, key.queryKey, key.queryHash, entry)
+    ? data
+    : null
+}
+
+/**
+ * What to remember of the read drawn now for this reader and property, or `undefined`
+ * to keep what is remembered: the last read drawn (the previous range while another
+ * loads), as it is now. An entry stripped of search, or hidden as disabled, keeps its
+ * number but is a new answer. A refusal or failure forgets it.
+ */
+function nextShown(
+  shown: ShownRead | null,
+  accepted: GuestVoicePageEntry | null,
+  now: Readonly<{ failed: boolean; scopeKey: string; range: GuestVoiceReadRange }>,
+): ShownRead | null | undefined {
+  if (accepted === null) return now.failed && shown !== null ? null : undefined
+  const same =
+    shown?.readNumber === accepted.readNumber &&
+    shown.page === accepted.page &&
+    shown.scopeKey === now.scopeKey
+  if (same) return undefined
+  return {
+    scopeKey: now.scopeKey,
+    page: accepted.page,
+    readNumber: accepted.readNumber,
+    range: now.range,
+  }
+}
+
+/** The same reader's previous range of this property, held while `range` is read. */
+function heldRead(
+  keepPreviousRange: boolean | undefined,
+  shown: ShownRead | null,
+  scopeKey: string,
+  range: GuestVoiceReadRange,
+): ShownRead | null {
+  return keepPreviousRange && shown?.scopeKey === scopeKey && shown.range !== range
+    ? shown
+    : null
+}
+
+/**
+ * A failed read: a refusal, or a failure the browser shows. On the server a failed read
+ * stays loading: errors are never sent to the browser (only completed answers are),
+ * which starts loading and reads for itself, so both render the same placeholder.
+ */
+function failedReadState(
+  error: unknown,
+  retry: GuestVoiceRetry,
+): GuestVoicePageReadState {
+  if (isGuestVoiceRefusal(error)) return { status: 'denied', error }
+  if (environmentManager.isServer()) return { status: 'loading' }
+  return { status: 'failed', error, reload: isGuestVoiceOldRelease(error), retry }
+}
+
+/**
+ * This view's part in the visit of its key, while mounted: the shared schedule's reads,
+ * rechecks and retries. Entries of an earlier reader are retired first. `recheck` keeps
+ * its identity across renders.
+ */
+function useGuestVoiceVisit(
+  client: QueryClient,
+  scope: GuestVoiceReaderScope | null,
+  options: ReturnType<typeof guestVoicePageQuery>,
+  entry: GuestVoiceVisitEntry,
+): Readonly<{ retry: () => void; recheck: () => void }> {
+  const visit = useRef<GuestVoiceVisitHandle | null>(null)
+  useEffect(() => {
+    if (!scope) return
+    retireGuestVoiceEntries(client, scope)
+    const joined = joinGuestVoiceVisit(
+      client,
+      {
+        queryKey: options.queryKey,
+        queryHash: hashKey(options.queryKey),
+        read: () => readNow(client, options),
+      },
+      entry,
+    )
+    visit.current = joined
+    return () => {
+      if (visit.current === joined) visit.current = null
+      joined.leave()
+    }
+  }, [client, scope, options, entry])
+  const recheck = useCallback(() => visit.current?.recheck(), [])
+  return { retry: () => visit.current?.retry(), recheck }
+}
+
 /**
  * The shared page reader: one entry per reader, Organization, property and range;
  * one read in flight; reads at 10, 20, 40 and 70 seconds then every minute while the
@@ -364,106 +459,78 @@ export function useGuestVoicePageRead(
   // view may show.
   useSyncExternalStore(watchVisits, visitsVersion, visitsVersion)
 
-  const visit = useRef<GuestVoiceVisitHandle | null>(null)
-  useEffect(() => {
-    if (!scope) return
-    retireGuestVoiceEntries(client, scope)
-    const joined = joinGuestVoiceVisit(
-      client,
-      {
-        queryKey: options.queryKey,
-        queryHash: hashKey(options.queryKey),
-        read: () => readNow(client, options),
-      },
-      entry,
-    )
-    visit.current = joined
-    return () => {
-      if (visit.current === joined) visit.current = null
-      joined.leave()
-    }
-  }, [client, scope, options, entry])
-  const { tryAgain, reloading } = useReadRetry(() => visit.current?.retry())
+  const visit = useGuestVoiceVisit(client, scope, options, entry)
+  const { tryAgain, reloading } = useReadRetry(visit.retry)
   const fetching = result.fetchStatus === 'fetching'
   const retry: GuestVoiceRetry = { onRetry: tryAgain, retrying: reloading || fetching }
-  const recheck = useCallback(() => visit.current?.recheck(), [])
+  const { recheck } = visit
 
   const [shown, setShown] = useState<ShownRead | null>(null)
   const scopeKey = `${userId}\n${organizationId ?? ''}\n${propertyId}`
-  const accepted =
-    result.status !== 'error' &&
-    result.data !== undefined &&
-    isTrustedGuestVoiceData(options.queryKey, result.data) &&
-    result.data.readNumber >=
-      guestVoiceVisibleFrom(client, options.queryKey, queryHash, entry)
-      ? result.data
-      : null
-  // Remember the last read drawn for this reader and property (the previous range while
-  // another loads), as it is now: an entry stripped of search, or hidden as disabled,
-  // keeps its number but is a new answer. A refusal or failure forgets it.
-  if (accepted) {
-    if (
-      shown?.readNumber !== accepted.readNumber ||
-      shown.page !== accepted.page ||
-      shown.scopeKey !== scopeKey
-    ) {
-      setShown({ scopeKey, page: accepted.page, readNumber: accepted.readNumber, range })
-    }
-  } else if (result.status === 'error' && shown !== null) {
-    setShown(null)
-  }
+  const accepted = acceptedEntry(
+    client,
+    result,
+    { queryKey: options.queryKey, queryHash },
+    entry,
+  )
+  const remembered = nextShown(shown, accepted, {
+    failed: result.status === 'error',
+    scopeKey,
+    range,
+  })
+  if (remembered !== undefined) setShown(remembered)
 
-  let state: GuestVoicePageReadState = { status: 'loading' }
-  if (result.status === 'error') {
-    if (isGuestVoiceRefusal(result.error)) {
-      state = { status: 'denied', error: result.error }
-    } else if (!environmentManager.isServer()) {
-      state = {
-        status: 'failed',
-        error: result.error,
-        reload: isGuestVoiceOldRelease(result.error),
-        retry,
-      }
-    }
-    // On the server a failed read stays loading: errors are never sent to the browser
-    // (only completed answers are), which starts loading and reads for itself, so both
-    // render the same placeholder.
-  } else if (accepted) {
+  if (result.status === 'error') return failedReadState(result.error, retry)
+  return shownState(
+    client,
+    { scope, propertyId, queryHash, range },
+    { accepted, held: heldRead(input.keepPreviousRange, shown, scopeKey, range) },
+    { fetching, retry, recheck },
+  )
+}
+
+/**
+ * What a view draws: this visit's accepted read, else the same reader's previous range
+ * held while another is read, else loading.
+ */
+function shownState(
+  client: QueryClient,
+  view: Readonly<{
+    scope: GuestVoiceReaderScope | null
+    propertyId: string
+    queryHash: string
+    range: GuestVoiceReadRange
+  }>,
+  reads: Readonly<{ accepted: GuestVoicePageEntry | null; held: ShownRead | null }>,
+  live: Readonly<{ fetching: boolean; retry: GuestVoiceRetry; recheck: () => void }>,
+): GuestVoicePageReadState {
+  const { accepted, held } = reads
+  if (accepted) {
     const { page, readNumber } = accepted
-    state = {
+    return {
       status: 'ready',
-      page: isGuestVoiceStartStalled(client, queryHash)
+      page: isGuestVoiceStartStalled(client, view.queryHash)
         ? withUnavailableBreakdown(page)
         : page,
       answer: page,
       readNumber,
       busy: false,
-      shownRange: range,
-      fetching,
-      retry,
-      recheck,
-    }
-  } else if (
-    input.keepPreviousRange &&
-    shown?.scopeKey === scopeKey &&
-    shown.range !== range
-  ) {
-    const { readNumber, range: shownRange } = shown
-    // Held outside the cache: drawn within whatever the property withdrew since.
-    const page = scope
-      ? guestVoicePageWithin(client, scope, propertyId, shown.page)
-      : shown.page
-    state = {
-      status: 'ready',
-      page,
-      answer: page,
-      readNumber,
-      busy: true,
-      shownRange,
-      fetching,
-      retry,
-      recheck,
+      shownRange: view.range,
+      ...live,
     }
   }
-  return state
+  if (held === null) return { status: 'loading' }
+  // Held outside the cache: drawn within whatever the property withdrew since.
+  const page = view.scope
+    ? guestVoicePageWithin(client, view.scope, view.propertyId, held.page)
+    : held.page
+  return {
+    status: 'ready',
+    page,
+    answer: page,
+    readNumber: held.readNumber,
+    busy: true,
+    shownRange: held.range,
+    ...live,
+  }
 }

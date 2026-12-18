@@ -16,6 +16,7 @@ import type { Database } from '#/shared/db'
 import type { LoggerPort } from '#/shared/domain/logger.port'
 import { reviewId, type ReviewId } from '#/shared/domain/ids'
 import { trace } from '#/shared/observability/trace'
+import { logReadFailure } from './trend-population-read-failure.server'
 import {
   MAX_CURRENT_SOURCE_MEMBER_CANDIDATES,
   type CurrentSourceMemberCandidate,
@@ -37,11 +38,7 @@ const MAX_TIMEZONE_LENGTH = 64
 const MIN_LOCAL_YEAR = 1970
 const MAX_LOCAL_YEAR = 2100
 
-export const CURRENT_SOURCE_MEMBERS_READ_FAILED =
-  'review_current_source_members_read_failed'
-const MAX_CAUSE_DEPTH = 3
-const MAX_NAME_LENGTH = 64
-const CODE_SHAPE = /^[A-Za-z0-9_.:-]{1,64}$/u
+const CURRENT_SOURCE_MEMBERS_READ_FAILED = 'review_current_source_members_read_failed'
 
 type CheckedCandidate = Readonly<{
   reviewId: string
@@ -115,7 +112,7 @@ function checkCandidate(
  * asked: too many candidates, a malformed one, or one Review expected at two
  * different versions (answering by id would let either expectation pass).
  */
-export function checkCurrentSourceMembersRequest(
+function checkCurrentSourceMembersRequest(
   input: CurrentSourceMembersRequest,
 ): readonly CheckedCandidate[] | null {
   if (
@@ -214,32 +211,15 @@ export function currentSourceMembersSql(
   `
 }
 
-function codeOf(error: unknown): string | number | undefined {
-  let current = error
-  for (
-    let depth = 0;
-    depth < MAX_CAUSE_DEPTH && typeof current === 'object' && current !== null;
-    depth += 1
-  ) {
-    const { code, cause } = current as { code?: unknown; cause?: unknown }
-    if (typeof code === 'number' && Number.isSafeInteger(code)) return code
-    if (typeof code === 'string' && CODE_SHAPE.test(code)) return code
-    current = cause
-  }
-  return undefined
-}
-
-/** Names the failure's error class and SQLSTATE only: never the statement or its values. */
-function logReadFailure(logger: Pick<LoggerPort, 'warn'> | undefined, error: unknown) {
-  const errorCode = codeOf(error)
-  logger?.warn(
-    {
-      event: CURRENT_SOURCE_MEMBERS_READ_FAILED,
-      errorName:
-        error instanceof Error ? error.name.slice(0, MAX_NAME_LENGTH) : typeof error,
-      ...(errorCode === undefined ? {} : { errorCode }),
-    },
+function logMembersReadFailure(
+  logger: Pick<LoggerPort, 'warn'> | undefined,
+  error: unknown,
+) {
+  logReadFailure(
+    logger,
+    CURRENT_SOURCE_MEMBERS_READ_FAILED,
     'Current Review sources could not be checked',
+    error,
   )
 }
 
@@ -280,7 +260,7 @@ export async function readCurrentSourceMembers(
       })
       rows = result.rows as readonly Readonly<Record<string, unknown>>[]
     } catch (error) {
-      logReadFailure(logger, error)
+      logMembersReadFailure(logger, error)
       return READ_FAILED
     }
     const members = membersFrom(

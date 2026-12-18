@@ -41,7 +41,7 @@ function grantLookup(): PropertyAccessLookup {
  * `inbox.read` decision, then both `inbox.read` and `review.read` on the Property through
  * Identity's grants. Asked even when no example is wanted; a failed check grants nothing.
  */
-export async function guestVoiceInboxSearch(
+async function guestVoiceInboxSearch(
   ctx: AuthContext,
   pid: PropertyId,
 ): Promise<GuestVoiceInboxSearch> {
@@ -77,10 +77,7 @@ export async function guestVoiceInboxSearch(
  * open (Inbox applies its own grants and answers nothing outside them), and Review's
  * text-free check that each is still exactly the source that was counted.
  */
-export function guestVoiceExampleReaders(
-  ctx: AuthContext,
-  pid: PropertyId,
-): ExampleReaders {
+function guestVoiceExampleReaders(ctx: AuthContext, pid: PropertyId): ExampleReaders {
   const { inboxPublicApi, reviewPublicApi } = getContainer()
   return {
     inboxItemIds: async (ids) => {

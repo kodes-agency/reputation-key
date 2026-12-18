@@ -117,6 +117,150 @@ function stillSupports(
   return listsConcern(page, target)
 }
 
+/** An open target and the dates its detail is read for. */
+type Opened = Readonly<{
+  target: GuestVoiceDetailTarget
+  bounds: Readonly<{ startLocalDate: string; endLocalDate: string }>
+}>
+
+/** Who has which target of which property and range open: none while closed. */
+function openIdentity(
+  scope: GuestVoiceReaderScope,
+  propertyId: string,
+  range: GuestVoiceReadRange,
+  target: GuestVoiceDetailTarget | null,
+): string {
+  if (target === null) return ''
+  return JSON.stringify([
+    scope.readerId,
+    scope.organizationId,
+    propertyId,
+    range,
+    detailTargetKey(target),
+  ])
+}
+
+/** What the detail query reads: the open target and its dates, or nothing while closed. */
+function detailReadOf(opened: Opened | null) {
+  if (opened === null) return { startLocalDate: '', endLocalDate: '', target: NO_TARGET }
+  const { target, bounds } = opened
+  return {
+    startLocalDate: bounds.startLocalDate,
+    endLocalDate: bounds.endLocalDate,
+    target,
+  }
+}
+
+/** What the open target's detail answers now; nothing while closed. */
+function currentOutcome(
+  open: boolean,
+  unsupported: boolean,
+  detail: UseQueryResult<GuestVoiceDetailResult>,
+  queryKey: QueryKey,
+  page: GuestVoicePageRead,
+): Outcome {
+  if (unsupported) return { kind: 'repair', settled: VANISHED }
+  return open ? outcomeOf(detail, queryKey, page) : WAITING
+}
+
+/**
+ * The first disagreement of an opened target uses its one automatic repair: the page is
+ * read again and the detail waits for that newer read. A repair kept for another target,
+ * or one since closed, is forgotten, so reopening starts afresh. Says whether the
+ * detail still waits for the repaired page.
+ */
+function useOneRepair(
+  state: Readonly<{ kept: Repair; repair: Repair; setRepair: (repair: Repair) => void }>,
+  now: Readonly<{
+    identity: string
+    outcome: Outcome
+    page: GuestVoicePageRead
+    readNumber: number
+    target: GuestVoiceDetailTarget | null
+    refreshPage: () => void
+  }>,
+): boolean {
+  const { kept, repair, setRepair } = state
+  const { identity, outcome, page, readNumber, target, refreshPage } = now
+  if (outcome.kind === 'repair' && !repair.used) {
+    setRepair({
+      identity,
+      used: true,
+      readNumber,
+      listed: target?.kind === 'concern' && listsConcern(page, target),
+    })
+  } else if (kept !== NO_REPAIR && kept.identity !== identity) {
+    setRepair(NO_REPAIR)
+  }
+  const repairAt = repair.used ? JSON.stringify([identity, repair.readNumber]) : null
+  useEffect(() => {
+    if (repairAt !== null) refreshPage()
+  }, [repairAt, refreshPage])
+  return outcome.kind === 'repair' && (!repair.used || repair.readNumber >= readNumber)
+}
+
+/**
+ * A target that already showed a body hides it while a newer read is checked. Says
+ * whether the open target is being checked, the repair's wait included.
+ */
+function useChecking(
+  open: boolean,
+  outcome: Outcome,
+  identity: string,
+  awaitingRepair: boolean,
+): boolean {
+  const [shownIdentity, setShownIdentity] = useState<string | null>(null)
+  if (!open && shownIdentity !== null) setShownIdentity(null)
+  else if (open && outcome.kind === 'answer' && shownIdentity !== identity) {
+    setShownIdentity(identity)
+  }
+  return awaitingRepair || (outcome.kind === 'waiting' && shownIdentity === identity)
+}
+
+type ReadRetry = ReturnType<typeof useReadRetry>
+
+/** A detail that failed: a refusal, or an error with its own Try again. */
+function failedDetailRead(
+  error: unknown,
+  retry: ReadRetry,
+  fetching: boolean,
+): GuestVoiceDrawerRead {
+  if (isGuestVoiceRefusal(error)) return { status: 'access_denied' }
+  return {
+    status: 'error',
+    onRetry: retry.tryAgain,
+    retrying: retry.reloading || fetching,
+    // An answer from another release: reload guidance, whatever the tab knows.
+    reload: isGuestVoiceOldRelease(error),
+  }
+}
+
+/** What the drawer shows for the open target's outcome. */
+function drawerReadOf(
+  outcome: Outcome,
+  checking: boolean,
+  retries: Readonly<{
+    detail: ReadRetry
+    detailFetching: boolean
+    changed: ReadRetry
+    pageFetching: boolean
+  }>,
+): GuestVoiceDrawerRead {
+  if (outcome.kind === 'failed') {
+    return failedDetailRead(outcome.error, retries.detail, retries.detailFetching)
+  }
+  if (outcome.kind === 'answer') return outcome.result
+  if (checking) return { status: 'revalidating' }
+  if (outcome.kind !== 'repair') return { status: 'pending' }
+  return (
+    outcome.settled ?? {
+      status: 'changed',
+      onRetry: retries.changed.tryAgain,
+      retrying: retries.changed.reloading || retries.pageFetching,
+    }
+  )
+}
+
 /**
  * The URL-backed detail of the Guest voice page. Each detail read is bound to the
  * accepted page read shown (its number is in the key) and starts only after that read
@@ -164,18 +308,7 @@ export function GuestVoiceRouteDetails({
   // The open target and the dates its detail is read for; none while closed or busy.
   const opened = target !== null && bounds !== null && !busy ? { target, bounds } : null
   const open = opened !== null
-  const targetKey = detailTargetKey(target)
-  // Who has which target of which property and range open: none while closed.
-  const identity =
-    target === null
-      ? ''
-      : JSON.stringify([
-          scope.readerId,
-          scope.organizationId,
-          propertyId,
-          range,
-          targetKey,
-        ])
+  const identity = openIdentity(scope, propertyId, range, target)
 
   const [repairState, setRepair] = useState<Repair>(NO_REPAIR)
   const repair = repairState.identity === identity ? repairState : NO_REPAIR
@@ -193,46 +326,18 @@ export function GuestVoiceRouteDetails({
     propertyId,
     range,
     readNumber,
-    startLocalDate: opened?.bounds.startLocalDate ?? '',
-    endLocalDate: opened?.bounds.endLocalDate ?? '',
-    target: opened?.target ?? NO_TARGET,
+    ...detailReadOf(opened),
   })
   const detail = useQuery({
     ...detailQuery,
     enabled: open && !pageFetching && !unsupported,
   })
-  let outcome: Outcome = WAITING
-  if (unsupported) outcome = { kind: 'repair', settled: VANISHED }
-  else if (open) outcome = outcomeOf(detail, detailQuery.queryKey, page)
-
-  // The first disagreement of an opened target uses its one automatic repair: the page
-  // is read again (below) and this detail waits for that newer read. A repair kept for
-  // another target, or one since closed, is forgotten, so reopening starts afresh.
-  if (outcome.kind === 'repair' && !repair.used) {
-    setRepair({
-      identity,
-      used: true,
-      readNumber,
-      listed: target?.kind === 'concern' && listsConcern(page, target),
-    })
-  } else if (repairState !== NO_REPAIR && repairState.identity !== identity) {
-    setRepair(NO_REPAIR)
-  }
-  const awaitingRepair =
-    outcome.kind === 'repair' && (!repair.used || repair.readNumber >= readNumber)
-  const repairAt = repair.used ? JSON.stringify([identity, repair.readNumber]) : null
-  useEffect(() => {
-    if (repairAt !== null) refreshPage()
-  }, [repairAt, refreshPage])
-
-  // A target that already showed a body hides it while a newer read is checked.
-  const [shownIdentity, setShownIdentity] = useState<string | null>(null)
-  if (!open && shownIdentity !== null) setShownIdentity(null)
-  else if (open && outcome.kind === 'answer' && shownIdentity !== identity) {
-    setShownIdentity(identity)
-  }
-  const checking =
-    awaitingRepair || (outcome.kind === 'waiting' && shownIdentity === identity)
+  const outcome = currentOutcome(open, unsupported, detail, detailQuery.queryKey, page)
+  const awaitingRepair = useOneRepair(
+    { kept: repairState, repair, setRepair },
+    { identity, outcome, page, readNumber, target, refreshPage },
+  )
+  const checking = useChecking(open, outcome, identity, awaitingRepair)
 
   const navigation = useGuestVoiceDetailNavigation(target, onTargetChange, {
     scope: JSON.stringify([scope.readerId, scope.organizationId, propertyId, range]),
@@ -248,30 +353,12 @@ export function GuestVoiceRouteDetails({
   // drops it; the cached answers are already stripped, this keeps the views agreeing.
   const searchWithdrawn = useGuestVoiceSearchWithdrawn(scope, propertyId)
 
-  let read: GuestVoiceDrawerRead
-  if (outcome.kind === 'failed') {
-    read = isGuestVoiceRefusal(outcome.error)
-      ? { status: 'access_denied' }
-      : {
-          status: 'error',
-          onRetry: detailRetry.tryAgain,
-          retrying: detailRetry.reloading || detail.fetchStatus === 'fetching',
-          // An answer from another release: reload guidance, whatever the tab knows.
-          reload: isGuestVoiceOldRelease(outcome.error),
-        }
-  } else if (outcome.kind === 'answer') {
-    read = outcome.result
-  } else if (checking) {
-    read = { status: 'revalidating' }
-  } else if (outcome.kind === 'repair') {
-    read = outcome.settled ?? {
-      status: 'changed',
-      onRetry: changedRetry.tryAgain,
-      retrying: changedRetry.reloading || pageFetching,
-    }
-  } else {
-    read = { status: 'pending' }
-  }
+  const read = drawerReadOf(outcome, checking, {
+    detail: detailRetry,
+    detailFetching: detail.fetchStatus === 'fetching',
+    changed: changedRetry,
+    pageFetching,
+  })
 
   return children({
     drawer: bounds

@@ -50,7 +50,7 @@ export function overviewIssueCountText(issue: OverviewIssue): string {
   return `${issue.title} · ${reviewsPhrase(issue.reviewCount)}`
 }
 
-export function overviewSerious(serious: GuestVoiceSeriousReports): OverviewSerious {
+function overviewSerious(serious: GuestVoiceSeriousReports): OverviewSerious {
   const first = serious.items[0]
   return {
     lead: first
