@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import * as ts from '@typescript/native/ast'
+import * as ts from 'typescript/ast'
 import { parseSource } from './parse-source'
 
 const body = 'const q = { queryKey: 1, queryFn: 2 }\n'

@@ -4,7 +4,7 @@
 // enforces: the tenant-predicate rule lives in tenant-predicate-constraint.ts,
 // the Start compiler's client residue in start-client-residue.ts.
 
-import * as ts from '@typescript/native/ast'
+import * as ts from 'typescript/ast'
 
 /** A declaration an identifier can resolve to inside one file. */
 export type Binding =

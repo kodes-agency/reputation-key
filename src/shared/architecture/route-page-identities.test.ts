@@ -4,7 +4,7 @@
 // the rules that join two values, or a value to where the route sits.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import * as ts from '@typescript/native/ast'
+import * as ts from 'typescript/ast'
 import { parseSource } from './parse-source'
 import { describe, expect, it } from 'vitest'
 

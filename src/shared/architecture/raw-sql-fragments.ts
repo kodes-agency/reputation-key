@@ -6,7 +6,7 @@
 // This module tells the two apart, and finds the `sql` templates a spliced-in
 // fragment was written as, through the variables and helpers of the same file.
 
-import * as ts from '@typescript/native/ast'
+import * as ts from 'typescript/ast'
 import {
   type Binding,
   isFunctionValue,

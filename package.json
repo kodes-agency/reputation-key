@@ -142,7 +142,6 @@
     "@types/qrcode": "^1.5.6",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.7",
-    "@typescript/native": "npm:typescript@7.1.2",
     "@vitejs/plugin-react": "6.1.1",
     "@vitest/browser": "4.1.11",
     "@vitest/browser-playwright": "4.1.11",
@@ -169,7 +168,7 @@
     "storybook": "10.6.2",
     "tsup": "8.5.1",
     "tsx": "4.23.15",
-    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "typescript": "7.1.2",
     "vite": "8.4.0",
     "vitest": "4.1.11"
   },

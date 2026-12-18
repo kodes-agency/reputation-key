@@ -15,7 +15,7 @@
 // Two goal reads stay defined per route, on purpose (`LEAF_COPIES`): they are
 // listed, and their copies must be the same read.
 import { relative } from 'node:path'
-import * as ts from '@typescript/native/ast'
+import * as ts from 'typescript/ast'
 import { parseSource } from '#/shared/architecture/parse-source'
 import { describe, expect, it } from 'vitest'
 import { readUiSources, type SourceFile } from '#/shared/testing/source-tree'

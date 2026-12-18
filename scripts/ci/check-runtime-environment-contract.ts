@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import * as ts from '@typescript/native/ast'
+import * as ts from 'typescript/ast'
 import { parseSource } from '../../src/shared/architecture/parse-source'
 import { isEntryPoint } from './entry-point'
 

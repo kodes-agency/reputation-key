@@ -32,12 +32,8 @@ import { describe, it, expect } from 'vitest'
 import { readdirSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
-import * as ts from '@typescript/native/ast'
-import {
-  flattenDiagnosticMessage,
-  type Program,
-  TypeFlags,
-} from '@typescript/native/sync'
+import * as ts from 'typescript/ast'
+import { flattenDiagnosticMessage, type Program, TypeFlags } from 'typescript/sync'
 import { typescriptApi } from './parse-source'
 
 /** field name → justification (BQC-1-owned gaps are findings, not fixes). */

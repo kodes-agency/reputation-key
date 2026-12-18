@@ -20,7 +20,7 @@
 // file, fails here with the file named.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import * as ts from '@typescript/native/ast'
+import * as ts from 'typescript/ast'
 import { parseSource } from './parse-source'
 import { describe, expect, it } from 'vitest'
 

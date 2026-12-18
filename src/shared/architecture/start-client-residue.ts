@@ -17,7 +17,7 @@
 // Names are matched by spelling, not by scope: a local that shadows an import
 // keeps the import. That errs towards reporting.
 
-import * as ts from '@typescript/native/ast'
+import * as ts from 'typescript/ast'
 import { parseSource } from './parse-source'
 import { calleeName, isReference, methodName } from './source-syntax'
 

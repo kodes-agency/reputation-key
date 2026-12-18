@@ -6,8 +6,8 @@
 // parsed tree is copied whole into this process, so its remote lease is
 // released at once and the tree stays readable.
 
-import type { ScriptKind, SourceFile } from '@typescript/native/ast'
-import { API } from '@typescript/native/sync'
+import type { ScriptKind, SourceFile } from 'typescript/ast'
+import { API } from 'typescript/sync'
 
 const BYTE_ORDER_MARK = 0xfeff
 

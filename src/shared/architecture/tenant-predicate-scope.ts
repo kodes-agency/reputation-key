@@ -7,7 +7,7 @@
 // a derived table — and which name anything else. This module answers that for
 // one source file.
 
-import * as ts from '@typescript/native/ast'
+import * as ts from 'typescript/ast'
 import {
   type Binding,
   bindingsByName,
