@@ -1,23 +1,24 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import ts from 'typescript'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
+  collectDiagnostics,
   collectUncheckedIndexDiagnostics,
+  compilerOptionsOf,
   countsOf,
-  loadRepositoryProgram,
 } from './check-unchecked-indexed-access'
+import { INVOKED_TYPESCRIPT_PROJECTS } from './check-typescript-project-coverage'
 import { compareWithBaseline, parseBaseline, serializeBaseline } from './ratchet-baseline'
 
 const ROOT = resolve(import.meta.dirname, '../..')
 
 // Small and self-contained: no repository types, only the ES2022 lib.
-const FIXTURE_OPTIONS: ts.CompilerOptions = {
+const FIXTURE_OPTIONS = {
   strict: true,
   noEmit: true,
-  target: ts.ScriptTarget.ES2022,
-  lib: ['lib.es2022.d.ts'],
+  target: 'es2022',
+  lib: ['es2022'],
   types: [],
   skipLibCheck: true,
 }
@@ -26,15 +27,23 @@ const UNGUARDED = 'export const firstX = (rows: { x: number }[]): number => rows
 const GUARDED =
   'export const firstX = (rows: { x: number }[]): number | undefined => rows[0]?.x\n'
 
+function writeProject(
+  root: string,
+  name: string,
+  files: readonly string[],
+  options: Record<string, unknown> = FIXTURE_OPTIONS,
+): void {
+  writeFileSync(join(root, name), JSON.stringify({ compilerOptions: options, files }))
+}
+
 describe('noUncheckedIndexedAccess ratchet', () => {
   let root: string
-  let rootNames: readonly string[]
 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'repkey-unchecked-index-'))
     writeFileSync(join(root, 'unguarded.ts'), UNGUARDED)
     writeFileSync(join(root, 'guarded.ts'), GUARDED)
-    rootNames = [join(root, 'unguarded.ts'), join(root, 'guarded.ts')]
+    writeProject(root, 'tsconfig.json', ['unguarded.ts', 'guarded.ts'])
   })
 
   afterEach(() => {
@@ -42,11 +51,7 @@ describe('noUncheckedIndexedAccess ratchet', () => {
   })
 
   it('fails an unguarded arr[0].x that no baseline entry covers', () => {
-    const diagnostics = collectUncheckedIndexDiagnostics({
-      root,
-      rootNames,
-      options: FIXTURE_OPTIONS,
-    })
+    const diagnostics = collectUncheckedIndexDiagnostics(root, ['tsconfig.json'])
 
     const column = UNGUARDED.indexOf('rows[0]') + 1
     expect([...diagnostics]).toEqual([
@@ -58,9 +63,7 @@ describe('noUncheckedIndexedAccess ratchet', () => {
   })
 
   it('passes the same read once the baseline records it', () => {
-    const current = countsOf(
-      collectUncheckedIndexDiagnostics({ root, rootNames, options: FIXTURE_OPTIONS }),
-    )
+    const current = countsOf(collectUncheckedIndexDiagnostics(root, ['tsconfig.json']))
 
     expect(compareWithBaseline({ 'unguarded.ts': 1 }, current)).toEqual({
       regressions: [],
@@ -69,19 +72,39 @@ describe('noUncheckedIndexedAccess ratchet', () => {
   })
 
   it('counts only what the flag adds: the fixture is clean without it', () => {
-    const program = ts.createProgram({ rootNames, options: FIXTURE_OPTIONS })
-
-    expect(ts.getPreEmitDiagnostics(program)).toEqual([])
+    expect([...collectDiagnostics(root, ['tsconfig.json'], [])]).toEqual([])
   })
 
-  it('checks every project pnpm typecheck runs, on the base options', () => {
-    const input = loadRepositoryProgram(ROOT)
+  it('counts a file once when two projects compile it', () => {
+    writeProject(root, 'tsconfig.other.json', ['unguarded.ts'])
 
-    expect(input.rootNames).toContain(resolve(ROOT, 'src/start.ts'))
-    expect(input.rootNames).toContain(resolve(ROOT, 'scripts/seed-e2e-user.ts'))
-    expect(input.options.strict).toBe(true)
-    // The gate adds the flag itself. Once tsconfig.json sets it, delete the gate.
-    expect(input.options.noUncheckedIndexedAccess).toBeUndefined()
+    const diagnostics = collectUncheckedIndexDiagnostics(root, [
+      'tsconfig.json',
+      'tsconfig.other.json',
+    ])
+
+    expect(countsOf(diagnostics)).toEqual({ 'unguarded.ts': 1 })
+  })
+
+  it('stops on a project tsc cannot set up instead of counting its error', () => {
+    writeProject(root, 'tsconfig.json', ['unguarded.ts'], {
+      ...FIXTURE_OPTIONS,
+      notACompilerOption: true,
+    })
+
+    expect(() => collectUncheckedIndexDiagnostics(root, ['tsconfig.json'])).toThrow(
+      /could not set the project up/,
+    )
+  })
+
+  it('checks strict projects that do not set the flag yet', () => {
+    // The gate adds the flag itself. Once a project sets it, delete the gate.
+    for (const project of INVOKED_TYPESCRIPT_PROJECTS) {
+      const options = compilerOptionsOf(ROOT, project)
+
+      expect(options.strict, project).toBe(true)
+      expect(options.noUncheckedIndexedAccess, project).toBeUndefined()
+    }
   })
 
   it('keeps the committed baseline in its generated form', () => {
