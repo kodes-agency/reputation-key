@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { organizationId, propertyId, reviewId } from '#/shared/domain/ids'
-import type { GuestVoiceFactsRead } from './ai-guest-voice-facts.port.server'
+import type {
+  GuestVoiceFactsRead,
+  GuestVoiceUnavailableReview,
+} from './ai-guest-voice-facts.port.server'
 import type {
   GuestVoiceIssueGroup,
   GuestVoiceMention,
@@ -56,24 +59,38 @@ type Spec = Readonly<{
   praise?: string
   rating?: StarValue
   urgent?: GuestVoiceReview['urgentReason']
+  /** Mentions of the analysis, before any `complaint` or `praise`. */
+  mentions?: readonly GuestVoiceMention[]
+  /**
+   * Where the analysis stands, when it has no ready result: `pending` (not in yet),
+   * `edited` (Review issued a new revision after it), `excluded` (a final result without
+   * one) or `moving` (rebuilt under another profile, which the weekly read sees as a
+   * settlement without a contribution).
+   */
+  analysis?: 'pending' | 'edited' | 'excluded' | 'moving'
 }>
 
 /** Reviews as Review counts them and as the analysis reads them. */
-function reviewsOf(specs: readonly Spec[]) {
+function reviewsOf(
+  specs: readonly Spec[],
+  groups: readonly GuestVoiceIssueGroup[] = GROUPS,
+) {
   const counted = specs.map((spec, index) => ({
     reviewId: id(index + 1),
-    sourceRevision: 1,
-    analysisSequence: index + 1,
+    sourceRevision: spec.analysis === 'edited' ? 2 : 1,
+    analysisSequence: spec.analysis === 'edited' ? 1000 + index : index + 1,
     localDate: spec.localDate,
     hasText: true,
     rating: spec.rating ?? (5 as StarValue),
+    analysisSizeEligible: true,
   }))
-  const analysed: GuestVoiceReview[] = specs.map((spec, index) => {
-    const mentions: GuestVoiceMention[] = []
+  const analysed = specs.flatMap((spec, index): GuestVoiceReview[] => {
+    if (spec.analysis !== undefined && spec.analysis !== 'edited') return []
+    const mentions: GuestVoiceMention[] = [...(spec.mentions ?? [])]
     const mention = (issue: string, polarity: 'negative' | 'positive') =>
       mentions.push({
         mentionOrdinal: mentions.length,
-        topic: GROUPS.find((group) => group.id === issue)?.topic ?? 'safety',
+        topic: groups.find((group) => group.id === issue)?.topic ?? 'safety',
         polarity,
         strength: 'clear',
         thing: null,
@@ -83,19 +100,37 @@ function reviewsOf(specs: readonly Spec[]) {
       })
     if (spec.complaint !== undefined) mention(spec.complaint, 'negative')
     if (spec.praise !== undefined) mention(spec.praise, 'positive')
-    return {
-      reviewId: id(index + 1),
-      sourceEpoch: 7,
-      sourceRevision: 1,
-      analysisSequence: index + 1,
-      localDate: spec.localDate,
-      rating: spec.rating ?? 5,
-      urgentReason: spec.urgent ?? null,
-      namesAPerson: false,
-      mentions,
-    }
+    return [
+      {
+        reviewId: id(index + 1),
+        sourceEpoch: 7,
+        sourceRevision: 1,
+        analysisSequence: index + 1,
+        localDate: spec.localDate,
+        rating: spec.rating ?? 5,
+        urgentReason: spec.urgent ?? null,
+        namesAPerson: false,
+        mentions,
+      },
+    ]
   })
-  return { counted, analysed }
+  const unavailable = specs.flatMap((spec, index): GuestVoiceUnavailableReview[] => {
+    const settled = { reviewId: id(index + 1), analysisSequence: index + 1 }
+    if (spec.analysis === 'excluded')
+      return [{ ...settled, sourceRevision: 1, localDate: spec.localDate }]
+    if (spec.analysis === 'moving')
+      return [{ ...settled, sourceRevision: null, localDate: null }]
+    return []
+  })
+  const awaiting = specs.filter(
+    (spec) => spec.analysis === 'pending' || spec.analysis === 'edited',
+  ).length
+  const coverage = {
+    settledAnalysisCount: specs.length - awaiting,
+    expectedAnalysisCount: specs.length,
+    awaitingAnalysisCount: awaiting,
+  }
+  return { counted, analysed, unavailable, coverage }
 }
 
 /** Dates `back` days before the Monday under test. */
@@ -120,6 +155,7 @@ function olderReviews(monday: string): Spec[] {
 type Options = Readonly<{
   monday?: string
   specs?: readonly Spec[]
+  groups?: readonly GuestVoiceIssueGroup[]
   capabilities?: readonly string[]
   localDate?: string | null
   hasV3?: boolean
@@ -130,7 +166,8 @@ type Options = Readonly<{
 function harness(options: Options = {}) {
   const monday = options.monday ?? WEEKLY_MONDAY
   const specs = options.specs ?? olderReviews(monday)
-  const { counted, analysed } = reviewsOf(specs)
+  const groups = options.groups ?? GROUPS
+  const { counted, analysed, unavailable, coverage } = reviewsOf(specs, groups)
   const readTrendPopulation = vi.fn(async (request: { startLocalDate: string }) => {
     if (options.populationStatus === 'limit_exceeded') {
       // Too full to read two years or a year: the quarter fits.
@@ -156,19 +193,11 @@ function harness(options: Options = {}) {
       ) =>
         options.facts === null
           ? null
-          : {
-              coverage: {
-                settledAnalysisCount: analysed.length,
-                expectedAnalysisCount: analysed.length,
-                awaitingAnalysisCount: 0,
-              },
-              reviews: analysed,
-              unavailable: [],
-              groups: GROUPS,
-              ...options.facts,
-            },
+          : { coverage, reviews: analysed, unavailable, groups, ...options.facts },
     ),
-    readMentionSentences: vi.fn(async () => new Map<string, readonly number[]>()),
+    readInteractiveFacts: vi.fn(async () => {
+      throw new Error('the Monday plan has no interactive read')
+    }),
   }
   const plan = createPlanGuestVoiceSummary({
     authorization: {
@@ -202,6 +231,42 @@ function harness(options: Options = {}) {
   })
   return { plan, facts, readTrendPopulation }
 }
+
+/** A line as the email states it: a topic, counts and a link, never a name. */
+const fixFirstLine = (reviewCount: number, textReviewCount: number, upTo: number) => ({
+  kind: 'fix_first',
+  topic: 'facilities_equipment',
+  issueId: AC,
+  reviewCount,
+  textReviewCount,
+  upTo,
+  change: null,
+  polarity: null,
+})
+const protectLine = (reviewCount: number, textReviewCount: number) => ({
+  kind: 'protect',
+  topic: 'staff_service',
+  issueId: STAFF,
+  reviewCount,
+  textReviewCount,
+  upTo: null,
+  change: null,
+  polarity: null,
+})
+/** Every field a sent plan carries, for the year to the Monday under test. */
+const sent = (
+  summaryKind: 'weekly' | 'monthly',
+  lines: readonly object[],
+  monday = summaryKind === 'weekly' ? WEEKLY_MONDAY : FIRST_MONDAY,
+) => ({
+  status: 'send',
+  summaryKind,
+  localDate: monday,
+  window: '365d',
+  startLocalDate: before(monday, 364),
+  endLocalDate: monday,
+  lines,
+})
 
 describe('planning a Guest voice summary: when there is nothing to send', () => {
   it('skips a Property whose review analysis is not authorized, reading nothing', async () => {
@@ -290,23 +355,9 @@ describe('planning a Guest voice summary: a week with something in it', () => {
 
     const planned = await plan(INPUT)
 
-    expect(planned).toMatchObject({
-      status: 'send',
-      summaryKind: 'weekly',
-      localDate: WEEKLY_MONDAY,
-      window: '365d',
-      endLocalDate: WEEKLY_MONDAY,
-    })
-    if (planned.status !== 'send') throw new Error('expected a summary')
-    expect(planned.lines.map((line) => line.kind)).toContain('fix_first')
-    const [first] = planned.lines
-    expect(first).toMatchObject({
-      kind: 'fix_first',
-      reviewCount: 3,
-      textReviewCount: 15,
-      change: null,
-      polarity: null,
-    })
+    expect(planned).toEqual(
+      sent('weekly', [fixFirstLine(3, 15, 0.45), protectLine(5, 15)]),
+    )
     // Topics, counts and links: no issue name, cause or quote anywhere in the plan.
     expect(JSON.stringify(planned)).not.toMatch(
       /air conditioning|front desk|not working|"view"/,
@@ -321,10 +372,9 @@ describe('planning a Guest voice summary: a week with something in it', () => {
       ],
     })
 
-    await expect(plan(INPUT)).resolves.toMatchObject({
-      status: 'send',
-      summaryKind: 'weekly',
-    })
+    await expect(plan(INPUT)).resolves.toEqual(
+      sent('weekly', [fixFirstLine(3, 13, 0.6), protectLine(5, 13)]),
+    )
   })
 
   it('sends when a review was Urgent this week, though nothing else moved', async () => {
@@ -335,10 +385,9 @@ describe('planning a Guest voice summary: a week with something in it', () => {
       ],
     })
 
-    await expect(plan(INPUT)).resolves.toMatchObject({
-      status: 'send',
-      summaryKind: 'weekly',
-    })
+    await expect(plan(INPUT)).resolves.toEqual(
+      sent('weekly', [fixFirstLine(3, 13, 0.6), protectLine(5, 13)]),
+    )
   })
 
   it('does not call an Urgent review of last month this week’s news', async () => {
@@ -372,13 +421,9 @@ describe('planning a Guest voice summary: the first Monday of the month', () => 
   it('sends the roundup in a quiet week', async () => {
     const { plan } = harness({ monday: FIRST_MONDAY })
 
-    const planned = await plan(INPUT)
-
-    expect(planned).toMatchObject({
-      status: 'send',
-      summaryKind: 'monthly',
-      localDate: FIRST_MONDAY,
-    })
+    await expect(plan(INPUT)).resolves.toEqual(
+      sent('monthly', [fixFirstLine(3, 12, 0.75), protectLine(5, 12)]),
+    )
   })
 
   it('sends the roundup even when the page has nothing to name', async () => {
@@ -389,11 +434,7 @@ describe('planning a Guest voice summary: the first Monday of the month', () => 
       })),
     })
 
-    await expect(plan(INPUT)).resolves.toMatchObject({
-      status: 'send',
-      summaryKind: 'monthly',
-      lines: [],
-    })
+    await expect(plan(INPUT)).resolves.toEqual(sent('monthly', []))
   })
 
   it('still sends nothing for a Property that cannot show patterns yet', async () => {
@@ -413,7 +454,12 @@ describe('planning a Guest voice summary: a Property too full to compare', () =>
   it('is never quiet, because there is no last week to compare with', async () => {
     const { plan } = harness({ populationStatus: 'limit_exceeded' })
 
-    await expect(plan(INPUT)).resolves.toMatchObject({ status: 'send' })
+    // The quarter it can read, with no year before it.
+    await expect(plan(INPUT)).resolves.toEqual({
+      ...sent('weekly', [fixFirstLine(3, 12, 0.75), protectLine(5, 12)]),
+      window: '90d',
+      startLocalDate: before(WEEKLY_MONDAY, 89),
+    })
   })
 })
 
@@ -433,11 +479,147 @@ describe('planning a Guest voice summary: what it reads', () => {
     })
   })
 
-  it('reads no sentence of a review: the plan never asks for evidence', async () => {
-    const { plan, facts } = harness()
+  it('keeps the weekly read: never the interactive read with its coverage', async () => {
+    const { plan, facts } = harness({ monday: FIRST_MONDAY })
 
     await plan(INPUT)
 
-    expect(facts.readMentionSentences).not.toHaveBeenCalled()
+    expect(facts.readInteractiveFacts).not.toHaveBeenCalled()
+  })
+})
+
+// Each plan below is the one the planner made before this release from the same reads.
+describe('planning a Guest voice summary: results that arrive late or move', () => {
+  const lastWeek = (back: number) => before(WEEKLY_MONDAY, back)
+  /** One praise moves to a rebuilt profile and one comment is finally excluded. */
+  const profileMove = (monday: string): Spec[] =>
+    olderReviews(monday).map((spec, index): Spec =>
+      index === 3
+        ? { ...spec, analysis: 'moving' }
+        : index === 9
+          ? { ...spec, analysis: 'excluded' }
+          : spec,
+    )
+
+  it('counts what is in when some of this week’s results are still owed', async () => {
+    const { plan } = harness({
+      specs: [
+        ...olderReviews(WEEKLY_MONDAY),
+        { localDate: lastWeek(1), complaint: VIEW, rating: 2 },
+        { localDate: lastWeek(2), complaint: VIEW, rating: 2, analysis: 'pending' },
+        { localDate: lastWeek(3), complaint: VIEW, rating: 2, analysis: 'edited' },
+      ],
+    })
+
+    await expect(plan(INPUT)).resolves.toEqual(
+      sent('weekly', [fixFirstLine(3, 13, 0.45), protectLine(5, 13)]),
+    )
+  })
+
+  it('stays quiet when older reviews’ results arrive this week', async () => {
+    const { plan } = harness({
+      specs: [
+        ...olderReviews(WEEKLY_MONDAY),
+        ...[10, 11, 12].map((back) => ({
+          localDate: lastWeek(back),
+          complaint: VIEW,
+          rating: 2 as StarValue,
+        })),
+      ],
+    })
+
+    await expect(plan(INPUT)).resolves.toEqual({ status: 'quiet' })
+  })
+
+  it('decides through a staged profile move as it did before', async () => {
+    await expect(
+      harness({ specs: profileMove(WEEKLY_MONDAY) }).plan(INPUT),
+    ).resolves.toEqual({ status: 'quiet' })
+    await expect(
+      harness({ monday: FIRST_MONDAY, specs: profileMove(FIRST_MONDAY) }).plan(INPUT),
+    ).resolves.toEqual(sent('monthly', [fixFirstLine(3, 10, 0.75), protectLine(4, 10)]))
+    await expect(
+      harness({
+        specs: [
+          ...profileMove(WEEKLY_MONDAY),
+          ...[1, 2, 3].map((back) => ({
+            localDate: lastWeek(back),
+            complaint: VIEW,
+            rating: 2 as StarValue,
+          })),
+        ],
+      }).plan(INPUT),
+    ).resolves.toEqual(sent('weekly', [fixFirstLine(3, 13, 0.45), protectLine(4, 13)]))
+  })
+
+  it('stays quiet across the Watch tie: thirteen issues for twelve places', async () => {
+    // checks/watch-ties.json: two issues tied at Watch's cut swap an older report for a
+    // new one, and one's single cause becomes mixed. Internal titles keep the order.
+    const things = [
+      'air vent',
+      'bath',
+      'bed',
+      'carpet',
+      'desk',
+      'door',
+      'fan',
+      'fridge',
+      'kettle',
+      'light',
+      'pillow',
+    ]
+    const issues = [
+      ...things.map((thing) => ({
+        thing,
+        topic: 'cleanliness' as const,
+        causes: ['dirty', 'dirty'],
+      })),
+      { thing: 'room', topic: 'cleanliness' as const, causes: ['stained', 'unclean'] },
+      {
+        thing: 'room',
+        topic: 'facilities_equipment' as const,
+        causes: ['broken', 'drafty'],
+      },
+      {
+        thing: 'towel',
+        topic: 'cleanliness' as const,
+        causes: ['clean', 'clean', 'clean'],
+      },
+    ]
+    const issueId = (i: number) =>
+      `a0000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`
+    const groups = issues.map(({ thing, topic }, i) => ({
+      id: issueId(i),
+      topic,
+      canonicalThing: thing,
+      displayName: null,
+      hidden: false,
+    }))
+    const specs = issues.flatMap(({ thing, topic, causes }, i): Spec[] => {
+      const one = (cause: string, localDate: string): Spec => ({
+        localDate,
+        rating: 2,
+        mentions: [
+          {
+            mentionOrdinal: 0,
+            topic,
+            polarity: thing === 'towel' ? 'positive' : 'negative',
+            strength: 'clear',
+            thing,
+            cause,
+            issueGroupId: issueId(i),
+            namesPerson: null,
+          },
+        ],
+      })
+      const [first = '', second = ''] = causes
+      return thing === 'room'
+        ? [one(first, '2025-10-25'), one(first, '2026-10-15'), one(second, '2026-10-24')]
+        : causes.map((cause) => one(cause, '2026-10-15'))
+    })
+
+    await expect(
+      harness({ monday: '2026-10-26', specs, groups }).plan(INPUT),
+    ).resolves.toEqual({ status: 'quiet' })
   })
 })

@@ -4,10 +4,26 @@
 // it: the same review, in the same revision and analysis sequence, on the same day. So an
 // analysis of a review that has since gone, or changed and awaits a new analysis, is
 // never counted as though it still stood.
+//
+// `joinPeriod` and `joinWindows` are the Monday email's join. The interactive reads use
+// `joinInteractive`, which classifies every current review once (assessed, pending,
+// unavailable or unknown) and then counts any period from those classifications.
 import type { AiTrendPopulationReview } from '#/contexts/reputation/public-api'
 import { ratingCountsOf, type RatingCounts } from '../application/aspect-review-evidence'
+import {
+  classifyComment,
+  coverageWithin,
+  unknownComment,
+  type ClassifiedReview,
+  type CommentClassification,
+  type CoverageUnknownReason,
+  type MatchingResult,
+  type PeriodCoverage,
+} from '../domain/guest-voice-coverage'
 import type {
+  GuestVoiceFactsCandidate,
   GuestVoiceFactsRead,
+  GuestVoiceInteractiveFactsRead,
   GuestVoiceUnavailableReview,
 } from './ai-guest-voice-facts.port.server'
 import type { GuestVoiceReview } from './guest-voice-v2-facts.contracts'
@@ -135,4 +151,194 @@ export function joinWindows(
   const windowProvisional = now.awaitingAnalysis > 0
   const comparisonProvisional = windowProvisional || (earlier?.awaitingAnalysis ?? 0) > 0
   return { now, earlier, windowProvisional, comparisonProvisional }
+}
+
+type ReadableFacts = Extract<GuestVoiceInteractiveFactsRead, { status: 'readable' }>
+
+/** What the interactive join takes from a readable facts read. */
+export type InteractiveJoinFacts = Pick<
+  ReadableFacts,
+  'reviews' | 'unavailable' | 'outcomes'
+>
+
+/** The analysis side of an interactive read: its facts, or why they cannot be counted. */
+export type InteractiveFactsSource =
+  | Readonly<{ status: 'readable'; facts: InteractiveJoinFacts }>
+  | Readonly<{ status: 'unreadable'; reason: CoverageUnknownReason }>
+
+/** One period of an interactive read, from reviews classified once. */
+export type ClassifiedPeriod = Readonly<{
+  coverage: PeriodCoverage
+  /** Comments of the period with a matching ready v3 analysis, each once, in facts order. */
+  analysed: readonly GuestVoiceReview[]
+  /** Every live review of the period as Review counts it, those with only stars included. */
+  currentPopulation: readonly AiTrendPopulationReview[]
+  /** The same reviews, classified. */
+  reviews: readonly ClassifiedReview[]
+}>
+
+export type InteractiveJoin = (period: Period) => ClassifiedPeriod
+
+/** A review Review counts once, and whether its rows disagreed. */
+type DistinctReview = Readonly<{ review: AiTrendPopulationReview; conflicting: boolean }>
+
+function sameRow(a: AiTrendPopulationReview, b: AiTrendPopulationReview): boolean {
+  return (
+    reviewVersionKey(a) === reviewVersionKey(b) &&
+    a.localDate === b.localDate &&
+    a.hasText === b.hasText &&
+    a.rating === b.rating &&
+    a.analysisSizeEligible === b.analysisSizeEligible
+  )
+}
+
+/** One entry per review; identical repeats collapse, differing ones are a contradiction. */
+function distinctReviews(
+  population: readonly AiTrendPopulationReview[],
+): readonly DistinctReview[] {
+  const byId = new Map<string, DistinctReview>()
+  for (const review of population) {
+    const seen = byId.get(review.reviewId)
+    if (seen === undefined) byId.set(review.reviewId, { review, conflicting: false })
+    else if (!sameRow(seen.review, review)) {
+      byId.set(review.reviewId, { review: seen.review, conflicting: true })
+    }
+  }
+  return [...byId.values()]
+}
+
+function indexByVersion<T extends VersionedReview>(
+  rows: readonly T[],
+): ReadonlyMap<string, readonly T[]> {
+  const index = new Map<string, T[]>()
+  for (const row of rows) {
+    const key = reviewVersionKey(row)
+    index.set(key, [...(index.get(key) ?? []), row])
+  }
+  return index
+}
+
+type FactsIndex = Readonly<{
+  ready: ReadonlyMap<string, readonly GuestVoiceReview[]>
+  unavailable: ReadonlyMap<string, readonly Readonly<{ localDate: string }>[]>
+  outcomes: InteractiveJoinFacts['outcomes']
+}>
+
+/** The distinct days the results of one exact version were recorded on. */
+function resultsOn(
+  status: MatchingResult['status'],
+  rows: readonly Readonly<{ localDate: string }>[],
+  localDate: string,
+): readonly MatchingResult[] {
+  return [...new Set(rows.map((row) => row.localDate))].map((day) => ({
+    status,
+    sameDay: day === localDate,
+  }))
+}
+
+type Classified = Readonly<{
+  review: AiTrendPopulationReview
+  classification: CommentClassification
+  /** The ready result the review is counted by, when assessed. */
+  analysed: GuestVoiceReview | null
+}>
+
+function classifyAgainstFacts(entry: DistinctReview, index: FactsIndex): Classified {
+  const { review } = entry
+  const key = reviewVersionKey(review)
+  const ready = index.ready.get(key) ?? []
+  const classification = classifyComment({
+    hasText: review.hasText,
+    analysisSizeEligible: review.analysisSizeEligible,
+    results: [
+      ...resultsOn('ready', ready, review.localDate),
+      ...resultsOn('unavailable', index.unavailable.get(key) ?? [], review.localDate),
+    ],
+    outcome: index.outcomes.get(review.reviewId) ?? null,
+    conflicting: entry.conflicting,
+  })
+  return {
+    review,
+    classification,
+    analysed:
+      classification.kind === 'assessed'
+        ? (ready.find((fact) => fact.localDate === review.localDate) ?? null)
+        : null,
+  }
+}
+
+function classifyAll(
+  reviews: readonly DistinctReview[],
+  source: InteractiveFactsSource,
+): readonly Classified[] {
+  if (source.status === 'unreadable') {
+    return reviews.map(({ review }) => ({
+      review,
+      classification: review.hasText
+        ? unknownComment(source.reason)
+        : { kind: 'star_only' as const },
+      analysed: null,
+    }))
+  }
+  const index: FactsIndex = {
+    ready: indexByVersion(source.facts.reviews),
+    unavailable: indexByVersion(source.facts.unavailable),
+    outcomes: source.facts.outcomes,
+  }
+  return reviews.map((entry) => classifyAgainstFacts(entry, index))
+}
+
+/**
+ * Classify every current review once, then count any period from those classifications.
+ * A result counts only for the exact review, revision and analysis sequence Review holds
+ * now, on the same local day; a settlement without a result takes the live day, and only
+ * the store's outcome for the exact identity decides whether it is owed or final. A
+ * review with only stars is never part of a comment count.
+ */
+export function joinInteractive(
+  population: readonly AiTrendPopulationReview[],
+  source: InteractiveFactsSource,
+): InteractiveJoin {
+  const classified = classifyAll(distinctReviews(population), source)
+  const all: readonly ClassifiedReview[] = classified.map(
+    ({ review, classification }) => ({
+      reviewId: review.reviewId,
+      localDate: review.localDate,
+      classification,
+    }),
+  )
+  const counted = new Set(classified.flatMap(({ analysed }) => analysed ?? []))
+  const facts = source.status === 'readable' ? source.facts.reviews : []
+  return (period) => {
+    const here = (row: Readonly<{ localDate: string }>) => inPeriod(row.localDate, period)
+    return {
+      coverage: coverageWithin(all, period),
+      analysed: facts.filter((fact) => counted.has(fact) && here(fact)),
+      currentPopulation: classified.map(({ review }) => review).filter(here),
+      reviews: all.filter(here),
+    }
+  }
+}
+
+/**
+ * The comments of every period an interactive read will join, as the facts read takes
+ * them: one identity per review, with only stars left out. A review whose rows disagree is
+ * left out too; it is a contradiction whatever the store says.
+ */
+export function interactiveFactsCandidates(
+  population: readonly AiTrendPopulationReview[],
+  periods: readonly Period[],
+): readonly GuestVoiceFactsCandidate[] {
+  return distinctReviews(population)
+    .filter(
+      ({ review, conflicting }) =>
+        review.hasText &&
+        !conflicting &&
+        periods.some((period) => inPeriod(review.localDate, period)),
+    )
+    .map(({ review }) => ({
+      reviewId: review.reviewId,
+      sourceRevision: review.sourceRevision,
+      analysisSequence: review.analysisSequence,
+    }))
 }

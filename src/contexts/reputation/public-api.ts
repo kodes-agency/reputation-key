@@ -155,7 +155,11 @@ export type {
   AiTrendPopulationReview,
   AiTrendPopulationRequest,
   AiTrendPopulationResult,
+  CurrentSourceMemberCandidate,
+  CurrentSourceMembersRequest,
+  CurrentSourceMembersResult,
 } from './reviews/ai-review-source.port.server'
+export { MAX_CURRENT_SOURCE_MEMBER_CANDIDATES } from './reviews/ai-review-source.port.server'
 
 /** Fixes onboarding history before Integration commits receipt-backed success. */
 export type PrepareGoogleImportSync = (

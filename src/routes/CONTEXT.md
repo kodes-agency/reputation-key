@@ -285,15 +285,35 @@ header RangeControl changes it. One optional `detail` token (kind, identifier an
 UUID/sense, concern/reason or taxonomy topic before requesting anything and normalizes
 the address to that one complete target. Direct links have no
 invented Back step. Linked navigation keeps only transient focus and scroll snapshots.
+Large lists render in batches, one list at a time from the top. Back waits at
+the top for the full list, then restores, unless focus or scroll changed in the
+meantime. Another period starts a fresh serious-reports list, collapsed.
 
-`-guest-voice-queries.ts` owns the shared page, exact-bounds detail and independent
-Reporting Google-number options. The loader dynamically imports the page query; details
-are enabled only for an open target with settled page bounds, with zero stale/gc time
-for live words. A refresh-required response refreshes the page and retries through its
-new bounds key. Detail keys descend from `aiKeys.guestVoiceV2Property`, so existing Inbox
-corrections refresh them. Header Google/goal reads are independent browser side reads,
-not loader prerequisites; their failures cannot replace Guest voice. No side read is
-prefetched or serialized beyond a grace window.
+`-guest-voice-queries.ts` delegates the page read to
+`contexts/ai/guest-voice/ui/guest-voice-reads.ts`. Overview and Guest voice share
+the automatic range. Keys under `aiKeys.guestVoiceV2Property` include the
+`coverage-v1` contract, reader scope, Organization and range. The loader imports
+the query on demand. The read boundary validates the response before reuse.
+`router.tsx` also filters Guest voice entries in the initial and streamed
+batches before server serialization and browser hydration. For a failed
+server read, show the same placeholder during hydration before the client
+tries again. Header Google and goal queries remain independent.
+
+Only pending work in the selected period keeps a visible online view polling.
+Wait 10, 10, 20 and 30 seconds from successive completed reads, then a minute.
+The missing Review head gets only the four early rechecks. Recheck on return,
+reconnection, manual retry and Inbox correction. Cancel obsolete requests and
+clear affected entries on a change of access or reader.
+
+Each accepted page fetch advances the read number, even for equal data. An
+open detail uses that number, the exact local bounds and the complete target.
+Keep the sheet mounted and hide old evidence while rechecking. A moved source,
+changed dates or a disagreement with the page gets one repair for this open
+target. Further changes need a deliberate retry. When a page or detail
+refuses Inbox access, drop item identifiers and search links across all
+cached periods for that reader, Organization and Property. Only a permitted
+page read started after that refusal can restore them. Losing Property access
+withdraws both reads.
 
 ## Verification
 

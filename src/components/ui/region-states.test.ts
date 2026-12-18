@@ -20,6 +20,8 @@ const FILES = readUiSources({ comments: 'kept' })
 const DASHED_ALLOWED: Readonly<Record<string, string>> = {
   'src/contexts/ai/guest-voice/ui/guest-voice-rating-chart.tsx':
     'a chart bar marking partial calendar coverage, never an empty-state panel',
+  'src/contexts/ai/guest-voice/ui/guest-voice-month-bars.tsx':
+    'a month bar marking a gap or a partial month with no count, never an empty-state panel',
   'src/components/ui/empty-state.tsx': 'the primitive itself',
   'src/contexts/reputation/inbox/ui/note-message.tsx':
     'the dashed edge that marks a private note',

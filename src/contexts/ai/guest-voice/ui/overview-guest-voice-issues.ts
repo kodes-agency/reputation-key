@@ -1,39 +1,104 @@
-// What Overview's Guest voice row names, from the same read the Guest voice page draws
-// (the v3 analysis): the problem to fix first and the thing guests love most, and how it
-// counts them. A count is a count of reviews with text: "Cleanliness, 9 of 128 reviews".
-import type { GuestVoiceV2Read } from '#/contexts/ai/public-api'
+// What Overview's Guest voice row names, from the same page read the Guest voice page
+// draws: the first serious-report group as its lead, the serious totals over every
+// group, and, apart from them, the first recurring complaint and strength. A count is of
+// distinct reviews; the coverage line beside them says how many comments were assessed.
+import type {
+  GuestVoiceDetailTarget,
+  GuestVoicePeriodPageRead,
+  GuestVoiceSeriousReports,
+} from '../contracts'
 import type { GuestVoiceRange } from '#/shared/dashboard/dashboard-range'
+import { detailTargetKey } from './guest-voice-detail-navigation'
+import { reviewsPhrase } from './guest-voice-words'
 
 /** The window the row reads: the automatic one, as the page opens on. */
 export const OVERVIEW_GUEST_VOICE_RANGE: GuestVoiceRange = 'auto'
 
-export type OverviewGuestVoiceReady = Extract<GuestVoiceV2Read, { status: 'ready' }>
+export type OverviewConcernTarget = Extract<GuestVoiceDetailTarget, { kind: 'concern' }>
+
+/** The first ordered group: its fixed title and its own count, the same its detail shows. */
+export type OverviewSeriousLead = Readonly<{
+  title: string
+  reviewCount: number
+  target: OverviewConcernTarget
+}>
+
+export type OverviewSerious = Readonly<{
+  lead: OverviewSeriousLead | null
+  /** Totals over every group, the ten listed and the rest. */
+  groupCount: number
+  reviewCount: number
+}>
 
 export type OverviewIssue = Readonly<{
   issueId: string
   title: string
-  statistics: Readonly<{ shareText: string; textReviewCount: number }>
+  reviewCount: number
 }>
 
-/** "Cleanliness, 9 of 128 reviews". */
-export function overviewIssueCountText(issue: OverviewIssue): string {
-  const reviews = issue.statistics.textReviewCount === 1 ? 'review' : 'reviews'
-  return `${issue.title}, ${issue.statistics.shareText} ${reviews}`
-}
-
-/**
- * The complaint the row names is the first thing the page puts under "Urgent", else the
- * first of "Fix first"; the praise is the first of "Guests love". Either is null where the
- * page has none. The sentence is the page's own first "In short" line.
- */
-export function overviewTopIssues(read: OverviewGuestVoiceReady): Readonly<{
+export type OverviewGuestVoiceModel = Readonly<{
+  bounds: Readonly<{ startLocalDate: string; endLocalDate: string }>
+  serious: OverviewSerious | null
+  /** The first of "Fix first", never a serious report or the legacy urgent list. */
   complaint: OverviewIssue | null
   praise: OverviewIssue | null
   sentence: string | null
-}> {
+}>
+
+/** "Cleanliness · 9 reviews". */
+export function overviewIssueCountText(issue: OverviewIssue): string {
+  return `${issue.title} · ${reviewsPhrase(issue.reviewCount)}`
+}
+
+export function overviewSerious(serious: GuestVoiceSeriousReports): OverviewSerious {
+  const first = serious.items[0]
   return {
-    complaint: read.urgent[0] ?? read.fixFirst[0] ?? null,
-    praise: read.guestsLove[0] ?? null,
-    sentence: read.inShort[0]?.text ?? null,
+    lead: first
+      ? {
+          title: first.title,
+          reviewCount: first.reviewCount,
+          target: { kind: 'concern', issueId: first.issueId, reason: first.urgentReason },
+        }
+      : null,
+    groupCount: serious.groupCount,
+    reviewCount: serious.reviewCount,
+  }
+}
+
+/** The Guest voice page on the automatic window with this group's detail open. */
+export function overviewLeadSearch(target: OverviewConcernTarget) {
+  return { range: OVERVIEW_GUEST_VOICE_RANGE, detail: detailTargetKey(target) } as const
+}
+
+/**
+ * Overview's model of a read with a selected period. Serious reports are read whatever
+ * the pattern decision; recurring claims exist only on a full read.
+ */
+export function overviewGuestVoiceModel(
+  read: GuestVoicePeriodPageRead,
+): OverviewGuestVoiceModel {
+  const { startLocalDate, endLocalDate } = read.coverage.selected
+  const seriousReports = 'seriousConcerns' in read ? read.seriousConcerns : null
+  const full = read.status === 'ready' ? read : null
+  const complaint = full?.fixFirst[0]
+  const praise = full?.guestsLove[0]
+  return {
+    bounds: { startLocalDate, endLocalDate },
+    serious: seriousReports ? overviewSerious(seriousReports) : null,
+    complaint: complaint
+      ? {
+          issueId: complaint.issueId,
+          title: complaint.title.text,
+          reviewCount: complaint.statistics.reviewCount,
+        }
+      : null,
+    praise: praise
+      ? {
+          issueId: praise.issueId,
+          title: praise.title.text,
+          reviewCount: praise.statistics.reviewCount,
+        }
+      : null,
+    sentence: full?.inShort[0]?.text ?? null,
   }
 }

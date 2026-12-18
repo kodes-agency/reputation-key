@@ -1,42 +1,62 @@
 // The Guest voice row of Overview (redesign rows 4, 12).
 //
-// One sentence and two chips, not a section. What stays on the front page is the
-// single most useful thing the analysis produces: the problem to fix first and what
-// guests love most, in a line. Both come from the Guest voice page's own read (the v3
-// analysis), the same query entry, so opening the page from here finds it warm.
+// One row, not a section. It reads through the shared page reader (the same entry, key
+// and refresh policy as the Guest voice page, so opening the page from here finds it
+// warm) and leads with what matters most: a serious report, opening its exact detail,
+// then the coverage line, then the first recurring complaint and strength.
 //
-// Self-fetching and failure-isolated, like the sections it replaces. Unlike
-// them it never renders nothing: a property with the capability off gets the
-// one line and the action that turns it on, because "AI analysis is available
-// and off" is exactly what a week-one manager needs to know (row 12).
-import { useQuery } from '@tanstack/react-query'
+// Self-contained and failure-isolated: its own retry, so the other Overview sections
+// stay usable whatever this row's read does, offered on a failure and on a counts-only
+// answer a read can still change. A property with the capability off gets the one line
+// and the action that turns it on (row 12).
+import { useMemo, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { MessagesSquare } from 'lucide-react'
-import type { getGuestVoiceV2Fn } from '#/contexts/ai/server/guest-voice-v2'
+import { useReadRetry } from '#/components/hooks/use-read-retry'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
+import { RetryButton } from '#/components/ui/region-error'
 import { ROW_FIGURE_LINK } from '#/components/ui/row-link'
 import { Skeleton } from '#/components/ui/skeleton'
 import { cn } from '#/shared/class-names/utils'
-import { aiKeys } from '#/shared/queries/query-keys'
+import { formatNumber } from '#/shared/format/format'
 import { usePermissions } from '#/shared/hooks/usePermissions'
+import { useTenantScope } from '#/shared/hooks/useTenantScope'
+import type { GuestVoicePageRead, GuestVoicePeriodPageRead } from '../contracts'
+import {
+  changeKeyOf,
+  countsAnswer,
+  GuestVoiceChangeAnnouncer,
+  GuestVoiceCoverage,
+  periodCoverageText,
+  type GuestVoiceChange,
+} from './guest-voice-coverage'
 import { issueReviewsSearch } from './guest-voice-links'
 import {
+  useGuestVoicePageRead,
+  type GuestVoicePageFetcher,
+  type GuestVoiceRetry,
+} from './guest-voice-reads'
+import { reviewsPhrase } from './guest-voice-words'
+import {
   OVERVIEW_GUEST_VOICE_RANGE,
+  overviewGuestVoiceModel,
   overviewIssueCountText,
-  overviewTopIssues,
-  type OverviewGuestVoiceReady,
+  overviewLeadSearch,
+  type OverviewGuestVoiceModel,
   type OverviewIssue,
+  type OverviewSerious,
 } from './overview-guest-voice-issues'
+import { guestVoiceFailureText } from './property-guest-voice-state'
 
 export type OverviewGuestVoiceServerFns = Readonly<{
-  getGuestVoice: typeof getGuestVoiceV2Fn
+  getGuestVoice: GuestVoicePageFetcher
 }>
 
 function Row({
   children,
   action,
-}: Readonly<{ children: React.ReactNode; action?: React.ReactNode }>) {
+}: Readonly<{ children: ReactNode; action?: ReactNode }>) {
   return (
     <section aria-labelledby="overview-guest-voice" className="space-y-3">
       <h2 id="overview-guest-voice" className="text-lg font-semibold tracking-tight">
@@ -56,11 +76,14 @@ function Row({
   )
 }
 
-function ReadMore({ propertyId }: Readonly<{ propertyId: string }>) {
+function ReadMore({
+  propertyId,
+  label = 'All topics',
+}: Readonly<{ propertyId: string; label?: string }>) {
   return (
     <Button asChild variant="outline" className="shrink-0">
       <Link to="/properties/$propertyId/guests" params={{ propertyId }}>
-        All topics
+        {label}
       </Link>
     </Button>
   )
@@ -93,140 +116,300 @@ function AnalysisOff({ propertyId }: Readonly<{ propertyId: string }>) {
   )
 }
 
+function LocalRetry({ retry }: Readonly<{ retry: GuestVoiceRetry }>) {
+  const { tryAgain, reloading } = useReadRetry(retry.onRetry)
+  return <RetryButton onRetry={tryAgain} retrying={retry.retrying || reloading} />
+}
+
 /**
- * One issue and how many of the reviews that name it, opened in the Inbox on the same
- * days the figure counts: a problem's reviews are the ones that complain of it, praise's
- * the ones that praise it.
+ * This row's own failure, why when the server said, and always a retry of its read:
+ * the rest of Overview untouched.
+ */
+function Unavailable({
+  message,
+  why,
+  retry,
+}: Readonly<{ message: string; why?: string; retry: GuestVoiceRetry }>) {
+  return (
+    <Row action={<LocalRetry retry={retry} />}>
+      <p className="text-sm">{message}</p>
+      <p className="text-sm text-muted-foreground">
+        {why ? `${why} ` : ''}Everything else on this page still works.
+      </p>
+    </Row>
+  )
+}
+
+/**
+ * One recurring issue and its distinct reviews. With the reader's current search
+ * permission it opens an Inbox search of the same days and sense, and says it is one;
+ * without it, the figure stays and the destination goes.
  */
 function IssueChip({
   tone,
   issue,
-  read,
+  model,
   propertyId,
+  searchPermitted,
 }: Readonly<{
   tone: 'praise' | 'complaint'
   issue: OverviewIssue
-  read: OverviewGuestVoiceReady
+  model: OverviewGuestVoiceModel
   propertyId: string
+  searchPermitted: boolean
 }>) {
+  const name = tone === 'praise' ? 'Praise' : 'Complaints'
   const text = overviewIssueCountText(issue)
+  const badge = (
+    <Badge variant={tone === 'praise' ? 'positive' : 'negative'}>{name}</Badge>
+  )
+  if (!searchPermitted)
+    return (
+      <span className="flex items-center gap-1.5">
+        {badge}
+        {text}
+      </span>
+    )
   return (
     <Link
       to="/inbox"
       search={issueReviewsSearch({
         propertyId,
-        startLocalDate: read.startLocalDate,
-        endLocalDate: read.endLocalDate,
+        startLocalDate: model.bounds.startLocalDate,
+        endLocalDate: model.bounds.endLocalDate,
         issueId: issue.issueId,
         sense: tone,
       })}
-      aria-label={`${tone === 'praise' ? 'Praise' : 'Complaints'}: ${text}; open in inbox`}
+      aria-label={`${name}: ${text}; search the Inbox`}
       className={cn('flex min-h-11 items-center gap-1.5 md:min-h-0', ROW_FIGURE_LINK)}
     >
-      <Badge variant={tone === 'praise' ? 'positive' : 'negative'}>
-        {tone === 'praise' ? 'Praise' : 'Complaints'}
-      </Badge>
+      {badge}
       {text}
     </Link>
   )
 }
 
-function IssueSummary({
-  read,
+/** "9 serious reports in 2 groups": every group's reviews, beyond the lead too. */
+function seriousTotalText(serious: OverviewSerious): string {
+  const reports = `${formatNumber(serious.reviewCount)} serious ${
+    serious.reviewCount === 1 ? 'report' : 'reports'
+  }`
+  return serious.groupCount > 1
+    ? `${reports} in ${formatNumber(serious.groupCount)} groups`
+    : reports
+}
+
+/** The first ordered group opens its own detail on the Guest voice page: same count, same target. */
+function SeriousLead({
   propertyId,
-}: Readonly<{ read: OverviewGuestVoiceReady; propertyId: string }>) {
-  const { complaint, praise, sentence } = overviewTopIssues(read)
-
-  if (!praise && !complaint) {
-    return (
-      <Row action={<ReadMore propertyId={propertyId} />}>
-        <p className="text-sm">
-          No issue or praise stands out in the reviews analysed so far.
-        </p>
-      </Row>
-    )
-  }
-
+  serious,
+}: Readonly<{ propertyId: string; serious: OverviewSerious }>) {
+  const { lead } = serious
   return (
-    <Row action={<ReadMore propertyId={propertyId} />}>
-      {sentence === null ? null : <p className="text-sm font-medium">{sentence}</p>}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-        {praise ? (
-          <IssueChip tone="praise" issue={praise} read={read} propertyId={propertyId} />
-        ) : null}
-        {complaint ? (
-          <IssueChip
-            tone="complaint"
-            issue={complaint}
-            read={read}
-            propertyId={propertyId}
-          />
-        ) : null}
-      </div>
+    <div className="flex flex-col items-start gap-1.5">
+      {lead ? (
+        <Button asChild variant="outline" size="sm" wrap>
+          <Link
+            to="/properties/$propertyId/guests"
+            params={{ propertyId }}
+            search={overviewLeadSearch(lead.target)}
+          >
+            {lead.title} · {reviewsPhrase(lead.reviewCount)}
+          </Link>
+        </Button>
+      ) : null}
+      <p className="text-sm text-muted-foreground">{seriousTotalText(serious)}</p>
+    </div>
+  )
+}
+
+/** What the row announces when a refresh changes it, and only then. */
+function overviewChanges(
+  read: GuestVoicePeriodPageRead,
+  model: OverviewGuestVoiceModel,
+): readonly GuestVoiceChange[] {
+  const coverage = `${periodCoverageText(read.coverage.selected)}.`
+  return [
+    {
+      key: `${model.bounds.startLocalDate}|${model.bounds.endLocalDate}|${coverage}`,
+      text: coverage,
+    },
+    {
+      key: changeKeyOf(model.serious),
+      text:
+        model.serious && model.serious.reviewCount > 0
+          ? `${seriousTotalText(model.serious)}.`
+          : 'No serious report is listed.',
+    },
+    {
+      key: changeKeyOf([read.status, model.complaint, model.praise, model.sentence]),
+      text: 'The summary changed.',
+    },
+  ]
+}
+
+/**
+ * A period read's row. A counts-only answer a read can still change (a start not yet
+ * checked, a facts gap, a 12-month total that can't be checked) says why and offers this
+ * row's own Try again beside the way to the page; a settled answer stays one sentence.
+ */
+function PeriodRow({
+  propertyId,
+  read,
+  retry,
+}: Readonly<{
+  propertyId: string
+  read: GuestVoicePeriodPageRead
+  retry: GuestVoiceRetry
+}>) {
+  const model = useMemo(() => overviewGuestVoiceModel(read), [read])
+  const changes = useMemo(() => overviewChanges(read, model), [read, model])
+  const counts = read.status === 'ready' ? null : countsAnswer(read)
+  const searchPermitted = read.inboxSearch === 'permitted'
+  const { serious, complaint, praise, sentence } = model
+  const readMore = (
+    <ReadMore
+      propertyId={propertyId}
+      label={read.status === 'ready' ? 'All topics' : 'Open Guest voice'}
+    />
+  )
+  return (
+    <Row
+      action={
+        counts?.offerRetry ? (
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <LocalRetry retry={retry} />
+            {readMore}
+          </div>
+        ) : (
+          readMore
+        )
+      }
+    >
+      <GuestVoiceChangeAnnouncer parts={changes} />
+      {serious && serious.reviewCount > 0 ? (
+        <SeriousLead propertyId={propertyId} serious={serious} />
+      ) : null}
+      <GuestVoiceCoverage coverage={read.coverage.selected} />
+      {counts ? (
+        <>
+          <p className="text-sm">{counts.answer}</p>
+          {counts.offerRetry && counts.hint ? (
+            <p className="text-sm text-muted-foreground">{counts.hint}</p>
+          ) : null}
+        </>
+      ) : !praise && !complaint ? (
+        <p className="text-sm">No issue or praise stands out in the reviews assessed.</p>
+      ) : (
+        <>
+          {sentence === null ? null : <p className="text-sm font-medium">{sentence}</p>}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+            {praise ? (
+              <IssueChip
+                tone="praise"
+                issue={praise}
+                model={model}
+                propertyId={propertyId}
+                searchPermitted={searchPermitted}
+              />
+            ) : null}
+            {complaint ? (
+              <IssueChip
+                tone="complaint"
+                issue={complaint}
+                model={model}
+                propertyId={propertyId}
+                searchPermitted={searchPermitted}
+              />
+            ) : null}
+          </div>
+        </>
+      )}
     </Row>
   )
+}
+
+/**
+ * The row for one accepted page read, any variant: what the reader's answer says, with
+ * its retry. Every finding of a period with comments still owed an assessment is shown
+ * under the coverage line's provisional label, which goes once the work settles.
+ */
+export function OverviewGuestVoiceAnswer({
+  propertyId,
+  page,
+  retry,
+}: Readonly<{ propertyId: string; page: GuestVoicePageRead; retry: GuestVoiceRetry }>) {
+  switch (page.status) {
+    case 'disabled':
+      return <AnalysisOff propertyId={propertyId} />
+    case 'failed':
+      return (
+        <Unavailable
+          message="Guest voice couldn’t be loaded."
+          why={guestVoiceFailureText(page.reason)}
+          retry={retry}
+        />
+      )
+    case 'unknown_total':
+      return (
+        <Row action={<ReadMore propertyId={propertyId} label="Open Guest voice" />}>
+          <p className="text-sm">
+            Too many reviews to count in one read. A shorter range on the Guest voice page
+            shows them.
+          </p>
+        </Row>
+      )
+    default:
+      return <PeriodRow propertyId={propertyId} read={page} retry={retry} />
+  }
 }
 
 export function OverviewGuestVoice({
   propertyId,
   serverFns,
 }: Readonly<{ propertyId: string; serverFns: OverviewGuestVoiceServerFns }>) {
-  const reading = useQuery({
-    queryKey: aiKeys.guestVoiceV2(propertyId, OVERVIEW_GUEST_VOICE_RANGE),
-    queryFn: () =>
-      serverFns.getGuestVoice({
-        data: { propertyId, range: OVERVIEW_GUEST_VOICE_RANGE },
-      }),
-    staleTime: 60_000,
-    retry: false,
+  const reading = useGuestVoicePageRead({
+    scope: useTenantScope(),
+    propertyId,
+    range: OVERVIEW_GUEST_VOICE_RANGE,
+    getPage: serverFns.getGuestVoice,
   })
-
-  if (reading.isPending) {
-    return (
-      // The action's height is held: the answer this strip most often gives
-      // ("Turn on AI analysis") has a button, and a card without one is 16 px
-      // shorter than the page it becomes (server HTML vs hydrated page).
-      <Row action={<Skeleton className="h-9 w-40 shrink-0" aria-hidden="true" />}>
-        <p className="text-sm text-muted-foreground">Reading what guests said…</p>
-      </Row>
-    )
+  switch (reading.status) {
+    case 'loading':
+      return (
+        // The action's height is held: the answer this strip most often gives
+        // ("Turn on AI analysis") has a button, and a card without one is 16 px
+        // shorter than the page it becomes (server HTML vs hydrated page).
+        <Row action={<Skeleton className="h-9 w-40 shrink-0" aria-hidden="true" />}>
+          <p className="text-sm text-muted-foreground">Reading what guests said…</p>
+        </Row>
+      )
+    case 'denied':
+      return (
+        <Row>
+          <p className="text-sm text-muted-foreground">
+            Guest voice isn’t available with your access to this property.
+          </p>
+        </Row>
+      )
+    case 'failed':
+      return (
+        <Unavailable
+          message={
+            reading.reload
+              ? 'Guest voice couldn’t be loaded in this out-of-date tab. Reload the page.'
+              : 'Guest voice couldn’t be loaded.'
+          }
+          retry={reading.retry}
+        />
+      )
+    case 'ready':
+      return (
+        <OverviewGuestVoiceAnswer
+          propertyId={propertyId}
+          page={reading.page}
+          retry={reading.retry}
+        />
+      )
   }
-
-  if (reading.isError) {
-    return (
-      <Row>
-        <p className="text-sm text-muted-foreground">
-          Guest voice is unavailable right now. Everything else on this page is
-          unaffected.
-        </p>
-      </Row>
-    )
-  }
-
-  const read = reading.data
-  if (read.status === 'disabled') return <AnalysisOff propertyId={propertyId} />
-
-  if (read.status === 'not_enough_reviews') {
-    return (
-      <Row action={<ReadMore propertyId={propertyId} />}>
-        <p className="text-sm">
-          Too few reviews with text yet to spot patterns. The latest ones are on the Guest
-          voice page.
-        </p>
-      </Row>
-    )
-  }
-
-  // Not analysed under v3 yet (the replay is still running, or nothing is analysable).
-  if (read.status !== 'ready') {
-    return (
-      <Row action={<ReadMore propertyId={propertyId} />}>
-        <p className="text-sm">
-          Analysing your reviews. Topics appear as soon as there is enough to say.
-        </p>
-      </Row>
-    )
-  }
-
-  return <IssueSummary read={read} propertyId={propertyId} />
 }

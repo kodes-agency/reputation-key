@@ -1,357 +1,338 @@
-import { assembleGuestVoiceV2 } from './guest-voice-v2-build'
 import { describe, expect, it } from 'vitest'
-import type {
-  FixFirstItem,
-  GuestVoiceV2NotEnough,
-  GuestVoiceV2Ready,
-} from '../../guest-voice/contracts'
 import {
-  liveEvidenceOf,
-  withLiveEvidence,
-  type EvidenceCandidate,
-  type EvidenceSlot,
-  type GuestVoiceV2Draft,
-  type ResolvedReview,
+  ISSUE,
+  OTHER,
+  mention,
+  review,
+} from '../../guest-voice/guest-voice-v2.test-fixtures'
+import type {
+  GuestVoiceMention,
+  GuestVoiceReview,
+} from '../../guest-voice/guest-voice-v2-facts.contracts'
+import {
+  NO_EXAMPLES,
+  pickEvidenceCandidates,
+  pickUrgentEvidenceCandidates,
+  planConcernExamples,
+  planIssueExamples,
+  planRecentExamples,
+  recentReviewsOf,
+  shownExamples,
+  type ExamplePlan,
+  type ResolvedExamples,
 } from './guest-voice-v2-evidence'
-import { issueStatistics } from './issue-statistics'
 
-const TEXT =
-  'Lovely room with a view. The air conditioning did not work for two nights!\nNobody came to fix it. Breakfast was fine.'
+const praise = (over: Partial<GuestVoiceMention> = {}) =>
+  mention({ polarity: 'positive', ...over })
+const complaint = (over: Partial<GuestVoiceMention> = {}) =>
+  mention({ polarity: 'negative', ...over })
 
-function candidate(over: Partial<EvidenceCandidate> = {}): EvidenceCandidate {
-  return {
-    reviewId: 'r-1',
-    mentionOrdinal: 0,
-    reviewedAt: '2026-10-18',
-    rating: 2,
-    sourceEpoch: 0,
-    sourceRevision: 1,
-    analysisSequence: 4,
-    sentenceNumbers: [2],
-    ...over,
-  }
+const id = (n: number) => review(n).reviewId
+const idsOf = (reviews: readonly Readonly<{ reviewId: string }>[]) =>
+  reviews.map((entry) => entry.reviewId)
+
+/** What a reader is shown when exactly these members pass the Inbox and Review checks. */
+function shown(plan: ExamplePlan, validated: readonly GuestVoiceReview[]) {
+  const valid = new Set(idsOf(validated))
+  return idsOf(
+    shownExamples(plan.candidates.filter((candidate) => valid.has(candidate.reviewId))),
+  )
 }
 
-/** A review as the delivery layer found it, at the revision the candidates are made on. */
-const opened = (
-  text: string | null,
-  inboxItemId = 'item-1',
-  sourceRevision: number | null = 1,
-): ResolvedReview => ({
-  inboxItemId,
-  text,
-  sourceRevision,
-})
-
-describe('liveEvidenceOf', () => {
-  it('underlines the sentences the analysis cites, cut by the rule the analysis used', () => {
-    const quote = liveEvidenceOf(candidate({ sentenceNumbers: [2, 3] }), opened(TEXT))
-
-    expect(quote).not.toBeNull()
-    const ranges = quote?.sentenceRanges ?? []
-    expect(ranges.map(({ start, end }) => TEXT.slice(start, end))).toEqual([
-      'The air conditioning did not work for two nights!',
-      'Nobody came to fix it.',
-    ])
-    expect(quote).toMatchObject({
-      inboxItemId: 'item-1',
-      reviewedAt: '2026-10-18',
-      rating: 2,
-      text: TEXT,
+describe('the former picker, kept for reservations', () => {
+  it('never puts forward a review that names a person', () => {
+    const named = review(1, {
+      namesAPerson: true,
+      mentions: [complaint({ namesPerson: 'other' })],
     })
+    const reviews = [named, review(2), review(3)]
+
+    const picked = pickEvidenceCandidates(reviews, ISSUE, 'complaint')
+
+    expect(idsOf(picked)).not.toContain(named.reviewId)
+    expect(picked).toHaveLength(2)
   })
 
-  it('puts the ranges in reading order whatever order the sentences were cited in', () => {
-    const quote = liveEvidenceOf(candidate({ sentenceNumbers: [4, 1] }), opened(TEXT))
+  it('keeps a review out of every pick when the mention that named a person was set aside', () => {
+    // The mentions left name no one, but the review's text still holds the name.
+    const setAside = review(1, {
+      urgentReason: 'safety',
+      namesAPerson: true,
+      mentions: [complaint({ issueGroupId: OTHER, strength: 'strong' }), complaint()],
+    })
+    const clean = [review(2), review(3)]
 
     expect(
-      (quote?.sentenceRanges ?? []).map(({ start, end }) => TEXT.slice(start, end)),
-    ).toEqual(['Lovely room with a view.', 'Breakfast was fine.'])
+      idsOf(pickEvidenceCandidates([setAside, ...clean], ISSUE, 'complaint')),
+    ).toEqual(idsOf(clean))
+    expect(pickUrgentEvidenceCandidates([setAside], OTHER)).toEqual([])
   })
 
-  it('has no quote when the text cannot be read, so the card shows its figures alone', () => {
-    expect(liveEvidenceOf(candidate(), undefined)).toBeNull()
-    expect(liveEvidenceOf(candidate(), opened(null))).toBeNull()
-  })
+  it('picks the strongest, then the most recent review, at most three', () => {
+    const mild = review(1, {
+      localDate: '2026-10-28',
+      mentions: [complaint({ strength: 'mild' })],
+    })
+    const strongOld = review(2, {
+      localDate: '2026-09-01',
+      mentions: [complaint({ strength: 'strong' })],
+    })
+    const strongNew = review(3, {
+      localDate: '2026-10-20',
+      mentions: [complaint({ strength: 'strong' })],
+    })
+    const clear = review(4)
 
-  // S2: the sentence numbers an analysis cites count the sentences of the text it read.
-  // A review edited since is another text, and the same numbers can point at other
-  // sentences, so a quote needs the revision the analysis was made on.
-  it('has no quote when the review is not at the revision the analysis was made on', () => {
-    const edited = TEXT.replace('Lovely room', 'Dreadful room')
-    for (const current of [2, 7]) {
-      expect(
-        liveEvidenceOf(
-          candidate({ sourceRevision: 1 }),
-          opened(edited, 'item-1', current),
-        ),
-      ).toBeNull()
-    }
-    // And the revision is not the only thing that decides: the same revision with
-    // fewer sentences than were numbered is still no quote.
     expect(
-      liveEvidenceOf(
-        candidate({ sentenceNumbers: [6] }),
-        opened('Good. Fine.', 'item-1', 1),
+      idsOf(
+        pickEvidenceCandidates([mild, strongOld, clear, strongNew], ISSUE, 'complaint'),
       ),
-    ).toBeNull()
-  })
-
-  it('has no quote for a review whose revision was not read', () => {
-    expect(liveEvidenceOf(candidate(), opened(TEXT, 'item-1', null))).toBeNull()
-  })
-
-  it('quotes a review at the revision the analysis was made on', () => {
-    expect(
-      liveEvidenceOf(
-        candidate({ sourceRevision: 4, sentenceNumbers: [2] }),
-        opened(TEXT, 'item-1', 4),
-      ),
-    ).not.toBeNull()
-  })
-
-  it('has no quote when the review now has fewer sentences than the analysis numbered', () => {
-    expect(
-      liveEvidenceOf(candidate({ sentenceNumbers: [6] }), opened('Good. Fine.')),
-    ).toBeNull()
-  })
-
-  it('has no quote when the analysis cited no sentence', () => {
-    expect(liveEvidenceOf(candidate({ sentenceNumbers: [] }), opened(TEXT))).toBeNull()
-  })
-
-  it('refuses a sentence number below one', () => {
-    expect(liveEvidenceOf(candidate({ sentenceNumbers: [0] }), opened(TEXT))).toBeNull()
-    expect(liveEvidenceOf(candidate({ sentenceNumbers: [-1] }), opened(TEXT))).toBeNull()
+    ).toEqual(idsOf([strongNew, strongOld, clear]))
   })
 })
 
-const STATISTICS = issueStatistics(
-  { textReviews: 40, allReviews: 60, stars: [4, 6, 8, 18, 24], baselineReviews: 0 },
-  { stars: [1, 1, 1, 0, 0] },
-)
+describe('planIssueExamples', () => {
+  it('tries the former picks first, then every other exact member once, flagged ones included', () => {
+    const flagged = review(1, {
+      namesAPerson: true,
+      mentions: [complaint({ strength: 'strong', namesPerson: 'team_member' })],
+    })
+    const members = [review(2), review(3), review(4), review(5), flagged, review(2)]
 
-function item(issueId: string): FixFirstItem {
-  return {
-    issueId,
-    title: 'Air conditioning',
-    answerName: 'Air conditioning',
-    lastMentionedLocalDate: '2026-10-29',
-    topic: 'facilities_equipment',
-    causes: [],
-    urgentReason: null,
-    statistics: STATISTICS,
-  }
-}
+    const plan = planIssueExamples(members, ISSUE, 'complaint')
 
-function ready(over: Partial<GuestVoiceV2Ready> = {}): GuestVoiceV2Ready {
-  return {
-    ...assembleGuestVoiceV2({
-      propertyId: 'fixture',
-      window: '90d',
-      startLocalDate: '2026-08-02',
-      endLocalDate: '2026-10-30',
-      windowProvisional: false,
-      comparisonProvisional: false,
-      population: { stars: [0, 0, 0, 0, 0], textReviews: 0 },
-      currentPopulation: [],
-      current: [],
-      baseline: [],
-      groups: new Map(),
-    }).read,
-    status: 'ready',
-    readModelVersion: 'guest-voice-read-v2',
-    statisticsVersion: 'guest-voice-statistics-v2',
-    window: '90d',
-    startLocalDate: '2026-08-02',
-    endLocalDate: '2026-10-30',
-    dataThroughLocalDate: '2026-10-30',
-    windowProvisional: false,
-    comparisonProvisional: false,
-    basis: { textReviewCount: 40, starOnlyCount: 20, analysedTextReviewCount: 40 },
-    inShort: [],
-    urgent: [],
-    fixFirst: [],
-    guestsLove: [],
-    staffPraise: null,
-    watch: [],
-    whatChanged: [],
-    everyTopic: [],
-    ...over,
-  }
-}
-
-function slot(
-  section: EvidenceSlot['section'],
-  issueId: string,
-  candidates: readonly EvidenceCandidate[],
-): EvidenceSlot {
-  return { section, issueId, candidates }
-}
-
-describe('withLiveEvidence', () => {
-  it('quotes each card with the first of its reviews whose text can be read', () => {
-    const draft: GuestVoiceV2Draft = {
-      read: ready({ fixFirst: [item('issue-1')] }),
-      evidence: [
-        slot('fixFirst', 'issue-1', [
-          candidate({ reviewId: 'gone' }),
-          candidate({ reviewId: 'readable', rating: 1 }),
-          candidate({ reviewId: 'later' }),
-        ]),
-      ],
-      latest: [],
-    }
-
-    const read = withLiveEvidence(
-      draft,
-      new Map([
-        ['readable', opened(TEXT, 'item-9')],
-        ['later', opened(TEXT, 'item-10')],
-      ]),
-    )
-
-    expect(read.status).toBe('ready')
-    const quote = read.status === 'ready' ? read.fixFirst[0]?.quote : undefined
-    expect(quote).toMatchObject({ inboxItemId: 'item-9', rating: 1 })
+    expect(idsOf(plan.candidates)).toEqual([2, 3, 4, 1, 5].map(id))
+    // The flagged review says it most strongly, so it leads the display order.
+    expect(plan.candidates.map((candidate) => candidate.displayRank)).toEqual([
+      1, 2, 3, 0, 4,
+    ])
   })
 
-  it('leaves a card with no quote when none of its reviews can be read', () => {
-    const draft: GuestVoiceV2Draft = {
-      read: ready({ fixFirst: [item('issue-1')] }),
-      evidence: [slot('fixFirst', 'issue-1', [candidate({ reviewId: 'gone' })])],
-      latest: [],
-    }
+  it('keeps a full set of three reserved links ahead of a newer praise tie', () => {
+    const mixed = [1, 2, 3].map((n) =>
+      review(n, { mentions: [praise({ strength: 'strong' }), complaint()] }),
+    )
+    const wholehearted = review(4, { mentions: [praise({ strength: 'strong' })] })
+    const plan = planIssueExamples([...mixed, wholehearted], ISSUE, 'praise')
 
-    const read = withLiveEvidence(draft, new Map())
-
-    expect(read.status === 'ready' ? read.fixFirst[0]?.quote : 'not ready').toBeNull()
+    expect(shown(plan, [...mixed, wholehearted])).toEqual(idsOf(mixed))
   })
 
-  it('keeps the same issue in two sections apart', () => {
-    const draft: GuestVoiceV2Draft = {
-      read: ready({
-        urgent: [item('issue-1')],
-        fixFirst: [item('issue-1')],
-        guestsLove: [
-          {
-            issueId: 'issue-1',
-            title: 'Air conditioning',
-            answerName: 'Air conditioning',
-            lastMentionedLocalDate: '2026-10-29',
-            topic: 'facilities_equipment',
-            statistics: STATISTICS,
-          },
-        ],
-      }),
-      evidence: [
-        slot('urgent', 'issue-1', [candidate({ reviewId: 'urgent-one' })]),
-        slot('fixFirst', 'issue-1', [candidate({ reviewId: 'complaint-one' })]),
-        slot('guestsLove', 'issue-1', [candidate({ reviewId: 'praise-one', rating: 5 })]),
-      ],
-      latest: [],
-    }
-
-    const read = withLiveEvidence(
-      draft,
-      new Map([
-        ['urgent-one', opened(TEXT, 'item-u')],
-        ['complaint-one', opened(TEXT, 'item-c')],
-        ['praise-one', opened(TEXT, 'item-p')],
-      ]),
+  it('gives a vacant third place to the best remaining member, shown in display order', () => {
+    const mixed = [1, 2, 3].map((n) =>
+      review(n, { mentions: [praise({ strength: 'strong' }), complaint()] }),
     )
+    const wholehearted = review(4, { mentions: [praise({ strength: 'strong' })] })
+    const plan = planIssueExamples([...mixed, wholehearted], ISSUE, 'praise')
 
-    if (read.status !== 'ready') throw new Error('expected a ready page')
-    expect(read.urgent[0]?.quote?.inboxItemId).toBe('item-u')
-    expect(read.fixFirst[0]?.quote?.inboxItemId).toBe('item-c')
-    expect(read.guestsLove[0]?.quote?.inboxItemId).toBe('item-p')
+    // The third reserved review is no longer one this reader may open.
+    expect(shown(plan, [mixed[0]!, mixed[1]!, wholehearted])).toEqual([4, 1, 2].map(id))
   })
 
-  it('lists a young Property’s latest reviews, with words only where the analysis allows them', () => {
-    const notEnough: GuestVoiceV2NotEnough = {
-      status: 'not_enough_reviews',
-      checkInVersion: 'guest-voice-check-in-v1',
-      context: {
-        window: '365d',
-        startLocalDate: '2025-10-30',
-        endLocalDate: '2026-10-29',
-        dataThroughLocalDate: '2026-10-29',
-        windowProvisional: false,
-        comparisonProvisional: false,
-        basis: { textReviewCount: 4, starOnlyCount: 0, analysedTextReviewCount: 4 },
-      },
-      seriousConcerns: {
-        items: [],
-        groupCount: 0,
-        reviewCount: 0,
-        remainingGroupCount: 0,
-        remainingReviewCount: 0,
-        coverage: 'complete',
-      },
-      allReviewCount: 4,
-      latestReviewCount: 0,
-      readModelVersion: 'guest-voice-read-v2',
-      textReviewCount: 4,
-      latestReviews: [],
-    }
-    const draft: GuestVoiceV2Draft = {
-      read: notEnough,
-      evidence: [],
-      latest: [
-        {
-          reviewId: 'plain',
-          reviewedAt: '2026-10-28',
-          rating: 5,
-          mayShowText: true,
-          sourceRevision: 1,
-        },
-        {
-          reviewId: 'names-someone',
-          reviewedAt: '2026-10-27',
-          rating: 4,
-          mayShowText: false,
-          sourceRevision: 1,
-        },
-        {
-          reviewId: 'cannot-open',
-          reviewedAt: '2026-10-26',
-          rating: 3,
-          mayShowText: true,
-          sourceRevision: 1,
-        },
-        {
-          // Edited after it was counted and checked for names: listed, without words.
-          reviewId: 'edited-since',
-          reviewedAt: '2026-10-25',
-          rating: 2,
-          mayShowText: true,
-          sourceRevision: 1,
-        },
-      ],
-    }
+  it('prefers praise without same-issue criticism over a mixed review with the winning ID', () => {
+    const mixed = review(1, { mentions: [praise(), complaint()] })
+    const wholehearted = review(2, { mentions: [praise()] })
 
-    const read = withLiveEvidence(
-      draft,
-      new Map([
-        ['plain', opened('Great stay.', 'item-a')],
-        ['names-someone', opened('Maria was lovely.', 'item-b')],
-        ['edited-since', opened('Now it names Maria.', 'item-d', 2)],
+    const plan = planIssueExamples([mixed, wholehearted], ISSUE, 'praise')
+
+    expect(shown(plan, [mixed, wholehearted])).toEqual(idsOf([wholehearted, mixed]))
+  })
+
+  it('ignores criticism of another issue', () => {
+    const elsewhere = review(1, {
+      mentions: [praise(), complaint({ issueGroupId: OTHER })],
+    })
+    const plain = review(2, { mentions: [praise()] })
+
+    const plan = planIssueExamples([plain, elsewhere], ISSUE, 'praise')
+
+    expect(shown(plan, [elsewhere, plain])).toEqual(idsOf([elsewhere, plain]))
+  })
+
+  it('lets a stronger or a newer mention outrank the praise preference', () => {
+    const strongMixed = review(1, {
+      mentions: [praise({ strength: 'strong' }), complaint()],
+    })
+    const clearPlain = review(2, { mentions: [praise()] })
+    expect(
+      shown(planIssueExamples([clearPlain, strongMixed], ISSUE, 'praise'), [
+        strongMixed,
+        clearPlain,
       ]),
+    ).toEqual(idsOf([strongMixed, clearPlain]))
+
+    const newerMixed = review(3, {
+      localDate: '2026-10-20',
+      mentions: [praise(), complaint()],
+    })
+    const olderPlain = review(4, { localDate: '2026-10-01', mentions: [praise()] })
+    expect(
+      shown(planIssueExamples([olderPlain, newerMixed], ISSUE, 'praise'), [
+        newerMixed,
+        olderPlain,
+      ]),
+    ).toEqual(idsOf([newerMixed, olderPlain]))
+  })
+
+  it('applies no mixed preference to complaints', () => {
+    const alsoPraises = review(1, { mentions: [complaint(), praise()] })
+    const plain = review(2)
+
+    const plan = planIssueExamples([plain, alsoPraises], ISSUE, 'complaint')
+
+    expect(shown(plan, [alsoPraises, plain])).toEqual(idsOf([alsoPraises, plain]))
+  })
+
+  it('reverses a praise tie when a correction moves the same-issue criticism', () => {
+    const before = [
+      review(1, { mentions: [praise(), complaint()] }),
+      review(2, { mentions: [praise(), complaint({ issueGroupId: OTHER })] }),
+    ]
+    // A manager moved the first review's complaint away and the second's onto this issue.
+    const after = [
+      review(1, { mentions: [praise(), complaint({ issueGroupId: OTHER })] }),
+      review(2, { mentions: [praise(), complaint()] }),
+    ]
+
+    expect(shown(planIssueExamples(before, ISSUE, 'praise'), before)).toEqual(
+      [2, 1].map(id),
+    )
+    expect(shown(planIssueExamples(after, ISSUE, 'praise'), after)).toEqual(
+      [1, 2].map(id),
+    )
+  })
+
+  it('does not try a member without a mention of this exact issue and sense', () => {
+    const neutralOnly = review(1, { mentions: [mention({ polarity: 'neutral' })] })
+    const otherIssue = review(2, { mentions: [complaint({ issueGroupId: OTHER })] })
+
+    expect(
+      planIssueExamples([neutralOnly, otherIssue], ISSUE, 'complaint').candidates,
+    ).toEqual([])
+  })
+})
+
+describe('planConcernExamples', () => {
+  const dated = (n: number, localDate: string, over: Partial<GuestVoiceReview> = {}) =>
+    review(n, { localDate, urgentReason: 'health', ...over })
+
+  it('orders a report by newest day then ascending ID, after the former picks', () => {
+    const members = [
+      dated(1, '2026-10-01'),
+      dated(3, '2026-10-20'),
+      dated(2, '2026-10-20'),
+      dated(4, '2026-10-25', { namesAPerson: true }),
+    ]
+
+    const plan = planConcernExamples(members, ISSUE)
+
+    expect(idsOf(plan.candidates)).toEqual([2, 3, 1, 4].map(id))
+    expect(shown(plan, members)).toEqual([2, 3, 1].map(id))
+    // The oldest report can no longer be opened: the flagged, newest report fills its place.
+    expect(shown(plan, members.slice(1))).toEqual([4, 2, 3].map(id))
+  })
+
+  it('uses a reason-only report’s own members, flagged ones included', () => {
+    const members = [
+      dated(1, '2026-10-01', { mentions: [] }),
+      dated(2, '2026-10-02', { mentions: [], namesAPerson: true }),
+    ]
+
+    const plan = planConcernExamples(members, null)
+
+    expect(idsOf(plan.candidates)).toEqual([2, 1].map(id))
+    expect(shown(plan, members)).toEqual([2, 1].map(id))
+  })
+})
+
+describe('planRecentExamples', () => {
+  it('orders recent rows by latest day then descending ID, keeping their source identities', () => {
+    const row = (n: number, localDate: string) => ({
+      reviewId: id(n),
+      sourceRevision: 10 + n,
+      analysisSequence: 20 + n,
+      localDate,
+      rating: 5 as const,
+    })
+
+    const plan = planRecentExamples([
+      row(1, '2026-10-02'),
+      row(2, '2026-10-01'),
+      row(3, '2026-10-02'),
+      row(1, '2026-10-02'),
+    ])
+
+    expect(plan.candidates).toEqual([
+      { ...row(3, '2026-10-02'), displayRank: 0 },
+      { ...row(1, '2026-10-02'), displayRank: 1 },
+      { ...row(2, '2026-10-01'), displayRank: 2 },
+    ])
+  })
+})
+
+describe('links carry no words', () => {
+  it('gives a place to members with missing words, uncited mentions or name flags', () => {
+    const members = [
+      review(1, { mentions: [complaint({ thing: null, cause: null })] }),
+      review(2, { namesAPerson: true }),
+      review(3, { mentions: [complaint({ namesPerson: 'other' })] }),
+    ]
+
+    const plan = planIssueExamples(members, ISSUE, 'complaint')
+
+    expect(shown(plan, members)).toEqual([1, 2, 3].map(id))
+    for (const candidate of plan.candidates) {
+      expect(Object.keys(candidate).sort()).toEqual([
+        'analysisSequence',
+        'displayRank',
+        'localDate',
+        'rating',
+        'reviewId',
+        'sourceRevision',
+      ])
+    }
+  })
+
+  it('shows nothing of a member whose link was refused or whose source changed', () => {
+    const lost = review(1, { localDate: '2026-10-29', rating: 1 })
+    const kept = review(2, { localDate: '2026-10-02', rating: 4 })
+    const plan = planIssueExamples([lost, kept], ISSUE, 'complaint')
+
+    const examples = shownExamples(
+      plan.candidates.filter((candidate) => candidate.reviewId === kept.reviewId),
     )
 
-    expect(read).toEqual({
-      ...notEnough,
+    expect(examples).toHaveLength(1)
+    expect(examples[0]).toMatchObject({ reviewId: kept.reviewId, rating: 4 })
+    expect(JSON.stringify(examples)).not.toMatch(/2026-10-29|"rating":1/)
+    expect(JSON.stringify(examples)).not.toContain(lost.reviewId)
+  })
+})
+
+describe('recentReviewsOf', () => {
+  it('lists the permitted links as recent rows with no text, three at most', () => {
+    const resolved: ResolvedExamples = {
+      ...NO_EXAMPLES,
+      sourceCheck: 'checked',
+      examples: [1, 2, 3, 4].map((n) => ({
+        inboxItemId: `item-${n}`,
+        localDate: `2026-10-0${n}`,
+        rating: 3,
+      })),
+    }
+
+    expect(recentReviewsOf(resolved)).toEqual({
       latestReviewCount: 3,
-      latestReviews: [
-        {
-          inboxItemId: 'item-a',
-          reviewedAt: '2026-10-28',
-          rating: 5,
-          text: 'Great stay.',
-        },
-        { inboxItemId: 'item-b', reviewedAt: '2026-10-27', rating: 4, text: null },
-        { inboxItemId: 'item-d', reviewedAt: '2026-10-25', rating: 2, text: null },
-      ],
+      latestReviews: [1, 2, 3].map((n) => ({
+        inboxItemId: `item-${n}`,
+        reviewedAt: `2026-10-0${n}`,
+        rating: 3,
+        text: null,
+      })),
+    })
+    expect(recentReviewsOf(NO_EXAMPLES)).toEqual({
+      latestReviews: [],
+      latestReviewCount: 0,
     })
   })
 })

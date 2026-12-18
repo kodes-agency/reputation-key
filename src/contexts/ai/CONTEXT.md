@@ -71,14 +71,15 @@ guest accounts as unverified and never states a reported problem as fact.
     `guest-voice/ui/guest-voice-fixtures-check-in.ts` runs them in the browser walk, where
     `*.server.ts` files are forbidden
 
-Guest voice's browser-safe files are `guest-voice/contracts.ts`,
-`guest-voice-v2-facts.contracts.ts` and `local-date.contracts.ts`. Its screens,
-Storybook states and UI tests are in `guest-voice/ui/`. Authenticated page/detail
-reads use `get-guest-voice.server.ts`, `get-detail.server.ts` and the shared
-`get-read-context.server.ts`. The page and Monday summary share period, baseline
-and population assembly in `period.server.ts`. The read-model steps beside them
-are `guest-voice-v2-join`, `-population`, `-resolve`, `-scopes`, `-sentences` and
-`-summary` (all `*.server.ts`). Build, details and the other steps stay in
+The browser reads Guest voice's `guest-voice/contracts.ts`, the strict
+`guest-voice-interactive.contracts.ts` validator, the fixed display vocabulary in
+`guest-voice-labels.contracts.ts` and the local-date helpers. Screens, stories and
+UI tests live in `guest-voice/ui/`. The page and details share admission in
+`get-read-context.server.ts`. Population selection, joining and period assembly
+are in `guest-voice-v2-population.server.ts`, `guest-voice-v2-join.server.ts` and
+`period.server.ts`. The classifier in `domain/guest-voice-coverage.ts` is pure.
+The Monday planner keeps its own readiness rules and seven-day shift.
+Build, details and the other steps stay in
 `application/read-models/` (see above), and statistics stay in `domain/`. The facts,
 calendar and Monday-summary schedule adapters, the sweep and its job are here too.
 Recorded display and analysis version strings are unchanged. Server-function entry
@@ -929,67 +930,65 @@ versions (`review-analysis-v3`, the stored `ready_v3` rows and contributions, th
 statistics version) are what is recorded and compared; their strings never change with
 the page. Renaming a display file or type never changes a recorded string.
 
-Guest voice 2.0 (`readGuestVoiceV2`, v3 contract section 9) is the Guest voice page, and since the
-switch-on (2026-10-30) the only one: the route reads it once. A Property whose reviews have a v3
-analysis gets the page; any other gets a reason instead (`hasV3Analyses`: a ready v3 contribution
-under the Property's current epochs): "being prepared", or "AI analysis is off" when AI is off or
-the consent was recorded under a notice no longer in force. Its types are
-`guest-voice/contracts.ts`, content-free except `LiveEvidence`. The read joins two
-answers (`guest-voice/guest-voice-v2-join.server.ts`). Review says which reviews the Property has now
-(`readTrendPopulation`: two years in one read, the last year alone and no
-change claimed when that is too full, 90 days when the year is). The analysis side
-(`AiGuestVoiceFactsPort`, `guest-voice/ai-guest-voice-facts.adapter.server.ts`) gives each
-review's latest ready v3 contribution and its effective mentions in one statement under the
-aggregate head's share lock, with the Property's issues. A review is counted only where both agree
-on its revision, analysis sequence and day, so an analysis of a review that has since gone or
-changed is never counted; a review with text that has no analysis yet makes the figures
-provisional. There are two flags: `windowProvisional` (a text review inside the shown
-window is unanalysed) and `comparisonProvisional` (the window, or the 12 months before
-it, still waits); only `comparisonProvisional` withdraws any claim of change. Reviews
-older than both periods never matter, and the age stages are why the window clears
-before the comparison. Issue impact figures are `issueStatistics`'
-(`read-models/issue-statistics.ts`), the PR-1 engine's: an issue is one thing under one topic
-(`ai_property_issue_groups`), counted in reviews, not mentions; three complaint reviews enter Fix
-first, ranked Urgent first, then by stars at stake; one or two are Watch; praise is Guests love;
-What changed has only moves the engine calls likely, bad news first; a topic with no issue of its
-own is the topic-level issue. A manager's hiding keeps an issue out of every ranking and out of
-nothing else (Every topic still counts it, the Inbox still shows it), and never hides an Urgent
-review. "In short" is three fixed sentence patterns over those lists.
+### Guest voice for one Property
 
-The guests' words are the one thing the read does not hold. It is a draft (`GuestVoiceV2Draft`):
-every figure is final, and for each card it names which reviews could be quoted and the sentence
-numbers their mention cites (`EvidenceSlot`, at most three, strongest then most recent). A review
-that names a person (any mention's `names_person`) is never offered: a quote shows the whole review,
-so a name flagged anywhere in it would be on the page (decision 2 wrote "any mention citing that
-sentence"; this is the stricter reading). The flag is read from the answer as the provider gave it
-(`GuestVoiceReview.namesAPerson`, an `EXISTS` over the stored mentions), not from the mentions left
-after a manager's corrections: removing the mention that carried a name takes a topic out of the
-counts, not the name out of the text, so the review stays unquotable. The delivery layer (`server/guest-voice-evidence.server.ts`) then reads,
-under the reader's own access, which Inbox Item opens each review and what the review says now
-(`resolveDraftReviews`), and `withLiveEvidence` cuts that text with `review-sentences-v1`, the rule
-the analysis used. A review the reader cannot open, whose text has gone, or that now has fewer
-sentences than the analysis numbered is not quoted, and the card keeps its figures. Review's
-eligible snippet carries the revision of the words it serves, and a candidate is quoted only
-when that equals the revision the analysis was made on (contract 6.2 step 2); a young
-Property's latest-review row shows words only at the revision it was counted and checked for
-names at. The population read already pins every counted review to Review's current revision,
-so this closes the gap before the text read, in which an edit could have underlined the wrong
-sentences. Nothing is stored. A Property with under about 10 reviews with text in 12 months gets `not_enough_reviews`
-and its latest reviews, with words only where the analysis is in and names nobody.
+Overview and Guest voice use `getGuestVoiceV2Fn`. Opening a sheet calls
+`getGuestVoiceDetailFn`. Both require the transient `coverage-v1` marker. A
+missing marker is a stale-client refusal before reading data. Strict validation
+applies on delivery and before the browser accepts a result. The page never
+starts an analysis job.
 
-The weekly check-in read (`guest-voice-check-in-v1`, within the existing v2 read
-family) adds serious concerns, comment-rating comparison, per-issue recency,
-exact section totals/overflow and all twelve topic assessments. The intended page
-order is concerns → happier → fix → praise → collapsed topics. Legacy `urgent`,
-`inShort`, `whatChanged` and capped rankings remain for Overview/Monday consumers.
-One shared grouping pass assigns each urgent review to its primary surviving
-negative issue and reason, else a fixed reason-only group. Safety-topic complaints
-win, then strength, then ordinal. Hidden issues stay in concerns. Group counts
-are distinct from report counts, recency/counts use urgent members only, and
-coverage is complete or provisional by `windowProvisional`. Small states use the same selected-window path
-before returning: the year decides eligibility, while selected-window basis,
-concerns and up to three previews describe exactly the selected days. Failed
-facts reads are preparing, never quiet zeroes.
+1. Check the tenant, dashboard grant, Review Analysis capability, consent,
+   notice, provider and processing profile. Determine today's date in the
+   Property's timezone. Ask Review for one complete snapshot, counting ratings
+   without text against the 10,000-row ceiling. Automatic selection seeks
+   60 comments across 30, 90, 180 or 365 days. Only overflow narrows a read.
+   Keep explicit dates. A failed annual check preserves a valid selection.
+2. Count the selected period separately from the 365 days before it. The
+   365 days ending on the selected end date decide whether recurring patterns
+   qualify. Ten comments in a complete shorter window suffice. Only a complete
+   year can establish a smaller number or supply an annual total.
+3. Under the aggregate share lock, check authority and epochs before
+   distinguishing an absent Review head, a missing profile aggregate and
+   readable facts. Only the current profile supplies assessments. Another
+   profile's contribution for this sequence protects a rebuilding result
+   from being mistaken for an exclusion. Release the lock before a bounded
+   batch checks outstanding retries and before looking up Inbox items.
+4. Match ID, revision, analysis sequence and local day. Undated settlements
+   use the live day and exact sequence. A ready v3 result counts even with
+   no effective mentions. A size refusal without an assessment, a final
+   unavailable result and an exhausted retry count as unavailable. Queued
+   work, owed replay and recoverable failures count as pending. The first
+   three recoverable failures on a revision allow reopening. The fourth is
+   final. Contradictions or an unproved decision leave the breakdown unknown.
+5. For known figures, assessed plus pending plus unavailable equals all
+   comments. Ratings without text stand alone. Only full assessment of a
+   nonempty selection can support an all-clear. A change also needs a fully
+   assessed nonempty comparison. The Property-wide settlement counter and
+   `hasV3Analyses` still serve the Monday path. Neither decides interactive
+   coverage. Recheck access and scope before releasing any figures.
+
+A serious report counts once under its reason and primary surviving complaint.
+Prefer safety, then strength, then mention order. A report without an issue
+still has its own reason. Hidden issues remain eligible. Concern counts,
+recency, history and examples use exactly these members. The page sends ten
+groups in `items` and all remaining summaries in `additionalItems`. Overview
+shows the lead group's count and the distinct total separately. Expanding
+the list makes no new request. The page and the topic drawer render large
+lists in batches, preserving document order and keyboard access. Lists in one
+dialog, or on the page, fill one at a time from the top, so a filling list
+never pushes thousands of mounted rows below it down each frame.
+
+After corrections, each review counts once per issue and sentiment. A mixed
+review can support both sides. Hidden groups stay out of rankings. Three
+complaints qualify for Fix first, sorted by urgency and then stars at stake.
+One or two qualify for Watch. Apply display labels after selection so weekly
+ordering and the quiet-week decision stay intact. Automatic names and causes
+come only from the reviewed table. A cause in a headline needs support from
+every counted review. Other details carry distinct counts. Preserve explicit
+manager labels. Resolve automatic collisions across the complete view, including
+collapsed rows. Team copy uses fixed topics, dates, distinct review counts and
+coverage.
 
 `guest-voice-rating-trend-v1` reads current servable comments from the chosen
 Review population, including unanalysed comments and excluding star-only ones.
@@ -1003,27 +1002,39 @@ and partial calendar bounds, and may span thirteen months. These are comment
 ratings, not Google's rating; dataThrough is the calendar cut-off, not sync time.
 Topic status needs six unique mentioning reviews and uses happy share of all
 mentions (including mixed/neutral), at .45/.65/.80 cut-offs. The four per-review
-categories are disjoint. Hidden groups remain in topic evidence. Transient
-titles use a manager's nonempty rename verbatim, else thing/topic plus top
-normalized cause; automatic collisions receive topic/id context. Answer and
-clipboard copy belongs to pure UI functions; summaries use fixed topics and
-unique topic counts, never titles or causes.
+categories are disjoint. All-neutral feedback gets a neutral label. Hidden
+groups remain in topic totals.
 
-`readGuestVoiceDetail` and `getGuestVoiceDetailFn` now provide live issue,
-concern and topic reads. `guest-voice/get-read-context.server.ts` shares Property admission,
-AI/served-contract gates, local calendar, bounded population reads and current
-revision/sequence/day joins with the page. Details accept Property/range/current
-ISO bounds/target; stale bounds return `refresh_required`, unknown targets
-`not_found`. Disabled/preparing reads never fabricate a ready sheet. Issue bars
-compare current analysed comments with their set difference, separate from
-all-review impact statistics. Linked concerns indicate shared review ids only.
-History is twelve calendar months when covered; bounded fallback is window-only.
-`guest-voice-evidence.server.ts` shares reader-authorized live resolution; drafts
-contain references only, and evidence keeps sentence ranges (clause underlining
-is deferred). A reason-only concern with no surviving cited negative issue may
-have no safe quote. Issue rename/hide/merge commands remain unpublished.
-Existing issue/polarity/day and urgent Inbox searches are retained; there are
-no new topic/concern identifier filters or All reviews queue in this change.
+### Guest voice detail and Inbox access
+
+Issue and topic bookmarks pass the same annual test as the page. A concern
+needs its exact reason and nullable issue, including groups beyond ten.
+A changed window returns `refresh_required`. A missing target returns
+`not_found`. Issue bars compare assessed comments with the other assessed
+comments. Issue history covers the current and eleven preceding calendar
+months when available. Otherwise it covers the selected dates. Concern
+history always uses the selection. Clip calendar months to covered dates
+and distinguish absent observations from an assessed zero.
+
+There is no whole-review clearance signal. Interactive reads fetch no
+sentences or review text. Clearing a mention leaves the original name flag
+intact. Full pages request no card examples. A proved small Property can show
+up to three recent rows, including star-only reviews. For details, preserve
+the former picker's still-permitted links. Fill vacancies from exact group
+members, including flagged reviews and reports without an issue. For equal
+strength and date, prefer praise without same-issue criticism, then the
+existing ID order. This never displaces a reserved link.
+
+`server/guest-voice-evidence.server.ts` checks Inbox execution and both
+`inbox.read` and `review.read` for the Property, even with no candidates.
+`guest-voice-v2-resolve.server.ts` checks at most 100 distinct candidates
+through Inbox and then Review's text-free `readCurrentSourceMembers`. A
+current item supplies only the Inbox item ID, day and stars. A reply or Low
+priority alone leaves it accessible. A changed or expired source loses all
+three fields. A denied reader keeps authorised dashboard counts without
+item IDs or search destinations. A broader Inbox search can include other
+items or omit handled reviews. Inbox checks access again when opened.
+Issue rename, hide and merge commands remain unpublished.
 
 The page names the Property's Google rating goal beside the top problem, and AI knows nothing
 of it: the route reads the goal card (`ratingGoalCardQuery`, the Reporting context's read) and

@@ -1,12 +1,37 @@
 // Transient Guest voice display contracts; recorded analysis versions remain independent.
+// The weekly (Monday) reader keeps the `GuestVoiceV2*` read below; the interactive views
+// (Overview, Guest Voice and its details) speak only the `coverage-v1` contract at the end.
 import type {
   ReviewUrgentReasonV3,
   ReviewUrgentReasonV3 as UrgentReasonV3,
 } from '#/shared/analysis/review-analysis-v3'
 import type { ReviewTopicV3 } from '#/shared/analysis/review-topic-taxonomy'
+import type { GuestVoiceRange } from '#/shared/dashboard/dashboard-range'
+import { aiKeys } from '#/shared/queries/query-keys'
 import type { GuestVoiceTopicStatus } from '../domain/guest-voice-topic-status'
 import type { GUEST_VOICE_STATISTICS_VERSION } from '../domain/guest-voice-statistics'
+import type {
+  AnnualEligibility,
+  ComparisonCoverage,
+  CoverageBreakdown,
+  CoverageUnknownReason,
+  GuestVoiceCoverage,
+  PeriodCoverage,
+} from '../domain/guest-voice-coverage'
+import type { GuestVoiceDisplayLabel } from './guest-voice-labels.contracts'
+import type { StarValue } from './guest-voice-v2-facts.contracts'
 export type { GuestVoiceTopicStatus } from '../domain/guest-voice-topic-status'
+export type { GuestVoiceDisplayLabel } from './guest-voice-labels.contracts'
+export type {
+  AnnualEligibility,
+  ComparisonCoverage,
+  ComparisonSupport,
+  ComparisonWithheldReason,
+  CoverageBreakdown,
+  CoverageUnknownReason,
+  GuestVoiceCoverage,
+  PeriodCoverage,
+} from '../domain/guest-voice-coverage'
 
 /** The windows the statistics engine chooses between. */
 export type Window = '30d' | '90d' | '180d' | '365d'
@@ -343,3 +368,366 @@ export type GuestVoiceV2Read = GuestVoiceV2Ready | GuestVoiceV2NotEnough
 
 export type { ReviewTopicV3 } from '#/shared/analysis/review-topic-taxonomy'
 export type { Window as GuestVoiceWindow }
+
+// ─── coverage-v1: the interactive contract ───────────────────────────────────────────
+// What Overview, Guest Voice and its details are sent. Every successful answer carries
+// the marker, so a reader can tell this contract from an older server's. The shapes
+// hold counts, dates, fixed or manager labels and permitted Inbox item ids only: no
+// review id, no guest word. `guest-voice-interactive.contracts.ts` checks every answer
+// against them, on the server before delivery and in the browser before caching.
+
+export const GUEST_VOICE_CONTRACT = 'coverage-v1' as const
+export type GuestVoiceContract = typeof GUEST_VOICE_CONTRACT
+type Marked = Readonly<{ contract: GuestVoiceContract }>
+
+/** The ranges an interactive read is asked for; a historic `all` reads as `auto`. */
+export type GuestVoiceReadRange = Exclude<GuestVoiceRange, 'all'>
+
+/** Coverage is the domain's (`domain/guest-voice-coverage.ts`); these are its wire names. */
+export type GuestVoicePeriod = PeriodCoverage
+export type GuestVoiceBreakdown = CoverageBreakdown
+export type GuestVoiceBreakdownGap = CoverageUnknownReason
+export type GuestVoiceAnnualEligibility = AnnualEligibility
+export type GuestVoiceComparisonBasis = ComparisonCoverage
+
+/** The reader's current Inbox search decision (`inbox.read` and `review.read` here). */
+export type GuestVoiceInboxSearch = 'permitted' | 'denied'
+
+/** Why no population could be read: the calendar, Review's read, or an authority that moved. */
+export type GuestVoiceReadFailure = 'calendar' | 'source' | 'scope_changed'
+
+/** A permitted direct Inbox link: the item, its Property-local day and its stars. */
+export type GuestVoiceExample = Readonly<{
+  inboxItemId: string
+  localDate: string
+  rating: StarValue
+}>
+
+/** A recent review of a proved low-volume Property; its legacy `text` is always null. */
+export type GuestVoiceRecentReview = Readonly<{
+  inboxItemId: string
+  reviewedAt: string
+  rating: StarValue
+  text: null
+}>
+
+/** A detail's evidence: permitted links and the broader search, or neither. */
+export type GuestVoiceDetailEvidence =
+  | Readonly<{
+      access: 'permitted'
+      examples: readonly GuestVoiceExample[]
+      search: GuestVoiceMatchingReviewScope
+    }>
+  | Readonly<{ access: 'refused' }>
+
+/** An approved cause literal (or "Other details") and its distinct supporting reviews. */
+export type GuestVoiceCauseCount = Readonly<{ label: string; reviewCount: number }>
+
+/**
+ * How far the serious reports can be trusted to be all of them: every selected comment
+ * assessed, work still pending, or settled with unavailable comments or an unknown
+ * breakdown (`concernCoverageOf`).
+ */
+export type GuestVoiceConcernCoverage = 'complete' | 'provisional' | 'partial'
+
+/** One reported reason with its primary issue (or none); title leads with the reason. */
+export type GuestVoiceConcernSummary = Readonly<{
+  key: string
+  issueId: string | null
+  urgentReason: ReviewUrgentReasonV3
+  topic: ReviewTopicV3 | null
+  title: string
+  issueName: GuestVoiceDisplayLabel | null
+  reviewCount: number
+  lastReportedLocalDate: string
+}>
+
+/** Every serious-report group of the period: the first ten, then the rest, in order. */
+export type GuestVoiceSeriousReports = Readonly<{
+  items: readonly GuestVoiceConcernSummary[]
+  additionalItems: readonly GuestVoiceConcernSummary[]
+  groupCount: number
+  reviewCount: number
+  remainingGroupCount: number
+  remainingReviewCount: number
+  coverage: GuestVoiceConcernCoverage
+}>
+
+export type GuestVoiceIssueCard = Readonly<{
+  issueId: string
+  topic: ReviewTopicV3
+  /** The fixed topic label (`REVIEW_TOPIC_LABELS_V3`). */
+  answerName: string
+  title: GuestVoiceDisplayLabel
+  lastMentionedLocalDate: string
+  statistics: IssueStatistics
+  causeRows: readonly GuestVoiceCauseCount[]
+}>
+export type GuestVoiceFixFirstCard = GuestVoiceIssueCard &
+  Readonly<{ urgentReason: ReviewUrgentReasonV3 | null }>
+export type GuestVoiceWatchCard = Readonly<{
+  issueId: string
+  topic: ReviewTopicV3
+  answerName: string
+  title: GuestVoiceDisplayLabel
+  lastMentionedLocalDate: string
+  reviewCount: 1 | 2
+}>
+export type GuestVoiceChangedCard = Readonly<{
+  issueId: string
+  topic: ReviewTopicV3
+  answerName: string
+  title: GuestVoiceDisplayLabel
+  lastMentionedLocalDate: string
+  change: Exclude<Change, 'steady' | 'unknown'>
+  evidenceLevel: 'likely'
+  statistics: IssueStatistics
+  polarity: 'complaint' | 'praise'
+}>
+/** A short answer: fixed template words around the issue's name. */
+export type GuestVoiceInShortLine = Readonly<{
+  kind: 'fix_first' | 'protect' | 'change'
+  /** The issue of the card the line is about: every line is about one card. */
+  issueId: string
+  topic: ReviewTopicV3
+  label: GuestVoiceDisplayLabel
+  text: string
+}>
+/** Staff praise; the search destination is null unless the reader may search. */
+export type GuestVoiceStaffPraise = Readonly<{
+  reviewCount: number
+  inboxHref: string | null
+}> | null
+
+type GuestVoicePeriodRead = Marked &
+  Readonly<{
+    window: Window
+    coverage: GuestVoiceCoverage
+    inboxSearch: GuestVoiceInboxSearch
+  }>
+/** Up to three permitted recent links, only for a proved low-volume Property. */
+type GuestVoiceRecentRows = Readonly<{
+  /** Every live review of the dates; zero is the only empty period. */
+  allReviewCount: number
+  /** Permitted recent links, `latestReviews.length`. */
+  latestReviewCount: number
+  latestReviews: readonly GuestVoiceRecentReview[]
+}>
+
+export type GuestVoiceDisabledRead = Marked & Readonly<{ status: 'disabled' }>
+export type GuestVoiceFailedRead = Marked &
+  Readonly<{ status: 'failed'; reason: GuestVoiceReadFailure }>
+/** Every permitted window overflowed: no total can be stated. */
+export type GuestVoiceUnknownTotalRead = Marked & Readonly<{ status: 'unknown_total' }>
+/** An authorised read still starting: proved counts, no breakdown (`starting`). */
+export type GuestVoicePreparingRead = GuestVoicePeriodRead &
+  GuestVoiceRecentRows &
+  Readonly<{ status: 'preparing' }>
+/**
+ * Counts without findings: a known breakdown with nothing assessed (including no
+ * comments), or a breakdown that cannot be known. Proved serious reports may remain in
+ * the second case.
+ */
+export type GuestVoiceCoverageOnlyRead = GuestVoicePeriodRead &
+  GuestVoiceRecentRows &
+  Readonly<{
+    status: 'coverage_only'
+    seriousConcerns: GuestVoiceSeriousReports | null
+  }>
+/** Assessed comments, but the year does not prove patterns (below ten, or unknown). */
+export type GuestVoiceLowVolumeRead = GuestVoicePeriodRead &
+  GuestVoiceRecentRows &
+  Readonly<{
+    status: 'not_enough_reviews'
+    seriousConcerns: GuestVoiceSeriousReports
+  }>
+export type GuestVoiceFullRead = GuestVoicePeriodRead &
+  Readonly<{
+    status: 'ready'
+    ratingTrend: GuestVoiceRatingTrend
+    seriousConcerns: GuestVoiceSeriousReports
+    sectionTotals: Readonly<{ fixFirst: number; guestsLove: number; watch: number }>
+    remainingCounts: Readonly<{ fixFirst: number; guestsLove: number; watch: number }>
+    inShort: readonly GuestVoiceInShortLine[]
+    fixFirst: readonly GuestVoiceFixFirstCard[]
+    guestsLove: readonly GuestVoiceIssueCard[]
+    staffPraise: GuestVoiceStaffPraise
+    watch: readonly GuestVoiceWatchCard[]
+    whatChanged: readonly GuestVoiceChangedCard[]
+    everyTopic: readonly TopicRow[]
+  }>
+
+/** What `getGuestVoiceV2Fn` answers. A denied reader gets a 403, never a variant. */
+export type GuestVoicePageRead =
+  | GuestVoiceDisabledRead
+  | GuestVoiceFailedRead
+  | GuestVoiceUnknownTotalRead
+  | GuestVoicePreparingRead
+  | GuestVoiceCoverageOnlyRead
+  | GuestVoiceLowVolumeRead
+  | GuestVoiceFullRead
+/** The page variants that carry a selected period. */
+export type GuestVoicePeriodPageRead = Extract<GuestVoicePageRead, { coverage: unknown }>
+
+/** One clipped month of a target's history: its support and the month's own coverage. */
+export type GuestVoiceSupportMonth = Readonly<{
+  month: string
+  startLocalDate: string
+  endLocalDate: string
+  partialStart: boolean
+  partialEnd: boolean
+  /** Distinct reviews supporting this exact target in the month. */
+  reviewCount: number
+  coverage: PeriodCoverage
+}>
+export type GuestVoiceIssueDetail = Readonly<{
+  kind: 'issue'
+  issueId: string
+  sense: 'complaint' | 'praise'
+  topic: ReviewTopicV3
+  title: GuestVoiceDisplayLabel
+  /** An approved object or the fixed topic, never a guest's word. */
+  definition: string
+  hidden: boolean
+  coverage: GuestVoiceCoverage
+  lastMentionedLocalDate: string
+  statistics: IssueStatistics
+  commentComparison: IssueDrawer['commentComparison']
+  causeRows: readonly GuestVoiceCauseCount[]
+  linkedConcerns: readonly GuestVoiceConcernSummary[]
+  historyCoverage: 'twelve_months' | 'window_only'
+  twelveMonthSeries: readonly GuestVoiceSupportMonth[]
+  evidence: GuestVoiceDetailEvidence
+  /** Legacy quote list, always empty. */
+  liveEvidence: readonly []
+}>
+export type GuestVoiceConcernDetail = Readonly<{
+  kind: 'concern'
+  target: Extract<GuestVoiceDetailTarget, { kind: 'concern' }>
+  /** The page's label for this group: the fixed reason first. */
+  title: string
+  issueName: GuestVoiceDisplayLabel | null
+  topic: ReviewTopicV3 | null
+  reviewCount: number
+  lastReportedLocalDate: string
+  coverage: GuestVoiceCoverage
+  monthlySeries: readonly GuestVoiceSupportMonth[]
+  evidence: GuestVoiceDetailEvidence
+  /** Legacy quote list, always empty. */
+  liveEvidence: readonly []
+}>
+/** One issue of a topic in one sense: its name (never a cause) and its cause rows. */
+export type GuestVoiceTopicIssueRow = Readonly<{
+  issueId: string | null
+  name: GuestVoiceDisplayLabel
+  reviewCount: number
+  causeRows: readonly GuestVoiceCauseCount[]
+}>
+export type GuestVoiceTopicDetail = Readonly<{
+  kind: 'topic'
+  topic: ReviewTopicV3
+  assessment: GuestVoiceTopicAssessment
+  coverage: GuestVoiceCoverage
+  likedCauses: readonly GuestVoiceTopicIssueRow[]
+  dislikedCauses: readonly GuestVoiceTopicIssueRow[]
+  linkedConcerns: readonly GuestVoiceConcernSummary[]
+}>
+export type GuestVoiceDrawer =
+  GuestVoiceIssueDetail | GuestVoiceConcernDetail | GuestVoiceTopicDetail
+
+/**
+ * A detail's refusal of the reader's Inbox search, said at the top so that a topic and an
+ * answer without a drawer can carry it too. It only withdraws: a reader drops every
+ * example and search action of both views on it. Its absence grants nothing.
+ */
+type GuestVoiceDetailSearch = Readonly<{ inboxSearch?: 'denied' }>
+
+/** What `getGuestVoiceDetailFn` answers. A denied reader gets a 403, never a variant. */
+export type GuestVoiceDetailResult = GuestVoiceDetailSearch &
+  (
+    | (Marked & Readonly<{ status: 'ready'; drawer: GuestVoiceDrawer }>)
+    | (Marked &
+        Readonly<{
+          status:
+            'not_found' | 'refresh_required' | 'disabled' | 'preparing' | 'unknown_total'
+        }>)
+    | (Marked & Readonly<{ status: 'failed'; reason: GuestVoiceReadFailure }>)
+  )
+
+// ─── Checks ──────────────────────────────────────────────────────────────────────────
+// What `guest-voice-interactive.contracts.ts` checks an answer against, and why it
+// refuses one.
+
+/** No marker (an older server's answer), a shape or rule refused, or another key's answer. */
+export type GuestVoiceCheckProblem = 'unmarked' | 'malformed' | 'mismatch'
+
+/** What a page read was asked for: its Property and range (`all` reads as `auto`). */
+export type GuestVoicePageExpectation = Readonly<{
+  propertyId: string
+  range: GuestVoiceRange
+}>
+
+/** What a detail read was asked for: the page's dates and the exact target. */
+export type GuestVoiceDetailExpectation = Readonly<{
+  propertyId: string
+  startLocalDate: string
+  endLocalDate: string
+  target: GuestVoiceDetailTarget
+}>
+
+// ─── Query keys ──────────────────────────────────────────────────────────────────────
+// Both reads live under `aiKeys.guestVoiceV2Property`, so a correction's invalidation
+// still reaches them, and carry the contract, the reader and the Organization, so one
+// reader's or one contract's answers never answer another. Any other Guest Voice key is
+// legacy and is never trusted.
+
+/** Who reads: the browser retires everything of a scope when it changes. */
+export type GuestVoiceReaderScope = Readonly<{ readerId: string; organizationId: string }>
+export type GuestVoicePageKeyInput = GuestVoiceReaderScope &
+  Readonly<{ propertyId: string; range: GuestVoiceRange }>
+export type GuestVoiceDetailKeyInput = GuestVoicePageKeyInput &
+  Readonly<{
+    /** The accepted page read this detail belongs to (1, 2, …). */
+    readNumber: number
+    startLocalDate: string
+    endLocalDate: string
+    target: GuestVoiceDetailTarget
+  }>
+
+const [KEY_AREA, KEY_FEATURE] = aiKeys.guestVoiceV2Property('')
+
+/** `all` is the automatic window everywhere a read is named. */
+export function guestVoiceReadRange(range: GuestVoiceRange): GuestVoiceReadRange {
+  return range === 'all' ? 'auto' : range
+}
+
+export function guestVoicePageKey(input: GuestVoicePageKeyInput) {
+  return [
+    ...aiKeys.guestVoiceV2Property(input.propertyId),
+    GUEST_VOICE_CONTRACT,
+    input.readerId,
+    input.organizationId,
+    guestVoiceReadRange(input.range),
+    'page',
+  ] as const
+}
+
+export function guestVoiceDetailKey(input: GuestVoiceDetailKeyInput) {
+  return [
+    ...aiKeys.guestVoiceV2Property(input.propertyId),
+    GUEST_VOICE_CONTRACT,
+    input.readerId,
+    input.organizationId,
+    guestVoiceReadRange(input.range),
+    'detail',
+    input.readNumber,
+    input.startLocalDate,
+    input.endLocalDate,
+    input.target,
+  ] as const
+}
+
+/** Any Guest Voice entry, current or legacy: cheap enough to run before loading a check. */
+export function isGuestVoiceQueryKey(queryKey: readonly unknown[]): boolean {
+  return queryKey[0] === KEY_AREA && queryKey[1] === KEY_FEATURE
+}

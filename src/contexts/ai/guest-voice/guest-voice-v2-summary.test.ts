@@ -1,8 +1,8 @@
 import { assembleGuestVoiceV2 } from '../application/read-models/guest-voice-v2-build'
 import { describe, expect, it } from 'vitest'
-import { GUEST_VOICE_STATISTICS_VERSION } from '../domain/guest-voice-statistics'
 import type { GuestVoiceV2Ready } from './contracts'
 import type { GuestVoiceReview } from './guest-voice-v2-facts.contracts'
+import { input, population, review as fact } from './guest-voice-v2.test-fixtures'
 import {
   hasUrgentReviewThisWeek,
   isFirstMondayOfMonth,
@@ -27,31 +27,31 @@ const STATS = {
   evidenceLevel: 'likely',
 } as const
 
-function read(over: Partial<GuestVoiceV2Ready> = {}): GuestVoiceV2Ready {
-  return {
-    ...assembleGuestVoiceV2({
-      propertyId: 'fixture',
-      window: '90d',
-      startLocalDate: '2026-08-02',
-      endLocalDate: '2026-10-30',
-      windowProvisional: false,
-      comparisonProvisional: false,
-      population: { stars: [0, 0, 0, 0, 0], textReviews: 0 },
-      currentPopulation: [],
-      current: [],
-      baseline: [],
-      groups: new Map(),
-    }).read,
-    status: 'ready',
-    readModelVersion: 'guest-voice-read-v2',
-    statisticsVersion: GUEST_VOICE_STATISTICS_VERSION,
-    window: '90d',
+// The basis STATS is drawn from, as reviews: 128 comments, every one assessed and none
+// naming a problem, and 96 ratings without a comment, in the 90 days to Monday 2026-11-09.
+const COMMENTS = Array.from({ length: 128 }, (_, n) =>
+  fact(n + 1, { localDate: '2026-11-01', mentions: [] }),
+)
+const STAR_ONLY = population(
+  Array.from({ length: 96 }, (_, n) => fact(n + 1001, { localDate: '2026-11-01' })),
+).map((row) => ({ ...row, hasText: false }))
+const PAGE = assembleGuestVoiceV2(
+  input(COMMENTS, {
+    propertyId: 'fixture',
     startLocalDate: '2026-08-12',
     endLocalDate: '2026-11-09',
-    dataThroughLocalDate: '2026-11-09',
-    windowProvisional: false,
-    comparisonProvisional: false,
-    basis: { textReviewCount: 128, starOnlyCount: 96, analysedTextReviewCount: 128 },
+    currentPopulation: [...population(COMMENTS), ...STAR_ONLY],
+  }),
+).read
+if (
+  PAGE.basis.textReviewCount !== STATS.textReviewCount ||
+  PAGE.basis.textReviewCount + PAGE.basis.starOnlyCount !== STATS.allReviewCount
+)
+  throw new Error('fixture: the statistics claim a basis the page does not have')
+
+function read(over: Partial<GuestVoiceV2Ready> = {}): GuestVoiceV2Ready {
+  return {
+    ...PAGE,
     inShort: [],
     urgent: [],
     fixFirst: [],

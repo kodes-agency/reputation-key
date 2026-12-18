@@ -8,15 +8,26 @@
 // otherwise one sentence and one action, never a dash.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { AuthedRouterDecorator } from '../../../../.storybook/AuthedRouterDecorator'
+import {
+  AuthedRouterDecorator,
+  withRole,
+} from '../../../../.storybook/AuthedRouterDecorator'
 import type { DashboardData, GoogleNumbersView } from '#/contexts/reporting/public-api'
 import { googlePerformanceReportFixture } from '#/contexts/integration/performance/ui/google-performance-report-fixtures'
 import { formatNumber } from '#/shared/format/format'
 import type { getPropertyGooglePerformance } from '#/contexts/integration/server/google-performance'
-import type { getGuestVoiceV2Fn } from '#/contexts/ai/server/guest-voice-v2'
 import { reviewId } from '#/shared/domain/ids'
-import { LARGE_READ } from '../../../contexts/ai/guest-voice/ui/guest-voice-fixtures-large'
-import { PropertyOverview } from './property-overview'
+import {
+  countsAnswer,
+  periodCoverageText,
+} from '../../../contexts/ai/guest-voice/ui/guest-voice-coverage'
+import { PROPERTY_ID } from '../../../contexts/ai/guest-voice/ui/guest-voice-fixtures-build'
+import {
+  CHECK_IN_NO_SEARCH,
+  CHECK_IN_PREPARING,
+  HAMPTON_READ,
+} from '../../../contexts/ai/guest-voice/ui/guest-voice-fixtures-check-in'
+import { PropertyOverview, type OverviewGuestVoiceServerFns } from './property-overview'
 import { RatingGoalCard } from '#/contexts/reporting/rating-goals/ui/rating-goal-card'
 import { PortalGoalOverview } from '#/contexts/reporting/monthly-goals/ui/portal-goal-overview'
 import { overviewPortalGoalView } from '#/contexts/reporting/monthly-goals/ui/portal-goal-overview-view'
@@ -31,8 +42,15 @@ import {
   calmSignals,
   noDataDashboard,
   populatedDashboard,
-  property,
+  property as dashboardProperty,
 } from '../../../contexts/reporting/property-overview/ui/property-dashboard-stories-data'
+
+/**
+ * The dashboard property under a real UUID, as every property has: Guest voice keys and
+ * checks its reads by that id (and the fixtures' Inbox links name it), so an id of
+ * another shape is never trusted and the row would stay on its loading line.
+ */
+const property = { ...dashboardProperty, id: PROPERTY_ID }
 
 // A lease that renews: `{ ok: false }` makes the hook clear the report as an
 // authorization loss, which is correct behaviour and the wrong fixture here.
@@ -68,21 +86,47 @@ const googleReady = {
   renewLease,
 }
 
-const aiReady = {
-  getGuestVoice: (async () => LARGE_READ) as unknown as typeof getGuestVoiceV2Fn,
+/** The page's first "In short" line, which the row shows once its answer has settled. */
+function firstLineOf(page: typeof HAMPTON_READ): string {
+  const line = page.inShort[0]
+  if (line === undefined) throw new Error('The fixture has a first line')
+  return line.text
 }
 
-const aiOff = {
-  getGuestVoice: (async () => ({
-    status: 'disabled',
-  })) as unknown as typeof getGuestVoiceV2Fn,
+// Strict coverage-v1 answers for this property, exactly as the server sends them.
+const READY = HAMPTON_READ
+// The same figures for a reader whose Inbox search was refused.
+const SEARCH_DENIED = CHECK_IN_NO_SEARCH
+
+const answering = (page: unknown): OverviewGuestVoiceServerFns => ({
+  getGuestVoice: async () => page,
+})
+
+const aiReady = answering(READY)
+const aiOff = answering({ contract: READY.contract, status: 'disabled' })
+const aiPreparing = answering(CHECK_IN_PREPARING)
+const aiSearchDenied = answering(SEARCH_DENIED)
+const aiFailing: OverviewGuestVoiceServerFns = {
+  // Thrown when called: a rejection built at module scope would be unhandled before any
+  // story mounts, failing whichever story ran first.
+  getGuestVoice: async () => {
+    throw new Error('Guest voice unavailable')
+  },
 }
 
-const aiPreparing = {
-  getGuestVoice: (async () => ({
-    status: 'preparing',
-  })) as unknown as typeof getGuestVoiceV2Fn,
-}
+/**
+ * The Guest voice row, named by its heading. Taken once the row has settled: the loading
+ * row is another element, so a row taken before the answer goes stale.
+ */
+const guestVoiceRow = (canvasElement: HTMLElement) =>
+  within(within(canvasElement).getByRole('region', { name: 'Guest voice' }))
+
+/** The row's coverage line: dates, comments assessed, pending and unavailable. */
+const coverageLine = (canvasElement: HTMLElement) =>
+  canvasElement.querySelector('[data-slot="guest-voice-coverage"]')
+
+const hrefOf = (link: HTMLElement) =>
+  new URL(link.getAttribute('href') ?? '', 'https://example.test')
 
 /** Week one: two reviews, both this month, no Google, no AI. */
 const weekOne: DashboardData = {
@@ -215,10 +259,19 @@ export const Ready: Story = {
       }),
     ).toBeVisible()
 
-    // The Guest voice row: the page's first "In short" line, from the v3 analysis.
-    const firstLine = LARGE_READ.inShort[0]
-    if (firstLine === undefined) throw new Error('The large fixture has an In short line')
-    expect(await canvas.findByText(firstLine.text)).toBeVisible()
+    // The Guest voice row: the first serious group opens its own detail, then the
+    // coverage line, the page's first finding and the reader's current Inbox search.
+    expect(await canvas.findByText(firstLineOf(READY))).toBeVisible()
+    const voice = guestVoiceRow(canvasElement)
+    const lead = voice.getByRole('link', { name: / · \d+ reviews?$/u })
+    expect(hrefOf(lead).pathname).toBe(`/properties/${property.id}/guests`)
+    expect(hrefOf(lead).searchParams.get('detail')).toMatch(/^concern:/u)
+    expect(coverageLine(canvasElement)).toHaveTextContent(
+      '132 of 132 comments assessed · 0 pending · 0 unavailable',
+    )
+    expect(
+      voice.getByRole('link', { name: /^Complaints: .*; search the Inbox$/u }),
+    ).toBeVisible()
 
     // No charts, and nothing that was moved to a topic page.
     expect(canvas.queryByRole('img', { name: /rating/i })).toBeNull()
@@ -351,11 +404,73 @@ export const FillingIn: Story = {
   args: { guestVoiceFns: aiPreparing },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    expect(
-      await canvas.findByText(/Analysing your reviews\. Topics appear as soon as/),
-    ).toBeVisible()
+    // Totals proved before the first assessment: counts and why, never a finding.
+    const page = CHECK_IN_PREPARING
+    if (page.status !== 'preparing') throw new Error('The fixture is a preparing read')
+    const { answer, hint, offerRetry } = countsAnswer(page)
+    expect(offerRetry).toBe(true)
+    expect(await canvas.findByText(answer)).toBeVisible()
+    const voice = guestVoiceRow(canvasElement)
+    if (hint === undefined) throw new Error('A preparing read gives its reason')
+    expect(voice.getByText(hint)).toBeVisible()
+    expect(coverageLine(canvasElement)).toHaveTextContent(
+      periodCoverageText(page.coverage.selected),
+    )
+    expect(voice.queryByText(/^Complaints$/u)).toBeNull()
+    // The row's own Try again, beside the way to the page.
+    expect(voice.getByRole('button', { name: 'Try again' })).toBeVisible()
+    expect(voice.getByRole('link', { name: 'Open Guest voice' })).toBeVisible()
     // The rest of the page is unaffected by an analysis that has not settled.
     expect(canvas.getByText('4.3')).toBeVisible()
+  },
+}
+
+/** A reader whose Inbox search was refused keeps every figure; only the searches go. */
+export const GuestVoiceSearchDenied: Story = {
+  args: { guestVoiceFns: aiSearchDenied },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByText(firstLineOf(SEARCH_DENIED))).toBeVisible()
+    const voice = guestVoiceRow(canvasElement)
+    expect(coverageLine(canvasElement)).toHaveTextContent('132 of 132 comments assessed')
+    expect(voice.getByText(/^Complaints$/u)).toBeVisible()
+    expect(voice.queryByRole('link', { name: /search the Inbox/u })).toBeNull()
+    // The serious lead opens Guest voice's own detail, which is not a search: it stays.
+    const lead = voice.getByRole('link', { name: / · \d+ reviews?$/u })
+    expect(hrefOf(lead).searchParams.get('detail')).toMatch(/^concern:/u)
+    expect(canvas.getByRole('link', { name: 'Rating — open Ratings' })).toBeVisible()
+  },
+}
+
+/** A manager who may not turn analysis on is told who can, and is shown no dead button. */
+export const AnalysisOffForManager: Story = {
+  args: { guestVoiceFns: aiOff },
+  decorators: [withRole('PropertyManager')],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByText(/An account admin can turn it on/)).toBeVisible()
+    expect(canvas.queryByRole('link', { name: 'Turn on AI analysis' })).toBeNull()
+    expect(canvas.getByText('4.3')).toBeVisible()
+  },
+}
+
+/** Guest voice's read fails: its row says so with a retry; every other section works. */
+export const GuestVoiceUnavailable: Story = {
+  args: { guestVoiceFns: aiFailing },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByText('Guest voice couldn’t be loaded.')).toBeVisible()
+    const voice = guestVoiceRow(canvasElement)
+    expect(voice.getByText(/Everything else on this page still works\./u)).toBeVisible()
+    expect(voice.getByRole('button', { name: 'Try again' })).toBeVisible()
+    expect(canvas.getByText('4.3')).toBeVisible()
+    expect(canvas.getByRole('link', { name: 'Rating — open Ratings' })).toHaveAttribute(
+      'href',
+      expect.stringContaining(`/properties/${property.id}/`),
+    )
+    expect(
+      canvas.getByRole('heading', { name: 'Needs attention', level: 2 }),
+    ).toBeVisible()
   },
 }
 
@@ -379,6 +494,8 @@ export const Compact390: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     expect(await canvas.findByText(formatNumber(googleViews ?? 0))).toBeVisible()
+    // Measured once every row has its answer, Guest voice's included.
+    expect(await canvas.findByText(firstLineOf(READY))).toBeVisible()
     const height = canvasElement.ownerDocument.documentElement.scrollHeight
     expect(height).toBeLessThanOrEqual(844 * 2)
   },

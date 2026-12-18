@@ -66,7 +66,14 @@ describe('AppTopBar frame styles', () => {
     )
     expect(STYLES).not.toMatch(/:root:has\(\[data-frame='page'\]\)/u)
     expect(STYLES).toMatch(
-      /:root:has\(\[data-frame\]\) body\[data-scroll-locked\]\s*\{[^}]*margin-right:\s*0\s*!important/su,
+      /body\[data-scroll-locked\]:has\(\[data-frame\]\)\s*\{[^}]*margin-right:\s*0\s*!important/su,
+    )
+  })
+
+  it('keeps every :has() on the element it styles, so an inserted node never restyles the whole document', () => {
+    // In Chrome `:root:has(x) body` restyled every element after each inserted node.
+    expect(SHEET).not.toMatch(
+      /:has\((?:[^()]|\([^()]*\))*\)(?:\s*[>+~]\s*|\s+)[\w.#[*:]/u,
     )
   })
 })

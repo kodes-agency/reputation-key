@@ -3,23 +3,37 @@ import { Copy, Check } from 'lucide-react'
 import { SummaryButton as Button } from '#/components/ui/button-layouts'
 import { Textarea } from '#/components/ui/textarea'
 import { copyToClipboard } from '#/shared/clipboard/clipboard'
-import type { GuestVoiceV2Ready } from '../contracts'
-import { guestVoiceTeamSummary } from './guest-voice-team-summary'
+import { guestVoiceTeamSummary, type TeamSummaryInput } from './guest-voice-team-summary'
+
+/** How long "Copied" stays before the button reads as ready again. */
+const COPIED_MS = 3000
+
+type CopyResult = Readonly<{ outcome: 'copied' | 'failed'; text: string }>
+
+export type GuestVoiceTeamSummaryButtonProps = Readonly<{
+  read: TeamSummaryInput
+  copy?: typeof copyToClipboard
+}>
 
 export function GuestVoiceTeamSummaryButton({
   read,
   copy = copyToClipboard,
-}: Readonly<{ read: GuestVoiceV2Ready; copy?: typeof copyToClipboard }>) {
-  const [outcome, setOutcome] = useState<'idle' | 'copied' | 'failed'>('idle')
+}: GuestVoiceTeamSummaryButtonProps) {
+  // The note is worked out from the current read on every render: the clipboard and the
+  // manual fallback always carry the same, latest permitted text.
+  const text = guestVoiceTeamSummary(read)
+  const [result, setResult] = useState<CopyResult | null>(null)
   const [copying, setCopying] = useState(false)
   const manual = useRef<HTMLTextAreaElement>(null)
+  // An outcome describes only the text it was reached for: a changed summary is idle again.
+  const outcome = result !== null && result.text === text ? result.outcome : 'idle'
   useEffect(() => {
     if (outcome === 'failed') {
       manual.current?.focus()
       manual.current?.select()
     }
     if (outcome !== 'copied') return
-    const timer = setTimeout(() => setOutcome('idle'), 3000)
+    const timer = setTimeout(() => setResult(null), COPIED_MS)
     return () => clearTimeout(timer)
   }, [outcome])
   return (
@@ -32,7 +46,8 @@ export function GuestVoiceTeamSummaryButton({
         onClick={async () => {
           setCopying(true)
           try {
-            setOutcome((await copy(guestVoiceTeamSummary(read))) ? 'copied' : 'failed')
+            const copied = await copy(text).catch(() => false)
+            setResult({ outcome: copied ? 'copied' : 'failed', text })
           } finally {
             setCopying(false)
           }
@@ -50,14 +65,14 @@ export function GuestVoiceTeamSummaryButton({
           ? 'Couldn’t copy. Select and copy the note below.'
           : outcome === 'copied'
             ? 'Team summary copied.'
-            : 'A short note on what guests love and what to work on. No guests’ words.'}
+            : 'A short note with the dates, how many comments were assessed and the topic counts. No guests’ words.'}
       </p>
       {outcome === 'failed' ? (
         <Textarea
           ref={manual}
           aria-label="Team summary for manual copy"
           readOnly
-          value={guestVoiceTeamSummary(read)}
+          value={text}
           rows={8}
         />
       ) : null}

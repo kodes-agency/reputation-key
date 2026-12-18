@@ -473,3 +473,336 @@ export const createAiReviewAnalysisReopenAdapter = (
       }
     },
   })
+
+/** Most identities one retry decision reads: the Guest voice population's row limit. */
+export const MAX_REVIEW_ANALYSIS_RETRY_CANDIDATES = 10_000
+
+/** A review's analysis identity as its reader last saw it. */
+export type ReviewAnalysisRetryCandidate = Readonly<{
+  reviewId: string
+  sourceRevision: number
+  analysisSequence: number
+}>
+
+/**
+ * Whether a review its reader found without an analysis result at this identity still
+ * owes one.
+ */
+export type ReviewAnalysisRetryDecision =
+  /** The worker or the first-enablement replay will still analyse this identity. */
+  | 'owed'
+  /** Nothing will: refused for a reason about the review, every reopen spent, settled
+   *  with no further operation, or not analysable. */
+  | 'final'
+  /** A ready result is stored for this identity now, written after the reader looked. */
+  | 'resulted'
+  /** The review has moved on to a newer sequence in this source epoch. */
+  | 'moved'
+  /** What is stored proves none of these: the review is gone, the obligation of a
+   *  revision older than the authorization is not the current enrollment's, or another
+   *  revision's operation or result claims the same sequence. */
+  | 'unknown'
+
+export type ReviewAnalysisRetryDecisions =
+  | Readonly<{
+      status: 'decided'
+      /** One decision per distinct candidate review. */
+      decisions: ReadonlyMap<string, ReviewAnalysisRetryDecision>
+    }>
+  /** Review Analysis is no longer enabled for the Property under these epochs. */
+  | Readonly<{ status: 'scope_changed' }>
+
+type RetryScope = Readonly<{
+  organizationId: string
+  propertyId: string
+  sourceEpoch: number
+  reviewAnalysisEpoch: number
+}>
+
+/** Enrollment states whose first replay of the Property's history is still to come. */
+const ENROLLMENT_STILL_REPLAYING: ReadonlySet<string> = new Set([
+  'awaiting_assisted_approval',
+  'queued',
+  'running',
+])
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu
+
+/**
+ * One identity per review. Sequence 0 is a review never numbered, a row kept from before
+ * sequences were written, which the first replay pins like any other at or below the
+ * start (`analysis_sequence <= start`).
+ */
+function retryCandidates(
+  candidates: readonly ReviewAnalysisRetryCandidate[],
+): readonly ReviewAnalysisRetryCandidate[] {
+  const byReview = new Map<string, ReviewAnalysisRetryCandidate>()
+  for (const candidate of candidates) {
+    if (
+      !UUID.test(candidate.reviewId) ||
+      !Number.isSafeInteger(candidate.sourceRevision) ||
+      candidate.sourceRevision < 1 ||
+      !Number.isSafeInteger(candidate.analysisSequence) ||
+      candidate.analysisSequence < 0
+    ) {
+      throw new TypeError('Review Analysis retry candidate is invalid')
+    }
+    const seen = byReview.get(candidate.reviewId)
+    if (
+      seen !== undefined &&
+      (seen.sourceRevision !== candidate.sourceRevision ||
+        seen.analysisSequence !== candidate.analysisSequence)
+    ) {
+      throw new TypeError('Review Analysis retry candidates disagree about a review')
+    }
+    byReview.set(candidate.reviewId, candidate)
+  }
+  if (byReview.size > MAX_REVIEW_ANALYSIS_RETRY_CANDIDATES) {
+    throw new TypeError('Too many Review Analysis retry candidates')
+  }
+  return [...byReview.values()]
+}
+
+/** What is stored about one candidate, in the worker's and the enrollment's own terms. */
+type RetryEvidence = Readonly<{
+  /** The review's sequence in this source epoch now; null when it is not there. */
+  currentSequence: number | null
+  /** The review is still at the candidate's revision and sequence. */
+  current: boolean
+  analysable: boolean
+  settled: boolean
+  analysed: boolean
+  /** A backlog entry at exactly this revision and sequence. */
+  queued: boolean
+  /** An operation at exactly this revision and sequence is pending or executing. */
+  open: boolean
+  /** The operation at exactly this revision and sequence gave up with a reopen code. */
+  recoverable: boolean
+  /** An operation or result of another revision has this sequence. Never so when the
+   *  data is sound: every new revision takes a fresh sequence. */
+  otherRevision: boolean
+  /** Abandoned operations of this revision, every sequence of it, the latest included. */
+  failures: number
+}>
+
+/**
+ * The rule. Above the authorization's start sequence the worker's: a sequence is owed
+ * a settlement, and a settled one is reopened when its operation gave up for a reason
+ * about nothing but the attempt, on text that can still be analysed, with reopens left
+ * (a backlog entry only delays that). At or below it, only the enrollment's first
+ * replay can analyse the revision; an earlier grant's failures promise nothing. Above
+ * it, another revision's rows at the same sequence prove nothing for this identity: the
+ * worker and the enrollment find a review's operation and result by sequence alone, so
+ * no answer here could say what they will do.
+ */
+function decideRetry(
+  candidate: ReviewAnalysisRetryCandidate,
+  evidence: RetryEvidence | undefined,
+  startSequence: number,
+  enrollmentState: string | null,
+): ReviewAnalysisRetryDecision {
+  if (evidence === undefined) return 'unknown'
+  if (!evidence.current) {
+    return evidence.currentSequence !== null &&
+      evidence.currentSequence > candidate.analysisSequence
+      ? 'moved'
+      : 'unknown'
+  }
+  if (evidence.queued || evidence.open) return 'owed'
+  if (candidate.analysisSequence <= startSequence) {
+    if (!evidence.analysable) return 'final'
+    return enrollmentState !== null && ENROLLMENT_STILL_REPLAYING.has(enrollmentState)
+      ? 'owed'
+      : 'unknown'
+  }
+  if (evidence.otherRevision) return 'unknown'
+  if (!evidence.settled) return 'owed'
+  if (evidence.analysed) return 'resulted'
+  return evidence.recoverable &&
+    evidence.analysable &&
+    evidence.failures <= AI_REVIEW_ANALYSIS_MAX_REOPENS
+    ? 'owed'
+    : 'final'
+}
+
+function readBoolean(value: unknown, field: string): boolean {
+  if (typeof value !== 'boolean') {
+    throw new Error(`Review Analysis retry read an invalid ${field}`)
+  }
+  return value
+}
+
+function readEvidence(row: Row): RetryEvidence {
+  return {
+    currentSequence:
+      row.current_sequence === null || row.current_sequence === undefined
+        ? null
+        : safeInteger(row.current_sequence, 'current sequence'),
+    current: readBoolean(row.current, 'current flag'),
+    analysable: readBoolean(row.analysable, 'analysable flag'),
+    settled: readBoolean(row.settled, 'settled flag'),
+    analysed: readBoolean(row.analysed, 'analysed flag'),
+    queued: readBoolean(row.queued, 'queued flag'),
+    open: readBoolean(row.open, 'open flag'),
+    recoverable: readBoolean(row.recoverable, 'recoverable flag'),
+    otherRevision: readBoolean(row.other_revision, 'other revision flag'),
+    failures: safeInteger(row.failures, 'failure count'),
+  }
+}
+
+/**
+ * Whether reviews that have no analysis result at these identities still owe one,
+ * decided in one statement under the current authorization of one Property: Review
+ * Analysis enabled at these source and analysis epochs, else `scope_changed`. Each
+ * candidate must still be the review's current revision and sequence, as the worker
+ * requires. Failures are counted once per review and revision, not per candidate. It
+ * reads only identifiers and states, never content, and starts no work: the worker
+ * sweep and the enrollment, which this mirrors, keep their own statements. An empty
+ * list reads nothing. The caller owns the transaction and its statement timeout.
+ */
+export async function decideReviewAnalysisRetries(
+  executor: Pick<Database, 'execute'>,
+  input: RetryScope & Readonly<{ candidates: readonly ReviewAnalysisRetryCandidate[] }>,
+): Promise<ReviewAnalysisRetryDecisions> {
+  const candidates = retryCandidates(input.candidates)
+  if (candidates.length === 0) return { status: 'decided', decisions: new Map() }
+  const reviewIds = candidates.map((candidate) => candidate.reviewId)
+  const epoch = sql`${input.reviewAnalysisEpoch}`
+  const result = await executor.execute(sql`
+    WITH authority AS (
+      SELECT enablement.analysis_start_sequence AS start_sequence,
+             enablement.authorization_lineage_id AS lineage_id
+      FROM merchant_ai_enablement AS enablement
+      WHERE enablement.organization_id = ${input.organizationId}
+        AND enablement.property_id = ${input.propertyId}::uuid
+        AND enablement.state = 'enabled'
+        AND 'review_analysis' = ANY(enablement.capabilities)
+        AND enablement.authorized_source_epoch = ${input.sourceEpoch}
+        AND enablement.review_analysis_epoch = ${input.reviewAnalysisEpoch}
+    ), enrollment AS (
+      SELECT enrollment.state
+      FROM ai_review_analysis_enrollments AS enrollment
+      INNER JOIN authority
+        ON enrollment.authorization_lineage_id = authority.lineage_id
+       AND enrollment.analysis_start_sequence = authority.start_sequence
+      WHERE enrollment.organization_id = ${input.organizationId}
+        AND enrollment.property_id = ${input.propertyId}::uuid
+        AND enrollment.source_epoch = ${input.sourceEpoch}
+        AND enrollment.review_analysis_epoch = ${input.reviewAnalysisEpoch}
+      ORDER BY enrollment.created_at DESC, enrollment.id DESC
+      LIMIT 1
+    ), wanted AS (
+      SELECT candidate.review_id, candidate.source_revision, candidate.analysis_sequence
+      FROM unnest(
+        ${sql.param(reviewIds)}::uuid[],
+        ${sql.param(candidates.map((candidate) => candidate.sourceRevision))}::bigint[],
+        ${sql.param(candidates.map((candidate) => candidate.analysisSequence))}::bigint[]
+      ) AS candidate(review_id, source_revision, analysis_sequence)
+    ), property_operations AS MATERIALIZED (
+      -- The Property's analysis operations of these reviews, read once: operations have
+      -- no review index, so a check per candidate would scan them per candidate.
+      SELECT operation.review_id, operation.source_revision, operation.analysis_sequence,
+             operation.state, operation.failure_code
+      FROM ai_operations AS operation
+      WHERE operation.organization_id = ${input.organizationId}
+        AND operation.property_id = ${input.propertyId}::uuid
+        AND operation.command = 'analysis'
+        AND operation.source_epoch = ${input.sourceEpoch}
+        AND operation.review_id = ANY(${sql.param(reviewIds)}::uuid[])
+    ), operations AS (
+      -- At the candidate's exact revision and sequence, the worker's current operation;
+      -- across every sequence of its revision, the give-ups the reopen budget counts.
+      -- Another revision's operation at the same sequence is not this identity's.
+      SELECT wanted.review_id,
+        bool_or(
+          operation.source_revision = wanted.source_revision
+          AND operation.analysis_sequence = wanted.analysis_sequence
+          AND operation.state IN ('pending', 'executing')
+        ) AS open,
+        bool_or(
+          operation.source_revision = wanted.source_revision
+          AND operation.analysis_sequence = wanted.analysis_sequence
+          AND operation.state = 'failed'
+          AND operation.failure_code IN (${REOPEN_CODES_SQL})
+        ) AS recoverable,
+        bool_or(
+          operation.source_revision <> wanted.source_revision
+          AND operation.analysis_sequence = wanted.analysis_sequence
+        ) AS other_revision,
+        count(*) FILTER (
+          WHERE operation.source_revision = wanted.source_revision
+            AND operation.state = 'failed'
+            AND operation.failure_code IN (${REOPEN_CODES_SQL})
+        ) AS failures
+      FROM wanted
+      INNER JOIN property_operations AS operation
+        ON operation.review_id = wanted.review_id
+      GROUP BY wanted.review_id
+    )
+    SELECT wanted.review_id::text AS review_id,
+      (SELECT authority.start_sequence FROM authority) AS start_sequence,
+      (SELECT enrollment.state FROM enrollment) AS enrollment_state,
+      review.analysis_sequence AS current_sequence,
+      COALESCE(
+        review.source_revision = wanted.source_revision
+          AND review.analysis_sequence = wanted.analysis_sequence,
+        false
+      ) AS current,
+      ${ANALYSABLE_REVIEW_SQL} AS analysable,
+      ${currentSequenceSettledSql(epoch)} AS settled,
+      ${currentSequenceAnalysedSql(epoch)} AS analysed,
+      EXISTS (
+        SELECT 1
+        FROM ai_review_analysis_backlog AS queued
+        WHERE queued.organization_id = review.organization_id
+          AND queued.property_id = review.property_id
+          AND queued.review_id = review.id
+          AND queued.source_epoch = review.source_epoch
+          AND queued.source_revision = review.source_revision
+          AND queued.analysis_sequence = review.analysis_sequence
+      ) AS queued,
+      COALESCE(operations.open, false) AS open,
+      COALESCE(operations.recoverable, false) AS recoverable,
+      COALESCE(operations.other_revision, false) OR EXISTS (
+        SELECT 1
+        FROM ai_review_analyses AS other
+        WHERE other.organization_id = review.organization_id
+          AND other.property_id = review.property_id
+          AND other.review_id = review.id
+          AND other.source_epoch = review.source_epoch
+          AND other.analysis_sequence = review.analysis_sequence
+          AND other.source_revision <> review.source_revision
+      ) AS other_revision,
+      COALESCE(operations.failures, 0) AS failures
+    FROM wanted
+    LEFT JOIN reviews AS review
+      ON review.organization_id = ${input.organizationId}
+     AND review.property_id = ${input.propertyId}::uuid
+     AND review.id = wanted.review_id
+     AND review.source_epoch = ${input.sourceEpoch}
+    LEFT JOIN operations ON operations.review_id = wanted.review_id
+  `)
+  const rows = result.rows as readonly Row[]
+  const first = rows[0]
+  if (first === undefined || first.start_sequence === null) {
+    return { status: 'scope_changed' }
+  }
+  const startSequence = safeInteger(first.start_sequence, 'start sequence')
+  const enrollmentState =
+    first.enrollment_state === null ? null : String(first.enrollment_state)
+  const evidence = new Map(rows.map((row) => [String(row.review_id), readEvidence(row)]))
+  return {
+    status: 'decided',
+    decisions: new Map(
+      candidates.map((candidate) => [
+        candidate.reviewId,
+        decideRetry(
+          candidate,
+          evidence.get(candidate.reviewId),
+          startSequence,
+          enrollmentState,
+        ),
+      ]),
+    ),
+  }
+}

@@ -1,38 +1,70 @@
-// What Guest voice draws for a Property: the page where its reviews have an analysis, and
-// otherwise the reason there is none. The server decides (`getGuestVoiceV2Fn`); the route
-// only reads what it answered. An answer that is not a page is drawn as "AI is off" or
-// "being prepared".
-import type { GuestVoiceV2Read, GuestVoiceV2Response } from '#/contexts/ai/public-api'
+// What Guest voice draws for a Property, from the shared page reader's state. Every
+// answer is mapped on its own: AI off, a bounded failure, a total that cannot be
+// stated, a read still starting, counts without findings, a low-volume year and the
+// full page each reach their own screen; a refusal never reaches here (the route
+// draws its own denial), and no answer is read as "being prepared" for want of another.
+import type { GuestVoicePageRead } from '#/contexts/ai/guest-voice/contracts'
+import type { GuestVoiceDrawerHost } from '#/contexts/ai/guest-voice/ui/guest-voice-v2-body'
 import type { GuestVoiceGoalFacts } from '#/contexts/ai/guest-voice/ui/guest-voice-rating-goal-words'
+import type {
+  GuestVoicePageReadState,
+  GuestVoiceRetry,
+} from '#/contexts/ai/guest-voice/ui/guest-voice-reads'
+import type { GuestVoicePageContent } from '#/contexts/ai/guest-voice/ui/property-guest-voice-page'
 import type { RatingGoalCardView } from '#/contexts/reporting/rating-goals/contracts'
 import type { GuestVoiceRange } from '#/shared/dashboard/dashboard-range'
 
-/** What the server function answers: the page, or why there is none to draw. */
-export type GuestVoiceV2Answer =
-  | Exclude<GuestVoiceV2Response, Readonly<{ status: 'drafted' }>>
-  | GuestVoiceV2Read
+/** What the route adds to a read: the detail host and the latest search decision. */
+export type GuestVoiceReadExtras = Readonly<{
+  drawer?: GuestVoiceDrawerHost
+  /**
+   * Inbox search is withdrawn from the property (a detail or a newer page refused it, or
+   * analysis is off) until a page read begun after that permits it again.
+   */
+  newerSearchRefusal?: boolean
+}>
 
-/** The Guest voice page in an answer, or null when the answer is a reason, not a page. */
-export function guestVoiceV2PageOf(
-  answer: GuestVoiceV2Answer | undefined,
-): GuestVoiceV2Read | null {
-  if (answer === undefined) return null
-  return answer.status === 'ready' || answer.status === 'not_enough_reviews'
-    ? answer
-    : null
+function readContent(
+  read: GuestVoicePageRead,
+  retry: GuestVoiceRetry,
+  extras: GuestVoiceReadExtras,
+): GuestVoicePageContent {
+  const { newerSearchRefusal = false } = extras
+  switch (read.status) {
+    case 'disabled':
+      return { kind: 'disabled' }
+    // No selected period: the reason or the missing total, and a manual retry.
+    case 'failed':
+    case 'unknown_total':
+      return { kind: 'read', view: { read, retry, newerSearchRefusal } }
+    // A selected period: counts first; a bookmarked detail is the server's to decide.
+    case 'preparing':
+    case 'coverage_only':
+    case 'not_enough_reviews':
+    case 'ready':
+      return {
+        kind: 'read',
+        view: { read, retry, newerSearchRefusal, drawer: extras.drawer },
+      }
+  }
 }
 
 /**
- * What the page says in place of itself, for an answer that is not a page: AI analysis is
- * off, or it is still being prepared (nothing analysed yet counts as being
- * prepared: the replay has not reached this Property, or it has no review with text).
- * Null for an answer that is a page, and for no answer yet.
+ * The page content for the reader's state. A refusal is the route's: it draws a denial
+ * holding nothing private. A failed or incompatible read keeps the range usable.
  */
-export function guestVoiceReasonOf(
-  answer: GuestVoiceV2Answer | undefined,
-): 'disabled' | 'preparing' | null {
-  if (answer === undefined || guestVoiceV2PageOf(answer) !== null) return null
-  return answer.status === 'disabled' ? 'disabled' : 'preparing'
+export function guestVoicePageContent(
+  state: Exclude<GuestVoicePageReadState, Readonly<{ status: 'denied' }>>,
+  extras: GuestVoiceReadExtras = {},
+): GuestVoicePageContent {
+  switch (state.status) {
+    case 'loading':
+      return { kind: 'loading' }
+    case 'failed':
+      return { kind: 'failed', retry: state.retry, reload: state.reload }
+    case 'ready':
+      return readContent(state.page, state.retry, extras)
+  }
 }
 
 /**

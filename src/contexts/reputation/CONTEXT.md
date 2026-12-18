@@ -284,6 +284,21 @@ Reads for the Review screens go through `public-api.ts` and the eligible-read
 helpers in `reviews/eligible-reads.server.ts`; no Review server function lists
 Reviews.
 
+Guest voice asks Review for the current population with `readTrendPopulation`.
+The 10,001st row signals overflow. `hasText` counts comments even when analysis
+cannot accept them. The server-only `analysisSizeEligible` answers the size
+part of `ANALYSABLE_REVIEW_SQL` using the stored canonical length and the sum of
+the raw UTF-8 bytes for text, language and reviewer name. Both limits are
+inclusive. A missing decision is unknown. The read still checks active content,
+revision, epoch, local dates and hard expiry. It returns neither lengths nor words.
+
+Inbox decides which items the reader may open. For up to 100 of those candidates
+under one Property, `readCurrentSourceMembers` in `reviews/current-source-members.server.ts`
+checks the Organization, Property and source epoch, active Review and content,
+both revisions, analysis sequence, local day, rating and expiry in one statement.
+It returns only matching Review IDs to the caller. A changed or expired source
+loses the entire example. An oversized but current review may still have a link.
+
 ### Review jobs and consumers
 
 Registered by `registerReviewWorkerJobs`

@@ -1,0 +1,26 @@
+// The inline size: a link set in a line of text. Below `md` it keeps the 44 px tap
+// pad (touch-pad.ts), unless `touch` makes it a flex box with the touch size
+// instead. That one gets no pad, so a long list of them is not a positioned layer
+// per row.
+import { describe, expect, it } from 'vitest'
+import { buttonVariants } from './button'
+import { PHONE_TOUCH_PAD } from './touch-pad'
+
+const PAD = PHONE_TOUCH_PAD.split(' ')
+
+function inlineClasses(touch: boolean | null | undefined): string[] {
+  return buttonVariants({ variant: 'link', size: 'inline', touch }).split(' ')
+}
+
+describe('an inline Button below md', () => {
+  it.each([undefined, false, null])('keeps the tap pad when touch is %s', (touch) => {
+    expect(inlineClasses(touch)).toEqual(expect.arrayContaining(PAD))
+  })
+
+  it('takes the touch size instead of the pad with touch', () => {
+    const classes = inlineClasses(true)
+    expect(classes).toContain('max-md:min-w-(--control-touch)')
+    expect(classes).toContain('max-md:min-h-(--control-touch)')
+    expect(classes.filter((name) => PAD.includes(name))).toEqual([])
+  })
+})

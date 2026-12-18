@@ -10,11 +10,25 @@ import { useViewportBelow } from '#/components/hooks/use-viewport-below'
 import type { GuestVoiceRatingTrend as Trend } from '../contracts'
 import { GuestVoiceSection } from './guest-voice-section'
 import { GuestVoiceRatingChart } from './guest-voice-rating-chart'
-import { ratingComparisonLabels, trendAnswer } from './guest-voice-check-in-words'
+import {
+  ratingComparisonLabels,
+  trendAnswer,
+  trendWithheldText,
+} from './guest-voice-check-in-words'
 import { formatLocalDate } from '#/shared/format/format'
-import { starsText } from './guest-voice-words'
+import { starsText, type CoverageWords } from './guest-voice-words'
 
-export function GuestVoiceRatingTrend({ trend }: Readonly<{ trend: Trend }>) {
+/**
+ * Whether ratings rose or fell between two parts of the selected period. Without a
+ * verdict (the period not fully assessed, or either part too small) neither direction
+ * nor the two averages show, and the reason is told apart: too little data is not
+ * analysis that is unavailable. The monthly chart is descriptive and always stays.
+ */
+export function GuestVoiceRatingTrend({
+  trend,
+  coverage,
+}: Readonly<{ trend: Trend; coverage: CoverageWords }>) {
+  const withheld = trend.verdict === 'not_enough'
   const phone = useViewportBelow(768)
   const [chosenOpen, setChosenOpen] = useState<boolean | null>(null)
   const open = chosenOpen ?? !phone
@@ -54,8 +68,22 @@ export function GuestVoiceRatingTrend({ trend }: Readonly<{ trend: Trend }>) {
   return (
     <GuestVoiceSection
       title="Are guests happier lately?"
-      icon={trend.verdict === 'slipping' ? 'down' : 'up'}
-      answer={trendAnswer(trend.verdict)}
+      icon={withheld ? 'reviews' : trend.verdict === 'slipping' ? 'down' : 'up'}
+      answer={
+        withheld && trend.reason === 'analysis_incomplete'
+          ? 'Not compared'
+          : trendAnswer(trend.verdict)
+      }
+      hint={
+        withheld && trend.reason !== 'assessed'
+          ? trendWithheldText({
+              reason: trend.reason,
+              beforeCount: trend.before.reviewCount,
+              recentCount: trend.recent.reviewCount,
+              coverage,
+            })
+          : undefined
+      }
       tone={
         trend.verdict === 'improving'
           ? 'positive'
@@ -63,7 +91,7 @@ export function GuestVoiceRatingTrend({ trend }: Readonly<{ trend: Trend }>) {
             ? 'warn'
             : 'neutral'
       }
-      aside={trend.verdict === 'not_enough' ? undefined : comparison}
+      aside={withheld ? undefined : comparison}
     >
       <Collapsible open={open} onOpenChange={setChosenOpen}>
         <CollapsibleContent>
@@ -86,11 +114,6 @@ export function GuestVoiceRatingTrend({ trend }: Readonly<{ trend: Trend }>) {
           </Button>
         </CollapsibleTrigger>
       </Collapsible>
-      {trend.reason === 'analysis_incomplete' ? (
-        <p className="text-sm text-muted-foreground">
-          Changes appear once your reviews are analysed.
-        </p>
-      ) : null}
     </GuestVoiceSection>
   )
 }

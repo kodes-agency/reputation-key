@@ -1,99 +1,180 @@
-import { REVIEW_ANALYSIS_V3_VERSIONS } from '#/shared/analysis/review-analysis-v3'
+// Guest Voice's page, which Overview shares: the first matching period rule over one
+// authorised read. Counts come from Review's population and findings from the assessed
+// comments alone. Links come last, after the facts lock is released, and only for a
+// Property whose year is proved too small for patterns; a full page looks none up. A link
+// that finds a counted source changed asks for one fresh read of the membership. No
+// sentence and no review text is read on this path.
+import type { AiTrendPopulationReview } from '#/contexts/reputation/public-api'
 import {
-  assembleGuestVoiceV2,
-  guestVoiceWindowContext,
+  projectGuestVoiceClaims,
+  projectSeriousReports,
 } from '../application/read-models/guest-voice-v2-build'
 import {
-  reviewNamesAPerson,
-  type GuestVoiceV2Draft,
+  planRecentExamples,
+  recentReviewsOf,
 } from '../application/read-models/guest-voice-v2-evidence'
-import { reviewVersionKey } from './guest-voice-v2-join.server'
+import type { GuestVoiceCoverage } from '../domain/guest-voice-coverage'
 import {
-  textReviewsSince,
-  windowStart,
-  type PopulationRange,
+  GUEST_VOICE_CONTRACT,
+  type GuestVoicePageRead,
+  type GuestVoicePeriodPageRead,
+  type GuestVoicePreparingRead,
+  type GuestVoiceSeriousReports,
+} from './contracts'
+import type {
+  PopulationRange,
+  SelectedPopulation,
 } from './guest-voice-v2-population.server'
-import { withSentences } from './guest-voice-v2-sentences.server'
+import { resolveExamples } from './guest-voice-v2-resolve.server'
 import {
-  loadGuestVoiceReadContext,
+  GUEST_VOICE_REREAD,
+  guestVoiceAnswer,
+  readGuestVoice,
+  type GuestVoiceFinish,
+  type GuestVoiceLinkAccess,
+  type GuestVoiceReadContext,
   type GuestVoiceReadDependencies,
   type GuestVoiceReadInput,
+  type GuestVoiceReadOutcome,
+  type GuestVoiceReadStop,
 } from './get-read-context.server'
-import {
-  groupSeriousConcerns,
-  seriousConcerns,
-} from '../application/read-models/guest-voice-v2-concerns'
+import type { GuestVoiceInteractivePeriod } from './period.server'
 
 export type GuestVoiceV2Range = PopulationRange
 export type ReadGuestVoiceV2Dependencies = GuestVoiceReadDependencies
-export type ReadGuestVoiceV2Input = GuestVoiceReadInput
-export type GuestVoiceV2Response =
-  | Readonly<{ status: 'disabled' | 'preparing' | 'not_v3' }>
-  | Readonly<{ status: 'drafted'; draft: GuestVoiceV2Draft }>
+export type ReadGuestVoiceV2Input = GuestVoiceReadInput &
+  Readonly<{ links: GuestVoiceLinkAccess }>
+/** Always a `coverage-v1` answer; a refused reader gets an error, never a variant. */
+export type GuestVoiceV2Response = GuestVoicePageRead
+
+type PeriodStatus = GuestVoicePeriodPageRead['status']
+type RecentLinks = Pick<GuestVoicePreparingRead, 'latestReviews' | 'latestReviewCount'>
+type PageFinish = GuestVoiceFinish<GuestVoicePageRead>
+
+const NO_RECENT_LINKS: RecentLinks = Object.freeze({
+  latestReviews: Object.freeze([]),
+  latestReviewCount: 0,
+})
+
+/**
+ * The first matching period rule: a read still starting; nothing assessed, or a breakdown
+ * that cannot be known; assessed comments in a year too small (or unproved) for patterns;
+ * the full page.
+ */
+function pageStatus(coverage: GuestVoiceCoverage): PeriodStatus {
+  const { breakdown } = coverage.selected
+  if (breakdown.status === 'unknown')
+    return breakdown.reason === 'starting' ? 'preparing' : 'coverage_only'
+  if (breakdown.analysedTextReviewCount === 0) return 'coverage_only'
+  return coverage.annual.status === 'qualified' ? 'ready' : 'not_enough_reviews'
+}
+
+/** With an unknown breakdown, the reports the comments assessed so far prove; else none. */
+function provedReports(
+  period: GuestVoiceInteractivePeriod,
+): GuestVoiceSeriousReports | null {
+  return period.coverage.selected.breakdown.status === 'unknown' &&
+    period.selected.analysed.length > 0
+    ? projectSeriousReports(period)
+    : null
+}
+
+/** The selected dates' live rows, ratings without a comment and waiting reviews included. */
+function selectedRows(
+  population: SelectedPopulation,
+): readonly AiTrendPopulationReview[] {
+  const { startLocalDate, endLocalDate } = population.selected
+  return population.reviews.filter(
+    (row) => row.localDate >= startLocalDate && row.localDate <= endLocalDate,
+  )
+}
+
+/**
+ * Up to three recent rows the reader may open, newest local day first, then ID; `moved`
+ * when a row the Inbox opens is no longer the source counted, so the counts may be stale.
+ * An item the reader may not open, or a source Review could not confirm, only loses links.
+ */
+async function recentLinks(
+  context: GuestVoiceReadContext,
+  links: GuestVoiceLinkAccess,
+): Promise<RecentLinks | 'moved'> {
+  const plan = planRecentExamples(selectedRows(context.population))
+  const resolved = await resolveExamples(plan, context.source, links.readers)
+  return resolved.movedCount > 0 ? 'moved' : recentReviewsOf(resolved)
+}
+
+async function periodPage(
+  context: GuestVoiceReadContext,
+  links: GuestVoiceLinkAccess,
+): Promise<PageFinish> {
+  const { period, population } = context
+  const { coverage } = period
+  // Asked even when no link is wanted: it decides the staff search and the recent rows.
+  const inboxSearch = await links.inboxSearch()
+  const read = {
+    contract: GUEST_VOICE_CONTRACT,
+    window: population.window,
+    coverage,
+    inboxSearch,
+  }
+  const status = pageStatus(coverage)
+  if (status === 'ready')
+    return guestVoiceAnswer({
+      ...read,
+      status,
+      ...projectGuestVoiceClaims(period, { inboxSearch }),
+    })
+  // Recent rows only for a proved small Property: an unknown year proves nothing.
+  const looksUp = coverage.annual.status === 'below_ten' && inboxSearch === 'permitted'
+  const recent = looksUp ? await recentLinks(context, links) : NO_RECENT_LINKS
+  if (recent === 'moved') return GUEST_VOICE_REREAD
+  const rows = { allReviewCount: coverage.selected.liveReviewCount, ...recent }
+  const page: GuestVoicePeriodPageRead =
+    status === 'preparing'
+      ? { ...read, ...rows, status }
+      : status === 'coverage_only'
+        ? { ...read, ...rows, status, seriousConcerns: provedReports(period) }
+        : { ...read, ...rows, status, seriousConcerns: projectSeriousReports(period) }
+  if (!looksUp || (await links.inboxSearch()) === 'permitted')
+    return guestVoiceAnswer(page)
+  // Refused while the links were looked up: the counts stay, every link goes.
+  return guestVoiceAnswer({ ...page, inboxSearch: 'denied', ...NO_RECENT_LINKS })
+}
+
+async function pageOf(
+  outcome: GuestVoiceReadOutcome,
+  links: GuestVoiceLinkAccess,
+): Promise<PageFinish> {
+  switch (outcome.status) {
+    case 'loaded':
+      return periodPage(outcome, links)
+    case 'failed':
+      return guestVoiceAnswer({
+        contract: GUEST_VOICE_CONTRACT,
+        status: 'failed',
+        reason: outcome.reason,
+      })
+    case 'unknown_total':
+      return guestVoiceAnswer({ contract: GUEST_VOICE_CONTRACT, status: 'unknown_total' })
+    case 'refresh_required':
+      // Only a detail checks its dates; a page read never asks for a refresh.
+      throw new TypeError('A Guest voice page read asked for a refresh')
+  }
+}
+
+function stopped(stop: GuestVoiceReadStop): GuestVoicePageRead {
+  return { contract: GUEST_VOICE_CONTRACT, ...stop }
+}
 
 export function createReadGuestVoiceV2(
   deps: ReadGuestVoiceV2Dependencies,
 ): (input: ReadGuestVoiceV2Input) => Promise<GuestVoiceV2Response> {
-  return async (input) => {
-    const context = await loadGuestVoiceReadContext(deps, input)
-    if (context.status !== 'loaded')
-      return {
-        status: context.status === 'refresh_required' ? 'preparing' : context.status,
-      }
-    const { build, choice } = context
-    if (choice.enough) {
-      const built = assembleGuestVoiceV2(build)
-      return {
-        status: 'drafted',
-        draft: {
-          read: built.read,
-          evidence: await withSentences(deps.facts, context.scope, built.evidence),
-          latest: [],
-        },
-      }
-    }
-    const analysed = new Map(build.current.map((r) => [reviewVersionKey(r), r]))
-    const latest = [...build.currentPopulation]
-      .sort(
-        (a, b) =>
-          b.localDate.localeCompare(a.localDate) || b.reviewId.localeCompare(a.reviewId),
-      )
-      .slice(0, 3)
-      .map((review) => {
-        const found = analysed.get(reviewVersionKey(review))
-        return {
-          reviewId: review.reviewId,
-          reviewedAt: review.localDate,
-          rating: review.rating,
-          mayShowText:
-            review.hasText && found !== undefined && !reviewNamesAPerson(found),
-          sourceRevision: review.sourceRevision,
-        }
-      })
-    return {
-      status: 'drafted',
-      draft: {
-        read: {
-          status: 'not_enough_reviews',
-          readModelVersion: REVIEW_ANALYSIS_V3_VERSIONS.guestVoiceReadModel,
-          checkInVersion: 'guest-voice-check-in-v1',
-          textReviewCount: textReviewsSince(
-            choice.reviews,
-            windowStart(build.endLocalDate, '365d'),
-          ),
-          context: guestVoiceWindowContext(build),
-          seriousConcerns: seriousConcerns(
-            groupSeriousConcerns(build.current, build.groups),
-            build.windowProvisional,
-          ),
-          allReviewCount: build.currentPopulation.length,
-          latestReviewCount: latest.length,
-          latestReviews: [],
-        },
-        evidence: [],
-        latest,
-      },
-    }
-  }
+  return (input) =>
+    readGuestVoice(
+      deps,
+      input,
+      {},
+      { finish: (outcome) => pageOf(outcome, input.links), stop: stopped },
+    )
 }
 export type ReadGuestVoiceV2 = ReturnType<typeof createReadGuestVoiceV2>
