@@ -7,15 +7,12 @@ const CONFIG_URL = pathToFileURL(resolve(import.meta.dirname, '../oxfmt.config.t
 let style: Promise<FormatConfig> | undefined
 
 /**
- * The repository style from `oxfmt.config.ts`, without its ignore list (the caller
- * picks the file). The root config sits outside the architecture graph, so it is
- * loaded by URL, and only when something is formatted.
+ * The repository style from `oxfmt.config.ts`. `format()` does not apply its ignore
+ * list, so the caller picks the file. The root config sits outside the architecture
+ * graph, so it is loaded by URL, and only when something is formatted.
  */
 function loadStyle(): Promise<FormatConfig> {
-  style ??= import(CONFIG_URL).then((loaded: { default: FormatConfig }) => ({
-    ...loaded.default,
-    ignorePatterns: [],
-  }))
+  style ??= import(CONFIG_URL).then((loaded: { default: FormatConfig }) => loaded.default)
   return style
 }
 

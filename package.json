@@ -174,11 +174,11 @@
     "vitest": "4.1.11"
   },
   "lint-staged": {
-    "*.{ts,tsx,js,jsx,mjs,cjs}": [
+    "*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}": [
       "oxlint --disable-nested-config --fix --no-error-on-unmatched-pattern",
       "oxfmt --no-error-on-unmatched-pattern"
     ],
-    "*.{json,jsonc,md,yaml,yml,css,toml}": "oxfmt --no-error-on-unmatched-pattern"
+    "*.{json,jsonc,md,yaml,yml,css,toml,webmanifest}": "oxfmt --no-error-on-unmatched-pattern"
   },
   "pnpm": {
     "overrides": {
