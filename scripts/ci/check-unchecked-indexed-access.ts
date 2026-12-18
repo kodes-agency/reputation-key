@@ -11,30 +11,29 @@
 // empty query result compiles and fails at runtime. Turning the flag on
 // surfaced 552 errors in 155 files, too many for one change. The ratchet stops
 // new ones while the baseline burns down. When it is empty, set the flag in
-// tsconfig.json and delete this gate.
+// tsconfig.json and delete this gate; until then the gate refuses to run on a
+// tsconfig.json that already sets it.
 //
-// SCOPE. One program: the root files of every project `pnpm typecheck` runs,
-// with tsconfig.json's options (which tsconfig.scripts.json extends) plus the
-// flag. That is what the flag will cover once set in tsconfig.json. Every
-// diagnostic is attributed to the flag, which holds only while the program is
-// clean without it, so CI runs `pnpm typecheck` before `lint:ci`. Run
-// typecheck first locally too.
+// SCOPE. Every project `pnpm typecheck` runs, each compiled the way
+// `pnpm typecheck` compiles it (the TypeScript 7 `tsc`), plus the flag. That is
+// what the flag will cover once set in tsconfig.json. A file two projects
+// compile (a script that imports `src/`) is counted once. Every diagnostic is
+// attributed to the flag, which holds only while the projects are clean without
+// it, so CI runs `pnpm typecheck` before this gate. Run typecheck first locally
+// too.
 //
-// COST. One program build, the time and heap of `tsc --noEmit`: about 40 s.
-// It peaks between 3.5 and 4 GB of V8 heap, right at Node's default cap on a
-// 16 GB runner, so a few hundred lines of new source tipped it over
-// ("JavaScript heap out of memory", exit 134) with nothing wrong in them. The
-// package script therefore sets `--max-old-space-size=6144` itself; run it
-// through `pnpm check:unchecked-indexed-access`, not `tsx` directly.
+// COST. One `tsc --noEmit` per project, about 5 s in all.
 //
-// UPDATING THE BASELINE. `pnpm check:unchecked-indexed-access --write-baseline`
-// (about a minute), then commit the JSON: when counts fell (the gate passes and
-// asks for this), or a file with an entry moved. To fix a rise, guard the read
-// (`?.`, `??`, an explicit check) rather than raising the entry.
+// UPDATING THE BASELINE. `pnpm check:unchecked-indexed-access --write-baseline`,
+// then commit the JSON: when counts fell (the gate passes and asks for this), or
+// a file with an entry moved. To fix a rise, guard the read (`?.`, `??`, an
+// explicit check) rather than raising the entry.
 
-import { dirname, relative, resolve } from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, isAbsolute, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import ts from 'typescript'
 import { INVOKED_TYPESCRIPT_PROJECTS } from './check-typescript-project-coverage'
 import { isEntryPoint } from './entry-point'
 import {
@@ -46,83 +45,161 @@ import {
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
 const BASELINE_PATH = resolve(ROOT, 'scripts/ci/unchecked-indexed-access.baseline.json')
 const WRITE_COMMAND = 'pnpm check:unchecked-indexed-access --write-baseline'
-/** Supplies the compiler options; every other invoked project extends it. */
-const BASE_PROJECT = 'tsconfig.json'
+const FLAG = 'noUncheckedIndexedAccess'
 const SHOWN_PER_FILE = 20
-
-export type ProgramInput = Readonly<{
-  root: string
-  rootNames: readonly string[]
-  options: ts.CompilerOptions
-}>
+/** The package whose `tsc` `pnpm typecheck` runs (`typescript` itself still serves the 6.0 API). */
+const COMPILER_PACKAGE = '@typescript/native'
+/** Compiler output can run to megabytes when a project is badly broken. */
+const MAX_OUTPUT_BYTES = 256 * 1024 * 1024
 
 /** Repository path → `line:column TScode message` for each diagnostic. */
 export type IndexDiagnostics = ReadonlyMap<string, readonly string[]>
 
-function flatten(diagnostics: readonly ts.Diagnostic[]): string {
-  return diagnostics
-    .map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, ' '))
-    .join('; ')
-}
+const DIAGNOSTIC_LINE =
+  /^(?<file>.+?)\((?<line>\d+),(?<column>\d+)\): error (?<code>TS\d+): (?<message>.*)$/
+/** A message chain continues on lines indented under its diagnostic. */
+const CONTINUATION_LINE = /^\s+\S/
 
-function parseProject(root: string, project: string): ts.ParsedCommandLine {
-  const configPath = resolve(root, project)
-  const loaded = ts.readConfigFile(configPath, ts.sys.readFile)
-  if (loaded.error) throw new Error(`${project}: ${flatten([loaded.error])}`)
-  const parsed = ts.parseJsonConfigFileContent(
-    loaded.config,
-    ts.sys,
-    dirname(configPath),
-    undefined,
-    configPath,
-  )
-  if (parsed.errors.length > 0) throw new Error(`${project}: ${flatten(parsed.errors)}`)
-  return parsed
-}
-
-export function loadRepositoryProgram(root: string): ProgramInput {
-  const projects = new Map(
-    INVOKED_TYPESCRIPT_PROJECTS.map((project) => [project, parseProject(root, project)]),
-  )
-  const base = projects.get(BASE_PROJECT)
-  if (!base) throw new Error(`${BASE_PROJECT} is not an invoked TypeScript project`)
-  return {
-    root,
-    rootNames: [...new Set([...projects.values()].flatMap((parsed) => parsed.fileNames))],
-    options: base.options,
+function compilerPath(): string {
+  const require = createRequire(import.meta.url)
+  const manifestPath = require.resolve(`${COMPILER_PACKAGE}/package.json`)
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
+    bin?: { tsc?: string }
   }
+  if (!manifest.bin?.tsc) throw new Error(`${COMPILER_PACKAGE} has no tsc executable`)
+  return resolve(dirname(manifestPath), manifest.bin.tsc)
 }
 
-function formatDiagnostic(diagnostic: ts.Diagnostic): string {
-  const at =
-    diagnostic.file && diagnostic.start !== undefined
-      ? diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start)
-      : { line: 0, character: 0 }
-  const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, ' ')
-  return `${at.line + 1}:${at.character + 1} TS${diagnostic.code} ${message}`
-}
+/** What one compiler run left behind. */
+export type TscRun = Readonly<{
+  args: readonly string[]
+  status: number | null
+  signal: string | null
+  stdout: string
+  stderr: string
+}>
 
-/** One program build with the flag on; diagnostics per repository source file. */
-export function collectUncheckedIndexDiagnostics(input: ProgramInput): IndexDiagnostics {
-  const program = ts.createProgram({
-    rootNames: input.rootNames,
-    options: { ...input.options, noEmit: true, noUncheckedIndexedAccess: true },
+function runTsc(root: string, args: readonly string[]): TscRun {
+  const result = spawnSync(process.execPath, [compilerPath(), ...args], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: MAX_OUTPUT_BYTES,
   })
-  const setup = [...program.getOptionsDiagnostics(), ...program.getGlobalDiagnostics()]
-  if (setup.length > 0) throw new Error(`program setup failed: ${flatten(setup)}`)
-  const isRepositorySource = (file: ts.SourceFile): boolean =>
-    !file.isDeclarationFile &&
-    !program.isSourceFileFromExternalLibrary(file) &&
-    !relative(input.root, file.fileName).startsWith('..')
-  const perFile = program
-    .getSourceFiles()
-    .filter(isRepositorySource)
-    .map((file) => {
-      const found = program.getSemanticDiagnostics(file).map(formatDiagnostic)
-      return [relative(input.root, file.fileName), found] as const
-    })
-    .filter(([, found]) => found.length > 0)
-  return new Map(perFile)
+  if (result.error) throw result.error
+  const { status, signal, stdout, stderr } = result
+  return { args, status, signal, stdout, stderr }
+}
+
+/**
+ * The output of a run that finished. Exit 0 is clean and 1 or 2 report
+ * diagnostics, all on stdout. A crash (a Go panic) writes to stderr, and can
+ * exit 2 with the check unfinished, so stderr output fails the run.
+ */
+function finishedOutput(run: TscRun): string {
+  if (run.status === null || run.status > 2 || run.stderr.trim() !== '') {
+    throw new Error(
+      `tsc ${run.args.join(' ')} exited with ${run.status ?? run.signal}: ${run.stderr}`,
+    )
+  }
+  return run.stdout
+}
+
+function isRepositorySource(root: string, file: string): boolean {
+  const path = relative(root, resolve(root, file))
+  return (
+    !path.startsWith('..') &&
+    !isAbsolute(path) &&
+    !path.endsWith('.d.ts') &&
+    !path.split('/').includes('node_modules')
+  )
+}
+
+/**
+ * The repository diagnostics of one finished run of `tsc --pretty false`. A
+ * line it cannot place is an error, and so is a failed run that reports no
+ * diagnostic at all.
+ */
+export function diagnosticsOfRun(root: string, run: TscRun): Map<string, Set<string>> {
+  const perFile = new Map<string, Set<string>>()
+  let reported = 0
+  let current: { file: string; text: string } | undefined
+  const flush = (): void => {
+    if (!current || !isRepositorySource(root, current.file)) return
+    const path = relative(root, resolve(root, current.file))
+    perFile.set(path, (perFile.get(path) ?? new Set()).add(current.text))
+  }
+  for (const line of finishedOutput(run).split(/\r?\n/)) {
+    if (line.trim() === '') continue
+    const match = DIAGNOSTIC_LINE.exec(line)?.groups
+    if (match?.file?.endsWith('.json')) {
+      throw new Error(`tsc could not set the project up: ${line}`)
+    }
+    if (match) {
+      flush()
+      reported += 1
+      current = {
+        file: match.file ?? '',
+        text: `${match.line}:${match.column} ${match.code} ${match.message}`,
+      }
+    } else if (current && CONTINUATION_LINE.test(line)) {
+      current = { ...current, text: `${current.text} ${line.trim()}` }
+    } else {
+      throw new Error(`unexpected tsc output (a setup error?): ${line}`)
+    }
+  }
+  flush()
+  if (run.status !== 0 && reported === 0) {
+    throw new Error(
+      `tsc ${run.args.join(' ')} exited with ${run.status} but reported nothing`,
+    )
+  }
+  return perFile
+}
+
+/** Diagnostics of each project compiled with `flags`, merged per repository file. */
+export function collectDiagnostics(
+  root: string,
+  projects: readonly string[],
+  flags: readonly string[],
+): IndexDiagnostics {
+  const merged = new Map<string, Set<string>>()
+  for (const project of projects) {
+    const run = runTsc(root, ['-p', project, '--noEmit', '--pretty', 'false', ...flags])
+    for (const [file, found] of diagnosticsOfRun(root, run)) {
+      merged.set(file, new Set([...(merged.get(file) ?? []), ...found]))
+    }
+  }
+  return new Map(
+    [...merged]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([file, found]) => [file, [...found].sort(byPosition)]),
+  )
+}
+
+function byPosition(a: string, b: string): number {
+  const [aLine = 0, aColumn = 0] = a.split(' ', 1)[0]?.split(':').map(Number) ?? []
+  const [bLine = 0, bColumn = 0] = b.split(' ', 1)[0]?.split(':').map(Number) ?? []
+  return aLine - bLine || aColumn - bColumn || a.localeCompare(b)
+}
+
+export function collectUncheckedIndexDiagnostics(
+  root: string,
+  projects: readonly string[] = INVOKED_TYPESCRIPT_PROJECTS,
+): IndexDiagnostics {
+  return collectDiagnostics(root, projects, [`--${FLAG}`])
+}
+
+/** The compiler options `tsc` resolves for a project, `extends` applied. */
+export function compilerOptionsOf(
+  root: string,
+  project: string,
+): Record<string, unknown> {
+  const shown = JSON.parse(
+    finishedOutput(runTsc(root, ['-p', project, '--showConfig'])),
+  ) as {
+    compilerOptions?: Record<string, unknown>
+  }
+  return shown.compilerOptions ?? {}
 }
 
 export function countsOf(diagnostics: IndexDiagnostics): RatchetCounts {
@@ -151,7 +228,17 @@ function explainRegressions(
 
 function main(args: readonly string[]): number {
   const startedAt = performance.now()
-  const diagnostics = collectUncheckedIndexDiagnostics(loadRepositoryProgram(ROOT))
+  const setBy = INVOKED_TYPESCRIPT_PROJECTS.filter(
+    (project) => compilerOptionsOf(ROOT, project)[FLAG] !== undefined,
+  )
+  if (setBy.length > 0) {
+    console.error(
+      `[unchecked-indexed-access] ${setBy.join(', ')} already set ${FLAG}. ` +
+        'The flag now covers every file, so delete this gate and its baseline.',
+    )
+    return 1
+  }
+  const diagnostics = collectUncheckedIndexDiagnostics(ROOT)
   const current = countsOf(diagnostics)
   const total = Object.values(current).reduce((sum, count) => sum + count, 0)
   const seconds = ((performance.now() - startedAt) / 1000).toFixed(0)

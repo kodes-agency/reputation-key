@@ -19,19 +19,17 @@
 // (the caller owns it). A handler that starts the work and returns nothing
 // (`() => void run()`) passes; the contract is for work the button waits on.
 //
-// COST. One program build, the time of `tsc --noEmit`: about 40 s.
+// COST. One program build with the TypeScript 6 API (the `typescript`
+// package, not the TypeScript 7 `tsc`): about 8 s.
 //
 // FIXING A HIT. Pass `pending` from the action's state, as
 // `src/components/ui/button.tsx` documents, usually `useAction`'s `isPending`
 // or a mutation's `isPending`.
 
-import { relative, resolve } from 'node:path'
+import { dirname, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
-import {
-  loadRepositoryProgram,
-  type ProgramInput,
-} from './check-unchecked-indexed-access'
+import { INVOKED_TYPESCRIPT_PROJECTS } from './check-typescript-project-coverage'
 import { isEntryPoint } from './entry-point'
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
@@ -41,6 +39,50 @@ const NOT_PRODUCTION =
   /\.(?:test|stories)\.tsx?$|\.test-fixtures\.tsx?$|(?:^|\/)__fixtures__\//
 
 export type AsyncActionHit = Readonly<{ file: string; line: number; tag: string }>
+
+export type ProgramInput = Readonly<{
+  root: string
+  rootNames: readonly string[]
+  options: ts.CompilerOptions
+}>
+
+/** Supplies the compiler options; every other invoked project extends it. */
+const BASE_PROJECT = 'tsconfig.json'
+
+function flatten(diagnostics: readonly ts.Diagnostic[]): string {
+  return diagnostics
+    .map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, ' '))
+    .join('; ')
+}
+
+function parseProject(root: string, project: string): ts.ParsedCommandLine {
+  const configPath = resolve(root, project)
+  const loaded = ts.readConfigFile(configPath, ts.sys.readFile)
+  if (loaded.error) throw new Error(`${project}: ${flatten([loaded.error])}`)
+  const parsed = ts.parseJsonConfigFileContent(
+    loaded.config,
+    ts.sys,
+    dirname(configPath),
+    undefined,
+    configPath,
+  )
+  if (parsed.errors.length > 0) throw new Error(`${project}: ${flatten(parsed.errors)}`)
+  return parsed
+}
+
+/** One program over every invoked project's files, with the base project's options. */
+export function loadRepositoryProgram(root: string): ProgramInput {
+  const projects = new Map(
+    INVOKED_TYPESCRIPT_PROJECTS.map((project) => [project, parseProject(root, project)]),
+  )
+  const base = projects.get(BASE_PROJECT)
+  if (!base) throw new Error(`${BASE_PROJECT} is not an invoked TypeScript project`)
+  return {
+    root,
+    rootNames: [...new Set([...projects.values()].flatMap((parsed) => parsed.fileNames))],
+    options: base.options,
+  }
+}
 
 function isPromiseLike(checker: ts.TypeChecker, type: ts.Type): boolean {
   return type.isUnion()
