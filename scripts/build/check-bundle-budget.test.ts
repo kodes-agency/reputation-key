@@ -70,6 +70,17 @@ describe('production bundle budget gate', () => {
     expect(result.output).toContain('/ 128,000 B gzip')
   })
 
+  it('does not follow a JSDoc @import as a static import', () => {
+    const result = check({
+      'index-app.js': '/** @import { T } from "./typed.js" */\nimport{a}from"./leaf.js";',
+      'leaf.js': 'export const a=1;',
+      'typed.js': 'export default 1;',
+    })
+
+    expect(result.status, result.output).toBe(0)
+    expect(result.output).toContain('initial closure (2 js + 0 css):')
+  })
+
   it.each<{ name: string; files: Record<string, string>; failure: string }>([
     {
       name: 'entry in the initial closure',

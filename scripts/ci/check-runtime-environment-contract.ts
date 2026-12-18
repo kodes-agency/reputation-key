@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs'
-import ts from 'typescript'
+import * as ts from '@typescript/native/ast'
+import { parseSource } from '../../src/shared/architecture/parse-source'
 import { isEntryPoint } from './entry-point'
 
 /** Check key coverage without parsing example credentials or booting the app. */
 export function missingExampleKeys(schemaSource: string, example: string): string[] {
-  const source = ts.createSourceFile('env.ts', schemaSource, ts.ScriptTarget.Latest)
+  const source = parseSource('env.ts', schemaSource)
   let shape: ts.ObjectLiteralExpression | undefined
   function visit(node: ts.Node): void {
     if (
@@ -16,7 +17,7 @@ export function missingExampleKeys(schemaSource: string, example: string): strin
       const argument = node.initializer.arguments[0]
       if (argument && ts.isObjectLiteralExpression(argument)) shape = argument
     }
-    ts.forEachChild(node, visit)
+    node.forEachChild(visit)
   }
   visit(source)
   if (!shape || shape.properties.length === 0) {

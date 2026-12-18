@@ -9,7 +9,8 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { ESLint } from 'eslint'
-import ts from 'typescript'
+import * as ts from '@typescript/native/ast'
+import { parseSource } from '#/shared/architecture/parse-source'
 import { describe, expect, it } from 'vitest'
 import { ORGANIZATION_LIFECYCLE_CONTEXTS } from '../../domain/organization-lifecycle'
 import {
@@ -60,18 +61,13 @@ const hitsRule = (messages: Array<{ ruleId: string | null }>): boolean =>
 
 function parse(relativePath: string): ts.SourceFile {
   const absolute = path.join(process.cwd(), relativePath)
-  return ts.createSourceFile(
-    absolute,
-    readFileSync(absolute, 'utf8'),
-    ts.ScriptTarget.Latest,
-    true,
-  )
+  return parseSource(absolute, readFileSync(absolute, 'utf8'))
 }
 
 function isExported(node: ts.Node): boolean {
   return (
     ts.canHaveModifiers(node) &&
-    (ts.getModifiers(node) ?? []).some(
+    (node.modifiers ?? []).some(
       (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
     )
   )
@@ -129,7 +125,7 @@ function literalDefinitions(relativePath: string, binding: string): number {
     ) {
       count += 1
     }
-    ts.forEachChild(node, visit)
+    node.forEachChild(visit)
   }
   visit(parse(relativePath))
   return count

@@ -60,7 +60,8 @@
 //     callable under its own name, and only under `infrastructure/`: a call
 //     through an alias or an injected object is not seen.
 
-import ts from 'typescript'
+import * as ts from '@typescript/native/ast'
+import { parseSource } from './parse-source'
 import { type FragmentReader, createFragmentReader } from './raw-sql-fragments'
 import {
   type SqlInterpolation,
@@ -252,9 +253,9 @@ function createRestrictionJudge(
     const written: ts.Expression[] = []
     const visit = (node: ts.Node): void => {
       written.push(...writtenBy(node, declaration))
-      ts.forEachChild(node, visit)
+      node.forEachChild(visit)
     }
-    ts.forEachChild(scopeOf(declaration), visit)
+    scopeOf(declaration).forEachChild(visit)
     return written
   }
 
@@ -283,7 +284,7 @@ function createRestrictionJudge(
       ) {
         calls.push(node)
       }
-      ts.forEachChild(node, visit)
+      node.forEachChild(visit)
     }
     visit(sourceFile)
     return calls
@@ -299,7 +300,8 @@ function createRestrictionJudge(
   function parameterRestricts(parameter: ts.ParameterDeclaration): boolean {
     const symbol = callableSymbol(parameter.parent)
     if (symbol === null) return false
-    const index = parameter.parent.parameters.indexOf(parameter)
+    const callable = parameter.parent as ts.FunctionLikeDeclaration
+    const index = callable.parameters.indexOf(parameter)
     const verdicts = [
       ...argumentVerdicts(symbol, index),
       ...importerVerdicts(symbol, index),
@@ -320,7 +322,7 @@ function createRestrictionJudge(
   function bindingRestrictsUncached(binding: Binding): boolean {
     if (ts.isFunctionDeclaration(binding)) return functionRestricts(binding)
     if (ts.isVariableDeclaration(binding)) return variableRestricts(binding)
-    if (ts.isParameter(binding)) return parameterRestricts(binding)
+    if (ts.isParameterDeclaration(binding)) return parameterRestricts(binding)
     return false
   }
 
@@ -517,7 +519,7 @@ function createRestrictionJudge(
     if (isPredicate && isLogicalExpression(node)) return logicalRestricts(node)
     const childIsPredicate = isPredicate && keepsPredicate(node)
     return (
-      ts.forEachChild(node, (child) =>
+      node.forEachChild((child) =>
         restricts(child, childIsPredicate) ? true : undefined,
       ) === true
     )
@@ -571,8 +573,7 @@ function createFileInspector(
     if (ts.isIdentifier(node)) return scope.namesTenantTable(node)
     if (isSqlTemplate(node) && rawTargetsTenantTable(node)) return true
     return (
-      ts.forEachChild(node, (child) => (namesTenantTable(child) ? true : undefined)) ===
-      true
+      node.forEachChild((child) => (namesTenantTable(child) ? true : undefined)) === true
     )
   }
 
@@ -609,7 +610,7 @@ function createFileInspector(
       if (node !== callable && callableSymbol(node) !== null) return
       const verdict = statementVerdict(node)
       // A statement is judged whole: what it nests is part of it.
-      if (verdict === undefined) ts.forEachChild(node, visit)
+      if (verdict === undefined) node.forEachChild(visit)
       else if (verdict !== null) verdicts.push(verdict)
     }
     visit(callable)
@@ -681,13 +682,7 @@ export function inspectTenantStatements(
 ): ReadonlyMap<string, readonly CallableReport[]> {
   const inspectors = new Map<string, FileInspector>()
   for (const source of sources) {
-    const sourceFile = ts.createSourceFile(
-      source.file,
-      source.text,
-      ts.ScriptTarget.Latest,
-      true,
-      ts.ScriptKind.TS,
-    )
+    const sourceFile = parseSource(source.file, source.text, ts.ScriptKind.TS)
     const importerVerdicts: ArgumentVerdicts = (symbol, index) =>
       [...inspectors]
         .filter(

@@ -411,6 +411,17 @@ describe('where a module uses the server function factory', () => {
     expect(unreadLinesOf(source)).toEqual([line])
   })
 
+  it('counts an instantiation expression of the factory as a use', () => {
+    const uses = usesOf(
+      `import { createServerFn } from '@tanstack/react-start'
+      export const readThing = createServerFn<'GET'>({ method: 'GET' }).handler(load)
+      const make = createServerFn<'POST'>
+      export const writeThing = make({ method: 'POST' }).handler(save)`,
+    )
+
+    expect(uses.map((use) => use.line)).toEqual([2, 3])
+  })
+
   it('does not count an import, a type, or a re-export under its own name', () => {
     const uses = usesOf(
       `import { createServerFn } from '@tanstack/react-start'

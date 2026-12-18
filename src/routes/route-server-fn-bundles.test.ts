@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
-import ts from 'typescript'
+import * as ts from '@typescript/native/ast'
+import { parseSource } from '#/shared/architecture/parse-source'
 import { describe, expect, it } from 'vitest'
 import { walk } from '#/shared/testing/source-tree'
 
@@ -33,7 +34,7 @@ describe('the Monthly portal goal server functions', () => {
 
   /** How a file reaches the module: statically (a value import or re-export), or by import(). */
   function reaches(file: string, text: string) {
-    const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
+    const source = parseSource(file, text)
     const found = { statically: false, dynamically: false }
     const visit = (node: ts.Node): void => {
       if (
@@ -43,7 +44,7 @@ describe('the Monthly portal goal server functions', () => {
         namesModule(file, node.moduleSpecifier.text)
       ) {
         const typeOnly = ts.isImportDeclaration(node)
-          ? node.importClause?.isTypeOnly === true
+          ? node.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword
           : node.isTypeOnly
         if (!typeOnly) found.statically = true
       }
@@ -56,7 +57,7 @@ describe('the Monthly portal goal server functions', () => {
       ) {
         found.dynamically = true
       }
-      ts.forEachChild(node, visit)
+      node.forEachChild(visit)
     }
     visit(source)
     return found

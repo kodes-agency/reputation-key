@@ -1,7 +1,8 @@
 import { readdirSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import ts from 'typescript'
+import { type Diagnostic, flattenDiagnosticMessage } from '@typescript/native/sync'
+import { typescriptApi } from '#/shared/architecture/parse-source'
 import { isEntryPoint } from './entry-point'
 
 export const INVOKED_TYPESCRIPT_PROJECTS = [
@@ -58,8 +59,8 @@ export function discoverTypeScriptModules(root: string): readonly string[] {
   return modules.sort()
 }
 
-function diagnosticMessage(diagnostic: ts.Diagnostic): string {
-  return ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n')
+function diagnosticMessage(diagnostic: Diagnostic): string {
+  return flattenDiagnosticMessage(diagnostic, '\n')
 }
 
 /** Resolve a project's effective file set through TypeScript's own config parser. */
@@ -68,17 +69,14 @@ export function loadTypeScriptProjectFiles(
   project: string,
 ): readonly string[] {
   const configPath = resolve(root, project)
-  const loaded = ts.readConfigFile(configPath, ts.sys.readFile)
+  const api = typescriptApi()
+  const loaded = api.readConfigFile(configPath)
   if (loaded.error) {
     throw new Error(`${project}: ${diagnosticMessage(loaded.error)}`)
   }
-  const parsed = ts.parseJsonConfigFileContent(
-    loaded.config,
-    ts.sys,
-    dirname(configPath),
-    undefined,
-    configPath,
-  )
+  const parsed = api.parseJsonConfigFileContent(loaded.config, {
+    configFileName: configPath,
+  })
   if (parsed.errors.length > 0) {
     throw new Error(`${project}: ${parsed.errors.map(diagnosticMessage).join('; ')}`)
   }

@@ -37,6 +37,12 @@ describe('mutationSites', () => {
     )
   })
 
+  it('finds sites inside a class extends expression', () => {
+    expect(new Set(kinds('export class Q extends helper(a === c ? 1 : 2) {}'))).toEqual(
+      new Set(['operator', 'swap-ternary', 'number']),
+    )
+  })
+
   it('leaves imports, types and string concatenation alone', () => {
     const sites = mutationSites(source, 'decide.ts')
     expect(sites.some((site) => site.original.includes("'./x'"))).toBe(false)

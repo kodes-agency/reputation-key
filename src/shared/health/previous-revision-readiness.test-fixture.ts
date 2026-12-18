@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
-import { ModuleKind, transpileModule } from 'typescript'
+import { ModuleKind } from '@typescript/native/sync'
+import { typescriptApi } from '#/shared/architecture/parse-source'
 
 // Pin the released reader, so committing the compatibility change cannot
 // silently turn the rollout proof into another test of the new reader.
@@ -55,7 +56,7 @@ export function previousRevisionReadiness(
   }
   function compile(path: string): Record<string, unknown> {
     const module = { exports: {} }
-    const compiled = transpileModule(source(path), {
+    const compiled = typescriptApi().transpileModule(source(path), {
       compilerOptions: { module: ModuleKind.CommonJS },
     }).outputText
     runInNewContext(compiled, {

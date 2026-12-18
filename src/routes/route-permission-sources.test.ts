@@ -12,7 +12,8 @@
 // enforces. With the three built-in roles every answer agrees, so behaviour
 // tests cannot see it; this reads the sources instead.
 import { relative } from 'node:path'
-import ts from 'typescript'
+import * as ts from '@typescript/native/ast'
+import { parseSource } from '#/shared/architecture/parse-source'
 import { describe, expect, it } from 'vitest'
 import { readUiSources, type SourceFile } from '#/shared/testing/source-tree'
 
@@ -22,8 +23,7 @@ const ROUTES = readUiSources({ includeTs: true }).filter((file) =>
 
 const pathOf = (file: SourceFile) => relative('src/routes', file.path)
 
-const parse = (file: SourceFile) =>
-  ts.createSourceFile(file.path, file.text, ts.ScriptTarget.Latest, true)
+const parse = (file: SourceFile) => parseSource(file.path, file.text)
 
 function isCallTo(node: ts.Node, name: string): node is ts.CallExpression {
   return (
@@ -42,7 +42,7 @@ function routeOptionsOf(source: ts.SourceFile): ts.Node | null {
       found = node.arguments[0] ?? null
       return
     }
-    ts.forEachChild(node, visit)
+    node.forEachChild(visit)
   }
   visit(source)
   return found
@@ -60,7 +60,7 @@ function staticChecksInComponents(file: SourceFile): number[] {
     if (isCallTo(node, 'can') && node.arguments.length > 1 && !inOptions(node)) {
       lines.push(source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1)
     }
-    ts.forEachChild(node, visit)
+    node.forEachChild(visit)
   }
   visit(source)
   return lines

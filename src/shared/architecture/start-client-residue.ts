@@ -17,7 +17,8 @@
 // Names are matched by spelling, not by scope: a local that shadows an import
 // keeps the import. That errs towards reporting.
 
-import ts from 'typescript'
+import * as ts from '@typescript/native/ast'
+import { parseSource } from './parse-source'
 import { calleeName, isReference, methodName } from './source-syntax'
 
 /** Factory → the chain methods whose arguments never reach the client. */
@@ -83,7 +84,7 @@ function stubbedSpans(sourceFile: ts.SourceFile): readonly Span[] {
         spans.push({ start: argument.getStart(sourceFile), end: argument.end })
       }
     }
-    ts.forEachChild(node, visit)
+    node.forEachChild(visit)
   }
   visit(sourceFile)
   return spans
@@ -92,7 +93,9 @@ function stubbedSpans(sourceFile: ts.SourceFile): readonly Span[] {
 function bindingNames(name: ts.BindingName): readonly string[] {
   if (ts.isIdentifier(name)) return [name.text]
   return name.elements.flatMap((element) =>
-    ts.isBindingElement(element) ? bindingNames(element.name) : [],
+    ts.isBindingElement(element) && element.name !== undefined
+      ? bindingNames(element.name)
+      : [],
   )
 }
 
@@ -115,7 +118,7 @@ function declaredNames(statement: ts.Statement): readonly string[] {
 function isExported(statement: ts.Statement): boolean {
   return (
     ts.canHaveModifiers(statement) &&
-    (ts.getModifiers(statement) ?? []).some(
+    (statement.modifiers ?? []).some(
       (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
     )
   )
@@ -140,7 +143,8 @@ function specifierOf(statement: ts.ImportDeclaration | ts.ExportDeclaration): st
 /** The local bindings an import declaration creates at runtime. */
 function runtimeImportBindings(statement: ts.ImportDeclaration): readonly string[] {
   const clause = statement.importClause
-  if (clause === undefined || clause.isTypeOnly) return []
+  if (clause === undefined || clause.phaseModifier === ts.SyntaxKind.TypeKeyword)
+    return []
   const names = clause.name === undefined ? [] : [clause.name.text]
   const bindings = clause.namedBindings
   if (bindings === undefined) return names
@@ -223,7 +227,7 @@ function referencedNames(
       return
     }
     if (ts.isIdentifier(node) && isReference(node)) names.add(node.text)
-    ts.forEachChild(node, visit)
+    node.forEachChild(visit)
   }
   visit(statement)
   return names
@@ -242,11 +246,9 @@ function blank(source: string, spans: readonly Span[]): string {
 }
 
 export function clientResidue(fileName: string, source: string): ClientResidue {
-  const sourceFile = ts.createSourceFile(
+  const sourceFile = parseSource(
     fileName,
     source,
-    ts.ScriptTarget.Latest,
-    true,
     fileName.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
   )
   const shape = moduleShape(sourceFile)

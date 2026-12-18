@@ -7,7 +7,7 @@
 // a derived table — and which name anything else. This module answers that for
 // one source file.
 
-import ts from 'typescript'
+import * as ts from '@typescript/native/ast'
 import {
   type Binding,
   bindingsByName,
@@ -140,7 +140,8 @@ export function createTenantScope(
   }
 
   function isTenantTyped(binding: Binding): boolean {
-    if (!ts.isParameter(binding) && !ts.isVariableDeclaration(binding)) return false
+    if (!ts.isParameterDeclaration(binding) && !ts.isVariableDeclaration(binding))
+      return false
     return binding.type !== undefined && isTenantType(binding.type.getText(sourceFile))
   }
 

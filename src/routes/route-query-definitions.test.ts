@@ -15,7 +15,8 @@
 // Two goal reads stay defined per route, on purpose (`LEAF_COPIES`): they are
 // listed, and their copies must be the same read.
 import { relative } from 'node:path'
-import ts from 'typescript'
+import * as ts from '@typescript/native/ast'
+import { parseSource } from '#/shared/architecture/parse-source'
 import { describe, expect, it } from 'vitest'
 import { readUiSources, type SourceFile } from '#/shared/testing/source-tree'
 
@@ -44,12 +45,12 @@ function definedRead(
 }
 
 function definitionsIn(file: SourceFile): Definition[] {
-  const source = ts.createSourceFile(file.path, file.text, ts.ScriptTarget.Latest, true)
+  const source = parseSource(file.path, file.text)
   const found: Definition[] = []
   const visit = (node: ts.Node): void => {
     const defined = definedRead(node, source)
     if (defined) found.push({ ...defined, path: relative('src/routes', file.path) })
-    ts.forEachChild(node, visit)
+    node.forEachChild(visit)
   }
   visit(source)
   return found

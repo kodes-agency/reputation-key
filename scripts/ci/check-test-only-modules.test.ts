@@ -1,7 +1,11 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import ts from 'typescript'
+import {
+  type CompilerOptions,
+  ModuleKind,
+  ModuleResolutionKind,
+} from '@typescript/native/sync'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   findTestOnlyModules,
@@ -10,12 +14,11 @@ import {
   UNWIRED_MODULES,
 } from './check-test-only-modules'
 
-const optionsAt = (root: string): ts.CompilerOptions => ({
-  moduleResolution: ts.ModuleResolutionKind.Bundler,
-  module: ts.ModuleKind.ESNext,
+const optionsAt = (root: string): CompilerOptions => ({
+  moduleResolution: ModuleResolutionKind.Bundler,
+  module: ModuleKind.ESNext,
   allowImportingTsExtensions: true,
-  baseUrl: root,
-  paths: { '#/*': ['./src/*'] },
+  paths: { '#/*': [join(root, 'src/*')] },
 })
 
 describe('test-only modules', () => {
@@ -68,6 +71,22 @@ describe('test-only modules', () => {
           "import type { Shape } from './types'\nexport const load = () => import('./lazy')\nexport type S = Shape\n",
       }),
     ).toEqual([])
+  })
+
+  it.each([
+    ['require()', "const x = require('./x')\nvoid x\n"],
+    ['import = require()', "import x = require('./x')\nvoid x\n"],
+    ['export ... from', "export { a } from './x'\n"],
+    ['import type', "export type T = import('./x').T\n"],
+    ['declare module', "export {}\ndeclare module './x' {}\n"],
+    ['no-substitution template', 'const x = require(`./x`)\nvoid x\n'],
+  ])('flags a module whose only importer is a test using %s', (_name, text) => {
+    expect(
+      hits({
+        'src/a/x.ts': 'export const a = 1\nexport type T = number\n',
+        'src/a/x.test.ts': text,
+      }),
+    ).toEqual(['src/a/x.ts'])
   })
 
   it('passes a module with one production importer beside its tests', () => {

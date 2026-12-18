@@ -65,7 +65,7 @@
     "check:typescript-project-coverage": "tsx scripts/ci/check-typescript-project-coverage.ts",
     "check:layout": "tsx scripts/ci/check-layout.ts",
     "check:test-only-modules": "tsx scripts/ci/check-test-only-modules.ts",
-    "check:async-button-actions": "NODE_OPTIONS=--max-old-space-size=6144 tsx scripts/ci/check-async-button-actions.ts",
+    "check:async-button-actions": "tsx scripts/ci/check-async-button-actions.ts",
     "check:test-text-reads": "tsx scripts/ci/check-test-text-reads.ts",
     "check:doc-references": "tsx scripts/ci/check-doc-references.ts",
     "check:expiry-markers": "tsx scripts/ci/check-expiry-markers.ts",

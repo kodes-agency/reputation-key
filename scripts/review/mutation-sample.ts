@@ -25,7 +25,8 @@ import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import ts from 'typescript'
+import * as ts from '@typescript/native/ast'
+import { parseSource } from '../../src/shared/architecture/parse-source'
 
 const TARGETS_PATH = 'scripts/review/mutation-targets.json'
 
@@ -61,7 +62,9 @@ const OPERATOR_FLIPS: Partial<Record<ts.SyntaxKind, string>> = {
 }
 
 const isStringy = (node: ts.Expression) =>
-  ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)
+  ts.isStringLiteral(node) ||
+  ts.isNoSubstitutionTemplateLiteral(node) ||
+  ts.isTemplateExpression(node)
 
 type AddSite = (kind: string, start: number, end: number, replacement: string) => void
 
@@ -162,7 +165,7 @@ const SITE_FINDERS: readonly SiteFinder[] = [
 
 /** Every place in a module's code where a small fault can be planted. */
 export function mutationSites(text: string, fileName: string): MutationSite[] {
-  const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true)
+  const source = parseSource(fileName, text)
   const sites: MutationSite[] = []
   const add: AddSite = (kind, start, end, replacement) => {
     sites.push({
@@ -183,7 +186,7 @@ export function mutationSites(text: string, fileName: string): MutationSite[] {
       return
     }
     for (const find of SITE_FINDERS) find(node, source, add)
-    ts.forEachChild(node, visit)
+    node.forEachChild(visit)
   }
   visit(source)
   return sites

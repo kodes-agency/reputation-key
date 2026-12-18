@@ -1,5 +1,6 @@
-import ts from 'typescript'
+import * as ts from '@typescript/native/ast'
 import { describe, expect, it } from 'vitest'
+import { parseSource } from './parse-source'
 import {
   bindingsByName,
   importedNames,
@@ -19,7 +20,7 @@ import {
 } from './source-syntax'
 
 function parse(text: string): ts.SourceFile {
-  return ts.createSourceFile('example.ts', text, ts.ScriptTarget.Latest, true)
+  return parseSource('example.ts', text)
 }
 
 /** Every node of the file for which `matches` holds, in source order. */
@@ -30,7 +31,7 @@ function nodesWhere<T extends ts.Node>(
   const found: T[] = []
   const visit = (node: ts.Node): void => {
     if (matches(node)) found.push(node)
-    ts.forEachChild(node, visit)
+    node.forEachChild(visit)
   }
   visit(sourceFile)
   return found
