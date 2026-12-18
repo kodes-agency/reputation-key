@@ -21,7 +21,8 @@
 // no importer at all is dead code, which fallow reports, not this gate.
 //
 // SCOPE. Static, dynamic and type imports, `export ... from`, and the path of a
-// `vi.mock`/`require` call, resolved the way `tsconfig.json` does (the `#/`
+// `require` call or an `import()` (so `vi.mock(import('…'))` counts, a bare
+// `vi.mock('…')` path does not), resolved the way `tsconfig.json` does (the `#/`
 // alias, `bundler` resolution). Importers are every tracked TypeScript and
 // JavaScript file; `scripts/` and `server/` count as production.
 
@@ -29,7 +30,9 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, dirname, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import ts from 'typescript'
+import * as ts from '@typescript/native/ast'
+import type { CompilerOptions, ModuleResolver } from '@typescript/native/sync'
+import { parseSource, typescriptApi } from '#/shared/architecture/parse-source'
 import { isEntryPoint } from './entry-point'
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
@@ -81,7 +84,7 @@ export type GraphInput = Readonly<{
   root: string
   /** Repository-relative paths of every file that may import or be imported. */
   files: readonly string[]
-  options: ts.CompilerOptions
+  options: CompilerOptions
   /** Repository-relative paths, or patterns with `*`, that load without an importer. */
   entries: readonly string[]
 }>
@@ -99,24 +102,71 @@ function patternMatcher(patterns: readonly string[]): (path: string) => boolean 
   return (path) => expressions.some((expression) => expression.test(path))
 }
 
+function isModuleName(node: ts.Node | undefined): node is ts.StringLiteralLikeNode {
+  return (
+    node !== undefined &&
+    (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))
+  )
+}
+
+/**
+ * The module names a file imports: import and `export ... from` declarations,
+ * `import x = require()`, `import()` and `require()` calls, import types, and
+ * `declare module` augmentations in a module.
+ */
+function moduleNamesOf(file: ts.SourceFile): readonly string[] {
+  const names: string[] = []
+  const add = (node: ts.Node | undefined): void => {
+    if (isModuleName(node)) names.push(node.text)
+  }
+  const visit = (node: ts.Node): void => {
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+      add(node.moduleSpecifier)
+    } else if (ts.isExternalModuleReference(node)) {
+      add(node.expression)
+    } else if (ts.isCallExpression(node)) {
+      const callee = node.expression
+      const imports =
+        callee.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(callee) && callee.text === 'require')
+      if (imports) add(node.arguments[0])
+    } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
+      add(node.argument.literal)
+    } else if (
+      ts.isModuleDeclaration(node) &&
+      ts.isStringLiteral(node.name) &&
+      file.externalModuleIndicator !== undefined
+    ) {
+      add(node.name)
+    }
+    node.forEachChild(visit)
+  }
+  visit(file)
+  return names
+}
+
 /** Every repository file each file imports, by repository-relative path. */
-function importsOf(input: GraphInput, known: ReadonlySet<string>) {
-  const host = ts.sys
-  const cache = ts.createModuleResolutionCache(input.root, (name) => name, input.options)
+function importsOf(
+  input: GraphInput,
+  known: ReadonlySet<string>,
+  resolver: ModuleResolver,
+) {
+  const cache = new Map<string, string | undefined>()
+  const resolveFrom = (directory: string, name: string): string | undefined => {
+    const key = `${directory}\0${name}`
+    if (!cache.has(key)) {
+      const { resolvedModule } = resolver.resolveModuleName(name, directory)
+      cache.set(key, resolvedModule?.resolvedFileName)
+    }
+    return cache.get(key)
+  }
   return (path: string): readonly string[] => {
-    const text = readFileSync(resolve(input.root, path), 'utf8')
-    const specifiers = ts.preProcessFile(text, true, true).importedFiles
     const from = resolve(input.root, path)
-    return specifiers.flatMap(({ fileName }) => {
-      const resolved = ts.resolveModuleName(
-        fileName,
-        from,
-        input.options,
-        host,
-        cache,
-      ).resolvedModule
+    const names = moduleNamesOf(parseSource(from, readFileSync(from, 'utf8')))
+    return names.flatMap((name) => {
+      const resolved = resolveFrom(dirname(from), name)
       if (!resolved) return []
-      const target = relative(input.root, resolved.resolvedFileName)
+      const target = relative(input.root, resolved)
       return known.has(target) ? [target] : []
     })
   }
@@ -125,13 +175,18 @@ function importsOf(input: GraphInput, known: ReadonlySet<string>) {
 /** The `src/` modules that only test-side files import. */
 export function findTestOnlyModules(input: GraphInput): readonly TestOnlyModule[] {
   const known = new Set(input.files)
-  const importsFrom = importsOf(input, known)
   const importers = new Map<string, Set<string>>()
-  for (const file of input.files) {
-    for (const target of importsFrom(file)) {
-      if (target === file) continue
-      importers.set(target, (importers.get(target) ?? new Set()).add(file))
+  const resolver = typescriptApi().createModuleResolver(input.options)
+  try {
+    const importsFrom = importsOf(input, known, resolver)
+    for (const file of input.files) {
+      for (const target of importsFrom(file)) {
+        if (target === file) continue
+        importers.set(target, (importers.get(target) ?? new Set()).add(file))
+      }
     }
+  } finally {
+    resolver.dispose()
   }
   const isEntry = patternMatcher([...FIXED_ENTRIES, ...input.entries])
   return input.files
@@ -164,11 +219,14 @@ function repositoryFiles(root: string): readonly string[] {
     )
 }
 
-function compilerOptions(root: string): ts.CompilerOptions {
+function compilerOptions(root: string): CompilerOptions {
   const configPath = resolve(root, 'tsconfig.json')
-  const loaded = ts.readConfigFile(configPath, ts.sys.readFile)
-  if (loaded.error) throw new Error(`tsconfig.json: ${loaded.error.messageText}`)
-  return ts.parseJsonConfigFileContent(loaded.config, ts.sys, dirname(configPath)).options
+  const api = typescriptApi()
+  const loaded = api.readConfigFile(configPath)
+  if (loaded.error) throw new Error(`tsconfig.json: ${loaded.error.text}`)
+  return api.parseJsonConfigFileContent(loaded.config, {
+    configDirectory: dirname(configPath),
+  }).options
 }
 
 /** Entry points: fallow's lists, and every `src/` file the bundler configs name. */

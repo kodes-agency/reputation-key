@@ -19,16 +19,26 @@
 // (the caller owns it). A handler that starts the work and returns nothing
 // (`() => void run()`) passes; the contract is for work the button waits on.
 //
-// COST. One program build with the TypeScript 6 API (the `typescript`
-// package, not the TypeScript 7 `tsc`): about 8 s.
+// COST. One program build on the TypeScript 7 compiler: about 2 s.
 //
 // FIXING A HIT. Pass `pending` from the action's state, as
 // `src/components/ui/button.tsx` documents, usually `useAction`'s `isPending`
 // or a mutation's `isPending`.
 
-import { dirname, relative, resolve } from 'node:path'
+import { relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import ts from 'typescript'
+import * as ts from '@typescript/native/ast'
+import {
+  type Checker,
+  type CompilerOptions,
+  type Diagnostic,
+  flattenDiagnosticMessage,
+  isUnionType,
+  type ParsedCommandLine,
+  SignatureKind,
+  type Type,
+} from '@typescript/native/sync'
+import { typescriptApi } from '#/shared/architecture/parse-source'
 import { INVOKED_TYPESCRIPT_PROJECTS } from './check-typescript-project-coverage'
 import { isEntryPoint } from './entry-point'
 
@@ -43,29 +53,26 @@ export type AsyncActionHit = Readonly<{ file: string; line: number; tag: string 
 export type ProgramInput = Readonly<{
   root: string
   rootNames: readonly string[]
-  options: ts.CompilerOptions
+  options: CompilerOptions
 }>
 
 /** Supplies the compiler options; every other invoked project extends it. */
 const BASE_PROJECT = 'tsconfig.json'
 
-function flatten(diagnostics: readonly ts.Diagnostic[]): string {
+function flatten(diagnostics: readonly Diagnostic[]): string {
   return diagnostics
-    .map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, ' '))
+    .map((diagnostic) => flattenDiagnosticMessage(diagnostic, ' '))
     .join('; ')
 }
 
-function parseProject(root: string, project: string): ts.ParsedCommandLine {
+function parseProject(root: string, project: string): ParsedCommandLine {
   const configPath = resolve(root, project)
-  const loaded = ts.readConfigFile(configPath, ts.sys.readFile)
+  const api = typescriptApi()
+  const loaded = api.readConfigFile(configPath)
   if (loaded.error) throw new Error(`${project}: ${flatten([loaded.error])}`)
-  const parsed = ts.parseJsonConfigFileContent(
-    loaded.config,
-    ts.sys,
-    dirname(configPath),
-    undefined,
-    configPath,
-  )
+  const parsed = api.parseJsonConfigFileContent(loaded.config, {
+    configFileName: configPath,
+  })
   if (parsed.errors.length > 0) throw new Error(`${project}: ${flatten(parsed.errors)}`)
   return parsed
 }
@@ -84,23 +91,23 @@ export function loadRepositoryProgram(root: string): ProgramInput {
   }
 }
 
-function isPromiseLike(checker: ts.TypeChecker, type: ts.Type): boolean {
-  return type.isUnion()
-    ? type.types.some((member) => isPromiseLike(checker, member))
+function isPromiseLike(type: Type): boolean {
+  return isUnionType(type)
+    ? type.getTypes().some(isPromiseLike)
     : type.getProperty('then') !== undefined
 }
 
-function returnsPromise(checker: ts.TypeChecker, node: ts.Node): boolean {
+function returnsPromise(checker: Checker, node: ts.Node): boolean {
   const type = checker.getTypeAtLocation(node)
   return checker
-    .getSignaturesOfType(type, ts.SignatureKind.Call)
-    .some((signature) => isPromiseLike(checker, signature.getReturnType()))
+    .getSignaturesOfType(type, SignatureKind.Call)
+    .some((signature) => isPromiseLike(signature.getReturnType()))
 }
 
-function propsAccept(checker: ts.TypeChecker, tag: ts.JsxTagNameExpression): boolean {
+function propsAccept(checker: Checker, tag: ts.JsxTagNameExpression): boolean {
   const [signature] = checker.getSignaturesOfType(
     checker.getTypeAtLocation(tag),
-    ts.SignatureKind.Call,
+    SignatureKind.Call,
   )
   const props = signature?.getParameters()[0]
   if (!props) return false
@@ -134,7 +141,7 @@ function handlerOf(element: ts.JsxOpeningLikeElement): ts.Expression | undefined
 }
 
 function hitsIn(
-  checker: ts.TypeChecker,
+  checker: Checker,
   file: ts.SourceFile,
   path: string,
 ): readonly AsyncActionHit[] {
@@ -152,7 +159,7 @@ function hitsIn(
         hits.push({ file: path, line: line + 1, tag: node.tagName.getText(file) })
       }
     }
-    ts.forEachChild(node, visit)
+    node.forEachChild(visit)
   }
   visit(file)
   return hits
@@ -162,20 +169,25 @@ function hitsIn(
 export function findAsyncActionsWithoutPending(
   input: ProgramInput,
 ): readonly AsyncActionHit[] {
-  const program = ts.createProgram({
-    rootNames: input.rootNames,
-    options: { ...input.options, noEmit: true },
+  const program = typescriptApi().createProgram(input.rootNames, {
+    ...input.options,
+    noEmit: true,
   })
-  const checker = program.getTypeChecker()
-  return program
-    .getSourceFiles()
-    .flatMap((file) => {
-      const path = relative(input.root, file.fileName)
-      const inScope =
-        path.startsWith('src/') && path.endsWith('.tsx') && !NOT_PRODUCTION.test(path)
-      return inScope ? hitsIn(checker, file, path) : []
-    })
-    .sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line)
+  try {
+    const { checker } = program.getProject()
+    return program
+      .getSourceFileNames()
+      .flatMap((fileName) => {
+        const path = relative(input.root, fileName)
+        const inScope =
+          path.startsWith('src/') && path.endsWith('.tsx') && !NOT_PRODUCTION.test(path)
+        const file = inScope ? program.getSourceFile(fileName) : undefined
+        return file ? hitsIn(checker, file, path) : []
+      })
+      .sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line)
+  } finally {
+    program.dispose()
+  }
 }
 
 function main(): number {

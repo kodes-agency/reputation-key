@@ -20,7 +20,8 @@
 // file, fails here with the file named.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import ts from 'typescript'
+import * as ts from '@typescript/native/ast'
+import { parseSource } from './parse-source'
 import { describe, expect, it } from 'vitest'
 
 const ROOT = process.cwd()
@@ -78,7 +79,7 @@ function routeOptionsOf(source: ts.SourceFile): ts.ObjectLiteralExpression | nul
       const [options] = node.arguments
       if (options && ts.isObjectLiteralExpression(options)) found = options
     }
-    ts.forEachChild(node, visit)
+    node.forEachChild(visit)
   }
   visit(source)
   return found
@@ -95,7 +96,7 @@ function drawnBy(node: ts.Node): ReadonlySet<string> {
       const called = nameOf(child.expression)
       if (called) names.add(called)
     }
-    ts.forEachChild(child, visit)
+    child.forEachChild(visit)
   }
   visit(node)
   return names
@@ -147,7 +148,7 @@ function inspectRoute(text: string): Readonly<{
   boundaries: readonly OwnBoundary[]
   problems: readonly string[]
 }> {
-  const source = ts.createSourceFile('route.tsx', text, ts.ScriptTarget.Latest, true)
+  const source = parseSource('route.tsx', text)
   const options = routeOptionsOf(source)
   if (!options) return { hasRoute: false, boundaries: [], problems: [] }
   const components = localComponents(source)

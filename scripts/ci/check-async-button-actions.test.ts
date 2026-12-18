@@ -1,18 +1,18 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import ts from 'typescript'
+import { type CompilerOptions, JsxEmit, ScriptTarget } from '@typescript/native/sync'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   findAsyncActionsWithoutPending,
   loadRepositoryProgram,
 } from './check-async-button-actions'
 
-const OPTIONS: ts.CompilerOptions = {
+const OPTIONS: CompilerOptions = {
   strict: true,
   noEmit: true,
-  jsx: ts.JsxEmit.Preserve,
-  target: ts.ScriptTarget.ES2022,
+  jsx: JsxEmit.Preserve,
+  target: ScriptTarget.ES2022,
   lib: ['lib.es2022.d.ts'],
   types: [],
   skipLibCheck: true,

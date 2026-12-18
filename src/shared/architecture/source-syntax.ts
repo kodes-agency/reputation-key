@@ -4,7 +4,7 @@
 // enforces: the tenant-predicate rule lives in tenant-predicate-constraint.ts,
 // the Start compiler's client residue in start-client-residue.ts.
 
-import ts from 'typescript'
+import * as ts from '@typescript/native/ast'
 
 /** A declaration an identifier can resolve to inside one file. */
 export type Binding =
@@ -42,12 +42,12 @@ export function namedCallables(sourceFile: ts.SourceFile): readonly NamedCallabl
   const callables: NamedCallable[] = []
   const visit = (node: ts.Node): void => {
     const symbol = callableSymbol(node)
-    // ts.isFunctionLike also admits signature-only nodes (e.g. a constructor
-    // type), which carry no body to inspect.
-    if (symbol !== null && ts.isFunctionLike(node) && 'body' in node) {
+    // callableSymbol answers only for function declarations, methods, arrow
+    // functions and function expressions.
+    if (symbol !== null) {
       callables.push({ symbol, node: node as ts.FunctionLikeDeclaration })
     }
-    ts.forEachChild(node, visit)
+    node.forEachChild(visit)
   }
   visit(sourceFile)
   return callables
@@ -76,7 +76,7 @@ export function scopeOf(node: ts.Node): ts.Node {
 function isBinding(node: ts.Node): node is Binding {
   return (
     ts.isVariableDeclaration(node) ||
-    ts.isParameter(node) ||
+    ts.isParameterDeclaration(node) ||
     ts.isBindingElement(node) ||
     ts.isFunctionDeclaration(node)
   )
@@ -90,7 +90,7 @@ export function bindingsByName(
     if (isBinding(node) && node.name !== undefined && ts.isIdentifier(node.name)) {
       index.set(node.name.text, [...(index.get(node.name.text) ?? []), node])
     }
-    ts.forEachChild(node, visit)
+    node.forEachChild(visit)
   }
   visit(sourceFile)
   return index
@@ -103,7 +103,7 @@ export function importedNames(sourceFile: ts.SourceFile): ReadonlyMap<string, st
     if (ts.isImportSpecifier(node)) {
       imported.set(node.name.text, node.propertyName?.text ?? node.name.text)
     }
-    ts.forEachChild(node, visit)
+    node.forEachChild(visit)
   }
   visit(sourceFile)
   return imported
@@ -260,18 +260,16 @@ export function returnedExpressions(
     if (ts.isReturnStatement(node) && node.expression !== undefined) {
       returned.push(node.expression)
     }
-    ts.forEachChild(node, visit)
+    node.forEachChild(visit)
   }
-  ts.forEachChild(body, visit)
+  body.forEachChild(visit)
   return returned
 }
 
 export function containsAwait(node: ts.Node): boolean {
   if (ts.isAwaitExpression(node)) return true
   if (ts.isFunctionLike(node)) return false
-  return (
-    ts.forEachChild(node, (child) => (containsAwait(child) ? true : undefined)) === true
-  )
+  return node.forEachChild((child) => (containsAwait(child) ? true : undefined)) === true
 }
 
 /** Every node of a callable that belongs to it, a nested named callable excluded. */
@@ -280,7 +278,7 @@ export function ownNodes(callable: ts.FunctionLikeDeclaration): readonly ts.Node
   const visit = (node: ts.Node): void => {
     if (node !== callable && callableSymbol(node) !== null) return
     nodes.push(node)
-    ts.forEachChild(node, visit)
+    node.forEachChild(visit)
   }
   visit(callable)
   return nodes

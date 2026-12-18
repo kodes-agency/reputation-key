@@ -30,9 +30,15 @@
 
 import { describe, it, expect } from 'vitest'
 import { readdirSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
-import ts from 'typescript'
+import * as ts from '@typescript/native/ast'
+import {
+  flattenDiagnosticMessage,
+  type Program,
+  TypeFlags,
+} from '@typescript/native/sync'
+import { typescriptApi } from './parse-source'
 
 /** field name → justification (BQC-1-owned gaps are findings, not fixes). */
 const REGISTER: Readonly<Record<string, string>> = {
@@ -85,31 +91,35 @@ const ENVELOPE_FIELDS = new Set(['_tag', 'eventId', 'occurredAt', 'correlationId
 // Prose words, then name words. `note` stops short of `noteId`: an id is a fact.
 const FREE_TEXTISH =
   /text|comment|email|reason|body|content|description|message|name|slug|title|label|summary|phone|note(?!Id)/i
-function createEventProgram(eventFiles: string[]): ts.Program {
-  const config = ts.getParsedCommandLineOfConfigFile(
-    'tsconfig.json',
-    {},
-    {
-      ...ts.sys,
-      onUnRecoverableConfigFileDiagnostic(diagnostic) {
-        throw new Error(ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'))
-      },
-    },
-  )
-  if (!config || config.errors.length > 0) {
+function createEventProgram(eventFiles: string[]): Program {
+  const api = typescriptApi()
+  const configPath = resolve('tsconfig.json')
+  const loaded = api.readConfigFile(configPath)
+  if (loaded.error) throw new Error(flattenDiagnosticMessage(loaded.error, '\n'))
+  const config = api.parseJsonConfigFileContent(loaded.config, {
+    configFileName: configPath,
+  })
+  if (config.errors.length > 0) {
     throw new Error('Cannot load TypeScript configuration for event payload discovery')
   }
-  return ts.createProgram(eventFiles, config.options)
+  return api.createProgram(eventFiles, config.options)
 }
 
 /** Resolve concrete exported payload types into `Type.field` keys. */
-function collectPayloadFields(
-  filePath: string,
-  program = createEventProgram([filePath]),
-): Set<string> {
+function collectPayloadFields(filePath: string, shared?: Program): Set<string> {
+  const program = shared ?? createEventProgram([filePath])
+  try {
+    return payloadFieldsOf(filePath, program)
+  } finally {
+    // Dispose only a program this call created; the caller owns a passed-in one.
+    if (!shared) program.dispose()
+  }
+}
+
+function payloadFieldsOf(filePath: string, program: Program): Set<string> {
   const source = program.getSourceFile(filePath)
   if (!source) throw new Error(`Event source not found: ${filePath}`)
-  const checker = program.getTypeChecker()
+  const { checker } = program.getProject()
   const fields = new Set<string>()
   for (const declaration of source.statements) {
     if (
@@ -121,13 +131,13 @@ function collectPayloadFields(
     )
       continue
     const type = checker.getTypeAtLocation(declaration)
-    if (type.flags & ts.TypeFlags.Any) {
+    if (type.flags & TypeFlags.Any) {
       throw new Error(`Cannot resolve event payload type: ${declaration.name.text}`)
     }
     // Event unions and scalar vocabularies are not individual payloads.
-    if (!(type.flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection))) continue
+    if (!(type.flags & (TypeFlags.Object | TypeFlags.Intersection))) continue
     for (const field of checker.getPropertiesOfType(type)) {
-      const name = field.getName()
+      const { name } = field
       if (ENVELOPE_FIELDS.has(name)) continue
       fields.add(`${declaration.name.text}.${name}`)
     }
@@ -146,11 +156,15 @@ function collectAllEventFields(): Set<string> {
     eventFiles.push(...contextEventFiles)
   }
   const program = createEventProgram(eventFiles)
-  const all = new Set<string>()
-  for (const eventFile of eventFiles) {
-    for (const field of collectPayloadFields(eventFile, program)) all.add(field)
+  try {
+    const all = new Set<string>()
+    for (const eventFile of eventFiles) {
+      for (const field of collectPayloadFields(eventFile, program)) all.add(field)
+    }
+    return all
+  } finally {
+    program.dispose()
   }
-  return all
 }
 
 describe('architecture: event payloads are content-free facts (BQC-5.6)', () => {

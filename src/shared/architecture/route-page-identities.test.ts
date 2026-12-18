@@ -4,7 +4,8 @@
 // the rules that join two values, or a value to where the route sits.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import ts from 'typescript'
+import * as ts from '@typescript/native/ast'
+import { parseSource } from './parse-source'
 import { describe, expect, it } from 'vitest'
 
 const ROOT = process.cwd()
@@ -48,12 +49,7 @@ function namedPage(module: string): NamedPage | null {
   const base = join('src', 'routes', module)
   const file = [`${base}.tsx`, `${base}.ts`].find((path) => existsSync(join(ROOT, path)))
   if (!file) return null
-  const source = ts.createSourceFile(
-    file,
-    readFileSync(join(ROOT, file), 'utf8'),
-    ts.ScriptTarget.Latest,
-    true,
-  )
+  const source = parseSource(file, readFileSync(join(ROOT, file), 'utf8'))
   let page: ts.ObjectLiteralExpression | null = null
   const visit = (node: ts.Node): void => {
     if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name)) {
@@ -65,7 +61,7 @@ function namedPage(module: string): NamedPage | null {
         if (found && ts.isObjectLiteralExpression(found)) page = found
       }
     }
-    ts.forEachChild(node, visit)
+    node.forEachChild(visit)
   }
   visit(source)
   if (!page) return null

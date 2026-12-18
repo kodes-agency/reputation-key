@@ -44,7 +44,8 @@
 // policy only under the name its own module exports.
 
 import { dirname, join, sep } from 'node:path'
-import ts from 'typescript'
+import * as ts from '@typescript/native/ast'
+import { parseSource } from './parse-source'
 import { isReference, unwrap } from './source-syntax'
 
 /** The execution policy every signed-in server function asks. */
@@ -161,7 +162,7 @@ function namedReExports(sourceFile: ts.SourceFile): ReadonlyMap<string, Imported
 }
 
 function moduleShape(file: string, text: string): ModuleShape {
-  const sourceFile = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
+  const sourceFile = parseSource(file, text)
   return {
     file,
     sourceFile,
@@ -187,7 +188,8 @@ function isFactoryMember(node: ts.Node): boolean {
   }
   return (
     ts.isElementAccessExpression(node) &&
-    ts.isStringLiteralLike(node.argumentExpression) &&
+    (ts.isStringLiteral(node.argumentExpression) ||
+      ts.isNoSubstitutionTemplateLiteral(node.argumentExpression)) &&
     node.argumentExpression.text === SERVER_FUNCTION_FACTORY
   )
 }
@@ -270,16 +272,22 @@ function factoryUseNodes(module: ModuleShape): readonly ts.Node[] {
       return
     }
     if (isFactoryUse(names, node)) uses.push(node)
-    ts.forEachChild(node, visit)
+    node.forEachChild(visit)
   }
   visit(module.sourceFile)
   return uses
 }
 
-function isLocalDeclaration(node: ts.Node): node is ts.NamedDeclaration {
+function isLocalDeclaration(
+  node: ts.Node,
+): node is
+  | ts.VariableDeclaration
+  | ts.ParameterDeclaration
+  | ts.BindingElement
+  | ts.FunctionDeclaration {
   return (
     ts.isVariableDeclaration(node) ||
-    ts.isParameter(node) ||
+    ts.isParameterDeclaration(node) ||
     ts.isBindingElement(node) ||
     ts.isFunctionDeclaration(node)
   )
@@ -292,7 +300,7 @@ function namesDeclaredWithin(root: ts.Node): ReadonlySet<string> {
     if (node !== root && isLocalDeclaration(node) && node.name !== undefined) {
       if (ts.isIdentifier(node.name)) declared.add(node.name.text)
     }
-    ts.forEachChild(node, visit)
+    node.forEachChild(visit)
   }
   visit(root)
   return declared
@@ -318,7 +326,7 @@ function namesRead(root: ts.Node): NamesRead {
         called.add(node.text)
       }
     }
-    ts.forEachChild(node, visit)
+    node.forEachChild(visit)
   }
   visit(root)
   return { referenced, called }

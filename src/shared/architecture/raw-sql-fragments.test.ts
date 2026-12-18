@@ -1,5 +1,6 @@
-import ts from 'typescript'
+import * as ts from '@typescript/native/ast'
 import { describe, expect, it } from 'vitest'
+import { parseSource } from './parse-source'
 import { createFragmentReader } from './raw-sql-fragments'
 import { createTenantScope } from './tenant-predicate-scope'
 
@@ -20,12 +21,10 @@ const PREAMBLE = `
 
 /** What the reader says of `${expression}` inside a statement of a file with PREAMBLE. */
 function read(expression: string, parameters = '') {
-  const sourceFile = ts.createSourceFile(
+  const sourceFile = parseSource(
     'example.repository.ts',
     `${PREAMBLE}
      const statement = (${parameters}) => sql\`SELECT 1 \${${expression}}\``,
-    ts.ScriptTarget.Latest,
-    true,
   )
   const reader = createFragmentReader(
     createTenantScope(sourceFile, TABLES),
@@ -34,7 +33,7 @@ function read(expression: string, parameters = '') {
   let interpolated: ts.Expression | undefined
   const visit = (node: ts.Node): void => {
     if (ts.isTemplateSpan(node)) interpolated = node.expression
-    ts.forEachChild(node, visit)
+    node.forEachChild(visit)
   }
   visit(sourceFile)
   if (interpolated === undefined) throw new Error('no interpolation')

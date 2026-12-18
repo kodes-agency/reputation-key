@@ -15,7 +15,8 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs'
 import { join, dirname, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
-import ts from 'typescript'
+import * as ts from '@typescript/native/ast'
+import { API } from '@typescript/native/sync'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const ASSETS_DIR = process.argv[2] ?? join(ROOT, '.output/public/assets')
@@ -80,14 +81,24 @@ for (const file of jsFiles) {
   }
 }
 
+const compiler = new API()
+
 function staticDependencies(file) {
   const source = readFileSync(join(ASSETS_DIR, file), 'utf8')
   const dependencies = new Set()
   // Only declarations create static edges; strings, comments and dynamic
   // import expressions may contain identical-looking specifiers.
-  const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest)
+  const lease = compiler.createSourceFile(file, source)
+  const parsed = lease.sourceFile
+  lease.dispose()
   for (const statement of parsed.statements) {
-    if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) continue
+    // A JSDoc `@import` is synthesised as a JSImportDeclaration statement;
+    // only a real import declaration is an edge.
+    if (
+      statement.kind !== ts.SyntaxKind.ImportDeclaration &&
+      !ts.isExportDeclaration(statement)
+    )
+      continue
     const literal = statement.moduleSpecifier
     if (!literal || !ts.isStringLiteral(literal)) continue
     const specifier = literal.text
@@ -100,6 +111,7 @@ function staticDependencies(file) {
 }
 
 const edges = new Map(jsFiles.map((file) => [file, staticDependencies(file)]))
+compiler.close()
 
 const entry = entryFiles[0]
 const closure = new Set([entry])

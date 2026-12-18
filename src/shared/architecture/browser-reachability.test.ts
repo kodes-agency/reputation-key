@@ -38,7 +38,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { isBuiltin } from 'node:module'
 import { dirname, join, relative, resolve } from 'node:path'
-import ts from 'typescript'
+import * as ts from '@typescript/native/ast'
+import { parseSource } from './parse-source'
 import { describe, it, expect } from 'vitest'
 import { START_COMPILED, clientResidue } from './start-client-residue'
 
@@ -60,7 +61,7 @@ function propertyNamed(root: ts.Node, name: string): ts.Expression {
       found = node.initializer
       return
     }
-    ts.forEachChild(node, visit)
+    node.forEachChild(visit)
   }
   visit(root)
   if (found === undefined) {
@@ -86,12 +87,7 @@ function buildImportProtection(): Readonly<{
   files: readonly string[]
   excludeFiles: readonly string[]
 }> {
-  const config = ts.createSourceFile(
-    VITE_CONFIG,
-    readFileSync(join(ROOT, VITE_CONFIG), 'utf8'),
-    ts.ScriptTarget.Latest,
-    true,
-  )
+  const config = parseSource(VITE_CONFIG, readFileSync(join(ROOT, VITE_CONFIG), 'utf8'))
   const client = propertyNamed(propertyNamed(config, 'importProtection'), 'client')
   return {
     files: globList(client, 'files'),
@@ -527,6 +523,19 @@ describe('browser reachability (BQC-5.3)', () => {
 
     expect(violation).toBeNull()
     expect([...specs].sort()).toEqual(['./browser-log', '@tanstack/react-start'])
+  })
+
+  it('keeps the import a class extends clause names', () => {
+    const { specs } = reachedModule(
+      'contexts/guest/server/scan-store.ts',
+      `import { createServerFn } from '@tanstack/react-start'
+      import { StoreBase } from './store-base'
+      export class ScanStore extends StoreBase {}
+      export const recordScan = createServerFn({ method: 'POST' }).handler(async () => 1)`,
+      CHAIN,
+    )
+
+    expect([...specs]).toContain('./store-base')
   })
 
   it('flags a server-function module that reads process.env outside a handler', () => {
