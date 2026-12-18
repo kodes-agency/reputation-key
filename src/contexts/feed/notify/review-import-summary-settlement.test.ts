@@ -113,7 +113,7 @@ describe('import summary waits for its Inbox projections', () => {
 
     await handleNotificationReviewHistoryImportFinished(deps, event())
 
-    const payload = (deps.fakes.jobs[0]?.data as { payload: Record<string, unknown> })
+    const payload = (deps.fakes.jobs[0]!.data as { payload: Record<string, unknown> })
       .payload
     expect(payload).toMatchObject({ importedCount: 40 })
     expect(payload).not.toHaveProperty('unansweredCount')

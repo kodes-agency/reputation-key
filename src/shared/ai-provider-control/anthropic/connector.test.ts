@@ -329,7 +329,7 @@ describe('Anthropic pinned transport policy', () => {
     expect(accepted).toHaveBeenCalledWith(null, '8.8.8.8', 4)
     const refused = vi.fn()
     lookup('elsewhere.invalid', {}, refused)
-    expect((refused.mock.calls[0]?.[0] as Error).message).toBe(
+    expect((refused.mock.calls[0]![0] as Error).message).toBe(
       'Anthropic DNS hostname is forbidden',
     )
   })

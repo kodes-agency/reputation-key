@@ -204,7 +204,7 @@ describe('review history import notification consumer', () => {
       },
     })
     expect(
-      (deps.fakes.jobs[0]?.data as { payload: Record<string, unknown> }).payload,
+      (deps.fakes.jobs[0]!.data as { payload: Record<string, unknown> }).payload,
     ).not.toHaveProperty('unansweredCount')
   })
 

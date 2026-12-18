@@ -413,7 +413,7 @@ export const SaveAsksTheReadAgain: Story = {
     await userEvent.click(await canvas.findByRole('button', SAVE))
     await waitFor(() =>
       expect(
-        (args.printKit?.read as unknown as { mock: { calls: unknown[] } }).mock.calls
+        (args.printKit!.read as unknown as { mock: { calls: unknown[] } }).mock.calls
           .length,
       ).toBeGreaterThanOrEqual(2),
     )
