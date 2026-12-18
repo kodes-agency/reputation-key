@@ -19,8 +19,8 @@ describe('OpenAI private-beta provider profile', () => {
       dispatcherVersion: 'undici@8.10.0',
       runtime: {
         nodeImage:
-          'node:22.23.5-trixie-slim@sha256:68c76cfad89921b927eae28ba21407475e29d0ce450afcdbe70c1532db042b64',
-        nodeVersion: '22.23.5',
+          'node:22.24.0-trixie-slim@sha256:8aab0e10f343ab58893adc2250a47ec2bd1d3bf0d255e2d971a3045abbaea4e1',
+        nodeVersion: '22.24.0',
         icuVersion: '78.3',
         unicodeVersion: '17.0',
       },

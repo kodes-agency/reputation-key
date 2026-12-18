@@ -27,7 +27,7 @@ import ENGLISH from '#/shared/reply/reply-drafting-v2-examples.json'
 import BULGARIAN from '#/shared/reply/reply-drafting-v2-examples-bg.json'
 
 const PINS = {
-  profile: '73c5cf6cef43b9a5ef202053c9ca9249c2e69a2802f8e286d51559f6f71045b5',
+  profile: 'bf58d58b26568b62ff23911fc978abab6f961b20327ec5cea452fd094e261a22',
   prompt: '9c7c78dfc1e63b32e5916ecaceb33fca5eb0dd28a485066535df3772eb1dc805',
   schema: '2f7afcc12b767302d60d6b1f931fd7996d010dd7c24ba32246fff415c1d4dcd7',
   personalized: 'f7a7277c2a255a59284d8b17131e39a6c1a4f82c1f8490d0db1c51d6f5c7ccfe',

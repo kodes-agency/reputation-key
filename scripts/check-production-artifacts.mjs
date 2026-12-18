@@ -150,8 +150,14 @@ function collectMissingSourceMapViolations(directories, sourceMapPaths, violatio
 // relative to `server/`. An id whose file the build deleted afterwards answers
 // 500, not 404: on 2026-09-29 the client source maps were listed, then deleted
 // by the Dockerfile, and every `GET /assets/<chunk>.js.map` paged the owner.
+// Rolldown 1.2 (vite 8.3) opens the module with `//#region <id>` and closes it
+// with `//#endregion`; rolldown 1.3 (vite 8.4) opens it with a plain `// <id>`
+// comment and closes nothing. Either way the literal opens on the line after
+// the marker and runs to the first `}` in column 0; an object anywhere else is
+// not the manifest, and JSON.parse below rejects anything that is not the
+// whole object.
 const PUBLIC_ASSET_MANIFEST_REGION =
-  /\/\/#region #nitro\/virtual\/public-assets-data\n[^{]*(\{[\s\S]*?\n\});?\n\/\/#endregion/gu
+  /\/\/(?:#region)? #nitro\/virtual\/public-assets-data\n[^{\n]*(\{[\s\S]*?\n\});?\n/gu
 
 async function isDirectory(path) {
   return stat(path).then(

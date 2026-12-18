@@ -16,7 +16,7 @@ describe('Anthropic attestation and operation pairing', () => {
       '92d66d958eef54038eff7e46116415a8ca114e3545757a2ca365f77b718b7a47',
     )
     expect(REVIEW_ANALYSIS_V3_ANTHROPIC_PAIRING.digest).toBe(
-      '8453f170c7118edacda4570d917af2926719e4c41b9b50ceb5d275a1611bdd6b',
+      '1fc3dd77ba172fb6542679b5012b021d324476780b9adbcf273652386a8db504',
     )
   })
 

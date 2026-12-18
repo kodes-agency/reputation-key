@@ -3,14 +3,20 @@
 # severity-cutoff: high; policy: docs/operations/security-ci-policy.md).
 #
 # Zero exceptions is the target. Before any entry below is written, every
-# finding WITH a fix is fixed: the base is node:22.23.5-trixie-slim (Debian 13,
+# finding WITH a fix is fixed: the base is node:22.24.0-trixie-slim (Debian 13,
 # plan revision R2, 2026-09-07; bookworm was EOL), the npm CLI is stripped from
-# every runtime stage, and OpenSSL is pinned to the patched 3.5.10-1~deb13u1 in
+# every runtime stage, OpenSSL is pinned to the patched 3.5.10-1~deb13u1 in
 # every Dockerfile base stage (nine CVEs incl. CVE-2026-63073 / CVE-2026-75803
 # Critical — the only fixable class trixie shipped with — plus DSA-6531-1's
-# thirteen, 2026-09-30, incl. CVE-2026-72897 / -84782 / -84784 High). What
+# thirteen, 2026-09-30, incl. CVE-2026-72897 / -84782 / -84784 High), and
+# shadow (`login.defs`, `passwd`) is pinned to 1:4.17.5-0+deb13u1 for
+# CVE-2026-150246 (High, 2026-12-18). What
 # remains is marked won't-fix / not-fixed by Debian for trixie as well; the
-# base swap did not clear these, it only moved their package versions. Every
+# base swap did not clear these, it only moved their package versions. On
+# 2026-12-18 the glibc gettext entry (CVE-2026-84243) and the nine OpenSSL
+# entries carried over from 3.5.7 were removed: grype's database of that day
+# no longer reports them against the pinned 2.41-12+deb13u6 and
+# 3.5.10-1~deb13u1, whose Debian changelogs list them fixed. Every
 # entry carries owner/reason/expiresAt and is re-justified at the quarterly
 # review and on every base-image bump. grype has no native expiry, so the
 # dates are enforced by `pnpm check:container-images`
@@ -26,34 +32,41 @@
 ignore:
   # ── Debian trixie base packages, perl-base 5.40.1-6+deb13u1 (2 CVEs) ──
   # owner: platform — reason: Debian leaves these two unfixed for trixie
-  # (tracker read 2026-11-25: CVE-2026-9538 `postponed`, minor issue, fixed
-  # only in forky/sid 5.44.0-3; CVE-2026-82560 `<no-dsa>` minor issue, no fixed
-  # Debian package in any release, the fix exists only upstream as podlators
-  # 6.1.1). A scan of the pinned base on 2026-11-25 reports no other perl-base
-  # finding, so the eleven other perl CVEs that used to sit in this group are
-  # gone from the file. CVE-2026-82560: Pod::Text loops without consuming input
-  # on deeply nested `=over` blocks, exhausting CPU and memory while formatting
-  # POD. perl-base is dpkg infrastructure only: the CMD is node, nothing in the
-  # image runs perl or formats POD. Renewed 2026-11-25: `apt-cache policy
+  # (tracker read 2026-12-18: CVE-2026-9538 `postponed`, minor issue, fixed
+  # only in forky/sid from 5.42.3-1; CVE-2026-82560 `<no-dsa>` minor issue, no
+  # fixed Debian package in any release, the fix exists only upstream as
+  # podlators 6.1.1). CVE-2026-9538: Archive::Tar trusts a tar header's entry
+  # size and exhausts memory. CVE-2026-82560: Pod::Text loops without
+  # consuming input on deeply nested `=over` blocks, exhausting CPU and memory
+  # while formatting POD. perl-base is dpkg infrastructure only: the CMD is
+  # node, nothing in the image runs perl or formats POD, and neither
+  # Archive/Tar.pm nor Pod/Text.pm is in any scanned image (checked
+  # 2026-12-18). Renewed 2026-11-25 and 2026-12-18: `apt-cache policy
   # perl-base` in the pinned base offers only 5.40.1-6+deb13u1. Drop these at
-  # the first trixie perl update that fixes them. expiresAt: 2026-12-21
+  # the first trixie perl update that fixes them. expiresAt: 2027-01-21
   - vulnerability: CVE-2026-9538 # postponed, minor issue (fixed in forky/sid only)
   - vulnerability: CVE-2026-82560 # no-dsa, minor issue (unfixed in every Debian release)
 
-  # ── glibc 2.41-12+deb13u6 gettext LANGUAGE paths: fixed by Debian (1 CVE) ─
-  # owner: platform — reason: CVE-2026-84243 (added 2026-10-31, first reported
-  # by the grype DB the PR #1046 scan used): `libc-bin`/`libc6` deb
-  # CVE-2026-84243 High. The gettext family accepts LANGUAGE entries
-  # containing "/" or "..", so whoever controls LANGUAGE can make a program
-  # load a message catalog from any path (GLIBC-SA-2026-0025). 2026-12-09:
-  # the base now pins 2.41-12+deb13u6 (trixie-security, 2026-12-06), whose
-  # Debian changelog lists this CVE fixed (bug 1152640). The entry stays only
-  # until grype stops matching it against deb13u6, as it did for OpenSSL
-  # 3.5.10 (#2637). Unreachable meanwhile: nobody but the deployment sets the
-  # environment, only the slim base's C locale is installed, and the CMD is
-  # node, which takes its messages from its bundled ICU, not gettext.
-  # expiresAt: 2026-12-21
-  - vulnerability: CVE-2026-84243 # gettext LANGUAGE path traversal, fixed in 2.41-12+deb13u6
+  # ── perl-base 5.40.1-6+deb13u1: Module::Load, CPAN::Meta::YAML (3 CVEs) ─
+  # owner: platform — reason: first reported by grype's database of
+  # 2026-12-18 (CI image scan on PR #2644): `perl-base 5.40.1-6+deb13u1 deb
+  # CVE-2026-151128 Critical` and `CVE-2026-151129 Critical`, both
+  # Module::Load (code injection through the names passed to
+  # load_remote/autoload_remote; files outside @INC loaded through module names
+  # with repeated leading separators), and `CVE-2026-148636 High`,
+  # CPAN::Meta::YAML (quadratic time on a long run of whitespace), all three
+  # not fixed. The Debian tracker (read 2026-12-18) lists trixie, forky and sid
+  # vulnerable with no fixed package and no triage note yet, and `apt-cache
+  # policy perl-base` in node:22.24.0-trixie-slim offers nothing newer, so
+  # there is nothing to pin. grype matches the perl source package: neither
+  # module ships in perl-base, perl-base is the only perl package installed,
+  # and no Module/Load.pm or CPAN/Meta/YAML.pm exists in the web, worker or
+  # provider-sandbox image (checked 2026-12-18). The CMD is node and nothing in
+  # the images runs perl. Drop these at the first trixie perl update that
+  # fixes them. expiresAt: 2027-01-21
+  - vulnerability: CVE-2026-151128 # Module::Load load_remote injection, module not installed
+  - vulnerability: CVE-2026-151129 # Module::Load path outside @INC, module not installed
+  - vulnerability: CVE-2026-148636 # CPAN::Meta::YAML quadratic load, module not installed
 
   # ── glibc 2.41-12+deb13u6 catopen LANG paths: no fix anywhere (1 CVE) ─
   # owner: platform — reason: CVE-2026-146837 (added 2026-12-09, first
@@ -62,17 +75,19 @@ ignore:
   # catopen accepts LANG entries containing "/" or equal to "..", so whoever
   # controls LANG can make a program that calls catopen load a message
   # catalog from any path; a crafted catalog can crash it or run code
-  # (GLIBC-SA-2026-0035, same family as CVE-2026-84243). The Debian tracker
-  # (read 2026-12-09) lists trixie 2.41-12+deb13u5 and trixie-security
-  # 2.41-12+deb13u6, forky 2.43-8 and sid 2.43-9 all vulnerable, unfixed,
-  # `<no-dsa>` minor issue, no Debian bug: nothing to pin. In the images
-  # nobody but the deployment sets LANG, no program calls catopen (the CMD is
-  # node, whose messages come from its bundled ICU), and setuid/setgid bits
-  # are stripped. Drop this at the first trixie glibc update that fixes it.
-  # expiresAt: 2026-12-21
+  # (GLIBC-SA-2026-0035, same family as CVE-2026-84243, which deb13u6
+  # fixed). The Debian tracker (read 2026-12-09) lists trixie 2.41-12+deb13u5
+  # and trixie-security 2.41-12+deb13u6, forky 2.43-8 and sid 2.43-9 all
+  # vulnerable, unfixed, `<no-dsa>` minor issue, no Debian bug: nothing to
+  # pin. In the images nobody but the deployment sets LANG, no program calls
+  # catopen (the CMD is node, whose messages come from its bundled ICU), and
+  # setuid/setgid bits are stripped. Renewed 2026-12-18: the tracker still
+  # lists trixie, forky and sid vulnerable, `<no-dsa>`, and grype's
+  # 2026-12-18 database matches deb13u6. Drop this at the first trixie glibc
+  # update that fixes it. expiresAt: 2027-01-21
   - vulnerability: CVE-2026-146837 # catopen LANG path traversal, unfixed in every Debian release
 
-  # ── glibc 2.41-12+deb13u6 CP1255 MB_CUR_MAX: no fix anywhere (1 CVE) ─
+  # ── glibc 2.41-12+deb13u6 CP1255 MB_CUR_MAX: no trixie fix (1 CVE) ─────
   # owner: platform — reason: CVE-2026-146838 (added 2026-12-09, same DB):
   # `libc-bin`/`libc6` 2.41-12+deb13u5 deb CVE-2026-146838 High, won't fix.
   # MB_CUR_MAX is 1 for the CP1255 charset, so wcrtomb/wcsrtombs into a
@@ -80,9 +95,12 @@ ignore:
   # yi_US locale uses CP1255. The Debian tracker (read 2026-12-09) lists
   # trixie, trixie-security deb13u6, forky and sid all vulnerable, unfixed,
   # `<no-dsa>` minor issue, no Debian bug. The images install no locale but
-  # the slim base's C locale, so no process can select CP1255. Drop this at
-  # the first trixie glibc update that fixes it. expiresAt: 2026-12-21
-  - vulnerability: CVE-2026-146838 # CP1255 wcrtomb overflow (yi_US only), unfixed in every Debian release
+  # the slim base's C locale, so no process can select CP1255. Renewed
+  # 2026-12-18: the tracker lists trixie and forky still vulnerable,
+  # `<no-dsa>`, with a fix only in sid, and grype's 2026-12-18 database
+  # matches deb13u6. Drop this at the first trixie glibc update that fixes
+  # it. expiresAt: 2027-01-21
+  - vulnerability: CVE-2026-146838 # CP1255 wcrtomb overflow (yi_US only), unfixed in trixie
 
   # ── libgcc-s1 / libstdc++6 / gcc-14-base 14.2.0-19: no fix yet (1 CVE) ─
   # owner: platform — reason: CVE-2026-102010 (High) appeared in grype's
@@ -99,7 +117,10 @@ ignore:
   # vulnerable, `<no-dsa>` minor issue, with fixes only in forky/sid
   # (gcc-14 14.4.0-3), and `apt-cache policy` in the pinned base and in the
   # 2026-11-24 rebuild of node:22.23.5-trixie-slim still offers only
-  # 14.2.0-19; grype's 2026-11-25 database matches that version. expiresAt: 2026-12-21
+  # 14.2.0-19; grype's 2026-11-25 database matches that version. Renewed
+  # 2026-12-18: the tracker still lists trixie gcc-14 vulnerable, `<no-dsa>`,
+  # fixed only in forky/sid, and `apt-cache policy` in
+  # node:22.24.0-trixie-slim offers only 14.2.0-19. expiresAt: 2027-01-21
   - vulnerability: CVE-2026-102010
 
   # ── libgcc-s1 / libstdc++6 / gcc-14-base 14.2.0-19: second unfixed CVE ──
@@ -117,9 +138,9 @@ ignore:
   # 14.2.0-19, so there is no newer build to pin, and the scan still matches
   # only that version (the Debian tracker did not answer that day). Renewed
   # 2026-11-16 on the same grounds as CVE-2026-102010 above. Renewed
-  # 2026-11-25: the tracker still lists trixie gcc-14 14.2.0-19 vulnerable
-  # (`<no-dsa>`, minor issue; fixed in forky/sid from 14.4.0-3), so there is no
-  # trixie build to pin. expiresAt: 2026-12-21
+  # 2026-11-25 and 2026-12-18: the tracker still lists trixie gcc-14
+  # 14.2.0-19 vulnerable (`<no-dsa>`, minor issue; fixed in forky/sid from
+  # 14.4.0-3), so there is no trixie build to pin. expiresAt: 2027-01-21
   - vulnerability: CVE-2026-95619
     package:
       version: 14.2.0-19
@@ -128,103 +149,56 @@ ignore:
   # ── Debian trixie base packages, misc (3 CVEs) ─────────────────────────
   # owner: platform — reason: won't-fix by Debian triage; the libs are unused
   # by the app runtime (no ncurses/libacl calls from node, which links
-  # neither). Renewed 2026-11-25: `apt-cache policy` in the pinned base offers
-  # only the installed ncurses 6.5+20250216-2 and libacl1 2.3.2-2+b1, and
-  # grype's 2026-11-25 database still lists both won't-fix. The other four
-  # entries of this group (gzip CVE-2026-41992, libsqlite3-0 CVE-2026-11822 and
-  # CVE-2026-11824, libpcre2-8-0 CVE-2026-86145) no longer match anything in
-  # the scanned base and were removed. expiresAt: 2026-12-21
+  # neither). Renewed 2026-11-25 and 2026-12-18: `apt-cache policy` in the
+  # pinned base offers only the installed ncurses 6.5+20250216-2 and libacl1
+  # 2.3.2-2+b1, the tracker (read 2026-12-18) lists all three `<no-dsa>` for
+  # trixie with fixes only in forky/sid, and grype's 2026-12-18 database
+  # still lists them won't-fix. The other four entries of this group (gzip
+  # CVE-2026-41992, libsqlite3-0 CVE-2026-11822 and CVE-2026-11824,
+  # libpcre2-8-0 CVE-2026-86145) no longer match anything in the scanned base
+  # and were removed. expiresAt: 2027-01-21
   - vulnerability: CVE-2025-69720 # ncurses 6.5+20250216-2, wont-fix
   - vulnerability: CVE-2026-54369 # libacl1 2.3.2-2+b1, wont-fix
   - vulnerability: CVE-2026-54370 # libacl1 2.3.2-2+b1, wont-fix
 
-  # ── libsqlite3-0 3.46.1-7+deb13u2: no trixie fix (3 CVEs) ─────────────
+  # ── libsqlite3-0 3.46.1-7+deb13u2: no trixie fix (4 CVEs) ─────────────
   # owner: platform — reason: first reported by the grype DB of 2026-11-03 on
   # PR #1069's scan: `libsqlite3-0 3.46.1-7+deb13u2 deb CVE-2026-119373 /
   # -119374 / -119379 High`, heap overflows reached through a crafted FTS5
   # index or session changeset. The Debian tracker (read 2026-11-03) lists
   # trixie vulnerable and `<no-dsa> (Minor issue)`; the fix is only in sid
-  # (3.54.1-1), so there is nothing to pin. As in the section above, node has no
-  # call into the system SQLite, and the application's database is PostgreSQL.
-  # Drop these at the first trixie sqlite3 update that fixes them. Renewed
-  # 2026-11-25: the tracker (read that day) still lists trixie 3.46.1-7+deb13u2
-  # vulnerable, `<no-dsa>` minor issue, fixed only in forky/sid (3.54.1-2), and
-  # `apt-cache policy libsqlite3-0` in the pinned base offers nothing newer.
-  # expiresAt: 2026-12-21
+  # (3.54.1-1), so there is nothing to pin. Node has no call into the system
+  # SQLite, the library's only installed user is liblastlog2, and the
+  # application's database is PostgreSQL. CVE-2026-119586 was added by
+  # grype's database of 2026-12-18 (CI image scan on PR #2644:
+  # `libsqlite3-0 3.46.1-7+deb13u2 deb CVE-2026-119586 High`, won't fix): a
+  # command injection in the sqlite3 shell's `.recover` command. The images
+  # install the library only, not the shell. Drop these at the first trixie
+  # sqlite3 update that fixes them. Renewed 2026-11-25 and 2026-12-18: the
+  # tracker (read those days) lists trixie 3.46.1-7+deb13u2 vulnerable,
+  # `<no-dsa>` minor issue, fixed only in forky/sid (3.54.1-1; sid alone for
+  # CVE-2026-119586, from 3.55.0-1), and `apt-cache policy libsqlite3-0` in
+  # the pinned base offers nothing newer. expiresAt: 2027-01-21
   - vulnerability: CVE-2026-119373 # FTS5 fts5MergeRowidLists
   - vulnerability: CVE-2026-119374 # FTS5 fts5DoSecureDelete
   - vulnerability: CVE-2026-119379 # session extension sessionUpdateFind
+  - vulnerability: CVE-2026-119586 # sqlite3 shell .recover, shell not installed
 
   # ── Debian trixie base packages, util-linux 2.41.5-0+deb13u1 (4 CVEs) ──
   # owner: platform — reason: won't-fix on trixie (util-linux is fixed only in
-  # unstable); `apt-cache policy util-linux` in the pinned base offers nothing
-  # newer than the installed 2.41.5-0+deb13u1 (checked 2026-11-25), and grype's
-  # 2026-11-25 database still lists all four won't-fix. The reachable surface
+  # forky/sid, from 2.42.4-1); `apt-cache policy util-linux` in the pinned
+  # base offers nothing newer than the installed 2.41.5-0+deb13u1 (checked
+  # 2026-11-25 and 2026-12-18), the tracker (read 2026-12-18) lists all four
+  # `<no-dsa>` for trixie, and grype's 2026-12-18 database still lists all
+  # four won't-fix. The reachable surface
   # was removed rather than excepted: the four CVEs are local escalation
   # through setuid mount helpers; every production runtime stage drops every
   # setuid/setgid bit (`RUN find / -xdev -perm /6000 -type f -exec chmod ug-s
   # {} +`), and the processes run as a non-root user with no CAP_SYS_ADMIN.
   # The zlib1g entries are gone: trixie ships 1:1.3.dfsg+really1.3.1-1+deb13u1,
   # which the base stage now pins and which fixes CVE-2026-85091; CVE-2026-76844
-  # no longer matches. expiresAt: 2026-12-21
+  # no longer matches. expiresAt: 2027-01-21
   - vulnerability: CVE-2026-76642 # util-linux, no trixie fix
   - vulnerability: CVE-2026-78408 # util-linux, no trixie fix
   - vulnerability: CVE-2026-78409 # util-linux, no trixie fix
   - vulnerability: CVE-2026-78410 # util-linux, no trixie fix
-
-  # ── Debian trixie base packages, libssl3t64 / openssl-provider-legacy
-  #    3.5.10-1~deb13u1: still reported as won't fix (9 CVEs) ───────────
-  # 2026-12-04: the pin moved from 3.5.7-1~deb13u3 (withdrawn from
-  # trixie-security) to 3.5.10-1~deb13u1. That package's Debian changelog
-  # names all nine CVEs below, but grype v0.116.1 with the database of
-  # 2026-12-04T00:27Z still reports every one against 3.5.10-1~deb13u1 as
-  # "won't fix" (CI image scan on #2637), so the entries stay until grype's
-  # Debian data catches up. Drop them when a scan no longer reports them; the
-  # expiry is unchanged. The history below is for 3.5.7 and 3.5.9.
-  # owner: platform — reason: CVE-2026-107496, CVE-2026-88823, CVE-2026-95691
-  # and CVE-2026-95692 (all High) appeared in grype's database on 2026-11-17
-  # against libssl3t64 and openssl-provider-legacy 3.5.7-1~deb13u3 (grype:
-  # `libssl3t64 3.5.7-1~deb13u3 deb CVE-2026-107496 High`, likewise for the
-  # other three and for openssl-provider-legacy) with no fixed version, and apt
-  # in the pinned base offers nothing newer than the 3.5.7-1~deb13u3 every base
-  # stage already pins (checked 2026-11-17). The application cannot reach the
-  # system library: the runtime CMD is node, whose OpenSSL is its own bundled
-  # 3.5.9 (`node_shared_openssl: false`; the node binary links no libssl or
-  # libcrypto); on trixie the system library serves apt, libapt-pkg and the
-  # coreutils hash tools, none of which a runtime process runs. Bump the pin
-  # and drop this entry at the first trixie OpenSSL update that fixes them.
-  # CVE-2026-107493 and CVE-2026-124709 (both High) were added by grype's
-  # database of 2026-11-19 (grype: `libssl3t64 3.5.7-1~deb13u3 deb
-  # CVE-2026-107493 High`, likewise CVE-2026-124709 and for
-  # openssl-provider-legacy), also with no fixed version; apt in the new pinned
-  # base (node:22.23.5-trixie-slim) still offers only 3.5.7-1~deb13u3 (checked
-  # 2026-11-19). Same reachability argument as above. CVE-2026-84786 (High)
-  # was added by grype's database of 2026-11-20 (grype: `libssl3t64
-  # 3.5.7-1~deb13u3 deb CVE-2026-84786 High`, likewise for
-  # openssl-provider-legacy), with no fixed version; apt in the pinned base
-  # still offers only 3.5.7-1~deb13u3 (checked 2026-11-20). Same reachability
-  # argument as above. CVE-2026-121482 (High) was added by grype's database of
-  # 2026-11-22 (grype: `libssl3t64 3.5.7-1~deb13u3 deb CVE-2026-121482 High`,
-  # likewise for openssl-provider-legacy), with no fixed version. Trixie now
-  # offers 3.5.9-1~deb13u1, but grype v0.116.1 reports this CVE and the seven
-  # above against 3.5.9-1~deb13u1 as well, with no fixed version (checked
-  # 2026-11-22 on the pinned base with 3.5.9 installed), so the pin stays.
-  # Same reachability argument as above. CVE-2026-107494 (High) was added by
-  # grype's database of 2026-11-24 against the same packages, with no fixed
-  # version; same reachability argument. Renewed 2026-11-25: the Debian
-  # tracker lists CVE-2026-121482 and CVE-2026-107494 vulnerable with no fixed
-  # version in trixie (3.5.9-1~deb13u1) and trixie-security (3.5.7-1~deb13u3),
-  # forky and sid (3.6.5-1); the 2026-11-24 rebuild of
-  # node:22.23.5-trixie-slim ships 3.5.9-1~deb13u1 and a grype scan of it with
-  # the 2026-11-25 database reports all nine CVEs here against 3.5.9 too with no
-  # fixed version, so neither the pin nor a newer base clears them.
-  # expiresAt: 2026-12-21
-  - vulnerability: CVE-2026-107496 # libssl3t64 / openssl-provider-legacy, no trixie fix
-  - vulnerability: CVE-2026-88823 # libssl3t64 / openssl-provider-legacy, no trixie fix
-  - vulnerability: CVE-2026-95691 # libssl3t64 / openssl-provider-legacy, no trixie fix
-  - vulnerability: CVE-2026-95692 # libssl3t64 / openssl-provider-legacy, no trixie fix
-  - vulnerability: CVE-2026-107493 # libssl3t64 / openssl-provider-legacy, no trixie fix
-  - vulnerability: CVE-2026-124709 # libssl3t64 / openssl-provider-legacy, no trixie fix
-  - vulnerability: CVE-2026-84786 # libssl3t64 / openssl-provider-legacy, no trixie fix
-  - vulnerability: CVE-2026-121482 # libssl3t64 / openssl-provider-legacy, no trixie fix
-  - vulnerability: CVE-2026-107494 # libssl3t64 / openssl-provider-legacy, no trixie fix

@@ -89,6 +89,25 @@ describe('production artifact boundary', () => {
 })
 
 /**
+ * How the bundler marks the inlined manifest module. Rolldown 1.2 (vite 8.3)
+ * wraps each module in `//#region <id>` … `//#endregion`; rolldown 1.3
+ * (vite 8.4) puts a plain `// <id>` comment before it and the next module's
+ * comment after it.
+ */
+type ModuleMarkers = 'region' | 'comment'
+
+function manifestModule(assets: object, markers: ModuleMarkers): string {
+  const literal = `var public_assets_data_default = ${JSON.stringify(assets, null, '\t')};`
+  return markers === 'region'
+    ? ['//#region #nitro/virtual/public-assets-data', literal, '//#endregion'].join('\n')
+    : [
+        '// #nitro/virtual/public-assets-data',
+        literal,
+        '// #nitro/virtual/public-assets-node',
+      ].join('\n')
+}
+
+/**
  * A Nitro output as the node-server preset bundles it: the public-asset
  * manifest is inlined into a server chunk, each entry's `path` relative to
  * `server/`. Nitro answers a listed id by reading that path.
@@ -96,21 +115,25 @@ describe('production artifact boundary', () => {
 function nitroOutput(
   listedIds: readonly string[],
   publicFiles: readonly string[],
-  manifestChunk = true,
+  {
+    manifestChunk = true,
+    markers = 'region',
+  }: Readonly<{ manifestChunk?: boolean; markers?: ModuleMarkers }> = {},
 ): string {
-  const root = artifactRoot()
-  mkdirSync(join(root, 'server'), { recursive: true })
   const assets = Object.fromEntries(
     listedIds.map((id) => [id, { type: 'text/javascript', path: `../public${id}` }]),
   )
-  const manifest = manifestChunk
-    ? [
-        '//#region #nitro/virtual/public-assets-data',
-        `var public_assets_data_default = ${JSON.stringify(assets, null, '\t')};`,
-        '//#endregion',
-      ].join('\n')
-    : ''
-  writeFileSync(join(root, 'server/index.mjs'), `${manifest}\nexport {}\n`)
+  return nitroOutputWith(
+    manifestChunk ? manifestModule(assets, markers) : '',
+    publicFiles,
+  )
+}
+
+/** A Nitro output whose server chunk starts with `chunk`, exactly as given. */
+function nitroOutputWith(chunk: string, publicFiles: readonly string[]): string {
+  const root = artifactRoot()
+  mkdirSync(join(root, 'server'), { recursive: true })
+  writeFileSync(join(root, 'server/index.mjs'), `${chunk}\nexport {}\n`)
   for (const file of publicFiles) {
     mkdirSync(join(root, 'public', file, '..'), { recursive: true })
     writeFileSync(join(root, 'public', file), 'export {}\n')
@@ -153,7 +176,69 @@ describe('Nitro public-asset manifest', () => {
   })
 
   it('fails closed when a Nitro output carries no readable public-asset manifest', () => {
-    const root = nitroOutput([], ['assets/app.js'], false)
+    const root = nitroOutput([], ['assets/app.js'], { manifestChunk: false })
+
+    const result = checkArtifacts(root)
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('no Nitro public-asset manifest found')
+  })
+
+  it('reads the manifest from rolldown 1.3 output, which marks modules with plain comments', () => {
+    const root = nitroOutput(
+      ['/assets/app.js', '/robots.txt'],
+      ['assets/app.js', 'robots.txt'],
+      { markers: 'comment' },
+    )
+
+    const result = checkArtifacts(root)
+
+    expect(result.stderr).toBe('')
+    expect(result.status).toBe(0)
+  })
+
+  it('still rejects a listed file the build deleted when the output is rolldown 1.3', () => {
+    const root = nitroOutput(
+      ['/assets/app.js', '/assets/app.js.map'],
+      ['assets/app.js'],
+      { markers: 'comment' },
+    )
+
+    const result = checkArtifacts(root)
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain(
+      'public asset /assets/app.js.map is listed but ../public/assets/app.js.map does not exist',
+    )
+  })
+
+  it('reports a rolldown 1.3 manifest it cannot parse as unreadable', () => {
+    const root = nitroOutputWith(
+      [
+        '// #nitro/virtual/public-assets-data',
+        'var public_assets_data_default = {',
+        "\t'/assets/app.js': { path: '../public/assets/app.js' }",
+        '};',
+      ].join('\n'),
+      ['assets/app.js'],
+    )
+
+    const result = checkArtifacts(root)
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('unreadable Nitro public-asset manifest')
+  })
+
+  it('does not take an object that opens after other code for the manifest', () => {
+    const other = { '/assets/app.js': { path: '../public/assets/app.js' } }
+    const root = nitroOutputWith(
+      [
+        '// #nitro/virtual/public-assets-data',
+        'const unrelated = 1;',
+        `var other = ${JSON.stringify(other, null, '\t')};`,
+      ].join('\n'),
+      ['assets/app.js'],
+    )
 
     const result = checkArtifacts(root)
 
