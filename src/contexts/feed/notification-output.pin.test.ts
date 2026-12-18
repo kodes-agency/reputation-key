@@ -10,7 +10,7 @@
 //
 // An intended email change makes this fail on purpose. Regenerate the expected output with
 //   PIN_WRITE=1 pnpm exec vitest run --project=unit src/contexts/feed/notification-output.pin.test.ts
-// then format notification-output.pin.json with prettier, and review the diff before you commit.
+// then format notification-output.pin.json with `pnpm exec oxfmt <file>`, and review the diff before you commit.
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'

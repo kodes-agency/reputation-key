@@ -7,10 +7,9 @@ import { LANGUAGE_CATALOGUE_DIGEST } from '../src/shared/ai-review-language-cata
 import { AI_LANGUAGE_SCRIPT_CONSISTENCY_PROFILE_DIGEST } from '../src/shared/ai-language-script-consistency'
 import { AI_ZH_ORTHOGRAPHY_PROFILE_DIGEST } from '../src/shared/ai-zh-orthography-verifier'
 import { computeAiLanguageProfileDigest } from './ai-language-attestation'
-import { format, resolveConfig } from 'prettier'
+import { formatSource } from './format-source'
 
 const ROOT = resolve(import.meta.dirname, '..')
-const PRETTIER_CONFIG = (await resolveConfig(resolve(ROOT, 'package.json'))) ?? {}
 const OUTPUT = resolve(ROOT, 'src/shared/ai-reply-language-verifier-v1.manifest.json')
 const WRAPPER = 'src/shared/ai-reply-language-verifier.ts'
 const VECTORS = 'src/shared/ai-reply-language-verifier-v1.vectors.json'
@@ -98,10 +97,7 @@ const manifest = {
     ],
   ),
 }
-const generated = await format(canonicalizeRfc8785(manifest), {
-  ...PRETTIER_CONFIG,
-  filepath: OUTPUT,
-})
+const generated = await formatSource(OUTPUT, canonicalizeRfc8785(manifest))
 if (process.argv.includes('--check')) {
   if (readFileSync(OUTPUT, 'utf8') !== generated)
     throw new Error('Reply language verifier manifest is stale')

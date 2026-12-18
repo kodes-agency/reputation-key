@@ -1,5 +1,5 @@
 import { readFile, writeFile } from 'node:fs/promises'
-import { format } from 'prettier'
+import { formatSource } from '../scripts/format-source'
 import type { PhoneWidthMeasurement } from '../src/shared/testing/phone-width'
 import type { PhoneWidthBaselineEntry } from './phone-width-baseline'
 
@@ -59,7 +59,7 @@ export function createPhoneWidthRecorder(outputFile: string, platform: NodeJS.Pl
         }
         return a.width - b.width
       })
-      const json = await format(JSON.stringify(entries), { parser: 'json' })
+      const json = await formatSource(outputFile, JSON.stringify(entries))
       await writeFile(outputFile, json, 'utf8')
       if (additions.length > 0) {
         throw new Error(
