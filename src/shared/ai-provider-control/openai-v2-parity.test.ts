@@ -67,12 +67,12 @@ import { preparableV3Request } from './review-evidence.test-fixtures'
 const PINNED_PROFILES = [
   {
     profileVersion: 'review-analysis-v3',
-    profileDigest: 'bffc63828d74c3bbe18d7ebae8ec74cb7750a3be1902b14128fa370cadc98e49',
+    profileDigest: '34bb6ef036fda96a1787a4efd4e513d99cc5671b6157ca373fab7699443b0a39',
     outputSchemaDigest:
       '8c72e79976c6b784c679f671b798c41b71e78795542c7d80571e48cebde40154',
     promptDigest: 'c912005966c45c7533a7fc9ba37f5b0fc70e7399a0555da360ce9fadab0cd1f3',
     artifactAttestationsDigest:
-      '6340109d561e632e9ead48d4be44a93597a0001032dd32e0dad56b668e23d08f',
+      'bcaadc38e0453e72228e385f2643d2f0c429c45599cdaed519769c12a3bf2ac1',
     sdkRequestShapeDigest:
       '0bf52569683db47a551f212b33a8e19dfdd768f0a70047740b5f57a72c11ce37',
     staticTokenBearingBytes: 15920,
@@ -82,12 +82,12 @@ const PINNED_PROFILES = [
   // Reply v2 attests streaming and deployment v3.
   {
     profileVersion: 'reply-suggestion-v2',
-    profileDigest: '73c5cf6cef43b9a5ef202053c9ca9249c2e69a2802f8e286d51559f6f71045b5',
+    profileDigest: 'bf58d58b26568b62ff23911fc978abab6f961b20327ec5cea452fd094e261a22',
     outputSchemaDigest:
       '2f7afcc12b767302d60d6b1f931fd7996d010dd7c24ba32246fff415c1d4dcd7',
     promptDigest: '9c7c78dfc1e63b32e5916ecaceb33fca5eb0dd28a485066535df3772eb1dc805',
     artifactAttestationsDigest:
-      '51165a6db468b0c07a704409e706b01b1a4421cd3af88b5b297779441ab36eab',
+      '306a5662988ca4c04a4b75746a6181b134cc79e5961f2b2c43063cff397bb1ae',
     sdkRequestShapeDigest:
       'f67f33645f1a50218dc369daa627337738b540db44840f9faf11bc403034f9f0',
     staticTokenBearingBytes: 14764,
@@ -112,7 +112,7 @@ const PINNED_PROFILES = [
 
 const PINNED_PROVIDER_LEVEL = {
   deploymentProfileDigest:
-    'c1167cebad528f5aaf42257901f839a1ff389654137b8b7ee0b25c5057d04da6',
+    'f73604ca4f73d76c9aec8592b9b94ff7ee800e4b8d7330e6fc8a3d22076a8601',
   routingPolicyDigest: 'dce9ee5026db127ea4405639caa35e650aa8c6f29632220b1347f4f381e366ca',
   requestShapeDigest: '0bf52569683db47a551f212b33a8e19dfdd768f0a70047740b5f57a72c11ce37',
   normalizedClaimsDigest:
@@ -142,7 +142,7 @@ const PINNED_ROUTES = {
       outputTokens: 4096,
       costMicros: 3797,
     },
-    descriptorDigest: '03ed67e7f65704f49d74dc8f44252b4eddb40e4f14fb38ef229e88ac50cddd51',
+    descriptorDigest: '522e3cae57280f1acc87397db196be304dd18368450463c5d13270f7b473b41c',
     canonicalProviderBytesSha256:
       'b6f063d3da8527243da1bb8ade4597edb704afb8031fb7d162f207ae558c6dc4',
     canonicalProviderByteLength: 18090,
@@ -235,7 +235,7 @@ describe('OpenAI and the live profiles, as pinned at the switch-on', () => {
       {
         ...PINNED_ROUTES.analysis,
         descriptorDigest:
-          '4bdce4b0968c8bff96264f1674906305ddb2fa42a6b51ae49d9ccff63c0fa908',
+          'a4dbd6222038881aa18baf02e3e760fb24620e372c712963a701691bb9666da5',
       },
     ],
   ] as const)(

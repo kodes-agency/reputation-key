@@ -12,7 +12,7 @@ ARG SOURCE_REVISION=${RAILWAY_GIT_COMMIT_SHA:-unknown}
 # to the Railway service. The IaC graph never rebuilds a working tree.
 #
 # Reproducibility:
-#   - base image pinned by digest (node:22.23.5-trixie-slim; bump deliberately)
+#   - base image pinned by digest (node:22.24.0-trixie-slim; bump deliberately)
 #   - pnpm pinned via package.json packageManager (corepack resolves it)
 #   - every install is `pnpm install --frozen-lockfile` (same lockfile CI tests)
 #
@@ -48,12 +48,12 @@ ARG SOURCE_REVISION=${RAILWAY_GIT_COMMIT_SHA:-unknown}
 # naturally well inside drainingSeconds (verified: ~1.3s after traffic).
 # ─────────────────────────────────────────────────────────────────────────────
 
-# node:22.23.5-trixie-slim (Debian 13) — index digest resolved 2026-11-19
-# (22.23.4 on 2026-10-29, 22.23.2 on 2026-09-07). Debian 12 bookworm is EOL,
-# which was the source of every `won't fix` row in the scan. 22.23.5 closes
-# CVE-2026-123864, CVE-2026-123865, CVE-2026-123866 and CVE-2026-123872 (all
-# High) in Node 22.23.4; ICU 78.3 and Unicode 17.0 are unchanged since 22.23.4
-# (22.23.2 had ICU 78.2).
+# node:22.24.0-trixie-slim (Debian 13) — index digest resolved 2026-12-18
+# (22.23.5 on 2026-11-19, 22.23.4 on 2026-10-29, 22.23.2 on 2026-09-07).
+# Debian 12 bookworm is EOL, which was the source of every `won't fix` row in
+# the scan. 22.24.0 closes CVE-2026-143941, CVE-2026-143942, CVE-2026-143943
+# and CVE-2026-143948 (all High) in Node 22.23.5; ICU 78.3 and Unicode 17.0
+# are unchanged since 22.23.4 (22.23.2 had ICU 78.2).
 #
 # A digest bump MUST keep the node/ICU/Unicode triple asserted below. Web and
 # worker run the AI review-language catalogue, which fails closed when the
@@ -69,7 +69,7 @@ ARG SOURCE_REVISION=${RAILWAY_GIT_COMMIT_SHA:-unknown}
 # re-run the AI language corpus in the same change. The image asserts the
 # triple again in the final runtime stage so build and serving environments
 # cannot drift.
-FROM node:22.23.5-trixie-slim@sha256:68c76cfad89921b927eae28ba21407475e29d0ce450afcdbe70c1532db042b64 AS base
+FROM node:22.24.0-trixie-slim@sha256:8aab0e10f343ab58893adc2250a47ec2bd1d3bf0d255e2d971a3045abbaea4e1 AS base
 # HUSKY=0: Husky's `prepare` must not try to install git hooks in the image.
 # COREPACK_HOME + the pinned `corepack install` below: identical to the other
 # Node-based Dockerfiles ON PURPOSE. Docker keys a layer on the instruction text, so
@@ -95,12 +95,14 @@ RUN corepack enable
 # `libapt-pkg7.0`, and glibc 2.41-12+deb13u6 (`libc6`, `libc-bin`;
 # trixie-security, 2026-12-06) closes CVE-2026-19499 and CVE-2026-5435 (High,
 # fixed since deb13u5) plus CVE-2026-136270 (High) and CVE-2026-84243 per its
-# Debian changelog, and zlib
+# Debian changelog, zlib
 # 1:1.3.dfsg+really1.3.1-1+deb13u1 closes CVE-2026-85091 (High; all found fixed
-# in trixie on 2026-11-25). Exact so the build FAILS if the archive stops carrying any
+# in trixie on 2026-11-25), and shadow 1:4.17.5-0+deb13u1 (`login.defs`,
+# `passwd`; trixie-security, found 2026-12-18) closes CVE-2026-150246 (High).
+# Exact so the build FAILS if the archive stops carrying any
 # of these versions rather than silently drifting; every other stage derives
 # `FROM base`, so patching here covers all of them. Everything else the scan
-# reports is won't-fix on trixie and named in .grype.yaml.
+# reports has no trixie fix and is named in .grype.yaml.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         apt=3.0.4 \
@@ -109,11 +111,13 @@ RUN apt-get update \
         libc6=2.41-12+deb13u6 \
         libpcre2-8-0=10.46-1~deb13u3 \
         libssl3t64=3.5.10-1~deb13u1 \
+        login.defs=1:4.17.5-0+deb13u1 \
         openssl-provider-legacy=3.5.10-1~deb13u1 \
+        passwd=1:4.17.5-0+deb13u1 \
         zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1 \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-RUN node -e "const expected={node:'22.23.5',icu:'78.3',unicode:'17.0'}; for (const [key,value] of Object.entries(expected)) if (process.versions[key] !== value) throw new Error(key+' runtime drift')"
+RUN node -e "const expected={node:'22.24.0',icu:'78.3',unicode:'17.0'}; for (const [key,value] of Object.entries(expected)) if (process.versions[key] !== value) throw new Error(key+' runtime drift')"
 
 # ── Full dependencies (build toolchain) ──────────────────────────────────────
 FROM base AS deps
@@ -201,7 +205,7 @@ LABEL org.opencontainers.image.revision=$SOURCE_REVISION \
 # (dist-worker) both execute the review-language catalogue, which fails closed on
 # a drifted node/ICU/Unicode triple. Explicit here so a future `FROM` change in
 # this stage cannot silently lose the base-stage assertion.
-RUN node -e "const expected={node:'22.23.5',icu:'78.3',unicode:'17.0'}; for (const [key,value] of Object.entries(expected)) if (process.versions[key] !== value) throw new Error(key+' runtime drift')"
+RUN node -e "const expected={node:'22.24.0',icu:'78.3',unicode:'17.0'}; for (const [key,value] of Object.entries(expected)) if (process.versions[key] !== value) throw new Error(key+' runtime drift')"
 # BQC-7.7: the runtime never installs packages — strip the npm CLI shipped in
 # the base image (its bundled deps carry known CVEs: grype container gate).
 # node itself is untouched; corepack/pnpm shims stay for operator tooling.

@@ -9,7 +9,7 @@ import {
   parseCanonicalReplyLanguageTag,
 } from './ai-review-language-catalogue'
 const PINNED_LANGUAGE_RUNTIME =
-  process.versions.node === '22.23.5' &&
+  process.versions.node === '22.24.0' &&
   process.versions.unicode === '17.0' &&
   process.versions.icu === '78.3'
 

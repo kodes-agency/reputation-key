@@ -45,7 +45,7 @@ describe('digests that stored operations and provenance carry', () => {
     [
       'provider deployment profile',
       AI_PROVIDER_DEPLOYMENT_PROFILE_V2.profileDigest,
-      'c1167cebad528f5aaf42257901f839a1ff389654137b8b7ee0b25c5057d04da6',
+      'f73604ca4f73d76c9aec8592b9b94ff7ee800e4b8d7330e6fc8a3d22076a8601',
     ],
     [
       'runtime capabilities',
@@ -131,9 +131,9 @@ describe('digests that stored operations and provenance carry', () => {
       ),
     ).toEqual({
       'review-analysis-v3':
-        'bffc63828d74c3bbe18d7ebae8ec74cb7750a3be1902b14128fa370cadc98e49',
+        '34bb6ef036fda96a1787a4efd4e513d99cc5671b6157ca373fab7699443b0a39',
       'reply-suggestion-v2':
-        '73c5cf6cef43b9a5ef202053c9ca9249c2e69a2802f8e286d51559f6f71045b5',
+        'bf58d58b26568b62ff23911fc978abab6f961b20327ec5cea452fd094e261a22',
       'synthetic-canary-v1':
         '6f986a1fe771b2d92d7e16acc09e39cc63aaba4a4f6a9203ad61a0412189f9f5',
     })

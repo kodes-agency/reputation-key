@@ -182,15 +182,17 @@ drizzle-kit` — build tooling, reported). Full tree: 11 high, 0 critical —
   source-map uploader), and `@img/sharp-libvips-*` (LGPL-3.0-or-later,
   dev-only sharp binaries). Each carries owner/reason/expiry in
   `security/license-policy.json`.
-- Grype: 24 won't-fix/not-fixed Debian trixie CVE entries in `.grype.yaml`
+- Grype: 20 won't-fix/not-fixed Debian trixie CVE entries in `.grype.yaml`
   (each with owner/reason/expiry; the Go-stdlib entries for esbuild CLI
   binaries were removed on 2026-11-25 when no scanned esbuild carried one). The base
   moved to `node:22-trixie-slim` (Debian 13) on 2026-09-07. Node 22.23.2's
   CVE-2026-111497 (Critical, known-exploited), CVE-2026-105482 (High) and
   CVE-2026-106072 (Medium) then failed the gate with a fix available, so the
-  pin moved to `node:22.23.4-trixie-slim` on 2026-10-29 and to
+  pin moved to `node:22.23.4-trixie-slim` on 2026-10-29, to
   `node:22.23.5-trixie-slim` on 2026-11-19 (CVE-2026-123864, -123865, -123866
-  and -123872, all High) — fixed, not excepted.
+  and -123872, all High) and to `node:22.24.0-trixie-slim` on 2026-12-18
+  (CVE-2026-143941, -143942, -143943 and -143948, all High) — fixed, not
+  excepted.
   The one fixable class the trixie base shipped with — OpenSSL 3.5.6 (nine
   CVEs, two Critical) —
   is fixed by pinning `libssl3t64`/`openssl-provider-legacy` to
@@ -202,8 +204,9 @@ drizzle-kit` — build tooling, reported). Full tree: 11 high, 0 critical —
   and the pin's install started failing with "Version not found"). The
   nine High CVEs excepted against 3.5.7 (CVE-2026-107496, -88823, -95691,
   -95692, -107493, -124709, -84786, -121482, -107494) are named in the
-  3.5.10-1~deb13u1 Debian changelog, but grype still reports them against
-  3.5.10 as won't fix, so their entries stay until it stops. The same three
+  3.5.10-1~deb13u1 Debian changelog; grype reported them against 3.5.10 as
+  won't fix until its database of 2026-12-18 stopped, and their entries were
+  removed that day. The same three
   are fixed in the provider Redis by
   installing Alpine's `libssl3`/`libcrypto3` 3.3.7-r2 over the pinned
   upstream build until upstream rebuilds on it. Two more entries,
@@ -217,8 +220,17 @@ drizzle-kit` — build tooling, reported). Full tree: 11 high, 0 critical —
   `2.41-12+deb13u6` (trixie-security), which closes CVE-2026-136270 and,
   per its changelog, CVE-2026-84243; that day's grype DB also added
   CVE-2026-146837 and CVE-2026-146838, `<no-dsa>` and unfixed in every
-  Debian release, so they are excepted with the gettext entry. The families Debian
-  marks won't-fix (perl-base, glibc gettext, util-linux, ncurses, libacl,
+  Debian release, so they are excepted. The gettext entry was removed on
+  2026-12-18, when grype's database stopped matching CVE-2026-84243 against
+  deb13u6. That day's database also reported shadow 1:4.17.4-2 (`login.defs`,
+  `passwd`; CVE-2026-150246, High, fixed in trixie-security), which every
+  base stage now pins at 1:4.17.5-0+deb13u1, and four findings with no
+  trixie fix: perl-base CVE-2026-151128 and CVE-2026-151129 (Critical,
+  Module::Load) and CVE-2026-148636 (High, CPAN::Meta::YAML), and
+  libsqlite3-0 CVE-2026-119586 (High, the sqlite3 shell's `.recover`). They
+  are excepted: neither perl module and no sqlite3 shell is installed in any
+  scanned image. The families Debian
+  marks won't-fix (perl-base, glibc, util-linux, ncurses, libacl,
   sqlite) are the same on trixie as they were on bookworm; their
   reachable surface stays removed (npm CLI stripped, setuid/setgid bits
   dropped, runtime `node` built `shared_zlib: false`). A new entry needs the
@@ -240,7 +252,7 @@ Convention since BQC-7.1, now **enforced** by `check:action-pins`: every
 `uses:` is `owner/repo@<40-hex-SHA> # vX.Y.Z`; every workflow `image:`
 (service containers: postgres, redis) is digest-pinned with a tag comment;
 both gitleaks invocations (`secrets`, `secret-history.yml`) pin `zricethezav/gitleaks:vX@sha256:…`. The Docker
-base images (`node:22.23.5-trixie-slim@sha256:…`) are digest-pinned in the Dockerfiles.
+base images (`node:22.24.0-trixie-slim@sha256:…`) are digest-pinned in the Dockerfiles.
 `uses:` under a step's `with:` (e.g. the locally-built `repkey-web:ci` handed
 to the SBOM/scan actions) is not a registry reference and is out of scope —
 the actions consuming them are themselves SHA-pinned.
@@ -487,8 +499,8 @@ land before exceptions: the base digest is bumped deliberately (documented in
 the Dockerfile headers) and the **npm CLI is stripped from runtimes that do not
 execute package management** (the runtime never installs packages — this cleared all six
 npm-bundled findings, including a Critical `tar` advisory). What remains in
-`.grype.yaml` is wont-fix/not-fixed Debian triage noise (24 CVEs, no patched
-package exists). SARIF output uploads to code scanning.
+`.grype.yaml` is wont-fix/not-fixed Debian triage noise (20 CVEs, no patched
+trixie package exists). SARIF output uploads to code scanning.
 
 ### Secret scanning details
 
