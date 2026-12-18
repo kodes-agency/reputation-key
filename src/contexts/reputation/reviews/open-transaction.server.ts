@@ -4,7 +4,7 @@ import type { ReviewOpenTransaction } from './open-transaction.port.server'
 /**
  * Hand the open transaction to an authority callback as an opaque handle. The
  * handle is branded by design and only this module crosses the brand, so both
- * functions cast through `unknown` on purpose. Listed in DOUBLE_CAST_BOUNDARIES in eslint.config.js.
+ * functions cast through `unknown` on purpose. Listed in DOUBLE_CAST_BOUNDARIES in oxlint.config.ts.
  */
 export const lendReviewTransaction = (tx: Tx): ReviewOpenTransaction =>
   tx as unknown as ReviewOpenTransaction

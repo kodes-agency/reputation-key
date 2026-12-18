@@ -81,13 +81,13 @@ container. Entry points choose its options and the registrations they run. The
 root:
 
 - resolves configuration once and injects it; routes and contexts never read
-  `process.env` (an ESLint `no-restricted-syntax` selector on `src/routes/**` and
-  `src/contexts/**` in [`eslint.config.js`](../../eslint.config.js), which
+  `process.env` (an Oxlint `local/no-restricted-syntax` selector on `src/routes/**` and
+  `src/contexts/**` in [`oxlint.config.ts`](../../oxlint.config.ts), which
   replaced the ambient-read authority module and its test in WP1.2);
 - consumes **named capability groups** from each context, never a context's
   private wiring (`docs/standards.md` §3.1);
 - connects contexts only through the target's `public-api.ts` or a
-  consumer-owned application port (ESLint `local/cross-context-public-api`,
+  consumer-owned application port (Oxlint `local/cross-context-public-api`,
   exercised by
   [`src/shared/architecture/cross-context-public-api.test.ts`](../../src/shared/architecture/cross-context-public-api.test.ts));
   the named-seam contract registry (ARC-03-T9) was retired in WP1.2;

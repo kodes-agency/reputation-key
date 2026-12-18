@@ -598,7 +598,7 @@ jobs:
               test "$(docker image inspect repkey-web:ci --format '{{.Config.User}}')" = "node"
               docker run --rm --entrypoint test repkey-web:ci -e /app/node_modules/pg
               docker run --rm --entrypoint node repkey-web:ci -e "const p=require('/app/package.json');process.exit('scripts' in p?1:0)"
-              for sentinel in vitest typescript eslint prettier; do
+              for sentinel in vitest typescript oxlint prettier; do
                 if docker run --rm --entrypoint test repkey-web:ci -e "/app/node_modules/$sentinel"; then
                   echo "::error::devDependency $sentinel leaked into repkey-web:ci prod node_modules"
                   exit 1
@@ -618,7 +618,7 @@ jobs:
               test "$(docker image inspect repkey-worker:ci --format '{{.Config.User}}')" = "node"
               docker run --rm --entrypoint test repkey-worker:ci -e /app/node_modules/pg
               docker run --rm --entrypoint node repkey-worker:ci -e "const p=require('/app/package.json');process.exit('scripts' in p?1:0)"
-              for sentinel in vitest typescript eslint prettier; do
+              for sentinel in vitest typescript oxlint prettier; do
                 if docker run --rm --entrypoint test repkey-worker:ci -e "/app/node_modules/$sentinel"; then
                   echo "::error::devDependency $sentinel leaked into repkey-worker:ci prod node_modules"
                   exit 1

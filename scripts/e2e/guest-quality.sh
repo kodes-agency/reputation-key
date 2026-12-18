@@ -19,7 +19,7 @@
 #
 # STORYBOOK_METRICS_PORT moves the server when 6106 is taken. The development
 # build lives under test-results/, which is git-ignored, in a directory named
-# storybook-static, which ESLint and Prettier already skip.
+# storybook-static, which Oxlint and Prettier already skip.
 set -eu
 cd "$(dirname "$0")/../.."
 

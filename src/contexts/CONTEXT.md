@@ -68,7 +68,7 @@ fine), and move a file out in a change that does nothing else.
 
 Places are enforced by `scripts/ci/check-layout.ts` (`pnpm check:layout`), whose
 `LAYOUT` is the map of areas and features. Layer and runtime import boundaries
-are enforced by `eslint.config.js` and `scripts/check-architecture-boundary-controls.mjs`.
+are enforced by `oxlint.config.ts` and `scripts/check-architecture-boundary-controls.mjs`.
 
 ## Dependency rules
 
@@ -132,4 +132,4 @@ Pure rules and use cases have colocated unit tests. Persistence, transactional
 fences, tenant isolation, and lifecycle behavior use PostgreSQL integration tests.
 Build tests prove the named surfaces and runtime registrations each context owns.
 
-Unknown files/dependencies and representative forbidden/allowed edges are enforced by `eslint.config.js` and `scripts/check-architecture-boundary-controls.mjs`.
+Unknown files/dependencies and representative forbidden/allowed edges are enforced by `oxlint.config.ts` and `scripts/check-architecture-boundary-controls.mjs`.

@@ -204,7 +204,7 @@ repositories, business-rule modules, database runtime, worker containers, or
 ambient configuration. API routes resolve only the narrow runtime operation they
 serve.
 
-Route import, database, deployable-container, and runtime-config boundaries are enforced by `eslint.config.js` and `scripts/check-architecture-boundary-controls.mjs`.
+Route import, database, deployable-container, and runtime-config boundaries are enforced by `oxlint.config.ts` and `scripts/check-architecture-boundary-controls.mjs`.
 
 ## Public and webhook edges
 

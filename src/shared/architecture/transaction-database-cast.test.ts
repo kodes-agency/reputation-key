@@ -36,7 +36,7 @@ const DOUBLE_CAST = /\bas unknown\s+as Database\b/gu
 const REMAINING_SITES: Readonly<Record<string, number>> = {
   // The one helper that joins a transaction and a `Database`; callers go through
   // `transactionAsDatabase` instead of casting. Listed in DOUBLE_CAST_BOUNDARIES in
-  // eslint.config.js. The callees it feeds still want narrowing to what they use.
+  // oxlint.config.ts. The callees it feeds still want narrowing to what they use.
   'src/shared/db/transaction-database.ts': 1,
 }
 

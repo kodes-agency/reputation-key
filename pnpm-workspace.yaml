@@ -12,7 +12,7 @@
 # dependencies happened to be installed last. Observed on 2026-08-21 — 15
 # phantom `error TS` from react-resizable-panels 2.1.9 while package.json and
 # the lockfile both said 4.12.3, a max-lines lint error from a stale
-# eslint-plugin, and local fallow reporting different findings than CI. CI is
+# lint plugin, and local fallow reporting different findings than CI. CI is
 # unaffected (fresh checkout, no ancestor workspace), so the disagreement reads
 # as "CI is weird" rather than "the local tree is a lie".
 #

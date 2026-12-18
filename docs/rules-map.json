@@ -7,7 +7,7 @@
     },
     {
       "rule": "rules:2",
-      "enforcedBy": ["eslint:max-lines"],
+      "enforcedBy": ["lint:max-lines"],
       "note": "Only the 800-line limit. That a change simplifies a responsibility, and its explanation, are review."
     },
     {
@@ -37,7 +37,7 @@
     {
       "rule": "rules:7",
       "enforcedBy": [
-        "eslint:schema-writers/owner",
+        "lint:schema-writers/owner",
         "test:scripts/ci/schema-writers-eslint.test.ts",
         "test:src/shared/architecture/single-entry-authorities.test.ts"
       ],
@@ -46,9 +46,9 @@
     {
       "rule": "rules:8",
       "enforcedBy": [
-        "eslint:local/cross-context-public-api",
-        "eslint:boundaries/dependencies",
-        "eslint:source-policy/browser-server",
+        "lint:local/cross-context-public-api",
+        "lint:boundaries/dependencies",
+        "lint:source-policy/browser-server",
         "test:src/shared/architecture/cross-context-public-api.test.ts",
         "test:src/shared/architecture/browser-reachability.test.ts"
       ],
@@ -71,11 +71,7 @@
     },
     {
       "rule": "rules:12",
-      "enforcedBy": [
-        "script:check:layout",
-        "eslint:boundaries/no-unknown-files",
-        "ci:lint"
-      ]
+      "enforcedBy": ["script:check:layout", "lint:boundaries/no-unknown-files", "ci:lint"]
     },
     {
       "rule": "rules:13",
@@ -104,7 +100,7 @@
     },
     {
       "rule": "rules:18",
-      "enforcedBy": ["eslint:max-lines"],
+      "enforcedBy": ["lint:max-lines"],
       "note": "The 800-line limit. When to split by responsibility is review."
     },
     {
@@ -175,7 +171,7 @@
     },
     {
       "rule": "rules:29",
-      "enforcedBy": ["script:check:test-text-reads", "eslint:test-quality/checks"],
+      "enforcedBy": ["script:check:test-text-reads", "lint:test-quality/checks"],
       "note": "Tests that read source as text, and test-file policy. That each test fails for a named behavioural reason is review."
     },
     {
@@ -193,7 +189,7 @@
       "enforcedBy": [
         "script:check:bundles",
         "script:check:production-artifacts",
-        "eslint:max-lines",
+        "lint:max-lines",
         "ci:probes"
       ],
       "note": "Bundle budgets, the built artifact boundary and file length. A migrated database or observed outcome check per feature is review."
@@ -305,9 +301,9 @@
     {
       "rule": "standards:6",
       "enforcedBy": [
-        "eslint:boundaries/dependencies",
-        "eslint:boundaries/no-unknown-dependencies",
-        "eslint:local/cross-context-public-api",
+        "lint:boundaries/dependencies",
+        "lint:boundaries/no-unknown-dependencies",
+        "lint:local/cross-context-public-api",
         "script:lint",
         "test:src/shared/architecture/browser-reachability.test.ts"
       ]
@@ -346,13 +342,13 @@
       "rule": "standards:9",
       "enforcedBy": [
         "script:lint",
-        "eslint:max-lines",
+        "lint:max-lines",
         "test:scripts/ci/check-lint-suppressions.test.ts",
         "script:check:unchecked-indexed-access",
         "ci:audit",
         "script:check:test-only-modules",
         "script:check:async-button-actions",
-        "eslint:no-restricted-syntax"
+        "lint:local/no-restricted-syntax"
       ],
       "note": "The lint cap, file-length ratchet, suppression check, unchecked-index ratchet fallow audit, the test-only-module check and the async-Button pending check. Fallow trace before deleting is review."
     }
