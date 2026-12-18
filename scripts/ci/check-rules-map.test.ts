@@ -22,8 +22,14 @@ function checkout(entries: Entry[]): string {
     'docs/standards.md': STANDARDS,
     'docs/rules-map.json': JSON.stringify({ rules: entries }),
     'package.json': JSON.stringify({ scripts: { 'check:layout': 'x' } }),
-    'eslint.config.js':
-      "export default [{ rules: { 'boundaries/dependencies': 'error' } }]",
+    'oxlint.config.ts': [
+      "export default { rules: { 'boundaries/dependencies': ['error', {}], 'local/off-rule': 'off' },",
+      "  overrides: [{ files: ['a'], rules: { 'local/numeric': 0, 'local/mixed': 'off' } },",
+      "    { files: ['b'], rules: { 'local/mixed': 'warn' } }] }",
+      "// 'local/commented': 'error'",
+    ].join('\n'),
+    'eslint-rules/typescript-eslint-utils-lite/index.mjs':
+      "export const x = 'local/in-folder': 'error'",
     'eslint-rules/file-length.mjs': "export default { rules: { 'max-lines': 'error' } }",
     '.github/workflows/ci.yml':
       'name: CI\njobs:\n  lint:\n    runs-on: x\n  unit:\n    runs-on: x\n',
@@ -69,20 +75,27 @@ describe('rules map: a checkout', () => {
     expect(runRulesMapGate(checkout(COMPLETE))).toBe(0)
   })
 
-  it('accepts an eslint rule from the config and from eslint-rules, a test path and a job', () => {
+  it('accepts a lint rule from the config and from eslint-rules, a test path and a job', () => {
     const entries = [
       ...COMPLETE.slice(2),
       {
         rule: 'rules:1',
         enforcedBy: [
-          'eslint:boundaries/dependencies',
-          'eslint:max-lines',
+          'lint:boundaries/dependencies',
+          'lint:max-lines',
+          'lint:local/mixed',
           'test:src/a.test.ts',
         ],
       },
       { rule: 'rules:2', enforcedBy: ['ci:unit'] },
     ]
     expect(checkRulesMap(checkout(entries))).toEqual([])
+  })
+
+  it('does not crash on a folder inside eslint-rules', () => {
+    const root = checkout([...COMPLETE.slice(2), review('rules:1'), review('rules:2')])
+    expect(() => checkRulesMap(root)).not.toThrow()
+    expect(checkRulesMap(root)).toEqual([])
   })
 
   it('fails a rule that is in the docs and not in the map', () => {
@@ -104,11 +117,15 @@ describe('rules map: a checkout', () => {
   })
 
   it.each([
-    ['an eslint rule that is not configured', 'eslint:no-such/rule'],
+    ['a lint rule that is not configured', 'lint:no-such/rule'],
+    ['a lint rule that is configured off', 'lint:local/off-rule'],
+    ['a lint rule that is configured as 0', 'lint:local/numeric'],
+    ['a lint rule named only in a comment', 'lint:local/commented'],
+    ['a lint rule found only inside a folder', 'lint:local/in-folder'],
     ['a script that is not in package.json', 'script:check:nothing'],
     ['a test file that is missing', 'test:src/missing.test.ts'],
     ['a job that is not in a workflow', 'ci:deploy'],
-    ['a kind that is unknown', 'jira:ABC-1'],
+    ['a kind that is unknown', 'eslint:max-lines'],
   ])('fails %s', (_name, target) => {
     const entries = [
       { rule: 'rules:2', enforcedBy: [target] },

@@ -1,19 +1,14 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { ESLint } from 'eslint'
 import { describe, expect, it } from 'vitest'
+import { lintSource } from '../oxlint-fixtures.mjs'
 
 const ROOT = resolve(import.meta.dirname, '../..')
 const read = (path: string): string => readFileSync(resolve(ROOT, path), 'utf8')
 
-async function ruleSeverity(file: string, rule: string): Promise<number> {
-  const eslint = new ESLint({ cwd: ROOT })
-  const config = (await eslint.calculateConfigForFile(resolve(ROOT, file))) as {
-    rules?: Record<string, [number, ...unknown[]]>
-  }
-  const entry = config.rules?.[rule]
-  return entry ? entry[0] : 0
-}
+/** The rule ids a fixture at `file` draws, so a rule's presence is shown by what it reports. */
+const fired = (file: string, source: string): string[] =>
+  lintSource(file, source).map(({ ruleId }) => ruleId)
 
 const fallowConfig = JSON.parse(read('.fallowrc.json')) as {
   entry: string[]
@@ -76,27 +71,39 @@ describe('operational tooling quality coverage', () => {
     expect(acrossContexts).toEqual([])
   })
 
-  it('keeps every script classified — boundaries/no-unknown-files stays on', async () => {
-    // 2 === "error". A script that no element pattern matches must fail the
-    // lint, otherwise it silently escapes the dependency policy entirely.
-    await expect(
-      ruleSeverity('scripts/ops/rights-request.ts', 'boundaries/no-unknown-files'),
-    ).resolves.toBe(2)
+  // Oxlint has no per-file config query, so each gate is shown by a fixture it
+  // must reject, linted at the path the gate is meant to cover. lintSource throws
+  // when a fixture was not linted, so a quiet control proves the path was read.
+  it('keeps every script classified — boundaries/no-unknown-files stays on', () => {
+    // A script that no element pattern matches must fail the lint, otherwise it
+    // silently escapes the dependency policy entirely. Element patterns are
+    // micromatch globs, which skip a dot folder, so a script there is the one
+    // unclassified script the repository can hold.
+    expect(fired('scripts/.unclassified/probe.ts', 'export {}\n')).toContain(
+      'boundaries/no-unknown-files',
+    )
+    expect(fired('scripts/ops/rights-request.ts', 'export {}\n')).not.toContain(
+      'boundaries/no-unknown-files',
+    )
   })
 
-  it('enforces the boundary dependency policy on production scripts', async () => {
-    await expect(
-      ruleSeverity('scripts/ops/rights-request.ts', 'boundaries/dependencies'),
-    ).resolves.toBe(2)
+  it('enforces the boundary dependency policy on production scripts', () => {
+    expect(
+      fired('scripts/ops/rights-request.ts', "import '#/components/ui/button'\n"),
+    ).toContain('boundaries/dependencies')
+    expect(
+      fired('scripts/ops/rights-request.ts', "import '#/contexts/identity/public-api'\n"),
+    ).not.toContain('boundaries/dependencies')
   })
 
-  it('runs test-quality lint across script and configuration test roots', async () => {
+  it('runs test-quality lint across script and configuration test roots', () => {
+    const focused = `${['it', 'only'].join('.')}('case', () => {})\n`
     for (const file of [
       'scripts/example.test.ts',
       'server/example.test.ts',
       '.storybook/example.stories.tsx',
     ]) {
-      await expect(ruleSeverity(file, 'test-quality/checks')).resolves.toBe(2)
+      expect(fired(file, focused)).toContain('test-quality/checks')
     }
   })
 })

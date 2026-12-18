@@ -8,9 +8,9 @@
 
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { ESLint } from 'eslint'
 import * as ts from '@typescript/native/ast'
 import { parseSource } from '#/shared/architecture/parse-source'
+import { lintSource } from '../../../../../scripts/oxlint-fixtures.mjs'
 import { describe, expect, it } from 'vitest'
 import { ORGANIZATION_LIFECYCLE_CONTEXTS } from '../../domain/organization-lifecycle'
 import {
@@ -47,14 +47,10 @@ const REQUIRED_PORT_EXPORTS = [
   'OrganizationLifecycleContext',
 ]
 
-const eslint = new ESLint()
-
-async function lintSnippet(code: string, importerRelPath: string) {
-  const [result] = await eslint.lintText(code, {
-    filePath: path.join(process.cwd(), importerRelPath),
-  })
-  return result.messages
-}
+// lintSource throws when the snippet was not linted, so "the rule did not fire"
+// never means "nothing ran".
+const lintSnippet = (code: string, importerRelPath: string) =>
+  lintSource(importerRelPath, code)
 
 const hitsRule = (messages: Array<{ ruleId: string | null }>): boolean =>
   messages.some((message) => message.ruleId === RULE_ID)
@@ -208,14 +204,14 @@ describe('LIF-01: Organization Export contributor port', () => {
     expect(CLASSIFICATIONS_BY_CONTEXT.review).not.toContain('tenant_visible')
   })
 
-  it('lets a foreign adapter import the port but not the contract', async () => {
-    const viaPort = await lintSnippet(
+  it('lets a foreign adapter import the port but not the contract', () => {
+    const viaPort = lintSnippet(
       `import type { OrganizationExportContributor } from '#/contexts/identity/application/ports/organization-export-contributor.port'\nexport type { OrganizationExportContributor }\n`,
       'src/contexts/portal/rights/portal-organization-export.adapter.server.ts',
     )
     expect(hitsRule(viaPort), JSON.stringify(viaPort)).toBe(false)
 
-    const viaContract = await lintSnippet(
+    const viaContract = lintSnippet(
       `import type { OrganizationExportContributor } from '#/contexts/identity/rights/organization-export-contract.server'\nexport type { OrganizationExportContributor }\n`,
       'src/contexts/portal/rights/portal-organization-export.adapter.server.ts',
     )

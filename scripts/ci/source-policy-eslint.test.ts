@@ -1,271 +1,256 @@
-import { Linter, type Linter as LinterTypes } from 'eslint'
+import { RuleTester } from 'oxlint/plugins-dev'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import tseslint from 'typescript-eslint'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { lintSources, type FixtureDiagnostic } from '../oxlint-fixtures.mjs'
 const { default: sourcePolicy } = await import(
   pathToFileURL(resolve('eslint-rules/source-policy.mjs')).href
 )
-const { default: fileLength }: { default: LinterTypes.Config[] } = await import(
+const { default: fileLength }: { default: { excludeFiles: string[] }[] } = await import(
   pathToFileURL(resolve('eslint-rules/file-length.mjs')).href
 )
 
-function messages(code: string, filename: string, rule: string) {
-  return new Linter()
-    .verify(
-      code,
-      [
-        {
-          files: ['**/*.{ts,tsx}'],
-          languageOptions: { parser: tseslint.parser },
-          plugins: { policy: sourcePolicy },
-          rules: { [`policy/${rule}`]: 'error' },
-        },
-      ],
-      { filename },
-    )
-    .map(({ messageId }) => messageId)
-}
+RuleTester.describe = describe
+RuleTester.it = it
 
 const component = 'src/components/features/property/policy-fixture.tsx'
 const feature = 'src/contexts/property/results/ui/policy-fixture.tsx'
+const serverOnly = [{ messageId: 'serverOnly' }]
+const serverImport = [{ messageId: 'serverImport' }]
+const propertyServer = "import '#/contexts/property/server/properties'"
+
+/** One case per file and code. */
+const cases = (files: string[], codes: string[]) =>
+  files.flatMap((filename) => codes.map((code) => ({ code, filename })))
+const rejected = (files: string[], codes: string[], errors: { messageId: string }[]) =>
+  cases(files, codes).map((testCase) => ({ ...testCase, errors }))
 
 describe('source policy lint rules', () => {
-  it.each([component, feature])('rejects server value couplings in %s', (filename) => {
-    for (const code of [
-      "import { update } from '#/contexts/property/server/properties'",
-      "import type { Model } from '#/contexts/property/server/properties'; import { update } from '#/contexts/property/server/properties'",
-      "import * as api from '#/contexts/property/server/properties'",
-      "import '#/contexts/property/server/properties'",
-      "export { update } from '#/contexts/property/server/properties'",
-      "export * from '#/contexts/property/server/properties'",
-      "const api = import('#/contexts/property/server/properties')",
-      "const api = require('#/contexts/property/server/properties')",
-    ])
-      expect(messages(code, filename, 'component-server')).toEqual(['serverImport'])
+  const tester = new RuleTester()
+
+  tester.run('component-server', sourcePolicy.rules['component-server'], {
+    valid: [
+      ...cases(
+        [component, feature],
+        [
+          "import type { update } from '#/contexts/property/server/properties'",
+          "import { type update } from '#/contexts/property/server/properties'",
+          "export type { update } from '#/contexts/property/server/properties'",
+          "export { type update } from '#/contexts/property/server/properties'",
+        ],
+      ),
+      { code: "import '#/contexts/property/server-types'", filename: component },
+      ...[
+        'src/components/inbox/use-reply-actions.ts',
+        'src/contexts/portal/editor/ui/link-tree/use-linktree-mutations.ts',
+      ].map((filename) => ({ code: propertyServer, filename })),
+    ],
+    invalid: [
+      ...rejected(
+        [component, feature],
+        [
+          "import { update } from '#/contexts/property/server/properties'",
+          "import type { Model } from '#/contexts/property/server/properties'; import { update } from '#/contexts/property/server/properties'",
+          "import * as api from '#/contexts/property/server/properties'",
+          propertyServer,
+          "export { update } from '#/contexts/property/server/properties'",
+          "export * from '#/contexts/property/server/properties'",
+          "const api = import('#/contexts/property/server/properties')",
+          "const api = require('#/contexts/property/server/properties')",
+        ],
+        serverImport,
+      ),
+      // Relative server imports resolve against the importing file.
+      {
+        code: "import '../../server/properties'",
+        filename: feature,
+        errors: serverImport,
+      },
+      // The documented mutation hooks are named, so a sibling is not exempt.
+      ...rejected(
+        [
+          'src/components/inbox/use-reply-actions-other.ts',
+          'src/contexts/portal/editor/ui/link-tree/use-linktree-mutations-other.ts',
+        ],
+        [propertyServer],
+        serverImport,
+      ),
+      ...rejected(
+        ['src/components/features/portal/link-tree/use-linktree-mutations.ts'],
+        ["import '#/contexts/portal/server/portal-links'"],
+        serverImport,
+      ),
+    ],
   })
 
-  it.each([component, feature])(
-    'preserves type-only server contracts in %s',
-    (filename) => {
-      for (const code of [
-        "import type { update } from '#/contexts/property/server/properties'",
-        "import { type update } from '#/contexts/property/server/properties'",
-        "export type { update } from '#/contexts/property/server/properties'",
-        "export { type update } from '#/contexts/property/server/properties'",
-      ])
-        expect(messages(code, filename, 'component-server')).toEqual([])
-    },
-  )
-
-  it('resolves relative server imports and keeps server-like sibling names', () => {
-    expect(
-      messages("import '../../server/properties'", feature, 'component-server'),
-    ).toEqual(['serverImport'])
-    expect(
-      messages(
-        "import '#/contexts/property/server-types'",
-        component,
-        'component-server',
-      ),
-    ).toEqual([])
-  })
-
-  it.each([
-    'src/components/inbox/use-reply-actions.ts',
-    'src/contexts/portal/editor/ui/link-tree/use-linktree-mutations.ts',
-  ])('keeps the documented mutation hook %s', (filename) => {
-    expect(
-      messages(
-        "import '#/contexts/property/server/properties'",
-        filename,
-        'component-server',
-      ),
-    ).toEqual([])
-    expect(
-      messages(
-        "import '#/contexts/property/server/properties'",
-        filename.replace(/\.ts$/, '-other.ts'),
-        'component-server',
-      ),
-    ).toEqual(['serverImport'])
-  })
-
-  it('rejects the retired Linktree hook path', () => {
-    expect(
-      messages(
-        "import '#/contexts/portal/server/portal-links'",
-        'src/components/features/portal/link-tree/use-linktree-mutations.ts',
-        'component-server',
-      ),
-    ).toEqual(['serverImport'])
-  })
-
-  it.each([component, feature, 'src/routes/_authenticated/policy-fixture.tsx'])(
-    'rejects a server-only helper in browser source %s',
-    (filename) => {
-      expect(
-        messages("import '#/shared/helper.server'", filename, 'browser-server'),
-      ).toEqual(['serverOnly'])
-      expect(
-        messages("export * from '#/shared/helper.server.ts'", filename, 'browser-server'),
-      ).toEqual(['serverOnly'])
-      expect(
-        messages(
-          "import type { Model } from '#/shared/helper.server'",
-          filename,
-          'browser-server',
-        ),
-      ).toEqual([])
-    },
-  )
-
-  it.each([
+  const browserSources = [
+    component,
+    feature,
+    'src/routes/_authenticated/policy-fixture.tsx',
+  ]
+  const feedSources = [
     'src/components/features/settings/policy-fixture.tsx',
     'src/contexts/feed/preferences/ui/policy-fixture.tsx',
-  ])('refuses a planted Feed preference server import in %s', (filename) => {
-    for (const code of [
-      "import { createNotificationUserSettings } from '#/contexts/feed/preferences/user-settings.server'",
-      "import { muteNotificationCategory } from '../mute-category.server'",
-    ])
-      expect(messages(code, filename, 'browser-server')).toEqual(['serverOnly'])
-    expect(
-      messages(
+  ]
+  const observability = '#/shared/observability/browser-observability.server'
+
+  tester.run('browser-server', sourcePolicy.rules['browser-server'], {
+    valid: [
+      ...cases(browserSources, ["import type { Model } from '#/shared/helper.server'"]),
+      ...cases(feedSources, [
         "import { notificationUserSettingsDto } from '#/contexts/feed/preferences/contracts'",
-        filename,
-        'browser-server',
+      ]),
+      // Only the named browser configuration RPC is allowed at the root route.
+      {
+        code: `import { getBrowserObservabilityConfigFn } from '${observability}'`,
+        filename: 'src/routes/__root.tsx',
+      },
+    ],
+    invalid: [
+      ...rejected(
+        browserSources,
+        ["import '#/shared/helper.server'", "export * from '#/shared/helper.server.ts'"],
+        serverOnly,
       ),
-    ).toEqual([])
+      ...rejected(
+        feedSources,
+        [
+          "import { createNotificationUserSettings } from '#/contexts/feed/preferences/user-settings.server'",
+          "import { muteNotificationCategory } from '../mute-category.server'",
+        ],
+        serverOnly,
+      ),
+      ...rejected(
+        ['src/routes/__root.tsx'],
+        [
+          `import { plainHelper } from '${observability}'`,
+          `import * as config from '${observability}'`,
+        ],
+        serverOnly,
+      ),
+    ],
   })
 
-  it('preserves only the named browser configuration RPC at the root route', () => {
-    const target = '#/shared/observability/browser-observability.server'
-    expect(
-      messages(
-        `import { getBrowserObservabilityConfigFn } from '${target}'`,
-        'src/routes/__root.tsx',
-        'browser-server',
-      ),
-    ).toEqual([])
-    expect(
-      messages(
-        `import { plainHelper } from '${target}'`,
-        'src/routes/__root.tsx',
-        'browser-server',
-      ),
-    ).toEqual(['serverOnly'])
-    expect(
-      messages(
-        `import * as config from '${target}'`,
-        'src/routes/__root.tsx',
-        'browser-server',
-      ),
-    ).toEqual(['serverOnly'])
+  const systemScope = "import '#/shared/db/system-scope.server'"
+  tester.run('system-scope', sourcePolicy.rules['system-scope'], {
+    valid: cases(
+      ['src/worker/index.ts', 'src/shared/jobs/example.ts', 'scripts/ops/example.ts'],
+      [systemScope],
+    ),
+    invalid: rejected(
+      [
+        feature,
+        'src/contexts/reputation/server/reply.ts',
+        'src/routes/api/policy-fixture.ts',
+      ],
+      [systemScope],
+      [{ messageId: 'workerOnly' }],
+    ),
   })
 
-  it.each([
-    feature,
-    'src/contexts/reputation/server/reply.ts',
-    'src/routes/api/policy-fixture.ts',
-  ])('rejects worker system scope in request path %s', (filename) => {
-    expect(
-      messages("import '#/shared/db/system-scope.server'", filename, 'system-scope'),
-    ).toEqual(['workerOnly'])
-  })
-
-  it.each([
-    'src/worker/index.ts',
-    'src/shared/jobs/example.ts',
-    'scripts/ops/example.ts',
-  ])('keeps worker/operator system scope in %s', (filename) => {
-    expect(
-      messages("import '#/shared/db/system-scope.server'", filename, 'system-scope'),
-    ).toEqual([])
-  })
-
-  it('keeps the component filename exceptions and rejects a new PascalCase filename', () => {
-    expect(messages('', 'src/components/BadName.tsx', 'component-filename')).toEqual([
-      'filename',
-    ])
-    for (const name of [
+  tester.run('component-filename', sourcePolicy.rules['component-filename'], {
+    valid: [
       'index.ts',
       'policy-fixture.tsx',
       'hooks/use-legacyName.ts',
       'policy-fixture.test.tsx',
       'policy-fixture.stories.support.tsx',
-    ]) {
-      expect(messages('', `src/components/${name}`, 'component-filename')).toEqual([])
-    }
+    ].map((name) => ({ code: '', filename: `src/components/${name}` })),
+    invalid: [
+      {
+        code: '',
+        filename: 'src/components/BadName.tsx',
+        errors: [{ messageId: 'filename' }],
+      },
+    ],
   })
 })
 
+// The common limit and the no-growth ceilings are `max-lines` overrides
+// (eslint-rules/file-length.mjs). They are tested through the real config, so a
+// file that no override reaches fails here as it would fail the lint.
 const codeLines = (count: number) =>
   Array.from({ length: count }, (_, i) => `export const value${i} = ${i}`).join('\n')
-function lengthMessages(filename: string, code: string) {
-  return new Linter()
-    .verify(
-      code,
-      [
-        { files: ['**/*.{ts,tsx}'], languageOptions: { parser: tseslint.parser } },
-        ...fileLength,
-      ],
-      { filename },
-    )
-    .map(({ ruleId }) => ruleId)
-}
 
-describe('common ESLint file-length limit', () => {
-  it.each([
-    component,
-    feature,
-    'src/components/ui/policy-fixture.tsx',
-    'src/shared/example.ts',
-    'src/shared/example.test.ts',
-    'src/components/example.stories.tsx',
-    'scripts/example.ts',
-    'scripts/example.test.ts',
-    'server/example.ts',
-  ])('rejects 801 code lines in %s', (filename) => {
-    expect(lengthMessages(filename, codeLines(801))).toEqual(['max-lines'])
-    expect(
-      lengthMessages(filename, `${codeLines(800)}\n\n// comment\n/* comment */`),
-    ).toEqual([])
+const queued: { file: string; source: string }[] = []
+let results: FixtureDiagnostic[][] = []
+/** Queues a file of `count` code lines and returns where its diagnostics will be. */
+const queueLines = (file: string, count: number, trailer = '') =>
+  queued.push({ file, source: `${codeLines(count)}${trailer}` }) - 1
+const tooLong = (place: number) =>
+  (results[place] ?? []).filter(({ ruleId }) => ruleId === 'max-lines').length
+
+beforeAll(() => {
+  results = lintSources(queued)
+})
+
+describe('common file-length limit', () => {
+  it.each(
+    [
+      component,
+      feature,
+      'src/components/ui/policy-fixture.tsx',
+      'src/shared/example.ts',
+      'src/shared/example.test.ts',
+      'src/components/example.stories.tsx',
+      'scripts/example.ts',
+      'scripts/example.test.ts',
+      'server/example.ts',
+    ].map((file) => ({
+      file,
+      over: queueLines(file, 801),
+      padded: queueLines(file, 800, '\n\n// comment\n/* comment */'),
+    })),
+  )('rejects 801 code lines in $file', ({ over, padded }) => {
+    expect(tooLong(over)).toBe(1)
+    expect(tooLong(padded)).toBe(0)
   })
 
   const baseline: Record<string, number> = JSON.parse(
     readFileSync('scripts/ci/file-length.baseline.json', 'utf8'),
   )
-  it.each(Object.entries(baseline))(
-    'retains the no-growth ceiling for oversized module %s',
-    (filename, ceiling) => {
+  it.each(
+    Object.entries(baseline).map(([file, ceiling]) => ({
+      file,
+      ceiling,
+      at: queueLines(file, ceiling),
+      over: queueLines(file, ceiling + 1),
+    })),
+  )(
+    'retains the no-growth ceiling for oversized module $file',
+    ({ ceiling, at, over }) => {
       expect(ceiling).toBeGreaterThan(800)
-      expect(lengthMessages(filename, codeLines(ceiling))).toEqual([])
-      expect(lengthMessages(filename, codeLines(ceiling + 1))).toEqual(['max-lines'])
+      expect(tooLong(at)).toBe(0)
+      expect(tooLong(over)).toBe(1)
     },
   )
 
+  const free = 'src/shared/events/consumer-definitions.ts'
+  const freeCases = [queueLines(free, 800), queueLines(free, 801), queueLines(free, 1524)]
   it('uses the common limit for a module without a ceiling', () => {
-    const filename = 'src/shared/events/consumer-definitions.ts'
-    expect(lengthMessages(filename, codeLines(800))).toEqual([])
-    expect(lengthMessages(filename, codeLines(801))).toEqual(['max-lines'])
-    expect(lengthMessages(filename, codeLines(1524))).toEqual(['max-lines'])
+    expect(baseline[free]).toBeUndefined()
+    expect(freeCases.map(tooLong)).toEqual([0, 1, 1])
   })
 
+  const [oldTest, oldCeiling] =
+    Object.entries(baseline).find(([name]) => /\.(?:test|stories)\./u.test(name)) ?? []
+  const testCeiling = [
+    queueLines(oldTest ?? 'src/missing.test.ts', oldCeiling ?? 0),
+    queueLines(oldTest ?? 'src/missing.test.ts', (oldCeiling ?? 0) + 1),
+  ]
   it('keeps a no-growth ceiling for a test already over the limit', () => {
-    const [filename, ceiling] =
-      Object.entries(baseline).find(([name]) => /\.(?:test|stories)\./u.test(name)) ?? []
-    expect(filename).toBeDefined()
-    expect(lengthMessages(filename ?? '', codeLines(ceiling ?? 0))).toEqual([])
-    expect(lengthMessages(filename ?? '', codeLines((ceiling ?? 0) + 1))).toEqual([
-      'max-lines',
-    ])
+    expect(oldTest).toBeDefined()
+    expect(testCeiling.map(tooLong)).toEqual([0, 1])
   })
 
-  it.each(['src/shared/generated/example.ts', 'src/routeTree.gen.ts'])(
-    'excludes generated source %s',
-    (filename) => {
-      expect(lengthMessages(filename, codeLines(801))).toEqual([])
-    },
-  )
+  const generated = queueLines('src/shared/generated/example.ts', 801)
+  it('excludes generated source', () => {
+    expect(tooLong(generated)).toBe(0)
+    // Oxlint ignores src/routeTree.gen.ts outright (ignorePatterns), so a
+    // fixture there is never linted; the override also leaves it out.
+    for (const override of fileLength) {
+      expect(override.excludeFiles).toContain('src/routeTree.gen.ts')
+    }
+  })
 })
