@@ -25,7 +25,7 @@ const ROOT = process.cwd()
 
 /**
  * The cast, to the type `Database` exactly. Any whitespace may separate the two
- * halves, because Prettier breaks a long expression between them.
+ * halves, because the formatter breaks a long expression between them.
  */
 const DOUBLE_CAST = /\bas unknown\s+as Database\b/gu
 

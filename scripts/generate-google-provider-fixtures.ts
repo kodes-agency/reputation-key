@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { format, resolveConfig } from 'prettier'
+import { formatSource } from './format-source'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const CATALOGUE_PATH = 'test-fixtures/google-provider-identifiers-v1.json'
@@ -543,16 +543,9 @@ async function buildExpectedOutputs(
     const document = await readFile(resolve(ROOT, path), 'utf8')
     outputs.set(path, replaceGoogleProviderFixtureAnchor(document, block, path))
   }
-  const prettierConfig = (await resolveConfig(resolve(ROOT, 'package.json'))) ?? {}
   await Promise.all(
     [...outputs].map(async ([path, source]) => {
-      outputs.set(
-        path,
-        await format(source, {
-          ...prettierConfig,
-          filepath: resolve(ROOT, path),
-        }),
-      )
+      outputs.set(path, await formatSource(path, source))
     }),
   )
   return outputs

@@ -80,7 +80,7 @@ CI runs `pnpm db:migrate-deploy` (`.github/workflows/ci.yml`, Predeploy migratio
 | `pnpm lint`         | Oxlint + filename/component-boundary checks                                               |
 | `pnpm lint:ci`      | `lint` + test-quality, Google ids, env contract, migration-journal, length/index ratchets |
 | `pnpm lint:static`  | `lint:ci` minus the unchecked-index ratchet, which CI runs after `typecheck`              |
-| `pnpm format`       | Prettier format                                                                           |
+| `pnpm format`       | oxfmt: TS/JS, JSON, Markdown, YAML, CSS, TOML                                             |
 
 ### Storybook phone-width baseline
 
@@ -273,8 +273,8 @@ and deploys nothing; a deploy never takes a dispatched run's map.
 
 ### Git hooks
 
-Husky runs one gate: **pre-commit** — `lint-staged` (oxlint --fix + prettier
---write on staged files). There is no pre-push hook (retired 2026-09-03 as a
+Husky runs one gate: **pre-commit** — `lint-staged` (oxlint --fix + oxfmt
+on staged files). There is no pre-push hook (retired 2026-09-03 as a
 duplicate of CI); `pnpm typecheck` and `pnpm lint:ci` run in CI.
 
 Install hooks after cloning: `pnpm install` (the `prepare` script registers Husky automatically).
