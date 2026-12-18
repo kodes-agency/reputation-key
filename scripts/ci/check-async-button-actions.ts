@@ -28,7 +28,7 @@
 
 import { relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import * as ts from '@typescript/native/ast'
+import * as ts from 'typescript/ast'
 import {
   type Checker,
   type CompilerOptions,
@@ -38,7 +38,7 @@ import {
   type ParsedCommandLine,
   SignatureKind,
   type Type,
-} from '@typescript/native/sync'
+} from 'typescript/sync'
 import { typescriptApi } from '#/shared/architecture/parse-source'
 import { INVOKED_TYPESCRIPT_PROJECTS } from './check-typescript-project-coverage'
 import { isEntryPoint } from './entry-point'

@@ -1,7 +1,7 @@
 import { readdirSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { type Diagnostic, flattenDiagnosticMessage } from '@typescript/native/sync'
+import { type Diagnostic, flattenDiagnosticMessage } from 'typescript/sync'
 import { typescriptApi } from '#/shared/architecture/parse-source'
 import { isEntryPoint } from './entry-point'
 

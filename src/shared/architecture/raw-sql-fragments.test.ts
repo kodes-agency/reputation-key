@@ -1,4 +1,4 @@
-import * as ts from '@typescript/native/ast'
+import * as ts from 'typescript/ast'
 import { describe, expect, it } from 'vitest'
 import { parseSource } from './parse-source'
 import { createFragmentReader } from './raw-sql-fragments'

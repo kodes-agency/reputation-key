@@ -47,8 +47,8 @@ const BASELINE_PATH = resolve(ROOT, 'scripts/ci/unchecked-indexed-access.baselin
 const WRITE_COMMAND = 'pnpm check:unchecked-indexed-access --write-baseline'
 const FLAG = 'noUncheckedIndexedAccess'
 const SHOWN_PER_FILE = 20
-/** The package whose `tsc` `pnpm typecheck` runs (`typescript` itself still serves the 6.0 API). */
-const COMPILER_PACKAGE = '@typescript/native'
+/** The package whose `tsc` `pnpm typecheck` runs. */
+const COMPILER_PACKAGE = 'typescript'
 /** Compiler output can run to megabytes when a project is badly broken. */
 const MAX_OUTPUT_BYTES = 256 * 1024 * 1024
 

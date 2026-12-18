@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
-import { ModuleKind } from '@typescript/native/sync'
+import { ModuleKind } from 'typescript/sync'
 import { typescriptApi } from '#/shared/architecture/parse-source'
 
 // Pin the released reader, so committing the compatibility change cannot

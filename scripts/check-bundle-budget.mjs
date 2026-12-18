@@ -15,8 +15,8 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs'
 import { join, dirname, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
-import * as ts from '@typescript/native/ast'
-import { API } from '@typescript/native/sync'
+import * as ts from 'typescript/ast'
+import { API } from 'typescript/sync'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const ASSETS_DIR = process.argv[2] ?? join(ROOT, '.output/public/assets')

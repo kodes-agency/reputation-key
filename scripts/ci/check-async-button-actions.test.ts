@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { type CompilerOptions, JsxEmit, ScriptTarget } from '@typescript/native/sync'
+import { type CompilerOptions, JsxEmit, ScriptTarget } from 'typescript/sync'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   findAsyncActionsWithoutPending,

@@ -44,7 +44,7 @@
 // policy only under the name its own module exports.
 
 import { dirname, join, sep } from 'node:path'
-import * as ts from '@typescript/native/ast'
+import * as ts from 'typescript/ast'
 import { parseSource } from './parse-source'
 import { isReference, unwrap } from './source-syntax'
 

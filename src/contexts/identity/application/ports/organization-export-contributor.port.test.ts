@@ -8,7 +8,7 @@
 
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import * as ts from '@typescript/native/ast'
+import * as ts from 'typescript/ast'
 import { parseSource } from '#/shared/architecture/parse-source'
 import {
   createFixtureBatch,

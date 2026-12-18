@@ -38,7 +38,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { isBuiltin } from 'node:module'
 import { dirname, join, relative, resolve } from 'node:path'
-import * as ts from '@typescript/native/ast'
+import * as ts from 'typescript/ast'
 import { parseSource } from './parse-source'
 import { describe, it, expect } from 'vitest'
 import { START_COMPILED, clientResidue } from './start-client-residue'

@@ -28,8 +28,8 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { SyntaxKind } from '@typescript/native/ast'
-import { getShebang, skipTrivia } from '@typescript/native/ast/scanner'
+import { SyntaxKind } from 'typescript/ast'
+import { getShebang, skipTrivia } from 'typescript/ast/scanner'
 import { parseSource } from '../src/shared/architecture/parse-source.ts'
 
 const SOURCE_FILE = /\.(?:[cm]?[jt]s|[jt]sx)$/u

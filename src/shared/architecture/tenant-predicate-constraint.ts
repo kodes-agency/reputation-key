@@ -60,7 +60,7 @@
 //     callable under its own name, and only under `infrastructure/`: a call
 //     through an alias or an injected object is not seen.
 
-import * as ts from '@typescript/native/ast'
+import * as ts from 'typescript/ast'
 import { parseSource } from './parse-source'
 import { type FragmentReader, createFragmentReader } from './raw-sql-fragments'
 import {
