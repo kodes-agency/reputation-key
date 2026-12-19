@@ -229,7 +229,10 @@ drizzle-kit` — build tooling, reported). Full tree: 11 high, 0 critical —
   Module::Load) and CVE-2026-148636 (High, CPAN::Meta::YAML), and
   libsqlite3-0 CVE-2026-119586 (High, the sqlite3 shell's `.recover`). They
   are excepted: neither perl module and no sqlite3 shell is installed in any
-  scanned image. The families Debian
+  scanned image. grype's database of 2026-12-19 added libsqlite3-0
+  CVE-2026-154739 and CVE-2026-154740 (High, FTS5 heap overflows), unfixed
+  in every Debian release; they are excepted on the same grounds as the
+  other sqlite entries. The families Debian
   marks won't-fix (perl-base, glibc, util-linux, ncurses, libacl,
   sqlite) are the same on trixie as they were on bookworm; their
   reachable surface stays removed (npm CLI stripped, setuid/setgid bits
