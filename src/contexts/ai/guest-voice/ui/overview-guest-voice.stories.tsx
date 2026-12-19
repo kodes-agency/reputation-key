@@ -102,6 +102,7 @@ const ANNUAL_UNKNOWN = pageOf({
 })
 const READS = {
   scopeChanged: answering(SCOPE_CHANGED),
+  tooManyToCount: answering({ contract: GUEST_VOICE_CONTRACT, status: 'unknown_total' }),
   starting: answering(CHECK_IN_PREPARING),
   factsGap: answering(CHECK_IN_UNKNOWN_BREAKDOWN),
   annualUnknown: answering(ANNUAL_UNKNOWN),
@@ -232,18 +233,13 @@ export const AnalysisOffWithoutPermission: Story = {
   },
 }
 
+/** No valid population: the range stays, with a retry, as on the Guest voice page. */
 export const TooManyToCount: Story = {
-  args: {
-    serverFns: {
-      getGuestVoice: answering({
-        contract: GUEST_VOICE_CONTRACT,
-        status: 'unknown_total',
-      }),
-    },
-  },
+  args: { serverFns: { getGuestVoice: READS.tooManyToCount } },
   play: async ({ canvas }) => {
     expect(await canvas.findByText(/Too many reviews to count in one read/)).toBeVisible()
     expect(canvas.getByRole('link', { name: 'Open Guest voice' })).toBeVisible()
+    await retriesOnce(canvas, READS.tooManyToCount)
   },
 }
 

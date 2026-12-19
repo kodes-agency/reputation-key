@@ -6,9 +6,10 @@
 // then the coverage line, then the first recurring complaint and strength.
 //
 // Self-contained and failure-isolated: its own retry, so the other Overview sections
-// stay usable whatever this row's read does, offered on a failure and on a counts-only
-// answer a read can still change. A property with the capability off gets the one line
-// and the action that turns it on (row 12).
+// stay usable whatever this row's read does. It is offered on a failure, on a counts-only
+// answer a read can still change, and on a range too large to count, which the design
+// keeps with a retry. A property with the capability off gets the one line and the
+// action that turns it on (row 12).
 import { useMemo, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { MessagesSquare } from 'lucide-react'
@@ -119,6 +120,19 @@ function AnalysisOff({ propertyId }: Readonly<{ propertyId: string }>) {
 function LocalRetry({ retry }: Readonly<{ retry: GuestVoiceRetry }>) {
   const { tryAgain, reloading } = useReadRetry(retry.onRetry)
   return <RetryButton onRetry={tryAgain} retrying={retry.retrying || reloading} />
+}
+
+/** This row's own Try again beside the way to the page. */
+function RetryBeside({
+  retry,
+  children,
+}: Readonly<{ retry: GuestVoiceRetry; children: ReactNode }>) {
+  return (
+    <div className="flex shrink-0 flex-wrap items-center gap-2">
+      <LocalRetry retry={retry} />
+      {children}
+    </div>
+  )
 }
 
 /**
@@ -334,10 +348,7 @@ function PeriodRow({
     <Row
       action={
         counts?.offerRetry ? (
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <LocalRetry retry={retry} />
-            {readMore}
-          </div>
+          <RetryBeside retry={retry}>{readMore}</RetryBeside>
         ) : (
           readMore
         )
@@ -380,8 +391,15 @@ export function OverviewGuestVoiceAnswer({
         />
       )
     case 'unknown_total':
+      // No valid population: the range stays and a retry is offered, as on the page.
       return (
-        <Row action={<ReadMore propertyId={propertyId} label="Open Guest voice" />}>
+        <Row
+          action={
+            <RetryBeside retry={retry}>
+              <ReadMore propertyId={propertyId} label="Open Guest voice" />
+            </RetryBeside>
+          }
+        >
           <p className="text-sm">
             Too many reviews to count in one read. A shorter range on the Guest voice page
             shows them.
