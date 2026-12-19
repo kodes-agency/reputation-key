@@ -161,7 +161,7 @@ ignore:
   - vulnerability: CVE-2026-54369 # libacl1 2.3.2-2+b1, wont-fix
   - vulnerability: CVE-2026-54370 # libacl1 2.3.2-2+b1, wont-fix
 
-  # ── libsqlite3-0 3.46.1-7+deb13u2: no trixie fix (4 CVEs) ─────────────
+  # ── libsqlite3-0 3.46.1-7+deb13u2: no trixie fix (6 CVEs) ─────────────
   # owner: platform — reason: first reported by the grype DB of 2026-11-03 on
   # PR #1069's scan: `libsqlite3-0 3.46.1-7+deb13u2 deb CVE-2026-119373 /
   # -119374 / -119379 High`, heap overflows reached through a crafted FTS5
@@ -178,11 +178,26 @@ ignore:
   # tracker (read those days) lists trixie 3.46.1-7+deb13u2 vulnerable,
   # `<no-dsa>` minor issue, fixed only in forky/sid (3.54.1-1; sid alone for
   # CVE-2026-119586, from 3.55.0-1), and `apt-cache policy libsqlite3-0` in
-  # the pinned base offers nothing newer. expiresAt: 2027-01-21
+  # the pinned base offers nothing newer. CVE-2026-154739 and CVE-2026-154740
+  # were first reported by grype's database of 2026-12-19 (CI image scan on
+  # PR #2650, run 50484109867: `libsqlite3-0 3.46.1-7+deb13u2 deb
+  # CVE-2026-154739 / CVE-2026-154740 High`, no fix listed), both FTS5 heap
+  # overflows: a NEAR query over a table with pgsz=65536 rewrites a position
+  # list past its buffer in fts5ExprNearIsMatch() (needs SQL execution), and
+  # a prefix MATCH over a malformed FTS5 index (a crafted database file is
+  # enough) writes past its buffer in fts5MergePrefixLists(). The tracker
+  # (read 2026-12-19) lists bookworm, trixie 3.46.1-7+deb13u2, forky and sid
+  # vulnerable with no fixed package (Debian bug 1158108), not yet triaged
+  # `<no-dsa>`, and `apt-cache policy libsqlite3-0` in the pinned base offers
+  # nothing newer, so there is nothing to pin. Same exposure as above: node
+  # does not link the system SQLite, liblastlog2 is the only installed user,
+  # and the application's database is PostgreSQL. expiresAt: 2027-01-21
   - vulnerability: CVE-2026-119373 # FTS5 fts5MergeRowidLists
   - vulnerability: CVE-2026-119374 # FTS5 fts5DoSecureDelete
   - vulnerability: CVE-2026-119379 # session extension sessionUpdateFind
   - vulnerability: CVE-2026-119586 # sqlite3 shell .recover, shell not installed
+  - vulnerability: CVE-2026-154739 # FTS5 fts5ExprNearIsMatch, unfixed in every Debian release
+  - vulnerability: CVE-2026-154740 # FTS5 fts5MergePrefixLists, unfixed in every Debian release
 
   # ── Debian trixie base packages, util-linux 2.41.5-0+deb13u1 (4 CVEs) ──
   # owner: platform — reason: won't-fix on trixie (util-linux is fixed only in
