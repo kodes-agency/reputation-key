@@ -4,7 +4,7 @@
 // functions add what axe cannot see: that the page answers the app's global
 // styles (link colour, theme class, line breaking) and does not inherit them.
 import type { Meta, StoryObj } from '@storybook/react'
-import { expect, within } from 'storybook/test'
+import { expect, waitFor, within } from 'storybook/test'
 import { enCopy } from '../language-packs/en'
 import { ArrivalStandIn } from './__fixtures__/arrival-stand-in'
 import { LINKTREE_LINKS_NO_PHOTO } from './__fixtures__/linktree-links'
@@ -240,7 +240,12 @@ export const IgnoresTheAppTheme: Story = {
     expect(rootStyle.backgroundColor).toBe('rgb(21, 17, 13)')
     expect(rootStyle.colorScheme).toBe('dark')
     expect(getComputedStyle(document.documentElement).colorScheme).toBe('dark')
-    expect(getComputedStyle(document.body).backgroundColor).toBe('rgb(13, 18, 16)')
+    // The body is the one element here that was there before the shell. Under reduced
+    // motion the app gives every element a 0.01 ms transition, of every property, so the
+    // body's new background can still be starting when this reads it.
+    await waitFor(() =>
+      expect(getComputedStyle(document.body).backgroundColor).toBe('rgb(13, 18, 16)'),
+    )
     expect(rootStyle.overflowWrap).toBe('break-word')
     expect(rootStyle.hyphens).toBe('auto')
     // The text colour is the look's own, and selected text takes the page accent, not the app's purple.
