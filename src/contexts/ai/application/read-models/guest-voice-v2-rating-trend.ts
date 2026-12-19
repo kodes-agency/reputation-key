@@ -64,10 +64,22 @@ export function ratingMonthSeries(
     ...periodFigures(population, month),
   }))
 }
+/**
+ * Whether every comment of the selected dates was assessed: the one condition beyond the
+ * 20 earlier and 10 recent comments a verdict needs. The year before the selection plays
+ * no part, so a missing or partial comparison year never withholds it.
+ */
+export type RatingTrendCompleteness = Readonly<{ selectedPeriodComplete: boolean }>
+
+/**
+ * The selected dates' star trend. Months and both halves count every live comment of the
+ * dates, assessed or not: stars need no analysis. Only the verdict waits for the
+ * selected period to be complete.
+ */
 export function buildRatingTrend(
   population: readonly AiTrendPopulationReview[],
   period: Period,
-  windowProvisional: boolean,
+  completeness: RatingTrendCompleteness,
 ): GuestVoiceRatingTrend {
   const split = ratingComparisonPeriods(period)
   return {
@@ -79,7 +91,7 @@ export function buildRatingTrend(
     ...ratingTrendVerdict({
       beforeStars: ratingCountsOf(commentsIn(population, split.before)),
       recentStars: ratingCountsOf(commentsIn(population, split.recent)),
-      windowProvisional,
+      windowProvisional: !completeness.selectedPeriodComplete,
     }),
   }
 }

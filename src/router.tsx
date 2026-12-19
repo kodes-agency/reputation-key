@@ -19,6 +19,7 @@ import { setBrowserRouteSource } from '#/shared/observability/browser-route'
 import { isExpectedRefusal } from '#/shared/security/expected-refusal'
 import { staleTab } from '#/shared/stale-tab/stale-tab'
 import { forgetShellContextOnReturn } from '#/shared/queries/shell-context-cache'
+import { checkedRouteQueries } from '#/components/layout/route-query-hydration'
 
 /**
  * Hands a failure to monitoring unless it is an expected refusal (a 4xx): a
@@ -83,6 +84,11 @@ export function getRouter() {
   // Wire SSR dehydration/hydration + streaming between Router and Query.
   // By default this also wraps the router output in <QueryClientProvider>.
   setupRouterSsrQueryIntegration({ router, queryClient })
+  const { dehydrate, hydrate } = router.options
+  if (dehydrate)
+    router.options.dehydrate = async () => checkedRouteQueries(await dehydrate())
+  if (hydrate)
+    router.options.hydrate = async (data) => hydrate(await checkedRouteQueries(data))
 
   if (typeof document !== 'undefined') {
     // A browser error report names the route template the page was on.

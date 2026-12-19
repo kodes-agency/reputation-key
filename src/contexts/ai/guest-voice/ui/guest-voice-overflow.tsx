@@ -1,22 +1,24 @@
-import { InlineLink } from '#/components/ui/inline-link'
-import { usePermissions } from '#/shared/hooks/usePermissions'
+import { TouchInlineLink as InlineLink } from '#/components/ui/inline-touch-link'
+import { formatNumber } from '#/shared/format/format'
 import { useGuestVoice } from './guest-voice-context'
 
+/**
+ * Items the page counted but does not list. The count stays; the search beside it opens
+ * the period in the Inbox, which is a search, not the reviews behind these items, and
+ * appears only while the reader may search.
+ */
 export function GuestVoiceOverflow({
   count,
-  label,
-}: Readonly<{ count: number; label: string }>) {
-  const { propertyId, startLocalDate, endLocalDate } = useGuestVoice()
-  const { can } = usePermissions()
+  noun,
+}: Readonly<{ count: number; noun: readonly [singular: string, plural: string] }>) {
+  const { propertyId, startLocalDate, endLocalDate, inboxSearchPermitted } =
+    useGuestVoice()
   if (!count) return null
   return (
     <p className="py-2 text-sm text-muted-foreground">
-      {count}{' '}
-      {count === 1
-        ? label.replace(/concerns$/u, 'concern').replace(/^things/u, 'thing')
-        : label}{' '}
-      {count === 1 ? 'is' : 'are'} beyond this list.
-      {can('inbox.read') ? (
+      {formatNumber(count)} more {count === 1 ? noun[0] : noun[1]}{' '}
+      {count === 1 ? 'isn’t' : 'aren’t'} listed here.
+      {inboxSearchPermitted ? (
         <>
           {' '}
           <InlineLink
@@ -24,7 +26,7 @@ export function GuestVoiceOverflow({
             to="/inbox"
             search={{ propertyId, since: startLocalDate, until: endLocalDate }}
           >
-            Open this period’s reviews
+            Search this period in the Inbox
           </InlineLink>
         </>
       ) : null}

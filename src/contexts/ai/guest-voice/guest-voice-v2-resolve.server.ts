@@ -1,75 +1,151 @@
-// Finding the guests' words for a draft of the page. The AI context holds no review text
-// and opens no Inbox item, so the two answers it needs come from outside, through two
-// readers the delivery layer supplies: which Inbox Item opens each review for this
-// reader, and what each review says now. A review the reader cannot open is not quoted,
-// whatever the analysis says of it.
+// Turning a plan of current members into the direct links one reader may open. The AI
+// context opens no Inbox item and reads no review, so the two answers it needs come from
+// outside, through readers the delivery layer binds to the reader and the Property: which
+// Inbox Items open these reviews for this reader now, and whether each review is still the
+// source that was counted. No review text is read on this path, and a sample never
+// establishes a total: losing a link changes no count.
+//
+// Both calls happen after the facts lock is released, at most once each per plan, and
+// never for an empty batch.
+import type { MAX_CURRENT_SOURCE_MEMBER_CANDIDATES } from '#/contexts/reputation/public-api'
+import type { GuestVoiceExample } from './contracts'
+import type { StarValue } from './guest-voice-v2-facts.contracts'
 import {
-  type GuestVoiceV2Draft,
-  type ResolvedReview,
+  NO_EXAMPLES,
+  shownExamples,
+  type ExampleCandidate,
+  type ExamplePlan,
+  type ExampleSource,
+  type ResolvedExamples,
 } from '../application/read-models/guest-voice-v2-evidence'
 
-/** Review ids one lookup may ask about; the Inbox answers at most this many at once. */
-const RESOLVE_LIMIT = 100
+/**
+ * Members one resolution may ask about: the most Review's current-source check (and the
+ * Inbox's navigation lookup) answer at once. Typed against Review's own limit.
+ */
+export const GUEST_VOICE_EXAMPLE_LOOKUP_LIMIT: typeof MAX_CURRENT_SOURCE_MEMBER_CANDIDATES = 100
 
-export type DraftReviewReaders = Readonly<{
-  /** The Inbox Items that open these reviews for the reader. A review not in it cannot be opened. */
-  inboxItemIds(reviewIds: readonly string[]): Promise<ReadonlyMap<string, string>>
-  /**
-   * What these reviews say now, and the Review revision those words are; absent or a
-   * null text where the words are not servable.
-   */
-  reviewTexts(
-    reviewIds: readonly string[],
-  ): Promise<ReadonlyMap<string, ReviewWords | null>>
+/** The version of one review the plan expects to still be current. */
+export type ExpectedSource = Readonly<{
+  reviewId: string
+  sourceRevision: number
+  analysisSequence: number
+  localDate: string
+  rating: StarValue
 }>
 
-/** A review's words as Review serves them now, with the revision they are. */
-export type ReviewWords = Readonly<{ text: string | null; sourceRevision: number }>
+/** Review's answer: the requested reviews still exactly as expected, or why none is proved. */
+export type ExampleSourceCheck =
+  | Readonly<{ status: 'checked'; members: ReadonlySet<string> }>
+  | Readonly<{ status: 'invalid_request' | 'read_failed' }>
 
-/** The reviews a draft wants to quote or list, and the ones whose words it will print. */
-function wantedReviews(draft: Pick<GuestVoiceV2Draft, 'evidence' | 'latest'>): Readonly<{
-  all: readonly string[]
-  withText: readonly string[]
-}> {
-  const withText = new Set<string>()
-  const all = new Set<string>()
-  for (const slot of draft.evidence) {
-    for (const candidate of slot.candidates) {
-      all.add(candidate.reviewId)
-      withText.add(candidate.reviewId)
-    }
-  }
-  for (const review of draft.latest) {
-    all.add(review.reviewId)
-    if (review.mayShowText) withText.add(review.reviewId)
-  }
-  return { all: [...all].slice(0, RESOLVE_LIMIT), withText: [...withText] }
+export type ExampleReaders = Readonly<{
+  /**
+   * One Inbox lookup for at most the lookup limit of review IDs: the Inbox Item this
+   * reader may open now for each, absent where there is none or it may not. An Inbox
+   * refusal answers an empty map; a failure throws.
+   */
+  inboxItemIds(reviewIds: readonly string[]): Promise<ReadonlyMap<string, string>>
+  /**
+   * One text-free Review check of the expected sources. The delivery layer binds the
+   * organisation and Property of the authenticated reader.
+   */
+  currentSourceMembers(
+    request: Readonly<{
+      sourceEpoch: number
+      timezone: string
+      candidates: readonly ExpectedSource[]
+    }>,
+  ): Promise<ExampleSourceCheck>
+}>
+
+/** Each review once, its first place kept: the former picks stay ahead of the rest. */
+function distinct(candidates: readonly ExampleCandidate[]): readonly ExampleCandidate[] {
+  const seen = new Set<string>()
+  return candidates.filter((candidate) => {
+    if (seen.has(candidate.reviewId)) return false
+    seen.add(candidate.reviewId)
+    return true
+  })
 }
 
-export async function resolveDraftReviews(
-  draft: Pick<GuestVoiceV2Draft, 'evidence' | 'latest'>,
-  readers: DraftReviewReaders,
-): Promise<ReadonlyMap<string, ResolvedReview>> {
-  const wanted = wantedReviews(draft)
-  if (wanted.all.length === 0) return new Map()
-  const items = await readers.inboxItemIds(wanted.all)
-  const openable = wanted.withText.filter(
-    (reviewId) => wanted.all.includes(reviewId) && items.has(reviewId),
-  )
-  const texts =
-    openable.length === 0
-      ? new Map<string, ReviewWords | null>()
-      : await readers.reviewTexts(openable)
-  const resolved = new Map<string, ResolvedReview>()
-  for (const reviewId of wanted.all) {
-    const inboxItemId = items.get(reviewId)
-    if (inboxItemId === undefined) continue
-    const words = texts.get(reviewId)
-    resolved.set(reviewId, {
-      inboxItemId,
-      text: words?.text ?? null,
-      sourceRevision: words?.sourceRevision ?? null,
-    })
+function expectedSource(candidate: ExampleCandidate): ExpectedSource {
+  return {
+    reviewId: candidate.reviewId,
+    sourceRevision: candidate.sourceRevision,
+    analysisSequence: candidate.analysisSequence,
+    localDate: candidate.localDate,
+    rating: candidate.rating,
   }
-  return resolved
+}
+
+type Openable = Readonly<{ candidate: ExampleCandidate; inboxItemId: string }>
+
+/** The requested members the Inbox answered for, each with one item no other member has. */
+function openableMembers(
+  requested: readonly ExampleCandidate[],
+  items: ReadonlyMap<string, string>,
+): readonly Openable[] {
+  const usedItems = new Set<string>()
+  const openable: Openable[] = []
+  for (const candidate of requested) {
+    const inboxItemId = items.get(candidate.reviewId)
+    if (typeof inboxItemId !== 'string' || inboxItemId === '') continue
+    if (usedItems.has(inboxItemId)) continue
+    usedItems.add(inboxItemId)
+    openable.push({ candidate, inboxItemId })
+  }
+  return openable
+}
+
+/**
+ * The links of one plan: the first three members, in the plan's order, that the reader
+ * may open and that are still the source counted, shown in display order. The former
+ * picks are first in the plan, so they keep their places; a vacancy goes to the best
+ * remaining member. Members past the lookup limit are not asked about.
+ */
+export async function resolveExamples(
+  plan: ExamplePlan,
+  source: ExampleSource,
+  readers: ExampleReaders,
+): Promise<ResolvedExamples> {
+  const unique = distinct(plan.candidates)
+  const requested = unique.slice(0, GUEST_VOICE_EXAMPLE_LOOKUP_LIMIT)
+  const uncheckedCount = unique.length - requested.length
+  if (requested.length === 0) return NO_EXAMPLES
+  const items = await readers.inboxItemIds(
+    requested.map((candidate) => candidate.reviewId),
+  )
+  const openable = openableMembers(requested, items)
+  const counts = {
+    checkedCount: requested.length,
+    deniedCount: requested.length - openable.length,
+    uncheckedCount,
+  }
+  if (openable.length === 0)
+    return { examples: [], sourceCheck: 'not_needed', movedCount: 0, ...counts }
+  const check = await readers.currentSourceMembers({
+    sourceEpoch: source.sourceEpoch,
+    timezone: source.timezone,
+    candidates: openable.map(({ candidate }) => expectedSource(candidate)),
+  })
+  // A source that could not be confirmed releases no day, no stars and no link.
+  if (check.status !== 'checked')
+    return { examples: [], sourceCheck: 'failed', movedCount: 0, ...counts }
+  // Only a member both openable and still the counted source has a place; its link, day
+  // and stars come together or not at all.
+  const confirmed = openable.flatMap(({ candidate, inboxItemId }) =>
+    check.members.has(candidate.reviewId) ? [{ ...candidate, inboxItemId }] : [],
+  )
+  const examples = shownExamples(confirmed).map((example): GuestVoiceExample => ({
+    inboxItemId: example.inboxItemId,
+    localDate: example.localDate,
+    rating: example.rating,
+  }))
+  return {
+    examples,
+    sourceCheck: 'checked',
+    movedCount: openable.length - confirmed.length,
+    ...counts,
+  }
 }

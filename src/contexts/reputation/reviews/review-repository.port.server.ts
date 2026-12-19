@@ -15,6 +15,8 @@ import type {
   AiReviewSourceResult,
   AiTrendPopulationRequest,
   AiTrendPopulationResult,
+  CurrentSourceMembersRequest,
+  CurrentSourceMembersResult,
 } from './ai-review-source.port.server'
 import type { ReviewProviderSubject } from '#/shared/google-contracts/review-provider-subject-contract'
 import type { ReviewProviderObservationOrigin } from './response-target-authority.port.server'
@@ -59,6 +61,16 @@ export type ReviewRepository = Readonly<{
   findById(id: ReviewId, organizationId: OrganizationId): Promise<Review | null>
   readForAi(input: AiReviewSourceReadRequest): Promise<AiReviewSourceResult>
   readTrendPopulation(input: AiTrendPopulationRequest): Promise<AiTrendPopulationResult>
+  /**
+   * Text-free check of at most `MAX_CURRENT_SOURCE_MEMBER_CANDIDATES` expected
+   * sources under one Property, source epoch and timezone: which of them are
+   * still active, unexpired and exactly the expected revision, sequence, rating
+   * and Property-local day. Answers Review ids only, or a typed failure; reads
+   * no words or lengths and applies no analysis size limit.
+   */
+  readCurrentSourceMembers(
+    input: CurrentSourceMembersRequest,
+  ): Promise<CurrentSourceMembersResult>
   assertCurrentForAi(
     input: AiReviewSourceRequest,
   ): Promise<Readonly<{ status: 'current' | AiReviewSourceDenial }>>

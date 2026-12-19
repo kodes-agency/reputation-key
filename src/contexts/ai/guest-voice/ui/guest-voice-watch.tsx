@@ -1,31 +1,33 @@
-import type { WatchItem } from '../contracts'
+import type { GuestVoiceWatchCard } from '../contracts'
 import { GuestVoiceIssueTitle } from './guest-voice-issue-title'
 import { GuestVoiceOverflow } from './guest-voice-overflow'
+import { reviewsPhrase } from './guest-voice-words'
 
+/** Concerns raised in one or two reviews, in the server's order and limit, by their shown title. */
 export function GuestVoiceWatch({
   items,
   remaining,
-}: Readonly<{ items: readonly WatchItem[]; remaining: number }>) {
+}: Readonly<{ items: readonly GuestVoiceWatchCard[]; remaining: number }>) {
   if (!items.length && !remaining) return null
   return (
     <>
-      <p className="py-2 text-sm text-muted-foreground">Raised once or twice</p>
+      <p className="py-2 text-sm text-muted-foreground">Raised in one or two reviews</p>
       <ul className="divide-y">
         {items.map((item) => (
           <li key={item.issueId}>
             <GuestVoiceIssueTitle
               issueId={item.issueId}
-              title={item.title}
+              title={item.title.text}
               topic={item.topic}
             >
               <span className="font-normal text-muted-foreground">
-                {item.reviewCount} {item.reviewCount === 1 ? 'guest' : 'guests'}
+                {reviewsPhrase(item.reviewCount)}
               </span>
             </GuestVoiceIssueTitle>
           </li>
         ))}
       </ul>
-      <GuestVoiceOverflow count={remaining} label="other concerns" />
+      <GuestVoiceOverflow count={remaining} noun={['other concern', 'other concerns']} />
     </>
   )
 }

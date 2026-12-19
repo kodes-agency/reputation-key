@@ -1,21 +1,24 @@
-// The Urgent strip of the Guest voice 2.0 page. An Urgent review is one where a guest
-// reported a risk to safety or health, discrimination or a legal threat (the AI's
+// The Urgent strip of the Guest voice 2.0 check-in. An Urgent review is one where a
+// guest reported a risk to safety or health, discrimination or a legal threat (the AI's
 // attention, with its reason). The strip lists them by the problem they report so each
 // has a drawer to open, one card per issue however many reviews report it.
 //
 // A manager hiding an issue does not hide its Urgent reviews: the strip is a safety
 // signal, not a ranking, and the alert has already gone out for each.
+//
+// The strip is the weekly reader's alone. Interactive views state a serious report only
+// through the concern groups themselves (`concernReasonsByIssue`, and the summaries in
+// `guest-voice-v2-concerns`): these cards' titles, counts and causes never reach them,
+// and nothing here picks a review to quote.
+import type { ReviewUrgentReasonV3 } from '#/shared/analysis/review-analysis-v3'
 import { groupSeriousConcerns, type ConcernGroup } from './guest-voice-v2-concerns'
 import { issueAnswerName, issueDisplayTitle } from './guest-voice-v2-titles'
 import { lastMentionedLocalDate } from './guest-voice-v2-recency'
 import type { FixFirstItem } from '../../guest-voice/contracts'
-import {
-  pickUrgentEvidenceCandidates,
-  type EvidenceSlot,
-} from './guest-voice-v2-evidence'
 import type { GuestVoiceReview } from '../../guest-voice/guest-voice-v2-facts.contracts'
 import {
   MAX_CAUSES,
+  URGENT_REASON_SEVERITY,
   mostSevereUrgentReason,
   statisticsOfIssue,
   topCauses,
@@ -28,7 +31,6 @@ import { MAX_URGENT } from './guest-voice-v2-limits'
 
 export type UrgentSection = Readonly<{
   items: readonly FixFirstItem[]
-  evidence: readonly EvidenceSlot[]
   /** Urgent reviews no card stands for: they name no problem, or the cards are full. */
   otherCount: number
 }>
@@ -53,12 +55,12 @@ export function urgentSection(
       otherCount += concern.reviews.length
       continue
     }
-    byIssue.set(groupId, [...(byIssue.get(groupId) ?? []), ...concern.reviews])
+    const reviews = byIssue.get(groupId)
+    if (reviews === undefined) byIssue.set(groupId, [...concern.reviews])
+    else reviews.push(...concern.reviews)
   }
 
-  const built: Array<
-    Readonly<{ item: FixFirstItem; slot: EvidenceSlot; count: number; day: string }>
-  > = []
+  const built: Array<Readonly<{ item: FixFirstItem; count: number; day: string }>> = []
   for (const [groupId, reviews] of byIssue) {
     const group = input.groups.get(groupId)
     const tally = counted.issues.get(issueSenseKey(groupId, 'complaint'))
@@ -81,11 +83,6 @@ export function urgentSection(
         urgentReason: mostSevereUrgentReason(reviews),
         statistics: statisticsOfIssue(input, counted, tally),
       },
-      slot: {
-        section: 'urgent',
-        issueId: groupId,
-        candidates: pickUrgentEvidenceCandidates(reviews, groupId),
-      },
     })
   }
   built.sort(
@@ -94,11 +91,29 @@ export function urgentSection(
       right.day.localeCompare(left.day) ||
       left.item.issueId.localeCompare(right.item.issueId),
   )
-  const shown = built.slice(0, MAX_URGENT)
   return {
-    items: shown.map(({ item }) => item),
-    evidence: shown.map(({ slot }) => slot),
+    items: built.slice(0, MAX_URGENT).map(({ item }) => item),
     otherCount:
       otherCount + built.slice(MAX_URGENT).reduce((sum, { count }) => sum + count, 0),
   }
+}
+
+/**
+ * The serious reason an interactive card may show for its issue: the most severe reason
+ * among the concern groups that issue leads. A review whose primary complaint is another
+ * issue adds nothing here, whatever else it names.
+ */
+export function concernReasonsByIssue(
+  concerns: readonly ConcernGroup[],
+): ReadonlyMap<string, ReviewUrgentReasonV3> {
+  const severity = (reason: ReviewUrgentReasonV3) =>
+    URGENT_REASON_SEVERITY.indexOf(reason)
+  const reasons = new Map<string, ReviewUrgentReasonV3>()
+  for (const { item } of concerns) {
+    if (item.issueId === null) continue
+    const known = reasons.get(item.issueId)
+    if (known === undefined || severity(item.urgentReason) < severity(known))
+      reasons.set(item.issueId, item.urgentReason)
+  }
+  return reasons
 }

@@ -98,7 +98,47 @@ export type AiTrendPopulationReview = Readonly<{
   localDate: string
   hasText: boolean
   rating: StarRating
+  /**
+   * Server-only analysis size decision, never sent to a browser. `true` when the
+   * stored canonical length is within `MAX_AI_REVIEW_SOURCE_CANONICAL_BYTES_V1`
+   * and the summed UTF-8 bytes of text, language and reviewer name are within
+   * `MAX_AI_REVIEW_SOURCE_RAW_BYTES_V1` (both inclusive, the size half of
+   * `ANALYSABLE_REVIEW_SQL`); `false` when analysis refuses it as
+   * `source_too_large`. Independent of `hasText`, so an oversized comment still
+   * counts in the total. `null` or absent is unknown and cannot certify that a
+   * period's analysis is complete.
+   */
+  analysisSizeEligible?: boolean | null
 }>
+
+/** Most expected sources one `readCurrentSourceMembers` call checks. */
+export const MAX_CURRENT_SOURCE_MEMBER_CANDIDATES = 100
+
+/** The version of one Review a caller expects to still be current. */
+export type CurrentSourceMemberCandidate = Pick<
+  AiTrendPopulationReview,
+  'reviewId' | 'sourceRevision' | 'analysisSequence' | 'localDate' | 'rating'
+>
+
+/**
+ * At most `MAX_CURRENT_SOURCE_MEMBER_CANDIDATES` expected sources under one
+ * Property, source epoch and calendar timezone.
+ */
+export type CurrentSourceMembersRequest = Readonly<{
+  organizationId: OrganizationId
+  propertyId: PropertyId
+  sourceEpoch: number
+  timezone: string
+  candidates: readonly CurrentSourceMemberCandidate[]
+}>
+
+/**
+ * `checked`: the requested Reviews that are still exactly the expected source
+ * at the time of the check, and nothing else. Any other status proves no member.
+ */
+export type CurrentSourceMembersResult =
+  | Readonly<{ status: 'checked'; members: ReadonlySet<ReviewId> }>
+  | Readonly<{ status: 'invalid_request' | 'read_failed' }>
 
 export type AiTrendPopulationRequest = Readonly<{
   organizationId: OrganizationId

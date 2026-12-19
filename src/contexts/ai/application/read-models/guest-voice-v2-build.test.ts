@@ -4,7 +4,16 @@ import type {
   ReviewStrengthV3,
 } from '#/shared/analysis/review-analysis-v3'
 import type { ReviewTopicV3 } from '#/shared/analysis/review-topic-taxonomy'
-import { assembleGuestVoiceV2, type GuestVoiceBuildInput } from './guest-voice-v2-build'
+import {
+  guestVoiceCoverage,
+  type GuestVoiceCoverage,
+  type PeriodCoverage,
+} from '../../domain/guest-voice-coverage'
+import {
+  assembleGuestVoiceV2,
+  projectGuestVoiceClaims,
+  type GuestVoiceBuildInput,
+} from './guest-voice-v2-build'
 import type {
   GuestVoiceIssueGroup,
   GuestVoiceMention,
@@ -116,6 +125,90 @@ function input(over: Partial<GuestVoiceBuildInput> = {}): GuestVoiceBuildInput {
     baseline: [],
     ...over,
   }
+}
+
+// The selected dates of `input()` and the 365 days before them.
+const SELECTED_DATES = { startLocalDate: '2026-08-02', endLocalDate: '2026-10-30' }
+const COMPARISON_DATES = { startLocalDate: '2025-08-02', endLocalDate: '2026-08-01' }
+
+function counts(
+  dates: Readonly<{ startLocalDate: string; endLocalDate: string }>,
+  comments: number,
+  assessed: number,
+  pending = 0,
+): PeriodCoverage {
+  return {
+    ...dates,
+    liveReviewCount: comments,
+    textReviewCount: comments,
+    starOnlyCount: 0,
+    breakdown: {
+      status: 'known',
+      analysedTextReviewCount: assessed,
+      pendingTextReviewCount: pending,
+      unavailableTextReviewCount: comments - assessed - pending,
+    },
+  }
+}
+
+function coverage(
+  selected: PeriodCoverage,
+  comparison: PeriodCoverage | null,
+): GuestVoiceCoverage {
+  return guestVoiceCoverage({
+    selected,
+    comparison,
+    annual: { status: 'qualified', textReviewCount: null },
+  })
+}
+
+/** Every comment of both periods assessed. */
+function whole(build: GuestVoiceBuildInput): GuestVoiceCoverage {
+  return coverage(
+    counts(SELECTED_DATES, build.current.length, build.current.length),
+    counts(COMPARISON_DATES, build.baseline.length, build.baseline.length),
+  )
+}
+
+const ids = (items: readonly Readonly<{ issueId: string }>[]) =>
+  items.map((item) => item.issueId)
+
+/**
+ * 60 assessed reviews against 480 the year before: complaints about the air
+ * conditioning rose, praise for staff fell, and two problems are named once each.
+ */
+function moves(over: Partial<GuestVoiceBuildInput> = {}): GuestVoiceBuildInput {
+  const before = many(480, (index) =>
+    review(
+      5,
+      index < 24
+        ? [complaint(AC, 'facilities_equipment')]
+        : index < 84
+          ? [complaint(SHOWER, 'facilities_equipment')]
+          : [praise(STAFF, 'staff_service')],
+    ),
+  )
+  const current = [
+    ...many(20, () => review(2, [complaint(AC, 'facilities_equipment', 'not working')])),
+    ...many(40, (index) =>
+      review(
+        5,
+        index < 20
+          ? [praise(STAFF, 'staff_service', 'friendly')]
+          : index === 20
+            ? [complaint(NOISE, 'atmosphere_noise', 'loud music')]
+            : index === 21
+              ? [complaint(SHOWER, 'facilities_equipment')]
+              : [],
+      ),
+    ),
+  ]
+  return input({
+    population: { stars: [0, 20, 0, 0, 40], textReviews: 60 },
+    current,
+    baseline: before,
+    ...over,
+  })
 }
 
 describe('assembleGuestVoiceV2', () => {
@@ -370,35 +463,7 @@ describe('assembleGuestVoiceV2', () => {
   })
 
   it('reports the moves the engine calls likely, bad news before good', () => {
-    // 60 analysed reviews in the window against 480 in the 12 months before: complaints
-    // about the air conditioning rose, praise for staff fell, complaints about the
-    // shower all but stopped.
-    const before = many(480, (index) =>
-      review(
-        5,
-        index < 24
-          ? [complaint(AC, 'facilities_equipment')]
-          : index < 84
-            ? [complaint(SHOWER, 'facilities_equipment')]
-            : [praise(STAFF, 'staff_service')],
-      ),
-    )
-    const current = [
-      ...many(20, () =>
-        review(2, [complaint(AC, 'facilities_equipment', 'not working')]),
-      ),
-      ...many(40, (index) =>
-        review(5, index < 20 ? [praise(STAFF, 'staff_service')] : []),
-      ),
-    ]
-    const { read } = assembleGuestVoiceV2(
-      input({
-        currentPopulation: [],
-        population: { stars: [0, 20, 0, 0, 40], textReviews: 60 },
-        current,
-        baseline: before,
-      }),
-    )
+    const { read } = assembleGuestVoiceV2(moves())
 
     expect(
       read.whatChanged.map((item) => [item.issueId, item.change, item.polarity]),
@@ -457,27 +522,8 @@ describe('assembleGuestVoiceV2', () => {
   })
 
   it('claims no change while reviews are still being analysed', () => {
-    const baselineReviews = many(480, (index) =>
-      review(
-        5,
-        index < 24
-          ? [complaint(AC, 'facilities_equipment')]
-          : [praise(STAFF, 'staff_service')],
-      ),
-    )
-    const current = [
-      ...many(20, () => review(2, [complaint(AC, 'facilities_equipment')])),
-      ...many(40, () => review(5, [praise(STAFF, 'staff_service')])),
-    ]
     const { read } = assembleGuestVoiceV2(
-      input({
-        windowProvisional: true,
-        comparisonProvisional: true,
-        currentPopulation: [],
-        population: { stars: [0, 20, 0, 0, 40], textReviews: 60 },
-        current,
-        baseline: baselineReviews,
-      }),
+      moves({ windowProvisional: true, comparisonProvisional: true }),
     )
 
     expect(read.windowProvisional).toBe(true)
@@ -548,97 +594,196 @@ describe('assembleGuestVoiceV2', () => {
     })
   })
 
-  it('offers no review that names a person as a quote, and none for a topic-level issue it does not name', () => {
-    const named = review(2, [
-      { ...complaint(AC, 'facilities_equipment', 'not working'), namesPerson: 'other' },
-    ])
-    const clean = review(2, [complaint(AC, 'facilities_equipment', 'not working')])
-    const { evidence } = assembleGuestVoiceV2(
+  it('sends the Monday read alone, with no review put forward to quote', () => {
+    const built = assembleGuestVoiceV2(
       input({
-        current: [named, clean, review(3, [complaint(AC, 'facilities_equipment')])],
+        current: many(3, () =>
+          review(2, [complaint(AC, 'facilities_equipment', 'not working')]),
+        ),
       }),
     )
 
-    const slot = evidence.find(
-      (entry) => entry.section === 'fixFirst' && entry.issueId === AC,
-    )
-    expect(slot?.candidates.map((candidate) => candidate.reviewId)).not.toContain(
-      named.reviewId,
-    )
-    expect(slot?.candidates).toHaveLength(2)
+    expect(Object.keys(built)).toEqual(['read'])
+    expect(built.read.fixFirst.map((item) => item.issueId)).toEqual([AC])
+  })
+})
+
+describe('projectGuestVoiceClaims', () => {
+  it('keeps every list in the Monday order and labels only what was selected', () => {
+    const build = moves()
+    const { read } = assembleGuestVoiceV2(build)
+    const claims = projectGuestVoiceClaims({ build, coverage: whole(build) })
+
+    expect(ids(read.fixFirst)).toEqual([AC])
+    expect(ids(read.guestsLove)).toEqual([STAFF])
+    expect(ids(read.watch)).toEqual([SHOWER, NOISE])
+    expect(ids(read.whatChanged)).toEqual([AC, STAFF])
+    expect(ids(claims.fixFirst)).toEqual(ids(read.fixFirst))
+    expect(ids(claims.guestsLove)).toEqual(ids(read.guestsLove))
+    expect(ids(claims.watch)).toEqual(ids(read.watch))
+    expect(ids(claims.whatChanged)).toEqual(ids(read.whatChanged))
+    expect(claims.sectionTotals).toEqual(read.sectionTotals)
+    expect(claims.remainingCounts).toEqual(read.remainingCounts)
+    expect(claims.fixFirst[0]).toEqual({
+      issueId: AC,
+      topic: 'facilities_equipment',
+      answerName: 'Facilities and equipment',
+      title: { text: 'Air conditioning — not working', source: 'automatic' },
+      lastMentionedLocalDate: '2026-10-10',
+      statistics: read.fixFirst[0]?.statistics,
+      causeRows: [{ label: 'Not working', reviewCount: 20 }],
+      urgentReason: null,
+    })
+    expect(claims.guestsLove[0]).toMatchObject({
+      title: { text: 'Staff and service — friendly', source: 'automatic' },
+      causeRows: [{ label: 'Friendly', reviewCount: 20 }],
+    })
+    // Watch keeps the weekly titles' order; an unlisted cause never reaches a label.
+    expect(claims.watch.map((card) => card.title.text)).toEqual([
+      'Shower',
+      'Street noise',
+    ])
+    expect(claims.whatChanged.map((card) => [card.issueId, card.change])).toEqual([
+      [AC, 'rising'],
+      [STAFF, 'falling'],
+    ])
+    expect(claims.inShort.map((line) => line.text)).toEqual([
+      'Air conditioning is the top problem: 20 of 60 assessed reviews.',
+      'Staff and service is what guests praise most: 20 of 60 assessed reviews.',
+      'Air conditioning complaints are rising: 20 of 60 assessed reviews now, more often than in the 12 months before.',
+    ])
+    // No guest's words, review ids, quotes or legacy cause strings travel.
+    expect(JSON.stringify(claims)).not.toMatch(/loud music|b0000000-|"causes"|"quote"/)
   })
 
-  it('keeps a review out of every quote when the mention that named a person was set aside', () => {
-    // A manager removed the staff mention that carried the name, so the mentions left
-    // name no one; the review's text still holds the name, and a quote shows it whole.
-    const setAside = review(
-      1,
-      [
-        complaint(RAILING, 'safety', 'loose', 'strong'),
-        complaint(AC, 'facilities_equipment', 'not working'),
+  it('keeps thirteen tied Watch entries in their twelve Monday places under new labels', () => {
+    // Every object is unlisted, so every label falls back to the same topic and is told
+    // apart by issue-id order: the reverse of the internal titles' order.
+    const widgets = Array.from({ length: 13 }, (_, index) => ({
+      id: `c0000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+      thing: `${String.fromCharCode(109 - index)}-widget`,
+    }))
+    const groups = new Map(GROUPS)
+    for (const widget of widgets)
+      groups.set(widget.id, group(widget.id, 'facilities_equipment', widget.thing))
+    const build = input({
+      groups,
+      current: widgets.map((widget) =>
+        review(2, [complaint(widget.id, 'facilities_equipment')]),
+      ),
+    })
+    const { read } = assembleGuestVoiceV2(build)
+    const claims = projectGuestVoiceClaims({ build, coverage: whole(build) })
+
+    expect(read.watch.map((item) => item.title)).toEqual(
+      'ABCDEFGHIJKL'.split('').map((letter) => `${letter}-widget`),
+    )
+    expect(ids(claims.watch)).toEqual(ids(read.watch))
+    expect(claims.watch.map((card) => card.title.text)).toEqual(
+      Array.from(
+        { length: 12 },
+        (_, index) => `Facilities and equipment · ${13 - index}`,
+      ),
+    )
+    expect(claims.sectionTotals.watch).toBe(13)
+    expect(claims.remainingCounts.watch).toBe(1)
+  })
+
+  it('keeps a hidden urgent issue in serious reports alone and takes each card’s reason from its concern groups', () => {
+    const groups = new Map(GROUPS)
+    groups.set(RAILING, group(RAILING, 'safety', 'balcony railing', { hidden: true }))
+    // Each urgent review reports the railing first and also the air conditioning.
+    const build = input({
+      groups,
+      current: many(3, () =>
+        review(
+          1,
+          [
+            complaint(RAILING, 'safety', 'loose', 'strong'),
+            complaint(AC, 'facilities_equipment', 'not working'),
+          ],
+          { urgentReason: 'safety' },
+        ),
+      ),
+    })
+    const { read } = assembleGuestVoiceV2(build)
+    const claims = projectGuestVoiceClaims({ build, coverage: whole(build) })
+
+    expect(ids(read.urgent)).toEqual([RAILING])
+    expect(read.fixFirst.map((item) => [item.issueId, item.urgentReason])).toEqual([
+      [AC, 'safety'],
+    ])
+    expect(claims.fixFirst.map((card) => [card.issueId, card.urgentReason])).toEqual([
+      [AC, null],
+    ])
+    expect(claims).not.toHaveProperty('urgent')
+    expect(claims).not.toHaveProperty('urgentOtherCount')
+    expect(claims.seriousConcerns).toEqual({
+      items: [
+        {
+          key: `issue:${RAILING}:safety`,
+          issueId: RAILING,
+          urgentReason: 'safety',
+          topic: 'safety',
+          title: 'Reported safety concern',
+          issueName: { text: 'Safety', source: 'automatic' },
+          reviewCount: 3,
+          lastReportedLocalDate: '2026-10-10',
+        },
       ],
-      { urgentReason: 'safety', namesAPerson: true },
-    )
-    const clean = [1, 2].map(() =>
-      review(1, [complaint(AC, 'facilities_equipment', 'not working')]),
-    )
-    const { evidence } = assembleGuestVoiceV2(input({ current: [setAside, ...clean] }))
-
-    // Three reviews complain of the air conditioning, so it is in Fix first; the one whose
-    // name was set aside still counts, and is not among the reviews put forward to quote.
-    const fixFirst = evidence.find(
-      (entry) => entry.section === 'fixFirst' && entry.issueId === AC,
-    )
-    expect(fixFirst?.candidates.map((candidate) => candidate.reviewId).sort()).toEqual(
-      clean.map((entry) => entry.reviewId).sort(),
-    )
-    const urgent = evidence.find((entry) => entry.section === 'urgent')
-    expect(urgent).toBeDefined()
-    expect(urgent?.candidates).toEqual([])
-  })
-
-  it('offers the strongest, then the most recent review as the quote, at most three', () => {
-    const mild = review(2, [complaint(AC, 'facilities_equipment', null, 'mild')], {
-      localDate: '2026-10-28',
-    })
-    const strongOld = review(2, [complaint(AC, 'facilities_equipment', null, 'strong')], {
-      localDate: '2026-09-01',
-    })
-    const strongNew = review(2, [complaint(AC, 'facilities_equipment', null, 'strong')], {
-      localDate: '2026-10-20',
-    })
-    const clear = review(2, [complaint(AC, 'facilities_equipment', null, 'clear')])
-    const { evidence } = assembleGuestVoiceV2(
-      input({ current: [mild, strongOld, clear, strongNew] }),
-    )
-
-    const slot = evidence.find((entry) => entry.section === 'fixFirst')
-    expect(slot?.candidates.map((candidate) => candidate.reviewId)).toEqual([
-      strongNew.reviewId,
-      strongOld.reviewId,
-      clear.reviewId,
-    ])
-    expect(slot?.candidates[0]).toMatchObject({
-      reviewedAt: '2026-10-20',
-      rating: 2,
-      sourceEpoch: 0,
-      sourceRevision: 1,
-      analysisSequence: expect.any(Number),
-      sentenceNumbers: [],
+      additionalItems: [],
+      groupCount: 1,
+      reviewCount: 3,
+      remainingGroupCount: 0,
+      remainingReviewCount: 0,
+      coverage: 'complete',
     })
   })
 
-  it('gives each Urgent card the Urgent review that reported it as its quote', () => {
-    const urgent = review(1, [complaint(RAILING, 'safety', 'loose')], {
-      urgentReason: 'safety',
+  it.each([
+    ['the selected dates still wait', counts(SELECTED_DATES, 62, 60, 2), 480],
+    ['the year before holds an unassessed comment', counts(SELECTED_DATES, 60, 60), 481],
+    ['the year before was not read', counts(SELECTED_DATES, 60, 60), null],
+  ] as const)('claims no change when %s', (_, selected, comparisonComments) => {
+    const build = moves()
+    const claims = projectGuestVoiceClaims({
+      build,
+      coverage: coverage(
+        selected,
+        comparisonComments === null
+          ? null
+          : counts(COMPARISON_DATES, comparisonComments, 480),
+      ),
     })
-    const other = review(1, [complaint(RAILING, 'safety', 'loose', 'strong')])
-    const { evidence } = assembleGuestVoiceV2(input({ current: [other, urgent] }))
 
-    const slot = evidence.find((entry) => entry.section === 'urgent')
-    expect(slot?.issueId).toBe(RAILING)
-    expect(slot?.candidates.map((candidate) => candidate.reviewId)).toEqual([
-      urgent.reviewId,
+    expect(assembleGuestVoiceV2(build).read.whatChanged).not.toEqual([])
+    expect(claims.whatChanged).toEqual([])
+    expect(claims.inShort.map((line) => line.kind)).toEqual(['fix_first', 'protect'])
+    for (const statistics of [
+      ...claims.fixFirst.map((card) => card.statistics),
+      ...claims.guestsLove.map((card) => card.statistics),
+      ...claims.everyTopic.map((row) => row.statistics),
     ])
+      expect(statistics.change).toBe('unknown')
+    expect(JSON.stringify(claims)).not.toMatch(/rising|falling|more often|less often/)
+  })
+
+  it('links staff praise to the Inbox search only for a reader who may search', () => {
+    const build = input({
+      current: [review(5, [praise(STAFF, 'staff_service', null, 'team_member')])],
+    })
+    const period = { build, coverage: whole(build) }
+
+    expect(projectGuestVoiceClaims(period).staffPraise).toEqual({
+      reviewCount: 1,
+      inboxHref: null,
+    })
+    expect(
+      projectGuestVoiceClaims(period, { inboxSearch: 'permitted' }).staffPraise,
+    ).toEqual({
+      reviewCount: 1,
+      inboxHref:
+        '/inbox?propertyId=11111111-1111-4111-8111-111111111111&since=2026-08-02&until=2026-10-30',
+    })
   })
 })

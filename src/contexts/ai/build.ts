@@ -324,12 +324,14 @@ export const buildAiContext = (input: AiContextBuildInput) => {
       }),
       readGuestVoiceV2: createReadGuestVoiceV2({
         ...readDependencies,
+        logger: input.logger,
         facts: createAiGuestVoiceFactsAdapter(input.db),
         calendar,
         reviewSources: input.reviewSources,
       }),
       readGuestVoiceDetail: createReadGuestVoiceDetail({
         ...readDependencies,
+        logger: input.logger,
         facts: createAiGuestVoiceFactsAdapter(input.db),
         calendar,
         reviewSources: input.reviewSources,

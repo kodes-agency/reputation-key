@@ -14,6 +14,11 @@ import type { ReviewRepository } from './review-repository.port.server'
 import type { GoogleReplyObservationLookup } from '../publication/google-reply-observation-store.port.server'
 import type { OrganizationId, ReplyId, ReviewId } from '#/shared/domain/ids'
 import { isContentEligibleForRead } from '#/shared/domain/source-content-policy'
+import {
+  MAX_CURRENT_SOURCE_MEMBER_CANDIDATES,
+  type CurrentSourceMembersRequest,
+  type CurrentSourceMembersResult,
+} from './ai-review-source.port.server'
 
 /** Content DTO for serving reads — no review-context internals. */
 export type EligibleReviewSnippet = Readonly<{
@@ -82,6 +87,17 @@ export type EligibleReviewReads = Readonly<{
   ): Promise<ReadonlyArray<string>>
   /** Rating for aggregates at consume time — null when expired/missing. */
   getEligibleRatingById(id: ReviewId, orgId: OrganizationId): Promise<number | null>
+  /**
+   * Which of at most `MAX_CURRENT_SOURCE_MEMBER_CANDIDATES` expected sources of
+   * one Property are still active, unexpired and exactly the expected source
+   * epoch, revision, analysis sequence, rating and Property-local day at the
+   * time of the check. Ids only: no words, names or lengths. A larger batch is
+   * `invalid_request`; an empty one is answered without a read. Only `checked`
+   * proves a member.
+   */
+  readCurrentSourceMembers(
+    input: CurrentSourceMembersRequest,
+  ): Promise<CurrentSourceMembersResult>
 }>
 
 export type EligibleGoogleReplyReads = Readonly<{
@@ -148,6 +164,22 @@ export const createEligibleReads = (deps: {
     const r = await deps.reviewRepo.findById(id, orgId)
     if (!r || !isContentEligibleForRead(r.contentExpiresAt, deps.clock())) return null
     return r.rating
+  },
+
+  readCurrentSourceMembers: async (input) => {
+    if (
+      !Array.isArray(input.candidates) ||
+      input.candidates.length > MAX_CURRENT_SOURCE_MEMBER_CANDIDATES
+    ) {
+      return { status: 'invalid_request' } satisfies CurrentSourceMembersResult
+    }
+    if (input.candidates.length === 0) {
+      return {
+        status: 'checked',
+        members: new Set<ReviewId>(),
+      } satisfies CurrentSourceMembersResult
+    }
+    return deps.reviewRepo.readCurrentSourceMembers(input)
   },
 })
 

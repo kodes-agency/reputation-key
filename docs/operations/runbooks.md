@@ -2542,10 +2542,9 @@ first if you want to see the replay on a small history.
 Property at a time within the admission lanes). Watch, per Property and as counts
 only:
 
-- coverage: the Property's AI page (Settings, AI) shows the paced Review Analysis
-  counts, and Guest voice moves from "being prepared" to the page as reviews are
-  analysed; section 22 gives the exact comparison of settlements against the head
-  sequence when it looks stalled (`ai.review-analysis-stalled`);
+- the Property's AI page (Settings, AI) shows replay progress across the Property.
+  Guest voice reports the selected dates. Use section 22 to compare settlements
+  with the head sequence for `ai.review-analysis-stalled`;
 - cost: the Organization's AI overview (Settings, AI overview) shows spend; the
   quality check cost about $0.0002 per review at `gpt-6-luna` prices (mean 284
   output tokens, 1.38M of 1.60M input tokens cached), so the replay costs about
@@ -2557,14 +2556,11 @@ only:
   OpenAI credits note in section 22), or a schema refusal;
 - a large history: a Property whose history crosses the fixed 10,000-revision
   safety ceiling is paused, not dropped, and waits for an operator (AI context
-  invariant 11). If the largest hotel stays on "being prepared" with no errors,
-  inspect it with
+  invariant 11). If enrollment itself is awaiting approval, inspect it with
   `pnpm ops ai-approve-enrollment --operator <id> --org <id> --property <uuid>`;
   approving it adds `--reason <text> --ticket <ref> --apply --yes ops:ai-approve-enrollment`.
 
-Spot-check the largest hotel's Guest voice when its replay has finished: the
-numbers on the page equal the Inbox counts behind each "See all N reviews" link,
-and no quote shows a person's name.
+Check the selected period separately using the Guest voice checks below.
 
 **Kill switch (no data loss, no deployment):** The controls are database rows
 (ADR 0032; section 25), so they take effect at once and delete nothing. From
@@ -2607,6 +2603,123 @@ does not support volatile in-memory prompt caching; that was observed for
 24-hour setting works, so the clause is not verified for the new model.
 
 **Escalation:** Bozhidar Denev.
+
+### Guest voice during imports
+
+Compare the same Property, reader and local dates on Guest voice, Overview
+(automatic range) and an open detail. Keep diagnostics to timings, states and
+counts. Never copy review content, item links, request payloads or cookies into
+an incident report.
+
+| What the manager sees            | What to check                                                                                                                                                                                                                                                                                                |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Assessment counts                | Assessed + pending + unavailable must equal all comments. Add star-only ratings separately for total reviews. A new review revision can move back to pending. Check the current sequence before investigating missing results.                                                                               |
+| Starting                         | Check for the Review sequence head and AI aggregate. A visible tab checks again after 10, 10, 20 and 30 seconds from each completed read, then offers retry if the breakdown is still missing.                                                                                                               |
+| Pending                          | Check the enrollment, admission and retry state in section 22. While selected work remains, a visible tab continues once a minute after the initial checks. Hidden or offline tabs pause. Returning to the tab, reconnecting or retrying refreshes it.                                                       |
+| Unavailable                      | A final exclusion or an oversized comment can remain unavailable. A period with no pending comments stops the timer. Verify the reason and the Review size decision before considering any repair.                                                                                                           |
+| No comments or no assessments    | Star-only ratings never count as comments. There is no all-clear until a nonempty selection is fully assessed. Patterns require evidence of ten comments within the year.                                                                                                                                    |
+| Breakdown unknown or read failed | Keep verified counts only. Check the Property calendar, active access, source epoch, analysis profile, conflicting results and read timeouts. Retry after fixing the cause. The 10,001st row signals overflow. Try a shorter range if no complete selection fits. This is separate from enrollment approval. |
+| Changes absent                   | Check the preceding 365 days independently. A missing, empty or incomplete comparison cannot prove a change. Earlier work alone never starts a timer. The rating verdict also needs full selected coverage and at least 20 earlier and 10 recent comments within it.                                         |
+| Examples absent or access lost   | Inspect current Property and Inbox permissions and current source identity. The count survives an unavailable example. A checked sample can have no permitted links. Inbox search may show a different total. Property denial must clear the view.                                                           |
+
+One serious report is one review. Confirm the total and the reason of a group
+beyond the first ten. Revealing groups uses the same page response. Direct Inbox
+links can survive a reply. This release has no reliable whole-review name
+clearance, so no interactive example carries a quote. A changed target gets one
+automatic recheck. On a second mismatch the manager can retry.
+
+#### Exercise two releases locally
+
+Use an exclusive, disposable local E2E stack with its own ports and volumes, the
+pinned Node version and the sandbox providers. Never run this exercise on a live
+deployment. Set `reviewed` and `candidate` to the two Git revisions. The commands
+below use a clean candidate checkout and build each web image from its own tree.
+Keep the image IDs and the full revisions with the results.
+
+```sh
+scratch=$(mktemp -d)
+build_guest_voice_web() {
+  revision=$(git rev-parse --verify "$1^{commit}") || return 1
+  mkdir "$scratch/$revision" || return 1
+  git archive "$revision" | tar -xf - -C "$scratch/$revision" || return 1
+  docker build --build-arg SOURCE_REVISION="$revision" \
+    -t "guest-voice-local:$revision" "$scratch/$revision" || return 1
+  docker image inspect "guest-voice-local:$revision" --format '{{.Id}}'
+}
+build_guest_voice_web "$reviewed"
+build_guest_voice_web "$candidate"
+pnpm e2e:stack:up
+switch_guest_voice_web() {
+  revision=$(git rev-parse --verify "$1^{commit}") || return 1
+  cat > "$scratch/web.yml" <<YAML
+services:
+  web:
+    image: guest-voice-local:$revision
+    environment:
+      RELEASE_SHA: "$revision"
+YAML
+  docker compose -f compose.local.yml -f "$scratch/web.yml" --env-file e2e/stack.env \
+    up -d --wait --no-deps --no-build --force-recreate web
+}
+switch_guest_voice_web "$reviewed"
+```
+
+1. Use the Playwright Guest voice fixture with a distinctive synthetic comment,
+   an authorised item and a manager grant. Keep one fixture owner per database.
+   Open the page, change the period and open a detail. Check the HTML release
+   meta tag and the `x-repkey-release` request header against the image revision.
+2. Leave the tab open. Run `switch_guest_voice_web "$candidate"`. Repeat both
+   reads from that tab. A known mismatch or a missing `coverage-v1` contract on
+   the guarded server must give `stale_client` before any dashboard data. Check
+   the reload, initial HTML, streamed data and the next detail. Never force a
+   reload over unsaved input.
+3. Reverse the builds and repeat both directions with the release meta tag and
+   header removed for the original tab. The earlier strict server rejects the
+   new field. Incompatible responses must leave no reusable result. Check manual
+   reload guidance when automatic reload is unavailable. Revoke the grant before
+   the swap and repeat. No new response may expose an item or the protected words
+   after denial. Restore the guarded build for the remaining exercises.
+
+#### Measure the refresh cost
+
+Use matching candidate and timer-off images. For the control, omit only the
+periodic scheduling decision. Keep entry reads, invalidations, the server and
+all access checks identical. Use the same synthetic import order, provider
+delays, worker rate, connection pool and cutoff. Run one visible tab and then
+three with one open drawer. Alternate which build runs first. Repeat controls
+before judging the difference.
+
+- Use Playwright with its real clock. Time the first supported finding with
+  coverage, server settlement, visible settlement and the first available
+  comparison from import start. Record unfinished views, request counts,
+  compressed response bytes, overlap, timeouts and writer waits. Include a
+  stalled import and recovery, slow reads, hidden and offline tabs, return,
+  retry and invalidation. Keep the controlled-clock acceptance tests separate.
+- At 10,000 groups measure transfer, parsing and first render at phone width on
+  both entry points. Check the Overview lead and total. On Guest voice, verify
+  ten initial groups, then expansion time, keyboard focus, 44-pixel controls,
+  the last group and navigation. Require zero list requests on expansion.
+  Run `pnpm check:bundles` after the production build.
+- On a separate idle PostgreSQL and Redis stack, set `TEST_DATABASE_URL`,
+  `REDIS_URL` and `QUEUE_REDIS_URL` to disposable local stores. The load project
+  clears its data. Run `pnpm test:load guest-voice-refresh.load.test.ts` at full
+  scale. Keep the per-workload reports in `test-results/load/`. Report sample
+  sizes, medians, 95th percentiles and variation. Separate lock waits from
+  transaction durations. No real provider or customer tracking is involved.
+
+Hold release for any leak, lost group, unsupported verdict, lost completion,
+new timeout, overlapping reads of one key, sentence lookup, selected-period
+timer read after observed settlement or bundle failure. Repeat any result with
+more than 5% lower sustained throughput or more than 10% slower 95th-percentile
+writer transactions or server settlement. Hold the timer for repeated breaches
+or inconclusive results, including controls that vary beyond those limits.
+Finish with `pnpm e2e:stack:down` on the disposable stack only.
+
+Verify the guarded server first and drain unguarded instances before switching
+traffic. A global AI stop still serves stored results. If the timer needs to be
+withdrawn, ship a forward change to scheduling alone. Retain the contract,
+access, source and wording checks through recovery. Never restore an image that
+can return unchecked words.
 
 ## 33. Automatic AI Renewal (Standing Opt-In, ADR 0075)
 

@@ -78,6 +78,59 @@ export type {
   GuestVoiceDetailResponse,
 } from './guest-voice/get-detail.server'
 
+// Guest Voice `coverage-v1`: the interactive answer (Overview, Guest Voice and its
+// details), its coverage, its example links and what its check takes and returns. Types
+// only, because browser code never imports this file at runtime: the check itself is
+// loaded lazily from `guest-voice/guest-voice-interactive.contracts.ts`, behind the
+// `isGuestVoiceQueryKey` prefix check. Scope candidates, repository records, source sizes
+// and the facts reader stay inside the context.
+export type {
+  GuestVoiceContract,
+  GuestVoiceReadRange,
+  GuestVoiceInboxSearch,
+  GuestVoiceReadFailure,
+  GuestVoicePageRead,
+  GuestVoicePeriodPageRead,
+  GuestVoiceDisabledRead,
+  GuestVoiceFailedRead,
+  GuestVoiceUnknownTotalRead,
+  GuestVoicePreparingRead,
+  GuestVoiceCoverageOnlyRead,
+  GuestVoiceLowVolumeRead,
+  GuestVoiceFullRead,
+  GuestVoiceDisplayLabel,
+  GuestVoiceInShortLine,
+  GuestVoiceIssueCard,
+  GuestVoiceFixFirstCard,
+  GuestVoiceWatchCard,
+  GuestVoiceChangedCard,
+  GuestVoiceCauseCount,
+  GuestVoiceStaffPraise,
+  GuestVoiceSeriousReports,
+  GuestVoiceConcernSummary,
+  GuestVoiceDetailResult,
+  GuestVoiceDrawer,
+  GuestVoiceIssueDetail,
+  GuestVoiceConcernDetail,
+  GuestVoiceTopicDetail,
+  GuestVoiceTopicIssueRow,
+  GuestVoiceSupportMonth,
+  GuestVoiceDetailEvidence,
+  GuestVoiceCoverage,
+  GuestVoicePeriod,
+  GuestVoiceBreakdown,
+  GuestVoiceBreakdownGap,
+  GuestVoiceAnnualEligibility,
+  GuestVoiceComparisonBasis,
+  GuestVoiceConcernCoverage,
+  GuestVoiceExample,
+  GuestVoiceRecentReview,
+  GuestVoiceCheckProblem,
+  GuestVoicePageExpectation,
+  GuestVoiceDetailExpectation,
+} from './guest-voice/contracts'
+export type { GuestVoiceCheck } from './guest-voice/guest-voice-interactive.contracts'
+
 // Operator commands and the worker reach history replay only through here.
 export {
   AI_BACKLOG_DRAIN_CONCURRENCY,

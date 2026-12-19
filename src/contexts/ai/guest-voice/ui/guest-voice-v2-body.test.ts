@@ -7,22 +7,50 @@ import {
   RouterContextProvider,
 } from '@tanstack/react-router'
 import { describe, expect, it, vi } from 'vitest'
-import type { GuestVoiceV2Read, GuestVoiceWindowContext } from '../contracts'
-import { GuestVoiceBasis } from './guest-voice-basis'
-import { GuestVoiceV2Body } from './guest-voice-v2-body'
+import type {
+  GuestVoiceDetailTarget,
+  GuestVoicePageRead,
+  GuestVoicePeriodPageRead,
+} from '../contracts'
+import { remainingSeriousText } from './guest-voice-check-in-words'
+import { nextAnnouncement } from './guest-voice-coverage'
+import { PROPERTY_ID } from './guest-voice-fixtures-build'
 import {
-  HAMPTON_READ,
-  CHECK_IN_SMALL_CONCERN,
-  CHECK_IN_COMPARISON_PROVISIONAL,
+  CHECK_IN_ALL_UNAVAILABLE,
+  CHECK_IN_ELEVEN_GROUPS,
+  CHECK_IN_INPUT,
   CHECK_IN_PROVISIONAL,
+  CHECK_IN_NO_SEARCH,
+  CHECK_IN_ONE_OF_TWELVE,
+  CHECK_IN_ONE_OF_TWELVE_SCENARIO,
+  CHECK_IN_RENAMED,
+  CHECK_IN_SMALL_CONCERN,
+  CHECK_IN_WAITING,
+  HAMPTON_READ,
+  pageOf,
   QUIET_READ,
+  type UnassessedRow,
 } from './guest-voice-fixtures-check-in'
+import {
+  guestVoiceChanges,
+  GuestVoiceV2Body,
+  hasPeriod,
+  knownTitleFor,
+} from './guest-voice-v2-body'
+
 vi.mock('#/shared/hooks/usePermissions', () => ({
   usePermissions: () => ({ can: () => true }),
 }))
 vi.mock('#/shared/hooks/useCapabilities', () => ({
   useCapabilities: () => ({ has: () => true }),
 }))
+
+// The journeys' own patterns (e2e/critical/workflows/guest-voice-coverage.spec.ts).
+const ALL_CLEAR =
+  /all clear|nothing (urgent|to worry)|no (problems|issues|concerns) (found|reported)/iu
+const IN_PROGRESS = /provisional|processing|still (reading|working|analys)/iu
+const CHANGE_CLAIM = /(happier|less happy|better|worse) than|[+−]\d+(\.\d+)?\s?★/u
+
 function render(element: ReactElement) {
   const router = createRouter({
     routeTree: createRootRoute(),
@@ -32,13 +60,22 @@ function render(element: ReactElement) {
     createElement(RouterContextProvider, { router, children: element }),
   )
 }
-const body = (read: GuestVoiceV2Read, busy = false) =>
+
+function periodOf(read: GuestVoicePageRead): GuestVoicePeriodPageRead {
+  if (!hasPeriod(read)) throw new Error(`No period: ${read.status}`)
+  return read
+}
+
+type BodyOptions = Readonly<{ busy?: boolean; newerSearchRefusal?: boolean }>
+
+const body = (read: GuestVoicePageRead, options: BodyOptions = {}) =>
   render(
     createElement(GuestVoiceV2Body, {
-      propertyId: 'property',
-      busy,
+      propertyId: PROPERTY_ID,
+      busy: options.busy ?? false,
       view: {
-        read,
+        read: periodOf(read),
+        newerSearchRefusal: options.newerSearchRefusal,
         drawer: {
           target: null,
           onTargetChange: () => undefined,
@@ -47,61 +84,352 @@ const body = (read: GuestVoiceV2Read, busy = false) =>
       },
     }),
   )
-describe('H check-in', () => {
-  it('answers the four questions in order, with no page quotes or old standalone bands', () => {
+
+const textOf = (markup: string) =>
+  markup
+    .replace(/<[^>]+>/gu, ' ')
+    .replace(/\s+/gu, ' ')
+    .trim()
+
+/** The serious-reports section's markup: from its heading to the next section's. */
+function urgentPart(markup: string): string {
+  const start = markup.indexOf('Anything urgent?')
+  const next = ['Are guests happier lately?', 'What are guests saying?']
+    .map((title) => markup.indexOf(title, start))
+    .filter((index) => index > start)
+  return markup.slice(start, Math.min(...next))
+}
+
+const count = (markup: string, pattern: RegExp) => (markup.match(pattern) ?? []).length
+
+describe('a ready read', () => {
+  it('states its coverage first, then answers each question in order, with no quote', () => {
     const markup = body(HAMPTON_READ)
-    const questions = [
+    const text = textOf(markup)
+    const order = [
+      '132 of 132 comments assessed · 0 pending · 0 unavailable',
+      'Changes compare with the 12 months before',
       'Anything urgent?',
       'Are guests happier lately?',
       'What should we fix first?',
       'What are we doing well?',
-    ]
-    const positions = questions.map((q) => markup.indexOf(q))
-    expect(positions.every((p) => p >= 0)).toBe(true)
-    expect(positions).toEqual([...positions].sort((a, b) => a - b))
-    expect(markup).toContain('Yes — two serious concerns')
+      'Every part of your property',
+    ].map((words) => text.indexOf(words))
+    expect(order.every((index) => index >= 0)).toBe(true)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+    expect(text).toMatch(/Yes — five serious reports in \w+ groups?/u)
     expect(markup).not.toContain('data-slot="guest-voice-quote"')
-    expect(markup).not.toContain('In short')
-    expect(markup).not.toContain('What changed')
-    expect(markup).toContain('Copy team summary')
-    expect(markup).toContain('Every part of your property')
+    expect(text).not.toContain('In short')
+    expect(text).not.toContain('What changed')
+    expect(markup).not.toContain('role="progressbar"')
+    expect(markup).not.toContain('aria-busy="true"')
+    // One page announcer; the coverage line is never a live region.
+    expect(count(markup, /data-slot="guest-voice-announcer"/gu)).toBe(1)
+    const line = markup.slice(markup.indexOf('data-slot="guest-voice-coverage"'))
+    expect(line.slice(0, line.indexOf('</div>'))).not.toContain('aria-live')
   })
-  it('retains quiet coverage and incomplete uncertainty', () => {
-    expect(body(QUIET_READ)).toContain(
-      'No serious concerns reported in the last 12 months',
+
+  it('keeps a partly assessed month final: no progress, no all-clear, no change claimed', () => {
+    const text = textOf(body(CHECK_IN_ONE_OF_TWELVE))
+    expect(text).toContain('1 of 12 comments assessed · 0 pending · 11 unavailable')
+    expect(text).toContain('4 star-only ratings without comments')
+    expect(text).toContain('None found in the 1 assessed comment · 11 not assessed')
+    expect(text).toContain(
+      'Changes aren’t shown: the 12 months before these dates couldn’t be counted.',
     )
-    expect(body(CHECK_IN_PROVISIONAL)).toContain(
-      'Changes appear once your reviews are analysed.',
-    )
-    expect(body(CHECK_IN_PROVISIONAL)).toContain('Not enough reviews to compare yet')
+    expect(text).not.toMatch(IN_PROGRESS)
+    expect(text).not.toMatch(ALL_CLEAR)
+    expect(text).not.toMatch(CHANGE_CLAIM)
   })
-  it('explains what is still being analysed, in the window, the comparison, or both', () => {
-    const basis = (read: GuestVoiceWindowContext) =>
-      render(createElement(GuestVoiceBasis, { read, range: 'auto' }))
-    const windowText = 'Some reviews in this period are still being analysed'
-    const comparisonText =
-      'Comparisons with the 12 months before appear once older reviews'
-    expect(basis(HAMPTON_READ)).not.toContain(windowText)
-    expect(basis(HAMPTON_READ)).not.toContain(comparisonText)
-    expect(basis(CHECK_IN_COMPARISON_PROVISIONAL)).not.toContain(windowText)
-    expect(basis(CHECK_IN_COMPARISON_PROVISIONAL)).toContain(comparisonText)
-    expect(basis(CHECK_IN_PROVISIONAL)).toContain(windowText)
-    expect(basis(CHECK_IN_PROVISIONAL)).toContain(comparisonText)
-  })
-  it('keeps small-state concerns above exactly three previews and the invite', () => {
+})
+
+describe('reads with counts but no patterns', () => {
+  it('puts a small property’s serious report above its latest reviews, linked but never quoted', () => {
     const markup = body(CHECK_IN_SMALL_CONCERN)
-    expect(markup.indexOf('Anything urgent?')).toBeLessThan(
-      markup.indexOf('Not enough reviews to spot patterns yet'),
+    const text = textOf(markup)
+    expect(CHECK_IN_SMALL_CONCERN.status).toBe('not_enough_reviews')
+    expect(text.indexOf('Anything urgent?')).toBeLessThan(
+      text.indexOf('What are guests saying?'),
     )
-    expect(markup).toContain('What are guests saying?')
-    expect(markup).toContain('See all 6 reviews')
-    expect(markup).not.toContain('Open in the Inbox')
-    expect(markup).toContain('Invite guests to review')
-    expect(markup).not.toContain('What should we fix first?')
+    expect(text).toContain('Yes — one serious report')
+    expect(text).toContain('Not enough comments to spot patterns yet')
+    expect(text).toContain('Too few comments to spot patterns:')
+    expect(text).toContain('Latest reviews')
+    expect(count(markup, /data-slot="guest-voice-example"/gu)).toBe(3)
+    expect(text).toContain('Search this period in the Inbox')
+    expect(text).toContain('Invite guests to review')
+    expect(markup).not.toContain('data-slot="guest-voice-quote"')
+    expect(text).not.toContain('What should we fix first?')
+    expect(text).not.toContain('Are guests happier lately?')
   })
-  it('blocks row and clipboard interaction while showing a previous range', () => {
-    const markup = body(HAMPTON_READ, true)
+
+  it('says what is still waiting, with no serious answer and no all-clear', () => {
+    const text = textOf(body(CHECK_IN_WAITING))
+    expect(text).toContain('0 of 12 comments assessed · 12 pending · 0 unavailable')
+    expect(text).toContain('No comments assessed yet')
+    expect(text).toContain('12 comments waiting to be assessed.')
+    expect(text).toMatch(/[1-9]\d* pending/u)
+    expect(text).not.toContain('Anything urgent?')
+    expect(text).not.toMatch(ALL_CLEAR)
+  })
+
+  it('says comments that can never be assessed are final, with no progress words', () => {
+    const markup = body(CHECK_IN_ALL_UNAVAILABLE)
+    const text = textOf(markup)
+    expect(text).toContain('0 of 12 comments assessed · 0 pending · 12 unavailable')
+    expect(text).toContain('These comments can’t be assessed')
+    expect(text).toMatch(/[1-9]\d* unavailable/u)
+    expect(text).not.toMatch(IN_PROGRESS)
+    expect(text).not.toMatch(ALL_CLEAR)
+    expect(markup).not.toContain('role="progressbar"')
+    expect(markup).not.toContain('aria-busy="true"')
+  })
+
+  it('says a period with no reviews is empty, under its dates', () => {
+    const waiting = periodOf(CHECK_IN_WAITING)
+    const empty = {
+      ...waiting,
+      coverage: {
+        ...waiting.coverage,
+        selected: {
+          ...waiting.coverage.selected,
+          liveReviewCount: 0,
+          textReviewCount: 0,
+          starOnlyCount: 0,
+          breakdown: {
+            status: 'known',
+            analysedTextReviewCount: 0,
+            pendingTextReviewCount: 0,
+            unavailableTextReviewCount: 0,
+          },
+        },
+      },
+    } satisfies GuestVoicePeriodPageRead
+    const text = textOf(body(empty))
+    expect(text).toContain('Oct 1 to Oct 30, 2026 · No reviews')
+    expect(text).toContain('No reviews in this period')
+    expect(text).not.toContain('What are guests saying?')
+  })
+})
+
+describe('a refresh', () => {
+  it('announces nothing when the counts and findings are equal', () => {
+    const before = guestVoiceChanges(HAMPTON_READ)
+    const first = nextAnnouncement(null, before)
+    const again = guestVoiceChanges(structuredClone(HAMPTON_READ))
+    expect(again.map((part) => part.key)).toEqual(before.map((part) => part.key))
+    expect(nextAnnouncement(first, again)).toBe(first)
+  })
+
+  it('announces a changed group with equal totals once, without the unchanged counts', () => {
+    const first = nextAnnouncement(null, guestVoiceChanges(HAMPTON_READ))
+    const { seriousConcerns } = HAMPTON_READ
+    const retitled = {
+      ...HAMPTON_READ,
+      seriousConcerns: {
+        ...seriousConcerns,
+        items: seriousConcerns.items.map((item, index) =>
+          index === 0 ? { ...item, title: `${item.title}, again` } : item,
+        ),
+      },
+    }
+    const changed = nextAnnouncement(first, guestVoiceChanges(retitled))
+    expect(changed).toMatchObject({
+      sequence: 1,
+      text: 'Guest voice updated. The serious report groups changed.',
+    })
+    expect(nextAnnouncement(changed, guestVoiceChanges(retitled))).toBe(changed)
+  })
+
+  it('announces a renamed finding without reading the equal coverage again', () => {
+    const first = nextAnnouncement(null, guestVoiceChanges(HAMPTON_READ))
+    const renamed = guestVoiceChanges(CHECK_IN_RENAMED)
+    expect(renamed[0]?.key).toBe(first.keys[0])
+    const { text } = nextAnnouncement(first, renamed)
+    expect(text).toContain('The findings changed.')
+    expect(text).not.toContain('comments assessed')
+  })
+})
+
+describe('what a closed disclosure leaves visible', () => {
+  it('keeps every serious total outside the reveal and draws ten groups until it opens', () => {
+    const markup = body(CHECK_IN_ELEVEN_GROUPS)
+    const text = textOf(markup)
+    const { seriousConcerns } = CHECK_IN_ELEVEN_GROUPS
+    expect(text).toContain('Yes — 12 serious reports in 11 groups')
+    const label = `Show ${remainingSeriousText({
+      groupCount: seriousConcerns.remainingGroupCount,
+      reviewCount: seriousConcerns.remainingReviewCount,
+    })}`
+    expect(label).toMatch(/^Show (1|one) more/iu)
+    expect(text).toContain(label)
+    const urgent = urgentPart(markup)
+    expect(count(urgent, /<li\b/gu)).toBe(10)
+    expect(urgent).toContain('aria-expanded="false"')
+    // The coverage line comes before every disclosure on the page.
+    expect(markup.indexOf('data-slot="guest-voice-coverage"')).toBeLessThan(
+      markup.indexOf('aria-expanded="false"'),
+    )
+  })
+
+  it('numbers the first ten within every group, so the reveal counts on from eleven', () => {
+    const urgent = urgentPart(body(CHECK_IN_ELEVEN_GROUPS))
+    const rows = [...urgent.matchAll(/<li\b[^>]*>/gu)].map(([tag]) =>
+      [/aria-posinset="(\d+)"/u, /aria-setsize="(\d+)"/u].map(
+        (name) => name.exec(tag)?.[1],
+      ),
+    )
+    expect(rows).toEqual(
+      Array.from({ length: 10 }, (_, index) => [String(index + 1), '11']),
+    )
+  })
+})
+
+describe('links and titles', () => {
+  it('immediately hides recent item links and metadata after a detail refuses Inbox access', () => {
+    const markup = body(CHECK_IN_SMALL_CONCERN, { newerSearchRefusal: true })
+    const text = textOf(markup)
+    expect(text).toContain('Yes — one serious report')
+    expect(text).toContain('Not enough comments to spot patterns yet')
+    expect(text).not.toContain('Latest reviews')
+    expect(text).not.toContain('in the Inbox')
+    expect(markup).not.toContain('data-slot="guest-voice-example"')
+    if (!('latestReviews' in CHECK_IN_SMALL_CONCERN)) throw new Error('Missing examples')
+    expect(CHECK_IN_SMALL_CONCERN.latestReviews).toHaveLength(3)
+    for (const review of CHECK_IN_SMALL_CONCERN.latestReviews) {
+      expect(markup).not.toContain(review.inboxItemId)
+    }
+  })
+
+  it('drops every search when the reader may not search, or a newer detail refused it', () => {
+    const permitted = textOf(body(HAMPTON_READ))
+    expect(permitted).toContain('Search urgent reviews of this period in the Inbox')
+    for (const markup of [
+      body(CHECK_IN_NO_SEARCH),
+      body(HAMPTON_READ, { newerSearchRefusal: true }),
+    ]) {
+      expect(textOf(markup)).not.toMatch(/Search [^.]* in the Inbox/u)
+      expect(markup).not.toContain('since=')
+    }
+  })
+
+  it('shows a detail heading only from the current read, never a remembered one', () => {
+    const [concern] = HAMPTON_READ.seriousConcerns.items
+    const [fix] = HAMPTON_READ.fixFirst
+    const [love] = HAMPTON_READ.guestsLove
+    if (!concern || !fix || !love) throw new Error('Hampton names every kind of claim')
+    const concernTarget: GuestVoiceDetailTarget = {
+      kind: 'concern',
+      issueId: concern.issueId,
+      reason: concern.urgentReason,
+    }
+    expect(knownTitleFor(HAMPTON_READ, concernTarget)).toBe(concern.title)
+    expect(
+      knownTitleFor(HAMPTON_READ, {
+        kind: 'issue',
+        issueId: fix.issueId,
+        sense: 'complaint',
+      }),
+    ).toBe(fix.title.text)
+    expect(
+      knownTitleFor(HAMPTON_READ, {
+        kind: 'issue',
+        issueId: love.issueId,
+        sense: 'praise',
+      }),
+    ).toBe(love.title.text)
+    // The quiet read has no serious report: the old group's title is not carried over.
+    expect(knownTitleFor(QUIET_READ, concernTarget)).toBeUndefined()
+    expect(
+      knownTitleFor(periodOf(CHECK_IN_WAITING), {
+        kind: 'issue',
+        issueId: fix.issueId,
+        sense: 'complaint',
+      }),
+    ).toBeUndefined()
+    expect(knownTitleFor(HAMPTON_READ, null)).toBeUndefined()
+  })
+})
+
+describe('while another range is read', () => {
+  it('keeps the shown figures, names their dates and holds every row still', () => {
+    const markup = body(HAMPTON_READ, { busy: true })
     expect(markup).toContain('aria-busy="true"')
     expect(markup).toContain('inert=""')
+    expect(textOf(markup)).toContain('Updating this period. Figures shown cover')
+    expect(urgentPart(markup)).toContain('disabled=""')
+    const settled = body(HAMPTON_READ)
+    expect(settled).not.toContain('inert=""')
+    expect(textOf(settled)).not.toContain('Updating this period.')
+    expect(urgentPart(settled)).not.toContain('disabled=""')
+  })
+})
+
+describe('provisional findings', () => {
+  const PROVISIONAL_LINE =
+    'Provisional: 12 comments are still being assessed, so what’s shown may change.'
+  const PENDING_SERIOUS =
+    'Provisional: some comments are still being assessed, so more may appear.'
+  const SECTION_LABEL = /Provisional while assessments are in progress\./gu
+
+  it('labels every finding while comments wait: the line, serious reports, fixes, praise and parts', () => {
+    const text = textOf(body(CHECK_IN_PROVISIONAL))
+    expect(text).toContain('132 of 144 comments assessed · 12 pending · 0 unavailable')
+    expect(text).toContain(PROVISIONAL_LINE)
+    expect(text).toMatch(/Yes — five serious reports/u)
+    expect(text).toContain(PENDING_SERIOUS)
+    // What should we fix first, What are we doing well, and Every part of your property.
+    expect(count(text, SECTION_LABEL)).toBe(3)
+    expect(text).not.toMatch(ALL_CLEAR)
+  })
+
+  it('keeps a quiet zero provisional, never an all-clear, while comments wait', () => {
+    const pending: readonly UnassessedRow[] = Array.from({ length: 3 }, (_, index) => ({
+      number: 950 + index,
+      localDate: '2026-09-15',
+      rating: 4,
+      kind: 'pending',
+    }))
+    const quiet = pageOf({
+      reviews: CHECK_IN_INPUT.build.current.map((review) => ({
+        ...review,
+        urgentReason: null,
+      })),
+      unassessed: pending,
+    })
+    const text = textOf(body(quiet))
+    expect(text).toContain('None found in the 132 assessed comments · 3 not assessed')
+    expect(text).toContain(PENDING_SERIOUS)
+    expect(text).toContain(
+      'Provisional: 3 comments are still being assessed, so what’s shown may change.',
+    )
+    expect(text).not.toMatch(ALL_CLEAR)
+  })
+
+  it('drops every provisional label once the work settles', () => {
+    const text = textOf(body(HAMPTON_READ))
+    expect(text).toContain('132 of 132 comments assessed · 0 pending · 0 unavailable')
+    expect(text).not.toMatch(/provisional/iu)
+  })
+
+  it('never calls comments that can never be assessed provisional', () => {
+    for (const read of [CHECK_IN_ONE_OF_TWELVE, CHECK_IN_ALL_UNAVAILABLE]) {
+      expect(textOf(body(read))).not.toMatch(/provisional/iu)
+    }
+    // Its one assessed comment reports a safety concern: final, but maybe not every one.
+    const reported = pageOf({
+      ...CHECK_IN_ONE_OF_TWELVE_SCENARIO,
+      reviews: CHECK_IN_ONE_OF_TWELVE_SCENARIO.reviews.map((review) => ({
+        ...review,
+        urgentReason: 'safety' as const,
+      })),
+    })
+    const text = textOf(body(reported))
+    expect(text).toContain('Yes — one serious report')
+    expect(text).toContain(
+      'Not every comment could be assessed, so this may not be every serious report.',
+    )
+    expect(text).toContain('1 of 12 comments assessed · 0 pending · 11 unavailable')
+    expect(text).not.toMatch(IN_PROGRESS)
   })
 })

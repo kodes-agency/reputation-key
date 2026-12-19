@@ -6,32 +6,81 @@ import {
   type DetailStep,
 } from './guest-voice-detail-navigation'
 
-/** URL targets are authoritative; only transient scroll/focus and their ancestors live here. */
+const DEFAULT_TITLE = 'Details'
+
+type PageSpot = Readonly<{
+  opener: HTMLElement | null
+  band: string | null
+  scroll: number
+}>
+
+/** What the sheet remembers for one reader, Organization, property and range. */
+type Memory = {
+  readonly scope: string
+  readonly snapshots: Map<string, DetailStep>
+  readonly parents: Map<string, readonly DetailStep[]>
+  title: string
+  page: PageSpot | null
+  seen: string
+}
+
+function freshMemory(scope: string): Memory {
+  return {
+    scope,
+    snapshots: new Map(),
+    parents: new Map(),
+    title: DEFAULT_TITLE,
+    page: null,
+    seen: 'closed',
+  }
+}
+
+/** A saved control comes back only while it is on the page and can be used. */
+function usable(element: HTMLElement | null | undefined): element is HTMLElement {
+  if (!element?.isConnected) return false
+  if (element.closest('[inert], [hidden], [aria-hidden="true"]')) return false
+  return !element.matches(':disabled') && element.getAttribute('aria-disabled') !== 'true'
+}
+
+export type GuestVoiceDetailNavigationOptions = Readonly<{
+  /** Reader, Organization, property and range: another one starts with no history. */
+  scope: string
+  /** The open detail is being rechecked: no remembered title, saved place or way back. */
+  revalidating?: boolean
+}>
+
+/**
+ * URL targets are authoritative; only transient scroll, focus and the trail of ancestors
+ * live here, for the current reader, Organization, property and range only.
+ */
 export function useGuestVoiceDetailNavigation(
   target: GuestVoiceDetailTarget | null,
   change: (target: GuestVoiceDetailTarget | null, options?: { replace: boolean }) => void,
+  { scope, revalidating = false }: GuestVoiceDetailNavigationOptions = { scope: '' },
 ) {
-  const snapshots = useRef(new Map<string, DetailStep>())
-  const parents = useRef(new Map<string, readonly DetailStep[]>())
-  const currentTitle = useRef('Details')
+  const memory = useRef<Memory | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
-  const page = useRef<{
-    opener: HTMLElement | null
-    band: string | null
-    scroll: number
-  } | null>(null)
-  const seen = useRef('closed')
+  const remembered = (): Memory => {
+    if (memory.current?.scope !== scope) memory.current = freshMemory(scope)
+    const current = memory.current
+    if (revalidating) {
+      // What the open detail showed may no longer be permitted or current.
+      current.title = DEFAULT_TITLE
+      current.snapshots.delete(detailTargetKey(target))
+    }
+    return current
+  }
   const capture = () => {
     if (!target) return null
     const active =
       document.activeElement instanceof HTMLElement ? document.activeElement : null
     const step = {
       target,
-      title: currentTitle.current,
+      title: remembered().title,
       scroll: scrollRef.current?.scrollTop ?? 0,
       focus: active?.dataset.detailFocus ?? null,
     }
-    snapshots.current.set(detailTargetKey(target), step)
+    remembered().snapshots.set(detailTargetKey(target), step)
     return step
   }
   const open = (next: GuestVoiceDetailTarget | null) => {
@@ -40,8 +89,9 @@ export function useGuestVoiceDetailNavigation(
       return
     }
     const key = detailTargetKey(next)
+    const { parents } = remembered()
     if (!target) {
-      page.current = {
+      remembered().page = {
         opener:
           document.activeElement instanceof HTMLElement ? document.activeElement : null,
         band:
@@ -50,13 +100,13 @@ export function useGuestVoiceDetailNavigation(
             ?.getAttribute('aria-labelledby') ?? null,
         scroll: window.scrollY,
       }
-      parents.current.set(key, [])
+      parents.set(key, [])
     } else if (detailTargetKey(target) !== key) {
       const step = capture()
-      const path = parents.current.get(detailTargetKey(target)) ?? []
+      const path = parents.get(detailTargetKey(target)) ?? []
       // Following a cause back to an ancestor acts like Back, without a cyclic trail.
       const known = path.some((item) => detailTargetKey(item.target) === key)
-      parents.current.set(
+      parents.set(
         key,
         known ? detailTrailFor(path, next) : [...path, ...(step ? [step] : [])],
       )
@@ -65,47 +115,74 @@ export function useGuestVoiceDetailNavigation(
     else change(next)
   }
   const restorePage = () => {
-    const saved = page.current
+    const saved = remembered().page
     requestAnimationFrame(() => {
       window.scrollTo({ top: saved?.scroll ?? window.scrollY })
-      if (saved?.opener?.isConnected) saved.opener.focus({ preventScroll: true })
+      if (usable(saved?.opener)) saved.opener.focus({ preventScroll: true })
       else
         (saved?.band
           ? document.getElementById(saved.band)
           : document.querySelector<HTMLElement>('[data-slot="section-title"]')
         )?.focus({ preventScroll: true })
     })
-    page.current = null
-    snapshots.current.clear()
-    parents.current.clear()
-    seen.current = 'closed'
+    memory.current = freshMemory(scope)
   }
   const ready = (title: string) => {
-    currentTitle.current = title
+    const current = remembered()
+    current.title = title
     const key = detailTargetKey(target)
-    if (seen.current === key) return
-    seen.current = key
-    const saved = snapshots.current.get(key)
-    requestAnimationFrame(() => {
-      if (scrollRef.current) scrollRef.current.scrollTop = saved?.scroll ?? 0
-      if (saved?.focus)
-        scrollRef.current
-          ?.querySelector<HTMLElement>(`[data-detail-focus="${CSS.escape(saved.focus)}"]`)
-          ?.focus({ preventScroll: true })
-    })
+    if (current.seen === key) return
+    current.seen = key
+    const saved = current.snapshots.get(key)
+    const body = scrollRef.current
+    if (!body) return
+    const focus = document.activeElement
+    // Wait at the top. Further down, the browser's scroll anchoring moves the view
+    // as rows are added above it, which would look like the reader scrolling.
+    body.scrollTop = 0
+    const restore = () => {
+      if (
+        memory.current !== current ||
+        current.seen !== key ||
+        scrollRef.current !== body
+      )
+        return
+      // On Back the saved control may be thousands of rows down. Wait until
+      // the lists have their full height. Give way to a recheck or user input.
+      if (saved) {
+        if (
+          body.ariaBusy === 'true' ||
+          current.snapshots.get(key) !== saved ||
+          document.activeElement !== focus ||
+          body.scrollTop !== 0
+        )
+          return
+        if (body.querySelector('ul[aria-busy="true"]')) {
+          requestAnimationFrame(restore)
+          return
+        }
+      }
+      body.scrollTop = saved?.scroll ?? 0
+      if (!saved?.focus) return
+      const control = body.querySelector<HTMLElement>(
+        `[data-detail-focus="${CSS.escape(saved.focus)}"]`,
+      )
+      if (usable(control)) control.focus({ preventScroll: true })
+    }
+    requestAnimationFrame(restore)
   }
   return {
     open,
-    knownTitle: () =>
-      snapshots.current.get(detailTargetKey(target))?.title ??
-      page.current?.opener?.querySelector('[data-issue-title]')?.textContent ??
-      null,
     scrollRef,
     ready,
     restorePage,
-    backLabel: () => parents.current.get(detailTargetKey(target))?.at(-1)?.title ?? null,
+    backLabel: (): string | null =>
+      revalidating
+        ? null
+        : (remembered().parents.get(detailTargetKey(target))?.at(-1)?.title ?? null),
     back: () => {
-      const previous = parents.current.get(detailTargetKey(target))?.at(-1)
+      if (revalidating) return
+      const previous = remembered().parents.get(detailTargetKey(target))?.at(-1)
       capture()
       if (previous) change(previous.target, { replace: true })
     },

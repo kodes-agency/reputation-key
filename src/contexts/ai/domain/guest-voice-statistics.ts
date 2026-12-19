@@ -212,10 +212,23 @@ function clampRating(rating: number): number {
   return Math.min(5, Math.max(1, rating))
 }
 
-function averageRatings(ratings: readonly number[]): number | null {
-  if (ratings.length === 0) return null
-  const total = ratings.reduce((sum, rating) => sum + clampRating(rating), 0)
-  return total / ratings.length
+/** A sample can arrive as individual ratings or as counts at 1 through 5 stars. */
+type RatingSample = readonly number[] | Readonly<{ counts: readonly number[] }>
+
+function summariseRatings(sample: RatingSample) {
+  let count = 0
+  let total = 0
+  if ('counts' in sample) {
+    // Keep a counted window compact even when it feeds thousands of issues.
+    for (const [index, frequency] of sample.counts.entries()) {
+      count += frequency
+      total += (index + 1) * frequency
+    }
+  } else {
+    count = sample.length
+    for (const rating of sample) total += clampRating(rating)
+  }
+  return { count, average: count === 0 ? null : total / count }
 }
 
 function roundToNearestFiveHundredths(value: number): number {
@@ -227,24 +240,24 @@ export function starsWhenMentioned({
   otherRatings,
   allReviewsInWindow,
 }: Readonly<{
-  mentionedRatings: readonly number[]
-  otherRatings: readonly number[]
+  mentionedRatings: RatingSample
+  otherRatings: RatingSample
   allReviewsInWindow: number
 }>): StarsWhenMentionedResult {
-  const mentionedAverage = averageRatings(mentionedRatings)
-  const othersAverage = averageRatings(otherRatings)
+  const { count, average: mentionedAverage } = summariseRatings(mentionedRatings)
+  const { average: othersAverage } = summariseRatings(otherRatings)
   if (mentionedAverage === null || othersAverage === null) {
     return { mentionedAverage, othersAverage, gap: null, upTo: null }
   }
 
   const gap = othersAverage - mentionedAverage
-  if (mentionedRatings.length < 3) {
+  if (count < 3) {
     return { mentionedAverage, othersAverage, gap, upTo: null }
   }
 
   // Only the positive rating gap is recoverable upside; prevalence scales it
   // back to the whole evidence window before display rounding.
-  const weightedGap = (mentionedRatings.length / allReviewsInWindow) * Math.max(0, gap)
+  const weightedGap = (count / allReviewsInWindow) * Math.max(0, gap)
   return {
     mentionedAverage,
     othersAverage,

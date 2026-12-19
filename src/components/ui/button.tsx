@@ -48,8 +48,9 @@ const buttonVariants = cva(
           'size-10 max-md:min-h-(--control-touch) max-md:min-w-(--control-touch)',
         // A link set in a line of text: no height, no padding, the line's own box,
         // and below `md` a 44 px pad around it (`touch-pad.ts`). `touch` makes it a
-        // flex box with the touch size instead, for one that stands alone.
-        inline: `h-auto p-0 ${PHONE_TOUCH_PAD}`,
+        // flex box with the touch size instead, for one that stands alone: no pad,
+        // so a list of such rows is not a positioned layer per row.
+        inline: 'h-auto p-0',
       },
       touch: { true: 'max-md:min-h-(--control-touch)' },
       wrap: { true: 'h-auto min-h-9 whitespace-normal text-balance' },
@@ -60,6 +61,9 @@ const buttonVariants = cva(
       },
     },
     compoundVariants: [
+      { size: 'inline', touch: false, className: PHONE_TOUCH_PAD },
+      // `touch={null}` sets no touch variant, so it keeps the pad too.
+      { size: 'inline', touch: null, className: PHONE_TOUCH_PAD },
       {
         size: 'inline',
         touch: true,
@@ -70,6 +74,7 @@ const buttonVariants = cva(
     defaultVariants: {
       variant: 'default',
       size: 'default',
+      touch: false,
     },
   },
 )
