@@ -8,4 +8,5 @@ export type PortalGoalSetIntent = Readonly<{
 }>
 
 export type PortalGoalSheetIntent =
-  PortalGoalSetIntent | Readonly<{ mode: 'change'; measure: PortalGoalMeasure }>
+  | PortalGoalSetIntent
+  | Readonly<{ mode: 'change'; measure: PortalGoalMeasure }>

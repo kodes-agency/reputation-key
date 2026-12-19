@@ -17,7 +17,9 @@ export type PublicPortalData = PublicPortalResult
  * policy) — retryable; `permission_denied` is the configuration answer.
  */
 export type GuestResponseFormAvailability =
-  'available' | 'permission_denied' | 'unavailable'
+  | 'available'
+  | 'permission_denied'
+  | 'unavailable'
 
 export type PublicPortalLoaderState = {
   guestSession: { csrfNonce: string }

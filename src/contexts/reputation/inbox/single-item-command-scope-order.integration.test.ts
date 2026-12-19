@@ -243,46 +243,43 @@ const commands: ReadonlyArray<readonly [string, SourceType, Run]> = [
   ],
 ]
 
-describe.sequential(
-  'single-item Inbox commands decide Property scope before the revision',
-  () => {
-    it.each(commands)(
-      '%s answers a manager with no grant on the Property with forbidden, and says nothing about the item',
-      async (_name, sourceType, run) => {
-        const repo = await storedRepo(item(sourceType))
+describe.sequential('single-item Inbox commands decide Property scope before the revision', () => {
+  it.each(commands)(
+    '%s answers a manager with no grant on the Property with forbidden, and says nothing about the item',
+    async (_name, sourceType, run) => {
+      const repo = await storedRepo(item(sourceType))
 
-        const refusal: unknown = await run(repo, managerOfAnotherProperty).then(
-          () => null,
-          (error: unknown) => error,
-        )
+      const refusal: unknown = await run(repo, managerOfAnotherProperty).then(
+        () => null,
+        (error: unknown) => error,
+      )
 
-        expect(isInboxError(refusal) ? refusal.code : refusal).toBe('forbidden')
-        expect(isInboxError(refusal) ? refusal.context : refusal).toEqual({
-          propertyId: ITEM_PROPERTY,
-        })
-      },
-    )
+      expect(isInboxError(refusal) ? refusal.code : refusal).toBe('forbidden')
+      expect(isInboxError(refusal) ? refusal.context : refusal).toEqual({
+        propertyId: ITEM_PROPERTY,
+      })
+    },
+  )
 
-    it.each(commands)(
-      '%s still tells a manager who holds the Property that their copy is stale',
-      async (_name, sourceType, run) => {
-        const repo = await storedRepo({
-          ...item(sourceType),
-          propertyId: GRANTED_PROPERTY,
-        })
+  it.each(commands)(
+    '%s still tells a manager who holds the Property that their copy is stale',
+    async (_name, sourceType, run) => {
+      const repo = await storedRepo({
+        ...item(sourceType),
+        propertyId: GRANTED_PROPERTY,
+      })
 
-        const refusal: unknown = await run(repo, managerOfAnotherProperty).then(
-          () => null,
-          (error: unknown) => error,
-        )
+      const refusal: unknown = await run(repo, managerOfAnotherProperty).then(
+        () => null,
+        (error: unknown) => error,
+      )
 
-        expect(isInboxError(refusal) ? refusal.code : refusal).toBe('revision_conflict')
-        expect(isInboxError(refusal) ? refusal.context : refusal).toMatchObject({
-          expectedCommandRevision: STALE_REVISION,
-          currentCommandRevision: STORED_REVISION,
-          currentStatus: 'open',
-        })
-      },
-    )
-  },
-)
+      expect(isInboxError(refusal) ? refusal.code : refusal).toBe('revision_conflict')
+      expect(isInboxError(refusal) ? refusal.context : refusal).toMatchObject({
+        expectedCommandRevision: STALE_REVISION,
+        currentCommandRevision: STORED_REVISION,
+        currentStatus: 'open',
+      })
+    },
+  )
+})

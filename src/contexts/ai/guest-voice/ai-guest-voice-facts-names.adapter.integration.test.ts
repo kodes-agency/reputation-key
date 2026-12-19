@@ -70,111 +70,108 @@ function keyOf(index: number): MentionCorrectionAnalysisKey {
   }
 }
 
-describe.sequential(
-  'a name in a review after a manager sets its mention aside (PostgreSQL)',
-  () => {
-    const db: Database = getDb()
-    const seed = createV3Seed(db, IDS)
-    const facts = createAiGuestVoiceFactsAdapter(db)
-    const corrections = createAiMentionCorrectionStoreAdapter(db)
+describe.sequential('a name in a review after a manager sets its mention aside (PostgreSQL)', () => {
+  const db: Database = getDb()
+  const seed = createV3Seed(db, IDS)
+  const facts = createAiGuestVoiceFactsAdapter(db)
+  const corrections = createAiMentionCorrectionStoreAdapter(db)
 
-    async function readReviews() {
-      const read = await facts.readFacts(seed.scope, PERIOD)
-      if (read === null) throw new Error('expected the Property’s facts')
-      return read
-    }
+  async function readReviews() {
+    const read = await facts.readFacts(seed.scope, PERIOD)
+    if (read === null) throw new Error('expected the Property’s facts')
+    return read
+  }
 
-    const reviewIdsOffered = async () => {
-      const read = await readReviews()
-      const group = read.groups.find(
-        (candidate) => candidate.canonicalThing === 'air conditioning',
-      )
-      if (group === undefined) throw new Error('the seed has no such issue')
-      return pickEvidenceCandidates(read.reviews, group.id, 'complaint').map(
-        (candidate) => candidate.reviewId,
-      )
-    }
+  const reviewIdsOffered = async () => {
+    const read = await readReviews()
+    const group = read.groups.find(
+      (candidate) => candidate.canonicalThing === 'air conditioning',
+    )
+    if (group === undefined) throw new Error('the seed has no such issue')
+    return pickEvidenceCandidates(read.reviews, group.id, 'complaint').map(
+      (candidate) => candidate.reviewId,
+    )
+  }
 
-    beforeAll(async () => {
-      await seed.setUp()
-      for (const review of REVIEWS) await seed.addReview(review)
-      await seed.seal()
-    })
+  beforeAll(async () => {
+    await seed.setUp()
+    for (const review of REVIEWS) await seed.addReview(review)
+    await seed.seal()
+  })
 
-    afterAll(async () => {
-      await seed.tearDown()
-    })
+  afterAll(async () => {
+    await seed.tearDown()
+  })
 
-    it('flags the review whose answer names a person, and only that one', async () => {
-      const { reviews } = await readReviews()
+  it('flags the review whose answer names a person, and only that one', async () => {
+    const { reviews } = await readReviews()
 
-      expect(reviews.map((review) => [review.reviewId, review.namesAPerson])).toEqual([
-        [seededReviewId(IDS, 1), true],
-        [seededReviewId(IDS, 2), false],
-      ])
-      // The named review is not offered as a quote for the other problem it states.
-      await expect(reviewIdsOffered()).resolves.toEqual([seededReviewId(IDS, 2)])
-    })
+    expect(reviews.map((review) => [review.reviewId, review.namesAPerson])).toEqual([
+      [seededReviewId(IDS, 1), true],
+      [seededReviewId(IDS, 2), false],
+    ])
+    // The named review is not offered as a quote for the other problem it states.
+    await expect(reviewIdsOffered()).resolves.toEqual([seededReviewId(IDS, 2)])
+  })
 
-    it('keeps the flag, and the review out of the quotes, when the named mention is removed', async () => {
-      await expect(
-        corrections.apply({
-          key: keyOf(1),
-          fences: FENCES,
-          mentionOrdinal: 0,
-          command: { kind: 'remove_topic' },
-          correctedBy: 'a-manager',
-          correctedAt: new Date('2026-10-30T12:00:00.000Z'),
-        }),
-      ).resolves.toEqual({ status: 'applied', mentionOrdinals: [0] })
-
-      const { reviews } = await readReviews()
-      const first = reviews.find((review) => review.reviewId === seededReviewId(IDS, 1))
-      // The counts no longer have the staff mention...
-      expect(first?.mentions.map((mention) => mention.topic)).toEqual([
-        'facilities_equipment',
-      ])
-      expect(first?.mentions.every((mention) => mention.namesPerson === null)).toBe(true)
-      // ...but the name is still in the review, so it is still not quotable.
-      expect(first?.namesAPerson).toBe(true)
-      await expect(reviewIdsOffered()).resolves.toEqual([seededReviewId(IDS, 2)])
-    })
-
-    it('maps corrected thing and cause without clearing the review-wide names safeguard', async () => {
-      await corrections.apply({
+  it('keeps the flag, and the review out of the quotes, when the named mention is removed', async () => {
+    await expect(
+      corrections.apply({
         key: keyOf(1),
         fences: FENCES,
-        mentionOrdinal: 1,
-        command: { kind: 'change_cause', thing: 'shower', issue: 'cold' },
+        mentionOrdinal: 0,
+        command: { kind: 'remove_topic' },
         correctedBy: 'a-manager',
-        correctedAt: new Date('2026-10-30T12:00:00Z'),
-      })
-      try {
-        const { reviews } = await readReviews()
-        const named = reviews.find((r) => r.reviewId === seededReviewId(IDS, 1))
-        expect(named).toMatchObject({ namesAPerson: true })
-        expect(named?.mentions.find((m) => m.mentionOrdinal === 1)).toMatchObject({
-          thing: 'shower',
-          cause: 'cold',
-        })
-        expect(await reviewIdsOffered()).not.toContain(seededReviewId(IDS, 1))
-      } finally {
-        await corrections.clear({ key: keyOf(1), fences: FENCES, mentionOrdinal: 1 })
-      }
+        correctedAt: new Date('2026-10-30T12:00:00.000Z'),
+      }),
+    ).resolves.toEqual({ status: 'applied', mentionOrdinals: [0] })
+
+    const { reviews } = await readReviews()
+    const first = reviews.find((review) => review.reviewId === seededReviewId(IDS, 1))
+    // The counts no longer have the staff mention...
+    expect(first?.mentions.map((mention) => mention.topic)).toEqual([
+      'facilities_equipment',
+    ])
+    expect(first?.mentions.every((mention) => mention.namesPerson === null)).toBe(true)
+    // ...but the name is still in the review, so it is still not quotable.
+    expect(first?.namesAPerson).toBe(true)
+    await expect(reviewIdsOffered()).resolves.toEqual([seededReviewId(IDS, 2)])
+  })
+
+  it('maps corrected thing and cause without clearing the review-wide names safeguard', async () => {
+    await corrections.apply({
+      key: keyOf(1),
+      fences: FENCES,
+      mentionOrdinal: 1,
+      command: { kind: 'change_cause', thing: 'shower', issue: 'cold' },
+      correctedBy: 'a-manager',
+      correctedAt: new Date('2026-10-30T12:00:00Z'),
     })
-
-    it('is the same once the correction is taken away', async () => {
-      await expect(
-        corrections.clear({ key: keyOf(1), fences: FENCES, mentionOrdinal: 0 }),
-      ).resolves.toEqual({ status: 'cleared', mentionOrdinals: [0] })
-
+    try {
       const { reviews } = await readReviews()
-      const first = reviews.find((review) => review.reviewId === seededReviewId(IDS, 1))
-      expect(first?.mentions.map((mention) => mention.topic)).toEqual([
-        'staff_service',
-        'facilities_equipment',
-      ])
-      expect(first?.namesAPerson).toBe(true)
-    })
-  },
-)
+      const named = reviews.find((r) => r.reviewId === seededReviewId(IDS, 1))
+      expect(named).toMatchObject({ namesAPerson: true })
+      expect(named?.mentions.find((m) => m.mentionOrdinal === 1)).toMatchObject({
+        thing: 'shower',
+        cause: 'cold',
+      })
+      expect(await reviewIdsOffered()).not.toContain(seededReviewId(IDS, 1))
+    } finally {
+      await corrections.clear({ key: keyOf(1), fences: FENCES, mentionOrdinal: 1 })
+    }
+  })
+
+  it('is the same once the correction is taken away', async () => {
+    await expect(
+      corrections.clear({ key: keyOf(1), fences: FENCES, mentionOrdinal: 0 }),
+    ).resolves.toEqual({ status: 'cleared', mentionOrdinals: [0] })
+
+    const { reviews } = await readReviews()
+    const first = reviews.find((review) => review.reviewId === seededReviewId(IDS, 1))
+    expect(first?.mentions.map((mention) => mention.topic)).toEqual([
+      'staff_service',
+      'facilities_equipment',
+    ])
+    expect(first?.namesAPerson).toBe(true)
+  })
+})

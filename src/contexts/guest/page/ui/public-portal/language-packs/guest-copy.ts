@@ -11,7 +11,13 @@ import type { GuestLanguagePackV2, GuestLocale } from '#/shared/domain/guest-loc
 // "visit", never a "stay", and no text names a kind of place.
 
 export type GuestCopyPlaceholder =
-  'name' | 'word' | 'stars' | 'time' | 'date' | 'zone' | 'count'
+  | 'name'
+  | 'word'
+  | 'stars'
+  | 'time'
+  | 'date'
+  | 'zone'
+  | 'count'
 
 export const GUEST_COPY_PLACEHOLDERS = {
   // Page chrome: language chip and sheet, footer, visit notice, logo.

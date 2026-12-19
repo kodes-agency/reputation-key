@@ -76,7 +76,10 @@ export type DelayedDecisionRequest = Readonly<{
 }>
 
 export type DelayedDenyReason =
-  CapabilityDenyReason | 'missing_scope' | 'capability_mismatch' | 'unknown_action'
+  | CapabilityDenyReason
+  | 'missing_scope'
+  | 'capability_mismatch'
+  | 'unknown_action'
 
 export type DelayedDecision = Readonly<{
   allowed: boolean

@@ -25,7 +25,9 @@ export type DistributedRefreshSingleFlight = Readonly<{
 }>
 
 export type RefreshCoordinationErrorCode =
-  'coordination_unavailable' | 'coordination_deadline_exceeded' | 'leadership_lost'
+  | 'coordination_unavailable'
+  | 'coordination_deadline_exceeded'
+  | 'leadership_lost'
 
 export type RefreshCoordinationError = Error &
   Readonly<{

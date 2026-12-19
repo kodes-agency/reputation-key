@@ -41,7 +41,7 @@ check found, and gold v1.1 applies it:
   that became identical (same topic, null thing, same polarity) were merged the way the
   production normalizer merges them.
 - Three causes the stored contract could not hold as written were reworded: `check-in: 30
-minutes` (cl-0090), `wait: 40 minutes` (cl-0179) and a cause that repeated the review
+  minutes` (cl-0090), `wait: 40 minutes` (cl-0179) and a cause that repeated the review
   (cl-0147). The harness now finds no gold label its normalizer would change.
 - 24 reviews were added to measure Urgent in Bulgarian and Spanish, which the set could not
   measure before: 14 true Urgent cases (6 safety, 4 health, 2 discrimination, 2 legal threat,

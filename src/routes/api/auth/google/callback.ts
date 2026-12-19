@@ -24,7 +24,10 @@ import { isOAuthStateInvalidError } from '#/contexts/integration/server/error-he
  * `scope_not_granted` is the same screen with Business Profile access unticked.
  */
 type CallbackErrorCode =
-  'connection_failed' | 'account_already_connected' | 'denied' | 'scope_not_granted'
+  | 'connection_failed'
+  | 'account_already_connected'
+  | 'denied'
+  | 'scope_not_granted'
 
 const redirectWithError = (env: Env, code: CallbackErrorCode = 'connection_failed') =>
   new Response(null, {

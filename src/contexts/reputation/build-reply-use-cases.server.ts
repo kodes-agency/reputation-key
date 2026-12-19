@@ -40,7 +40,8 @@ export function wireReplyUseCases(
 ) {
   const draftReplyUseCase = draftReply(input.deps)
   let replyLanguageDetector:
-    Awaited<ReturnType<typeof createCld3ReplyLanguageDetector>> | undefined
+    | Awaited<ReturnType<typeof createCld3ReplyLanguageDetector>>
+    | undefined
   const resolveReplyLanguage: ResolveReplyTemplateLanguage = async (request) => {
     replyLanguageDetector ??= await createCld3ReplyLanguageDetector()
     return resolveConcreteReplyLanguage({ ...request, detector: replyLanguageDetector })

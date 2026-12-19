@@ -85,7 +85,8 @@ export type RightsRequestPlan = Readonly<{
 }>
 
 export type RightsRequestPlanResult =
-  Readonly<{ ok: true; plan: RightsRequestPlan }> | Readonly<{ ok: false; error: string }>
+  | Readonly<{ ok: true; plan: RightsRequestPlan }>
+  | Readonly<{ ok: false; error: string }>
 
 const SHA256 = /^[0-9a-f]{64}$/u
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu

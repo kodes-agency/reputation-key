@@ -87,7 +87,8 @@ export type GoalAssignmentConflict = Readonly<{
  * carried by rows written before the source check went.
  */
 export type GoalScheduledStatusReason =
-  'metric_source_not_active' | 'awaiting_first_full_month'
+  | 'metric_source_not_active'
+  | 'awaiting_first_full_month'
 
 export const GOAL_MAINTENANCE_PAGE_SIZE = 100
 

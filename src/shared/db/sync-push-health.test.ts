@@ -6,7 +6,8 @@ import { readSyncPushHealth } from './sync-push-health'
 
 async function reconciliationQuery(reconcileWithinHours = 6) {
   let selected:
-    { overdue: SQL; oldestAgeMs: SQL; countDrops: SQL; oldestDropAgeMs: SQL } | undefined
+    | { overdue: SQL; oldestAgeMs: SQL; countDrops: SQL; oldestDropAgeMs: SQL }
+    | undefined
   const where = vi.fn(async (_predicate: SQL | undefined) => [
     { overdue: 1, oldestAgeMs: 36_000_000 },
   ])

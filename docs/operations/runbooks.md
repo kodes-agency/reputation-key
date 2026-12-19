@@ -605,7 +605,7 @@ or chat transcript.
    by debug id, browser chunks by release (no per-chunk snippet, which would
    have cost first paint 16.8 KB). Read the `image build (web)` job log
    for `sentry-cli` and `[sentry-vite-plugin] Error` lines; `skipping
-source-map upload` means the token is unset. Events from releases built
+   source-map upload` means the token is unset. Events from releases built
    before the upload worked stay unreadable.
 
 **Containment:** Do not disable monitoring, and do not deploy an earlier image:
@@ -865,15 +865,15 @@ each family. It contains no tenant or payload content.
    identity and capability policy with the row's processor/capability/schedule.
    A quarantined family with a scheduler is a containment failure; do not redrive it. Review the
    entry, then dry-run `pnpm ops quarantine discard <id> --operator
-<registered-operator>` before applying it with `--reason <incident-reason>
---apply --yes ops:quarantine`.
+   <registered-operator>` before applying it with `--reason <incident-reason>
+   --apply --yes ops:quarantine`.
    For `schedule_denied`, the worker's `delayed execution denied — terminal`
    error for that job names the policy `reason`. Every schedule row is
    tenant-cross or unscoped, so the denial is a catalogue or policy defect, not
    a kill switch.
 3. For missed objectives, stalled work, repair-required state, or dead letters,
    inspect the original queue and run `pnpm ops quarantine list --operator
-<registered-operator>` before applying the row's exact repair command.
+   <registered-operator>` before applying the row's exact repair command.
    The row's failure times say which latch holds. On an active scheduled row
    (`posture` is `active`, `schedule` is not `none`), a `lastScheduleFailureAt`
    later than `lastSucceededAt` is a failed firing. It has no quarantine entry,
@@ -884,9 +884,9 @@ each family. It contains no tenant or payload content.
    still failing. Once the cause is fixed, any later success clears a failed
    firing, so a daily family need not wait a day where an enqueue command exists:
    `pnpm ops purge retention --operator <registered-operator> --reason
-<incident-reason> --apply --yes ops:purge` reruns `retention-sweep` (§10), and
+   <incident-reason> --apply --yes ops:purge` reruns `retention-sweep` (§10), and
    `pnpm ops refresh reviews --operator <registered-operator> --reason
-<incident-reason> --apply` reruns the hourly `refresh-expiring-reviews`. The
+   <incident-reason> --apply` reruns the hourly `refresh-expiring-reviews`. The
    other daily families, `quarantine-ttl-sweep` and
    `reconcile-gbp-notification-subscriptions`, have no rerun command
    (`pnpm ops gbp-subscribe` only reports and refuses `--apply`), so they wait
@@ -2275,7 +2275,7 @@ are not edited. Per Property, dry run first:
    with the number the incident expects; a smaller count means some reviews
    dropped out and their targets still count.
 2. `pnpm ops inbox exclude-restated-revision-targets <propertyId> --operator <id>
---reason <text> --ticket <ref> --apply` records one
+   --reason <text> --ticket <ref> --apply` records one
    `inbox_response_target_exclusions` row per candidate and cancels the pending
    reminder slots of those cycles. It moves nothing else: items stay open or
    closed as they were, assignment and escalation are untouched, and a later real

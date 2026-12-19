@@ -65,156 +65,153 @@ const SEEDS = [
   { id: DAILY_B, propertyId: PROPERTY_B, category: 'recognition', cadence: 'daily' },
 ] as const
 
-describe.sequential(
-  'one-click unsubscribe after queue retention (real PostgreSQL)',
-  () => {
-    let lease: TestLease
-    let db: Database
+describe.sequential('one-click unsubscribe after queue retention (real PostgreSQL)', () => {
+  let lease: TestLease
+  let db: Database
 
-    const cleanUp = async () => {
+  const cleanUp = async () => {
+    await db
+      .delete(notificationDigestBatches)
+      .where(eq(notificationDigestBatches.organizationId, ORG))
+    await db
+      .delete(notificationPreferences)
+      .where(eq(notificationPreferences.organizationId, ORG))
+    await db.delete(notifications).where(eq(notifications.organizationId, ORG))
+    // Cascades the queue rows and any unsubscribe scope kept for them.
+    await db.delete(properties).where(eq(properties.organizationId, ORG))
+  }
+
+  beforeAll(async () => {
+    lease = await acquireTestLease(getEnv().DATABASE_URL)
+    db = drizzle(lease.pool) as Database
+  })
+
+  beforeEach(async () => {
+    await cleanUp()
+    await db.insert(properties).values(
+      [PROPERTY_A, PROPERTY_B].map((id, index) => ({
+        id,
+        organizationId: ORG,
+        name: `Retention ${index}`,
+        slug: `one-click-unsubscribe-retention-${index}`,
+        timezone: 'UTC',
+      })),
+    )
+    await db.insert(notifications).values(
+      SEEDS.map((seed, index) => ({
+        id: `86000000-0000-4000-8000-00000000010${index}`,
+        userId: USER,
+        organizationId: ORG,
+        propertyId: seed.propertyId,
+        type: 'review.created',
+        category: seed.category,
+        resourceType: 'inbox_item',
+        resourceId: `one-click-retention-${index}`,
+        eventId: `one-click-retention-event-${index}`,
+        title: 'Notification',
+        payload: {},
+      })),
+    )
+    await db.insert(notificationEmailQueue).values(
+      SEEDS.map((seed, index) => ({
+        id: seed.id,
+        notificationId: `86000000-0000-4000-8000-00000000010${index}`,
+        userId: USER,
+        organizationId: ORG,
+        propertyId: seed.propertyId,
+        category: seed.category,
+        cadence: seed.cadence,
+        idempotencyKey: `one-click-retention-${index}`,
+        createdAt: NOW,
+        updatedAt: NOW,
+      })),
+    )
+  })
+
+  afterAll(async () => {
+    if (db) await cleanUp()
+    await lease?.release()
+  })
+
+  /** What the 90-day sweep leaves behind: no queue row, no batch. */
+  const runRetention = async () => {
+    await db
+      .delete(notificationDigestBatches)
+      .where(eq(notificationDigestBatches.organizationId, ORG))
+    await db
+      .delete(notificationEmailQueue)
+      .where(eq(notificationEmailQueue.organizationId, ORG))
+  }
+
+  const disabledEmailScopes = async () =>
+    (
       await db
-        .delete(notificationDigestBatches)
-        .where(eq(notificationDigestBatches.organizationId, ORG))
-      await db
-        .delete(notificationPreferences)
-        .where(eq(notificationPreferences.organizationId, ORG))
-      await db.delete(notifications).where(eq(notifications.organizationId, ORG))
-      // Cascades the queue rows and any unsubscribe scope kept for them.
-      await db.delete(properties).where(eq(properties.organizationId, ORG))
-    }
+        .select()
+        .from(notificationPreferences)
+        .where(
+          and(
+            eq(notificationPreferences.organizationId, ORG),
+            eq(notificationPreferences.channel, 'email'),
+            eq(notificationPreferences.enabled, false),
+          ),
+        )
+    )
+      .map((row) => `${row.propertyId}:${row.category}`)
+      .sort()
 
-    beforeAll(async () => {
-      lease = await acquireTestLease(getEnv().DATABASE_URL)
-      db = drizzle(lease.pool) as Database
-    })
+  it('still unsubscribes from an urgent email whose queue row retention deleted', async () => {
+    await recordEmailUnsubscribeScope(db, URGENT, ORG, NOW)
+    await markNotificationEmailAccepted(
+      db,
+      URGENT,
+      ORG,
+      PROPERTY_A,
+      'resend-retention-1',
+      NOW,
+    )
+    await runRetention()
 
-    beforeEach(async () => {
-      await cleanUp()
-      await db.insert(properties).values(
-        [PROPERTY_A, PROPERTY_B].map((id, index) => ({
-          id,
-          organizationId: ORG,
-          name: `Retention ${index}`,
-          slug: `one-click-unsubscribe-retention-${index}`,
-          timezone: 'UTC',
-        })),
-      )
-      await db.insert(notifications).values(
-        SEEDS.map((seed, index) => ({
-          id: `86000000-0000-4000-8000-00000000010${index}`,
-          userId: USER,
-          organizationId: ORG,
-          propertyId: seed.propertyId,
-          type: 'review.created',
-          category: seed.category,
-          resourceType: 'inbox_item',
-          resourceId: `one-click-retention-${index}`,
-          eventId: `one-click-retention-event-${index}`,
-          title: 'Notification',
-          payload: {},
-        })),
-      )
-      await db.insert(notificationEmailQueue).values(
-        SEEDS.map((seed, index) => ({
-          id: seed.id,
-          notificationId: `86000000-0000-4000-8000-00000000010${index}`,
-          userId: USER,
-          organizationId: ORG,
-          propertyId: seed.propertyId,
-          category: seed.category,
-          cadence: seed.cadence,
-          idempotencyKey: `one-click-retention-${index}`,
-          createdAt: NOW,
-          updatedAt: NOW,
-        })),
-      )
-    })
+    await expect(
+      createOneClickUnsubscribeRepository(db).apply(
+        { kind: 'email', id: URGENT },
+        DAYS_LATER,
+      ),
+    ).resolves.toBe(1)
+    expect(await disabledEmailScopes()).toEqual([`${PROPERTY_A}:urgent_operational`])
+  })
 
-    afterAll(async () => {
-      if (db) await cleanUp()
-      await lease?.release()
-    })
-
-    /** What the 90-day sweep leaves behind: no queue row, no batch. */
-    const runRetention = async () => {
-      await db
-        .delete(notificationDigestBatches)
-        .where(eq(notificationDigestBatches.organizationId, ORG))
-      await db
-        .delete(notificationEmailQueue)
-        .where(eq(notificationEmailQueue.organizationId, ORG))
-    }
-
-    const disabledEmailScopes = async () =>
-      (
-        await db
-          .select()
-          .from(notificationPreferences)
-          .where(
-            and(
-              eq(notificationPreferences.organizationId, ORG),
-              eq(notificationPreferences.channel, 'email'),
-              eq(notificationPreferences.enabled, false),
-            ),
-          )
-      )
-        .map((row) => `${row.propertyId}:${row.category}`)
-        .sort()
-
-    it('still unsubscribes from an urgent email whose queue row retention deleted', async () => {
-      await recordEmailUnsubscribeScope(db, URGENT, ORG, NOW)
-      await markNotificationEmailAccepted(
-        db,
-        URGENT,
-        ORG,
-        PROPERTY_A,
-        'resend-retention-1',
-        NOW,
-      )
-      await runRetention()
-
-      await expect(
-        createOneClickUnsubscribeRepository(db).apply(
-          { kind: 'email', id: URGENT },
-          DAYS_LATER,
-        ),
-      ).resolves.toBe(1)
-      expect(await disabledEmailScopes()).toEqual([`${PROPERTY_A}:urgent_operational`])
-    })
-
-    it('still unsubscribes from a digest whose batch and rows retention deleted', async () => {
-      const memberIds = [DAILY_A, DAILY_B]
-      const memberDigest = digestMemberSet(memberIds)
-      await prepareDigestBatch(db, {
-        id: BATCH,
+  it('still unsubscribes from a digest whose batch and rows retention deleted', async () => {
+    const memberIds = [DAILY_A, DAILY_B]
+    const memberDigest = digestMemberSet(memberIds)
+    await prepareDigestBatch(db, {
+      id: BATCH,
+      organizationId: ORG,
+      userId: USER,
+      localDate: '2026-08-26',
+      memberIds,
+      memberDigest,
+      contentDigest: digestProviderRequest(FROZEN_REQUEST),
+      providerRequest: FROZEN_REQUEST,
+      providerIdempotencyKey: digestBatchIdempotencyKey({
         organizationId: ORG,
         userId: USER,
         localDate: '2026-08-26',
-        memberIds,
+        batchId: BATCH,
         memberDigest,
-        contentDigest: digestProviderRequest(FROZEN_REQUEST),
-        providerRequest: FROZEN_REQUEST,
-        providerIdempotencyKey: digestBatchIdempotencyKey({
-          organizationId: ORG,
-          userId: USER,
-          localDate: '2026-08-26',
-          batchId: BATCH,
-          memberDigest,
-        }),
-        unsubscribeKeyVersion: 'v1',
-        preparedAt: NOW,
-      })
-      await runRetention()
-
-      await expect(
-        createOneClickUnsubscribeRepository(db).apply(
-          { kind: 'digest', id: BATCH },
-          DAYS_LATER,
-        ),
-      ).resolves.toBe(2)
-      expect(await disabledEmailScopes()).toEqual(
-        [`${PROPERTY_A}:workflow_collaboration`, `${PROPERTY_B}:recognition`].sort(),
-      )
+      }),
+      unsubscribeKeyVersion: 'v1',
+      preparedAt: NOW,
     })
-  },
-)
+    await runRetention()
+
+    await expect(
+      createOneClickUnsubscribeRepository(db).apply(
+        { kind: 'digest', id: BATCH },
+        DAYS_LATER,
+      ),
+    ).resolves.toBe(2)
+    expect(await disabledEmailScopes()).toEqual(
+      [`${PROPERTY_A}:workflow_collaboration`, `${PROPERTY_B}:recognition`].sort(),
+    )
+  })
+})

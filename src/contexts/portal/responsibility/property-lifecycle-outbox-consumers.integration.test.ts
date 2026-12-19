@@ -185,53 +185,50 @@ beforeEach(async () => {
   await seedPortals()
 })
 
-describe.sequential(
-  'Portal responsibility across a Property Restore (PostgreSQL)',
-  () => {
-    it('raises the recovery fact again for each live Portal that still has no manager', async () => {
-      await setLifecycle('active', 2)
-      const consumer = restoreConsumer()
-      const restored = await recordRestore()
+describe.sequential('Portal responsibility across a Property Restore (PostgreSQL)', () => {
+  it('raises the recovery fact again for each live Portal that still has no manager', async () => {
+    await setLifecycle('active', 2)
+    const consumer = restoreConsumer()
+    const restored = await recordRestore()
 
-      await expect(consumer.handler(restored)).resolves.toEqual({ status: 'applied' })
+    await expect(consumer.handler(restored)).resolves.toEqual({ status: 'applied' })
 
-      expect(await recoveryFacts()).toEqual([
-        { portal_id: UNSTAFFED, property_id: PROPERTY, recorded_at: RESTORED_AT },
-        { portal_id: UNSTAFFED_DRAFT, property_id: PROPERTY, recorded_at: RESTORED_AT },
-      ])
+    expect(await recoveryFacts()).toEqual([
+      { portal_id: UNSTAFFED, property_id: PROPERTY, recorded_at: RESTORED_AT },
+      { portal_id: UNSTAFFED_DRAFT, property_id: PROPERTY, recorded_at: RESTORED_AT },
+    ])
+  })
+
+  it('raises it once however often the fact is delivered', async () => {
+    await setLifecycle('active', 2)
+    const consumer = restoreConsumer()
+    const restored = await recordRestore()
+
+    await consumer.handler(restored)
+    await expect(consumer.handler(restored)).resolves.toEqual({ status: 'duplicate' })
+
+    expect(await recoveryFacts()).toHaveLength(2)
+  })
+
+  it('stays silent when the Property was archived again before delivery', async () => {
+    await setLifecycle('archived', 3)
+    const consumer = restoreConsumer()
+    const restored = await recordRestore()
+
+    await expect(consumer.handler(restored)).resolves.toEqual({ status: 'obsolete' })
+
+    expect(await recoveryFacts()).toEqual([])
+  })
+
+  it('runs under a Property-scoped catalogue row', () => {
+    const row = ENTRY_POINT_CATALOGUE.find(
+      (candidate) =>
+        candidate.kind === 'consumer' && candidate.name === restoreConsumer().module,
+    )
+
+    expect(row).toMatchObject({
+      name: 'portal.property-lifecycle',
+      resourceScope: 'property',
     })
-
-    it('raises it once however often the fact is delivered', async () => {
-      await setLifecycle('active', 2)
-      const consumer = restoreConsumer()
-      const restored = await recordRestore()
-
-      await consumer.handler(restored)
-      await expect(consumer.handler(restored)).resolves.toEqual({ status: 'duplicate' })
-
-      expect(await recoveryFacts()).toHaveLength(2)
-    })
-
-    it('stays silent when the Property was archived again before delivery', async () => {
-      await setLifecycle('archived', 3)
-      const consumer = restoreConsumer()
-      const restored = await recordRestore()
-
-      await expect(consumer.handler(restored)).resolves.toEqual({ status: 'obsolete' })
-
-      expect(await recoveryFacts()).toEqual([])
-    })
-
-    it('runs under a Property-scoped catalogue row', () => {
-      const row = ENTRY_POINT_CATALOGUE.find(
-        (candidate) =>
-          candidate.kind === 'consumer' && candidate.name === restoreConsumer().module,
-      )
-
-      expect(row).toMatchObject({
-        name: 'portal.property-lifecycle',
-        resourceScope: 'property',
-      })
-    })
-  },
-)
+  })
+})

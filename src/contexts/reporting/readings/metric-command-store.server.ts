@@ -105,7 +105,8 @@ async function resolveSupersededReading(
 }
 
 type ReadingInsertion =
-  Readonly<{ inserted: true }> | Readonly<{ inserted: false; existingReadingId: string }>
+  | Readonly<{ inserted: true }>
+  | Readonly<{ inserted: false; existingReadingId: string }>
 
 async function existingReadingId(
   tx: MetricTx,

@@ -10,7 +10,12 @@ afterEach(() => {
 })
 
 type WorkerBootOutcome =
-  'ready' | 'exited' | 'failed' | 'late-exit' | 'late-failure' | 'stalled'
+  | 'ready'
+  | 'exited'
+  | 'failed'
+  | 'late-exit'
+  | 'late-failure'
+  | 'stalled'
 
 function workerState(outcome: WorkerBootOutcome, elapsed: number, args: string[]) {
   if (args.includes('{{.State.ExitCode}}')) return '1'

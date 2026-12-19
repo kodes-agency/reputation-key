@@ -24,7 +24,11 @@ import type { Portal, PortalLink, PortalLinkCategory } from './types'
  * it is never reported as approved.
  */
 export type PortalLinktreeDestinationState =
-  'approved' | 'pending' | 'disabled' | 'quarantined' | 'unclassified'
+  | 'approved'
+  | 'pending'
+  | 'disabled'
+  | 'quarantined'
+  | 'unclassified'
 
 export type PortalLinktreeDestination = Readonly<{
   state: PortalLinktreeDestinationState

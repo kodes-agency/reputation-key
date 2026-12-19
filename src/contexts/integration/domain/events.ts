@@ -118,7 +118,9 @@ export type IntegrationPropertyImportRetentionReleased = Readonly<{
 }>
 
 export type GoogleReviewPushNotificationKind =
-  'NEW_REVIEW' | 'UPDATED_REVIEW' | 'REVIEW_CHANGED'
+  | 'NEW_REVIEW'
+  | 'UPDATED_REVIEW'
+  | 'REVIEW_CHANGED'
 
 /**
  * Durable, identifier-only handoff from authenticated GBP push ingress.

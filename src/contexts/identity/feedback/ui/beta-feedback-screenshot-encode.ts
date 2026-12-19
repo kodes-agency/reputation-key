@@ -60,7 +60,10 @@ export type PreparedScreenshot = Size &
   }>
 
 export type ScreenshotRefusal =
-  'not_an_image' | 'too_large_to_read' | 'unreadable' | 'too_detailed'
+  | 'not_an_image'
+  | 'too_large_to_read'
+  | 'unreadable'
+  | 'too_detailed'
 
 export type ScreenshotPreparation =
   | Readonly<{ ok: true; prepared: PreparedScreenshot }>

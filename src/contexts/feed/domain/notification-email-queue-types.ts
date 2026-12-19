@@ -34,13 +34,21 @@ export type ProviderStateTransition = Readonly<{
  * the message in flight, unlike the queue's own pre-send `delayed`.
  */
 export type ProviderDeliveryState =
-  'delivered' | 'delivery_delayed' | 'bounced' | 'complained' | 'failed' | 'suppressed'
+  | 'delivered'
+  | 'delivery_delayed'
+  | 'bounced'
+  | 'complained'
+  | 'failed'
+  | 'suppressed'
 
 /** Why the provider refused an address for good. */
 export type EmailSuppressionReason = 'bounced' | 'complained' | 'suppressed'
 
 export type NotificationDigestBatchState =
-  'prepared' | 'retryable' | 'accepted' | 'terminal'
+  | 'prepared'
+  | 'retryable'
+  | 'accepted'
+  | 'terminal'
 
 /**
  * The exact provider request a batch was frozen with, minus its idempotency

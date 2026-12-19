@@ -36,7 +36,9 @@ export type PortalGroupFence = Readonly<{
 
 /** Why a membership ended; free text in the table, closed here. */
 export type MembershipEndReason =
-  'removed_from_group' | 'moved_to_group' | 'group_archived'
+  | 'removed_from_group'
+  | 'moved_to_group'
+  | 'group_archived'
 
 export type ActiveMembership = Readonly<{
   id: string

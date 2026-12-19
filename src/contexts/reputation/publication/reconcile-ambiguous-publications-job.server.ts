@@ -107,7 +107,13 @@ type SweepCounts = {
 type Cursor = Readonly<{ reconcileDueAt: Date; id: string }>
 type Logger = ReconcileSweepDeps['logger']
 type RowOutcome =
-  'healed' | 'deferred' | 'advanced' | 'terminal' | 'settled' | 'superseded' | 'failed'
+  | 'healed'
+  | 'deferred'
+  | 'advanced'
+  | 'terminal'
+  | 'settled'
+  | 'superseded'
+  | 'failed'
 /** A provider read result, or null when the read failed or threw. */
 type ProviderOutcome = ReconcilePublicationOutcome['outcome'] | null
 

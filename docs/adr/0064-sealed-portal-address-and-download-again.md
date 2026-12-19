@@ -39,7 +39,7 @@ reveals, and it must leave a trace of who was handed what.
    `address_encryption_key_version` beside the hash. The format is AES-256-GCM
    with a 12-byte random IV, laid out `iv:tag:ciphertext` (base64), and the
    authenticated data is `[format, organization, property, portal, token id,
-token version]`. A ciphertext copied to another tenant, Portal, token or
+   token version]`. A ciphertext copied to another tenant, Portal, token or
    version does not open. It is the third ciphertext format in the tree
    (`portal-address-cipher.ts`) and is registered as an owner in
    `ciphertext-format-singleton.test.ts`.

@@ -9,7 +9,8 @@ import type { GuestVoiceRange } from '#/shared/dashboard/dashboard-range'
 
 /** What the server function answers: the page, or why there is none to draw. */
 export type GuestVoiceV2Answer =
-  Exclude<GuestVoiceV2Response, Readonly<{ status: 'drafted' }>> | GuestVoiceV2Read
+  | Exclude<GuestVoiceV2Response, Readonly<{ status: 'drafted' }>>
+  | GuestVoiceV2Read
 
 /** The Guest voice page in an answer, or null when the answer is a reason, not a page. */
 export function guestVoiceV2PageOf(

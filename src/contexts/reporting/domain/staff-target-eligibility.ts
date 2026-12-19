@@ -1,6 +1,8 @@
 import type { GoalMetric } from './goal-program'
 export type StaffTargetProblem =
-  'staff_scan_only' | 'staff_scan_targets_disabled' | 'staff_private_ratings_skipped'
+  | 'staff_scan_only'
+  | 'staff_scan_targets_disabled'
+  | 'staff_private_ratings_skipped'
 export function staffTargetProblem(
   portals: readonly Readonly<{ kind?: string; skipPrivateRating?: boolean }>[],
   metric: GoalMetric,

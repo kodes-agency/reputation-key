@@ -87,7 +87,8 @@ export async function withTestDatabaseProvisioningLock<T>(
   await client.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [lockName])
 
   let operationOutcome:
-    Readonly<{ ok: true; value: T }> | Readonly<{ ok: false; error: unknown }>
+    | Readonly<{ ok: true; value: T }>
+    | Readonly<{ ok: false; error: unknown }>
   try {
     operationOutcome = { ok: true, value: await operation() }
   } catch (error) {

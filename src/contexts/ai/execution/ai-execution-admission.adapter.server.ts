@@ -56,7 +56,10 @@ function profileFor(route: string, operationProfileVersion: string) {
 
 function budgetDenial(
   code:
-    'kill_switch' | 'budget_exhausted' | 'capability_unavailable' | 'already_reserved',
+    | 'kill_switch'
+    | 'budget_exhausted'
+    | 'capability_unavailable'
+    | 'already_reserved',
 ): PropertyDenial {
   switch (code) {
     case 'kill_switch':

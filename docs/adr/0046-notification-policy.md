@@ -45,7 +45,7 @@ Rules:
    against their one quiet-hours window (amended 2026-09-23).
 5. Application idempotency outlives the provider's 24-hour dedupe window.
 6. Delivery moves through `pending → accepted →
-delivered|delayed|bounced|complained|failed|suppressed|cancelled`.
+   delivered|delayed|bounced|complained|failed|suppressed|cancelled`.
 7. Optional mail links to preferences; operational mail has no marketing.
 8. Payload parsing admits only Property/resource/status metadata and excludes
    Review text, Guest text/media, sensitive scores, and other employees' data.

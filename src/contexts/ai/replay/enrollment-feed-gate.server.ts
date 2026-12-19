@@ -9,7 +9,8 @@ import type {
 
 /** Why an enrollment's authorization no longer holds. */
 export type EnrollmentSupersessionReason =
-  'authorization_changed' | 'source_epoch_changed'
+  | 'authorization_changed'
+  | 'source_epoch_changed'
 
 /**
  * Whether history may be pinned for an enrollment right now: the verdict of

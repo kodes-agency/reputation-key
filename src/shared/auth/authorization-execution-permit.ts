@@ -1,7 +1,10 @@
 import type { GoogleContentCapability } from '#/shared/domain/google-content-capability'
 
 export type AuthorizationExecutionPermitState =
-  'admitted' | 'started' | 'completed' | 'fenced'
+  | 'admitted'
+  | 'started'
+  | 'completed'
+  | 'fenced'
 
 export type AuthorizationExecutionPermit = Readonly<{
   id: string
@@ -160,7 +163,8 @@ export function fenceExecutionPermit(
 }
 
 export type ExecutionPermitStartDeadlineRetentionReason =
-  'state_not_admitted' | 'start_deadline_pending'
+  | 'state_not_admitted'
+  | 'start_deadline_pending'
 
 export type ExecutionPermitStartDeadlineSweepResult =
   | Readonly<{

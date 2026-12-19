@@ -36,7 +36,10 @@ export function computeReviewContentHash(
  * lacks fails typecheck at the call site in `reply-operations.server.ts`.
  */
 export type ReplyTextProblem =
-  'empty' | 'too_long' | 'invalid_character' | 'malformed_unicode'
+  | 'empty'
+  | 'too_long'
+  | 'invalid_character'
+  | 'malformed_unicode'
 
 const REPLY_TEXT_UNACCEPTED_CHARACTER =
   "This reply contains a character Google doesn't accept. Remove any unusual control characters and try again."

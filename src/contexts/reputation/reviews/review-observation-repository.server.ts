@@ -42,7 +42,9 @@ const EXPIRY_MOVE_MIN_MS = 24 * 60 * 60 * 1000
 type ReviewRow = typeof reviews.$inferSelect
 
 type ReviewObservationComparison =
-  'backfilled_unverified' | ReviewMaterialComparison | 'out_of_order_ignored'
+  | 'backfilled_unverified'
+  | ReviewMaterialComparison
+  | 'out_of_order_ignored'
 
 export type PersistedReviewObservation = Readonly<{
   review: Review

@@ -34,7 +34,8 @@ export type ReviewCurrentSourceTransitionPermit = Readonly<{
 }>
 
 export type ReviewSourceTransitionAuthorityResult<T> =
-  Readonly<{ status: 'current'; value: T }> | Readonly<{ status: 'obsolete' }>
+  | Readonly<{ status: 'current'; value: T }>
+  | Readonly<{ status: 'obsolete' }>
 
 export type ReviewSourceTransitionAuthority = Readonly<{
   withExactCurrent<T>(

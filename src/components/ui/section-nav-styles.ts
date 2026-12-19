@@ -12,7 +12,13 @@ import { PAGE_GUTTER_BLEED_PHONE, PAGE_GUTTER_X } from '#/components/layout/page
 
 export type SectionNavFrame = 'rail' | 'inline'
 export type SectionNavSlot =
-  'nav' | 'scroller' | 'heading' | 'list' | 'summary' | 'marker' | 'footer'
+  | 'nav'
+  | 'scroller'
+  | 'heading'
+  | 'list'
+  | 'summary'
+  | 'marker'
+  | 'footer'
 
 type FrameStyles = Readonly<Record<SectionNavSlot, string>>
 

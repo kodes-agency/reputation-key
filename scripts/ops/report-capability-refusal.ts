@@ -59,7 +59,8 @@ type ReportArgv = Readonly<{
 }>
 
 type ReportArgvResult =
-  Readonly<{ ok: true; value: ReportArgv }> | Readonly<{ ok: false; error: string }>
+  | Readonly<{ ok: true; value: ReportArgv }>
+  | Readonly<{ ok: false; error: string }>
 
 function extractReportArgv(argv: ReadonlyArray<string>): ReportArgvResult {
   let capability: string | undefined

@@ -49,96 +49,93 @@ const insert = (row: Readonly<Record<string, unknown>>) =>
 
 beforeEach(seedPortal)
 
-describe.sequential(
-  'Portal history repository, published versions (real PostgreSQL)',
-  () => {
-    it('lists the versions newest first, whatever schema version each was written in', async () => {
-      await insert(GOLDEN_V1_ROW)
-      await insert(GOLDEN_V2_BG_PRIMARY_ROW)
-      await insert(GOLDEN_V3_BG_PRIMARY_ROW)
-      const repo = createPortalHistoryRepository(getDb())
+describe.sequential('Portal history repository, published versions (real PostgreSQL)', () => {
+  it('lists the versions newest first, whatever schema version each was written in', async () => {
+    await insert(GOLDEN_V1_ROW)
+    await insert(GOLDEN_V2_BG_PRIMARY_ROW)
+    await insert(GOLDEN_V3_BG_PRIMARY_ROW)
+    const repo = createPortalHistoryRepository(getDb())
 
-      const rows = await repo.listPublishedVersions(ORG, PROPERTY, PORTAL, 10)
+    const rows = await repo.listPublishedVersions(ORG, PROPERTY, PORTAL, 10)
 
-      expect(rows.map((row) => [row.version, row.configuration.schemaVersion])).toEqual([
-        [3, 3],
-        [2, 2],
-        [1, 1],
-      ])
-      expect(rows[0]).toMatchObject({
-        publishedBy: GOLDEN_V3_BG_PRIMARY_ROW.createdBy,
-        publishedAt: GOLDEN_V3_BG_PRIMARY_ROW.createdAt,
-      })
+    expect(rows.map((row) => [row.version, row.configuration.schemaVersion])).toEqual([
+      [3, 3],
+      [2, 2],
+      [1, 1],
+    ])
+    expect(rows[0]).toMatchObject({
+      publishedBy: GOLDEN_V3_BG_PRIMARY_ROW.createdBy,
+      publishedAt: GOLDEN_V3_BG_PRIMARY_ROW.createdAt,
     })
+  })
 
-    it('stops at the limit, keeping the newest', async () => {
-      await insert(GOLDEN_V1_ROW)
-      await insert(GOLDEN_V2_BG_PRIMARY_ROW)
-      await insert(GOLDEN_V3_BG_PRIMARY_ROW)
-      const repo = createPortalHistoryRepository(getDb())
+  it('stops at the limit, keeping the newest', async () => {
+    await insert(GOLDEN_V1_ROW)
+    await insert(GOLDEN_V2_BG_PRIMARY_ROW)
+    await insert(GOLDEN_V3_BG_PRIMARY_ROW)
+    const repo = createPortalHistoryRepository(getDb())
 
-      const rows = await repo.listPublishedVersions(ORG, PROPERTY, PORTAL, 2)
+    const rows = await repo.listPublishedVersions(ORG, PROPERTY, PORTAL, 2)
 
-      expect(rows.map((row) => row.version)).toEqual([3, 2])
+    expect(rows.map((row) => row.version)).toEqual([3, 2])
+  })
+
+  it('leaves out a snapshot whose digest no longer matches', async () => {
+    await insert(GOLDEN_V1_ROW)
+    await insert({
+      ...GOLDEN_V2_BG_PRIMARY_ROW,
+      configurationDigest: GOLDEN_V2_BG_PRIMARY_ROW.configurationDigest.replace(
+        /^./u,
+        (first) => (first === '0' ? '1' : '0'),
+      ),
     })
+    const repo = createPortalHistoryRepository(getDb())
 
-    it('leaves out a snapshot whose digest no longer matches', async () => {
-      await insert(GOLDEN_V1_ROW)
-      await insert({
-        ...GOLDEN_V2_BG_PRIMARY_ROW,
-        configurationDigest: GOLDEN_V2_BG_PRIMARY_ROW.configurationDigest.replace(
-          /^./u,
-          (first) => (first === '0' ? '1' : '0'),
-        ),
-      })
-      const repo = createPortalHistoryRepository(getDb())
+    const rows = await repo.listPublishedVersions(ORG, PROPERTY, PORTAL, 10)
 
-      const rows = await repo.listPublishedVersions(ORG, PROPERTY, PORTAL, 10)
+    expect(rows.map((row) => row.version)).toEqual([1])
+  })
 
-      expect(rows.map((row) => row.version)).toEqual([1])
+  it('says in the log which snapshot stopped verifying, since an immutable one should not', async () => {
+    await insert(GOLDEN_V1_ROW)
+    await insert({
+      ...GOLDEN_V2_BG_PRIMARY_ROW,
+      configurationDigest: GOLDEN_V2_BG_PRIMARY_ROW.configurationDigest.replace(
+        /^./u,
+        (first) => (first === '0' ? '1' : '0'),
+      ),
     })
+    const warn = vi.fn()
+    const logger = { warn, child: () => logger } as unknown as LoggerPort
+    const repo = createPortalHistoryRepository(getDb(), logger)
 
-    it('says in the log which snapshot stopped verifying, since an immutable one should not', async () => {
-      await insert(GOLDEN_V1_ROW)
-      await insert({
-        ...GOLDEN_V2_BG_PRIMARY_ROW,
-        configurationDigest: GOLDEN_V2_BG_PRIMARY_ROW.configurationDigest.replace(
-          /^./u,
-          (first) => (first === '0' ? '1' : '0'),
-        ),
-      })
-      const warn = vi.fn()
-      const logger = { warn, child: () => logger } as unknown as LoggerPort
-      const repo = createPortalHistoryRepository(getDb(), logger)
+    await repo.listPublishedVersions(ORG, PROPERTY, PORTAL, 10)
 
-      await repo.listPublishedVersions(ORG, PROPERTY, PORTAL, 10)
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        portalId: PORTAL,
+        snapshotId: GOLDEN_V2_BG_PRIMARY_ROW.id,
+        version: GOLDEN_V2_BG_PRIMARY_ROW.version,
+      }),
+      expect.stringContaining('no longer verifies'),
+    )
+  })
 
-      expect(warn).toHaveBeenCalledTimes(1)
-      expect(warn).toHaveBeenCalledWith(
-        expect.objectContaining({
-          portalId: PORTAL,
-          snapshotId: GOLDEN_V2_BG_PRIMARY_ROW.id,
-          version: GOLDEN_V2_BG_PRIMARY_ROW.version,
-        }),
-        expect.stringContaining('no longer verifies'),
-      )
-    })
+  it('lists nothing for another Organization or another Property', async () => {
+    await insert(GOLDEN_V1_ROW)
+    const repo = createPortalHistoryRepository(getDb())
 
-    it('lists nothing for another Organization or another Property', async () => {
-      await insert(GOLDEN_V1_ROW)
-      const repo = createPortalHistoryRepository(getDb())
-
-      await expect(
-        repo.listPublishedVersions(OTHER_ORG, PROPERTY, PORTAL, 10),
-      ).resolves.toEqual([])
-      await expect(
-        repo.listPublishedVersions(
-          ORG,
-          propertyId('f0000000-0000-4000-8000-000000000009'),
-          PORTAL,
-          10,
-        ),
-      ).resolves.toEqual([])
-    })
-  },
-)
+    await expect(
+      repo.listPublishedVersions(OTHER_ORG, PROPERTY, PORTAL, 10),
+    ).resolves.toEqual([])
+    await expect(
+      repo.listPublishedVersions(
+        ORG,
+        propertyId('f0000000-0000-4000-8000-000000000009'),
+        PORTAL,
+        10,
+      ),
+    ).resolves.toEqual([])
+  })
+})

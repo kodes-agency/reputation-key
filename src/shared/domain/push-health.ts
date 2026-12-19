@@ -15,7 +15,11 @@
  * `review_first_sightings.first_seen_via` lists the same values.
  */
 export type ReviewFirstSeenVia =
-  'push' | 'push_reconcile' | 'snapshot' | 'head' | 'demand'
+  | 'push'
+  | 'push_reconcile'
+  | 'snapshot'
+  | 'head'
+  | 'demand'
 
 /** A Review with no push accepted this long after it was first seen is MISSED. */
 export const PUSH_MISSED_AFTER_MS = 60 * 60 * 1000

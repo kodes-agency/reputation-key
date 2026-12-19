@@ -17,7 +17,11 @@ export type SqlClient = Readonly<{
 }>
 
 export type ConcurrentIndexResultCode =
-  'ready' | 'created' | 'recreated' | 'advisory_lock_busy' | 'index_invalid'
+  | 'ready'
+  | 'created'
+  | 'recreated'
+  | 'advisory_lock_busy'
+  | 'index_invalid'
 
 export type ConcurrentIndexResult = Readonly<{
   name: string

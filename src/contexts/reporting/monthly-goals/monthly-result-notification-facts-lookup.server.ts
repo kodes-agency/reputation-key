@@ -277,7 +277,10 @@ export const createMonthlyResultNotificationFactsLookup = (
       const subject = factsSubjectOf(row, input.propertyId)
       if (!subject) return null
       const evaluationState = row.evaluationState as
-        'eligible' | 'insufficient_data' | 'unavailable' | 'quarantined'
+        | 'eligible'
+        | 'insufficient_data'
+        | 'unavailable'
+        | 'quarantined'
       if (
         (evaluationState === 'eligible' && typeof row.achieved !== 'boolean') ||
         (evaluationState !== 'eligible' && row.achieved !== null)

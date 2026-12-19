@@ -41,7 +41,11 @@ export type GoogleReplyHeadRow = Readonly<{
   state: 'live' | 'absent'
   change: 'added' | 'edited' | 'deleted' | 'unchanged'
   resolution:
-    'confirmed_on_google' | 'external_current_live' | 'diverged' | 'absent' | 'unchanged'
+    | 'confirmed_on_google'
+    | 'external_current_live'
+    | 'diverged'
+    | 'absent'
+    | 'unchanged'
   provenance: 'repkey_confirmed' | 'external_or_unknown' | 'none'
   matchedReplyId: ReplyId | null
   matchedPublicationCycle: number | null

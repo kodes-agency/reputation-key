@@ -145,7 +145,7 @@ cutover mechanism. This procedure uses the PITR sibling described by
    not rename the source or sibling.
 3. Connect only to that exact sibling. The supported current command path is a
    reviewed checkout through `railway connect
-"$RESTORE_DATABASE_SERVICE_NAME" --tunnel-only`; use the loopback URL it
+   "$RESTORE_DATABASE_SERVICE_NAME" --tunnel-only`; use the loopback URL it
    prints as `DATABASE_URL`. An in-platform invocation is accepted only when
    the URL is the exact `<service>.railway.internal` hostname and Railway's
    injected project/environment identity names the authoritative `closed-beta-v2`
@@ -367,7 +367,7 @@ repository-pinned S3 SDK:
 - report mode (the default) reads the bucket's rules and exits 1 unless one lets
   the app origin `PUT`;
 - `--apply` adds `{AllowedOrigins: [<BETTER_AUTH_URL origin>], AllowedMethods:
-[PUT], AllowedHeaders: [*], MaxAgeSeconds: 3000}` when no rule does, keeps every
+  [PUT], AllowedHeaders: [*], MaxAgeSeconds: 3000}` when no rule does, keeps every
   rule the bucket already has, reads the bucket back and exits 1 unless the rule
   is there. Idempotent; the credentials never leave the process.
 

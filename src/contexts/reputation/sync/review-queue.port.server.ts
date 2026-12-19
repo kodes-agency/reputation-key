@@ -25,7 +25,9 @@ export type SyncPropertyReviewsJobData = JobEnqueueAttribution &
  * configured for new and updated reviews only).
  */
 export type GoogleReviewPushNotificationKind =
-  'NEW_REVIEW' | 'UPDATED_REVIEW' | 'REVIEW_CHANGED'
+  | 'NEW_REVIEW'
+  | 'UPDATED_REVIEW'
+  | 'REVIEW_CHANGED'
 
 /** Identifier-only GBP push work; raw provider resources stay in Redis. */
 export type TargetedGoogleReviewFetchJobData = JobEnqueueAttribution &
@@ -65,7 +67,9 @@ export type ReviewHeadCheckJobData = JobEnqueueAttribution &
   }>
 
 export type ReviewProviderJobData =
-  SyncPropertyReviewsJobData | TargetedGoogleReviewFetchJobData | ReviewHeadCheckJobData
+  | SyncPropertyReviewsJobData
+  | TargetedGoogleReviewFetchJobData
+  | ReviewHeadCheckJobData
 
 export type AddSyncJobOptions = Readonly<{
   jobId?: string

@@ -45,7 +45,11 @@ const METRICS = [
 ] as const
 
 type PerformanceFixtureMode =
-  'complete' | 'partial' | 'zero' | 'quiet_website' | 'no_data'
+  | 'complete'
+  | 'partial'
+  | 'zero'
+  | 'quiet_website'
+  | 'no_data'
 
 // The stub answers every read with these days, ending yesterday: the last 30
 // carry two more of each figure, so a 28-day window against the 28 before reads

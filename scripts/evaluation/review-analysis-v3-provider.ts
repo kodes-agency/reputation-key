@@ -176,7 +176,12 @@ export function acceptEvaluationAnswer(
 }
 
 export type ItemRunStatus =
-  'accepted' | 'output_invalid' | 'refused' | 'truncated' | 'failed' | 'redaction_blocked'
+  | 'accepted'
+  | 'output_invalid'
+  | 'refused'
+  | 'truncated'
+  | 'failed'
+  | 'redaction_blocked'
 
 /** One item in one run: the final normalized label, never the provider's envelope. */
 export type ItemRunResult = Readonly<{

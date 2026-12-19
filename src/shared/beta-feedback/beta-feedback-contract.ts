@@ -124,7 +124,12 @@ export type BetaFeedbackRouteKey =
 export type BetaFeedbackViewport = BetaFeedbackInput['viewport']
 
 export type BetaFeedbackTriageStateView =
-  'new' | 'screened' | 'reproducing' | 'accepted' | 'declined' | 'resolved'
+  | 'new'
+  | 'screened'
+  | 'reproducing'
+  | 'accepted'
+  | 'declined'
+  | 'resolved'
 
 /**
  * What a reporter may see about their own report. Severity, privacy class,

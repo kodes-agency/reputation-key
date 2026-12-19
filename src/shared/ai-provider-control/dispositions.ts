@@ -134,7 +134,10 @@ export type OpenAiRefusal = Readonly<{
 
 export type ProviderRefusalBase = Readonly<{
   disposition:
-    'rate_limited' | 'quota_exhausted' | 'provider_unavailable' | 'provider_refused'
+    | 'rate_limited'
+    | 'quota_exhausted'
+    | 'provider_unavailable'
+    | 'provider_refused'
   providerRetryable: boolean
   usageKnown: boolean
   retryAfterSeconds: number | null

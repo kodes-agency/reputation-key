@@ -65,7 +65,8 @@ type PublicationRequestedPayload = Readonly<{
 /** The shape of a version 2 event; callers settle version 1 events as obsolete first. */
 function parsePublicationRequested(event: ConsumerEvent): PublicationRequestedPayload {
   const payload = validateEventPayload(EVENT_TYPE, event.eventVersion, event.payload) as
-    PublicationRequestedPayload | undefined
+    | PublicationRequestedPayload
+    | undefined
   if (
     !payload ||
     payload.organizationId !== event.organizationId ||

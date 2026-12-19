@@ -342,9 +342,7 @@ describe('getPortalAnalytics: the period and what it is compared with', () => {
       ],
     })
     const getPortalWeeklyReadings = vi.fn(
-      async (
-        ...args: Parameters<PortalAnalyticsRepository['getPortalWeeklyReadings']>
-      ) =>
+      async (...args: Parameters<PortalAnalyticsRepository['getPortalWeeklyReadings']>) =>
         args[6] === 1
           ? [
               { bucket: 2, metricKey: 'portal.qualified_scan', total: 1, count: 1 },

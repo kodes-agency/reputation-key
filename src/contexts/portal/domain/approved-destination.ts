@@ -28,9 +28,15 @@ export const PORTAL_DESTINATION_VALIDATION_VERSION =
  * of the "Sites allowed for links".
  */
 export type PortalApprovedDestinationSource =
-  'recognized' | 'custom' | 'provider' | 'contact'
+  | 'recognized'
+  | 'custom'
+  | 'provider'
+  | 'contact'
 export type PortalApprovedDestinationState =
-  'pending' | 'approved' | 'disabled' | 'quarantined'
+  | 'pending'
+  | 'approved'
+  | 'disabled'
+  | 'quarantined'
 
 export type PortalApprovedDestination = Readonly<{
   id: PortalApprovedDestinationId

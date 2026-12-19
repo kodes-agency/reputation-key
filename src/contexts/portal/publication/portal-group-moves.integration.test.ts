@@ -627,119 +627,116 @@ describe.sequential('createPortalGroup with moves (real PostgreSQL)', () => {
   })
 })
 
-describe.sequential(
-  'group history for the other group commands (real PostgreSQL)',
-  () => {
-    it('records a rename with the previous name and who made it, and nothing for the same name', async () => {
-      const rename = (name: string, previousName: string, at: Date, expected: Date) =>
-        store().updatePortalGroup({
+describe.sequential('group history for the other group commands (real PostgreSQL)', () => {
+  it('records a rename with the previous name and who made it, and nothing for the same name', async () => {
+    const rename = (name: string, previousName: string, at: Date, expected: Date) =>
+      store().updatePortalGroup({
+        organizationId: ORG_A,
+        propertyId: PROPERTY,
+        portalGroupId: GROUP_A,
+        expectedUpdatedAt: expected,
+        name,
+        previousName,
+        changedBy: MANAGER,
+        revision: at,
+        occurredAt: at,
+        event: portalGroupUpdated({
           organizationId: ORG_A,
           propertyId: PROPERTY,
           portalGroupId: GROUP_A,
-          expectedUpdatedAt: expected,
           name,
-          previousName,
-          changedBy: MANAGER,
-          revision: at,
+          sourceAggregateVersion: at.toISOString(),
           occurredAt: at,
-          event: portalGroupUpdated({
-            organizationId: ORG_A,
-            propertyId: PROPERTY,
-            portalGroupId: GROUP_A,
-            name,
-            sourceAggregateVersion: at.toISOString(),
-            occurredAt: at,
-          }),
-        })
-      const later = new Date(MOVED_AT.getTime() + 60_000)
-
-      await rename('Lobby', 'Group A', MOVED_AT, GROUP_REVISION)
-      await rename('Lobby', 'Lobby', later, MOVED_AT)
-
-      expect(await historyRows()).toEqual([
-        expect.objectContaining({
-          group: GROUP_A,
-          kind: 'renamed',
-          name: 'Lobby',
-          previous_name: 'Group A',
-          actor_user_id: MANAGER,
         }),
-      ])
-    })
+      })
+    const later = new Date(MOVED_AT.getTime() + 60_000)
 
-    it('records add, remove and archive with their actor', async () => {
-      const base = { organizationId: ORG_A, propertyId: PROPERTY, portalGroupId: GROUP_A }
-      const t1 = new Date(MOVED_AT.getTime() + 1000)
-      const t2 = new Date(MOVED_AT.getTime() + 2000)
-      const fact = (at: Date) => ({
+    await rename('Lobby', 'Group A', MOVED_AT, GROUP_REVISION)
+    await rename('Lobby', 'Lobby', later, MOVED_AT)
+
+    expect(await historyRows()).toEqual([
+      expect.objectContaining({
+        group: GROUP_A,
+        kind: 'renamed',
+        name: 'Lobby',
+        previous_name: 'Group A',
+        actor_user_id: MANAGER,
+      }),
+    ])
+  })
+
+  it('records add, remove and archive with their actor', async () => {
+    const base = { organizationId: ORG_A, propertyId: PROPERTY, portalGroupId: GROUP_A }
+    const t1 = new Date(MOVED_AT.getTime() + 1000)
+    const t2 = new Date(MOVED_AT.getTime() + 2000)
+    const fact = (at: Date) => ({
+      ...base,
+      portalId: PORTAL_1,
+      sourceAggregateVersion: at.toISOString(),
+      occurredAt: at,
+    })
+    await store().movePortalToGroup({
+      organizationId: ORG_A,
+      propertyId: PROPERTY,
+      portalId: PORTAL_1,
+      changedBy: MANAGER,
+      occurredAt: MOVED_AT,
+      to: {
+        portalGroupId: GROUP_A,
+        expectedUpdatedAt: GROUP_REVISION,
+        revision: MOVED_AT,
+        event: portalAddedToGroup(fact(MOVED_AT)),
+      },
+      from: null,
+    })
+    await store().removePortalFromGroup({
+      ...base,
+      portalId: PORTAL_1,
+      expectedUpdatedAt: MOVED_AT,
+      revision: t1,
+      occurredAt: t1,
+      changedBy: MANAGER,
+      event: portalRemovedFromGroup(fact(t1)),
+    })
+    await store().deletePortalGroup({
+      ...base,
+      expectedUpdatedAt: t1,
+      revision: t2,
+      occurredAt: t2,
+      changedBy: MANAGER,
+      event: portalGroupDeleted({
         ...base,
-        portalId: PORTAL_1,
-        sourceAggregateVersion: at.toISOString(),
-        occurredAt: at,
-      })
-      await store().movePortalToGroup({
-        organizationId: ORG_A,
-        propertyId: PROPERTY,
-        portalId: PORTAL_1,
-        changedBy: MANAGER,
-        occurredAt: MOVED_AT,
-        to: {
-          portalGroupId: GROUP_A,
-          expectedUpdatedAt: GROUP_REVISION,
-          revision: MOVED_AT,
-          event: portalAddedToGroup(fact(MOVED_AT)),
-        },
-        from: null,
-      })
-      await store().removePortalFromGroup({
-        ...base,
-        portalId: PORTAL_1,
-        expectedUpdatedAt: MOVED_AT,
-        revision: t1,
-        occurredAt: t1,
-        changedBy: MANAGER,
-        event: portalRemovedFromGroup(fact(t1)),
-      })
-      await store().deletePortalGroup({
-        ...base,
-        expectedUpdatedAt: t1,
-        revision: t2,
+        sourceAggregateVersion: t2.toISOString(),
         occurredAt: t2,
-        changedBy: MANAGER,
-        event: portalGroupDeleted({
-          ...base,
-          sourceAggregateVersion: t2.toISOString(),
-          occurredAt: t2,
-        }),
-      })
-
-      expect((await historyRows()).map((row) => [row.kind, row.actor_user_id])).toEqual([
-        ['portal_added', MANAGER],
-        ['portal_removed', MANAGER],
-        ['archived', MANAGER],
-      ])
+      }),
     })
 
-    it('refuses rows that break the shape of the ledger', async () => {
-      await expect(
-        getPool().query(
-          `INSERT INTO portal_group_history
+    expect((await historyRows()).map((row) => [row.kind, row.actor_user_id])).toEqual([
+      ['portal_added', MANAGER],
+      ['portal_removed', MANAGER],
+      ['archived', MANAGER],
+    ])
+  })
+
+  it('refuses rows that break the shape of the ledger', async () => {
+    await expect(
+      getPool().query(
+        `INSERT INTO portal_group_history
            (organization_id, property_id, portal_group_id, kind, actor_user_id, occurred_at)
          VALUES ($1, $2, $3, 'portal_added', $4, now())`,
-          [ORG_A, PROPERTY, GROUP_A, MANAGER],
-        ),
-      ).rejects.toMatchObject({ code: '23514' })
-      await expect(
-        getPool().query(
-          `INSERT INTO portal_group_history
+        [ORG_A, PROPERTY, GROUP_A, MANAGER],
+      ),
+    ).rejects.toMatchObject({ code: '23514' })
+    await expect(
+      getPool().query(
+        `INSERT INTO portal_group_history
            (organization_id, property_id, portal_group_id, kind, actor_user_id, occurred_at)
          VALUES ($1, $2, $3, 'invented', $4, now())`,
-          [ORG_A, PROPERTY, GROUP_A, MANAGER],
-        ),
-      ).rejects.toMatchObject({ code: '23514' })
-    })
-  },
-)
+        [ORG_A, PROPERTY, GROUP_A, MANAGER],
+      ),
+    ).rejects.toMatchObject({ code: '23514' })
+  })
+})
 
 // Two managers can submit the same name inside one another's pre-check, so the
 // store is where a name already held at the Property is told apart from a fault.

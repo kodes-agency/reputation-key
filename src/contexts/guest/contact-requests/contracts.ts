@@ -35,7 +35,9 @@ export type ContactRequestGuestAuthority = Readonly<{
 }>
 
 export type ContactRequestManagerAuthorityBasis =
-  'account_admin' | 'portal_creator' | 'responsible_manager'
+  | 'account_admin'
+  | 'portal_creator'
+  | 'responsible_manager'
 
 export type ContactRequestManagerAuthorization = Readonly<{
   actorId: string
@@ -49,7 +51,8 @@ export type ContactRequestPolicyAction = Extract<
 >
 
 export type ContactRequestPolicyPurpose =
-  'view_contact_request' | 'respond_to_contact_request'
+  | 'view_contact_request'
+  | 'respond_to_contact_request'
 
 /**
  * A strict subset of the central ExecutionPolicy request, so role, capability,

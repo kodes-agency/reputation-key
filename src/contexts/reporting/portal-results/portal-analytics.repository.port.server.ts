@@ -19,7 +19,10 @@ export type PortalMetricSumRow = Readonly<{
 }>
 
 export type PortalMetricFamily =
-  'scans' | 'privateRatings' | 'privateFeedback' | 'reviewLinkClicks'
+  | 'scans'
+  | 'privateRatings'
+  | 'privateFeedback'
+  | 'reviewLinkClicks'
 
 export type MetricPortalMetricEvidence = Readonly<{
   definitionVersionId: string

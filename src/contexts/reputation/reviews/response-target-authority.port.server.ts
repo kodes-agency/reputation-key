@@ -9,10 +9,14 @@
 import type { ReviewOpenTransaction } from './open-transaction.port.server'
 
 export type ReviewProviderObservationOrigin =
-  'ongoing' | 'historical_onboarding' | 'legacy_unknown'
+  | 'ongoing'
+  | 'historical_onboarding'
+  | 'legacy_unknown'
 
 export type ReviewResponseTargetEligibility =
-  'measured' | 'historical_onboarding' | 'legacy_unknown'
+  | 'measured'
+  | 'historical_onboarding'
+  | 'legacy_unknown'
 
 export type ReviewResponseTargetExpectation = Readonly<{
   organizationId: string
@@ -104,7 +108,8 @@ export type ReviewCurrentInboxProjectionPermit = Readonly<{
 }>
 
 export type ReviewResponseTargetAuthorityResult<T> =
-  Readonly<{ status: 'current'; value: T }> | Readonly<{ status: 'obsolete' }>
+  | Readonly<{ status: 'current'; value: T }>
+  | Readonly<{ status: 'obsolete' }>
 
 export type ReviewResponseTargetAuthority = Readonly<{
   withExactCurrent<T>(

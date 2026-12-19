@@ -127,9 +127,11 @@ function localizedVoice(
   const accountClosings = accountLocale?.closings as Record<string, unknown> | undefined
   const propertyClosings = propertyLocale?.closings as Record<string, unknown> | undefined
   const accountSignOff = accountLocale?.signOffWords as
-    Record<string, unknown> | undefined
+    | Record<string, unknown>
+    | undefined
   const propertySignOff = propertyLocale?.signOffWords as
-    Record<string, unknown> | undefined
+    | Record<string, unknown>
+    | undefined
 
   return {
     greeting: base.greeting,

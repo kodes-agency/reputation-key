@@ -337,7 +337,9 @@ const AI_GATEWAY_REPORTED_DISPOSITIONS = [
 ] as const
 /** What the gateway reports, plus the two outcomes only admission decides. */
 type AiProviderDisposition =
-  (typeof AI_GATEWAY_REPORTED_DISPOSITIONS)[number] | 'source_stale' | 'policy_denied'
+  | (typeof AI_GATEWAY_REPORTED_DISPOSITIONS)[number]
+  | 'source_stale'
+  | 'policy_denied'
 type SettlementUsage = Pick<
   AiSettlementRequestV1,
   | 'disposition'

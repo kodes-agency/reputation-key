@@ -1,6 +1,9 @@
 /** Stable identity of the voice option set selected when a reply was framed. */
 export type ReplyFrameBand =
-  'positiveText' | 'positiveRatingOnly' | 'threeStar' | 'negative'
+  | 'positiveText'
+  | 'positiveRatingOnly'
+  | 'threeStar'
+  | 'negative'
 
 /** Numeric boundaries belong to the adopted Reply, never the strict provider contract. */
 export type StoredReplyBodyFrame = Readonly<{

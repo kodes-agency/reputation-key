@@ -205,7 +205,8 @@ export function planActionWithPropertyId(
 }
 
 export type ParseResult =
-  Readonly<{ ok: true; args: OperatorArgs }> | Readonly<{ ok: false; error: string }>
+  | Readonly<{ ok: true; args: OperatorArgs }>
+  | Readonly<{ ok: false; error: string }>
 
 type ParsedToken =
   | Readonly<{ kind: 'boolean-flag'; name: string }>

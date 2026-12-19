@@ -76,42 +76,39 @@ beforeEach(async () => {
   })
 })
 
-describe.sequential(
-  'Feed reads skip a Response Target left out of reporting (PostgreSQL)',
-  () => {
-    it('measures no waiting time for an excluded cycle and keeps measuring its sibling', async () => {
-      const before = await lookup().findWaitingSince(RESTATED_ITEM, ORG)
-      await excludeCycle(pool, {
-        organizationId: ORG,
-        propertyId: PROPERTY,
-        itemId: RESTATED_ITEM,
-        cycleNumber: 2,
-      })
-      const after = await lookup().findWaitingSince(RESTATED_ITEM, ORG)
-      const sibling = await lookup().findWaitingSince(SIBLING_ITEM, ORG)
-
-      expect(before).toEqual(GUEST_UPDATE_TIME)
-      expect(after).toBeNull()
-      expect(sibling).toEqual(SIBLING_START)
+describe.sequential('Feed reads skip a Response Target left out of reporting (PostgreSQL)', () => {
+  it('measures no waiting time for an excluded cycle and keeps measuring its sibling', async () => {
+    const before = await lookup().findWaitingSince(RESTATED_ITEM, ORG)
+    await excludeCycle(pool, {
+      organizationId: ORG,
+      propertyId: PROPERTY,
+      itemId: RESTATED_ITEM,
+      cycleNumber: 2,
     })
+    const after = await lookup().findWaitingSince(RESTATED_ITEM, ORG)
+    const sibling = await lookup().findWaitingSince(SIBLING_ITEM, ORG)
 
-    it('treats a delivered reminder of an excluded cycle as obsolete and still admits the sibling', async () => {
-      const restated = passedReminder(RESTATED_ITEM, 2, GUEST_UPDATE_TIME)
-      const sibling = passedReminder(SIBLING_ITEM, 1, SIBLING_START)
+    expect(before).toEqual(GUEST_UPDATE_TIME)
+    expect(after).toBeNull()
+    expect(sibling).toEqual(SIBLING_START)
+  })
 
-      const before = await lookup().findResponseTargetReminderNotificationFacts(restated)
-      await excludeCycle(pool, {
-        organizationId: ORG,
-        propertyId: PROPERTY,
-        itemId: RESTATED_ITEM,
-        cycleNumber: 2,
-      })
-      const after = await lookup().findResponseTargetReminderNotificationFacts(restated)
-      const admitted = await lookup().findResponseTargetReminderNotificationFacts(sibling)
+  it('treats a delivered reminder of an excluded cycle as obsolete and still admits the sibling', async () => {
+    const restated = passedReminder(RESTATED_ITEM, 2, GUEST_UPDATE_TIME)
+    const sibling = passedReminder(SIBLING_ITEM, 1, SIBLING_START)
 
-      expect(before).toMatchObject({ currentCycleNumber: 2, status: 'open' })
-      expect(after).toBeNull()
-      expect(admitted).toMatchObject({ currentCycleNumber: 1, status: 'open' })
+    const before = await lookup().findResponseTargetReminderNotificationFacts(restated)
+    await excludeCycle(pool, {
+      organizationId: ORG,
+      propertyId: PROPERTY,
+      itemId: RESTATED_ITEM,
+      cycleNumber: 2,
     })
-  },
-)
+    const after = await lookup().findResponseTargetReminderNotificationFacts(restated)
+    const admitted = await lookup().findResponseTargetReminderNotificationFacts(sibling)
+
+    expect(before).toMatchObject({ currentCycleNumber: 2, status: 'open' })
+    expect(after).toBeNull()
+    expect(admitted).toMatchObject({ currentCycleNumber: 1, status: 'open' })
+  })
+})

@@ -52,7 +52,8 @@ type ReadyRegistration = Extract<
 
 /** How one claimed registration ended this pass. */
 type ClaimOutcome =
-  Exclude<ReconcileInvitedRegistrationResult['kind'], 'ready_to_accept'> | 'denied'
+  | Exclude<ReconcileInvitedRegistrationResult['kind'], 'ready_to_accept'>
+  | 'denied'
 
 const COUNTER_BY_OUTCOME = {
   accepted: 'accepted',

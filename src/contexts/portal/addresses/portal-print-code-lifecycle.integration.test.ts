@@ -164,111 +164,107 @@ const artifactIdsOf = async (tokenId: string) => {
 
 const HASH = /^[0-9a-f]{64}$/u
 
-describe.sequential(
-  'issue and replace store the print code hashes (real PostgreSQL)',
-  () => {
-    it('stores both hashes with a new code, the ones its address and markers derive', async () => {
-      const portal = await seedPortal()
-      const { issue, ctx, codec } = wire()
+describe.sequential('issue and replace store the print code hashes (real PostgreSQL)', () => {
+  it('stores both hashes with a new code, the ones its address and markers derive', async () => {
+    const portal = await seedPortal()
+    const { issue, ctx, codec } = wire()
 
-      const issued = await issue({ portalId: portal.id }, ctx)
+    const issued = await issue({ portalId: portal.id }, ctx)
 
-      const [row] = await rowsOf(portal)
-      expect(row).toMatchObject({ status: 'active', version: 1 })
-      const derived = codec.derivePrintCodes({
-        rawToken: issued.rawToken,
-        accessArtifactIds: await artifactIdsOf(row?.id ?? ''),
-      })
-      expect(row?.qr).toBe(derived?.qr.printCodeHash)
-      expect(row?.nfc).toBe(derived?.nfc.printCodeHash)
-      expect(row?.qr).toMatch(HASH)
-      expect(row?.nfc).toMatch(HASH)
-      expect(row?.qr).not.toBe(row?.nfc)
+    const [row] = await rowsOf(portal)
+    expect(row).toMatchObject({ status: 'active', version: 1 })
+    const derived = codec.derivePrintCodes({
+      rawToken: issued.rawToken,
+      accessArtifactIds: await artifactIdsOf(row?.id ?? ''),
     })
+    expect(row?.qr).toBe(derived?.qr.printCodeHash)
+    expect(row?.nfc).toBe(derived?.nfc.printCodeHash)
+    expect(row?.qr).toMatch(HASH)
+    expect(row?.nfc).toMatch(HASH)
+    expect(row?.qr).not.toBe(row?.nfc)
+  })
 
-    it('stores the hashes whether or not a keyring is configured', async () => {
-      const portal = await seedPortal()
-      const { issue, ctx } = wire({ keyring: false })
+  it('stores the hashes whether or not a keyring is configured', async () => {
+    const portal = await seedPortal()
+    const { issue, ctx } = wire({ keyring: false })
 
-      const issued = await issue({ portalId: portal.id }, ctx)
+    const issued = await issue({ portalId: portal.id }, ctx)
 
-      expect(issued.addressRecoverable).toBe(false)
-      const [row] = await rowsOf(portal)
-      expect(row?.qr).toMatch(HASH)
-      expect(row?.nfc).toMatch(HASH)
+    expect(issued.addressRecoverable).toBe(false)
+    const [row] = await rowsOf(portal)
+    expect(row?.qr).toMatch(HASH)
+    expect(row?.nfc).toMatch(HASH)
+  })
+
+  it('looks a printed code up by the hash that was stored for it', async () => {
+    const portal = await seedPortal()
+    const { issue, ctx, codec } = wire()
+
+    const issued = await issue({ portalId: portal.id }, ctx)
+
+    const [row] = await rowsOf(portal)
+    const printCode = issued.publicUrls.qr.split('/p/')[1] ?? ''
+    expect(printCode).toMatch(/^[0-9A-HJKMNP-TV-Z]{20}$/u)
+    expect(codec.digest(printCode)).toEqual({ kind: 'short', printCodeHash: row?.qr })
+    expect(codec.digest(issued.publicUrls.nfc.split('/p/')[1] ?? '')).toEqual({
+      kind: 'short',
+      printCodeHash: row?.nfc,
     })
+  })
 
-    it('looks a printed code up by the hash that was stored for it', async () => {
-      const portal = await seedPortal()
-      const { issue, ctx, codec } = wire()
+  it('gives a replacement its own two hashes and leaves the outgoing code its own', async () => {
+    const portal = await seedPortal()
+    const { issue, rotate, ctx } = wire()
+    await issue({ portalId: portal.id }, ctx)
+    const [before] = await rowsOf(portal)
 
-      const issued = await issue({ portalId: portal.id }, ctx)
+    await rotate({ portalId: portal.id }, ctx)
 
-      const [row] = await rowsOf(portal)
-      const printCode = issued.publicUrls.qr.split('/p/')[1] ?? ''
-      expect(printCode).toMatch(/^[0-9A-HJKMNP-TV-Z]{20}$/u)
-      expect(codec.digest(printCode)).toEqual({ kind: 'short', printCodeHash: row?.qr })
-      expect(codec.digest(issued.publicUrls.nfc.split('/p/')[1] ?? '')).toEqual({
-        kind: 'short',
-        printCodeHash: row?.nfc,
-      })
-    })
+    const [outgoing, incoming] = await rowsOf(portal)
+    expect(outgoing).toMatchObject({ id: before?.id, status: 'rotating' })
+    expect(outgoing?.qr).toBe(before?.qr)
+    expect(outgoing?.nfc).toBe(before?.nfc)
+    expect(incoming).toMatchObject({ status: 'active', version: 2 })
+    expect(incoming?.qr).toMatch(HASH)
+    expect(incoming?.nfc).toMatch(HASH)
+    const all = [outgoing?.qr, outgoing?.nfc, incoming?.qr, incoming?.nfc]
+    expect(new Set(all).size).toBe(4)
+  })
 
-    it('gives a replacement its own two hashes and leaves the outgoing code its own', async () => {
-      const portal = await seedPortal()
-      const { issue, rotate, ctx } = wire()
-      await issue({ portalId: portal.id }, ctx)
-      const [before] = await rowsOf(portal)
+  it('keeps the print codes out of the events and the download record it commits', async () => {
+    const portal = await seedPortal()
+    const { issue, rotate, reveal, ctx } = wire()
+    const issued = await issue({ portalId: portal.id }, ctx)
+    const rotated = await rotate({ portalId: portal.id }, ctx)
+    await reveal({ portalId: portal.id, purpose: 'download' }, ctx)
 
-      await rotate({ portalId: portal.id }, ctx)
-
-      const [outgoing, incoming] = await rowsOf(portal)
-      expect(outgoing).toMatchObject({ id: before?.id, status: 'rotating' })
-      expect(outgoing?.qr).toBe(before?.qr)
-      expect(outgoing?.nfc).toBe(before?.nfc)
-      expect(incoming).toMatchObject({ status: 'active', version: 2 })
-      expect(incoming?.qr).toMatch(HASH)
-      expect(incoming?.nfc).toMatch(HASH)
-      const all = [outgoing?.qr, outgoing?.nfc, incoming?.qr, incoming?.nfc]
-      expect(new Set(all).size).toBe(4)
-    })
-
-    it('keeps the print codes out of the events and the download record it commits', async () => {
-      const portal = await seedPortal()
-      const { issue, rotate, reveal, ctx } = wire()
-      const issued = await issue({ portalId: portal.id }, ctx)
-      const rotated = await rotate({ portalId: portal.id }, ctx)
-      await reveal({ portalId: portal.id, purpose: 'download' }, ctx)
-
-      const rows = await rowsOf(portal)
-      const persisted = JSON.stringify([
-        (
-          await getPool().query(
-            'SELECT * FROM outbox_events WHERE organization_id = $1',
-            [ORG],
-          )
-        ).rows,
-        (
-          await getPool().query(
-            'SELECT * FROM portal_address_downloads WHERE organization_id = $1',
-            [ORG],
-          )
-        ).rows,
-      ])
-      const secrets = [
-        issued.rawToken,
-        rotated.rawToken,
-        ...[issued, rotated].flatMap((made) => [
-          made.publicUrls.qr.split('/p/')[1],
-          made.publicUrls.nfc.split('/p/')[1],
-        ]),
-        ...rows.flatMap((row) => [row.qr, row.nfc]),
-      ]
-      expect(secrets.filter(Boolean)).toHaveLength(10)
-      for (const secret of secrets) expect(persisted).not.toContain(String(secret))
-    })
-  },
-)
+    const rows = await rowsOf(portal)
+    const persisted = JSON.stringify([
+      (
+        await getPool().query('SELECT * FROM outbox_events WHERE organization_id = $1', [
+          ORG,
+        ])
+      ).rows,
+      (
+        await getPool().query(
+          'SELECT * FROM portal_address_downloads WHERE organization_id = $1',
+          [ORG],
+        )
+      ).rows,
+    ])
+    const secrets = [
+      issued.rawToken,
+      rotated.rawToken,
+      ...[issued, rotated].flatMap((made) => [
+        made.publicUrls.qr.split('/p/')[1],
+        made.publicUrls.nfc.split('/p/')[1],
+      ]),
+      ...rows.flatMap((row) => [row.qr, row.nfc]),
+    ]
+    expect(secrets.filter(Boolean)).toHaveLength(10)
+    for (const secret of secrets) expect(persisted).not.toContain(String(secret))
+  })
+})
 
 /** A codec that derives another code's hashes, so the unique index refuses them. */
 const collidingCodec = (
@@ -347,176 +343,173 @@ const forgetHashes = (portal: Seeded) =>
     [portal.portal],
   )
 
-describe.sequential(
-  'Download again vouches for the print codes (real PostgreSQL)',
-  () => {
-    it('hands back the short addresses the code was made with and writes no hash', async () => {
-      const portal = await seedPortal()
-      const { issue, reveal, ctx, reported } = wire()
-      const issued = await issue({ portalId: portal.id }, ctx)
-      const before = await rowsOf(portal)
+describe.sequential('Download again vouches for the print codes (real PostgreSQL)', () => {
+  it('hands back the short addresses the code was made with and writes no hash', async () => {
+    const portal = await seedPortal()
+    const { issue, reveal, ctx, reported } = wire()
+    const issued = await issue({ portalId: portal.id }, ctx)
+    const before = await rowsOf(portal)
 
-      const revealed = await reveal({ portalId: portal.id, purpose: 'download' }, ctx)
+    const revealed = await reveal({ portalId: portal.id, purpose: 'download' }, ctx)
 
-      expect(revealed.publicUrls).toEqual(issued.publicUrls)
-      expect(revealed.publicUrls.direct).toBe(
-        `https://app.example.test/p/${issued.rawToken}`,
-      )
-      expect(await rowsOf(portal)).toEqual(before)
-      expect(reported).toEqual([])
+    expect(revealed.publicUrls).toEqual(issued.publicUrls)
+    expect(revealed.publicUrls.direct).toBe(
+      `https://app.example.test/p/${issued.rawToken}`,
+    )
+    expect(await rowsOf(portal)).toEqual(before)
+    expect(reported).toEqual([])
+  })
+
+  it('fills the hashes of a code that had none, and the same code comes back every time', async () => {
+    const portal = await seedPortal()
+    const { issue, reveal, ctx, reported } = wire()
+    const issued = await issue({ portalId: portal.id }, ctx)
+    const original = await rowsOf(portal)
+    await forgetHashes(portal)
+
+    const first = await reveal({ portalId: portal.id, purpose: 'download' }, ctx)
+    const filled = await rowsOf(portal)
+    const second = await reveal({ portalId: portal.id, purpose: 'download' }, ctx)
+
+    expect(first.publicUrls).toEqual(issued.publicUrls)
+    expect(second.publicUrls).toEqual(issued.publicUrls)
+    expect(filled).toEqual(original)
+    expect(await rowsOf(portal)).toEqual(original)
+    expect(reported).toEqual([])
+  })
+
+  it('prints the long address and reports a mismatch when a stored hash differs', async () => {
+    const portal = await seedPortal()
+    const { issue, reveal, ctx, reported } = wire()
+    const issued = await issue({ portalId: portal.id }, ctx)
+    const [row] = await rowsOf(portal)
+    await getPool().query(
+      'UPDATE portal_tokens SET qr_print_code_hash = $2 WHERE id = $1',
+      [row?.id, 'e'.repeat(64)],
+    )
+
+    const revealed = await reveal({ portalId: portal.id, purpose: 'download' }, ctx)
+
+    expect(revealed.publicUrls.qr).toBe(
+      `https://app.example.test/p/${issued.rawToken}?accessArtifact=${(await artifactIdsOf(row?.id ?? '')).qr}`,
+    )
+    expect(revealed.publicUrls.nfc).toBe(issued.publicUrls.nfc)
+    expect(reported).toEqual(['derive_mismatch'])
+  })
+
+  it('shows the long address and reports a collision when the derived hash is held by another code', async () => {
+    const holder = await seedPortal()
+    const portal = await seedPortal()
+    const { issue, reveal, ctx, reported } = wire()
+    await issue({ portalId: holder.id }, ctx)
+    const issued = await issue({ portalId: portal.id }, ctx)
+    const [held] = await rowsOf(holder)
+    // The other code's QR hash is the one this code's reveal would derive, as if
+    // the two codes had collided: filling it is refused by the unique index.
+    await forgetHashes(portal)
+    const { codec } = wire()
+    const [own] = await rowsOf(portal)
+    const derived = codec.derivePrintCodes({
+      rawToken: issued.rawToken,
+      accessArtifactIds: await artifactIdsOf(own?.id ?? ''),
+    })
+    await getPool().query(
+      'UPDATE portal_tokens SET qr_print_code_hash = $2 WHERE id = $1',
+      [held?.id, derived?.qr.printCodeHash],
+    )
+
+    const revealed = await reveal({ portalId: portal.id, purpose: 'download' }, ctx)
+
+    expect(revealed.publicUrls.qr).toContain('?accessArtifact=')
+    expect(revealed.publicUrls.nfc).toContain('?accessArtifact=')
+    expect(reported).toEqual(['collision'])
+    expect((await rowsOf(portal))[0]).toMatchObject({ qr: null, nfc: null })
+  })
+
+  it('never fails the reveal because a fill failed, and still records the download', async () => {
+    const portal = await seedPortal()
+    const failing = wire({
+      addressRepo: (inner) => ({
+        ...inner,
+        fillPrintCodeHashes: async () => {
+          throw new Error('canceling statement due to lock timeout')
+        },
+      }),
+    })
+    const issued = await failing.issue({ portalId: portal.id }, failing.ctx)
+    await forgetHashes(portal)
+
+    const revealed = await failing.reveal(
+      { portalId: portal.id, purpose: 'download' },
+      failing.ctx,
+    )
+
+    expect(revealed.publicUrls.qr).toContain('?accessArtifact=')
+    expect(revealed.publicUrls.direct).toBe(
+      `https://app.example.test/p/${issued.rawToken}`,
+    )
+    expect(failing.reported).toEqual(['fill_failed'])
+    const downloads = await getPool().query(
+      'SELECT count(*)::int AS n FROM portal_address_downloads WHERE portal_id = $1',
+      [portal.portal],
+    )
+    expect(downloads.rows[0]?.n).toBe(1)
+  })
+
+  it('fills only the hashes a code is missing, and never overwrites one that is there', async () => {
+    const portal = await seedPortal()
+    const { issue, ctx, addressRepo } = wire()
+    await issue({ portalId: portal.id }, ctx)
+    const [row] = await rowsOf(portal)
+    await getPool().query(
+      'UPDATE portal_tokens SET nfc_print_code_hash = NULL WHERE id = $1',
+      [row?.id],
+    )
+
+    const stored = await addressRepo.fillPrintCodeHashes({
+      organizationId: ORG,
+      propertyId: portal.propertyId,
+      portalId: portal.id,
+      tokenId: row?.id ?? '',
+      qr: 'a'.repeat(64),
+      nfc: 'b'.repeat(64),
     })
 
-    it('fills the hashes of a code that had none, and the same code comes back every time', async () => {
-      const portal = await seedPortal()
-      const { issue, reveal, ctx, reported } = wire()
-      const issued = await issue({ portalId: portal.id }, ctx)
-      const original = await rowsOf(portal)
-      await forgetHashes(portal)
-
-      const first = await reveal({ portalId: portal.id, purpose: 'download' }, ctx)
-      const filled = await rowsOf(portal)
-      const second = await reveal({ portalId: portal.id, purpose: 'download' }, ctx)
-
-      expect(first.publicUrls).toEqual(issued.publicUrls)
-      expect(second.publicUrls).toEqual(issued.publicUrls)
-      expect(filled).toEqual(original)
-      expect(await rowsOf(portal)).toEqual(original)
-      expect(reported).toEqual([])
+    expect(stored).toEqual({ qr: row?.qr, nfc: 'b'.repeat(64) })
+    expect((await rowsOf(portal))[0]).toMatchObject({
+      qr: row?.qr,
+      nfc: 'b'.repeat(64),
     })
+  })
 
-    it('prints the long address and reports a mismatch when a stored hash differs', async () => {
-      const portal = await seedPortal()
-      const { issue, reveal, ctx, reported } = wire()
-      const issued = await issue({ portalId: portal.id }, ctx)
-      const [row] = await rowsOf(portal)
-      await getPool().query(
-        'UPDATE portal_tokens SET qr_print_code_hash = $2 WHERE id = $1',
-        [row?.id, 'e'.repeat(64)],
-      )
-
-      const revealed = await reveal({ portalId: portal.id, purpose: 'download' }, ctx)
-
-      expect(revealed.publicUrls.qr).toBe(
-        `https://app.example.test/p/${issued.rawToken}?accessArtifact=${(await artifactIdsOf(row?.id ?? '')).qr}`,
-      )
-      expect(revealed.publicUrls.nfc).toBe(issued.publicUrls.nfc)
-      expect(reported).toEqual(['derive_mismatch'])
-    })
-
-    it('shows the long address and reports a collision when the derived hash is held by another code', async () => {
-      const holder = await seedPortal()
-      const portal = await seedPortal()
-      const { issue, reveal, ctx, reported } = wire()
-      await issue({ portalId: holder.id }, ctx)
-      const issued = await issue({ portalId: portal.id }, ctx)
-      const [held] = await rowsOf(holder)
-      // The other code's QR hash is the one this code's reveal would derive, as if
-      // the two codes had collided: filling it is refused by the unique index.
-      await forgetHashes(portal)
-      const { codec } = wire()
-      const [own] = await rowsOf(portal)
-      const derived = codec.derivePrintCodes({
-        rawToken: issued.rawToken,
-        accessArtifactIds: await artifactIdsOf(own?.id ?? ''),
-      })
-      await getPool().query(
-        'UPDATE portal_tokens SET qr_print_code_hash = $2 WHERE id = $1',
-        [held?.id, derived?.qr.printCodeHash],
-      )
-
-      const revealed = await reveal({ portalId: portal.id, purpose: 'download' }, ctx)
-
-      expect(revealed.publicUrls.qr).toContain('?accessArtifact=')
-      expect(revealed.publicUrls.nfc).toContain('?accessArtifact=')
-      expect(reported).toEqual(['collision'])
-      expect((await rowsOf(portal))[0]).toMatchObject({ qr: null, nfc: null })
-    })
-
-    it('never fails the reveal because a fill failed, and still records the download', async () => {
-      const portal = await seedPortal()
-      const failing = wire({
-        addressRepo: (inner) => ({
-          ...inner,
-          fillPrintCodeHashes: async () => {
-            throw new Error('canceling statement due to lock timeout')
-          },
-        }),
-      })
-      const issued = await failing.issue({ portalId: portal.id }, failing.ctx)
-      await forgetHashes(portal)
-
-      const revealed = await failing.reveal(
-        { portalId: portal.id, purpose: 'download' },
-        failing.ctx,
-      )
-
-      expect(revealed.publicUrls.qr).toContain('?accessArtifact=')
-      expect(revealed.publicUrls.direct).toBe(
-        `https://app.example.test/p/${issued.rawToken}`,
-      )
-      expect(failing.reported).toEqual(['fill_failed'])
-      const downloads = await getPool().query(
-        'SELECT count(*)::int AS n FROM portal_address_downloads WHERE portal_id = $1',
-        [portal.portal],
-      )
-      expect(downloads.rows[0]?.n).toBe(1)
-    })
-
-    it('fills only the hashes a code is missing, and never overwrites one that is there', async () => {
-      const portal = await seedPortal()
-      const { issue, ctx, addressRepo } = wire()
-      await issue({ portalId: portal.id }, ctx)
-      const [row] = await rowsOf(portal)
-      await getPool().query(
-        'UPDATE portal_tokens SET nfc_print_code_hash = NULL WHERE id = $1',
-        [row?.id],
-      )
-
-      const stored = await addressRepo.fillPrintCodeHashes({
+  it('does not fill under another organization, another property, or a code that is no longer live', async () => {
+    const portal = await seedPortal()
+    const { issue, rotate, ctx, addressRepo } = wire()
+    await issue({ portalId: portal.id }, ctx)
+    const [row] = await rowsOf(portal)
+    await forgetHashes(portal)
+    const fill = (
+      overrides: Partial<Parameters<typeof addressRepo.fillPrintCodeHashes>[0]>,
+    ) =>
+      addressRepo.fillPrintCodeHashes({
         organizationId: ORG,
         propertyId: portal.propertyId,
         portalId: portal.id,
         tokenId: row?.id ?? '',
         qr: 'a'.repeat(64),
         nfc: 'b'.repeat(64),
+        ...overrides,
       })
 
-      expect(stored).toEqual({ qr: row?.qr, nfc: 'b'.repeat(64) })
-      expect((await rowsOf(portal))[0]).toMatchObject({
-        qr: row?.qr,
-        nfc: 'b'.repeat(64),
-      })
-    })
+    await expect(fill({ organizationId: OTHER_ORG })).resolves.toBeNull()
+    await expect(fill({ propertyId: propertyId(randomUUID()) })).resolves.toBeNull()
+    await expect(fill({ portalId: portalId(randomUUID()) })).resolves.toBeNull()
+    expect((await rowsOf(portal))[0]).toMatchObject({ qr: null, nfc: null })
 
-    it('does not fill under another organization, another property, or a code that is no longer live', async () => {
-      const portal = await seedPortal()
-      const { issue, rotate, ctx, addressRepo } = wire()
-      await issue({ portalId: portal.id }, ctx)
-      const [row] = await rowsOf(portal)
-      await forgetHashes(portal)
-      const fill = (
-        overrides: Partial<Parameters<typeof addressRepo.fillPrintCodeHashes>[0]>,
-      ) =>
-        addressRepo.fillPrintCodeHashes({
-          organizationId: ORG,
-          propertyId: portal.propertyId,
-          portalId: portal.id,
-          tokenId: row?.id ?? '',
-          qr: 'a'.repeat(64),
-          nfc: 'b'.repeat(64),
-          ...overrides,
-        })
-
-      await expect(fill({ organizationId: OTHER_ORG })).resolves.toBeNull()
-      await expect(fill({ propertyId: propertyId(randomUUID()) })).resolves.toBeNull()
-      await expect(fill({ portalId: portalId(randomUUID()) })).resolves.toBeNull()
-      expect((await rowsOf(portal))[0]).toMatchObject({ qr: null, nfc: null })
-
-      // A replaced code is `rotating` and its sealed copy is cleared: nothing to fill.
-      await rotate({ portalId: portal.id }, ctx)
-      await forgetHashes(portal)
-      await expect(fill({})).resolves.toBeNull()
-      expect((await rowsOf(portal))[0]).toMatchObject({ qr: null, nfc: null })
-    })
-  },
-)
+    // A replaced code is `rotating` and its sealed copy is cleared: nothing to fill.
+    await rotate({ portalId: portal.id }, ctx)
+    await forgetHashes(portal)
+    await expect(fill({})).resolves.toBeNull()
+    expect((await rowsOf(portal))[0]).toMatchObject({ qr: null, nfc: null })
+  })
+})

@@ -360,7 +360,8 @@ export const createReviewLifecycleRecoveryPlanningQuery = (db: Database) => ({
         ) AS active_execution
     `)
     const row = result.rows[0] as
-      { next_generation?: number | string; active_execution?: boolean } | undefined
+      | { next_generation?: number | string; active_execution?: boolean }
+      | undefined
     if (row?.active_execution) {
       throw new Error('An unfinished Review lifecycle recovery execution already exists')
     }

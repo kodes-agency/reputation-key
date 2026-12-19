@@ -142,7 +142,9 @@ export function parseDeclaredCapabilityPosture(
 // ── Google content capabilities ──────────────────────────────────────────
 
 export type GoogleCapabilityOutcome =
-  'lifted' | 'already_allowed' | 'kept_operator_denied'
+  | 'lifted'
+  | 'already_allowed'
+  | 'kept_operator_denied'
 
 export type GoogleCapabilityControlSnapshot = Readonly<{
   denied: boolean

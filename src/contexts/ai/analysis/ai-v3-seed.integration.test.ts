@@ -64,85 +64,82 @@ async function count(db: Database, table: string, where: string): Promise<number
   return Number(result.rows[0]?.n ?? 0)
 }
 
-describe.sequential(
-  'the v3 seed adopting an Organization and a Property (PostgreSQL)',
-  () => {
-    const db: Database = getDb()
-    const seed = createV3Seed(db, IDS, {
-      adopt: true,
-      externalLocationId: GOOGLE_LOCATION_PRIMARY_RESOURCE,
-    })
+describe.sequential('the v3 seed adopting an Organization and a Property (PostgreSQL)', () => {
+  const db: Database = getDb()
+  const seed = createV3Seed(db, IDS, {
+    adopt: true,
+    externalLocationId: GOOGLE_LOCATION_PRIMARY_RESOURCE,
+  })
 
-    async function removeProperty(): Promise<void> {
-      await db.execute(
-        sql`DELETE FROM properties WHERE organization_id = ${IDS.organizationId} AND id = ${IDS.propertyId}`,
-      )
-    }
+  async function removeProperty(): Promise<void> {
+    await db.execute(
+      sql`DELETE FROM properties WHERE organization_id = ${IDS.organizationId} AND id = ${IDS.propertyId}`,
+    )
+  }
 
-    /** A Property in the shape an end-to-end spec's `seedProperty` writes. */
-    async function makeProperty(): Promise<void> {
-      await removeProperty()
-      await db.execute(sql`
+  /** A Property in the shape an end-to-end spec's `seedProperty` writes. */
+  async function makeProperty(): Promise<void> {
+    await removeProperty()
+    await db.execute(sql`
       INSERT INTO properties
         (id, organization_id, name, slug, timezone, country_code, country_source,
          lifecycle_state, source_epoch)
       VALUES (${IDS.propertyId}, ${IDS.organizationId}, 'Adopted property',
               'ai-v3-seed-adopt-test', 'America/New_York', 'US', 'manual', 'active', 0)
     `)
-    }
+  }
 
-    beforeAll(async () => {
-      await removeProperty()
-      await deleteTestOrganizationsWithExecutor(db, [IDS.organizationId])
-      await db.execute(sql`
+  beforeAll(async () => {
+    await removeProperty()
+    await deleteTestOrganizationsWithExecutor(db, [IDS.organizationId])
+    await db.execute(sql`
       INSERT INTO organization (id, name, slug, "createdAt")
       VALUES (${IDS.organizationId}, 'Adopted', ${IDS.organizationId}, now())
     `)
+  })
+
+  afterAll(async () => {
+    await removeProperty()
+    await deleteTestOrganizationsWithExecutor(db, [IDS.organizationId])
+  })
+
+  it('adds AI rows to the Property it was given and, removing them, leaves the Organization and the Property standing', async () => {
+    await makeProperty()
+    await seed.setUp()
+    await seed.addReview({
+      index: 1,
+      rating: 2,
+      reviewedAt: NOON(10),
+      sentiment: 'negative',
+      mentions: [mentionOf({ topic: 'facilities_equipment', polarity: 'negative' })],
     })
+    await seed.seal()
 
-    afterAll(async () => {
-      await removeProperty()
-      await deleteTestOrganizationsWithExecutor(db, [IDS.organizationId])
-    })
+    expect(
+      await count(db, 'reviews', `${MINE} AND id = '${seededReviewId(IDS, 1)}'`),
+    ).toBe(1)
+    expect(await count(db, 'ai_review_analyses', MINE)).toBeGreaterThan(0)
+    expect(await count(db, 'merchant_ai_enablement', MINE)).toBe(1)
 
-    it('adds AI rows to the Property it was given and, removing them, leaves the Organization and the Property standing', async () => {
-      await makeProperty()
-      await seed.setUp()
-      await seed.addReview({
-        index: 1,
-        rating: 2,
-        reviewedAt: NOON(10),
-        sentiment: 'negative',
-        mentions: [mentionOf({ topic: 'facilities_equipment', polarity: 'negative' })],
-      })
-      await seed.seal()
+    await seed.tearDown()
 
-      expect(
-        await count(db, 'reviews', `${MINE} AND id = '${seededReviewId(IDS, 1)}'`),
-      ).toBe(1)
-      expect(await count(db, 'ai_review_analyses', MINE)).toBeGreaterThan(0)
-      expect(await count(db, 'merchant_ai_enablement', MINE)).toBe(1)
+    expect(await count(db, 'reviews', MINE)).toBe(0)
+    expect(await count(db, 'ai_operations', MINE)).toBe(0)
+    expect(await count(db, 'ai_review_analyses', MINE)).toBe(0)
+    expect(await count(db, 'organization', `id = '${IDS.organizationId}'`)).toBe(1)
+    expect(await count(db, 'properties', `id = '${IDS.propertyId}'`)).toBe(1)
+  })
 
-      await seed.tearDown()
+  it('leaves a Property its caller can delete, taking the rest of the seed with it', async () => {
+    // The previous test's authorization, profile and head are still on the Property.
+    expect(await count(db, 'merchant_ai_enablement', MINE)).toBe(1)
 
-      expect(await count(db, 'reviews', MINE)).toBe(0)
-      expect(await count(db, 'ai_operations', MINE)).toBe(0)
-      expect(await count(db, 'ai_review_analyses', MINE)).toBe(0)
-      expect(await count(db, 'organization', `id = '${IDS.organizationId}'`)).toBe(1)
-      expect(await count(db, 'properties', `id = '${IDS.propertyId}'`)).toBe(1)
-    })
+    await removeProperty()
 
-    it('leaves a Property its caller can delete, taking the rest of the seed with it', async () => {
-      // The previous test's authorization, profile and head are still on the Property.
-      expect(await count(db, 'merchant_ai_enablement', MINE)).toBe(1)
-
-      await removeProperty()
-
-      expect(await count(db, 'properties', `id = '${IDS.propertyId}'`)).toBe(0)
-      expect(await count(db, 'merchant_ai_enablement', MINE)).toBe(0)
-      expect(await count(db, 'merchant_ai_consent_evidence', MINE)).toBe(0)
-      expect(await count(db, 'ai_property_processing_profiles', MINE)).toBe(0)
-      expect(await count(db, 'review_ai_analysis_heads', MINE)).toBe(0)
-    })
-  },
-)
+    expect(await count(db, 'properties', `id = '${IDS.propertyId}'`)).toBe(0)
+    expect(await count(db, 'merchant_ai_enablement', MINE)).toBe(0)
+    expect(await count(db, 'merchant_ai_consent_evidence', MINE)).toBe(0)
+    expect(await count(db, 'ai_property_processing_profiles', MINE)).toBe(0)
+    expect(await count(db, 'review_ai_analysis_heads', MINE)).toBe(0)
+  })
+})

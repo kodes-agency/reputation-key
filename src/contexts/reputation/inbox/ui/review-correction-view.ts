@@ -62,7 +62,8 @@ export function causeFormLabels(
 
 /** How a request ended, for the dialog: done, or refused with a sentence to show. */
 export type CorrectionOutcome =
-  Readonly<{ kind: 'done' }> | Readonly<{ kind: 'refused'; sentence: string }>
+  | Readonly<{ kind: 'done' }>
+  | Readonly<{ kind: 'refused'; sentence: string }>
 
 const READ_AGAIN =
   'This review was read again just now. Check what it says now, then try again.'

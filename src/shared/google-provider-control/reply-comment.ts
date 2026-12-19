@@ -17,7 +17,10 @@
 export const GOOGLE_REPLY_COMMENT_MAX_BYTES = 4096
 
 export type ReplyCommentProblem =
-  'empty' | 'too_long' | 'invalid_character' | 'malformed_unicode'
+  | 'empty'
+  | 'too_long'
+  | 'invalid_character'
+  | 'malformed_unicode'
 
 const LINE_FEED = 0x0a
 const CARRIAGE_RETURN = 0x0d

@@ -13,7 +13,8 @@ type LeasedReport = Readonly<{
 }>
 
 export type RenewLeaseResult =
-  Readonly<{ ok: true; lease: ProviderContentLeaseDto }> | Readonly<{ ok: false }>
+  | Readonly<{ ok: true; lease: ProviderContentLeaseDto }>
+  | Readonly<{ ok: false }>
 
 /**
  * Keeps a leased Google report alive for as long as its authorization holds:

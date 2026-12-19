@@ -5,7 +5,9 @@ import type { GoogleDisconnectRevokeAuthorization } from '../provider/contracts'
 export const GOOGLE_DISCONNECT_REVOKE_WINDOW_MS = 60_000
 
 export type GoogleDisconnectRevokeOutcome =
-  'confirmed_not_sent' | 'confirmed_revoked' | 'cleanup_ambiguous'
+  | 'confirmed_not_sent'
+  | 'confirmed_revoked'
+  | 'cleanup_ambiguous'
 
 export type GoogleDisconnectRevokeResult<T> =
   | Readonly<{ ok: true; value: T }>

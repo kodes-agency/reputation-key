@@ -1,5 +1,7 @@
 export type ReviewLifecycleRecoveryExecutionState =
-  'applying' | 'lifecycle_applied' | 'completed'
+  | 'applying'
+  | 'lifecycle_applied'
+  | 'completed'
 
 export type ReviewLifecycleRecoveryExecutionIdentity = Readonly<{
   recoveryRunId: string

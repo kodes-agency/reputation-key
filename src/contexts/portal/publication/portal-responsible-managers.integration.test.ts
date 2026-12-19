@@ -323,26 +323,23 @@ describe.sequential('Portal Responsible Managers (real PostgreSQL, two tenants)'
   })
 })
 
-describe.sequential(
-  'Portal Contact Request manager authority facts (real PostgreSQL)',
-  () => {
-    it('returns only exact creator and currently eligible assigned-manager facts', async () => {
-      const portal = await seedPortal(ORG_A, ['manager-1', 'stale-manager'])
-      const { authorityFacts } = wire({ granted: [portal] })
+describe.sequential('Portal Contact Request manager authority facts (real PostgreSQL)', () => {
+  it('returns only exact creator and currently eligible assigned-manager facts', async () => {
+    const portal = await seedPortal(ORG_A, ['manager-1', 'stale-manager'])
+    const { authorityFacts } = wire({ granted: [portal] })
 
-      await expect(authorityFacts(ORG_A, portal.id)).resolves.toEqual({
-        propertyId: portal.propertyId,
-        creatorUserId: CREATOR,
-        responsibleManagerUserIds: ['manager-1'],
-      })
+    await expect(authorityFacts(ORG_A, portal.id)).resolves.toEqual({
+      propertyId: portal.propertyId,
+      creatorUserId: CREATOR,
+      responsibleManagerUserIds: ['manager-1'],
     })
+  })
 
-    it('returns null when the exact Portal is absent, or belongs to another organization', async () => {
-      const portal = await seedPortal(ORG_A, ['manager-1'])
-      const { authorityFacts } = wire({ granted: [portal] })
+  it('returns null when the exact Portal is absent, or belongs to another organization', async () => {
+    const portal = await seedPortal(ORG_A, ['manager-1'])
+    const { authorityFacts } = wire({ granted: [portal] })
 
-      await expect(authorityFacts(ORG_A, portalId(randomUUID()))).resolves.toBeNull()
-      await expect(authorityFacts(ORG_B, portal.id)).resolves.toBeNull()
-    })
-  },
-)
+    await expect(authorityFacts(ORG_A, portalId(randomUUID()))).resolves.toBeNull()
+    await expect(authorityFacts(ORG_B, portal.id)).resolves.toBeNull()
+  })
+})

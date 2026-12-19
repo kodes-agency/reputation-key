@@ -19,7 +19,11 @@ import { compareObservedGoogleReply } from './google-reply-observation'
  * RepKey does not know.
  */
 export type ReplyModerationState =
-  'pending' | 'approved' | 'rejected' | 'unspecified' | 'absent'
+  | 'pending'
+  | 'approved'
+  | 'rejected'
+  | 'unspecified'
+  | 'absent'
 
 export type ReplyModeration = Readonly<{
   state: ReplyModerationState

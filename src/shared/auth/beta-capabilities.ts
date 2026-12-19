@@ -55,7 +55,9 @@ const ORGANIZATION_CAPABILITIES: ReadonlySet<Capability> = new Set(
 // ── Decision types ──────────────────────────────────────────────────
 
 export type CapabilityDenyReason =
-  'capability_disabled' | 'org_suspended' | 'capability_blocked'
+  | 'capability_disabled'
+  | 'org_suspended'
+  | 'capability_blocked'
 
 export type CapabilityDecision = Readonly<{
   allowed: boolean

@@ -68,7 +68,10 @@ export type GoogleReviewSyncProviderAuthorization =
  * Property that moved on.
  */
 export type GoogleReviewSyncRefusalCode =
-  'authorization_denied' | 'connection_unusable' | 'runtime_unavailable' | 'stale_source'
+  | 'authorization_denied'
+  | 'connection_unusable'
+  | 'runtime_unavailable'
+  | 'stale_source'
 
 export type GoogleReviewSyncAuthorizationResult =
   | Readonly<{

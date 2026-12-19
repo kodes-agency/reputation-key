@@ -25,7 +25,12 @@
 // end of this file.
 
 export type OracleStatus =
-  'draft' | 'pending_approval' | 'approved' | 'published' | 'rejected' | 'publish_failed'
+  | 'draft'
+  | 'pending_approval'
+  | 'approved'
+  | 'published'
+  | 'rejected'
+  | 'publish_failed'
 
 /** `requested` is reserved and never written, so the oracle has no move for it. */
 export type OraclePublication =
@@ -148,7 +153,10 @@ export type ManagerVerdict =
   | Readonly<{
       accepted: false
       code:
-        'reply_not_found' | 'invalid_transition' | 'invalid_reply' | 'ai_suggestion_stale'
+        | 'reply_not_found'
+        | 'invalid_transition'
+        | 'invalid_reply'
+        | 'ai_suggestion_stale'
     }>
 
 /** What a verdict depends on beyond the reply itself. */

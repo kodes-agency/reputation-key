@@ -151,7 +151,8 @@ describe.sequential('the provider lineage of an operation (real PostgreSQL)', ()
       providerLineage?: AiOperationProviderLineage | null
       normalization?: AiOperationNormalizationLineage | null
       vocabularyHints?:
-        ReturnType<typeof resolveReviewPropertyContext>['hintIdentity'] | null
+        | ReturnType<typeof resolveReviewPropertyContext>['hintIdentity']
+        | null
     }> = {},
   ) =>
     operations().claim({

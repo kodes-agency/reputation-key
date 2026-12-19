@@ -58,7 +58,11 @@ export type OperationalActionResourceType =
   (typeof OPERATIONAL_ACTION_KINDS)[number]['resourceType']
 export type OperationalActionOutcome = 'succeeded' | 'denied' | 'failed'
 export type OperationalActionActorType =
-  'user' | 'system' | 'operator' | 'service' | 'public'
+  | 'user'
+  | 'system'
+  | 'operator'
+  | 'service'
+  | 'public'
 export type OperationalActionProvenanceKind =
   | 'domain_fact'
   | 'policy_decision'

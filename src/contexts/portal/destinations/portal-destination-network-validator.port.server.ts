@@ -23,7 +23,10 @@ export type PortalDestinationNetworkValidation =
        * transient, and revalidation treats every reason here as soft.
        */
       reason:
-        'dns_not_found' | 'dns_unavailable' | 'request_unavailable' | 'invalid_response'
+        | 'dns_not_found'
+        | 'dns_unavailable'
+        | 'request_unavailable'
+        | 'invalid_response'
       observedAt: Date
     }>
 

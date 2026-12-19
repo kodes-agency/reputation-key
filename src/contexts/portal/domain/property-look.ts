@@ -43,7 +43,13 @@ export type PropertyLook = Readonly<{
  * either of them; new writes say `logo` or `photo`, and `images` stays readable.
  */
 export type LookFacet =
-  'accent' | 'field' | 'text' | 'wordmark' | 'logo' | 'photo' | 'images'
+  | 'accent'
+  | 'field'
+  | 'text'
+  | 'wordmark'
+  | 'logo'
+  | 'photo'
+  | 'images'
 
 function boundedOrNull(value: string | null, field: string, max: number): string | null {
   if (value === null) return null

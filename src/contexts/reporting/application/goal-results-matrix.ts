@@ -10,7 +10,10 @@ import { monthTargetMarker, type GoalMonthTargetMarker } from './goal-month-targ
 import { goalTargetProvenance } from './goal-target-provenance'
 
 export type GoalResultsMatrixAvailability =
-  'ready' | 'updating' | 'insufficient_data' | 'temporarily_unavailable'
+  | 'ready'
+  | 'updating'
+  | 'insufficient_data'
+  | 'temporarily_unavailable'
 
 export type GoalResultsMatrixEvidence =
   | Readonly<{

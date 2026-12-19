@@ -7,10 +7,15 @@ import type {
 } from '#/shared/domain/ids'
 
 export type GuestResponseIntegrityOutcome =
-  'accepted' | 'filtered_automatically' | 'under_review'
+  | 'accepted'
+  | 'filtered_automatically'
+  | 'under_review'
 
 export type GuestResponseIntegrityDecisionSource =
-  'system' | 'automatic' | 'reviewer' | 'migration'
+  | 'system'
+  | 'automatic'
+  | 'reviewer'
+  | 'migration'
 
 export type GuestResponseIntegrityDecision = Readonly<{
   responseId: GuestResponseId

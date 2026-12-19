@@ -96,7 +96,11 @@ function mergeGoogleReplyMilestones(
 }
 
 type DuePublicationState =
-  'requested' | 'authorized' | 'sending' | 'pending_observation' | 'ambiguous'
+  | 'requested'
+  | 'authorized'
+  | 'sending'
+  | 'pending_observation'
+  | 'ambiguous'
 
 async function findDuePublicationBatch(
   db: Database,

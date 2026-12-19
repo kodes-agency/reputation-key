@@ -21,7 +21,10 @@ export type WorkState =
   | 'discarded'
 export type WorkRecovery = 'retry' | 'read_back'
 export type WorkError =
-  'lease_expired' | 'attempts_exhausted' | 'handler_failed' | 'uncertain_write'
+  | 'lease_expired'
+  | 'attempts_exhausted'
+  | 'handler_failed'
+  | 'uncertain_write'
 
 // Platform-owned, IDs only. Keep unfinished work and idempotency receipts until
 // its owner explicitly settles it; queue retention never deletes this authority.

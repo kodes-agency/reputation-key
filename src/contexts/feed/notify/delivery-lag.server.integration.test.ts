@@ -386,234 +386,231 @@ const scopeNotice = (
   email: { cadence: 'immediate', ...seed.email },
 })
 
-describe.sequential(
-  'notification email acceptance by delivery scope (real PostgreSQL)',
-  () => {
-    let lease: TestLease
-    let db: Database
+describe.sequential('notification email acceptance by delivery scope (real PostgreSQL)', () => {
+  let lease: TestLease
+  let db: Database
 
-    const cleanup = async () => {
-      for (const org of [ALLOWED_ORG, DARK_ORG]) {
-        if (db) await clearOrganization(db, org)
-      }
+  const cleanup = async () => {
+    for (const org of [ALLOWED_ORG, DARK_ORG]) {
+      if (db) await clearOrganization(db, org)
     }
+  }
 
-    /** Asks which scopes were judged, and allows only the allowed Organization. */
-    const readAllowedScopes = (scanLimit: number) => {
-      const asked: Array<{ organizationId: string; propertyId: string | null }> = []
-      const read = () =>
-        readNotificationDeliveryLag(
-          db,
-          (scope) => {
-            asked.push(scope)
-            return scope.organizationId === ALLOWED_ORG
-          },
-          scopeWindow(scanLimit),
-        )
-      return { asked, read }
-    }
+  /** Asks which scopes were judged, and allows only the allowed Organization. */
+  const readAllowedScopes = (scanLimit: number) => {
+    const asked: Array<{ organizationId: string; propertyId: string | null }> = []
+    const read = () =>
+      readNotificationDeliveryLag(
+        db,
+        (scope) => {
+          asked.push(scope)
+          return scope.organizationId === ALLOWED_ORG
+        },
+        scopeWindow(scanLimit),
+      )
+    return { asked, read }
+  }
 
-    beforeAll(async () => {
-      lease = await acquireTestLease(getEnv().DATABASE_URL)
-      db = drizzle(lease.pool) as Database
-      await cleanup()
-      await db.insert(properties).values([
-        {
-          id: ALLOWED_PROPERTY,
-          organizationId: ALLOWED_ORG,
-          name: 'Email Allowed Property',
-          slug: 'notification-delivery-lag-allowed',
-          timezone: 'UTC',
+  beforeAll(async () => {
+    lease = await acquireTestLease(getEnv().DATABASE_URL)
+    db = drizzle(lease.pool) as Database
+    await cleanup()
+    await db.insert(properties).values([
+      {
+        id: ALLOWED_PROPERTY,
+        organizationId: ALLOWED_ORG,
+        name: 'Email Allowed Property',
+        slug: 'notification-delivery-lag-allowed',
+        timezone: 'UTC',
+      },
+      {
+        id: DARK_PROPERTY,
+        organizationId: DARK_ORG,
+        name: 'Email Dark Property',
+        slug: 'notification-delivery-lag-dark',
+        timezone: 'UTC',
+      },
+    ])
+    await seedOutboxEvents(db, [
+      {
+        id: ALLOWED_ACCEPTED_SOURCE,
+        eventType: 'review.reply.publish_failed',
+        organizationId: ALLOWED_ORG,
+        propertyId: ALLOWED_PROPERTY,
+        sourceContext: 'review',
+        sourceAggregateId: '84000000-0000-4000-8000-000000000030',
+        at: ALLOWED_ACCEPTED_SOURCE_RECORDED,
+      },
+      {
+        // An Organization-level source: the Google account is not a Property,
+        // though its notice is anchored to one.
+        id: ALLOWED_REAUTH_SOURCE,
+        eventType: 'integration.google_account.reauthorization_required',
+        organizationId: ALLOWED_ORG,
+        propertyId: null,
+        sourceContext: 'integration',
+        sourceAggregateId: '84000000-0000-4000-8000-000000000031',
+        at: ALLOWED_REAUTH_SOURCE_RECORDED,
+      },
+      {
+        id: DARK_PENDING_SOURCE,
+        eventType: 'review.reply.publish_failed',
+        organizationId: DARK_ORG,
+        propertyId: DARK_PROPERTY,
+        sourceContext: 'review',
+        sourceAggregateId: '84000000-0000-4000-8000-000000000032',
+        at: DARK_PENDING_SOURCE_RECORDED,
+      },
+    ])
+    await seedNotice(
+      db,
+      scopeNotice({
+        name: 'lag-scope-allowed-accepted',
+        organizationId: ALLOWED_ORG,
+        propertyId: ALLOWED_PROPERTY,
+        title: 'Accepted in an allowed scope',
+        eventId: ALLOWED_ACCEPTED_SOURCE,
+        createdAt: ALLOWED_ACCEPTED_SOURCE_RECORDED,
+        email: {
+          idempotencyKey: 'lag-scope-allowed-accepted',
+          ...acceptedAt(new Date('2026-08-28T07:49:00.000Z')),
         },
-        {
-          id: DARK_PROPERTY,
-          organizationId: DARK_ORG,
-          name: 'Email Dark Property',
-          slug: 'notification-delivery-lag-dark',
-          timezone: 'UTC',
-        },
-      ])
-      await seedOutboxEvents(db, [
-        {
-          id: ALLOWED_ACCEPTED_SOURCE,
-          eventType: 'review.reply.publish_failed',
-          organizationId: ALLOWED_ORG,
-          propertyId: ALLOWED_PROPERTY,
-          sourceContext: 'review',
-          sourceAggregateId: '84000000-0000-4000-8000-000000000030',
-          at: ALLOWED_ACCEPTED_SOURCE_RECORDED,
-        },
-        {
-          // An Organization-level source: the Google account is not a Property,
-          // though its notice is anchored to one.
-          id: ALLOWED_REAUTH_SOURCE,
-          eventType: 'integration.google_account.reauthorization_required',
-          organizationId: ALLOWED_ORG,
-          propertyId: null,
-          sourceContext: 'integration',
-          sourceAggregateId: '84000000-0000-4000-8000-000000000031',
-          at: ALLOWED_REAUTH_SOURCE_RECORDED,
-        },
-        {
-          id: DARK_PENDING_SOURCE,
-          eventType: 'review.reply.publish_failed',
-          organizationId: DARK_ORG,
-          propertyId: DARK_PROPERTY,
-          sourceContext: 'review',
-          sourceAggregateId: '84000000-0000-4000-8000-000000000032',
-          at: DARK_PENDING_SOURCE_RECORDED,
-        },
-      ])
+      }),
+    )
+    await seedNotice(
+      db,
+      scopeNotice({
+        name: 'lag-scope-allowed-reauth',
+        organizationId: ALLOWED_ORG,
+        propertyId: ALLOWED_PROPERTY,
+        type: 'integration.reauthorization_required',
+        resourceType: 'property',
+        resourceId: ALLOWED_PROPERTY,
+        title: 'Reauthorization in an allowed scope',
+        eventId: ALLOWED_REAUTH_SOURCE,
+        createdAt: ALLOWED_REAUTH_SOURCE_RECORDED,
+        email: { status: 'pending', idempotencyKey: 'lag-scope-allowed-reauth' },
+      }),
+    )
+    await seedNotice(
+      db,
+      scopeNotice({
+        name: 'lag-scope-dark-pending',
+        organizationId: DARK_ORG,
+        propertyId: DARK_PROPERTY,
+        title: 'Pending in a capability-dark scope',
+        eventId: DARK_PENDING_SOURCE,
+        createdAt: DARK_PENDING_SOURCE_RECORDED,
+        email: { status: 'pending', idempotencyKey: 'lag-scope-dark-pending' },
+      }),
+    )
+  })
+
+  afterAll(async () => {
+    await cleanup()
+    await lease?.release()
+  })
+
+  /** What the allowed scope reports once only its reauthorization row waits. */
+  const allowedScopeAcceptance = acceptance({
+    awaitingProviderAcceptance: 1,
+    oldestAwaitingSourceRecordedAt: ALLOWED_REAUTH_SOURCE_RECORDED,
+    acceptedLatencyP99Ms: 60_000,
+    acceptedSampleCount: 1,
+  })
+
+  it('judges only scopes where email may send, and links Organization-level sources', async () => {
+    const { asked, read } = readAllowedScopes(10)
+
+    const report = await read()
+
+    // The dark Organization's untouched pending row is not an acceptance
+    // candidate; the allowed reauthorization row is, with its source clock.
+    expect(report.immediateEmailAcceptance).toEqual(allowedScopeAcceptance)
+    expect(asked).toContainEqual({
+      organizationId: DARK_ORG,
+      propertyId: DARK_PROPERTY,
+    })
+    expect(asked).toContainEqual({
+      organizationId: ALLOWED_ORG,
+      propertyId: ALLOWED_PROPERTY,
+    })
+  })
+
+  it('bounds its scan by sendable rows, so a dark backlog can neither saturate nor crowd it', async () => {
+    // Newer than every allowed row: a newest-first scan meets them first.
+    const darkBacklog = [
+      {
+        name: 'lag-scope-dark-backlog-1',
+        createdAt: new Date('2026-08-28T07:52:00.000Z'),
+      },
+      {
+        name: 'lag-scope-dark-backlog-2',
+        createdAt: new Date('2026-08-28T07:50:00.000Z'),
+      },
+    ]
+    for (const { name, createdAt } of darkBacklog) {
       await seedNotice(
         db,
         scopeNotice({
-          name: 'lag-scope-allowed-accepted',
-          organizationId: ALLOWED_ORG,
-          propertyId: ALLOWED_PROPERTY,
-          title: 'Accepted in an allowed scope',
-          eventId: ALLOWED_ACCEPTED_SOURCE,
-          createdAt: ALLOWED_ACCEPTED_SOURCE_RECORDED,
-          email: {
-            idempotencyKey: 'lag-scope-allowed-accepted',
-            ...acceptedAt(new Date('2026-08-28T07:49:00.000Z')),
-          },
-        }),
-      )
-      await seedNotice(
-        db,
-        scopeNotice({
-          name: 'lag-scope-allowed-reauth',
-          organizationId: ALLOWED_ORG,
-          propertyId: ALLOWED_PROPERTY,
-          type: 'integration.reauthorization_required',
-          resourceType: 'property',
-          resourceId: ALLOWED_PROPERTY,
-          title: 'Reauthorization in an allowed scope',
-          eventId: ALLOWED_REAUTH_SOURCE,
-          createdAt: ALLOWED_REAUTH_SOURCE_RECORDED,
-          email: { status: 'pending', idempotencyKey: 'lag-scope-allowed-reauth' },
-        }),
-      )
-      await seedNotice(
-        db,
-        scopeNotice({
-          name: 'lag-scope-dark-pending',
+          name,
           organizationId: DARK_ORG,
           propertyId: DARK_PROPERTY,
           title: 'Pending in a capability-dark scope',
           eventId: DARK_PENDING_SOURCE,
-          createdAt: DARK_PENDING_SOURCE_RECORDED,
-          email: { status: 'pending', idempotencyKey: 'lag-scope-dark-pending' },
+          createdAt,
+          email: { status: 'pending', idempotencyKey: name },
         }),
       )
+    }
+
+    // Two sendable rows fit a two-row bound whatever the dark scope holds.
+    const bounded = await readNotificationDeliveryLag(
+      db,
+      (scope) => scope.organizationId === ALLOWED_ORG,
+      scopeWindow(2),
+    )
+    expect(bounded.immediateEmailAcceptance).toEqual(allowedScopeAcceptance)
+
+    // Email dark everywhere: nothing to judge, and nothing saturated.
+    const quiet = await readNotificationDeliveryLag(db, () => false, scopeWindow(1))
+    expect(quiet.immediateEmailAcceptance).toEqual(acceptance())
+  })
+
+  it('holds, and never judges, the rows of a Property that is no longer active', async () => {
+    // An allowed Organization archives a Property with an urgent email still
+    // queued. Every send path holds that row until the Property is restored,
+    // so it is not late mail, and it is newer than every allowed row, so it
+    // must not crowd them out of a bounded scan either.
+    const heldAt = new Date('2026-08-28T07:53:00.000Z')
+    await db.insert(properties).values({
+      id: ARCHIVED_PROPERTY,
+      organizationId: ALLOWED_ORG,
+      name: 'Email Archived Property',
+      slug: 'notification-delivery-lag-archived',
+      timezone: 'UTC',
+      lifecycleState: 'archived',
     })
-
-    afterAll(async () => {
-      await cleanup()
-      await lease?.release()
-    })
-
-    /** What the allowed scope reports once only its reauthorization row waits. */
-    const allowedScopeAcceptance = acceptance({
-      awaitingProviderAcceptance: 1,
-      oldestAwaitingSourceRecordedAt: ALLOWED_REAUTH_SOURCE_RECORDED,
-      acceptedLatencyP99Ms: 60_000,
-      acceptedSampleCount: 1,
-    })
-
-    it('judges only scopes where email may send, and links Organization-level sources', async () => {
-      const { asked, read } = readAllowedScopes(10)
-
-      const report = await read()
-
-      // The dark Organization's untouched pending row is not an acceptance
-      // candidate; the allowed reauthorization row is, with its source clock.
-      expect(report.immediateEmailAcceptance).toEqual(allowedScopeAcceptance)
-      expect(asked).toContainEqual({
-        organizationId: DARK_ORG,
-        propertyId: DARK_PROPERTY,
-      })
-      expect(asked).toContainEqual({
-        organizationId: ALLOWED_ORG,
-        propertyId: ALLOWED_PROPERTY,
-      })
-    })
-
-    it('bounds its scan by sendable rows, so a dark backlog can neither saturate nor crowd it', async () => {
-      // Newer than every allowed row: a newest-first scan meets them first.
-      const darkBacklog = [
-        {
-          name: 'lag-scope-dark-backlog-1',
-          createdAt: new Date('2026-08-28T07:52:00.000Z'),
-        },
-        {
-          name: 'lag-scope-dark-backlog-2',
-          createdAt: new Date('2026-08-28T07:50:00.000Z'),
-        },
-      ]
-      for (const { name, createdAt } of darkBacklog) {
-        await seedNotice(
-          db,
-          scopeNotice({
-            name,
-            organizationId: DARK_ORG,
-            propertyId: DARK_PROPERTY,
-            title: 'Pending in a capability-dark scope',
-            eventId: DARK_PENDING_SOURCE,
-            createdAt,
-            email: { status: 'pending', idempotencyKey: name },
-          }),
-        )
-      }
-
-      // Two sendable rows fit a two-row bound whatever the dark scope holds.
-      const bounded = await readNotificationDeliveryLag(
-        db,
-        (scope) => scope.organizationId === ALLOWED_ORG,
-        scopeWindow(2),
-      )
-      expect(bounded.immediateEmailAcceptance).toEqual(allowedScopeAcceptance)
-
-      // Email dark everywhere: nothing to judge, and nothing saturated.
-      const quiet = await readNotificationDeliveryLag(db, () => false, scopeWindow(1))
-      expect(quiet.immediateEmailAcceptance).toEqual(acceptance())
-    })
-
-    it('holds, and never judges, the rows of a Property that is no longer active', async () => {
-      // An allowed Organization archives a Property with an urgent email still
-      // queued. Every send path holds that row until the Property is restored,
-      // so it is not late mail, and it is newer than every allowed row, so it
-      // must not crowd them out of a bounded scan either.
-      const heldAt = new Date('2026-08-28T07:53:00.000Z')
-      await db.insert(properties).values({
-        id: ARCHIVED_PROPERTY,
-        organizationId: ALLOWED_ORG,
-        name: 'Email Archived Property',
-        slug: 'notification-delivery-lag-archived',
-        timezone: 'UTC',
-        lifecycleState: 'archived',
-      })
-      await seedNotice(
-        db,
-        scopeNotice({
-          name: 'lag-scope-archived-pending',
-          organizationId: ALLOWED_ORG,
-          propertyId: ARCHIVED_PROPERTY,
-          title: 'Pending for an archived Property',
-          eventId: ALLOWED_ACCEPTED_SOURCE,
-          createdAt: heldAt,
-          email: { status: 'pending', idempotencyKey: 'lag-scope-archived-pending' },
-        }),
-      )
-      const { asked, read } = readAllowedScopes(2)
-
-      const report = await read()
-
-      expect(report.immediateEmailAcceptance).toEqual(allowedScopeAcceptance)
-      expect(asked).not.toContainEqual({
+    await seedNotice(
+      db,
+      scopeNotice({
+        name: 'lag-scope-archived-pending',
         organizationId: ALLOWED_ORG,
         propertyId: ARCHIVED_PROPERTY,
-      })
+        title: 'Pending for an archived Property',
+        eventId: ALLOWED_ACCEPTED_SOURCE,
+        createdAt: heldAt,
+        email: { status: 'pending', idempotencyKey: 'lag-scope-archived-pending' },
+      }),
+    )
+    const { asked, read } = readAllowedScopes(2)
+
+    const report = await read()
+
+    expect(report.immediateEmailAcceptance).toEqual(allowedScopeAcceptance)
+    expect(asked).not.toContainEqual({
+      organizationId: ALLOWED_ORG,
+      propertyId: ARCHIVED_PROPERTY,
     })
-  },
-)
+  })
+})

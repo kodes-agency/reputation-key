@@ -85,7 +85,9 @@ type StandardRecoveryCandidate = Exclude<
 >
 
 type DispositionCode =
-  'language_not_supported' | 'operation_abandoned' | 'operation_ambiguous'
+  | 'language_not_supported'
+  | 'operation_abandoned'
+  | 'operation_ambiguous'
 
 type FenceResult =
   | Readonly<{ outcome: 'fenced'; dispositionCode: DispositionCode }>

@@ -46,7 +46,10 @@ export type AiAdmissionDenialCode =
   | 'canary_not_eligible'
 
 export type AiSettlementDenialCode =
-  'permit_unknown' | 'permit_mismatch' | 'permit_not_consumed' | 'settlement_conflict'
+  | 'permit_unknown'
+  | 'permit_mismatch'
+  | 'permit_not_consumed'
+  | 'settlement_conflict'
 
 /** The final pre-send authority and the settlement ledger, both in PostgreSQL. */
 export type AiExecutionAdmissionAuthority = Readonly<{

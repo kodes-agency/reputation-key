@@ -51,7 +51,8 @@ export type GoogleImportRuntime = Readonly<{
   discovery: ReturnType<typeof createGoogleImportDiscovery> | null
   transaction: ReturnType<typeof createGoogleImportTransaction> | null
   refreshBoundCategories:
-    ReturnType<typeof createRefreshBoundGoogleCategories> | undefined
+    | ReturnType<typeof createRefreshBoundGoogleCategories>
+    | undefined
 }>
 
 /**

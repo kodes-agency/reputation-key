@@ -13,7 +13,12 @@ import { printCopyOf, printIsOwnCopy, type PrintWordsChoice } from './portal-pri
 import { PRINT_WARNING_WORDS, type PrintWarningWords } from './portal-print-warning-words'
 
 export type PrintWarningTopic =
-  'offer' | 'mood' | 'pressure' | 'privacy' | 'offer_word' | 'time'
+  | 'offer'
+  | 'mood'
+  | 'pressure'
+  | 'privacy'
+  | 'offer_word'
+  | 'time'
 
 export type PrintWordsWarning = Readonly<{
   /** `block` stops the print; `warn` only says so; `time` is a neutral note. */

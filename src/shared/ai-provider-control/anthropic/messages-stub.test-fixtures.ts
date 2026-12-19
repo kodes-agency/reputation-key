@@ -18,7 +18,9 @@ export type ScriptedAnthropicTransportFailure = Readonly<{
 }>
 
 export type ScriptedMessagesResult =
-  ScriptedAnthropicMessage | ScriptedAnthropicError | ScriptedAnthropicTransportFailure
+  | ScriptedAnthropicMessage
+  | ScriptedAnthropicError
+  | ScriptedAnthropicTransportFailure
 
 export type ScriptedMessagesCall = Readonly<{
   url: string

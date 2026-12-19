@@ -4,7 +4,11 @@ const TOPIC_DOING_WELL_MIN_HAPPY_SHARE = 0.65
 const TOPIC_GREAT_MIN_HAPPY_SHARE = 0.8
 
 export type GuestVoiceTopicStatus =
-  'needs_attention' | 'mixed' | 'doing_well' | 'great' | 'unjudged'
+  | 'needs_attention'
+  | 'mixed'
+  | 'doing_well'
+  | 'great'
+  | 'unjudged'
 
 /** All unique mentioning reviews are the denominator, including mixed and neutral. */
 export function guestVoiceTopicStatus(

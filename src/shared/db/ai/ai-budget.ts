@@ -36,7 +36,10 @@ export type AiBudgetAdmissionResult =
   | Readonly<{
       ok: false
       code:
-        'kill_switch' | 'budget_exhausted' | 'capability_unavailable' | 'already_reserved'
+        | 'kill_switch'
+        | 'budget_exhausted'
+        | 'capability_unavailable'
+        | 'already_reserved'
     }>
 
 export type AiBudgetControl = Readonly<{

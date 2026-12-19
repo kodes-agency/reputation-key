@@ -52,7 +52,7 @@ function that reads time for domain correctness.
 - `buildDashboardContext` / `buildLeaderboardContext` — accept `clock`, forward
   to adapters/repos.
 - `createBadgeRepository(db, clock)` / `createLeaderboardRepository(db, events,
-clock)` — write timestamps read `clock()`.
+  clock)` — write timestamps read `clock()`.
 - All 5 dashboard server functions call `timeRangeToDates(preset, clock())`
   using `getContainer().clock`.
 - The container exposes `clock` on its public return object.

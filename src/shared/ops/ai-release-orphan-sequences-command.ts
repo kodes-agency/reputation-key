@@ -44,7 +44,8 @@ export const aiReleaseOrphanSequencesCommandSpec: OperatorCommandSpec = Object.f
 })
 
 type Plan =
-  Readonly<{ ok: true; propertyId: string }> | Readonly<{ ok: false; error: string }>
+  | Readonly<{ ok: true; propertyId: string }>
+  | Readonly<{ ok: false; error: string }>
 
 export function planAiReleaseOrphanSequences(args: OperatorArgs): Plan {
   return planActionWithPropertyId(args, ACTION)

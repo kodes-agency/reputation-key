@@ -703,7 +703,11 @@ export type PortalGoalPageMeasure = PortalGoalMeasure | 'portal_rating_average'
 
 /** How a month came out, or how far it has got. */
 export type PortalGoalMonthOutcome =
-  'running' | 'updating' | 'met' | 'not_met' | 'unavailable'
+  | 'running'
+  | 'updating'
+  | 'met'
+  | 'not_met'
+  | 'unavailable'
 
 /** A closed month's result after a correction: when, and what it is now. */
 export type PortalGoalMonthCorrection = Readonly<{
