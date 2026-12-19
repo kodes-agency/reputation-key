@@ -633,7 +633,9 @@ export type GuestVoiceTopicDetail = Readonly<{
   linkedConcerns: readonly GuestVoiceConcernSummary[]
 }>
 export type GuestVoiceDrawer =
-  GuestVoiceIssueDetail | GuestVoiceConcernDetail | GuestVoiceTopicDetail
+  | GuestVoiceIssueDetail
+  | GuestVoiceConcernDetail
+  | GuestVoiceTopicDetail
 
 /**
  * A detail's refusal of the reader's Inbox search, said at the top so that a topic and an
@@ -649,7 +651,11 @@ export type GuestVoiceDetailResult = GuestVoiceDetailSearch &
     | (Marked &
         Readonly<{
           status:
-            'not_found' | 'refresh_required' | 'disabled' | 'preparing' | 'unknown_total'
+            | 'not_found'
+            | 'refresh_required'
+            | 'disabled'
+            | 'preparing'
+            | 'unknown_total'
         }>)
     | (Marked & Readonly<{ status: 'failed'; reason: GuestVoiceReadFailure }>)
   )

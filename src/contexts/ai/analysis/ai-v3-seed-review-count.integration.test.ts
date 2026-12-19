@@ -84,128 +84,124 @@ const REVIEWS: readonly SeededReview[] = [
   })),
 ]
 
-describe.sequential(
-  'Guest voice 2.0 over reviews Review itself counts, seeded in adopt mode (PostgreSQL)',
-  () => {
-    const db: Database = getDb()
-    const seed = createV3Seed(db, IDS, {
-      adopt: true,
-      externalLocationId: GOOGLE_LOCATION_PRIMARY_RESOURCE,
-    })
-    const reviewsStore = createReviewRepository(
-      db,
-      () => new Date(),
-      undefined,
-      replyScopeEffects,
+describe.sequential('Guest voice 2.0 over reviews Review itself counts, seeded in adopt mode (PostgreSQL)', () => {
+  const db: Database = getDb()
+  const seed = createV3Seed(db, IDS, {
+    adopt: true,
+    externalLocationId: GOOGLE_LOCATION_PRIMARY_RESOURCE,
+  })
+  const reviewsStore = createReviewRepository(
+    db,
+    () => new Date(),
+    undefined,
+    replyScopeEffects,
+  )
+
+  async function removeProperty(): Promise<void> {
+    await db.execute(
+      sql`DELETE FROM properties WHERE organization_id = ${IDS.organizationId} AND id = ${IDS.propertyId}`,
     )
+  }
 
-    async function removeProperty(): Promise<void> {
-      await db.execute(
-        sql`DELETE FROM properties WHERE organization_id = ${IDS.organizationId} AND id = ${IDS.propertyId}`,
-      )
-    }
-
-    beforeAll(async () => {
-      await removeProperty()
-      await deleteTestOrganizationsWithExecutor(db, [IDS.organizationId])
-      await db.execute(sql`
+  beforeAll(async () => {
+    await removeProperty()
+    await deleteTestOrganizationsWithExecutor(db, [IDS.organizationId])
+    await db.execute(sql`
         INSERT INTO organization (id, name, slug, "createdAt")
         VALUES (${IDS.organizationId}, 'Adopted', ${IDS.organizationId}, now())
       `)
-      // A Property in the shape an end-to-end spec's `seedProperty` writes.
-      await db.execute(sql`
+    // A Property in the shape an end-to-end spec's `seedProperty` writes.
+    await db.execute(sql`
         INSERT INTO properties
           (id, organization_id, name, slug, timezone, country_code, country_source,
            lifecycle_state, source_epoch)
         VALUES (${IDS.propertyId}, ${IDS.organizationId}, 'Adopted property',
                 'ai-v3-seed-count-test', 'America/New_York', 'US', 'manual', 'active', 0)
       `)
-      await seed.setUp()
-      for (const review of REVIEWS) await seed.addReview(review)
-      await seed.seal()
+    await seed.setUp()
+    for (const review of REVIEWS) await seed.addReview(review)
+    await seed.seal()
+  })
+
+  afterAll(async () => {
+    await seed.tearDown()
+    await removeProperty()
+    await deleteTestOrganizationsWithExecutor(db, [IDS.organizationId])
+  })
+
+  it('has Review count every seeded review as one with text', async () => {
+    const today = daysAgo(0).toISOString().slice(0, 10)
+    const result = await reviewsStore.readTrendPopulation({
+      organizationId: organizationId(IDS.organizationId),
+      propertyId: propertyId(IDS.propertyId),
+      sourceEpoch: 0,
+      timezone: 'America/New_York',
+      calendarProfileVersion: 'property-calendar-v1',
+      startLocalDate: daysAgo(30).toISOString().slice(0, 10),
+      endLocalDate: today,
+      limit: 100,
+      detectEvidenceBeforeStart: false,
     })
 
-    afterAll(async () => {
-      await seed.tearDown()
-      await removeProperty()
-      await deleteTestOrganizationsWithExecutor(db, [IDS.organizationId])
+    if (result.status !== 'complete')
+      throw new Error(`expected a count: ${result.status}`)
+    expect(result.reviews).toHaveLength(REVIEWS.length)
+    expect(result.reviews.every((review) => review.hasText)).toBe(true)
+  })
+
+  it('serves every seeded review’s words through Review’s eligible reads', async () => {
+    const eligible = createEligibleReads({
+      reviewRepo: reviewsStore,
+      clock: () => new Date(),
     })
 
-    it('has Review count every seeded review as one with text', async () => {
-      const today = daysAgo(0).toISOString().slice(0, 10)
-      const result = await reviewsStore.readTrendPopulation({
+    const snippets = await eligible.getReviewSnippetsByIds(
+      REVIEWS.map((review) => reviewId(seededReviewId(IDS, review.index))),
+      organizationId(IDS.organizationId),
+    )
+
+    expect(snippets.size).toBe(REVIEWS.length)
+    expect([...snippets.values()].every((snippet) => snippet.text !== null)).toBe(true)
+  })
+
+  it('draws the page from them: the air conditioning first, four reviews', async () => {
+    const read = createReadGuestVoiceV2({
+      propertyAccess: async () => [],
+      logger: { warn: vi.fn() },
+      authorization: createAiAuthorizationAdapter(db),
+      processingProfiles: createPropertyProcessingProfileAdapter(
+        db,
+        () => new Date(),
+        replyScopeEffects,
+      ),
+      calendar: createAiPropertyCalendarAdapter(db),
+      facts: createAiGuestVoiceFactsAdapter(db),
+      reviewSources: { readTrendPopulation: reviewsStore.readTrendPopulation },
+      nowEpochMillis: () => Date.now(),
+    })
+
+    const readers = {
+      inboxItemIds: vi.fn(),
+      currentSourceMembers: vi.fn(),
+    }
+    const page = await read({
+      organizationId: organizationId(IDS.organizationId),
+      propertyId: propertyId(IDS.propertyId),
+      actor: buildTestAuthContext({
         organizationId: organizationId(IDS.organizationId),
-        propertyId: propertyId(IDS.propertyId),
-        sourceEpoch: 0,
-        timezone: 'America/New_York',
-        calendarProfileVersion: 'property-calendar-v1',
-        startLocalDate: daysAgo(30).toISOString().slice(0, 10),
-        endLocalDate: today,
-        limit: 100,
-        detectEvidenceBeforeStart: false,
-      })
-
-      if (result.status !== 'complete')
-        throw new Error(`expected a count: ${result.status}`)
-      expect(result.reviews).toHaveLength(REVIEWS.length)
-      expect(result.reviews.every((review) => review.hasText)).toBe(true)
+        userId: userId('5ee0d000-0000-4000-8000-0000000000aa'),
+        role: 'AccountAdmin',
+      }),
+      range: 'auto',
+      links: { inboxSearch: async () => 'permitted', readers },
     })
 
-    it('serves every seeded review’s words through Review’s eligible reads', async () => {
-      const eligible = createEligibleReads({
-        reviewRepo: reviewsStore,
-        clock: () => new Date(),
-      })
-
-      const snippets = await eligible.getReviewSnippetsByIds(
-        REVIEWS.map((review) => reviewId(seededReviewId(IDS, review.index))),
-        organizationId(IDS.organizationId),
-      )
-
-      expect(snippets.size).toBe(REVIEWS.length)
-      expect([...snippets.values()].every((snippet) => snippet.text !== null)).toBe(true)
-    })
-
-    it('draws the page from them: the air conditioning first, four reviews', async () => {
-      const read = createReadGuestVoiceV2({
-        propertyAccess: async () => [],
-        logger: { warn: vi.fn() },
-        authorization: createAiAuthorizationAdapter(db),
-        processingProfiles: createPropertyProcessingProfileAdapter(
-          db,
-          () => new Date(),
-          replyScopeEffects,
-        ),
-        calendar: createAiPropertyCalendarAdapter(db),
-        facts: createAiGuestVoiceFactsAdapter(db),
-        reviewSources: { readTrendPopulation: reviewsStore.readTrendPopulation },
-        nowEpochMillis: () => Date.now(),
-      })
-
-      const readers = {
-        inboxItemIds: vi.fn(),
-        currentSourceMembers: vi.fn(),
-      }
-      const page = await read({
-        organizationId: organizationId(IDS.organizationId),
-        propertyId: propertyId(IDS.propertyId),
-        actor: buildTestAuthContext({
-          organizationId: organizationId(IDS.organizationId),
-          userId: userId('5ee0d000-0000-4000-8000-0000000000aa'),
-          role: 'AccountAdmin',
-        }),
-        range: 'auto',
-        links: { inboxSearch: async () => 'permitted', readers },
-      })
-
-      if (page.status !== 'ready')
-        throw new Error(`expected a ready page: ${page.status}`)
-      expect(page.coverage.selected.textReviewCount).toBe(REVIEWS.length)
-      expect(
-        page.fixFirst.map((item) => [item.title.text, item.statistics.reviewCount]),
-      ).toEqual([['Air conditioning — not working', 4]])
-      expect(readers.inboxItemIds).not.toHaveBeenCalled()
-      expect(readers.currentSourceMembers).not.toHaveBeenCalled()
-    })
-  },
-)
+    if (page.status !== 'ready') throw new Error(`expected a ready page: ${page.status}`)
+    expect(page.coverage.selected.textReviewCount).toBe(REVIEWS.length)
+    expect(
+      page.fixFirst.map((item) => [item.title.text, item.statistics.reviewCount]),
+    ).toEqual([['Air conditioning — not working', 4]])
+    expect(readers.inboxItemIds).not.toHaveBeenCalled()
+    expect(readers.currentSourceMembers).not.toHaveBeenCalled()
+  })
+})

@@ -124,7 +124,9 @@ export function comparisonText({
 
 /** A read with counts but no patterns: still starting, nothing assessed, or a low-volume year. */
 export type GuestVoiceCountsRead =
-  GuestVoicePreparingRead | GuestVoiceCoverageOnlyRead | GuestVoiceLowVolumeRead
+  | GuestVoicePreparingRead
+  | GuestVoiceCoverageOnlyRead
+  | GuestVoiceLowVolumeRead
 
 /** Why the breakdown is unknown, in the manager's terms; never a promise of when. */
 const UNKNOWN_WORDS: Readonly<Record<CoverageUnknownReason, string>> = {

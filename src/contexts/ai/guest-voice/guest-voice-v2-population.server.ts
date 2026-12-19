@@ -221,7 +221,8 @@ export type SelectedPopulation = Readonly<{
 export type PopulationFailure = 'source_unavailable' | 'too_many_reviews'
 
 export type InteractivePopulation =
-  SelectedPopulation | Readonly<{ status: 'unavailable'; reason: PopulationFailure }>
+  | SelectedPopulation
+  | Readonly<{ status: 'unavailable'; reason: PopulationFailure }>
 
 type Snapshot = Readonly<{
   coveredStartLocalDate: string

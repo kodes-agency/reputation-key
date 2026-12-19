@@ -137,7 +137,8 @@ export type GuestVoiceReadStop =
  * moved or expired). The request shares the read's two attempts; never for a refusal.
  */
 export type GuestVoiceFinish<T> =
-  Readonly<{ status: 'answered'; answer: T }> | Readonly<{ status: 'reread' }>
+  | Readonly<{ status: 'answered'; answer: T }>
+  | Readonly<{ status: 'reread' }>
 
 export function guestVoiceAnswer<T>(answer: T): GuestVoiceFinish<T> {
   return { status: 'answered', answer }
@@ -159,7 +160,8 @@ export type GuestVoiceReadSteps<T> = Readonly<{
 
 type EnabledGate = Extract<AiReadGate, { status: 'enabled' }>
 type Admission =
-  Readonly<{ status: 'admitted'; gate: EnabledGate }> | Readonly<{ status: 'disabled' }>
+  | Readonly<{ status: 'admitted'; gate: EnabledGate }>
+  | Readonly<{ status: 'disabled' }>
 type FinalCheck =
   | Readonly<{ status: 'released' }>
   | Readonly<{ status: 'disabled' }>

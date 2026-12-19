@@ -121,7 +121,8 @@ export type KnownBreakdown = Readonly<{
   unavailableTextReviewCount: number
 }>
 export type CoverageBreakdown =
-  KnownBreakdown | Readonly<{ status: 'unknown'; reason: CoverageUnknownReason }>
+  | KnownBreakdown
+  | Readonly<{ status: 'unknown'; reason: CoverageUnknownReason }>
 
 /** A period's feedback. A known breakdown always sums to `textReviewCount`. */
 export type PeriodCoverage = GuestVoiceDates &
