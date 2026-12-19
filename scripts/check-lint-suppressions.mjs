@@ -5,15 +5,21 @@
 // the rule, the baseline or the code instead.
 //
 // It also fails on what would hide files from lint without a change to
-// oxlint.config.ts (Oxlint, unlike ESLint, reads a nested config, a
-// `.eslintignore` and `.gitignore`, and never lints a `.min.` file).
+// oxlint.config.ts: a nested config or an `.eslintignore` (Oxlint reads both,
+// ESLint did not), and any source file Oxlint leaves out of the files it lists
+// for `--debug=files` (a `.gitignore` match, a name Oxlint skips such as
+// `app.min.js`, `range-min.tsx` or `price_min.ts`). Only what oxlint.config.ts
+// ignores on purpose, the generated files, may be missing from that list.
 //
 // Directives are read the way Oxlint reads them, not the way ESLint did:
 // - `eslint-` and `oxlint-` prefixes both work, in line and block comments;
 // - the rule list ends at the first `--`, with or without a space before it;
 // - rules are separated by commas or white space (`no-debugger max-lines`);
 // - a native rule matches by its last `/` segment, so `foo/max-lines` and
-//   `typescript/max-lines` disable `max-lines`.
+//   `typescript/max-lines` disable `max-lines`;
+// - white space is Rust's, which also counts U+0085 (NEL);
+// - in a script, an HTML-like comment (`<!--`, `-->`) holds a directive too,
+//   though the TypeScript parser reads one as a syntax error, not a comment.
 // So the check does not parse the list. A disable whose rule list (the text
 // before the reason) names max-lines, component-server or test-quality/ fails,
 // whatever else it holds and however it is spelled.
@@ -34,6 +40,8 @@ const DIRECTIVE =
 const GUARDED_RULE = /max-lines|component-server|test-quality\//u
 const COMMENT = new RegExp(String.raw`//[^\n\r\u2028\u2029]*|/\*[^]*?\*/`, 'gu')
 const LINE_BREAK = new RegExp(String.raw`\r\n|[\n\r\u2028\u2029]`, 'gu')
+// Read wherever it stands, even in a string: the comment form is never needed here.
+const HTML_COMMENT = new RegExp(String.raw`(?:<!--|-->)([^\n\r\u2028\u2029]*)`, 'gu')
 
 // Nodes whose text can hold `//` or `/*` that is not a comment. Each starts at
 // its trivia, and only that part is read.
@@ -114,10 +122,17 @@ const lineOf = (source, offset) =>
  */
 export function findGuardedDisables(source, fileName = 'source.tsx') {
   if (!/(?:eslint|oxlint)-disable/u.test(source)) return []
-  return commentsOf(fileName, source).flatMap(({ pos, end }) => {
+  const comments = commentsOf(fileName, source).map(({ pos, end }) => {
     const text = source.slice(pos, end)
-    const body = text.startsWith('//') ? text.slice(2) : text.slice(2, -2)
-    const match = DIRECTIVE.exec(body)
+    return { pos, text, body: text.startsWith('//') ? text.slice(2) : text.slice(2, -2) }
+  })
+  const htmlComments = [...source.matchAll(HTML_COMMENT)].map((match) => ({
+    pos: match.index,
+    text: match[0],
+    body: match[1] ?? '',
+  }))
+  return [...comments, ...htmlComments].flatMap(({ pos, text, body }) => {
+    const match = DIRECTIVE.exec(body.replaceAll('\u0085', ' '))
     if (!match) return []
     const rules = (match[1] ?? '').split('--')[0] ?? ''
     if (rules.trim() !== '' && !GUARDED_RULE.test(rules)) return []
@@ -127,14 +142,15 @@ export function findGuardedDisables(source, fileName = 'source.tsx') {
 
 const CONFIG_FILE = /^(?:\.oxlintrc\.jsonc?|oxlint\.config\.[cm]?[jt]s)$/u
 const ROOT_CONFIG = 'oxlint.config.ts'
+const OXLINT = fileURLToPath(new URL('../node_modules/.bin/oxlint', import.meta.url))
 
 /**
  * What would hide files from lint, given every file in the repository
- * (`files`, tracked or not yet ignored), the tracked files `.gitignore` matches
- * (`ignoredTracked`) and whether a root `.eslintignore` exists.
+ * (`files`, tracked or not yet ignored), the files Oxlint lists for
+ * `--debug=files` (`linted`) and whether a root `.eslintignore` exists.
  */
-export function findLintHiders({ files, ignoredTracked, hasEslintIgnore }) {
-  const lintable = (file) => SOURCE_FILE.test(file)
+export function findLintHiders({ files, linted, hasEslintIgnore }) {
+  const lintedFiles = new Set(linted)
   const problems = []
   for (const file of files) {
     const name = basename(file)
@@ -146,15 +162,12 @@ export function findLintHiders({ files, ignoredTracked, hasEslintIgnore }) {
     if (name === '.eslintignore') {
       problems.push(`${file}: Oxlint reads .eslintignore, which ESLint 10 did not`)
     }
-    if (lintable(file) && name.includes('.min.')) {
-      problems.push(`${file}: Oxlint never lints a file with .min. in its name`)
+    if (SOURCE_FILE.test(file) && !GENERATED.test(file) && !lintedFiles.has(file)) {
+      problems.push(`${file}: Oxlint does not lint this file`)
     }
   }
   if (hasEslintIgnore && !files.includes('.eslintignore')) {
     problems.push('.eslintignore: Oxlint reads it, though git does not list it')
-  }
-  for (const file of ignoredTracked.filter(lintable)) {
-    problems.push(`${file}: tracked, but .gitignore matches it, so Oxlint skips it`)
   }
   return problems
 }
@@ -163,6 +176,14 @@ function git(...args) {
   return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
     .split('\0')
     .filter(Boolean)
+}
+
+/** The files Oxlint would lint here, as `pnpm lint` runs it; it lints none of them. */
+function lintedFiles() {
+  return execFileSync(OXLINT, ['--disable-nested-config', '--debug=files'], {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  }).split(/\r?\n/u)
 }
 
 function trackedFiles() {
@@ -183,7 +204,7 @@ function main() {
   )
   const hiders = findLintHiders({
     files: git('ls-files', '-co', '--exclude-standard', '-z'),
-    ignoredTracked: git('ls-files', '-ci', '--exclude-standard', '-z'),
+    linted: lintedFiles(),
     hasEslintIgnore: existsSync('.eslintignore'),
   })
   if (disables.length > 0) {

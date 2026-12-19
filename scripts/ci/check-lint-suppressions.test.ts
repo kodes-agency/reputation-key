@@ -7,6 +7,7 @@ import { findGuardedDisables, findLintHiders } from '../check-lint-suppressions.
 
 // Spelled in pieces so this file holds no disable directive of its own.
 const directive = (body: string, tool = 'eslint') => [tool, 'disable'].join('-') + body
+const NEL = '\u0085'
 
 describe('guarded lint disables', () => {
   it.each(['eslint', 'oxlint'])('fails on a %s disable of a guarded rule', (tool) => {
@@ -62,8 +63,35 @@ describe('guarded lint disables', () => {
     }
   })
 
+  // Rust's white space, which Oxlint trims and splits by, holds U+0085 (NEL) and
+  // JavaScript's \s does not: each of these disabled max-lines with the guard
+  // printing OK.
+  it.each([
+    ['NEL before the keyword', `/*${NEL}${directive(' max-lines */')}`],
+    ['NEL after the keyword', `/* ${directive(`${NEL}max-lines */`)}`],
+    ['a bare disable ended by NEL', `/* ${directive(`${NEL}*/`)}`],
+    ['NEL in a line comment', `//${NEL}${directive(' test-quality/checks')}`],
+  ])('fails on %s', (_name, comment) => {
+    expect(findGuardedDisables(`const x = 1\n${comment}\n`), comment).toHaveLength(1)
+  })
+
+  // Oxlint reads a directive in an HTML-like comment of a script; the TypeScript
+  // parser sees a syntax error there and no comment at all.
+  it.each([
+    ['an opening HTML comment', `<!--${directive('')}`],
+    ['an opening HTML comment and a guarded rule', `<!-- ${directive(' max-lines')}`],
+    ['a closing HTML comment', `--> ${directive(' source-policy/component-server')}`],
+  ])('fails on %s in a script', (_name, comment) => {
+    const source = `${comment}\nvar unused = 1\n`
+    for (const file of ['a.cjs', 'a.js', 'a.ts']) {
+      expect(findGuardedDisables(source, file), `${file}: ${source}`).toHaveLength(1)
+    }
+  })
+
   it.each([
     ['another rule', `// ${directive('-next-line no-console')}`],
+    ['another rule after NEL', `/*${NEL}${directive(' no-debugger */')}`],
+    ['another rule in an HTML comment', `<!-- ${directive(' no-debugger')}`],
     [
       'another rule and an oxlint prefix',
       `// ${directive('-next-line no-console', 'oxlint')}`,
@@ -116,7 +144,7 @@ describe('guarded lint disables', () => {
 describe('what hides files from lint', () => {
   const clean = {
     files: ['oxlint.config.ts', 'src/a.ts'],
-    ignoredTracked: [],
+    linted: ['oxlint.config.ts', 'src/a.ts'],
     hasEslintIgnore: false,
   }
 
@@ -132,9 +160,13 @@ describe('what hides files from lint', () => {
     'src/nested/oxlint.config.mjs',
     'oxlint.config.js',
   ])('finds the second config %s', (file) => {
-    expect(findLintHiders({ ...clean, files: [...clean.files, file] })).toEqual([
-      expect.stringContaining(file),
-    ])
+    expect(
+      findLintHiders({
+        ...clean,
+        files: [...clean.files, file],
+        linted: [...clean.linted, file],
+      }),
+    ).toEqual([expect.stringContaining(file)])
   })
 
   it('finds an .eslintignore, tracked or only on disk', () => {
@@ -146,19 +178,28 @@ describe('what hides files from lint', () => {
     ])
   })
 
-  it('finds a tracked source file that .gitignore matches, and not other files', () => {
-    expect(
-      findLintHiders({ ...clean, ignoredTracked: ['coverage/report.ts', 'notes.txt'] }),
-    ).toEqual([expect.stringContaining('coverage/report.ts')])
-  })
-
-  it('finds a source file named .min., and not other files', () => {
+  it('finds each source file Oxlint does not list, and not other or generated files', () => {
+    const unlisted = ['lib/app.min.js', 'src/range-min.tsx', 'src/price_min.ts']
     expect(
       findLintHiders({
         ...clean,
-        files: [...clean.files, 'lib/app.min.js', 'lib/app.min.css'],
+        files: [
+          ...clean.files,
+          ...unlisted,
+          'lib/app.min.css',
+          'notes.txt',
+          'src/routeTree.gen.ts',
+          'src/shared/generated/schema.ts',
+        ],
       }),
-    ).toEqual([expect.stringContaining('lib/app.min.js')])
+    ).toEqual(unlisted.map((file) => `${file}: Oxlint does not lint this file`))
+  })
+
+  it('finds every source file when Oxlint lists none', () => {
+    expect(findLintHiders({ ...clean, linted: [] })).toEqual([
+      expect.stringContaining('oxlint.config.ts'),
+      expect.stringContaining('src/a.ts'),
+    ])
   })
 })
 
@@ -246,6 +287,13 @@ describe('the command', () => {
     ],
     ['an .eslintignore', { '.eslintignore': 'e2e/\n' }, '.eslintignore'],
     ['a .min. source file', { 'lib/app.min.js': 'debugger\n' }, 'lib/app.min.js'],
+    ['a -min. source file', { 'src/range-min.tsx': 'debugger\n' }, 'src/range-min.tsx'],
+    ['a _min. source file', { 'src/price_min.ts': 'debugger\n' }, 'src/price_min.ts'],
+    [
+      'a -min. test file',
+      { 'src/rating-min.test.ts': 'debugger\n' },
+      'src/rating-min.test.ts',
+    ],
   ])('fails on %s', (_name, extra, named) => {
     inRepository({ ...root, ...extra }, (run) => {
       const result = run()

@@ -11,8 +11,10 @@
 //   no-irregular-whitespace, no-constant-binary-expression).
 // - Ports of ESLint rules Oxlint does not have, or runs differently, in
 //   eslint-rules/ (the `local` plugin): no-restricted-syntax,
-//   no-restricted-imports, no-dupe-args, no-octal, and typescript-eslint's
-//   ban-ts-comment, no-this-alias and triple-slash-reference for JavaScript.
+//   no-restricted-imports, no-dupe-args, no-octal, typescript-eslint's
+//   ban-ts-comment (the native rule counts a description's UTF-8 bytes, not
+//   its characters), and its no-this-alias and triple-slash-reference for
+//   JavaScript.
 // - The repository's own rules and the third-party ESLint plugins, unchanged,
 //   loaded as Oxlint JS plugins (jsPlugins below). eslint-plugin-react-hooks
 //   runs as `react-hooks-js`, because Oxlint reserves `react-hooks` for its
@@ -21,8 +23,12 @@
 // Oxlint `files` and `excludeFiles` globs have no extglob and no `!` negation,
 // so the ESLint globs that used them are rewritten (see "Glob rewrites").
 // Dropped on purpose: no-unexpected-multiline (eslint-config-prettier turned it
-// off everywhere), and no-unused-vars on .d.ts files, which Oxlint does not
-// lint for it (src/vite-env.d.ts is the only one).
+// off everywhere). Oxlint's no-unused-vars does not run on declaration files
+// (.d.ts, .d.mts, .d.cts), for imports and every other declaration, where
+// ESLint reported them; docs/standards.md ("Lint engine") lists the files.
+import { createRequire } from 'node:module'
+import query from '@tanstack/eslint-plugin-query'
+import reactHooks from 'eslint-plugin-react-hooks'
 import { defineConfig, type OxlintOverride } from 'oxlint'
 import { DOUBLE_CAST } from './eslint-rules/double-cast-selector.mjs'
 import fileLength from './eslint-rules/file-length.mjs'
@@ -63,14 +69,12 @@ const withMessage = (selectors: string[], message: string) =>
 // ─── Glob rewrites ──────────────────────────────────────────────────────────
 // ESLint matched `files` and `ignores` with minimatch; Oxlint's globs have no
 // extglob (`!(…)` silently matches nothing) and read a `!` in `files` or
-// `excludeFiles` as one more pattern, not an exception. Three rewrites keep the
+// `excludeFiles` as one more pattern, not an exception. Two rewrites keep the
 // file sets ESLint's:
 // R1 An extglob `src/contexts/*/!(layers)/rest` becomes `src/contexts/*/*/rest`
 //    minus `src/contexts/*/{layers}/rest` (inFeature). That exclusion belongs
 //    to the one glob, so it gets an override of its own (overridesFor).
-// R2 ESLint's AND entries (`files: [[scope, exempt]]`) become the one glob that
-//    matches both (exemptWithin).
-// R3 `ignores` with `!` negations become one override per negation
+// R2 `ignores` with `!` negations become one override per negation
 //    (withUnignores).
 // eslint-plugin-boundaries matches its settings with micromatch, which reads
 // extglobs, so its element and file patterns keep them (FEATURE_ROOT).
@@ -110,7 +114,7 @@ const overridesFor = (
 }
 
 /**
- * ESLint `ignores` that hold `!` negations (R3). ESLint ignores a file when the
+ * ESLint `ignores` that hold `!` negations (R2). ESLint ignores a file when the
  * last pattern it matches is not a negation. So the block's files lose every
  * positive pattern, and each negated set (always inside the block's files)
  * gets an override of its own that loses only the positive patterns after it.
@@ -289,37 +293,19 @@ const DOUBLE_CAST_EXEMPT = [
   '**/{testing,__fixtures__}/**',
   'src/test-setup.ts',
 ]
-// An override replaces `local/no-restricted-syntax` options for the files it
-// matches. Exempt files inside a scope that sets its own selectors need that
-// scope's selectors back. ESLint wrote that as `files: [[scope, exempt]]` (both
-// must match); Oxlint has no AND, so each pair becomes the one glob that
-// matches both (R2). A literal outside the scope drops out. An exempt shape
-// without a rewrite here throws, so a new one cannot pass silently. (A
-// `{testing,__fixtures__}` folder name is matched below the scope root only;
-// no area or scope folder carries either name.)
-const TS_SCOPE = '/**/*.{ts,tsx}'
-const globPrefix = (root: string) =>
-  new RegExp(`^${root.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]+')}/`)
-const exemptGlobs = (root: string, exempt: string): string[] => {
-  if (!exempt.includes('*')) {
-    return globPrefix(root).test(exempt) && /\.tsx?$/.test(exempt) ? [exempt] : []
-  }
-  if (!exempt.startsWith('**/')) throw new Error(`exemptWithin: no rewrite for ${exempt}`)
-  const rest = exempt.slice('**/'.length)
-  if (rest.endsWith('/**'))
-    return [`${root}/**/${rest.slice(0, -'/**'.length)}${TS_SCOPE}`]
-  if (rest.endsWith('.{ts,tsx}')) return [`${root}/**/${rest}`]
-  if (rest.endsWith('.*')) {
-    const stem = rest.slice(0, -'.*'.length)
-    return [`${root}/**/${stem}.{ts,tsx}`, `${root}/**/${stem}.*.{ts,tsx}`]
-  }
-  throw new Error(`exemptWithin: no rewrite for ${exempt}`)
-}
-const exemptWithin = (scope: string): string[] => {
-  if (!scope.endsWith(TS_SCOPE)) throw new Error(`exemptWithin: no rewrite for ${scope}`)
-  const root = scope.slice(0, -TS_SCOPE.length)
-  return DOUBLE_CAST_EXEMPT.flatMap((exempt) => exemptGlobs(root, exempt))
-}
+/**
+ * A scope that sets its own `local/no-restricted-syntax` selectors: every file
+ * gets them, and the files not exempt from the double-cast ban get that ban as
+ * well (the second override wins for the files both match).
+ */
+const selectorsFor = (files: string[], selectors: unknown[]): OxlintOverride[] => [
+  { files, rules: { 'local/no-restricted-syntax': ['error', ...selectors] } },
+  {
+    files,
+    excludeFiles: DOUBLE_CAST_EXEMPT,
+    rules: { 'local/no-restricted-syntax': ['error', ...selectors, ...NO_DOUBLE_CAST] },
+  },
+]
 
 // `local/no-restricted-imports` bans every src/** file gets from the src block.
 // An override that sets its own `local/no-restricted-imports` replaces those
@@ -503,7 +489,7 @@ const JS_RECOMMENDED: Rules = {
 // no-unused-expressions and no-unused-vars replace ESLint's own; Oxlint's
 // native versions of those already read TypeScript.
 const TS_RECOMMENDED: Rules = {
-  'typescript/ban-ts-comment': 'error',
+  'local/ban-ts-comment': 'error',
   'no-array-constructor': 'error',
   'typescript/no-duplicate-enum-values': 'error',
   'typescript/no-empty-object-type': 'error',
@@ -524,53 +510,28 @@ const TS_RECOMMENDED: Rules = {
   'typescript/triple-slash-reference': 'error',
 }
 
-// eslint-plugin-security recommended (4.0.1), every rule an error.
-const SECURITY_RECOMMENDED: Rules = {
-  'security/detect-buffer-noassert': 'error',
-  'security/detect-child-process': 'error',
-  'security/detect-disable-mustache-escape': 'error',
-  'security/detect-eval-with-expression': 'error',
-  'security/detect-new-buffer': 'error',
-  'security/detect-no-csrf-before-method-override': 'error',
-  'security/detect-non-literal-fs-filename': 'error',
-  'security/detect-non-literal-regexp': 'error',
-  'security/detect-non-literal-require': 'error',
-  'security/detect-object-injection': 'error',
-  'security/detect-possible-timing-attacks': 'error',
-  'security/detect-pseudoRandomBytes': 'error',
-  'security/detect-unsafe-regex': 'error',
-  'security/detect-bidi-characters': 'error',
+// The plugins' recommended sets, read from the plugins as the ESLint config did,
+// so a plugin release that adds a rule turns it on (and
+// scripts/ci/oxlint-rule-coverage.test.ts then asks for a probe of it).
+// eslint-plugin-security recommended, every rule an error. The package has no types.
+const security = createRequire(import.meta.url)('eslint-plugin-security') as {
+  configs: { recommended: { rules: Record<string, unknown> } }
 }
-
-// eslint-plugin-react-hooks recommended (7.1.1) and @tanstack/eslint-plugin-query
-// flat/recommended (5.103.1).
-const REACT_HOOKS_RECOMMENDED: Rules = {
-  'react-hooks-js/rules-of-hooks': 'error',
-  'react-hooks-js/exhaustive-deps': 'warn',
-  'react-hooks-js/static-components': 'error',
-  'react-hooks-js/use-memo': 'error',
-  'react-hooks-js/preserve-manual-memoization': 'error',
-  'react-hooks-js/incompatible-library': 'warn',
-  'react-hooks-js/immutability': 'error',
-  'react-hooks-js/globals': 'error',
-  'react-hooks-js/refs': 'error',
-  'react-hooks-js/set-state-in-effect': 'error',
-  'react-hooks-js/error-boundaries': 'error',
-  'react-hooks-js/purity': 'error',
-  'react-hooks-js/set-state-in-render': 'error',
-  'react-hooks-js/unsupported-syntax': 'warn',
-  'react-hooks-js/config': 'error',
-  'react-hooks-js/gating': 'error',
-}
+const SECURITY_RECOMMENDED: Rules = Object.fromEntries(
+  Object.keys(security.configs.recommended.rules).map((rule) => [rule, 'error']),
+)
+// eslint-plugin-react-hooks recommended, under the plugin's alias here.
+// Its types name ESLint's rule entry, and ESLint is not installed.
+const REACT_HOOKS_RECOMMENDED = Object.fromEntries(
+  Object.entries(reactHooks.configs.flat.recommended.rules).map(([rule, level]) => [
+    rule.replace(/^react-hooks\//u, 'react-hooks-js/'),
+    level,
+  ]),
+) as Rules
+// @tanstack/eslint-plugin-query flat/recommended. Its no-void-query-fn needs type
+// information, which Oxlint JS plugins (like ESLint here) lack.
 const TANSTACK_QUERY_RECOMMENDED: Rules = {
-  '@tanstack/query/exhaustive-deps': 'error',
-  '@tanstack/query/no-rest-destructuring': 'warn',
-  '@tanstack/query/stable-query-client': 'error',
-  '@tanstack/query/no-unstable-deps': 'error',
-  '@tanstack/query/infinite-query-property-order': 'error',
-  // Needs type information, which Oxlint JS plugins (like ESLint here) lack.
-  '@tanstack/query/no-void-query-fn': 'error',
-  '@tanstack/query/mutation-property-order': 'error',
+  ...query.configs['flat/recommended'][0]?.rules,
 }
 
 export default defineConfig({
@@ -754,7 +715,6 @@ export default defineConfig({
     {
       files: ['**/*.{js,jsx,mjs,cjs}'],
       rules: {
-        'local/ban-ts-comment': 'error',
         'local/no-this-alias': 'error',
         'local/triple-slash-reference': 'error',
       },
@@ -1616,72 +1576,27 @@ export default defineConfig({
         'local/no-restricted-syntax': ['error', ...NO_DOUBLE_CAST],
       },
     },
-    {
-      files: ['src/shared/domain/**/*.{ts,tsx}'],
-      rules: {
-        'local/no-restricted-syntax': ['error', ...WALL_CLOCK_READS, ...NO_DOUBLE_CAST],
-      },
-    },
+    ...selectorsFor(['src/shared/domain/**/*.{ts,tsx}'], WALL_CLOCK_READS),
 
     // Replaces src/shared/architecture/runtime-config-injection.test.ts, deleted
     // in WP1.2. That suite walked the import graph to prove routes and contexts
     // never read ambient configuration; the one rule it actually enforced is
     // expressible as a selector, so the lint carries it instead of a bespoke
     // authority module plus a source-text test.
-    {
-      files: ['src/routes/**/*.{ts,tsx}', 'src/contexts/**/*.{ts,tsx}'],
-      rules: {
-        'local/no-restricted-syntax': [
-          'error',
-          ...AMBIENT_CONFIG_READS,
-          ...NO_DOUBLE_CAST,
-        ],
-      },
-    },
+    ...selectorsFor(
+      ['src/routes/**/*.{ts,tsx}', 'src/contexts/**/*.{ts,tsx}'],
+      AMBIENT_CONFIG_READS,
+    ),
 
-    // Context domain code is under both bans. This override must follow the
-    // process.env one, which would otherwise replace the wall-clock selectors
-    // (src/shared/architecture/ambient-reads-eslint-rule.test.ts).
-    {
-      files: ['src/contexts/*/domain/**/*.{ts,tsx}'],
-      rules: {
-        'local/no-restricted-syntax': [
-          'error',
-          ...WALL_CLOCK_READS,
-          ...AMBIENT_CONFIG_READS,
-          ...NO_DOUBLE_CAST,
-        ],
-      },
-    },
-
-    // Exempt files in the scopes above keep the selectors their folder always had,
-    // without the double-cast ban. The test-files override below still turns the
-    // rule off for tests.
-    {
-      files: exemptWithin('src/shared/domain/**/*.{ts,tsx}'),
-      rules: {
-        'local/no-restricted-syntax': ['error', ...WALL_CLOCK_READS],
-      },
-    },
-    {
-      files: [
-        ...exemptWithin('src/routes/**/*.{ts,tsx}'),
-        ...exemptWithin('src/contexts/**/*.{ts,tsx}'),
-      ],
-      rules: {
-        'local/no-restricted-syntax': ['error', ...AMBIENT_CONFIG_READS],
-      },
-    },
-    {
-      files: exemptWithin('src/contexts/*/domain/**/*.{ts,tsx}'),
-      rules: {
-        'local/no-restricted-syntax': [
-          'error',
-          ...WALL_CLOCK_READS,
-          ...AMBIENT_CONFIG_READS,
-        ],
-      },
-    },
+    // Context domain code is under both bans. These overrides must follow the
+    // process.env ones, which would otherwise replace the wall-clock selectors
+    // (src/shared/architecture/ambient-reads-eslint-rule.test.ts). Exempt files
+    // keep their folder's selectors without the double-cast ban; the test-files
+    // override below still turns the rule off for tests.
+    ...selectorsFor(
+      ['src/contexts/*/domain/**/*.{ts,tsx}'],
+      [...WALL_CLOCK_READS, ...AMBIENT_CONFIG_READS],
+    ),
 
     // ─── BQC-7.7: static security analysis (eslint-plugin-security) ────
     // Recommended ruleset as ERRORS on production code — a red lint blocks the

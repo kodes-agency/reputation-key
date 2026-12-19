@@ -8,7 +8,7 @@
 // so the test covers both the selectors and the files each block reaches.
 
 import { describe, expect, it } from 'vitest'
-import { lintSource } from '../../../scripts/oxlint-fixtures.mjs'
+import { lintSource, lintSources } from '../../../scripts/oxlint-fixtures.mjs'
 
 const RULE_ID = 'local/no-restricted-syntax'
 
@@ -62,6 +62,33 @@ describe('ambient clock and configuration reads', () => {
     )
 
     expect(lines).toEqual([])
+  })
+
+  // Files exempt from the double-cast ban keep their folder's selectors. The
+  // config once rebuilt that by rewriting globs, and an area named `testing`
+  // lost its wall-clock selectors.
+  it('keeps the selectors, less the double-cast ban, for files exempt from that ban', () => {
+    const source = `${AMBIENT_READS}export const cast = (x: number) => x as unknown as string\n`
+    const files = {
+      'src/contexts/reputation/domain/ambient-reads-fixture.ts': [1, 2, 3, 4],
+      'src/contexts/testing/domain/ambient-reads-fixture.ts': [1, 2, 3],
+      'src/contexts/reputation/domain/ambient-reads-fixture.stories.ts': [1, 2, 3],
+      'src/contexts/reputation/domain/__fixtures__/ambient-reads.ts': [1, 2, 3],
+      'src/contexts/ai/testing/ambient-reads-fixture.ts': [3],
+      'src/routes/ambient-reads-fixture.stories.tsx': [3],
+      'src/shared/domain/testing/ambient-reads-fixture.ts': [1, 2],
+    }
+    const results = lintSources(Object.keys(files).map((file) => ({ file, source })))
+    const lines = Object.fromEntries(
+      Object.keys(files).map((file, index) => [
+        file,
+        (results[index] ?? [])
+          .filter(({ ruleId }) => ruleId === RULE_ID)
+          .map(({ line }) => line),
+      ]),
+    )
+
+    expect(lines).toEqual(files)
   })
 
   it('exempts test files', () => {

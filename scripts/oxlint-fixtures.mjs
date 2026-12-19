@@ -86,9 +86,9 @@ function removeOrphanedClones() {
     if (owner === undefined || isRunning(Number(owner))) continue
     try {
       rmSync(join(tmpdir(), name), { recursive: true, force: true })
-    } catch (error) {
-      // Another process may be removing the same copy.
-      if (error?.code !== 'ENOENT' && error?.code !== 'ENOTEMPTY') throw error
+    } catch {
+      // Best effort: another process may be removing the same copy, or it may
+      // belong to another user. This process lints in a copy of its own.
     }
   }
 }

@@ -8,10 +8,10 @@
 // reports a side-effect import under importNames. This port keeps ESLint's
 // behaviour: groups match through `ignore` 5.3.2, the version ESLint resolved.
 //
-// The schema is ESLint's, so a mistyped key fails the config. The options this
-// repository does not use (regex, importNamePattern, allowImportNames,
-// allowImportNamePattern) are accepted by the schema but throw in create():
-// port them before using them, instead of having them ignored.
+// The schema is ESLint's, less the options this repository does not use
+// (regex, importNamePattern, allowImportNames, allowImportNamePattern): Oxlint
+// refuses the config on any of them, or on a mistyped key, before it lints a
+// file. Port an option before using it.
 import ignore from 'ignore'
 
 const stringArray = { type: 'array', items: { type: 'string' } }
@@ -30,12 +30,10 @@ const arrayOfStringsOrObjects = {
           name: { type: 'string' },
           message,
           importNames: stringArray,
-          allowImportNames: stringArray,
           allowTypeImports,
         },
         additionalProperties: false,
         required: ['name'],
-        not: { required: ['importNames', 'allowImportNames'] },
       },
     ],
   },
@@ -51,26 +49,13 @@ const arrayOfStringsOrObjectPatterns = {
         type: 'object',
         properties: {
           importNames: uniqueStrings,
-          allowImportNames: uniqueStrings,
           group: uniqueStrings,
-          regex: { type: 'string' },
-          importNamePattern: { type: 'string' },
-          allowImportNamePattern: { type: 'string' },
           message,
           caseSensitive: { type: 'boolean' },
           allowTypeImports,
         },
         additionalProperties: false,
-        not: {
-          anyOf: [
-            { required: ['importNames', 'allowImportNames'] },
-            { required: ['importNamePattern', 'allowImportNamePattern'] },
-            { required: ['importNames', 'allowImportNamePattern'] },
-            { required: ['importNamePattern', 'allowImportNames'] },
-            { required: ['allowImportNames', 'allowImportNamePattern'] },
-          ],
-        },
-        oneOf: [{ required: ['group'] }, { required: ['regex'] }],
+        required: ['group'],
       },
       uniqueItems: true,
     },
@@ -121,31 +106,11 @@ const MESSAGES = {
     "'{{importName}}' import from '{{importSource}}' is restricted. {{customMessage}}",
 }
 
-const NOT_PORTED = [
-  'regex',
-  'importNamePattern',
-  'allowImportNames',
-  'allowImportNamePattern',
-]
-
 const formatImportNames = (names) =>
   new Intl.ListFormat('en-US').format(names.map((name) => `'${name}'`))
 const isOrAre = (names) => (names.length === 1 ? 'is' : 'are')
 /** A message pair: without and with the configured message. */
 const pick = ([plain, custom], customMessage) => (customMessage ? custom : plain)
-
-/** Throws on a schema-valid option this port does not implement. */
-function refuseNotPorted(entries, where) {
-  for (const entry of entries) {
-    if (typeof entry !== 'object') continue
-    const key = NOT_PORTED.find((name) => Object.hasOwn(entry, name))
-    if (key) {
-      throw new Error(
-        `no-restricted-imports port (eslint-rules/restricted-imports.mjs): ${where}.${key} is not implemented. Port it from ESLint before using it.`,
-      )
-    }
-  }
-}
 
 function groupPaths(restrictedPaths) {
   const grouped = new Map()
@@ -166,8 +131,6 @@ function readOptions(options) {
   let patterns = (isPathsAndPatterns ? first.patterns : []) ?? []
   if (patterns.length > 0 && typeof patterns[0] === 'string')
     patterns = [{ group: patterns }]
-  refuseNotPorted(restrictedPaths, 'paths[]')
-  refuseNotPorted(patterns, 'patterns[]')
   const groups = patterns.map((pattern) => ({
     ...pattern,
     matcher: ignore({ allowRelativePaths: true, ignorecase: !pattern.caseSensitive }).add(

@@ -1,5 +1,12 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -93,26 +100,48 @@ describe('lintSources', () => {
     }
   })
 
+  /** Lints one clean file in a process of its own, which clears orphaned copies first. */
+  const lintInNewProcess = () => {
+    const helper = new URL('../oxlint-fixtures.mjs', import.meta.url).href
+    return spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `import { lintSource } from ${JSON.stringify(helper)}\nlintSource('scripts/oxlint-fixture.mjs', 'export const a = 1\\n')`,
+      ],
+      { encoding: 'utf8' },
+    )
+  }
+  // A finished process's id, as a worker stopped by the test runner leaves behind.
+  const endedPid = () => spawnSync(process.execPath, ['-e', '']).pid
+
   it('removes the copy of a process that ended without running its exit handler', () => {
-    // A finished process's id, as a worker stopped by the test runner leaves behind.
-    const ended = spawnSync(process.execPath, ['-e', '']).pid
-    const orphan = join(tmpdir(), `oxlint-fixtures-${ended}-orphan`)
+    const orphan = join(tmpdir(), `oxlint-fixtures-${endedPid()}-orphan`)
     mkdirSync(orphan, { recursive: true })
     try {
-      const helper = new URL('../oxlint-fixtures.mjs', import.meta.url).href
-      const run = spawnSync(
-        process.execPath,
-        [
-          '--input-type=module',
-          '-e',
-          `import { lintSource } from ${JSON.stringify(helper)}\nlintSource('scripts/oxlint-fixture.mjs', 'export const a = 1\\n')`,
-        ],
-        { encoding: 'utf8' },
-      )
+      const run = lintInNewProcess()
       expect(run.stderr).toBe('')
       expect(run.status).toBe(0)
       expect(existsSync(orphan)).toBe(false)
     } finally {
+      rmSync(orphan, { recursive: true, force: true })
+    }
+  })
+
+  it('lints all the same when an orphaned copy cannot be removed', () => {
+    // A read-only folder stands in for a copy that belongs to another user.
+    const orphan = join(tmpdir(), `oxlint-fixtures-${endedPid()}-foreign`)
+    const locked = join(orphan, 'locked')
+    mkdirSync(locked, { recursive: true })
+    writeFileSync(join(locked, 'file'), '')
+    chmodSync(locked, 0o555)
+    try {
+      const run = lintInNewProcess()
+      expect(run.stderr).toBe('')
+      expect(run.status).toBe(0)
+    } finally {
+      chmodSync(locked, 0o755)
       rmSync(orphan, { recursive: true, force: true })
     }
   })

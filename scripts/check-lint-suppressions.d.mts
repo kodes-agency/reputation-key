@@ -7,6 +7,6 @@ export function findGuardedDisables(
 /** What would hide files from lint, as one message per problem. */
 export function findLintHiders(input: {
   files: string[]
-  ignoredTracked: string[]
+  linted: string[]
   hasEslintIgnore: boolean
 }): string[]

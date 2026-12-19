@@ -75,9 +75,11 @@ updates:
         # (`@tanstack/eslint-plugin-query`, `eslint-plugin-react-hooks`,
         # `eslint-plugin-boundaries`, `eslint-plugin-security`) each decide which
         # rules fire and where. A bump can add a rule or change a rule's
-        # reports, and the lint config needs the rule-equality re-run
-        # (docs/standards.md, "Lint engine") before it lands. Each arrives as
-        # its own PR so that re-run covers exactly one change.
+        # reports. oxlint.config.ts reads the plugins' recommended sets, so a new
+        # rule turns on, and scripts/ci/oxlint-rule-coverage.test.ts fails until
+        # it has a probe; the same test fails when a rule stops reporting its
+        # probe or starts reporting a known gap. Each bump arrives as its own PR
+        # so that test speaks to exactly one change.
         #
         # No pattern uses a wildcard, so `vite` matches only vite (vitest and
         # @vitejs/* stay grouped), `better-auth` only better-auth

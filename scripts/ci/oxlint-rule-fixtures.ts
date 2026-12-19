@@ -153,7 +153,7 @@ const SLOPPY_SOURCES: Record<string, string> = {
 
 /** Only in TypeScript: types or syntax JavaScript has not got. */
 const TS_SOURCES: Record<string, string> = {
-  'typescript/ban-ts-comment':
+  'local/ban-ts-comment':
     '// @ts-ignore\nexport const a: number = 1\n// @ts-expect-error\nexport const b: string = 2',
   'typescript/no-duplicate-enum-values': 'export enum E { A = 1, B = 1 }',
   'typescript/no-empty-object-type': 'export interface I {}',
@@ -239,6 +239,15 @@ const nativeProbes = (): Probe[] => [
   ...forEach(JS_PORT_SOURCES, (name) =>
     JS_EXTENSIONS.map((extension) => `${JS_DIR}/${name}.${extension}`),
   ),
+  // A description of two characters, counted as graphemes as typescript-eslint
+  // did; Oxlint's native rule counted UTF-8 bytes and let both pass.
+  ...['\u00e9\u00e9', '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}'].map(
+    (description, index) => ({
+      rule: 'local/ban-ts-comment',
+      file: `${TS_DIR}/ban-ts-comment-unicode-${index}.ts`,
+      source: `// @ts-expect-error ${description}\nexport const a = 1`,
+    }),
+  ),
   // typescript-eslint's no-require-imports ran on JavaScript as well.
   ...['mjs', 'cjs'].map((extension) => ({
     rule: 'typescript/no-require-imports',
@@ -253,6 +262,14 @@ export const QUIET_PROBES: readonly Probe[] = [
   ...forEach(pick(JS_ONLY_NATIVE, QUIET_IN_TYPESCRIPT), (name) => [
     `${TS_DIR}/quiet-${name}.ts`,
   ]),
+  // A described @ts-expect-error, and a @ts-nocheck below the first statement,
+  // which does nothing: typescript-eslint reported neither.
+  {
+    rule: 'local/ban-ts-comment',
+    file: `${TS_DIR}/quiet-ban-ts-comment.ts`,
+    source:
+      '// @ts-expect-error a reason\nexport const a: number = 1\n// @ts-nocheck\nexport const b = 2',
+  },
   // ...and its TypeScript-only rules do not run on JavaScript.
   ...forEach(TS_ONLY_NATIVE, (name) => [`${JS_DIR}/quiet-${name}.mjs`]),
   // Where an area owns the dependency, its import ban is lifted.
@@ -557,6 +574,13 @@ const HOUSE_PROBES: Probe[] = [
     file: 'src/contexts/reputation/domain/oxlint-probe-clock.ts',
     source: 'export const now = new Date()\n',
   },
+  // In an area named `testing` every file is exempt from the double-cast ban,
+  // and keeps the domain selectors.
+  {
+    rule: 'local/no-restricted-syntax',
+    file: 'src/contexts/testing/domain/oxlint-probe-clock.ts',
+    source: 'export const now = Date.now()\n',
+  },
   {
     rule: 'local/query-state',
     file: 'src/components/oxlint-probes/query-state.tsx',
@@ -604,6 +628,40 @@ const HOUSE_PROBES: Probe[] = [
       { length: 801 },
       (_, index) => `export const v${index} = ${index}`,
     ).join('\n'),
+  },
+]
+
+/**
+ * What ESLint reported and Oxlint 1.98 does not, accepted and listed in
+ * docs/standards.md ("Lint engine"): `rule` stays quiet on `source` at `file`.
+ * When an Oxlint upgrade starts to report one, move it to a must-fire probe and
+ * drop it from that list.
+ */
+export const KNOWN_GAPS: readonly Probe[] = [
+  {
+    rule: 'no-unused-vars',
+    file: `${JS_DIR}/unused-import.d.mts`,
+    source: "import type { UserConfig } from 'vite'\nexport {}\n",
+  },
+  {
+    rule: 'no-unused-vars',
+    file: `${TS_DIR}/unused-declaration.d.ts`,
+    source: 'declare const unused: number\nexport {}\n',
+  },
+  {
+    rule: 'typescript/no-duplicate-enum-values',
+    file: `${TS_DIR}/signed-enum-values.ts`,
+    source: 'export enum A { X = -1, Y = -1 }\nexport enum B { X = +1, Y = 1 }\n',
+  },
+  {
+    rule: 'typescript/no-unnecessary-type-constraint',
+    file: `${TS_DIR}/parenthesised-constraint.ts`,
+    source: 'export const f = <T extends (unknown)>(a: T) => a\n',
+  },
+  {
+    rule: 'no-array-constructor',
+    file: `${TS_DIR}/optional-array-call.ts`,
+    source: 'export const a = Array?.(1, 2)\n',
   },
 ]
 

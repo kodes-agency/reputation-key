@@ -14,8 +14,8 @@
 //   outside a rule's scope) reports.
 //
 // The probes live in oxlint-rule-fixtures.ts. All of them go to Oxlint in one
-// run. OXLINT_COVERAGE_CONFIG names another config file of the repository to use
-// in place of oxlint.config.ts, to show that the test fails on a changed one.
+// run. To show that the test fails on a changed config, change it in a copy of
+// the repository.
 
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -23,6 +23,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { lintSources, type FixtureDiagnostic } from '../oxlint-fixtures.mjs'
 import {
   DORMANT_RULES,
+  KNOWN_GAPS,
   MUST_FIRE,
   QUIET_PROBES,
   SLOPPY_ONLY_RULES,
@@ -30,7 +31,7 @@ import {
 } from './oxlint-rule-fixtures'
 
 const ROOT = resolve(import.meta.dirname, '../..')
-const CONFIG_FILE = process.env.OXLINT_COVERAGE_CONFIG ?? 'oxlint.config.ts'
+const CONFIG_FILE = 'oxlint.config.ts'
 
 type RuleLevel = string | number | readonly unknown[]
 interface ConfigShape {
@@ -232,6 +233,7 @@ const dormant: readonly Probe[] = Object.entries(DORMANT_RULES).map(([rule, entr
 const labelled = [
   ...MUST_FIRE.map((probe, index) => ({ key: `fire:${index}`, ...probe })),
   ...QUIET_PROBES.map((probe, index) => ({ key: `quiet:${index}`, ...probe })),
+  ...KNOWN_GAPS.map((probe, index) => ({ key: `gap:${index}`, ...probe })),
   ...dormant.map((probe, index) => ({ key: `dormant:${index}`, ...probe })),
   ...CLEAN_PROBES.map((probe, index) => ({ key: `clean:${index}`, rule: '', ...probe })),
   ...[...REPORTS_UNDERSCORE, ...IGNORES_UNDERSCORE].map((file) => ({
@@ -253,10 +255,7 @@ const labelled = [
 let diagnostics: Map<string, FixtureDiagnostic[]>
 
 beforeAll(() => {
-  const results = lintSources(
-    labelled.map(({ file, source }) => ({ file, source })),
-    CONFIG_FILE === 'oxlint.config.ts' ? undefined : { config: CONFIG_FILE },
-  )
+  const results = lintSources(labelled.map(({ file, source }) => ({ file, source })))
   diagnostics = new Map(labelled.map(({ key }, index) => [key, results[index] ?? []]))
 }, 180_000)
 
@@ -323,6 +322,17 @@ describe('oxlint.config.ts rule coverage', () => {
       .filter(({ key, rule }) => ruleIdsOf(key).includes(rule))
       .map(({ file, rule }) => `${rule} at ${file}`)
     expect(noisy).toEqual([])
+  })
+
+  it('still misses each accepted gap that docs/standards.md lists', () => {
+    // If this fails Oxlint now reports the gap: make it a must-fire probe and
+    // drop it from KNOWN_GAPS and from docs/standards.md.
+    const closed = labelled
+      .filter(({ key }) => key.startsWith('gap:'))
+      .filter(({ key, rule }) => ruleIdsOf(key).includes(rule))
+      .map(({ file, rule }) => `${rule} at ${file}`)
+    expect(KNOWN_GAPS.length).toBeGreaterThan(0)
+    expect(closed).toEqual([])
   })
 
   it('draws no diagnostic from clean source in any family scope', () => {

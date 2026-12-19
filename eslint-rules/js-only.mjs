@@ -6,9 +6,12 @@
 // - ban-ts-comment, no-this-alias and triple-slash-reference (typescript-eslint
 //   8.70, MIT): typescript-eslint applied them to every file, but Oxlint's
 //   typescript/* versions skip .js, .mjs and .cjs. oxlint.config.ts enables
-//   these ports for JavaScript files only; TypeScript files keep the native
-//   rules. Options and defaults are typescript-eslint's; the editor-only
-//   suggestion on @ts-ignore is left out.
+//   no-this-alias and triple-slash-reference for JavaScript files only;
+//   TypeScript files keep the native rules. ban-ts-comment runs on every file,
+//   because the native rule measures a description in UTF-8 bytes, so
+//   a two-character description such as `éé` (four bytes) passed it.
+//   Options and defaults are typescript-eslint's; the editor-only suggestion
+//   on `@ts-ignore` is left out.
 
 const LINEBREAK = /\r\n|[\r\n\u2028\u2029]/u
 
