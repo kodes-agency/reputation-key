@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // Negative controls for the repository's eslint-plugin-boundaries v7 policy.
 // A green production lint is not proof if an unclassified source file simply
-// bypasses the dependency rule. These in-memory fixtures exercise every
-// high-leverage file/layer category without mutating the working tree.
+// bypasses the dependency rule. These fixtures are linted through Oxlint, with
+// the repository's own oxlint.config.ts, under the real paths they claim
+// (scripts/oxlint-fixtures.mjs lints them in a copy of the working tree, so
+// the working tree is never mutated). That helper throws when a fixture was
+// ignored or a diagnostic names no rule, so a fixture that never reached the
+// rules cannot read as "accepted".
 
-import { ESLint } from 'eslint'
-import { resolve } from 'node:path'
-
-const cwd = process.cwd()
-const eslint = new ESLint({ cwd })
+import { lintSources } from './oxlint-fixtures.mjs'
 
 // ARC-03-T16: the unknown-dependency rule joins the filter. It is the rule
 // that catches an import of a local file no element or file descriptor claims
@@ -18,9 +18,10 @@ const UNKNOWN_DEPENDENCY_RULES = [
   'boundaries/no-unknown-dependencies',
   'boundaries/no-unknown',
 ]
-const QUEUE_CLIENT_RULE = '@typescript-eslint/no-restricted-imports'
+const RESTRICTED_IMPORTS_RULE = 'local/no-restricted-imports'
+const QUEUE_CLIENT_RULE = 'local/queue-client-imports'
 const BOUNDARY_RULES = [
-  'no-restricted-imports',
+  RESTRICTED_IMPORTS_RULE,
   QUEUE_CLIENT_RULE,
   'boundaries/dependencies',
   'boundaries/no-unknown-files',
@@ -66,13 +67,13 @@ const controls = [
     name: "an area's root public API cannot import the outbox relay",
     file: 'src/contexts/feed/public-api.ts',
     source: "import '#/shared/outbox/relay'\n",
-    expect: ['no-restricted-imports'],
+    expect: [RESTRICTED_IMPORTS_RULE],
   },
   {
     name: "an area's root public API cannot construct queue transport",
     file: 'src/contexts/feed/public-api.ts',
     source: "import { Queue } from 'bullmq'\nexport const control = Queue\n",
-    expect: ['no-restricted-imports'],
+    expect: [RESTRICTED_IMPORTS_RULE],
   },
   {
     name: "a feature contract cannot take types from another area's application/ outside its public API",
@@ -181,31 +182,31 @@ const controls = [
     name: 'Portal results UI cannot import Drizzle',
     file: 'src/contexts/reporting/portal-results/ui/portal-analytics-tab.tsx',
     source: "import { sql } from 'drizzle-orm'\n",
-    expect: ['no-restricted-imports'],
+    expect: [RESTRICTED_IMPORTS_RULE],
   },
   {
     name: 'Portal results read cannot import Drizzle',
     file: 'src/contexts/reporting/portal-results/get-portal-analytics.server.ts',
     source: "import { sql } from 'drizzle-orm'\n",
-    expect: ['no-restricted-imports'],
+    expect: [RESTRICTED_IMPORTS_RULE],
   },
   {
     name: 'Portal results read cannot construct queue transport',
     file: 'src/contexts/reporting/portal-results/get-portal-analytics.server.ts',
     source: "import { Queue } from 'bullmq'\n",
-    expect: ['no-restricted-imports'],
+    expect: [RESTRICTED_IMPORTS_RULE],
   },
   {
     name: 'Portal results storage cannot import React hooks',
     file: 'src/contexts/reporting/portal-results/portal-analytics.repository.server.ts',
     source: "import { useState } from 'react'\n",
-    expect: ['no-restricted-imports'],
+    expect: [RESTRICTED_IMPORTS_RULE],
   },
   {
     name: 'feature server read cannot import React',
     file: 'src/contexts/reporting/portal-results/get-portal-analytics.server.ts',
     source: "import React from 'react'\n",
-    expect: ['no-restricted-imports'],
+    expect: [RESTRICTED_IMPORTS_RULE],
   },
   {
     name: 'another context cannot import a feature server implementation',
@@ -231,13 +232,13 @@ const controls = [
     name: 'feature server cannot import the outbox relay',
     file: 'src/contexts/reporting/portal-results/portal-analytics.repository.server.ts',
     source: "import '#/shared/outbox/relay'\n",
-    expect: ['no-restricted-imports'],
+    expect: [RESTRICTED_IMPORTS_RULE],
   },
   {
     name: 'feature server cannot import outbox infrastructure',
     file: 'src/contexts/reporting/portal-results/portal-analytics.repository.server.ts',
     source: "import '#/shared/outbox/infrastructure/outbox-repository'\n",
-    expect: ['no-restricted-imports'],
+    expect: [RESTRICTED_IMPORTS_RULE],
   },
   {
     name: 'feature server cannot import another area’s feature server',
@@ -255,7 +256,7 @@ const controls = [
     name: 'new feature server cannot import React',
     file: 'src/contexts/portal/boundary-control/read.server.ts',
     source: "import React from 'react'\n",
-    expect: ['no-restricted-imports'],
+    expect: [RESTRICTED_IMPORTS_RULE],
   },
   ...['domain', 'application', 'infrastructure', 'server'].map((layer) => ({
     name: `nested UI in ${layer} keeps its layer boundary`,
@@ -597,17 +598,30 @@ const retiredFolderControls = ['ports', 'queries', 'ui'].map((folder) => ({
   source: 'export {}\n',
 }))
 
-async function boundaryMessages(control) {
-  const [result] = await eslint.lintText(control.source, {
-    filePath: resolve(cwd, control.file),
-  })
-  return result.messages.filter(({ ruleId }) => BOUNDARY_RULES.includes(ruleId))
+/** The boundary diagnostics of each control. lintSources throws on any diagnostic that names no rule. */
+function boundaryMessages(group) {
+  return lintSources(group).map((messages) =>
+    messages.filter(({ ruleId }) => BOUNDARY_RULES.includes(ruleId)),
+  )
 }
 
+// One call for all three groups: each Oxlint run loads the whole configuration,
+// and a path two controls share costs a run of its own (a run lints a path once).
+const allMessages = boundaryMessages([
+  ...controls,
+  ...retiredFolderControls,
+  ...allowedControls,
+])
+const retiredStart = controls.length
+const allowedStart = retiredStart + retiredFolderControls.length
+const invalidMessages = allMessages.slice(0, retiredStart)
+const retiredMessages = allMessages.slice(retiredStart, allowedStart)
+const allowedMessages = allMessages.slice(allowedStart)
+
 const failures = []
-for (const control of controls) {
+controls.forEach((control, index) => {
   const expected = control.expect ?? ['boundaries/dependencies']
-  const messages = await boundaryMessages(control)
+  const messages = invalidMessages[index]
   if (!messages.some(({ ruleId }) => expected.includes(ruleId))) {
     failures.push(
       `${control.name}: invalid import was accepted (expected ${expected.join(
@@ -618,17 +632,18 @@ for (const control of controls) {
   if (messages.some(({ ruleId }) => ruleId === 'boundaries/no-unknown-files')) {
     failures.push(`${control.name}: fixture source file is unclassified`)
   }
-}
+})
 
-for (const control of retiredFolderControls) {
-  const messages = await boundaryMessages(control)
-  if (!messages.some(({ ruleId }) => ruleId === 'boundaries/no-unknown-files')) {
+retiredFolderControls.forEach((control, index) => {
+  if (
+    !retiredMessages[index].some(({ ruleId }) => ruleId === 'boundaries/no-unknown-files')
+  ) {
     failures.push(`${control.name}: a file there was classified`)
   }
-}
+})
 
-for (const control of allowedControls) {
-  const messages = await boundaryMessages(control)
+allowedControls.forEach((control, index) => {
+  const messages = allowedMessages[index]
   if (messages.length > 0) {
     failures.push(
       `${control.name}: valid import was rejected (${messages
@@ -636,7 +651,7 @@ for (const control of allowedControls) {
         .join(', ')})`,
     )
   }
-}
+})
 
 if (failures.length > 0) {
   console.error('Architecture boundary controls failed:')

@@ -70,6 +70,17 @@ updates:
         # one means probing it against a capturing `fetch`, then moving the pin, the
         # contract and the fixtures together.
         #
+        # The Oxlint toolchain is excluded for the same attribution reason.
+        # `oxlint` and the four third-party plugins it loads as JS plugins
+        # (`@tanstack/eslint-plugin-query`, `eslint-plugin-react-hooks`,
+        # `eslint-plugin-boundaries`, `eslint-plugin-security`) each decide which
+        # rules fire and where. A bump can add a rule or change a rule's
+        # reports. oxlint.config.ts reads the plugins' recommended sets, so a new
+        # rule turns on, and scripts/ci/oxlint-rule-coverage.test.ts fails until
+        # it has a probe; the same test fails when a rule stops reporting its
+        # probe or starts reporting a known gap. Each bump arrives as its own PR
+        # so that test speaks to exactly one change.
+        #
         # No pattern uses a wildcard, so `vite` matches only vite (vitest and
         # @vitejs/* stay grouped), `better-auth` only better-auth
         # (@better-auth/* stay grouped), `openai` only openai, and `@anthropic-ai/sdk`
@@ -79,6 +90,11 @@ updates:
           - better-auth
           - openai
           - '@anthropic-ai/sdk'
+          - oxlint
+          - '@tanstack/eslint-plugin-query'
+          - eslint-plugin-react-hooks
+          - eslint-plugin-boundaries
+          - eslint-plugin-security
     # Held on purpose; each lands as deliberate work, not as a chore bump.
     #
     # React 19.3 alone adds ~8.6 KB gzip to `vendor-react`, which takes the

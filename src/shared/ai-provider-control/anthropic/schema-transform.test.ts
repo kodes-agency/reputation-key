@@ -137,7 +137,7 @@ describe('Anthropic structured-output schema transform', () => {
     expect(mentions.description).toBe('{maxItems: 48}')
     expect(thing?.[0]?.description).toBe(CAUSE_DESCRIPTION)
     expect(sentences?.description).toBe('{maxItems: 16}')
-    expect((sentences?.items as Record<string, unknown>).description).toBe(
+    expect((sentences!.items as Record<string, unknown>).description).toBe(
       '{maximum: 10000, minimum: 1}',
     )
     expect(unsupportedKeywords(transformed)).toEqual([])

@@ -335,7 +335,7 @@ describe('Portal tab reads', () => {
     const client = clientWithPortal()
     screen.tab = 'page'
     expect(render(client)).toContain('Page editor ready')
-    const { resources } = screen.editor.mock.lastCall?.[0] as {
+    const { resources } = screen.editor.mock.lastCall![0] as {
       resources: { portal: unknown; reads: Record<string, unknown>; linktree: unknown }
     }
     expect(resources.portal).toBe(portal)
@@ -361,7 +361,7 @@ describe('Portal tab reads', () => {
       .catch(() => undefined)
     screen.tab = 'page'
     expect(render(client)).toContain('Page editor ready')
-    const { resources } = screen.editor.mock.lastCall?.[0] as {
+    const { resources } = screen.editor.mock.lastCall![0] as {
       resources: { reads: { linktree: { errorUpdateCount: number } } }
     }
     expect(resources.reads.linktree.errorUpdateCount).toBeGreaterThan(0)

@@ -55,7 +55,7 @@ scope. Tenant and session transitions still clear the caches independently.
 scripts and the manual rights command. It checks the process environment and
 the PostgreSQL driver's effective host and database name before allowing writes.
 
-Shared-area dependency and production/test fences are enforced by `eslint.config.js` and `scripts/check-architecture-boundary-controls.mjs`.
+Shared-area dependency and production/test fences are enforced by `oxlint.config.ts` and `scripts/check-architecture-boundary-controls.mjs`.
 
 ## Root contracts
 
@@ -76,7 +76,7 @@ catalogues must not pull Node crypto, provider clients, configuration, queues, o
 persistence into the client graph. Raw provider/review content and credentials do
 not belong in shared contract records.
 
-Browser/server reachability is enforced by `src/shared/architecture/browser-reachability.test.ts` and `eslint.config.js`.
+Browser/server reachability is enforced by `src/shared/architecture/browser-reachability.test.ts` and `oxlint.config.ts`.
 
 Strict AI JSON parsing lives in `json/ai-json.ts`, independently of admission and
 gateway schemas. It accepts a typed `parse` function and preserves byte, UTF-8,
@@ -297,7 +297,7 @@ harnesses. Production code must never import it. Test and architecture-fixture
 zones remain distinct so static reachability analysis sees their intentional
 cross-context edges without treating them as production dependencies.
 
-The production/test import fence is enforced by `eslint.config.js` and `scripts/check-architecture-boundary-controls.mjs`.
+The production/test import fence is enforced by `oxlint.config.ts` and `scripts/check-architecture-boundary-controls.mjs`.
 
 Redis-backed integration suites take their client from `testing/redis-test-lease.ts`.
 On a machine with no Redis the lease reports unavailable and those tests return

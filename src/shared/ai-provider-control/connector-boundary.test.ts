@@ -34,7 +34,7 @@ describe('provider connector boundary', () => {
 
     const refused = vi.fn()
     lookup('elsewhere.example', {}, refused)
-    expect((refused.mock.calls[0]?.[0] as Error).message).toBe(
+    expect((refused.mock.calls[0]![0] as Error).message).toBe(
       'Example DNS hostname is forbidden',
     )
   })

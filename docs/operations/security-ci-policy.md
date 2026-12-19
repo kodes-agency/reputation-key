@@ -34,23 +34,23 @@ and do not read them as a review verdict.
 
 ## Gate inventory
 
-| Gate                                     | Where (step / job)                                                       | Script / action                                                              | Threshold (fails on)                                                                                              | Artifact / output                                |
-| ---------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| Dependency vulnerability audit           | `typecheck` job, step "Dependency vulnerability audit"                   | `pnpm check:dependency-audit` → `scripts/check-dependency-audit.mjs`         | prod tree: **high+critical**; full tree: **critical** (dev highs are printed, not failed); an unreadable audit    | Step log (advisory ids, paths, patched versions) |
-| Secret scanning (new commits)            | `secrets` job, step "Gitleaks"                                           | `docker run zricethezav/gitleaks@<digest> git /repo` (fetch-depth: 0)        | **any** finding in the commits the event adds — PRs scan `base..head`, pushes to main `before..sha`               | Step log (redacted findings)                     |
-| Static security analysis — eslint        | `lint` job, step "Lint"                                                  | `eslint-plugin-security` recommended as **errors** in `eslint.config.js`     | any recommended-rule finding on production code                                                                   | Step log                                         |
-| Static security analysis — CodeQL        | `codeql.yml` workflow (push/PR to main + weekly)                         | `github/codeql-action` init+analyze, `security-extended` queries             | analysis **failure** fails; findings become code-scanning alerts                                                  | SARIF → Security tab (code scanning)             |
-| License policy                           | `typecheck` job, step "License policy"                                   | `pnpm check:licenses` → `scripts/check-licenses.mjs`                         | any prod/dev dependency license not allow-listed or excepted                                                      | Step log (full inventory per tree)               |
-| Lockfile integrity                       | every job that installs                                                  | `pnpm install --frozen-lockfile` (ci.yml, Dockerfiles)                       | install fails on lockfile/manifest drift                                                                          | —                                                |
-| Pinned actions/images                    | `typecheck` job, step "Action/image pin policy"                          | `pnpm check:action-pins` → `scripts/check-action-pins.mjs`                   | any `uses:` not full-SHA + `# v…` comment; any `image:` not digest-pinned                                         | Step log                                         |
-| Build-secret delivery                    | `typecheck` job, step "Container image inventory and coverage policy"    | `pnpm check:container-images` → `scripts/ci/check-container-image-policy.ts` | any secret-shaped **name** declared as `ARG` or passed as `--build-arg`; any `--secret id=…` no Dockerfile mounts | Step log                                         |
-| SBOM — source                            | `probes` job, steps "Generate SBOM" + "Upload SBOM"                      | `anchore/sbom-action` (SPDX-JSON, source scope) — BQC-7.1                    | generation failure                                                                                                | `source-sbom-spdx` artifact, 30d                 |
-| SBOM — images                            | `image-scan` job                                                         | pinned Syft CLI (`image:`, SPDX-JSON; one inventory/image)                   | generation failure                                                                                                | `image-sboms-spdx` artifact, 30d                 |
-| Container/image + artifact-content scan  | `image-scan` job, step "Vulnerability scan images (grype)"               | pinned Grype CLI (`sbom:`, `.grype.yaml`, hard fail)                         | **high+critical** (`--fail-on high`)                                                                              | per-image SARIF files; step log table            |
-| Scan exception expiry                    | `typecheck` job, step "Container image inventory and coverage policy"    | `pnpm check:container-images` → `scripts/ci/grype-exception-expiry.ts`       | any `.grype.yaml` rule past its `expiresAt` date or with no readable date, and any line the reader cannot place   | Step log                                         |
-| Production dependency/prune verification | `image-scan` job, step "Smoke images"                                    | per-image inline shell over the classified image list                        | any runtime-contract failure or sentinel devDependency in `/app/node_modules`                                     | Step log                                         |
-| Migration artifact consistency           | `integration` job, steps "Predeploy migration parity" + "Schema drift …" | `pnpm db:migrate-deploy` (BQC-7.1) + `pnpm check:schema-drift`               | parity divergence / model↔catalog drift / journal entry out of order                                              | Step log                                         |
-| Migration journal append-only            | `lint` job, step "Lint"                                                  | `pnpm check:migration-journal` → `scripts/check-migration-journal.ts`        | a journal entry already on `main` moved, changed or gone; an entry out of order                                   | Step log                                         |
+| Gate                                     | Where (step / job)                                                       | Script / action                                                                             | Threshold (fails on)                                                                                              | Artifact / output                                |
+| ---------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| Dependency vulnerability audit           | `typecheck` job, step "Dependency vulnerability audit"                   | `pnpm check:dependency-audit` → `scripts/check-dependency-audit.mjs`                        | prod tree: **high+critical**; full tree: **critical** (dev highs are printed, not failed); an unreadable audit    | Step log (advisory ids, paths, patched versions) |
+| Secret scanning (new commits)            | `secrets` job, step "Gitleaks"                                           | `docker run zricethezav/gitleaks@<digest> git /repo` (fetch-depth: 0)                       | **any** finding in the commits the event adds — PRs scan `base..head`, pushes to main `before..sha`               | Step log (redacted findings)                     |
+| Static security analysis — oxlint        | `lint` job, step "Lint"                                                  | `eslint-plugin-security` (Oxlint JS plugin) recommended as **errors** in `oxlint.config.ts` | any recommended-rule finding on production code                                                                   | Step log                                         |
+| Static security analysis — CodeQL        | `codeql.yml` workflow (push/PR to main + weekly)                         | `github/codeql-action` init+analyze, `security-extended` queries                            | analysis **failure** fails; findings become code-scanning alerts                                                  | SARIF → Security tab (code scanning)             |
+| License policy                           | `typecheck` job, step "License policy"                                   | `pnpm check:licenses` → `scripts/check-licenses.mjs`                                        | any prod/dev dependency license not allow-listed or excepted                                                      | Step log (full inventory per tree)               |
+| Lockfile integrity                       | every job that installs                                                  | `pnpm install --frozen-lockfile` (ci.yml, Dockerfiles)                                      | install fails on lockfile/manifest drift                                                                          | —                                                |
+| Pinned actions/images                    | `typecheck` job, step "Action/image pin policy"                          | `pnpm check:action-pins` → `scripts/check-action-pins.mjs`                                  | any `uses:` not full-SHA + `# v…` comment; any `image:` not digest-pinned                                         | Step log                                         |
+| Build-secret delivery                    | `typecheck` job, step "Container image inventory and coverage policy"    | `pnpm check:container-images` → `scripts/ci/check-container-image-policy.ts`                | any secret-shaped **name** declared as `ARG` or passed as `--build-arg`; any `--secret id=…` no Dockerfile mounts | Step log                                         |
+| SBOM — source                            | `probes` job, steps "Generate SBOM" + "Upload SBOM"                      | `anchore/sbom-action` (SPDX-JSON, source scope) — BQC-7.1                                   | generation failure                                                                                                | `source-sbom-spdx` artifact, 30d                 |
+| SBOM — images                            | `image-scan` job                                                         | pinned Syft CLI (`image:`, SPDX-JSON; one inventory/image)                                  | generation failure                                                                                                | `image-sboms-spdx` artifact, 30d                 |
+| Container/image + artifact-content scan  | `image-scan` job, step "Vulnerability scan images (grype)"               | pinned Grype CLI (`sbom:`, `.grype.yaml`, hard fail)                                        | **high+critical** (`--fail-on high`)                                                                              | per-image SARIF files; step log table            |
+| Scan exception expiry                    | `typecheck` job, step "Container image inventory and coverage policy"    | `pnpm check:container-images` → `scripts/ci/grype-exception-expiry.ts`                      | any `.grype.yaml` rule past its `expiresAt` date or with no readable date, and any line the reader cannot place   | Step log                                         |
+| Production dependency/prune verification | `image-scan` job, step "Smoke images"                                    | per-image inline shell over the classified image list                                       | any runtime-contract failure or sentinel devDependency in `/app/node_modules`                                     | Step log                                         |
+| Migration artifact consistency           | `integration` job, steps "Predeploy migration parity" + "Schema drift …" | `pnpm db:migrate-deploy` (BQC-7.1) + `pnpm check:schema-drift`                              | parity divergence / model↔catalog drift / journal entry out of order                                              | Step log                                         |
+| Migration journal append-only            | `lint` job, step "Lint"                                                  | `pnpm check:migration-journal` → `scripts/check-migration-journal.ts`                       | a journal entry already on `main` moved, changed or gone; an entry out of order                                   | Step log                                         |
 
 **Artifact-content scanning — interpretation:** each classified descriptor is
 an artifact that actually runs or supports acceptance. The promoted web and
@@ -81,7 +81,7 @@ main pushes and writes the digest map. The sandbox stays CI-only.
   via Dependabot (B0.4) — they are tooling-only and cannot reach production
   (proven by the prod-prune gate). Rationale for not gating dev at high: the
   current reality is 11 dev-only highs in abandonware-adjacent tooling chains
-  (storybook/jest, eslint, shadcn CLI) with no production exposure; a hard
+  (storybook/jest, shadcn CLI) with no production exposure; a hard
   dev-high gate would force immediate risky overrides for zero runtime gain.
   Revisit at the quarterly review.
 - **Dependency audit that could not be read:** the gate passes only on an
@@ -118,7 +118,7 @@ main pushes and writes the digest map. The sandbox stays CI-only.
   dated exception.
 - **Grype:** high+critical fails every classified image scan.
 - **eslint-plugin-security:** recommended ruleset as errors on production
-  code; deliberate rule deviations documented below.
+  code, run as an Oxlint JS plugin from `oxlint.config.ts`; deliberate rule deviations documented below.
 
 ### Exception schema and expiry
 
@@ -462,7 +462,7 @@ environments, which do not by themselves prove a Railway deployment uses them.
 
 ### eslint-plugin-security triage (deliberate deviations)
 
-`eslint-plugin-security@4.0.1` recommended rules run as **errors** on
+`eslint-plugin-security@4.0.1` recommended rules (13, as an Oxlint JS plugin) run as **errors** on
 `src/**/*.{ts,tsx}`. Initial wiring produced 374 findings; triage outcome:
 
 - `security/detect-object-injection` — **off** (222 findings, all sampled
@@ -472,7 +472,7 @@ environments, which do not by themselves prove a Railway deployment uses them.
   keys). Prototype-pollution mitigation in this codebase is zod-validated
   server boundaries + exhaustive-map `Object.hasOwn` guards (e.g.
   `capability-for-permission.ts`), not this rule. Documented in
-  `eslint.config.js` next to the setting.
+  `oxlint.config.ts` next to the setting.
 - Test files (`**/*.test.*`, `test-setup`, `src/shared/testing/**`) — whole
   ruleset **off** (227 findings, all false positives: test code processes no
   untrusted input — fixture fs walks, in-memory repo indexers).

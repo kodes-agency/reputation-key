@@ -1,19 +1,24 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { ESLint } from 'eslint'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { createFixtureBatch, LINT_BATCH_TIMEOUT_MS } from '../oxlint-fixtures.mjs'
 
 const ROOT = resolve(import.meta.dirname, '../..')
 const read = (path: string): string => readFileSync(resolve(ROOT, path), 'utf8')
 
-async function ruleSeverity(file: string, rule: string): Promise<number> {
-  const eslint = new ESLint({ cwd: ROOT })
-  const config = (await eslint.calculateConfigForFile(resolve(ROOT, file))) as {
-    rules?: Record<string, [number, ...unknown[]]>
-  }
-  const entry = config.rules?.[rule]
-  return entry ? entry[0] : 0
-}
+// Every fixture goes to Oxlint in one run: `fixture` queues one while the file
+// is collected, at a numbered sibling of the path when an earlier fixture holds
+// it (the folder decides which rules apply, not the name), and returns its place.
+const batch = createFixtureBatch()
+const fixture = (file: string, source: string) => batch.queueFresh(file, source)
+
+beforeAll(() => {
+  batch.lint()
+}, LINT_BATCH_TIMEOUT_MS)
+
+/** The rule ids a fixture drew, so a rule's presence is shown by what it reports. */
+const fired = (place: number): string[] =>
+  batch.diagnostics(place).map(({ ruleId }) => ruleId)
 
 const fallowConfig = JSON.parse(read('.fallowrc.json')) as {
   entry: string[]
@@ -76,27 +81,42 @@ describe('operational tooling quality coverage', () => {
     expect(acrossContexts).toEqual([])
   })
 
-  it('keeps every script classified — boundaries/no-unknown-files stays on', async () => {
-    // 2 === "error". A script that no element pattern matches must fail the
-    // lint, otherwise it silently escapes the dependency policy entirely.
-    await expect(
-      ruleSeverity('scripts/ops/rights-request.ts', 'boundaries/no-unknown-files'),
-    ).resolves.toBe(2)
+  // Oxlint has no per-file config query, so each gate is shown by a fixture it
+  // must reject, linted at the path the gate is meant to cover. The helper throws
+  // when a fixture was not linted, so a quiet control proves the path was read.
+  // A script that no element pattern matches must fail the lint, otherwise it
+  // silently escapes the dependency policy entirely. Element patterns are
+  // micromatch globs, which skip a dot folder, so a script there is the one
+  // unclassified script the repository can hold.
+  const unclassified = fixture('scripts/.unclassified/probe.ts', 'export {}\n')
+  const classified = fixture('scripts/ops/rights-request.ts', 'export {}\n')
+  it('keeps every script classified — boundaries/no-unknown-files stays on', () => {
+    expect(fired(unclassified)).toContain('boundaries/no-unknown-files')
+    expect(fired(classified)).not.toContain('boundaries/no-unknown-files')
   })
 
-  it('enforces the boundary dependency policy on production scripts', async () => {
-    await expect(
-      ruleSeverity('scripts/ops/rights-request.ts', 'boundaries/dependencies'),
-    ).resolves.toBe(2)
+  const outsideImport = fixture(
+    'scripts/ops/rights-request.ts',
+    "import '#/components/ui/button'\n",
+  )
+  const publicImport = fixture(
+    'scripts/ops/rights-request.ts',
+    "import '#/contexts/identity/public-api'\n",
+  )
+  it('enforces the boundary dependency policy on production scripts', () => {
+    expect(fired(outsideImport)).toContain('boundaries/dependencies')
+    expect(fired(publicImport)).not.toContain('boundaries/dependencies')
   })
 
-  it('runs test-quality lint across script and configuration test roots', async () => {
-    for (const file of [
-      'scripts/example.test.ts',
-      'server/example.test.ts',
-      '.storybook/example.stories.tsx',
-    ]) {
-      await expect(ruleSeverity(file, 'test-quality/checks')).resolves.toBe(2)
+  const focused = `${['it', 'only'].join('.')}('case', () => {})\n`
+  const testRoots = [
+    'scripts/example.test.ts',
+    'server/example.test.ts',
+    '.storybook/example.stories.tsx',
+  ].map((file) => fixture(file, focused))
+  it('runs test-quality lint across script and configuration test roots', () => {
+    for (const place of testRoots) {
+      expect(fired(place)).toContain('test-quality/checks')
     }
   })
 })

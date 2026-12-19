@@ -7,7 +7,8 @@
 // it is doing; a second click starts a second action.
 //
 // WHY A SCRIPT, NOT LINT. `@typescript-eslint/no-misused-promises` with
-// `checksVoidReturn.attributes` needs type-aware linting of the whole tree
+// `checksVoidReturn.attributes` is not available without type-aware lint, and
+// would need type-aware linting of the whole tree
 // (about 90 s), and flags every promise-returning attribute, not only buttons:
 // `navigate()` on a menu item and `onNavigate` props are hits that need
 // no pending state. Matching the element against the `pending` prop in its own

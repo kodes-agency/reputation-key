@@ -152,7 +152,7 @@ describe('a site waiting for approval tells the account admins', () => {
 
     await handleNotificationPortalDestinationPending(deps, event())
 
-    const payload = (deps.fakes.jobs[0]?.data as { payload: Record<string, unknown> })
+    const payload = (deps.fakes.jobs[0]!.data as { payload: Record<string, unknown> })
       .payload
     expect(payload).toEqual({
       propertyName: 'Riverside Hotel',

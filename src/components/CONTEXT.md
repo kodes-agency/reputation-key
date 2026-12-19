@@ -457,7 +457,7 @@ module, which feature `ui/` lint refuses.
 Use named exports. Export page-level feature components from the feature barrel;
 keep concept-specific children internal.
 
-Filename, feature-barrel, dependency, and 800-counted-line limits are enforced by `eslint.config.js`. Existing oversized files retain their no-growth ceilings in `scripts/ci/file-length.baseline.json` until their owners split them.
+Filename, feature-barrel, dependency, and 800-counted-line limits are enforced by `oxlint.config.ts`. Existing oversized files retain their no-growth ceilings in `scripts/ci/file-length.baseline.json` until their owners split them.
 
 Portal Results lives with its Reporting reads in
 [`src/contexts/reporting/portal-results/ui/`](../contexts/reporting/portal-results/CONTEXT.md).
@@ -597,7 +597,7 @@ drilling would obscure one cohesive workflow. Document the exception in that fil
 and add it to the checker allowlist; do not widen the exception to its whole
 feature without the same mutation density.
 
-Component/server value-import rules and their allowlist are enforced by `eslint-rules/source-policy.mjs` through `eslint.config.js`; database and context-layer boundaries are enforced by `eslint.config.js` and `scripts/check-architecture-boundary-controls.mjs`.
+Component/server value-import rules and their allowlist are enforced by `eslint-rules/source-policy.mjs` through `oxlint.config.ts`; database and context-layer boundaries are enforced by `oxlint.config.ts` and `scripts/check-architecture-boundary-controls.mjs`.
 
 Portal editor and Linktree components live in `src/contexts/portal/editor/ui/`.
 Their Linktree mutation hook keeps its single-file exception in

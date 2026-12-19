@@ -23,7 +23,7 @@
 // layer folders are empty, the lint rules keyed on them go, and so do the
 // entries here.
 //
-// SCOPE. Places only. Imports stay with eslint.config.js (boundaries, the
+// SCOPE. Places only. Imports stay with oxlint.config.ts (boundaries, the
 // public-api rule, the `*.server.ts` and React bans). `src/routes`,
 // `src/composition` and `src/worker` are not shaped here.
 //

@@ -49,7 +49,7 @@ export type BuiltinReplyLibrary = Readonly<{
 export const BUILTIN_REPLY_LIBRARY = Object.freeze(
   // The JSON import is typed by its literal text (plain strings, no unions); the
   // shape is checked against the schema in builtin-library.test.ts, so this is a
-  // double cast on purpose. Listed in DOUBLE_CAST_BOUNDARIES in eslint.config.js.
+  // double cast on purpose. Listed in DOUBLE_CAST_BOUNDARIES in oxlint.config.ts.
   rawLibrary as unknown as BuiltinReplyLibrary,
 )
 export const BUILTIN_REPLY_LIBRARY_DIGEST = sha256Hex(

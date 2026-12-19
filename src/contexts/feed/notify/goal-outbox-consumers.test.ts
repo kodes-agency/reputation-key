@@ -136,7 +136,7 @@ const revisionFacts = (
 
 /** The payload the first queued job carries. */
 const firstPayload = (deps: { jobs: ReadonlyArray<{ data: unknown }> }) =>
-  (deps.jobs[0]?.data as { payload: Record<string, unknown> }).payload
+  (deps.jobs[0]!.data as { payload: Record<string, unknown> }).payload
 
 /** The notice payload of the default met Property goal, plus any extra fields. */
 const completedPayload = (extra: Readonly<Record<string, unknown>> = {}) => ({

@@ -25,6 +25,7 @@
   "dynamicallyLoaded": [
     "eslint-rules/query-state.mjs",
     "eslint-rules/double-cast-selector.mjs",
+    "tooling/typescript-eslint-utils-lite/index.mjs",
     "server/plugins/*.ts",
     "scripts/ops/ai-approve-enrollment.ts",
     "scripts/ops/ai-drafts-report.ts",

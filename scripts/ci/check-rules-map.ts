@@ -6,8 +6,8 @@
 //   { "rule": "rules:12", "enforcedBy": ["script:check:layout", ...] }
 //   { "rule": "rules:1", "reviewOnly": true, "why": "judgement" }
 // An enforced entry may carry a `note` for the part that stays with review.
-// A target is `eslint:<rule>` (configured in eslint.config.js or eslint-rules/),
-// `script:<name>` (a package.json script), `test:<path>` (a file) or
+// A target is `lint:<rule>` (set to a severity other than off in
+// oxlint.config.ts or a file of eslint-rules/), `script:<name>` (a package.json script), `test:<path>` (a file) or
 // `ci:<job>` (a job of a workflow in .github/workflows).
 //
 // The gate fails on a rule missing from the map, an entry for a rule that is
@@ -18,7 +18,7 @@
 // The map is the one place to see which rules are mechanical and which rest on
 // review (rule 6: test the hand-kept list against its authority).
 
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isEntryPoint } from './entry-point'
@@ -55,13 +55,33 @@ export function standardIds(standardsText: string): string[] {
     .map((heading) => `standards:${heading.id}`)
 }
 
+/** The lint configuration: oxlint.config.ts and the files (never folders) of eslint-rules/. */
 function configText(root: string): string {
-  const files = ['eslint.config.js']
-  if (existsSync(join(root, 'eslint-rules'))) {
-    for (const name of readdirSync(join(root, 'eslint-rules')))
-      files.push(`eslint-rules/${name}`)
+  const files = ['oxlint.config.ts']
+  const folder = join(root, 'eslint-rules')
+  if (existsSync(folder)) {
+    for (const name of readdirSync(folder))
+      if (statSync(join(folder, name)).isFile()) files.push(`eslint-rules/${name}`)
   }
-  return files.map((file) => read(root, file)).join('\n')
+  return files
+    .map((file) => read(root, file))
+    .map((text) => text.replace(/^[ \t]*\/\/.*$/gmu, ''))
+    .join('\n')
+}
+
+const OFF_SEVERITY = /^(?:\[\s*)?(?:'(?:off|allow)'|"(?:off|allow)"|0\b)/u
+
+/**
+ * True when some entry `'<rule>': <value>` sets the rule to a severity other
+ * than off. A value that is not a literal (a call that builds the options)
+ * counts as set: the helper is in the same folder and always returns error.
+ */
+function ruleIsOn(configSource: string, rule: string): boolean {
+  const escaped = rule.replace(/[.*+?^${}()|[\]\\/]/gu, '\\$&')
+  const key = new RegExp(`['"]${escaped}['"]\\s*:\\s*`, 'gu')
+  return [...configSource.matchAll(key)].some(
+    (match) => !OFF_SEVERITY.test(configSource.slice(match.index + match[0].length)),
+  )
 }
 
 function jobNames(root: string): Set<string> {
@@ -83,23 +103,19 @@ function targetProblem(target: string, root: string, lookup: Lookup): string | n
   const [kind, ...rest] = target.split(':')
   const name = rest.join(':')
   const exists: Record<string, () => boolean> = {
-    eslint: () =>
-      new RegExp(
-        `['"]${name.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}['"]\\s*:`,
-        'u',
-      ).test(lookup.eslint()),
+    lint: () => ruleIsOn(lookup.lint(), name),
     script: () => lookup.scripts().has(name),
     test: () => existsSync(join(root, name)),
     ci: () => lookup.jobs().has(name),
   }
   const found = exists[kind ?? '']
   if (found === undefined)
-    return `${target}: unknown kind (use eslint:, script:, test: or ci:)`
+    return `${target}: unknown kind (use lint:, script:, test: or ci:)`
   return found() ? null : `${target}: does not exist`
 }
 
 type Lookup = Readonly<{
-  eslint: () => string
+  lint: () => string
   scripts: () => Set<string>
   jobs: () => Set<string>
 }>
@@ -125,7 +141,7 @@ export function checkRulesMap(root: string = ROOT): string[] {
     scripts?: Record<string, string>
   }
   const lookup: Lookup = {
-    eslint: () => configText(root),
+    lint: () => configText(root),
     scripts: () => new Set(Object.keys(manifest.scripts ?? {})),
     jobs: () => jobNames(root),
   }

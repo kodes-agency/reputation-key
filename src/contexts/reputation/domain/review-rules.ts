@@ -30,7 +30,7 @@ export function computeReviewContentHash(
 
 /**
  * Mirrors `ReplyCommentProblem` (`shared/google-provider-control/reply-comment.ts`).
- * The domain layer may import only `shared/domain` (eslint.config.js, the
+ * The domain layer may import only `shared/domain` (oxlint.config.ts, the
  * `domain` boundary policy), so the application layer asks the shared rule and
  * the domain words the answer. A problem the shared rule adds and this union
  * lacks fails typecheck at the call site in `reply-operations.server.ts`.

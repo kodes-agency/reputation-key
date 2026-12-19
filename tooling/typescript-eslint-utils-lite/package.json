@@ -1,0 +1,9 @@
+{
+  "name": "@typescript-eslint/utils",
+  "version": "0.0.0-lite",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.mjs"
+  }
+}
