@@ -234,7 +234,68 @@ export function lintSources(fixtures, { config } = {}) {
   return results
 }
 
-/** The diagnostics of one fixture: `lintSources` for a caller with a single file. */
-export function lintSource(file, source) {
-  return lintSources([{ file, source }])[0]
+/** What a test file allows its one Oxlint run: the first run also copies the working tree. */
+export const LINT_BATCH_TIMEOUT_MS = 120_000
+
+/** `a/b.test.ts` becomes `a/b-2.test.ts`: the number goes before the first extension. */
+function numbered(path, number) {
+  const folderEnd = path.lastIndexOf('/') + 1
+  const dot = path.indexOf('.', folderEnd + 1)
+  return dot === -1
+    ? `${path}-${number}`
+    : `${path.slice(0, dot)}-${number}${path.slice(dot)}`
+}
+
+/**
+ * The fixtures of one test file, linted in a single Oxlint run: each run loads
+ * the whole configuration and every plugin, so a test file queues its fixtures
+ * while it is collected, calls `lint` once in `beforeAll` (with
+ * LINT_BATCH_TIMEOUT_MS), and each test reads its own fixture's diagnostics.
+ * One run lints each path once, so a second source for a queued path is an error
+ * (use `queueFresh`, or another path); the same source twice shares one place.
+ */
+export function createFixtureBatch() {
+  const queued = []
+  const byPath = new Map()
+  let results
+
+  function queue(file, source) {
+    if (results !== undefined)
+      throw new Error('a fixture was queued after the batch was linted')
+    const path = checkedPath(file)
+    const taken = byPath.get(path)
+    if (taken === undefined) {
+      queued.push({ file: path, source })
+      byPath.set(path, { source, place: queued.length - 1 })
+      return queued.length - 1
+    }
+    if (taken.source === source) return taken.place
+    throw new Error(
+      `${path} is already queued with another source: one run lints a path once, so queue it at another path`,
+    )
+  }
+
+  return {
+    queue,
+    /** Like `queue`, at a numbered sibling of `file` when `file` holds another source. */
+    queueFresh(file, source) {
+      const path = checkedPath(file)
+      for (let number = 1; ; number += 1) {
+        const candidate = number === 1 ? path : numbered(path, number)
+        const taken = byPath.get(candidate)
+        if (taken === undefined || taken.source === source)
+          return queue(candidate, source)
+      }
+    },
+    lint() {
+      results = lintSources(queued)
+    },
+    /** The diagnostics of a queued fixture; throws before `lint`, so a quiet control was linted. */
+    diagnostics(place) {
+      const found = results?.[place]
+      if (found === undefined)
+        throw new Error(`fixture ${place} has no diagnostics: the batch was not linted`)
+      return found
+    },
+  }
 }

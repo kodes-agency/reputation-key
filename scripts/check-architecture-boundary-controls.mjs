@@ -605,9 +605,18 @@ function boundaryMessages(group) {
   )
 }
 
-const invalidMessages = boundaryMessages(controls)
-const retiredMessages = boundaryMessages(retiredFolderControls)
-const allowedMessages = boundaryMessages(allowedControls)
+// One call for all three groups: each Oxlint run loads the whole configuration,
+// and a path two controls share costs a run of its own (a run lints a path once).
+const allMessages = boundaryMessages([
+  ...controls,
+  ...retiredFolderControls,
+  ...allowedControls,
+])
+const retiredStart = controls.length
+const allowedStart = retiredStart + retiredFolderControls.length
+const invalidMessages = allMessages.slice(0, retiredStart)
+const retiredMessages = allMessages.slice(retiredStart, allowedStart)
+const allowedMessages = allMessages.slice(allowedStart)
 
 const failures = []
 controls.forEach((control, index) => {

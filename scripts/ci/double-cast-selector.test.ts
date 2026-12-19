@@ -1,8 +1,8 @@
 import { RuleTester } from 'oxlint/plugins-dev'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { describe, expect, it } from 'vitest'
-import { lintSources } from '../oxlint-fixtures.mjs'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { createFixtureBatch, LINT_BATCH_TIMEOUT_MS } from '../oxlint-fixtures.mjs'
 
 const { DOUBLE_CAST } = await import(
   pathToFileURL(resolve('eslint-rules/double-cast-selector.mjs')).href
@@ -55,13 +55,20 @@ describe('the documented disable directive', () => {
   const directive = (rule: string) =>
     `// ${['eslint', 'disable-next-line'].join('-')} ${rule} -- branded at the boundary\n`
 
+  // The three sources are linted together in one Oxlint run, each at a path of its own.
+  const batch = createFixtureBatch()
+  const bare = batch.queueFresh(filename, double)
+  const silenced = batch.queueFresh(
+    filename,
+    directive('local/no-restricted-syntax') + double,
+  )
+  const misspelt = batch.queueFresh(filename, directive('no-restricted-syntax') + double)
+  beforeAll(() => {
+    batch.lint()
+  }, LINT_BATCH_TIMEOUT_MS)
+
   it('is the one that silences the double-cast rule in the real config', () => {
-    const [bare, silenced, misspelt] = lintSources([
-      { file: filename, source: double },
-      { file: filename, source: directive('local/no-restricted-syntax') + double },
-      { file: filename, source: directive('no-restricted-syntax') + double },
-    ])
-    const rules = (messages: typeof bare) => messages?.map(({ ruleId }) => ruleId)
+    const rules = (place: number) => batch.diagnostics(place).map(({ ruleId }) => ruleId)
     // Without a directive the rule fires, so the silent run below was linted by it.
     expect(rules(bare)).toContain('local/no-restricted-syntax')
     expect(rules(silenced)).toEqual([])

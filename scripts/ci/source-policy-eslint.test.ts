@@ -3,7 +3,11 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { lintSources, type FixtureDiagnostic } from '../oxlint-fixtures.mjs'
+import {
+  LINT_BATCH_TIMEOUT_MS,
+  lintSources,
+  type FixtureDiagnostic,
+} from '../oxlint-fixtures.mjs'
 const { default: sourcePolicy } = await import(
   pathToFileURL(resolve('eslint-rules/source-policy.mjs')).href
 )
@@ -173,17 +177,28 @@ describe('source policy lint rules', () => {
 const codeLines = (count: number) =>
   Array.from({ length: count }, (_, i) => `export const value${i} = ${i}`).join('\n')
 
+// Every file goes to Oxlint in one call. A run lints a path once, so a path that
+// two files share (a ceiling, and the line past it) costs a second run; a file
+// whose name is only a stand-in takes a path of its own, and a file queued twice
+// as the same source is queued once.
 const queued: { file: string; source: string }[] = []
 let results: FixtureDiagnostic[][] = []
 /** Queues a file of `count` code lines and returns where its diagnostics will be. */
-const queueLines = (file: string, count: number, trailer = '') =>
-  queued.push({ file, source: `${codeLines(count)}${trailer}` }) - 1
+const queueLines = (file: string, count: number, trailer = '') => {
+  const source = `${codeLines(count)}${trailer}`
+  const known = queued.findIndex(
+    (entry) => entry.file === file && entry.source === source,
+  )
+  return known === -1 ? queued.push({ file, source }) - 1 : known
+}
+/** `a/b.test.ts` becomes `a/b-padded.test.ts`: a path of its own, in the same folder and kind. */
+const paddedPath = (file: string) => file.replace(/(?<=[^/])(\.[^/]*)$/u, '-padded$1')
 const tooLong = (place: number) =>
   (results[place] ?? []).filter(({ ruleId }) => ruleId === 'max-lines').length
 
 beforeAll(() => {
   results = lintSources(queued)
-})
+}, LINT_BATCH_TIMEOUT_MS)
 
 describe('common file-length limit', () => {
   it.each(
@@ -200,7 +215,7 @@ describe('common file-length limit', () => {
     ].map((file) => ({
       file,
       over: queueLines(file, 801),
-      padded: queueLines(file, 800, '\n\n// comment\n/* comment */'),
+      padded: queueLines(paddedPath(file), 800, '\n\n// comment\n/* comment */'),
     })),
   )('rejects 801 code lines in $file', ({ over, padded }) => {
     expect(tooLong(over)).toBe(1)
@@ -227,7 +242,11 @@ describe('common file-length limit', () => {
   )
 
   const free = 'src/shared/events/consumer-definitions.ts'
-  const freeCases = [queueLines(free, 800), queueLines(free, 801), queueLines(free, 1524)]
+  // The module's old size is linted as the module itself; the two lines around
+  // the common limit sit beside it, as no ceiling is named for either.
+  const freeAt = (count: number) =>
+    count === 1524 ? free : free.replace(/\.ts$/u, `-${count}.ts`)
+  const freeCases = [800, 801, 1524].map((count) => queueLines(freeAt(count), count))
   it('uses the common limit for a module without a ceiling', () => {
     expect(baseline[free]).toBeUndefined()
     expect(freeCases.map(tooLong)).toEqual([0, 1, 1])

@@ -10,8 +10,11 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import * as ts from '@typescript/native/ast'
 import { parseSource } from '#/shared/architecture/parse-source'
-import { lintSource } from '../../../../../scripts/oxlint-fixtures.mjs'
-import { describe, expect, it } from 'vitest'
+import {
+  createFixtureBatch,
+  LINT_BATCH_TIMEOUT_MS,
+} from '../../../../../scripts/oxlint-fixtures.mjs'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { ORGANIZATION_LIFECYCLE_CONTEXTS } from '../../domain/organization-lifecycle'
 import {
   buildOrganizationExportBundle,
@@ -47,13 +50,16 @@ const REQUIRED_PORT_EXPORTS = [
   'OrganizationLifecycleContext',
 ]
 
-// lintSource throws when the snippet was not linted, so "the rule did not fire"
-// never means "nothing ran".
+// Both snippets go to Oxlint in one run, each at its own path (the adapter name
+// is what the rule reads, not the exact file). diagnostics throws when the batch
+// was not linted, and the helper throws when a snippet was not linted, so "the
+// rule did not fire" never means "nothing ran".
+const batch = createFixtureBatch()
 const lintSnippet = (code: string, importerRelPath: string) =>
-  lintSource(importerRelPath, code)
+  batch.queueFresh(importerRelPath, code)
 
-const hitsRule = (messages: Array<{ ruleId: string | null }>): boolean =>
-  messages.some((message) => message.ruleId === RULE_ID)
+const hitsRule = (place: number): boolean =>
+  batch.diagnostics(place).some((message) => message.ruleId === RULE_ID)
 
 function parse(relativePath: string): ts.SourceFile {
   const absolute = path.join(process.cwd(), relativePath)
@@ -160,6 +166,10 @@ function contributors(
 }
 
 describe('LIF-01: Organization Export contributor port', () => {
+  beforeAll(() => {
+    batch.lint()
+  }, LINT_BATCH_TIMEOUT_MS)
+
   it('publishes every name a foreign contributor adapter must be able to write', () => {
     const published = exportedNames(PORT_FILE)
     expect(REQUIRED_PORT_EXPORTS.filter((name) => !published.has(name))).toEqual([])
@@ -204,17 +214,18 @@ describe('LIF-01: Organization Export contributor port', () => {
     expect(CLASSIFICATIONS_BY_CONTEXT.review).not.toContain('tenant_visible')
   })
 
+  const viaPort = lintSnippet(
+    `import type { OrganizationExportContributor } from '#/contexts/identity/application/ports/organization-export-contributor.port'\nexport type { OrganizationExportContributor }\n`,
+    'src/contexts/portal/rights/portal-organization-export.adapter.server.ts',
+  )
+  const viaContract = lintSnippet(
+    `import type { OrganizationExportContributor } from '#/contexts/identity/rights/organization-export-contract.server'\nexport type { OrganizationExportContributor }\n`,
+    'src/contexts/portal/rights/portal-organization-export.adapter.server.ts',
+  )
   it('lets a foreign adapter import the port but not the contract', () => {
-    const viaPort = lintSnippet(
-      `import type { OrganizationExportContributor } from '#/contexts/identity/application/ports/organization-export-contributor.port'\nexport type { OrganizationExportContributor }\n`,
-      'src/contexts/portal/rights/portal-organization-export.adapter.server.ts',
+    expect(hitsRule(viaPort), JSON.stringify(batch.diagnostics(viaPort))).toBe(false)
+    expect(hitsRule(viaContract), JSON.stringify(batch.diagnostics(viaContract))).toBe(
+      true,
     )
-    expect(hitsRule(viaPort), JSON.stringify(viaPort)).toBe(false)
-
-    const viaContract = lintSnippet(
-      `import type { OrganizationExportContributor } from '#/contexts/identity/rights/organization-export-contract.server'\nexport type { OrganizationExportContributor }\n`,
-      'src/contexts/portal/rights/portal-organization-export.adapter.server.ts',
-    )
-    expect(hitsRule(viaContract), JSON.stringify(viaContract)).toBe(true)
   })
 })
