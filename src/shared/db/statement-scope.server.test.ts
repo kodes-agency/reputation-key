@@ -20,7 +20,8 @@ function fakeClient(failing: ReadonlySet<string> = new Set()) {
       typeof first === 'string' ? second : (first as { values?: unknown }).values
     sent.push({ text, values: Array.isArray(values) ? values : undefined })
     const callback = args.find((arg) => typeof arg === 'function') as
-      ((error: unknown, result?: unknown) => void) | undefined
+      | ((error: unknown, result?: unknown) => void)
+      | undefined
     const outcome = new Promise((resolve, reject) =>
       setTimeout(() => {
         if (failing.has(text)) reject(new Error(`refused: ${text}`))

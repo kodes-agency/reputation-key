@@ -38,7 +38,10 @@ export type BulkReopenItemInput = Readonly<{
 }>
 
 export type BulkReopenItemOutcome =
-  'reopened' | 'already_open' | 'revision_conflict' | 'unavailable'
+  | 'reopened'
+  | 'already_open'
+  | 'revision_conflict'
+  | 'unavailable'
 
 export type BulkReopenItemResult = Readonly<{
   inboxItemId: InboxItemId

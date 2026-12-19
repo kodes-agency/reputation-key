@@ -427,7 +427,8 @@ function planRead(
 }
 
 type SettledRead =
-  Readonly<{ ok: true; source: SourceReport }> | Readonly<{ ok: false; error: unknown }>
+  | Readonly<{ ok: true; source: SourceReport }>
+  | Readonly<{ ok: false; error: unknown }>
 
 /** Starts the read now and never rejects, so an abandoned read cannot go unhandled. */
 async function settle(read: () => Promise<SourceReport>): Promise<SettledRead> {

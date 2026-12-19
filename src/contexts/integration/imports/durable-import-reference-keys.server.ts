@@ -2,7 +2,10 @@ import { createHash } from 'node:crypto'
 import type { ImportDiscoveryAuthorization } from './durable-import-reference-store.port.server'
 
 export type DurableImportReferenceAudience =
-  'account_selection' | 'accounts_cursor' | 'locations_cursor' | 'import_candidate'
+  | 'account_selection'
+  | 'accounts_cursor'
+  | 'locations_cursor'
+  | 'import_candidate'
 
 export type DurableImportInvalidationScope = Readonly<{
   kind: 'organization' | 'user' | 'user_connection' | 'connection' | 'property'

@@ -253,7 +253,8 @@ export async function readInboxRightsExport(db: Database, organizationId: string
 }
 
 export type InboxClosureOutcome =
-  Readonly<{ ok: true; deleted: number }> | Readonly<{ ok: false; error: string }>
+  | Readonly<{ ok: true; deleted: number }>
+  | Readonly<{ ok: false; error: string }>
 
 /** The reason a closure would be refused, or null. Writes nothing. */
 export async function inboxClosureRefusal(

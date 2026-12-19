@@ -4,12 +4,15 @@ import {
 } from '#/shared/reply-language-catalogue'
 
 export type ReplyLanguageTarget =
-  Readonly<{ kind: 'property_default' }> | Readonly<{ kind: 'review_language' }>
+  | Readonly<{ kind: 'property_default' }>
+  | Readonly<{ kind: 'review_language' }>
 
 export const AUTO_DETECT_REVIEW_LANGUAGE = '__review_language_auto__' as const
 
 export type ReviewLanguageReadiness =
-  'detectable' | 'insufficient_language_evidence' | 'no_review_text'
+  | 'detectable'
+  | 'insufficient_language_evidence'
+  | 'no_review_text'
 
 const UNICODE_LETTER = /\p{L}/u
 

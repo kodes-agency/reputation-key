@@ -25,7 +25,8 @@ import {
 import { fetchRemembered } from './fetch-remembered'
 
 export type Settled<T> =
-  Readonly<{ ok: true; value: T }> | Readonly<{ ok: false; error: unknown }>
+  | Readonly<{ ok: true; value: T }>
+  | Readonly<{ ok: false; error: unknown }>
 
 /**
  * Waits for `promise` without letting it reject: the shell asks three questions at

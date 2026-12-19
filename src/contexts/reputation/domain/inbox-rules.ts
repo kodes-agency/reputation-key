@@ -36,7 +36,11 @@ export const validateTransition = (
 export type GoogleReplyReading = Readonly<{
   state: 'live' | 'absent'
   resolution:
-    'confirmed_on_google' | 'external_current_live' | 'diverged' | 'absent' | 'unchanged'
+    | 'confirmed_on_google'
+    | 'external_current_live'
+    | 'diverged'
+    | 'absent'
+    | 'unchanged'
 }>
 
 /** A reading that answers the review (see `isAnsweringGoogleReply`). */

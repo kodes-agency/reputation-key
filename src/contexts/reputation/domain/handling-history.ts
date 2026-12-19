@@ -36,7 +36,12 @@ export const INBOX_HISTORY_KINDS = [
 export type InboxHistoryKind = (typeof INBOX_HISTORY_KINDS)[number]
 
 export type InboxAssignmentReason =
-  'claim' | 'assign' | 'reassign' | 'release' | 'eligibility_lost' | 'reopen_restore'
+  | 'claim'
+  | 'assign'
+  | 'reassign'
+  | 'release'
+  | 'eligibility_lost'
+  | 'reopen_restore'
 
 export type InboxHistoryCycleOpenedDetail = Readonly<{
   kind: 'cycle_opened'

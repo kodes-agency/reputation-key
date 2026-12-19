@@ -49,7 +49,9 @@ export const GOAL_CLEANUP_TRIGGERS: readonly GuardTrigger[] = [
 const DAY_MS = 86_400_000
 
 export type SeededMetric =
-  'qualified_scans' | 'portal_rating_count' | 'portal_rating_average'
+  | 'qualified_scans'
+  | 'portal_rating_count'
+  | 'portal_rating_average'
 
 export type SeededSubject =
   | Readonly<{ kind: 'property' }>

@@ -66,7 +66,9 @@ export function isTransientGoogleImportInfrastructureError(error: unknown): bool
 }
 
 export type GoogleImportCommitFailureClass =
-  'contract_rejected' | 'temporarily_unavailable' | 'unclassified'
+  | 'contract_rejected'
+  | 'temporarily_unavailable'
+  | 'unclassified'
 
 /**
  * Classify only failure kinds the production commit store can prove. Unknown

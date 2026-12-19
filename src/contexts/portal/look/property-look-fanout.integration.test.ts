@@ -205,184 +205,179 @@ async function draftLookOf(portal: PortalId): Promise<PortalLookProfile> {
   }
 }
 
-describe.sequential(
-  'Property look edits and Portals with their own look (real PostgreSQL)',
-  () => {
-    it('fences and moves only the Portals that follow the colours on an accent edit', async () => {
-      const spaBefore = await draftLookOf(SPA)
+describe.sequential('Property look edits and Portals with their own look (real PostgreSQL)', () => {
+  it('fences and moves only the Portals that follow the colours on an accent edit', async () => {
+    const spaBefore = await draftLookOf(SPA)
 
-      await saveLook({ primaryColor: '#C8A45A' })
+    await saveLook({ primaryColor: '#C8A45A' })
 
-      await expect(pendingRows()).resolves.toEqual([
-        {
-          portal_id: RECEPTION,
-          change_kind: 'property_brand_profile',
-          change_key: 'look:accent',
-          source_version: 'v4',
-        },
-        {
-          portal_id: BAR,
-          change_kind: 'property_brand_profile',
-          change_key: 'look:accent',
-          source_version: 'v4',
-        },
-      ])
-      await expect(lookVersions()).resolves.toMatchObject({
-        [SPA]: { look_version: 7 },
-        // The Portal's own look did not change hands: who last saved it stays.
-        [RECEPTION]: { look_version: 5, updated_by: 'admin-who-set-it' },
-      })
-      // The Spa's own colours: its draft shows exactly what it showed.
-      await expect(draftLookOf(SPA)).resolves.toEqual(spaBefore)
-      await expect(draftLookOf(RECEPTION)).resolves.toMatchObject({
-        primaryColor: '#C8A45A',
-        lookVersion: 5,
-      })
+    await expect(pendingRows()).resolves.toEqual([
+      {
+        portal_id: RECEPTION,
+        change_kind: 'property_brand_profile',
+        change_key: 'look:accent',
+        source_version: 'v4',
+      },
+      {
+        portal_id: BAR,
+        change_kind: 'property_brand_profile',
+        change_key: 'look:accent',
+        source_version: 'v4',
+      },
+    ])
+    await expect(lookVersions()).resolves.toMatchObject({
+      [SPA]: { look_version: 7 },
+      // The Portal's own look did not change hands: who last saved it stays.
+      [RECEPTION]: { look_version: 5, updated_by: 'admin-who-set-it' },
     })
-
-    it('moves a follower once for a save that changes several facets', async () => {
-      await saveLook({ primaryColor: '#C8A45A', wordmark: 'AVELA RESORT' })
-
-      await expect(lookVersions()).resolves.toMatchObject({
-        // Follows the name and logo only: fenced for the wordmark, moved once.
-        [SPA]: { look_version: 8 },
-        [RECEPTION]: { look_version: 5 },
-      })
-      const keysOf = (portal: string) =>
-        pendingRows().then((rows) =>
-          rows.filter((row) => row.portal_id === portal).map((row) => row.change_key),
-        )
-      await expect(keysOf(SPA)).resolves.toEqual(['look:wordmark'])
-      await expect(keysOf(RECEPTION)).resolves.toEqual(['look:accent', 'look:wordmark'])
-      await expect(keysOf(BAR)).resolves.toEqual(['look:accent', 'look:wordmark'])
+    // The Spa's own colours: its draft shows exactly what it showed.
+    await expect(draftLookOf(SPA)).resolves.toEqual(spaBefore)
+    await expect(draftLookOf(RECEPTION)).resolves.toMatchObject({
+      primaryColor: '#C8A45A',
+      lookVersion: 5,
     })
+  })
 
-    it('keeps the Property-wide page edit when no Portal follows the change', async () => {
-      await query(
-        `UPDATE portal_look_overrides SET colours_mode = 'own', primary_color = '#2F855A',
+  it('moves a follower once for a save that changes several facets', async () => {
+    await saveLook({ primaryColor: '#C8A45A', wordmark: 'AVELA RESORT' })
+
+    await expect(lookVersions()).resolves.toMatchObject({
+      // Follows the name and logo only: fenced for the wordmark, moved once.
+      [SPA]: { look_version: 8 },
+      [RECEPTION]: { look_version: 5 },
+    })
+    const keysOf = (portal: string) =>
+      pendingRows().then((rows) =>
+        rows.filter((row) => row.portal_id === portal).map((row) => row.change_key),
+      )
+    await expect(keysOf(SPA)).resolves.toEqual(['look:wordmark'])
+    await expect(keysOf(RECEPTION)).resolves.toEqual(['look:accent', 'look:wordmark'])
+    await expect(keysOf(BAR)).resolves.toEqual(['look:accent', 'look:wordmark'])
+  })
+
+  it('keeps the Property-wide page edit when no Portal follows the change', async () => {
+    await query(
+      `UPDATE portal_look_overrides SET colours_mode = 'own', primary_color = '#2F855A',
               background_mode = 'auto', background_color = '#0B1F14'
        WHERE organization_id = $1 AND portal_id = $2`,
-        [ORG_A, RECEPTION],
-      )
-      await seedOverride(BAR, { ...OWN_COLOURS, look_version: 3 })
+      [ORG_A, RECEPTION],
+    )
+    await seedOverride(BAR, { ...OWN_COLOURS, look_version: 3 })
 
-      await saveLook({ primaryColor: '#C8A45A' })
+    await saveLook({ primaryColor: '#C8A45A' })
 
-      await expect(pendingRows()).resolves.toEqual([])
-      await expect(pageEditRows()).resolves.toEqual([
-        {
-          portal_id: null,
-          change_kind: 'property_brand_profile',
-          change_key: 'look:accent',
-        },
-      ])
-      await expect(lookVersions()).resolves.toMatchObject({
-        [SPA]: { look_version: 7 },
-        [RECEPTION]: { look_version: 4 },
-        [BAR]: { look_version: 3 },
-      })
+    await expect(pendingRows()).resolves.toEqual([])
+    await expect(pageEditRows()).resolves.toEqual([
+      {
+        portal_id: null,
+        change_kind: 'property_brand_profile',
+        change_key: 'look:accent',
+      },
+    ])
+    await expect(lookVersions()).resolves.toMatchObject({
+      [SPA]: { look_version: 7 },
+      [RECEPTION]: { look_version: 4 },
+      [BAR]: { look_version: 3 },
     })
+  })
 
-    it('reaches neither a Portal with its own photo nor one with no photo on a photo edit', async () => {
-      await query(
-        `UPDATE portal_look_overrides SET photo_mode = 'none'
+  it('reaches neither a Portal with its own photo nor one with no photo on a photo edit', async () => {
+    await query(
+      `UPDATE portal_look_overrides SET photo_mode = 'none'
        WHERE organization_id = $1 AND portal_id = $2`,
-        [ORG_A, SPA],
-      )
+      [ORG_A, SPA],
+    )
 
-      await experience().savePropertyHero({
-        ...scope,
-        hero: { assetId: NEW_HERO },
-        altTexts: [{ id: randomUUID(), locale: 'en', text: 'The new pool' }],
-        actorUserId: ADMIN,
-        at: LATER,
-      })
-
-      // Only the Bar shows the Property's photo, and so its description.
-      await expect(pendingRows()).resolves.toEqual([
-        {
-          portal_id: BAR,
-          change_kind: 'property_brand_content',
-          change_key: 'en',
-          source_version: 'v1',
-        },
-        {
-          portal_id: BAR,
-          change_kind: 'property_brand_profile',
-          change_key: 'look:photo',
-          source_version: 'v4',
-        },
-      ])
-      await expect(lookVersions()).resolves.toMatchObject({
-        [SPA]: { look_version: 7 },
-        [RECEPTION]: { look_version: 4 },
-      })
-      // The description is named as the photo's, not as welcome text.
-      await expect(pageEditRows()).resolves.toEqual([
-        {
-          portal_id: null,
-          change_kind: 'property_brand_content',
-          change_key: 'photo_alt:en',
-        },
-        {
-          portal_id: null,
-          change_kind: 'property_brand_profile',
-          change_key: 'look:photo',
-        },
-      ])
+    await experience().savePropertyHero({
+      ...scope,
+      hero: { assetId: NEW_HERO },
+      altTexts: [{ id: randomUUID(), locale: 'en', text: 'The new pool' }],
+      actorUserId: ADMIN,
+      at: LATER,
     })
 
-    it('still reaches every Portal with a new public display name', async () => {
-      await experience().savePropertyDisplayName({
-        id: randomUUID(),
-        ...scope,
-        displayName: 'Avela Resort & Spa',
-        updatedBy: ADMIN,
-        at: LATER,
-      })
+    // Only the Bar shows the Property's photo, and so its description.
+    await expect(pendingRows()).resolves.toEqual([
+      {
+        portal_id: BAR,
+        change_kind: 'property_brand_content',
+        change_key: 'en',
+        source_version: 'v1',
+      },
+      {
+        portal_id: BAR,
+        change_kind: 'property_brand_profile',
+        change_key: 'look:photo',
+        source_version: 'v4',
+      },
+    ])
+    await expect(lookVersions()).resolves.toMatchObject({
+      [SPA]: { look_version: 7 },
+      [RECEPTION]: { look_version: 4 },
+    })
+    // The description is named as the photo's, not as welcome text.
+    await expect(pageEditRows()).resolves.toEqual([
+      {
+        portal_id: null,
+        change_kind: 'property_brand_content',
+        change_key: 'photo_alt:en',
+      },
+      {
+        portal_id: null,
+        change_kind: 'property_brand_profile',
+        change_key: 'look:photo',
+      },
+    ])
+  })
 
-      expect((await pendingRows()).map((row) => [row.portal_id, row.change_key])).toEqual(
-        [
-          [SPA, 'all'],
-          [RECEPTION, 'all'],
-          [BAR, 'all'],
-        ],
-      )
-      // The name is not the look: no Portal's look version moves.
-      await expect(lookVersions()).resolves.toMatchObject({
-        [SPA]: { look_version: 7 },
-        [RECEPTION]: { look_version: 4 },
-      })
+  it('still reaches every Portal with a new public display name', async () => {
+    await experience().savePropertyDisplayName({
+      id: randomUUID(),
+      ...scope,
+      displayName: 'Avela Resort & Spa',
+      updatedBy: ADMIN,
+      at: LATER,
     })
 
-    it('never moves another tenant’s rows', async () => {
-      const otherProperty = propertyId('7f600000-0000-4000-8000-000000000002')
-      const otherPortal = portalId('7f700000-0000-4000-8000-000000000009')
-      await query(
-        `INSERT INTO properties (id, organization_id, name, slug, timezone, created_at, updated_at)
+    expect((await pendingRows()).map((row) => [row.portal_id, row.change_key])).toEqual([
+      [SPA, 'all'],
+      [RECEPTION, 'all'],
+      [BAR, 'all'],
+    ])
+    // The name is not the look: no Portal's look version moves.
+    await expect(lookVersions()).resolves.toMatchObject({
+      [SPA]: { look_version: 7 },
+      [RECEPTION]: { look_version: 4 },
+    })
+  })
+
+  it('never moves another tenant’s rows', async () => {
+    const otherProperty = propertyId('7f600000-0000-4000-8000-000000000002')
+    const otherPortal = portalId('7f700000-0000-4000-8000-000000000009')
+    await query(
+      `INSERT INTO properties (id, organization_id, name, slug, timezone, created_at, updated_at)
        VALUES ($1, $2, 'Elsewhere', 'elsewhere', 'UTC', $3, $3)`,
-        [otherProperty, ORG_B, NOW],
-      )
-      await query(
-        `INSERT INTO portals (id, organization_id, property_id, entity_type, entity_id, name,
+      [otherProperty, ORG_B, NOW],
+    )
+    await query(
+      `INSERT INTO portals (id, organization_id, property_id, entity_type, entity_id, name,
                             slug, created_at, updated_at)
        VALUES ($1, $2, $3, 'property', $4, 'spa', 'spa', $5, $5)`,
-        [otherPortal, ORG_B, otherProperty, String(otherProperty), NOW],
-      )
-      await query(
-        `INSERT INTO portal_look_overrides (organization_id, property_id, portal_id,
+      [otherPortal, ORG_B, otherProperty, String(otherProperty), NOW],
+    )
+    await query(
+      `INSERT INTO portal_look_overrides (organization_id, property_id, portal_id,
                                           photo_mode, look_version, updated_by)
        VALUES ($1, $2, $3, 'none', 2, 'someone-else')`,
-        [ORG_B, otherProperty, otherPortal],
-      )
+      [ORG_B, otherProperty, otherPortal],
+    )
 
-      await saveLook({ primaryColor: '#C8A45A' })
+    await saveLook({ primaryColor: '#C8A45A' })
 
-      const { rows } = await query(
-        `SELECT look_version FROM portal_look_overrides WHERE organization_id = $1`,
-        [ORG_B],
-      )
-      expect(rows).toEqual([{ look_version: 2 }])
-    })
-  },
-)
+    const { rows } = await query(
+      `SELECT look_version FROM portal_look_overrides WHERE organization_id = $1`,
+      [ORG_B],
+    )
+    expect(rows).toEqual([{ look_version: 2 }])
+  })
+})

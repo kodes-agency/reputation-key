@@ -18,7 +18,10 @@ export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number]
  * runtime set but have different reactivation rules.
  */
 export type CapabilityFate =
-  'core' | 'beta_disabled' | 'safety_blocked' | 'permanently_denied'
+  | 'core'
+  | 'beta_disabled'
+  | 'safety_blocked'
+  | 'permanently_denied'
 
 export type CapabilityFateRecord = Readonly<{
   fate: CapabilityFate

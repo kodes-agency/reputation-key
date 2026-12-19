@@ -6,7 +6,8 @@ export type TestOrganizationQueryExecutor = Readonly<{
 }>
 
 export type TestOrganizationCleanupExecutor =
-  TestOrganizationQueryExecutor | Pick<Database, 'execute'>
+  | TestOrganizationQueryExecutor
+  | Pick<Database, 'execute'>
 
 export async function deleteTestOrganizationsWithExecutor(
   executor: TestOrganizationCleanupExecutor,

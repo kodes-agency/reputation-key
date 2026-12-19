@@ -7,7 +7,11 @@ import type { InvitationRole } from './shared-types'
 import { formatDate } from '#/shared/format/format'
 
 export type InvitationUnusableState =
-  'expired' | 'canceled' | 'accepted' | 'unavailable' | 'rate_limited'
+  | 'expired'
+  | 'canceled'
+  | 'accepted'
+  | 'unavailable'
+  | 'rate_limited'
 
 type StateInput = Readonly<{
   state: InvitationUnusableState

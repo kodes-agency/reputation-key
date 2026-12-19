@@ -24,7 +24,8 @@ export type GenerateReplySuggestionInput = Readonly<{
   actorUserId: UserId
   tone: ReplyTone
   targetLanguage:
-    Readonly<{ kind: 'property_default' }> | Readonly<{ kind: 'review_language' }>
+    | Readonly<{ kind: 'property_default' }>
+    | Readonly<{ kind: 'review_language' }>
   idempotencyKey: string
   intent?: 'explicit' | 'background'
   trigger?: 'draft' | 'try_again' | 'shorter' | 'tone'

@@ -148,7 +148,8 @@ async function endsFirstHistoryImport(
       AND epoch.source_epoch = ${run.sourceEpoch}
   `)
   const row = rows.rows[0] as
-    { first_import: unknown; history_unlisted: unknown } | undefined
+    | { first_import: unknown; history_unlisted: unknown }
+    | undefined
   return row?.first_import === true && row.history_unlisted === true
 }
 

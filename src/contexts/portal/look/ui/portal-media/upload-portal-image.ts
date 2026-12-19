@@ -34,7 +34,8 @@ export type PortalImageUploadInput = Readonly<{
 }>
 
 export type PortalImageUploadResult =
-  Readonly<{ ok: true; assetId: string }> | Readonly<{ ok: false; message: string }>
+  | Readonly<{ ok: true; assetId: string }>
+  | Readonly<{ ok: false; message: string }>
 
 export type PortalImageUploader = (
   input: PortalImageUploadInput,

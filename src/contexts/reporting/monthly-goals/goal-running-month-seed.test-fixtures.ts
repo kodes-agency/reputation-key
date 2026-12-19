@@ -24,7 +24,9 @@ async function newId(client: Query): Promise<string> {
 }
 
 export type SeededMetric =
-  'qualified_scans' | 'portal_rating_count' | 'portal_rating_average'
+  | 'qualified_scans'
+  | 'portal_rating_count'
+  | 'portal_rating_average'
 
 const VERSION_IDS: Record<SeededMetric, string> = {
   qualified_scans: METRIC_VERSION_IDS.qualifiedScanGoal,

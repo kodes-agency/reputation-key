@@ -95,7 +95,11 @@ function build(
 const ask = (
   period: '28d' | '7d' | '2026-08' | '2026-11' | '2027-01' = '28d',
   compare:
-    'off' | 'previous' | 'month_before' | 'last_year' | `${number}-${number}` = 'off',
+    | 'off'
+    | 'previous'
+    | 'month_before'
+    | 'last_year'
+    | `${number}-${number}` = 'off',
 ) => ({ organizationId: ORG, propertyId: PROPERTY, period, compare })
 
 describe('getRatingsCheckIn', () => {

@@ -330,20 +330,19 @@ describe('destination network retry scheduling (real PostgreSQL)', () => {
           at: STORED_AT,
         })
       }
-      const validate = vi.fn<PortalDestinationNetworkValidator['validate']>(
-        async (uri) =>
-          uri.endsWith('/Hotel50')
-            ? {
-                outcome: 'safe',
-                validatedAt: A_DAY_LATER,
-                finalUri: uri,
-                redirectCount: 0,
-              }
-            : {
-                outcome: 'unavailable',
-                reason: 'dns_unavailable',
-                observedAt: A_DAY_LATER,
-              },
+      const validate = vi.fn<PortalDestinationNetworkValidator['validate']>(async (uri) =>
+        uri.endsWith('/Hotel50')
+          ? {
+              outcome: 'safe',
+              validatedAt: A_DAY_LATER,
+              finalUri: uri,
+              redirectCount: 0,
+            }
+          : {
+              outcome: 'unavailable',
+              reason: 'dns_unavailable',
+              observedAt: A_DAY_LATER,
+            },
       )
       const run = createRevalidateApprovedDestinationsHandler({
         revalidate: revalidatePortalApprovedDestinations({

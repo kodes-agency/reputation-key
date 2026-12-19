@@ -2,7 +2,11 @@ import type { ResponseTargetView } from '#/contexts/reputation/public-api'
 import { formatTimestamp } from '#/shared/format/format'
 
 export type ResponseTargetChipTone =
-  'neutral' | 'warning' | 'negative' | 'positive' | 'muted'
+  | 'neutral'
+  | 'warning'
+  | 'negative'
+  | 'positive'
+  | 'muted'
 
 export type ResponseTargetChip = Readonly<{
   label: string

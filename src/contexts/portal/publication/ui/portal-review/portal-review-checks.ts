@@ -30,7 +30,8 @@ import {
 
 /** Where a blocked check is put right: a section of the Page tab, or the Share tab. */
 export type ReviewFixTarget =
-  Readonly<{ tab: 'page'; section: PortalEditorSection }> | Readonly<{ tab: 'share' }>
+  | Readonly<{ tab: 'page'; section: PortalEditorSection }>
+  | Readonly<{ tab: 'share' }>
 
 /**
  * Who can put a check right. A Portal's own checks are the responsible

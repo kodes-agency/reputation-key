@@ -119,7 +119,10 @@ export type PortalPublicationSource = Readonly<{
 
 /** The text a publication reads for a key that blocks or warns. */
 export type PublicationTextKey =
-  'title' | 'shortDescription' | 'heroAlt' | `link:${string}`
+  | 'title'
+  | 'shortDescription'
+  | 'heroAlt'
+  | `link:${string}`
 
 export type PublicationBlocker =
   | Readonly<{

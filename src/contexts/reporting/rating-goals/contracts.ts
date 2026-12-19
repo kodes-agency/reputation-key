@@ -408,7 +408,12 @@ export type RatingPaceChipView = Readonly<{
  * plan starts at the lowest average a manager may type, until they type one.
  */
 export type RatingAverageSource =
-  'best_month' | 'best_year' | 'halfway' | 'own' | 'earlier' | 'needs_own'
+  | 'best_month'
+  | 'best_year'
+  | 'halfway'
+  | 'own'
+  | 'earlier'
+  | 'needs_own'
 
 export type RatingAverageEvidenceView =
   | Readonly<{ kind: 'best_month'; year: number; month: number; tenths: number }>

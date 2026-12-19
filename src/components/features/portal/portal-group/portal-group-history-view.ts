@@ -39,7 +39,13 @@ export type HistoryFrame = Readonly<{
 }>
 
 export type PortalGroupHistoryLineKind =
-  'created' | 'renamed' | 'archived' | 'added' | 'removed' | 'moved_in' | 'moved_out'
+  | 'created'
+  | 'renamed'
+  | 'archived'
+  | 'added'
+  | 'removed'
+  | 'moved_in'
+  | 'moved_out'
 
 export type PortalGroupHistoryLine = Readonly<{
   id: string

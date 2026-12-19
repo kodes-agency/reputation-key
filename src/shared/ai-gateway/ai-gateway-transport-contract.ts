@@ -384,9 +384,11 @@ type ReplyGatewayError = GatewayError<'reply-suggestion'> &
   Readonly<{ rewriteIssues?: readonly ReplyBodyIssueCode[] }>
 
 export type AnalysisResult =
-  GatewaySuccess<'review-analysis', AnalysisPayload> | GatewayError<'review-analysis'>
+  | GatewaySuccess<'review-analysis', AnalysisPayload>
+  | GatewayError<'review-analysis'>
 export type ReplySuggestionResult =
-  GatewaySuccess<'reply-suggestion', ReplyV2Payload> | ReplyGatewayError
+  | GatewaySuccess<'reply-suggestion', ReplyV2Payload>
+  | ReplyGatewayError
 export type AiGatewayRouteResponseV1 = AnalysisResult | ReplySuggestionResult
 export type AiGatewayFailure = GatewayError<'review-analysis'> | ReplyGatewayError
 

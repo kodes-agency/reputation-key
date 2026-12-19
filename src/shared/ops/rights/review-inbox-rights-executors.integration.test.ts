@@ -367,245 +367,243 @@ async function expectErased(fixture: Fixture): Promise<void> {
   )
 }
 
-describe.sequential(
-  'Review and Inbox rights executors through the rights-request command',
-  () => {
-    beforeAll(async () => {
-      lease = await acquireTestLease(getEnv().DATABASE_URL, 2)
-      db = drizzle(lease.pool) as Database
+describe.sequential('Review and Inbox rights executors through the rights-request command', () => {
+  beforeAll(async () => {
+    lease = await acquireTestLease(getEnv().DATABASE_URL, 2)
+    db = drizzle(lease.pool) as Database
+  })
+
+  afterAll(async () => {
+    await lease.release()
+  })
+
+  afterEach(async () => {
+    for (const fixture of fixtures) await cleanup(fixture)
+    fixtures.length = 0
+  })
+
+  it('exports the manager-authored data of the asked-for tenant only', async () => {
+    const asked = await seed()
+    const other = await seed()
+
+    const result = await runScript([
+      'access',
+      '--org',
+      asked.organizationId,
+      'out=/export',
+    ])
+
+    expect(result.exit).toBe(0)
+    const review = result.files.get(`/export/${REVIEW_RIGHTS_EXPORT_PATH}`) ?? ''
+    const inbox = result.files.get(`/export/${INBOX_RIGHTS_EXPORT_PATH}`) ?? ''
+    const reviewPayload = JSON.parse(review)
+    expect(reviewPayload.replies.map((row: { id: string }) => row.id).sort()).toEqual(
+      [asked.replyId, asked.authorizedReplyId].sort(),
+    )
+    expect(review).toContain(asked.texts.reply)
+    expect(review).toContain(asked.texts.library)
+    expect(JSON.parse(inbox).notes).toHaveLength(1)
+    expect(inbox).toContain(asked.texts.note)
+    for (const file of [review, inbox]) {
+      for (const marker of Object.values(MARKERS)) expect(file).not.toContain(marker)
+      expect(file).not.toContain(other.organizationId)
+      expect(file).not.toContain(other.texts.reply)
+      expect(file).not.toContain(other.texts.note)
+    }
+  })
+
+  it('refuses a closure while a reply is out at the provider, rolling back the fence', async () => {
+    const asked = await seed()
+    const other = await seed()
+    await lease.pool.query(
+      `UPDATE replies SET publication_state = 'sending', status = 'approved'
+       WHERE id = $1`,
+      [asked.replyId],
+    )
+    const tenants = await watchTenants(snapshot, [
+      asked.organizationId,
+      other.organizationId,
+    ])
+
+    const result = await runScript(apply(asked.organizationId))
+
+    expect(result.exit).toBe(1)
+    expect(result.err.join('\n')).toContain('active_reply_publications=')
+    await tenants.expectUnchanged()
+  })
+
+  it('closes one tenant, leaves the other byte-identical, and converges on replay', async () => {
+    const asked = await seed()
+    const other = await seed()
+    // The sent reply must be settled before closure; the authorized one is fenced.
+    await lease.pool.query(
+      `UPDATE replies SET publication_state = 'published' WHERE id = $1`,
+      [asked.authorizedReplyId],
+    )
+    const otherBefore = await snapshot(other.organizationId)
+
+    const first = await runScript(apply(asked.organizationId))
+    expect(first.exit).toBe(0)
+
+    for (const table of [
+      'inbox_items',
+      'inbox_notes',
+      'inbox_response_target_organization_policies',
+      'organization_reply_voices',
+      'reply_templates',
+      'review_source_contents',
+    ]) {
+      expect(await rowCount(table, asked.organizationId)).toBe(0)
+    }
+    const replies = await lease.pool.query(
+      `SELECT text, created_by FROM replies WHERE organization_id = $1`,
+      [asked.organizationId],
+    )
+    expect(replies.rows.every((row) => row.text === '' && row.created_by === null)).toBe(
+      true,
+    )
+    const reviews = await lease.pool.query(
+      `SELECT source_content_state FROM reviews WHERE organization_id = $1`,
+      [asked.organizationId],
+    )
+    expect(reviews.rows).toHaveLength(3)
+    expect(
+      reviews.rows.every((row) => row.source_content_state === 'source_expired'),
+    ).toBe(true)
+    expect(await snapshot(other.organizationId)).toBe(otherBefore)
+
+    const replay = await runScript(apply(asked.organizationId))
+    expect(replay.exit).toBe(0)
+    expect(await snapshot(other.organizationId)).toBe(otherBefore)
+  })
+
+  describe('one Organization with two Properties beside another Organization', () => {
+    // Review and Inbox erase by Organization only (scopes: access, organization),
+    // so "apply" closes Organization 1, which holds Properties A and B together.
+    // Organization 2 stands in for everything that must stay untouched.
+    async function seedPair() {
+      const closing = await seed()
+      await seedSecondProperty(closing)
+      const kept = await seed()
+      // The authorized reply is fenced at closure; settle it so closure is not refused.
+      await lease.pool.query(
+        `UPDATE replies SET publication_state = 'published' WHERE id = $1`,
+        [closing.authorizedReplyId],
+      )
+      return { closing, kept }
+    }
+
+    const reportLines = async (organizationId: string) =>
+      (await runScript(['access', '--org', organizationId])).out
+
+    it('reports the counts of both Properties and of the other Organization', async () => {
+      const { closing, kept } = await seedPair()
+
+      const closingLines = await reportLines(closing.organizationId)
+      const keptLines = await reportLines(kept.organizationId)
+
+      expect(closingLines).toContain(
+        'review: reviews=4 replies=4 review_provider_snapshot_runs=0 review_provider_history_cutoffs=0 review_ai_analysis_heads=0 review_google_reputation_snapshot_facts=0 organization_reply_voices=1 property_reply_voices=1 reply_templates=1 reply_template_visibility=0 reply_template_revisions=1 reply_template_wordings=1 reply_publication_attempts=0 material_review_revisions=0 review_source_contents=4 review_source_observations=0 review_first_sightings=0 review_provider_subjects=0 review_ai_analysis_released_sequences=0 google_reply_observations=0 google_reply_observation_heads=0 review_provider_snapshot_members=0 review_provider_deletion_candidates=0 review_sync_runs=0 review_sync_state=0 idempotency_receipts=0',
+      )
+      expect(closingLines).toContain('review: closure blockers: none')
+      expect(closingLines).toContain(
+        'inbox: inbox_items=2 inbox_handling_cycles=0 inbox_notes=2 inbox_response_target_organization_policies=1 inbox_private_feedback_target_property_overrides=0 inbox_user_views=0 inbox_assignment_history=0 inbox_escalation_history=0 inbox_priority_history=0 inbox_handling_cycle_transitions=0 inbox_handling_cycle_response_targets=0 inbox_response_target_reminders=0 inbox_response_target_exclusions=0 inbox_feedback_handling_outcomes=0',
+      )
+      expect(keptLines).toContain(
+        'review: reviews=3 replies=3 review_provider_snapshot_runs=0 review_provider_history_cutoffs=0 review_ai_analysis_heads=0 review_google_reputation_snapshot_facts=0 organization_reply_voices=1 property_reply_voices=0 reply_templates=1 reply_template_visibility=0 reply_template_revisions=1 reply_template_wordings=1 reply_publication_attempts=0 material_review_revisions=0 review_source_contents=3 review_source_observations=0 review_first_sightings=0 review_provider_subjects=0 review_ai_analysis_released_sequences=0 google_reply_observations=0 google_reply_observation_heads=0 review_provider_snapshot_members=0 review_provider_deletion_candidates=0 review_sync_runs=0 review_sync_state=0 idempotency_receipts=0',
+      )
+      expect(keptLines).toContain(
+        'inbox: inbox_items=1 inbox_handling_cycles=0 inbox_notes=1 inbox_response_target_organization_policies=1 inbox_private_feedback_target_property_overrides=0 inbox_user_views=0 inbox_assignment_history=0 inbox_escalation_history=0 inbox_priority_history=0 inbox_handling_cycle_transitions=0 inbox_handling_cycle_response_targets=0 inbox_response_target_reminders=0 inbox_response_target_exclusions=0 inbox_feedback_handling_outcomes=0',
+      )
     })
 
-    afterAll(async () => {
-      await lease.release()
+    it('reports a missing Organization instead of counting', async () => {
+      const lines = await reportLines('rights-org-missing')
+
+      expect(lines).toContain('review: organization not found')
+      expect(lines).toContain('inbox: organization not found')
     })
 
-    afterEach(async () => {
-      for (const fixture of fixtures) await cleanup(fixture)
-      fixtures.length = 0
-    })
+    it('erases both Properties together and leaves the other Organization byte-identical', async () => {
+      const { closing, kept } = await seedPair()
+      const keptBefore = await snapshot(kept.organizationId)
 
-    it('exports the manager-authored data of the asked-for tenant only', async () => {
-      const asked = await seed()
-      const other = await seed()
-
-      const result = await runScript([
-        'access',
-        '--org',
-        asked.organizationId,
-        'out=/export',
-      ])
+      const result = await runScript(apply(closing.organizationId))
 
       expect(result.exit).toBe(0)
-      const review = result.files.get(`/export/${REVIEW_RIGHTS_EXPORT_PATH}`) ?? ''
-      const inbox = result.files.get(`/export/${INBOX_RIGHTS_EXPORT_PATH}`) ?? ''
-      const reviewPayload = JSON.parse(review)
-      expect(reviewPayload.replies.map((row: { id: string }) => row.id).sort()).toEqual(
-        [asked.replyId, asked.authorizedReplyId].sort(),
-      )
-      expect(review).toContain(asked.texts.reply)
-      expect(review).toContain(asked.texts.library)
-      expect(JSON.parse(inbox).notes).toHaveLength(1)
-      expect(inbox).toContain(asked.texts.note)
-      for (const file of [review, inbox]) {
-        for (const marker of Object.values(MARKERS)) expect(file).not.toContain(marker)
-        expect(file).not.toContain(other.organizationId)
-        expect(file).not.toContain(other.texts.reply)
-        expect(file).not.toContain(other.texts.note)
-      }
+      await expectErased(closing)
+      expect(await snapshot(kept.organizationId)).toBe(keptBefore)
+      expect(await rowCount('inbox_items', kept.organizationId)).toBe(1)
     })
 
-    it('refuses a closure while a reply is out at the provider, rolling back the fence', async () => {
-      const asked = await seed()
-      const other = await seed()
-      await lease.pool.query(
-        `UPDATE replies SET publication_state = 'sending', status = 'approved'
-       WHERE id = $1`,
-        [asked.replyId],
+    it('erases again when a restore brings both Properties back, through the journal entries', async () => {
+      const { closing, kept } = await seedPair()
+      const journal = new Map<string, string>()
+      const backup = await capture(closing.organizationId)
+      const closingBefore = await snapshot(closing.organizationId, TRIGGER_OWNED)
+      const keptBefore = await snapshot(kept.organizationId)
+
+      const applied = await runScript(apply(closing.organizationId), {
+        store: putInto(journal),
+      })
+      expect(applied.exit).toBe(0)
+      const erased = await snapshot(closing.organizationId, TRIGGER_OWNED)
+
+      await resurrect(closing.organizationId, backup)
+      expect(await snapshot(closing.organizationId, TRIGGER_OWNED)).toBe(closingBefore)
+      expect(await rowCount('inbox_items', closing.organizationId)).toBe(2)
+
+      const entries = [...journal.entries()].map(([key, bytes]) => {
+        const entry = decodeErasureJournalEntry(bytes)
+        expect(key).toBe(erasureJournalKey(entry.id))
+        return entry
+      })
+      expect(entries.map((entry) => entry.context).sort()).toEqual(['inbox', 'review'])
+      expect(entries.every((entry) => entry.subjectClass === 'organization')).toBe(true)
+      const result = await db.transaction((tx) =>
+        applyRestoreResurrectionFence(tx, {
+          entries,
+          restorePointAt: new Date(NOW.getTime() - 60_000),
+          replayers: [
+            ...createReviewRightsReplayers({
+              db,
+              now: () => NOW,
+              replyEffects: reputationReplyScopeEffects,
+            }),
+            ...createInboxRightsReplayers({ db, now: () => NOW }),
+          ],
+        }),
       )
+
+      expect(result.verified).toBe(true)
+      expect(result.counts.ledgerEntriesReapplied).toBe(2)
+      await expectErased(closing)
+      expect(await snapshot(closing.organizationId, TRIGGER_OWNED)).toBe(erased)
+      expect(await snapshot(kept.organizationId)).toBe(keptBefore)
+    })
+
+    it('erases nothing and raises the alarm when the journal write is rejected', async () => {
+      const { closing, kept } = await seedPair()
       const tenants = await watchTenants(snapshot, [
-        asked.organizationId,
-        other.organizationId,
+        closing.organizationId,
+        kept.organizationId,
       ])
+      const alert = vi.fn()
 
-      const result = await runScript(apply(asked.organizationId))
+      const result = await runScript(apply(closing.organizationId), {
+        store: { put: () => Promise.reject(new Error('bucket down')), alert },
+      })
 
-      expect(result.exit).toBe(1)
-      expect(result.err.join('\n')).toContain('active_reply_publications=')
+      expect(result.exit).not.toBe(0)
+      expect(alert).toHaveBeenCalledWith(expect.objectContaining({ context: 'review' }))
+      expect(result.err.join('\n')).toContain('Erasure journal write failed')
       await tenants.expectUnchanged()
     })
 
-    it('closes one tenant, leaves the other byte-identical, and converges on replay', async () => {
-      const asked = await seed()
-      const other = await seed()
-      // The sent reply must be settled before closure; the authorized one is fenced.
+    it('refuses while a snapshot run is open and rolls the fence back', async () => {
+      const { closing, kept } = await seedPair()
       await lease.pool.query(
-        `UPDATE replies SET publication_state = 'published' WHERE id = $1`,
-        [asked.authorizedReplyId],
-      )
-      const otherBefore = await snapshot(other.organizationId)
-
-      const first = await runScript(apply(asked.organizationId))
-      expect(first.exit).toBe(0)
-
-      for (const table of [
-        'inbox_items',
-        'inbox_notes',
-        'inbox_response_target_organization_policies',
-        'organization_reply_voices',
-        'reply_templates',
-        'review_source_contents',
-      ]) {
-        expect(await rowCount(table, asked.organizationId)).toBe(0)
-      }
-      const replies = await lease.pool.query(
-        `SELECT text, created_by FROM replies WHERE organization_id = $1`,
-        [asked.organizationId],
-      )
-      expect(
-        replies.rows.every((row) => row.text === '' && row.created_by === null),
-      ).toBe(true)
-      const reviews = await lease.pool.query(
-        `SELECT source_content_state FROM reviews WHERE organization_id = $1`,
-        [asked.organizationId],
-      )
-      expect(reviews.rows).toHaveLength(3)
-      expect(
-        reviews.rows.every((row) => row.source_content_state === 'source_expired'),
-      ).toBe(true)
-      expect(await snapshot(other.organizationId)).toBe(otherBefore)
-
-      const replay = await runScript(apply(asked.organizationId))
-      expect(replay.exit).toBe(0)
-      expect(await snapshot(other.organizationId)).toBe(otherBefore)
-    })
-
-    describe('one Organization with two Properties beside another Organization', () => {
-      // Review and Inbox erase by Organization only (scopes: access, organization),
-      // so "apply" closes Organization 1, which holds Properties A and B together.
-      // Organization 2 stands in for everything that must stay untouched.
-      async function seedPair() {
-        const closing = await seed()
-        await seedSecondProperty(closing)
-        const kept = await seed()
-        // The authorized reply is fenced at closure; settle it so closure is not refused.
-        await lease.pool.query(
-          `UPDATE replies SET publication_state = 'published' WHERE id = $1`,
-          [closing.authorizedReplyId],
-        )
-        return { closing, kept }
-      }
-
-      const reportLines = async (organizationId: string) =>
-        (await runScript(['access', '--org', organizationId])).out
-
-      it('reports the counts of both Properties and of the other Organization', async () => {
-        const { closing, kept } = await seedPair()
-
-        const closingLines = await reportLines(closing.organizationId)
-        const keptLines = await reportLines(kept.organizationId)
-
-        expect(closingLines).toContain(
-          'review: reviews=4 replies=4 review_provider_snapshot_runs=0 review_provider_history_cutoffs=0 review_ai_analysis_heads=0 review_google_reputation_snapshot_facts=0 organization_reply_voices=1 property_reply_voices=1 reply_templates=1 reply_template_visibility=0 reply_template_revisions=1 reply_template_wordings=1 reply_publication_attempts=0 material_review_revisions=0 review_source_contents=4 review_source_observations=0 review_first_sightings=0 review_provider_subjects=0 review_ai_analysis_released_sequences=0 google_reply_observations=0 google_reply_observation_heads=0 review_provider_snapshot_members=0 review_provider_deletion_candidates=0 review_sync_runs=0 review_sync_state=0 idempotency_receipts=0',
-        )
-        expect(closingLines).toContain('review: closure blockers: none')
-        expect(closingLines).toContain(
-          'inbox: inbox_items=2 inbox_handling_cycles=0 inbox_notes=2 inbox_response_target_organization_policies=1 inbox_private_feedback_target_property_overrides=0 inbox_user_views=0 inbox_assignment_history=0 inbox_escalation_history=0 inbox_priority_history=0 inbox_handling_cycle_transitions=0 inbox_handling_cycle_response_targets=0 inbox_response_target_reminders=0 inbox_response_target_exclusions=0 inbox_feedback_handling_outcomes=0',
-        )
-        expect(keptLines).toContain(
-          'review: reviews=3 replies=3 review_provider_snapshot_runs=0 review_provider_history_cutoffs=0 review_ai_analysis_heads=0 review_google_reputation_snapshot_facts=0 organization_reply_voices=1 property_reply_voices=0 reply_templates=1 reply_template_visibility=0 reply_template_revisions=1 reply_template_wordings=1 reply_publication_attempts=0 material_review_revisions=0 review_source_contents=3 review_source_observations=0 review_first_sightings=0 review_provider_subjects=0 review_ai_analysis_released_sequences=0 google_reply_observations=0 google_reply_observation_heads=0 review_provider_snapshot_members=0 review_provider_deletion_candidates=0 review_sync_runs=0 review_sync_state=0 idempotency_receipts=0',
-        )
-        expect(keptLines).toContain(
-          'inbox: inbox_items=1 inbox_handling_cycles=0 inbox_notes=1 inbox_response_target_organization_policies=1 inbox_private_feedback_target_property_overrides=0 inbox_user_views=0 inbox_assignment_history=0 inbox_escalation_history=0 inbox_priority_history=0 inbox_handling_cycle_transitions=0 inbox_handling_cycle_response_targets=0 inbox_response_target_reminders=0 inbox_response_target_exclusions=0 inbox_feedback_handling_outcomes=0',
-        )
-      })
-
-      it('reports a missing Organization instead of counting', async () => {
-        const lines = await reportLines('rights-org-missing')
-
-        expect(lines).toContain('review: organization not found')
-        expect(lines).toContain('inbox: organization not found')
-      })
-
-      it('erases both Properties together and leaves the other Organization byte-identical', async () => {
-        const { closing, kept } = await seedPair()
-        const keptBefore = await snapshot(kept.organizationId)
-
-        const result = await runScript(apply(closing.organizationId))
-
-        expect(result.exit).toBe(0)
-        await expectErased(closing)
-        expect(await snapshot(kept.organizationId)).toBe(keptBefore)
-        expect(await rowCount('inbox_items', kept.organizationId)).toBe(1)
-      })
-
-      it('erases again when a restore brings both Properties back, through the journal entries', async () => {
-        const { closing, kept } = await seedPair()
-        const journal = new Map<string, string>()
-        const backup = await capture(closing.organizationId)
-        const closingBefore = await snapshot(closing.organizationId, TRIGGER_OWNED)
-        const keptBefore = await snapshot(kept.organizationId)
-
-        const applied = await runScript(apply(closing.organizationId), {
-          store: putInto(journal),
-        })
-        expect(applied.exit).toBe(0)
-        const erased = await snapshot(closing.organizationId, TRIGGER_OWNED)
-
-        await resurrect(closing.organizationId, backup)
-        expect(await snapshot(closing.organizationId, TRIGGER_OWNED)).toBe(closingBefore)
-        expect(await rowCount('inbox_items', closing.organizationId)).toBe(2)
-
-        const entries = [...journal.entries()].map(([key, bytes]) => {
-          const entry = decodeErasureJournalEntry(bytes)
-          expect(key).toBe(erasureJournalKey(entry.id))
-          return entry
-        })
-        expect(entries.map((entry) => entry.context).sort()).toEqual(['inbox', 'review'])
-        expect(entries.every((entry) => entry.subjectClass === 'organization')).toBe(true)
-        const result = await db.transaction((tx) =>
-          applyRestoreResurrectionFence(tx, {
-            entries,
-            restorePointAt: new Date(NOW.getTime() - 60_000),
-            replayers: [
-              ...createReviewRightsReplayers({
-                db,
-                now: () => NOW,
-                replyEffects: reputationReplyScopeEffects,
-              }),
-              ...createInboxRightsReplayers({ db, now: () => NOW }),
-            ],
-          }),
-        )
-
-        expect(result.verified).toBe(true)
-        expect(result.counts.ledgerEntriesReapplied).toBe(2)
-        await expectErased(closing)
-        expect(await snapshot(closing.organizationId, TRIGGER_OWNED)).toBe(erased)
-        expect(await snapshot(kept.organizationId)).toBe(keptBefore)
-      })
-
-      it('erases nothing and raises the alarm when the journal write is rejected', async () => {
-        const { closing, kept } = await seedPair()
-        const tenants = await watchTenants(snapshot, [
-          closing.organizationId,
-          kept.organizationId,
-        ])
-        const alert = vi.fn()
-
-        const result = await runScript(apply(closing.organizationId), {
-          store: { put: () => Promise.reject(new Error('bucket down')), alert },
-        })
-
-        expect(result.exit).not.toBe(0)
-        expect(alert).toHaveBeenCalledWith(expect.objectContaining({ context: 'review' }))
-        expect(result.err.join('\n')).toContain('Erasure journal write failed')
-        await tenants.expectUnchanged()
-      })
-
-      it('refuses while a snapshot run is open and rolls the fence back', async () => {
-        const { closing, kept } = await seedPair()
-        await lease.pool.query(
-          `INSERT INTO review_provider_snapshot_runs (
+        `INSERT INTO review_provider_snapshot_runs (
              id, organization_id, property_id, source_epoch, state, phase,
              expected_total, expected_average_rating, main_page_count,
              main_unique_count, confirmation_page_count, confirmation_unique_count,
@@ -614,50 +612,43 @@ describe.sequential(
            ) VALUES ($1, $2, $3, 0, 'scanning', 'main', 1, 4, 1, 1, 1, 1,
                      $4::timestamptz, $5::timestamptz, $5::timestamptz, 'ongoing',
                      $4::timestamptz, $4::timestamptz)`,
-          [
-            randomUUID(),
-            closing.organizationId,
-            closing.secondPropertyId,
-            AT,
-            EXPIRES_AT,
-          ],
-        )
-        const tenants = await watchTenants(snapshot, [
-          closing.organizationId,
-          kept.organizationId,
-        ])
+        [randomUUID(), closing.organizationId, closing.secondPropertyId, AT, EXPIRES_AT],
+      )
+      const tenants = await watchTenants(snapshot, [
+        closing.organizationId,
+        kept.organizationId,
+      ])
 
-        const result = await runScript(apply(closing.organizationId))
+      const result = await runScript(apply(closing.organizationId))
 
-        expect(result.exit).toBe(1)
-        expect(result.err.join('\n')).toContain('open_provider_snapshot_runs=1')
-        expect(result.err.join('\n')).toContain('nothing was changed')
-        await tenants.expectUnchanged()
-        expect(
-          await rowCount('review_provider_snapshot_runs', closing.organizationId),
-        ).toBe(1)
-      })
-
-      it('refuses an Organization Inbox does not know, changing nothing', async () => {
-        const { kept } = await seedPair()
-        const before = await snapshot(kept.organizationId)
-        const planned = planRightsArgv(apply('rights-org-missing'))
-        if (!planned.ok) throw new Error(planned.error)
-        const inbox = createInboxRightsExecutor({ db, now: () => NOW })
-
-        expect(await inbox.preflight?.(planned.plan)).toEqual({
-          ok: false,
-          error: 'organization not found',
-        })
-        expect(await inbox.apply(planned.plan)).toEqual({
-          ok: false,
-          error: 'organization not found',
-        })
-        const result = await runScript(apply('rights-org-missing'))
-        expect(result.exit).toBe(1)
-        expect(result.err.join('\n')).toContain('organization not found')
-        expect(await snapshot(kept.organizationId)).toBe(before)
-      })
+      expect(result.exit).toBe(1)
+      expect(result.err.join('\n')).toContain('open_provider_snapshot_runs=1')
+      expect(result.err.join('\n')).toContain('nothing was changed')
+      await tenants.expectUnchanged()
+      expect(
+        await rowCount('review_provider_snapshot_runs', closing.organizationId),
+      ).toBe(1)
     })
-  },
-)
+
+    it('refuses an Organization Inbox does not know, changing nothing', async () => {
+      const { kept } = await seedPair()
+      const before = await snapshot(kept.organizationId)
+      const planned = planRightsArgv(apply('rights-org-missing'))
+      if (!planned.ok) throw new Error(planned.error)
+      const inbox = createInboxRightsExecutor({ db, now: () => NOW })
+
+      expect(await inbox.preflight?.(planned.plan)).toEqual({
+        ok: false,
+        error: 'organization not found',
+      })
+      expect(await inbox.apply(planned.plan)).toEqual({
+        ok: false,
+        error: 'organization not found',
+      })
+      const result = await runScript(apply('rights-org-missing'))
+      expect(result.exit).toBe(1)
+      expect(result.err.join('\n')).toContain('organization not found')
+      expect(await snapshot(kept.organizationId)).toBe(before)
+    })
+  })
+})

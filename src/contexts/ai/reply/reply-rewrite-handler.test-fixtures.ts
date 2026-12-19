@@ -20,7 +20,11 @@ const V2_PROVENANCE_KEYS = generateKeyPairSync('ed25519')
 // The dark factory seam exercises the new lifecycle without changing the served catalogue.
 async function createV2Harness(
   outcomes: readonly (
-    'accepted' | 'hard' | 'refused' | 'ambiguous' | 'scanner_unavailable'
+    | 'accepted'
+    | 'hard'
+    | 'refused'
+    | 'ambiguous'
+    | 'scanner_unavailable'
   )[],
   afterFirst?: (base: Awaited<ReturnType<typeof createHarness>>) => void | Promise<void>,
 ) {

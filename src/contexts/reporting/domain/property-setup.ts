@@ -39,14 +39,25 @@ export type PropertySetupStepKey = (typeof PROPERTY_SETUP_STEP_KEYS)[number]
  * - `waiting`: nothing to do but wait for the system (the first review sync).
  */
 export type PropertySetupStepStatus =
-  'complete' | 'pending' | 'deferred' | 'needs_admin' | 'waiting'
+  | 'complete'
+  | 'pending'
+  | 'deferred'
+  | 'needs_admin'
+  | 'waiting'
 
 /**
  * Where a step is finished: a Property settings hub section, or a Property page
  * outside the hub (its Portals, its Goals).
  */
 export type PropertySetupSection =
-  'profile' | 'google' | 'replies' | 'ai' | 'people' | 'targets' | 'portals' | 'goals'
+  | 'profile'
+  | 'google'
+  | 'replies'
+  | 'ai'
+  | 'people'
+  | 'targets'
+  | 'portals'
+  | 'goals'
 
 export type PropertySetupStep = Readonly<{
   key: PropertySetupStepKey

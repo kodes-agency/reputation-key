@@ -60,7 +60,9 @@ export type AiOperationProfile = Readonly<{
   purpose: 'ai.analyze' | 'ai.generate_reply' | 'ai.synthetic_canary'
   sourceRoute: 'review-analysis' | 'reply-suggestion' | 'synthetic-canary'
   gatewayPath:
-    '/v1/review-analysis' | '/v1/reply-suggestion' | 'internal:synthetic-canary'
+    | '/v1/review-analysis'
+    | '/v1/reply-suggestion'
+    | 'internal:synthetic-canary'
   callerRole: 'web' | 'worker' | 'release_canary'
   capabilityRuntimeProfileVersion: string | null
   providerDeploymentProfileVersion: 'private-beta-global-v2' | 'private-beta-global-v3'
@@ -167,7 +169,9 @@ export type LogicalOperationProfileSource = Readonly<{
   purpose: 'ai.analyze' | 'ai.generate_reply' | 'ai.synthetic_canary'
   sourceRoute: 'review-analysis' | 'reply-suggestion' | 'synthetic-canary'
   gatewayPath:
-    '/v1/review-analysis' | '/v1/reply-suggestion' | 'internal:synthetic-canary'
+    | '/v1/review-analysis'
+    | '/v1/reply-suggestion'
+    | 'internal:synthetic-canary'
   callerRole: 'web' | 'worker' | 'release_canary'
   capabilityRuntimeProfileVersion: string | null
   providerDeploymentProfileVersion: string

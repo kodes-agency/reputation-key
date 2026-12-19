@@ -32,7 +32,10 @@ export type PortalPropertyInfo = Readonly<{
   id: string
   name: string
   googleBindingState?:
-    'unbound' | 'account_confirmation_required' | 'active' | 'disconnected'
+    | 'unbound'
+    | 'account_confirmation_required'
+    | 'active'
+    | 'disconnected'
 }>
 
 export type PortalPropertySection = Readonly<{

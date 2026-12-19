@@ -4,7 +4,13 @@ import { trailCrumbs } from '#/components/layout/page-identity'
 import type { Permission } from '#/shared/domain/permissions'
 
 export type PropertySettingsSectionKey =
-  'profile' | 'google' | 'replies' | 'ai' | 'people' | 'targets' | 'danger'
+  | 'profile'
+  | 'google'
+  | 'replies'
+  | 'ai'
+  | 'people'
+  | 'targets'
+  | 'danger'
 
 export type PropertySettingsSection = Readonly<{
   key: PropertySettingsSectionKey

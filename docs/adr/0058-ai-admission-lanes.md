@@ -484,7 +484,7 @@ retry and a repeated click reuse it, and any finished answer rotates it.
      tokens, so 700 a minute is about 5.5 million of the 10 million.
   3. The refusal names its scope. The admission script returns the widest scope
      that refused: `{ ok: false, code: 'admission_busy', retryAfterEpochMillis,
-scope }`, with `scope` one of `global`, `organization` or `property`. The
+     scope }`, with `scope` one of `global`, `organization` or `property`. The
      background draft caps per actor and per Organization count as
      `organization`. `AnalyzeReviewEventResult` carries it as `admissionScope`
      on a retry, set exactly when the code is `admission_busy`.
@@ -561,7 +561,7 @@ scope }`, with `scope` one of `global`, `organization` or `property`. The
      `ai_review_analysis_backlog.reviewed_at`, copied at enqueue from the
      review's publication time (the review's creation time when none is
      stored), not a correlated subselect: `priority DESC, reviewed_at DESC NULLS
-FIRST, analysis_sequence DESC`, scanned backward on the index (`'interactive'`
+     FIRST, analysis_sequence DESC`, scanned backward on the index (`'interactive'`
      sorts above `'background'`). A row written by an older image has a null
      `reviewed_at` and is handed out as stage 1. `claimed_idx` serves
      `requeueExpiredClaims`, so `claimReady` reads only `state = 'queued'`.

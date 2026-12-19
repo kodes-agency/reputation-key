@@ -150,7 +150,10 @@ export function linkedSubjectValues(
 }
 
 export type SubjectSightingOutcome =
-  'linked' | 'already_mapped' | 'collision' | 'key_rotating'
+  | 'linked'
+  | 'already_mapped'
+  | 'collision'
+  | 'key_rotating'
 
 /**
  * A linked mapping of the same review keeps the newest revision stored, seen

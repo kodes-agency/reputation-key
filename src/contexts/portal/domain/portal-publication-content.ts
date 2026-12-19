@@ -248,9 +248,18 @@ export function publicationContentView(
 // ── changes ───────────────────────────────────────────────────────────────
 
 export type PublicationLookFacet =
-  'colours' | 'name' | 'wordmark' | 'logo' | 'photo' | 'photo_focus'
+  | 'colours'
+  | 'name'
+  | 'wordmark'
+  | 'logo'
+  | 'photo'
+  | 'photo_focus'
 export type PublicationWordingField =
-  'title' | 'description' | 'link_preview' | 'photo_description' | 'linktree_title'
+  | 'title'
+  | 'description'
+  | 'link_preview'
+  | 'photo_description'
+  | 'linktree_title'
 export type PublicationTilePhotoChange = 'added' | 'removed' | 'replaced'
 
 /**

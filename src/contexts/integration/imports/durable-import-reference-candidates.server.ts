@@ -19,7 +19,9 @@ const MAX_CANDIDATE_BYTES = 16 * 1024
 const MAX_CURSOR_REDEMPTIONS = 50
 
 type CandidateMethods =
-  'publishCandidatePage' | 'redeemLocationsCursor' | 'resolveCandidate'
+  | 'publishCandidatePage'
+  | 'redeemLocationsCursor'
+  | 'resolveCandidate'
 
 type PublishCandidatePageInput = Parameters<
   GoogleImportReferenceStore['publishCandidatePage']

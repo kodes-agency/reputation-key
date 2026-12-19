@@ -25,7 +25,10 @@ type PropertyLookupResult = Readonly<{
   gbpAccountId: string | null
   gbpLocationId: string | null
   googleBindingState:
-    'unbound' | 'account_confirmation_required' | 'active' | 'disconnected'
+    | 'unbound'
+    | 'account_confirmation_required'
+    | 'active'
+    | 'disconnected'
   sourceEpoch: number
 }>
 

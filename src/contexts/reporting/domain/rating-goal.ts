@@ -15,7 +15,9 @@ import {
 export type RatingGoalMode = 'climb' | 'keep'
 export type RatingGoalState = 'active' | 'reached' | 'ended'
 export type RatingGoalEndedReason =
-  'manager' | 'google_location_changed' | 'property_archived'
+  | 'manager'
+  | 'google_location_changed'
+  | 'property_archived'
 export type RatingGoalChangeField = 'target' | 'quality' | 'pace' | 'mode'
 
 export type RatingGoalStatus =

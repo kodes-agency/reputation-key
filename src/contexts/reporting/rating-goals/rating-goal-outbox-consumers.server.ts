@@ -35,7 +35,8 @@ function parseSnapshotFact(event: ConsumerEvent): VerifiedSnapshotPayload {
     throw new Error('Rating goal evaluation consumer received the wrong event type')
   }
   const payload = validateEventPayload(EVENT_TYPE, event.eventVersion, event.payload) as
-    VerifiedSnapshotPayload | undefined
+    | VerifiedSnapshotPayload
+    | undefined
   if (
     !payload ||
     payload.organizationId !== event.organizationId ||

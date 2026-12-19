@@ -29,7 +29,11 @@ const perDayNumber = (value: number): string =>
   formatNumber(value, { maximumFractionDigits: value < 100 ? 1 : 0 })
 
 export type GooglePerformanceActionKey =
-  'website' | 'calls' | 'directions' | 'messages' | 'bookings'
+  | 'website'
+  | 'calls'
+  | 'directions'
+  | 'messages'
+  | 'bookings'
 
 type ActionWords = Readonly<{
   key: GooglePerformanceActionKey

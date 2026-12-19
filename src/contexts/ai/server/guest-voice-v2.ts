@@ -40,7 +40,8 @@ const RANGE_OF_PAGE: Readonly<Record<GuestVoiceRange, GuestVoiceV2Range>> = {
  * page is the one to draw (nothing is analysed under v3, AI is off, or it is not ready).
  */
 export type GuestVoiceV2Result =
-  Readonly<{ status: 'disabled' | 'preparing' | 'not_v3' }> | GuestVoiceV2Read
+  | Readonly<{ status: 'disabled' | 'preparing' | 'not_v3' }>
+  | GuestVoiceV2Read
 
 /**
  * Guest voice 2.0 is a dashboard read, gated as today's page is (`dashboard.read`). The

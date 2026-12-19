@@ -38,7 +38,11 @@ export type RecordScanInput = Readonly<{
 }>
 
 export type RecordScanOutcome =
-  'qualified' | 'duplicate' | 'diagnostic' | 'retryable' | 'failed'
+  | 'qualified'
+  | 'duplicate'
+  | 'diagnostic'
+  | 'retryable'
+  | 'failed'
 
 export const recordScan =
   (deps: RecordScanDeps) =>

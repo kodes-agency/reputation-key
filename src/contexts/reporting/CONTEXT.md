@@ -116,7 +116,7 @@ Semantics that stay fixed:
   of the month gone, in whole Property-local days with today included; behind pace is below
   90% of that (exactly 90% is on pace). Not judged in the first three days or when fewer
   than `GOAL_PACE_MINIMUM_EXPECTED` (5) are expected by today (`target × days gone < 5 ×
-days in the month`); averages have no pace. One rule feeds the Goals list, the Overview
+  days in the month`); averages have no pace. One rule feeds the Goals list, the Overview
   chip and the Properties list; `monthly-goals/goal-pace-parity.test.ts` holds them to one
   verdict. The chip and list count behind-pace goals from the readings of every running
   month in one statement (`property-overview/goal-running-months.server.ts`) because a

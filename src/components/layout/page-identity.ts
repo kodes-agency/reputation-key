@@ -17,7 +17,12 @@ import type { PageTier } from './page-shell'
 
 /** Where a page sits, as the breadcrumb parents above it. */
 export type PageTrail =
-  'properties' | 'property' | 'portals' | 'goals' | 'propertySettings' | 'settings'
+  | 'properties'
+  | 'property'
+  | 'portals'
+  | 'goals'
+  | 'propertySettings'
+  | 'settings'
 
 /**
  * What a page looks like while it loads: the shape of its body. One of six, so a
@@ -25,7 +30,12 @@ export type PageTrail =
  * the page never had (`page-state-loading`).
  */
 export type LoadingShape =
-  'scorecard' | 'list' | 'cards' | 'split' | 'workspace' | 'inbox'
+  | 'scorecard'
+  | 'list'
+  | 'cards'
+  | 'split'
+  | 'workspace'
+  | 'inbox'
 
 /** Every shape, so a test can walk the routes and name the one that is not. */
 export const LOADING_SHAPES: readonly LoadingShape[] = [

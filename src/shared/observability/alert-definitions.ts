@@ -154,7 +154,8 @@ export type AlertDefinition = Readonly<{
    * evaluated at app level (nothing may dispatch it).
    */
   evaluate:
-    ((snapshot: OperationsSnapshot, aux: AlertAuxReads) => AlertEvent | null) | null
+    | ((snapshot: OperationsSnapshot, aux: AlertAuxReads) => AlertEvent | null)
+    | null
 }>
 
 // ── Thresholds (named, deliberate) ─────────────────────────────────

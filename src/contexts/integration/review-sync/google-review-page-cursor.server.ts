@@ -24,7 +24,11 @@ import type {
 // and nothing else on record. Callers therefore report the raw store outcome
 // before the mapped error is thrown.
 export type CursorRejectionOperation =
-  'redeem' | 'release' | 'publish_next' | 'discard_run' | 'discard_cursors'
+  | 'redeem'
+  | 'release'
+  | 'publish_next'
+  | 'discard_run'
+  | 'discard_cursors'
 
 export type CursorDiagnostic = Readonly<{
   phase: 'main' | 'confirmation'

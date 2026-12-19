@@ -73,7 +73,11 @@ describe('durable workflow notification consumers', () => {
     } as const
 
     type Cause =
-      'disconnect' | 'policy' | 'source_changed' | 'provider_truth' | 'ai_draft_withdrawn'
+      | 'disconnect'
+      | 'policy'
+      | 'source_changed'
+      | 'provider_truth'
+      | 'ai_draft_withdrawn'
 
     const cancelled = (cause: Cause, authorId: string | null = unbrand(IDS.authorId)) =>
       event(

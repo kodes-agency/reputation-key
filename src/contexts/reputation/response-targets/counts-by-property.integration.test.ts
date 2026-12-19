@@ -260,78 +260,75 @@ beforeEach(async () => {
   await clean()
 })
 
-describe.sequential(
-  'Google Review Response Target counts by Property (PostgreSQL)',
-  () => {
-    it('counts only measured, open, current, uncompleted Google targets in one statement', async () => {
-      await seedScope()
-      await seedReviewTarget({
-        itemId: OVERDUE_ITEM,
-        reviewId: OVERDUE_REVIEW,
-        propertyId: OVERDUE_PROPERTY,
-        eligibility: 'measured',
-        startAt: STARTED_AT,
-        dueAt: OVERDUE_AT,
-      })
-      await seedReviewTarget({
-        itemId: ACTIVE_ITEM,
-        reviewId: ACTIVE_REVIEW,
-        propertyId: ACTIVE_PROPERTY,
-        eligibility: 'measured',
-        startAt: ACTIVE_STARTED_AT,
-        dueAt: ACTIVE_DUE_AT,
-      })
-      await seedReviewTarget({
-        itemId: CLOSED_ITEM,
-        reviewId: CLOSED_REVIEW,
-        propertyId: OVERDUE_PROPERTY,
-        eligibility: 'measured',
-        headStatus: 'closed',
-        startAt: STARTED_AT,
-        dueAt: OVERDUE_AT,
-      })
-      await seedPrivateFeedbackTarget()
-      await seedReviewTarget({
-        itemId: NON_MEASURED_ITEM,
-        reviewId: NON_MEASURED_REVIEW,
-        propertyId: OVERDUE_PROPERTY,
-        eligibility: 'historical_onboarding',
-        startAt: null,
-        dueAt: null,
-      })
-      await seedReviewTarget({
-        itemId: COMPLETED_ITEM,
-        reviewId: COMPLETED_REVIEW,
-        propertyId: OVERDUE_PROPERTY,
-        eligibility: 'measured',
-        startAt: STARTED_AT,
-        dueAt: OVERDUE_AT,
-        completionAt: COMPLETED_AT,
-        result: 'on_time',
-        stopReason: 'confirmed_on_google',
-      })
-
-      const execute = vi.spyOn(db, 'execute')
-      try {
-        const counts = await createResponseTargetStore(
-          db,
-        ).getGoogleReviewTargetCountsByProperty({
-          organizationId: ORG,
-          propertyIds: [OVERDUE_PROPERTY, ACTIVE_PROPERTY, EMPTY_PROPERTY],
-          now: NOW,
-        })
-
-        expect(execute).toHaveBeenCalledTimes(1)
-        expect(counts).toEqual(
-          new Map([
-            [OVERDUE_PROPERTY, { activeCount: 1, overdueCount: 1 }],
-            [ACTIVE_PROPERTY, { activeCount: 1, overdueCount: 0 }],
-            [EMPTY_PROPERTY, { activeCount: 0, overdueCount: 0 }],
-          ]),
-        )
-      } finally {
-        execute.mockRestore()
-      }
+describe.sequential('Google Review Response Target counts by Property (PostgreSQL)', () => {
+  it('counts only measured, open, current, uncompleted Google targets in one statement', async () => {
+    await seedScope()
+    await seedReviewTarget({
+      itemId: OVERDUE_ITEM,
+      reviewId: OVERDUE_REVIEW,
+      propertyId: OVERDUE_PROPERTY,
+      eligibility: 'measured',
+      startAt: STARTED_AT,
+      dueAt: OVERDUE_AT,
     })
-  },
-)
+    await seedReviewTarget({
+      itemId: ACTIVE_ITEM,
+      reviewId: ACTIVE_REVIEW,
+      propertyId: ACTIVE_PROPERTY,
+      eligibility: 'measured',
+      startAt: ACTIVE_STARTED_AT,
+      dueAt: ACTIVE_DUE_AT,
+    })
+    await seedReviewTarget({
+      itemId: CLOSED_ITEM,
+      reviewId: CLOSED_REVIEW,
+      propertyId: OVERDUE_PROPERTY,
+      eligibility: 'measured',
+      headStatus: 'closed',
+      startAt: STARTED_AT,
+      dueAt: OVERDUE_AT,
+    })
+    await seedPrivateFeedbackTarget()
+    await seedReviewTarget({
+      itemId: NON_MEASURED_ITEM,
+      reviewId: NON_MEASURED_REVIEW,
+      propertyId: OVERDUE_PROPERTY,
+      eligibility: 'historical_onboarding',
+      startAt: null,
+      dueAt: null,
+    })
+    await seedReviewTarget({
+      itemId: COMPLETED_ITEM,
+      reviewId: COMPLETED_REVIEW,
+      propertyId: OVERDUE_PROPERTY,
+      eligibility: 'measured',
+      startAt: STARTED_AT,
+      dueAt: OVERDUE_AT,
+      completionAt: COMPLETED_AT,
+      result: 'on_time',
+      stopReason: 'confirmed_on_google',
+    })
+
+    const execute = vi.spyOn(db, 'execute')
+    try {
+      const counts = await createResponseTargetStore(
+        db,
+      ).getGoogleReviewTargetCountsByProperty({
+        organizationId: ORG,
+        propertyIds: [OVERDUE_PROPERTY, ACTIVE_PROPERTY, EMPTY_PROPERTY],
+        now: NOW,
+      })
+
+      expect(execute).toHaveBeenCalledTimes(1)
+      expect(counts).toEqual(
+        new Map([
+          [OVERDUE_PROPERTY, { activeCount: 1, overdueCount: 1 }],
+          [ACTIVE_PROPERTY, { activeCount: 1, overdueCount: 0 }],
+          [EMPTY_PROPERTY, { activeCount: 0, overdueCount: 0 }],
+        ]),
+      )
+    } finally {
+      execute.mockRestore()
+    }
+  })
+})

@@ -70,7 +70,8 @@ export type PeriodPlan = Readonly<{
 }>
 
 export type PeriodOutcome =
-  Readonly<{ status: 'planned'; plan: PeriodPlan }> | Readonly<{ status: 'out_of_range' }>
+  | Readonly<{ status: 'planned'; plan: PeriodPlan }>
+  | Readonly<{ status: 'out_of_range' }>
 
 type CalendarMonth = Readonly<{ year: number; month: number }>
 

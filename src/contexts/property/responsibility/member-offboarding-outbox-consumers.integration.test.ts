@@ -206,164 +206,160 @@ beforeEach(async () => {
   )
 })
 
-describe.sequential(
-  'Property responsibility across a member removal (PostgreSQL)',
-  () => {
-    it('releases a manager who was assigned after their offboarding released them', async () => {
-      await assignInTheGap()
-      const removed = await removeMembership()
+describe.sequential('Property responsibility across a member removal (PostgreSQL)', () => {
+  it('releases a manager who was assigned after their offboarding released them', async () => {
+    await assignInTheGap()
+    const removed = await removeMembership()
 
-      await deliver(removed)
+    await deliver(removed)
 
-      // No longer the Property's manager, and the gap is recorded and announced:
-      // the admin who removed them is the one who opened it.
-      expect(await assignments()).toEqual([
-        {
-          user_id: DEPARTING,
-          effective_to: DELIVERED_AT,
-          end_reason: 'manager_offboarded',
-        },
-      ])
-      expect(await neededSince()).toEqual(DELIVERED_AT)
-      expect(await gapFacts()).toEqual([{ actor: ADMIN }])
-      expect(await receipts(removed.eventId)).toEqual([
-        { consumer_name: 'property.on-member-removed', status: 'applied' },
-      ])
-    })
+    // No longer the Property's manager, and the gap is recorded and announced:
+    // the admin who removed them is the one who opened it.
+    expect(await assignments()).toEqual([
+      {
+        user_id: DEPARTING,
+        effective_to: DELIVERED_AT,
+        end_reason: 'manager_offboarded',
+      },
+    ])
+    expect(await neededSince()).toEqual(DELIVERED_AT)
+    expect(await gapFacts()).toEqual([{ actor: ADMIN }])
+    expect(await receipts(removed.eventId)).toEqual([
+      { consumer_name: 'property.on-member-removed', status: 'applied' },
+    ])
+  })
 
-    it('releases nothing twice when the fact is delivered again', async () => {
-      await assignInTheGap()
-      const removed = await removeMembership()
+  it('releases nothing twice when the fact is delivered again', async () => {
+    await assignInTheGap()
+    const removed = await removeMembership()
 
-      await deliver(removed)
-      await expect(deliver(removed)).resolves.toEqual([{ status: 'applied' }])
+    await deliver(removed)
+    await expect(deliver(removed)).resolves.toEqual([{ status: 'applied' }])
 
-      expect(await assignments()).toHaveLength(1)
-      expect(await gapFacts()).toHaveLength(1)
-    })
+    expect(await assignments()).toHaveLength(1)
+    expect(await gapFacts()).toHaveLength(1)
+  })
 
-    it('keeps the assignment of a member who is back by the time the fact is delivered', async () => {
-      await assignInTheGap()
-      const removed = await removeMembership()
-      // Invited again and accepted before the worker reached the fact.
-      members = [...members, manager(DEPARTING)]
+  it('keeps the assignment of a member who is back by the time the fact is delivered', async () => {
+    await assignInTheGap()
+    const removed = await removeMembership()
+    // Invited again and accepted before the worker reached the fact.
+    members = [...members, manager(DEPARTING)]
 
-      await expect(deliver(removed)).resolves.toEqual([{ status: 'applied' }])
+    await expect(deliver(removed)).resolves.toEqual([{ status: 'applied' }])
 
-      expect(await assignments()).toEqual([
-        { user_id: DEPARTING, effective_to: null, end_reason: null },
-      ])
-      expect(await neededSince()).toBeNull()
-      expect(await gapFacts()).toEqual([])
-    })
+    expect(await assignments()).toEqual([
+      { user_id: DEPARTING, effective_to: null, end_reason: null },
+    ])
+    expect(await neededSince()).toBeNull()
+    expect(await gapFacts()).toEqual([])
+  })
 
-    it('ends an assignment that commits after the removal was already consumed, and refuses the save', async () => {
-      now = ASSIGNED_AT
-      const { revision } =
-        await property.publicApi.management.listPropertyResponsibleManagers(
-          { propertyId: PROPERTY },
-          admin,
-        )
-      // The other admin's save has read the member as eligible. Before it
-      // commits, the membership delete commits and the worker consumes its
-      // fact: nothing is held yet, so nothing is released, and the receipt is
-      // written. No later delivery will look again.
-      const consumed: ConsumerEvent[] = []
-      afterNextManagerRead = async () => {
-        const removed = await removeMembership()
-        await deliver(removed)
-        consumed.push(removed)
-        now = COMMITTED_AT
-      }
-
-      await expect(
-        property.publicApi.management.updatePropertyResponsibleManagers(
-          {
-            propertyId: PROPERTY,
-            managerUserIds: [DEPARTING],
-            expectedRevision: revision,
-          },
-          admin,
-        ),
-      ).rejects.toMatchObject({
-        _tag: 'PropertyError',
-        code: 'responsible_manager_ineligible',
-      })
-
-      expect(consumed).toHaveLength(1)
-      expect(await receipts(consumed[0]!.eventId)).toEqual([
-        { consumer_name: 'property.on-member-removed', status: 'applied' },
-      ])
-      // The clock has not moved since the assignment was stamped, and an
-      // interval ends after it began.
-      const releasedAt = new Date(COMMITTED_AT.getTime() + 1)
-      expect(await assignments()).toEqual([
-        {
-          user_id: DEPARTING,
-          effective_to: releasedAt,
-          end_reason: 'manager_became_ineligible',
-        },
-      ])
-      // Nobody chose this gap, so nobody is left out of the notice.
-      expect(await neededSince()).toEqual(releasedAt)
-      expect(await gapFacts()).toEqual([{ actor: null }])
-    })
-
-    it('announces the gap once when the save sees the removal before the worker delivers it', async () => {
-      now = ASSIGNED_AT
-      const { revision } =
-        await property.publicApi.management.listPropertyResponsibleManagers(
-          { propertyId: PROPERTY },
-          admin,
-        )
-      // The membership delete commits after the save read the member as
-      // eligible; the worker has not reached its fact when the save commits.
-      const undelivered: ConsumerEvent[] = []
-      afterNextManagerRead = async () => {
-        undelivered.push(await removeMembership())
-        now = COMMITTED_AT
-      }
-      await expect(
-        property.publicApi.management.updatePropertyResponsibleManagers(
-          {
-            propertyId: PROPERTY,
-            managerUserIds: [DEPARTING],
-            expectedRevision: revision,
-          },
-          admin,
-        ),
-      ).rejects.toMatchObject({ code: 'responsible_manager_ineligible' })
-
-      await expect(deliver(undelivered[0]!)).resolves.toEqual([{ status: 'applied' }])
-
-      // The save's own check released them; the fact finds nothing left.
-      expect(await assignments()).toEqual([
-        {
-          user_id: DEPARTING,
-          effective_to: new Date(COMMITTED_AT.getTime() + 1),
-          end_reason: 'manager_became_ineligible',
-        },
-      ])
-      expect(await gapFacts()).toEqual([{ actor: null }])
-    })
-
-    it('runs under its own ungated, Organization-scoped catalogue row', () => {
-      const [consumer, ...others] = removalConsumers()
-      expect(others).toEqual([])
-      const row = ENTRY_POINT_CATALOGUE.find(
-        (candidate) =>
-          candidate.kind === 'consumer' && candidate.name === consumer?.module,
+  it('ends an assignment that commits after the removal was already consumed, and refuses the save', async () => {
+    now = ASSIGNED_AT
+    const { revision } =
+      await property.publicApi.management.listPropertyResponsibleManagers(
+        { propertyId: PROPERTY },
+        admin,
       )
+    // The other admin's save has read the member as eligible. Before it
+    // commits, the membership delete commits and the worker consumes its
+    // fact: nothing is held yet, so nothing is released, and the receipt is
+    // written. No later delivery will look again.
+    const consumed: ConsumerEvent[] = []
+    afterNextManagerRead = async () => {
+      const removed = await removeMembership()
+      await deliver(removed)
+      consumed.push(removed)
+      now = COMMITTED_AT
+    }
 
-      // Cleanup: a denied consumer is never retried, so no capability may skip it.
-      expect(row).toEqual({
-        kind: 'consumer',
-        name: 'property.member-offboarding',
-        action: 'system:property.release_member_responsibility',
-        capability: 'none',
-        resourceScope: 'organization',
-      })
-      expect(capabilityForSystemAction(row!.action)).toBe('none')
+    await expect(
+      property.publicApi.management.updatePropertyResponsibleManagers(
+        {
+          propertyId: PROPERTY,
+          managerUserIds: [DEPARTING],
+          expectedRevision: revision,
+        },
+        admin,
+      ),
+    ).rejects.toMatchObject({
+      _tag: 'PropertyError',
+      code: 'responsible_manager_ineligible',
     })
-  },
-)
+
+    expect(consumed).toHaveLength(1)
+    expect(await receipts(consumed[0]!.eventId)).toEqual([
+      { consumer_name: 'property.on-member-removed', status: 'applied' },
+    ])
+    // The clock has not moved since the assignment was stamped, and an
+    // interval ends after it began.
+    const releasedAt = new Date(COMMITTED_AT.getTime() + 1)
+    expect(await assignments()).toEqual([
+      {
+        user_id: DEPARTING,
+        effective_to: releasedAt,
+        end_reason: 'manager_became_ineligible',
+      },
+    ])
+    // Nobody chose this gap, so nobody is left out of the notice.
+    expect(await neededSince()).toEqual(releasedAt)
+    expect(await gapFacts()).toEqual([{ actor: null }])
+  })
+
+  it('announces the gap once when the save sees the removal before the worker delivers it', async () => {
+    now = ASSIGNED_AT
+    const { revision } =
+      await property.publicApi.management.listPropertyResponsibleManagers(
+        { propertyId: PROPERTY },
+        admin,
+      )
+    // The membership delete commits after the save read the member as
+    // eligible; the worker has not reached its fact when the save commits.
+    const undelivered: ConsumerEvent[] = []
+    afterNextManagerRead = async () => {
+      undelivered.push(await removeMembership())
+      now = COMMITTED_AT
+    }
+    await expect(
+      property.publicApi.management.updatePropertyResponsibleManagers(
+        {
+          propertyId: PROPERTY,
+          managerUserIds: [DEPARTING],
+          expectedRevision: revision,
+        },
+        admin,
+      ),
+    ).rejects.toMatchObject({ code: 'responsible_manager_ineligible' })
+
+    await expect(deliver(undelivered[0]!)).resolves.toEqual([{ status: 'applied' }])
+
+    // The save's own check released them; the fact finds nothing left.
+    expect(await assignments()).toEqual([
+      {
+        user_id: DEPARTING,
+        effective_to: new Date(COMMITTED_AT.getTime() + 1),
+        end_reason: 'manager_became_ineligible',
+      },
+    ])
+    expect(await gapFacts()).toEqual([{ actor: null }])
+  })
+
+  it('runs under its own ungated, Organization-scoped catalogue row', () => {
+    const [consumer, ...others] = removalConsumers()
+    expect(others).toEqual([])
+    const row = ENTRY_POINT_CATALOGUE.find(
+      (candidate) => candidate.kind === 'consumer' && candidate.name === consumer?.module,
+    )
+
+    // Cleanup: a denied consumer is never retried, so no capability may skip it.
+    expect(row).toEqual({
+      kind: 'consumer',
+      name: 'property.member-offboarding',
+      action: 'system:property.release_member_responsibility',
+      capability: 'none',
+      resourceScope: 'organization',
+    })
+    expect(capabilityForSystemAction(row!.action)).toBe('none')
+  })
+})

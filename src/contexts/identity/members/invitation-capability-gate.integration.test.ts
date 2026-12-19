@@ -387,213 +387,203 @@ afterAll(async () => {
   await lease.release()
 })
 
-describe.sequential(
-  'invitation acceptance asks the capability gate (integration)',
-  () => {
-    it.each(STOPPED)(
-      'refuses a signed-in acceptance while $name, and writes nothing',
-      async (posture) => {
-        const fixture = await seedInvitation()
-        await insertAcceptor(fixture)
-        enter(posture, fixture)
-
-        await expect(
-          build(fixture).useCases.acceptInvitation(acceptInput(fixture)),
-        ).rejects.toSatisfy(isRefusal)
-
-        expect(await outcome(fixture)).toMatchObject({
-          membershipRoles: [],
-          invitationStatus: 'pending',
-        })
-      },
-    )
-
-    it.each(STOPPED)(
-      'refuses a registration while $name, before any account exists',
-      async (posture) => {
-        const fixture = await seedInvitation()
-        enter(posture, fixture)
-        const { useCases, signUp } = build(fixture)
-
-        await expect(
-          useCases.registerInvitedUser(registerInput(fixture)),
-        ).rejects.toSatisfy(isRefusal)
-
-        expect(signUp).not.toHaveBeenCalled()
-        expect(await outcome(fixture)).toEqual({
-          membershipRoles: [],
-          invitationStatus: 'pending',
-          accounts: 0,
-          recoveryRecords: 0,
-        })
-      },
-    )
-
-    it('still accepts and registers for another Organization while one is suspended', async () => {
-      const suspended = await seedInvitation()
-      const signedIn = await seedInvitation()
-      const registering = await seedInvitation()
-      await insertAcceptor(signedIn)
-      installPolicy({ BETA_SUSPENDED_ORGS: suspended.organizationId })
-
-      await build(signedIn).useCases.acceptInvitation(acceptInput(signedIn))
-      await build(registering).useCases.registerInvitedUser(registerInput(registering))
-
-      expect((await outcome(signedIn)).membershipRoles).toEqual(['owner'])
-      expect((await outcome(registering)).membershipRoles).toEqual(['owner'])
-    })
-
-    it('leaves an interrupted registration alone while its Organization is suspended, and finishes it once the suspension lifts', async () => {
-      const fixture = await seedInvitation()
-      const other = await seedInvitation()
-      await interruptRegistration(fixture)
-      await interruptRegistration(other)
-      installPolicy({ BETA_SUSPENDED_ORGS: fixture.organizationId })
-      const suspendedRun = recoveryJob(fixture)
-
-      await suspendedRun.run()
-
-      expect(await outcome(fixture)).toEqual({
-        membershipRoles: [],
-        invitationStatus: 'pending',
-        accounts: 1,
-        recoveryRecords: 1,
-      })
-      // The other Organization's registration was finished in the same pass.
-      expect((await outcome(other)).membershipRoles).toEqual(['owner'])
-      expect(suspendedRun.logger.info).toHaveBeenCalledWith(
-        expect.objectContaining({ accepted: 1, denied: 1, failures: 0 }),
-        'Invited registration recovery completed',
-      )
-
-      installPolicy({})
-      now = new Date(START.getTime() + RECOVERY_INTERVAL_MS)
-      await recoveryJob(fixture).run()
-
-      expect(await outcome(fixture)).toEqual({
-        membershipRoles: ['owner'],
-        invitationStatus: 'accepted',
-        accounts: 1,
-        recoveryRecords: 0,
-      })
-    })
-
-    it.each([
-      ['the kill switch is on', { BETA_CAPABILITIES_OFF: 'all' }],
-      ['everything is switched off', { BETA_CAPABILITIES_OFF: 'all' }],
-    ])('the recovery job accepts nothing while %s', async (_name, env) => {
-      const fixture = await seedInvitation()
-      await interruptRegistration(fixture)
-      installPolicy(env)
-
-      await recoveryJob(fixture).run()
-
-      expect(await outcome(fixture)).toMatchObject({
-        membershipRoles: [],
-        invitationStatus: 'pending',
-        recoveryRecords: 1,
-      })
-    })
-  },
-)
-
-describe.sequential(
-  'runbook §1: the invitations of a suspended Organization (integration)',
-  () => {
-    it("says what the gate does: the suspension refuses the app's own Cancel, so the operator cancels before lifting it", async () => {
-      const fixture = await seedInvitation()
-      const cancelInTheApp = () =>
-        requireExecutionAllowed({
-          actor: buildTestAuthContext({
-            organizationId: toOrganizationId(fixture.organizationId),
-            userId: userId(fixture.inviterId),
-            role: 'AccountAdmin',
-          }),
-          action: 'invitation.cancel',
-        })
-
-      installPolicy({})
-      await expect(cancelInTheApp()).resolves.toBeUndefined()
-      installPolicy({ BETA_SUSPENDED_ORGS: fixture.organizationId })
-      await expect(cancelInTheApp()).rejects.toMatchObject({
-        code: 'org_suspended',
-        status: 403,
-      })
-
-      expect(RUNBOOK_COMPROMISE).toContain('is refused with `org_suspended`')
-      expect(RUNBOOK_COMPROMISE).toContain(
-        'Before the Organization leaves `BETA_SUSPENDED_ORGS`',
-      )
-    })
-
-    it('its statement cancels the open invitations the compromised account sent and nothing else, and they stay refused once the suspension lifts', async () => {
+describe.sequential('invitation acceptance asks the capability gate (integration)', () => {
+  it.each(STOPPED)(
+    'refuses a signed-in acceptance while $name, and writes nothing',
+    async (posture) => {
       const fixture = await seedInvitation()
       await insertAcceptor(fixture)
-      const sent = {
-        organizationId: fixture.organizationId,
-        inviterId: fixture.inviterId,
-      }
-      const lapsed = await insertInvitation({ ...sent, status: 'expired' })
-      const alreadyJoined = await insertInvitation({ ...sent, status: 'accepted' })
-      const fromAnotherAdmin = await insertInvitation({
-        organizationId: fixture.organizationId,
-        inviterId: await insertAccountAdmin(fixture.organizationId),
-        status: 'pending',
-      })
-      const inAnotherOrganization = await insertInvitation({
-        organizationId: (await seedInvitation()).organizationId,
-        inviterId: fixture.inviterId,
-        status: 'pending',
-      })
-      installPolicy({ BETA_SUSPENDED_ORGS: fixture.organizationId })
+      enter(posture, fixture)
 
-      const cancelled = await cancelAsTheRunbookSays(fixture)
-
-      expect(cancelled).toEqual([fixture.invitationId as string, lapsed].sort())
-      expect(
-        await invitationStatuses([
-          alreadyJoined,
-          fromAnotherAdmin,
-          inAnotherOrganization,
-        ]),
-      ).toEqual(['accepted', 'pending', 'pending'])
-
-      installPolicy({})
       await expect(
         build(fixture).useCases.acceptInvitation(acceptInput(fixture)),
-      ).rejects.toSatisfy(isGone)
+      ).rejects.toSatisfy(isRefusal)
+
       expect(await outcome(fixture)).toMatchObject({
         membershipRoles: [],
-        invitationStatus: 'canceled',
+        invitationStatus: 'pending',
       })
-    })
+    },
+  )
 
-    it('recovery deletes the half-created account of a registration interrupted on an invitation cancelled that way, under the suspension too', async () => {
+  it.each(STOPPED)(
+    'refuses a registration while $name, before any account exists',
+    async (posture) => {
       const fixture = await seedInvitation()
-      await interruptRegistration(fixture)
-      installPolicy({ BETA_SUSPENDED_ORGS: fixture.organizationId })
-      await cancelAsTheRunbookSays(fixture)
-      const suspendedRun = recoveryJob(fixture)
+      enter(posture, fixture)
+      const { useCases, signUp } = build(fixture)
 
-      await suspendedRun.run()
+      await expect(
+        useCases.registerInvitedUser(registerInput(fixture)),
+      ).rejects.toSatisfy(isRefusal)
 
+      expect(signUp).not.toHaveBeenCalled()
       expect(await outcome(fixture)).toEqual({
         membershipRoles: [],
-        invitationStatus: 'canceled',
+        invitationStatus: 'pending',
         accounts: 0,
         recoveryRecords: 0,
       })
-      expect(suspendedRun.logger.info).toHaveBeenCalledWith(
-        expect.objectContaining({ compensated: 1, denied: 0, failures: 0 }),
-        'Invited registration recovery completed',
-      )
+    },
+  )
 
-      installPolicy({})
-      const { useCases, signUp } = build(fixture)
-      await expect(
-        useCases.registerInvitedUser(registerInput(fixture)),
-      ).rejects.toSatisfy(isGone)
-      expect(signUp).not.toHaveBeenCalled()
+  it('still accepts and registers for another Organization while one is suspended', async () => {
+    const suspended = await seedInvitation()
+    const signedIn = await seedInvitation()
+    const registering = await seedInvitation()
+    await insertAcceptor(signedIn)
+    installPolicy({ BETA_SUSPENDED_ORGS: suspended.organizationId })
+
+    await build(signedIn).useCases.acceptInvitation(acceptInput(signedIn))
+    await build(registering).useCases.registerInvitedUser(registerInput(registering))
+
+    expect((await outcome(signedIn)).membershipRoles).toEqual(['owner'])
+    expect((await outcome(registering)).membershipRoles).toEqual(['owner'])
+  })
+
+  it('leaves an interrupted registration alone while its Organization is suspended, and finishes it once the suspension lifts', async () => {
+    const fixture = await seedInvitation()
+    const other = await seedInvitation()
+    await interruptRegistration(fixture)
+    await interruptRegistration(other)
+    installPolicy({ BETA_SUSPENDED_ORGS: fixture.organizationId })
+    const suspendedRun = recoveryJob(fixture)
+
+    await suspendedRun.run()
+
+    expect(await outcome(fixture)).toEqual({
+      membershipRoles: [],
+      invitationStatus: 'pending',
+      accounts: 1,
+      recoveryRecords: 1,
     })
-  },
-)
+    // The other Organization's registration was finished in the same pass.
+    expect((await outcome(other)).membershipRoles).toEqual(['owner'])
+    expect(suspendedRun.logger.info).toHaveBeenCalledWith(
+      expect.objectContaining({ accepted: 1, denied: 1, failures: 0 }),
+      'Invited registration recovery completed',
+    )
+
+    installPolicy({})
+    now = new Date(START.getTime() + RECOVERY_INTERVAL_MS)
+    await recoveryJob(fixture).run()
+
+    expect(await outcome(fixture)).toEqual({
+      membershipRoles: ['owner'],
+      invitationStatus: 'accepted',
+      accounts: 1,
+      recoveryRecords: 0,
+    })
+  })
+
+  it.each([
+    ['the kill switch is on', { BETA_CAPABILITIES_OFF: 'all' }],
+    ['everything is switched off', { BETA_CAPABILITIES_OFF: 'all' }],
+  ])('the recovery job accepts nothing while %s', async (_name, env) => {
+    const fixture = await seedInvitation()
+    await interruptRegistration(fixture)
+    installPolicy(env)
+
+    await recoveryJob(fixture).run()
+
+    expect(await outcome(fixture)).toMatchObject({
+      membershipRoles: [],
+      invitationStatus: 'pending',
+      recoveryRecords: 1,
+    })
+  })
+})
+
+describe.sequential('runbook §1: the invitations of a suspended Organization (integration)', () => {
+  it("says what the gate does: the suspension refuses the app's own Cancel, so the operator cancels before lifting it", async () => {
+    const fixture = await seedInvitation()
+    const cancelInTheApp = () =>
+      requireExecutionAllowed({
+        actor: buildTestAuthContext({
+          organizationId: toOrganizationId(fixture.organizationId),
+          userId: userId(fixture.inviterId),
+          role: 'AccountAdmin',
+        }),
+        action: 'invitation.cancel',
+      })
+
+    installPolicy({})
+    await expect(cancelInTheApp()).resolves.toBeUndefined()
+    installPolicy({ BETA_SUSPENDED_ORGS: fixture.organizationId })
+    await expect(cancelInTheApp()).rejects.toMatchObject({
+      code: 'org_suspended',
+      status: 403,
+    })
+
+    expect(RUNBOOK_COMPROMISE).toContain('is refused with `org_suspended`')
+    expect(RUNBOOK_COMPROMISE).toContain(
+      'Before the Organization leaves `BETA_SUSPENDED_ORGS`',
+    )
+  })
+
+  it('its statement cancels the open invitations the compromised account sent and nothing else, and they stay refused once the suspension lifts', async () => {
+    const fixture = await seedInvitation()
+    await insertAcceptor(fixture)
+    const sent = {
+      organizationId: fixture.organizationId,
+      inviterId: fixture.inviterId,
+    }
+    const lapsed = await insertInvitation({ ...sent, status: 'expired' })
+    const alreadyJoined = await insertInvitation({ ...sent, status: 'accepted' })
+    const fromAnotherAdmin = await insertInvitation({
+      organizationId: fixture.organizationId,
+      inviterId: await insertAccountAdmin(fixture.organizationId),
+      status: 'pending',
+    })
+    const inAnotherOrganization = await insertInvitation({
+      organizationId: (await seedInvitation()).organizationId,
+      inviterId: fixture.inviterId,
+      status: 'pending',
+    })
+    installPolicy({ BETA_SUSPENDED_ORGS: fixture.organizationId })
+
+    const cancelled = await cancelAsTheRunbookSays(fixture)
+
+    expect(cancelled).toEqual([fixture.invitationId as string, lapsed].sort())
+    expect(
+      await invitationStatuses([alreadyJoined, fromAnotherAdmin, inAnotherOrganization]),
+    ).toEqual(['accepted', 'pending', 'pending'])
+
+    installPolicy({})
+    await expect(
+      build(fixture).useCases.acceptInvitation(acceptInput(fixture)),
+    ).rejects.toSatisfy(isGone)
+    expect(await outcome(fixture)).toMatchObject({
+      membershipRoles: [],
+      invitationStatus: 'canceled',
+    })
+  })
+
+  it('recovery deletes the half-created account of a registration interrupted on an invitation cancelled that way, under the suspension too', async () => {
+    const fixture = await seedInvitation()
+    await interruptRegistration(fixture)
+    installPolicy({ BETA_SUSPENDED_ORGS: fixture.organizationId })
+    await cancelAsTheRunbookSays(fixture)
+    const suspendedRun = recoveryJob(fixture)
+
+    await suspendedRun.run()
+
+    expect(await outcome(fixture)).toEqual({
+      membershipRoles: [],
+      invitationStatus: 'canceled',
+      accounts: 0,
+      recoveryRecords: 0,
+    })
+    expect(suspendedRun.logger.info).toHaveBeenCalledWith(
+      expect.objectContaining({ compensated: 1, denied: 0, failures: 0 }),
+      'Invited registration recovery completed',
+    )
+
+    installPolicy({})
+    const { useCases, signUp } = build(fixture)
+    await expect(useCases.registerInvitedUser(registerInput(fixture))).rejects.toSatisfy(
+      isGone,
+    )
+    expect(signUp).not.toHaveBeenCalled()
+  })
+})

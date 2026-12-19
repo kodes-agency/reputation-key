@@ -248,12 +248,10 @@ async function drainWithProductionConcurrency(
   )
 }
 
-describe.sequential(
-  'Review Analysis per-review monotonic settlement (real PostgreSQL)',
-  () => {
-    beforeAll(async () => {
-      await clearFixture()
-      await db.execute(sql`
+describe.sequential('Review Analysis per-review monotonic settlement (real PostgreSQL)', () => {
+  beforeAll(async () => {
+    await clearFixture()
+    await db.execute(sql`
       INSERT INTO organization (id, name, slug, "createdAt")
       VALUES (
         ${ORGANIZATION_ID},
@@ -262,78 +260,133 @@ describe.sequential(
         ${NOW}
       )
     `)
-      await db.insert(properties).values({
-        id: PROPERTY_ID,
-        organizationId: ORGANIZATION_ID,
-        name: 'AI monotonicity test property',
-        slug: 'ai-monotonicity-test-property',
-        timezone: 'America/New_York',
-        countryCode: 'US',
-        profileVersion: 1,
-        sourceEpoch: 0,
-      })
-      await seedReviewContent(
-        REVIEW_IDS.map((id, index) => ({
-          id,
-          organizationId: ORGANIZATION_ID,
-          propertyId: PROPERTY_ID,
-          platform: 'google' as const,
-          externalId: `ai-monotonicity-review-${index + 1}`,
-          reviewerName: `Synthetic reviewer ${index + 1}`,
-          rating: 5,
-          text: `Synthetic review ${index + 1}`,
-          languageCode: 'en',
-          reviewedAt: NOW,
-          contentExpiresAt: new Date('2027-09-10T12:00:00.000Z'),
-          sourceEpoch: 0,
-          sourceRevision: 1,
-          analysisSequence: index + 1,
-          aiSourceByteLength: 20,
-          aiSourceDigest: 'a'.repeat(64),
-        })),
-      )
-      await db.insert(reviewAiAnalysisHeads).values({
+    await db.insert(properties).values({
+      id: PROPERTY_ID,
+      organizationId: ORGANIZATION_ID,
+      name: 'AI monotonicity test property',
+      slug: 'ai-monotonicity-test-property',
+      timezone: 'America/New_York',
+      countryCode: 'US',
+      profileVersion: 1,
+      sourceEpoch: 0,
+    })
+    await seedReviewContent(
+      REVIEW_IDS.map((id, index) => ({
+        id,
         organizationId: ORGANIZATION_ID,
         propertyId: PROPERTY_ID,
+        platform: 'google' as const,
+        externalId: `ai-monotonicity-review-${index + 1}`,
+        reviewerName: `Synthetic reviewer ${index + 1}`,
+        rating: 5,
+        text: `Synthetic review ${index + 1}`,
+        languageCode: 'en',
+        reviewedAt: NOW,
+        contentExpiresAt: new Date('2027-09-10T12:00:00.000Z'),
         sourceEpoch: 0,
-        headSequence: EVENT_COUNT,
-        createdAt: NOW,
-        updatedAt: NOW,
-      })
-      await db.insert(outboxEvents).values(
-        EVENT_IDS.map((id, index) => ({
-          id,
-          eventType: 'review.updated',
-          eventVersion: 1,
-          payload: eventFor(index + 1).payload,
-          organizationId: ORGANIZATION_ID,
-          propertyId: PROPERTY_ID,
-          sourceContext: 'review',
-          sourceAggregateId: REVIEW_IDS[index]!,
-          createdAt: new Date(NOW.getTime() + index),
-          publishedAt: NOW,
-        })),
+        sourceRevision: 1,
+        analysisSequence: index + 1,
+        aiSourceByteLength: 20,
+        aiSourceDigest: 'a'.repeat(64),
+      })),
+    )
+    await db.insert(reviewAiAnalysisHeads).values({
+      organizationId: ORGANIZATION_ID,
+      propertyId: PROPERTY_ID,
+      sourceEpoch: 0,
+      headSequence: EVENT_COUNT,
+      createdAt: NOW,
+      updatedAt: NOW,
+    })
+    await db.insert(outboxEvents).values(
+      EVENT_IDS.map((id, index) => ({
+        id,
+        eventType: 'review.updated',
+        eventVersion: 1,
+        payload: eventFor(index + 1).payload,
+        organizationId: ORGANIZATION_ID,
+        propertyId: PROPERTY_ID,
+        sourceContext: 'review',
+        sourceAggregateId: REVIEW_IDS[index]!,
+        createdAt: new Date(NOW.getTime() + index),
+        publishedAt: NOW,
+      })),
+    )
+  })
+
+  beforeEach(resetSettlementState)
+
+  afterAll(async () => {
+    await clearFixture()
+  })
+
+  it('keeps one coverage ledger across property-profile rollover', async () => {
+    await db
+      .update(reviewAiAnalysisHeads)
+      .set({ headSequence: 3 })
+      .where(
+        and(
+          eq(reviewAiAnalysisHeads.organizationId, ORGANIZATION_ID),
+          eq(reviewAiAnalysisHeads.propertyId, PROPERTY_ID),
+        ),
       )
-    })
+    for (const sequence of [2, 1]) {
+      await aggregates.advanceWithoutAnalysis({
+        organizationId: ORGANIZATION_ID,
+        propertyId: PROPERTY_ID,
+        reviewId: REVIEW_IDS[sequence - 1]!,
+        sourceEpoch: 0,
+        reviewAnalysisEpoch: 1,
+        analysisSequence: sequence,
+        propertyProfileVersion: 1,
+        dispositionCode: 'operation_abandoned',
+      })
+    }
+    await expect(
+      aggregates.advanceWithoutAnalysis({
+        organizationId: ORGANIZATION_ID,
+        propertyId: PROPERTY_ID,
+        reviewId: REVIEW_IDS[2]!,
+        sourceEpoch: 0,
+        reviewAnalysisEpoch: 1,
+        analysisSequence: 3,
+        propertyProfileVersion: 2,
+        dispositionCode: 'operation_abandoned',
+      }),
+    ).resolves.toEqual({ status: 'applied', aggregateRevision: 1 })
 
-    beforeEach(resetSettlementState)
+    const progress = await db.execute<{ count: number; maximum: number }>(sql`
+      SELECT count(*)::int AS count, max(analysis_sequence)::int AS maximum
+      FROM ai_property_aggregate_settlements
+      WHERE organization_id = ${ORGANIZATION_ID}
+        AND property_id = ${PROPERTY_ID}::uuid
+        AND source_epoch = 0
+        AND review_analysis_epoch = 1
+    `)
+    const profileTwo = await db
+      .select({ terminal: aiPropertyAggregateHeads.terminalAnalysisSequence })
+      .from(aiPropertyAggregateHeads)
+      .where(
+        and(
+          eq(aiPropertyAggregateHeads.organizationId, ORGANIZATION_ID),
+          eq(aiPropertyAggregateHeads.propertyId, PROPERTY_ID),
+          eq(aiPropertyAggregateHeads.propertyProfileVersion, 2),
+        ),
+      )
+    expect(progress.rows).toEqual([{ count: 3, maximum: 3 }])
+    expect(profileTwo).toEqual([{ terminal: 3 }])
+  })
 
-    afterAll(async () => {
-      await clearFixture()
-    })
+  it('resumes 1,000 shuffled events after a settlement-to-receipt crash window', async () => {
+    const sequences = shuffledSequences()
+    const events = sequences.map(eventFor)
 
-    it('keeps one coverage ledger across property-profile rollover', async () => {
-      await db
-        .update(reviewAiAnalysisHeads)
-        .set({ headSequence: 3 })
-        .where(
-          and(
-            eq(reviewAiAnalysisHeads.organizationId, ORGANIZATION_ID),
-            eq(reviewAiAnalysisHeads.propertyId, PROPERTY_ID),
-          ),
-        )
-      for (const sequence of [2, 1]) {
-        await aggregates.advanceWithoutAnalysis({
+    // This is the exact process-death boundary: aggregate transactions have
+    // committed, but the consumer has not yet written its durable receipt.
+    for (const sequence of sequences.slice(0, SIMULATED_CRASH_AFTER)) {
+      await settleReviewAnalysisWithoutResult(
+        { aggregates },
+        {
           organizationId: ORGANIZATION_ID,
           propertyId: PROPERTY_ID,
           reviewId: REVIEW_IDS[sequence - 1]!,
@@ -342,90 +395,34 @@ describe.sequential(
           analysisSequence: sequence,
           propertyProfileVersion: 1,
           dispositionCode: 'operation_abandoned',
-        })
-      }
-      await expect(
-        aggregates.advanceWithoutAnalysis({
-          organizationId: ORGANIZATION_ID,
-          propertyId: PROPERTY_ID,
-          reviewId: REVIEW_IDS[2]!,
-          sourceEpoch: 0,
-          reviewAnalysisEpoch: 1,
-          analysisSequence: 3,
-          propertyProfileVersion: 2,
-          dispositionCode: 'operation_abandoned',
-        }),
-      ).resolves.toEqual({ status: 'applied', aggregateRevision: 1 })
-
-      const progress = await db.execute<{ count: number; maximum: number }>(sql`
-      SELECT count(*)::int AS count, max(analysis_sequence)::int AS maximum
-      FROM ai_property_aggregate_settlements
-      WHERE organization_id = ${ORGANIZATION_ID}
-        AND property_id = ${PROPERTY_ID}::uuid
-        AND source_epoch = 0
-        AND review_analysis_epoch = 1
-    `)
-      const profileTwo = await db
-        .select({ terminal: aiPropertyAggregateHeads.terminalAnalysisSequence })
-        .from(aiPropertyAggregateHeads)
-        .where(
-          and(
-            eq(aiPropertyAggregateHeads.organizationId, ORGANIZATION_ID),
-            eq(aiPropertyAggregateHeads.propertyId, PROPERTY_ID),
-            eq(aiPropertyAggregateHeads.propertyProfileVersion, 2),
-          ),
-        )
-      expect(progress.rows).toEqual([{ count: 3, maximum: 3 }])
-      expect(profileTwo).toEqual([{ terminal: 3 }])
+        },
+      )
+    }
+    await expect(settlementState()).resolves.toMatchObject({
+      settlementCount: SIMULATED_CRASH_AFTER,
+      contributionCount: 0,
+      receiptCount: 0,
+      aggregateRevision: SIMULATED_CRASH_AFTER,
     })
 
-    it('resumes 1,000 shuffled events after a settlement-to-receipt crash window', async () => {
-      const sequences = shuffledSequences()
-      const events = sequences.map(eventFor)
+    const startedAt = performance.now()
+    await drainWithProductionConcurrency(events)
+    const elapsedMillis = performance.now() - startedAt
+    process.stdout.write(
+      `[review-analysis-monotonic-drain] events=${EVENT_COUNT} concurrency=4 elapsed_ms=${elapsedMillis.toFixed(1)}\n`,
+    )
 
-      // This is the exact process-death boundary: aggregate transactions have
-      // committed, but the consumer has not yet written its durable receipt.
-      for (const sequence of sequences.slice(0, SIMULATED_CRASH_AFTER)) {
-        await settleReviewAnalysisWithoutResult(
-          { aggregates },
-          {
-            organizationId: ORGANIZATION_ID,
-            propertyId: PROPERTY_ID,
-            reviewId: REVIEW_IDS[sequence - 1]!,
-            sourceEpoch: 0,
-            reviewAnalysisEpoch: 1,
-            analysisSequence: sequence,
-            propertyProfileVersion: 1,
-            dispositionCode: 'operation_abandoned',
-          },
-        )
-      }
-      await expect(settlementState()).resolves.toMatchObject({
-        settlementCount: SIMULATED_CRASH_AFTER,
-        contributionCount: 0,
-        receiptCount: 0,
-        aggregateRevision: SIMULATED_CRASH_AFTER,
-      })
-
-      const startedAt = performance.now()
-      await drainWithProductionConcurrency(events)
-      const elapsedMillis = performance.now() - startedAt
-      process.stdout.write(
-        `[review-analysis-monotonic-drain] events=${EVENT_COUNT} concurrency=4 elapsed_ms=${elapsedMillis.toFixed(1)}\n`,
-      )
-
-      await expect(settlementState()).resolves.toEqual({
-        settlementCount: EVENT_COUNT,
-        contributionCount: 0,
-        receiptCount: EVENT_COUNT,
-        distinctReceiptCount: EVENT_COUNT,
-        aggregateRevision: EVENT_COUNT,
-        terminalAnalysisSequence: EVENT_COUNT,
-      })
-      const pool = getPoolStats()
-      expect(pool).not.toBeNull()
-      expect(pool?.waitingCount).toBe(0)
-      expect(pool?.totalCount).toBeLessThanOrEqual(pool?.max ?? 0)
-    }, 120_000)
-  },
-)
+    await expect(settlementState()).resolves.toEqual({
+      settlementCount: EVENT_COUNT,
+      contributionCount: 0,
+      receiptCount: EVENT_COUNT,
+      distinctReceiptCount: EVENT_COUNT,
+      aggregateRevision: EVENT_COUNT,
+      terminalAnalysisSequence: EVENT_COUNT,
+    })
+    const pool = getPoolStats()
+    expect(pool).not.toBeNull()
+    expect(pool?.waitingCount).toBe(0)
+    expect(pool?.totalCount).toBeLessThanOrEqual(pool?.max ?? 0)
+  }, 120_000)
+})

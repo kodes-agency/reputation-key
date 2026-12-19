@@ -10,7 +10,9 @@ import type { GuestResponseIntegrityDecision } from '../domain/guest-response-in
 /** Content-minimal facts committed with a submitted Guest Response. */
 export type GuestSubmissionFact = GuestRatingSubmitted | GuestFeedbackSubmitted
 export type GuestMutationFact =
-  GuestSubmissionFact | GuestRatingRetracted | GuestFeedbackRetracted
+  | GuestSubmissionFact
+  | GuestRatingRetracted
+  | GuestFeedbackRetracted
 
 export type GuestResponseCommandStore = Readonly<{
   /**

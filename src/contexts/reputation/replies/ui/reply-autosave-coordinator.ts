@@ -10,7 +10,12 @@ export type ReplyDraftSnapshot = Readonly<{
 }>
 
 export type ReplyAutosaveStatus =
-  'idle' | 'pending' | 'saving' | 'saved' | 'unsaved' | 'error'
+  | 'idle'
+  | 'pending'
+  | 'saving'
+  | 'saved'
+  | 'unsaved'
+  | 'error'
 
 export type ReplyAutosaveState = Readonly<{
   status: ReplyAutosaveStatus

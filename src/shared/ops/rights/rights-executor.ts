@@ -22,7 +22,8 @@ export type RightsApplyOutcome =
   | Readonly<{ ok: false; error: string }>
 
 export type RightsPreflightOutcome =
-  Readonly<{ ok: true }> | Readonly<{ ok: false; error: string }>
+  | Readonly<{ ok: true }>
+  | Readonly<{ ok: false; error: string }>
 
 export type RightsExecutor = Readonly<{
   name: string

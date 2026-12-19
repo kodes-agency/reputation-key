@@ -56,7 +56,11 @@ import bodyStrongItalic_cyrillic from '../infrastructure/print-kit/fonts/ysabeau
 import bodyStrongItalic_cyrillic_ext from '../infrastructure/print-kit/fonts/ysabeau-office-cyrillic-ext-600-italic.ttf?inline'
 
 export type PrintKitFontFace =
-  'display' | 'body' | 'bodyStrong' | 'bodyItalic' | 'bodyStrongItalic'
+  | 'display'
+  | 'body'
+  | 'bodyStrong'
+  | 'bodyItalic'
+  | 'bodyStrongItalic'
 
 const DATA_URIS: Readonly<
   Record<PrintKitFontFace, Readonly<Record<FontSubset, string>>>

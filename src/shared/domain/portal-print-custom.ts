@@ -60,7 +60,10 @@ export const hasPrintControlCharacters = (text: string): boolean =>
   [...text.replace(LINE_BREAKS, ' ')].some(isControl)
 
 export type PrintCustomProblem =
-  'empty_headline' | 'too_long' | 'control_characters' | 'language_not_on_print'
+  | 'empty_headline'
+  | 'too_long'
+  | 'control_characters'
+  | 'language_not_on_print'
 
 /** Why one language's own words cannot print, or null. They are judged as normalised. */
 export function printCustomCopyProblem(copy: PrintCustomCopy): PrintCustomProblem | null {

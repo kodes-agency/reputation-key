@@ -37,7 +37,8 @@ type PortalContextResult = Readonly<{
 
 /** Full public portal data returned for guest-facing token lookups. */
 export type PublicGoogleReviewDestination =
-  Readonly<{ status: 'available'; uri: string }> | Readonly<{ status: 'unavailable' }>
+  | Readonly<{ status: 'available'; uri: string }>
+  | Readonly<{ status: 'unavailable' }>
 
 /**
  * Internal submission evidence. Guest's browser projection deliberately omits

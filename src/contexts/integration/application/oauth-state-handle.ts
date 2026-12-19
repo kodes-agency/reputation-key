@@ -48,7 +48,11 @@ const oauthStateRecoveryTombstoneSchema = z
 export type OAuthStateHandleRecord = z.infer<typeof oauthStateRecordSchema>
 type OAuthStateRecoveryTombstone = z.infer<typeof oauthStateRecoveryTombstoneSchema>
 export type OAuthStateHandleRejection =
-  'malformed' | 'not_found' | 'expired' | 'binding_mismatch' | 'replayed'
+  | 'malformed'
+  | 'not_found'
+  | 'expired'
+  | 'binding_mismatch'
+  | 'replayed'
 
 export type OAuthStateHandleService = Readonly<{
   issue: (

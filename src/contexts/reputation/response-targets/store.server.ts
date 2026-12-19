@@ -444,7 +444,8 @@ export const cancelPrivateFeedbackTarget = (
   stopPrivateFeedbackTarget(tx, current, cancelledAt, 'guest_withdrawn')
 
 export type ResponseTargetCancellationReason =
-  'superseded_by_source_revision' | 'source_ineligible'
+  | 'superseded_by_source_revision'
+  | 'source_ineligible'
 
 /**
  * Terminalize an unfinished target when its work episode ends without a

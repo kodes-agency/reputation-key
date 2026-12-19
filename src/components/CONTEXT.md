@@ -232,7 +232,7 @@ and actions supply server state.
   Inbox's list header, the Portal workspace's header, or an `AuthCard`'s title, which is
   the page): a feature never writes its own. The Inbox's queue name stays in the page on
   a phone, read and not drawn (`max-md:sr-only`), because a heading that is `display:
-none` is not in the outline. Under it a section's title is a `CardTitle as="h2"` (a
+  none` is not in the outline. Under it a section's title is a `CardTitle as="h2"` (a
   `CardTitle` is a div until the page gives it a level, and wears the same type at
   every level) or, for a section that is not a Card, a `SectionTitle` (h2 at
   `text-base` semibold; `level={3}` for a part of a section, a step smaller). Nobody
@@ -375,7 +375,7 @@ none` is not in the outline. Under it a section's title is a `CardTitle as="h2"`
   defaults and every route fallback draw it through `RoutePending`, `RouteError`
   and `RouteNotFound`, in the title, breadcrumbs and `PageShell` tier the loaded
   page has. A page is named once, on its route (`staticData: { page: { title,
-tier, under } }`, see `page-identity.ts`): that gives its fallbacks their frame
+  tier, under } }`, see `page-identity.ts`): that gives its fallbacks their frame
   and its tab title (`<Page> | Reputation Key`). A loading page also draws the
   shape of its content (`loading`, `headerLines` on `staticData.page`, resolved
   by `loadingShapeOf` in `page-identity.ts`; bodies in `page-state-loading.tsx`),

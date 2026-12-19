@@ -18,7 +18,10 @@ export type PropertyLifecycleState =
   | 'purged'
 
 export type GoogleBindingState =
-  'unbound' | 'account_confirmation_required' | 'active' | 'disconnected'
+  | 'unbound'
+  | 'account_confirmation_required'
+  | 'active'
+  | 'disconnected'
 
 export type LifecycleControls = Readonly<{
   showArchive: boolean

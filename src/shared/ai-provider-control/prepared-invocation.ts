@@ -88,7 +88,10 @@ export function deriveOpenAiClientRequestId(permitId: string): `rk_ai_${string}`
 }
 
 export type PreparedInvocationTraceStage =
-  'source' | 'provider_payload' | 'prepared_request' | 'descriptor'
+  | 'source'
+  | 'provider_payload'
+  | 'prepared_request'
+  | 'descriptor'
 
 /**
  * The provider-neutral tail of preparing an invocation. A provider supplies the

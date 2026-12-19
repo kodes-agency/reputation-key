@@ -186,7 +186,7 @@ language is offered when its pack is drafted.
   owner decision 5).
 - **Italian dates carry no article.** `Fino al {date}` would need `all'8` and
   `all'11`, so the Italian date deadline reads `Scadenza: {date}, ore {time},
-ora di {zone}`; a test covers days 1, 8 and 11.
+  ora di {zone}`; a test covers days 1, 8 and 11.
 - **UTC and fixed-offset zones.** The zone slot also takes `UTC` and `UTC+3`, so
   German reads `Ortszeit UTC` and French `heure locale (UTC)`. That is accepted
   for the rare Portal on such a zone and pinned in the deadline test.

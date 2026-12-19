@@ -63,7 +63,12 @@ export type ReplyApprovalAuthorityPort = Readonly<{
 // notice (ADR 0046, amended 2026-09-24).
 
 export type ReplyWorkStatus =
-  'draft' | 'pending_approval' | 'approved' | 'published' | 'rejected' | 'publish_failed'
+  | 'draft'
+  | 'pending_approval'
+  | 'approved'
+  | 'published'
+  | 'rejected'
+  | 'publish_failed'
 
 export type ReplyWorkStateLookupPort = Readonly<{
   /** The status of the review's RepKey-authored reply; null when it has none. */

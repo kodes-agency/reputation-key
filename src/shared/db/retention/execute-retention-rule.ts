@@ -136,7 +136,8 @@ export async function readRetentionRuleCandidateStats(
     sql`SELECT count(*)::int AS count, ${oldest} AS oldest FROM ${sql.identifier(rule.table)} WHERE ${retentionPredicate(rule, cutoff)}`,
   )
   const row = result.rows[0] as
-    { count?: number | string; oldest?: Date | string | null } | undefined
+    | { count?: number | string; oldest?: Date | string | null }
+    | undefined
   return {
     count: Number(row?.count ?? 0),
     oldest: row?.oldest ? new Date(row.oldest) : null,

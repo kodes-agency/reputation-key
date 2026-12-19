@@ -22,7 +22,11 @@
 //                      the policy itself. `decidedIn` names where.
 
 export type ServerFunctionPolicyExemptionCategory =
-  'PUBLIC' | 'SESSION' | 'OPERATOR' | 'AVAILABILITY-READ' | 'DECIDED-BELOW'
+  | 'PUBLIC'
+  | 'SESSION'
+  | 'OPERATOR'
+  | 'AVAILABILITY-READ'
+  | 'DECIDED-BELOW'
 
 export type ServerFunctionPolicyExemption = Readonly<{
   /** Repository-relative path of the module that declares the function. */

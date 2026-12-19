@@ -124,7 +124,10 @@ export type ResendEventResult = Readonly<{
   suppressed: number
   /** Why nothing was applied, when `applied` is false. */
   reason?:
-    'ignored_event_type' | 'unknown_message' | 'out_of_order' | 'duplicate_delivery'
+    | 'ignored_event_type'
+    | 'unknown_message'
+    | 'out_of_order'
+    | 'duplicate_delivery'
 }>
 
 export type ResendEventDeps = Readonly<{

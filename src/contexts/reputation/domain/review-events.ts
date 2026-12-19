@@ -45,7 +45,9 @@ function assertReviewSourceVersion(
 }
 
 export type ReviewObservationOrigin =
-  'ongoing' | 'historical_onboarding' | 'legacy_unknown'
+  | 'ongoing'
+  | 'historical_onboarding'
+  | 'legacy_unknown'
 
 export type ReviewCreated = Readonly<{
   _tag: 'review.created'
@@ -462,7 +464,11 @@ export type ReviewReplyPublicationCancelled = Readonly<{
    * would (`publication/unclaimable-publication.server.ts`).
    */
   cause:
-    'disconnect' | 'policy' | 'source_changed' | 'provider_truth' | 'ai_draft_withdrawn'
+    | 'disconnect'
+    | 'policy'
+    | 'source_changed'
+    | 'provider_truth'
+    | 'ai_draft_withdrawn'
   occurredAt: Date
   correlationId: string | null
 }>

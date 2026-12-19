@@ -41,7 +41,8 @@ export const jobRepairCommandSpec: OperatorCommandSpec = Object.freeze({
 })
 
 type JobRepairPlan =
-  Readonly<{ ok: true; jobName: string }> | Readonly<{ ok: false; error: string }>
+  | Readonly<{ ok: true; jobName: string }>
+  | Readonly<{ ok: false; error: string }>
 
 export function planJobRepairCommand(args: OperatorArgs): JobRepairPlan {
   const [action, jobName, ...extra] = args.positionals

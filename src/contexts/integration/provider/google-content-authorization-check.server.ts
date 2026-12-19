@@ -242,7 +242,8 @@ const resolveUserPrincipal = async (
     LIMIT 1
   `)
   const member = memberResult.rows[0] as
-    { role: string; permission_version: number | string } | undefined
+    | { role: string; permission_version: number | string }
+    | undefined
   if (!member) return deny()
   const permissionVersion = Number(member.permission_version)
   if (!isCountFrom(permissionVersion, 0)) {

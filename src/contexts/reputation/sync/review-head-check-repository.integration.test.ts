@@ -317,129 +317,123 @@ describe.sequential('reviewHeadCheckRepository.readBaseline (real PostgreSQL)', 
   })
 })
 
-describe.sequential(
-  'reviewHeadCheckRepository.hasOutstandingFailure (real PostgreSQL)',
-  () => {
-    it('is false for a Property with no sync state or no recorded failure', async () => {
-      await expect(repo.hasOutstandingFailure(PROP_A)).resolves.toBe(false)
-      await pool.query(
-        `INSERT INTO review_sync_state (property_id, source, next_incremental_at)
+describe.sequential('reviewHeadCheckRepository.hasOutstandingFailure (real PostgreSQL)', () => {
+  it('is false for a Property with no sync state or no recorded failure', async () => {
+    await expect(repo.hasOutstandingFailure(PROP_A)).resolves.toBe(false)
+    await pool.query(
+      `INSERT INTO review_sync_state (property_id, source, next_incremental_at)
        VALUES ($1, 'google', NOW())`,
-        [PROP_A],
-      )
-      await expect(repo.hasOutstandingFailure(PROP_A)).resolves.toBe(false)
-    })
+      [PROP_A],
+    )
+    await expect(repo.hasOutstandingFailure(PROP_A)).resolves.toBe(false)
+  })
 
-    it('is true while an error class is recorded, and only for that Property', async () => {
-      await pool.query(
-        `INSERT INTO review_sync_state (property_id, source, error_class)
+  it('is true while an error class is recorded, and only for that Property', async () => {
+    await pool.query(
+      `INSERT INTO review_sync_state (property_id, source, error_class)
        VALUES ($1, 'google', 'cursor_failure')`,
-        [PROP_A],
-      )
+      [PROP_A],
+    )
 
-      await expect(repo.hasOutstandingFailure(PROP_A)).resolves.toBe(true)
-      await expect(repo.hasOutstandingFailure(PROP_B)).resolves.toBe(false)
-    })
-  },
-)
+    await expect(repo.hasOutstandingFailure(PROP_A)).resolves.toBe(true)
+    await expect(repo.hasOutstandingFailure(PROP_B)).resolves.toBe(false)
+  })
+})
 
-describe.sequential(
-  'reviewHeadCheckRepository head cover and full-read requests (real PostgreSQL)',
-  () => {
-    const syncRow = async (property: string) =>
-      (
-        await pool.query(
-          `SELECT head_covered_at, full_read_requested_at, next_incremental_at
+describe.sequential('reviewHeadCheckRepository head cover and full-read requests (real PostgreSQL)', () => {
+  const syncRow = async (property: string) =>
+    (
+      await pool.query(
+        `SELECT head_covered_at, full_read_requested_at, next_incremental_at
              FROM review_sync_state WHERE property_id = $1 AND source = 'google'`,
-          [property],
-        )
-      ).rows.at(0)
-    const dated = (property: string) =>
-      pool.query(
-        `INSERT INTO review_sync_state (property_id, source, next_incremental_at)
-         VALUES ($1, 'google', $2)`,
-        [property, NOW],
+        [property],
       )
+    ).rows.at(0)
+  const dated = (property: string) =>
+    pool.query(
+      `INSERT INTO review_sync_state (property_id, source, next_incremental_at)
+         VALUES ($1, 'google', $2)`,
+      [property, NOW],
+    )
 
-    it('stamps the cover and never moves it backwards', async () => {
-      await dated(PROP_A)
+  it('stamps the cover and never moves it backwards', async () => {
+    await dated(PROP_A)
 
-      await repo.recordHeadCoverage({ propertyId: PROP_A, coveredAt: NOW })
-      await repo.recordHeadCoverage({ propertyId: PROP_A, coveredAt: ago(60_000) })
+    await repo.recordHeadCoverage({ propertyId: PROP_A, coveredAt: NOW })
+    await repo.recordHeadCoverage({ propertyId: PROP_A, coveredAt: ago(60_000) })
 
-      expect(await syncRow(PROP_A)).toEqual({
-        head_covered_at: NOW,
-        full_read_requested_at: null,
-        next_incremental_at: NOW,
-      })
-      expect(await syncRow(PROP_B)).toBeUndefined()
+    expect(await syncRow(PROP_A)).toEqual({
+      head_covered_at: NOW,
+      full_read_requested_at: null,
+      next_incremental_at: NOW,
     })
+    expect(await syncRow(PROP_B)).toBeUndefined()
+  })
 
-    it('records a request and never moves it backwards', async () => {
-      await dated(PROP_A)
+  it('records a request and never moves it backwards', async () => {
+    await dated(PROP_A)
 
-      await repo.requestFullRead({ propertyId: PROP_A, requestedAt: NOW })
-      await repo.requestFullRead({ propertyId: PROP_A, requestedAt: ago(60_000) })
+    await repo.requestFullRead({ propertyId: PROP_A, requestedAt: NOW })
+    await repo.requestFullRead({ propertyId: PROP_A, requestedAt: ago(60_000) })
 
-      expect(await syncRow(PROP_A)).toMatchObject({
-        head_covered_at: null,
-        full_read_requested_at: NOW,
-        next_incremental_at: NOW,
-      })
+    expect(await syncRow(PROP_A)).toMatchObject({
+      head_covered_at: null,
+      full_read_requested_at: NOW,
+      next_incremental_at: NOW,
     })
+  })
 
-    it('inserts no row for a Property the sweep never dated: it would read as never polled', async () => {
-      await repo.recordHeadCoverage({ propertyId: PROP_B, coveredAt: NOW })
-      await repo.requestFullRead({ propertyId: PROP_B, requestedAt: NOW })
-      await expect(
-        repo.recordCountDrop({ propertyId: PROP_B, seenAt: NOW }),
-      ).resolves.toBeNull()
-      await repo.clearCountDrop({ propertyId: PROP_B })
+  it('inserts no row for a Property the sweep never dated: it would read as never polled', async () => {
+    await repo.recordHeadCoverage({ propertyId: PROP_B, coveredAt: NOW })
+    await repo.requestFullRead({ propertyId: PROP_B, requestedAt: NOW })
+    await expect(
+      repo.recordCountDrop({ propertyId: PROP_B, seenAt: NOW }),
+    ).resolves.toBeNull()
+    await repo.clearCountDrop({ propertyId: PROP_B })
 
-      expect(await syncRow(PROP_B)).toBeUndefined()
-    })
+    expect(await syncRow(PROP_B)).toBeUndefined()
+  })
 
-    const dropOf = async (property: string) =>
-      (
-        await pool.query(
-          `SELECT count_drop_seen_at, count_drop_checked_at, updated_at FROM review_sync_state
+  const dropOf = async (property: string) =>
+    (
+      await pool.query(
+        `SELECT count_drop_seen_at, count_drop_checked_at, updated_at FROM review_sync_state
             WHERE property_id = $1 AND source = 'google'`,
-          [property],
-        )
-      ).rows.at(0)
+        [property],
+      )
+    ).rows.at(0)
 
-    it('keeps the first sighting of a drop, returns it to every later check and dates the latest check', async () => {
-      await dated(PROP_A)
+  it('keeps the first sighting of a drop, returns it to every later check and dates the latest check', async () => {
+    await dated(PROP_A)
 
-      await expect(
-        repo.recordCountDrop({ propertyId: PROP_A, seenAt: ago(60_000) }),
-      ).resolves.toEqual(ago(60_000))
-      await expect(
-        repo.recordCountDrop({ propertyId: PROP_A, seenAt: NOW }),
-      ).resolves.toEqual(ago(60_000))
+    await expect(
+      repo.recordCountDrop({ propertyId: PROP_A, seenAt: ago(60_000) }),
+    ).resolves.toEqual(ago(60_000))
+    await expect(
+      repo.recordCountDrop({ propertyId: PROP_A, seenAt: NOW }),
+    ).resolves.toEqual(ago(60_000))
 
-      expect(await dropOf(PROP_A)).toMatchObject({
-        count_drop_seen_at: ago(60_000),
-        count_drop_checked_at: NOW,
-      })
+    expect(await dropOf(PROP_A)).toMatchObject({
+      count_drop_seen_at: ago(60_000),
+      count_drop_checked_at: NOW,
     })
+  })
 
-    it('clears a drop, and writes nothing when there is none to clear', async () => {
-      await dated(PROP_A)
-      await repo.recordCountDrop({ propertyId: PROP_A, seenAt: NOW })
+  it('clears a drop, and writes nothing when there is none to clear', async () => {
+    await dated(PROP_A)
+    await repo.recordCountDrop({ propertyId: PROP_A, seenAt: NOW })
 
-      await repo.clearCountDrop({ propertyId: PROP_A })
-      const cleared = await dropOf(PROP_A)
-      await repo.clearCountDrop({ propertyId: PROP_A })
+    await repo.clearCountDrop({ propertyId: PROP_A })
+    const cleared = await dropOf(PROP_A)
+    await repo.clearCountDrop({ propertyId: PROP_A })
 
-      expect(cleared).toMatchObject({
-        count_drop_seen_at: null,
-        count_drop_checked_at: null,
-      })
-      expect(await dropOf(PROP_A)).toEqual(cleared)
+    expect(cleared).toMatchObject({
+      count_drop_seen_at: null,
+      count_drop_checked_at: null,
     })
-  },
-)
+    expect(await dropOf(PROP_A)).toEqual(cleared)
+  })
+})
 
 describe.sequential('reviewHeadCheckRepository.recordRun (real PostgreSQL)', () => {
   const STARTED = new Date('2026-10-21T12:00:00.000Z')
@@ -539,157 +533,154 @@ describe.sequential('reviewHeadCheckRepository.recordRun (real PostgreSQL)', () 
   )
 })
 
-describe.sequential(
-  'reviewHeadCheckRepository.readPersistState (real PostgreSQL)',
-  () => {
-    let nextFact = 0
+describe.sequential('reviewHeadCheckRepository.readPersistState (real PostgreSQL)', () => {
+  let nextFact = 0
 
-    const insertFact = async (
-      over: Readonly<{
-        org?: typeof ORG
-        property?: typeof PROP_A
-        epoch?: number
-        count?: number
-        average?: number | null
-        evaluatedAt?: Date
-        observedAt?: Date | null
-        listingComplete?: boolean
-      }> = {},
-    ) => {
-      nextFact++
-      const suffix = String(nextFact).padStart(12, '0')
-      await pool.query(
-        `INSERT INTO review_google_reputation_snapshot_facts
+  const insertFact = async (
+    over: Readonly<{
+      org?: typeof ORG
+      property?: typeof PROP_A
+      epoch?: number
+      count?: number
+      average?: number | null
+      evaluatedAt?: Date
+      observedAt?: Date | null
+      listingComplete?: boolean
+    }> = {},
+  ) => {
+    nextFact++
+    const suffix = String(nextFact).padStart(12, '0')
+    await pool.query(
+      `INSERT INTO review_google_reputation_snapshot_facts
          (run_id, event_id, organization_id, property_id, source_epoch, review_count,
           average_rating, evaluated_at, numbers_observed_at, listing_complete)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-        [
-          `c2000000-0000-4000-8000-${suffix}`,
-          `c3000000-0000-4000-8000-${suffix}`,
-          over.org ?? ORG,
-          over.property ?? PROP_A,
-          over.epoch ?? 2,
-          over.count ?? 10,
-          over.average === undefined ? 4.5 : over.average,
-          over.evaluatedAt ?? ago(3_600_000),
-          over.observedAt === undefined ? null : over.observedAt,
-          over.listingComplete ?? true,
-        ],
-      )
-    }
-    const insertRun = async (state: string, expiresAt: Date, epoch = 2) => {
-      nextFact++
-      const terminal = state === 'completed' || state === 'failed'
-      await pool.query(
-        `INSERT INTO review_provider_snapshot_runs
+      [
+        `c2000000-0000-4000-8000-${suffix}`,
+        `c3000000-0000-4000-8000-${suffix}`,
+        over.org ?? ORG,
+        over.property ?? PROP_A,
+        over.epoch ?? 2,
+        over.count ?? 10,
+        over.average === undefined ? 4.5 : over.average,
+        over.evaluatedAt ?? ago(3_600_000),
+        over.observedAt === undefined ? null : over.observedAt,
+        over.listingComplete ?? true,
+      ],
+    )
+  }
+  const insertRun = async (state: string, expiresAt: Date, epoch = 2) => {
+    nextFact++
+    const terminal = state === 'completed' || state === 'failed'
+    await pool.query(
+      `INSERT INTO review_provider_snapshot_runs
          (id, organization_id, property_id, source_epoch, state, phase, started_at,
           expires_at, terminal_at, record_expires_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::timestamptz,
                $9::timestamptz + interval '30 days')`,
-        [
-          `c4000000-0000-4000-8000-${String(nextFact).padStart(12, '0')}`,
-          ORG,
-          PROP_A,
-          epoch,
-          state,
-          terminal ? 'terminal' : 'main',
-          ago(60_000),
-          expiresAt,
-          terminal ? ago(30_000) : null,
-        ],
+      [
+        `c4000000-0000-4000-8000-${String(nextFact).padStart(12, '0')}`,
+        ORG,
+        PROP_A,
+        epoch,
+        state,
+        terminal ? 'terminal' : 'main',
+        ago(60_000),
+        expiresAt,
+        terminal ? ago(30_000) : null,
+      ],
+    )
+  }
+  const state = (property = PROP_A, epoch = 2, org = ORG) =>
+    repo.readPersistState({
+      organizationId: org,
+      propertyId: property,
+      sourceEpoch: epoch,
+      now: NOW,
+    })
+
+  it('says nothing is listed, nothing is running and there is no fact for a fresh epoch', async () => {
+    await expect(state()).resolves.toEqual({
+      hasCompletedListing: false,
+      snapshotActive: false,
+      newestFact: null,
+    })
+  })
+
+  it('does not take a head fact for a completed listing', async () => {
+    await insertFact({ listingComplete: false })
+
+    await expect(state()).resolves.toMatchObject({ hasCompletedListing: false })
+  })
+
+  it('finds a completed listing of the epoch, and no other epoch’s or tenant’s', async () => {
+    await insertFact({ epoch: 1 })
+    await insertFact({ property: PROP_B, epoch: 2 })
+    await expect(state()).resolves.toMatchObject({ hasCompletedListing: false })
+
+    await insertFact()
+
+    await expect(state()).resolves.toMatchObject({ hasCompletedListing: true })
+    await expect(state(PROP_B, 0)).resolves.toMatchObject({
+      hasCompletedListing: false,
+    })
+    await expect(state(PROP_OTHER_ORG, 2, OTHER_ORG)).resolves.toMatchObject({
+      hasCompletedListing: false,
+    })
+  })
+
+  it('reports the newest fact of ANY kind, ordered by when Google’s numbers were read', async () => {
+    // A snapshot written at 11:55 that froze its numbers at 10:00, and a head
+    // fact read at 11:00 and written at 11:00:01.
+    await insertFact({
+      count: 20,
+      average: 4.7,
+      evaluatedAt: ago(5 * 60_000),
+      observedAt: ago(2 * 3_600_000),
+    })
+    await insertFact({
+      count: 21,
+      average: 4.8,
+      evaluatedAt: ago(59 * 60_000 - 1_000),
+      observedAt: ago(60 * 60_000),
+      listingComplete: false,
+    })
+
+    await expect(state()).resolves.toMatchObject({
+      hasCompletedListing: true,
+      newestFact: { reviewCount: 21, averageRating: 4.8, observedAt: ago(60 * 60_000) },
+    })
+  })
+
+  it('reads a fact an older process wrote, with no read time, by when it was written', async () => {
+    await insertFact({ count: 9, average: 3.2, evaluatedAt: ago(90 * 60_000) })
+
+    await expect(state()).resolves.toMatchObject({
+      newestFact: { reviewCount: 9, averageRating: 3.2, observedAt: ago(90 * 60_000) },
+    })
+  })
+
+  it('reports a snapshot run that is scanning, confirming or deleting as active', async () => {
+    for (const runState of ['scanning', 'confirming', 'deleting']) {
+      await pool.query(
+        'DELETE FROM review_provider_snapshot_runs WHERE property_id = $1',
+        [PROP_A],
       )
+      await insertRun(runState, new Date(NOW.getTime() + 3_600_000))
+      await expect(state()).resolves.toMatchObject({ snapshotActive: true })
     }
-    const state = (property = PROP_A, epoch = 2, org = ORG) =>
-      repo.readPersistState({
-        organizationId: org,
-        propertyId: property,
-        sourceEpoch: epoch,
-        now: NOW,
-      })
+  })
 
-    it('says nothing is listed, nothing is running and there is no fact for a fresh epoch', async () => {
-      await expect(state()).resolves.toEqual({
-        hasCompletedListing: false,
-        snapshotActive: false,
-        newestFact: null,
-      })
-    })
-
-    it('does not take a head fact for a completed listing', async () => {
-      await insertFact({ listingComplete: false })
-
-      await expect(state()).resolves.toMatchObject({ hasCompletedListing: false })
-    })
-
-    it('finds a completed listing of the epoch, and no other epoch’s or tenant’s', async () => {
-      await insertFact({ epoch: 1 })
-      await insertFact({ property: PROP_B, epoch: 2 })
-      await expect(state()).resolves.toMatchObject({ hasCompletedListing: false })
-
-      await insertFact()
-
-      await expect(state()).resolves.toMatchObject({ hasCompletedListing: true })
-      await expect(state(PROP_B, 0)).resolves.toMatchObject({
-        hasCompletedListing: false,
-      })
-      await expect(state(PROP_OTHER_ORG, 2, OTHER_ORG)).resolves.toMatchObject({
-        hasCompletedListing: false,
-      })
-    })
-
-    it('reports the newest fact of ANY kind, ordered by when Google’s numbers were read', async () => {
-      // A snapshot written at 11:55 that froze its numbers at 10:00, and a head
-      // fact read at 11:00 and written at 11:00:01.
-      await insertFact({
-        count: 20,
-        average: 4.7,
-        evaluatedAt: ago(5 * 60_000),
-        observedAt: ago(2 * 3_600_000),
-      })
-      await insertFact({
-        count: 21,
-        average: 4.8,
-        evaluatedAt: ago(59 * 60_000 - 1_000),
-        observedAt: ago(60 * 60_000),
-        listingComplete: false,
-      })
-
-      await expect(state()).resolves.toMatchObject({
-        hasCompletedListing: true,
-        newestFact: { reviewCount: 21, averageRating: 4.8, observedAt: ago(60 * 60_000) },
-      })
-    })
-
-    it('reads a fact an older process wrote, with no read time, by when it was written', async () => {
-      await insertFact({ count: 9, average: 3.2, evaluatedAt: ago(90 * 60_000) })
-
-      await expect(state()).resolves.toMatchObject({
-        newestFact: { reviewCount: 9, averageRating: 3.2, observedAt: ago(90 * 60_000) },
-      })
-    })
-
-    it('reports a snapshot run that is scanning, confirming or deleting as active', async () => {
-      for (const runState of ['scanning', 'confirming', 'deleting']) {
-        await pool.query(
-          'DELETE FROM review_provider_snapshot_runs WHERE property_id = $1',
-          [PROP_A],
-        )
-        await insertRun(runState, new Date(NOW.getTime() + 3_600_000))
-        await expect(state()).resolves.toMatchObject({ snapshotActive: true })
-      }
-    })
-
-    it('does not count a finished run, an expired one or another epoch’s as active', async () => {
-      await insertRun('completed', new Date(NOW.getTime() + 3_600_000))
-      await insertRun('failed', new Date(NOW.getTime() + 3_600_000))
-      await expect(state()).resolves.toMatchObject({ snapshotActive: false })
-      await insertRun('scanning', new Date(NOW.getTime() - 1))
-      await expect(state()).resolves.toMatchObject({ snapshotActive: false })
-      await insertRun('scanning', new Date(NOW.getTime() + 3_600_000), 1)
-      await expect(state()).resolves.toMatchObject({ snapshotActive: false })
-    })
-  },
-)
+  it('does not count a finished run, an expired one or another epoch’s as active', async () => {
+    await insertRun('completed', new Date(NOW.getTime() + 3_600_000))
+    await insertRun('failed', new Date(NOW.getTime() + 3_600_000))
+    await expect(state()).resolves.toMatchObject({ snapshotActive: false })
+    await insertRun('scanning', new Date(NOW.getTime() - 1))
+    await expect(state()).resolves.toMatchObject({ snapshotActive: false })
+    await insertRun('scanning', new Date(NOW.getTime() + 3_600_000), 1)
+    await expect(state()).resolves.toMatchObject({ snapshotActive: false })
+  })
+})
 
 describe.sequential('reviewHeadCheckRepository.recordHeadFact (real PostgreSQL)', () => {
   const FACT_ID = 'c5000000-0000-4000-8000-000000000001'
@@ -777,80 +768,77 @@ describe.sequential('reviewHeadCheckRepository.recordHeadFact (real PostgreSQL)'
   })
 })
 
-describe.sequential(
-  'reviewHeadCheckRepository.recordRun in persist mode (real PostgreSQL)',
-  () => {
-    it('writes a head row with what was actually stored and whether the fact was written', async () => {
-      await repo.recordRun({
-        propertyId: PROP_A,
-        sourceEpoch: 2,
-        startedAt: ago(5_000),
-        completedAt: ago(3_000),
-        mode: 'head',
-        outcome: 'compared',
-        comparison,
-        persistence: {
-          outcome: 'stored',
-          storedNew: 1,
-          storedOther: 4,
-          failed: 1,
-          factWritten: true,
-        },
-      })
-
-      const rows = await pool.query(
-        `SELECT mode, review_count, created_count, updated_count, failed_count, result
-         FROM review_sync_runs WHERE property_id = $1`,
-        [PROP_A],
-      )
-      expect(rows.rows).toHaveLength(1)
-      expect(rows.rows[0]).toMatchObject({
-        mode: 'head',
-        review_count: 50,
-        created_count: 1,
-        updated_count: 4,
-        failed_count: 1,
-      })
-      expect(JSON.parse(rows.rows[0].result)).toMatchObject({
-        outcome: 'compared',
-        wouldPersist: 8,
-        persisted: 'stored',
+describe.sequential('reviewHeadCheckRepository.recordRun in persist mode (real PostgreSQL)', () => {
+  it('writes a head row with what was actually stored and whether the fact was written', async () => {
+    await repo.recordRun({
+      propertyId: PROP_A,
+      sourceEpoch: 2,
+      startedAt: ago(5_000),
+      completedAt: ago(3_000),
+      mode: 'head',
+      outcome: 'compared',
+      comparison,
+      persistence: {
+        outcome: 'stored',
         storedNew: 1,
         storedOther: 4,
         failed: 1,
         factWritten: true,
-      })
+      },
     })
 
-    it('records a check that stored nothing because a run was active as head with zero counts but the dark comparison', async () => {
-      await repo.recordRun({
-        propertyId: PROP_A,
-        sourceEpoch: 2,
-        startedAt: ago(5_000),
-        completedAt: ago(3_000),
-        mode: 'head',
-        outcome: 'compared',
-        comparison,
-        persistence: {
-          outcome: 'skipped_snapshot_active',
-          storedNew: 0,
-          storedOther: 0,
-          failed: 0,
-          factWritten: false,
-        },
-      })
+    const rows = await pool.query(
+      `SELECT mode, review_count, created_count, updated_count, failed_count, result
+         FROM review_sync_runs WHERE property_id = $1`,
+      [PROP_A],
+    )
+    expect(rows.rows).toHaveLength(1)
+    expect(rows.rows[0]).toMatchObject({
+      mode: 'head',
+      review_count: 50,
+      created_count: 1,
+      updated_count: 4,
+      failed_count: 1,
+    })
+    expect(JSON.parse(rows.rows[0].result)).toMatchObject({
+      outcome: 'compared',
+      wouldPersist: 8,
+      persisted: 'stored',
+      storedNew: 1,
+      storedOther: 4,
+      failed: 1,
+      factWritten: true,
+    })
+  })
 
-      const rows = await pool.query(
-        `SELECT created_count, updated_count, result FROM review_sync_runs WHERE property_id = $1`,
-        [PROP_A],
-      )
-      expect(rows.rows[0]).toMatchObject({ created_count: 0, updated_count: 0 })
-      expect(JSON.parse(rows.rows[0].result)).toMatchObject({
-        persisted: 'skipped_snapshot_active',
-        new: 2,
-        wouldPersist: 8,
+  it('records a check that stored nothing because a run was active as head with zero counts but the dark comparison', async () => {
+    await repo.recordRun({
+      propertyId: PROP_A,
+      sourceEpoch: 2,
+      startedAt: ago(5_000),
+      completedAt: ago(3_000),
+      mode: 'head',
+      outcome: 'compared',
+      comparison,
+      persistence: {
+        outcome: 'skipped_snapshot_active',
+        storedNew: 0,
+        storedOther: 0,
+        failed: 0,
         factWritten: false,
-      })
+      },
     })
-  },
-)
+
+    const rows = await pool.query(
+      `SELECT created_count, updated_count, result FROM review_sync_runs WHERE property_id = $1`,
+      [PROP_A],
+    )
+    expect(rows.rows[0]).toMatchObject({ created_count: 0, updated_count: 0 })
+    expect(JSON.parse(rows.rows[0].result)).toMatchObject({
+      persisted: 'skipped_snapshot_active',
+      new: 2,
+      wouldPersist: 8,
+      factWritten: false,
+    })
+  })
+})

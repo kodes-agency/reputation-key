@@ -54,7 +54,8 @@ export type ReviewCurrentReplyObservationPermit = Readonly<{
 }>
 
 export type ReviewReplyObservationAuthorityResult<T> =
-  Readonly<{ status: 'current'; value: T }> | Readonly<{ status: 'obsolete' }>
+  | Readonly<{ status: 'current'; value: T }>
+  | Readonly<{ status: 'obsolete' }>
 
 export type ReviewReplyObservationAuthority = Readonly<{
   withExactCurrent<T>(

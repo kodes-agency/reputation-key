@@ -84,7 +84,9 @@ export type ListingMoveRequest =
 
 /** What a failing step may ask the store to record. */
 export type SnapshotFailureRequest =
-  ReviewProviderSnapshotFailureCode | 'page_overlap' | 'review_edited'
+  | ReviewProviderSnapshotFailureCode
+  | 'page_overlap'
+  | 'review_edited'
 
 const LISTING_MOVES: ReadonlySet<SnapshotFailureRequest> = new Set<ListingMoveRequest>([
   'confirmation_set_changed',

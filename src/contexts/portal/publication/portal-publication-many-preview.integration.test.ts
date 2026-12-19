@@ -297,39 +297,36 @@ describe.sequential('publishPortalsChanges (real PostgreSQL, two tenants)', () =
   })
 })
 
-describe.sequential(
-  'publishPortalChanges refusals (real PostgreSQL, two tenants)',
-  () => {
-    it.each(READINESS_GATES.map((gate) => [gate.key, gate] as const))(
-      'refuses a Portal the readiness gate stops (%s) and writes nothing',
-      async (_key, gate) => {
-        const live = await seedReady(ORG_A, gate.seed)
-        await openChanges(live, 1)
-        await gate.sabotage?.(live)
-
-        await expect(
-          wire(gate.wire).publish({ portalId: live.portal }, ctxOf(ORG_A)),
-        ).rejects.toMatchObject({ code: gate.code })
-        await expectNothingWritten(live)
-      },
-    )
-
-    it('refuses a Portal that is not live, a role that cannot edit Portals and another organization', async () => {
-      const draft = await seedReady(ORG_A)
-      await openChanges(draft, 1)
-      await setState(draft, 'draft')
-      await expect(
-        wire().publish({ portalId: draft.portal }, ctxOf(ORG_A)),
-      ).rejects.toMatchObject({ code: 'invalid_publication_transition' })
-
-      const live = await seedReady(ORG_A)
+describe.sequential('publishPortalChanges refusals (real PostgreSQL, two tenants)', () => {
+  it.each(READINESS_GATES.map((gate) => [gate.key, gate] as const))(
+    'refuses a Portal the readiness gate stops (%s) and writes nothing',
+    async (_key, gate) => {
+      const live = await seedReady(ORG_A, gate.seed)
       await openChanges(live, 1)
+      await gate.sabotage?.(live)
+
       await expect(
-        wire().publish({ portalId: live.portal }, ctxOf(ORG_A, 'Member')),
-      ).rejects.toMatchObject({ code: 'forbidden' })
-      await expect(
-        wire().publish({ portalId: live.portal }, ctxOf(ORG_B)),
-      ).rejects.toMatchObject({ code: 'portal_not_found' })
-    })
-  },
-)
+        wire(gate.wire).publish({ portalId: live.portal }, ctxOf(ORG_A)),
+      ).rejects.toMatchObject({ code: gate.code })
+      await expectNothingWritten(live)
+    },
+  )
+
+  it('refuses a Portal that is not live, a role that cannot edit Portals and another organization', async () => {
+    const draft = await seedReady(ORG_A)
+    await openChanges(draft, 1)
+    await setState(draft, 'draft')
+    await expect(
+      wire().publish({ portalId: draft.portal }, ctxOf(ORG_A)),
+    ).rejects.toMatchObject({ code: 'invalid_publication_transition' })
+
+    const live = await seedReady(ORG_A)
+    await openChanges(live, 1)
+    await expect(
+      wire().publish({ portalId: live.portal }, ctxOf(ORG_A, 'Member')),
+    ).rejects.toMatchObject({ code: 'forbidden' })
+    await expect(
+      wire().publish({ portalId: live.portal }, ctxOf(ORG_B)),
+    ).rejects.toMatchObject({ code: 'portal_not_found' })
+  })
+})

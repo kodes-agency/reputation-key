@@ -19,7 +19,10 @@ export type KPIValue = Readonly<{
 }>
 
 export type MetricAvailabilityState =
-  'ready' | 'updating' | 'insufficient_data' | 'temporarily_unavailable'
+  | 'ready'
+  | 'updating'
+  | 'insufficient_data'
+  | 'temporarily_unavailable'
 
 export type KPIs = Readonly<{
   reviews: KPIValue

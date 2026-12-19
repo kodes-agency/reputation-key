@@ -14,10 +14,7 @@ useDefault = true
 # dump) that dominate scan time and hold no credentials.
 [[allowlists]]
 description = "Generated binary and dependency-graph artifacts"
-paths = [
-  '''^\.fallow/cache\.bin$''',
-  '''^graphify-out/graph\.json$''',
-]
+paths = ['''^\.fallow/cache\.bin$''', '''^graphify-out/graph\.json$''']
 
 # A content digest is a SHA-256 under a fixed key name inside an AI contract
 # migration, so a new one needs no entry here.
@@ -25,13 +22,8 @@ paths = [
 description = "Content digests in database migrations"
 condition = "AND"
 regexTarget = "match"
-paths = [
-  '''^drizzle/[0-9]{4}_[^/]+\.sql$''',
-  '''^src/shared/db/db-constructs\.sql$''',
-]
-regexes = [
-  '''^static_token_bearing_digest"?(?::\s*|\s*=\s*)["']?[0-9a-f]{64}["']?$''',
-]
+paths = ['''^drizzle/[0-9]{4}_[^/]+\.sql$''', '''^src/shared/db/db-constructs\.sql$''']
+regexes = ['''^static_token_bearing_digest"?(?::\s*|\s*=\s*)["']?[0-9a-f]{64}["']?$''']
 
 [[allowlists]]
 description = "Test tokens and fixtures"
@@ -80,20 +72,14 @@ regexTarget = "secret"
 paths = [
   '''^src/shared/ai-redaction/ai-structured-marker-detectors(-v1\.vectors\.json|\.test\.ts)$''',
 ]
-regexes = [
-  '''^sk_test_1234567890abcdefghijklmnop$''',
-]
+regexes = ['''^sk_test_1234567890abcdefghijklmnop$''']
 
 [[allowlists]]
 description = "CI dummy credentials"
 condition = "AND"
 regexTarget = "secret"
-paths = [
-  '''^\.github/workflows/(ci|simulation)\.yml$''',
-]
-regexes = [
-  '''^test-secret-at-least-32-characters-long-for-ci$''',
-]
+paths = ['''^\.github/workflows/(ci|simulation)\.yml$''']
+regexes = ['''^test-secret-at-least-32-characters-long-for-ci$''']
 
 [[allowlists]]
 description = "Environment variable names listed in source"
@@ -102,20 +88,14 @@ regexTarget = "secret"
 paths = [
   '''^(src/shared/config/production-secrets\.ts|\.railway/railway\.ts|services/ai-egress-gateway/runtime-secrets\.ts|services/ai-execution-admission/environment\.ts)$''',
 ]
-regexes = [
-  '''^AI_INTERNAL_MTLS_CA_B64$''',
-]
+regexes = ['''^AI_INTERNAL_MTLS_CA_B64$''']
 
 [[allowlists]]
 description = "Seed badge key"
 condition = "AND"
 regexTarget = "secret"
-paths = [
-  '''^src/contexts/badge/domain/seed-badges\.ts$''',
-]
-regexes = [
-  '''^avg_rating_45_this_month$''',
-]
+paths = ['''^src/contexts/badge/domain/seed-badges\.ts$''']
+regexes = ['''^avg_rating_45_this_month$''']
 
 [[allowlists]]
 description = "Documentation examples"
@@ -137,12 +117,8 @@ regexes = [
 description = "Local design-tool session ID"
 condition = "AND"
 regexTarget = "secret"
-paths = [
-  '''^\.impeccable/live/sessions/[0-9a-f]+\.jsonl$''',
-]
-regexes = [
-  '''^0f0af46b-4ed3-4d4b-b00e-7658f5de370e$''',
-]
+paths = ['''^\.impeccable/live/sessions/[0-9a-f]+\.jsonl$''']
+regexes = ['''^0f0af46b-4ed3-4d4b-b00e-7658f5de370e$''']
 
 [[rules]]
 id = "google-resource-name"

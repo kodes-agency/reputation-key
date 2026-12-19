@@ -55,7 +55,8 @@ export function goalStepDown(value: number): number | null {
 }
 
 type OwnNumberNote =
-  Readonly<{ kind: 'times'; times: number }> | Readonly<{ kind: 'under_half' }>
+  | Readonly<{ kind: 'times'; times: number }>
+  | Readonly<{ kind: 'under_half' }>
 
 /**
  * What the sheet says of a number the manager chose for themselves, against the

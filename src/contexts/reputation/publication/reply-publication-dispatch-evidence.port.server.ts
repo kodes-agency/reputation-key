@@ -15,7 +15,9 @@
 import type { OrganizationId, ReplyId } from '#/shared/domain/ids'
 
 export type ReplyDispatchEvidence =
-  'possibly_dispatched' | 'never_dispatched' | 'too_recent'
+  | 'possibly_dispatched'
+  | 'never_dispatched'
+  | 'too_recent'
 
 export type ReplyDispatchEvidenceInput = Readonly<{
   organizationId: OrganizationId

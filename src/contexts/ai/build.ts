@@ -233,7 +233,8 @@ export const buildAiContext = (input: AiContextBuildInput) => {
     reviewAnalysisProfileVersion: REVIEW_ANALYSIS_OPERATION_PROFILE.profileVersion,
   }
   let replyLanguageDetector:
-    Awaited<ReturnType<typeof createCld3ReplyLanguageDetector>> | undefined
+    | Awaited<ReturnType<typeof createCld3ReplyLanguageDetector>>
+    | undefined
   const resolveReplyLanguage = async (
     request: Parameters<GenerateReplySuggestionDependencies['resolveReplyLanguage']>[0],
   ) => {

@@ -40,7 +40,8 @@ export const REVIEW_NAME_TOKEN_RULES = Object.freeze({
 })
 
 export type NormalizedReviewCausePhrase =
-  Readonly<{ valid: true; value: string | null }> | Readonly<{ valid: false }>
+  | Readonly<{ valid: true; value: string | null }>
+  | Readonly<{ valid: false }>
 
 export function normalizeReviewCausePhrase(value: unknown): NormalizedReviewCausePhrase {
   if (value === null) return Object.freeze({ valid: true, value: null })

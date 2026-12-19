@@ -30,7 +30,12 @@ export type PortalDraftSaveOutcome = 'saved' | 'unchanged' | 'invalid'
 export type PortalDraftSave = () => Promise<PortalDraftSaveOutcome>
 
 export type PortalDraftAutosaveStatus =
-  'idle' | 'pending' | 'saving' | 'saved' | 'invalid' | 'error'
+  | 'idle'
+  | 'pending'
+  | 'saving'
+  | 'saved'
+  | 'invalid'
+  | 'error'
 
 export type PortalDraftAutosaveState = Readonly<{
   status: PortalDraftAutosaveStatus

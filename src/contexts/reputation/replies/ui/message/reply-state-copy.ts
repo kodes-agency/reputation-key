@@ -14,7 +14,10 @@ import { POLLED_PUBLICATION_STATES } from '../../../inbox/ui/page/inbox-cache-po
  * the second one (it is `terminal` + last error class `ambiguous`).
  */
 type ReplyCopyKey =
-  ReplyStatus | ReplyPublicationState | ReplyPublicationFailureClass | 'ambiguous_stopped'
+  | ReplyStatus
+  | ReplyPublicationState
+  | ReplyPublicationFailureClass
+  | 'ambiguous_stopped'
 
 /**
  * The reply state a chip is chosen from. `reconcileDueAt` is optional because a

@@ -18,7 +18,12 @@ export type InboxStatus = 'open' | 'closed'
 export type SourceType = 'review' | 'feedback'
 
 export type ReplyStatus =
-  'draft' | 'pending_approval' | 'approved' | 'published' | 'rejected' | 'publish_failed'
+  | 'draft'
+  | 'pending_approval'
+  | 'approved'
+  | 'published'
+  | 'rejected'
+  | 'publish_failed'
 
 export type ReplyPublicationState =
   | 'requested'
@@ -31,7 +36,9 @@ export type ReplyPublicationState =
   | 'cancelled'
 
 export type ReplyPublicationFailureClass =
-  'terminal_rejection' | 'retryable' | 'ambiguous'
+  | 'terminal_rejection'
+  | 'retryable'
+  | 'ambiguous'
 
 export type HandlingCycleOpenReason =
   | 'legacy_backfill'
@@ -103,7 +110,9 @@ export type HandlingCycleTransition = Readonly<{
   sourceRevision: number
   kind: HandlingCycleTransitionKind
   transitionReason:
-    HandlingCycleOpenReason | HandlingCycleCloseReason | ManualReopenReason
+    | HandlingCycleOpenReason
+    | HandlingCycleCloseReason
+    | ManualReopenReason
   actorType: HandlingCycleActorType
   actorUserId: UserId | null
   triggerEventId: string | null

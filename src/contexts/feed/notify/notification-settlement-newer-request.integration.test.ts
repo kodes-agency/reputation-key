@@ -54,64 +54,61 @@ const rejected = (): ConsumerEvent => ({
   recordedAt: OCCURRED_AT.toISOString(),
 })
 
-describe.sequential(
-  'a settling fact handled after the work was asked for again (real PostgreSQL)',
-  () => {
-    let held: HeldTransaction
+describe.sequential('a settling fact handled after the work was asked for again (real PostgreSQL)', () => {
+  let held: HeldTransaction
 
-    const approvalRequest = (name: string) =>
-      seedNotice(held.db, {
-        name,
-        organizationId: ORG,
-        userId: `approver-${name}`,
-        propertyId: PROPERTY,
-        createdAt: OCCURRED_AT,
-        type: 'reply.pending_approval',
-        resourceType: 'inbox_item',
-        resourceId: ITEM,
-      })
-
-    const depsWhereStillWaiting = (stillWaiting: ReadonlyArray<NotificationType>) => {
-      const deps = settlementDeps(held.db, { now: NOW, item: ITEM })
-      deps.workState.finished.mockImplementation(async ({ types }) =>
-        types.filter((type) => !stillWaiting.includes(type)),
-      )
-      return deps
-    }
-
-    beforeAll(async () => {
-      held = await holdTransaction()
-      await seedProperty(held.db, { id: PROPERTY, organizationId: ORG })
+  const approvalRequest = (name: string) =>
+    seedNotice(held.db, {
+      name,
+      organizationId: ORG,
+      userId: `approver-${name}`,
+      propertyId: PROPERTY,
+      createdAt: OCCURRED_AT,
+      type: 'reply.pending_approval',
+      resourceType: 'inbox_item',
+      resourceId: ITEM,
     })
 
-    afterAll(async () => {
-      await held?.rollBack()
+  const depsWhereStillWaiting = (stillWaiting: ReadonlyArray<NotificationType>) => {
+    const deps = settlementDeps(held.db, { now: NOW, item: ITEM })
+    deps.workState.finished.mockImplementation(async ({ types }) =>
+      types.filter((type) => !stillWaiting.includes(type)),
+    )
+    return deps
+  }
+
+  beforeAll(async () => {
+    held = await holdTransaction()
+    await seedProperty(held.db, { id: PROPERTY, organizationId: ORG })
+  })
+
+  afterAll(async () => {
+    await held?.rollBack()
+  })
+
+  it('leaves the newer approval request waiting', async () => {
+    await approvalRequest('resubmitted')
+    const deps = depsWhereStillWaiting(['reply.pending_approval'])
+
+    const outcome = await handleNotificationSettlementEvent(deps, rejected())
+
+    expect(deps.workState.finished).toHaveBeenCalledWith({
+      organizationId: ORG,
+      resourceId: ITEM,
+      types: ['reply.pending_approval'],
     })
+    expect(await settledAt(held.db, 'resubmitted')).toBeNull()
+    expect(await queuedMail(held.db, 'resubmitted')).toEqual(MAIL_QUEUED)
+    // The rule ran and decided: nothing to retry.
+    expect(outcome).toEqual({ status: 'applied' })
+  })
 
-    it('leaves the newer approval request waiting', async () => {
-      await approvalRequest('resubmitted')
-      const deps = depsWhereStillWaiting(['reply.pending_approval'])
+  it('still settles once the request is really finished', async () => {
+    await approvalRequest('finished')
 
-      const outcome = await handleNotificationSettlementEvent(deps, rejected())
+    await handleNotificationSettlementEvent(depsWhereStillWaiting([]), rejected())
 
-      expect(deps.workState.finished).toHaveBeenCalledWith({
-        organizationId: ORG,
-        resourceId: ITEM,
-        types: ['reply.pending_approval'],
-      })
-      expect(await settledAt(held.db, 'resubmitted')).toBeNull()
-      expect(await queuedMail(held.db, 'resubmitted')).toEqual(MAIL_QUEUED)
-      // The rule ran and decided: nothing to retry.
-      expect(outcome).toEqual({ status: 'applied' })
-    })
-
-    it('still settles once the request is really finished', async () => {
-      await approvalRequest('finished')
-
-      await handleNotificationSettlementEvent(depsWhereStillWaiting([]), rejected())
-
-      expect(await settledAt(held.db, 'finished')).toEqual(NOW)
-      expect(await queuedMail(held.db, 'finished')).toEqual(MAIL_CANCELLED)
-    })
-  },
-)
+    expect(await settledAt(held.db, 'finished')).toEqual(NOW)
+    expect(await queuedMail(held.db, 'finished')).toEqual(MAIL_CANCELLED)
+  })
+})

@@ -21,7 +21,12 @@ export type PortalRowAccess = Readonly<{
 }>
 
 export type PortalRowMenuItemId =
-  'results' | 'history' | 'review' | 'disable' | 'archive' | 'restore'
+  | 'results'
+  | 'history'
+  | 'review'
+  | 'disable'
+  | 'archive'
+  | 'restore'
 
 // No entry is destructive: disabling a page and archiving a Portal are both undone
 // (Review & publish, Restore), so their menu items are neutral like their

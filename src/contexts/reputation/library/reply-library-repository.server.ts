@@ -46,7 +46,8 @@ import type { ReplyLibraryRef, ReplyLibraryScope } from './contracts'
 import { reviewError } from '../domain/review-errors'
 
 type VoiceRow =
-  typeof organizationReplyVoices.$inferSelect | typeof propertyReplyVoices.$inferSelect
+  | typeof organizationReplyVoices.$inferSelect
+  | typeof propertyReplyVoices.$inferSelect
 type MutableVoiceSettings = {
   -readonly [Field in keyof ReplyVoiceSettings]?: ReplyVoiceSettings[Field]
 }

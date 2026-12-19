@@ -50,7 +50,9 @@ export type GoogleExecutionPermitAdmissionInput = Readonly<{
 }>
 
 export type GoogleExecutionPermitAdmissionCode =
-  'capability_killed' | 'authorization_denied' | 'authorization_changed'
+  | 'capability_killed'
+  | 'authorization_denied'
+  | 'authorization_changed'
 
 export type GoogleExecutionPermitAdmissionResult =
   | Readonly<{ ok: true; permit: AuthorizationExecutionPermit }>

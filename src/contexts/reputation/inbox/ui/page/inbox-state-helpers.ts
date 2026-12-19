@@ -20,7 +20,11 @@ export type InboxNavigate = (opts: {
 }) => void
 
 export type SelectedItemPresenceAction =
-  'keep' | 'remember' | 'close' | 'reset' | 'refresh'
+  | 'keep'
+  | 'remember'
+  | 'close'
+  | 'reset'
+  | 'refresh'
 
 /**
  * What an open item's departure from the loaded queue means, from its detail

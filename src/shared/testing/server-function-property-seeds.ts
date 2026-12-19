@@ -15,7 +15,11 @@ export type TestPortal = Readonly<{
 }>
 
 export type PropertyLifecycle =
-  'active' | 'suspended' | 'archived' | 'disconnecting' | 'purge_pending'
+  | 'active'
+  | 'suspended'
+  | 'archived'
+  | 'disconnecting'
+  | 'purge_pending'
 
 export type SeedPropertyOptions = Readonly<{
   name?: string

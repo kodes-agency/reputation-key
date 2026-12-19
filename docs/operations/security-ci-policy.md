@@ -172,7 +172,7 @@ Rules, enforced by the gates themselves:
 
 - Dependency audit: **none** (empty file). Prod tree: 0 high/critical
   (1 moderate + 2 low, esbuild dev-server issues via `better-auth →
-drizzle-kit` — build tooling, reported). Full tree: 11 high, 0 critical —
+  drizzle-kit` — build tooling, reported). Full tree: 11 high, 0 critical —
   all dev tooling (storybook/jest `brace-expansion`, `@tanstack/devtools-vite`
   `shell-quote`, shadcn CLI `fast-uri`/`postcss`, `sharp`, eslint
   `brace-expansion`); printed every run, burning down via Dependabot.

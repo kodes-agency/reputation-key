@@ -29,7 +29,11 @@ export type RouteBack = Readonly<{ to: string; label: string }>
  * which reads the address, writes the link.
  */
 export type RouteBackTarget =
-  'properties' | 'profile' | 'propertySettings' | 'portal' | RouteBack
+  | 'properties'
+  | 'profile'
+  | 'propertySettings'
+  | 'portal'
+  | RouteBack
 
 export type RouteNotice =
   /** The signed-in role cannot open `title`. */

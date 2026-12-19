@@ -3,7 +3,9 @@ const AUTOMATED_AGENT_PATTERN =
 const SPECULATIVE_PURPOSE_PATTERN = /prefetch|prerender/iu
 
 export type QualifiedScanExclusionReason =
-  'access_artifact_missing' | 'prefetch' | 'automated_agent'
+  | 'access_artifact_missing'
+  | 'prefetch'
+  | 'automated_agent'
 
 export type QualifiedScanRequestDecision =
   | Readonly<{ eligible: true }>

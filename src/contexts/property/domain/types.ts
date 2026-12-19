@@ -22,7 +22,10 @@ export type Property = Readonly<{
   googleConnectionId: GoogleConnectionId | null
   profileVersion: number
   googleBindingState:
-    'unbound' | 'account_confirmation_required' | 'active' | 'disconnected'
+    | 'unbound'
+    | 'account_confirmation_required'
+    | 'active'
+    | 'disconnected'
   /** Optional only during the expand/cutover window; constructors always set it. */
   googleReviewDestination?: PropertyGoogleReviewDestination
   /**

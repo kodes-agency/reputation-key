@@ -66,7 +66,11 @@ export type CheckInboxReviewOnGoogleInput = Readonly<{
  * - `rate_limited`: asked too often for this review or this Organization.
  */
 export type InboxGoogleCheckOutcome =
-  'reply_found' | 'no_reply' | 'unavailable' | 'not_checkable' | 'rate_limited'
+  | 'reply_found'
+  | 'no_reply'
+  | 'unavailable'
+  | 'not_checkable'
+  | 'rate_limited'
 
 export type CheckInboxReviewOnGoogleResult = Readonly<{
   outcome: InboxGoogleCheckOutcome

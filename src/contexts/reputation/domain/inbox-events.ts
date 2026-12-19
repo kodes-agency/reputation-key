@@ -364,7 +364,8 @@ export type InboxAssignmentRelease = Readonly<{
  * qualify for the Property.
  */
 export type InboxAssignmentReleaseReason =
-  'member_offboarded' | 'member_became_ineligible'
+  | 'member_offboarded'
+  | 'member_became_ineligible'
 
 /**
  * Content-free close fact for one release of a member's Inbox assignments.

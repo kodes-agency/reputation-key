@@ -6,10 +6,14 @@ const RESPONSE_TARGET_POLICY_VERSION = 1
 export type ResponseTargetKind = 'google_review_response' | 'private_feedback_handling'
 
 export type ResponseTargetPolicySource =
-  'builtin_default' | 'organization_policy' | 'property_override'
+  | 'builtin_default'
+  | 'organization_policy'
+  | 'property_override'
 
 export type ResponseTargetEligibility =
-  'measured' | 'legacy_unknown' | 'historical_onboarding'
+  | 'measured'
+  | 'legacy_unknown'
+  | 'historical_onboarding'
 
 export type ResponseTargetResult = 'on_time' | 'late' | 'cancelled'
 

@@ -316,7 +316,7 @@ the window enqueues nothing and only dates the next look
   6 hours cold, or the operator's base above that). A cold look is therefore
   always full, and so is any look when the base interval is above six hours.
   A skipped look wakes once, at `max(now + interval, lastReconciledAt + 6h -
-interval)`, which is the instant the look becomes full, instead of every 15
+  interval)`, which is the instant the look becomes full, instead of every 15
   minutes to skip again.
 - **Always full.** A Property with a coded failure still recorded
   (`review_sync_state.error_class`), so failure retries and the clearing of

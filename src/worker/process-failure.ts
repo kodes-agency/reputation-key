@@ -1,5 +1,8 @@
 export type WorkerTerminationTrigger =
-  'SIGTERM' | 'SIGINT' | 'unhandledRejection' | 'uncaughtException'
+  | 'SIGTERM'
+  | 'SIGINT'
+  | 'unhandledRejection'
+  | 'uncaughtException'
 
 type WorkerExitCode = 0 | 1
 

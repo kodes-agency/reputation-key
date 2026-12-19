@@ -405,7 +405,8 @@ export const connectGoogleAccount = (deps: ConnectGoogleAccountDeps) => {
     input: ConnectGoogleInput,
     facts: GoogleOAuthExchangeAttemptFacts,
     providerAuthorization:
-      Awaited<ReturnType<GoogleOAuthProviderCallAuthorizer>> | undefined,
+      | Awaited<ReturnType<GoogleOAuthProviderCallAuthorizer>>
+      | undefined,
   ): Promise<GoogleOAuthResult> => {
     let preserved = false
     try {

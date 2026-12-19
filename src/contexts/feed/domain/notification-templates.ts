@@ -431,9 +431,7 @@ const googleNeedsAttention = (body: string): RendererCopy => ({
   summary: 'Google connection needs attention',
 })
 
-const renderIntegrationReauthorizationRequired = (
-  p: NotificationPayload,
-): RendererCopy =>
+const renderIntegrationReauthorizationRequired = (p: NotificationPayload): RendererCopy =>
   p.reauthorizationCause === 'provider_revoked'
     ? {
         title: 'Reconnect Google',

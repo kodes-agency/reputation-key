@@ -19,7 +19,10 @@ export type MerchantAiPropertyOption = Readonly<{
   name: string
   defaultReplyLanguage?: string | null
   googleBindingState:
-    'unbound' | 'account_confirmation_required' | 'active' | 'disconnected'
+    | 'unbound'
+    | 'account_confirmation_required'
+    | 'active'
+    | 'disconnected'
 }>
 
 function MerchantAiGoogleSourceUnavailable() {

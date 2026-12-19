@@ -10,7 +10,10 @@ import type {
 
 /** Which call the guest last tried failed. At most one message shows at a time, in its own card. */
 export type ImmersiveResponseFailure =
-  'rating' | 'google' | 'note' | ResponseSectionFailure
+  | 'rating'
+  | 'google'
+  | 'note'
+  | ResponseSectionFailure
 
 /**
  * What just worked, read out where the guest is looking: in the section, or
@@ -18,7 +21,9 @@ export type ImmersiveResponseFailure =
  * response is its own notice: nothing earlier "remains saved".
  */
 export type ImmersiveResponseNotice =
-  ResponseSectionNotice | 'started-over' | 'started-over-after-removal'
+  | ResponseSectionNotice
+  | 'started-over'
+  | 'started-over-after-removal'
 
 /**
  * What "Your response" (board G07) needs from the page. The page binds the

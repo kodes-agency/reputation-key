@@ -141,196 +141,193 @@ function descriptor(input: {
   }
 }
 
-describe.sequential(
-  'AI execution admission of a review analysis (real PostgreSQL)',
-  () => {
-    const db = getDb()
-    const authority = createAiExecutionAdmissionAdapter({
-      pool: getPool(),
-      now: () => NOW,
+describe.sequential('AI execution admission of a review analysis (real PostgreSQL)', () => {
+  const db = getDb()
+  const authority = createAiExecutionAdmissionAdapter({
+    pool: getPool(),
+    now: () => NOW,
+  })
+  let fixture: AiAnalysisFixture
+  let controls: OpenAiExecutionControls
+
+  beforeAll(async () => {
+    controls = await openAiExecutionControls(db, { actorUserId: ACTOR_USER_ID })
+    fixture = await installAiAnalysisFixture({
+      db,
+      organizationId: ORGANIZATION_ID,
+      propertyId: PROPERTY_ID,
+      now: NOW,
     })
-    let fixture: AiAnalysisFixture
-    let controls: OpenAiExecutionControls
-
-    beforeAll(async () => {
-      controls = await openAiExecutionControls(db, { actorUserId: ACTOR_USER_ID })
-      fixture = await installAiAnalysisFixture({
-        db,
-        organizationId: ORGANIZATION_ID,
-        propertyId: PROPERTY_ID,
-        now: NOW,
-      })
-      // The consent's evidence names the Property's analysis head.
-      await db.insert(reviewAiAnalysisHeads).values({
-        organizationId: ORGANIZATION_ID,
-        propertyId: PROPERTY_ID,
-        sourceEpoch: SOURCE_EPOCH,
-        createdAt: NOW,
-        updatedAt: NOW,
-      })
-      await seedEnabledReviewAnalysis(db, {
-        organizationId: ORGANIZATION_ID,
-        propertyId: PROPERTY_ID,
-        authorizationLineageId: LINEAGE_ID,
-        analysisStartSequence: 0,
-        authorizedSourceEpoch: SOURCE_EPOCH,
-        reviewAnalysisRuntimeVersion: RUNTIME_PROFILE_VERSION,
-        providerDeploymentProfileVersion: PROVIDER_DEPLOYMENT_PROFILE_VERSION,
-        actorUserId: ACTOR_USER_ID,
-        occurredAt: NOW,
-      })
-      await db.insert(aiPropertyProcessingProfiles).values({
-        propertyId: PROPERTY_ID,
-        organizationId: ORGANIZATION_ID,
-        countryCode: 'US',
-        timezone: 'America/New_York',
-        processingRegion: 'global',
-        routingPolicyVersion: 1,
-        providerDeploymentProfileVersion: PROVIDER_DEPLOYMENT_PROFILE_VERSION,
-        sourceEpoch: SOURCE_EPOCH,
-        profileVersion: 1,
-        lifecycleState: 'active',
-        updatedAt: NOW,
-      })
+    // The consent's evidence names the Property's analysis head.
+    await db.insert(reviewAiAnalysisHeads).values({
+      organizationId: ORGANIZATION_ID,
+      propertyId: PROPERTY_ID,
+      sourceEpoch: SOURCE_EPOCH,
+      createdAt: NOW,
+      updatedAt: NOW,
     })
-
-    afterAll(async () => {
-      try {
-        await db
-          .delete(aiOperations)
-          .where(eq(aiOperations.organizationId, ORGANIZATION_ID))
-        await db
-          .delete(aiOrganizationCostWindows)
-          .where(eq(aiOrganizationCostWindows.organizationId, ORGANIZATION_ID))
-        await fixture.remove()
-      } finally {
-        await controls.restore()
-      }
+    await seedEnabledReviewAnalysis(db, {
+      organizationId: ORGANIZATION_ID,
+      propertyId: PROPERTY_ID,
+      authorizationLineageId: LINEAGE_ID,
+      analysisStartSequence: 0,
+      authorizedSourceEpoch: SOURCE_EPOCH,
+      reviewAnalysisRuntimeVersion: RUNTIME_PROFILE_VERSION,
+      providerDeploymentProfileVersion: PROVIDER_DEPLOYMENT_PROFILE_VERSION,
+      actorUserId: ACTOR_USER_ID,
+      occurredAt: NOW,
     })
-
-    /** A review at the claimed sequence and the analysis operation executing on it. */
-    async function executingAnalysis() {
-      const reviewId = randomUUID()
-      const operationId = randomUUID()
-      const permitId = randomUUID()
-      const global = requireControl(controls.heads, GLOBAL_SCOPE)
-      const provider = requireControl(controls.heads, PROVIDER_SCOPE)
-      const capability = requireControl(controls.heads, CAPABILITY_SCOPE)
-      await db.insert(reviews).values({
-        id: reviewId,
-        organizationId: ORGANIZATION_ID,
-        propertyId: PROPERTY_ID,
-        platform: 'google',
-        firstFetchedAt: NOW,
-        sourceEpoch: SOURCE_EPOCH,
-        sourceRevision: SOURCE_REVISION,
-        analysisSequence: CLAIMED_SEQUENCE,
-      })
-      await db.insert(reviewSourceContents).values({
-        reviewId,
-        organizationId: ORGANIZATION_ID,
-        propertyId: PROPERTY_ID,
-        platform: 'google',
-        externalId: `ai-admission-analysis-${reviewId}`,
-        externalLocationId: 'locations/ai-admission-analysis',
-        reviewerName: 'Synthetic reviewer',
-        rating: 2,
-        text: 'Synthetic review',
-        languageCode: 'en',
-        reviewedAt: NOW,
-        firstFetchedAt: NOW,
-        lastFetchedAt: NOW,
-        contentExpiresAt: new Date(NOW.getTime() + 30 * 24 * 60 * 60_000),
-        sourceEpoch: SOURCE_EPOCH,
-        sourceRevision: SOURCE_REVISION,
-        aiSourceByteLength: SOURCE_BYTES,
-        aiSourceDigest: SOURCE_DIGEST,
-      })
-      await db.insert(aiOperations).values({
-        id: operationId,
-        idempotencyScope: `analysis:${operationId}`,
-        idempotencyKey: operationId,
-        requestFingerprint: 'f'.repeat(64),
-        sourceDigest: SOURCE_DIGEST,
-        sourceByteCount: SOURCE_BYTES,
-        command: 'analysis',
-        capability: 'review_analysis',
-        organizationId: ORGANIZATION_ID,
-        propertyId: PROPERTY_ID,
-        actorUserId: null,
-        systemPrincipal: 'review_event_consumer',
-        reviewId,
-        originEventId: randomUUID(),
-        subjectHmac: 'd'.repeat(64),
-        subjectHmacKeyVersion: 'ai-admission-analysis-test-v1',
-        sourceEpoch: SOURCE_EPOCH,
-        sourceRevision: SOURCE_REVISION,
-        reviewedAtEpochMillis: NOW.getTime(),
-        analysisSequence: CLAIMED_SEQUENCE,
-        authorizationLineageId: LINEAGE_ID,
-        noticeVersion: MERCHANT_AI_NOTICE_VERSION,
-        noticeDigest: MERCHANT_AI_NOTICE_DIGEST,
-        evaluatedLanguage: 'en',
-        propertyProfileVersion: 1,
-        routingPolicyVersion: 1,
-        providerDeploymentProfileVersion: PROVIDER_DEPLOYMENT_PROFILE_VERSION,
-        operationProfileVersion: OPERATION_PROFILE_VERSION,
-        capabilityRuntimeProfileVersion: RUNTIME_PROFILE_VERSION,
-        sourcePolicyId: 'google-business-profile-source-policy-v1',
-        sourceCanonicalizerDigest: 'e'.repeat(64),
-        redactionProfileVersion: 'gbp-review-global-v1',
-        globalControlId: global.controlId,
-        globalControlGeneration: global.generation,
-        providerControlId: provider.controlId,
-        providerControlGeneration: provider.generation,
-        capabilityControlId: capability.controlId,
-        capabilityControlGeneration: capability.generation,
-        capabilityFences: { capability: 'review_analysis', reviewAnalysisEpoch: 1 },
-        routeKey: 'review-analysis',
-        state: 'executing',
-        executionAttempt: 1,
-        executionPermitId: permitId,
-        createdAt: NOW,
-        updatedAt: NOW,
-        expiresAt: new Date(NOW.getTime() + 60 * 60_000),
-        providerId: 'openai',
-        providerModel: 'synthetic-model-2026-10-01',
-        providerRequestProfileVersion: 'synthetic-request-profile-v1',
-        providerRequestProfileDigest: '1'.repeat(64),
-        vocabularyHintSetId: 'generic-service',
-        vocabularyHintSetVersion: 'review-vocabulary-hints-v1',
-        vocabularyHintSetDigest: '2'.repeat(64),
-        normalizationProfileVersion: 'review-analysis-normalization-v1',
-        normalizationProfileDigest: REVIEW_ANALYSIS_NORMALIZATION_DIGEST,
-      })
-      return { reviewId, operationId, permitId }
-    }
-
-    it('admits the executing analysis while the review stands at the sequence it was claimed on', async () => {
-      const subject = await executingAnalysis()
-
-      await expect(authority.authorize(descriptor(subject))).resolves.toMatchObject({
-        status: 'admitted',
-        admission: { operationId: subject.operationId, permitId: subject.permitId },
-      })
+    await db.insert(aiPropertyProcessingProfiles).values({
+      propertyId: PROPERTY_ID,
+      organizationId: ORGANIZATION_ID,
+      countryCode: 'US',
+      timezone: 'America/New_York',
+      processingRegion: 'global',
+      routingPolicyVersion: 1,
+      providerDeploymentProfileVersion: PROVIDER_DEPLOYMENT_PROFILE_VERSION,
+      sourceEpoch: SOURCE_EPOCH,
+      profileVersion: 1,
+      lifecycleState: 'active',
+      updatedAt: NOW,
     })
+  })
 
-    it('refuses once the review moved to a newer analysis sequence after the claim', async () => {
-      const subject = await executingAnalysis()
+  afterAll(async () => {
+    try {
       await db
-        .update(reviews)
-        .set({ analysisSequence: CLAIMED_SEQUENCE + 1 })
-        .where(eq(reviews.id, subject.reviewId))
+        .delete(aiOperations)
+        .where(eq(aiOperations.organizationId, ORGANIZATION_ID))
+      await db
+        .delete(aiOrganizationCostWindows)
+        .where(eq(aiOrganizationCostWindows.organizationId, ORGANIZATION_ID))
+      await fixture.remove()
+    } finally {
+      await controls.restore()
+    }
+  })
 
-      await expect(authority.authorize(descriptor(subject))).resolves.toEqual({
-        status: 'denied',
-        code: 'source_mismatch',
-      })
-      const [operation] = await db
-        .select({ costWindowId: aiOperations.costWindowId })
-        .from(aiOperations)
-        .where(eq(aiOperations.id, subject.operationId))
-      expect(operation?.costWindowId).toBeNull()
+  /** A review at the claimed sequence and the analysis operation executing on it. */
+  async function executingAnalysis() {
+    const reviewId = randomUUID()
+    const operationId = randomUUID()
+    const permitId = randomUUID()
+    const global = requireControl(controls.heads, GLOBAL_SCOPE)
+    const provider = requireControl(controls.heads, PROVIDER_SCOPE)
+    const capability = requireControl(controls.heads, CAPABILITY_SCOPE)
+    await db.insert(reviews).values({
+      id: reviewId,
+      organizationId: ORGANIZATION_ID,
+      propertyId: PROPERTY_ID,
+      platform: 'google',
+      firstFetchedAt: NOW,
+      sourceEpoch: SOURCE_EPOCH,
+      sourceRevision: SOURCE_REVISION,
+      analysisSequence: CLAIMED_SEQUENCE,
     })
-  },
-)
+    await db.insert(reviewSourceContents).values({
+      reviewId,
+      organizationId: ORGANIZATION_ID,
+      propertyId: PROPERTY_ID,
+      platform: 'google',
+      externalId: `ai-admission-analysis-${reviewId}`,
+      externalLocationId: 'locations/ai-admission-analysis',
+      reviewerName: 'Synthetic reviewer',
+      rating: 2,
+      text: 'Synthetic review',
+      languageCode: 'en',
+      reviewedAt: NOW,
+      firstFetchedAt: NOW,
+      lastFetchedAt: NOW,
+      contentExpiresAt: new Date(NOW.getTime() + 30 * 24 * 60 * 60_000),
+      sourceEpoch: SOURCE_EPOCH,
+      sourceRevision: SOURCE_REVISION,
+      aiSourceByteLength: SOURCE_BYTES,
+      aiSourceDigest: SOURCE_DIGEST,
+    })
+    await db.insert(aiOperations).values({
+      id: operationId,
+      idempotencyScope: `analysis:${operationId}`,
+      idempotencyKey: operationId,
+      requestFingerprint: 'f'.repeat(64),
+      sourceDigest: SOURCE_DIGEST,
+      sourceByteCount: SOURCE_BYTES,
+      command: 'analysis',
+      capability: 'review_analysis',
+      organizationId: ORGANIZATION_ID,
+      propertyId: PROPERTY_ID,
+      actorUserId: null,
+      systemPrincipal: 'review_event_consumer',
+      reviewId,
+      originEventId: randomUUID(),
+      subjectHmac: 'd'.repeat(64),
+      subjectHmacKeyVersion: 'ai-admission-analysis-test-v1',
+      sourceEpoch: SOURCE_EPOCH,
+      sourceRevision: SOURCE_REVISION,
+      reviewedAtEpochMillis: NOW.getTime(),
+      analysisSequence: CLAIMED_SEQUENCE,
+      authorizationLineageId: LINEAGE_ID,
+      noticeVersion: MERCHANT_AI_NOTICE_VERSION,
+      noticeDigest: MERCHANT_AI_NOTICE_DIGEST,
+      evaluatedLanguage: 'en',
+      propertyProfileVersion: 1,
+      routingPolicyVersion: 1,
+      providerDeploymentProfileVersion: PROVIDER_DEPLOYMENT_PROFILE_VERSION,
+      operationProfileVersion: OPERATION_PROFILE_VERSION,
+      capabilityRuntimeProfileVersion: RUNTIME_PROFILE_VERSION,
+      sourcePolicyId: 'google-business-profile-source-policy-v1',
+      sourceCanonicalizerDigest: 'e'.repeat(64),
+      redactionProfileVersion: 'gbp-review-global-v1',
+      globalControlId: global.controlId,
+      globalControlGeneration: global.generation,
+      providerControlId: provider.controlId,
+      providerControlGeneration: provider.generation,
+      capabilityControlId: capability.controlId,
+      capabilityControlGeneration: capability.generation,
+      capabilityFences: { capability: 'review_analysis', reviewAnalysisEpoch: 1 },
+      routeKey: 'review-analysis',
+      state: 'executing',
+      executionAttempt: 1,
+      executionPermitId: permitId,
+      createdAt: NOW,
+      updatedAt: NOW,
+      expiresAt: new Date(NOW.getTime() + 60 * 60_000),
+      providerId: 'openai',
+      providerModel: 'synthetic-model-2026-10-01',
+      providerRequestProfileVersion: 'synthetic-request-profile-v1',
+      providerRequestProfileDigest: '1'.repeat(64),
+      vocabularyHintSetId: 'generic-service',
+      vocabularyHintSetVersion: 'review-vocabulary-hints-v1',
+      vocabularyHintSetDigest: '2'.repeat(64),
+      normalizationProfileVersion: 'review-analysis-normalization-v1',
+      normalizationProfileDigest: REVIEW_ANALYSIS_NORMALIZATION_DIGEST,
+    })
+    return { reviewId, operationId, permitId }
+  }
+
+  it('admits the executing analysis while the review stands at the sequence it was claimed on', async () => {
+    const subject = await executingAnalysis()
+
+    await expect(authority.authorize(descriptor(subject))).resolves.toMatchObject({
+      status: 'admitted',
+      admission: { operationId: subject.operationId, permitId: subject.permitId },
+    })
+  })
+
+  it('refuses once the review moved to a newer analysis sequence after the claim', async () => {
+    const subject = await executingAnalysis()
+    await db
+      .update(reviews)
+      .set({ analysisSequence: CLAIMED_SEQUENCE + 1 })
+      .where(eq(reviews.id, subject.reviewId))
+
+    await expect(authority.authorize(descriptor(subject))).resolves.toEqual({
+      status: 'denied',
+      code: 'source_mismatch',
+    })
+    const [operation] = await db
+      .select({ costWindowId: aiOperations.costWindowId })
+      .from(aiOperations)
+      .where(eq(aiOperations.id, subject.operationId))
+    expect(operation?.costWindowId).toBeNull()
+  })
+})

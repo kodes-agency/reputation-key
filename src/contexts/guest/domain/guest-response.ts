@@ -28,7 +28,12 @@ import type {
 } from '#/shared/domain/ids'
 
 export type GuestResponseStatus =
-  'pending' | 'submitted' | 'corrected' | 'moderated' | 'deleted' | 'expired'
+  | 'pending'
+  | 'submitted'
+  | 'corrected'
+  | 'moderated'
+  | 'deleted'
+  | 'expired'
 
 /**
  * Server-resolved experience that was actually in force for the initial rating.

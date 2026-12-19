@@ -25,7 +25,8 @@ export const HISTORY_FILTERS: ReadonlyArray<
 
 /** Where a page edit stands: still in the draft, or published in a version. */
 export type DraftState =
-  Readonly<{ kind: 'draft' }> | Readonly<{ kind: 'published'; version: number }>
+  | Readonly<{ kind: 'draft' }>
+  | Readonly<{ kind: 'published'; version: number }>
 
 /** Versions beyond these newest ones fold into one line on All. */
 const VISIBLE_VERSIONS_ON_ALL = 2

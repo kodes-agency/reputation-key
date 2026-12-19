@@ -45,7 +45,8 @@ export const inboxExcludeRestatedRevisionTargetsCommandSpec: OperatorCommandSpec
   })
 
 type Plan =
-  Readonly<{ ok: true; propertyId: string }> | Readonly<{ ok: false; error: string }>
+  | Readonly<{ ok: true; propertyId: string }>
+  | Readonly<{ ok: false; error: string }>
 
 export function planInboxExcludeRestatedRevisionTargets(args: OperatorArgs): Plan {
   return planActionWithPropertyId(args, ACTION)
