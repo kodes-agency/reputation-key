@@ -45,13 +45,23 @@ export function logTrendPopulationReadFailure(
   logger: Pick<LoggerPort, 'warn'> | undefined,
   error: unknown,
 ): void {
+  logReadFailure(logger, TREND_POPULATION_READ_FAILED, LOG_MESSAGE, error)
+}
+
+/** Warns with the event, the error's name and its code: never a message, statement or stack. */
+export function logReadFailure(
+  logger: Pick<LoggerPort, 'warn'> | undefined,
+  event: string,
+  message: string,
+  error: unknown,
+): void {
   const errorCode = codeOf(error)
   logger?.warn(
     {
-      event: TREND_POPULATION_READ_FAILED,
+      event,
       errorName: nameOf(error),
       ...(errorCode === undefined ? {} : { errorCode }),
     },
-    LOG_MESSAGE,
+    message,
   )
 }

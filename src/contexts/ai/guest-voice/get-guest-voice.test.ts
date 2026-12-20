@@ -1,546 +1,447 @@
-import { describe, expect, it, vi } from 'vitest'
-import { mentionRefKey } from './ai-guest-voice-facts.port.server'
-import { organizationId, propertyId } from '#/shared/domain/ids'
-import { buildTestAuthContext } from '#/shared/testing/fixtures'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as evidence from '#/contexts/ai/application/read-models/guest-voice-v2-evidence'
 import {
-  ORGANIZATION_ID,
-  END,
   AC,
-  id,
-  counted,
   analysed,
+  consent,
+  counted,
+  END,
+  excluded,
   harness,
-  input,
-  drafted,
+  id,
+  itemOf,
+  MANAGER,
 } from '#/contexts/ai/guest-voice/read.test-fixtures'
+import { GUEST_VOICE_CONTRACT, type GuestVoicePageRead } from './contracts'
 
-describe('readGuestVoiceV2 authorization and gates', () => {
-  const forbidden = { _tag: 'AiError', code: 'forbidden' }
+afterEach(() => vi.restoreAllMocks())
 
-  it('refuses a manager with no grant on the Property before any AI state is read', async () => {
-    const { read, facts, readMerchantAuthorization } = harness({
-      grants: [propertyId('22222222-2222-4222-8222-222222222223')],
-    })
-    const manager = buildTestAuthContext({
-      organizationId: ORGANIZATION_ID,
-      role: 'PropertyManager',
-    })
+/** The 30 days a '30d' read selects. */
+const SELECTED = { startLocalDate: '2026-07-22', endLocalDate: END }
+const thirtyDays = { range: '30d' as const }
 
-    await expect(read({ ...input, actor: manager })).rejects.toMatchObject(forbidden)
-    expect(readMerchantAuthorization).not.toHaveBeenCalled()
-    expect(facts.hasV3Analyses).not.toHaveBeenCalled()
+function recentRows(page: GuestVoicePageRead) {
+  if (!('latestReviews' in page))
+    throw new Error(`expected recent rows, got ${page.status}`)
+  return page
+}
+
+/** Ten assessed complaints about the air conditioning: a year that proves patterns. */
+function busyYear() {
+  const days = Array.from(
+    { length: 10 },
+    (_, n) => `2026-08-${String(n + 1).padStart(2, '0')}`,
+  )
+  return {
+    population: days.map((day, n) => counted(n + 1, day)),
+    analysed: days.map((day, n) => analysed(n + 1, day, [{ issueGroupId: AC }])),
+  }
+}
+
+describe('every response is marked and leaves nothing of a read it may not show', () => {
+  it('refuses a reader without the grant before the Inbox side is touched', async () => {
+    const h = harness({ grants: [] })
+
+    await expect(h.read({ actor: MANAGER })).rejects.toMatchObject({ code: 'forbidden' })
+    expect(h.inboxSearch).not.toHaveBeenCalled()
+    expect(h.dataReads()).toEqual([])
   })
 
-  it('refuses a reader who belongs to another Organization', async () => {
-    const { read, facts } = harness()
-    const foreign = buildTestAuthContext({
-      organizationId: organizationId('11111111-1111-4111-8111-111111111112'),
-      role: 'AccountAdmin',
-    })
-
-    await expect(read({ ...input, actor: foreign })).rejects.toMatchObject(forbidden)
-    expect(facts.hasV3Analyses).not.toHaveBeenCalled()
-  })
-
-  it('refuses a range the page does not offer', async () => {
-    const { read } = harness()
-
-    await expect(
-      read({ ...input, range: 'all' as unknown as typeof input.range }),
-    ).rejects.toThrow(TypeError)
-  })
-
-  it('answers disabled, reading no data, when review analysis is not authorized', async () => {
-    const { read, facts, readTrendPopulation } = harness({
-      capabilities: ['property_trends'],
-    })
-
-    await expect(read(input)).resolves.toEqual({ status: 'disabled' })
-    expect(facts.hasV3Analyses).not.toHaveBeenCalled()
-    expect(readTrendPopulation).not.toHaveBeenCalled()
-  })
-
-  // The switch-on (2026-10-30): a consent recorded before it lapses at the deploy. Nothing is
-  // analysed for the Property until an AccountAdmin confirms the served notice, so Guest voice
-  // says AI is off (and the AI settings are where it is confirmed), not "being prepared".
   it.each([
+    [{ consent: null }, { status: 'disabled' }],
+    [{ localDate: null }, { status: 'failed', reason: 'calendar' }],
     [
-      'a notice no longer in force',
-      { noticeVersion: 'merchant-ai-notice-2026-10-17.v1' },
+      { populationFor: () => ({ status: 'policy_unavailable' }) },
+      { status: 'failed', reason: 'source' },
     ],
-    ['a digest that is not the notice’s', { noticeDigest: 'f'.repeat(64) }],
     [
-      'the deployment profile that was replaced',
-      { providerDeploymentProfileVersion: 'private-beta-global-v1' },
+      { populationFor: () => ({ status: 'limit_exceeded' }) },
+      { status: 'unknown_total' },
     ],
-  ])(
-    'answers disabled, reading no data, for a consent recorded under %s',
-    async (_name, consent) => {
-      const { read, facts, readTrendPopulation } = harness({ consent })
+  ])('answers %j as a marked variant without counts', async (options, expected) => {
+    const h = harness(options)
 
-      await expect(read(input)).resolves.toEqual({ status: 'disabled' })
-      expect(facts.hasV3Analyses).not.toHaveBeenCalled()
-      expect(readTrendPopulation).not.toHaveBeenCalled()
-    },
-  )
-
-  it('answers not_v3, reading no reviews, for a Property with no v3 analysis', async () => {
-    const { read, facts, readTrendPopulation } = harness({ hasV3: false })
-
-    await expect(read(input)).resolves.toEqual({ status: 'not_v3' })
-    expect(facts.readFacts).not.toHaveBeenCalled()
-    expect(readTrendPopulation).not.toHaveBeenCalled()
+    await expect(h.read()).resolves.toEqual({
+      contract: GUEST_VOICE_CONTRACT,
+      ...expected,
+    })
+    expect(h.inboxSearch).not.toHaveBeenCalled()
   })
 
-  it('is preparing while the Property’s calendar, Review or the analysis cannot answer', async () => {
-    await expect(harness({ localDate: null }).read(input)).resolves.toEqual({
-      status: 'preparing',
+  it('answers scope_changed when the authority will not hold still', async () => {
+    const h = harness({ population: [counted(1, '2026-08-18')] })
+    h.readMerchantAuthorization
+      .mockResolvedValueOnce(consent())
+      .mockResolvedValueOnce(consent({ authorizedSourceEpoch: 8 }))
+      .mockResolvedValueOnce(consent({ authorizedSourceEpoch: 9 }))
+
+    await expect(h.read(thirtyDays)).resolves.toEqual({
+      contract: GUEST_VOICE_CONTRACT,
+      status: 'failed',
+      reason: 'scope_changed',
     })
-    await expect(
-      harness({ populationFor: () => ({ status: 'policy_unavailable' }) }).read(input),
-    ).resolves.toEqual({ status: 'preparing' })
-    await expect(
-      harness({
-        population: Array.from({ length: 12 }, (_, i) => counted(i + 1, '2026-08-10')),
-        facts: null,
-      }).read(input),
-    ).resolves.toEqual({ status: 'preparing' })
-    await expect(
-      harness({
-        population: Array.from({ length: 12 }, (_, i) => counted(i + 1, '2026-08-10')),
-        facts: {
-          coverage: {
-            settledAnalysisCount: 0,
-            expectedAnalysisCount: 5,
-            awaitingAnalysisCount: 5,
-          },
-        },
-      }).read(input),
-    ).resolves.toEqual({ status: 'preparing' })
   })
 })
 
-describe('readGuestVoiceV2 the page', () => {
-  // Sixty-five reviews with text in the last 30 days: the first window holds enough.
-  const population = Array.from({ length: 65 }, (_, i) =>
-    counted(i + 1, '2026-08-10', { rating: i < 5 ? 2 : 5 }),
-  )
-  const reviews = population.map((review) =>
-    analysed(
-      review.analysisSequence,
-      review.localDate,
-      review.analysisSequence <= 5 ? [{}] : [],
-      { rating: review.rating },
-    ),
-  )
+describe('the ordered period rules', () => {
+  it('states a period with no reviews as known zeroes, with nothing to link', async () => {
+    const h = harness()
 
-  it('chooses the window itself and counts what the analysis says of the reviews Review counted', async () => {
-    const { read, readTrendPopulation, facts } = harness({
-      population,
-      facts: { reviews },
-      sentences: new Map(
-        [1, 2, 3, 4, 5].map((n) => [
-          mentionRefKey({ reviewId: id(n), mentionOrdinal: 0 }),
-          [2],
-        ]),
-      ),
-    })
+    const page = recentRows(await h.read(thirtyDays))
 
-    const draft = drafted(await read(input))
-
-    expect(draft.read).toMatchObject({
-      status: 'ready',
+    expect(page).toMatchObject({
+      contract: GUEST_VOICE_CONTRACT,
+      status: 'coverage_only',
       window: '30d',
-      endLocalDate: END,
-      startLocalDate: '2026-07-22',
-      windowProvisional: false,
-      comparisonProvisional: false,
-      basis: { textReviewCount: 65, starOnlyCount: 0 },
-    })
-    // The 12 months before the window are read with it: one read of two years.
-    expect(readTrendPopulation).toHaveBeenCalledTimes(1)
-    expect(readTrendPopulation).toHaveBeenCalledWith(
-      expect.objectContaining({ startLocalDate: '2024-08-21', endLocalDate: END }),
-    )
-    expect(facts.readFacts).toHaveBeenCalledWith(expect.anything(), {
-      startLocalDate: '2025-07-22',
-      endLocalDate: END,
-    })
-    if (draft.read.status !== 'ready') throw new Error('expected a ready page')
-    expect(draft.read.fixFirst).toHaveLength(1)
-    expect(draft.read.fixFirst[0]).toMatchObject({
-      issueId: AC,
-      title: 'Air conditioning — not working',
-      statistics: { reviewCount: 5, textReviewCount: 65 },
-    })
-  })
-
-  it('reads the sentences each candidate quote cites, and drops one whose are not stored', async () => {
-    const { read, facts } = harness({
-      population,
-      facts: { reviews },
-      sentences: new Map([
-        [mentionRefKey({ reviewId: id(1), mentionOrdinal: 0 }), [1, 3]],
-        [mentionRefKey({ reviewId: id(2), mentionOrdinal: 0 }), []],
-      ]),
-    })
-
-    const draft = drafted(await read(input))
-
-    expect(facts.readMentionSentences).toHaveBeenCalledTimes(1)
-    const asked = vi.mocked(facts.readMentionSentences).mock.calls[0]
-    expect(asked?.[1]).toEqual(
-      expect.arrayContaining([
-        { reviewId: id(1), sourceRevision: 1, analysisSequence: 1, mentionOrdinal: 0 },
-      ]),
-    )
-    const slot = draft.evidence.find((entry) => entry.section === 'fixFirst')
-    expect(slot?.candidates.map((c) => [c.reviewId, c.sentenceNumbers])).toEqual([
-      [id(1), [1, 3]],
-    ])
-  })
-
-  it('does not count an analysis of a review Review no longer holds in that version', async () => {
-    const stale = analysed(1, '2026-08-10', [{}, {}])
-    const { read } = harness({
-      population: population.slice(1),
-      facts: { reviews: [stale, ...reviews.slice(1)] },
-    })
-
-    const draft = drafted(await read(input))
-
-    if (draft.read.status !== 'ready') throw new Error('expected a ready page')
-    expect(draft.read.basis.textReviewCount).toBe(64)
-    expect(draft.read.fixFirst[0]?.statistics.reviewCount).toBe(4)
-  })
-
-  it('makes the figures provisional while a review with text still awaits its analysis', async () => {
-    const { read } = harness({
-      population,
-      facts: { reviews: reviews.slice(1) },
-    })
-
-    const draft = drafted(await read(input))
-
-    if (draft.read.status !== 'ready') throw new Error('expected a ready page')
-    expect(draft.read.windowProvisional).toBe(true)
-    expect(draft.read.comparisonProvisional).toBe(true)
-    expect(draft.read.whatChanged).toEqual([])
-  })
-
-  it('shows final figures while only older history still awaits its analysis', async () => {
-    const { read } = harness({
-      population,
-      facts: {
-        reviews,
-        coverage: {
-          settledAnalysisCount: 60,
-          expectedAnalysisCount: 65,
-          awaitingAnalysisCount: 5,
-        },
-      },
-    })
-
-    const draft = drafted(await read(input))
-
-    expect(draft.read.status === 'ready' && draft.read.windowProvisional).toBe(false)
-    expect(draft.read.status === 'ready' && draft.read.comparisonProvisional).toBe(false)
-  })
-
-  it('keeps the window final while only the 12 months before it still await analysis', async () => {
-    const { read } = harness({
-      population: [...population, counted(900, '2026-03-01')],
-      facts: { reviews },
-    })
-
-    const draft = drafted(await read(input))
-
-    if (draft.read.status !== 'ready') throw new Error('expected a ready page')
-    expect(draft.read.windowProvisional).toBe(false)
-    expect(draft.read.comparisonProvisional).toBe(true)
-    expect(draft.read.whatChanged).toEqual([])
-    expect(draft.read.seriousConcerns.coverage).toBe('complete')
-    expect(draft.read.fixFirst[0]?.statistics.reviewCount).toBe(5)
-  })
-
-  it('reads the window the manager asked for with the 12 months before it', async () => {
-    const { read, readTrendPopulation, facts } = harness({
-      population,
-      facts: { reviews },
-    })
-
-    const draft = drafted(await read({ ...input, range: '90d' }))
-
-    expect(draft.read.status === 'ready' && draft.read.window).toBe('90d')
-    expect(readTrendPopulation).toHaveBeenCalledWith(
-      expect.objectContaining({ startLocalDate: '2025-05-23' }),
-    )
-    expect(facts.readFacts).toHaveBeenCalledWith(expect.anything(), {
-      startLocalDate: '2025-05-23',
-      endLocalDate: END,
-    })
-  })
-
-  it('claims no change when there are too many reviews to read two years, and reads one', async () => {
-    const { read, readTrendPopulation, facts } = harness({
-      population,
-      facts: { reviews },
-      populationFor: (request) =>
-        request.startLocalDate < '2025-08-21'
-          ? { status: 'limit_exceeded' }
-          : { status: 'complete', reviews: population, hasEvidenceBeforeStart: false },
-    })
-
-    const draft = drafted(await read(input))
-
-    expect(readTrendPopulation).toHaveBeenCalledTimes(2)
-    expect(facts.readFacts).toHaveBeenCalledWith(expect.anything(), {
-      startLocalDate: '2026-07-22',
-      endLocalDate: END,
-    })
-    expect(draft.read.status === 'ready' && draft.read.whatChanged).toEqual([])
-  })
-
-  it('answers preparing when even the window alone is too full to read', async () => {
-    const { read } = harness({ populationFor: () => ({ status: 'limit_exceeded' }) })
-
-    await expect(read(input)).resolves.toEqual({ status: 'preparing' })
-  })
-})
-
-describe('readGuestVoiceV2 a Property too young for patterns', () => {
-  // Review lists its reviews oldest first.
-  const few = [
-    counted(4, '2026-08-15', { rating: 5 }),
-    counted(3, '2026-08-16', { rating: 2 }),
-    counted(2, '2026-08-17', { rating: 4, hasText: false }),
-    counted(1, '2026-08-18', { rating: 5 }),
-  ]
-
-  it('says how many reviews with text there are, and lists the latest, newest first', async () => {
-    const { read } = harness({
-      population: few,
-      facts: {
-        reviews: [
-          analysed(1, '2026-08-18', [{ polarity: 'positive' }]),
-          analysed(3, '2026-08-16', [{ namesPerson: 'team_member' }]),
-        ],
-      },
-    })
-
-    const draft = drafted(await read(input))
-
-    expect(draft.read).toMatchObject({
-      status: 'not_enough_reviews',
-      readModelVersion: 'guest-voice-read-v2',
-      textReviewCount: 3,
+      inboxSearch: 'permitted',
+      seriousConcerns: null,
+      allReviewCount: 0,
+      latestReviewCount: 0,
       latestReviews: [],
     })
-    // Newest first. Words only for the one whose analysis is in and names nobody: one has
-    // only stars, one names a team member, and one is not analysed yet.
-    // Each carries the revision it was counted at, which the quote is checked against.
-    expect(draft.latest).toEqual([
-      {
-        reviewId: id(1),
-        reviewedAt: '2026-08-18',
-        rating: 5,
-        mayShowText: true,
-        sourceRevision: 1,
+    expect(page.coverage.selected).toEqual({
+      ...SELECTED,
+      liveReviewCount: 0,
+      textReviewCount: 0,
+      starOnlyCount: 0,
+      breakdown: {
+        status: 'known',
+        analysedTextReviewCount: 0,
+        pendingTextReviewCount: 0,
+        unavailableTextReviewCount: 0,
       },
-      {
-        reviewId: id(2),
-        reviewedAt: '2026-08-17',
-        rating: 4,
-        mayShowText: false,
-        sourceRevision: 1,
-      },
-      {
-        reviewId: id(3),
-        reviewedAt: '2026-08-16',
-        rating: 2,
-        mayShowText: false,
-        sourceRevision: 1,
-      },
+    })
+    expect(page.coverage.annual).toEqual({ status: 'below_ten', textReviewCount: 0 })
+    expect(h.inboxItemIds).not.toHaveBeenCalled()
+  })
+
+  it('counts ratings without a comment and links them on a small Property', async () => {
+    const h = harness({
+      population: [
+        counted(1, '2026-08-10', { hasText: false }),
+        counted(2, '2026-08-12', { hasText: false, rating: 3 }),
+      ],
+    })
+
+    const page = recentRows(await h.read(thirtyDays))
+
+    expect(page.status).toBe('coverage_only')
+    expect(page.coverage.selected).toMatchObject({
+      liveReviewCount: 2,
+      textReviewCount: 0,
+      starOnlyCount: 2,
+    })
+    expect(page.allReviewCount).toBe(2)
+    expect(page.latestReviews).toEqual([
+      { inboxItemId: itemOf(id(2)), reviewedAt: '2026-08-12', rating: 3, text: null },
+      { inboxItemId: itemOf(id(1)), reviewedAt: '2026-08-10', rating: 5, text: null },
+    ])
+    expect(h.inboxSearch).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows proved counts and recent rows while the read is still starting', async () => {
+    const h = harness({
+      head: 'missing_review_head',
+      population: [
+        counted(1, '2026-08-10'),
+        counted(2, '2026-08-11', { hasText: false }),
+      ],
+    })
+
+    const page = recentRows(await h.read(thirtyDays))
+
+    expect(page.status).toBe('preparing')
+    expect(page.coverage.selected).toMatchObject({
+      liveReviewCount: 2,
+      textReviewCount: 1,
+      breakdown: { status: 'unknown', reason: 'starting' },
+    })
+    expect(page.latestReviews.map((row) => row.inboxItemId)).toEqual([
+      itemOf(id(2)),
+      itemOf(id(1)),
     ])
   })
 
-  it('lists no words of a review whose name a manager set aside with its mention', async () => {
-    const { read } = harness({
-      population: few,
-      facts: {
-        reviews: [
-          // The mention that named a team member is gone from the mentions left, but the
-          // review's text still holds the name: the flag stands.
-          analysed(1, '2026-08-18', [{ polarity: 'positive' }], { namesAPerson: true }),
-          analysed(3, '2026-08-16', [{ polarity: 'negative' }]),
-        ],
-      },
+  it('reads one assessed comment without mentions as a small Property with no reports', async () => {
+    const h = harness({
+      population: [counted(1, '2026-08-10')],
+      analysed: [analysed(1, '2026-08-10')],
     })
 
-    const draft = drafted(await read(input))
+    const page = recentRows(await h.read(thirtyDays))
 
-    expect(draft.latest.map((review) => [review.reviewId, review.mayShowText])).toEqual([
-      [id(1), false],
-      [id(2), false],
-      [id(3), true],
-    ])
-  })
-
-  it('applies the same rule to a window the manager chose', async () => {
-    const { read, facts } = harness({ population: few, facts: { reviews: [] } })
-
-    const draft = drafted(await read({ ...input, range: '30d' }))
-
-    expect(draft.read.status).toBe('not_enough_reviews')
-    expect(facts.readMentionSentences).not.toHaveBeenCalled()
-  })
-})
-
-describe('bounded explicit small-state eligibility', () => {
-  it('reads the year when the initial bounded range has too few comments to establish eligibility', async () => {
-    const reviews = [analysed(1, '2026-08-18', [{}]), analysed(2, '2026-01-01')]
-    const { read, readTrendPopulation, facts } = harness({
-      populationFor: (request) =>
-        request.startLocalDate === '2025-07-22'
-          ? { status: 'limit_exceeded' }
-          : {
-              status: 'complete',
-              reviews:
-                request.startLocalDate === '2026-07-22'
-                  ? [counted(1, '2026-08-18')]
-                  : [counted(2, '2026-01-01'), counted(1, '2026-08-18')],
-            },
-      facts: { reviews },
-    })
-    const draft = drafted(await read({ ...input, range: '30d' }))
-    expect(readTrendPopulation).toHaveBeenCalledTimes(3)
-    expect(facts.readFacts).toHaveBeenCalledWith(expect.anything(), {
-      startLocalDate: '2026-07-22',
-      endLocalDate: END,
-    })
-    expect(readTrendPopulation.mock.calls.map(([r]) => r.startLocalDate)).toEqual([
-      '2025-07-22',
-      '2026-07-22',
-      '2025-08-21',
-    ])
-    expect(draft.read).toMatchObject({
+    expect(page).toMatchObject({
       status: 'not_enough_reviews',
-      textReviewCount: 2,
-      allReviewCount: 1,
-      context: { basis: { textReviewCount: 1 } },
+      seriousConcerns: { items: [], additionalItems: [], groupCount: 0, reviewCount: 0 },
+      latestReviewCount: 1,
     })
+    expect(page.coverage.selected.breakdown).toMatchObject({ analysedTextReviewCount: 1 })
   })
-  it('refuses to invent a year count when that bounded eligibility read also exceeds the ceiling', async () => {
-    const { read } = harness({
+
+  it('keeps every serious report of a small Property, a reason without an issue included', async () => {
+    const h = harness({
+      population: [counted(1, '2026-08-10'), counted(2, '2026-08-11')],
+      analysed: [
+        analysed(1, '2026-08-10', [], { urgentReason: 'health' }),
+        analysed(2, '2026-08-11', [{ issueGroupId: AC }], { urgentReason: 'safety' }),
+      ],
+    })
+
+    const page = await h.read(thirtyDays)
+
+    if (page.status !== 'not_enough_reviews') throw new Error(page.status)
+    expect(page.seriousConcerns).toMatchObject({ groupCount: 2, reviewCount: 2 })
+    expect(page.seriousConcerns.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          issueId: null,
+          urgentReason: 'health',
+          title: 'Reported health concern',
+          reviewCount: 1,
+          lastReportedLocalDate: '2026-08-10',
+        }),
+        expect.objectContaining({ issueId: AC, urgentReason: 'safety', reviewCount: 1 }),
+      ]),
+    )
+  })
+
+  it('separates twelve final exclusions from an empty period and links none', async () => {
+    const days = Array.from(
+      { length: 12 },
+      (_, n) => `2026-08-${String(n + 1).padStart(2, '0')}`,
+    )
+    const h = harness({
+      population: days.map((day, n) => counted(n + 1, day)),
+      excluded: days.map((day, n) => excluded(n + 1, day)),
+    })
+
+    const page = recentRows(await h.read(thirtyDays))
+
+    expect(page).toMatchObject({ status: 'coverage_only', seriousConcerns: null })
+    expect(page.coverage.selected.breakdown).toEqual({
+      status: 'known',
+      analysedTextReviewCount: 0,
+      pendingTextReviewCount: 0,
+      unavailableTextReviewCount: 12,
+    })
+    // Twelve comments prove the year: this is not a small Property, so nothing is linked.
+    expect(page.coverage.annual).toEqual({ status: 'qualified', textReviewCount: 12 })
+    expect(page.latestReviews).toEqual([])
+    expect(h.inboxItemIds).not.toHaveBeenCalled()
+  })
+
+  it('links nothing when the year cannot prove the Property small', async () => {
+    const rows = [counted(1, '2026-08-10'), counted(2, '2026-08-11')]
+    const h = harness({
+      analysed: [analysed(1, '2026-08-10'), analysed(2, '2026-08-11')],
       populationFor: (request) =>
-        request.startLocalDate === '2026-07-22'
-          ? { status: 'complete', reviews: [] }
+        request.startLocalDate === SELECTED.startLocalDate
+          ? { status: 'complete', reviews: rows, hasEvidenceBeforeStart: false }
           : { status: 'limit_exceeded' },
     })
-    expect(await read({ ...input, range: '30d' })).toEqual({ status: 'preparing' })
+
+    const page = recentRows(await h.read(thirtyDays))
+
+    expect(page.status).toBe('not_enough_reviews')
+    expect(page.coverage.annual).toEqual({ status: 'unknown' })
+    expect(page.coverage.comparison).toEqual({ status: 'not_covered' })
+    expect(page.latestReviews).toEqual([])
+    expect(h.inboxItemIds).not.toHaveBeenCalled()
   })
-})
 
-describe('bounded high-volume check-in reads', () => {
-  it.each([128, 20_000])(
-    'joins only the chosen Review population from %i synthetic reviews',
-    async (total) => {
-      const population = Array.from({ length: total }, (_, n) =>
-        counted(n + 1, n < (total === 128 ? 96 : 5_000) ? '2026-08-01' : '2026-01-01'),
-      )
-      const analyses = population.map((r, n) => analysed(n + 1, r.localDate, [{}]))
-      const { read, readTrendPopulation } = harness({
-        populationFor: (request) => {
-          const here = population.filter((r) => r.localDate >= request.startLocalDate)
-          return here.length >= 10_001
-            ? { status: 'limit_exceeded' }
-            : { status: 'complete', reviews: here }
-        },
-        facts: {
-          reviews: analyses,
-          coverage: {
-            settledAnalysisCount: total,
-            expectedAnalysisCount: total,
-            awaitingAnalysisCount: 0,
-          },
-        },
-      })
-      const draft = drafted(await read(input))
-      if (draft.read.status !== 'ready') throw new Error('expected ready')
-      expect(draft.read.basis).toMatchObject({
-        textReviewCount: total === 128 ? 96 : 5_000,
-        analysedTextReviewCount: total === 128 ? 96 : 5_000,
-      })
-      expect(draft.read.ratingTrend.months.reduce((n, m) => n + m.reviewCount, 0)).toBe(
-        total === 128 ? 96 : 5_000,
-      )
-      expect(readTrendPopulation).toHaveBeenCalledTimes(total === 128 ? 1 : 3)
-      expect(draft.read.window).toBe(total === 128 ? '30d' : '90d')
-    },
-  )
-})
+  it('keeps proved reports beside a breakdown it cannot know', async () => {
+    const h = harness({
+      population: [counted(1, '2026-08-10'), counted(2, '2026-08-11', { size: null })],
+      analysed: [analysed(1, '2026-08-10', [], { urgentReason: 'health' })],
+    })
 
-describe('calendar history never clips the selected rolling year', () => {
-  it('retains the first selected day when the year fallback starts before the oldest calendar month', async () => {
-    const population = [
-      counted(1, '2025-08-21'),
-      ...Array.from({ length: 9 }, (_, n) => counted(n + 2, '2026-08-01')),
+    const page = await h.read(thirtyDays)
+
+    if (page.status !== 'coverage_only') throw new Error(page.status)
+    expect(page.coverage.selected.breakdown).toEqual({
+      status: 'unknown',
+      reason: 'size_unknown',
+    })
+    expect(page.seriousConcerns).toMatchObject({ groupCount: 1, coverage: 'partial' })
+  })
+
+  it('draws the full page with no example candidates and no lookups', async () => {
+    const planners = [
+      vi.spyOn(evidence, 'planIssueExamples'),
+      vi.spyOn(evidence, 'planConcernExamples'),
+      vi.spyOn(evidence, 'planRecentExamples'),
+      vi.spyOn(evidence, 'pickEvidenceCandidates'),
+      vi.spyOn(evidence, 'pickUrgentEvidenceCandidates'),
     ]
-    const reviews = population.map((r, n) =>
-      analysed(n + 1, r.localDate, [{}], { urgentReason: n === 0 ? 'health' : null }),
-    )
-    const { read, facts } = harness({
-      populationFor: (request) =>
-        request.startLocalDate < '2025-08-21'
-          ? { status: 'limit_exceeded' }
-          : { status: 'complete', reviews: population },
-      facts: { reviews },
-    })
-    const draft = drafted(await read({ ...input, range: '365d' }))
-    expect(facts.readFacts).toHaveBeenCalledWith(expect.anything(), {
-      startLocalDate: '2025-08-21',
-      endLocalDate: END,
-    })
-    expect(draft.read).toMatchObject({
-      status: 'ready',
-      windowProvisional: false,
-      comparisonProvisional: false,
-      basis: { textReviewCount: 10, analysedTextReviewCount: 10 },
-      seriousConcerns: { groupCount: 1, reviewCount: 1 },
-    })
+    const h = harness(busyYear())
+
+    const page = await h.read(thirtyDays)
+
+    if (page.status !== 'ready') throw new Error(page.status)
+    expect(page.coverage.annual).toEqual({ status: 'qualified', textReviewCount: 10 })
+    expect(page.fixFirst.map((card) => card.issueId)).toEqual([AC])
+    expect(page).not.toHaveProperty('latestReviews')
+    for (const planner of planners) expect(planner).not.toHaveBeenCalled()
+    expect(h.inboxItemIds).not.toHaveBeenCalled()
+    expect(h.currentSourceMembers).not.toHaveBeenCalled()
+    expect(h.inboxSearch).toHaveBeenCalledTimes(1)
   })
 })
 
-describe('small-state page context', () => {
-  const population = [counted(1, '2026-08-18')]
-  const reviews = [analysed(1, '2026-08-18', [{}], { urgentReason: 'health' })]
-  it('keeps the year eligibility count but scopes small-state concerns, latest and basis to the explicit range', async () => {
-    const { read } = harness({
-      population: [counted(1, '2026-08-18'), counted(2, '2026-01-01')],
-      facts: {
-        reviews: [
-          ...reviews,
-          analysed(2, '2026-01-01', [{}], { urgentReason: 'safety' }),
-        ],
-      },
-    })
-    const draft = drafted(await read({ ...input, range: '30d' }))
-    expect(draft.read).toMatchObject({
-      status: 'not_enough_reviews',
-      textReviewCount: 2,
-      allReviewCount: 1,
-      latestReviewCount: 1,
-      context: {
-        startLocalDate: '2026-07-22',
-        basis: { textReviewCount: 1, analysedTextReviewCount: 1 },
-      },
-      seriousConcerns: { groupCount: 1, reviewCount: 1, coverage: 'complete' },
-    })
-    expect(draft.latest.map((r) => r.reviewId)).toEqual([id(1)])
+describe('recent rows follow the reader and the source', () => {
+  const small = () => ({
+    population: [
+      counted(1, '2026-08-10'),
+      counted(2, '2026-08-12'),
+      counted(3, '2026-08-12'),
+      counted(4, '2026-07-30', { hasText: false }),
+      counted(5, '2026-07-01'), // before the selection
+    ],
+    analysed: [analysed(1, '2026-08-10')],
   })
-  it('returns preparing instead of a quiet zero when a small-state facts read fails', async () => {
-    expect(await harness({ population, facts: null }).read(input)).toEqual({
-      status: 'preparing',
+
+  it('takes the latest local day, then the higher ID, three at most', async () => {
+    const planner = vi.spyOn(evidence, 'planRecentExamples')
+    const h = harness(small())
+
+    const page = recentRows(await h.read(thirtyDays))
+
+    expect(planner).toHaveBeenCalledTimes(1)
+
+    expect(page.latestReviews.map((row) => row.inboxItemId)).toEqual([
+      itemOf(id(3)),
+      itemOf(id(2)),
+      itemOf(id(1)),
+    ])
+    expect(page).toMatchObject({ allReviewCount: 4, latestReviewCount: 3 })
+    expect(h.inboxItemIds).toHaveBeenCalledWith([id(3), id(2), id(1), id(4)])
+  })
+
+  it('keeps the counts and drops every link for a reader who may not search', async () => {
+    const h = harness({ ...small(), inboxSearch: 'denied' })
+
+    const page = recentRows(await h.read(thirtyDays))
+
+    expect(page).toMatchObject({
+      inboxSearch: 'denied',
+      allReviewCount: 4,
+      latestReviewCount: 0,
+      latestReviews: [],
     })
+    expect(h.inboxItemIds).not.toHaveBeenCalled()
+    expect(h.inboxSearch).toHaveBeenCalledTimes(1)
+    expect(h.readTrendPopulation).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops links found for a reader refused while they were looked up', async () => {
+    const h = harness(small())
+    h.inboxSearch.mockResolvedValueOnce('permitted').mockResolvedValueOnce('denied')
+
+    const page = recentRows(await h.read(thirtyDays))
+
+    expect(h.inboxItemIds).toHaveBeenCalledTimes(1)
+    expect(page).toMatchObject({
+      inboxSearch: 'denied',
+      allReviewCount: 4,
+      latestReviewCount: 0,
+      latestReviews: [],
+    })
+  })
+
+  it('reads the membership once more when a row the Inbox opens is no longer the source', async () => {
+    const h = harness(small())
+    h.currentSourceMembers.mockResolvedValueOnce({
+      status: 'checked',
+      members: new Set([id(2), id(1)]),
+    })
+
+    const page = recentRows(await h.read(thirtyDays))
+
+    // The fresh read's rows, every one confirmed; nothing of the first read is spliced in.
+    expect(page.latestReviews.map((row) => row.inboxItemId)).toEqual([
+      itemOf(id(3)),
+      itemOf(id(2)),
+      itemOf(id(1)),
+    ])
+    expect(page).toMatchObject({ allReviewCount: 4, latestReviewCount: 3 })
+    expect(h.readTrendPopulation).toHaveBeenCalledTimes(2)
+    expect(h.readInteractiveFacts).toHaveBeenCalledTimes(2)
+    expect(h.currentSourceMembers).toHaveBeenCalledTimes(2)
+  })
+
+  it('answers scope_changed, with no figure, when the membership moves again', async () => {
+    const h = harness(small())
+    const moved = { status: 'checked' as const, members: new Set<string>() }
+    h.currentSourceMembers.mockResolvedValueOnce(moved).mockResolvedValueOnce(moved)
+
+    await expect(h.read(thirtyDays)).resolves.toEqual({
+      contract: GUEST_VOICE_CONTRACT,
+      status: 'failed',
+      reason: 'scope_changed',
+    })
+    // One fresh read per chain: never a third.
+    expect(h.readTrendPopulation).toHaveBeenCalledTimes(2)
+    expect(h.currentSourceMembers).toHaveBeenCalledTimes(2)
+  })
+
+  it('shares the one fresh read with an authority that moved', async () => {
+    const h = harness(small())
+    // The authority moves once and then holds: only the moved membership is left to refuse.
+    h.readMerchantAuthorization
+      .mockResolvedValueOnce(consent())
+      .mockResolvedValue(consent({ authorizedSourceEpoch: 8 }))
+    h.currentSourceMembers
+      .mockResolvedValueOnce({
+        status: 'checked',
+        members: new Set([id(3), id(2), id(1)]),
+      })
+      .mockResolvedValueOnce({ status: 'checked', members: new Set() })
+
+    await expect(h.read(thirtyDays)).resolves.toEqual({
+      contract: GUEST_VOICE_CONTRACT,
+      status: 'failed',
+      reason: 'scope_changed',
+    })
+    expect(h.readTrendPopulation).toHaveBeenCalledTimes(2)
+  })
+
+  it('reads nothing again for items the reader may not open', async () => {
+    const h = harness(small())
+    h.inboxItemIds.mockResolvedValueOnce(new Map([[id(3), itemOf(id(3))]]))
+
+    const page = recentRows(await h.read(thirtyDays))
+
+    expect(page).toMatchObject({
+      inboxSearch: 'permitted',
+      allReviewCount: 4,
+      latestReviewCount: 1,
+    })
+    expect(h.readTrendPopulation).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads nothing again when Review cannot confirm the sources, and releases no row', async () => {
+    const h = harness(small())
+    h.currentSourceMembers.mockResolvedValueOnce({ status: 'read_failed' })
+
+    const page = recentRows(await h.read(thirtyDays))
+
+    expect(page).toMatchObject({
+      allReviewCount: 4,
+      latestReviewCount: 0,
+      latestReviews: [],
+    })
+    expect(h.readTrendPopulation).toHaveBeenCalledTimes(1)
+  })
+
+  it('withholds a refused reader nothing it may see but answers nothing it may not', async () => {
+    const h = harness(small())
+    h.propertyAccess.mockResolvedValueOnce(['22222222-2222-4222-8222-222222222222'])
+    h.propertyAccess.mockResolvedValueOnce([])
+
+    await expect(h.read({ ...thirtyDays, actor: MANAGER })).rejects.toMatchObject({
+      code: 'forbidden',
+    })
+    // The links were looked up before the final gate, but nothing left with them.
+    expect(h.inboxItemIds).toHaveBeenCalledTimes(1)
   })
 })

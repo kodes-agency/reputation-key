@@ -3,21 +3,24 @@ import { replyScopeEffects } from '#/contexts/reputation/public-api'
 // analysis are written the way production writes them, then read back as the page's facts
 // and, through the use case, as the page itself. Review's own count of the Property's
 // reviews is the one thing stood in for. Every row is invented; no guest's words exist
-// here, only ids, stars, topics and the numbers of sentences.
+// here, only ids, stars, topics and states. The interactive read's own cases are in
+// ai-guest-voice-facts-interactive.adapter.integration.test.ts.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { and, eq } from 'drizzle-orm'
 import { aiPropertyIssueGroups, properties } from '#/shared/db/schema'
 import { getDb, type Database } from '#/shared/db'
+import { holdTransaction } from '#/shared/db/testing/held-transaction'
 import { organizationId, propertyId, reviewId, userId } from '#/shared/domain/ids'
 import { buildTestAuthContext } from '#/shared/testing/fixtures'
-import { mentionRefKey } from './ai-guest-voice-facts.port.server'
+import type { AiGuestVoiceFactsPort } from './ai-guest-voice-facts.port.server'
 import { joinWindows } from './guest-voice-v2-join.server'
+import { GUEST_VOICE_CONTRACT } from './contracts'
 import {
   createReadGuestVoiceV2,
-  type GuestVoiceV2Response,
+  type ReadGuestVoiceV2Dependencies,
 } from './get-guest-voice.server'
 import { createReadGuestVoiceDetail } from './get-detail.server'
-import type { ReadGuestVoiceV2Dependencies } from './get-guest-voice.server'
+import type { GuestVoiceLinkAccess } from './get-read-context.server'
 import { createAiAuthorizationAdapter } from '../consent/ai-authorization.adapter.server'
 import { createAiPropertyCalendarAdapter } from './ai-property-calendar.adapter.server'
 import { createAiGuestVoiceFactsAdapter } from './ai-guest-voice-facts.adapter.server'
@@ -45,6 +48,9 @@ const AIR_CONDITIONING = {
   issue: 'not working',
   sentences: [2],
 } as const
+
+/** The table a mention's cited sentences live in; no interactive read may touch it. */
+const SENTENCE_TABLE = 'ai_review_analysis_mention_sentences'
 
 /** Ten invented reviews: nine in October, and one from the November before. */
 const REVIEWS: readonly SeededReview[] = [
@@ -129,6 +135,19 @@ const REVIEWS: readonly SeededReview[] = [
     ],
   },
 ]
+
+/** A drizzle logger that keeps the text of every statement the code under test sends. */
+function statementLog() {
+  const statements: string[] = []
+  return {
+    statements,
+    logger: {
+      logQuery(query: string) {
+        statements.push(query)
+      },
+    },
+  }
+}
 
 describe.sequential('Guest voice 2.0 read through the real stores (PostgreSQL)', () => {
   const db: Database = getDb()
@@ -253,34 +272,38 @@ describe.sequential('Guest voice 2.0 read through the real stores (PostgreSQL)',
     expect(read?.unavailable).toEqual([])
   })
 
-  it('reads the sentences each mention cites, in order', async () => {
-    const sentences = await facts.readMentionSentences(scope, [
-      {
-        reviewId: seededReviewId(IDS, 5),
-        sourceRevision: 1,
-        analysisSequence: 5,
-        mentionOrdinal: 0,
-      },
-      {
-        reviewId: seededReviewId(IDS, 1),
-        sourceRevision: 1,
-        analysisSequence: 1,
-        mentionOrdinal: 0,
-      },
-      // A mention that does not exist cites nothing.
-      {
-        reviewId: seededReviewId(IDS, 1),
-        sourceRevision: 1,
-        analysisSequence: 1,
-        mentionOrdinal: 7,
-      },
-    ])
+  it('gives the interactive read the weekly facts of the same period, and no sentence', async () => {
+    const period = { startLocalDate: '2026-10-01', endLocalDate: '2026-10-31' }
+    const comments = REVIEWS.map((review) => ({
+      reviewId: seededReviewId(IDS, review.index),
+      sourceRevision: 1,
+      analysisSequence: review.index,
+    }))
+    const log = statementLog()
+    const held = await holdTransaction({ logger: log.logger })
+    const logged = createAiGuestVoiceFactsAdapter(held.db)
+    try {
+      const weekly = await logged.readFacts(scope, period)
+      const interactive = await logged.readInteractiveFacts(scope, period, comments)
 
-    expect(Object.fromEntries(sentences)).toEqual({
-      [mentionRefKey({ reviewId: seededReviewId(IDS, 5), mentionOrdinal: 0 })]: [1, 2],
-      [mentionRefKey({ reviewId: seededReviewId(IDS, 1), mentionOrdinal: 0 })]: [2],
-    })
-    await expect(facts.readMentionSentences(scope, [])).resolves.toEqual(new Map())
+      if (interactive.status !== 'readable') throw new Error('expected readable facts')
+      expect(interactive.coverage).toEqual(weekly?.coverage)
+      expect(interactive.reviews).toEqual(weekly?.reviews)
+      expect(interactive.unavailable).toEqual(weekly?.unavailable)
+      expect(interactive.groups).toEqual(weekly?.groups)
+      expect(new Set(interactive.outcomes.values())).toEqual(new Set(['recorded']))
+      expect(interactive.retryRead).toBe('not_needed')
+    } finally {
+      await held.rollBack()
+    }
+    expect(log.statements.length).toBeGreaterThan(0)
+    expect(log.statements.filter((text) => text.includes(SENTENCE_TABLE))).toEqual([])
+    // The sentence read is gone from the port, not merely unused.
+    expect(Object.keys(facts).sort()).toEqual([
+      'hasV3Analyses',
+      'readFacts',
+      'readInteractiveFacts',
+    ])
   })
 
   it('reads nothing of a Property that is not the reader’s', async () => {
@@ -326,8 +349,24 @@ describe.sequential('Guest voice 2.0 read through the real stores (PostgreSQL)',
   })
 
   describe('as the page', () => {
-    function pageDependencies(): ReadGuestVoiceV2Dependencies {
-      // Review's count of the Property's reviews: every seeded review, with text, on its day.
+    /** A reader without Inbox search: no lookup of an item may run. */
+    const NO_SEARCH: GuestVoiceLinkAccess = {
+      inboxSearch: async () => 'denied',
+      readers: {
+        inboxItemIds: async () => {
+          throw new Error('no Inbox lookup without search')
+        },
+        currentSourceMembers: async () => {
+          throw new Error('no source check without search')
+        },
+      },
+    }
+
+    function pageDependencies(
+      pageFacts: Pick<AiGuestVoiceFactsPort, 'readInteractiveFacts'> = facts,
+    ): ReadGuestVoiceV2Dependencies {
+      // Review's count of the Property's reviews: every seeded review, with text, on its
+      // day, each within the size the analysis reads.
       const population = REVIEWS.map((review) => ({
         reviewId: reviewId(seededReviewId(IDS, review.index)),
         sourceRevision: 1,
@@ -335,6 +374,7 @@ describe.sequential('Guest voice 2.0 read through the real stores (PostgreSQL)',
         localDate: review.reviewedAt.toISOString().slice(0, 10),
         hasText: true,
         rating: review.rating,
+        analysisSizeEligible: true,
       })).sort((left, right) => left.localDate.localeCompare(right.localDate))
       return {
         propertyAccess: async () => [],
@@ -345,7 +385,7 @@ describe.sequential('Guest voice 2.0 read through the real stores (PostgreSQL)',
           replyScopeEffects,
         ),
         calendar: createAiPropertyCalendarAdapter(db),
-        facts,
+        facts: pageFacts,
         reviewSources: {
           readTrendPopulation: async (request) => ({
             status: 'complete' as const,
@@ -358,6 +398,7 @@ describe.sequential('Guest voice 2.0 read through the real stores (PostgreSQL)',
           }),
         },
         nowEpochMillis: () => Date.UTC(2026, 9, 25, 16, 0, 0),
+        logger: { warn: () => undefined },
       }
     }
     function pageInput(range: 'auto' | '30d' = 'auto') {
@@ -370,47 +411,42 @@ describe.sequential('Guest voice 2.0 read through the real stores (PostgreSQL)',
           role: 'AccountAdmin',
         }),
         range,
+        links: NO_SEARCH,
       }
     }
     function readPage(range: 'auto' | '30d' = 'auto') {
       return createReadGuestVoiceV2(pageDependencies())(pageInput(range))
     }
-
-    function draftOf(response: GuestVoiceV2Response) {
-      if (response.status !== 'drafted')
-        throw new Error(`expected a draft: ${response.status}`)
-      return response.draft
+    async function fullPage() {
+      const page = await readPage('30d')
+      if (page.status !== 'ready') throw new Error(`expected a full page: ${page.status}`)
+      return page
     }
 
     it('draws what the analysis says of the Property’s reviews', async () => {
-      const draft = draftOf(await readPage('30d'))
-      const page = draft.read
-      if (page.status !== 'ready') throw new Error('expected a ready page')
+      const page = await fullPage()
 
-      expect(page).toMatchObject({
-        window: '30d',
+      // Review counted nine comments in the window; the locked facts assessed all of them.
+      expect(page.coverage.selected).toEqual({
         startLocalDate: '2026-09-26',
         endLocalDate: '2026-10-25',
-        // Review counted nine reviews in the window; the analysis has all of them.
-        basis: { textReviewCount: 9, starOnlyCount: 0 },
-        windowProvisional: false,
-        comparisonProvisional: false,
+        liveReviewCount: 9,
+        textReviewCount: 9,
+        starOnlyCount: 0,
+        breakdown: {
+          status: 'known',
+          analysedTextReviewCount: 9,
+          pendingTextReviewCount: 0,
+          unavailableTextReviewCount: 0,
+        },
       })
       // Four reviews with an analysis say air conditioning is not working: three at two
       // stars, and the fourth too, each counted once.
+      expect(page.fixFirst.map((item) => item.statistics.reviewCount)).toEqual([4])
       expect(
-        page.fixFirst.map((item) => [item.title, item.statistics.reviewCount]),
-      ).toEqual([['Air conditioning — not working', 4]])
-      expect(page.fixFirst[0]?.causes).toEqual(['Not working'])
-      expect(page.urgent.map((item) => [item.title, item.urgentReason])).toEqual([
-        ['Balcony railing — loose', 'safety'],
-      ])
+        page.seriousConcerns.items.map((item) => [item.urgentReason, item.reviewCount]),
+      ).toEqual([['safety', 1]])
       expect(page.staffPraise?.reviewCount).toBe(1)
-      // One review each, so by name.
-      expect(page.watch.map((item) => item.title)).toEqual([
-        'Balcony railing — loose',
-        'Staff and service — slow',
-      ])
     })
 
     it('returns not_found for an existing issue at another Property in the same Organization', async () => {
@@ -445,7 +481,11 @@ describe.sequential('Guest voice 2.0 read through the real stores (PostgreSQL)',
             endLocalDate: '2026-10-25',
             target: { kind: 'issue', issueId: otherIssueId, sense: 'complaint' },
           }),
-        ).toEqual({ status: 'not_found' })
+        ).toEqual({
+          contract: GUEST_VOICE_CONTRACT,
+          status: 'not_found',
+          inboxSearch: 'denied',
+        })
       } finally {
         await db
           .delete(aiPropertyIssueGroups)
@@ -455,13 +495,12 @@ describe.sequential('Guest voice 2.0 read through the real stores (PostgreSQL)',
     })
 
     it('reads issue, topic and concern details from the same live facts with dated counts', async () => {
-      const page = draftOf(await readPage('30d')).read
-      if (page.status !== 'ready') throw new Error('expected ready page')
+      const page = await fullPage()
       const readDetail = createReadGuestVoiceDetail(pageDependencies())
       const base = {
         ...pageInput('30d'),
-        startLocalDate: page.startLocalDate,
-        endLocalDate: page.endLocalDate,
+        startLocalDate: page.coverage.selected.startLocalDate,
+        endLocalDate: page.coverage.selected.endLocalDate,
       }
       const issueId = page.fixFirst[0]?.issueId
       if (!issueId) throw new Error('expected issue')
@@ -469,10 +508,9 @@ describe.sequential('Guest voice 2.0 read through the real stores (PostgreSQL)',
         ...base,
         target: { kind: 'issue', issueId, sense: 'complaint' },
       })
-      if (issue.status !== 'drafted') throw new Error('expected detail')
-      expect(issue.draft.read.drawer).toMatchObject({
+      if (issue.status !== 'ready') throw new Error('expected detail')
+      expect(issue.drawer).toMatchObject({
         kind: 'issue',
-        title: 'Air conditioning — not working',
         lastMentionedLocalDate: '2026-10-17',
         commentComparison: {
           population: 'current_analysed_comments',
@@ -482,15 +520,12 @@ describe.sequential('Guest voice 2.0 read through the real stores (PostgreSQL)',
         historyCoverage: 'twelve_months',
         liveEvidence: [],
       })
-      expect(
-        issue.draft.evidence[0]?.candidates[0]?.sentenceNumbers.length,
-      ).toBeGreaterThan(0)
       const topic = await readDetail({
         ...base,
         target: { kind: 'topic', topic: 'staff_service' },
       })
-      if (topic.status !== 'drafted') throw new Error('expected topic')
-      expect(topic.draft.read.drawer).toMatchObject({
+      if (topic.status !== 'ready') throw new Error('expected topic')
+      expect(topic.drawer).toMatchObject({
         kind: 'topic',
         assessment: {
           mentionedReviewCount: 2,
@@ -509,8 +544,8 @@ describe.sequential('Guest voice 2.0 read through the real stores (PostgreSQL)',
           reason: concern.urgentReason,
         },
       })
-      if (detail.status !== 'drafted') throw new Error('expected concern detail')
-      expect(detail.draft.read.drawer).toMatchObject({
+      if (detail.status !== 'ready') throw new Error('expected concern detail')
+      expect(detail.drawer).toMatchObject({
         kind: 'concern',
         reviewCount: 1,
         lastReportedLocalDate: '2026-10-14',
@@ -521,7 +556,7 @@ describe.sequential('Guest voice 2.0 read through the real stores (PostgreSQL)',
           endLocalDate: '2026-10-24',
           target: { kind: 'topic', topic: 'safety' },
         }),
-      ).toEqual({ status: 'refresh_required' })
+      ).toMatchObject({ status: 'refresh_required' })
       expect(
         await readDetail({
           ...base,
@@ -531,21 +566,32 @@ describe.sequential('Guest voice 2.0 read through the real stores (PostgreSQL)',
             sense: 'complaint',
           },
         }),
-      ).toEqual({ status: 'not_found' })
+      ).toMatchObject({ status: 'not_found' })
     })
 
-    it('offers as the quote for a card only reviews that name nobody, with the sentences they cite', async () => {
-      const draft = draftOf(await readPage('30d'))
-
-      const fixFirst = draft.evidence.find((slot) => slot.section === 'fixFirst')
-      expect(fixFirst?.candidates.map((candidate) => candidate.sentenceNumbers)).toEqual(
-        expect.arrayContaining([[2], [1]]),
-      )
-      const urgent = draft.evidence.find((slot) => slot.section === 'urgent')
-      expect(urgent?.candidates.map((candidate) => candidate.reviewId)).toEqual([
-        seededReviewId(IDS, 5),
-      ])
-      expect(urgent?.candidates[0]?.sentenceNumbers).toEqual([1, 2])
+    it('draws the page and its details without reading a cited sentence', async () => {
+      const log = statementLog()
+      const held = await holdTransaction({ logger: log.logger })
+      const deps = pageDependencies(createAiGuestVoiceFactsAdapter(held.db))
+      try {
+        const page = await createReadGuestVoiceV2(deps)(pageInput('30d'))
+        if (page.status !== 'ready')
+          throw new Error(`expected a full page: ${page.status}`)
+        const issueId = page.fixFirst[0]?.issueId
+        if (!issueId) throw new Error('expected issue')
+        const detail = await createReadGuestVoiceDetail(deps)({
+          ...pageInput('30d'),
+          startLocalDate: page.coverage.selected.startLocalDate,
+          endLocalDate: page.coverage.selected.endLocalDate,
+          target: { kind: 'issue', issueId, sense: 'complaint' },
+        })
+        expect(detail.status).toBe('ready')
+      } finally {
+        await held.rollBack()
+      }
+      // Every facts statement ran on the logged connection, and none cites a sentence.
+      expect(log.statements.length).toBeGreaterThan(0)
+      expect(log.statements.filter((text) => text.includes(SENTENCE_TABLE))).toEqual([])
     })
   })
 })
@@ -607,6 +653,7 @@ describe.sequential('Guest voice reads a review the analysis settled without a r
         localDate: review.reviewedAt.toISOString().slice(0, 10),
         hasText: true,
         rating: review.rating,
+        analysisSizeEligible: true,
       })),
       facts: read,
     })

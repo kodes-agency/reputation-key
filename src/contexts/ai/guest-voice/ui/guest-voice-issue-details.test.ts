@@ -1,4 +1,4 @@
-import { createElement } from 'react'
+import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
   createMemoryHistory,
@@ -7,22 +7,191 @@ import {
   RouterContextProvider,
 } from '@tanstack/react-router'
 import { describe, expect, it, vi } from 'vitest'
+import type {
+  GuestVoiceConcernDetail,
+  GuestVoiceCoverage,
+  GuestVoiceIssueDetail,
+  GuestVoiceSupportMonth,
+  GuestVoiceTopicDetail,
+} from '../contracts'
 import { GuestVoiceIssueDetails } from './guest-voice-issue-details'
+import { GuestVoiceConcernDetails } from './guest-voice-concern-details'
 import { GuestVoiceTopicDetails } from './guest-voice-topic-details'
 import { GuestVoiceProvider } from './guest-voice-context'
-import { CHECK_IN_INPUT, checkInDetail } from './guest-voice-fixtures-check-in'
-import { fixtureId } from './guest-voice-fixtures-build'
+import { currentEvidence } from './guest-voice-evidence'
+import { drawerTitle } from './guest-voice-issue-drawer'
+
 vi.mock('#/shared/hooks/usePermissions', () => ({
   usePermissions: () => ({ can: () => true }),
 }))
-function detail(sense: 'complaint' | 'praise' = 'complaint', hidden = false) {
-  const result = checkInDetail({
-    kind: 'issue',
-    issueId: fixtureId('a', sense === 'complaint' ? 1 : 5),
-    sense,
-  })
-  if (result.status !== 'ready' || result.drawer.kind !== 'issue')
-    throw new Error('Fixture issue missing')
+// The drawer's header line is the page's shared coverage component, tested on its own.
+vi.mock('./guest-voice-coverage', () => ({ GuestVoiceCoverage: () => null }))
+
+const PROPERTY_ID = '11111111-1111-4111-8111-111111111111'
+const ISSUE_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-000000000001'
+const ITEM = (n: number) => `cccccccc-cccc-4ccc-8ccc-${String(n).padStart(12, '0')}`
+const START = '2025-10-02'
+const END = '2026-10-01'
+
+const known = (analysed: number, pending = 0, unavailable = 0) =>
+  ({
+    status: 'known',
+    analysedTextReviewCount: analysed,
+    pendingTextReviewCount: pending,
+    unavailableTextReviewCount: unavailable,
+  }) as const
+
+const COVERAGE: GuestVoiceCoverage = {
+  selected: {
+    startLocalDate: START,
+    endLocalDate: END,
+    liveReviewCount: 16,
+    textReviewCount: 12,
+    starOnlyCount: 4,
+    breakdown: known(12),
+  },
+  comparison: { status: 'not_covered' },
+  comparisonSupport: { status: 'withheld', reason: 'not_covered' },
+  annual: { status: 'qualified', textReviewCount: 12 },
+}
+
+function month(
+  m: string,
+  textReviewCount: number,
+  breakdown: GuestVoiceSupportMonth['coverage']['breakdown'],
+  reviewCount: number,
+): GuestVoiceSupportMonth {
+  const dates = { startLocalDate: `${m}-01`, endLocalDate: `${m}-28` }
+  return {
+    month: m,
+    ...dates,
+    partialStart: false,
+    partialEnd: false,
+    reviewCount,
+    coverage: {
+      ...dates,
+      liveReviewCount: textReviewCount,
+      textReviewCount,
+      starOnlyCount: 0,
+      breakdown,
+    },
+  }
+}
+
+/** One month of each kind: empty, unknown, waiting, partial, partial zero, true zero, counted. */
+const MONTHS: readonly GuestVoiceSupportMonth[] = [
+  month('2026-03', 0, known(0), 0),
+  month('2026-04', 5, { status: 'unknown', reason: 'size_unknown' }, 0),
+  month('2026-05', 6, known(0, 4, 2), 0),
+  month('2026-06', 6, known(4, 2), 2),
+  month('2026-07', 6, known(4, 0, 2), 0),
+  month('2026-08', 6, known(6), 0),
+  month('2026-09', 3, known(3), 3),
+]
+
+const ISSUE: GuestVoiceIssueDetail = {
+  kind: 'issue',
+  issueId: ISSUE_ID,
+  sense: 'complaint',
+  topic: 'cleanliness',
+  title: { text: 'Room', source: 'automatic' },
+  definition: 'Dust, stains or smells in guest rooms.',
+  hidden: false,
+  coverage: COVERAGE,
+  lastMentionedLocalDate: '2026-09-18',
+  statistics: {
+    reviewCount: 3,
+    textReviewCount: 12,
+    allReviewCount: 16,
+    shareText: '3 of 12',
+    sharePercent: null,
+    mentionedAverage: 2,
+    othersAverage: 4.4,
+    gap: 2.4,
+    upTo: null,
+    change: 'unknown',
+    evidenceLevel: 'early',
+  },
+  commentComparison: {
+    population: 'current_analysed_comments',
+    mentionedCount: 3,
+    otherCount: 9,
+    mentionedAverage: 2,
+    othersAverage: 4.4,
+  },
+  // Two of the three reviews mention dust (one of them twice); the third names
+  // something outside the approved list.
+  causeRows: [
+    { label: 'Dust', reviewCount: 2 },
+    { label: 'Other details', reviewCount: 1 },
+  ],
+  linkedConcerns: [
+    {
+      key: `issue:${ISSUE_ID}:health`,
+      issueId: ISSUE_ID,
+      topic: 'cleanliness',
+      title: 'Reported health concern',
+      issueName: { text: 'Room', source: 'automatic' },
+      urgentReason: 'health',
+      reviewCount: 1,
+      lastReportedLocalDate: '2026-09-12',
+    },
+  ],
+  historyCoverage: 'twelve_months',
+  twelveMonthSeries: MONTHS,
+  evidence: {
+    access: 'permitted',
+    search: {
+      startLocalDate: START,
+      endLocalDate: END,
+      issueId: ISSUE_ID,
+      sense: 'complaint',
+    },
+    examples: [
+      { inboxItemId: ITEM(1), localDate: '2026-09-18', rating: 2 },
+      { inboxItemId: ITEM(2), localDate: '2026-08-03', rating: 1 },
+    ],
+  },
+  liveEvidence: [],
+}
+
+const CONCERN: GuestVoiceConcernDetail = {
+  kind: 'concern',
+  target: { kind: 'concern', issueId: null, reason: 'health' },
+  title: 'Reported health concern',
+  issueName: null,
+  topic: null,
+  reviewCount: 1,
+  lastReportedLocalDate: '2026-09-12',
+  coverage: COVERAGE,
+  monthlySeries: MONTHS.slice(-2),
+  evidence: {
+    access: 'permitted',
+    search: { startLocalDate: START, endLocalDate: END, issueId: null, sense: null },
+    examples: [{ inboxItemId: ITEM(3), localDate: '2026-09-12', rating: 1 }],
+  },
+  liveEvidence: [],
+}
+
+const NEUTRAL_TOPIC: GuestVoiceTopicDetail = {
+  kind: 'topic',
+  topic: 'location_access',
+  assessment: {
+    status: 'needs_attention',
+    mentionedReviewCount: 6,
+    happyReviewCount: 0,
+    mixedReviewCount: 0,
+    unhappyReviewCount: 0,
+    neutralOnlyReviewCount: 6,
+    happyShare: 0,
+  },
+  coverage: COVERAGE,
+  likedCauses: [],
+  dislikedCauses: [],
+  linkedConcerns: [],
+}
+
+function render(children: ReactNode, inboxSearchPermitted = true): string {
   const router = createRouter({
     routeTree: createRootRoute(),
     history: createMemoryHistory({ initialEntries: ['/'] }),
@@ -32,57 +201,270 @@ function detail(sense: 'complaint' | 'praise' = 'complaint', hidden = false) {
       router,
       children: createElement(GuestVoiceProvider, {
         value: {
-          ...CHECK_IN_INPUT,
+          propertyId: PROPERTY_ID,
+          window: '365d',
+          startLocalDate: START,
+          endLocalDate: END,
+          inboxSearchPermitted,
           onOpenDetail: () => undefined,
         },
-        children: createElement(GuestVoiceIssueDetails, {
-          drawer: { ...result.drawer, hidden },
-        }),
+        children,
       }),
     }),
   )
 }
-describe('live issue detail', () => {
-  it('orders the summary, comment comparison, description, concern, words, actions, months and area', () => {
-    const markup = detail()
+const issue = (drawer: GuestVoiceIssueDetail = ISSUE, inboxSearchPermitted = true) =>
+  render(createElement(GuestVoiceIssueDetails, { drawer }), inboxSearchPermitted)
+
+describe('issue detail', () => {
+  it('orders the summary, comparison, description, causes, concern, examples, search, months and topic', () => {
+    const markup = issue()
     const order = [
-      '9 guests brought it up',
-      'These guests',
-      'A musty smell in guest rooms.',
-      'Linked serious concern',
-      'In guests’ own words',
-      'Open these reviews in the Inbox',
-      'Guests who brought it up, each month',
+      '3 reviews complain about it, among 12 assessed comments',
+      'With this issue',
+      'Dust, stains or smells in guest rooms.',
+      'What these reviews mention',
+      'Reported health concern · 1 report',
+      'Example reviews',
+      'Search the Inbox',
+      'Reviews that mention it, each month',
       'Part of',
     ].map((s) => markup.indexOf(s))
     expect(order.every((i) => i >= 0)).toBe(true)
     expect(order).toEqual([...order].sort((a, b) => a - b))
-    expect(markup).toContain('The underlined sentence is the part we counted.')
-    expect(markup).toContain('<mark')
-    expect(markup).not.toContain('See all')
   })
-  it('links the exact days and polarity, and gives a truthful hidden explanation', () => {
-    const markup = detail('praise')
-    expect(markup).toContain('polarity=positive')
-    expect(markup).toContain('since=2025-10-02')
-    expect(markup).toContain('until=2026-10-01')
+
+  it('renders each cause row with its own distinct count, as serialised for card and drawer', () => {
+    const wire = JSON.parse(JSON.stringify(ISSUE)) as GuestVoiceIssueDetail
+    const markup = issue(wire)
+    const list = markup.slice(markup.indexOf('aria-label="What these reviews mention"'))
+    for (const row of wire.causeRows) {
+      const at = list.indexOf(`>${row.label}`)
+      expect(at).toBeGreaterThanOrEqual(0)
+      const count = `${row.reviewCount}<span>${row.reviewCount === 1 ? ' review' : ' reviews'}</span>`
+      expect(list.slice(at, at + 200)).toContain(count)
+    }
+    // Two of three reviews: the cause rows never claim the whole issue.
+    expect(markup).toContain('they do not add up to the total')
+  })
+
+  it('counts reviews, not guests, and labels both averages as assessed reviews', () => {
+    const markup = issue()
+    expect(markup).not.toMatch(/guests? brought it up/u)
+    expect(markup).not.toContain('These guests')
+    expect(markup).toContain('Average stars of assessed reviews')
+    expect(markup).toContain(
+      'With this issue<span class="sr-only">: 2.0 stars · 3 reviews',
+    )
+    expect(markup).toContain('Without it<span class="sr-only">: 4.4 stars · 9 reviews')
+    const absent = issue({
+      ...ISSUE,
+      commentComparison: { ...ISSUE.commentComparison, othersAverage: null },
+    })
+    expect(absent).not.toContain('Without it')
+    expect(absent).not.toContain('Not available')
+  })
+
+  it('links examples to exact items and searches the exact days and polarity, labelled as a search', () => {
+    const markup = issue()
+    expect(markup).toContain(`itemId=${ITEM(1)}`)
+    expect(markup).toContain(`itemId=${ITEM(2)}`)
+    expect(markup).toContain('polarity=negative')
+    expect(markup).toContain(`since=${START}`)
+    expect(markup).toContain(`until=${END}`)
+    expect(markup).toContain('a broader search, not only the 3 reviews counted here')
     expect(markup).toContain('Not right?')
-    expect(detail('complaint', true)).toContain(
-      'Hidden from ranked lists. Its reviews still count in topics and serious concerns.',
+    expect(markup).not.toContain('Open these reviews in the Inbox')
+  })
+
+  it.each([
+    [
+      'the detail refuses the Inbox',
+      { ...ISSUE, evidence: { access: 'refused' } } satisfies GuestVoiceIssueDetail,
+      true,
+    ],
+    ['a newer page read refused the Inbox', ISSUE, false],
+  ] as const)(
+    'keeps counts and drops every link and item when %s',
+    (_, drawer, pagePermits) => {
+      const markup = issue(drawer, pagePermits)
+      expect(markup).toContain('3 reviews complain about it')
+      expect(markup).toContain('Examples aren’t available with your access.')
+      expect(markup).not.toContain('/inbox')
+      expect(markup).not.toContain(ITEM(1))
+      expect(markup).not.toContain('Not right?')
+    },
+  )
+
+  it('withholds review words even if a stale payload still carries them', () => {
+    const stale = {
+      ...ISSUE,
+      liveEvidence: [
+        {
+          inboxItemId: ITEM(9),
+          reviewedAt: '2026-09-01',
+          rating: 1,
+          text: 'Marta left dust everywhere',
+          sentenceRanges: [{ start: 0, end: 10 }],
+        },
+      ],
+      causes: [{ cause: 'marta’s mop', reviewCount: 1 }],
+    } as unknown as GuestVoiceIssueDetail
+    const markup = issue(stale)
+    expect(markup).not.toContain('Marta')
+    expect(markup).not.toContain('<mark')
+    expect(markup).not.toContain('own words')
+    expect(markup).not.toContain(ITEM(9))
+  })
+
+  it('explains a hidden issue truthfully', () => {
+    expect(issue({ ...ISSUE, hidden: true })).toContain(
+      'Hidden from ranked lists. Its reviews still count in topics and serious reports.',
     )
   })
-  it('does not put an Inbox link on a topic sheet', () => {
-    const result = checkInDetail({ kind: 'topic', topic: 'cleanliness' })
-    if (result.status !== 'ready' || result.drawer.kind !== 'topic')
-      throw new Error('Missing topic')
-    const markup = renderToStaticMarkup(
-      createElement(GuestVoiceProvider, {
-        value: { ...CHECK_IN_INPUT },
-        children: createElement(GuestVoiceTopicDetails, { drawer: result.drawer }),
+})
+
+describe('monthly history', () => {
+  const markup = issue()
+  it('says what each month holds, in chart text and accessible names', () => {
+    expect(markup).toContain('March 2026: No comments')
+    expect(markup).toContain('April 2026: Coverage unknown · 5 comments')
+    expect(markup).toContain(
+      'May 2026: 6 comments · none assessed yet (4 waiting, 2 unavailable)',
+    )
+    expect(markup).toContain('June 2026: 2 reviews among 4 assessed · 6 comments')
+    expect(markup).toContain('July 2026: 0 reviews among 4 assessed · 6 comments')
+    expect(markup).toContain('August 2026: 0 reviews among 6 assessed')
+    expect(markup).toContain('September 2026: 3 reviews among 3 assessed')
+  })
+  it('names the gaps in the figure’s accessible description and never draws them as zero', () => {
+    const describedBy =
+      /<figure[^>]*aria-describedby="([^"]+)"[^>]*>\s*<figcaption[^>]*>Reviews that mention it/u.exec(
+        markup,
+      )?.[1]
+    expect(describedBy).toBeTruthy()
+    const note =
+      new RegExp(`id="${describedBy}"[^>]*>([^<]*)<`, 'u').exec(markup)?.[1] ?? ''
+    expect(note).toContain('No figure for April 2026, May 2026')
+    expect(note).toContain('Available history covers')
+    expect(note).not.toContain('March 2026')
+    // The two zeros among assessed comments: only the fully assessed month shows "0".
+    const chart = markup.slice(
+      markup.indexOf('</figcaption>'),
+      markup.indexOf(`id="${describedBy}"`),
+    )
+    expect(chart.match(/>0</gu)?.length).toBe(1)
+  })
+})
+
+describe('serious report detail', () => {
+  it('leads with the reported reason, counts reports alone and opens the exact item', () => {
+    const markup = render(createElement(GuestVoiceConcernDetails, { drawer: CONCERN }))
+    expect(markup).toContain('Reported health concern · 1 review · ')
+    expect(markup).toContain('A guest report, not a verified finding.')
+    expect(markup).not.toContain('Related issue')
+    expect(markup).toContain(`itemId=${ITEM(3)}`)
+    expect(markup).toContain('attention=urgent')
+    expect(markup).toContain('Reports each month')
+    expect(markup).toContain('September 2026: 3 reports among 3 assessed')
+  })
+  it('names a related issue after the reason, as a name and never a cause', () => {
+    const markup = render(
+      createElement(GuestVoiceConcernDetails, {
+        drawer: { ...CONCERN, issueName: { text: 'Room', source: 'automatic' } },
       }),
     )
-    expect(markup).toContain('What guests disliked')
-    expect(markup).toContain('their counts do not add up')
+    expect(markup.indexOf('Reported health concern')).toBeLessThan(
+      markup.indexOf('Related issue: </span>Room'),
+    )
+  })
+})
+
+describe('topic detail', () => {
+  it('shows neutral-only feedback without a warning or a happiness judgement', () => {
+    const markup = render(
+      createElement(GuestVoiceTopicDetails, { drawer: NEUTRAL_TOPIC }),
+    )
+    expect(markup).toContain('Neutral feedback')
+    expect(markup).toContain('6 reviews mention this part, all of them neutral.')
+    expect(markup).not.toContain('Needs attention')
+    expect(markup).not.toContain('%')
     expect(markup).not.toContain('/inbox')
+  })
+  it('keeps the judgement for mixed mentions and lists issue names with counts', () => {
+    const markup = render(
+      createElement(GuestVoiceTopicDetails, {
+        drawer: {
+          ...NEUTRAL_TOPIC,
+          topic: 'cleanliness',
+          assessment: {
+            ...NEUTRAL_TOPIC.assessment,
+            happyReviewCount: 1,
+            unhappyReviewCount: 4,
+            neutralOnlyReviewCount: 1,
+          },
+          dislikedCauses: [
+            {
+              issueId: ISSUE_ID,
+              name: { text: 'Room', source: 'automatic' },
+              reviewCount: 3,
+              causeRows: [
+                { label: 'Dust', reviewCount: 2 },
+                { label: 'Other details', reviewCount: 1 },
+              ],
+            },
+          ],
+        },
+      }),
+    )
+    expect(markup).toContain('Needs attention')
+    expect(markup).toContain('Room')
+    expect(markup).toContain('3 reviews · Dust 2, Other details 1')
+    expect(markup).toContain('these counts do not add up')
+  })
+  it('distinguishes unassigned mentions from an issue using the same fallback name', () => {
+    const name = { text: 'Cleanliness', source: 'automatic' } as const
+    const markup = render(
+      createElement(GuestVoiceTopicDetails, {
+        drawer: {
+          ...NEUTRAL_TOPIC,
+          topic: 'cleanliness',
+          assessment: {
+            ...NEUTRAL_TOPIC.assessment,
+            unhappyReviewCount: 6,
+            neutralOnlyReviewCount: 0,
+          },
+          dislikedCauses: [
+            { issueId: ISSUE_ID, name, reviewCount: 4, causeRows: [] },
+            { issueId: null, name, reviewCount: 2, causeRows: [] },
+          ],
+        },
+      }),
+    )
+    expect(markup).toContain('Cleanliness</span>')
+    expect(markup).toContain('Cleanliness · No issue assigned')
+  })
+})
+
+describe('drawer while it rechecks', () => {
+  it('shows only a fixed or current-page title before the detail answers', () => {
+    const issueTarget = { kind: 'issue', issueId: ISSUE_ID, sense: 'complaint' } as const
+    expect(drawerTitle(null, issueTarget, undefined)).toBe('Review details')
+    expect(drawerTitle(null, issueTarget, 'Room')).toBe('Room')
+    expect(
+      drawerTitle(null, { kind: 'concern', issueId: null, reason: 'safety' }, undefined),
+    ).toBe('Reported safety concern')
+    expect(drawerTitle(null, { kind: 'topic', topic: 'cleanliness' }, 'Old')).toBe(
+      'Cleanliness',
+    )
+    expect(drawerTitle(ISSUE, issueTarget, 'Old')).toBe('Room')
+  })
+  it('allows Inbox evidence only while the detail and the current page both permit it', () => {
+    const permitted = ISSUE.evidence
+    expect(currentEvidence(permitted, true)).toBe(permitted)
+    expect(currentEvidence(permitted, false)).toEqual({ access: 'refused' })
+    expect(currentEvidence({ access: 'refused' } as const, true)).toEqual({
+      access: 'refused',
+    })
   })
 })

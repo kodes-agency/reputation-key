@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, type RefObject } from 'react'
 import { BackButton } from '#/components/ui/back-link'
+import { Button } from '#/components/ui/button'
 import { RegionError } from '#/components/ui/region-error'
 import {
   Sheet,
@@ -14,31 +15,59 @@ import {
 } from '#/components/ui/sheet-layouts'
 import { ReadableBadge } from '#/components/ui/readable-badge'
 import { Skeleton } from '#/components/ui/skeleton'
-import type { GuestVoiceDetailRead, GuestVoiceDetailTarget } from '../contracts'
+import type { GuestVoiceDetailResult, GuestVoiceDetailTarget } from '../contracts'
+import { GUEST_VOICE_REASON_LABELS } from '../guest-voice-labels.contracts'
 import { GuestVoiceIssueDetails } from './guest-voice-issue-details'
 import { GuestVoiceConcernDetails } from './guest-voice-concern-details'
 import { GuestVoiceTopicDetails } from './guest-voice-topic-details'
 import { GuestVoiceIssueActions } from './guest-voice-issue-actions'
-import { usePermissions } from '#/shared/hooks/usePermissions'
+import { useGuestVoice } from './guest-voice-context'
+import { GuestVoiceCoverage } from './guest-voice-coverage'
+import { currentEvidence } from './guest-voice-evidence'
 import { GuestVoiceTopicIcon } from './guest-voice-topic-icon'
 import { topicLabel } from './guest-voice-words'
+import type { GuestVoiceRetry } from './guest-voice-reads'
 import type { GuestVoiceDetailNavigation } from './use-guest-voice-detail-navigation'
 
+/**
+ * What the sheet shows. The host (route) produces it; the sheet stays mounted through
+ * every state, so focus and its place on the page survive a recheck.
+ * - `pending`: first read of this target, nothing shown yet.
+ * - `revalidating`: the page refreshed and the earlier detail was retired; its body,
+ *   actions and title are hidden until the recheck answers.
+ * - `changed`: the recheck disagreed with the page twice; evidence hidden, manual retry.
+ * - `access_denied`: a property or session refusal; no protected data.
+ * - `error`: the read failed; `reload` means a stale tab whose reload was declined.
+ */
 export type GuestVoiceDrawerRead =
-  | GuestVoiceDetailRead
+  | GuestVoiceDetailResult
   | Readonly<{ status: 'pending' }>
-  | Readonly<{ status: 'error'; onRetry: () => void; retrying: boolean }>
-type ReadyDrawer = Extract<GuestVoiceDetailRead, { status: 'ready' }>['drawer']
+  | Readonly<{ status: 'revalidating' }>
+  | (Readonly<{ status: 'changed' }> & GuestVoiceRetry)
+  | Readonly<{ status: 'access_denied' }>
+  | (Readonly<{ status: 'error'; reload?: boolean }> & GuestVoiceRetry)
 
-function drawerTitle(
+type ReadyDetail = Extract<GuestVoiceDetailResult, { status: 'ready' }>
+type ReadyDrawer = ReadyDetail['drawer']
+
+/**
+ * The heading: the current detail's own title once it is ready. Before that only a
+ * fixed label (topic, reported reason) or the current page's title for this target, so
+ * a retired read can never put a remembered private title back.
+ */
+export function drawerTitle(
   drawer: ReadyDrawer | null,
   target: GuestVoiceDetailTarget,
   knownTitle: string | undefined,
-  navigation: GuestVoiceDetailNavigation | undefined,
 ): string {
-  if (drawer) return drawer.kind === 'topic' ? topicLabel(drawer.topic) : drawer.title
+  if (drawer) {
+    if (drawer.kind === 'topic') return topicLabel(drawer.topic)
+    return drawer.kind === 'issue' ? drawer.title.text : drawer.title
+  }
   if (target.kind === 'topic') return topicLabel(target.topic)
-  return knownTitle ?? navigation?.knownTitle() ?? 'Review details'
+  if (target.kind === 'concern')
+    return knownTitle ?? GUEST_VOICE_REASON_LABELS[target.reason]
+  return knownTitle ?? 'Review details'
 }
 
 function GuestVoiceDrawerHeader({
@@ -73,9 +102,14 @@ function GuestVoiceDrawerHeader({
       </SheetTitle>
       <SheetDescription>
         {drawer?.kind === 'concern'
-          ? 'Serious concern reported by guests'
-          : 'Counts and evidence from this period'}
+          ? 'Serious report from guests'
+          : 'Counts and examples from this period'}
       </SheetDescription>
+      {drawer ? (
+        <div data-slot="guest-voice-detail-coverage">
+          <GuestVoiceCoverage coverage={drawer.coverage.selected} />
+        </div>
+      ) : null}
     </SheetHeader>
   )
 }
@@ -91,23 +125,53 @@ function GuestVoiceDrawerDetails({ drawer }: Readonly<{ drawer: ReadyDrawer }>) 
   }
 }
 
-function GuestVoiceDrawerBody({ read }: Readonly<{ read: GuestVoiceDrawerRead }>) {
+function DrawerSkeleton({ label }: Readonly<{ label: string }>) {
+  return (
+    <div role="status" aria-label={label} className="flex flex-col gap-4">
+      <Skeleton className="h-4 w-3/4" />
+      <Skeleton className="h-28 w-full" />
+    </div>
+  )
+}
+
+const DETAIL_STATUS_WORDS: Readonly<
+  Record<Exclude<GuestVoiceDetailResult['status'], 'ready' | 'not_found'>, string>
+> = {
+  refresh_required: 'The period has changed. Refreshing the page…',
+  disabled: 'AI analysis is off for this property.',
+  preparing: 'These review details are still being prepared.',
+  failed: 'These review details couldn’t be read. Try again later.',
+  unknown_total:
+    'This period holds more reviews than one read can cover, so these details can’t be counted.',
+}
+
+function GuestVoiceDrawerBody({
+  read,
+  onClose,
+}: Readonly<{ read: GuestVoiceDrawerRead; onClose: () => void }>) {
   switch (read.status) {
     case 'ready':
       return <GuestVoiceDrawerDetails drawer={read.drawer} />
     case 'pending':
+      return <DrawerSkeleton label="Reading review details" />
+    case 'revalidating':
+      return <DrawerSkeleton label="Checking these details against the updated figures" />
+    case 'changed':
       return (
-        <div
-          role="status"
-          aria-label="Reading review details"
-          className="flex flex-col gap-4"
-        >
-          <Skeleton className="h-4 w-3/4" />
-          <Skeleton className="h-28 w-full" />
-        </div>
+        <RegionError
+          size="compact"
+          message="These figures changed while they were being checked."
+          onRetry={read.onRetry}
+          retrying={read.retrying}
+        />
       )
     case 'error':
-      return (
+      return read.reload ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          A newer version of Reputation Key is available. Reload the page to see these
+          details.
+        </p>
+      ) : (
         <RegionError
           size="compact"
           message="These review details couldn’t be loaded."
@@ -115,34 +179,56 @@ function GuestVoiceDrawerBody({ read }: Readonly<{ read: GuestVoiceDrawerRead }>
           retrying={read.retrying}
         />
       )
+    case 'access_denied':
+      return (
+        <p role="status" className="text-sm text-muted-foreground">
+          You no longer have access to these details.
+        </p>
+      )
+    case 'not_found':
+      return (
+        <div className="flex flex-col items-start gap-3">
+          <p role="status" className="text-sm text-muted-foreground">
+            This result is no longer in the updated figures for this property and period.
+          </p>
+          <Button type="button" variant="outline" size="sm" onClick={onClose}>
+            Back to the figures
+          </Button>
+        </div>
+      )
     default:
       return (
         <p role="status" className="text-sm text-muted-foreground">
-          {read.status === 'refresh_required'
-            ? 'The period has changed. Refreshing the page…'
-            : read.status === 'disabled'
-              ? 'AI analysis is off for this property.'
-              : read.status === 'preparing'
-                ? 'These review details are still being prepared.'
-                : 'These details are no longer available for this property and period.'}
+          {DETAIL_STATUS_WORDS[read.status]}
         </p>
       )
   }
 }
 
 function GuestVoiceDrawerFooter({ drawer }: Readonly<{ drawer: ReadyDrawer | null }>) {
-  const { can } = usePermissions()
-  if (!drawer || drawer.kind === 'topic' || !can('inbox.read')) return null
+  const { inboxSearchPermitted } = useGuestVoice()
+  if (!drawer || drawer.kind === 'topic') return null
+  const evidence = currentEvidence(drawer.evidence, inboxSearchPermitted)
+  if (evidence.access !== 'permitted') return null
   return (
     <SheetFooter variant="safe-area-actions">
       <GuestVoiceIssueActions
-        scope={drawer.matchingReviews}
+        search={evidence.search}
         reviewCount={
           drawer.kind === 'issue' ? drawer.statistics.reviewCount : drawer.reviewCount
         }
       />
     </SheetFooter>
   )
+}
+
+/** Focus that fell out of the sheet (its control was hidden by a recheck) returns to the title. */
+function keepFocusInSheet(title: HTMLHeadingElement | null) {
+  if (!title) return
+  const dialog = title.closest('[role="dialog"]')
+  const active = document.activeElement
+  if (!active || active === document.body || !dialog?.contains(active))
+    title.focus({ preventScroll: true })
 }
 
 export function GuestVoiceIssueDrawer({
@@ -156,17 +242,19 @@ export function GuestVoiceIssueDrawer({
   read: GuestVoiceDrawerRead
   onClose: () => void
   navigation?: GuestVoiceDetailNavigation
+  /** The current page read's title for this target, never a retired one. */
   knownTitle?: string
 }>) {
   const titleRef = useRef<HTMLHeadingElement>(null)
   const ready = read.status === 'ready' ? read.drawer : null
-  const title = drawerTitle(ready, target, knownTitle, navigation)
+  const title = drawerTitle(ready, target, knownTitle)
   const restoreDetail = useEffectEvent(() => navigation?.ready(title))
   useEffect(() => {
-    if (!ready) return
-    restoreDetail()
-    titleRef.current?.focus({ preventScroll: true })
-  }, [ready, title])
+    // A new body (another target, a recheck, an answer) may have removed the focused
+    // control: focus stays in the sheet, on its title, before any saved place returns.
+    keepFocusInSheet(titleRef.current)
+    if (ready) restoreDetail()
+  }, [read.status, ready, title])
   return (
     <Sheet
       open
@@ -198,9 +286,10 @@ export function GuestVoiceIssueDrawer({
         <div
           data-slot="guest-voice-detail-body"
           ref={navigation?.scrollRef}
+          aria-busy={read.status === 'pending' || read.status === 'revalidating'}
           className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4 md:p-5"
         >
-          <GuestVoiceDrawerBody read={read} />
+          <GuestVoiceDrawerBody read={read} onClose={onClose} />
         </div>
         <GuestVoiceDrawerFooter drawer={ready} />
       </SheetContent>

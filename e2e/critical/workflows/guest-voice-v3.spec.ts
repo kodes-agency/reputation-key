@@ -1,21 +1,43 @@
-// H check-in and live detail journeys over synthetic dated v3 facts.
-// No integration/browser run is claimed locally; CI supplies the disposable stack.
+// H check-in and live detail journeys over synthetic dated v3 facts, and the owner's
+// first and third Guest voice acceptance journeys (#1020, #1025):
+//
+//   1. A small property's one assessed comment reports a health risk and names no issue.
+//      Overview and the concern's detail both count one report and give the same reason,
+//      and the manager reaches its Inbox item; a reply and a Low priority keep that link.
+//   3. A manager removes a mention that named a person. The review still supports another
+//      finding, which keeps counting it, and none of its words reach Guest voice, in what
+//      is drawn or in what the server sends the page.
 import { test, expect } from '../../helpers/error-detection'
 import { expectPhoneLayout } from '../../helpers/phone-layout'
 import { signIn } from '../../helpers/auth'
 import { assertNoAxeViolations } from '../../helpers/a11y'
-import { clickWhenReady } from '../../helpers/interaction'
+import { clickWhenReady, waitForHydration } from '../../helpers/interaction'
 import { requireE2eSeedState } from '../../helpers/seed-state'
-import type { ReviewAnalysisMentionV3 } from '../../../src/contexts/ai/domain/types'
 import {
   daysAgo,
+  expectWordsWithheld,
+  LONE_CONCERN,
+  mentionOf,
+  NAMED_REVIEW,
+  NAMED_REVIEW_WORDS,
+  OTHER_BREAKFAST_WORDS,
+  seedLoneHealthConcern,
+  seedNamedPersonPraise,
   setUpV3Fixture,
   seedSmallCheckIn,
+  watchResponseText,
   type V3Fixture,
 } from '../../helpers/ai-v3-fixtures'
 import { cleanupE2eData } from '../../helpers/fixture-cleanup'
-import { closeInboxItemBySourceAuthority } from '../../helpers/fixture-inbox-seeds'
-import { findOutboxEvents, getNotificationsForUser } from '../../helpers/fixture-reads'
+import {
+  closeInboxItemBySourceAuthority,
+  seedPublishedReply,
+} from '../../helpers/fixture-inbox-seeds'
+import {
+  findOutboxEvents,
+  getInboxItemById,
+  getNotificationsForUser,
+} from '../../helpers/fixture-reads'
 import { waitFor } from '../../helpers/wait-for'
 
 const PREFIX = 'e2e-gv3-'
@@ -23,21 +45,8 @@ const PREFIX = 'e2e-gv3-'
 const URGENT_PREFIX = 'e2e-gv3u-'
 const BASE_ORIGIN = process.env.E2E_BASE_URL ?? 'http://localhost:3000'
 const seedState = requireE2eSeedState()
-
-/** A mention, filled in with the usual defaults. */
-function mentionOf(
-  fields: Pick<ReviewAnalysisMentionV3, 'topic' | 'polarity'> &
-    Partial<ReviewAnalysisMentionV3>,
-): ReviewAnalysisMentionV3 {
-  return {
-    strength: 'clear',
-    thing: null,
-    issue: null,
-    sentences: [1],
-    namesPerson: null,
-    ...fields,
-  }
-}
+/** Where Overview keeps Guest voice: the section under its own heading. */
+const OVERVIEW_GUEST_VOICE = 'Guest voice'
 
 const AIR_CONDITIONING = mentionOf({
   topic: 'facilities_equipment',
@@ -124,6 +133,10 @@ async function seedReviews(fixture: V3Fixture): Promise<void> {
 test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 analyses', () => {
   let fixture: V3Fixture
   let small: V3Fixture
+  let lone: V3Fixture
+  let named: V3Fixture
+  let loneItemId = ''
+  let namedItemId = ''
 
   test.beforeAll(async () => {
     test.setTimeout(120_000)
@@ -152,12 +165,42 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
       inboxItemId: handled,
       closeReason: 'external_reply_observed',
     })
+    lone = await setUpV3Fixture({
+      organizationId: seedState.organizationId,
+      prefix: PREFIX,
+      label: 'lone-concern',
+    })
+    await seedLoneHealthConcern(lone)
+    loneItemId = await lone.openInboxItem(LONE_CONCERN)
+    named = await setUpV3Fixture({
+      organizationId: seedState.organizationId,
+      prefix: PREFIX,
+      label: 'named-person',
+    })
+    await seedNamedPersonPraise(named)
+    namedItemId = await named.openInboxItem(NAMED_REVIEW)
+    for (const offset of OTHER_BREAKFAST_WORDS.keys()) {
+      await named.openInboxItem(NAMED_REVIEW + 1 + offset)
+    }
   })
 
   test.afterAll(async () => {
-    test.setTimeout(120_000)
-    await small?.tearDown()
-    await fixture?.tearDown()
+    test.setTimeout(180_000)
+    // Each fixture puts the shared AI controls back however the others ended.
+    const failures: unknown[] = []
+    for (const each of [named, lone, small, fixture]) {
+      try {
+        await each?.tearDown()
+      } catch (error) {
+        failures.push(error)
+      }
+    }
+    if (failures.length > 0) {
+      throw new AggregateError(
+        failures,
+        'A Guest voice fixture did not tear down cleanly',
+      )
+    }
   })
 
   test('a manager reads what to fix first and follows it into the Inbox', async ({
@@ -180,36 +223,34 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
     await assertNoAxeViolations(page, 'Guest voice check-in (desktop)')
     await expectPhoneLayout(page)
     const opener = page
-      .getByRole('button', { name: /Air conditioning.*4 guests/u })
+      .getByRole('button', { name: /Air conditioning.*4 reviews/u })
       .first()
     await opener.click()
     const sheet = page.getByRole('dialog')
-    await expect(sheet.getByText('These guests')).toBeVisible()
-    await expect(sheet.getByText('Other guests')).toBeVisible()
-    // The seeded reviews are quotable: the sheet shows them with the counted-sentence note.
-    await expect(sheet.locator('blockquote').first()).toBeVisible()
+    await expect(sheet.getByText('With this issue')).toBeVisible()
+    await expect(sheet.getByText('Without it')).toBeVisible()
+    await expect(sheet.getByText(/4 reviews complain about it/u)).toBeVisible()
+    await expect(sheet.getByRole('link', { name: /-star review from/u })).toHaveCount(3)
+    await sheet
+      .getByRole('button', { name: /Reported health concern.*1 report/u })
+      .click()
     await expect(
-      sheet.getByText('The underlined sentence is the part we counted.', {
-        exact: false,
-      }),
+      sheet.getByRole('heading', { name: /Reported health concern/u }),
     ).toBeVisible()
-    await sheet.getByRole('button', { name: /Linked serious concern/u }).click()
-    await expect(
-      sheet.getByText('Health risk · a guest report, not a verified finding.'),
-    ).toBeVisible()
+    await expect(sheet.getByText(/A guest report, not a verified finding/u)).toBeVisible()
     await expectPhoneLayout(page)
     await sheet.getByRole('button', { name: /Back to Air conditioning/u }).click()
-    await expect(sheet.getByText('These guests')).toBeVisible()
+    await expect(sheet.getByText('With this issue')).toBeVisible()
     const bookmark = page.url()
     await page.keyboard.press('Escape')
     await expect(opener).toBeFocused()
     await page.goto(bookmark)
-    await expect(page.getByRole('dialog').getByText('These guests')).toBeVisible()
+    await expect(page.getByRole('dialog').getByText('With this issue')).toBeVisible()
     // The default Inbox can omit handled reviews: the action deliberately promises no "all N".
     await clickWhenReady(
       page
         .getByRole('dialog')
-        .getByRole('link', { name: /Open these reviews in the Inbox/u })
+        .getByRole('link', { name: /Search the Inbox for this period.*broader search/u })
         .first(),
     )
     await page.waitForURL(/\/inbox\?/, { timeout: 20_000 })
@@ -245,7 +286,7 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
       page.getByRole('heading', { name: 'What should we fix first?' }),
     ).toBeVisible()
     await page
-      .getByRole('button', { name: /Air conditioning.*4 guests/u })
+      .getByRole('button', { name: /Air conditioning.*4 reviews/u })
       .first()
       .click()
     await page
@@ -256,7 +297,9 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
       })
     const footer = page.getByRole('dialog').locator('[data-slot="sheet-footer"]')
     await expect(
-      footer.getByRole('link', { name: /Open these reviews in the Inbox/u }),
+      footer.getByRole('link', {
+        name: /Search the Inbox for this period.*broader search/u,
+      }),
     ).toBeVisible()
     await page.keyboard.press('Escape')
     const reflow = await page.evaluate(() => ({
@@ -278,13 +321,15 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
     await expect(page.getByRole('heading', { name: 'Anything urgent?' })).toBeVisible({
       timeout: 20_000,
     })
-    await expect(page.getByText('Not enough reviews to spot patterns yet')).toBeVisible()
+    await expect(page.getByText('Not enough comments to spot patterns yet')).toBeVisible()
     await expect(
       page.getByRole('heading', { name: 'What are guests saying?' }),
     ).toBeVisible()
     await expect(
-      page.getByRole('link', { name: 'See all 6 reviews', exact: true }),
+      page.getByRole('link', { name: 'Search this period in the Inbox', exact: true }),
     ).toHaveCount(1)
+    await expect(page.getByRole('main')).toContainText('6 of 6 comments assessed')
+    await expect(page.getByRole('link', { name: /-star review from/u })).toHaveCount(3)
     await expect(
       page.getByRole('heading', { name: 'What should we fix first?' }),
     ).toHaveCount(0)
@@ -303,7 +348,7 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
       timeout: 20_000,
     })
     await expect(
-      page.getByRole('dialog').getByRole('link', { name: /Open these reviews/u }),
+      page.getByRole('dialog').getByRole('link', { name: /Search the Inbox/u }),
     ).toHaveCount(0)
     await page.keyboard.press('Escape')
     await page.getByRole('radio', { name: '30 days', exact: true }).click()
@@ -315,7 +360,9 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
     await expect(
       page
         .getByRole('dialog')
-        .getByText('These details are no longer available for this property and period.'),
+        .getByText(
+          'This result is no longer in the updated figures for this property and period.',
+        ),
     ).toBeVisible()
   })
 
@@ -415,5 +462,131 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
     } finally {
       await urgentFixture.tearDown()
     }
+  })
+
+  test('one health report with no issue reads the same on Overview and in its detail, and keeps its Inbox link', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000)
+    await signIn(page, lone.manager.email, lone.manager.password, BASE_ORIGIN)
+    await page.goto(`/properties/${lone.propertyId}`)
+    const voice = page
+      .locator('section')
+      .filter({ has: page.getByRole('heading', { name: OVERVIEW_GUEST_VOICE }) })
+      .last()
+    await expect(voice).toBeVisible({ timeout: 20_000 })
+    // One report, its reason, though no issue holds it and no pattern can be found yet.
+    await expect(
+      voice.getByText(/\b1\b[^.\n]*\b(serious|urgent)\b/iu).first(),
+    ).toBeVisible()
+    await expect(voice.getByText(/health/iu).first()).toBeVisible()
+
+    await clickWhenReady(
+      voice.getByRole('link', { name: /health|serious|urgent/iu }).first(),
+    )
+    await page.waitForURL(new RegExp(`/properties/${lone.propertyId}/guests`, 'u'), {
+      timeout: 20_000,
+    })
+    const detail = page.getByRole('dialog')
+    await expect(detail.getByText(/health/iu).first()).toBeVisible({ timeout: 20_000 })
+    await expect(
+      detail.getByText(/\b1\b[^.\n]*\b(report|review|guest)\b/iu).first(),
+    ).toBeVisible()
+    const direct = detail.locator(`a[href*="${loneItemId}"]`).first()
+    await expect(direct).toBeVisible()
+    await assertNoAxeViolations(page, 'Guest voice serious report with no issue')
+    const concern = page.url()
+
+    // The manager takes it from here: a Low priority, then a reply, then it is handled.
+    await page.goto(`/inbox?itemId=${loneItemId}`)
+    await clickWhenReady(page.getByRole('button', { name: /^Priority: / }))
+    await page.getByRole('menuitemradio', { name: /^Low/u }).click()
+    await waitFor(
+      async () => {
+        const row = await getInboxItemById(loneItemId)
+        return row?.manager_priority === 'low' ? row : null
+      },
+      { timeoutMs: 10_000, description: 'the manager set the serious report to Low' },
+    )
+    await seedPublishedReply({
+      organizationId: lone.organizationId,
+      reviewId: lone.reviewIdOf(LONE_CONCERN),
+      text: 'Thank you for telling us; we have looked into it.',
+    })
+    await closeInboxItemBySourceAuthority({
+      organizationId: lone.organizationId,
+      inboxItemId: loneItemId,
+      closeReason: 'external_reply_observed',
+    })
+
+    // Neither the reply nor the priority takes the report or its link away.
+    await page.goto(concern)
+    await expect(detail.getByText(/health/iu).first()).toBeVisible({ timeout: 20_000 })
+    await clickWhenReady(detail.locator(`a[href*="${loneItemId}"]`).first())
+    await page.waitForURL(new RegExp(`itemId=${loneItemId}`, 'u'), { timeout: 20_000 })
+    await expect(page.getByText('Synthetic reviewer').first()).toBeVisible({
+      timeout: 20_000,
+    })
+
+    await page.goto(`/properties/${lone.propertyId}`)
+    await expect(
+      voice.getByText(/\b1\b[^.\n]*\b(serious|urgent)\b/iu).first(),
+    ).toBeVisible({
+      timeout: 20_000,
+    })
+  })
+
+  test('removing a mention that named a person keeps the review counted and its words off Guest voice', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000)
+    const traffic = watchResponseText(page)
+    await signIn(page, named.manager.email, named.manager.password, BASE_ORIGIN)
+    await page.goto(`/properties/${named.propertyId}/guests`)
+    const breakfast = page.getByRole('button', { name: /Breakfast.*3 reviews/u }).first()
+    await expect(breakfast).toBeVisible({ timeout: 20_000 })
+    await waitForHydration(page)
+    await breakfast.click()
+    const detail = page.getByRole('dialog')
+    await expect(detail.locator(`a[href*="${namedItemId}"]`).first()).toBeVisible()
+    await waitForHydration(page)
+    await expectWordsWithheld(page, traffic, [NAMED_REVIEW_WORDS, 'Quillfeather'])
+
+    // The manager says the staff mention, the one that named someone, is not right.
+    traffic.stop()
+    await page.goto(`/inbox?itemId=${namedItemId}`)
+    const topics = page.getByRole('list', { name: 'Review topics' })
+    await expect(topics).toBeVisible({ timeout: 20_000 })
+    await clickWhenReady(page.getByRole('button', { name: 'Not right?' }))
+    const correction = page.getByRole('dialog')
+    await clickWhenReady(
+      correction.getByRole('button', { name: /Remove.*(staff|team|service)/iu }).first(),
+    )
+    await clickWhenReady(
+      correction.getByRole('button', { name: /^(Save|Done|Apply|Confirm)/u }).first(),
+    )
+    await expect(topics.getByText(/staff|team/iu)).toHaveCount(0, { timeout: 15_000 })
+
+    // Back on Guest voice: still three reviews for fresh breakfast, the corrected review
+    // among them with its date, rating and direct link, and none of its words, though the
+    // mention that named someone is gone (the original flag still holds).
+    const after = watchResponseText(page)
+    await page.goto(`/properties/${named.propertyId}/guests`)
+    const stillBreakfast = page
+      .getByRole('button', { name: /Breakfast.*3 reviews/u })
+      .first()
+    await expect(stillBreakfast).toBeVisible({ timeout: 20_000 })
+    await waitForHydration(page)
+    await stillBreakfast.click()
+    await expect(detail.locator(`a[href*="${namedItemId}"]`).first()).toBeVisible()
+    await expect(detail.getByText(/★|stars?/u).first()).toBeVisible()
+    await waitForHydration(page)
+    await expectWordsWithheld(page, after, [NAMED_REVIEW_WORDS, 'Quillfeather'])
+    await page.keyboard.press('Escape')
+    await page.goto(`/properties/${named.propertyId}/guests?detail=topic:staff_service`)
+    await expect(page.getByRole('dialog')).toBeVisible({ timeout: 20_000 })
+    await waitForHydration(page)
+    await expectWordsWithheld(page, after, [NAMED_REVIEW_WORDS, 'Quillfeather'])
+    after.stop()
   })
 })

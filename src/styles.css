@@ -138,12 +138,15 @@
 /* Every page of the shell reserves the scrollbar gutter, full-bleed surfaces
    included: with classic scrollbars a gutter on padded pages alone made content
    15 px narrower than on the Inbox. A dialog's scroll lock
-   (react-remove-scroll-bar) would otherwise add the same width again. */
+   (react-remove-scroll-bar) would otherwise add the same width again.
+   Keep each `:has()` on the element it styles. Followed by a descendant
+   (`:root:has(…) body`), it made Chrome restyle the whole document after every
+   inserted node: a long list then grew slower with every row it added. */
 :root:has([data-frame]) {
   scrollbar-gutter: stable;
 }
 
-:root:has([data-frame]) body[data-scroll-locked] {
+body[data-scroll-locked]:has([data-frame]) {
   margin-right: 0 !important;
 }
 

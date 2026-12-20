@@ -1,51 +1,96 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Decorator, Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { PageGutterDecorator } from '../../../../../.storybook/PageGutterDecorator'
 import { AuthedRouterDecorator } from '../../../../../.storybook/AuthedRouterDecorator'
 import { playInThemes } from '../../../../../.storybook/play-in-themes'
-import type { GuestVoiceDetailTarget, GuestVoiceV2Read } from '../contracts'
+import type { GuestVoiceDetailTarget, GuestVoicePageRead } from '../contracts'
 import { PropertyGuestVoicePage } from './property-guest-voice-page'
 import { useGuestVoiceDetailNavigation } from './use-guest-voice-detail-navigation'
+import type { GuestVoiceDrawerRead } from './guest-voice-issue-drawer'
+import type { GuestVoiceRetry } from './guest-voice-reads'
 import {
-  HAMPTON_READ,
+  CHECK_IN_ALL_UNAVAILABLE,
+  CHECK_IN_COLLIDING_TITLES,
+  CHECK_IN_COLLIDING_TITLES_SCENARIO,
+  CHECK_IN_COMPARISON_PROVISIONAL,
+  CHECK_IN_ELEVEN_GROUPS,
+  CHECK_IN_ELEVEN_GROUPS_SCENARIO,
+  CHECK_IN_INSUFFICIENT,
+  CHECK_IN_NEUTRAL_TOPIC,
+  CHECK_IN_NO_SEARCH,
+  CHECK_IN_NO_SEARCH_INPUT,
+  CHECK_IN_ONE_OF_TWELVE,
+  CHECK_IN_PROVISIONAL,
+  CHECK_IN_REASON_ONLY,
+  CHECK_IN_REASON_ONLY_SCENARIO,
   CHECK_IN_RENAMED,
   CHECK_IN_RENAMED_INPUT,
-  CHECK_IN_STEADY,
   CHECK_IN_SLIPPING,
-  CHECK_IN_INSUFFICIENT,
+  CHECK_IN_STEADY,
+  HAMPTON_READ,
   QUIET_READ,
-  CHECK_IN_SMALL,
-  CHECK_IN_SMALL_CONCERN,
-  CHECK_IN_COMPARISON_PROVISIONAL,
-  CHECK_IN_PROVISIONAL,
   checkInDetail,
+  scenarioInput,
+  type DetailExamples,
 } from './guest-voice-fixtures-check-in'
 import { GuestVoiceRatingChart } from './guest-voice-rating-chart'
 import { PROPERTY_ID, fixtureId } from './guest-voice-fixtures-build'
+import { periodCoverageText } from './guest-voice-coverage'
+import { seriousAnswer, trendAnswer } from './guest-voice-check-in-words'
+import { reviewsPhrase, starOnlyPhrase, topicLabel } from './guest-voice-words'
 
+type Input = ReturnType<typeof scenarioInput>
+const REFRESH_EVENT = 'guest-voice-story-refresh'
+/** The page's own recheck. No story here exercises it (the sheet has its own retry). */
+const NO_RETRY: GuestVoiceRetry = { onRetry: () => undefined, retrying: false }
+
+/**
+ * The page as the route draws it, with a detail sheet built by the production builders.
+ * A `REFRESH_EVENT` on `window` replays a page refresh for the open sheet: the detail is
+ * revalidated (old body hidden, sheet kept) and then answered again.
+ */
 function CheckInStory({
   read,
+  input,
   initialTarget = null,
   detailState = 'ready',
+  examples = 'some',
   google = true,
   goal = true,
-  renamed = false,
-  missingQuote = false,
 }: Readonly<{
-  read: GuestVoiceV2Read
+  read: GuestVoicePageRead
+  input?: Input
   initialTarget?: GuestVoiceDetailTarget | null
   detailState?: 'ready' | 'pending' | 'error'
+  examples?: DetailExamples
   google?: boolean
   goal?: boolean
-  renamed?: boolean
-  missingQuote?: boolean
 }>) {
   const [target, setTarget] = useState(initialTarget)
+  const [revalidating, setRevalidating] = useState(false)
   const [range, setRange] = useState<'auto' | '30d' | '90d' | '180d' | '365d' | 'all'>(
     'auto',
   )
   const navigation = useGuestVoiceDetailNavigation(target, setTarget)
+  useEffect(() => {
+    const refresh = () => {
+      setRevalidating(true)
+      setTimeout(() => setRevalidating(false), 50)
+    }
+    window.addEventListener(REFRESH_EVENT, refresh)
+    return () => window.removeEventListener(REFRESH_EVENT, refresh)
+  }, [])
+  const drawerRead: GuestVoiceDrawerRead =
+    detailState === 'pending'
+      ? { status: 'pending' }
+      : detailState === 'error'
+        ? { status: 'error', onRetry: () => undefined, retrying: false }
+        : revalidating
+          ? { status: 'revalidating' }
+          : target
+            ? checkInDetail(target, input, examples)
+            : { status: 'pending' }
   return (
     <PropertyGuestVoicePage
       propertyId={PROPERTY_ID}
@@ -55,35 +100,28 @@ function CheckInStory({
         setRange(value)
         setTarget(null)
       }}
-      v2={{
-        read,
-        googleNumbers: google
-          ? {
-              shows: 3.9,
-              asOf: '2026-10-01T12:00:00.000Z',
-              current: false,
-              reviewCount: 132,
-            }
-          : null,
-        ratingGoal: goal
-          ? { mode: 'climb', target: 4.2, shows: 3.9, status: 'below_pace' }
-          : null,
-        drawer: {
-          target,
-          onTargetChange: navigation.open,
-          navigation,
-          read:
-            detailState === 'pending'
-              ? { status: 'pending' }
-              : detailState === 'error'
-                ? { status: 'error', onRetry: () => undefined, retrying: false }
-                : target
-                  ? checkInDetail(
-                      target,
-                      renamed ? CHECK_IN_RENAMED_INPUT : undefined,
-                      missingQuote,
-                    )
-                  : { status: 'pending' },
+      content={{
+        kind: 'read',
+        view: {
+          read,
+          googleNumbers: google
+            ? {
+                shows: 3.9,
+                asOf: '2026-10-01T12:00:00.000Z',
+                current: false,
+                reviewCount: 132,
+              }
+            : null,
+          ratingGoal: goal
+            ? { mode: 'climb', target: 4.2, shows: 3.9, status: 'below_pace' }
+            : null,
+          drawer: {
+            target,
+            onTargetChange: navigation.open,
+            navigation,
+            read: drawerRead,
+          },
+          retry: NO_RETRY,
         },
       }}
     />
@@ -115,96 +153,240 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 const PHONE = { viewport: { defaultViewport: 'mobileStaff' } }
-export const HamptonLike: Story = {
+type Canvas = ReturnType<typeof within>
+
+/** The sheet is a lazy chunk: wait for the chunk itself, then the dialog. */
+const openSheet = async () => {
+  await import('./guest-voice-issue-drawer')
+  return within(await within(document.body).findByRole('dialog'))
+}
+/** Every Inbox destination on the page or in the sheet. */
+const inboxLinks = (root: HTMLElement) =>
+  [...root.querySelectorAll<HTMLAnchorElement>('a[href*="/inbox"]')].map(
+    (link) => link.getAttribute('href') ?? '',
+  )
+const coverageText = (read: GuestVoicePageRead) => {
+  if (!('coverage' in read)) throw new Error('Story needs a period read')
+  return periodCoverageText(read.coverage.selected)
+}
+/** The coverage lines carrying the read's counts: each line leads with its dates. */
+const coverageLines = (canvas: Canvas, read: GuestVoicePageRead) => {
+  const counts = coverageText(read)
+  return canvas.getAllByText(counts, { exact: false })
+}
+/**
+ * A serious group's row, by the words it shows: its fixed title, then its own distinct
+ * reviews and when it was last reported, on the line beneath.
+ */
+const seriousGroupRow = (title: string, reviewCount: number) => (name: string) =>
+  name.startsWith(`${title} ${reviewsPhrase(reviewCount)} · `)
+const expectNoQuotation = (root: Canvas) => {
+  expect(root.queryByText('In guests’ own words')).toBeNull()
+  expect(document.querySelector('mark, blockquote, q')).toBeNull()
+}
+
+export const Complete: Story = {
   play: playInThemes(async ({ canvas }) => {
     expect(canvas.getByRole('heading', { name: 'Anything urgent?' })).toBeVisible()
-    expect(canvas.getByText('Yes — two serious concerns')).toBeVisible()
-    expect(canvas.getByText('Yes, it’s getting better')).toBeVisible()
+    expect(canvas.getByText(seriousAnswer(HAMPTON_READ.seriousConcerns))).toBeVisible()
+    expect(coverageLines(canvas, HAMPTON_READ)[0]).toBeVisible()
+    expect(canvas.getByText(trendAnswer('improving'))).toBeVisible()
     expect(
       canvas.getByRole('heading', { name: 'What should we fix first?' }),
     ).toBeVisible()
-    await userEvent.click(
-      canvas.getByRole('button', { name: /Every part of your property/u }),
-    )
-    expect(
-      canvas.getByText(
-        'Grouped by how guests feel, with the parts needing attention first. Fewer than six reviews means this part stays unjudged.',
-      ),
-    ).toBeVisible()
-    await userEvent.click(
-      canvas.getByRole('button', { name: '2 more things guests love' }),
-    )
-    expect(
-      canvas.getByRole('button', { name: /Show less.*2 more things guests love/u }),
-    ).toBeVisible()
-    await userEvent.click(
-      canvas.getByRole('button', { name: /Show less.*2 more things guests love/u }),
-    )
-    expect(
-      canvas.getByRole('button', { name: '2 more things guests love' }),
-    ).toBeVisible()
-    await userEvent.click(
-      canvas.getByRole('button', { name: '4 other concerns guests raised' }),
-    )
-    expect(canvas.getByText('Raised once or twice')).toBeVisible()
+    expectNoQuotation(canvas)
   }),
 }
+export const CompletePhone: Story = { ...Complete, parameters: PHONE }
+
 export const Quiet: Story = {
   args: { read: QUIET_READ },
   play: async ({ canvas }) => {
-    expect(
-      canvas.getByText('No serious concerns reported in the last 12 months'),
-    ).toBeVisible()
+    expect(canvas.getByText(/No serious reports/u)).toBeVisible()
     expect(canvas.queryByText(/Room — musty smell/u)).toBeNull()
   },
 }
-const NOT_ENOUGH_TO_SPOT_PATTERNS = 'Not enough reviews to spot patterns yet'
-export const Small: Story = {
-  args: { read: CHECK_IN_SMALL },
-  play: async ({ canvas }) => {
-    expect(canvas.getByText(NOT_ENOUGH_TO_SPOT_PATTERNS)).toBeVisible()
-    expect(canvas.getByRole('link', { name: 'Invite guests to review' })).toBeVisible()
-    expect(
-      canvas.queryByRole('heading', { name: 'What should we fix first?' }),
-    ).toBeNull()
-  },
-}
-export const SmallWithConcern: Story = {
-  args: { read: CHECK_IN_SMALL_CONCERN },
-  play: async ({ canvas }) => {
-    expect(canvas.getByText('Yes — one serious concern')).toBeVisible()
-    expect(canvas.getByText(NOT_ENOUGH_TO_SPOT_PATTERNS)).toBeVisible()
-  },
-}
-/** The window's basis lives in "How we count": open it and read its popover. */
-const openHowWeCount = async (canvas: ReturnType<typeof within>) => {
-  await userEvent.click(canvas.getByRole('button', { name: 'How we count' }))
-  return within(await within(document.body).findByRole('dialog'))
-}
+
 export const Provisional: Story = {
   args: { read: CHECK_IN_PROVISIONAL },
   play: async ({ canvas }) => {
-    expect(canvas.getByText(/Some reviews are still being analysed/u)).toBeVisible()
-    expect(canvas.getByText('Not enough reviews to compare yet')).toBeVisible()
-    const howWeCount = await openHowWeCount(canvas)
-    expect(
-      howWeCount.getByText(/Some reviews in this period are still being analysed/u),
-    ).toBeVisible()
-    expect(
-      howWeCount.getByText(/Comparisons with the 12 months before appear/u),
-    ).toBeVisible()
+    expect(coverageLines(canvas, CHECK_IN_PROVISIONAL)[0]).toBeVisible()
+    expect(canvas.queryByText(trendAnswer('improving'))).toBeNull()
+    expect(canvas.queryByText(/rising|falling|More praise lately/u)).toBeNull()
+    expect(canvas.queryByText(/^No serious reports/u)).toBeNull()
   },
 }
 export const ComparisonProvisional: Story = {
   args: { read: CHECK_IN_COMPARISON_PROVISIONAL },
   play: async ({ canvas }) => {
-    const howWeCount = await openHowWeCount(canvas)
+    expect(canvas.getByText(trendAnswer('improving'))).toBeVisible()
+    expect(canvas.queryByText(/rising|falling|More praise lately/u)).toBeNull()
+  },
+}
+
+/** Journey two: one of twelve assessed, eleven unavailable, four ratings apart. */
+export const OneOfTwelve: Story = {
+  args: { read: CHECK_IN_ONE_OF_TWELVE },
+  play: async ({ canvas }) => {
     expect(
-      howWeCount.queryByText(/Some reviews in this period are still being analysed/u),
-    ).toBeNull()
-    expect(
-      howWeCount.getByText(/Comparisons with the 12 months before appear/u),
+      canvas.getAllByText(/1 of 12 comments assessed · 0 pending · 11 unavailable/u)[0],
     ).toBeVisible()
+    expect(
+      canvas.getAllByText((text) => text.includes(starOnlyPhrase(4)))[0],
+    ).toBeVisible()
+    expect(canvas.queryByText(/^No serious reports/u)).toBeNull()
+    expect(canvas.queryByRole('progressbar')).toBeNull()
+  },
+}
+
+export const Unavailable: Story = {
+  args: { read: CHECK_IN_ALL_UNAVAILABLE },
+  play: async ({ canvas }) => {
+    expect(coverageLines(canvas, CHECK_IN_ALL_UNAVAILABLE)[0]).toBeVisible()
+    expect(canvas.queryByText(/^No serious reports/u)).toBeNull()
+    expect(canvas.queryByText(/still being (assessed|analysed)/u)).toBeNull()
+    expect(canvas.queryByRole('progressbar')).toBeNull()
+    expect(
+      canvas.queryByRole('heading', { name: 'What should we fix first?' }),
+    ).toBeNull()
+  },
+}
+
+/** Journey one: a reason with no issue at a small property, three permitted links, no words. */
+export const ReasonOnly: Story = {
+  args: {
+    read: CHECK_IN_REASON_ONLY,
+    input: scenarioInput(CHECK_IN_REASON_ONLY_SCENARIO),
+  },
+  play: async ({ canvas, canvasElement }) => {
+    if (CHECK_IN_REASON_ONLY.status !== 'not_enough_reviews')
+      throw new Error('low volume')
+    const [item] = CHECK_IN_REASON_ONLY.seriousConcerns.items
+    if (!item) throw new Error('Journey one needs its report')
+    expect(
+      canvas.getByText(seriousAnswer({ groupCount: 1, reviewCount: 1 })),
+    ).toBeVisible()
+    const links = inboxLinks(canvasElement)
+    for (const row of CHECK_IN_REASON_ONLY.latestReviews)
+      expect(links.some((href) => href.includes(row.inboxItemId))).toBe(true)
+    expect(links.join(' ')).not.toMatch(/b0000000-/u)
+    await userEvent.click(
+      canvas.getByRole('button', { name: seriousGroupRow(item.title, 1) }),
+    )
+    const sheet = await openSheet()
+    expect(sheet.getByRole('heading', { name: item.title })).toBeVisible()
+    expectNoQuotation(sheet)
+  },
+}
+
+/** A reader without Inbox search: counts stay, every destination goes. */
+export const NoLink: Story = {
+  args: {
+    read: CHECK_IN_NO_SEARCH,
+    input: CHECK_IN_NO_SEARCH_INPUT,
+  },
+  play: async ({ canvas, canvasElement }) => {
+    expect(
+      canvas.getByText(seriousAnswer(CHECK_IN_NO_SEARCH.seriousConcerns)),
+    ).toBeVisible()
+    expect(inboxLinks(canvasElement)).toEqual([])
+  },
+}
+
+/** Eleven groups: ten shown, the eleventh revealed and collapsed by keyboard, then opened. */
+export const ElevenGroups: Story = {
+  args: {
+    read: CHECK_IN_ELEVEN_GROUPS,
+    input: scenarioInput(CHECK_IN_ELEVEN_GROUPS_SCENARIO),
+  },
+  play: async ({ canvas }) => {
+    const serious = CHECK_IN_ELEVEN_GROUPS.seriousConcerns
+    const eleventh = serious.additionalItems[0]
+    if (!eleventh) throw new Error('Fixture needs an eleventh group')
+    const eleventhName = seriousGroupRow(eleventh.title, eleventh.reviewCount)
+    expect(canvas.queryByRole('button', { name: eleventhName })).toBeNull()
+    const more = canvas.getByRole('button', { name: /1 more group/u })
+    more.focus()
+    await userEvent.keyboard('{Enter}')
+    const opened = await canvas.findByRole('button', { name: eleventhName })
+    expect(opened).toBeVisible()
+    const less = canvas.getByRole('button', { name: /Show less/u })
+    less.focus()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() =>
+      expect(canvas.queryByRole('button', { name: eleventhName })).toBeNull(),
+    )
+    canvas.getByRole('button', { name: /1 more group/u }).focus()
+    await userEvent.keyboard('{Enter}')
+    ;(await canvas.findByRole('button', { name: eleventhName })).focus()
+    await userEvent.keyboard('{Enter}')
+    const sheet = await openSheet()
+    expect(sheet.getByRole('heading', { name: eleventh.title })).toBeVisible()
+    expect(
+      sheet.getAllByText((text) => text.includes(reviewsPhrase(eleventh.reviewCount)))[0],
+    ).toBeVisible()
+  },
+}
+
+/** Twin automatic titles whose ids share their last eight characters, and a manager rename. */
+export const CollidingTitles: Story = {
+  args: {
+    read: CHECK_IN_COLLIDING_TITLES,
+    input: scenarioInput(CHECK_IN_COLLIDING_TITLES_SCENARIO),
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const texts = CHECK_IN_COLLIDING_TITLES.fixFirst.map((item) => item.title.text)
+    expect(new Set(texts).size).toBe(texts.length)
+    // Fix first shows three; the rest wait behind its "other concerns" disclosure.
+    await userEvent.click(
+      canvas.getByRole('button', { name: /^\d+ other concerns? guests raised$/u }),
+    )
+    for (const text of texts)
+      expect(within(canvasElement).getAllByText(text)[0]).toBeVisible()
+    expect(canvasElement.textContent).not.toContain('ab12')
+  },
+}
+
+/** Six neutral-only reviews beside a negative topic: no warning, server order kept. */
+export const NeutralTopic: Story = {
+  args: { read: CHECK_IN_NEUTRAL_TOPIC },
+  play: async ({ canvas }) => {
+    const trigger = canvas.getByRole('button', { name: /Every part of your property/u })
+    await userEvent.click(trigger)
+    // Three parts show; the rest, Communication among them, wait behind "Show N more".
+    const section = trigger.closest<HTMLElement>('[data-slot="collapsible"]')
+    if (!section) throw new Error('Every part of your property is a collapsible')
+    const topics = within(section)
+    await userEvent.click(topics.getByRole('button', { name: /^Show \d+ more parts$/u }))
+    const row = topics.getByRole('button', { name: /^Communication/u })
+    expect(row).toHaveTextContent('Neutral feedback')
+    expect(row).not.toHaveTextContent(/Needs attention|%/u)
+    // Every row, in the server's order: no second sort in the browser.
+    const labels = CHECK_IN_NEUTRAL_TOPIC.everyTopic.map((r) => topicLabel(r.topic))
+    const shown = topics
+      .getAllByRole('button')
+      .map((button) => labels.find((label) => button.textContent?.startsWith(label)))
+      .filter((label) => label !== undefined)
+    expect(shown).toEqual(labels)
+  },
+}
+
+export const Steady: Story = {
+  args: { read: CHECK_IN_STEADY },
+  play: async ({ canvas }) => {
+    expect(canvas.getByText(trendAnswer('steady'))).toBeVisible()
+  },
+}
+export const Slipping: Story = {
+  args: { read: CHECK_IN_SLIPPING },
+  play: async ({ canvas }) => {
+    expect(canvas.getByText(trendAnswer('slipping'))).toBeVisible()
+  },
+}
+export const InsufficientTrend: Story = {
+  args: { read: CHECK_IN_INSUFFICIENT },
+  play: async ({ canvas }) => {
+    expect(canvas.queryByText(trendAnswer('improving'))).toBeNull()
   },
 }
 export const NoGoal: Story = {
@@ -221,99 +403,84 @@ export const NoGoogleSnapshot: Story = {
     expect(canvas.queryByText(/Google rating/u)).toBeNull()
   },
 }
+
+const ROOM: GuestVoiceDetailTarget = {
+  kind: 'issue',
+  issueId: fixtureId('a', 1),
+  sense: 'complaint',
+}
+
+/** The sheet's examples open their own Inbox items; no quotation is drawn. */
 export const SheetOpen: Story = {
-  args: {
-    initialTarget: { kind: 'issue', issueId: fixtureId('a', 1), sense: 'complaint' },
-  },
-  play: async () => {
-    // The sheet is a lazy chunk and its first load can take longer than the one second
-    // `findBy` waits: wait for the chunk itself.
-    await import('./guest-voice-issue-drawer')
-    const body = within(document.body)
-    const sheet = within(await body.findByRole('dialog'))
-    expect(sheet.getByText('These guests')).toBeVisible()
-    await userEvent.click(
-      sheet.getByRole('button', { name: /Linked serious concern · Health risk/u }),
-    )
-    const concern = within(await body.findByRole('dialog'))
-    await userEvent.click(await concern.findByRole('button', { name: /Back to Room/u }))
-    expect(
-      await within(await body.findByRole('dialog')).findByText('These guests'),
-    ).toBeVisible()
-    await userEvent.keyboard('{Escape}')
-    expect(body.queryByRole('dialog')).not.toBeInTheDocument()
-  },
-}
-/** The sheet is a lazy chunk: wait for it before looking for the dialog. */
-const openSheet = async () => {
-  await import('./guest-voice-issue-drawer')
-  return within(await within(document.body).findByRole('dialog'))
-}
-export const SheetLoading: Story = {
-  args: { ...SheetOpen.args, detailState: 'pending' },
+  args: { initialTarget: ROOM },
   play: async () => {
     const sheet = await openSheet()
-    expect(sheet.getByText('Room — musty smell')).toBeVisible()
-    expect(sheet.queryByText('These guests')).toBeNull()
+    const read = checkInDetail(ROOM)
+    if (read.status !== 'ready' || read.drawer.kind !== 'issue') throw new Error('ready')
+    if (read.drawer.evidence.access !== 'permitted') throw new Error('permitted')
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')
+    if (!dialog) throw new Error('dialog')
+    const links = inboxLinks(dialog)
+    for (const example of read.drawer.evidence.examples)
+      expect(links.some((href) => href.includes(example.inboxItemId))).toBe(true)
+    expect(links.join(' ')).not.toMatch(/b0000000-/u)
+    expectNoQuotation(sheet)
+    await userEvent.keyboard('{Escape}')
+    expect(within(document.body).queryByRole('dialog')).not.toBeInTheDocument()
+  },
+}
+export const SheetNoExamples: Story = {
+  args: { initialTarget: ROOM, examples: 'none' },
+  play: async () => {
+    const sheet = await openSheet()
+    expect(sheet.getByText(/No examples to show/u)).toBeVisible()
+  },
+}
+export const SheetLoading: Story = {
+  args: { initialTarget: ROOM, detailState: 'pending' },
+  play: async () => {
+    const sheet = await openSheet()
+    expect(sheet.queryByRole('link', { name: /Inbox/u })).toBeNull()
     expect(sheet.queryByRole('button', { name: 'Try again' })).toBeNull()
   },
 }
 export const SheetError: Story = {
-  args: { ...SheetOpen.args, detailState: 'error' },
+  args: { initialTarget: ROOM, detailState: 'error' },
   play: async () => {
     const sheet = await openSheet()
-    expect(sheet.getByText('These review details couldn’t be loaded.')).toBeVisible()
     expect(sheet.getByRole('button', { name: 'Try again' })).toBeVisible()
   },
 }
-export const TopicUnjudged: Story = {
-  args: { initialTarget: { kind: 'topic', topic: 'safety' } },
-  play: async () => {
-    const sheet = await openSheet()
-    expect(
-      sheet.getByText(/Not enough reviews yet · at least six reviews are needed/u),
-    ).toBeVisible()
-    expect(sheet.getByText('None mentioned in this period.')).toBeVisible()
-  },
+
+/** A page refresh revalidates the open sheet: it stays mounted and focus stays inside. */
+const focusAcrossRefresh: Story['play'] = async () => {
+  const sheet = await openSheet()
+  const dialog = await within(document.body).findByRole('dialog')
+  const heading = sheet.getAllByRole('heading')[0]
+  if (!heading) throw new Error('heading')
+  heading.setAttribute('tabindex', heading.getAttribute('tabindex') ?? '-1')
+  heading.focus()
+  window.dispatchEvent(new Event(REFRESH_EVENT))
+  await waitFor(() => expect(dialog).toBeInTheDocument())
+  // The answered sheet is back: its examples open their Inbox items again.
+  await waitFor(() =>
+    expect(sheet.queryAllByRole('link', { name: /Inbox/u }).length).toBeGreaterThan(0),
+  )
+  expect(within(document.body).getByRole('dialog')).toBe(dialog)
+  expect(dialog.contains(document.activeElement)).toBe(true)
 }
-export const PraiseSheet: Story = {
-  args: { initialTarget: { kind: 'issue', issueId: fixtureId('a', 5), sense: 'praise' } },
-  play: async () => {
-    const sheet = await openSheet()
-    expect(sheet.getByText('Team — friendly and helpful')).toBeVisible()
-    expect(sheet.getByText('In guests’ own words')).toBeVisible()
-    expect(sheet.getByRole('link', { name: 'Open in the Inbox' })).toBeVisible()
-  },
+export const SheetRefreshKeepsFocus: Story = {
+  args: { initialTarget: ROOM },
+  play: focusAcrossRefresh,
+}
+export const SheetRefreshKeepsFocusPhone: Story = {
+  args: { initialTarget: ROOM },
+  parameters: PHONE,
+  play: focusAcrossRefresh,
 }
 
-export const Steady: Story = {
-  args: { read: CHECK_IN_STEADY },
-  play: async ({ canvas }) => {
-    expect(canvas.getByText('About the same')).toBeVisible()
-  },
-}
-export const Slipping: Story = {
-  args: { read: CHECK_IN_SLIPPING },
-  play: async ({ canvas }) => {
-    expect(canvas.getByText('It’s slipping')).toBeVisible()
-  },
-}
-export const InsufficientTrend: Story = {
-  args: { read: CHECK_IN_INSUFFICIENT },
-  play: async ({ canvas }) => {
-    expect(canvas.getByText('Not enough reviews to compare yet')).toBeVisible()
-    expect(canvas.queryByText('Yes, it’s getting better')).toBeNull()
-  },
-}
-export const MissingQuote: Story = {
-  args: { ...SheetOpen.args, missingQuote: true },
-  play: async () => {
-    const sheet = await openSheet()
-    expect(sheet.getByText(/None of these reviews can be quoted here/u)).toBeVisible()
-  },
-}
 export const LongManagerRename: Story = {
-  args: { read: CHECK_IN_RENAMED, renamed: true },
+  args: { read: CHECK_IN_RENAMED, input: CHECK_IN_RENAMED_INPUT },
   parameters: PHONE,
   play: async ({ canvas }) => {
     const label = canvas.getAllByText(/a deliberately long manager label/u)[0]!

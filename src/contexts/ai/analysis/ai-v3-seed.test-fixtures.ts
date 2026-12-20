@@ -63,6 +63,9 @@ const DIGEST = 'a'.repeat(64)
 /** The location of a seeded review's content row when the caller adopts none. */
 const SEED_LOCATION = 'ai-v3-seed-location'
 const SOURCE_BYTE_COUNT = 24
+const DEFAULT_REVIEW_TEXT = 'Synthetic review'
+/** How long a seeded operation still at work stays current: longer than any spec runs. */
+const PENDING_OPERATION_LIFETIME_MS = 6 * 60 * 60 * 1000
 const ACTOR_USER_ID = 'ai-v3-seed-actor'
 const TIMEZONE = 'America/New_York'
 
@@ -92,7 +95,25 @@ export type SeededReview = Readonly<{
   attention?: ReviewAttentionLevelV2
   urgentReason?: ReviewUrgentReasonV3 | null
   mentions?: readonly ReviewAnalysisMentionV3[]
+  /**
+   * The words the review holds; 'Synthetic review' unless a test needs to find them (or
+   * prove they never reach a page). Invented, never a guest's.
+   */
+  text?: string
+  /** The review's material revision the analysis reads; 1 unless the guest edited it. */
+  sourceRevision?: number
 }>
+
+/** A review the guest left with stars and no words: no comment, so nothing to analyse. */
+export type SeededRatingOnlyReview = Readonly<{
+  index: number
+  rating: 1 | 2 | 3 | 4 | 5
+  reviewedAt: Date
+}>
+
+/** A guest's edit of a seeded review: new words under a new revision, analysed afresh. */
+export type SeededEdit = SeededReview &
+  Readonly<{ sequence: number; sourceRevision: number; text: string }>
 
 export function seededReviewId(ids: SeededIds, index: number): string {
   return `${ids.idPrefix}-0000-4000-8000-${String(index).padStart(12, '0')}`
@@ -104,6 +125,10 @@ function seededOperationId(ids: SeededIds, sequence: number): AiOperationId {
 
 function sequenceOf(review: SeededReview): number {
   return review.sequence ?? review.index
+}
+
+function revisionOf(review: Pick<SeededReview, 'sourceRevision'>): number {
+  return review.sourceRevision ?? SOURCE_REVISION
 }
 
 function lineageId(ids: SeededIds): string {
@@ -217,11 +242,20 @@ export function createV3Seed(db: Database, ids: SeededIds, options: SeedOptions 
     })
   }
 
+  /**
+   * The operation that analyses one review. `pending` leaves it at work now, current for
+   * hours, the way an import leaves the reviews it has not reached yet.
+   */
   async function insertOperation(
-    review: Pick<SeededReview, 'index' | 'sequence'>,
+    review: Pick<SeededReview, 'index' | 'sequence' | 'sourceRevision'>,
     reviewedAt: Date,
+    timing: Readonly<{ pending: boolean }> = { pending: false },
   ): Promise<void> {
     const sequence = review.sequence ?? review.index
+    const startedAt = timing.pending ? new Date() : NOW
+    const expiresAt = timing.pending
+      ? new Date(startedAt.getTime() + PENDING_OPERATION_LIFETIME_MS)
+      : new Date('2026-10-21T10:00:00.000Z')
     const heads = await db
       .select({
         scopeKey: aiExecutionControlHeads.scopeKey,
@@ -257,7 +291,7 @@ export function createV3Seed(db: Database, ids: SeededIds, options: SeedOptions 
       subjectHmac: 'd'.repeat(64),
       subjectHmacKeyVersion: 'ai-v3-seed-v1',
       sourceEpoch: SOURCE_EPOCH,
-      sourceRevision: SOURCE_REVISION,
+      sourceRevision: revisionOf(review),
       reviewedAtEpochMillis: reviewedAt.getTime(),
       analysisSequence: sequence,
       authorizationLineageId: lineageId(ids),
@@ -285,9 +319,9 @@ export function createV3Seed(db: Database, ids: SeededIds, options: SeedOptions 
       routeKey: 'review-analysis',
       state: 'executing',
       executionAttempt: 1,
-      createdAt: NOW,
-      updatedAt: NOW,
-      expiresAt: new Date('2026-10-21T10:00:00.000Z'),
+      createdAt: startedAt,
+      updatedAt: startedAt,
+      expiresAt,
       providerId: 'openai',
       providerModel: 'synthetic-model-2026-10-01',
       providerRequestProfileVersion: 'synthetic-request-profile-v1',
@@ -301,7 +335,10 @@ export function createV3Seed(db: Database, ids: SeededIds, options: SeedOptions 
   }
 
   /** What a fetched review holds beyond the words, as a stack's Review reads need it. */
-  function fetchedContent(review: SeededReview, externalLocationId: string) {
+  function fetchedContent(
+    review: Pick<SeededReview, 'reviewedAt'>,
+    externalLocationId: string,
+  ) {
     return {
       externalLocationId,
       sourceCreatedAt: review.reviewedAt,
@@ -311,7 +348,14 @@ export function createV3Seed(db: Database, ids: SeededIds, options: SeedOptions 
     }
   }
 
-  async function insertReview(review: SeededReview): Promise<void> {
+  /**
+   * The review, its provider content and its first material revision. `text: null` is a
+   * rating without words, which no analysis sequence is ever given.
+   */
+  async function insertReview(
+    review: Pick<SeededReview, 'index' | 'rating' | 'reviewedAt'> &
+      Readonly<{ text: string | null; analysisSequence: number }>,
+  ): Promise<void> {
     const id = seededReviewId(ids, review.index)
     await db.insert(reviews).values({
       id,
@@ -321,7 +365,7 @@ export function createV3Seed(db: Database, ids: SeededIds, options: SeedOptions 
       firstFetchedAt: review.reviewedAt,
       sourceEpoch: SOURCE_EPOCH,
       sourceRevision: SOURCE_REVISION,
-      analysisSequence: sequenceOf(review),
+      analysisSequence: review.analysisSequence,
     })
     await db.insert(reviewSourceContents).values({
       reviewId: id,
@@ -332,7 +376,7 @@ export function createV3Seed(db: Database, ids: SeededIds, options: SeedOptions 
       ...fetchedContent(review, adoptedLocation ?? SEED_LOCATION),
       reviewerName: 'Synthetic reviewer',
       rating: review.rating,
-      text: 'Synthetic review',
+      text: review.text,
       languageCode: 'en',
       reviewedAt: review.reviewedAt,
       contentExpiresAt: CONTENT_EXPIRES_AT,
@@ -349,11 +393,61 @@ export function createV3Seed(db: Database, ids: SeededIds, options: SeedOptions 
       sourceEpoch: SOURCE_EPOCH,
       normalizationVersion: 'legacy-unverified-v0',
       rating: review.rating,
-      normalizedText: 'Synthetic review',
+      normalizedText: review.text,
     })
   }
 
-  async function storeAnalysis(review: SeededReview): Promise<void> {
+  /** A review with words, numbered for analysis. */
+  async function insertCommentedReview(review: SeededReview): Promise<void> {
+    await insertReview({
+      ...review,
+      text: review.text ?? DEFAULT_REVIEW_TEXT,
+      analysisSequence: sequenceOf(review),
+    })
+  }
+
+  /**
+   * What a guest's edit leaves: the stable review at its new revision and sequence, the
+   * new words in its content row and a new material revision beside the first.
+   */
+  async function recordEdit(edit: SeededEdit): Promise<void> {
+    const id = seededReviewId(ids, edit.index)
+    const editedAt = new Date()
+    await db
+      .update(reviews)
+      .set({ sourceRevision: edit.sourceRevision, analysisSequence: edit.sequence })
+      .where(and(eq(reviews.organizationId, ids.organizationId), eq(reviews.id, id)))
+    await db.insert(materialReviewRevisions).values({
+      reviewId: id,
+      revision: edit.sourceRevision,
+      organizationId: ids.organizationId,
+      propertyId: ids.propertyId,
+      sourceEpoch: SOURCE_EPOCH,
+      normalizationVersion: 'legacy-unverified-v0',
+      rating: edit.rating,
+      normalizedText: edit.text,
+    })
+    await db
+      .update(reviewSourceContents)
+      .set({
+        text: edit.text,
+        rating: edit.rating,
+        sourceRevision: edit.sourceRevision,
+        sourceUpdatedAt: editedAt,
+        lastFetchedAt: editedAt,
+      })
+      .where(
+        and(
+          eq(reviewSourceContents.organizationId, ids.organizationId),
+          eq(reviewSourceContents.reviewId, id),
+        ),
+      )
+  }
+
+  async function storeAnalysis(
+    review: SeededReview,
+    completedAt = COMPLETED_AT,
+  ): Promise<void> {
     const sequence = sequenceOf(review)
     const write = {
       operationId: seededOperationId(ids, sequence),
@@ -362,19 +456,19 @@ export function createV3Seed(db: Database, ids: SeededIds, options: SeedOptions 
         modelSnapshot: 'synthetic-model-2026-10-01',
         inputTokens: 300,
         outputTokens: 80,
-        completedAtEpochMillis: COMPLETED_AT.getTime(),
+        completedAtEpochMillis: completedAt.getTime(),
       },
       organizationId: organizationId(ids.organizationId),
       propertyId: propertyId(ids.propertyId),
       reviewId: reviewId(seededReviewId(ids, review.index)),
       sourceEpoch: SOURCE_EPOCH,
-      sourceRevision: SOURCE_REVISION,
+      sourceRevision: revisionOf(review),
       analysisSequence: sequence,
       authorizationLineageId: lineageId(ids),
       reviewAnalysisEpoch: REVIEW_ANALYSIS_EPOCH,
       propertyProfileVersion: PROPERTY_PROFILE_VERSION,
       analysisProfileVersion: 'review-analysis-v3',
-      generatedAtEpochMillis: COMPLETED_AT.getTime(),
+      generatedAtEpochMillis: completedAt.getTime(),
       expiresAtEpochMillis: ANALYSIS_EXPIRES_AT.getTime(),
     }
     const stored = await outputs.storeAnalysisV3({
@@ -394,7 +488,7 @@ export function createV3Seed(db: Database, ids: SeededIds, options: SeedOptions 
       propertyId: propertyId(ids.propertyId),
       reviewId: reviewId(seededReviewId(ids, review.index)),
       sourceEpoch: SOURCE_EPOCH,
-      sourceRevision: SOURCE_REVISION,
+      sourceRevision: revisionOf(review),
       analysisSequence: sequence,
       reviewAnalysisEpoch: REVIEW_ANALYSIS_EPOCH,
       propertyProfileVersion: PROPERTY_PROFILE_VERSION,
@@ -499,9 +593,48 @@ export function createV3Seed(db: Database, ids: SeededIds, options: SeedOptions 
     /** Seeds one review and files its analysis. */
     async addReview(review: SeededReview): Promise<void> {
       lastIndex = Math.max(lastIndex, sequenceOf(review))
-      await insertReview(review)
+      await insertCommentedReview(review)
       await insertOperation(review, review.reviewedAt)
       await storeAnalysis(review)
+    },
+
+    /**
+     * Seeds one review whose analysis is still at work: numbered, with its operation
+     * running and no result yet. `seal()` afterwards puts the head past it, so the
+     * Property reads as having work outstanding rather than as complete. `settle()` later
+     * files the result as the worker would.
+     */
+    async addPendingReview(review: SeededReview): Promise<void> {
+      lastIndex = Math.max(lastIndex, sequenceOf(review))
+      await insertCommentedReview(review)
+      await insertOperation(review, review.reviewedAt, { pending: true })
+    },
+
+    /** Files the result of a review left at work by `addPendingReview()` or `editReview()`. */
+    async settle(review: SeededReview): Promise<void> {
+      // Pending operations start on the live test clock. Their completion must
+      // follow that start even when the static examples use an earlier date.
+      await storeAnalysis(review, new Date())
+    },
+
+    /**
+     * Seeds a rating with no words. It holds no comment, so it is given no analysis
+     * sequence and moves no head: it is counted beside the comments, never among them.
+     */
+    async addRatingOnlyReview(review: SeededRatingOnlyReview): Promise<void> {
+      await insertReview({ ...review, text: null, analysisSequence: 0 })
+    },
+
+    /**
+     * A guest's real edit of a review already seeded: new words under a new revision,
+     * which is analysed afresh. Its analysis is left at work, and the head moves past it;
+     * `settle(edit)` files the new result. Unlike `reanalyze()`, the words changed.
+     */
+    async editReview(edit: SeededEdit): Promise<void> {
+      lastIndex = Math.max(lastIndex, edit.sequence)
+      await recordEdit(edit)
+      await insertOperation(edit, edit.reviewedAt, { pending: true })
+      await seal()
     },
 
     /**
@@ -510,7 +643,7 @@ export function createV3Seed(db: Database, ids: SeededIds, options: SeedOptions 
      */
     async addExcludedReview(review: SeededReview): Promise<void> {
       lastIndex = Math.max(lastIndex, sequenceOf(review))
-      await insertReview(review)
+      await insertCommentedReview(review)
       const settled = await aggregates.advanceWithoutAnalysis({
         organizationId: organizationId(ids.organizationId),
         propertyId: propertyId(ids.propertyId),

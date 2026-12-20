@@ -1,74 +1,117 @@
-import { describe, expect, it } from 'vitest'
-import type { GuestVoiceV2Read } from '#/contexts/ai/public-api'
+// What Guest voice draws for each state of the shared page reader: every answer
+// reaches its own screen, a failed or incompatible read offers its retry (and reload
+// guidance when only a fresh page can help), a view draws the display form of the
+// accepted read, and a historic "All time" bookmark still picks the automatic dates.
+import { describe, expect, it, vi } from 'vitest'
+import {
+  GUEST_VOICE_CONTRACT,
+  type GuestVoicePageRead,
+} from '#/contexts/ai/guest-voice/contracts'
+import {
+  CHECK_IN_PREPARING,
+  CHECK_IN_SMALL,
+  CHECK_IN_UNKNOWN_BREAKDOWN,
+  CHECK_IN_WAITING,
+  HAMPTON_READ,
+} from '#/contexts/ai/guest-voice/ui/guest-voice-fixtures-check-in'
+import type { GuestVoicePageReadState } from '#/contexts/ai/guest-voice/ui/guest-voice-reads'
+import type { GuestVoiceDrawerHost } from '#/contexts/ai/guest-voice/ui/guest-voice-v2-body'
 import type { RatingGoalCardView } from '#/contexts/reporting/rating-goals/contracts'
 import {
   guestVoiceGoalOf,
-  guestVoiceReasonOf,
-  guestVoiceV2PageOf,
+  guestVoicePageContent,
   guestVoiceV2RangeOf,
 } from './-guest-voice-page'
 
-const NOT_ENOUGH: GuestVoiceV2Read = {
-  status: 'not_enough_reviews',
-  checkInVersion: 'guest-voice-check-in-v1',
-  context: {
-    window: '365d',
-    startLocalDate: '2025-10-30',
-    endLocalDate: '2026-10-29',
-    dataThroughLocalDate: '2026-10-29',
-    windowProvisional: false,
-    comparisonProvisional: false,
-    basis: { textReviewCount: 4, starOnlyCount: 0, analysedTextReviewCount: 4 },
-  },
-  seriousConcerns: {
-    items: [],
-    groupCount: 0,
-    reviewCount: 0,
-    remainingGroupCount: 0,
-    remainingReviewCount: 0,
-    coverage: 'complete',
-  },
-  allReviewCount: 4,
-  latestReviewCount: 0,
-  readModelVersion: 'guest-voice-read-v2',
-  textReviewCount: 4,
-  latestReviews: [],
+const retry = { onRetry: vi.fn(), retrying: false }
+const drawer: GuestVoiceDrawerHost = {
+  target: null,
+  onTargetChange: vi.fn(),
+  read: { status: 'pending' },
 }
 
-describe('guestVoiceV2PageOf', () => {
-  it('draws 2.0 for a page, including the one that says there are too few reviews', () => {
-    expect(guestVoiceV2PageOf(NOT_ENOUGH)).toBe(NOT_ENOUGH)
+const DISABLED: GuestVoicePageRead = {
+  contract: GUEST_VOICE_CONTRACT,
+  status: 'disabled',
+}
+const FAILED: GuestVoicePageRead = {
+  contract: GUEST_VOICE_CONTRACT,
+  status: 'failed',
+  reason: 'source',
+}
+const UNKNOWN_TOTAL: GuestVoicePageRead = {
+  contract: GUEST_VOICE_CONTRACT,
+  status: 'unknown_total',
+}
+
+type Ready = Extract<GuestVoicePageReadState, Readonly<{ status: 'ready' }>>
+
+function ready(page: GuestVoicePageRead, answer: GuestVoicePageRead = page): Ready {
+  return {
+    status: 'ready',
+    page,
+    answer,
+    readNumber: 3,
+    busy: false,
+    shownRange: 'auto',
+    fetching: false,
+    retry,
+    recheck: vi.fn(),
+  }
+}
+
+describe('guestVoicePageContent', () => {
+  it('waits while nothing is accepted for the visit', () => {
+    expect(guestVoicePageContent({ status: 'loading' })).toEqual({ kind: 'loading' })
   })
 
-  it.each(['disabled', 'preparing', 'not_v3'] as const)(
-    'draws no page when the answer is %s',
-    (status) => {
-      expect(guestVoiceV2PageOf({ status })).toBeNull()
+  it.each([false, true])(
+    'offers the retry of a failed read, with reload guidance %s',
+    (reload) => {
+      const state = { status: 'failed', error: new Error('x'), reload, retry } as const
+      expect(guestVoicePageContent(state)).toEqual({ kind: 'failed', retry, reload })
     },
   )
 
-  it('draws no page when there is no answer', () => {
-    expect(guestVoiceV2PageOf(undefined)).toBeNull()
-  })
-})
-
-describe('guestVoiceReasonOf', () => {
-  it('says AI is off when it is', () => {
-    expect(guestVoiceReasonOf({ status: 'disabled' })).toBe('disabled')
+  it('says AI is off when it is, and nothing else', () => {
+    expect(guestVoicePageContent(ready(DISABLED), { drawer })).toEqual({
+      kind: 'disabled',
+    })
   })
 
-  // Nothing analysed under v3 yet is the replay not having reached the Property: the same
-  // thing to a manager as an analysis still being prepared.
-  it.each(['preparing', 'not_v3'] as const)(
-    'says it is being prepared when %s',
-    (status) => {
-      expect(guestVoiceReasonOf({ status })).toBe('preparing')
-    },
-  )
+  it.each([
+    ['failed', FAILED],
+    ['unknown_total', UNKNOWN_TOTAL],
+  ])('draws a %s answer with its retry and no detail', (_status, page) => {
+    expect(guestVoicePageContent(ready(page), { drawer })).toEqual({
+      kind: 'read',
+      view: { read: page, retry, newerSearchRefusal: false },
+    })
+  })
 
-  it('says nothing for a page, whatever it holds, and for no answer yet', () => {
-    expect(guestVoiceReasonOf(NOT_ENOUGH)).toBeNull()
-    expect(guestVoiceReasonOf(undefined)).toBeNull()
+  it.each([
+    ['preparing', CHECK_IN_PREPARING],
+    ['coverage_only', CHECK_IN_WAITING],
+    ['not_enough_reviews', CHECK_IN_SMALL],
+    ['ready', HAMPTON_READ],
+  ])('draws a %s answer with the detail host', (status, page) => {
+    expect(page.status).toBe(status)
+    expect(
+      guestVoicePageContent(ready(page), { drawer, newerSearchRefusal: true }),
+    ).toEqual({
+      kind: 'read',
+      view: { read: page, retry, newerSearchRefusal: true, drawer },
+    })
+  })
+
+  it('draws the display form of a stalled start, never the answer details are checked against', () => {
+    const content = guestVoicePageContent(
+      ready(CHECK_IN_UNKNOWN_BREAKDOWN, CHECK_IN_PREPARING),
+    )
+    expect(content).toMatchObject({
+      kind: 'read',
+      view: { read: CHECK_IN_UNKNOWN_BREAKDOWN },
+    })
   })
 })
 

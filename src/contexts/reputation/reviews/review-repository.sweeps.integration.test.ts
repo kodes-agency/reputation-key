@@ -3,7 +3,17 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vites
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
 import { GOOGLE_PROVIDER_FIXTURES_V1 } from '#/shared/testing/google-provider-identifiers-v1'
+import { sql } from 'drizzle-orm'
 import { getDb, type Database } from '#/shared/db'
+import {
+  holdTransaction,
+  type HeldTransaction,
+} from '#/shared/db/testing/held-transaction'
+import { ANALYSABLE_REVIEW_SQL } from '#/contexts/ai/replay/reopen-store.server'
+import {
+  MAX_AI_REVIEW_SOURCE_CANONICAL_BYTES_V1 as CANONICAL_LIMIT,
+  MAX_AI_REVIEW_SOURCE_RAW_BYTES_V1 as RAW_LIMIT,
+} from '#/shared/ai-review-source/ai-review-source-contract'
 import { googleConnectionId, propertyId, reviewId } from '#/shared/domain/ids'
 import { getEnv } from '#/shared/config/env'
 import { seedGoogleConnection } from '#/shared/testing/google-connection-seed'
@@ -178,6 +188,7 @@ describe.sequential('reviewRepository (integration)', () => {
             localDate: '2026-08-16',
             hasText: true,
             rating: 5,
+            analysisSizeEligible: true,
           },
           {
             reviewId: reviewId('1a000000-0000-0000-0000-0000000000a2'),
@@ -186,6 +197,7 @@ describe.sequential('reviewRepository (integration)', () => {
             localDate: '2026-08-16',
             hasText: false,
             rating: 5,
+            analysisSizeEligible: true,
           },
         ],
         hasEvidenceBeforeStart: true,
@@ -204,6 +216,336 @@ describe.sequential('reviewRepository (integration)', () => {
           detectEvidenceBeforeStart: false,
         }),
       ).resolves.toEqual({ status: 'limit_exceeded' })
+    })
+  })
+
+  describe('readTrendPopulation size decision', () => {
+    const FETCHED_AT = new Date('2026-08-20T00:00:00Z')
+    const FUTURE = new Date('2099-01-01T00:00:00Z')
+    const WINDOW = {
+      organizationId: ORG_A,
+      propertyId: PROP_A,
+      sourceEpoch: 0,
+      timezone: 'UTC',
+      calendarProfileVersion: 'property-calendar-v1',
+      startLocalDate: '2026-08-15',
+      endLocalDate: '2026-08-15',
+      limit: 10_001,
+      detectEvidenceBeforeStart: false,
+    } as const
+    const MULTIBYTE_NAME = 'Ж'.repeat(100) // 200 UTF-8 bytes, 100 characters
+    const BG = 'bg'
+
+    type SizeCase = Readonly<{
+      suffix: string
+      label: string
+      text: string | null
+      storedLength: number
+      reviewerName?: string | null
+      languageCode?: string | null
+      contentExpiresAt?: Date
+      hasText: boolean
+      eligible: boolean
+    }>
+
+    // The six boundaries of checks/size-coverage.json, then the raw limit on its
+    // own, multibyte names, blanks and a star-only row. Raw bytes are the summed
+    // octet lengths of text, language and reviewer name.
+    const CASES: readonly SizeCase[] = [
+      {
+        suffix: 'c1',
+        label: 'canonical limit minus one',
+        text: 'a'.repeat(100),
+        storedLength: CANONICAL_LIMIT - 1,
+        hasText: true,
+        eligible: true,
+      },
+      {
+        suffix: 'c2',
+        label: 'canonical limit',
+        text: 'a'.repeat(100),
+        storedLength: CANONICAL_LIMIT,
+        hasText: true,
+        eligible: true,
+      },
+      {
+        suffix: 'c3',
+        label: 'canonical limit plus one',
+        text: 'a'.repeat(100),
+        storedLength: CANONICAL_LIMIT + 1,
+        hasText: true,
+        eligible: false,
+      },
+      {
+        suffix: 'a1',
+        label: 'raw limit minus one',
+        text: 'a'.repeat(RAW_LIMIT - 1),
+        storedLength: 23,
+        hasText: true,
+        eligible: true,
+      },
+      {
+        suffix: 'a2',
+        label: 'raw limit',
+        text: 'a'.repeat(RAW_LIMIT),
+        storedLength: 23,
+        hasText: true,
+        eligible: true,
+      },
+      {
+        suffix: 'a3',
+        label: 'raw limit plus one, stored with the refusal marker',
+        text: 'a'.repeat(RAW_LIMIT + 1),
+        storedLength: CANONICAL_LIMIT + 1,
+        hasText: true,
+        eligible: false,
+      },
+      {
+        suffix: 'a4',
+        label: 'raw limit plus one under a small stored length',
+        text: 'a'.repeat(RAW_LIMIT + 1),
+        storedLength: 23,
+        hasText: true,
+        eligible: false,
+      },
+      {
+        suffix: 'd1',
+        label: 'multibyte name and language at the raw limit',
+        text: 'a'.repeat(RAW_LIMIT - 202),
+        reviewerName: MULTIBYTE_NAME,
+        languageCode: BG,
+        storedLength: 23,
+        hasText: true,
+        eligible: true,
+      },
+      {
+        suffix: 'd2',
+        label: 'multibyte name one byte over the raw limit',
+        text: 'a'.repeat(RAW_LIMIT - 201),
+        reviewerName: MULTIBYTE_NAME,
+        languageCode: BG,
+        storedLength: 23,
+        hasText: true,
+        eligible: false,
+      },
+      {
+        suffix: 'b1',
+        label: 'blank comment',
+        text: '   ',
+        storedLength: 1,
+        hasText: false,
+        eligible: true,
+      },
+      {
+        suffix: 'f1',
+        label: 'star-only rating',
+        text: null,
+        storedLength: 1,
+        hasText: false,
+        eligible: true,
+      },
+      {
+        suffix: 'f2',
+        label: 'star-only rating stored over the canonical limit',
+        text: null,
+        reviewerName: MULTIBYTE_NAME,
+        storedLength: CANONICAL_LIMIT + 1,
+        hasText: false,
+        eligible: false,
+      },
+    ]
+    const EXPIRED: SizeCase = {
+      suffix: 'e1',
+      label: 'expired comment',
+      text: 'Expired words',
+      storedLength: 1,
+      contentExpiresAt: new Date('2000-01-01T00:00:00Z'),
+      hasText: true,
+      eligible: true,
+    }
+
+    /** Suffixes are two hex digits, so every id is a valid UUID. */
+    const idOf = (suffix: string) => `1a000000-0000-0000-0000-0000000005${suffix}`
+
+    async function seed(cases: readonly SizeCase[]) {
+      const repo = testReviewRepository(getDb())
+      for (const [index, sizeCase] of cases.entries()) {
+        await repo.upsert(
+          makeReview({
+            id: idOf(sizeCase.suffix),
+            externalId: `size-${sizeCase.suffix}`,
+            text: sizeCase.text,
+            reviewerName: sizeCase.reviewerName ?? null,
+            languageCode: sizeCase.languageCode ?? null,
+            aiSourceByteLength: sizeCase.storedLength,
+            reviewedAt: new Date(Date.UTC(2026, 7, 15, 1, index)),
+            firstFetchedAt: FETCHED_AT,
+            lastFetchedAt: FETCHED_AT,
+            contentExpiresAt: sizeCase.contentExpiresAt ?? FUTURE,
+            analysisSequence: 40 + index,
+          }),
+        )
+      }
+      return repo
+    }
+
+    it('answers each boundary inclusively, apart from whether the row has words', async () => {
+      const repo = await seed([...CASES, EXPIRED])
+
+      const result = await repo.readTrendPopulation(WINDOW)
+
+      expect(result.status).toBe('complete')
+      const reviews = result.status === 'complete' ? result.reviews : []
+      expect(reviews.map((row) => row.reviewId)).toEqual(
+        CASES.map((sizeCase) => idOf(sizeCase.suffix)),
+      )
+      for (const sizeCase of CASES) {
+        const row = reviews.find((review) => review.reviewId === idOf(sizeCase.suffix))
+        expect({
+          label: sizeCase.label,
+          hasText: row?.hasText,
+          eligible: row?.analysisSizeEligible,
+        }).toEqual({
+          label: sizeCase.label,
+          hasText: sizeCase.hasText,
+          eligible: sizeCase.eligible,
+        })
+      }
+      // No length, words or name leave the read.
+      for (const row of reviews) {
+        expect(Object.keys(row).sort()).toEqual([
+          'analysisSequence',
+          'analysisSizeEligible',
+          'hasText',
+          'localDate',
+          'rating',
+          'reviewId',
+          'sourceRevision',
+        ])
+      }
+    })
+
+    it('agrees with ANALYSABLE_REVIEW_SQL at every boundary of a stored comment', async () => {
+      const repo = await seed([...CASES, EXPIRED])
+      const result = await repo.readTrendPopulation(WINDOW)
+      const analysable = await getDb().execute(sql`
+        SELECT review.id::text AS id, ${ANALYSABLE_REVIEW_SQL} AS analysable
+        FROM reviews AS review
+        WHERE review.organization_id = ${ORG_A}
+      `)
+      const byId = new Map(
+        (analysable.rows as Array<{ id: string; analysable: boolean }>).map((row) => [
+          row.id,
+          row.analysable,
+        ]),
+      )
+
+      // ANALYSABLE also needs stored words and an unexpired clock; the population
+      // read already applies the clock, so a stored comment must agree exactly.
+      expect(byId.get(idOf(EXPIRED.suffix))).toBe(false)
+      const rows = result.status === 'complete' ? result.reviews : []
+      const stored = CASES.filter((sizeCase) => sizeCase.text !== null)
+      expect(stored.length).toBeGreaterThanOrEqual(10)
+      for (const sizeCase of stored) {
+        const row = rows.find((review) => review.reviewId === idOf(sizeCase.suffix))
+        expect({ label: sizeCase.label, flag: row?.analysisSizeEligible }).toEqual({
+          label: sizeCase.label,
+          flag: byId.get(idOf(sizeCase.suffix)),
+        })
+      }
+    })
+
+    async function seedBulk(
+      client: HeldTransaction['client'],
+      count: number,
+      offset: number,
+    ) {
+      // One statement per table, so the sentinel test seeds 10,001 rows in seconds.
+      await client.query(
+        `INSERT INTO reviews
+           (id, organization_id, property_id, platform, external_id, external_location_id,
+            source_epoch, source_revision, analysis_sequence)
+         SELECT
+           ('1b000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
+           $1, $2::uuid, 'google', 'bulk-' || n, 'locations/bulk',
+           0, 1, n
+         FROM generate_series($3::int, $3::int + $4::int - 1) AS n`,
+        [ORG_A, PROP_A, offset, count],
+      )
+      // Autovacuum cannot see the uncommitted bulk fixture. Give the foreign
+      // key checks and the bounded read the cardinalities of this import.
+      if (count > 1) await client.query('ANALYZE reviews')
+      await client.query(
+        `INSERT INTO review_source_contents
+           (review_id, organization_id, property_id, platform, external_id,
+            external_location_id, rating, text, reviewed_at, last_fetched_at,
+            content_expires_at, source_epoch, source_revision, ai_source_byte_length,
+            ai_source_digest)
+         SELECT
+           ('1b000000-0000-4000-8000-' || lpad(to_hex(n), 12, '0'))::uuid,
+           $1, $2::uuid, 'google', 'bulk-' || n, 'locations/bulk',
+           1 + n % 5, 'Bulk comment', '2026-08-15T12:00:00Z'::timestamptz + n * interval '1 second',
+           now(), '2099-01-01T00:00:00Z', 0, 1, 1, repeat('0', 64)
+         FROM generate_series($3::int, $3::int + $4::int - 1) AS n`,
+        [ORG_A, PROP_A, offset, count],
+      )
+      if (count > 1) await client.query('ANALYZE review_source_contents')
+    }
+
+    /**
+     * The window's live rows in the read's own order, with ANALYSABLE_REVIEW_SQL,
+     * computed independently of the repository in the same transaction.
+     */
+    async function independentWindow(db: Database) {
+      const result = await db.execute(sql`
+        SELECT review.id::text AS id, ${ANALYSABLE_REVIEW_SQL} AS analysable
+        FROM reviews AS review
+        INNER JOIN review_source_contents AS source
+          ON source.organization_id = review.organization_id
+         AND source.property_id = review.property_id
+         AND source.review_id = review.id
+        WHERE review.organization_id = ${ORG_A}
+          AND review.property_id = ${PROP_A}::uuid
+          AND review.source_content_state = 'active'
+          AND review.source_epoch = 0
+          AND source.source_epoch = 0
+          AND source.source_revision = review.source_revision
+          AND source.content_expires_at > transaction_timestamp()
+          AND (source.reviewed_at AT TIME ZONE 'UTC')::date = ${WINDOW.startLocalDate}::date
+        ORDER BY source.reviewed_at, review.id
+      `)
+      return result.rows as Array<{ id: string; analysable: boolean }>
+    }
+
+    it('keeps the 10,001st row as the overflow sentinel with the flag on every row', async () => {
+      // Seeded and read inside one transaction that always rolls back: 10,001
+      // committed rows would make every later per-row cleanup crawl.
+      const held = await holdTransaction()
+      try {
+        const repo = testReviewRepository(held.db)
+        await seedBulk(held.client, 10_000, 1)
+
+        const full = await repo.readTrendPopulation(WINDOW)
+        expect(full.status).toBe('complete')
+        const reviews = full.status === 'complete' ? full.reviews : []
+        expect(reviews).toHaveLength(10_000)
+        expect(reviews.every((row) => row.analysisSizeEligible === true)).toBe(true)
+        expect(reviews[0]?.analysisSequence).toBe(1)
+        expect(reviews.at(-1)?.analysisSequence).toBe(10_000)
+        // Same rows, same order and the same size answer as the independent SQL.
+        const expected = await independentWindow(held.db)
+        expect(reviews.map((row) => row.reviewId)).toEqual(expected.map((row) => row.id))
+        expect(reviews.map((row) => row.analysisSizeEligible)).toEqual(
+          expected.map((row) => row.analysable),
+        )
+
+        await seedBulk(held.client, 1, 10_001)
+        await expect(repo.readTrendPopulation(WINDOW)).resolves.toEqual({
+          status: 'limit_exceeded',
+        })
+      } finally {
+        await held.rollBack()
+      }
     })
   })
 
@@ -290,6 +632,25 @@ describe.sequential('reviewRepository (integration)', () => {
       expect(
         result.status === 'complete' ? result.reviews.map((r) => r.localDate) : [],
       ).toEqual(['2026-08-15', '2026-08-15', '2026-08-16'])
+      expect(
+        result.status === 'complete'
+          ? result.reviews.map((r) => r.analysisSizeEligible)
+          : [],
+      ).toEqual([true, true, true])
+      // The same rows, flags and order as the serial plan.
+      await expect(
+        seeding.readTrendPopulation({
+          organizationId: ORG_A,
+          propertyId: PROP_A,
+          sourceEpoch: 0,
+          timezone: 'Europe/Sofia',
+          calendarProfileVersion: 'property-calendar-v1',
+          startLocalDate: '2026-08-15',
+          endLocalDate: '2026-08-16',
+          limit: 10,
+          detectEvidenceBeforeStart: true,
+        }),
+      ).resolves.toEqual(result)
       expect(warn).not.toHaveBeenCalled()
     })
   })

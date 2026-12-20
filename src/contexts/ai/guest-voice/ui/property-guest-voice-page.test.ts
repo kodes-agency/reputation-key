@@ -8,18 +8,49 @@ import {
 } from '@tanstack/react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { RANGE_CONTROL_LABEL } from '#/components/ui/range-control'
-import { PropertyGuestVoicePage } from './property-guest-voice-page'
-import { HAMPTON_READ } from './guest-voice-fixtures-check-in'
+import { GUEST_VOICE_CONTRACT, type GuestVoicePageRead } from '../contracts'
+import { PROPERTY_ID } from './guest-voice-fixtures-build'
+import {
+  CHECK_IN_ALL_UNAVAILABLE,
+  CHECK_IN_WAITING,
+  HAMPTON_READ,
+} from './guest-voice-fixtures-check-in'
+import type { GuestVoiceGoalFacts } from './guest-voice-rating-goal-words'
+import {
+  PropertyGuestVoicePage,
+  type GuestVoicePageContent,
+  type GuestVoicePageView,
+  type PropertyGuestVoicePageProps,
+} from './property-guest-voice-page'
+import { GUEST_VOICE_V2_RANGE_OPTIONS } from './property-guest-voice-ranges'
+import { guestVoiceFailureText } from './property-guest-voice-state'
 
-// The AI-off state offers the account admin's button, which asks who may manage AI.
+// The AI-off state offers the admin's button, which asks who may manage AI.
 vi.mock('#/shared/hooks/usePermissions', () => ({
   usePermissions: () => ({ can: () => true }),
 }))
+vi.mock('#/shared/hooks/useCapabilities', () => ({
+  useCapabilities: () => ({ has: () => true }),
+}))
 
-// Unavailable analysis offers no window to choose.
-const PROPERTY_ID = '11111111-1111-4111-8111-111111111111'
+const GOAL: GuestVoiceGoalFacts = {
+  mode: 'keep',
+  target: 4.2,
+  shows: null,
+  status: 'waiting_for_google',
+}
+const RETRY = { onRetry: () => undefined, retrying: false } as const
 
-function renderPage(state: 'disabled' | 'preparing') {
+/** A read as the route hands it over: always with the reader's recheck. */
+const readOf = (
+  read: GuestVoicePageRead,
+  extra: Partial<GuestVoicePageView> = {},
+): GuestVoicePageContent => ({ kind: 'read', view: { read, retry: RETRY, ...extra } })
+
+function renderPage(
+  content: GuestVoicePageContent,
+  props: Partial<PropertyGuestVoicePageProps> = {},
+) {
   const router = createRouter({
     routeTree: createRootRoute(),
     history: createMemoryHistory({ initialEntries: ['/'] }),
@@ -32,50 +63,170 @@ function renderPage(state: 'disabled' | 'preparing') {
         propertyName: 'Hotel',
         range: 'auto',
         onRangeChange: () => undefined,
-        state,
+        ratingGoal: GOAL,
+        content,
+        ...props,
       }),
     }),
   )
 }
 
-describe('PropertyGuestVoicePage without a page to draw', () => {
-  it('says AI analysis is off, with no window to choose', () => {
-    const markup = renderPage('disabled')
+/** Where the busy region under the header opens: the start of its tag. */
+const bodyStart = (markup: string) =>
+  markup.lastIndexOf('<', markup.indexOf('space-y-5 transition-opacity'))
 
-    expect(markup).toContain('AI analysis is off for this property')
-    expect(markup).not.toContain(RANGE_CONTROL_LABEL)
+/** The header's goal line and range actions, apart from the body under them. */
+function partsOf(markup: string) {
+  const bodyAt = bodyStart(markup)
+  const header = markup.slice(0, bodyAt)
+  const actionsAt = header.indexOf('data-slot="page-header-actions"')
+  return {
+    meta: /<p data-slot="page-header-meta"[^>]*>[\s\S]*?<\/p>/u.exec(header)?.[0] ?? null,
+    actions: actionsAt < 0 ? null : header.slice(actionsAt),
+    body: markup.slice(bodyAt),
+  }
+}
+
+const textOf = (markup: string) =>
+  markup
+    .replace(/<[^>]+>/gu, ' ')
+    .replace(/\s+/gu, ' ')
+    .trim()
+
+const STATES: readonly (readonly [string, GuestVoicePageContent])[] = [
+  ['loading', { kind: 'loading' }],
+  ['counts only', readOf(CHECK_IN_WAITING)],
+  ['all unavailable', readOf(CHECK_IN_ALL_UNAVAILABLE)],
+  ['settled', readOf(HAMPTON_READ)],
+  ['failed', { kind: 'failed', retry: RETRY }],
+  ['unknown total', readOf({ contract: GUEST_VOICE_CONTRACT, status: 'unknown_total' })],
+  [
+    'scope changed',
+    readOf({ contract: GUEST_VOICE_CONTRACT, status: 'failed', reason: 'scope_changed' }),
+  ],
+]
+
+describe('the header through every answer', () => {
+  it('keeps the same range control and goal in place for every state with a range', () => {
+    const [first, ...rest] = STATES.map(([, content]) => partsOf(renderPage(content)))
+    expect(first?.actions).toContain(`aria-label="${RANGE_CONTROL_LABEL}"`)
+    expect(first?.meta).toContain('Your goal 4.2★')
+    for (const parts of rest) {
+      expect(parts.actions).toBe(first?.actions)
+      expect(parts.meta).toBe(first?.meta)
+    }
   })
 
-  it('says the analysis is being prepared, with no window to choose', () => {
-    const markup = renderPage('preparing')
+  it('offers no range to a property with analysis off, but keeps its goal', () => {
+    for (const content of [
+      { kind: 'disabled' },
+      readOf({ contract: GUEST_VOICE_CONTRACT, status: 'disabled' }),
+    ] satisfies GuestVoicePageContent[]) {
+      const markup = renderPage(content)
+      const parts = partsOf(markup)
+      expect(parts.actions).toBeNull()
+      expect(markup).not.toContain(RANGE_CONTROL_LABEL)
+      expect(parts.meta).toContain('Your goal 4.2★')
+      expect(textOf(parts.body)).toContain('AI analysis is off for this property')
+    }
+  })
 
-    expect(markup).toContain('Guest voice is being prepared')
-    expect(markup).not.toContain(RANGE_CONTROL_LABEL)
+  it('takes the goal from the page, so a loading or failed read does not drop it', () => {
+    const fromView = renderPage(readOf(HAMPTON_READ, { ratingGoal: GOAL }), {
+      ratingGoal: undefined,
+    })
+    expect(partsOf(fromView).meta).toBe(partsOf(renderPage({ kind: 'loading' })).meta)
+    expect(partsOf(renderPage({ kind: 'loading' }, { ratingGoal: null })).meta).toBeNull()
+  })
+
+  it('opens a historic All time link on the automatic range, the only ones offered', () => {
+    expect(GUEST_VOICE_V2_RANGE_OPTIONS.map((option) => option.value)).toEqual([
+      'auto',
+      '30d',
+      '90d',
+      '180d',
+      '365d',
+    ])
+    const actions = partsOf(renderPage({ kind: 'loading' })).actions ?? ''
+    expect(textOf(actions)).toContain('Automatic')
+    expect(actions).not.toContain('All time')
+  })
+
+  it('marks the range being read while the previous figures stay, dimmed and still', () => {
+    const settled = partsOf(renderPage(readOf(HAMPTON_READ)))
+    const pending = partsOf(
+      renderPage(readOf(HAMPTON_READ), { pendingRange: '30d', busy: true }),
+    )
+    expect(settled.actions).not.toContain('animate-spin')
+    expect(pending.actions).toContain('animate-spin')
+    expect(pending.body).toContain('aria-busy="true"')
+    expect(settled.body).not.toContain('aria-busy="true"')
   })
 })
 
-it('renders the actual shared range inside PageHeader actions and the resolved caption', () => {
-  const router = createRouter({
-    routeTree: createRootRoute(),
-    history: createMemoryHistory({ initialEntries: ['/'] }),
+describe('the body of each state', () => {
+  it('holds the place of a read not yet answered without announcing it', () => {
+    const { body } = partsOf(renderPage({ kind: 'loading' }))
+    expect(body).toContain('aria-hidden="true"')
+    expect(textOf(body)).toBe('')
+    expect(body).not.toContain('role="progressbar"')
   })
-  const html = renderToStaticMarkup(
-    createElement(RouterContextProvider, {
-      router,
-      children: createElement(PropertyGuestVoicePage, {
-        propertyId: PROPERTY_ID,
-        propertyName: 'Hotel',
-        range: 'auto',
-        onRangeChange: () => undefined,
-        v2: { read: HAMPTON_READ },
+
+  it('says a failed read can be tried again while the range stays usable', () => {
+    const markup = renderPage({ kind: 'failed', retry: RETRY })
+    const { actions, body } = partsOf(markup)
+    expect(body).toContain('role="alert"')
+    expect(textOf(body)).toContain('Guest voice couldn’t be loaded.')
+    expect(textOf(body)).toContain('Try again')
+    expect(actions).toContain('role="combobox"')
+    expect(actions).not.toMatch(/<button[^>]*\sdisabled=""/u)
+  })
+
+  it('names a failure the server bounded, and a total too large to count', () => {
+    const failed = renderPage(
+      readOf({ contract: GUEST_VOICE_CONTRACT, status: 'failed', reason: 'calendar' }),
+    )
+    expect(textOf(partsOf(failed).body)).toContain(
+      'The property’s calendar couldn’t be read, so no dates could be counted.',
+    )
+    const unknown = renderPage(
+      readOf({ contract: GUEST_VOICE_CONTRACT, status: 'unknown_total' }),
+    )
+    expect(textOf(partsOf(unknown).body)).toContain(
+      'Too many reviews to count in one read',
+    )
+  })
+
+  it('says a scope change without blaming access or the figures, and offers a retry', () => {
+    const markup = renderPage(
+      readOf({
+        contract: GUEST_VOICE_CONTRACT,
+        status: 'failed',
+        reason: 'scope_changed',
       }),
-    }),
-  )
-  const actions = /data-slot="page-header-actions"[^>]*>([\s\S]*?)<\/div><\/div>/u.exec(
-    html,
-  )?.[1]
-  expect(actions).toContain('Time range')
-  expect(actions).toContain('Last 12 months')
-  expect(actions).toContain('132 reviews')
-  expect(html).not.toContain('page-header-meta')
+    )
+    const { actions, body } = partsOf(markup)
+    const text = textOf(body)
+    expect(guestVoiceFailureText('scope_changed')).toBe(
+      'These figures or your access changed while we were checking them.',
+    )
+    expect(text).toContain(
+      'Guest voice couldn’t be loaded. These figures or your access changed while we were checking them. Try again, or choose another time range.',
+    )
+    expect(text).not.toMatch(/Access to this property changed/u)
+    expect(body).toContain('role="alert"')
+    // "Try again" is a button of its own, inside the alert.
+    expect(body).toMatch(/<button[^>]*>(?:(?!<\/button>)[\s\S])*Try again/u)
+    expect(actions).toContain('role="combobox"')
+  })
+
+  it('shows How we count only beside a read with a period', () => {
+    const header = (content: GuestVoicePageContent) => {
+      const markup = renderPage(content)
+      return markup.slice(0, bodyStart(markup))
+    }
+    expect(textOf(header(readOf(CHECK_IN_WAITING)))).toContain('How we count')
+    expect(textOf(header({ kind: 'loading' }))).not.toContain('How we count')
+    expect(textOf(header({ kind: 'failed', retry: RETRY }))).not.toContain('How we count')
+  })
 })

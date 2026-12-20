@@ -5,6 +5,7 @@ import { TONE_INK, type Tone } from '#/components/ui/tone'
 import { formatLocalDate } from '#/shared/format/format'
 import { cn } from '#/shared/class-names/utils'
 import { partialMonthText } from './guest-voice-check-in-words'
+import { GuestVoiceMonthAxis } from './guest-voice-month-axis'
 import { monthLabel, starsText, reviewsPhrase } from './guest-voice-words'
 
 type RatingChartBodyProps = Readonly<{
@@ -101,7 +102,7 @@ function RatingChartBody({
         active={active}
         selected={selected}
       />
-      <RatingMonthsAxis months={months} />
+      <GuestVoiceMonthAxis months={months} gap="regular" />
     </div>
   )
 }
@@ -141,29 +142,6 @@ function RatingChartBars({
                 : `${((month.averageStars - 1) / 4) * 100}%`,
           }}
         />
-      ))}
-    </div>
-  )
-}
-
-function RatingMonthsAxis({
-  months,
-}: Readonly<{ months: readonly GuestVoiceRatingMonth[] }>) {
-  return (
-    <div aria-hidden="true" className="flex gap-2 text-sm text-muted-foreground">
-      {months.map((month, index) => (
-        <span key={month.month} className="min-w-0 flex-1 text-center">
-          <span
-            className={
-              index % 3 !== 0 && index !== months.length - 1
-                ? 'hidden md:inline'
-                : undefined
-            }
-          >
-            {monthLabel(month.month).short}
-            {month.partialStart ? ` '${month.month.slice(2, 4)}` : ''}
-          </span>
-        </span>
       ))}
     </div>
   )

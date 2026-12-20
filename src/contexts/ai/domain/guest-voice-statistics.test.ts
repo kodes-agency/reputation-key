@@ -406,6 +406,37 @@ describe('evidenceLevel', () => {
 })
 
 describe('starsWhenMentioned', () => {
+  it('gives counted windows the same weighting, thresholds and rounding as individual stars', () => {
+    const unpack = (counts: readonly number[]) =>
+      counts.flatMap((count, i) => Array<number>(count).fill(i + 1))
+    for (const counts of [
+      [0, 0, 0, 0, 0],
+      [1, 0, 0, 1, 0],
+      [3, 0, 0, 0, 0],
+      [12, 14, 7, 37, 56],
+      [1, 77, 318, 0, 2801],
+    ]) {
+      for (const others of [
+        [0, 0, 0, 0, 0],
+        [1, 0, 3, 2, 4],
+        [1, 2, 3, 4, 6793],
+      ]) {
+        const mentionedRatings = unpack(counts)
+        const otherRatings = unpack(others)
+        const allReviewsInWindow = mentionedRatings.length + otherRatings.length
+        expect(
+          starsWhenMentioned({
+            mentionedRatings: { counts },
+            otherRatings: { counts: others },
+            allReviewsInWindow,
+          }),
+        ).toEqual(
+          starsWhenMentioned({ mentionedRatings, otherRatings, allReviewsInWindow }),
+        )
+      }
+    }
+  })
+
   it('reports clamped averages, their gap, and the rounded upside', () => {
     expect(
       starsWhenMentioned({

@@ -1,16 +1,29 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { and, eq, inArray, sql } from 'drizzle-orm'
-import { getDb } from '#/shared/db'
+import { getEnv } from '#/shared/config/env'
+import { getDb, type Database } from '#/shared/db'
 import {
   aiOperations,
   aiPropertyAggregateContributions,
   aiPropertyAggregateHeads,
   aiPropertyAggregateSettlements,
   aiReviewAnalyses,
+  merchantAiEnablement,
   outboxEvents,
   reviews,
   reviewAiAnalysisHeads,
 } from '#/shared/db/schema'
+import { holdTransaction } from '#/shared/db/testing/held-transaction'
+import {
+  blockedStatements,
+  waitForDatabaseCondition,
+} from '#/shared/db/testing/lock-gate'
+import { organizationId } from '#/shared/domain/ids'
+import { acquireTestLease } from '#/shared/testing/test-environment-lease'
+import {
+  readInteractiveAggregateHead,
+  readLockedAggregateHead,
+} from './ai-property-aggregate-coverage.server'
 import {
   COMPLETED_AT,
   ORGANIZATION_ID,
@@ -21,7 +34,10 @@ import {
   createReviewAnalysisStoreFixture,
 } from './review-analysis-store.test-fixtures'
 import type { AiOperationId } from '../domain/types'
-import { createAggregateHelpers } from './property-aggregate.test-fixtures'
+import {
+  AGGREGATE_WINDOW,
+  createAggregateHelpers,
+} from './property-aggregate.test-fixtures'
 
 describe.sequential('AI output store analysis persistence (real PostgreSQL)', () => {
   const db = getDb()
@@ -626,6 +642,191 @@ describe.sequential('AI output store analysis persistence (real PostgreSQL)', ()
             awaitingAnalysisCount: 1,
           },
         })
+      })
+    })
+  })
+
+  describe('the interactive read of the aggregate head', () => {
+    type Window = Partial<typeof AGGREGATE_WINDOW>
+    const readInteractive = (executor: Database = db, window: Window = {}) =>
+      executor.transaction((tx) =>
+        readInteractiveAggregateHead(tx, { ...AGGREGATE_WINDOW, ...window }),
+      )
+    /** The weekly and aggregate callers' read, whose answers must not change. */
+    const readWeekly = (executor: Database = db, window: Window = {}) =>
+      executor.transaction((tx) =>
+        readLockedAggregateHead(tx, { ...AGGREGATE_WINDOW, ...window }),
+      )
+    const ONE_OF_TWO = {
+      settledAnalysisCount: 1,
+      expectedAnalysisCount: 2,
+      awaitingAnalysisCount: 1,
+    }
+    const READABLE = { status: 'readable', coverage: ONE_OF_TWO }
+
+    /**
+     * A rolled-back transaction with referential and guard triggers off, to stage what
+     * the stores never write: a capability changed outside a transition, a head gone.
+     */
+    async function staged(stage: (staging: Database) => Promise<void>): Promise<void> {
+      const held = await holdTransaction()
+      try {
+        await held.db.execute(sql`SET LOCAL session_replication_role = replica`)
+        await stage(held.db)
+      } finally {
+        await held.rollBack()
+      }
+    }
+    const switchReviewAnalysisOff = (staging: Database) =>
+      staging
+        .update(merchantAiEnablement)
+        .set({
+          capabilities: ['reply_drafting'],
+          capabilityRuntimeProfileVersions: {
+            reply_drafting: 'reply-drafting-runtime-v1',
+          },
+        })
+        .where(eq(merchantAiEnablement.propertyId, PROPERTY_ID))
+
+    beforeEach(async () => {
+      // One settlement of the two sequences the Review head has allocated.
+      await advanceWithoutAnalysis(REVIEW_B_ID, 2)
+    })
+
+    it('admits the read and reads the coverage the weekly read reads', async () => {
+      await expect(readInteractive()).resolves.toMatchObject({
+        ...READABLE,
+        analysisStartSequence: 0,
+        headSequence: 2,
+        head: { settledAnalysisCount: 1 },
+      })
+      await expect(readWeekly()).resolves.toMatchObject({ coverage: ONE_OF_TWO })
+    })
+
+    it('holds what it admitted under share locks: a writer of the head waits for the read', async () => {
+      const lease = await acquireTestLease(getEnv().DATABASE_URL)
+      const reader = await holdTransaction()
+      let write: Promise<unknown> | undefined
+      try {
+        await expect(readInteractive(reader.db)).resolves.toMatchObject(READABLE)
+        write = lease.pool.query(
+          `UPDATE ai_property_aggregate_heads SET settled_analysis_count = 2
+            WHERE organization_id = $1 AND property_id = $2`,
+          [ORGANIZATION_ID, PROPERTY_ID],
+        )
+        await waitForDatabaseCondition(
+          'the writer to queue behind the read',
+          async () =>
+            (await blockedStatements(
+              lease.pool,
+              '%UPDATE ai_property_aggregate_heads%',
+            )) > 0,
+        )
+      } finally {
+        await reader.rollBack()
+        await write
+        await lease.release()
+      }
+
+      await expect(readInteractive()).resolves.toMatchObject({
+        status: 'readable',
+        coverage: { settledAnalysisCount: 2, awaitingAnalysisCount: 0 },
+      })
+    })
+
+    it('refuses Review Analysis switched off at unchanged epochs, which the weekly read still reads', async () => {
+      await staged(async (staging) => {
+        await switchReviewAnalysisOff(staging)
+        await expect(readInteractive(staging)).resolves.toEqual({ status: 'denied' })
+        await expect(readWeekly(staging)).resolves.toMatchObject({ coverage: ONE_OF_TWO })
+
+        await staging
+          .update(merchantAiEnablement)
+          .set({
+            state: 'disabled',
+            capabilities: [],
+            capabilityRuntimeProfileVersions: {},
+          })
+          .where(eq(merchantAiEnablement.propertyId, PROPERTY_ID))
+        await expect(readInteractive(staging)).resolves.toEqual({ status: 'denied' })
+        await expect(readWeekly(staging)).resolves.toMatchObject({ coverage: ONE_OF_TWO })
+      })
+
+      // With the change gone, the same head reads again.
+      await expect(readInteractive()).resolves.toMatchObject(READABLE)
+    })
+
+    it('refuses other epochs and another tenant, for which the weekly read has nothing', async () => {
+      for (const window of [
+        { sourceEpoch: SOURCE_EPOCH + 1 },
+        { reviewAnalysisEpoch: 2 },
+        { organizationId: organizationId('another-organization') },
+      ]) {
+        await expect(readInteractive(db, window)).resolves.toEqual({ status: 'denied' })
+        await expect(readWeekly(db, window)).resolves.toBeNull()
+      }
+    })
+
+    it('tells a missing Review head apart once authority is proved, and recovers with it', async () => {
+      await staged(async (staging) => {
+        // The authorization's foreign key keeps the Review head beside it; with
+        // referential triggers off it can be taken away.
+        await staging
+          .delete(reviewAiAnalysisHeads)
+          .where(eq(reviewAiAnalysisHeads.propertyId, PROPERTY_ID))
+        await expect(readInteractive(staging)).resolves.toEqual({
+          status: 'missing_review_head',
+          analysisStartSequence: 0,
+        })
+        await expect(readWeekly(staging)).resolves.toBeNull()
+
+        // Authority is still read first.
+        await switchReviewAnalysisOff(staging)
+        await expect(readInteractive(staging)).resolves.toEqual({ status: 'denied' })
+      })
+
+      await expect(readInteractive()).resolves.toMatchObject(READABLE)
+    })
+
+    it('tells an aggregate not there yet apart without opening one, and reads one at zero settlements', async () => {
+      // Another profile of the Property has no aggregate yet.
+      await expect(readInteractive(db, { propertyProfileVersion: 2 })).resolves.toEqual({
+        status: 'missing_aggregate',
+        analysisStartSequence: 0,
+        headSequence: 2,
+      })
+      await expect(readWeekly(db, { propertyProfileVersion: 2 })).resolves.toBeNull()
+      const profiles = await db
+        .select({ version: aiPropertyAggregateHeads.propertyProfileVersion })
+        .from(aiPropertyAggregateHeads)
+        .where(eq(aiPropertyAggregateHeads.propertyId, PROPERTY_ID))
+      expect(profiles).toEqual([{ version: 1 }])
+
+      // The head a profile generation opens with, before anything settles under it.
+      await db.insert(aiPropertyAggregateHeads).values({
+        organizationId: ORGANIZATION_ID,
+        propertyId: PROPERTY_ID,
+        sourceEpoch: SOURCE_EPOCH,
+        reviewAnalysisEpoch: 1,
+        propertyProfileVersion: 2,
+        aggregateRevision: 0,
+        terminalAnalysisSequence: 0,
+        settledAnalysisCount: 0,
+        updatedAt: COMPLETED_AT,
+      })
+      const none = {
+        settledAnalysisCount: 0,
+        expectedAnalysisCount: 2,
+        awaitingAnalysisCount: 2,
+      }
+      await expect(
+        readInteractive(db, { propertyProfileVersion: 2 }),
+      ).resolves.toMatchObject({
+        status: 'readable',
+        coverage: none,
+      })
+      await expect(readWeekly(db, { propertyProfileVersion: 2 })).resolves.toMatchObject({
+        coverage: none,
       })
     })
   })

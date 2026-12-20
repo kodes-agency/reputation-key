@@ -5,26 +5,42 @@
 // quiet count; praise is protected; a move is reported only when the engine calls it
 // likely. Every figure is `issueStatistics`' (the engine's), so a page cannot print a
 // number the engine would not.
-import { REVIEW_TOPICS_V3 } from '#/shared/analysis/review-topic-taxonomy'
+//
+// One selection pass orders every list by the internal titles the Monday check-in has
+// always used. Interactive reads relabel only what that pass selected: their cause and
+// topic rows below speak approved labels alone and are ordered by counts and ids, so a
+// label can never move a card.
+import {
+  REVIEW_TOPICS_V3,
+  REVIEW_TOPIC_LABELS_V3,
+} from '#/shared/analysis/review-topic-taxonomy'
 import type { ReviewTopicV3 } from '#/shared/analysis/review-topic-taxonomy'
 import type {
   ChangedItem,
   FixFirstItem,
+  GuestVoiceCauseCount,
+  GuestVoiceDisplayLabel,
+  GuestVoiceTopicIssueRow,
   GuestsLoveItem,
   IssueStatistics,
   TopicRow,
   WatchItem,
 } from '../../guest-voice/contracts'
-import type {
-  GuestVoiceIssueGroup,
-  GuestVoiceReview,
+import {
+  senseOf,
+  type GuestVoiceIssueGroup,
+  type GuestVoiceReview,
+  type Sense,
 } from '../../guest-voice/guest-voice-v2-facts.contracts'
+import { ratingCountsOf } from '../aspect-review-evidence'
 import { causeCounts } from './guest-voice-v2-causes'
 import {
   capitalized,
+  interactiveCauseRows,
   issueAnswerName,
   issueTitle,
   issueTitles,
+  type InteractiveIssueLabel,
 } from './guest-voice-v2-titles'
 import { lastMentionedLocalDate } from './guest-voice-v2-recency'
 import { issueStatistics, type WindowFacts } from './issue-statistics'
@@ -48,6 +64,13 @@ export const MAX_WATCH = 12
 const MAX_WHAT_CHANGED = 6
 /** How many causes a card names. */
 export const MAX_CAUSES = 4
+/** The Urgent reasons, most severe first, in the order the guide lists them. */
+export const URGENT_REASON_SEVERITY = [
+  'safety',
+  'health',
+  'discrimination',
+  'legal_threat',
+] as const
 
 /** The counted reviews of one read, and what the engine is given to work figures out. */
 export type SectionInput = Readonly<{
@@ -98,21 +121,6 @@ export function topCauses(tally: IssueTally, limit: number): readonly string[] {
     .map(({ cause }) => capitalized(cause))
 }
 
-/** The tallies of one sense, with the issues a manager has hidden left out. */
-function visibleTallies(
-  input: SectionInput,
-  counted: CountedReviews,
-  sense: IssueTally['sense'],
-): readonly Readonly<{ tally: IssueTally; group: GuestVoiceIssueGroup }>[] {
-  const visible: Array<Readonly<{ tally: IssueTally; group: GuestVoiceIssueGroup }>> = []
-  for (const tally of counted.issues.values()) {
-    const group = input.groups.get(tally.groupId)
-    if (tally.sense !== sense || group === undefined || group.hidden) continue
-    visible.push({ tally, group })
-  }
-  return visible
-}
-
 function byIssueIdThen(left: string, right: string): number {
   return left.localeCompare(right)
 }
@@ -127,11 +135,41 @@ function byFixFirstOrder(left: FixFirstItem, right: FixFirstItem): number {
   )
 }
 
+/** Two reviews before one; equal counts by internal title, so a display label never reorders. */
+function byWatchOrder(left: WatchItem, right: WatchItem): number {
+  return (
+    right.reviewCount - left.reviewCount ||
+    left.title.localeCompare(right.title) ||
+    byIssueIdThen(left.issueId, right.issueId)
+  )
+}
+
+function byGuestsLoveOrder(left: GuestsLoveItem, right: GuestsLoveItem): number {
+  return (
+    right.statistics.reviewCount - left.statistics.reviewCount ||
+    byIssueIdThen(left.issueId, right.issueId)
+  )
+}
+
+/** Bad news first: a problem rising, praise falling, then a problem falling, praise rising. */
+function newsRank(item: ChangedItem): number {
+  if (item.polarity === 'complaint') return item.change === 'rising' ? 0 : 2
+  return item.change === 'falling' ? 1 : 3
+}
+
+function byNewsOrder(left: ChangedItem, right: ChangedItem): number {
+  return (
+    newsRank(left) - newsRank(right) ||
+    right.statistics.reviewCount - left.statistics.reviewCount ||
+    byIssueIdThen(left.issueId, right.issueId)
+  )
+}
+
 /** The most severe Urgent reason among reviews, in the order the guide lists them. */
 export function mostSevereUrgentReason(
   reviews: readonly GuestVoiceReview[],
 ): FixFirstItem['urgentReason'] {
-  for (const reason of ['safety', 'health', 'discrimination', 'legal_threat'] as const) {
+  for (const reason of URGENT_REASON_SEVERITY) {
     if (reviews.some((review) => review.urgentReason === reason)) return reason
   }
   return null
@@ -150,107 +188,160 @@ function presentation(
   }
 }
 
-export function fixFirstItems(
+/**
+ * Every visible issue in the order the Monday check-in ranks it, before any limit and
+ * before any display label. Hidden issues are left out. `whatChanged` holds the likely
+ * moves the engine found, at most six; a reader that cannot support a change shows none.
+ */
+export type GuestVoiceSelection = Readonly<{
+  fixFirst: readonly FixFirstItem[]
+  guestsLove: readonly GuestsLoveItem[]
+  watch: readonly WatchItem[]
+  whatChanged: readonly ChangedItem[]
+}>
+
+/** One pass over the counted issues: each visible issue's figures are worked out once. */
+export function selectSections(
   input: SectionInput,
   counted: CountedReviews,
-  limit = MAX_FIX_FIRST,
-): readonly FixFirstItem[] {
-  return visibleTallies(input, counted, 'complaint')
-    .filter(({ tally }) => tally.reviews.length >= FIX_FIRST_MIN_REVIEWS)
-    .map(({ tally, group }) => ({
+): GuestVoiceSelection {
+  const fixFirst: FixFirstItem[] = []
+  const guestsLove: GuestsLoveItem[] = []
+  const watch: WatchItem[] = []
+  const whatChanged: ChangedItem[] = []
+  for (const tally of counted.issues.values()) {
+    const group = input.groups.get(tally.groupId)
+    if (group === undefined || group.hidden) continue
+    const statistics = statisticsOfIssue(input, counted, tally)
+    const shown = {
       issueId: group.id,
       ...presentation(counted, tally, group),
       topic: group.topic,
-      causes: topCauses(tally, MAX_CAUSES),
-      urgentReason: mostSevereUrgentReason(tally.reviews),
-      statistics: statisticsOfIssue(input, counted, tally),
-    }))
-    .sort(byFixFirstOrder)
-    .slice(0, limit)
-}
-
-export function watchItems(
-  input: SectionInput,
-  counted: CountedReviews,
-  limit = MAX_WATCH,
-): readonly WatchItem[] {
-  return visibleTallies(input, counted, 'complaint')
-    .filter(({ tally }) => tally.reviews.length < FIX_FIRST_MIN_REVIEWS)
-    .map(({ tally, group }) => ({
-      issueId: group.id,
-      ...presentation(counted, tally, group),
-      topic: group.topic,
-      reviewCount: (tally.reviews.length === 1 ? 1 : 2) as 1 | 2,
-    }))
-    .sort(
-      (left, right) =>
-        right.reviewCount - left.reviewCount ||
-        left.title.localeCompare(right.title) ||
-        byIssueIdThen(left.issueId, right.issueId),
-    )
-    .slice(0, limit)
-}
-
-export function guestsLoveItems(
-  input: SectionInput,
-  counted: CountedReviews,
-  limit = MAX_GUESTS_LOVE,
-): readonly GuestsLoveItem[] {
-  return visibleTallies(input, counted, 'praise')
-    .filter(({ tally }) => tally.reviews.length >= GUESTS_LOVE_MIN_REVIEWS)
-    .map(({ tally, group }) => ({
-      issueId: group.id,
-      ...presentation(counted, tally, group),
-      topic: group.topic,
-      statistics: statisticsOfIssue(input, counted, tally),
-    }))
-    .sort(
-      (left, right) =>
-        right.statistics.reviewCount - left.statistics.reviewCount ||
-        byIssueIdThen(left.issueId, right.issueId),
-    )
-    .slice(0, limit)
-}
-
-/** Bad news first: a problem rising, praise falling, then a problem falling, praise rising. */
-function newsRank(item: ChangedItem): number {
-  if (item.polarity === 'complaint') return item.change === 'rising' ? 0 : 2
-  return item.change === 'falling' ? 1 : 3
-}
-
-export function whatChangedItems(
-  input: SectionInput,
-  counted: CountedReviews,
-): readonly ChangedItem[] {
-  const items: ChangedItem[] = []
-  for (const sense of ['complaint', 'praise'] as const) {
-    for (const { tally, group } of visibleTallies(input, counted, sense)) {
-      const statistics = statisticsOfIssue(input, counted, tally)
-      if (
-        statistics.evidenceLevel !== 'likely' ||
-        (statistics.change !== 'rising' && statistics.change !== 'falling')
-      ) {
-        continue
-      }
-      items.push({
-        issueId: group.id,
-        ...presentation(counted, tally, group),
-        topic: group.topic,
-        change: statistics.change,
+    }
+    const reviews = tally.reviews.length
+    if (tally.sense === 'complaint' && reviews >= FIX_FIRST_MIN_REVIEWS) {
+      fixFirst.push({
+        ...shown,
+        causes: topCauses(tally, MAX_CAUSES),
+        urgentReason: mostSevereUrgentReason(tally.reviews),
+        statistics,
+      })
+    } else if (tally.sense === 'complaint') {
+      watch.push({ ...shown, reviewCount: reviews === 1 ? 1 : 2 })
+    } else if (reviews >= GUESTS_LOVE_MIN_REVIEWS) {
+      guestsLove.push({ ...shown, statistics })
+    }
+    const { change } = statistics
+    if (
+      statistics.evidenceLevel === 'likely' &&
+      (change === 'rising' || change === 'falling')
+    ) {
+      whatChanged.push({
+        ...shown,
+        change,
         evidenceLevel: 'likely',
         statistics,
-        polarity: sense,
+        polarity: tally.sense,
       })
     }
   }
-  return items
-    .sort(
-      (left, right) =>
-        newsRank(left) - newsRank(right) ||
-        right.statistics.reviewCount - left.statistics.reviewCount ||
-        byIssueIdThen(left.issueId, right.issueId),
+  return {
+    fixFirst: fixFirst.sort(byFixFirstOrder),
+    guestsLove: guestsLove.sort(byGuestsLoveOrder),
+    watch: watch.sort(byWatchOrder),
+    whatChanged: whatChanged.sort(byNewsOrder).slice(0, MAX_WHAT_CHANGED),
+  }
+}
+
+/**
+ * What the reviews of one issue say went wrong or right, under approved labels only
+ * (`interactiveCauseRows`). A card shows the first four and a detail all of them, so a
+ * card's rows are always the first rows of its detail.
+ */
+export function issueCauseRows(
+  context: Readonly<{ counted: CountedReviews }>,
+  issueId: string,
+  sense: Sense,
+  topic: ReviewTopicV3,
+  limit = MAX_CAUSES,
+): readonly GuestVoiceCauseCount[] {
+  const tally = context.counted.issues.get(issueSenseKey(issueId, sense))
+  return tally === undefined ? [] : interactiveCauseRows(tally, topic, limit)
+}
+
+/** Never an issue id (ids are UUIDs): the stand-in for mentions no known issue holds. */
+const UNASSIGNED_ISSUE = ''
+
+/**
+ * The reviews that name a topic in one sense through no known issue, shaped as one
+ * issue's tally so they obey the same cause rule as every issue.
+ */
+function unassignedTally(
+  input: SectionInput,
+  topic: ReviewTopicV3,
+  sense: Sense,
+): IssueTally | null {
+  const reviews: GuestVoiceReview[] = []
+  for (const review of input.current) {
+    const mentions = review.mentions.flatMap((m) =>
+      m.topic === topic &&
+      senseOf(m.polarity) === sense &&
+      (m.issueGroupId === null || !input.groups.has(m.issueGroupId))
+        ? [{ ...m, issueGroupId: UNASSIGNED_ISSUE }]
+        : [],
     )
-    .slice(0, MAX_WHAT_CHANGED)
+    if (mentions.length > 0) reviews.push({ ...review, mentions })
+  }
+  return reviews.length === 0
+    ? null
+    : { groupId: UNASSIGNED_ISSUE, sense, reviews, stars: ratingCountsOf(reviews) }
+}
+
+/**
+ * A topic's issues in one sense for its detail: each issue's name (never a cause), its
+ * distinct reviews and its cause rows, the most supported issue first. Hidden issues are
+ * included. Mentions without a known issue form one row under the fixed topic label,
+ * placed by its support and last on a tie.
+ */
+export function topicIssueRows(
+  context: Readonly<{
+    sections: SectionInput
+    counted: CountedReviews
+    issueLabels: ReadonlyMap<string, InteractiveIssueLabel>
+  }>,
+  topic: ReviewTopicV3,
+  sense: Sense,
+): readonly GuestVoiceTopicIssueRow[] {
+  const fixed: GuestVoiceDisplayLabel = {
+    text: REVIEW_TOPIC_LABELS_V3[topic],
+    source: 'automatic',
+  }
+  const rows: GuestVoiceTopicIssueRow[] = []
+  for (const tally of context.counted.issues.values()) {
+    const group = context.sections.groups.get(tally.groupId)
+    if (tally.sense !== sense || group?.topic !== topic) continue
+    rows.push({
+      issueId: group.id,
+      name: context.issueLabels.get(issueSenseKey(group.id, sense))?.name ?? fixed,
+      reviewCount: tally.reviews.length,
+      causeRows: interactiveCauseRows(tally, topic),
+    })
+  }
+  rows.sort(
+    (left, right) =>
+      right.reviewCount - left.reviewCount ||
+      byIssueIdThen(left.issueId ?? '', right.issueId ?? ''),
+  )
+  const unassigned = unassignedTally(context.sections, topic, sense)
+  if (unassigned === null) return rows
+  const row: GuestVoiceTopicIssueRow = {
+    issueId: null,
+    name: fixed,
+    reviewCount: unassigned.reviews.length,
+    causeRows: interactiveCauseRows(unassigned, topic),
+  }
+  const at = rows.findIndex((r) => r.reviewCount < row.reviewCount)
+  return at < 0 ? [...rows, row] : [...rows.slice(0, at), row, ...rows.slice(at)]
 }
 
 /** All topics, lowest assessed happy share first; unjudged last, taxonomy order breaks ties. */

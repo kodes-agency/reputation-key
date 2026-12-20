@@ -40,12 +40,6 @@ export type WindowRatings = Readonly<{
 
 export type AspectStars = ReturnType<typeof starsWhenMentioned>
 
-function ratingsOf(counts: readonly number[]): number[] {
-  return counts.flatMap((count, index) =>
-    Array<number>(Math.max(0, count)).fill(index + 1),
-  )
-}
-
 /**
  * How the stars of the reviews that name a topic sit against the rest of the
  * window. "The rest" is every other review in the window; whether a read can
@@ -61,8 +55,8 @@ export function starsOfMentioned(
     Math.max(0, count - (mentioned[index] ?? 0)),
   )
   return starsWhenMentioned({
-    mentionedRatings: ratingsOf(mentioned),
-    otherRatings: ratingsOf(others),
+    mentionedRatings: { counts: mentioned },
+    otherRatings: { counts: others },
     // A window cannot hold fewer reviews than the ones that mention a topic.
     allReviewsInWindow: Math.max(window.reviewCount, mentionedTotal),
   })

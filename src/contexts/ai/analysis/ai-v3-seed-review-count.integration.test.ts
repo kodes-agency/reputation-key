@@ -7,7 +7,7 @@ import { replyScopeEffects } from '#/contexts/reputation/public-api'
 // with twelve reviews with text is told it has too few to spot patterns), or refuses to
 // open them (the page falls back to today's). Every value is invented.
 import { sql } from 'drizzle-orm'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { GOOGLE_LOCATION_PRIMARY_RESOURCE } from '#/shared/testing/google-provider-identifiers-v1'
 import { getDb, type Database } from '#/shared/db'
 import { deleteTestOrganizationsWithExecutor } from '#/shared/db/testing/test-organization-cleanup'
@@ -167,6 +167,7 @@ describe.sequential('Guest voice 2.0 over reviews Review itself counts, seeded i
   it('draws the page from them: the air conditioning first, four reviews', async () => {
     const read = createReadGuestVoiceV2({
       propertyAccess: async () => [],
+      logger: { warn: vi.fn() },
       authorization: createAiAuthorizationAdapter(db),
       processingProfiles: createPropertyProcessingProfileAdapter(
         db,
@@ -179,7 +180,11 @@ describe.sequential('Guest voice 2.0 over reviews Review itself counts, seeded i
       nowEpochMillis: () => Date.now(),
     })
 
-    const response = await read({
+    const readers = {
+      inboxItemIds: vi.fn(),
+      currentSourceMembers: vi.fn(),
+    }
+    const page = await read({
       organizationId: organizationId(IDS.organizationId),
       propertyId: propertyId(IDS.propertyId),
       actor: buildTestAuthContext({
@@ -188,15 +193,15 @@ describe.sequential('Guest voice 2.0 over reviews Review itself counts, seeded i
         role: 'AccountAdmin',
       }),
       range: 'auto',
+      links: { inboxSearch: async () => 'permitted', readers },
     })
 
-    if (response.status !== 'drafted')
-      throw new Error(`expected a page: ${response.status}`)
-    const page = response.draft.read
     if (page.status !== 'ready') throw new Error(`expected a ready page: ${page.status}`)
-    expect(page.basis.textReviewCount).toBe(REVIEWS.length)
+    expect(page.coverage.selected.textReviewCount).toBe(REVIEWS.length)
     expect(
-      page.fixFirst.map((item) => [item.title, item.statistics.reviewCount]),
+      page.fixFirst.map((item) => [item.title.text, item.statistics.reviewCount]),
     ).toEqual([['Air conditioning — not working', 4]])
+    expect(readers.inboxItemIds).not.toHaveBeenCalled()
+    expect(readers.currentSourceMembers).not.toHaveBeenCalled()
   })
 })

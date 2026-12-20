@@ -1,19 +1,26 @@
-import { propertyGuestVoiceV2Query } from './-guest-voice-queries'
+// The Guest voice route: its permission, its search, and its loader, which reads the
+// range the address names once through the shared page reader (contract marker, reader
+// scope) and throws only a refusal of access; any other failure, an answer from another
+// release included, stays on the query for the page to show.
+import { QueryClient } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as PermissionsModule from '#/shared/domain/permissions'
+import {
+  GUEST_VOICE_CONTRACT,
+  guestVoicePageKey,
+} from '#/contexts/ai/guest-voice/contracts'
+import { PROPERTY_ID } from '#/contexts/ai/guest-voice/ui/guest-voice-fixtures-build'
+import { HAMPTON_READ } from '#/contexts/ai/guest-voice/ui/guest-voice-fixtures-check-in'
 
-const server = vi.hoisted(() => ({
-  getGuestVoiceV2: vi.fn(async (): Promise<{ status: string }> => ({
-    status: 'not_v3',
-  })),
-}))
+const server = vi.hoisted(() => ({ page: vi.fn() }))
+const permissions = vi.hoisted(() => ({ can: vi.fn(() => true) }))
 
-const permissions = vi.hoisted(() => ({
-  can: vi.fn(() => true),
-}))
-
-vi.mock('#/contexts/ai/server/guest-voice-v2', () => ({
-  getGuestVoiceV2Fn: server.getGuestVoiceV2,
+vi.mock('./-guest-voice-fns', () => ({
+  guestVoiceFns: {
+    getGuestVoicePage: server.page,
+    getGuestVoiceDetail: vi.fn(),
+    getGuestVoiceGoogle: vi.fn(),
+  },
 }))
 vi.mock('#/shared/domain/permissions', async (importOriginal) => ({
   ...(await importOriginal<typeof PermissionsModule>()),
@@ -22,16 +29,41 @@ vi.mock('#/shared/domain/permissions', async (importOriginal) => ({
 
 import { propertyGuestsSearchSchema, Route } from './guests'
 
-const PROPERTY_ID = '10000000-0000-4000-8000-000000000001'
+const READER = { readerId: 'user-1', organizationId: 'organization-1' }
+const DISABLED = { contract: GUEST_VOICE_CONTRACT, status: 'disabled' }
+
+let client: QueryClient
+
+function load(
+  search: object,
+  organization: { id: string } | null = { id: 'organization-1' },
+) {
+  const loader = Route.options.loader
+  if (typeof loader !== 'function')
+    throw new Error('Guest voice route must define a loader')
+  return loader({
+    params: { propertyId: PROPERTY_ID },
+    location: { search },
+    context: {
+      queryClient: client,
+      user: { id: READER.readerId },
+      activeOrganization: organization,
+    },
+  } as never)
+}
+
+const failure = (status: number, extra: object = {}) =>
+  Object.assign(new Error(`failed ${status}`), { status, ...extra })
+
+beforeEach(() => {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  permissions.can.mockReset()
+  permissions.can.mockReturnValue(true)
+  server.page.mockReset()
+  server.page.mockResolvedValue(structuredClone(HAMPTON_READ))
+})
 
 describe('Guest voice route', () => {
-  beforeEach(() => {
-    permissions.can.mockReset()
-    permissions.can.mockReturnValue(true)
-    server.getGuestVoiceV2.mockReset()
-    server.getGuestVoiceV2.mockResolvedValue({ status: 'not_v3' })
-  })
-
   it('uses the CORE dashboard permission and answers in the shell when it is denied', async () => {
     const beforeLoad = Route.options.beforeLoad
     if (!beforeLoad) throw new Error('Guest voice route must define beforeLoad')
@@ -58,58 +90,9 @@ describe('Guest voice route', () => {
     // The old numeric vocabulary is not accepted, so a stale `/insights?range=90`
     // link falls back to the default rather than half-parsing.
     expect(propertyGuestsSearchSchema.parse({ range: 90 })).toEqual({ range: 'auto' })
-    expect(propertyGuestsSearchSchema.parse({ range: 'auto' })).toEqual({ range: 'auto' })
-    expect(propertyGuestsSearchSchema.parse({ range: '30d' })).toEqual({ range: '30d' })
-    expect(propertyGuestsSearchSchema.parse({ range: '90d' })).toEqual({ range: '90d' })
-    expect(propertyGuestsSearchSchema.parse({ range: '180d' })).toEqual({ range: '180d' })
-    expect(propertyGuestsSearchSchema.parse({ range: '365d' })).toEqual({ range: '365d' })
-    expect(propertyGuestsSearchSchema.parse({ range: 'all' })).toEqual({ range: 'all' })
-  })
-
-  it('asks the server for the range the URL names', async () => {
-    const loader = Route.options.loader
-    if (typeof loader !== 'function') {
-      throw new Error('Guest voice route must define a loader')
+    for (const range of ['auto', '30d', '90d', '180d', '365d', 'all'] as const) {
+      expect(propertyGuestsSearchSchema.parse({ range })).toEqual({ range })
     }
-
-    await loader({
-      params: { propertyId: PROPERTY_ID },
-      location: { search: { range: '180d' } },
-      context: {
-        queryClient: {
-          ensureQueryData: async (options: { queryFn: () => Promise<unknown> }) =>
-            options.queryFn(),
-          prefetchQuery: async () => undefined,
-        },
-      },
-    } as never)
-
-    expect(server.getGuestVoiceV2).toHaveBeenCalledWith({
-      data: { propertyId: PROPERTY_ID, range: '180d' },
-    })
-  })
-
-  it('asks for the automatic window when the URL names none', async () => {
-    const loader = Route.options.loader
-    if (typeof loader !== 'function') {
-      throw new Error('Guest voice route must define a loader')
-    }
-
-    await loader({
-      params: { propertyId: PROPERTY_ID },
-      location: { search: {} },
-      context: {
-        queryClient: {
-          ensureQueryData: async (options: { queryFn: () => Promise<unknown> }) =>
-            options.queryFn(),
-          prefetchQuery: async () => undefined,
-        },
-      },
-    } as never)
-
-    expect(server.getGuestVoiceV2).toHaveBeenLastCalledWith({
-      data: { propertyId: PROPERTY_ID, range: 'auto' },
-    })
   })
 
   it('reads the range the URL names, not a loader dependency', () => {
@@ -117,63 +100,65 @@ describe('Guest voice route', () => {
     // which would swap the page for its skeleton under the range control.
     expect(Route.options.loaderDeps).toBeUndefined()
   })
+})
 
-  // S3 (switch-on): v3 is the only analysis, so there is one read to wait for and nothing
-  // after it. Before, a Property the probe did not call a page waited on it and then on
-  // today's page and its headline.
-  it.each(['ready', 'not_enough_reviews', 'disabled', 'preparing', 'not_v3'])(
-    'reads Guest voice once and primes nothing else when the answer is %s',
-    async (status) => {
-      const loader = Route.options.loader
-      if (typeof loader !== 'function') {
-        throw new Error('Guest voice route must define a loader')
-      }
-      server.getGuestVoiceV2.mockResolvedValue({ status })
-      const ensureQueryData = vi.fn(
-        async (options: { queryFn: () => Promise<unknown> }) => options.queryFn(),
+describe('the Guest voice loader', () => {
+  it('reads the range the URL names once, with the contract marker, and primes nothing else', async () => {
+    server.page.mockResolvedValue(DISABLED)
+    await load({ range: '180d' })
+    expect(server.page).toHaveBeenCalledOnce()
+    expect(server.page).toHaveBeenCalledWith({
+      data: { propertyId: PROPERTY_ID, range: '180d', contract: GUEST_VOICE_CONTRACT },
+      signal: expect.any(AbortSignal),
+    })
+    const keys = client
+      .getQueryCache()
+      .getAll()
+      .map((query) => query.queryKey)
+    expect(keys).toEqual([
+      guestVoicePageKey({ ...READER, propertyId: PROPERTY_ID, range: '180d' }),
+    ])
+    expect(client.getQueryData(keys[0]!)).toEqual({ readNumber: 1, page: DISABLED })
+  })
+
+  it.each([{}, { range: 'all' }])(
+    'reads the automatic window when the URL names %o',
+    async (search) => {
+      await load(search)
+      expect(server.page).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ range: 'auto' }),
+        }),
       )
-      const prefetchQuery = vi.fn(async () => undefined)
-
-      await loader({
-        params: { propertyId: PROPERTY_ID },
-        location: { search: { range: '90d' } },
-        context: { queryClient: { ensureQueryData, prefetchQuery } },
-      } as never)
-
-      expect(server.getGuestVoiceV2).toHaveBeenCalledTimes(1)
-      expect(server.getGuestVoiceV2).toHaveBeenCalledWith({
-        data: { propertyId: PROPERTY_ID, range: '90d' },
-      })
-      expect(ensureQueryData).toHaveBeenCalledTimes(1)
-      expect(prefetchQuery).not.toHaveBeenCalled()
+      expect(
+        client.getQueryData(
+          guestVoicePageKey({ ...READER, propertyId: PROPERTY_ID, range: 'auto' }),
+        ),
+      ).toMatchObject({ readNumber: 1, page: { status: 'ready' } })
     },
   )
 
-  it('lets a failed read be the route’s error, not a page that says it is being prepared', async () => {
-    const loader = Route.options.loader
-    if (typeof loader !== 'function') {
-      throw new Error('Guest voice route must define a loader')
-    }
-    server.getGuestVoiceV2.mockRejectedValue(new Error('read failed'))
-
-    await expect(
-      loader({
-        params: { propertyId: PROPERTY_ID },
-        location: { search: {} },
-        context: {
-          queryClient: {
-            ensureQueryData: async (options: { queryFn: () => Promise<unknown> }) =>
-              options.queryFn(),
-          },
-        },
-      } as never),
-    ).rejects.toThrow('read failed')
+  it('throws a refusal of access to the route', async () => {
+    server.page.mockRejectedValue(failure(403))
+    await expect(load({})).rejects.toMatchObject({ status: 403 })
   })
 
-  it('uses a distinct client cache entry for every selected range', () => {
-    const v2Keys = (['auto', '30d', '90d', '180d', '365d', 'all'] as const).map((range) =>
-      JSON.stringify(propertyGuestVoiceV2Query(PROPERTY_ID, range).queryKey),
-    )
-    expect(new Set(v2Keys).size).toBe(v2Keys.length)
+  it.each([
+    ['a server failure', () => Promise.reject(failure(500))],
+    ['a timeout', () => Promise.reject(failure(504))],
+    ['a stale client', () => Promise.reject(failure(409, { code: 'stale_client' }))],
+    ['an unmarked success', () => Promise.resolve({ status: 'ready' })],
+  ])('leaves %s on the query for the page, never the route', async (_, answer) => {
+    server.page.mockImplementation(answer)
+    await expect(load({})).resolves.toBeUndefined()
+    const key = guestVoicePageKey({ ...READER, propertyId: PROPERTY_ID, range: 'auto' })
+    expect(client.getQueryState(key)).toMatchObject({ status: 'error', data: undefined })
+    expect(server.page).toHaveBeenCalledOnce()
+  })
+
+  it('reads nothing outside an Organization', async () => {
+    await load({}, null)
+    expect(server.page).not.toHaveBeenCalled()
+    expect(client.getQueryCache().getAll()).toHaveLength(0)
   })
 })

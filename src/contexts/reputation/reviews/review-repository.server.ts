@@ -64,6 +64,7 @@ import {
 import type { ReplyScopeEffects } from '#/shared/db/reply-scope-effects'
 import { persistReviewObservation } from './review-observation-repository.server'
 import { logTrendPopulationReadFailure } from './trend-population-read-failure.server'
+import { readCurrentSourceMembers } from './current-source-members.server'
 import type { ReviewProviderObservationOrigin } from './response-target-authority.port.server'
 
 const INSIGHTS_READ_BUDGET_MS = 5_000
@@ -294,6 +295,7 @@ export const createReviewRepository = (
               localDate: string | null
               hasText: boolean | null
               rating: number | null
+              analysisSizeEligible: boolean | null
               hasEvidenceBeforeStart: boolean
             }>`
           WITH captured AS (
@@ -310,6 +312,16 @@ export const createReviewRepository = (
               )::text AS "localDate",
               NULLIF(btrim(source."text"), '') IS NOT NULL AS "hasText",
               source."rating" AS rating,
+              -- The size half of ANALYSABLE_REVIEW_SQL, inclusive at both limits.
+              -- Only the answer leaves the database, never a length.
+              (
+                source."ai_source_byte_length" <= ${MAX_AI_REVIEW_SOURCE_CANONICAL_BYTES_V1}
+                AND (
+                  COALESCE(octet_length(source."text"), 0)::bigint
+                  + COALESCE(octet_length(source."language_code"), 0)::bigint
+                  + COALESCE(octet_length(source."reviewer_name"), 0)::bigint
+                ) <= ${MAX_AI_REVIEW_SOURCE_RAW_BYTES_V1}
+              ) AS "analysisSizeEligible",
               source."reviewed_at" AS "reviewedAt"
             FROM "reviews" AS review
             INNER JOIN "review_source_contents" AS source
@@ -363,6 +375,7 @@ export const createReviewRepository = (
             bounded."localDate",
             bounded."hasText",
             bounded.rating,
+            bounded."analysisSizeEligible",
             evidence_boundary."hasEvidenceBeforeStart"
           FROM evidence_boundary
           LEFT JOIN bounded ON true
@@ -405,6 +418,12 @@ export const createReviewRepository = (
               localDate: row.localDate,
               hasText: row.hasText,
               rating: row.rating as StarRating,
+              // An unreadable size answer is unknown, not a refused read: the
+              // weekly reader never asks, and an interactive breakdown stays open.
+              analysisSizeEligible:
+                typeof row.analysisSizeEligible === 'boolean'
+                  ? row.analysisSizeEligible
+                  : null,
             }),
           )
         }
@@ -421,6 +440,8 @@ export const createReviewRepository = (
       }
     })
   },
+
+  readCurrentSourceMembers: (input) => readCurrentSourceMembers(db, logger, input),
 
   assertCurrentForAi: async (input) => {
     return await trace('review.assertCurrentForAi', async () => {
