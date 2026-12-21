@@ -31,9 +31,6 @@ export default defineConfig([
       // Bundled so production can migrate with plain Node, without tsx or the
       // TypeScript toolchain in the runtime image.
       'migrate-deploy': 'scripts/migrate-deploy.ts',
-      // A private-network operator invokes the same property-scoped command
-      // as pnpm ops, with the exact journal shipped in this image.
-      'reply-input-backfill': 'scripts/ops/reply-input-backfill.ts',
       'worker-observability-preload':
         'src/shared/observability/worker-observability-preload.ts',
     },

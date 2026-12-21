@@ -4,7 +4,8 @@
 
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import appliedMigrationHashes from './applied-migration-hashes.json'
 
 export type MigrationJournalEntry = Readonly<{
@@ -24,9 +25,7 @@ export type MigrationJournalFault = Readonly<{ object: string; detail: string }>
  */
 export const JOURNAL_WHEN_STEP_MS = 100_000_000
 
-// Both the package scripts and the deployed migration command run from
-// the application root. The operator bundle has no source directory tree.
-const MIGRATIONS_DIR = resolve('drizzle')
+const MIGRATIONS_DIR = fileURLToPath(new URL('../../../drizzle', import.meta.url))
 const SQL_SUFFIX = '.sql'
 
 /** The entries of a `_journal.json`, from its text. Throws when it has none. */
@@ -37,12 +36,14 @@ export function parseMigrationJournal(raw: string): readonly MigrationJournalEnt
 }
 
 export function readMigrationJournal(): readonly MigrationJournalEntry[] {
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- BQC-7.7 (owner: platform): repo-constant path (drizzle/), no request input; CI/operator tool
   const raw = readFileSync(join(MIGRATIONS_DIR, 'meta', '_journal.json'), 'utf8')
   return parseMigrationJournal(raw)
 }
 
 /** Tags of the migration SQL files on disk, sorted. */
 export function listMigrationSqlTags(): readonly string[] {
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- BQC-7.7 (owner: platform): repo-constant path (drizzle/), no request input; CI/operator tool
   return readdirSync(MIGRATIONS_DIR)
     .filter((name) => name.endsWith(SQL_SUFFIX))
     .map((name) => name.slice(0, -SQL_SUFFIX.length))
