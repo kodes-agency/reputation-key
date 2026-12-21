@@ -2,6 +2,7 @@
 // so Drizzle kit and the DB connection can reference a single entry point.
 
 export * from './ai.schema'
+export * from './ai-review-analysis-enrollments.schema'
 export * from './ai-review-analysis-backlog.schema'
 export * from './ai-draft-measurements.schema'
 export * from './ai-review-analysis-v3.schema'
@@ -30,6 +31,8 @@ export * from './review-analysis-released-sequences.schema'
 export * from './review-source-content.schema'
 export * from './review-reputation.schema'
 export * from './reply-library.schema'
+export * from './reply-scenario-voice.schema'
+export * from './reply-local-selections.schema'
 export * from './review-sync.schema'
 export * from './inbox.schema'
 export * from './inbox-triage-history.schema'

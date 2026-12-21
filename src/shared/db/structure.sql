@@ -3777,6 +3777,8 @@ CREATE TABLE "public"."ai_draft_measurement_links" (
     "reply_id" "uuid" NOT NULL,
     "reply_revision" bigint NOT NULL,
     "generation_id" "uuid",
+    "ends_before_revision" bigint,
+    CONSTRAINT "ai_draft_measurement_links_end_valid" CHECK ((("ends_before_revision" IS NULL) OR (("generation_id" IS NOT NULL) AND ("ends_before_revision" > "reply_revision") AND ("ends_before_revision" <= '9007199254740991'::bigint)))),
     CONSTRAINT "ai_draft_measurement_links_revision_valid" CHECK ((("reply_revision" >= 1) AND ("reply_revision" <= '9007199254740991'::bigint)))
 );
 
@@ -3821,12 +3823,14 @@ CREATE TABLE "public"."ai_draft_measurements" (
     "edited_before_submit" boolean,
     "published_at" timestamp with time zone,
     "created_at" timestamp with time zone NOT NULL,
+    "undone_at" timestamp with time zone,
     CONSTRAINT "ai_draft_measurements_bounds" CHECK ((("provider_attempts" >= 1) AND ("provider_attempts" <= 2) AND ("latency_ms" >= 0) AND ("base_reply_revision" >= 0) AND ("base_reply_revision" <= '9007199254740991'::bigint))),
     CONSTRAINT "ai_draft_measurements_contract_valid" CHECK ((("contract")::"text" = ANY (ARRAY['v1'::"text", 'v2'::"text"]))),
     CONSTRAINT "ai_draft_measurements_edit_valid" CHECK ((("edit_distance" IS NULL) OR (("edit_distance" >= (0)::double precision) AND ("edit_distance" <= (1)::double precision)))),
     CONSTRAINT "ai_draft_measurements_intent_valid" CHECK ((("intent")::"text" = ANY (ARRAY['explicit'::"text", 'background'::"text"]))),
     CONSTRAINT "ai_draft_measurements_outcome_valid" CHECK ((("outcome")::"text" = ANY (ARRAY['ready'::"text", 'refused'::"text"]))),
-    CONSTRAINT "ai_draft_measurements_trigger_valid" CHECK ((("trigger")::"text" = ANY (ARRAY['draft'::"text", 'try_again'::"text", 'shorter'::"text", 'tone'::"text"])))
+    CONSTRAINT "ai_draft_measurements_trigger_valid" CHECK ((("trigger")::"text" = ANY (ARRAY['draft'::"text", 'try_again'::"text", 'shorter'::"text", 'tone'::"text"]))),
+    CONSTRAINT "ai_draft_measurements_undo_valid" CHECK ((("undone_at" IS NULL) OR ((("contract")::"text" = 'v3'::"text") AND (("outcome")::"text" = 'ready'::"text"))))
 );
 
 
@@ -3967,10 +3971,82 @@ CREATE TABLE "public"."ai_operations" (
     "dropped_mention_count" integer DEFAULT 0 NOT NULL,
     "reply_drafting_v2" "jsonb",
     "rewrite_parent_operation_id" "uuid",
+    "draft_request_key" "uuid",
+    "draft_stage" character varying(10),
+    "draft_is_first" boolean,
+    "draft_decision_id" "uuid",
+    "draft_intent_digest" character varying(64),
+    "reply_input_version" "uuid",
+    "draft_deadline_epoch_millis" bigint,
+    "draft_classifier_operation_id" "uuid",
+    "repair_parent_operation_id" "uuid",
+    "draft_style_digest" character varying(64),
+    "draft_repair_faults" "text"[],
+    "draft_interactive" boolean,
+    "draft_settlement" character varying(24),
+    "draft_eligible_faults" "text"[],
     CONSTRAINT "ai_operations_attempt_valid" CHECK ((("execution_attempt" >= 0) AND ("expires_at" > "created_at") AND ("updated_at" >= "created_at") AND (("next_attempt_at" IS NULL) OR ("next_attempt_at" >= "updated_at")))),
     CONSTRAINT "ai_operations_branch_valid" CHECK ((((("command")::"text" = 'analysis'::"text") AND (("capability")::"text" = 'review_analysis'::"text") AND ("actor_user_id" IS NULL) AND (("system_principal")::"text" = 'review_event_consumer'::"text") AND ("review_id" IS NOT NULL) AND ("origin_event_id" IS NOT NULL) AND (("subject_hmac")::"text" ~ '^[0-9a-f]{64}$'::"text") AND ("subject_hmac_key_version" IS NOT NULL) AND ("source_epoch" >= 0) AND ("source_revision" >= 1) AND ("analysis_sequence" >= 1)) OR ((("command")::"text" = 'reply'::"text") AND (("capability")::"text" = 'reply_drafting'::"text") AND ("actor_user_id" IS NOT NULL) AND ("system_principal" IS NULL) AND ("review_id" IS NOT NULL) AND ("source_epoch" >= 0) AND ("source_revision" >= 1) AND (("tone")::"text" = ANY ((ARRAY['professional'::character varying, 'friendly'::character varying, 'casual'::character varying])::"text"[])) AND ("base_reply_state_revision" >= 0)))),
     CONSTRAINT "ai_operations_budget_valid" CHECK (((("reserved_micros" >= 0) AND ("reserved_micros" <= '9007199254740991'::bigint)) AND (("actual_micros" IS NULL) OR (("actual_micros" >= 0) AND ("actual_micros" <= "reserved_micros"))) AND ((("cost_window_id" IS NULL) AND ("reserved_micros" = 0) AND ("budget_reserved_at" IS NULL)) OR (("cost_window_id" IS NOT NULL) AND ("reserved_micros" > 0) AND ("budget_reserved_at" IS NOT NULL))) AND ((("budget_settled_at" IS NULL) AND ("actual_micros" IS NULL)) OR (("budget_settled_at" IS NOT NULL) AND ("actual_micros" IS NOT NULL) AND ("budget_settled_at" >= "budget_reserved_at"))))),
     CONSTRAINT "ai_operations_control_fence_valid" CHECK ((("global_control_generation" >= 1) AND ("provider_control_generation" >= 1) AND ("capability_control_generation" >= 1) AND ("jsonb_typeof"("capability_fences") = 'object'::"text"))),
+    CONSTRAINT "ai_operations_draft_settlement_valid" CHECK ((((("draft_settlement" IS NULL) AND ("draft_eligible_faults" IS NULL)) OR (("draft_stage" IS NOT NULL) AND ("execution_attempt" = 1) AND ("budget_settled_at" IS NOT NULL) AND (("draft_settlement")::"text" = ANY ((ARRAY['released'::character varying, 'ambiguous'::character varying, 'known_success'::character varying, 'known_output_invalid'::character varying, 'known_other'::character varying])::"text"[])) AND ((("draft_settlement")::"text" <> 'released'::"text") OR ("actual_micros" = 0)) AND (("draft_eligible_faults" IS NULL) OR ((("draft_settlement")::"text" = 'known_output_invalid'::"text") AND (("draft_stage")::"text" = 'write'::"text") AND (("state")::"text" = 'failed'::"text") AND (("failure_code")::"text" = 'output_invalid'::"text") AND (("draft_eligible_faults" IS NOT NULL) AND (("cardinality"("draft_eligible_faults") >= 1) AND ("cardinality"("draft_eligible_faults") <= 7)) AND ("draft_eligible_faults" = "array_remove"(ARRAY[
+CASE
+    WHEN ('max_words'::"text" = ANY ("draft_eligible_faults")) THEN 'max_words'::"text"
+    ELSE NULL::"text"
+END,
+CASE
+    WHEN ('min_words'::"text" = ANY ("draft_eligible_faults")) THEN 'min_words'::"text"
+    ELSE NULL::"text"
+END,
+CASE
+    WHEN ('greeting'::"text" = ANY ("draft_eligible_faults")) THEN 'greeting'::"text"
+    ELSE NULL::"text"
+END,
+CASE
+    WHEN ('sign_off'::"text" = ANY ("draft_eligible_faults")) THEN 'sign_off'::"text"
+    ELSE NULL::"text"
+END,
+CASE
+    WHEN ('singular_voice'::"text" = ANY ("draft_eligible_faults")) THEN 'singular_voice'::"text"
+    ELSE NULL::"text"
+END,
+CASE
+    WHEN ('misdirected_thanks'::"text" = ANY ("draft_eligible_faults")) THEN 'misdirected_thanks'::"text"
+    ELSE NULL::"text"
+END,
+CASE
+    WHEN ('claim_as_fact'::"text" = ANY ("draft_eligible_faults")) THEN 'claim_as_fact'::"text"
+    ELSE NULL::"text"
+END], NULL::"text"))))))) IS TRUE)),
+    CONSTRAINT "ai_operations_draft_stage_valid" CHECK (((((("operation_profile_version")::"text" <> ALL ((ARRAY['reply-scenario-v1'::character varying, 'reply-suggestion-v3'::character varying])::"text"[])) AND (("capability_runtime_profile_version")::"text" IS DISTINCT FROM 'reply-drafting-runtime-v3'::"text") AND ("draft_request_key" IS NULL) AND ("draft_stage" IS NULL) AND ("draft_is_first" IS NULL) AND ("draft_decision_id" IS NULL) AND ("draft_intent_digest" IS NULL) AND ("reply_input_version" IS NULL) AND ("draft_deadline_epoch_millis" IS NULL) AND ("draft_classifier_operation_id" IS NULL) AND ("repair_parent_operation_id" IS NULL) AND ("draft_style_digest" IS NULL) AND ("draft_repair_faults" IS NULL) AND ("draft_interactive" IS NULL)) OR ((("command")::"text" = 'reply'::"text") AND (("capability")::"text" = 'reply_drafting'::"text") AND ("actor_user_id" IS NOT NULL) AND (("route_key")::"text" = 'reply-suggestion'::"text") AND (("capability_runtime_profile_version")::"text" = 'reply-drafting-runtime-v3'::"text") AND (("provider_deployment_profile_version")::"text" = 'private-beta-global-v2'::"text") AND (("redaction_profile_version")::"text" = 'reply-input-redaction-v1'::"text") AND (("provider_id")::"text" = 'openai'::"text") AND (("provider_request_profile_version")::"text" = 'openai-responses-request-profile-v1'::"text") AND ("draft_request_key" IS NOT NULL) AND ("draft_decision_id" IS NOT NULL) AND ("reply_input_version" IS NOT NULL) AND (("draft_intent_digest")::"text" ~ '^[0-9a-f]{64}$'::"text") AND (("draft_deadline_epoch_millis" >= 1) AND ("draft_deadline_epoch_millis" <= '9007199254740991'::bigint)) AND (("draft_deadline_epoch_millis")::numeric <= (EXTRACT("epoch" FROM ("created_at" + '00:01:10'::interval)) * (1000)::numeric)) AND (("draft_deadline_epoch_millis")::numeric <= (EXTRACT("epoch" FROM "expires_at") * (1000)::numeric)) AND ((("execution_attempt" = 0) AND ("execution_permit_id" IS NULL) AND ("draft_interactive" IS NULL)) OR (("execution_attempt" = 1) AND ("execution_permit_id" IS NOT NULL) AND ("draft_interactive" IS NOT NULL))) AND (((("draft_stage")::"text" = 'classify'::"text") AND "draft_is_first" AND (("operation_profile_version")::"text" = 'reply-scenario-v1'::"text") AND ("draft_classifier_operation_id" IS NULL) AND ("repair_parent_operation_id" IS NULL) AND ("draft_style_digest" IS NULL) AND ("draft_repair_faults" IS NULL) AND ("delivered_at" IS NULL) AND (("reply_adoption_disposition")::"text" <> 'adopted'::"text")) OR ((("operation_profile_version")::"text" = 'reply-suggestion-v3'::"text") AND (NOT "draft_is_first") AND ("draft_classifier_operation_id" <> "id") AND (("draft_style_digest")::"text" ~ '^[0-9a-f]{64}$'::"text") AND (((("draft_stage")::"text" = 'write'::"text") AND ("repair_parent_operation_id" IS NULL) AND ("draft_repair_faults" IS NULL)) OR ((("draft_stage")::"text" = 'repair'::"text") AND ("repair_parent_operation_id" <> "id") AND ("repair_parent_operation_id" <> "draft_classifier_operation_id") AND (("draft_repair_faults" IS NOT NULL) AND (("cardinality"("draft_repair_faults") >= 1) AND ("cardinality"("draft_repair_faults") <= 7)) AND ("draft_repair_faults" = "array_remove"(ARRAY[
+CASE
+    WHEN ('max_words'::"text" = ANY ("draft_repair_faults")) THEN 'max_words'::"text"
+    ELSE NULL::"text"
+END,
+CASE
+    WHEN ('min_words'::"text" = ANY ("draft_repair_faults")) THEN 'min_words'::"text"
+    ELSE NULL::"text"
+END,
+CASE
+    WHEN ('greeting'::"text" = ANY ("draft_repair_faults")) THEN 'greeting'::"text"
+    ELSE NULL::"text"
+END,
+CASE
+    WHEN ('sign_off'::"text" = ANY ("draft_repair_faults")) THEN 'sign_off'::"text"
+    ELSE NULL::"text"
+END,
+CASE
+    WHEN ('singular_voice'::"text" = ANY ("draft_repair_faults")) THEN 'singular_voice'::"text"
+    ELSE NULL::"text"
+END,
+CASE
+    WHEN ('misdirected_thanks'::"text" = ANY ("draft_repair_faults")) THEN 'misdirected_thanks'::"text"
+    ELSE NULL::"text"
+END,
+CASE
+    WHEN ('claim_as_fact'::"text" = ANY ("draft_repair_faults")) THEN 'claim_as_fact'::"text"
+    ELSE NULL::"text"
+END], NULL::"text"))))))))) IS TRUE)),
     CONSTRAINT "ai_operations_fingerprint_valid" CHECK ((("request_fingerprint")::"text" ~ '^[0-9a-f]{64}$'::"text")),
     CONSTRAINT "ai_operations_normalization_lineage_valid" CHECK (((("normalization_profile_version" IS NULL) AND ("normalization_profile_digest" IS NULL) AND ("normalization_flags" = '{}'::"text"[]) AND ("dropped_mention_count" = 0)) OR (("normalization_profile_version" IS NOT NULL) AND ("normalization_profile_digest" IS NOT NULL) AND (("char_length"(("normalization_profile_version")::"text") >= 1) AND ("char_length"(("normalization_profile_version")::"text") <= 100)) AND (("normalization_profile_digest")::"text" ~ '^[0-9a-f]{64}$'::"text") AND ("normalization_flags" <@ ARRAY['mentions_capped'::"text", 'sentence_refs_capped'::"text", 'enum_case_repaired'::"text", 'mention_dropped_malformed'::"text", 'mention_dropped_enum'::"text", 'mention_dropped_cause'::"text", 'mention_dropped_sentences'::"text", 'sentence_refs_repaired'::"text", 'cause_refused_name'::"text", 'cause_refused_quotation'::"text", 'cause_refused_shape'::"text", 'names_person_invalid'::"text", 'names_person_raised'::"text", 'mentions_merged'::"text", 'urgent_reason_unknown'::"text"]) AND (("dropped_mention_count" >= 0) AND ("dropped_mention_count" <= 48))))),
     CONSTRAINT "ai_operations_provider_lineage_valid" CHECK (((("provider_id" IS NULL) AND ("provider_model" IS NULL) AND ("provider_request_profile_version" IS NULL) AND ("provider_request_profile_digest" IS NULL)) OR (("provider_id" IS NOT NULL) AND ("provider_model" IS NOT NULL) AND ("provider_request_profile_version" IS NOT NULL) AND ("provider_request_profile_digest" IS NOT NULL) AND (("provider_id")::"text" = ANY ((ARRAY['openai'::character varying, 'anthropic'::character varying])::"text"[])) AND (("char_length"(("provider_model")::"text") >= 1) AND ("char_length"(("provider_model")::"text") <= 100)) AND (("char_length"(("provider_request_profile_version")::"text") >= 1) AND ("char_length"(("provider_request_profile_version")::"text") <= 100)) AND (("provider_request_profile_digest")::"text" ~ '^[0-9a-f]{64}$'::"text")))),
@@ -7027,6 +7103,8 @@ CREATE TABLE "public"."property_reply_voices" (
     "updated_by" character varying(255) NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "split_low" boolean DEFAULT false NOT NULL,
+    "split_high" boolean DEFAULT false NOT NULL,
     CONSTRAINT "property_reply_voices_emoji_mode_valid" CHECK ((("emoji_mode" IS NULL) OR (("emoji_mode")::"text" = ANY ((ARRAY['off'::character varying, 'positive'::character varying])::"text"[])))),
     CONSTRAINT "property_reply_voices_greetings_valid" CHECK (((("greeting_positive" IS NULL) OR (("greeting_positive")::"text" = ANY ((ARRAY['hi'::character varying, 'hello'::character varying, 'dear'::character varying])::"text"[]))) AND (("greeting_negative" IS NULL) OR (("greeting_negative")::"text" = ANY ((ARRAY['hi'::character varying, 'hello'::character varying, 'dear'::character varying])::"text"[]))))),
     CONSTRAINT "property_reply_voices_version_positive" CHECK (("version" >= 1))
@@ -7188,14 +7266,29 @@ CREATE TABLE "public"."replies" (
     "template_wording_key" character varying(80),
     "voice_digest" character varying(64),
     "voice_choices" "jsonb",
+    "submitted_input_version" "uuid",
+    "origin_kind" character varying(10),
+    "origin_input_version" "uuid",
+    "origin_selection_id" "uuid",
+    "origin_writer" "jsonb",
+    "detail_blocks" "jsonb",
+    "adoption_id" "uuid",
+    CONSTRAINT "replies_adoption_identity_valid" CHECK ((("adoption_id" IS NOT NULL) = (NOT (("origin_kind")::"text" IS DISTINCT FROM 'provider'::"text")))),
     CONSTRAINT "replies_ai_provenance_valid" CHECK (((("authorship" = 'ai_assisted'::"public"."reply_authorship") AND ("origin_operation_id" IS NOT NULL) AND ("origin_source_epoch" >= 0) AND ("origin_source_revision" >= 1) AND (("origin_base_reply_state_revision" >= 0) AND ("origin_base_reply_state_revision" <= '9007199254740991'::bigint)) AND ("origin_reply_drafting_epoch" >= 1) AND ("origin_property_profile_version" >= 1) AND (((("origin_ai_profile_version")::"text" = 'reply-suggestion-v1'::"text") AND (("origin_reply_template_id")::"text" = ANY ((ARRAY['appreciation_positive'::character varying, 'appreciation_neutral'::character varying, 'recovery_service'::character varying, 'acknowledge_concern'::character varying])::"text"[])) AND (("origin_reply_template_catalogue_version")::"text" = 'gbp-reply-template-catalogue-v1'::"text") AND (("origin_reply_template_catalogue_digest")::"text" = 'ff5f572e9c8ce06fc384bdc4cdd911457510fdd0daed571a53d2348faa8bd89f'::"text")) OR ((("origin_ai_profile_version")::"text" = ANY ((ARRAY['reply-draft-v1'::character varying, 'reply-draft-v2'::character varying, 'reply-draft-v3'::character varying])::"text"[])) AND ("origin_reply_template_id" IS NULL) AND ("origin_reply_template_catalogue_version" IS NULL) AND ("origin_reply_template_catalogue_digest" IS NULL) AND (("origin_template_group")::"text" = ANY ((ARRAY['en-Latn'::character varying, 'bg-Cyrl'::character varying])::"text"[]))) OR ((("origin_ai_profile_version")::"text" = 'reply-draft-v4'::"text") AND ("origin_reply_template_id" IS NULL) AND ("origin_reply_template_catalogue_version" IS NULL) AND ("origin_reply_template_catalogue_digest" IS NULL) AND (("origin_template_group")::"text" = ANY ((ARRAY['en-Latn'::character varying, 'es-Latn'::character varying, 'bg-Cyrl'::character varying])::"text"[])))) AND (("origin_template_group")::"text" = ANY ((ARRAY['en-Latn'::character varying, 'es-Latn'::character varying, 'fr-Latn'::character varying, 'de-Latn'::character varying, 'pt-Latn'::character varying, 'it-Latn'::character varying, 'nl-Latn'::character varying, 'pl-Latn'::character varying, 'tr-Latn'::character varying, 'uk-Cyrl'::character varying, 'ru-Cyrl'::character varying, 'ar-Arab'::character varying, 'he-Hebr'::character varying, 'hi-Deva'::character varying, 'bn-Beng'::character varying, 'ta-Taml'::character varying, 'th-Thai'::character varying, 'vi-Latn'::character varying, 'id-Latn'::character varying, 'zh-Hans'::character varying, 'zh-Hant'::character varying, 'ja-Jpan'::character varying, 'ko-Kore'::character varying, 'bg-Cyrl'::character varying])::"text"[])) AND ((("origin_concrete_language_tag")::"text" = ("origin_template_group")::"text") OR (("origin_concrete_language_tag")::"text" ~~ (("origin_template_group")::"text" || '-%'::"text"))) AND ("ai_draft_expires_at" IS NOT NULL)) OR (("origin_operation_id" IS NULL) AND ("origin_source_epoch" IS NULL) AND ("origin_source_revision" IS NULL) AND ("origin_base_reply_state_revision" IS NULL) AND ("origin_reply_drafting_epoch" IS NULL) AND ("origin_property_profile_version" IS NULL) AND ("origin_ai_profile_version" IS NULL) AND ("origin_reply_template_id" IS NULL) AND ("origin_reply_template_catalogue_version" IS NULL) AND ("origin_reply_template_catalogue_digest" IS NULL) AND ("origin_concrete_language_tag" IS NULL) AND ("origin_template_group" IS NULL) AND ("ai_draft_expires_at" IS NULL)))),
     CONSTRAINT "replies_authorship_valid" CHECK (((("source" = 'google_sync'::"public"."reply_source") AND ("authorship" IS NULL) AND ("ai_generated" = false)) OR (("source" = 'internal'::"public"."reply_source") AND ("authorship" IS NOT NULL) AND ((("ai_generated" = false) AND ("authorship" = 'human'::"public"."reply_authorship")) OR (("ai_generated" = true) AND ("authorship" = 'ai_assisted'::"public"."reply_authorship")))))),
+    CONSTRAINT "replies_delivery_origin_valid" CHECK ((((("origin_kind" IS NULL) AND ("origin_input_version" IS NULL) AND ("origin_selection_id" IS NULL) AND ("origin_writer" IS NULL) AND (("origin_ai_profile_version")::"text" IS DISTINCT FROM 'reply-draft-v5'::"text")) OR (("source" = 'internal'::"public"."reply_source") AND ("template_layer" IS NULL) AND ("template_ref" IS NULL) AND ("template_revision" IS NULL) AND ("template_wording_key" IS NULL) AND (((("origin_kind")::"text" = 'manual'::"text") AND ("authorship" = 'human'::"public"."reply_authorship") AND ("origin_input_version" IS NULL) AND ("origin_selection_id" IS NULL) AND ("origin_writer" IS NULL)) OR ((("origin_kind")::"text" = 'local'::"text") AND ("authorship" = 'human'::"public"."reply_authorship") AND ("origin_input_version" IS NOT NULL) AND ("origin_selection_id" IS NOT NULL) AND ("origin_writer" IS NULL) AND ("reply_language_tag" IS NOT NULL)) OR ((("origin_kind")::"text" = 'provider'::"text") AND ("authorship" = 'ai_assisted'::"public"."reply_authorship") AND ("origin_input_version" IS NOT NULL) AND ("origin_selection_id" IS NULL) AND ("origin_operation_id" IS NOT NULL) AND (("origin_ai_profile_version")::"text" = 'reply-draft-v5'::"text") AND ("reply_language_tag" IS NOT NULL) AND (("origin_concrete_language_tag")::"text" = ("reply_language_tag")::"text") AND ("origin_writer" IS NOT NULL) AND ("jsonb_typeof"("origin_writer") = 'object'::"text") AND (("origin_writer" ->> 'version'::"text") = '5'::"text") AND (("octet_length"(("origin_writer")::"text") >= 16) AND ("octet_length"(("origin_writer")::"text") <= 8192)))))) IS TRUE)),
+    CONSTRAINT "replies_detail_blocks_valid" CHECK ((("detail_blocks" IS NULL) OR (("origin_kind" IS NOT NULL) AND
+CASE
+    WHEN ("jsonb_typeof"("detail_blocks") = 'array'::"text") THEN ((("jsonb_array_length"("detail_blocks") >= 1) AND ("jsonb_array_length"("detail_blocks") <= 4)) AND ("octet_length"(("detail_blocks")::"text") <= 8192))
+    ELSE false
+END))),
     CONSTRAINT "replies_layered_template_provenance_valid" CHECK (((("template_layer" IS NULL) AND ("template_ref" IS NULL) AND ("template_revision" IS NULL) AND ("template_wording_key" IS NULL)) OR ((("template_layer")::"text" = ANY ((ARRAY['builtin'::character varying, 'account'::character varying, 'property'::character varying])::"text"[])) AND ("template_ref" IS NOT NULL) AND ("template_revision" >= 1) AND ("template_wording_key" IS NOT NULL)))),
     CONSTRAINT "replies_publication_cycle_safe" CHECK ((("publication_cycle" >= 0) AND ("publication_cycle" <= '9007199254740991'::bigint))),
     CONSTRAINT "replies_publication_last_error_class_check" CHECK (("publication_last_error_class" = ANY (ARRAY['terminal_rejection'::"text", 'retryable'::"text", 'ambiguous'::"text"]))),
     CONSTRAINT "replies_publication_state_check" CHECK (("publication_state" = ANY (ARRAY['requested'::"text", 'authorized'::"text", 'sending'::"text", 'pending_observation'::"text", 'published'::"text", 'terminal'::"text", 'ambiguous'::"text", 'cancelled'::"text"]))),
     CONSTRAINT "replies_reply_language_tag_valid" CHECK ((("reply_language_tag" IS NULL) OR (("reply_language_tag")::"text" ~ '^(en-Latn|es-Latn|fr-Latn|de-Latn|pt-Latn|it-Latn|nl-Latn|pl-Latn|tr-Latn|uk-Cyrl|ru-Cyrl|ar-Arab|he-Hebr|hi-Deva|bn-Beng|ta-Taml|th-Thai|vi-Latn|id-Latn|zh-Hans|zh-Hant|ja-Jpan|ko-Kore|bg-Cyrl)(-(001|002|003|005|009|011|013|014|015|017|018|019|021|029|030|034|035|039|053|054|057|061|142|143|145|150|151|154|155|202|419|AC|AD|AE|AF|AG|AI|AL|AM|AO|AQ|AR|AS|AT|AU|AW|AX|AZ|BA|BB|BD|BE|BF|BG|BH|BI|BJ|BL|BM|BN|BO|BQ|BR|BS|BT|BV|BW|BY|BZ|CA|CC|CD|CF|CG|CH|CI|CK|CL|CM|CN|CO|CP|CQ|CR|CU|CV|CW|CX|CY|CZ|DE|DG|DJ|DK|DM|DO|DZ|EA|EC|EE|EG|EH|ER|ES|ET|EU|EZ|FI|FJ|FK|FM|FO|FR|GA|GB|GD|GE|GF|GG|GH|GI|GL|GM|GN|GP|GQ|GR|GS|GT|GU|GW|GY|HK|HM|HN|HR|HT|HU|IC|ID|IE|IL|IM|IN|IO|IQ|IR|IS|IT|JE|JM|JO|JP|KE|KG|KH|KI|KM|KN|KP|KR|KW|KY|KZ|LA|LB|LC|LI|LK|LR|LS|LT|LU|LV|LY|MA|MC|MD|ME|MF|MG|MH|MK|ML|MM|MN|MO|MP|MQ|MR|MS|MT|MU|MV|MW|MX|MY|MZ|NA|NC|NE|NF|NG|NI|NL|NO|NP|NR|NU|NZ|OM|PA|PE|PF|PG|PH|PK|PL|PM|PN|PR|PS|PT|PW|PY|QA|QO|RE|RO|RS|RU|RW|SA|SB|SC|SD|SE|SG|SH|SI|SJ|SK|SL|SM|SN|SO|SR|SS|ST|SV|SX|SY|SZ|TA|TC|TD|TF|TG|TH|TJ|TK|TL|TM|TN|TO|TR|TT|TV|TW|TZ|UA|UG|UM|UN|US|UY|UZ|VA|VC|VE|VG|VI|VN|VU|WF|WS|XA|XB|XK|YE|YT|ZA|ZM|ZW))?$'::"text"))),
     CONSTRAINT "replies_state_revision_safe" CHECK ((("state_revision" >= 1) AND ("state_revision" <= '9007199254740991'::bigint))),
+    CONSTRAINT "replies_submission_input_valid" CHECK ((("submitted_input_version" IS NULL) OR (("source" = 'internal'::"public"."reply_source") AND ("status" = 'pending_approval'::"public"."reply_status")))),
     CONSTRAINT "replies_voice_digest_valid" CHECK ((("voice_digest" IS NULL) OR (("voice_digest")::"text" ~ '^[0-9a-f]{64}$'::"text")))
 );
 
@@ -7217,6 +7310,39 @@ CREATE TABLE "public"."reply_ai_frame_reservations" (
     "adopted_at" timestamp with time zone,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     CONSTRAINT "reply_ai_frame_digest_valid" CHECK (((("voice_digest")::"text" ~ '^[0-9a-f]{64}$'::"text") AND (("generation_seed")::"text" ~ '^[0-9a-f]{64}$'::"text")))
+);
+
+
+--
+-- Name: reply_library_rotation; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE "public"."reply_library_rotation" (
+    "organization_id" character varying(255) NOT NULL,
+    "property_id" "uuid" NOT NULL,
+    "set_key" character varying(64) NOT NULL,
+    "ordered_keys" "text"[] NOT NULL,
+    CONSTRAINT "reply_library_rotation_keys_valid" CHECK (((("cardinality"("ordered_keys") >= 1) AND ("cardinality"("ordered_keys") <= 256)) AND ("array_ndims"("ordered_keys") = 1) AND ("array_position"("ordered_keys", NULL::"text") IS NULL) AND ("array_position"("ordered_keys", ''::"text") IS NULL))),
+    CONSTRAINT "reply_library_rotation_set_key_valid" CHECK ((("set_key")::"text" ~ '^[0-9a-f]{64}$'::"text"))
+);
+
+
+--
+-- Name: reply_local_selections; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE "public"."reply_local_selections" (
+    "selection_id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "organization_id" character varying(255) NOT NULL,
+    "property_id" "uuid" NOT NULL,
+    "review_id" "uuid" NOT NULL,
+    "reply_id" "uuid" NOT NULL,
+    "input_version" "uuid" NOT NULL,
+    "route" character varying(24) NOT NULL,
+    "choice" "jsonb" NOT NULL,
+    "expires_at" timestamp with time zone NOT NULL,
+    CONSTRAINT "reply_local_selections_choice_valid" CHECK (((("jsonb_typeof"("choice") = 'object'::"text") AND (("choice" ->> 'version'::"text") = '1'::"text") AND (("octet_length"(("choice")::"text") >= 16) AND ("octet_length"(("choice")::"text") <= 8192)) AND (NOT ("choice" ?| ARRAY['text'::"text", 'body'::"text", 'rating'::"text", 'star'::"text", 'contact'::"text", 'signature'::"text", 'actor'::"text", 'operationId'::"text", 'token'::"text", 'requestKey'::"text", 'preparation'::"text"]))) IS TRUE)),
+    CONSTRAINT "reply_local_selections_route_valid" CHECK ((("route")::"text" = ANY ((ARRAY['rating'::character varying, 'short_phrase'::character varying, 'explicit_template'::character varying, 'library_load'::character varying])::"text"[])))
 );
 
 
@@ -7271,8 +7397,36 @@ CREATE TABLE "public"."reply_publication_authorizations" (
     "expected_reply_digest" character varying(64) NOT NULL,
     "authorized_at" timestamp with time zone NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "reviewed_input_version" "uuid",
+    "adoption_id" "uuid",
+    "adoption_expires_at" timestamp with time zone,
+    CONSTRAINT "reply_publication_adoption_valid" CHECK (((("adoption_id" IS NULL) AND ("adoption_expires_at" IS NULL)) OR (("adoption_id" IS NOT NULL) AND ("adoption_expires_at" IS NOT NULL) AND ("reviewed_input_version" IS NOT NULL)))),
     CONSTRAINT "reply_publication_authorizations_digest_valid" CHECK (((("normalization_version")::"text" = 'google-reply-v1'::"text") AND (("expected_reply_digest")::"text" ~ '^[0-9a-f]{64}$'::"text") AND (("length"("btrim"(("authorized_by_user_id")::"text")) >= 1) AND ("length"("btrim"(("authorized_by_user_id")::"text")) <= 255)))),
     CONSTRAINT "reply_publication_authorizations_revisions_safe" CHECK (((("publication_cycle" >= 1) AND ("publication_cycle" <= '9007199254740991'::bigint)) AND (("source_epoch" >= 0) AND ("source_epoch" <= 2147483647)) AND (("material_review_revision" >= 1) AND ("material_review_revision" <= '9007199254740991'::bigint)) AND (("base_observation_revision" >= 0) AND ("base_observation_revision" <= '9007199254740991'::bigint)) AND (("reply_state_revision" >= 1) AND ("reply_state_revision" <= '9007199254740991'::bigint))))
+);
+
+
+--
+-- Name: reply_scenario_voices; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE "public"."reply_scenario_voices" (
+    "organization_id" character varying(255) NOT NULL,
+    "property_id" "uuid" NOT NULL,
+    "scenario" character varying(24) NOT NULL,
+    "language" character varying(16) NOT NULL,
+    "topic" character varying(24) DEFAULT 'base'::character varying NOT NULL,
+    "settings" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
+    "contact_id" "uuid",
+    "contact_kind" character varying(16) DEFAULT 'contact'::character varying NOT NULL,
+    "signer_id" "uuid",
+    "signer_kind" character varying(16) DEFAULT 'signer'::character varying NOT NULL,
+    CONSTRAINT "reply_scenario_voices_explicit" CHECK ((("settings" <> '{}'::"jsonb") OR ("contact_id" IS NOT NULL) OR ("signer_id" IS NOT NULL))),
+    CONSTRAINT "reply_scenario_voices_language_valid" CHECK ((("language")::"text" = ANY ((ARRAY['all'::character varying, 'en-Latn'::character varying, 'es-Latn'::character varying, 'bg-Cyrl'::character varying])::"text"[]))),
+    CONSTRAINT "reply_scenario_voices_reference_kinds_valid" CHECK (((("contact_kind")::"text" = 'contact'::"text") AND (("signer_kind")::"text" = 'signer'::"text"))),
+    CONSTRAINT "reply_scenario_voices_scenario_valid" CHECK ((("scenario")::"text" = ANY ((ARRAY['serious'::character varying, 'money'::character varying, 'complaint'::character varying, 'mixed'::character varying, 'praise_with_issue'::character varying, 'praise'::character varying, 'unclear'::character varying, 'stars_1_2'::character varying, 'stars_3'::character varying, 'stars_4_5'::character varying, 'star_1'::character varying, 'star_2'::character varying, 'star_4'::character varying, 'star_5'::character varying])::"text"[]))),
+    CONSTRAINT "reply_scenario_voices_settings_valid" CHECK ((("jsonb_typeof"("settings") = 'object'::"text") AND ("octet_length"(("settings")::"text") <= 8192))),
+    CONSTRAINT "reply_scenario_voices_topic_valid" CHECK (((("topic")::"text" = ANY ((ARRAY['base'::character varying, 'parking'::character varying, 'waiting_time'::character varying, 'room_cleanliness'::character varying])::"text"[])) AND ((("topic")::"text" = 'base'::"text") OR (("scenario")::"text" = ANY ((ARRAY['serious'::character varying, 'money'::character varying, 'complaint'::character varying, 'mixed'::character varying, 'praise_with_issue'::character varying, 'praise'::character varying, 'unclear'::character varying])::"text"[])))))
 );
 
 
@@ -7348,6 +7502,28 @@ CREATE TABLE "public"."reply_templates" (
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     CONSTRAINT "reply_templates_base_valid" CHECK (((("property_id" IS NOT NULL) OR ("based_on_template_id" IS NULL)) AND ("num_nonnulls"("builtin_key", "based_on_template_id") <= 1))),
     CONSTRAINT "reply_templates_builtin_version_positive" CHECK ((("based_on_builtin_version" IS NULL) OR ("based_on_builtin_version" >= 1)))
+);
+
+
+--
+-- Name: reply_voice_details; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE "public"."reply_voice_details" (
+    "organization_id" character varying(255) NOT NULL,
+    "property_id" "uuid" NOT NULL,
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "kind" character varying(16) NOT NULL,
+    "label" character varying(80) NOT NULL,
+    "forms" "jsonb" NOT NULL,
+    "revision" integer DEFAULT 1 NOT NULL,
+    "confirmed_by" character varying(255) NOT NULL,
+    "confirmed_at" timestamp with time zone NOT NULL,
+    CONSTRAINT "reply_voice_details_confirmed_by_valid" CHECK (("char_length"("btrim"(("confirmed_by")::"text")) > 0)),
+    CONSTRAINT "reply_voice_details_forms_valid" CHECK ((("jsonb_typeof"("forms") = 'object'::"text") AND ("forms" <> '{}'::"jsonb") AND ("octet_length"(("forms")::"text") <= 8192))),
+    CONSTRAINT "reply_voice_details_kind_valid" CHECK ((("kind")::"text" = ANY ((ARRAY['contact'::character varying, 'signer'::character varying])::"text"[]))),
+    CONSTRAINT "reply_voice_details_label_valid" CHECK (((("char_length"(("label")::"text") >= 1) AND ("char_length"(("label")::"text") <= 80)) AND (("label")::"text" = "btrim"(("label")::"text")))),
+    CONSTRAINT "reply_voice_details_revision_positive" CHECK (("revision" >= 1))
 );
 
 
@@ -7688,6 +7864,8 @@ CREATE TABLE "public"."review_source_contents" (
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "google_review_url" character varying(2048),
+    "reply_input_version" "uuid",
+    "reply_input_recovery_run_id" "uuid",
     CONSTRAINT "review_source_contents_ai_source_valid" CHECK (((("ai_source_byte_length" >= 1) AND ("ai_source_byte_length" <= '4294967295'::bigint)) AND (("ai_source_digest")::"text" ~ '^[0-9a-f]{64}$'::"text"))),
     CONSTRAINT "review_source_contents_epoch_revision_safe" CHECK (((("source_epoch" >= 0) AND ("source_epoch" <= 2147483647)) AND (("source_revision" >= 0) AND ("source_revision" <= '9007199254740991'::bigint)))),
     CONSTRAINT "review_source_contents_rating_valid" CHECK ((("rating" >= 1) AND ("rating" <= 5)))
@@ -9324,6 +9502,30 @@ ALTER TABLE ONLY "public"."reply_ai_frame_reservations"
 
 
 --
+-- Name: reply_library_rotation reply_library_rotation_pk; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY "public"."reply_library_rotation"
+    ADD CONSTRAINT "reply_library_rotation_pk" PRIMARY KEY ("organization_id", "property_id", "set_key");
+
+
+--
+-- Name: reply_local_selections reply_local_selections_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY "public"."reply_local_selections"
+    ADD CONSTRAINT "reply_local_selections_pkey" PRIMARY KEY ("selection_id");
+
+
+--
+-- Name: reply_local_selections reply_local_selections_reply_unique; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY "public"."reply_local_selections"
+    ADD CONSTRAINT "reply_local_selections_reply_unique" UNIQUE ("organization_id", "review_id", "reply_id");
+
+
+--
 -- Name: reply_publication_attempts reply_publication_attempts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -9337,6 +9539,14 @@ ALTER TABLE ONLY "public"."reply_publication_attempts"
 
 ALTER TABLE ONLY "public"."reply_publication_authorizations"
     ADD CONSTRAINT "reply_publication_authorizations_pk" PRIMARY KEY ("reply_id", "publication_cycle");
+
+
+--
+-- Name: reply_scenario_voices reply_scenario_voices_pk; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY "public"."reply_scenario_voices"
+    ADD CONSTRAINT "reply_scenario_voices_pk" PRIMARY KEY ("organization_id", "property_id", "scenario", "language", "topic");
 
 
 --
@@ -9369,6 +9579,22 @@ ALTER TABLE ONLY "public"."reply_template_wordings"
 
 ALTER TABLE ONLY "public"."reply_templates"
     ADD CONSTRAINT "reply_templates_pkey" PRIMARY KEY ("id");
+
+
+--
+-- Name: reply_voice_details reply_voice_details_kind_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY "public"."reply_voice_details"
+    ADD CONSTRAINT "reply_voice_details_kind_key" UNIQUE ("organization_id", "property_id", "id", "kind");
+
+
+--
+-- Name: reply_voice_details reply_voice_details_pk; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY "public"."reply_voice_details"
+    ADD CONSTRAINT "reply_voice_details_pk" PRIMARY KEY ("organization_id", "property_id", "id");
 
 
 --
@@ -11841,6 +12067,20 @@ CREATE UNIQUE INDEX "reply_ai_frame_generation_unique" ON "public"."reply_ai_fra
 
 
 --
+-- Name: reply_input_pending_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "reply_input_pending_idx" ON "public"."review_source_contents" USING "btree" ("organization_id", "property_id", "review_id") WHERE ("reply_input_version" IS NULL);
+
+
+--
+-- Name: reply_local_selections_expiry_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "reply_local_selections_expiry_idx" ON "public"."reply_local_selections" USING "btree" ("expires_at", "selection_id");
+
+
+--
 -- Name: reply_publication_attempts_cycle_attempt_key; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -12682,6 +12922,22 @@ ALTER TABLE ONLY "public"."ai_execution_control_heads"
 
 ALTER TABLE ONLY "public"."ai_operations"
     ADD CONSTRAINT "ai_operations_capability_control_fk" FOREIGN KEY ("capability_control_id", "capability_control_generation") REFERENCES "public"."ai_execution_control_transitions"("control_id", "generation") ON DELETE RESTRICT;
+
+
+--
+-- Name: ai_operations ai_operations_draft_classifier_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY "public"."ai_operations"
+    ADD CONSTRAINT "ai_operations_draft_classifier_fk" FOREIGN KEY ("draft_classifier_operation_id") REFERENCES "public"."ai_operations"("id");
+
+
+--
+-- Name: ai_operations ai_operations_draft_repair_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY "public"."ai_operations"
+    ADD CONSTRAINT "ai_operations_draft_repair_fk" FOREIGN KEY ("repair_parent_operation_id") REFERENCES "public"."ai_operations"("id");
 
 
 --
@@ -14157,6 +14413,38 @@ ALTER TABLE ONLY "public"."reply_ai_frame_reservations"
 
 
 --
+-- Name: reply_library_rotation reply_library_rotation_property_tenant_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY "public"."reply_library_rotation"
+    ADD CONSTRAINT "reply_library_rotation_property_tenant_fk" FOREIGN KEY ("organization_id", "property_id") REFERENCES "public"."properties"("organization_id", "id") ON DELETE RESTRICT;
+
+
+--
+-- Name: reply_local_selections reply_local_selections_reply_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY "public"."reply_local_selections"
+    ADD CONSTRAINT "reply_local_selections_reply_fk" FOREIGN KEY ("organization_id", "review_id", "reply_id") REFERENCES "public"."replies"("organization_id", "review_id", "id") ON DELETE CASCADE;
+
+
+--
+-- Name: reply_local_selections reply_local_selections_review_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY "public"."reply_local_selections"
+    ADD CONSTRAINT "reply_local_selections_review_fk" FOREIGN KEY ("organization_id", "property_id", "review_id") REFERENCES "public"."reviews"("organization_id", "property_id", "id") ON DELETE CASCADE;
+
+
+--
+-- Name: reply_local_selections reply_local_selections_source_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY "public"."reply_local_selections"
+    ADD CONSTRAINT "reply_local_selections_source_fk" FOREIGN KEY ("review_id") REFERENCES "public"."review_source_contents"("review_id") ON DELETE CASCADE;
+
+
+--
 -- Name: reply_publication_attempts reply_publication_attempts_authorization_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -14221,6 +14509,30 @@ ALTER TABLE ONLY "public"."reply_publication_authorizations"
 
 
 --
+-- Name: reply_scenario_voices reply_scenario_voices_contact_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY "public"."reply_scenario_voices"
+    ADD CONSTRAINT "reply_scenario_voices_contact_fk" FOREIGN KEY ("organization_id", "property_id", "contact_id", "contact_kind") REFERENCES "public"."reply_voice_details"("organization_id", "property_id", "id", "kind") ON DELETE RESTRICT;
+
+
+--
+-- Name: reply_scenario_voices reply_scenario_voices_property_voice_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY "public"."reply_scenario_voices"
+    ADD CONSTRAINT "reply_scenario_voices_property_voice_fk" FOREIGN KEY ("organization_id", "property_id") REFERENCES "public"."property_reply_voices"("organization_id", "property_id") ON DELETE RESTRICT;
+
+
+--
+-- Name: reply_scenario_voices reply_scenario_voices_signer_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY "public"."reply_scenario_voices"
+    ADD CONSTRAINT "reply_scenario_voices_signer_fk" FOREIGN KEY ("organization_id", "property_id", "signer_id", "signer_kind") REFERENCES "public"."reply_voice_details"("organization_id", "property_id", "id", "kind") ON DELETE RESTRICT;
+
+
+--
 -- Name: reply_template_revisions reply_template_revisions_template_id_reply_templates_id_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -14274,6 +14586,14 @@ ALTER TABLE ONLY "public"."reply_templates"
 
 ALTER TABLE ONLY "public"."reply_templates"
     ADD CONSTRAINT "reply_templates_property_tenant_fk" FOREIGN KEY ("organization_id", "property_id") REFERENCES "public"."properties"("organization_id", "id") ON DELETE RESTRICT;
+
+
+--
+-- Name: reply_voice_details reply_voice_details_property_tenant_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY "public"."reply_voice_details"
+    ADD CONSTRAINT "reply_voice_details_property_tenant_fk" FOREIGN KEY ("organization_id", "property_id") REFERENCES "public"."properties"("organization_id", "id") ON DELETE RESTRICT;
 
 
 --

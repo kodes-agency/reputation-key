@@ -1,5 +1,6 @@
 // Explicit classification of persisted fields that can carry Google source content,
-// provider identifiers, derived data, or similarly named local operational facts.
+// provider identifiers, derived data, a Property's public contact details, or
+// similarly named local operational facts.
 // The unit test compares this allowlist with the live schema and registered events.
 
 export type ProtectedFieldClassification =
@@ -7,6 +8,7 @@ export type ProtectedFieldClassification =
   | 'raw_provider_identifier'
   | 'local_operational_fact'
   | 'derived_metadata'
+  | 'public_contact_detail'
 
 export type ProtectedFieldRule = readonly [
   relation: string,
@@ -101,6 +103,9 @@ export const PROTECTED_FIELD_REGISTRY = [
   ['guest_response_session_bindings', 'session_id', 'local_operational_fact'],
   ['guest_network_pressure_records', 'pseudonym', 'local_operational_fact'],
   ['scan_events', 'session_id', 'local_operational_fact'],
+  ['reply_voice_details', 'forms', 'public_contact_detail'],
+  ['reply_voice_details', 'label', 'public_contact_detail'],
+  ['reply_voice_details', 'confirmed_by', 'local_operational_fact'],
   ['scan_events', 'ip_hash', 'local_operational_fact'],
   ['event:review.created', 'externalId', 'raw_provider_identifier'],
   ['event:review.updated', 'externalId', 'raw_provider_identifier'],

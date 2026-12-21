@@ -755,7 +755,14 @@ export async function persistReviewObservation(
       }),
     )
   }
-  if (!(await upsertReviewSourceContent(tx, observedReview))) {
+  if (
+    !(await upsertReviewSourceContent(tx, observedReview, {
+      active:
+        existing?.sourceContentState === 'active' && existing.contentExpiresAt != null,
+      fetchedAt: input.review.lastFetchedAt,
+      observedAt: input.observedAt,
+    }))
+  ) {
     throw reviewError(
       'repo_upsert_failed',
       'Provider Review observation requires a fetch-based expiry',

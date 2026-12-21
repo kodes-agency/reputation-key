@@ -1,3 +1,4 @@
+import { replyOriginColumns, replyDeliveryChecks } from './reply-delivery-columns'
 import { repliesAiProvenanceValid } from './reply-ai-provenance-check'
 // Review context — Drizzle schema for reviews & replies tables
 
@@ -780,29 +781,7 @@ export const replies = pgTable(
     aiGenerated: boolean('ai_generated').notNull().default(false),
     authorship: replyAuthorshipEnum('authorship'),
     stateRevision: bigint('state_revision', { mode: 'number' }).notNull().default(1),
-    originOperationId: uuid('origin_operation_id'),
-    originSourceEpoch: integer('origin_source_epoch'),
-    originSourceRevision: bigint('origin_source_revision', { mode: 'number' }),
-    originBaseReplyStateRevision: bigint('origin_base_reply_state_revision', {
-      mode: 'number',
-    }),
-    originReplyDraftingEpoch: integer('origin_reply_drafting_epoch'),
-    originPropertyProfileVersion: integer('origin_property_profile_version'),
-    originAiProfileVersion: varchar('origin_ai_profile_version', { length: 100 }),
-    originReplyTemplateId: varchar('origin_reply_template_id', { length: 64 }),
-    originReplyTemplateCatalogueVersion: varchar(
-      'origin_reply_template_catalogue_version',
-      { length: 100 },
-    ),
-    originReplyTemplateCatalogueDigest: varchar(
-      'origin_reply_template_catalogue_digest',
-      { length: 64 },
-    ),
-    originConcreteLanguageTag: varchar('origin_concrete_language_tag', {
-      length: 35,
-    }),
-    originTemplateGroup: varchar('origin_template_group', { length: 35 }),
-    aiDraftExpiresAt: timestamp('ai_draft_expires_at', { withTimezone: true }),
+    ...replyOriginColumns(),
     submittedAt: timestamp('submitted_at', { withTimezone: true }),
     approvedAt: timestamp('approved_at', { withTimezone: true }),
     publishedAt: timestamp('published_at', { withTimezone: true }),
@@ -873,6 +852,7 @@ export const replies = pgTable(
       )`,
     ),
     repliesAiProvenanceValid(t),
+    ...replyDeliveryChecks(),
     // Migration 0015: publication state machine overlays (DO-block guarded).
     check(
       'replies_publication_state_check',
@@ -914,6 +894,9 @@ export const replyPublicationAuthorizations = pgTable(
     })
       .notNull()
       .default(0),
+    reviewedInputVersion: uuid('reviewed_input_version'),
+    adoptionId: uuid('adoption_id'),
+    adoptionExpiresAt: timestamp('adoption_expires_at', { withTimezone: true }),
     /** Named manager whose current authority must still hold at dispatch. */
     authorizedByUserId: varchar('authorized_by_user_id', { length: 255 }).notNull(),
     replyStateRevision: bigint('reply_state_revision', { mode: 'number' }).notNull(),
@@ -978,6 +961,12 @@ export const replyPublicationAuthorizations = pgTable(
         AND ${t.materialReviewRevision} BETWEEN 1 AND '9007199254740991'::bigint
         AND ${t.baseObservationRevision} BETWEEN 0 AND '9007199254740991'::bigint
         AND ${t.replyStateRevision} BETWEEN 1 AND '9007199254740991'::bigint`,
+    ),
+    check(
+      'reply_publication_adoption_valid',
+      sql`(${t.adoptionId} IS NULL AND ${t.adoptionExpiresAt} IS NULL)
+        OR (${t.adoptionId} IS NOT NULL AND ${t.adoptionExpiresAt} IS NOT NULL
+            AND ${t.reviewedInputVersion} IS NOT NULL)`,
     ),
     check(
       'reply_publication_authorizations_digest_valid',
