@@ -64,8 +64,8 @@ export const reviewSourceContents = pgTable(
     sourceRevision: bigint('source_revision', { mode: 'number' }).notNull(),
     aiSourceByteLength: integer('ai_source_byte_length').notNull(),
     aiSourceDigest: varchar('ai_source_digest', { length: 64 }).notNull(),
-    // Null while the compatibility release has no source rotation trigger.
-    replyInputVersion: uuid('reply_input_version'),
+    // Sources that predate 0180 may be null until touched or backfilled.
+    replyInputVersion: uuid('reply_input_version').defaultRandom(),
     replyInputRecoveryRunId: uuid('reply_input_recovery_run_id'),
     createdAt: createdAtColumn(),
     updatedAt: updatedAtColumn(),
@@ -86,6 +86,8 @@ export const reviewSourceContents = pgTable(
     index('reply_input_pending_idx')
       .on(t.organizationId, t.propertyId, t.reviewId)
       .where(sql`${t.replyInputVersion} IS NULL`),
+    // Migration 0180 enforces the check on writes while old sources are backfilled.
+    check('reply_input_version_present', sql`${t.replyInputVersion} IS NOT NULL`),
     check('review_source_contents_rating_valid', sql`${t.rating} BETWEEN 1 AND 5`),
     check(
       'review_source_contents_epoch_revision_safe',

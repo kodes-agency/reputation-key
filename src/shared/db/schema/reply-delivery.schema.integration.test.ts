@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import { eq, sql } from 'drizzle-orm'
 import { expect, it } from 'vitest'
 import { holdTransaction } from '../testing/held-transaction'
-import { installReplyInputTrigger } from '../testing/reply-input-trigger'
 import { installReplyDeliveryTriggers } from '../testing/reply-delivery-triggers'
 import { installAiOperationFixture } from '../testing/ai-operation-fixture'
 import { reviews, replies } from './review.schema'
@@ -11,7 +10,6 @@ import { reviewSourceContents } from './review-source-content.schema'
 it('binds submission to the source under review and advances both revisions once per material change', async () => {
   const { db, rollBack } = await holdTransaction()
   try {
-    await installReplyInputTrigger(db)
     await installReplyDeliveryTriggers(db)
     const organizationId = randomUUID(),
       propertyId = randomUUID()

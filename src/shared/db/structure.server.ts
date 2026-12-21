@@ -3,6 +3,8 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { Pool } from 'pg'
 import {
   collectMigrationJournalFaults,
+  hasOriginalBetaJournal,
+  type AppliedMigration,
   type MigrationJournalFault,
 } from './migration-journal-order'
 
@@ -138,9 +140,9 @@ export async function readStructure(databaseUrl: string): Promise<string> {
   )
 }
 
-async function journalFaults(
+async function appliedMigrations(
   databaseUrl: string,
-): Promise<readonly MigrationJournalFault[]> {
+): Promise<readonly AppliedMigration[]> {
   const pool = new Pool({
     connectionString: databaseUrl,
     options: '-c default_transaction_read_only=on',
@@ -151,12 +153,70 @@ async function journalFaults(
     const result = await pool.query<{ hash: string; createdAt: string }>(
       'SELECT hash, created_at AS "createdAt" FROM drizzle.__drizzle_migrations ORDER BY created_at, id',
     )
-    return collectMigrationJournalFaults(
-      result.rows.map((row) => ({ hash: row.hash, createdAt: Number(row.createdAt) })),
-    )
+    return result.rows.map((row) => ({
+      hash: row.hash,
+      createdAt: Number(row.createdAt),
+    }))
   } finally {
     await pool.end()
   }
+}
+
+// These are exact pg_dump 16 fragments of the reviewed reference. The
+// original beta installed monitoring and added the last two invitation fields
+// in the opposite order. Never filter the observed dump or reorder columns.
+const GIST = `--
+-- Name: btree_gist; Type: EXTENSION; Schema: -; Owner: -
+--
+
+CREATE EXTENSION IF NOT EXISTS "btree_gist" WITH SCHEMA "public";`
+const MONITOR = `--
+-- Name: pg_stat_statements; Type: EXTENSION; Schema: -; Owner: -
+--
+
+CREATE EXTENSION IF NOT EXISTS "pg_stat_statements" WITH SCHEMA "public";`
+const INVITATION = 'CREATE TABLE "public"."invitation" (\n'
+const STAFF = '    "staffParticipationId" "text"'
+const PROPERTIES = '    "propertyIds" "text"'
+const INVITATION_END = `\n${STAFF},\n${PROPERTIES}\n);`
+
+function originalBetaStructure(canonical: string): string | undefined {
+  for (const anchor of [GIST, INVITATION, INVITATION_END]) {
+    const start = canonical.indexOf(anchor)
+    if (start < 0 || canonical.lastIndexOf(anchor) !== start) return undefined
+  }
+  const start = canonical.indexOf(INVITATION)
+  const close = '\n);'
+  const end = canonical.indexOf(close, start)
+  const table = canonical.slice(start, end + close.length)
+  if (
+    end === -1 ||
+    !table.endsWith(INVITATION_END) ||
+    canonical.includes('CREATE EXTENSION IF NOT EXISTS "pg_stat_statements"')
+  )
+    return undefined
+  return canonical
+    .replace(GIST, `${GIST}\n\n\n${MONITOR}`)
+    .replace(INVITATION_END, `\n${PROPERTIES},\n${STAFF}\n);`)
+}
+
+export function compareRecordedStructure(
+  canonical: string,
+  actual: string,
+  applied: readonly AppliedMigration[],
+): readonly MigrationJournalFault[] {
+  if (hasOriginalBetaJournal(applied)) {
+    const expected = originalBetaStructure(canonical)
+    if (!expected)
+      return [
+        { object: 'structure.sql', detail: 'Original beta reference requires review' },
+      ]
+    return compareStructures(expected, actual)
+  }
+  return [
+    ...compareStructures(canonical, actual),
+    ...collectMigrationJournalFaults(applied),
+  ]
 }
 
 export async function checkStructure(
@@ -165,15 +225,16 @@ export async function checkStructure(
   // Module-relative constant; callers cannot select a file.
   // eslint-disable-next-line security/detect-non-literal-fs-filename
   const expected = await readFile(STRUCTURE, 'utf8')
-  return [
-    ...compareStructures(expected, await readStructure(databaseUrl)),
-    ...(await journalFaults(databaseUrl)),
-  ]
+  return compareRecordedStructure(
+    expected,
+    await readStructure(databaseUrl),
+    await appliedMigrations(databaseUrl),
+  )
 }
 
 /** The caller must first validate that this is a disposable reference database. */
 export async function writeStructure(databaseUrl: string): Promise<void> {
-  const faults = await journalFaults(databaseUrl)
+  const faults = collectMigrationJournalFaults(await appliedMigrations(databaseUrl))
   if (faults.length > 0)
     throw new Error(
       'Cannot record structure.sql: migration journal is incomplete or differs from disk',

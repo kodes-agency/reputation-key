@@ -1,6 +1,6 @@
 -- Rehearsal of the protected selection-source checkpoint in an isolated
 -- database. It follows the concurrent build in reply-selection-source-index.sql
--- and the rotation trigger in rotate-reply-input-version.sql.
+-- and the rotation trigger installed by migration 0180.
 ALTER TABLE public.review_source_contents
   ADD CONSTRAINT "reply_input_version_scope_unique"
   UNIQUE USING INDEX "reply_input_version_scope_unique";

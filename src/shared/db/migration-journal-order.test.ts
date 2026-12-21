@@ -23,9 +23,11 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import recordedHashes from './applied-migration-hashes.json'
 import {
   JOURNAL_WHEN_STEP_MS,
   collectMigrationJournalFaults,
+  deployedMigrationJournalHead,
   listMigrationSqlTags,
   readMigrationJournal,
   validateJournalIsAppendOnly,
@@ -207,6 +209,31 @@ describe('migration journal continuity with a database', () => {
 
   it('accepts the rows a full migration leaves', () => {
     expect(collectMigrationJournalFaults(applied)).toEqual([])
+  })
+
+  it('recognises the recorded beta history for an operator checkpoint only', () => {
+    const original = recordedHashes['1788840803209']
+    const rows = applied.map((row, index) =>
+      index === 1 ? { ...row, hash: original.appliedHash } : row,
+    )
+    expect(deployedMigrationJournalHead(applied)).toEqual(last)
+    expect(deployedMigrationJournalHead(rows)).toEqual(last)
+    expect(collectMigrationJournalFaults(rows)).toEqual([
+      {
+        object: 'migration 0001_db_constructs',
+        detail: 'db hash differs from sha256 of the SQL file on disk',
+      },
+    ])
+    expect(deployedMigrationJournalHead(rows.slice(0, -1))).toBeUndefined()
+    const changed = (index: number, patch: Partial<(typeof rows)[number]>) =>
+      rows.map((row, position) => (position === index ? { ...row, ...patch } : row))
+    expect(deployedMigrationJournalHead(changed(1, { hash: 'unknown' }))).toBeUndefined()
+    expect(
+      deployedMigrationJournalHead(changed(1, { createdAt: rows[1]!.createdAt + 1 })),
+    ).toBeUndefined()
+    expect(
+      deployedMigrationJournalHead(changed(2, { hash: original.appliedHash })),
+    ).toBeUndefined()
   })
 
   it('reports a database that applied fewer migrations than the journal holds', () => {

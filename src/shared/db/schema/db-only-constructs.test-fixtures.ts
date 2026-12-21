@@ -48,7 +48,7 @@ function parse(sql: string): readonly DbOnlyConstruct[] {
  * Constructs the Drizzle model deliberately does not own and that
  * `db-constructs.sql` does not create either: btree_gist exclusion indexes and
  * CHECK constraints authored in migration SQL, one legacy table, and the
- * function and trigger a later migration created with their table.
+ * functions and triggers that depend on tables or columns added later.
  */
 const UNPARSED_CONSTRUCTS: readonly DbOnlyConstruct[] = [
   { name: 'inbox_handling_cycles_manual_reopen_valid', kind: 'check' },
@@ -64,6 +64,8 @@ const UNPARSED_CONSTRUCTS: readonly DbOnlyConstruct[] = [
     kind: 'function',
   },
   { name: 'inbox_response_target_exclusions_append_only_guard', kind: 'trigger' },
+  { name: 'rotate_reply_input_version_v1', kind: 'function' },
+  { name: 'review_source_contents_reply_input_version', kind: 'trigger' },
 ]
 
 function readConstructsSql(): string {

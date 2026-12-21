@@ -6,6 +6,8 @@ import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
+import appliedMigrationHashes from './applied-migration-hashes.json'
+import legacyMigrations from './legacy-migration-hashes.json'
 
 export type MigrationJournalEntry = Readonly<{
   idx: number
@@ -190,16 +192,25 @@ export function validateJournalIsAppendOnly(
 /** A row of `drizzle.__drizzle_migrations`, in the order the database sorts them. */
 export type AppliedMigration = Readonly<{ hash: string; createdAt: number }>
 
+type JournalCheck = 'strict' | 'deployed' | 'original-beta'
+const recordedHashes: Readonly<Record<string, { tag: string; appliedHash: string }>> =
+  appliedMigrationHashes
+
 function appliedFaults(
   entry: MigrationJournalEntry,
   row: AppliedMigration | undefined,
+  check: JournalCheck,
 ): readonly MigrationJournalFault[] {
   if (!row) return []
+  const allowRecorded =
+    check === 'deployed' || (check === 'original-beta' && entry.when === 1788840803209)
+  const recorded = allowRecorded ? recordedHashes[String(entry.when)] : undefined
+  const matchesRecorded = recorded?.tag === entry.tag && recorded.appliedHash === row.hash
   return [
     ...(row.createdAt === entry.when
       ? []
       : [fault(entry.tag, `created_at ${row.createdAt} vs journal when ${entry.when}`)]),
-    ...(row.hash === migrationSqlHash(entry.tag)
+    ...(row.hash === migrationSqlHash(entry.tag) || matchesRecorded
       ? []
       : [fault(entry.tag, 'db hash differs from sha256 of the SQL file on disk')]),
   ]
@@ -209,6 +220,7 @@ function appliedFaults(
 function continuityFaults(
   entries: readonly MigrationJournalEntry[],
   applied: readonly AppliedMigration[],
+  check: JournalCheck,
 ): readonly MigrationJournalFault[] {
   if (applied.length !== entries.length) {
     return [
@@ -218,7 +230,9 @@ function continuityFaults(
       },
     ]
   }
-  return entries.flatMap((entry, position) => appliedFaults(entry, applied[position]))
+  return entries.flatMap((entry, position) =>
+    appliedFaults(entry, applied[position], check),
+  )
 }
 
 /**
@@ -232,5 +246,36 @@ export function collectMigrationJournalFaults(
 ): readonly MigrationJournalFault[] {
   const entries = readMigrationJournal()
   const onDisk = validateMigrationJournal(entries, listMigrationSqlTags())
-  return onDisk.length > 0 ? onDisk : continuityFaults(entries, applied)
+  return onDisk.length > 0 ? onDisk : continuityFaults(entries, applied, 'strict')
+}
+
+/** Select an expected layout using the ledger alone, before inspecting any
+ * objects. No other recorded edit qualifies. Both file digests are pinned. */
+export function hasOriginalBetaJournal(applied: readonly AppliedMigration[]): boolean {
+  const original = appliedMigrationHashes['1788840803209']
+  const disk = legacyMigrations['0001_db_constructs']
+  const row = applied[1]
+  if (
+    original.tag !== '0001_db_constructs' ||
+    disk.when !== 1788840803209 ||
+    row?.createdAt !== disk.when ||
+    row.hash !== original.appliedHash ||
+    migrationSqlHash(original.tag) !== disk.hash
+  )
+    return false
+  // Check every other row strictly, including any later recorded exceptions.
+  const entries = readMigrationJournal()
+  return (
+    entries[1]?.tag === original.tag &&
+    validateMigrationJournal(entries, listMigrationSqlTags()).length === 0 &&
+    continuityFaults(entries, applied, 'original-beta').length === 0
+  )
+}
+
+/** Operator checkpoints follow the deploy runner's exact recorded hashes. */
+export function deployedMigrationJournalHead(applied: readonly AppliedMigration[]) {
+  const entries = readMigrationJournal()
+  if (validateMigrationJournal(entries, listMigrationSqlTags()).length) return undefined
+  if (continuityFaults(entries, applied, 'deployed').length) return undefined
+  return entries.at(-1)
 }

@@ -2682,6 +2682,44 @@ $$;
 
 
 --
+-- Name: rotate_reply_input_version_v1(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION "public"."rotate_reply_input_version_v1"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  IF OLD.reply_input_recovery_run_id IS NOT NULL AND NEW.reply_input_recovery_run_id IS NULL THEN
+    RAISE EXCEPTION 'A reply recovery marker cannot be cleared';
+  END IF;
+  IF OLD.reply_input_version IS NULL
+    OR NEW.reply_input_version IS DISTINCT FROM OLD.reply_input_version
+    OR NEW.reply_input_recovery_run_id IS DISTINCT FROM OLD.reply_input_recovery_run_id
+    OR (NEW.content_expires_at > OLD.content_expires_at AND
+        OLD.content_expires_at <= GREATEST(NEW.last_fetched_at, clock_timestamp()))
+    OR ROW(NEW.organization_id, NEW.property_id, NEW.review_id, NEW.platform,
+           NEW.external_location_id, NEW.external_id, NEW.google_connection_id,
+           NEW.source_epoch, NEW.source_revision, NEW.ai_source_digest,
+           NEW.ai_source_byte_length, NEW.text, NEW.translated_text, NEW.rating,
+           NEW.language_code, NEW.reviewer_name, NEW.reviewed_at)
+       IS DISTINCT FROM
+       ROW(OLD.organization_id, OLD.property_id, OLD.review_id, OLD.platform,
+           OLD.external_location_id, OLD.external_id, OLD.google_connection_id,
+           OLD.source_epoch, OLD.source_revision, OLD.ai_source_digest,
+           OLD.ai_source_byte_length, OLD.text, OLD.translated_text, OLD.rating,
+           OLD.language_code, OLD.reviewer_name, OLD.reviewed_at)
+  THEN
+    NEW.reply_input_version := gen_random_uuid();
+  ELSE
+    NEW.reply_input_version := OLD.reply_input_version;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+--
 -- Name: rotate_review_provider_subject_hmac_key_v1("text", "text"); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -7864,7 +7902,7 @@ CREATE TABLE "public"."review_source_contents" (
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "google_review_url" character varying(2048),
-    "reply_input_version" "uuid",
+    "reply_input_version" "uuid" DEFAULT "gen_random_uuid"(),
     "reply_input_recovery_run_id" "uuid",
     CONSTRAINT "review_source_contents_ai_source_valid" CHECK (((("ai_source_byte_length" >= 1) AND ("ai_source_byte_length" <= '4294967295'::bigint)) AND (("ai_source_digest")::"text" ~ '^[0-9a-f]{64}$'::"text"))),
     CONSTRAINT "review_source_contents_epoch_revision_safe" CHECK (((("source_epoch" >= 0) AND ("source_epoch" <= 2147483647)) AND (("source_revision" >= 0) AND ("source_revision" <= '9007199254740991'::bigint)))),
@@ -9502,6 +9540,14 @@ ALTER TABLE ONLY "public"."reply_ai_frame_reservations"
 
 
 --
+-- Name: review_source_contents reply_input_version_present; Type: CHECK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE "public"."review_source_contents"
+    ADD CONSTRAINT "reply_input_version_present" CHECK (("reply_input_version" IS NOT NULL)) NOT VALID;
+
+
+--
 -- Name: reply_library_rotation reply_library_rotation_pk; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -9869,6 +9915,13 @@ CREATE INDEX "account_userId_idx" ON "public"."account" USING "btree" ("userId")
 
 
 --
+-- Name: ai_draft_first_unique; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "ai_draft_first_unique" ON "public"."ai_operations" USING "btree" ("organization_id", "actor_user_id", "draft_request_key") WHERE ("draft_is_first" = true);
+
+
+--
 -- Name: ai_draft_measurement_links_generation_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -9887,6 +9940,20 @@ CREATE INDEX "ai_draft_measurements_created_idx" ON "public"."ai_draft_measureme
 --
 
 CREATE UNIQUE INDEX "ai_draft_measurements_request_unique" ON "public"."ai_draft_measurements" USING "btree" ("organization_id", "actor_user_id", "request_key");
+
+
+--
+-- Name: ai_draft_repair_unique; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "ai_draft_repair_unique" ON "public"."ai_operations" USING "btree" ("repair_parent_operation_id") WHERE ("repair_parent_operation_id" IS NOT NULL);
+
+
+--
+-- Name: ai_draft_stage_unique; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "ai_draft_stage_unique" ON "public"."ai_operations" USING "btree" ("organization_id", "actor_user_id", "draft_request_key", "draft_stage") WHERE ("draft_stage" IS NOT NULL);
 
 
 --
@@ -12859,6 +12926,13 @@ CREATE TRIGGER "review_lifecycle_recovery_executions_mutation_guard" BEFORE DELE
 --
 
 CREATE TRIGGER "review_lifecycle_recovery_executions_truncate_guard" BEFORE TRUNCATE ON "public"."review_lifecycle_recovery_executions" FOR EACH STATEMENT EXECUTE FUNCTION "public"."guard_review_lifecycle_recovery_execution_v1"();
+
+
+--
+-- Name: review_source_contents review_source_contents_reply_input_version; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER "review_source_contents_reply_input_version" BEFORE UPDATE ON "public"."review_source_contents" FOR EACH ROW EXECUTE FUNCTION "public"."rotate_reply_input_version_v1"();
 
 
 --

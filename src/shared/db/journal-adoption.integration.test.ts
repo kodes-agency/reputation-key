@@ -4,8 +4,9 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Client } from 'pg'
-import { afterAll, beforeAll, expect, it } from 'vitest'
+import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { getEnv } from '#/shared/config/env'
+import { isMigrationJournalMatched } from '#/shared/health/readiness'
 import { dropTestDatabase } from '#/shared/testing/drop-test-database'
 import { testEnvironment } from '#/shared/testing/test-environment'
 import { acquireTestLease, type TestLease } from '#/shared/testing/test-environment-lease'
@@ -33,6 +34,10 @@ const CONTRACTIONS = [
   '0161_drop_notification_category_defaults',
   '0162_google_performance_keywords_permit_start',
   '0175_reply_repair_faults',
+  '0177_ai_draft_stage_index',
+  '0178_ai_draft_first_index',
+  '0179_ai_draft_repair_index',
+  '0180_review_reply_input_rotation',
 ]
 
 // Frozen order, columns, predicates and uniqueness. Only these existed outside
@@ -61,6 +66,9 @@ const ADOPTED_INDEXES = [
 const DEPLOY_INDEXES = [
   "ai_review_analysis_backlog_age_ready_idx ai_review_analysis_backlog organization_id property_id priority reviewed_at analysis_sequence WHERE state = 'queued'",
   'reply_input_pending_idx review_source_contents organization_id property_id review_id WHERE reply_input_version IS NULL',
+  'UNIQUE ai_draft_stage_unique ai_operations organization_id actor_user_id draft_request_key draft_stage WHERE draft_stage IS NOT NULL',
+  'UNIQUE ai_draft_first_unique ai_operations organization_id actor_user_id draft_request_key WHERE draft_is_first = true',
+  'UNIQUE ai_draft_repair_unique ai_operations repair_parent_operation_id WHERE repair_parent_operation_id IS NOT NULL',
 ]
 const AUTH_TABLES = [
   'user',
@@ -77,6 +85,11 @@ let name: string
 let url: string
 let lease: TestLease
 let folder: string
+
+vi.mock('#/shared/db/pool', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#/shared/db/pool')>()),
+  getPool: () => lease.pool,
+}))
 
 const entries = readMigrationJournal()
 const indexes = entries.flatMap(({ idx, tag }) => {
@@ -156,7 +169,7 @@ it('adopts runtime-created auth tables and existing indexes without rebuilding t
     ...ADOPTED_INDEXES.slice(0, 18),
     DEPLOY_INDEXES[0],
     ADOPTED_INDEXES[18],
-    DEPLOY_INDEXES[1],
+    ...DEPLOY_INDEXES.slice(1),
   ])
   run('scripts/better-auth-schema.ts', {})
   const client = new Client({ connectionString: url })
@@ -192,7 +205,9 @@ it('adopts runtime-created auth tables and existing indexes without rebuilding t
   const before = await objectIds(adopted)
   expect(before).toHaveLength(AUTH_TABLES.length + adopted.length)
 
+  await expect(isMigrationJournalMatched()).resolves.toBe(false)
   const output = deploy()
+  await expect(isMigrationJournalMatched()).resolves.toBe(true)
 
   expect(output).toContain('"missingTables":[],"missingColumns":[]')
   expect(await objectIds(adopted)).toEqual(before)

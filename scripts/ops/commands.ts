@@ -34,6 +34,7 @@ export const COMMANDS: Readonly<
   'rebuild-projection': ['scripts/ops/rebuild-projection.ts'],
   'reconcile-publication': ['scripts/ops/reconcile-publication.ts'],
   refresh: ['scripts/ops/enqueue-refresh.ts'],
+  'reply-input-backfill': ['scripts/ops/reply-input-backfill.ts'],
   'report-capability-refusal': ['scripts/ops/report-capability-refusal.ts'],
   'restore-preflight': ['scripts/ops/restore-preflight.ts'],
   'restore-verify': ['scripts/ops/restore-verify.ts'],

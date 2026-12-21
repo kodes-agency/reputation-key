@@ -252,3 +252,5 @@ export type {
   InboxItemAssigned,
   InboxNoteAdded,
 } from './domain/inbox-events'
+
+export { backfillReplyInputs } from './content/reply-input-maintenance.server'
