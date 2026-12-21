@@ -52,6 +52,7 @@
     "scripts/ops/rebuild-projection.ts",
     "scripts/ops/restore-preflight.ts",
     "scripts/ops/restore-verify.ts",
+    "scripts/ops/reply-input-backfill.ts",
     "scripts/ops/review-observations.ts",
     "scripts/ops/triage-beta-feedback.ts"
   ],

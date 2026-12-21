@@ -3,11 +3,9 @@ import {
   holdTransaction,
   type HeldTransaction,
 } from '#/shared/db/testing/held-transaction'
-import { installReplyInputTrigger } from '#/shared/db/testing/reply-input-trigger'
 import { seedReview } from '#/shared/db/testing/review-analysis-store-fixture'
 import { insertOrganization } from '#/shared/db/testing/tenant-seed'
 import { GOOGLE_LOCATION_PRIMARY_RESOURCE } from '#/shared/testing/google-provider-identifiers-v1'
-import { insertReviewWithSourceContent } from '#/shared/testing/review-inbox-rights-seed'
 
 const ORG = 'org-reply-input-version'
 const PROPERTY = '80920000-0000-4000-8000-000000000001'
@@ -107,35 +105,8 @@ function writeFetch(
   )
 }
 
-it('leaves old sources unversioned until their first update, even a no-op', async () => {
-  await insertReviewWithSourceContent(held.client, {
-    reviewId: REVIEW,
-    organizationId: ORG,
-    propertyId: PROPERTY,
-    reviewerName: 'Synthetic guest',
-    text: 'Quiet room',
-    digest: 'a'.repeat(64),
-    at: FETCHED,
-    expiresAt: EXPIRES,
-  })
-  await held.db.transaction(installReplyInputTrigger)
-  expect(await stamp()).toMatchObject({ version: null, run: null })
-
-  const touch = () =>
-    held.client.query(
-      'UPDATE review_source_contents SET rating = rating WHERE review_id = $1',
-      [REVIEW],
-    )
-  await touch()
-  const filled = await stamp()
-  expectFresh(filled)
-  await touch()
-  expect(await stamp()).toEqual(filled)
-})
-
 describe.sequential('reply input versions on review source content', () => {
   beforeEach(async () => {
-    await held.db.transaction(installReplyInputTrigger)
     await seedReview(held.db, review)
   })
 

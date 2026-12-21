@@ -330,6 +330,15 @@ export const aiOperations = pgTable(
     }).onDelete('restrict'),
     aiOperationsReplyV2Valid(t),
     ...aiReplyStageChecks(t),
+    uniqueIndex('ai_draft_stage_unique')
+      .on(t.organizationId, t.actorUserId, t.draftRequestKey, t.draftStage)
+      .where(sql`${t.draftStage} IS NOT NULL`),
+    uniqueIndex('ai_draft_first_unique')
+      .on(t.organizationId, t.actorUserId, t.draftRequestKey)
+      .where(sql`${t.draftIsFirst} = true`),
+    uniqueIndex('ai_draft_repair_unique')
+      .on(t.repairParentOperationId)
+      .where(sql`${t.repairParentOperationId} IS NOT NULL`),
     foreignKey({
       columns: [t.draftClassifierOperationId],
       foreignColumns: [t.id],

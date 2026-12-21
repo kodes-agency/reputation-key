@@ -1241,6 +1241,34 @@
       "when": 1803679808000,
       "tag": "0176_validate_reply_repair_faults",
       "breakpoints": true
+    },
+    {
+      "idx": 177,
+      "version": "7",
+      "when": 1803779808000,
+      "tag": "0177_ai_draft_stage_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 178,
+      "version": "7",
+      "when": 1803879808000,
+      "tag": "0178_ai_draft_first_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 179,
+      "version": "7",
+      "when": 1803979808000,
+      "tag": "0179_ai_draft_repair_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 180,
+      "version": "7",
+      "when": 1804079808000,
+      "tag": "0180_review_reply_input_rotation",
+      "breakpoints": true
     }
   ]
 }

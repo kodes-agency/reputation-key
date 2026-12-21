@@ -1,4 +1,6 @@
--- Rehearsal of the protected source checkpoint in an isolated database.
+-- migrate:contract d1b161412e766132ebf99f155acfbc16f86a874a
+-- New sources get a version, and updates rotate it when the reviewed input
+-- changes. Leave existing rows for the bounded backfill; this file does not scan them.
 ALTER TABLE public.review_source_contents
   ALTER COLUMN reply_input_version SET DEFAULT gen_random_uuid();
 --> statement-breakpoint

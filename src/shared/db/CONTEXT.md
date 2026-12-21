@@ -374,8 +374,11 @@ missing versions during migration.
 0175 widens the two checks for ordered repair codes on the new columns.
 The journal treats the constraint replacements as a contract. Verify both
 running images at deployment. 0176 validates the checks separately.
-Source rotation and the selection and delivery protections in `testing/`
-are isolated test fixtures until their own migrations are deployed.
+After compatibility checks, 0177–0179 make each draft stage, first attempt and
+repair unique. 0180 versions new sources and rotates the version when a review
+changes or its serving window lapses. Existing rows get a version on their next
+write or through the [scoped operator command](../../../docs/operations/operator-commands.md).
+Only the selection and delivery protections remain isolated rehearsal fixtures.
 
 ## Verification
 

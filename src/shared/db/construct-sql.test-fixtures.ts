@@ -135,11 +135,9 @@ export type MigrationCreatedConstruct = Readonly<{
 }>
 
 /**
- * Functions and triggers that belong to a table a migration after 0001 created.
- * `db-constructs.sql` is copied byte for byte into 0001, which runs before such
- * a table exists, so it cannot state them: the migration that creates the table
- * creates them too, `./schema/db-only-constructs.test-fixtures.ts` registers their names, and
- * the drift check expects the migration's text for them.
+ * Functions and triggers that depend on a table or column added after 0001.
+ * `db-constructs.sql` is copied into 0001, so only the later migration states
+ * them. The database-only construct inventory registers their names.
  */
 export const MIGRATION_CREATED_CONSTRUCTS: readonly MigrationCreatedConstruct[] = [
   {
@@ -151,6 +149,16 @@ export const MIGRATION_CREATED_CONSTRUCTS: readonly MigrationCreatedConstruct[] 
     kind: 'trigger',
     name: 'inbox_response_target_exclusions_append_only_guard',
     migration: '0069_inbox_response_target_exclusions',
+  },
+  {
+    kind: 'function',
+    name: 'rotate_reply_input_version_v1',
+    migration: '0180_review_reply_input_rotation',
+  },
+  {
+    kind: 'trigger',
+    name: 'review_source_contents_reply_input_version',
+    migration: '0180_review_reply_input_rotation',
   },
 ]
 

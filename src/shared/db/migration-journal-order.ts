@@ -4,8 +4,8 @@
 
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import appliedMigrationHashes from './applied-migration-hashes.json'
 
 export type MigrationJournalEntry = Readonly<{
   idx: number
@@ -24,7 +24,9 @@ export type MigrationJournalFault = Readonly<{ object: string; detail: string }>
  */
 export const JOURNAL_WHEN_STEP_MS = 100_000_000
 
-const MIGRATIONS_DIR = fileURLToPath(new URL('../../../drizzle', import.meta.url))
+// Both the package scripts and the deployed migration command run from
+// the application root. The operator bundle has no source directory tree.
+const MIGRATIONS_DIR = resolve('drizzle')
 const SQL_SUFFIX = '.sql'
 
 /** The entries of a `_journal.json`, from its text. Throws when it has none. */
@@ -35,14 +37,12 @@ export function parseMigrationJournal(raw: string): readonly MigrationJournalEnt
 }
 
 export function readMigrationJournal(): readonly MigrationJournalEntry[] {
-  // eslint-disable-next-line security/detect-non-literal-fs-filename -- BQC-7.7 (owner: platform): repo-constant path (drizzle/), no request input; CI/operator tool
   const raw = readFileSync(join(MIGRATIONS_DIR, 'meta', '_journal.json'), 'utf8')
   return parseMigrationJournal(raw)
 }
 
 /** Tags of the migration SQL files on disk, sorted. */
 export function listMigrationSqlTags(): readonly string[] {
-  // eslint-disable-next-line security/detect-non-literal-fs-filename -- BQC-7.7 (owner: platform): repo-constant path (drizzle/), no request input; CI/operator tool
   return readdirSync(MIGRATIONS_DIR)
     .filter((name) => name.endsWith(SQL_SUFFIX))
     .map((name) => name.slice(0, -SQL_SUFFIX.length))
@@ -190,16 +190,23 @@ export function validateJournalIsAppendOnly(
 /** A row of `drizzle.__drizzle_migrations`, in the order the database sorts them. */
 export type AppliedMigration = Readonly<{ hash: string; createdAt: number }>
 
+type JournalCheck = 'strict' | 'deployed'
+const recordedHashes: Readonly<Record<string, { tag: string; appliedHash: string }>> =
+  appliedMigrationHashes
+
 function appliedFaults(
   entry: MigrationJournalEntry,
   row: AppliedMigration | undefined,
+  check: JournalCheck,
 ): readonly MigrationJournalFault[] {
   if (!row) return []
+  const recorded = check === 'deployed' ? recordedHashes[String(entry.when)] : undefined
+  const matchesRecorded = recorded?.tag === entry.tag && recorded.appliedHash === row.hash
   return [
     ...(row.createdAt === entry.when
       ? []
       : [fault(entry.tag, `created_at ${row.createdAt} vs journal when ${entry.when}`)]),
-    ...(row.hash === migrationSqlHash(entry.tag)
+    ...(row.hash === migrationSqlHash(entry.tag) || matchesRecorded
       ? []
       : [fault(entry.tag, 'db hash differs from sha256 of the SQL file on disk')]),
   ]
@@ -209,6 +216,7 @@ function appliedFaults(
 function continuityFaults(
   entries: readonly MigrationJournalEntry[],
   applied: readonly AppliedMigration[],
+  check: JournalCheck,
 ): readonly MigrationJournalFault[] {
   if (applied.length !== entries.length) {
     return [
@@ -218,7 +226,9 @@ function continuityFaults(
       },
     ]
   }
-  return entries.flatMap((entry, position) => appliedFaults(entry, applied[position]))
+  return entries.flatMap((entry, position) =>
+    appliedFaults(entry, applied[position], check),
+  )
 }
 
 /**
@@ -232,5 +242,14 @@ export function collectMigrationJournalFaults(
 ): readonly MigrationJournalFault[] {
   const entries = readMigrationJournal()
   const onDisk = validateMigrationJournal(entries, listMigrationSqlTags())
-  return onDisk.length > 0 ? onDisk : continuityFaults(entries, applied)
+  return onDisk.length > 0 ? onDisk : continuityFaults(entries, applied, 'strict')
+}
+
+/** Operator checkpoints may see the same pre-edit beta hash accepted by the
+ * deploy runner. The schema drift check above always requires the on-disk bytes. */
+export function deployedMigrationJournalHead(applied: readonly AppliedMigration[]) {
+  const entries = readMigrationJournal()
+  if (validateMigrationJournal(entries, listMigrationSqlTags()).length) return undefined
+  if (continuityFaults(entries, applied, 'deployed').length) return undefined
+  return entries.at(-1)
 }

@@ -3,7 +3,6 @@ import { eq, sql } from 'drizzle-orm'
 import { expect, it } from 'vitest'
 import type { Database } from '#/shared/db'
 import { holdTransaction } from '../testing/held-transaction'
-import { installReplyInputTrigger } from '../testing/reply-input-trigger'
 import { installReplyDeliveryTriggers } from '../testing/reply-delivery-triggers'
 import { installReplySelectionSource } from '../testing/reply-selection-source'
 import { installAiOperationFixture } from '../testing/ai-operation-fixture'
@@ -28,7 +27,6 @@ async function withSelectionSource(
 ): Promise<void> {
   const { db, rollBack } = await holdTransaction()
   try {
-    await installReplyInputTrigger(db)
     await installReplyDeliveryTriggers(db)
     await installReplySelectionSource(db)
     const seedScope = async (): Promise<Scope> => {
