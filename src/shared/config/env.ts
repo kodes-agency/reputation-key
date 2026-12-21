@@ -4,6 +4,11 @@ import { printOriginProblem } from '#/shared/config/print-origin'
 import { capabilitiesOffProblem } from '#/shared/auth/beta-capabilities'
 import { isRailwayPitrDatabaseUrl } from '#/shared/config/restore-mode'
 import { RECONCILE_WITHIN_HOURS_MAX } from '#/shared/domain/push-health'
+import {
+  REPLY_WEB_KEYRING_FORMAT,
+  parseReplyWebKeyring,
+  replyWebKeyProblems,
+} from '#/shared/config/reply-web-keys'
 
 const PORTAL_ADDRESS_KEY_ENTRY = /^([1-9]\d{0,3}):[a-f0-9]{64}$/
 const PORTAL_ADDRESS_MAX_KEYS = 4
@@ -230,6 +235,23 @@ const baseEnvSchema = z.object({
   CONTACT_REQUEST_ENCRYPTION_KEY: z
     .string()
     .regex(/^[a-f0-9]{64}$/, 'Must be 64 hex characters (32 bytes)')
+    .optional(),
+  // Private scope list for both processes, validated at the composition boundary.
+  REPLY_DRAFTING_V3_PROPERTIES: z.string().optional(),
+  // Web-only reply credentials: sealed settings confirmations, local and
+  // writer previews and Undo receipts handed to the browser. The HMAC ring
+  // signs claims and keyed comparisons; the seal ring encrypts (AES-256-GCM).
+  // Both or neither, each <version>:<64 lowercase hex> with at most one
+  // retained entry, no key shared with each other or any other setting. Unset:
+  // those issue and redeem paths stay unavailable and manual writing is
+  // unaffected. Web replicas only; a worker refuses to boot with them.
+  REPLY_WEB_HMAC_KEYS: z
+    .string()
+    .refine((value) => parseReplyWebKeyring(value) !== null, REPLY_WEB_KEYRING_FORMAT)
+    .optional(),
+  REPLY_WEB_SEAL_KEYS: z
+    .string()
+    .refine((value) => parseReplyWebKeyring(value) !== null, REPLY_WEB_KEYRING_FORMAT)
     .optional(),
   // Google OAuth
   GOOGLE_CLIENT_ID: z.string().min(1),
@@ -548,6 +570,9 @@ const envSchema = baseEnvSchema.superRefine((env, context) => {
       path: ['CONTACT_REQUEST_ENCRYPTION_KEY'],
       message: 'CONTACT_REQUESTS_ENABLED needs CONTACT_REQUEST_ENCRYPTION_KEY',
     })
+  }
+  for (const problem of replyWebKeyProblems(env)) {
+    context.addIssue({ code: 'custom', path: [problem.field], message: problem.message })
   }
   // A production auth origin controls trusted-origin checks, callback URLs,
   // and the Secure attribute on session cookies. Refuse the deployment before

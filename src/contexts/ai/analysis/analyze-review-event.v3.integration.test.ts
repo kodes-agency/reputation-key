@@ -280,6 +280,7 @@ async function harness(
   return {
     persistence,
     analyze: createAnalyzeReviewEvent(dependencies),
+    admission: dependencies.admission,
     mocks: {
       claim,
       analyzeReview,
@@ -296,6 +297,27 @@ async function harness(
 }
 
 describe('the review analysis use case under the v3 contract', () => {
+  it('passes only its own prepared binding and confirms a completed analysis', async () => {
+    const { analyze, mocks, admission } = await harness()
+    const bindPrepared = vi.fn(async () => true)
+    vi.mocked(admission.acquire).mockResolvedValueOnce({
+      ok: true,
+      admissionId: 'bound-analysis',
+      expiresAtEpochMillis: NOW + 90_000,
+      bindExecution: () => bindPrepared,
+    })
+    expect(await analyze(input)).toEqual({ status: 'completed' })
+    expect(mocks.analyzeReview).toHaveBeenCalledWith(
+      expect.any(Object),
+      expect.any(AbortSignal),
+      bindPrepared,
+    )
+    expect(admission.release).toHaveBeenCalledExactlyOnceWith({
+      admissionId: 'bound-analysis',
+      dispatch: { sentAtEpochMillis: NOW },
+    })
+  })
+
   it('sends a request the live gateway transport accepts: the catalogue serves it', async () => {
     const { analyze, mocks } = await harness()
 

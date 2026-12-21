@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Database } from '#/shared/db'
+import { REPLY_SELECTION_RETENTION } from '#/shared/db/retention/reply-local-selection-retention'
 import { createScheduledRetentionSweepHandler } from './retention-sweep.job'
 
 const apply = vi.hoisted(() => vi.fn())
@@ -32,12 +33,14 @@ describe('scheduled retention activation', () => {
       const snapshotRunSweep = vi.fn()
       const importSweep = vi.fn()
       const handler = createScheduledRetentionSweepHandler({
+        replyLibraryRetirement: null,
         db: { execute } as unknown as Database,
         clock: () => new Date('2026-11-08T00:00:00Z'),
         guestContactRequestRetentionSweep: guestSweep,
         reviewObservationRetentionSweep: reviewSweep,
         reviewSnapshotRunRetentionSweep: snapshotRunSweep,
         googleImportLifecycleSweep: importSweep,
+        replySelectionRetention: REPLY_SELECTION_RETENTION,
       })
 
       await expect(handler({ data } as never)).resolves.toEqual({ mode: 'inactive' })
@@ -55,11 +58,13 @@ describe('scheduled retention activation', () => {
 describe('scheduled retention activation failures', () => {
   it('fails the job when the Contact Request purge fails while inactive', async () => {
     const handler = createScheduledRetentionSweepHandler({
+      replyLibraryRetirement: null,
       db: { execute: vi.fn() } as unknown as Database,
       clock: () => new Date('2026-11-08T00:00:00Z'),
       guestContactRequestRetentionSweep: vi.fn(async () => {
         throw new Error('purge unavailable')
       }),
+      replySelectionRetention: REPLY_SELECTION_RETENTION,
     })
 
     await expect(handler({ data: {} } as never)).rejects.toThrow(

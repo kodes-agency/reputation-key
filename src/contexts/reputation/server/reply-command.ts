@@ -6,6 +6,8 @@
 // never reach the browser. Importing it anywhere a client module evaluates
 // would pull server-only code past import protection.
 
+import { replyId } from '#/shared/domain/ids'
+import type { ReplyRevision } from '#/shared/reply/reply-revision'
 import { getContainer, type Container } from '#/composition'
 import { requireExecutionAllowed } from '#/shared/auth/execution-policy'
 import { headersFromContext } from '#/shared/auth/headers'
@@ -14,6 +16,24 @@ import { catchUntagged, throwContextError } from '#/shared/auth/server-errors'
 import type { AuthContext } from '#/shared/domain/auth-context'
 import { isReviewError } from '../domain/review-errors'
 import { reviewErrorStatus } from './reply-read'
+
+export function reviewedReferences(input: {
+  expectedReply?: ReplyRevision
+  expectedInputVersion?: string
+}) {
+  const { expectedReply, expectedInputVersion } = input
+  return {
+    ...(expectedReply
+      ? {
+          expectedReply: {
+            id: replyId(expectedReply.id),
+            stateRevision: expectedReply.stateRevision,
+          },
+        }
+      : {}),
+    ...(expectedInputVersion ? { expectedInputVersion } : {}),
+  }
+}
 
 type ReplyCommands = Container['reviewPublicApi']['reply']
 

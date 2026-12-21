@@ -192,6 +192,7 @@ describe('Review lifecycle recovery execution repository (integration)', () => {
             ...identity,
             recoveryCompletedAt: new Date(completedAt.getTime() + 1),
             recoveryReplayed: false,
+            libraryRetirement: 'inactive',
           }),
         ).rejects.toThrow('has no exact recovery run')
         await expect(
@@ -208,10 +209,18 @@ describe('Review lifecycle recovery execution repository (integration)', () => {
             message: expect.stringContaining('has no exact recovery run'),
           }),
         })
+        // Recovery owns all surviving inputs. Earlier suites can leave
+        // live sources in this disposable database, so use the real rotation
+        // step inside the rollback transaction before claiming completion.
+        await executions.rotateReplyInputs({
+          ...identity,
+          recoveryCompletedAt: completedAt,
+        })
         await executions.complete({
           ...identity,
           recoveryCompletedAt: completedAt,
           recoveryReplayed: false,
+          libraryRetirement: 'inactive',
         })
         const completion = await transaction.execute(sql`
           SELECT execution.completed_at = recovery.completed_at AS exact_completion,

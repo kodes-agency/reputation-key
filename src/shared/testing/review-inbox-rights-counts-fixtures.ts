@@ -30,6 +30,59 @@ export const bindPool = (leased: TestLease['pool']): void => {
 
 export const q = (text: string, params: unknown[] = []) => pool.query(text, params)
 
+/** Create a valid grant before moving its expiry back for a historical fixture. */
+export async function seedReplySelection(
+  input: Readonly<{
+    organizationId: string
+    propertyId: string
+    reviewId: string
+    replyId: string
+    route: 'rating' | 'library_load'
+    choice: string
+    expiresAt: string
+  }>,
+): Promise<Readonly<{ selectionId: string; inputVersion: string }>> {
+  const expiry = new Date(input.expiresAt)
+  const initialExpiry = new Date(Math.max(expiry.getTime(), Date.now() + 3_600_000))
+  await q(
+    `UPDATE review_source_contents SET content_expires_at = $4
+      WHERE organization_id = $1 AND property_id = $2 AND review_id = $3
+        AND content_expires_at < $4`,
+    [input.organizationId, input.propertyId, input.reviewId, initialExpiry],
+  )
+  const result = await q(
+    `INSERT INTO reply_local_selections (
+       organization_id, property_id, review_id, reply_id, input_version, route,
+       choice, expires_at)
+     SELECT organization_id, property_id, review_id, $4, reply_input_version, $5,
+            $6::jsonb, $7
+       FROM review_source_contents
+      WHERE organization_id = $1 AND property_id = $2 AND review_id = $3
+     RETURNING selection_id, input_version`,
+    [
+      input.organizationId,
+      input.propertyId,
+      input.reviewId,
+      input.replyId,
+      input.route,
+      input.choice,
+      initialExpiry,
+    ],
+  )
+  const row = result.rows[0]
+  if (!row) throw new Error('A selection fixture needs an existing source')
+  if (initialExpiry.getTime() !== expiry.getTime()) {
+    await q('UPDATE reply_local_selections SET expires_at = $2 WHERE selection_id = $1', [
+      row.selection_id,
+      expiry,
+    ])
+  }
+  return {
+    selectionId: String(row.selection_id),
+    inputVersion: String(row.input_version),
+  }
+}
+
 /**
  * A Property's reply settings: a confirmed contact and signer, two scenario
  * choices that name them, and one library order.

@@ -10,6 +10,7 @@ import { settledCostMicrosWith } from '#/shared/ai-provider-profile/ai-provider-
 import { priceCatalogueOfProvider } from '#/shared/ai-provider-profile/ai-provider-pricing-registry'
 import {
   aiSettlementRequestSchema,
+  aiAdmissionDescriptorSchema,
   type AiAdmissionDescriptorV1,
   type AiSettlementRequestV1,
 } from '#/shared/ai-gateway/ai-internal-transport-contract'
@@ -19,18 +20,33 @@ import {
   type AiExecutionAdmissionAuthority,
   type AiSettlementDenialCode,
 } from '#/shared/ai-provider-control/execution-admission'
-import { createAiBudgetControl, type AiBudgetControl } from '#/shared/db/ai/ai-budget'
-import type { MerchantAiCapability } from '#/shared/domain/merchant-ai-capability'
+import { mapOperation } from './ai-operation-row.server'
 import {
-  authorizedEffectOperationColumns,
-  isCurrentAuthorizedEffect,
-} from './ai-authorized-effect.server'
+  replyStageFits,
+  type ReplyStageSettlement,
+} from '#/shared/domain/reply-drafting-v3'
+import {
+  policyForExecution,
+  type AiRuntimePolicySource,
+  runtimeBindingFor,
+  isServedAiExecution,
+  type AiRuntimePolicy,
+} from '#/shared/merchant-ai-notice/ai-runtime-capability-contract'
+import {
+  createAiBudgetControl,
+  replyStageMoney,
+  type AiBudgetControl,
+} from '#/shared/db/ai/ai-budget'
+import type { MerchantAiCapability } from '#/shared/domain/merchant-ai-capability'
+import { isCurrentAuthorizedEffect } from './ai-authorized-effect.server'
 import {
   readCurrentReviewSource,
   sourceHoldsOperation,
 } from './ai-review-source-fence.server'
 
 type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
+class StageExpired extends Error {}
+class DraftStopped extends Error {}
 type PropertyDescriptor = Extract<AiAdmissionDescriptorV1, { subjectKind: 'property' }>
 
 type PropertyDenial = Exclude<
@@ -41,6 +57,13 @@ type PropertyDenial = Exclude<
 type Dependencies = Readonly<{
   pool: Pool
   budgetControl?: AiBudgetControl
+  runtimePolicy?: AiRuntimePolicySource
+  /** Locks access, reply inputs and settings, then returns the in-process
+   * recipient check for the remainder of this transaction. Missing is closed. */
+  currentReplyStage?: (
+    tx: Transaction,
+    descriptor: Extract<PropertyDescriptor, { route: 'reply-suggestion' }>,
+  ) => Promise<false | (() => boolean)>
   now?: () => Date
 }>
 
@@ -125,26 +148,9 @@ const RELEASED_RESERVATION_CLEARED = Object.freeze({
   actualMicros: null,
 })
 
-const admissionOperationColumns = {
-  ...authorizedEffectOperationColumns,
-  id: aiOperations.id,
-  executionPermitId: aiOperations.executionPermitId,
-  replyDraftingV2: aiOperations.replyDraftingV2,
-  reviewId: aiOperations.reviewId,
-  sourceRevision: aiOperations.sourceRevision,
-  sourceDigest: aiOperations.sourceDigest,
-  sourceByteCount: aiOperations.sourceByteCount,
-  analysisSequence: aiOperations.analysisSequence,
-  baseReplyStateRevision: aiOperations.baseReplyStateRevision,
-  costWindowId: aiOperations.costWindowId,
-  budgetSettledAt: aiOperations.budgetSettledAt,
-  actualMicros: aiOperations.actualMicros,
-  expiresAt: aiOperations.expiresAt,
-} as const
-
 async function lockAdmissionOperation(tx: Transaction, descriptor: PropertyDescriptor) {
   const [operation] = await tx
-    .select(admissionOperationColumns)
+    .select()
     .from(aiOperations)
     .where(
       and(
@@ -159,6 +165,60 @@ async function lockAdmissionOperation(tx: Transaction, descriptor: PropertyDescr
 }
 
 type AdmissionOperation = NonNullable<Awaited<ReturnType<typeof lockAdmissionOperation>>>
+
+function validReplyLimits(
+  d: PropertyDescriptor,
+  row: AdmissionOperation,
+  profile: NonNullable<ReturnType<typeof profileFor>>,
+) {
+  const { limits } = d
+  return (
+    limits.sourceBytes === profile.sourceByteLimit &&
+    limits.providerPayloadBytes === profile.providerPayloadByteLimit &&
+    limits.preparedRequestBytes === profile.preparedRequestByteLimit &&
+    limits.responseBytes === profile.responseByteLimit &&
+    limits.outputTokens === profile.maxOutputTokens &&
+    limits.costMicros ===
+      replyStageMoney(profile, row, d.providerPayloadByteCount)?.reservedMicros
+  )
+}
+
+function validReplyAttempt(
+  row: AdmissionOperation,
+  d: PropertyDescriptor,
+  policy: AiRuntimePolicy,
+) {
+  if (!row.draftStage && !d.binding.replyDraftingV3) return true
+  const profile = profileFor(d.route, d.binding.operationProfileVersion)
+  if (
+    d.route !== 'reply-suggestion' ||
+    !profile ||
+    !row.draftStage ||
+    !d.binding.replyDraftingV3 ||
+    !aiAdmissionDescriptorSchema.safeParse(d).success ||
+    !isServedAiExecution(d.binding, policy) ||
+    row.actorUserId !== d.actorId ||
+    row.reviewId !== d.internalSubjectId ||
+    row.operationProfileVersion !== profile.profileVersion ||
+    row.routingPolicyVersion !== d.binding.routingPolicyVersion ||
+    d.observedContentExpiresAtEpochMillis < d.callerDeadlineEpochMillis ||
+    d.callerDeadlineEpochMillis > row.expiresAt.getTime() ||
+    d.preparedByteCount < 1 ||
+    d.providerPayloadByteCount < 1
+  )
+    return false
+  return (
+    validReplyLimits(d, row, profile) &&
+    canonicalizeRfc8785(mapOperation(row).binding) === canonicalizeRfc8785(d.binding)
+  )
+}
+
+function stageSettlement(request: AiSettlementRequestV1): ReplyStageSettlement {
+  if (request.disposition === 'no_dispatch') return 'released'
+  if (!request.usageKnown) return 'ambiguous'
+  if (request.disposition === 'success') return 'known_success'
+  return request.disposition === 'output_invalid' ? 'known_output_invalid' : 'known_other'
+}
 
 function isExecutingAttempt(
   operation: AdmissionOperation | undefined,
@@ -223,6 +283,8 @@ async function authorizedEffectDenial(
   tx: Transaction,
   operation: AdmissionOperation,
   capability: MerchantAiCapability,
+  runtimePolicy: AiRuntimePolicy,
+  stageCountry: string,
 ): Promise<PropertyDenial | null> {
   const fence = capabilityFence(operation.capabilityFences)
   if (
@@ -231,6 +293,8 @@ async function authorizedEffectDenial(
       capability,
       operation,
       capabilityFence: fence,
+      runtimePolicy,
+      stageCountry,
     }))
   ) {
     return null
@@ -250,6 +314,7 @@ async function reviewSourceHolds(
   operation: AdmissionOperation,
   capability: MerchantAiCapability,
   at: Date,
+  observedEnd: number,
 ): Promise<boolean> {
   if (
     operation.reviewId === null ||
@@ -262,9 +327,12 @@ async function reviewSourceHolds(
     organizationId: operation.organizationId,
     propertyId: operation.propertyId,
     reviewId: operation.reviewId,
+    lockContents: operation.draftStage != null,
   })
   if (
     source === undefined ||
+    (operation.draftStage != null &&
+      (!source.contentExpiresAt || source.contentExpiresAt.getTime() < observedEnd)) ||
     !sourceHoldsOperation(
       source,
       operation,
@@ -289,6 +357,98 @@ async function reviewSourceHolds(
   return false
 }
 
+function admissionCapability(descriptor: PropertyDescriptor, policy: AiRuntimePolicy) {
+  const profile = profileFor(descriptor.route, descriptor.binding.operationProfileVersion)
+  if (
+    !profile?.capability ||
+    runtimeBindingFor(
+      profile.capability,
+      descriptor.binding.replyDraftingV3?.stage,
+      policy.runtimes,
+    )?.operationProfileVersion !== profile.profileVersion ||
+    descriptor.binding.providerDeploymentProfileVersion !==
+      profile.providerDeploymentProfileVersion ||
+    descriptor.binding.capabilityRuntimeProfileVersion !==
+      profile.capabilityRuntimeProfileVersion
+  ) {
+    return null
+  }
+  return profile.capability
+}
+
+async function lockEligibleAttempt(
+  tx: Transaction,
+  descriptor: PropertyDescriptor,
+  policy: AiRuntimePolicy,
+  now: () => Date,
+) {
+  const operation = await lockAdmissionOperation(tx, descriptor)
+  if (
+    !isExecutingAttempt(operation, descriptor) ||
+    !validReplyAttempt(operation, descriptor, policy)
+  ) {
+    return { status: 'denied' as const, code: 'subject_mismatch' as const }
+  }
+  const fits = () =>
+    !operation.draftStage ||
+    replyStageFits(
+      operation.operationProfileVersion,
+      now().getTime(),
+      descriptor.callerDeadlineEpochMillis,
+      descriptor.observedContentExpiresAtEpochMillis,
+      operation.expiresAt.getTime(),
+    )
+  const issuedAt = now()
+  const issuedAtEpochMillis = issuedAt.getTime()
+  if (descriptor.callerDeadlineEpochMillis <= issuedAtEpochMillis || !fits()) {
+    return { status: 'denied' as const, code: 'permit_expired' as const }
+  }
+  const reservation = reservationState(operation)
+  if (
+    reservation === 'open' ||
+    reservation === 'charged' ||
+    (operation.draftStage && reservation === 'released')
+  ) {
+    return { status: 'denied' as const, code: 'already_consumed' as const }
+  }
+  return {
+    status: 'eligible' as const,
+    operation,
+    reservation,
+    fits,
+    issuedAt,
+    issuedAtEpochMillis,
+  }
+}
+
+async function reserveAttempt(
+  tx: Transaction,
+  descriptor: PropertyDescriptor,
+  budget: AiBudgetControl,
+  reservation: 'released' | 'none',
+) {
+  if (reservation === 'released') {
+    await tx
+      .update(aiOperations)
+      .set(RELEASED_RESERVATION_CLEARED)
+      .where(
+        and(
+          eq(aiOperations.id, descriptor.operationId),
+          eq(aiOperations.organizationId, descriptor.organizationId),
+        ),
+      )
+  }
+
+  return budget.admitAiOperation(tx, {
+    organizationId: descriptor.organizationId,
+    propertyId: descriptor.propertyId,
+    operationKey: descriptor.operationId,
+    routeKey: descriptor.route,
+    operationProfileVersion: descriptor.binding.operationProfileVersion,
+    providerPayloadBytes: descriptor.providerPayloadByteCount,
+  })
+}
+
 export function createAiExecutionAdmissionAdapter(
   input: Dependencies,
 ): AiExecutionAdmissionAuthority {
@@ -296,103 +456,122 @@ export function createAiExecutionAdmissionAdapter(
   const now = input.now ?? (() => new Date())
   const budget = input.budgetControl ?? createAiBudgetControl({ idGen: randomUUID, now })
 
+  async function issueAdmission(
+    tx: Transaction,
+    descriptor: PropertyDescriptor,
+    attempt: Extract<
+      Awaited<ReturnType<typeof lockEligibleAttempt>>,
+      { status: 'eligible' }
+    >,
+    staged: boolean,
+    canSend: (() => boolean) | false | undefined,
+  ) {
+    const { operation, fits, issuedAt, issuedAtEpochMillis } = attempt
+    // A budget lock may have consumed the remaining slack. Roll the transaction
+    // back so that no window is debited and no permit escapes.
+    if (canSend && !canSend()) throw new DraftStopped()
+    if (!fits()) throw new StageExpired()
+    // The adoption window outlives the provider request deadline on
+    // purpose: it is the operator's reading time, not the call's. It can
+    // never outlive the operation row, whose `expires_at` the accepting
+    // transaction also checks.
+    const adoptionWindowEnd =
+      descriptor.route === 'reply-suggestion' && !operation.draftStage
+        ? Math.min(
+            issuedAtEpochMillis + AI_REPLY_ADOPTION_WINDOW_MILLIS,
+            operation.expiresAt.getTime(),
+          )
+        : null
+    await tx
+      .update(aiOperations)
+      .set({ updatedAt: issuedAt })
+      .where(
+        and(
+          eq(aiOperations.id, descriptor.operationId),
+          eq(aiOperations.organizationId, descriptor.organizationId),
+        ),
+      )
+    // A time-limited manager grant can lapse while the budget lock waits
+    // even though all its rows are locked. Re-read it at the last database
+    // boundary. A denial rolls back the reservation with this transaction.
+    if (staged && descriptor.route === 'reply-suggestion') {
+      const stillCurrent = await input.currentReplyStage?.(tx, descriptor)
+      if (!stillCurrent || !stillCurrent()) throw new DraftStopped()
+    }
+    if (!fits()) throw new StageExpired()
+    return {
+      status: 'admitted' as const,
+      admission: mintAiExecutionAdmission(descriptor, {
+        issuedAtEpochMillis,
+        replyTokenExpiresAtEpochMillis: adoptionWindowEnd,
+        replyDraftExpiresAtEpochMillis: adoptionWindowEnd,
+      }),
+    }
+  }
+
   const authorizeProperty = (descriptor: PropertyDescriptor) =>
     db.transaction(async (tx) => {
-      const profile = profileFor(
-        descriptor.route,
-        descriptor.binding.operationProfileVersion,
-      )
-      if (
-        !profile?.capability ||
-        descriptor.binding.providerDeploymentProfileVersion !==
-          profile.providerDeploymentProfileVersion ||
-        descriptor.binding.capabilityRuntimeProfileVersion !==
-          profile.capabilityRuntimeProfileVersion
-      ) {
+      const policy = policyForExecution(input.runtimePolicy, descriptor)
+      const capability = admissionCapability(descriptor, policy)
+      if (!capability) {
         return { status: 'denied' as const, code: 'authorization_changed' as const }
       }
-      const operation = await lockAdmissionOperation(tx, descriptor)
-      if (!isExecutingAttempt(operation, descriptor)) {
-        return { status: 'denied' as const, code: 'subject_mismatch' as const }
+      // Take the live property and review fence before the operation, in the
+      // same order as adoption, withdrawal and changes to the saved reply.
+      const stage = descriptor.binding.replyDraftingV3
+      const canSend =
+        stage && descriptor.route === 'reply-suggestion'
+          ? await input.currentReplyStage?.(tx, descriptor)
+          : undefined
+      if (stage && (!canSend || !canSend())) {
+        return { status: 'denied' as const, code: 'authorization_changed' as const }
       }
-      const issuedAt = now()
-      const issuedAtEpochMillis = issuedAt.getTime()
-      if (descriptor.callerDeadlineEpochMillis <= issuedAtEpochMillis) {
-        return { status: 'denied' as const, code: 'permit_expired' as const }
-      }
-      const reservation = reservationState(operation)
-      if (reservation === 'open' || reservation === 'charged') {
-        return { status: 'denied' as const, code: 'already_consumed' as const }
-      }
+      const attempt = await lockEligibleAttempt(tx, descriptor, policy, now)
+      if (attempt.status === 'denied') return attempt
+      const { operation, reservation, fits, issuedAt } = attempt
       const authorizationDenial = await authorizedEffectDenial(
         tx,
         operation,
-        profile.capability,
+        capability,
+        policy,
+        descriptor.redactionCountry,
       )
       if (authorizationDenial !== null) {
         return { status: 'denied' as const, code: authorizationDenial }
       }
-      if (!(await reviewSourceHolds(tx, operation, profile.capability, issuedAt))) {
+      if (
+        !(await reviewSourceHolds(
+          tx,
+          operation,
+          capability,
+          issuedAt,
+          descriptor.observedContentExpiresAtEpochMillis,
+        ))
+      ) {
         return { status: 'denied' as const, code: 'source_mismatch' as const }
       }
-      if (reservation === 'released') {
-        await tx
-          .update(aiOperations)
-          .set(RELEASED_RESERVATION_CLEARED)
-          .where(
-            and(
-              eq(aiOperations.id, descriptor.operationId),
-              eq(aiOperations.organizationId, descriptor.organizationId),
-            ),
-          )
+      if (operation.draftStage && (!canSend || !canSend())) {
+        return { status: 'denied' as const, code: 'authorization_changed' as const }
       }
-
-      const admitted = await budget.admitAiOperation(tx, {
-        organizationId: descriptor.organizationId,
-        propertyId: descriptor.propertyId,
-        operationKey: descriptor.operationId,
-        routeKey: descriptor.route,
-        operationProfileVersion: descriptor.binding.operationProfileVersion,
-        providerPayloadBytes: descriptor.providerPayloadByteCount,
-      })
+      if (!fits()) return { status: 'denied' as const, code: 'permit_expired' as const }
+      const admitted = await reserveAttempt(tx, descriptor, budget, reservation)
       if (!admitted.ok) {
         return { status: 'denied' as const, code: budgetDenial(admitted.code) }
       }
-      // The adoption window outlives the provider request deadline on
-      // purpose: it is the operator's reading time, not the call's. It can
-      // never outlive the operation row, whose `expires_at` the accepting
-      // transaction also checks.
-      const adoptionWindowEnd =
-        descriptor.route === 'reply-suggestion'
-          ? Math.min(
-              issuedAtEpochMillis + AI_REPLY_ADOPTION_WINDOW_MILLIS,
-              operation.expiresAt.getTime(),
-            )
-          : null
-      await tx
-        .update(aiOperations)
-        .set({ updatedAt: issuedAt })
-        .where(
-          and(
-            eq(aiOperations.id, descriptor.operationId),
-            eq(aiOperations.organizationId, descriptor.organizationId),
-          ),
-        )
-      return {
-        status: 'admitted' as const,
-        admission: mintAiExecutionAdmission(descriptor, {
-          issuedAtEpochMillis,
-          replyTokenExpiresAtEpochMillis: adoptionWindowEnd,
-          replyDraftExpiresAtEpochMillis: adoptionWindowEnd,
-        }),
-      }
+      return issueAdmission(tx, descriptor, attempt, !!stage, canSend)
     })
 
   return Object.freeze({
     authorize: async (descriptor) =>
       // The synthetic canary has no operation row to admit against.
       descriptor.subjectKind === 'property'
-        ? authorizeProperty(descriptor)
+        ? authorizeProperty(descriptor).catch((error: unknown) => {
+            if (error instanceof DraftStopped)
+              return { status: 'denied' as const, code: 'authorization_changed' as const }
+            if (error instanceof StageExpired)
+              return { status: 'denied' as const, code: 'permit_expired' as const }
+            throw error
+          })
         : { status: 'denied' as const, code: 'canary_not_eligible' as const },
 
     settle: async (permit, outcome) => {
@@ -409,6 +588,8 @@ export function createAiExecutionAdmissionAdapter(
             executionAttempt: aiOperations.executionAttempt,
             executionPermitId: aiOperations.executionPermitId,
             providerId: aiOperations.providerId,
+            draftStage: aiOperations.draftStage,
+            draftDeadlineEpochMillis: aiOperations.draftDeadlineEpochMillis,
             costWindowId: aiOperations.costWindowId,
             reservedMicros: aiOperations.reservedMicros,
             actualMicros: aiOperations.actualMicros,
@@ -450,6 +631,15 @@ export function createAiExecutionAdmissionAdapter(
           return { status: 'denied' as const, code: 'settlement_conflict' as const }
         }
         const request = parsed.data
+        if (
+          (request.replyRepairFaults && operation.draftStage !== 'write') ||
+          (operation.draftStage &&
+            (request.disposition === 'success' ||
+              request.disposition === 'no_dispatch') &&
+            request.reportedDisposition !== request.disposition)
+        ) {
+          return { status: 'denied' as const, code: 'settlement_conflict' as const }
+        }
         // Price from the stored provider, never a caller-supplied catalogue.
         // A provider with no price list settles nothing.
         const pricing = priceCatalogueOfProvider(operation.providerId)
@@ -462,6 +652,27 @@ export function createAiExecutionAdmissionAdapter(
         }
         await budget.settleAiOperation(tx, request.operationId, cost)
         const settledAtEpochMillis = now().getTime()
+        if (operation.draftStage) {
+          const eligible =
+            operation.state === 'executing' &&
+            operation.draftDeadlineEpochMillis !== null &&
+            settledAtEpochMillis < operation.draftDeadlineEpochMillis &&
+            request.replyRepairFaults
+          await tx
+            .update(aiOperations)
+            .set({
+              draftSettlement: stageSettlement(request),
+              ...(eligible
+                ? {
+                    state: 'failed' as const,
+                    failureCode: 'output_invalid' as const,
+                    draftEligibleFaults: eligible,
+                    updatedAt: new Date(settledAtEpochMillis),
+                  }
+                : {}),
+            })
+            .where(eq(aiOperations.id, operation.id))
+        }
         return {
           status: 'settled' as const,
           receipt: {

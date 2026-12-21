@@ -232,8 +232,12 @@ describe('reply v2 provider preparation and acceptance', () => {
     })
     const response = accepted.buildResponse({} as never, admission)
     expect(response.status).toBe('success')
-    if (response.status !== 'success' || response.route !== 'reply-suggestion')
-      throw new Error('Expected reply')
+    if (
+      response.status !== 'success' ||
+      response.route !== 'reply-suggestion' ||
+      !('provenanceToken' in response.result)
+    )
+      throw new Error('Expected signed v2 reply')
     const token = verifyAiReplyProvenance(
       response.result.provenanceToken,
       new Map([['reply-v1', KEYS.publicKey]]),

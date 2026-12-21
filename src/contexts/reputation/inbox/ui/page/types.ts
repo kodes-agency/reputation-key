@@ -40,7 +40,14 @@ type ServerCall<T> = T extends (...args: infer Args) => infer Result
   ? (...args: Args) => Result
   : never
 
-export type GenerateReplySuggestionCall = ServerCall<typeof generateReplySuggestionFn>
+type SuggestionCall = ServerCall<typeof generateReplySuggestionFn>
+type SuggestionInput = Parameters<SuggestionCall>[0]
+// The original template caller has no subscriber or adoption authority.
+export type GenerateReplySuggestionCall = (
+  input: Omit<SuggestionInput, 'data'> & {
+    data: Exclude<SuggestionInput['data'], { v: 3 }>
+  },
+) => ReturnType<SuggestionCall>
 
 export type InboxServerFns = Readonly<{
   getInboxItems: typeof getInboxItemsFn
@@ -63,6 +70,7 @@ export type InboxServerFns = Readonly<{
   /** Absent where there is no Google to read (the action is then not offered). */
   checkReviewOnGoogle?: typeof checkReviewOnGoogleFn
   generateReplySuggestion?: GenerateReplySuggestionCall
+  requestDraft?: SuggestionCall
   requestReviewAnalysisNow?: typeof requestReviewAnalysisNowFn
   /**
    * "Not right?": a manager's word on what the analysis said of one review. A plain
@@ -102,6 +110,7 @@ export type InboxDetailFns = Pick<
   | 'getInboxItemHistory'
   | 'addInboxNote'
   | 'generateReplySuggestion'
+  | 'requestDraft'
   | 'requestReviewAnalysisNow'
   | 'correctReviewMention'
 >

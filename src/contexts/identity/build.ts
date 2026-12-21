@@ -120,7 +120,10 @@ import {
 } from './consent/merchant-ai-pause-reason.server'
 import { createPlatformOrganizationStore } from './operator/platform-organization-store.server'
 import { createPostgresPolicyAdminCommandStore } from './policy/policy-admin-command-store.server'
-import { buildCapabilityPolicyHandle } from './infrastructure/policy-store-init'
+import {
+  buildCapabilityPolicyHandle,
+  buildExecutionAccess,
+} from './infrastructure/policy-store-init'
 import { createAssignedPortalLookup } from './staff/assigned-portal-lookup.server'
 import { createPrimaryStaffAttributionResolver } from './staff/primary-staff-attribution.server'
 import { createOrganizationCapabilityRefusalReaders } from './infrastructure/repositories/capability-refusal.repository'
@@ -197,7 +200,10 @@ type IdentityContextDeps = Readonly<{
    * (readiness) and the least-privilege admin ops; the composition root
    * supplies the environment policy.
    */
-  policy: Readonly<{ env: CapabilityPolicyEnv }>
+  policy: Readonly<{
+    env: CapabilityPolicyEnv
+    aiRuntimePolicy?: import('#/shared/merchant-ai-notice/ai-runtime-capability-contract').AiRuntimePolicySource
+  }>
   reconcileResponsibleManagerEligibility?: (
     organizationId: string,
     userId: string,
@@ -508,7 +514,7 @@ export const buildIdentityContext = (deps: IdentityContextDeps) => {
   // grants, consent, and the execution kill switch retain their live reads.
   const policyStore = buildCapabilityPolicyHandle({
     db,
-    env: deps.policy.env,
+    ...deps.policy,
     clock,
   })
   const merchantAi = buildMerchantAi({
@@ -664,6 +670,7 @@ export const buildIdentityContext = (deps: IdentityContextDeps) => {
     authority: Object.freeze({
       // Callers supply their authorization transaction so each decision shares
       // their commit check; the grant table stays Identity's.
+      accessFor: buildExecutionAccess({ ...deps.policy, clock }),
       hasActivePropertyGrant: hasActiveGrant,
       decideManagerPropertyAuthorities: decideCurrentManagerPropertyAuthorities,
       decidePublicationActorAuthority,

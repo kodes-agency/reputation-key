@@ -17,6 +17,13 @@ import type {
 } from './sync/google-review-api.port.server'
 import type { ReviewLookups } from './reviews/review-repository.port.server'
 import type { ReplyLookups } from './replies/reply-repository.port.server'
+import type { ReadReplyDetailInputs } from './reviews/reply-detail-inputs.port.server'
+import {
+  createDraftingInputs,
+  type DraftingInputs,
+} from './replies/drafting-inputs.server'
+import { createReplyEditorRead } from './replies/reply-editor-inputs.server'
+import { createReplyDetailInputsRead } from './reviews/reply-detail-inputs.server'
 import type { FindAmbiguousPublicationReconciliationCandidates } from './publication/publication-reconciliation-candidate-repository.port.server'
 import type { ListRestatedMaterialRevisions } from './response-targets/restated-revision-repository.port.server'
 import type { ObservationRetention } from './reviews/observation-retention-repository.port.server'
@@ -37,6 +44,7 @@ import type { PortalAiReplyBrandProfilePublicApi } from '#/contexts/portal/publi
 import { createReviewRepository } from './reviews/review-repository.server'
 import { createReplyRepository } from './replies/reply-repository.server'
 import { createReplyLibraryRepository } from './library/reply-library-repository.server'
+import type { ScenarioVoiceAuthority } from './library/reply-library-repository.port.server'
 import {
   createAiReplyVoicePublicApi,
   type AiReplyVoicePublicApi,
@@ -142,6 +150,14 @@ export type ReviewContextBuildInput = Readonly<{
   }>
   logger: LoggerPort
   staffPublicApi: StaffPublicApi
+  scenarioVoiceAuthority: ScenarioVoiceAuthority
+  /** Supplied only by an installed, approved reviewed-publication release. */
+  replyDelivery?: Omit<
+    import('./replies/draft-delivery.server').DraftDeliveryDependencies,
+    'db' | 'clock' | 'idGen' | 'authority'
+  > & {
+    appliesTo: import('./replies/reply-editor-inputs.contracts').ReplyDeliveryScope
+  }
   /** Identity-owned current actor/member/permission/Property decision. */
   publicationActorAuthority: ReplyPublicationActorAuthority
   /** Property-owned source epoch and lifecycle used to reject stale provider work. */
@@ -230,6 +246,8 @@ export type ReviewContextApi = Readonly<{
     /** Boot-time inventory-parity check for the provider subject keyring. */
     refreshProviderSubjectKeys: () => Promise<void>
   }>
+  /** Only the web draft service receives this transaction-scoped capability. */
+  draftingInputs?: DraftingInputs
   /**
    * Narrow cross-context read lookups Review publishes. They
    * satisfy the Inbox-owned lookup source contracts and the Dashboard's review
@@ -237,7 +255,15 @@ export type ReviewContextApi = Readonly<{
    * type nor the runtime value hands another context a repository write.
    */
   lookups: Readonly<{
-    reply: ReplyLookups
+    /**
+     * Reply reads plus the primary reply detail input metadata read: version
+     * and eligibility metadata only, no words, voice or write.
+     */
+    reply: ReplyLookups &
+      Readonly<{
+        readReplyDetailInputs: ReadReplyDetailInputs
+        readReplyEditor?: import('./replies/reply-editor-inputs.contracts').ReadReplyEditor
+      }>
     review: ReviewLookups
     servingStats: ReviewServingStats
     /** Counts and star sums of current Google reviews for the rating goal. */
@@ -246,6 +272,11 @@ export type ReviewContextApi = Readonly<{
 }>
 
 export const buildReviewContext = (input: ReviewContextBuildInput): ReviewContextApi => {
+  if (input.replyDelivery && typeof input.replyDelivery.appliesTo !== 'function')
+    throw reviewError(
+      'build_config_error',
+      'Reviewed reply delivery requires a property scope',
+    )
   const reviewRepo = createReviewRepository(
     input.db,
     input.clock,
@@ -253,8 +284,15 @@ export const buildReviewContext = (input: ReviewContextBuildInput): ReviewContex
     input.replyEffects,
   )
   const replyRepo = createReplyRepository(input.db, input.clock)
-  const replyLibraryRepo = createReplyLibraryRepository(input.db, input.clock)
+  const replyLibraryRepo = createReplyLibraryRepository(
+    input.db,
+    input.clock,
+    input.replyDelivery
+      ? { ...input.scenarioVoiceAuthority, appliesTo: input.replyDelivery.appliesTo }
+      : input.scenarioVoiceAuthority,
+  )
   const aiReplyVoice = createAiReplyVoicePublicApi({
+    scenarioKey: input.scenarioVoiceAuthority.confirmationKey,
     repository: replyLibraryRepo,
     reviews: reviewRepo,
   })
@@ -304,13 +342,26 @@ export const buildReviewContext = (input: ReviewContextBuildInput): ReviewContex
       ),
   }
   // Atomic reply state and outbox writes for the reply command family.
+  const delivery = input.replyDelivery
+    ? {
+        ...input.replyDelivery,
+        db: input.db,
+        idGen: input.idGen,
+        clock: input.clock,
+        authority: input.scenarioVoiceAuthority,
+      }
+    : undefined
   const replyCommandStore = createAtomicReplyCommandStore(
     input.db,
     input.clock,
     input.publicationActorAuthority,
     input.replyEffects,
+    delivery,
   )
-  const googleReplyObservationStore = createGoogleReplyObservationStore(input.db)
+  const googleReplyObservationStore = createGoogleReplyObservationStore(
+    input.db,
+    delivery,
+  )
   // D4: one reader of the non-dispatch evidence for the manager commands, the
   // publish job's readback and the reconciliation sweep.
   const dispatchEvidence = createReplyPublicationDispatchEvidence(input.db)
@@ -319,6 +370,7 @@ export const buildReviewContext = (input: ReviewContextBuildInput): ReviewContex
   const sourceTransitionAuthority = createReviewSourceTransitionAuthority(input.db)
 
   const replyDeps = {
+    reviewedPublication: delivery?.appliesTo,
     replyRepo,
     reviewRepo,
     queue: replyQueue,
@@ -404,7 +456,9 @@ export const buildReviewContext = (input: ReviewContextBuildInput): ReviewContex
   })
   const reply = wireReplyUseCases({
     deps: replyDeps,
+    delivery,
     library: replyLibraryRepo,
+    confirmationKey: input.scenarioVoiceAuthority.confirmationKey,
     reconcileReplyPublication: reconcileReplyPublicationUseCase,
     logger: input.logger,
   })
@@ -593,6 +647,7 @@ export const buildReviewContext = (input: ReviewContextBuildInput): ReviewContex
         await providerSubjectKeys.acquireDeriver()
       },
     }),
+    ...(delivery ? { draftingInputs: createDraftingInputs(delivery) } : {}),
     /**
      * Narrow cross-context read lookups Review publishes for the
      * Inbox projection. Named reads, not the repositories: the repositories are
@@ -607,6 +662,17 @@ export const buildReviewContext = (input: ReviewContextBuildInput): ReviewContex
           replyRepo.findCurrentGoogleReplyHeadsByReviewIds,
         findStatesByReviewIds: replyRepo.findStatesByReviewIds,
         findReviewIdsByReplyStage: replyRepo.findReviewIdsByReplyStage,
+        ...(delivery
+          ? {
+              readReplyEditor: Object.assign(createReplyEditorRead(delivery), {
+                appliesTo: delivery.appliesTo,
+              }),
+            }
+          : {}),
+        readReplyDetailInputs: Object.assign(
+          createReplyDetailInputsRead({ db: input.db, clock: input.clock }),
+          { appliesTo: delivery?.appliesTo ?? (() => false) },
+        ),
       }),
       review: Object.freeze({
         findById: reviewRepo.findById,

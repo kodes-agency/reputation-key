@@ -7,7 +7,7 @@ import { readMigrationJournal } from './migration-journal-order'
 import * as schema from './schema/migratable'
 
 // A concurrent index is built by its own journal file and declared in its
-// table's model, so the model the application reads describes the database.
+// table's model. An index attached to a constraint is modeled as the key.
 // Files whose table a later migration dropped have no model left to match.
 
 const tables = new Map<string, PgTable>()
@@ -35,9 +35,16 @@ const journalIndexes = readMigrationJournal().flatMap(({ tag }) => {
 function modelIndex(tableName: string, name: string) {
   const table = tables.get(tableName)
   if (!table) return undefined
-  const index = getTableConfig(table).indexes.find(
-    (candidate) => candidate.config.name === name,
-  )
+  const config = getTableConfig(table)
+  const key = config.uniqueConstraints.find((candidate) => candidate.getName() === name)
+  if (key) {
+    return {
+      unique: true,
+      columns: key.columns.map((column) => column.name),
+      predicate: null,
+    }
+  }
+  const index = config.indexes.find((candidate) => candidate.config.name === name)
   if (!index) return undefined
   const { where, unique, columns } = index.config
   return {

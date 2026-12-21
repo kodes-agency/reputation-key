@@ -1,4 +1,7 @@
 import { replyRequest } from '#/shared/ai-gateway/ai-gateway-transport-contract.test-fixtures'
+import { syntheticStagePolicy } from '#/shared/ai-gateway/reply-stage.test-fixtures'
+import { ACTIVE_AI_RUNTIME_POLICY } from '#/shared/merchant-ai-notice/ai-runtime-capability-contract'
+import { createAdmissionDbHelpers } from './ai-admission.test-fixtures'
 import { randomUUID } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -20,6 +23,7 @@ import type {
   AiSettlementRequestV1,
 } from '#/shared/ai-gateway/ai-internal-transport-contract'
 import { createAiExecutionAdmissionAdapter } from './ai-execution-admission.adapter.server'
+import { parseBinding } from './ai-operation-row.server'
 import { createAiOperationStoreAdapter } from './ai-operation-store.adapter.server'
 import { aiRequestFingerprint } from '../application/ai-workflow-support'
 import type { AiOperationStorePort } from './ai-operation-store.port.server'
@@ -301,6 +305,23 @@ describe.sequential('v2 rewrite identity and accounting (PostgreSQL)', () => {
   })
 })
 
+it('keeps the historical runtime fallback limited to its original capability and operation', async () => {
+  const claimed = await operations.claim({ ...root, idempotencyKey: randomUUID() })
+  const [record] = await db
+    .select()
+    .from(aiOperations)
+    .where(eq(aiOperations.id, claimed.operation.id))
+  const earlier = { ...record!, capabilityRuntimeProfileVersion: null }
+  const parsed = parseBinding(earlier, root.identity)
+  expect(parsed.capabilityRuntimeProfileVersion).toBe('reply-drafting-runtime-v2')
+  expect(() =>
+    parseBinding(
+      { ...earlier, operationProfileVersion: 'reply-suggestion-v3' },
+      root.identity,
+    ),
+  ).toThrow(/no recorded runtime/)
+})
+
 it('deduplicates the same key per actor and retains only content-free request metadata', async () => {
   const key = randomUUID()
   const firstInput = { ...root, idempotencyKey: key }
@@ -328,3 +349,106 @@ it('deduplicates the same key per actor and retains only content-free request me
     .where(eq(aiOperations.id, other.operation.id))
   expect(JSON.stringify(metadata)).not.toMatch(/replyText|avoidTerms|A local draft/)
 })
+
+it.each(['parent', 'rewrite'] as const)(
+  'settles an outstanding v2 %s across a cutover but cannot dispatch a fresh attempt',
+  async (kind) => {
+    const { costWindow, expectNothingReserved, operationRow } = createAdmissionDbHelpers(
+      db,
+      ORG,
+    )
+    // Keep the older compatible consent entry deliberately. It cannot confer serving authority.
+    const after = createAiExecutionAdmissionAdapter({
+      pool: getPool(),
+      now: () => NOW,
+      runtimePolicy: {
+        ...syntheticStagePolicy,
+        compatibility: [
+          ...syntheticStagePolicy.compatibility,
+          ...ACTIVE_AI_RUNTIME_POLICY.compatibility.filter(
+            (entry) => entry.capability === 'reply_drafting',
+          ),
+        ],
+      },
+    })
+    const pending = async () => {
+      const parent = await operations.claim({ ...root, idempotencyKey: randomUUID() })
+      if (kind === 'parent') return parent.operation
+      await charge(parent.operation.id, root.binding)
+      const binding = {
+        ...root.binding,
+        replyDraftingV2: {
+          ...root.binding.replyDraftingV2!,
+          parentOperationId: parent.operation.id,
+          rewriteOrdinal: 1 as const,
+          rewriteIssues: ['invitation' as const],
+        },
+      }
+      const child = await operations.claim({
+        ...root,
+        binding,
+        requestFingerprint: aiRequestFingerprint(binding),
+        idempotencyKey: aiRequestFingerprint({
+          parentOperationId: parent.operation.id,
+          rewriteOrdinal: 1,
+        }),
+      })
+      expect(child.status).toBe('created')
+      return child.operation
+    }
+    const execute = async () => {
+      const operation = await pending()
+      const attempt = await operations.claimExecution({
+        operationId: operation.id,
+        organizationId: ORG,
+        expectedAttempt: 1,
+        nowEpochMillis: NOW.getTime(),
+      })
+      return descriptor(operation.id, attempt!.executionPermitId!, operation.binding)
+    }
+    const outstanding = await execute()
+    const fresh = await execute()
+    const before = await costWindow()
+    const first = await authority.authorize(outstanding)
+    expect(first.status).toBe('admitted')
+    const open = await costWindow()
+    expect(open.reservedMicros - before.reservedMicros).toBe(
+      (await operationRow(outstanding.operationId)).reservedMicros,
+    )
+    await expect(after.authorize(fresh)).resolves.toMatchObject({
+      status: 'denied',
+      code: 'authorization_changed',
+    })
+    await expectNothingReserved(fresh.operationId, open)
+    const { operationId, permitId, attemptNumber } = outstanding
+    const settleOnce = () =>
+      after.settle(
+        { operationId, permitId, attemptNumber },
+        {
+          disposition: 'success',
+          reportedDisposition: 'success',
+          usageKnown: true,
+          providerRetryable: false,
+          inputTokens: 110,
+          cachedInputTokens: 10,
+          outputTokens: 20,
+          reasoningTokens: 0,
+          retryAfterSeconds: null,
+        },
+      )
+    const result = await settleOnce()
+    if (result.status !== 'settled') throw new Error('Expected a historical settlement')
+    await expect(settleOnce()).resolves.toMatchObject({
+      status: 'denied',
+      code: 'settlement_conflict',
+    })
+    await expect(after.authorize(outstanding)).resolves.toMatchObject({
+      status: 'denied',
+    })
+    expect(result.receipt.costMicros).toBeGreaterThan(0)
+    expect(await costWindow()).toEqual({
+      ...before,
+      settledMicros: before.settledMicros + result.receipt.costMicros,
+    })
+  },
+)

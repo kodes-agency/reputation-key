@@ -30,6 +30,7 @@ import {
   bindPool,
   cleanup,
   q,
+  seedReplySelection,
   seedTenant,
   tenants,
   type Tenant,
@@ -174,27 +175,14 @@ async function insertSelection(
   row: Readonly<{ propertyId: string; reviewId: string; replyId: string }>,
   live: boolean,
 ): Promise<SeededSelection> {
-  const inserted = await q(
-    `INSERT INTO reply_local_selections (
-       organization_id, property_id, review_id, reply_id, input_version, route,
-       choice, expires_at)
-     VALUES ($1, $2, $3, $4, gen_random_uuid(), 'library_load', $5::jsonb, $6)
-     RETURNING selection_id, input_version`,
-    [
-      tenant.organizationId,
-      row.propertyId,
-      row.reviewId,
-      row.replyId,
-      CHOICE,
-      live ? LIVE_UNTIL : EXPIRED_AT,
-    ],
-  )
-  return {
+  const selection = await seedReplySelection({
     ...row,
-    selectionId: String(inserted.rows[0]?.selection_id),
-    inputVersion: String(inserted.rows[0]?.input_version),
-    live,
-  }
+    organizationId: tenant.organizationId,
+    route: 'library_load',
+    choice: CHOICE,
+    expiresAt: live ? LIVE_UNTIL : EXPIRED_AT,
+  })
+  return { ...row, ...selection, live }
 }
 
 /**

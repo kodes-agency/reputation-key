@@ -223,6 +223,8 @@ describe('draft, submit and approve', () => {
     const drafted = await harness.callAs(manager, () =>
       draftReplyFn({ data: { reviewId: review.id, text: TEXT } }),
     )
+    if (!('id' in drafted))
+      throw Error('Missing reply identity on a legacy acknowledgement')
     expect(await storedReply(review)).toMatchObject({
       id: drafted.id,
       text: TEXT,

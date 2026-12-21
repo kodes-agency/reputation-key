@@ -49,6 +49,12 @@ export { historicalOnboardingItem } from './inbox/historical-onboarding-item.ser
 // ── Review ───────────────────────────────────────────────────────────
 export type { StarRating } from './domain/review-types'
 export type { ReplyModeration } from './domain/reply-moderation'
+export type { DraftingInputs } from './replies/drafting-inputs.server'
+export type {
+  LocalDraftingChecks,
+  LocalPreparation,
+} from './replies/local-preview.server'
+export type { ReserveWrittenReplyFrame } from './library/scenario-frame.server'
 export type { ReplyDraftCheckDto } from './library/contracts'
 // The Reply library's stored template shapes, which the resolver contract reads.
 export type {
@@ -110,6 +116,7 @@ export {
 } from './sync/google-review-api-error.server'
 // Operator scripts (restore verify, the purge command) read the source-content
 // lifecycle through these.
+export { backfillReplyInputs } from './content/reply-input-maintenance.server'
 export { collectReviewSourceContentLifecycleReport } from './content/collect-source-content-lifecycle-report.server'
 export {
   REVIEW_SOURCE_CONTENT_LIFECYCLE_APPLY_CONFIRMATION,
@@ -252,5 +259,3 @@ export type {
   InboxItemAssigned,
   InboxNoteAdded,
 } from './domain/inbox-events'
-
-export { backfillReplyInputs } from './content/reply-input-maintenance.server'

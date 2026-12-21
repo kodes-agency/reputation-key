@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto'
+import { privateReplyCapacity } from '#/contexts/ai/execution/account-token-budget.server'
 import { buildAiContext } from '#/contexts/ai/build'
 import { createAnalyzeReviewNowEnqueue } from '#/contexts/ai/replay/ai-job-enqueue.server'
 import { createScheduledScopeAuthorizer } from '#/shared/jobs/delayed-execution-gate'
 import { getLogger } from '#/shared/observability/logger'
 import { reputationReplyScopeEffects } from './reply-scope-effects'
+import { buildReplyDelivery } from './reply-delivery.server'
 import { createAiRuntimeProviders } from './provider-runtime'
 import type { buildIdentityContext } from '#/contexts/identity/build'
 import type { buildPropertyContext } from '#/contexts/property/build'
@@ -11,14 +13,13 @@ import type { buildPortalContext } from '#/contexts/portal/build'
 import type { ReviewContextApi } from '#/contexts/reputation/build-review'
 import type { CompositionRuntime, ContextWiringInput } from './runtime'
 
-export function buildAiRuntime({
-  options,
-  env,
-  enableJobs,
-  pool,
-  clock,
-}: CompositionRuntime) {
+export function buildAiRuntime(
+  runtime: CompositionRuntime,
+  identity: ReturnType<typeof buildIdentityContext>,
+) {
+  const { options, env, enableJobs, pool, clock } = runtime
   const aiRuntime = createAiRuntimeProviders({
+    runtimePolicy: runtime.replyBeta.policyFor,
     env,
     // ARC-03-T14: injectable so a process fixture boots deterministically; the
     // composition boundary is the ONE place allowed to fall back to ambient state.
@@ -27,11 +28,15 @@ export function buildAiRuntime({
     pool,
     clock,
   })
-  return aiRuntime
+  const approval = runtime.replyBeta.enabled ? privateReplyCapacity() : undefined
+  return {
+    ...aiRuntime,
+    delivery: buildReplyDelivery(runtime, identity, aiRuntime, approval),
+  }
 }
 
 export function wireAi(
-  { db, outboxRepo, redis, clock, infra }: ContextWiringInput,
+  { db, outboxRepo, redis, clock, infra, replyBeta }: ContextWiringInput,
   identity: ReturnType<typeof buildIdentityContext>,
   property: ReturnType<typeof buildPropertyContext>,
   portal: ReturnType<typeof buildPortalContext>,
@@ -39,6 +44,7 @@ export function wireAi(
   aiRuntime: ReturnType<typeof buildAiRuntime>,
 ) {
   const ai = buildAiContext({
+    replyBeta,
     db,
     replyEffects: reputationReplyScopeEffects,
     outboxRepo,
@@ -56,6 +62,11 @@ export function wireAi(
     replyBrandProfiles: portal.publicApi.portal,
     replyVoices: review.publicApi.aiReplyVoice,
     inference: aiRuntime.inference,
+    admissionApproval: aiRuntime.delivery?.approval,
+    delivery:
+      aiRuntime.delivery && review.draftingInputs
+        ? { ...aiRuntime.delivery.ai, inputs: review.draftingInputs }
+        : undefined,
     subjectHmac: aiRuntime.subjectHmac,
     enqueueReviewAnalysisNow: infra.jobQueue
       ? createAnalyzeReviewNowEnqueue(infra.jobQueue)

@@ -1,6 +1,8 @@
 import { sql } from 'drizzle-orm'
 import {
-  getAiRuntimeCapability,
+  runtimeCoversNotice,
+  policyForExecution,
+  type AiRuntimePolicySource,
   isExecutionCompatibleWithConsent,
 } from '#/shared/merchant-ai-notice/ai-runtime-capability-contract'
 import type { MerchantAiConsentFence } from '#/shared/auth/execution-policy'
@@ -47,19 +49,19 @@ async function getMerchantAiAuthorizationSnapshot(
 }
 
 export async function hasActiveMerchantAiConsent(
-  db: Database,
+  db: Pick<Database, 'execute'>,
   input: Readonly<{
     organizationId: string
     propertyId: string
     purpose: string
     expectedFence?: MerchantAiAuthorizationFence
   }>,
+  source?: AiRuntimePolicySource,
 ): Promise<boolean> {
   const capability =
     CAPABILITY_BY_PURPOSE[input.purpose as keyof typeof CAPABILITY_BY_PURPOSE]
   if (!capability || capability === 'property_trends') return false
   const epochColumn = sql.identifier(EPOCH_COLUMN_BY_CAPABILITY[capability])
-  const served = getAiRuntimeCapability(capability)
   const fence = input.expectedFence
   const result = await db.execute(sql`
     SELECT enablement.notice_version, enablement.notice_digest
@@ -88,16 +90,28 @@ export async function hasActiveMerchantAiConsent(
     LIMIT 1
   `)
   const row = result.rows[0]
+  if (!row) return false
+  const acknowledgedNotice = {
+    noticeVersion: String(row.notice_version),
+    noticeDigest: String(row.notice_digest),
+  }
+  const policy = policyForExecution(source, input)
   return (
-    row !== undefined &&
-    isExecutionCompatibleWithConsent({
+    runtimeCoversNotice(
       capability,
-      acknowledgedNotice: {
-        noticeVersion: String(row.notice_version),
-        noticeDigest: String(row.notice_digest),
-      },
-      servedExecution: fence?.servedExecution ?? served,
-    })
+      acknowledgedNotice,
+      policy.runtimes,
+      policy.compatibility,
+    ) &&
+    (!fence?.servedExecution ||
+      isExecutionCompatibleWithConsent(
+        {
+          capability,
+          acknowledgedNotice,
+          servedExecution: fence.servedExecution,
+        },
+        policy.compatibility,
+      ))
   )
 }
 

@@ -66,6 +66,10 @@ const UNPARSED_CONSTRUCTS: readonly DbOnlyConstruct[] = [
   { name: 'inbox_response_target_exclusions_append_only_guard', kind: 'trigger' },
   { name: 'rotate_reply_input_version_v1', kind: 'function' },
   { name: 'review_source_contents_reply_input_version', kind: 'trigger' },
+  { name: 'follow_reply_selection_source_v1', kind: 'function' },
+  { name: 'guard_reply_local_selection_v1', kind: 'function' },
+  { name: 'review_source_contents_reply_selection', kind: 'trigger' },
+  { name: 'reply_local_selections_guard', kind: 'trigger' },
 ]
 
 function readConstructsSql(): string {

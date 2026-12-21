@@ -27,6 +27,7 @@
 // assertions are scoped to this suite's marker org, and evidence counts are
 // lower bounds.
 
+import { inspectReplyLibraryRetirement } from '#/shared/db/retention/reply-library-retirement-inspection'
 import { GOOGLE_LOCATION_PRIMARY_RESOURCE } from '#/shared/testing/google-provider-identifiers-v1'
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { sql } from 'drizzle-orm'
@@ -176,6 +177,8 @@ function realDeps(env: RestoreVerifyDeps['env']): RestoreVerifyDeps {
         expired: await countExpiredReviews(clock()),
       }),
     },
+    inspectLibraryRetirement: () =>
+      db.transaction((tx) => inspectReplyLibraryRetirement(tx)),
     countExpired: async () => countExpiredReviews(clock()),
     inspectGoogleImportLifecycle: async () => ({
       expiredItems: 0,

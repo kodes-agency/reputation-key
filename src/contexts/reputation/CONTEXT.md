@@ -232,6 +232,74 @@ layer operations, the template picker and draft check
 the AI reply frames. Its browser contract is `library/contracts.ts`, and the
 resolver is `library/reply-library-resolver.contracts.ts`.
 
+Property choices use `library/scenario-voice.contracts.ts`. Settings and import
+share `library/ui/reply-scenario-editor.tsx`. Compare the effect at every use in
+`library/scenario-comparison.server.ts` before applying a signed change through
+`library/scenario-voice-store.server.ts`. The client sends edits and expected
+versions. Reputation checks authority and computes the affected replies.
+
+The shared scenario rules live in `src/shared/reply/`. The field resolver,
+local wording and assembly live in `src/shared/reply-library/`. The template
+picker previews a written body or a complete star-only reply. The draft writer
+rechecks the selection and source under lock. Keep manual settings separate
+from the existing provider contract and historical review analysis
+([ADR 0077](../../../docs/adr/0077-property-reply-voice.md)).
+
+For the registered two-stage writer, `reviews/ai-source-original-status.server.ts`
+distinguishes no comment from an unavailable original. The scoped read returns
+the status alongside the numbered original. After verification,
+`library/scenario-frame.server.ts` binds the resolved choices to the property
+and both settings versions. It uses `library/ai-frame-reservation.server.ts`
+to reserve the opening and local part indices once per request. A repair reuses
+them. Contact and signer text stay inside RepKey.
+
+### Editable suggestions (controlled pilot)
+
+`src/composition/reply-delivery.server.ts` supplies the same property selector
+to web and worker. Inbox selects the reviewed editor only for the trusted
+organisation and property pair. Other properties retain the existing composer,
+settings confirmations and publication checks. Requests cannot opt in.
+`inbox/get-inbox-item-detail.server.ts` reads the review and reply again around
+`replies/reply-editor-inputs.server.ts`. The current input version, reply revision
+and publication cycle travel together into the editor.
+
+- `replies/draft-delivery.server.ts` checks the actor and locks the current
+  inputs. `replies/local-preview.server.ts` handles local choices.
+  `replies/writer-delivery.server.ts` checks the signed writer result.
+  `replies/reply-restore.server.ts` checks Undo against the saved predecessor.
+- `replies/ui/composer/reviewed-draft-editor.ts` owns pending edits, save
+  acknowledgements and conflicts. `reviewed-preview-session.ts` owns the
+  preview. The editor can still write manually if a preview fails. For written
+  reviews the entire drafting notice must be visible for two uninterrupted
+  seconds before automatic preparation. If the first explicit request would
+  skip the notice, the composer shows the same text in a confirmation dialog
+  before saving or starting that request. Cancel sends no request. This does
+  not create or change a property permission.
+- `replies/reviewed-action.server.ts` checks the displayed decision.
+  `replies/publication-proof.server.ts` rechecks the approved revision and
+  guest input at publication. `replies/claim-publication.server.ts`
+  guards the final claim. The worker uses the approval proof for that cycle.
+  An ordinary approval made before enrolment retains its original checks for
+  claim and same-cycle retries. A stale reviewed input requires another review.
+- Migration 0180 installs the source version default and rotation trigger.
+  `content/reply-input-maintenance.server.ts` backfills surviving null versions
+  after that checkpoint. `content/reply-input-recovery.server.ts` rotates
+  restored inputs during isolated recovery. See the
+  [operator commands](../../../docs/operations/operator-commands.md).
+
+Before removing a pair, count reviewed drafts, pending approvals, authorised
+cycles, failed attempts and unresolved sends for that pair. Resolve outstanding
+work with the pilot still installed where possible. Removal invalidates open
+previews and leaves reviewed drafts and pending submissions fenced against
+legacy writes and approvals. A worker claim cancels an unclaimed reviewed
+authorisation and retains its evidence. A previously legacy draft returned
+by this cancellation requires new wording before legacy resubmission.
+Already claimed attempts follow the usual reconciliation path. An exact late
+confirmation still records the approved measurement and retires a local
+selection. Removed properties no longer advance the library order. Removal
+neither converts drafts nor triggers a sweep. Restore the pair to finish reviewed work
+that cannot be completed in the legacy editor.
+
 ## Review
 
 ### Boundaries

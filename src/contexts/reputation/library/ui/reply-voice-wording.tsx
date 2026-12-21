@@ -8,17 +8,25 @@ import {
 } from '#/components/ui/collapsible'
 import { SegmentedControl } from '#/components/ui/segmented-control'
 import { Textarea } from '#/components/ui/textarea'
-import { WORDING_LISTS, type VoiceDraft, type VoiceLanguage } from './reply-voice-model'
+import {
+  LEGACY_VOICE_LANGUAGES,
+  VOICE_LANGUAGES,
+  WORDING_LISTS,
+  type VoiceDraft,
+  type VoiceLanguage,
+} from './reply-voice-model'
 
 export function ReplyVoiceWording({
   draft,
   defaults,
   pending,
+  reviewed = true,
   setDraft,
 }: Readonly<{
   draft: VoiceDraft
   defaults: VoiceDraft
   pending: boolean
+  reviewed?: boolean
   setDraft: Dispatch<SetStateAction<VoiceDraft>>
 }>) {
   const language = draft.language
@@ -44,10 +52,7 @@ export function ReplyVoiceWording({
         <SegmentedControl
           aria-label="Wording language"
           value={language}
-          options={[
-            { value: 'en-Latn', label: 'English' },
-            { value: 'es-Latn', label: 'Español' },
-          ]}
+          options={reviewed ? VOICE_LANGUAGES : LEGACY_VOICE_LANGUAGES}
           onValueChange={(value) => setLanguage(value as VoiceLanguage)}
         />
         {WORDING_LISTS.map((item) => (

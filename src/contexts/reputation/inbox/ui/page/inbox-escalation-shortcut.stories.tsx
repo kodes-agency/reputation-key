@@ -42,6 +42,7 @@ import {
 } from '../../../../../../.storybook/in-memory/inbox-container'
 import { makeInboxFns } from '../../../../../../.storybook/in-memory/inbox-fns'
 import { SidebarStoryProvider } from '../../../../../../.storybook/SidebarStoryProvider'
+import { inboxPageFrame } from './inbox-page.stories.decorators'
 import type { InboxCtx } from './inbox-types'
 import type { InboxPageNav } from './use-inbox-page'
 import type { InboxSearchParams } from './inbox-search-schema'
@@ -113,21 +114,7 @@ function ShortcutHarness({ branch }: Readonly<{ branch: DetailBranch }>) {
 const meta: Meta<typeof ShortcutHarness> = {
   title: 'Inbox/Escalation Shortcut',
   component: ShortcutHarness,
-  parameters: { layout: 'fullscreen' },
-  decorators: [
-    (Story) => (
-      <div className="h-dvh min-h-[800px] w-full bg-background text-foreground">
-        {/* No sidebar is drawn here, so the provider holds the icon rail: the room
-           the Inbox lays its panes out beside (`use-inbox-compact-layout`). Open,
-           it would reserve 256 px for a sidebar that is not on screen. */}
-        <SidebarStoryProvider initiallyOpen={false}>
-          <main className="relative flex w-full flex-1 flex-col bg-background">
-            <Story />
-          </main>
-        </SidebarStoryProvider>
-      </div>
-    ),
-  ],
+  ...inboxPageFrame(SidebarStoryProvider),
 }
 export default meta
 type Story = StoryObj<typeof ShortcutHarness>

@@ -6,8 +6,8 @@ import type {
 } from '#/shared/ai-gateway/ai-internal-transport-contract'
 import type { AiExecutionAdmission } from './execution-admission'
 import type {
-  AiGatewayRouteRequestV1,
-  AiGatewayRouteResponseV1,
+  AiGatewayRequest,
+  AiGatewayResponse,
 } from '#/shared/ai-gateway/ai-gateway-transport-contract'
 import type { PreparedAiInvocation } from './prepared-invocation'
 import type {
@@ -46,6 +46,21 @@ export class GatewayPreparationError extends Error {
   }
 }
 
+/** Per-call, in-process only. Never accepted from an RPC or a provider response. */
+export type BindPreparedCapacity = (
+  evidence: Readonly<{
+    operationId: string
+    permitId: string
+    signal: AbortSignal
+    organizationId: string
+    propertyId: string
+    operationProfileVersion: string
+    providerDeploymentProfileVersion: string
+    providerId: AiProviderId
+    providerPayloadByteCount: number
+  }>,
+) => Promise<boolean>
+
 export type AiAdmissionClient = Readonly<{
   authorize(
     descriptor: AiAdmissionDescriptorV1,
@@ -81,7 +96,7 @@ export type AcceptedGatewayResult = Readonly<{
   buildResponse(
     receipt: AiSettlementReceiptV1,
     admission: AiExecutionAdmission,
-  ): AiGatewayRouteResponseV1
+  ): AiGatewayResponse
 }>
 
 export type PreparedGatewayRouteExecution = Readonly<{
@@ -99,11 +114,18 @@ export type PreparedGatewayRouteExecution = Readonly<{
     text: string,
     sink: import('#/shared/reply/reply-drafting-progress').ReplyDraftingProgressSink,
   ): void
-  repairIssues?(): readonly ReplyBodyIssueCode[]
+  /** v2 rewrite issues, or a v3 first writer's repair faults. */
+  repairIssues?(): readonly (ReplyBodyIssueCode | ReplyRepairFault)[]
+  /**
+   * Reply drafting v3 writer and repair only, in process and never serialised:
+   * whether the last answer passed every safety, privacy, relevance and language
+   * check and failed only on allowlisted repairable style faults.
+   */
+  writerStyleFailure?(): boolean
 }>
 
 export type AiGatewayRoutePreparer = Readonly<{
-  prepare(request: AiGatewayRouteRequestV1): PreparedGatewayRouteExecution
+  prepare(request: AiGatewayRequest): PreparedGatewayRouteExecution
 }>
 
 export type GatewayExecutionResult<T> =
@@ -119,3 +141,4 @@ export type GatewayExecutionResult<T> =
     }>
 
 import type { ReplyBodyIssueCode } from '#/shared/domain/reply-body-lint-policy'
+import type { ReplyRepairFault } from '#/shared/domain/reply-drafting-v3'

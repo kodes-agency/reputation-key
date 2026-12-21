@@ -37,7 +37,7 @@ import type { ReplyWriter } from '../replies/reply-writer.port.server'
 /** Why the claim ends the cycle instead of taking it. */
 export type UnclaimableCause = Extract<
   ReviewReplyPublicationCancelled['cause'],
-  'policy' | 'ai_draft_withdrawn'
+  'policy' | 'ai_draft_withdrawn' | 'source_changed'
 >
 
 /**
@@ -57,6 +57,7 @@ export async function cancelUnclaimablePublication(
   at: Date,
   cause: UnclaimableCause,
   replyEffects: ReplyScopeEffects,
+  reviewed?: Readonly<{ details?: unknown }>,
 ): Promise<null> {
   const cancellation = cancelledPublication(reply)
   if (!cancellation) return null
@@ -69,11 +70,12 @@ export async function cancelUnclaimablePublication(
     ['authorized'],
     {
       ...cancellation,
+      ...(reviewed?.details !== undefined ? { detailBlocks: reviewed.details } : {}),
       updatedAt: at,
     },
   )
   if (!cancelled) return null
-  if (cancelled.publicationAttempts > 0) {
+  if (!reviewed && cancelled.publicationAttempts > 0) {
     await updateCurrentAttempt(tx, cancelled, {
       outcome: 'superseded',
       confirmedObservationRevision: null,

@@ -18,6 +18,11 @@ import {
   ReplyMessagePublishAction,
   ReplyMessagePublishFeedback,
 } from './reply-message-publish-action'
+import {
+  ReviewedFeedback,
+  ReviewedReturnAction,
+  type ReturnOffer,
+} from './reviewed-return'
 
 /**
  * Which reply a confirmation is for: the reply, and the state revision of the
@@ -29,6 +34,10 @@ export type ReplyOnScreen = Readonly<{ id: string; stateRevision: number }>
 
 export type ReplyMessageActionsProps = Readonly<{
   actions: readonly ReplyMessageAction[]
+  /** Return to draft in place of approval or retry; see `reviewedGate`. */
+  returnOffer?: ReturnOffer | null
+  /** Why a publication control is missing under a reviewed decision. */
+  reviewedNotice?: string | null
   /** The SERVER copy of the reply — the same text the publish fence reads. */
   text: string
   /**
@@ -257,6 +266,7 @@ function RejectPanel({
  */
 export function ReplyMessageActions(props: ReplyMessageActionsProps): ReactNode {
   const { actions, text, shown, isSaving, draftChecks, onApprove, onReject } = props
+  const { returnOffer = null, reviewedNotice = null } = props
   const [showRejectInput, setShowRejectInput] = useState(false)
   const [rejectReason, setRejectReason] = useState('')
   const approvable = actions.includes('approve') ? shown : null
@@ -271,6 +281,7 @@ export function ReplyMessageActions(props: ReplyMessageActionsProps): ReactNode 
       : null
   const publishBlockedReasonId = useId()
   const rejectReasonId = useId()
+  const returnReasonsId = useId()
   const rejectReasonRef = useRef<HTMLTextAreaElement>(null)
   /**
    * The Reject trigger, so closing the panel can hand focus back to it.
@@ -297,7 +308,7 @@ export function ReplyMessageActions(props: ReplyMessageActionsProps): ReactNode 
     if (showRejectInput) rejectReasonRef.current?.focus()
   }, [showRejectInput])
 
-  if (actions.length === 0) return null
+  if (actions.length === 0 && returnOffer === null && reviewedNotice === null) return null
 
   return (
     <>
@@ -305,12 +316,21 @@ export function ReplyMessageActions(props: ReplyMessageActionsProps): ReactNode 
           that a check's answer or a reject took away by unmounting the
           focused button. */}
       <div data-reply-actions className="mt-3 flex flex-wrap items-center gap-2">
-        <ReplyMessagePublishAction
-          approvable={approvable}
+        {/* A changed guest input revokes the control. Unmount its hold too,
+            so the manager sees the new review as soon as the dialog closes. */}
+        {approvable && (
+          <ReplyMessagePublishAction
+            approvable={approvable}
+            isSaving={isSaving}
+            blockedReason={publishBlockedReason}
+            blockedReasonId={publishBlockedReasonId}
+            onApprove={onApprove}
+          />
+        )}
+        <ReviewedReturnAction
+          offer={returnOffer}
           isSaving={isSaving}
-          blockedReason={publishBlockedReason}
-          blockedReasonId={publishBlockedReasonId}
-          onApprove={onApprove}
+          reasonsId={returnReasonsId}
         />
         <RejectAction
           canReject={canReject}
@@ -328,6 +348,11 @@ export function ReplyMessageActions(props: ReplyMessageActionsProps): ReactNode 
         blockedReason={publishBlockedReason}
         blockedReasonId={publishBlockedReasonId}
         draftChecks={draftChecks}
+      />
+      <ReviewedFeedback
+        offer={returnOffer}
+        notice={reviewedNotice}
+        reasonsId={returnReasonsId}
       />
       <RejectPanel
         shown={showRejectInput}

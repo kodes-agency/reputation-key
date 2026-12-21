@@ -45,14 +45,17 @@ import { useActionMutation } from '#/components/hooks/use-action-mutation'
 import { Toaster } from '#/components/ui/sonner'
 import type { ReplyPublicationCheckResult } from '#/contexts/reputation/public-api'
 import { ServerFunctionError } from '#/shared/auth/server-function-error'
-import { organizationId, replyId, reviewId, userId } from '#/shared/domain/ids'
+import { replyId, userId } from '#/shared/domain/ids'
 import {
   formatCheckTime,
   REPLY_CHECK_COPY,
   replyCheckMutationOptions,
 } from './reply-check-feedback'
 import type { GoogleReviewLink } from '../../../inbox/ui/google-review-link'
-import { openConfirmation } from '../composer/reply-editor.stories.play'
+import {
+  openConfirmation,
+  pendingReplyFixture,
+} from '../composer/reply-editor.stories.play'
 import { ReplyMessage } from './reply-message'
 import { REPLY_CHIP_WORDS } from './reply-state-copy'
 import type { ReplyData } from '../composer/reply-status-view'
@@ -102,32 +105,7 @@ const PUBLISHED_AT = new Date('2026-09-11T09:20:00.000Z')
 const REJECTED_AT = new Date('2026-09-11T10:00:00.000Z')
 
 function makeReply(overrides: Partial<Reply> = {}): Reply {
-  return {
-    id: replyId(IDS.reply),
-    reviewId: reviewId(IDS.review),
-    organizationId: organizationId(IDS.organization),
-    text: REPLY_TEXT,
-    replyLanguageTag: 'en-Latn',
-    status: 'pending_approval',
-    source: 'internal',
-    createdBy: userId(IDS.author),
-    approvedBy: null,
-    rejectedBy: null,
-    rejectionReason: null,
-    aiGenerated: false,
-    stateRevision: 1,
-    submittedAt: SUBMITTED_AT,
-    approvedAt: null,
-    publishedAt: null,
-    publicationState: null,
-    publicationAttempts: 0,
-    publicationCycle: 0,
-    publicationLastErrorClass: null,
-    reconcileDueAt: null,
-    createdAt: SUBMITTED_AT,
-    updatedAt: SUBMITTED_AT,
-    ...overrides,
-  }
+  return pendingReplyFixture(IDS, REPLY_TEXT, SUBMITTED_AT, overrides)
 }
 
 /** An ambiguous publication whose automatic reads have ended: `Needs a check`. */

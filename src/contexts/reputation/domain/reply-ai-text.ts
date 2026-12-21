@@ -34,8 +34,17 @@
 //   - it moves the unedited text toward Google, so the binding must be current
 //     (submit, Confirm & Publish);
 //   - it is a manager writing the text, which ends the adoption: the Reply is
-//     recorded as human-authored and its AI provenance is cleared (a draft
-//     save, edit-and-republish);
+//     recorded as human-authored and its AI provenance is cleared
+//     (edit-and-republish);
+//   - it compares, under the lock, what a manager saves with the locked
+//     predecessor (a draft save). Other words are the manager writing the text
+//     and end the adoption as above. The same words (the existing canonical
+//     rule, the trimmed text) are not: on a draft nothing is written; on a
+//     rejected reply the save reopens it as a draft once, keeping its text,
+//     language, attachments, binding, authorship, original expiry and stale
+//     state. A changed language or other metadata on the same words is
+//     refused. A deliberate selection (an accepted suggestion, a guarded
+//     library template) is its own path, even when the words are equal;
 //   - it does neither, and never reads the binding (reject, delete, recording
 //     a provider confirmation, and Try publishing again, which changes no text
 //     and leaves the decision to the claim of the cycle it authorizes).
@@ -45,10 +54,11 @@
 // has publication evidence, from other contexts' transactions.
 //
 // Authorship is the durable record of where the text came from, and the
-// Organization export carries it. It changes only when the text does: a Reply
+// Organization export carries it. It changes only when the words do: a Reply
 // whose words are still the suggestion's stays `ai_assisted` through approval,
-// failure, a retry and publication, and becomes `human` through the one
-// mechanism a typed-over draft uses (reply-set-clause.server.ts, `aiGenerated: false`).
+// failure, a retry, an unchanged reopen and publication, and becomes `human`
+// through the one mechanism a typed-over draft uses (reply-set-clause.server.ts,
+// `aiGenerated: false`).
 
 import type { ReplyCommand } from './reply-command-preconditions'
 
@@ -57,12 +67,17 @@ export type AiTextRule =
   | 'needs_current_binding'
   /** A manager writes the text: the Reply becomes human-authored. */
   | 'ends_adoption'
+  /** A draft save: other words end the adoption; the same words keep the
+   * Reply's authorship, binding and expiry (a no-op on a draft, an unchanged
+   * reopen of a rejected reply). */
+  | 'compare_draft'
   /** Neither: the binding is not read and the authorship does not change. */
   | 'unaffected'
 
 const REPLY_COMMAND_AI_TEXT_RULES: Readonly<Record<ReplyCommand, AiTextRule>> = {
-  // Typing over an AI draft, or "Edit & resubmit" on a rejected one.
-  save_draft: 'ends_adoption',
+  // Typing over an AI draft ends the adoption; saving its words again, or
+  // reopening a rejected one unchanged, does not.
+  save_draft: 'compare_draft',
   submit: 'needs_current_binding',
   approve: 'needs_current_binding',
   // An approver must always be able to send a reply back.

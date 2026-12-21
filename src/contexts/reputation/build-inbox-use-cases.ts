@@ -13,6 +13,7 @@ import type { ReviewSourceLookupPort } from './inbox/review-source-lookup.port.s
 import type { ReplyLookupPort } from './inbox/reply-lookup.port.server'
 import type { AiReviewInsightsPort } from './inbox/ai-review-insights.port.server'
 import type { PropertyLookupPort } from './inbox/property-lookup.port.server'
+import type { ReadReplyDetailInputs } from './reviews/reply-detail-inputs.port.server'
 import type { StaffPublicApi } from '#/contexts/identity/public-api'
 import type { LoggerPort } from '#/shared/domain/logger.port'
 import type { InboxPublicApi } from './public-api'
@@ -64,6 +65,9 @@ type WireInput = Readonly<{
   responseTargetAuthority: ReviewResponseTargetAuthority
   reviewSourceLookup: ReviewSourceLookupPort
   replyLookup: ReplyLookupPort
+  /** Review detail only: the two primary reads around its snippet read. */
+  readReplyDetailInputs: ReadReplyDetailInputs
+  readReplyEditor?: import('./replies/reply-editor-inputs.contracts').ReadReplyEditor
   replyObservationAuthority: ReviewReplyObservationAuthority
   googleReviewCheck: CheckReviewOnGoogle
   googleCheckRateLimit: GoogleCheckRateLimitPort
@@ -159,6 +163,8 @@ export function wireUseCases(input: WireInput) {
       aiInsights: input.aiInsights,
       feedbackHandlingStore: input.feedbackHandlingStore,
       responseTargetStore: input.responseTargetStore,
+      readReplyDetailInputs: input.readReplyDetailInputs,
+      readReplyEditor: input.readReplyEditor,
       clock: input.clock,
     }),
     checkInboxReviewOnGoogle: checkInboxReviewOnGoogle({

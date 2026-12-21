@@ -7,6 +7,10 @@
 // The stores and adapters come in from the suite, so each suite keeps its own
 // wiring and this module stays free of context imports beyond types. Ids come
 // from the suite's own UUID prefix, so fixed ids never collide between files.
+//
+// Submit and approval take the proof a manager's command carries as an
+// explicit argument and hand it to the command store untouched. Nothing here
+// reads a newer reply pair or input UUID on a command's behalf.
 
 import { createHash, type KeyObject } from 'node:crypto'
 import { eq, sql } from 'drizzle-orm'
@@ -59,6 +63,7 @@ import type { createAtomicReviewCommandStore } from '../reviews/review-command-s
 import type { AiSuggestedDraftStore } from './ai-suggested-draft-store.port.server'
 import type { ReviewRepository } from '../reviews/review-repository.port.server'
 import type { createAtomicReplyCommandStore } from './reply-command-store.server'
+import type { ReviewedInput } from './reply-command-store.port.server'
 
 export const SOURCE_EPOCH = 2
 export const PROVIDER_PROFILE = 'private-beta-global-v2'
@@ -71,6 +76,24 @@ export const DAY_MS = 24 * 60 * MINUTE_MS
 const RELEASE_SHA = 'a'.repeat(40)
 
 export type ReplyStage = 'draft' | 'pending_approval' | 'authorized'
+
+/**
+ * The proof one manager command carries, passed to the command store as its
+ * separate `reviewed` argument: the named manager (`actor`), the reply pair
+ * their screen acknowledged (`expectedReply`) and the reply input UUID it
+ * displayed (`expectedInputVersion`). Build the pair from the result of the
+ * last read or acknowledged command, never from a fresh read.
+ */
+export type AiReplyCommandProof = ReviewedInput | typeof LEGACY_V4_PROOF
+
+/**
+ * The legacy v4 lifecycle: no proof, as v4 adoptions submitted and approved
+ * before the reviewed-publication cutover carry none. Only a store without
+ * publication checks accepts it. After the cutover a null proof is refused,
+ * and so is a v4 adoption with a real proof: only a v5 adoption has the writer
+ * origin a reviewed Submit checks (src/composition/writer-delivery.integration.test.ts).
+ */
+export const LEGACY_V4_PROOF = null
 
 export type SeededReply = Readonly<{
   property: PropertyId
@@ -301,11 +324,10 @@ export function createAiReplyAdoptionSeeder(config: AiReplyAdoptionFixtureConfig
     const operationId = nextId(4)
     const permitId = nextId(5)
     const now = new Date()
-    const [global, provider, capability] = await Promise.all([
-      controlHead('global'),
-      controlHead(`provider:${OPERATION_PROVIDER_PROFILE}`),
-      controlHead('capability:reply_drafting'),
-    ])
+    // The reviewed store also runs this fixture on one transaction client.
+    const global = await controlHead('global')
+    const provider = await controlHead(`provider:${OPERATION_PROVIDER_PROFILE}`)
+    const capability = await controlHead('capability:reply_drafting')
     await db
       .insert(aiOrganizationCostWindows)
       .values({
@@ -395,11 +417,12 @@ export function createAiReplyAdoptionSeeder(config: AiReplyAdoptionFixtureConfig
     return row.lineage
   }
 
-  /** Submit a draft for approval through the reply command store. */
+  /** Submit a draft for approval through the reply command store, with `proof`. */
   function submitForApproval(
     draft: Reply,
     property: PropertyId,
     now: Date,
+    proof: AiReplyCommandProof,
   ): Promise<Reply | null> {
     return config.replyCommandStore.submitReply(
       draft,
@@ -413,6 +436,41 @@ export function createAiReplyAdoptionSeeder(config: AiReplyAdoptionFixtureConfig
         occurredAt: now,
       }),
       now,
+      undefined,
+      proof ?? undefined,
+    )
+  }
+
+  /** Approve a pending reply for publication in its next cycle, with `proof`. */
+  function approveForPublication(
+    pending: Reply,
+    property: PropertyId,
+    now: Date,
+    proof: AiReplyCommandProof,
+  ): Promise<Reply | null> {
+    const facts = {
+      replyId: pending.id,
+      reviewId: pending.reviewId,
+      propertyId: property,
+      organizationId: ORG,
+      userId: APPROVER,
+      occurredAt: now,
+    }
+    return config.replyCommandStore.markPublicationAuthorized(
+      pending,
+      { status: 'approved', approvedBy: APPROVER, approvedAt: now },
+      {
+        lifecycleEvent: reviewReplyApproved({ ...facts, authorId: SUBMITTER }),
+        publicationIntent: reviewReplyPublicationRequested({
+          ...facts,
+          publicationCycle: pending.publicationCycle + 1,
+          sourceEpoch: SOURCE_EPOCH,
+          materialReviewRevision: 1,
+          baseObservationRevision: 0,
+        }),
+      },
+      now,
+      proof ?? undefined,
     )
   }
 
@@ -454,11 +512,15 @@ export function createAiReplyAdoptionSeeder(config: AiReplyAdoptionFixtureConfig
   }
 
   /**
-   * Adopt an AI suggestion for a fresh Review and take it as far as `stage`:
+   * Adopt a v4 AI suggestion for a fresh Review and take it as far as `stage`:
    * a draft, submitted for approval, or confirmed and waiting for the worker.
+   * Past a draft this is the legacy v4 lifecycle, so the caller names it
+   * (`LEGACY_V4_PROOF`); a reviewed command starts from the adopted draft and
+   * calls submitForApproval or approveForPublication with its own proof.
    */
   async function seedAiReply(
     stage: ReplyStage,
+    proof: typeof LEGACY_V4_PROOF,
     inProperty?: PropertyId,
   ): Promise<SeededReply> {
     const property = inProperty ?? (await seedProperty())
@@ -482,34 +544,12 @@ export function createAiReplyAdoptionSeeder(config: AiReplyAdoptionFixtureConfig
     }
     if (stage === 'draft') return { property, review, reply: accepted.reply, operationId }
 
-    const pending = await submitForApproval(accepted.reply, property, now)
+    const pending = await submitForApproval(accepted.reply, property, now, proof)
     if (!pending) throw new Error('AI-assisted draft could not be submitted')
     if (stage === 'pending_approval')
       return { property, review, reply: pending, operationId }
 
-    const facts = {
-      replyId: pending.id,
-      reviewId: review.id,
-      propertyId: property,
-      organizationId: ORG,
-      userId: APPROVER,
-      occurredAt: now,
-    }
-    const authorized = await config.replyCommandStore.markPublicationAuthorized(
-      pending,
-      { status: 'approved', approvedBy: APPROVER, approvedAt: now },
-      {
-        lifecycleEvent: reviewReplyApproved({ ...facts, authorId: SUBMITTER }),
-        publicationIntent: reviewReplyPublicationRequested({
-          ...facts,
-          publicationCycle: 1,
-          sourceEpoch: SOURCE_EPOCH,
-          materialReviewRevision: 1,
-          baseObservationRevision: 0,
-        }),
-      },
-      now,
-    )
+    const authorized = await approveForPublication(pending, property, now, proof)
     if (authorized?.publicationState !== 'authorized') {
       throw new Error('AI-assisted reply could not be confirmed for publication')
     }
@@ -654,6 +694,7 @@ export function createAiReplyAdoptionSeeder(config: AiReplyAdoptionFixtureConfig
     seedOperation,
     authorizationLineage,
     submitForApproval,
+    approveForPublication,
     seedAiReply,
     storedReply,
     replyRows,

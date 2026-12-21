@@ -115,6 +115,7 @@ export function createContainerDisposer(
     shutdown?: ContainerShutdown
     jobQueue?: { close(): Promise<void> }
     backgroundQueue?: { close(): Promise<void> }
+    replyWebCredentials?: { dispose(): void }
     providerEphemeralRedis?: { quit(): Promise<unknown> }
     opsQueues?: { domainEvents?: { close(): Promise<void> } }
   },
@@ -133,6 +134,7 @@ export function createContainerDisposer(
         label: 'provider-redis',
         release: () => container.providerEphemeralRedis?.quit(),
       },
+      { label: 'reply-web', release: () => container.replyWebCredentials?.dispose() },
       { label: 'container', release: () => container.shutdown?.run() },
     ],
     logger,

@@ -1240,6 +1240,49 @@ $$;
 
 
 --
+-- Name: follow_reply_selection_source_v1(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION "public"."follow_reply_selection_source_v1"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'pg_catalog', 'public'
+    AS $$
+DECLARE
+  checked_at timestamptz := clock_timestamp();
+BEGIN
+  -- Runs after rotate_reply_input_version_v1 has settled NEW's version.
+  -- Touches only selections: never the reply, its text or any counter.
+  IF NEW.reply_input_version IS DISTINCT FROM OLD.reply_input_version
+    OR OLD.content_expires_at <= checked_at
+    OR NEW.content_expires_at <= checked_at
+    OR ROW(NEW.organization_id, NEW.property_id, NEW.review_id)
+       IS DISTINCT FROM ROW(OLD.organization_id, OLD.property_id, OLD.review_id)
+  THEN
+    DELETE FROM public.reply_local_selections s
+     WHERE s.organization_id = OLD.organization_id
+       AND s.property_id = OLD.property_id
+       AND s.review_id = OLD.review_id;
+    RETURN NEW;
+  END IF;
+  -- A routine refresh cannot retire an expired selection. The bounded
+  -- retention sweep handles its own deadline and respects organization holds.
+  -- Source invalidation above is independent of that deadline.
+  -- A shorter source deadline shortens the selection. A renewal never
+  -- extends it here; the owning writer may do so under the guard below.
+  IF NEW.content_expires_at < OLD.content_expires_at THEN
+    UPDATE public.reply_local_selections s
+       SET expires_at = NEW.content_expires_at
+     WHERE s.organization_id = OLD.organization_id
+       AND s.property_id = OLD.property_id
+       AND s.review_id = OLD.review_id
+       AND s.expires_at > NEW.content_expires_at;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+--
 -- Name: authorization_execution_permits; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1822,6 +1865,61 @@ $$;
 
 
 --
+-- Name: guard_reply_local_selection_v1(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION "public"."guard_reply_local_selection_v1"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'pg_catalog', 'public'
+    AS $$
+DECLARE
+  checked_at timestamptz;
+  source_version uuid;
+  source_deadline timestamptz;
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    IF ROW(NEW.selection_id, NEW.organization_id, NEW.property_id, NEW.review_id,
+           NEW.reply_id, NEW.input_version, NEW.route, NEW.choice)
+       IS DISTINCT FROM
+       ROW(OLD.selection_id, OLD.organization_id, OLD.property_id, OLD.review_id,
+           OLD.reply_id, OLD.input_version, OLD.route, OLD.choice)
+    THEN
+      RAISE EXCEPTION 'A reply selection is replaced, never rewritten';
+    END IF;
+    IF NEW.expires_at <= OLD.expires_at THEN
+      RETURN NEW;
+    END IF;
+  END IF;
+  SELECT c.reply_input_version, c.content_expires_at
+    INTO source_version, source_deadline
+    FROM public.review_source_contents c
+   WHERE c.review_id = NEW.review_id
+     AND c.organization_id = NEW.organization_id
+     AND c.property_id = NEW.property_id
+     FOR SHARE;
+  -- The source read can wait behind a concurrent update or deletion.
+  checked_at := clock_timestamp();
+  IF TG_OP = 'UPDATE' AND OLD.expires_at <= checked_at THEN
+    RAISE EXCEPTION 'An expired reply selection cannot be renewed';
+  END IF;
+  IF NEW.expires_at <= checked_at THEN
+    RAISE EXCEPTION 'A reply selection must end in the future';
+  END IF;
+  IF NOT FOUND OR source_version IS DISTINCT FROM NEW.input_version THEN
+    RAISE EXCEPTION 'A reply selection needs its current review input';
+  END IF;
+  IF source_deadline <= checked_at THEN
+    RAISE EXCEPTION 'A reply selection needs a live review input';
+  END IF;
+  IF NEW.expires_at > source_deadline THEN
+    RAISE EXCEPTION 'A reply selection cannot outlive its review input';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+--
 -- Name: guard_review_lifecycle_recovery_execution_v1(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2032,6 +2130,7 @@ $$;
 
 CREATE FUNCTION "public"."increment_reply_state_revision"() RETURNS "trigger"
     LANGUAGE "plpgsql"
+    SET "search_path" TO 'pg_catalog', 'public'
     AS $$
 DECLARE
   material_change boolean;
@@ -2070,6 +2169,41 @@ BEGIN
     OR NEW."source" IS DISTINCT FROM OLD."source"
   THEN
     RAISE EXCEPTION 'Reply ownership and source are immutable';
+  END IF;
+
+  IF OLD.origin_kind = 'provider' AND NEW.origin_kind = 'provider'
+    AND ((NEW.origin_operation_id IS NOT DISTINCT FROM OLD.origin_operation_id
+          AND (NEW.adoption_id IS DISTINCT FROM OLD.adoption_id
+               OR NEW.ai_draft_expires_at IS DISTINCT FROM OLD.ai_draft_expires_at
+               OR NEW.origin_writer IS DISTINCT FROM OLD.origin_writer))
+         OR (NEW.origin_operation_id IS DISTINCT FROM OLD.origin_operation_id
+             AND NEW.adoption_id IS NOT DISTINCT FROM OLD.adoption_id)) THEN
+    RAISE EXCEPTION 'Provider adoption is immutable';
+  END IF;
+
+  IF OLD.status = 'pending_approval' THEN
+    IF NEW.status <> 'pending_approval' THEN
+      NEW.submitted_input_version := NULL;
+    ELSIF NEW.submitted_input_version IS DISTINCT FROM OLD.submitted_input_version
+      AND NOT (NEW.submitted_input_version IS NULL AND NEW.text = ''
+        AND NEW.origin_kind IS NULL AND NEW.submitted_by IS NULL) THEN
+      RAISE EXCEPTION 'Reviewed submission input is immutable';
+    END IF;
+  END IF;
+
+  -- A body edit ends the previous proof. A new approved selection can have
+  -- identical public text. Its identity, never an RPC nonce, distinguishes it.
+  IF NEW.text IS DISTINCT FROM OLD.text AND (
+    (OLD.origin_kind = 'local' AND NEW.origin_kind = 'local' AND NEW.origin_selection_id IS NOT DISTINCT FROM OLD.origin_selection_id)
+    OR (OLD.origin_kind = 'provider' AND NEW.origin_kind = 'provider' AND NEW.origin_operation_id IS NOT DISTINCT FROM OLD.origin_operation_id)
+  ) THEN
+    NEW.origin_kind := 'manual';
+    NEW.origin_input_version := NULL;
+    NEW.origin_selection_id := NULL;
+    NEW.adoption_id := NULL;
+    NEW.origin_writer := NULL;
+    NEW.authorship := 'human';
+    NEW.ai_generated := false;
   END IF;
 
   IF NEW."source" = 'google_sync' THEN
@@ -2120,11 +2254,32 @@ BEGIN
     NEW."origin_concrete_language_tag" := NULL;
     NEW."origin_template_group" := NULL;
     NEW."ai_draft_expires_at" := NULL;
+    NEW.adoption_id := NULL;
+    NEW.origin_writer := NULL;
+    IF NEW.origin_kind = 'provider' THEN
+      NEW.origin_kind := 'manual';
+      NEW.origin_input_version := NULL;
+    END IF;
+    IF NEW.text = '' THEN
+      NEW.origin_input_version := NULL;
+      NEW.origin_selection_id := NULL;
+      NEW.origin_kind := NULL;
+      NEW.detail_blocks := NULL;
+    END IF;
   END IF;
 
   material_change := NEW."source" = 'internal' AND (
     NEW."text" IS DISTINCT FROM OLD."text"
     OR NEW."status" IS DISTINCT FROM OLD."status"
+    OR NEW."origin_kind" IS DISTINCT FROM OLD."origin_kind"
+    OR NEW."origin_input_version" IS DISTINCT FROM OLD."origin_input_version"
+    OR NEW."origin_selection_id" IS DISTINCT FROM OLD."origin_selection_id"
+    OR NEW."adoption_id" IS DISTINCT FROM OLD."adoption_id"
+    OR NEW."origin_writer" IS DISTINCT FROM OLD."origin_writer"
+    OR NEW."detail_blocks" IS DISTINCT FROM OLD."detail_blocks"
+    OR ((OLD.origin_kind IS NOT NULL OR NEW.origin_kind IS NOT NULL)
+      AND NEW."reply_language_tag" IS DISTINCT FROM OLD."reply_language_tag")
+    OR NEW."submitted_input_version" IS DISTINCT FROM OLD."submitted_input_version"
     OR NEW."authorship" IS DISTINCT FROM OLD."authorship"
     OR NEW."origin_operation_id" IS DISTINCT FROM OLD."origin_operation_id"
     OR NEW."origin_source_epoch" IS DISTINCT FROM OLD."origin_source_epoch"
@@ -2189,6 +2344,7 @@ $$;
 
 CREATE FUNCTION "public"."invalidate_ai_reply_adoption_v1"() RETURNS "trigger"
     LANGUAGE "plpgsql"
+    SET "search_path" TO 'pg_catalog', 'public'
     AS $$
 DECLARE
   origin_operation_id_value uuid;
@@ -2205,6 +2361,14 @@ BEGIN
     invalidated :=
       NEW."text" IS DISTINCT FROM OLD."text"
       OR NEW."authorship" IS DISTINCT FROM OLD."authorship"
+      OR NEW."origin_kind" IS DISTINCT FROM OLD."origin_kind"
+      OR NEW."origin_input_version" IS DISTINCT FROM OLD."origin_input_version"
+      OR NEW."origin_selection_id" IS DISTINCT FROM OLD."origin_selection_id"
+      OR NEW."adoption_id" IS DISTINCT FROM OLD."adoption_id"
+      OR NEW."origin_writer" IS DISTINCT FROM OLD."origin_writer"
+      OR NEW."detail_blocks" IS DISTINCT FROM OLD."detail_blocks"
+      OR ((OLD.origin_kind IS NOT NULL OR NEW.origin_kind IS NOT NULL)
+        AND NEW."reply_language_tag" IS DISTINCT FROM OLD."reply_language_tag")
       OR NEW."origin_operation_id" IS DISTINCT FROM OLD."origin_operation_id"
       OR NEW."origin_source_epoch" IS DISTINCT FROM OLD."origin_source_epoch"
       OR NEW."origin_source_revision" IS DISTINCT FROM OLD."origin_source_revision"
@@ -3863,7 +4027,7 @@ CREATE TABLE "public"."ai_draft_measurements" (
     "created_at" timestamp with time zone NOT NULL,
     "undone_at" timestamp with time zone,
     CONSTRAINT "ai_draft_measurements_bounds" CHECK ((("provider_attempts" >= 1) AND ("provider_attempts" <= 2) AND ("latency_ms" >= 0) AND ("base_reply_revision" >= 0) AND ("base_reply_revision" <= '9007199254740991'::bigint))),
-    CONSTRAINT "ai_draft_measurements_contract_valid" CHECK ((("contract")::"text" = ANY (ARRAY['v1'::"text", 'v2'::"text"]))),
+    CONSTRAINT "ai_draft_measurements_contract_valid" CHECK (((("contract")::"text" = ANY ((ARRAY['v1'::character varying, 'v2'::character varying])::"text"[])) OR ((("contract")::"text" = 'v3'::"text") AND (("rating_band")::"text" = 'unrecorded'::"text") AND ("case" IS NULL)))),
     CONSTRAINT "ai_draft_measurements_edit_valid" CHECK ((("edit_distance" IS NULL) OR (("edit_distance" >= (0)::double precision) AND ("edit_distance" <= (1)::double precision)))),
     CONSTRAINT "ai_draft_measurements_intent_valid" CHECK ((("intent")::"text" = ANY (ARRAY['explicit'::"text", 'background'::"text"]))),
     CONSTRAINT "ai_draft_measurements_outcome_valid" CHECK ((("outcome")::"text" = ANY (ARRAY['ready'::"text", 'refused'::"text"]))),
@@ -7312,7 +7476,7 @@ CREATE TABLE "public"."replies" (
     "detail_blocks" "jsonb",
     "adoption_id" "uuid",
     CONSTRAINT "replies_adoption_identity_valid" CHECK ((("adoption_id" IS NOT NULL) = (NOT (("origin_kind")::"text" IS DISTINCT FROM 'provider'::"text")))),
-    CONSTRAINT "replies_ai_provenance_valid" CHECK (((("authorship" = 'ai_assisted'::"public"."reply_authorship") AND ("origin_operation_id" IS NOT NULL) AND ("origin_source_epoch" >= 0) AND ("origin_source_revision" >= 1) AND (("origin_base_reply_state_revision" >= 0) AND ("origin_base_reply_state_revision" <= '9007199254740991'::bigint)) AND ("origin_reply_drafting_epoch" >= 1) AND ("origin_property_profile_version" >= 1) AND (((("origin_ai_profile_version")::"text" = 'reply-suggestion-v1'::"text") AND (("origin_reply_template_id")::"text" = ANY ((ARRAY['appreciation_positive'::character varying, 'appreciation_neutral'::character varying, 'recovery_service'::character varying, 'acknowledge_concern'::character varying])::"text"[])) AND (("origin_reply_template_catalogue_version")::"text" = 'gbp-reply-template-catalogue-v1'::"text") AND (("origin_reply_template_catalogue_digest")::"text" = 'ff5f572e9c8ce06fc384bdc4cdd911457510fdd0daed571a53d2348faa8bd89f'::"text")) OR ((("origin_ai_profile_version")::"text" = ANY ((ARRAY['reply-draft-v1'::character varying, 'reply-draft-v2'::character varying, 'reply-draft-v3'::character varying])::"text"[])) AND ("origin_reply_template_id" IS NULL) AND ("origin_reply_template_catalogue_version" IS NULL) AND ("origin_reply_template_catalogue_digest" IS NULL) AND (("origin_template_group")::"text" = ANY ((ARRAY['en-Latn'::character varying, 'bg-Cyrl'::character varying])::"text"[]))) OR ((("origin_ai_profile_version")::"text" = 'reply-draft-v4'::"text") AND ("origin_reply_template_id" IS NULL) AND ("origin_reply_template_catalogue_version" IS NULL) AND ("origin_reply_template_catalogue_digest" IS NULL) AND (("origin_template_group")::"text" = ANY ((ARRAY['en-Latn'::character varying, 'es-Latn'::character varying, 'bg-Cyrl'::character varying])::"text"[])))) AND (("origin_template_group")::"text" = ANY ((ARRAY['en-Latn'::character varying, 'es-Latn'::character varying, 'fr-Latn'::character varying, 'de-Latn'::character varying, 'pt-Latn'::character varying, 'it-Latn'::character varying, 'nl-Latn'::character varying, 'pl-Latn'::character varying, 'tr-Latn'::character varying, 'uk-Cyrl'::character varying, 'ru-Cyrl'::character varying, 'ar-Arab'::character varying, 'he-Hebr'::character varying, 'hi-Deva'::character varying, 'bn-Beng'::character varying, 'ta-Taml'::character varying, 'th-Thai'::character varying, 'vi-Latn'::character varying, 'id-Latn'::character varying, 'zh-Hans'::character varying, 'zh-Hant'::character varying, 'ja-Jpan'::character varying, 'ko-Kore'::character varying, 'bg-Cyrl'::character varying])::"text"[])) AND ((("origin_concrete_language_tag")::"text" = ("origin_template_group")::"text") OR (("origin_concrete_language_tag")::"text" ~~ (("origin_template_group")::"text" || '-%'::"text"))) AND ("ai_draft_expires_at" IS NOT NULL)) OR (("origin_operation_id" IS NULL) AND ("origin_source_epoch" IS NULL) AND ("origin_source_revision" IS NULL) AND ("origin_base_reply_state_revision" IS NULL) AND ("origin_reply_drafting_epoch" IS NULL) AND ("origin_property_profile_version" IS NULL) AND ("origin_ai_profile_version" IS NULL) AND ("origin_reply_template_id" IS NULL) AND ("origin_reply_template_catalogue_version" IS NULL) AND ("origin_reply_template_catalogue_digest" IS NULL) AND ("origin_concrete_language_tag" IS NULL) AND ("origin_template_group" IS NULL) AND ("ai_draft_expires_at" IS NULL)))),
+    CONSTRAINT "replies_ai_provenance_valid" CHECK (((("authorship" = 'ai_assisted'::"public"."reply_authorship") AND ("origin_operation_id" IS NOT NULL) AND ("origin_source_epoch" >= 0) AND ("origin_source_revision" >= 1) AND (("origin_base_reply_state_revision" >= 0) AND ("origin_base_reply_state_revision" <= '9007199254740991'::bigint)) AND ("origin_reply_drafting_epoch" >= 1) AND ("origin_property_profile_version" >= 1) AND (((("origin_ai_profile_version")::"text" = 'reply-suggestion-v1'::"text") AND (("origin_reply_template_id")::"text" = ANY ((ARRAY['appreciation_positive'::character varying, 'appreciation_neutral'::character varying, 'recovery_service'::character varying, 'acknowledge_concern'::character varying])::"text"[])) AND (("origin_reply_template_catalogue_version")::"text" = 'gbp-reply-template-catalogue-v1'::"text") AND (("origin_reply_template_catalogue_digest")::"text" = 'ff5f572e9c8ce06fc384bdc4cdd911457510fdd0daed571a53d2348faa8bd89f'::"text")) OR ((("origin_ai_profile_version")::"text" = ANY ((ARRAY['reply-draft-v1'::character varying, 'reply-draft-v2'::character varying, 'reply-draft-v3'::character varying])::"text"[])) AND ("origin_reply_template_id" IS NULL) AND ("origin_reply_template_catalogue_version" IS NULL) AND ("origin_reply_template_catalogue_digest" IS NULL) AND (("origin_template_group")::"text" = ANY ((ARRAY['en-Latn'::character varying, 'bg-Cyrl'::character varying])::"text"[]))) OR ((("origin_ai_profile_version")::"text" = 'reply-draft-v4'::"text") AND ("origin_reply_template_id" IS NULL) AND ("origin_reply_template_catalogue_version" IS NULL) AND ("origin_reply_template_catalogue_digest" IS NULL) AND (("origin_template_group")::"text" = ANY ((ARRAY['en-Latn'::character varying, 'es-Latn'::character varying, 'bg-Cyrl'::character varying])::"text"[]))) OR ((("origin_ai_profile_version")::"text" = 'reply-draft-v5'::"text") AND ("origin_reply_template_id" IS NULL) AND ("origin_reply_template_catalogue_version" IS NULL) AND ("origin_reply_template_catalogue_digest" IS NULL) AND ("num_nonnulls"("origin_source_epoch", "origin_source_revision", "origin_base_reply_state_revision", "origin_reply_drafting_epoch", "origin_property_profile_version", "origin_template_group") = 6) AND (("origin_template_group")::"text" = ANY ((ARRAY['en-Latn'::character varying, 'es-Latn'::character varying, 'bg-Cyrl'::character varying])::"text"[])))) AND (("origin_template_group")::"text" = ANY ((ARRAY['en-Latn'::character varying, 'es-Latn'::character varying, 'fr-Latn'::character varying, 'de-Latn'::character varying, 'pt-Latn'::character varying, 'it-Latn'::character varying, 'nl-Latn'::character varying, 'pl-Latn'::character varying, 'tr-Latn'::character varying, 'uk-Cyrl'::character varying, 'ru-Cyrl'::character varying, 'ar-Arab'::character varying, 'he-Hebr'::character varying, 'hi-Deva'::character varying, 'bn-Beng'::character varying, 'ta-Taml'::character varying, 'th-Thai'::character varying, 'vi-Latn'::character varying, 'id-Latn'::character varying, 'zh-Hans'::character varying, 'zh-Hant'::character varying, 'ja-Jpan'::character varying, 'ko-Kore'::character varying, 'bg-Cyrl'::character varying])::"text"[])) AND ((("origin_concrete_language_tag")::"text" = ("origin_template_group")::"text") OR (("origin_concrete_language_tag")::"text" ~~ (("origin_template_group")::"text" || '-%'::"text"))) AND ("ai_draft_expires_at" IS NOT NULL)) OR (("origin_operation_id" IS NULL) AND ("origin_source_epoch" IS NULL) AND ("origin_source_revision" IS NULL) AND ("origin_base_reply_state_revision" IS NULL) AND ("origin_reply_drafting_epoch" IS NULL) AND ("origin_property_profile_version" IS NULL) AND ("origin_ai_profile_version" IS NULL) AND ("origin_reply_template_id" IS NULL) AND ("origin_reply_template_catalogue_version" IS NULL) AND ("origin_reply_template_catalogue_digest" IS NULL) AND ("origin_concrete_language_tag" IS NULL) AND ("origin_template_group" IS NULL) AND ("ai_draft_expires_at" IS NULL)))),
     CONSTRAINT "replies_authorship_valid" CHECK (((("source" = 'google_sync'::"public"."reply_source") AND ("authorship" IS NULL) AND ("ai_generated" = false)) OR (("source" = 'internal'::"public"."reply_source") AND ("authorship" IS NOT NULL) AND ((("ai_generated" = false) AND ("authorship" = 'human'::"public"."reply_authorship")) OR (("ai_generated" = true) AND ("authorship" = 'ai_assisted'::"public"."reply_authorship")))))),
     CONSTRAINT "replies_delivery_origin_valid" CHECK ((((("origin_kind" IS NULL) AND ("origin_input_version" IS NULL) AND ("origin_selection_id" IS NULL) AND ("origin_writer" IS NULL) AND (("origin_ai_profile_version")::"text" IS DISTINCT FROM 'reply-draft-v5'::"text")) OR (("source" = 'internal'::"public"."reply_source") AND ("template_layer" IS NULL) AND ("template_ref" IS NULL) AND ("template_revision" IS NULL) AND ("template_wording_key" IS NULL) AND (((("origin_kind")::"text" = 'manual'::"text") AND ("authorship" = 'human'::"public"."reply_authorship") AND ("origin_input_version" IS NULL) AND ("origin_selection_id" IS NULL) AND ("origin_writer" IS NULL)) OR ((("origin_kind")::"text" = 'local'::"text") AND ("authorship" = 'human'::"public"."reply_authorship") AND ("origin_input_version" IS NOT NULL) AND ("origin_selection_id" IS NOT NULL) AND ("origin_writer" IS NULL) AND ("reply_language_tag" IS NOT NULL)) OR ((("origin_kind")::"text" = 'provider'::"text") AND ("authorship" = 'ai_assisted'::"public"."reply_authorship") AND ("origin_input_version" IS NOT NULL) AND ("origin_selection_id" IS NULL) AND ("origin_operation_id" IS NOT NULL) AND (("origin_ai_profile_version")::"text" = 'reply-draft-v5'::"text") AND ("reply_language_tag" IS NOT NULL) AND (("origin_concrete_language_tag")::"text" = ("reply_language_tag")::"text") AND ("origin_writer" IS NOT NULL) AND ("jsonb_typeof"("origin_writer") = 'object'::"text") AND (("origin_writer" ->> 'version'::"text") = '5'::"text") AND (("octet_length"(("origin_writer")::"text") >= 16) AND ("octet_length"(("origin_writer")::"text") <= 8192)))))) IS TRUE)),
     CONSTRAINT "replies_detail_blocks_valid" CHECK ((("detail_blocks" IS NULL) OR (("origin_kind" IS NOT NULL) AND
@@ -9545,6 +9709,14 @@ ALTER TABLE ONLY "public"."reply_ai_frame_reservations"
 
 ALTER TABLE "public"."review_source_contents"
     ADD CONSTRAINT "reply_input_version_present" CHECK (("reply_input_version" IS NOT NULL)) NOT VALID;
+
+
+--
+-- Name: review_source_contents reply_input_version_scope_unique; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY "public"."review_source_contents"
+    ADD CONSTRAINT "reply_input_version_scope_unique" UNIQUE ("organization_id", "property_id", "review_id", "reply_input_version");
 
 
 --
@@ -12915,6 +13087,13 @@ CREATE TRIGGER "replies_invalidate_ai_adoption" AFTER DELETE OR UPDATE ON "publi
 
 
 --
+-- Name: reply_local_selections reply_local_selections_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER "reply_local_selections_guard" BEFORE INSERT OR UPDATE ON "public"."reply_local_selections" FOR EACH ROW EXECUTE FUNCTION "public"."guard_reply_local_selection_v1"();
+
+
+--
 -- Name: review_lifecycle_recovery_executions review_lifecycle_recovery_executions_mutation_guard; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -12933,6 +13112,13 @@ CREATE TRIGGER "review_lifecycle_recovery_executions_truncate_guard" BEFORE TRUN
 --
 
 CREATE TRIGGER "review_source_contents_reply_input_version" BEFORE UPDATE ON "public"."review_source_contents" FOR EACH ROW EXECUTE FUNCTION "public"."rotate_reply_input_version_v1"();
+
+
+--
+-- Name: review_source_contents review_source_contents_reply_selection; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER "review_source_contents_reply_selection" BEFORE UPDATE ON "public"."review_source_contents" FOR EACH ROW EXECUTE FUNCTION "public"."follow_reply_selection_source_v1"();
 
 
 --
@@ -14492,6 +14678,14 @@ ALTER TABLE ONLY "public"."reply_ai_frame_reservations"
 
 ALTER TABLE ONLY "public"."reply_library_rotation"
     ADD CONSTRAINT "reply_library_rotation_property_tenant_fk" FOREIGN KEY ("organization_id", "property_id") REFERENCES "public"."properties"("organization_id", "id") ON DELETE RESTRICT;
+
+
+--
+-- Name: reply_local_selections reply_local_selections_input_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY "public"."reply_local_selections"
+    ADD CONSTRAINT "reply_local_selections_input_fk" FOREIGN KEY ("organization_id", "property_id", "review_id", "input_version") REFERENCES "public"."review_source_contents"("organization_id", "property_id", "review_id", "reply_input_version") ON UPDATE RESTRICT ON DELETE CASCADE;
 
 
 --

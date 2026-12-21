@@ -6,6 +6,7 @@ import {
   createAiGatewayRoutePreparer,
   type AiReplyOutputRefusal,
 } from '#/shared/ai-provider-control/route-preparer'
+import type { ReplyBodyIssueCode } from '#/shared/domain/reply-body-lint-policy'
 import { generateKeyPairSync } from 'node:crypto'
 import { expect, vi } from 'vitest'
 const REJECTED_V2_OUTPUT = {
@@ -88,7 +89,10 @@ async function createV2Harness(
                   ? 'policy_unavailable'
                   : 'output_invalid',
           retryAfterEpochMillis: null,
-          ...(outcome === 'hard' ? { rewriteIssues: [...rewriteIssues!()] } : {}),
+          // The v2 preparer reports v2 rewrite issues only; v3 repair faults never reach it.
+          ...(outcome === 'hard'
+            ? { rewriteIssues: [...rewriteIssues!()] as ReplyBodyIssueCode[] }
+            : {}),
         }
       const response = await base.dependencies.inference.generateReply(request, signal)
       if (response.status !== 'success') throw new Error('Expected fixture success')

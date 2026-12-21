@@ -1,11 +1,21 @@
+import type { BindPreparedCapacity } from '#/shared/ai-provider-control/contracts'
 import type { OrganizationId, PropertyId, UserId } from '#/shared/domain/ids'
 import type { AiAdmissionLane, AiAdmissionScope } from '../domain/admission-lanes'
+
+export type BindAdmissionExecution = (
+  operationId: string,
+  permitId: string,
+) => BindPreparedCapacity
 
 export type AiAdmissionClaim =
   | Readonly<{
       ok: true
       admissionId: string
       expiresAtEpochMillis: number
+      /** Only when the account counter actually held weight for this bound. */
+      latestDispatchEpochMillis?: number
+      /** Local capability for exactly one prepared request, never transport data. */
+      bindExecution?: BindAdmissionExecution
     }>
   | Readonly<{
       ok: false
@@ -42,7 +52,41 @@ export type AiAdmissionPort = Readonly<{
       headroom?: number
       /** Trusted drafting use case only; adds actor/Organization draft caps atomically. */
       backgroundDraftActorUserId?: UserId
+      /**
+       * The registered operation profile and provider deployment this call is
+       * sent under, both or neither. Server-supplied: the adapter resolves the
+       * weight, role and linked writer from them, never from the caller. A
+       * profile other than today's legacy ones is refused unless the adapter
+       * was given a trial policy that names it.
+       */
+      operationProfileVersion?: string
+      providerDeploymentProfileVersion?: string
+      /**
+       * The last instant the provider send may start, from the verified profile
+       * and the original request deadline. Required for new stage work, which
+       * is refused once it has passed; the account weight is held until one
+       * minute after it.
+       */
+      latestDispatchEpochMillis?: number
+      /** Opaque, server-scoped SHA-256 (64 lowercase hex) naming one user action. */
+      actionKey?: string
+      /** The action was already admitted interactively (its durable first stage). */
+      actionAlreadyAdmitted?: boolean
     }>,
   ): Promise<AiAdmissionClaim>
-  release(input: Readonly<{ admissionId: string }>): Promise<void>
+  release(
+    input: Readonly<{
+      admissionId: string
+      /**
+       * Under a trial policy only: proof the call was never sent frees its
+       * account weight; a confirmed send time holds it until a minute after
+       * that send. Omitted (or ambiguous) keeps the full bound.
+       */
+      dispatch?: AiAdmissionDispatchOutcome
+    }>,
+  ): Promise<void>
 }>
+
+export type AiAdmissionDispatchOutcome =
+  | 'not_sent'
+  | Readonly<{ sentAtEpochMillis: number }>

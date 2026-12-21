@@ -1,3 +1,4 @@
+import { ControlSize } from '#/components/ui/control-size'
 import { useRef, useState } from 'react'
 import { useStore } from '@tanstack/react-form'
 import { DialogErrorBanner } from '#/components/forms/dialog-error-banner'
@@ -18,16 +19,23 @@ import type {
   ReplyLibraryTemplateDto,
   SaveReplyTemplateInput,
 } from '#/contexts/reputation/library/contracts'
-import { checkReplyText } from '#/shared/reply-library/reply-checks'
-import { renderReply } from '#/shared/reply-library/render-reply'
 import {
   groupEditorWordings,
   useReplyTemplateEditorForm,
-  type EditorFinding,
   type EditorLanguage,
   type ReplyTemplateSaveAction,
 } from './reply-template-editor-form'
+import {
+  ratingWordingPicker,
+  templateBodyPreview,
+  templateEditorFindings,
+} from './reply-template-editor-preview'
 import { ReplyTemplateEditorView } from './reply-template-editor-view'
+
+const LANGUAGE_LABELS: Readonly<Record<EditorLanguage, string>> = {
+  'en-Latn': 'English',
+  'es-Latn': 'Español',
+}
 
 export type ReplyTemplateEditorProps = Readonly<{
   propertyId: string
@@ -109,6 +117,7 @@ function ReplyTemplateEditorBody(
   props: Omit<ReplyTemplateEditorProps, 'trigger'> & { onClose: () => void },
 ) {
   const { propertyName, propertyCount, library, template, action, onClose } = props
+  const reviewed = library.reviewedReplies === true
   const form = useReplyTemplateEditorForm(editorDefaults(props), action, onClose)
   // One selector per value: a selector that builds a new array re-renders forever.
   const values = useStore(form.store, (state) => state.values)
@@ -119,61 +128,31 @@ function ReplyTemplateEditorBody(
   const wordings = groupEditorWordings(values.wordings)
   const current = wordings[selected] ?? wordings[0] ?? null
   const body = current ? (language === 'en-Latn' ? current.en : current.es) : ''
-  const findings = wordings.flatMap((wording) => [
-    ...(wording.en.trim().length > 0
-      ? [
-          {
-            language: 'English',
-            ...checkReplyText({
-              text: wording.en,
-              kind: 'template_body',
-              rating: values.starsMin,
-              reviewKind: values.reviewKind,
-              languageGroup: 'en-Latn',
-              privacyMode: library.voice.privacyMode.value,
-              emojiAllowed: false,
-            }),
-          },
-        ]
-      : []),
-    ...(wording.es.trim().length > 0
-      ? [
-          {
-            language: 'Español',
-            ...checkReplyText({
-              text: wording.es,
-              kind: 'template_body',
-              rating: values.starsMin,
-              reviewKind: values.reviewKind,
-              languageGroup: 'es-Latn',
-              privacyMode: library.voice.privacyMode.value,
-              emojiAllowed: false,
-            }),
-          },
-        ]
-      : []),
-  ])
-  const blocks: EditorFinding[] = findings.flatMap((item) =>
-    item.blocks.map((finding) => ({ ...finding, language: item.language })),
-  )
-  const warnings: EditorFinding[] = findings.flatMap((item) =>
-    item.warnings.map((finding) => ({ ...finding, language: item.language })),
-  )
-  let preview = body
-  try {
-    preview = renderReply({
-      body,
-      voice: library.voice,
-      languageGroup: language,
-      rating: values.starsMax,
-      hasText: values.reviewKind === 'text',
-      reviewerDisplayName: 'Maria Lopez',
-      propertyDisplayName: propertyName,
-      choices: { closing: 0, signOff: 0, contactSentence: 0, emoji: 0 },
-    }).text
-  } catch {
-    /* Checks explain incomplete text while the editor stays usable. */
-  }
+  const privacyMode = library.voice.privacyMode.value
+  const { blocks, warnings } = templateEditorFindings({
+    wordings,
+    starsMin: values.starsMin,
+    starsMax: values.starsMax,
+    reviewKind: values.reviewKind,
+    privacyMode,
+    legacy: !reviewed,
+  })
+  const preview = templateBodyPreview({
+    body,
+    languageGroup: language,
+    reviewKind: values.reviewKind,
+    voice: library.voice,
+    ...(!reviewed ? { legacy: { propertyName, rating: values.starsMax } } : {}),
+  })
+  const picker =
+    reviewed && values.reviewKind === 'rating_only'
+      ? ratingWordingPicker({
+          body,
+          languageGroup: language,
+          starsMin: values.starsMin,
+          starsMax: values.starsMax,
+        })
+      : null
   const updateBody = (value: string) => {
     if (!current) return
     form.setFieldValue(
@@ -202,7 +181,9 @@ function ReplyTemplateEditorBody(
         <DialogHeader>
           <DialogTitle>{template ? 'Edit template' : 'Add template'}</DialogTitle>
           <DialogDescription>
-            Write the reply body only. The reply voice adds the greeting and signature.
+            {reviewed
+              ? 'Choose when this template applies and write its reply body.'
+              : 'Write the reply body only. The reply voice adds the greeting and signature.'}
           </DialogDescription>
         </DialogHeader>
         {template?.ref.startsWith('builtin:') ? (
@@ -223,6 +204,10 @@ function ReplyTemplateEditorBody(
           blocks={blocks}
           warnings={warnings}
           preview={preview}
+          picker={picker}
+          languageLabel={LANGUAGE_LABELS[language]}
+          privacyMode={privacyMode}
+          reviewed={reviewed}
           submissionAttempts={submissionAttempts}
         />
         <DialogErrorBanner error={action.error} />
@@ -245,11 +230,13 @@ function ReplyTemplateEditorBody(
 export function ReplyTemplateEditor(props: ReplyTemplateEditorProps) {
   const [open, setOpen] = useState(false)
   return (
-    <Dialog open={open} onOpenChange={setOpen} busy={props.action.isPending}>
-      <DialogTrigger asChild>{props.trigger}</DialogTrigger>
-      {open ? (
-        <ReplyTemplateEditorBody {...props} onClose={() => setOpen(false)} />
-      ) : null}
-    </Dialog>
+    <ControlSize value="touch">
+      <Dialog open={open} onOpenChange={setOpen} busy={props.action.isPending}>
+        <DialogTrigger asChild>{props.trigger}</DialogTrigger>
+        {open ? (
+          <ReplyTemplateEditorBody {...props} onClose={() => setOpen(false)} />
+        ) : null}
+      </Dialog>
+    </ControlSize>
   )
 }

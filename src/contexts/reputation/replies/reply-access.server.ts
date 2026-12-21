@@ -1,3 +1,4 @@
+import type { ReplyDeliveryScope } from './reply-editor-inputs.contracts'
 import type { StaffPublicApi } from '#/contexts/identity/public-api'
 import type { AuthContext } from '#/shared/domain/auth-context'
 import type { PropertyId, ReviewId } from '#/shared/domain/ids'
@@ -11,6 +12,27 @@ export type ReplyAccessDeps = Readonly<{
   reviewRepo: ReviewRepository
   staffPublicApi: StaffPublicApi
 }>
+
+export function deliveryForProperty<T extends { appliesTo?: ReplyDeliveryScope }>(
+  delivery: T | undefined,
+  {
+    organizationId,
+    propertyId,
+  }: Readonly<{ organizationId: string; propertyId: string }>,
+): T | undefined {
+  return delivery?.appliesTo && !delivery.appliesTo({ organizationId, propertyId })
+    ? undefined
+    : delivery
+}
+
+export function usesReviewedPublication(
+  { reviewedPublication }: { reviewedPublication?: boolean | ReplyDeliveryScope },
+  { organizationId, propertyId }: Review,
+): boolean {
+  return typeof reviewedPublication === 'function'
+    ? reviewedPublication({ organizationId, propertyId })
+    : reviewedPublication === true
+}
 
 export function requireReplyManager(ctx: AuthContext): void {
   if (!canForContext(ctx, 'reply.manage')) {

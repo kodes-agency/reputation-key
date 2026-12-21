@@ -45,3 +45,31 @@ export type ReplyScopeEffects = Readonly<{
 
 type OrganizationReplyRequest = Readonly<{ organizationId: string; occurredAt: Date }>
 type PropertyReplyRequest = OrganizationReplyRequest & Readonly<{ propertyId: string }>
+
+/**
+ * One Reply whose legacy layered library link retention may retire. Shared
+ * retention selects it and supplies the transaction; only the Reply writer
+ * changes the row.
+ */
+export type ReplyLibraryRetirementScope = Readonly<{
+  organizationId: string
+  propertyId: string
+  reviewId: string
+  replyId: string
+  stateRevision: number
+  publicationCycle: number
+}>
+
+export type ReplyLibraryRetirementResult =
+  | 'changed'
+  | 'already_clear'
+  | 'blocked'
+  | 'held'
+  | 'stale'
+
+export type ReplyLibraryRetirementEffects = Readonly<{
+  retireLegacyLibraryLinks(
+    tx: Tx,
+    scope: ReplyLibraryRetirementScope,
+  ): Promise<ReplyLibraryRetirementResult>
+}>

@@ -116,9 +116,20 @@ export type SupersededConstructDefinition = Readonly<{
   migration: string
 }>
 
-/** No known superseded definitions remain in the live construct file. */
+/** These definitions need reply columns added after the historical baseline. */
 export const SUPERSEDED_CONSTRUCT_DEFINITIONS: readonly SupersededConstructDefinition[] =
-  []
+  [
+    {
+      kind: 'function',
+      name: 'increment_reply_state_revision',
+      migration: '0184_reply_delivery_protection',
+    },
+    {
+      kind: 'function',
+      name: 'invalidate_ai_reply_adoption_v1',
+      migration: '0184_reply_delivery_protection',
+    },
+  ]
 
 /** Forward-only reconciliations; 0001 remains immutable historical SQL. */
 export const FORWARD_ONLY_CONSTRUCT_DEFINITIONS = [
@@ -159,6 +170,26 @@ export const MIGRATION_CREATED_CONSTRUCTS: readonly MigrationCreatedConstruct[] 
     kind: 'trigger',
     name: 'review_source_contents_reply_input_version',
     migration: '0180_review_reply_input_rotation',
+  },
+  {
+    kind: 'function',
+    name: 'follow_reply_selection_source_v1',
+    migration: '0182_reply_selection_source_guard',
+  },
+  {
+    kind: 'function',
+    name: 'guard_reply_local_selection_v1',
+    migration: '0182_reply_selection_source_guard',
+  },
+  {
+    kind: 'trigger',
+    name: 'review_source_contents_reply_selection',
+    migration: '0182_reply_selection_source_guard',
+  },
+  {
+    kind: 'trigger',
+    name: 'reply_local_selections_guard',
+    migration: '0182_reply_selection_source_guard',
   },
 ]
 

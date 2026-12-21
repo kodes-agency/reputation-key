@@ -1,3 +1,12 @@
+import { readLibrarySnapshot, templatesFromRows } from './reply-library-snapshot.server'
+import { guardTemplateLoad, lockTemplateOwner } from './template-load-guard.server'
+import {
+  findLibraryOrder,
+  pruneFrameOrders,
+  pruneTemplateOrders,
+} from './library-rotation.server'
+import { voiceFromRow, type MutableVoiceSettings } from './reply-voice-storage.server'
+import { executeScenarioCommand } from './scenario-voice-store.server'
 import { createReserveAiFrame } from './ai-frame-reservation.server'
 import { and, desc, eq, isNull, or, sql } from 'drizzle-orm'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
@@ -19,87 +28,21 @@ import {
   replies,
   reviews,
 } from '#/shared/db/schema/review.schema'
-import {
-  organizationId,
-  propertyId,
-  type OrganizationId,
-  type PropertyId,
-} from '#/shared/domain/ids'
+import { type OrganizationId, type PropertyId } from '#/shared/domain/ids'
 import type {
   ReplyVoiceField,
-  ReplyVoiceOverride,
   ReplyVoiceSettings,
 } from '#/shared/reply-library/reply-voice'
-import { isReviewTopicV3 } from '#/shared/analysis/review-topic-taxonomy'
 import { trace } from '#/shared/observability/trace'
 import { BUILTIN_REPLY_LIBRARY_VERSION_NUMBER } from '#/shared/reply-library/builtin-library'
 import type {
   ReplyLibraryRepository,
-  ReplyLibrarySnapshot,
   SaveReplyTemplateRecord,
   SaveReplyVoiceRecord,
-  StoredReplyTemplate,
-  StoredReplyTemplateVisibility,
-  StoredReplyVoice,
+  ScenarioVoiceAuthority,
 } from './reply-library-repository.port.server'
 import type { ReplyLibraryRef, ReplyLibraryScope } from './contracts'
 import { reviewError } from '../domain/review-errors'
-
-type VoiceRow =
-  | typeof organizationReplyVoices.$inferSelect
-  | typeof propertyReplyVoices.$inferSelect
-type MutableVoiceSettings = {
-  -readonly [Field in keyof ReplyVoiceSettings]?: ReplyVoiceSettings[Field]
-}
-
-const VOICE_FIELDS: readonly ReplyVoiceField[] = [
-  'useFirstName',
-  'privacyMode',
-  'greetingStyle',
-  'contact',
-  'emojiMode',
-  'emojiSet',
-  'signerName',
-  'signerTitle',
-  'businessNameShort',
-  'visitWordKey',
-]
-const VOICE_FIELD_SET = new Set<string>(VOICE_FIELDS)
-
-function voiceFromRow(row: VoiceRow, property: PropertyId | null): StoredReplyVoice {
-  const overriddenFields = row.overriddenFields.filter(
-    (field): field is ReplyVoiceField => VOICE_FIELD_SET.has(field),
-  )
-  const values: MutableVoiceSettings = {}
-  if (overriddenFields.includes('useFirstName'))
-    values.useFirstName = row.useFirstName ?? false
-  if (overriddenFields.includes('privacyMode'))
-    values.privacyMode = row.privacyMode ?? false
-  if (overriddenFields.includes('greetingStyle')) {
-    values.greetingStyle = {
-      positive: row.greetingPositive as 'hi' | 'hello' | 'dear',
-      negative: row.greetingNegative as 'hi' | 'hello' | 'dear',
-    }
-  }
-  if (overriddenFields.includes('contact')) values.contact = row.contact
-  if (overriddenFields.includes('emojiMode'))
-    values.emojiMode = row.emojiMode as 'off' | 'positive'
-  if (overriddenFields.includes('emojiSet')) values.emojiSet = row.emojiSet ?? []
-  if (overriddenFields.includes('signerName')) values.signerName = row.signerName
-  if (overriddenFields.includes('signerTitle')) values.signerTitle = row.signerTitle
-  if (overriddenFields.includes('businessNameShort'))
-    values.businessNameShort = row.businessNameShort
-  if (overriddenFields.includes('visitWordKey'))
-    values.visitWordKey = row.visitWordKey ?? 'visit'
-  return {
-    organizationId: organizationId(row.organizationId),
-    propertyId: property,
-    overriddenFields,
-    localized: row.localized as ReplyVoiceOverride['localized'],
-    version: row.version,
-    ...values,
-  }
-}
 
 function voiceValues(input: Partial<ReplyVoiceSettings>) {
   return {
@@ -130,86 +73,6 @@ function parseRef(ref: ReplyLibraryRef): {
     : { builtinKey: null, templateId: ref.slice('template:'.length) }
 }
 
-type TemplateJoined = Readonly<{
-  template: typeof replyTemplates.$inferSelect
-  revision: typeof replyTemplateRevisions.$inferSelect
-  wording: typeof replyTemplateWordings.$inferSelect | null
-}>
-
-function templatesFromRows(rows: readonly TemplateJoined[]): StoredReplyTemplate[] {
-  const grouped = new Map<string, StoredReplyTemplate>()
-  for (const { template, revision, wording } of rows) {
-    if (revision.topic !== null && !isReviewTopicV3(revision.topic)) {
-      throw reviewError('invalid_row', 'Reply template has an invalid topic')
-    }
-    if (revision.reviewKind !== 'text' && revision.reviewKind !== 'rating_only') {
-      throw reviewError('invalid_row', 'Reply template has an invalid review kind')
-    }
-    const current = grouped.get(template.id)
-    const mapped =
-      current ??
-      ({
-        id: template.id,
-        organizationId: organizationId(template.organizationId),
-        propertyId: template.propertyId === null ? null : propertyId(template.propertyId),
-        builtinKey: template.builtinKey,
-        basedOnTemplateId: template.basedOnTemplateId,
-        basedOnBuiltinVersion: template.basedOnBuiltinVersion,
-        revisionId: revision.id,
-        revision: revision.number,
-        revisionCreatedAt: revision.createdAt,
-        title: revision.title,
-        starsMin: revision.starsMin,
-        starsMax: revision.starsMax,
-        reviewKind: revision.reviewKind,
-        topic: revision.topic,
-        wordings: [],
-      } satisfies StoredReplyTemplate)
-    if (wording !== null) {
-      ;(mapped.wordings as { key: string; languageGroup: string; body: string }[]).push({
-        key: wording.wordingKey,
-        languageGroup: wording.languageGroup,
-        body: wording.body,
-      })
-    }
-    grouped.set(template.id, mapped)
-  }
-  return [...grouped.values()]
-}
-
-async function loadTemplates(
-  db: Database,
-  orgId: OrganizationId,
-  propId: PropertyId,
-): Promise<StoredReplyTemplate[]> {
-  const rows = await db
-    .select({
-      template: replyTemplates,
-      revision: replyTemplateRevisions,
-      wording: replyTemplateWordings,
-    })
-    .from(replyTemplates)
-    .innerJoin(
-      replyTemplateRevisions,
-      and(
-        eq(replyTemplateRevisions.id, replyTemplates.currentRevisionId),
-        eq(replyTemplateRevisions.templateId, replyTemplates.id),
-      ),
-    )
-    .leftJoin(
-      replyTemplateWordings,
-      eq(replyTemplateWordings.revisionId, replyTemplateRevisions.id),
-    )
-    .where(
-      and(
-        eq(replyTemplates.organizationId, orgId),
-        isNull(replyTemplates.archivedAt),
-        or(isNull(replyTemplates.propertyId), eq(replyTemplates.propertyId, propId)),
-      ),
-    )
-  return templatesFromRows(rows)
-}
-
 async function readTemplate(
   db: Pick<Database, 'select'>,
   orgId: OrganizationId,
@@ -237,7 +100,12 @@ async function readTemplate(
   return row ?? null
 }
 
-async function saveVoice(db: Database, clock: () => Date, input: SaveReplyVoiceRecord) {
+async function saveVoice(
+  db: Database,
+  clock: () => Date,
+  input: SaveReplyVoiceRecord,
+  authority?: ScenarioVoiceAuthority,
+) {
   // fallow-ignore-next-line complexity -- transactional account/property upsert keeps one lock and conflict boundary
   return db.transaction(async (tx) => {
     const [tenant] = await tx
@@ -247,6 +115,25 @@ async function saveVoice(db: Database, clock: () => Date, input: SaveReplyVoiceR
       .limit(1)
       .for('update')
     if (!tenant) return 'version_conflict' as const
+    const [property] = await tx
+      .select({ id: properties.id })
+      .from(properties)
+      .where(
+        and(
+          eq(properties.organizationId, input.organizationId),
+          eq(properties.id, input.propertyId),
+          isNull(properties.deletedAt),
+          eq(properties.lifecycleState, 'active'),
+        ),
+      )
+      .for('share')
+    if (!property) return 'version_conflict' as const
+    if (
+      authority &&
+      authority.appliesTo?.(input) !== false &&
+      !(await authority.authorize(tx, input, clock()))
+    )
+      throw reviewError('forbidden', 'Your access to reply settings changed.')
     const propertyScope = input.scope === 'property'
     const [current] = propertyScope
       ? await tx
@@ -313,6 +200,7 @@ async function saveVoice(db: Database, clock: () => Date, input: SaveReplyVoiceR
             .onConflictDoNothing()
             .returning()
       const row = inserted[0]
+      if (row) await pruneFrameOrders(tx, input)
       return row
         ? voiceFromRow(row, propertyScope ? input.propertyId : null)
         : ('version_conflict' as const)
@@ -339,6 +227,7 @@ async function saveVoice(db: Database, clock: () => Date, input: SaveReplyVoiceR
             ),
           )
           .returning()
+    if (updated[0]) await pruneFrameOrders(tx, input)
     return updated[0]
       ? voiceFromRow(updated[0], propertyScope ? input.propertyId : null)
       : ('version_conflict' as const)
@@ -352,6 +241,7 @@ async function saveTemplate(
 ) {
   // fallow-ignore-next-line complexity -- transactional create/derive/revise flow keeps one lock and revision boundary
   return db.transaction(async (tx) => {
+    await lockTemplateOwner(tx, input.organizationId)
     const base = input.base ? parseRef(input.base) : null
     if (input.scope === 'account' && base?.templateId) return 'base_unavailable' as const
     if (input.scope === 'property' && base?.templateId) {
@@ -497,6 +387,10 @@ async function saveTemplate(
       )
       .returning()
     if (!changed[0]) return 'version_conflict' as const
+    const ref: ReplyLibraryRef = changed[0].builtinKey
+      ? `builtin:${changed[0].builtinKey}`
+      : `template:${changed[0].basedOnTemplateId ?? templateId}`
+    await pruneTemplateOrders(tx, { ...input, ref })
     current = { template: changed[0], revision }
     return templatesFromRows(
       input.wordings.map((wording) => ({
@@ -516,66 +410,25 @@ async function saveTemplate(
 export const createReplyLibraryRepository = (
   db: Database,
   clock: () => Date,
+  authority?: ScenarioVoiceAuthority,
 ): ReplyLibraryRepository => ({
+  usesReviewedReplies: (organizationId, propertyId) =>
+    authority?.appliesTo?.({ organizationId, propertyId }) === true,
   reserveAiFrame: createReserveAiFrame(db),
-  loadSnapshot: (orgId, propId) =>
+  scenarioCommand: (request) =>
+    trace('replyLibrary.scenarioCommand', () =>
+      executeScenarioCommand(db, clock, authority, request),
+    ),
+  loadSnapshot: (orgId, propId, includeScenarios = false) =>
     trace('replyLibrary.loadSnapshot', async () => {
-      const [property] = await db
-        .select({
-          name: properties.name,
-          defaultReplyLanguage: properties.defaultReplyLanguage,
-        })
-        .from(properties)
-        .where(and(eq(properties.organizationId, orgId), eq(properties.id, propId)))
-        .limit(1)
-      if (!property) return null
-      const [[accountVoice], [propertyVoice], templates, visibilityRows] =
-        await Promise.all([
-          db
-            .select()
-            .from(organizationReplyVoices)
-            .where(eq(organizationReplyVoices.organizationId, orgId))
-            .limit(1),
-          db
-            .select()
-            .from(propertyReplyVoices)
-            .where(
-              and(
-                eq(propertyReplyVoices.organizationId, orgId),
-                eq(propertyReplyVoices.propertyId, propId),
-              ),
-            )
-            .limit(1),
-          loadTemplates(db, orgId, propId),
-          db
-            .select()
-            .from(replyTemplateVisibility)
-            .where(
-              and(
-                eq(replyTemplateVisibility.organizationId, orgId),
-                or(
-                  isNull(replyTemplateVisibility.propertyId),
-                  eq(replyTemplateVisibility.propertyId, propId),
-                ),
-              ),
-            ),
-        ])
-      const visibility: StoredReplyTemplateVisibility[] = visibilityRows.map((row) => ({
-        propertyId: row.propertyId === null ? null : propertyId(row.propertyId),
-        ref: (row.builtinKey
-          ? `builtin:${row.builtinKey}`
-          : `template:${row.templateId}`) as ReplyLibraryRef,
-      }))
-      return {
-        propertyName: property.name,
-        defaultReplyLanguage: property.defaultReplyLanguage,
-        accountVoice: accountVoice ? voiceFromRow(accountVoice, null) : null,
-        propertyVoice: propertyVoice ? voiceFromRow(propertyVoice, propId) : null,
-        accountTemplates: templates.filter(({ propertyId: id }) => id === null),
-        propertyTemplates: templates.filter(({ propertyId: id }) => id !== null),
-        visibility,
-      } satisfies ReplyLibrarySnapshot
+      return includeScenarios &&
+        authority?.appliesTo?.({ organizationId: orgId, propertyId: propId }) !== false
+        ? db.transaction((tx) => readLibrarySnapshot(tx, orgId, propId, authority, tx), {
+            isolationLevel: 'repeatable read',
+          })
+        : readLibrarySnapshot(db, orgId, propId)
     }),
+  templateLoadGuard: (input) => guardTemplateLoad(input, authority, clock),
   loadVoiceOverridesForShare: (tx, orgId, propId) =>
     trace('replyLibrary.loadVoiceOverridesForShare', async () => {
       const [tenant] = await tx
@@ -608,78 +461,88 @@ export const createReplyLibraryRepository = (
       }
     }),
   saveVoice: (input) =>
-    trace('replyLibrary.saveVoice', () => saveVoice(db, clock, input)),
+    trace('replyLibrary.saveVoice', () => saveVoice(db, clock, input, authority)),
   saveTemplate: (input) =>
     trace('replyLibrary.saveTemplate', () => saveTemplate(db, clock, input)),
   setHidden: (input) =>
-    trace('replyLibrary.setHidden', async () => {
-      const ref = parseRef(input.ref)
-      const scope = scopePredicate(
-        input.scope,
-        replyTemplateVisibility.propertyId,
-        input.propertyId,
-      )
-      const target = ref.builtinKey
-        ? eq(replyTemplateVisibility.builtinKey, ref.builtinKey)
-        : eq(replyTemplateVisibility.templateId, ref.templateId!)
-      const where = and(
-        eq(replyTemplateVisibility.organizationId, input.organizationId),
-        scope,
-        target,
-      )
-      const [existing] = await db
-        .select({ id: replyTemplateVisibility.id })
-        .from(replyTemplateVisibility)
-        .where(where)
-        .limit(1)
-      if (input.hidden && !existing)
-        await db
-          .insert(replyTemplateVisibility)
-          .values({
-            organizationId: input.organizationId,
-            propertyId: input.scope === 'property' ? input.propertyId : null,
-            builtinKey: ref.builtinKey,
-            templateId: ref.templateId,
-            createdBy: input.actorId,
-          })
-          .onConflictDoNothing()
-      if (!input.hidden && existing)
-        await db
-          .delete(replyTemplateVisibility)
+    trace('replyLibrary.setHidden', () =>
+      db.transaction(async (tx) => {
+        await lockTemplateOwner(tx, input.organizationId)
+        const ref = parseRef(input.ref)
+        const scope = scopePredicate(
+          input.scope,
+          replyTemplateVisibility.propertyId,
+          input.propertyId,
+        )
+        const target = ref.builtinKey
+          ? eq(replyTemplateVisibility.builtinKey, ref.builtinKey)
+          : eq(replyTemplateVisibility.templateId, ref.templateId!)
+        const where = and(
+          eq(replyTemplateVisibility.organizationId, input.organizationId),
+          scope,
+          target,
+        )
+        const [existing] = await tx
+          .select({ id: replyTemplateVisibility.id })
+          .from(replyTemplateVisibility)
+          .where(where)
+          .limit(1)
+        if (input.hidden && !existing)
+          await tx
+            .insert(replyTemplateVisibility)
+            .values({
+              organizationId: input.organizationId,
+              propertyId: input.scope === 'property' ? input.propertyId : null,
+              builtinKey: ref.builtinKey,
+              templateId: ref.templateId,
+              createdBy: input.actorId,
+            })
+            .onConflictDoNothing()
+        if (!input.hidden && existing)
+          await tx
+            .delete(replyTemplateVisibility)
+            .where(
+              and(
+                eq(replyTemplateVisibility.organizationId, input.organizationId),
+                eq(replyTemplateVisibility.id, existing.id),
+              ),
+            )
+        if (input.hidden && !existing) await pruneTemplateOrders(tx, input)
+      }),
+    ),
+  archiveCustomization: (input) =>
+    trace('replyLibrary.archiveCustomization', () =>
+      db.transaction(async (tx) => {
+        await lockTemplateOwner(tx, input.organizationId)
+        const ref = parseRef(input.ref)
+        const target = ref.builtinKey
+          ? eq(replyTemplates.builtinKey, ref.builtinKey)
+          : input.scope === 'property'
+            ? or(
+                eq(replyTemplates.basedOnTemplateId, ref.templateId!),
+                eq(replyTemplates.id, ref.templateId!),
+              )!
+            : eq(replyTemplates.id, ref.templateId!)
+        const rows = await tx
+          .update(replyTemplates)
+          .set({ archivedAt: clock(), updatedBy: input.actorId, updatedAt: clock() })
           .where(
             and(
-              eq(replyTemplateVisibility.organizationId, input.organizationId),
-              eq(replyTemplateVisibility.id, existing.id),
+              eq(replyTemplates.organizationId, input.organizationId),
+              scopePredicate(input.scope, replyTemplates.propertyId, input.propertyId),
+              isNull(replyTemplates.archivedAt),
+              target,
             ),
           )
-    }),
-  archiveCustomization: (input) =>
-    trace('replyLibrary.archiveCustomization', async () => {
-      const ref = parseRef(input.ref)
-      const target = ref.builtinKey
-        ? eq(replyTemplates.builtinKey, ref.builtinKey)
-        : input.scope === 'property'
-          ? or(
-              eq(replyTemplates.basedOnTemplateId, ref.templateId!),
-              eq(replyTemplates.id, ref.templateId!),
-            )!
-          : eq(replyTemplates.id, ref.templateId!)
-      const rows = await db
-        .update(replyTemplates)
-        .set({ archivedAt: clock(), updatedBy: input.actorId, updatedAt: clock() })
-        .where(
-          and(
-            eq(replyTemplates.organizationId, input.organizationId),
-            scopePredicate(input.scope, replyTemplates.propertyId, input.propertyId),
-            isNull(replyTemplates.archivedAt),
-            target,
-          ),
-        )
-        .returning({ id: replyTemplates.id })
-      return rows.length > 0
-    }),
+          .returning({ id: replyTemplates.id })
+        if (rows.length > 0) await pruneTemplateOrders(tx, input)
+        return rows.length > 0
+      }),
+    ),
   findPublishedUsage: (input) =>
-    trace('replyLibrary.findPublishedUsage', async () => {
+    trace('replyLibrary.findPublishedUsage', () => findLibraryOrder(db, input)),
+  findLegacyPublishedUsage: (input) =>
+    trace('replyLibrary.findLegacyPublishedUsage', async () => {
       const rows = await db
         .select({
           wordingKey: replies.templateWordingKey,

@@ -11,7 +11,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
 import { getEnv } from '#/shared/config/env'
@@ -20,9 +20,12 @@ import {
   aiPropertyAggregateSettlements,
   aiReviewAnalysisEnrollments,
   outboxEvents,
+  properties,
   reviews,
   reviewSourceContents,
 } from '#/shared/db/schema'
+import { seedReviewContent } from '../analysis/review-content.test-fixtures'
+import { eligibleRevisionSnapshot } from './enrollment-candidates.server'
 import { createReviewAnalysisEnrollmentAdapter } from './enrollment-store.server'
 import { AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE } from './contracts'
 import {
@@ -424,6 +427,79 @@ describe('Review Analysis history replay recovery', () => {
       AI_REVIEW_ANALYSIS_REPLAY_PAGE_SIZE,
     )
     expect(payloads.filter((payload) => payload.sourceRevision === 2)).toHaveLength(3)
+  })
+
+  it('avoids repeated tenant scans when an import outgrows the last statistics', async ({
+    onTestFinished,
+  }) => {
+    const db = getDb()
+    const previous = randomUUID()
+    await db.insert(properties).values({
+      id: previous,
+      organizationId: ORG,
+      name: 'Established property',
+      slug: 'established-replay-property',
+      timezone: 'Europe/Sofia',
+      countryCode: 'BG',
+      profileVersion: 1,
+      sourceEpoch: 0,
+    })
+    onTestFinished(async () => {
+      await db.delete(properties).where(eq(properties.id, previous))
+    })
+    await seedReviewContent(
+      Array.from({ length: 300 }, () => ({
+        id: randomUUID(),
+        organizationId: ORG,
+        propertyId: previous,
+        platform: 'google' as const,
+        externalId: randomUUID(),
+        rating: 4,
+        languageCode: 'en',
+        text: 'Synthetic review at the established property',
+        reviewedAt: NOW,
+        contentExpiresAt: new Date('2027-09-29T00:00:00.000Z'),
+        sourceEpoch: 0,
+        sourceRevision: 1,
+        analysisSequence: 0,
+      })),
+    )
+    await db.delete(reviews).where(eq(reviews.propertyId, PROPERTY))
+    // Learn the small Property before its import, as a quiet database would.
+    await db.execute(sql`ANALYZE reviews, review_source_contents`)
+    const imported = 1500
+    await seedReviews(imported)
+    await db.transaction(async (tx) => {
+      const statements = vi.spyOn(tx, 'execute')
+      const result = await eligibleRevisionSnapshot(tx, {
+        organizationId: ORG,
+        propertyId: PROPERTY,
+        sourceEpoch: FENCE.sourceEpoch,
+        analysisStartSequence: FENCE.analysisStartSequence,
+      })
+      expect(result.count).toBe(imported)
+      const query = statements.mock.calls[0]?.[0]
+      statements.mockRestore()
+      if (!query || typeof query === 'string') throw new Error('Missing snapshot query')
+      const explained = await tx.execute(
+        sql`EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) ${query}`,
+      )
+      type Node = {
+        'Rows Removed by Join Filter'?: number
+        'Actual Loops': number
+        Plans?: Node[]
+      }
+      const root = (
+        explained.rows[0]?.['QUERY PLAN'] as { Plan: Node }[] | undefined
+      )?.[0]
+      if (!root) throw new Error('Missing snapshot plan')
+      const discardedPairs = (node: Node): number =>
+        (node['Rows Removed by Join Filter'] ?? 0) * node['Actual Loops'] +
+        (node.Plans ?? []).reduce((n, child) => n + discardedPairs(child), 0)
+      // Allow different join algorithms. A scan per candidate discards over a
+      // million pairs even for this small batch.
+      expect(discardedPairs(root.Plan)).toBeLessThan(10 * result.count)
+    })
   })
 
   it('requires fresh approval of a changed oversized snapshot before emitting any page', async () => {

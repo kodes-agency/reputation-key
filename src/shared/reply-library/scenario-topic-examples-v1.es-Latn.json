@@ -1,0 +1,403 @@
+{
+  "language": "es-Latn",
+  "guests": [
+    {
+      "case": "serious",
+      "topic": "parking",
+      "slot": 1,
+      "name": "Carmen",
+      "text": "Me robaron la maleta del maletero mientras el coche estaba en el aparcamiento del hotel.",
+      "formal": "Comprendemos su preocupación por lo que nos describe. Le agradeceríamos la oportunidad de hablarlo con usted directamente para conocer mejor su experiencia.",
+      "neutral": "Nos preocupa mucho lo que relata y entendemos lo angustioso que debió de ser. Nos gustaría hablar con usted para escuchar su experiencia con calma."
+    },
+    {
+      "case": "serious",
+      "topic": "parking",
+      "slot": 2,
+      "name": "Diego",
+      "text": "En el aparcamiento de la planta baja había cables pelados colgando junto a las plazas.",
+      "formal": "Comprendemos la inquietud que le ha generado esta situación. Tomamos muy en serio los avisos de este tipo y agradeceríamos poder conocer más detalles de lo que observó.",
+      "neutral": "Entendemos que esto le preocupara. Nos tomamos en serio este tipo de avisos y nos gustaría que nos contara más sobre lo que vio."
+    },
+    {
+      "case": "serious",
+      "topic": "waiting_time",
+      "slot": 1,
+      "name": "Valeria",
+      "text": "Mientras esperábamos en la cola de recepción, un empleado nos hizo comentarios racistas delante de todos.",
+      "formal": "Comprendemos la gravedad de lo que nos relata. Agradeceríamos la oportunidad de hablar con usted en privado para escucharle con calma.",
+      "neutral": "Entendemos la seriedad de lo que nos cuenta. Nos gustaría hablarlo con usted en privado para escuchar todos los detalles."
+    },
+    {
+      "case": "serious",
+      "topic": "waiting_time",
+      "slot": 2,
+      "name": "Pablo",
+      "text": "Tras una espera de casi dos horas para cenar, mi hijo vomitó toda la noche por la comida.",
+      "formal": "Comprendemos perfectamente su preocupación por su familia y la importancia de lo que nos describe. Le agradeceríamos la oportunidad de conversar con usted para conocer su experiencia con más detalle.",
+      "neutral": "Entendemos su preocupación por su familia. Nos gustaría hablar con usted para conocer mejor lo que vivieron."
+    },
+    {
+      "case": "serious",
+      "topic": "room_cleanliness",
+      "slot": 1,
+      "name": "Elena",
+      "text": "La habitación estaba sucia y encontramos chinches en el colchón la primera noche.",
+      "formal": "Comprendemos lo inquietante que resulta un aviso de este tipo y tomamos muy en serio lo que nos indica. Agradeceríamos la oportunidad de conocer más detalles de su estancia.",
+      "neutral": "Entendemos lo desagradable que debió de ser para usted. Nos tomamos muy en serio su aviso y nos gustaría que nos contara más sobre su estancia."
+    },
+    {
+      "case": "serious",
+      "topic": "room_cleanliness",
+      "slot": 2,
+      "name": "Tomás",
+      "text": "Las sábanas estaban sucias y había moho negro en el techo del baño.",
+      "formal": "Comprendemos que su estancia le haya dejado esta preocupación. Tomamos muy en serio cualquier aviso de este tipo y agradeceríamos poder hablarlo con usted.",
+      "neutral": "Entendemos la inquietud que le ha causado esta estancia. Nos gustaría hablar con usted para conocer más detalles de lo que encontró."
+    },
+    {
+      "case": "money",
+      "topic": "parking",
+      "slot": 2,
+      "name": "Martina",
+      "text": "Al salir nos cobraron dos veces el aparcamiento aunque lo habíamos pagado al reservar.",
+      "formal": "Lamentamos conocer su preocupación por los cargos del aparcamiento. Con gusto podemos revisar con usted los pagos de su reserva para comprobarlo.",
+      "neutral": "Sentimos la confusión con el pago del aparcamiento. Podemos revisar con usted los cargos de su estancia.",
+      "conversational": "Sentimos mucho el mal rato con el cobro del aparcamiento. Si le parece bien, lo miramos juntos."
+    },
+    {
+      "case": "money",
+      "topic": "waiting_time",
+      "slot": 1,
+      "name": "Hugo",
+      "text": "Esperamos una hora en la cola del registro de salida y después nos aplicaron un cargo indebido por salida tardía.",
+      "formal": "Lamentamos saber de su preocupación por el cargo de salida tardía. Con gusto podemos revisar con usted los detalles de su salida y de la factura.",
+      "neutral": "Sentimos que el cargo por salida tardía le haya causado preocupación. Podemos revisarlo con usted junto con los horarios de su salida.",
+      "conversational": "Sentimos mucho el disgusto con el cargo de salida tardía. Si le parece bien, lo revisamos con usted sin problema."
+    },
+    {
+      "case": "money",
+      "topic": "waiting_time",
+      "slot": 2,
+      "name": "Paula",
+      "text": "Después de una demora enorme con el servicio de habitaciones, nos cobraron dos veces la misma cena.",
+      "formal": "Lamentamos conocer su preocupación por el cargo de la cena del servicio de habitaciones. Con gusto podemos comprobar con usted los cargos de esa noche.",
+      "neutral": "Sentimos saber de su preocupación por el cobro de la cena. Podemos revisar con usted los cargos del servicio de habitaciones.",
+      "conversational": "Sentimos mucho la confusión con el cobro de la cena. Cuando quiera, lo repasamos con usted y salimos de dudas."
+    },
+    {
+      "case": "money",
+      "topic": "room_cleanliness",
+      "slot": 1,
+      "name": "Gabriel",
+      "text": "Nos aplicaron un cargo indebido de limpieza aunque dejamos la habitación limpia y ordenada.",
+      "formal": "Lamentamos saber de su preocupación por el cargo de limpieza de su habitación. Con gusto podemos comprobar con usted cómo se aplicó en su factura.",
+      "neutral": "Sentimos que el cargo de limpieza le haya causado preocupación. Podemos revisar con usted el detalle de su factura.",
+      "conversational": "Sentimos mucho el disgusto con el cargo de limpieza. Si le parece bien, revisamos juntos su factura."
+    },
+    {
+      "case": "money",
+      "topic": "room_cleanliness",
+      "slot": 2,
+      "name": "Irene",
+      "text": "Pagamos aparte una limpieza a fondo de la habitación que nunca se hizo, y todavía no hemos recibido el reembolso.",
+      "formal": "Lamentamos conocer su preocupación por el pago de la limpieza a fondo. Con gusto podemos comprobar con usted el estado de ese cargo.",
+      "neutral": "Sentimos saber de su preocupación por el pago de la limpieza adicional. Podemos revisar con usted cómo figura en su cuenta.",
+      "conversational": "Sentimos mucho la incertidumbre con el pago de la limpieza a fondo. Cuando quiera, lo comprobamos con usted."
+    },
+    {
+      "case": "complaint",
+      "topic": "parking",
+      "slot": 1,
+      "name": "Rodrigo",
+      "text": "El aparcamiento del hotel estaba lleno todas las noches y tuvimos que dejar el coche a varias calles.",
+      "formal": "Lamentamos que aparcar le resultara tan complicado durante su estancia. Comprendemos que tener que dejar el coche lejos cada noche resta comodidad al final del día.",
+      "neutral": "Sentimos saber que tuvo dificultades para encontrar sitio en el aparcamiento. Entendemos que caminar varias calles cada noche no es lo que uno espera al volver al hotel.",
+      "conversational": "Sentimos mucho que encontrar sitio para el coche le costara tanto. Después de un día fuera, lo último que apetece es dar vueltas buscando dónde dejarlo."
+    },
+    {
+      "case": "complaint",
+      "topic": "parking",
+      "slot": 2,
+      "name": "Camila",
+      "text": "La entrada al estacionamiento estaba mal señalizada y dimos vueltas veinte minutos hasta encontrarla.",
+      "formal": "Lamentamos que el acceso al estacionamiento le resultara difícil de encontrar. Comprendemos lo frustrante que resulta dar vueltas buscando la entrada cuando uno solo quiere aparcar.",
+      "neutral": "Sentimos saber que le costó encontrar la entrada del estacionamiento. Entendemos que tanto tiempo buscando el acceso le restara tranquilidad a la llegada.",
+      "conversational": "Sentimos mucho que le costara tanto encontrar la entrada del estacionamiento. Entendemos lo útil que habría sido tener indicaciones más claras al llegar."
+    },
+    {
+      "case": "complaint",
+      "topic": "waiting_time",
+      "slot": 1,
+      "name": "Álvaro",
+      "text": "Hicimos el registro de entrada tras casi una hora de cola en recepción, con los niños agotados.",
+      "formal": "Lamentamos que la llegada se le hiciera tan larga, sobre todo viajando con niños. Comprendemos que, tras un viaje, lo que más se desea es poder descansar cuanto antes.",
+      "neutral": "Sentimos saber que la espera en recepción se le hizo tan larga a su llegada. Con los niños cansados, cada minuto en la cola pesa todavía más.",
+      "conversational": "Sentimos mucho que la llegada se alargara tanto. Una espera así se hace eterna cuando los más pequeños ya no pueden más."
+    },
+    {
+      "case": "complaint",
+      "topic": "waiting_time",
+      "slot": 2,
+      "name": "Natalia",
+      "text": "En el restaurante la espera entre plato y plato fue de casi cuarenta minutos cada noche.",
+      "formal": "Lamentamos que el ritmo del servicio en el restaurante no respondiera a lo que esperaba. Comprendemos que unas pausas tan largas entre platos le restaran disfrute a sus cenas.",
+      "neutral": "Sentimos saber que las esperas entre platos se le hicieron largas en el restaurante. Entendemos que, noche tras noche, eso acabe pesando más que la propia comida.",
+      "conversational": "Sentimos mucho que las cenas se le hicieran tan largas entre plato y plato. Cuando uno se sienta a cenar, quiere disfrutar sin estar pendiente del reloj."
+    },
+    {
+      "case": "complaint",
+      "topic": "room_cleanliness",
+      "slot": 1,
+      "name": "Sergio",
+      "text": "La habitación no estaba limpia al llegar, con pelos en el lavabo y polvo en los muebles.",
+      "formal": "Lamentamos que el estado de la habitación a su llegada no respondiera a lo que esperaba. Comprendemos que la primera impresión al entrar en una habitación marca toda la estancia.",
+      "neutral": "Sentimos saber que la limpieza de la habitación no fue la que esperaba al llegar. Entendemos que el lavabo y los muebles son detalles que se notan desde el primer momento.",
+      "conversational": "Sentimos mucho que la habitación no le causara buena impresión al llegar. Lo primero que uno desea es una habitación en la que sentirse a gusto."
+    },
+    {
+      "case": "complaint",
+      "topic": "room_cleanliness",
+      "slot": 2,
+      "name": "Daniela",
+      "text": "El baño estaba sucio, con manchas en la ducha y toallas que olían a humedad.",
+      "formal": "Lamentamos que el baño no le resultara agradable durante su estancia. Comprendemos que la ducha y las toallas son aspectos en los que cualquier huésped se fija especialmente.",
+      "neutral": "Sentimos saber que el baño no estaba como esperaba. Entendemos lo desagradable que resulta cuando la ducha y las toallas no transmiten frescura.",
+      "conversational": "Sentimos mucho que el baño le dejara tan mal sabor de boca. Es justo el sitio donde más se agradece sentirlo todo fresco y cuidado."
+    },
+    {
+      "case": "mixed",
+      "topic": "parking",
+      "slot": 1,
+      "name": "Emilio",
+      "text": "La recepción fue muy amable, pero el aparcamiento era caro y casi siempre estaba completo.",
+      "formal": "Comprendemos que el precio y la disponibilidad del aparcamiento resultaran un inconveniente. Nos complace que nuestro equipo de recepción le atendiera con amabilidad, aunque entendemos que el aparcamiento pesó en su valoración.",
+      "neutral": "Entendemos que el aparcamiento no le resultara práctico por precio y disponibilidad. Nos alegra que la recepción le atendiera con amabilidad, aunque sabemos que encontrar plaza a diario también cuenta.",
+      "conversational": "Entendemos que el aparcamiento le supusiera un fastidio. Qué bien que el equipo de recepción le tratara tan bien, aunque una plaza fácil y asequible también importa."
+    },
+    {
+      "case": "mixed",
+      "topic": "parking",
+      "slot": 2,
+      "name": "Ana",
+      "text": "Nos encantaron la piscina y el desayuno, pero aparcar en la calle fue un suplicio cada día.",
+      "formal": "Comprendemos que aparcar cerca del hotel le resultara complicado cada día. Nos complace que disfrutara de la piscina y del desayuno, aunque entendemos que esa búsqueda diaria de aparcamiento le restó tranquilidad.",
+      "neutral": "Entendemos lo pesado que resulta buscar aparcamiento cada día. Nos alegra que le gustaran la piscina y el desayuno, pero sabemos que empezar y acabar el día dando vueltas cansa.",
+      "conversational": "Sabemos lo agotador que es dar vueltas buscando dónde aparcar. Nos encanta que disfrutara de la piscina y el desayuno, aunque entendemos que lo de aparcar le complicara los días."
+    },
+    {
+      "case": "mixed",
+      "topic": "waiting_time",
+      "slot": 1,
+      "name": "Raúl",
+      "text": "Las vistas desde el balcón eran espectaculares, pero la espera para el ascensor por la mañana era eterna.",
+      "formal": "Comprendemos que las esperas para el ascensor por la mañana resulten incómodas. Nos complace que disfrutara de las vistas desde su balcón, si bien entendemos que empezar el día esperando resta agilidad a cualquier plan.",
+      "neutral": "Entendemos que esperar el ascensor cada mañana resulte molesto. Nos alegra que las vistas desde el balcón le gustaran tanto, aunque sabemos que las prisas matinales hacen esa espera aún más larga.",
+      "conversational": "Entendemos que esperar el ascensor por la mañana se haga eterno. Qué bien que disfrutara de esas vistas desde el balcón, aunque a primera hora cada minuto cuenta."
+    },
+    {
+      "case": "mixed",
+      "topic": "waiting_time",
+      "slot": 2,
+      "name": "Isabel",
+      "text": "El spa nos encantó, aunque las colas en el bufé del desayuno eran largas todos los días.",
+      "formal": "Comprendemos que las colas en el bufé del desayuno le restaran comodidad. Nos complace que disfrutara del spa, aunque entendemos que la espera de cada mañana marcó también su experiencia.",
+      "neutral": "Entendemos que hacer cola en el bufé del desayuno no resulte agradable. Nos alegra que el spa le encantara, pero sabemos que el desayuno también forma parte de una buena estancia.",
+      "conversational": "Entendemos que las colas del desayuno no son la mejor forma de empezar el día. Nos alegra mucho que el spa le encantara, aunque una mañana sin colas habría sido aún mejor."
+    },
+    {
+      "case": "mixed",
+      "topic": "room_cleanliness",
+      "slot": 1,
+      "name": "Marcos",
+      "text": "La ubicación es inmejorable, pero la habitación no estaba bien limpia y encontramos polvo bajo la cama.",
+      "formal": "Comprendemos su inquietud por la limpieza de la habitación. Nos complace que valorara nuestra ubicación y lamentamos que encontrara polvo bajo la cama.",
+      "neutral": "Entendemos que la limpieza de la habitación no fue la que esperaba. Nos alegra que la ubicación le gustara, pero sabemos que sentirse a gusto en la habitación es lo primero.",
+      "conversational": "Entendemos su decepción con la limpieza de la habitación. Nos alegra que la ubicación le encantara, aunque entendemos que eso no basta si la habitación no le resulta cómoda."
+    },
+    {
+      "case": "mixed",
+      "topic": "room_cleanliness",
+      "slot": 2,
+      "name": "Laura",
+      "text": "El personal fue atentísimo, aunque las sábanas tenían manchas y la limpieza del cuarto dejaba que desear.",
+      "formal": "Comprendemos su malestar por el estado de las sábanas y la limpieza del cuarto. Nos complace que nuestro personal le pareciera tan atento, si bien entendemos que la atención no basta cuando el descanso no es cómodo.",
+      "neutral": "Entendemos su molestia con las sábanas y la limpieza del cuarto. Nos alegra que el personal le pareciera tan atento, aunque sabemos que unas sábanas impecables son parte esencial de una buena noche.",
+      "conversational": "Entendemos que lo de las sábanas le decepcionara. Nos encanta saber que el personal estuvo atentísimo, aunque sabemos que para descansar a gusto el cuarto también cuenta, y mucho."
+    },
+    {
+      "case": "praise_with_issue",
+      "topic": "parking",
+      "slot": 1,
+      "name": "Felipe",
+      "text": "Una estancia estupenda y un personal muy atento, solo que el aparcamiento quedaba algo lejos de la entrada.",
+      "formal": "Nos complace saber que disfrutó de su estancia y de la atención de nuestro personal. Comprendemos que la distancia hasta el aparcamiento resulte algo incómoda, sobre todo al llegar con equipaje.",
+      "neutral": "Nos alegra que disfrutara de su estancia y que el personal le atendiera tan bien. Entendemos que un aparcamiento algo alejado sea un pequeño inconveniente en unos días tan agradables.",
+      "conversational": "Qué alegría saber que la estancia y el equipo le gustaron tanto. Una pena que el aparcamiento quedara algo lejos, pero nos alegra que no le quitara brillo a la visita."
+    },
+    {
+      "case": "praise_with_issue",
+      "topic": "parking",
+      "slot": 2,
+      "name": "Julia",
+      "text": "La habitación era preciosa y muy tranquila, aunque encontrar sitio en el estacionamiento costó un poco.",
+      "formal": "Nos complace que su habitación le pareciera preciosa y tranquila. Comprendemos que encontrar sitio en el estacionamiento resulte algo engorroso.",
+      "neutral": "Nos alegra que disfrutara de una habitación tan tranquila. Entendemos que buscar sitio en el estacionamiento resulte un poco molesto.",
+      "conversational": "Qué bien que la habitación le resultara tan bonita y tranquila. Sentimos el ratito buscando sitio en el estacionamiento."
+    },
+    {
+      "case": "praise_with_issue",
+      "topic": "waiting_time",
+      "slot": 1,
+      "name": "Óscar",
+      "text": "Disfrutamos muchísimo del hotel y del desayuno, solo hubo una pequeña espera en recepción al llegar.",
+      "formal": "Nos complace saber que disfrutó tanto del hotel y de nuestro desayuno. Comprendemos que cualquier espera a la llegada resulte incómoda.",
+      "neutral": "Nos alegra que disfrutara tanto del hotel y del desayuno. Entendemos que esperar al llegar no es lo ideal, incluso cuando la espera es corta.",
+      "conversational": "Qué alegría que el hotel y el desayuno le gustaran tanto. Sentimos la pequeña espera en recepción, justo cuando más apetece empezar."
+    },
+    {
+      "case": "praise_with_issue",
+      "topic": "waiting_time",
+      "slot": 2,
+      "name": "Beatriz",
+      "text": "Cena excelente y camareros muy simpáticos, aunque la mesa tardó unos diez minutos en estar lista.",
+      "formal": "Nos complace saber que disfrutó de la cena y de la amabilidad de nuestros camareros. Comprendemos que esperar la mesa resulte incómodo, y nos alegra que el resto de la velada fuera tan agradable.",
+      "neutral": "Nos alegra que la cena le pareciera excelente y que los camareros fueran tan simpáticos. Entendemos que esperar la mesa es una molestia, aunque sean unos minutos.",
+      "conversational": "Qué bien que la cena y los camareros le dejaran tan buen recuerdo. Sentimos esos minutos de espera por la mesa, aunque luego todo valiera la pena."
+    },
+    {
+      "case": "praise_with_issue",
+      "topic": "room_cleanliness",
+      "slot": 1,
+      "name": "Ignacio",
+      "text": "Personal encantador y desayuno delicioso, aunque una de las toallas del baño tenía una pequeña mancha.",
+      "formal": "Nos complace que nuestro personal y el desayuno le causaran tan buena impresión. Comprendemos que un detalle así en las toallas resulte molesto, por pequeño que sea.",
+      "neutral": "Nos alegra que el personal y el desayuno le gustaran tanto. Entendemos que una mancha en una toalla, aunque pequeña, desluce un poco.",
+      "conversational": "Qué alegría que el personal y el desayuno le encantaran. Sentimos lo de la toalla, que es de esos detalles que se notan."
+    },
+    {
+      "case": "praise_with_issue",
+      "topic": "room_cleanliness",
+      "slot": 2,
+      "name": "Rocío",
+      "text": "Una ubicación fantástica y una cama comodísima, solo que el baño no estaba del todo limpio al llegar.",
+      "formal": "Nos complace que disfrutara de la ubicación y del descanso en una cama tan cómoda. Comprendemos que el estado del baño a su llegada resultara una molestia en una estancia por lo demás tan grata.",
+      "neutral": "Nos alegra que la ubicación y la cama le gustaran tanto. Entendemos su molestia con el baño a su llegada, porque los primeros detalles cuentan.",
+      "conversational": "Qué bien que la ubicación y la cama le convencieran. Sentimos lo del baño al llegar, que siempre se nota en la primera impresión."
+    },
+    {
+      "case": "praise",
+      "topic": "parking",
+      "slot": 1,
+      "name": "Adrián",
+      "text": "El aparcamiento subterráneo era amplio, seguro y muy cómodo para descargar el equipaje.",
+      "formal": "Le agradecemos sus amables palabras sobre nuestro aparcamiento subterráneo. Nos complace que le resultara amplio y cómodo para descargar el equipaje.",
+      "neutral": "Gracias por su comentario sobre el aparcamiento. Nos alegra que le pareciera amplio y práctico a la hora de descargar el equipaje.",
+      "conversational": "¡Muchas gracias por contarnos lo del aparcamiento! Nos encanta que descargar el equipaje le resultara tan cómodo."
+    },
+    {
+      "case": "praise",
+      "topic": "parking",
+      "slot": 2,
+      "name": "Clara",
+      "text": "Dejar el coche en el estacionamiento del hotel fue facilísimo y el personal nos indicó dónde aparcar.",
+      "formal": "Le agradecemos que comparta su experiencia con nuestro estacionamiento. Nos complace que todo le resultara sencillo y que el personal le indicara dónde aparcar.",
+      "neutral": "Gracias por sus palabras sobre el estacionamiento. Nos alegra que dejar el coche le resultara tan fácil y que el personal le ayudara.",
+      "conversational": "Muchas gracias por su comentario. Qué bien que aparcar fuera tan sencillo y que el equipo le echara una mano."
+    },
+    {
+      "case": "praise",
+      "topic": "waiting_time",
+      "slot": 1,
+      "name": "Manuel",
+      "text": "La espera en recepción fue mínima y en dos minutos teníamos las llaves en la mano.",
+      "formal": "Le agradecemos sus palabras sobre la rapidez de nuestra recepción. Nos complace que su llegada fuera tan ágil y que pudiera empezar su estancia sin esperas.",
+      "neutral": "Gracias por destacar la rapidez de la recepción. Nos alegra que tuviera las llaves tan pronto y que la llegada fuera sencilla.",
+      "conversational": "¡Gracias por contárnoslo! Nos encanta saber que tuvo las llaves en la mano casi al momento de llegar."
+    },
+    {
+      "case": "praise",
+      "topic": "waiting_time",
+      "slot": 2,
+      "name": "Inés",
+      "text": "Pedimos la cena al servicio de habitaciones y la espera fue mucho más corta de lo previsto.",
+      "formal": "Le agradecemos sus palabras sobre nuestro servicio de habitaciones. Nos complace que su cena llegara antes de lo que esperaba.",
+      "neutral": "Gracias por su comentario sobre el servicio de habitaciones. Nos alegra que la cena llegara más rápido de lo que esperaba.",
+      "conversational": "¡Muchas gracias! Qué bien que la cena del servicio de habitaciones llegara antes de lo previsto."
+    },
+    {
+      "case": "praise",
+      "topic": "room_cleanliness",
+      "slot": 1,
+      "name": "Bruno",
+      "text": "La habitación estaba impecable, con sábanas blanquísimas y un olor a limpio muy agradable.",
+      "formal": "Le agradecemos sus amables palabras sobre su habitación. Nos complace que la encontrara impecable y que apreciara el cuidado de nuestro equipo de limpieza.",
+      "neutral": "Gracias por su comentario sobre la habitación. Nos alegra que las sábanas y el olor a limpio le resultaran tan agradables.",
+      "conversational": "¡Muchas gracias! Nos encanta que la habitación le pareciera impecable y que notara ese olor a limpio."
+    },
+    {
+      "case": "praise",
+      "topic": "room_cleanliness",
+      "slot": 2,
+      "name": "Teresa",
+      "text": "El baño estaba reluciente y se notaba que limpiaban el cuarto con mucho cuidado cada día.",
+      "formal": "Le agradecemos que haya reconocido el trabajo de nuestro equipo de limpieza. Nos complace que apreciara el cuidado diario de su cuarto y de su baño.",
+      "neutral": "Gracias por sus palabras sobre la limpieza del cuarto. Nos alegra que notara el cuidado que el equipo pone cada día.",
+      "conversational": "¡Gracias de corazón! Qué gusto saber que el baño le pareció reluciente durante toda su estancia."
+    },
+    {
+      "case": "unclear",
+      "topic": "parking",
+      "slot": 1,
+      "name": "Gonzalo",
+      "text": "Dejamos el coche en el aparcamiento del hotel durante los tres días de la estancia.",
+      "formal": "Nos gustaría conocer su opinión sobre el aparcamiento durante esos tres días.",
+      "neutral": "Hemos leído lo que comenta sobre el aparcamiento."
+    },
+    {
+      "case": "unclear",
+      "topic": "parking",
+      "slot": 2,
+      "name": "Alicia",
+      "text": "El aparcamiento es subterráneo y se entra por la calle de atrás del edificio.",
+      "formal": "Hemos recibido su comentario sobre el acceso al aparcamiento subterráneo.",
+      "neutral": "Vemos que menciona el acceso al aparcamiento por la calle de atrás."
+    },
+    {
+      "case": "unclear",
+      "topic": "waiting_time",
+      "slot": 1,
+      "name": "Rubén",
+      "text": "Sobre la espera en recepción, fue más o menos lo que uno imagina un sábado.",
+      "formal": "Si lo desea, puede contarnos algo más sobre la espera en recepción el sábado.",
+      "neutral": "Hemos leído lo que comenta sobre la llegada a recepción."
+    },
+    {
+      "case": "unclear",
+      "topic": "waiting_time",
+      "slot": 2,
+      "name": "Mónica",
+      "text": "Esperamos un rato a que bajara el ascensor, y eso fue todo.",
+      "formal": "Hemos recibido su comentario sobre la espera del ascensor durante su estancia.",
+      "neutral": "Hemos visto su comentario sobre el rato de espera del ascensor."
+    },
+    {
+      "case": "unclear",
+      "topic": "room_cleanliness",
+      "slot": 1,
+      "name": "Sofía",
+      "text": "La limpieza de la habitación, pues eso, una limpieza de habitación de hotel.",
+      "formal": "Hemos leído con atención su comentario sobre la limpieza de la habitación.",
+      "neutral": "Hemos leído lo que nos cuenta sobre la limpieza de la habitación."
+    },
+    {
+      "case": "unclear",
+      "topic": "room_cleanliness",
+      "slot": 2,
+      "name": "Mateo",
+      "text": "Limpiaban la habitación cada día por la mañana mientras desayunábamos.",
+      "formal": "Hemos leído su comentario sobre la limpieza diaria de la habitación.",
+      "neutral": "Vemos que menciona la limpieza de la habitación durante el desayuno."
+    }
+  ]
+}

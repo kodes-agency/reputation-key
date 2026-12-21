@@ -75,9 +75,9 @@ container and need the full settings. `--help` opens neither.
 | `rebuild-projection`                                      | application | Kept: runbook §5 names it as the repair for a missing inbox item.                                                                                                  |
 | `reconcile-publication`                                   | application | Reports a publication reconcile.                                                                                                                                   |
 | `refresh`                                                 | database    | Enqueues one Review refresh sweep.                                                                                                                                 |
-| `reply-input-backfill`                                    | database    | Report or fill one page of unversioned Review sources for one Property after the protected source checkpoint.                                                      |
 | `report-capability-refusal`                               | database    | Capability refusal report.                                                                                                                                         |
 | `restore-preflight`, `restore-verify`                     | application | Restore rehearsal and verification.                                                                                                                                |
+| `reply-input-backfill`                                    | database    | Report or fill one page of unversioned Review sources for one Property after the protected source checkpoint.                                                      |
 | `review-observations`                                     | application | Kept until the beta count below reads 0.                                                                                                                           |
 | `storage-cors`                                            | application | Bucket CORS check, run after every deploy.                                                                                                                         |
 | `work`                                                    | application | Durable work items; replaces `quarantine` after its removal.                                                                                                       |
@@ -284,7 +284,16 @@ fingerprint. Generation groups distinguish contracts, triggers and v2 cases;
 adoption, refusal codes, rewrite rate, latency percentiles and available submitted
 edit distances describe tenant usage. Unavailable distances are counted separately;
 a reload cannot recover the browser's adopted baseline. Published counts require a
-confirmed Google observation, rather than approval or dispatch. No `--apply` mode.
+confirmed Google observation. The report has no `--apply` mode.
+
+The `v3Operations` section counts retained drafting requests by the start time
+of their first retained operation. It separates classification, writing and
+repair. It can include charges when generation measurement is absent or a
+manager left before seeing a result. A released reservation and a refusal
+before execution spend zero. Pending or unresolved costs leave `spendMicros`
+null, as does an empty population. Only `knownMicros` sums known charges in
+an incomplete run. The report cannot count local-only actions or establish
+what proportion of all assigned reviews received a usable reply.
 
 - `ops:audit-events --operator <id> --org <id> [--property <id>] [--batch-size <1..100>]` — read the new content-free audit table for one Organization, newest first, within 365 days of occurrence. Reads only; no copying or writer cutover. See [audit operations](audit-events.md).
 - `ops:audit-logs-copy --operator <id> [--reason <text> --apply] [--batch-size <1..5000>]` — copy `audit_logs` rows from the last 365 days that have no audit event twin into the audit trail, and print counts only. Dry-run by default: it reports how many rows it would copy and how many it cannot map (apply then refuses and writes nothing). A second apply copies nothing. Run it once after the release that moves the writers.

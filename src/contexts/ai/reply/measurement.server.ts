@@ -1,3 +1,4 @@
+import type { DraftWriterMeasurement } from '#/shared/domain/draft-measurement'
 import type {
   GenerateReplySuggestionDependencies,
   GenerateReplySuggestionInput,
@@ -19,6 +20,10 @@ function measurementFailure(error: unknown) {
         : undefined,
   }
 }
+
+const MAX_LATENCY_MS = 2147483647
+const latencySince = (started: number, now: number) =>
+  Math.min(MAX_LATENCY_MS, Math.max(0, Math.round(now - started)))
 
 /** The rewrite is a provider attempt of its parent's logical generation. */
 export function measureReplyDrafting(
@@ -49,10 +54,7 @@ export function measureReplyDrafting(
         outcome: result.status === 'ready' ? 'ready' : 'refused',
         refusalCode: result.status === 'unavailable' ? result.code : null,
         case: result.status === 'ready' ? (result.case ?? null) : null,
-        latencyMs: Math.min(
-          2147483647,
-          Math.max(0, Math.round(deps.nowEpochMillis() - started)),
-        ),
+        latencyMs: latencySince(started, deps.nowEpochMillis()),
       })
       if (!generationId)
         deps.logger?.warn(
@@ -82,4 +84,41 @@ export function measureReplyDraftingAttempt(
   ) => Promise<GenerateReplySuggestionResult>,
 ): typeof execute {
   return attempt?.rewriteOrdinal === 1 ? execute : measureReplyDrafting(deps, execute)
+}
+
+export type DraftWriterRecorder = (
+  measurement: DraftWriterMeasurement,
+) => Promise<string | null>
+
+/**
+ * v3: one provider generation per writer request, recorded once the writer
+ * (and any repair) has settled. Advisory: answers the generation ID, or null
+ * when nothing was recorded, and never fails the request.
+ */
+export async function recordWriterMeasurement(
+  deps: Readonly<{
+    record?: DraftWriterRecorder
+    nowEpochMillis: () => number
+    logger?: GenerateReplySuggestionDependencies['logger']
+  }>,
+  writer: Omit<DraftWriterMeasurement, 'latencyMs'> &
+    Readonly<{ startedEpochMillis: number }>,
+): Promise<string | null> {
+  if (!deps.record) return null
+  const { startedEpochMillis, ...measurement } = writer
+  try {
+    const generationId = await deps.record({
+      ...measurement,
+      latencyMs: latencySince(startedEpochMillis, deps.nowEpochMillis()),
+    })
+    if (!generationId)
+      deps.logger?.warn(
+        { errorCode: 'measurement_not_recorded' },
+        'Draft measurement skipped',
+      )
+    return generationId
+  } catch (error) {
+    deps.logger?.warn(measurementFailure(error), 'Draft measurement failed')
+    return null
+  }
 }

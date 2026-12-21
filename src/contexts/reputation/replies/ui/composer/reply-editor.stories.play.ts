@@ -1,3 +1,5 @@
+import { organizationId, replyId, reviewId, userId } from '#/shared/domain/ids'
+import type { ReplyData } from './reply-status-view'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 
 type Canvas = ReturnType<typeof within>
@@ -43,4 +45,40 @@ export async function openConfirmation(
   // than sampling the first frame.
   await waitFor(() => expect(within(dialog).getByText(copy)).toBeVisible())
   return dialog
+}
+
+type InternalReply = Exclude<NonNullable<ReplyData>, { kind: 'google_observation' }>
+
+export function pendingReplyFixture(
+  ids: Readonly<{ reply: string; review: string; organization: string; author: string }>,
+  text: string,
+  at: Date,
+  overrides: Partial<InternalReply>,
+): InternalReply {
+  return {
+    id: replyId(ids.reply),
+    reviewId: reviewId(ids.review),
+    organizationId: organizationId(ids.organization),
+    text,
+    replyLanguageTag: 'en-Latn',
+    status: 'pending_approval',
+    source: 'internal',
+    createdBy: userId(ids.author),
+    approvedBy: null,
+    rejectedBy: null,
+    rejectionReason: null,
+    aiGenerated: false,
+    stateRevision: 1,
+    submittedAt: at,
+    approvedAt: null,
+    publishedAt: null,
+    publicationState: null,
+    publicationAttempts: 0,
+    publicationCycle: 0,
+    publicationLastErrorClass: null,
+    reconcileDueAt: null,
+    createdAt: at,
+    updatedAt: at,
+    ...overrides,
+  }
 }

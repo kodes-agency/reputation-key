@@ -1,15 +1,5 @@
-// BQC-7.8 — ops:restore-verify command core (unit).
-//
-// The restore drill's verification step, run inside the isolated restored
-// environment BEFORE cutover: hard-requires RESTORE_MODE=isolated + an
-// attested loopback/Railway-PITR DATABASE_URL, runs every retention lifecycle
-// and the recovery fence in process (never via BullMQ), proves no expired
-// content or restored authority remains, prints evidence, and reminds the
-// operator that cutover requires UNSETTING RESTORE_MODE.
-//
-// Deps are injected — these tests never touch a database; the real wiring
-// proof lives in the integration test
-// (src/shared/jobs/infrastructure/repositories/restore-verify.integration.test.ts).
+// Isolated restore command. Database wiring runs in the restore integration suite.
+import type { RecoveryFenceResult } from './recovery-fence'
 
 import { describe, it, expect, vi } from 'vitest'
 import { createReviewLifecycleRecoveryAuthorityFactory } from '#/contexts/reputation/content/recovery-maintenance.server'
@@ -67,6 +57,15 @@ const ZERO_RECOVERY = {
   aiOperationsFenced: 0,
   aiBackfillRunsStalled: 0,
 } as const
+
+const CLEAR_LIBRARY = Object.freeze({
+  remaining: 0,
+  malformed: 0,
+  held: 0,
+  orphaned: 0,
+  activeDependencies: 0,
+  voiceOnly: 0,
+})
 
 const JOURNAL_ENTRY: ErasureJournalEntry = {
   id: '30000000-0000-4000-8000-00000000000a',
@@ -206,12 +205,23 @@ it('retries restore-verify when Review content expires after lifecycle completio
           legacyGoogleRepliesReconciled: 0,
         }
       },
+      retireLibraryLinks: async () => {
+        throw new Error('no binding: the inactive step reads instead')
+      },
+      inspectLibraryRetirement: async () => CLEAR_LIBRARY,
+      rotateReplyInputs: async ({
+        recoveryRunId: runId,
+        recoveryGeneration: generation,
+      }) => ({ runId, generation, scanned: 0, rotated: 0 }),
       complete,
       fail: async () => {},
     },
   })
   const authority = () =>
-    factory.createAuthority({ environmentConfirmation: 'closed-beta-v2' })
+    factory.createAuthority({
+      environmentConfirmation: 'closed-beta-v2',
+      libraryRetirement: null,
+    })
   const deps = depsFor({
     clock: () => now,
     reviewLifecycle: authority(),
@@ -304,6 +314,16 @@ function depsFor(overrides: Partial<RestoreVerifyDeps> = {}): RestoreVerifyDeps 
         approvalBundleSha256: 'c'.repeat(64),
         reportSha256: 'd'.repeat(64),
         applyReviewLifecycle: reviewApply,
+        retireLibraryLinks: async () => ({
+          kind: 'inactive' as const,
+          inspection: CLEAR_LIBRARY,
+        }),
+        rotateReplyInputs: async ({ id: runId, generation }: RecoveryFenceResult) => ({
+          runId,
+          generation,
+          scanned: 0,
+          rotated: 0,
+        }),
         complete: reviewComplete,
       })),
     },
@@ -326,6 +346,7 @@ function depsFor(overrides: Partial<RestoreVerifyDeps> = {}): RestoreVerifyDeps 
     sweepGoogleImportLifecycle: vi.fn(async () => {}),
     inspectRetentionBacklog: vi.fn(async () => ({})),
     sweepRetentionBacklog: vi.fn(async () => {}),
+    inspectLibraryRetirement: vi.fn(async () => CLEAR_LIBRARY),
     inspectRecoveryFence: vi.fn(async () => ZERO_RECOVERY),
     applyRecoveryFence: vi.fn(async () => ({
       id: '10000000-0000-4000-8000-000000000001',

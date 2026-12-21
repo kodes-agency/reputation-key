@@ -21,7 +21,15 @@ import type {
   EditorWording,
   ReplyTemplateEditorForm,
 } from './reply-template-editor-form'
+import { ReplyTemplateBodyPreview } from './reply-template-editor-body-preview'
 import { ReplyTemplateEditorFindings as Findings } from './reply-template-editor-findings'
+import {
+  starRangeAfter,
+  templateBodyFields,
+  type RatingWordingPicker,
+  type TemplateBodyPreview,
+} from './reply-template-editor-preview'
+import { ReplyTemplateRatingPicker } from './reply-template-editor-rating-picker'
 
 type Props = Readonly<{
   form: ReplyTemplateEditorForm
@@ -34,9 +42,15 @@ type Props = Readonly<{
   insertVariable: (value: string) => void
   blocks: EditorFinding[]
   warnings: EditorFinding[]
-  preview: string
+  preview: TemplateBodyPreview
+  picker: RatingWordingPicker | null
+  languageLabel: string
+  privacyMode: boolean
+  reviewed: boolean
   submissionAttempts: number
 }>
+
+type StarEnd = 'starsMin' | 'starsMax'
 
 // fallow-ignore-next-line complexity -- presentational branches keep validation, scope, and language fields in one dialog form
 export function ReplyTemplateEditorView(props: Props) {
@@ -47,6 +61,19 @@ export function ReplyTemplateEditorView(props: Props) {
     (wording) => wording.key === current.key && wording.languageGroup === language,
   )
   const bodyName = `wordings[${bodyIndex}].body` as `wordings[${number}].body`
+  const values = form.state.values
+  const setStar = (end: StarEnd, star: number) => {
+    const range = starRangeAfter(values, end, star)
+    form.setFieldValue('starsMin', range.starsMin)
+    form.setFieldValue('starsMax', range.starsMax)
+  }
+  const fields = templateBodyFields({
+    language,
+    reviewKind: values.reviewKind,
+    privacyMode: props.privacyMode,
+    starsMin: values.starsMin,
+    legacy: !props.reviewed,
+  })
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]">
       <div className="flex min-w-0 flex-col gap-4">
@@ -72,7 +99,11 @@ export function ReplyTemplateEditorView(props: Props) {
                 <StarSelect
                   id="template-stars-from"
                   value={field.state.value}
-                  onChange={field.handleChange}
+                  onChange={
+                    props.reviewed
+                      ? (star) => setStar('starsMin', star)
+                      : field.handleChange
+                  }
                 />
               </FormFieldFrame>
             )}
@@ -88,7 +119,11 @@ export function ReplyTemplateEditorView(props: Props) {
                 <StarSelect
                   id="template-stars-to"
                   value={field.state.value}
-                  onChange={field.handleChange}
+                  onChange={
+                    props.reviewed
+                      ? (star) => setStar('starsMax', star)
+                      : field.handleChange
+                  }
                 />
               </FormFieldFrame>
             )}
@@ -203,28 +238,36 @@ export function ReplyTemplateEditorView(props: Props) {
                 invalid={invalid}
                 errors={invalid ? errors : undefined}
               >
-                <Textarea
-                  ref={props.bodyRef}
-                  id="template-body"
-                  value={field.state.value}
-                  rows={7}
-                  maxLength={4096}
-                  aria-invalid={invalid}
-                  onBlur={field.handleBlur}
-                  onChange={(event) => field.handleChange(event.target.value)}
-                />
+                {props.picker ? (
+                  <ReplyTemplateRatingPicker
+                    id="template-body"
+                    picker={props.picker}
+                    languageLabel={props.languageLabel}
+                    starsMin={values.starsMin}
+                    starsMax={values.starsMax}
+                    invalid={invalid}
+                    onChange={field.handleChange}
+                  />
+                ) : (
+                  <Textarea
+                    ref={props.bodyRef}
+                    id="template-body"
+                    value={field.state.value}
+                    rows={7}
+                    maxLength={4096}
+                    aria-invalid={invalid}
+                    onBlur={field.handleBlur}
+                    onChange={(event) => field.handleChange(event.target.value)}
+                  />
+                )}
               </FormFieldFrame>
             )
           }}
         </form.Field>
         <div className="flex flex-wrap gap-2">
-          <VariableButton value="{visit_word}" insert={props.insertVariable} />
-          {form.state.values.starsMin >= 4 ? (
-            <VariableButton value="{staff_name}" insert={props.insertVariable} />
-          ) : null}
-          {language === 'en-Latn' ? (
-            <VariableButton value="{thing}" insert={props.insertVariable} />
-          ) : null}
+          {fields.map((value) => (
+            <VariableButton key={value} value={value} insert={props.insertVariable} />
+          ))}
           <Button
             type="button"
             size="xs"
@@ -245,8 +288,10 @@ export function ReplyTemplateEditorView(props: Props) {
         </div>
       </div>
       <div className="flex min-w-0 flex-col gap-4">
-        <div>
-          <p className="mb-2 font-medium">Checks</p>
+        <section aria-labelledby="template-checks">
+          <h3 id="template-checks" className="mb-2 font-medium">
+            Checks
+          </h3>
           {props.blocks.length === 0 && props.warnings.length === 0 ? (
             <p className="text-sm text-muted-foreground">No issues found.</p>
           ) : null}
@@ -254,15 +299,22 @@ export function ReplyTemplateEditorView(props: Props) {
             <Findings findings={props.blocks} variant="destructive" />
             <Findings findings={props.warnings} variant="warning" />
           </div>
-        </div>
-        <div>
-          <p className="mb-2 font-medium">Preview</p>
-          <div className="rounded-lg border bg-muted/30 p-4">
-            <p className="whitespace-pre-wrap text-sm leading-relaxed">
-              {props.preview || 'Start writing to preview this reply.'}
-            </p>
+        </section>
+        {props.reviewed ? (
+          <ReplyTemplateBodyPreview
+            preview={props.preview}
+            languageLabel={props.languageLabel}
+          />
+        ) : (
+          <div>
+            <p className="mb-2 font-medium">Preview</p>
+            <div className="rounded-lg border bg-muted/30 p-4">
+              <p className="whitespace-pre-wrap text-sm leading-relaxed">
+                {props.preview.text || 'Start writing to preview this reply.'}
+              </p>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   )

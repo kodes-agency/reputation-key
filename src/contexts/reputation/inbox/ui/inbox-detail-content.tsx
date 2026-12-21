@@ -122,6 +122,9 @@ export function InboxDetailContent({ currentItem, detailState }: DetailContentPr
   const replyActions = useReplyActions({
     reviewId: currentItem.sourceId,
     reply: detail?.reply,
+    reviewed: detail?.replyEditor
+      ? { itemId: currentItem.id, detail, latest: detailState.detail, fns: detailFns }
+      : undefined,
     onReplyChanged: onReplyMutated,
   })
   const reply = detail?.reply ?? null

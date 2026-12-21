@@ -30,6 +30,7 @@ import { IconButton } from '#/components/ui/icon-button'
 
 export type ReplyAiMenuProps = Readonly<{
   draftButtonRef?: React.Ref<HTMLButtonElement>
+  draftDescriptionId?: string
   tone: ReplyTone
   /** Whether AI drafting is the recommended path for this review. */
   isPrimary: boolean
@@ -116,7 +117,9 @@ export function ReplyAiMenu({ draftButtonRef, ...props }: ReplyAiMenuProps) {
           disabled={props.disabled || (props.aiDisabled && !props.aiUnavailableReason)}
           aria-disabled={props.aiDisabled || props.isGenerating || undefined}
           title={props.isPrimary ? props.primaryExplanation : undefined}
-          aria-describedby={describedBy}
+          aria-describedby={
+            [describedBy, props.draftDescriptionId].filter(Boolean).join(' ') || undefined
+          }
           onClick={() => {
             if (props.aiDisabled || props.isGenerating) return
             void props.onRequestAi(undefined, 'draft')

@@ -19,7 +19,10 @@ import { HistoryEventNode } from './history-event-node'
 import { googleReviewLink } from './google-review-link'
 import { buildThread, foldEarlierEvents } from './inbox-thread-model'
 import { NoteIndicator, NoteMessage } from './note-message'
-import { ReplyMessage } from '#/contexts/reputation/replies/ui/message/reply-message'
+import {
+  ReplyMessage,
+  type ReviewedThread,
+} from '#/contexts/reputation/replies/ui/message/reply-message'
 import type { ReplyOnScreen } from '#/contexts/reputation/replies/ui/message/reply-message-actions'
 import type {
   FoldedEventsEntry,
@@ -61,6 +64,7 @@ import type {
  * trigger has opened one. Only the pane knows, and the trigger has to say so.
  */
 export type ThreadReplyActions = Readonly<{
+  reviewed?: ReviewedThread
   isSaving: boolean
   /** Whether the pane's published-reply editor is currently open. */
   isEditing: boolean

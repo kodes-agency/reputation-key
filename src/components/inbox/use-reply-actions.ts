@@ -1,8 +1,22 @@
 import {
   createDraftRevisionFence,
+  matchesExpectedReply,
   replyRevisionOnScreen,
   type ReplyRevision,
 } from '#/contexts/reputation/replies/contracts'
+import { savedReplyFields } from '#/contexts/reputation/replies/saved-reply.contracts'
+import type { ReviewedEditorActions } from '#/contexts/reputation/replies/ui/composer/reviewed-editor-actions'
+import {
+  afterDraftChange,
+  readReviewedScreen,
+  sameAction,
+  sameCycle,
+  screenChanged,
+  screenCommand,
+} from '#/contexts/reputation/replies/ui/composer/reviewed-screen'
+import { inboxDetailQueryOptions } from '#/contexts/reputation/inbox/ui/use-inbox-detail-queries'
+import type { InboxDetailFns } from '#/contexts/reputation/inbox/ui/page/types'
+import type { InboxItemDetailResult } from '#/contexts/reputation/public-api'
 import { readDraftStream, type DraftStream } from './reply-draft-stream'
 import { useEffect, useMemo, useRef } from 'react'
 
@@ -37,7 +51,7 @@ import {
 import { replyCheckMutationOptions } from '../../contexts/reputation/replies/ui/message/reply-check-feedback'
 import type { ReplyLanguageTarget } from '../../contexts/reputation/replies/ui/composer/reply-language-options'
 import type { ReplyOnScreen } from '../../contexts/reputation/replies/ui/message/reply-message-actions'
-import type { LoadedReplyTemplateDraft } from '../../contexts/reputation/replies/ui/composer/reply-suggestion-contract'
+import type { LoadReplyTemplate } from '../../contexts/reputation/replies/ui/composer/reply-suggestion-contract'
 
 type ReplyTemplateServer = typeof import('#/contexts/reputation/server/reply-templates')
 
@@ -61,6 +75,9 @@ const checkReplyDraftLazily = async (
   (await import('#/contexts/reputation/server/reply-templates')).checkReplyDraftFn(input)
 
 export type ReplyActions = Readonly<{
+  reviewed?: ReviewedEditorActions
+  screen?: ReturnType<typeof readReviewedScreen>
+  outdated?: boolean
   isSaving: boolean
   measureDraft: (
     event: import('#/shared/domain/draft-measurement').DraftMeasurementEvent,
@@ -87,11 +104,7 @@ export type ReplyActions = Readonly<{
   retry: () => Promise<unknown>
   saveEdit: (text: string) => Promise<unknown>
   listTemplates: (targetLanguage: ReplyLanguageTarget) => Promise<ReplyTemplateListResult>
-  loadTemplate: (
-    templateId: string,
-    targetLanguage: ReplyLanguageTarget,
-    excludeWordingKeys?: readonly string[],
-  ) => Promise<LoadedReplyTemplateDraft>
+  loadTemplate: LoadReplyTemplate
   checkDraft: (
     text: string,
   ) => Promise<import('#/contexts/reputation/library/contracts').ReplyDraftCheckDto>
@@ -100,6 +113,12 @@ export type ReplyActions = Readonly<{
 type CommandInput = Readonly<{ data: Readonly<{ reviewId: string }> }>
 
 type Input = Readonly<{
+  reviewed?: Readonly<{
+    itemId: string
+    detail: InboxItemDetailResult
+    latest: InboxItemDetailResult | null
+    fns: InboxDetailFns
+  }>
   reviewId: string
   reply?: InboxReplyCacheChange['reply']
   onReplyChanged: (change: InboxReplyCacheChange) => void
@@ -181,9 +200,13 @@ export function useReplyActions(input: Input): ReplyActions {
   // Likewise the review a refusal is about: the command's own input.
   const reread = (_error: unknown, command: CommandInput) =>
     inboxCachePolicy.onReplyCommandFailed(qc, command.data.reviewId)
-  const draft = useActionMutation(draftReplyFn, {
-    onSuccess: changed('draft_saved'),
-  })
+  // Receipts and acceptance credentials must never enter the mutation cache.
+  const draft = async (command: Parameters<typeof draftReplyFn>[0]) => {
+    const saved = await draftReplyFn(command)
+    if (!('id' in saved)) throw Error('Refresh the reply before saving again.')
+    changed('draft_saved')(saved, command)
+    return saved
+  }
   const submit = useActionMutation(submitReplyFn, {
     // Plan v2.1 row 14: the line under the composer that said a reply
     // "publishes only after approval" is gone. The guarantee now lives on
@@ -239,22 +262,198 @@ export function useReplyActions(input: Input): ReplyActions {
     onError: reread,
     onSuccess: changed('state_changed'),
   })
-  const edit = useActionMutation(editPublishedReplyFn, {
-    successMessage: 'Update confirmed. Waiting for Google',
-    onError: reread,
-    onSuccess: changed('state_changed'),
-  })
-  const listTemplates = useActionMutation(listReplyTemplatesLazily)
-  const loadTemplate = useActionMutation(loadReplyTemplateLazily, {
-    onSuccess: changed('draft_saved'),
-  })
+  const edit = useActionMutation(
+    async (command: Parameters<typeof editPublishedReplyFn>[0]) => {
+      const result = await editPublishedReplyFn(command)
+      if (!('id' in result)) throw Error('Refresh the reply before publishing again.')
+      return result
+    },
+    {
+      successMessage: 'Update confirmed. Waiting for Google',
+      onError: reread,
+      onSuccess: changed('state_changed'),
+    },
+  )
+  // Previews and loads carry private confirmations or receipts. Call the lazy
+  // functions directly so neither side enters the shared mutation cache.
   const checkDraft = useActionMutation(checkReplyDraftLazily)
   const isSaving = [submit, approve, reject, del, check, retry, edit].some(
     (mutation) => mutation.isPending,
   )
 
+  const source = input.reviewed
+  const screen = readReviewedScreen(source?.detail)
+  const current = readReviewedScreen(source?.latest)
+  const currentAction = screen?.action
+  const actionMatches =
+    !!screen &&
+    !screenChanged(screen, current) &&
+    sameAction(currentAction, current?.action)
+  const requireCurrent = (expected: ReplyRevision | null) => {
+    const seen = revisionFence.beforeWrite(replyRevisionOnScreen(input.reply))
+    if (!source || seen === undefined || !matchesExpectedReply(seen, expected))
+      throw new Error('Review the latest saved reply before continuing.')
+  }
+  const failStale = () => {
+    throw new Error('This review or reply changed. Refresh and review it again.')
+  }
+  const reviewed: ReviewedEditorActions | undefined = source
+    ? {
+        refresh: async () => {
+          const options = inboxDetailQueryOptions(
+            source.itemId,
+            source.fns.getInboxItemDetail,
+          )
+          const result = await qc.fetchQuery({ ...options, retry: false })
+          if (result.item.id !== source.itemId || result.item.sourceId !== reviewId)
+            return failStale()
+          return result
+        },
+        reread: () => inboxCachePolicy.onReplyCommandFailed(qc, reviewId),
+        reviewedBase: (reviewedScreen) => {
+          if (
+            reviewedScreen.reviewId !== reviewId ||
+            reviewedScreen.propertyId !== source.detail.item.propertyId
+          )
+            return failStale()
+          if (reviewedScreen.expectedReply)
+            revisionFence.didWrite(reviewedScreen.expectedReply)
+          else revisionFence.didDelete()
+        },
+        transport: async (data, signal) => {
+          const { generateReplySuggestionStreamFn } =
+            await import('#/contexts/ai/server/reply-suggestion-stream')
+          signal.throwIfAborted()
+          return generateReplySuggestionStreamFn({ data, signal })
+        },
+        ordinary: async (data, signal) => {
+          if (!source.fns.requestDraft || data.reviewId !== reviewId) return failStale()
+          const answer = await source.fns.requestDraft({ data, signal })
+          if (
+            'code' in answer ||
+            answer.status === 'ready' ||
+            answer.status === 'fallback'
+          )
+            return failStale()
+          return answer
+        },
+        send: (data) =>
+          revisionFence.enqueue(async () => {
+            if (data.reviewId !== reviewId) return failStale()
+            if (
+              data.kind === 'return_for_review' &&
+              (!actionMatches ||
+                currentAction?.decision.kind !== 'return' ||
+                !sameCycle(currentAction, data))
+            )
+              return failStale()
+            requireCurrent(data.expectedReply)
+            const answer = await draftReplyFn({ data })
+            if ('id' in answer) return failStale()
+            return answer
+          }),
+        acknowledge: (before, row, transition) => {
+          if (before.reviewId !== reviewId || (row && row.reviewId !== reviewId))
+            return failStale()
+          if (row) revisionFence.didWrite(row)
+          else revisionFence.didDelete()
+          onReplyChanged({
+            kind: transition ? 'state_changed' : 'draft_saved',
+            reviewId,
+            reply: row ? savedReplyFields(row) : null,
+            reviewed: {
+              before: before.expectedReply,
+              after: afterDraftChange(before, row),
+            },
+          })
+        },
+        submit: (data) =>
+          revisionFence.enqueue(async () => {
+            requireCurrent(data.expectedReply)
+            if (data.reviewId !== reviewId) return failStale()
+            // The advisory generation belongs to this editor. Never retain it
+            // in shared mutation variables.
+            const saved = await submitReplyFn({ data })
+            if (
+              saved.id !== data.expectedReply.id ||
+              saved.reviewId !== reviewId ||
+              saved.status !== 'pending_approval' ||
+              saved.stateRevision !== data.expectedReply.stateRevision + 1
+            )
+              return failStale()
+            changed('state_changed')(savedReplyFields(saved), { data })
+            return saved
+          }),
+        remove: (expectedReply) =>
+          revisionFence.enqueue(async () => {
+            requireCurrent(expectedReply)
+            const deleted = await deleteReplyFn({ data: { reviewId, expectedReply } })
+            if (deleted.restarted) return failStale()
+          }),
+        measure: (event) => {
+          void import('#/contexts/ai/server/draft-measurement')
+            .then(({ recordDraftMeasurementFn }) =>
+              recordDraftMeasurementFn({ data: { reviewId, ...event } }),
+            )
+            .catch(() => undefined)
+        },
+        check: (text) => checkReplyDraftLazily({ data: { reviewId, text } }),
+        list: (data) => listReplyTemplatesLazily({ data }),
+        load: (data) =>
+          revisionFence.enqueue(async () => {
+            if (
+              data.reviewId !== reviewId ||
+              !data.replyInputVersion ||
+              !('reviewed' in data)
+            )
+              return failStale()
+            requireCurrent(data.expectedReply)
+            return loadReplyTemplateLazily({ data })
+          }),
+        previewEdit: async (data) => {
+          if (
+            !actionMatches ||
+            currentAction?.decision.kind !== 'edit' ||
+            !sameCycle(currentAction, data)
+          )
+            return failStale()
+          const result = await editPublishedReplyFn({ data })
+          return 'kind' in result && result.kind === 'edit_preview' ? result : failStale()
+        },
+        commitEdit: (data) =>
+          revisionFence.enqueue(async () => {
+            if (
+              !actionMatches ||
+              currentAction?.decision.kind !== 'edit' ||
+              !sameCycle(currentAction, data)
+            )
+              return failStale()
+            const saved = await editPublishedReplyFn({ data })
+            if (
+              !('id' in saved) ||
+              saved.id !== data.expectedReply.id ||
+              saved.reviewId !== reviewId ||
+              saved.stateRevision !== data.expectedReply.stateRevision + 1 ||
+              saved.text !== data.reviewedResult
+            )
+              return failStale()
+            changed('state_changed')(savedReplyFields(saved), { data })
+          }),
+      }
+    : undefined
+
   return {
     isSaving,
+    reviewed,
+    ...(reviewed
+      ? {
+          screen,
+          outdated:
+            !!screen &&
+            (screenChanged(screen, current) !== null ||
+              (!!screen.action && !actionMatches)),
+        }
+      : {}),
     saveDraft: async (text, provenanceToken, replyLanguageTag, measurementGenerationId) =>
       enqueueReplyWrite(async () => {
         const saved = await draft({
@@ -301,17 +500,36 @@ export function useReplyActions(input: Input): ReplyActions {
         return deleted
       }),
     approve: (expectedReply) =>
-      enqueueReplyWrite(() => approve({ data: { reviewId, expectedReply } })),
+      enqueueReplyWrite(() => {
+        if (!source) return approve({ data: { reviewId, expectedReply } })
+        if (
+          !actionMatches ||
+          currentAction?.decision.kind !== 'approve' ||
+          !matchesExpectedReply(expectedReply, currentAction.expectedReply)
+        )
+          return failStale()
+        return approve({ data: screenCommand(currentAction) })
+      }),
     reject: (reason) => enqueueReplyWrite(() => reject({ data: { reviewId, reason } })),
     check: () => revisionFence.enqueue(() => check({ data: { reviewId } })),
-    retry: () => enqueueReplyWrite(() => retry({ data: { reviewId } })),
+    retry: () =>
+      enqueueReplyWrite(() => {
+        if (!source) return retry({ data: { reviewId } })
+        if (!actionMatches || currentAction?.decision.kind !== 'retry') return failStale()
+        return retry({ data: screenCommand(currentAction) })
+      }),
     saveEdit: (text) => enqueueReplyWrite(() => edit({ data: { reviewId, text } })),
-    listTemplates: (targetLanguage) =>
-      listTemplates({ data: { reviewId, targetLanguage } }),
+    listTemplates: async (targetLanguage) => {
+      const result = await listReplyTemplatesLazily({
+        data: { reviewId, targetLanguage },
+      })
+      if ('kind' in result) throw new Error('Expected the template list.')
+      return result
+    },
     loadTemplate: (templateId, targetLanguage, excludeWordingKeys) =>
-      enqueueReplyWrite(() =>
-        loadTemplate({
-          data: {
+      enqueueReplyWrite(async () => {
+        try {
+          const data = {
             reviewId,
             templateId,
             expectedReply: revisionFence.beforeWrite(replyRevisionOnScreen(input.reply)),
@@ -319,9 +537,24 @@ export function useReplyActions(input: Input): ReplyActions {
             ...(excludeWordingKeys
               ? { excludeWordingKeys: [...excludeWordingKeys] }
               : {}),
-          },
-        }),
-      ),
+          }
+          const result = await loadReplyTemplateLazily({ data })
+          const { acknowledgement, duplicateCheck, hasAlternativeWording, ...reply } =
+            result
+          if (
+            acknowledgement ||
+            reply.reviewId !== reviewId ||
+            reply.status !== 'draft' ||
+            reply.templateRef !== templateId
+          )
+            throw new Error('Review the saved draft before continuing.')
+          changed('draft_saved')(reply, { data })
+          return { ...reply, duplicateCheck, hasAlternativeWording }
+        } catch (error) {
+          inboxCachePolicy.onReplyCommandFailed(qc, reviewId)
+          throw error
+        }
+      }),
     checkDraft: (text: string) => checkDraft({ data: { reviewId, text } }),
   }
 }

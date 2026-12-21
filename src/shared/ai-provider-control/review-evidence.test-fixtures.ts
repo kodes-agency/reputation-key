@@ -13,7 +13,7 @@ import {
   receipt,
 } from '#/shared/ai-gateway/ai-gateway-transport-contract.test-fixtures'
 import type {
-  AiGatewayRouteResponseV1,
+  AiGatewayResponse,
   ReviewAnalysisGatewayRequestV1,
 } from '#/shared/ai-gateway/ai-gateway-transport-contract'
 import { reviewAnalysisV3GatewayResultSchema } from '#/shared/analysis/review-analysis-v3-request'
@@ -81,8 +81,8 @@ export const fakeAdmission = () => ({}) as never
  * applies before storing it.
  */
 export function checkedAnalysisResponse(
-  response: AiGatewayRouteResponseV1 | undefined,
-): AiGatewayRouteResponseV1 {
+  response: AiGatewayResponse | undefined,
+): AiGatewayResponse {
   if (response === undefined) throw new Error('expected a built response')
   if (
     response.status === 'success' &&

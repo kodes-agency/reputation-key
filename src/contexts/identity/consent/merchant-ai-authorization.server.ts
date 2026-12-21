@@ -1,5 +1,5 @@
 import {
-  AI_RUNTIME_CAPABILITIES_V1,
+  AI_ACTIVE_RUNTIMES,
   resolveAiRuntimeCapabilitySet,
 } from '#/shared/merchant-ai-notice/ai-runtime-capability-contract'
 import type { MerchantAiPurpose } from '#/shared/domain/merchant-ai-capability'
@@ -231,7 +231,7 @@ export type MerchantAiEnableForPropertiesInput = Readonly<{
 export type MerchantAiAuthorization = ReturnType<typeof createMerchantAiAuthorization>
 
 const RUNTIME_BY_CAPABILITY = new Map(
-  AI_RUNTIME_CAPABILITIES_V1.map((entry) => [entry.capability, entry] as const),
+  AI_ACTIVE_RUNTIMES.map((entry) => [entry.capability, entry] as const),
 )
 const CURRENT_CAPABILITY_SET: ReadonlySet<string> = new Set(
   CURRENT_MERCHANT_AI_CAPABILITIES,
@@ -514,7 +514,7 @@ export function createMerchantAiAuthorization(deps: MerchantAiAuthorizationDeps)
         input,
         'enable',
         'enabled',
-        AI_RUNTIME_CAPABILITIES_V1.map((entry) => entry.capability),
+        AI_ACTIVE_RUNTIMES.map((entry) => entry.capability),
         input.acknowledgement,
       )
     },

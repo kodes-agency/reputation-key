@@ -49,6 +49,18 @@ export const replyLocalSelections = pgTable(
       columns: [t.reviewId],
       foreignColumns: [reviewSourceContents.reviewId],
     }).onDelete('cascade'),
+    foreignKey({
+      name: 'reply_local_selections_input_fk',
+      columns: [t.organizationId, t.propertyId, t.reviewId, t.inputVersion],
+      foreignColumns: [
+        reviewSourceContents.organizationId,
+        reviewSourceContents.propertyId,
+        reviewSourceContents.reviewId,
+        reviewSourceContents.replyInputVersion,
+      ],
+    })
+      .onUpdate('restrict')
+      .onDelete('cascade'),
     index('reply_local_selections_expiry_idx').on(t.expiresAt, t.selectionId),
     check(
       'reply_local_selections_route_valid',

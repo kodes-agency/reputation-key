@@ -9,8 +9,10 @@ import { canonicalizeRfc8785 } from '#/shared/json/canonical-json'
 import { aiInternalSafeIdSchema } from '../ai-gateway/ai-internal-transport-contract'
 import { OPENAI_MODEL_SNAPSHOT } from '../ai-provider-profile/ai-openai-request-contract'
 
-const DOMAIN = 'repkey-ai-reply-provenance-v4\0'
-const TOKEN_PREFIX = 'rk_ai_reply_v4'
+import { writerProofSchema, type ReplyWriterProof } from './reply-drafting-v3-binding'
+
+const v4 = { domain: 'repkey-ai-reply-provenance-v4\0', prefix: 'rk_ai_reply_v4' }
+const v5 = { domain: 'repkey-ai-reply-provenance-v5\0', prefix: 'rk_ai_reply_v5' }
 // Append each issuing policy's immutable digest here. Keep prior pins for at
 // least the adoption window after their last issuing process stops. Signature,
 // expiry and transactional adoption fences still apply; removing a pin
@@ -97,8 +99,8 @@ const payloadSchema = withExecutionBinding({
 
 export type AiReplyProvenancePayload = z.infer<typeof payloadSchema>
 
-function signingBytes(canonicalPayload: string): Buffer {
-  return Buffer.from(`${DOMAIN}${canonicalPayload}`, 'utf8')
+function signingBytes(domain: string, canonicalPayload: string): Buffer {
+  return Buffer.from(`${domain}${canonicalPayload}`, 'utf8')
 }
 
 function decodeCanonicalBase64Url(value: string): Buffer {
@@ -144,19 +146,32 @@ export function signAiReplyProvenance(
   rawPayload: AiReplyProvenancePayload,
   privateKey: KeyObject,
 ): string {
-  const payload = payloadSchema.parse(rawPayload)
+  return signPayload(v4, payloadSchema.parse(rawPayload), privateKey)
+}
+
+export function signReplyWriter(raw: ReplyWriterProof, key: KeyObject) {
+  if (key.asymmetricKeyType !== 'ed25519' || key.type !== 'private')
+    throw new TypeError('Invalid reply signing key')
+  return signPayload(v5, writerProofSchema.parse(raw), key)
+}
+
+function signPayload(
+  { domain, prefix }: typeof v4,
+  payload: AiReplyProvenancePayload | ReplyWriterProof,
+  privateKey: KeyObject,
+) {
   const canonicalPayload = canonicalizeRfc8785(payload)
   let payloadBytes: Buffer | null = null
   let signatureBytes: Buffer | null = null
   let bytes: Buffer | null = null
   try {
     payloadBytes = Buffer.from(canonicalPayload, 'utf8')
-    bytes = signingBytes(canonicalPayload)
+    bytes = signingBytes(domain, canonicalPayload)
     signatureBytes = sign(null, bytes, privateKey)
     if (signatureBytes.byteLength !== 64) {
       throw new TypeError('AI reply provenance signature is invalid')
     }
-    return `${TOKEN_PREFIX}.${payloadBytes.toString('base64url')}.${signatureBytes.toString('base64url')}`
+    return `${prefix}.${payloadBytes.toString('base64url')}.${signatureBytes.toString('base64url')}`
   } finally {
     payloadBytes?.fill(0)
     signatureBytes?.fill(0)
@@ -168,8 +183,25 @@ export function verifyAiReplyProvenance(
   token: string,
   publicKeys: ReadonlyMap<string, KeyObject>,
 ): AiReplyProvenancePayload | null {
+  return verifyPayload(v4, payloadSchema, token, publicKeys)
+}
+
+export function verifyReplyWriter(
+  token: string,
+  keys: ReadonlyMap<string, KeyObject>,
+): ReplyWriterProof | null {
+  if (typeof token !== 'string' || token.length > 11000) return null
+  return verifyPayload(v5, writerProofSchema, token, keys)
+}
+
+function verifyPayload<T extends { kid: string }>(
+  { domain, prefix }: typeof v4,
+  schema: z.ZodType<T>,
+  token: string,
+  publicKeys: ReadonlyMap<string, KeyObject>,
+): T | null {
   const parts = token.split('.')
-  if (parts.length !== 3 || parts[0] !== TOKEN_PREFIX) return null
+  if (parts.length !== 3 || parts[0] !== prefix) return null
   let payloadBytes: Buffer | null = null
   let signatureBytes: Buffer | null = null
   let bytes: Buffer | null = null
@@ -178,15 +210,15 @@ export function verifyAiReplyProvenance(
     payloadBytes = decodeCanonicalBase64Url(parts[1]!)
     signatureBytes = decodeCanonicalBase64Url(parts[2]!)
     if (signatureBytes.byteLength !== 64) return null
-    const payload = payloadSchema.parse(
+    const payload = schema.parse(
       JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(payloadBytes)),
     )
     const canonicalPayload = canonicalizeRfc8785(payload)
     canonicalPayloadBytes = Buffer.from(canonicalPayload, 'utf8')
     if (canonicalPayloadBytes.toString('base64url') !== parts[1]) return null
     const key = publicKeys.get(payload.kid)
-    if (!key) return null
-    bytes = signingBytes(canonicalPayload)
+    if (!key || key.asymmetricKeyType !== 'ed25519' || key.type !== 'public') return null
+    bytes = signingBytes(domain, canonicalPayload)
     return verify(null, bytes, key, signatureBytes) ? payload : null
   } catch {
     return null

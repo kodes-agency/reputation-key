@@ -259,8 +259,12 @@ export const NotNowAndSkip: Story = {
     await skip(canvasElement)
 
     const table = await reviewWithAiAnswer(canvasElement, /not now/i)
-    await expect(table.getAllByText('Skipped')).toHaveLength(3)
-    await expect(table.getByText('Not now')).toBeVisible()
+    const row = table.getByRole('row', { name: /Hotel Berlin Mitte/ })
+    await expect(
+      within(row)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent),
+    ).toEqual(['Skipped', 'Skipped', 'Skipped', 'Not now', 'Already set'])
     await expect(
       canvas.queryByRole('checkbox', { name: /I have read this notice/i }),
     ).not.toBeInTheDocument()
@@ -271,7 +275,9 @@ export const NotNowAndSkip: Story = {
     await expect(fns.deferMerchantAiDecision).toHaveBeenCalledOnce()
     await expect(fns.updateProperty).not.toHaveBeenCalled()
     await expect(fns.savePropertyPublicDisplayName).not.toHaveBeenCalled()
+    await expect(fns.updatePropertyResponsibleManagers).not.toHaveBeenCalled()
     await expect(fns.enableMerchantAiForProperties).not.toHaveBeenCalled()
+    await expect(fns.saveReplyVoice).not.toHaveBeenCalled()
   },
 }
 
@@ -375,5 +381,50 @@ export const NothingLeftToAsk: Story = {
     await expect(canvas.queryByRole('group', { name: /set up properties/i })).toBeNull()
     // Nothing to ask, so what follows the setup follows at once.
     await expect(canvas.getByText(THEN_MARKER)).toBeVisible()
+  },
+}
+
+export const FirstPropertySetsReplyVoice: Story = {
+  args: {
+    properties: [imported[0]!],
+    viewerUserId: STORY_ADMIN.userId,
+    fns: createSetupFnsFixture({
+      properties: [
+        {
+          ...batch[0],
+          publicDisplayNameConfirmed: true,
+          defaultReplyLanguage: 'de-Latn',
+          aiEnabled: true,
+          managerIds: [STORY_ADMIN.userId],
+          replyVoiceConfigured: false,
+        },
+      ],
+    }),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    const fns = args.fns as ReturnType<typeof createSetupFnsFixture>
+
+    const title = await canvas.findByRole('textbox', { name: /^Signer title/u })
+    await expect(canvas.getByText('Live preview')).toBeVisible()
+    await expect(canvas.getByText(/Hi Maria,/)).toBeVisible()
+    await userEvent.type(title, 'General Manager')
+    await userEvent.click(canvas.getByRole('button', { name: 'Review answers' }))
+    const table = within(await canvas.findByRole('table'))
+    await expect(table.getByText('Set · emoji off')).toBeVisible()
+    await expect(fns.saveReplyVoice).not.toHaveBeenCalled()
+    await userEvent.click(await canvas.findByRole('button', { name: 'Save setup' }))
+
+    await expect(canvas.findByText('Setup saved')).resolves.toBeVisible()
+    await expect(fns.saveReplyVoice).toHaveBeenCalledOnce()
+    await expect(fns.saveReplyVoice).toHaveBeenCalledWith({
+      data: {
+        propertyId: BERLIN,
+        scope: 'account',
+        expectedVersion: 0,
+        set: { useFirstName: true, signerTitle: 'General Manager', emojiMode: 'off' },
+        reset: [],
+      },
+    })
   },
 }

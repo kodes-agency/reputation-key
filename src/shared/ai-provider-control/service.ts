@@ -1,3 +1,4 @@
+import { bindPreparedRequest } from './prepared-invocation'
 import { summarizeError } from '#/shared/observability/error-summary'
 import {
   reportReplyProgress,
@@ -10,13 +11,17 @@ import type {
 } from '#/shared/ai-gateway/ai-internal-transport-contract'
 import type {
   AiGatewayErrorCode,
-  AiGatewayRouteRequestV1,
-  AiGatewayRouteResponseV1,
+  AiGatewayRequest,
+  AiGatewayResponse,
 } from '#/shared/ai-gateway/ai-gateway-transport-contract'
 import { canonicalizeRfc8785 } from '#/shared/json/canonical-json'
 import type { SensitiveSourceLease } from './source-lease'
 import { GatewayPreparationError } from './contracts'
-import type { AiAdmissionClient, AiGatewayRoutePreparer } from './contracts'
+import type {
+  AiAdmissionClient,
+  AiGatewayRoutePreparer,
+  BindPreparedCapacity,
+} from './contracts'
 import { createAiSettlementSignal } from './settlement-signal'
 import { enforceOutboundFetchDisposition } from './dispositions'
 import {
@@ -28,6 +33,8 @@ import type { AiProviderAdapter, AiProviderOutcome } from './provider-contracts'
 import { PROVIDER_ZERO_USAGE } from './connector-boundary'
 import type { AiProviderRegistry } from './provider-selection'
 import { writeGatewayEvent } from './connector-diagnostics'
+import { replyRepairFaultsSchema } from '../reply/reply-drafting-v3'
+import { replyStageProfile, replyStageFits } from '../domain/reply-drafting-v3'
 
 export function isGatewayOuterDeadlineValid(
   deadlineEpochMillis: number,
@@ -54,7 +61,7 @@ function constantEqual(left: string, right: string): boolean {
 }
 
 function requestMatchesDescriptor(
-  request: AiGatewayRouteRequestV1,
+  request: AiGatewayRequest,
   descriptor: ReturnType<AiGatewayRoutePreparer['prepare']>['invocation']['descriptor'],
 ): boolean {
   if (
@@ -81,13 +88,30 @@ function requestMatchesDescriptor(
   )
 }
 
+function validReplyExpiry(
+  admission: AiExecutionAdmission,
+  replyRoute: boolean,
+  nowEpochMillis: number,
+) {
+  return replyRoute
+    ? admission.replyTokenExpiresAtEpochMillis !== null &&
+        admission.replyDraftExpiresAtEpochMillis !== null &&
+        admission.replyTokenExpiresAtEpochMillis > nowEpochMillis &&
+        admission.replyDraftExpiresAtEpochMillis > nowEpochMillis &&
+        admission.replyTokenExpiresAtEpochMillis <=
+          admission.replyDraftExpiresAtEpochMillis
+    : admission.replyTokenExpiresAtEpochMillis === null &&
+        admission.replyDraftExpiresAtEpochMillis === null
+}
+
 function admissionMatchesInvocation(
   admission: AiExecutionAdmission,
   invocation: ReturnType<AiGatewayRoutePreparer['prepare']>['invocation'],
   nowEpochMillis: number,
 ): boolean {
   const descriptor = invocation.descriptor
-  const replyRoute = descriptor.route === 'reply-suggestion'
+  const replyRoute =
+    descriptor.route === 'reply-suggestion' && !descriptor.binding.replyDraftingV3
   return (
     isMintedAiExecutionAdmission(admission) &&
     admission.subjectKind === descriptor.subjectKind &&
@@ -104,16 +128,11 @@ function admissionMatchesInvocation(
     admission.expiresAtEpochMillis === descriptor.callerDeadlineEpochMillis &&
     admission.issuedAtEpochMillis <= nowEpochMillis &&
     admission.issuedAtEpochMillis < admission.expiresAtEpochMillis &&
-    admission.expiresAtEpochMillis > nowEpochMillis &&
-    (replyRoute
-      ? admission.replyTokenExpiresAtEpochMillis !== null &&
-        admission.replyDraftExpiresAtEpochMillis !== null &&
-        admission.replyTokenExpiresAtEpochMillis > nowEpochMillis &&
-        admission.replyDraftExpiresAtEpochMillis > nowEpochMillis &&
-        admission.replyTokenExpiresAtEpochMillis <=
-          admission.replyDraftExpiresAtEpochMillis
-      : admission.replyTokenExpiresAtEpochMillis === null &&
-        admission.replyDraftExpiresAtEpochMillis === null)
+    // A verified, committed stage grant can expire on the way back from the DB.
+    // Its identity is still valid for a zero-cost no-dispatch settlement below.
+    (descriptor.binding?.replyDraftingV3 !== undefined ||
+      admission.expiresAtEpochMillis > nowEpochMillis) &&
+    validReplyExpiry(admission, replyRoute, nowEpochMillis)
   )
 }
 
@@ -173,10 +192,10 @@ function dispositionCode(
 }
 
 function errorResponse(
-  route: AiGatewayRouteRequestV1['route'],
+  route: AiGatewayRequest['route'],
   code: AiGatewayErrorCode,
   retryAfterEpochMillis: number | null = null,
-): AiGatewayRouteResponseV1 {
+): AiGatewayResponse {
   return { route, status: 'error', code, retryAfterEpochMillis }
 }
 
@@ -253,10 +272,11 @@ function withDeadline(
 
 export type AiEgressGatewayService = Readonly<{
   execute(
-    lease: SensitiveSourceLease<AiGatewayRouteRequestV1>,
+    lease: SensitiveSourceLease<AiGatewayRequest>,
     signal: AbortSignal,
     progress?: ReplyDraftingProgressSink,
-  ): Promise<AiGatewayRouteResponseV1>
+    bindPrepared?: BindPreparedCapacity,
+  ): Promise<AiGatewayResponse>
 }>
 
 export function createAiEgressGatewayService(
@@ -276,10 +296,10 @@ export function createAiEgressGatewayService(
   const now = dependencies.now ?? Date.now
   const registry = dependencies.providers
   return Object.freeze({
-    execute: async (lease, signal, progress) => {
+    execute: async (lease, signal, progress, bindPrepared) => {
       let attemptedRoute: string = 'review-analysis'
       let preparedEnvelope: Readonly<{
-        request: AiGatewayRouteRequestV1
+        request: AiGatewayRequest
         prepared: ReturnType<AiGatewayRoutePreparer['prepare']>
         descriptorMatches: boolean
       }>
@@ -298,7 +318,7 @@ export function createAiEgressGatewayService(
         })
       } catch (error) {
         lease.dispose()
-        const failedRoute: AiGatewayRouteRequestV1['route'] =
+        const failedRoute: AiGatewayRequest['route'] =
           attemptedRoute === 'reply-suggestion' ? attemptedRoute : 'review-analysis'
         return errorResponse(
           failedRoute,
@@ -323,7 +343,23 @@ export function createAiEgressGatewayService(
         return errorResponse(route, 'policy_unavailable')
       }
       const gatewayNow = now()
-      if (!isGatewayOuterDeadlineValid(outerDeadlineEpochMillis, gatewayNow)) {
+      const stage =
+        request.route === 'reply-suggestion'
+          ? replyStageProfile(request.binding.operationProfileVersion)
+          : null
+      const stageFits = (at: number) =>
+        !stage ||
+        replyStageFits(
+          stage.operation,
+          at,
+          outerDeadlineEpochMillis,
+          request.observedContentExpiresAtEpochMillis,
+          outerDeadlineEpochMillis,
+        )
+      if (
+        !isGatewayOuterDeadlineValid(outerDeadlineEpochMillis, gatewayNow) ||
+        !stageFits(gatewayNow)
+      ) {
         prepared.invocation.canonicalProviderBytes.fill(0)
         return errorResponse(route, 'invalid_request')
       }
@@ -331,6 +367,23 @@ export function createAiEgressGatewayService(
       let authorizationInvoked = false
       let successSettled = false
       try {
+        if (bindPrepared) {
+          const bound = await bindPreparedRequest(
+            prepared.invocation,
+            deadline.signal,
+            bindPrepared,
+          )
+          const at = now()
+          if (
+            bound !== true ||
+            deadline.signal.aborted ||
+            at >= outerDeadlineEpochMillis ||
+            !stageFits(at)
+          ) {
+            prepared.invocation.canonicalProviderBytes.fill(0)
+            return errorResponse(route, 'provider_unavailable')
+          }
+        }
         authorizationInvoked = true
         let authorization: Awaited<ReturnType<AiAdmissionClient['authorize']>>
         try {
@@ -365,8 +418,9 @@ export function createAiEgressGatewayService(
           prepared.invocation.canonicalProviderBytes.fill(0)
           return errorResponse(route, 'operation_ambiguous')
         }
-        const providerDeadlineMillis = 60_000
-        const providerAndSettlementMillis = providerDeadlineMillis + 5_000
+        const providerDeadlineMillis = stage?.timeoutMillis ?? 60_000
+        const providerAndSettlementMillis =
+          stage?.requiredMillis ?? providerDeadlineMillis + 5_000
         let outcome: AiProviderOutcome<unknown>
         // This branch skips the connector entirely, so the connector's own
         // `gateway_no_dispatch` diagnostic never fires for it. Both conditions were
@@ -445,8 +499,20 @@ export function createAiEgressGatewayService(
           }
         }
         const settleRequest = settlementOutcome(outcome)
+        const descriptor = prepared.invocation.descriptor
+        if (
+          descriptor.route === 'reply-suggestion' &&
+          descriptor.binding.replyDraftingV3?.stage === 'write' &&
+          settleRequest.disposition === 'output_invalid' &&
+          settleRequest.reportedDisposition === 'success' &&
+          settleRequest.usageKnown &&
+          !settleRequest.providerRetryable
+        ) {
+          const issues = replyRepairFaultsSchema.safeParse(prepared.repairIssues?.())
+          if (issues.success) settleRequest.replyRepairFaults = issues.data
+        }
         const settlementDeadline = createAiSettlementSignal(
-          Math.max(0, outerDeadlineEpochMillis - now()),
+          stage ? undefined : Math.max(0, outerDeadlineEpochMillis - now()),
         )
         let settlement: Awaited<ReturnType<AiAdmissionClient['settle']>>
         try {
@@ -496,6 +562,7 @@ export function createAiEgressGatewayService(
           releaseNow >= outerDeadlineEpochMillis ||
           settlement.receipt.settledAtEpochMillis >= admission.expiresAtEpochMillis ||
           (route === 'reply-suggestion' &&
+            !stage &&
             (admission.replyTokenExpiresAtEpochMillis === null ||
               admission.replyTokenExpiresAtEpochMillis <= releaseNow))
         ) {
@@ -513,6 +580,7 @@ export function createAiEgressGatewayService(
               settlement.receipt.settledAtEpochMillis >= admission.expiresAtEpochMillis,
             replyTokenExpired:
               route === 'reply-suggestion' &&
+              !stage &&
               (admission.replyTokenExpiresAtEpochMillis === null ||
                 admission.replyTokenExpiresAtEpochMillis <= releaseNow),
             replyTokenTtlMillis:
@@ -541,7 +609,12 @@ export function createAiEgressGatewayService(
             dispositionCode(settlement.receipt.disposition),
             retryAfter,
           )
-          return withReplyRewriteIssues(failure, settlement.receipt, prepared)
+          return withCheckedTemplateEligibility(
+            withReplyRewriteIssues(failure, settlement.receipt, prepared),
+            settlement.receipt,
+            outcome,
+            prepared,
+          )
         }
         const response = accepted.buildResponse(settlement.receipt, admission)
         if (
@@ -586,16 +659,70 @@ export function createAiEgressGatewayService(
 }
 
 function withReplyRewriteIssues(
-  failure: AiGatewayRouteResponseV1,
+  failure: AiGatewayResponse,
   receipt: AiSettlementReceiptV1,
   prepared: ReturnType<AiGatewayRoutePreparer['prepare']>,
-): AiGatewayRouteResponseV1 {
+): AiGatewayResponse {
   const rewriteIssues = prepared.repairIssues?.() ?? []
   return failure.status === 'error' &&
     failure.route === 'reply-suggestion' &&
     receipt.disposition === 'output_invalid' &&
+    receipt.settlementState === 'settled' &&
+    receipt.usageKnown &&
     rewriteIssues.length > 0
     ? { ...failure, rewriteIssues: [...rewriteIssues] }
+    : failure
+}
+
+/**
+ * A v3 write or repair that a checked local template may follow: its own verified,
+ * settled, usage-known receipt (no stale or policy override, no provider refusal
+ * or retryable fault) records either nothing but repairable style faults, or a
+ * truncation explicitly attributed to the output token limit that spent the
+ * whole admitted output budget. Cancellation, a late or unsettled outcome and
+ * unknown usage never reach this point.
+ */
+function checkedTemplateEligible(
+  receipt: AiSettlementReceiptV1,
+  outcome: AiProviderOutcome<unknown>,
+  prepared: ReturnType<AiGatewayRoutePreparer['prepare']>,
+): boolean {
+  const descriptor = prepared.invocation.descriptor
+  const stage =
+    descriptor.route === 'reply-suggestion'
+      ? descriptor.binding.replyDraftingV3?.stage
+      : undefined
+  if (
+    (stage !== 'write' && stage !== 'repair') ||
+    receipt.settlementState !== 'settled' ||
+    !receipt.usageKnown ||
+    !outcome.usageKnown ||
+    receipt.disposition !== outcome.disposition ||
+    receipt.reportedDisposition !== 'success' ||
+    receipt.providerRetryable
+  )
+    return false
+  if (receipt.disposition === 'output_truncated')
+    return (
+      outcome.outputTokenLimitReached === true &&
+      receipt.outputTokens === outcome.usage.outputTokens &&
+      receipt.outputTokens === descriptor.limits.outputTokens
+    )
+  return (
+    receipt.disposition === 'output_invalid' && prepared.writerStyleFailure?.() === true
+  )
+}
+
+function withCheckedTemplateEligibility(
+  failure: AiGatewayResponse,
+  receipt: AiSettlementReceiptV1,
+  outcome: AiProviderOutcome<unknown>,
+  prepared: ReturnType<AiGatewayRoutePreparer['prepare']>,
+): AiGatewayResponse {
+  return failure.status === 'error' &&
+    failure.route === 'reply-suggestion' &&
+    checkedTemplateEligible(receipt, outcome, prepared)
+    ? { ...failure, checkedTemplateEligible: true }
     : failure
 }
 
@@ -603,6 +730,20 @@ function replyProviderObserver(
   prepared: ReturnType<AiGatewayRoutePreparer['prepare']>,
   sink?: ReplyDraftingProgressSink,
 ) {
+  const stage = prepared.invocation.descriptor.binding?.replyDraftingV3?.stage
+  if (stage)
+    return {
+      onText: () => undefined,
+      onDispatch: () =>
+        reportReplyProgress(
+          sink,
+          stage === 'classify'
+            ? { step: 'reading' }
+            : stage === 'repair'
+              ? { step: 'rewording', ordinal: 1 }
+              : { step: 'writing' },
+        ),
+    }
   if (!prepared.observeProviderText) return undefined
   return {
     onText: (text: string) =>
@@ -626,7 +767,8 @@ function reportReplyChecking(
   sink?: ReplyDraftingProgressSink,
 ): void {
   if (
-    prepared.observeProviderText &&
+    (prepared.observeProviderText ||
+      prepared.invocation.descriptor.binding?.replyDraftingV3) &&
     outcome.usageKnown &&
     (outcome.disposition === 'success' || outcome.disposition === 'output_invalid')
   )

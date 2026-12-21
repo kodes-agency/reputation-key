@@ -6,7 +6,7 @@
 // denies, and a committed grant allows.
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
-import { sql } from 'drizzle-orm'
+import { sql, TransactionRollbackError } from 'drizzle-orm'
 import { getDb } from '#/shared/db'
 import { deleteTestOrganizations } from '#/shared/testing/integration-helpers'
 import type { CapabilityPolicyEnv } from '#/shared/auth/beta-capabilities'
@@ -19,7 +19,7 @@ import {
   bindProcessPolicies,
   releaseProcessPolicies,
 } from '#/shared/auth/process-policy-binding'
-import { buildCapabilityPolicyHandle } from '../policy-store-init'
+import { buildCapabilityPolicyHandle, buildExecutionAccess } from '../policy-store-init'
 import { grantPropertyAccess } from '../../members/property-access-grant-repository.server'
 import { organizationId, userId, propertyId } from '#/shared/domain/ids'
 import type { AuthContext } from '#/shared/domain/auth-context'
@@ -89,6 +89,41 @@ afterAll(async () => {
 })
 
 describe('ExecutionPolicy composition wiring (BQC-2.4)', () => {
+  it('uses the caller’s transaction for both the assigned scope and the execution decision', async () => {
+    const accessFor = buildExecutionAccess({
+      env: {} as CapabilityPolicyEnv,
+      clock: () => new Date(),
+    })
+    const request = {
+      principal: { kind: 'user', ctx: pmCtx },
+      organizationId: ORG,
+      propertyId: PROP,
+      action: 'property.read',
+      executionKind: 'interactive',
+      now: new Date(),
+    } as const
+    await expect(
+      db.transaction(async (tx) => {
+        await tx.execute(
+          sql`DELETE FROM property_access_grant WHERE organization_id = ${ORG}`,
+        )
+        const { propertyAccess, executionPolicy } = accessFor(tx)
+        expect((await executionPolicy.decide(request)).allowed).toBe(false)
+        await grantPropertyAccess(tx, {
+          organizationId: ORG,
+          propertyId: PROP,
+          userId: PM,
+          source: 'operator',
+        })
+        expect(await propertyAccess(pmCtx.organizationId, pmCtx.userId, false)).toEqual([
+          PROP,
+        ])
+        expect((await executionPolicy.decide(request)).allowed).toBe(true)
+        tx.rollback()
+      }),
+    ).rejects.toBeInstanceOf(TransactionRollbackError)
+  })
+
   it('org-wide allows; assigned-scope without grant denies; grant allows', async () => {
     // AccountAdmin — org scope passes without grants.
     await expect(

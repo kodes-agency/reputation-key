@@ -1,5 +1,6 @@
 import { getDb } from '../../src/shared/db'
 import { readDraftMeasurementReport } from '../../src/shared/db/ai/draft-measurement-report'
+import { withSystemScope } from '../../src/shared/db/system-scope.server'
 import {
   parseDraftsReportArgs,
   draftsReportCommandSpec,
@@ -20,7 +21,9 @@ async function main() {
       )
       io.out(
         JSON.stringify(
-          await readDraftMeasurementReport(getDb(), { ...filter, ...property }),
+          await withSystemScope('ai-drafts-report', () =>
+            readDraftMeasurementReport(getDb(), { ...filter, ...property }),
+          ),
           null,
           2,
         ),

@@ -1,3 +1,5 @@
+import { draftDeliveryCommandSchema } from '../replies/reply-delivery.contracts'
+import { publishedEditSchema } from '../replies/reviewed-reply.contracts'
 import { replyRevisionSchema } from '#/shared/reply/reply-revision'
 // Review context — reply shared helpers (split from reply.ts): the error-status
 // mapping and input DTOs the reply server functions share.
@@ -50,9 +52,16 @@ export const draftEditMetricDto = z
     distance: z.number().min(0).max(1).nullable(),
   })
   .strict()
-export const submitReplyDto = z
-  .object({ reviewId: z.uuid(), measurement: draftEditMetricDto.optional() })
-  .strict()
+const reviewedScreen = {
+  reviewId: z.uuid(),
+  expectedReply: replyRevisionSchema.strict().optional(),
+  expectedInputVersion: z.uuid().optional(),
+}
+export const submitReplyDto = z.strictObject({
+  ...reviewedScreen,
+  measurement: draftEditMetricDto.optional(),
+})
+export const retryReplyDto = z.strictObject(reviewedScreen)
 
 export const reviewIdDto = z.object({ reviewId: z.uuid() })
 
@@ -62,17 +71,8 @@ export const deleteReplyDto = z.object({
   expectedReply: replyRevisionSchema.nullable().optional(),
 })
 
-/**
- * Confirm & Publish names the reply it confirms: the reply the manager's
- * screen showed, and its state revision. The two travel together, because a
- * revision means nothing without the reply it counts for. Optional as a pair:
- * a caller with no screen has read nothing to bind to; the Inbox always sends
- * it.
- */
-export const approveReplyDto = z.object({
-  reviewId: z.uuid(),
-  expectedReply: replyRevisionSchema.optional(),
-})
+// Compatible while earlier writers drain. The active store requires both.
+export const approveReplyDto = z.strictObject(reviewedScreen)
 
 export const draftReplyDto = z.object({
   expectedReply: replyRevisionSchema.nullable().optional(),
@@ -97,6 +97,13 @@ export const draftReplyDto = z.object({
   measurementGenerationId: z.uuid().nullable().optional(),
   provenanceToken: z.string().min(1).max(16_384).optional(),
 })
+
+// A malformed versioned mutation cannot fall back to an ordinary legacy save.
+export const draftCommandDto = z.union([
+  draftDeliveryCommandSchema,
+  draftReplyDto.strict(),
+])
+export const editCommandDto = z.union([publishedEditSchema, draftReplyDto.strict()])
 
 export const rejectReplyDto = z.object({
   reviewId: z.uuid(),

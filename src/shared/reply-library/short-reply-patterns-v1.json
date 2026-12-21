@@ -1,0 +1,509 @@
+{
+  "version": "short-reply-patterns-v1",
+  "phrases": [
+    {
+      "id": "haircut_great",
+      "case": "praise",
+      "point": true,
+      "forms": {
+        "en-Latn": ["Great haircut!"],
+        "es-Latn": ["¡Qué buen corte!"],
+        "bg-Cyrl": ["Страхотна прическа!"]
+      }
+    },
+    {
+      "id": "service_great",
+      "case": "praise",
+      "point": true,
+      "forms": {
+        "en-Latn": ["Great service!", "Excellent service!"],
+        "es-Latn": ["¡Excelente servicio!", "¡Muy buen servicio!"],
+        "bg-Cyrl": ["Отлично обслужване!", "Страхотно обслужване!"]
+      }
+    },
+    {
+      "id": "staff_friendly",
+      "case": "praise",
+      "point": true,
+      "forms": {
+        "en-Latn": ["Very friendly staff!", "Friendly staff!"],
+        "es-Latn": ["¡Personal muy amable!"],
+        "bg-Cyrl": ["Много любезен персонал!"]
+      }
+    },
+    {
+      "id": "recommended",
+      "case": "praise",
+      "point": true,
+      "forms": {
+        "en-Latn": ["Highly recommended!", "Highly recommend!"],
+        "es-Latn": ["¡Muy recomendable!"],
+        "bg-Cyrl": ["Горещо препоръчвам!"]
+      }
+    },
+    {
+      "id": "general_praise",
+      "case": "praise",
+      "point": false,
+      "forms": {
+        "en-Latn": ["Excellent!", "Amazing!", "Perfect!"],
+        "es-Latn": ["¡Excelente!", "¡Perfecto!"],
+        "bg-Cyrl": ["Отлично!", "Перфектно!"]
+      }
+    },
+    {
+      "id": "haircut_terrible",
+      "case": "complaint",
+      "point": true,
+      "forms": {
+        "en-Latn": ["Terrible cut."],
+        "es-Latn": ["Pésimo corte."],
+        "bg-Cyrl": ["Ужасна прическа."]
+      }
+    },
+    {
+      "id": "service_terrible",
+      "case": "complaint",
+      "point": true,
+      "forms": {
+        "en-Latn": ["Terrible service.", "Bad service."],
+        "es-Latn": ["Pésimo servicio.", "Mal servicio."],
+        "bg-Cyrl": ["Ужасно обслужване.", "Лошо обслужване."]
+      }
+    }
+  ],
+  "responses": [
+    {
+      "id": "phrase.praise-kind-words",
+      "revision": 1,
+      "phrases": [
+        "haircut_great",
+        "service_great",
+        "staff_friendly",
+        "recommended",
+        "general_praise"
+      ],
+      "detail": "brief",
+      "stars": [1, 2, 3, 4, 5],
+      "registers": ["formal", "neutral"],
+      "openings": ["thanks"],
+      "text": {
+        "en-Latn": {
+          "text": "Thank you for the kind words.",
+          "review": "provisional"
+        },
+        "es-Latn": {
+          "text": "Gracias por sus amables palabras.",
+          "review": "provisional"
+        },
+        "bg-Cyrl": {
+          "text": "Благодарим Ви за милите думи.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "phrase.praise-kind-words-warm",
+      "revision": 1,
+      "phrases": [
+        "haircut_great",
+        "service_great",
+        "staff_friendly",
+        "recommended",
+        "general_praise"
+      ],
+      "detail": "brief",
+      "stars": [4, 5],
+      "registers": ["conversational"],
+      "openings": ["thanks"],
+      "text": {
+        "en-Latn": {
+          "text": "Thanks so much for the kind words!",
+          "review": "provisional"
+        },
+        "es-Latn": {
+          "text": "¡Muchas gracias por sus amables palabras!",
+          "review": "provisional"
+        },
+        "bg-Cyrl": {
+          "text": "Много благодарим за милите думи!",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "phrase.praise-taking-time",
+      "revision": 2,
+      "phrases": [
+        "haircut_great",
+        "service_great",
+        "staff_friendly",
+        "recommended",
+        "general_praise"
+      ],
+      "detail": "brief",
+      "stars": [1, 2, 3, 4, 5],
+      "registers": ["formal", "neutral"],
+      "openings": ["acknowledgement"],
+      "text": {
+        "en-Latn": {
+          "text": "We appreciate you taking the time to write.",
+          "review": "provisional"
+        },
+        "es-Latn": {
+          "text": "Agradecemos que se haya tomado el tiempo de escribirnos.",
+          "review": "provisional"
+        },
+        "bg-Cyrl": {
+          "text": "Радваме се, че сте доволни. Благодарим Ви!",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "phrase.haircut-kind-words",
+      "revision": 1,
+      "phrases": ["haircut_great"],
+      "detail": "specific",
+      "stars": [4, 5],
+      "registers": ["neutral", "conversational"],
+      "openings": ["thanks"],
+      "text": {
+        "en-Latn": {
+          "text": "Thanks for the kind words about your haircut!",
+          "review": "provisional"
+        },
+        "es-Latn": {
+          "text": "¡Gracias por sus amables palabras sobre su corte!",
+          "review": "provisional"
+        },
+        "bg-Cyrl": {
+          "text": "Благодарим за милите думи за прическата!",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "phrase.haircut-glad",
+      "revision": 1,
+      "phrases": ["haircut_great"],
+      "detail": "specific",
+      "stars": [1, 2, 3, 4, 5],
+      "registers": ["neutral", "conversational"],
+      "openings": ["acknowledgement"],
+      "text": {
+        "en-Latn": {
+          "text": "We’re glad you liked your haircut.",
+          "review": "provisional"
+        },
+        "es-Latn": {
+          "text": "Nos alegra que le haya gustado su corte.",
+          "review": "provisional"
+        },
+        "bg-Cyrl": {
+          "text": "Радваме се, че прическата Ви е харесала.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "phrase.haircut-kind-words-formal",
+      "revision": 1,
+      "phrases": ["haircut_great"],
+      "detail": "specific",
+      "stars": [1, 2, 3, 4, 5],
+      "registers": ["formal", "neutral"],
+      "openings": ["thanks"],
+      "text": {
+        "en-Latn": {
+          "text": "Thank you for your kind words about your haircut.",
+          "review": "provisional"
+        },
+        "es-Latn": {
+          "text": "Le agradecemos sus amables palabras sobre su corte.",
+          "review": "provisional"
+        },
+        "bg-Cyrl": {
+          "text": "Благодарим Ви за милите думи за прическата.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "phrase.service-kind-words",
+      "revision": 1,
+      "phrases": ["service_great"],
+      "detail": "specific",
+      "stars": [1, 2, 3, 4, 5],
+      "registers": ["formal", "neutral"],
+      "openings": ["thanks"],
+      "text": {
+        "en-Latn": {
+          "text": "Thank you for the kind words about our service.",
+          "review": "provisional"
+        },
+        "es-Latn": {
+          "text": "Gracias por sus amables palabras sobre nuestro servicio.",
+          "review": "provisional"
+        },
+        "bg-Cyrl": {
+          "text": "Благодарим Ви за милите думи за обслужването.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "phrase.service-glad",
+      "revision": 1,
+      "phrases": ["service_great"],
+      "detail": "specific",
+      "stars": [1, 2, 3, 4, 5],
+      "registers": ["neutral", "conversational"],
+      "openings": ["acknowledgement"],
+      "text": {
+        "en-Latn": {
+          "text": "We’re glad you enjoyed our service.",
+          "review": "provisional"
+        },
+        "es-Latn": {
+          "text": "Nos alegra que haya disfrutado de nuestro servicio.",
+          "review": "provisional"
+        },
+        "bg-Cyrl": {
+          "text": "Радваме се, че обслужването Ви е харесало.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "phrase.staff-kind-words",
+      "revision": 1,
+      "phrases": ["staff_friendly"],
+      "detail": "specific",
+      "stars": [1, 2, 3, 4, 5],
+      "registers": ["formal", "neutral"],
+      "openings": ["thanks"],
+      "text": {
+        "en-Latn": {
+          "text": "Thank you for the kind words about our team.",
+          "review": "provisional"
+        },
+        "es-Latn": {
+          "text": "Gracias por sus amables palabras sobre nuestro equipo.",
+          "review": "provisional"
+        },
+        "bg-Cyrl": {
+          "text": "Благодарим Ви за милите думи за нашия екип.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "phrase.staff-glad",
+      "revision": 1,
+      "phrases": ["staff_friendly"],
+      "detail": "specific",
+      "stars": [1, 2, 3, 4, 5],
+      "registers": ["neutral", "conversational"],
+      "openings": ["acknowledgement"],
+      "text": {
+        "en-Latn": {
+          "text": "We’re glad our team made you feel welcome.",
+          "review": "provisional"
+        },
+        "es-Latn": {
+          "text": "Nos alegra que nuestro equipo le haya atendido con amabilidad.",
+          "review": "provisional"
+        },
+        "bg-Cyrl": {
+          "text": "Радваме се, че екипът ни Ви е посрещнал любезно.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "phrase.recommend-thanks",
+      "revision": 1,
+      "phrases": ["recommended"],
+      "detail": "specific",
+      "stars": [1, 2, 3, 4, 5],
+      "registers": ["neutral", "conversational"],
+      "openings": ["thanks"],
+      "text": {
+        "en-Latn": {
+          "text": "Thank you so much for recommending us.",
+          "review": "provisional"
+        },
+        "es-Latn": {
+          "text": "Le agradecemos mucho que nos recomiende.",
+          "review": "provisional"
+        },
+        "bg-Cyrl": {
+          "text": "Много Ви благодарим за препоръката.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "phrase.recommend-appreciate",
+      "revision": 1,
+      "phrases": ["recommended"],
+      "detail": "specific",
+      "stars": [1, 2, 3, 4, 5],
+      "registers": ["formal", "neutral"],
+      "openings": ["acknowledgement"],
+      "text": {
+        "en-Latn": {
+          "text": "We appreciate your kind recommendation.",
+          "review": "provisional"
+        },
+        "es-Latn": {
+          "text": "Agradecemos mucho su amable recomendación.",
+          "review": "provisional"
+        },
+        "bg-Cyrl": {
+          "text": "Високо ценим Вашата любезна препоръка.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "phrase.haircut-sorry",
+      "revision": 1,
+      "phrases": ["haircut_terrible"],
+      "detail": "specific",
+      "stars": [1, 2, 3, 4, 5],
+      "registers": ["neutral", "conversational"],
+      "openings": ["regret"],
+      "text": {
+        "en-Latn": {
+          "text": "We’re sorry the cut disappointed you.",
+          "review": "provisional"
+        },
+        "es-Latn": {
+          "text": "Sentimos que el corte no haya sido de su agrado.",
+          "review": "provisional"
+        },
+        "bg-Cyrl": {
+          "text": "Съжаляваме, че прическата Ви е разочаровала.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "phrase.haircut-sorry-formal",
+      "revision": 1,
+      "phrases": ["haircut_terrible"],
+      "detail": "specific",
+      "stars": [1, 2, 3, 4, 5],
+      "registers": ["formal", "neutral"],
+      "openings": ["regret"],
+      "text": {
+        "en-Latn": {
+          "text": "We are sorry the haircut did not meet your expectations.",
+          "review": "provisional"
+        },
+        "es-Latn": {
+          "text": "Lamentamos que el corte no haya cumplido sus expectativas.",
+          "review": "provisional"
+        },
+        "bg-Cyrl": {
+          "text": "Съжаляваме, че прическата не е отговорила на очакванията Ви.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "phrase.service-sorry",
+      "revision": 1,
+      "phrases": ["service_terrible"],
+      "detail": "specific",
+      "stars": [1, 2, 3, 4, 5],
+      "registers": ["neutral", "conversational"],
+      "openings": ["regret"],
+      "text": {
+        "en-Latn": {
+          "text": "We’re sorry our service disappointed you.",
+          "review": "provisional"
+        },
+        "es-Latn": {
+          "text": "Sentimos que nuestro servicio no haya sido de su agrado.",
+          "review": "provisional"
+        },
+        "bg-Cyrl": {
+          "text": "Съжаляваме, че обслужването Ви е разочаровало.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "phrase.service-sorry-formal",
+      "revision": 1,
+      "phrases": ["service_terrible"],
+      "detail": "specific",
+      "stars": [1, 2, 3, 4, 5],
+      "registers": ["formal", "neutral"],
+      "openings": ["regret"],
+      "text": {
+        "en-Latn": {
+          "text": "We are sorry to read that our service did not meet your expectations.",
+          "review": "provisional"
+        },
+        "es-Latn": {
+          "text": "Lamentamos leer que nuestro servicio no cumplió sus expectativas.",
+          "review": "provisional"
+        },
+        "bg-Cyrl": {
+          "text": "Съжаляваме, че обслужването не е отговорило на очакванията Ви.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "phrase.complaint-sorry",
+      "revision": 3,
+      "phrases": ["haircut_terrible", "service_terrible"],
+      "detail": "brief",
+      "stars": [1, 2, 3, 4, 5],
+      "registers": ["formal", "neutral"],
+      "openings": ["regret"],
+      "text": {
+        "en-Latn": {
+          "text": "We are sorry to hear this.",
+          "review": "provisional"
+        },
+        "es-Latn": {
+          "text": "Sentimos mucho lo que nos comenta.",
+          "review": "provisional"
+        },
+        "bg-Cyrl": {
+          "text": "Много съжаляваме, че не сте останали доволни.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "phrase.complaint-thanks",
+      "revision": 2,
+      "phrases": ["haircut_terrible", "service_terrible"],
+      "detail": "brief",
+      "stars": [1, 2, 3, 4, 5],
+      "registers": ["formal", "neutral"],
+      "openings": ["acknowledgement"],
+      "text": {
+        "en-Latn": {
+          "text": "Thank you for letting us know.",
+          "review": "provisional"
+        },
+        "es-Latn": {
+          "text": "Gracias por hacernos saber su opinión.",
+          "review": "provisional"
+        },
+        "bg-Cyrl": {
+          "text": "Разбираме недоволството Ви и Ви благодарим за откровената оценка.",
+          "review": "provisional"
+        }
+      }
+    }
+  ]
+}

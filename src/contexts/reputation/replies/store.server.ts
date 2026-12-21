@@ -1,9 +1,13 @@
-import { and, eq, inArray, isNull, type SQL } from 'drizzle-orm'
+import { isDeepStrictEqual } from 'node:util'
+import { and, eq, inArray, isNull, isNotNull, notExists, type SQL } from 'drizzle-orm'
 import type { Database } from '#/shared/db'
 import { carryDraftMeasurement } from '#/shared/db/ai/draft-measurement-lineage'
+import { endDraftMeasurementAssignment } from '#/shared/db/ai/draft-measurement-assignment'
+import { replyLocalSelections } from '#/shared/db/schema/reply-local-selections.schema'
 import {
   replies,
   replyPublicationAttempts,
+  replyPublicationAuthorizations as cycles,
   reviews,
 } from '#/shared/db/schema/review.schema'
 import type { Tx } from '#/shared/outbox/commit'
@@ -21,6 +25,7 @@ import type { Reply } from '../domain/review-types'
 import type {
   ConditionalReplyUpdate,
   ReplyRepository,
+  DraftWriteGuard,
 } from './reply-repository.port.server'
 import {
   UNCERTAIN_ATTEMPT_OUTCOMES,
@@ -131,8 +136,107 @@ function uncertainAttemptWhere(reply: Reply, snapshot: UncertainSendSnapshot) {
   )
 }
 
+/** Withdrawal cannot downgrade a reviewed submission or retry. A draft
+ * written before enrolment may still have no origin after cancellation.
+ * Require new wording before it can enter the ordinary approval path. */
+function legacyWordingAllowed(tx: Tx, reply: Reply, command: ReplyCommand) {
+  const resubmitting = command === 'submit' && reply.publicationCycle > 0
+  return and(
+    isNull(replies.originKind),
+    isNull(replies.submittedInputVersion),
+    resubmitting ? eq(replies.text, reply.text) : undefined,
+    command === 'retry_publication' || resubmitting
+      ? notExists(
+          tx
+            .select({ id: cycles.replyId })
+            .from(cycles)
+            .where(
+              and(
+                eq(cycles.organizationId, reply.organizationId),
+                eq(cycles.replyId, reply.id),
+                eq(cycles.publicationCycle, reply.publicationCycle),
+                isNotNull(cycles.reviewedInputVersion),
+                resubmitting
+                  ? eq(cycles.expectedReplyDigest, googleReplyTextDigest(reply.text))
+                  : undefined,
+              ),
+            ),
+        )
+      : undefined,
+  )
+}
+
+/** Draining clients may save only pre-cutover rows. Decide on the locked
+ * predecessor, including the language the manager saw on a rejection. */
+async function compareDraft(
+  tx: Tx,
+  reply: Reply,
+  updates: ConditionalReplyUpdate,
+  selection: boolean,
+) {
+  const [current] = await tx
+    .select()
+    .from(replies)
+    .where(replySnapshotWhere(reply, 'save_draft', true))
+    .for('update')
+  if (
+    !current ||
+    current.source !== 'internal' ||
+    current.originKind !== null ||
+    updates.text === undefined
+  )
+    return null
+  if (selection || current.text.trim() !== updates.text.trim())
+    return { updates: { ...updates, aiGenerated: false } }
+  const metadata = [
+    'replyLanguageTag',
+    'templateLayer',
+    'templateRef',
+    'templateRevision',
+    'templateWordingKey',
+    'voiceDigest',
+    'voiceChoices',
+  ] as const
+  if (
+    metadata.some(
+      (k) => updates[k] !== undefined && !isDeepStrictEqual(updates[k], current[k]),
+    )
+  )
+    return null
+  if (current.status === 'draft') return { unchanged: replyFromRow(current) }
+  return {
+    updates: { status: 'draft', rejectedBy: null, rejectionReason: null } as const,
+  }
+}
+
+export async function deleteUnpublishedDraft(tx: Tx, reply: Reply) {
+  // A reply that was ever authorized keeps its authorization and attempt
+  // rows (ON DELETE RESTRICT), so it is refused here, not left to fail on
+  // the foreign key.
+  if (!replyCommandMayStart('delete', reply)) return false
+  const deleted = await tx
+    .delete(replies)
+    .where(
+      and(
+        eq(replies.id, reply.id),
+        eq(replies.organizationId, reply.organizationId),
+        // Still the reply that was read, and still without a publication.
+        eq(replies.status, reply.status),
+        eq(replies.stateRevision, reply.stateRevision),
+        isNull(replies.publicationState),
+        eq(replies.publicationCycle, 0),
+      ),
+    )
+    .returning({ id: replies.id })
+  return deleted.length > 0
+}
+
 /** Builds the writer of Reply rows. */
-export function createReplyWriter(db: Database, clock: () => Date) {
+export function createReplyWriter(
+  db: Database,
+  clock: () => Date,
+  reviewsInputs = false,
+) {
   /**
    * Whether unedited AI text may move toward Google now: true for a reply a
    * human authored, and for an AI-assisted one whose binding is current. Locks
@@ -199,27 +303,75 @@ export function createReplyWriter(db: Database, clock: () => Date) {
     command: ReplyCommand,
     updates: ConditionalReplyUpdate,
     occurredAt: Date,
-    fenceStateRevision = false,
+    options: {
+      fenceStateRevision?: boolean
+      selection?: boolean
+      expectedPropertyId?: string
+    } = {},
   ): Promise<Reply | null> {
+    let { fenceStateRevision = false } = options
+    const { selection = false, expectedPropertyId } = options
     if (!replyCommandMayStart(command, reply)) return null
-    await lockReplyReview(tx, reply.organizationId, reply.reviewId)
+    const parent = await lockReplyReview(tx, reply.organizationId, reply.reviewId)
+    if (expectedPropertyId !== undefined && parent?.propertyId !== expectedPropertyId)
+      return null
     const aiText = aiTextRuleOf(command)
-    if (aiText === 'needs_current_binding' && !(await aiTextMayAdvance(tx, reply))) {
+    if (aiText === 'compare_draft') {
+      const decision = await compareDraft(tx, reply, updates, selection)
+      if (!decision) return null
+      if (decision.unchanged) return decision.unchanged
+      updates = decision.updates
+      fenceStateRevision = true
+    }
+    if (
+      !reviewsInputs &&
+      aiText === 'needs_current_binding' &&
+      !(await aiTextMayAdvance(tx, reply))
+    ) {
       return null
     }
+    const fields = buildReplySetClause(
+      aiText === 'ends_adoption' ? { ...updates, aiGenerated: false } : updates,
+      occurredAt,
+    )
+    // A settled failure starts over in its own row. Relinquish the provider
+    // identity in the same write as the adoption it protects.
+    if (command === 'delete')
+      Object.assign(fields, {
+        originKind: null,
+        originInputVersion: null,
+        originSelectionId: null,
+        adoptionId: null,
+        originWriter: null,
+        detailBlocks: null,
+      })
     const result = await tx
       .update(replies)
-      .set(
-        buildReplySetClause(
-          aiText === 'ends_adoption' ? { ...updates, aiGenerated: false } : updates,
-          occurredAt,
+      .set(fields)
+      .where(
+        and(
+          replySnapshotWhere(reply, command, fenceStateRevision),
+          !reviewsInputs && PUTS_TEXT_FORWARD.has(command)
+            ? legacyWordingAllowed(tx, reply, command)
+            : undefined,
         ),
       )
-      .where(replySnapshotWhere(reply, command, fenceStateRevision))
       .returning()
-    if (result[0])
-      await carryDraftMeasurement(tx, reply, result[0], updates.measurementGenerationId)
-    return result[0] ? replyFromRow(result[0]) : null
+    const row = result[0]
+    if (!row) return null
+    if (command === 'delete') {
+      await tx
+        .delete(replyLocalSelections)
+        .where(
+          and(
+            eq(replyLocalSelections.organizationId, row.organizationId),
+            eq(replyLocalSelections.reviewId, row.reviewId),
+            eq(replyLocalSelections.replyId, row.id),
+          ),
+        )
+      await endDraftMeasurementAssignment(tx, { before: reply, after: row })
+    } else await carryDraftMeasurement(tx, reply, row, updates.measurementGenerationId)
+    return replyFromRow(row)
   }
 
   /**
@@ -298,57 +450,67 @@ export function createReplyWriter(db: Database, clock: () => Date) {
     organizationId: Reply['organizationId'],
     reviewId: Reply['reviewId'],
     write: (tx: Tx) => Promise<T>,
+    guard?: DraftWriteGuard,
   ): Promise<T> {
     return db.transaction(async (tx) => {
+      const verifySource = await guard?.(tx)
       await lockReplyReview(tx, organizationId, reviewId)
+      await verifySource?.()
       return write(tx)
     })
   }
 
   const drafts: Pick<ReplyRepository, 'createDraft' | 'saveDraft' | 'deleteDraft'> = {
-    createDraft: async (reply) => {
+    createDraft: async (reply, guard) => {
       return trace('reply.createDraft', () =>
-        withReplyReviewLock(reply.organizationId, reply.reviewId, async (tx) => {
-          if (reply.status !== 'draft' || hasPublicationRecord(reply)) {
-            throw reviewError(
-              'invalid_input',
-              'A new reply starts as a draft with no publication',
-            )
-          }
-          // Never ON CONFLICT DO UPDATE: a reply created since the caller looked
-          // may already be submitted or confirmed, and an insert must not rewrite it.
-          const result = await tx
-            .insert(replies)
-            .values(replyToRow(reply))
-            .onConflictDoNothing({
-              target: [replies.reviewId, replies.source, replies.organizationId],
-            })
-            .returning()
-          return result[0] ? replyFromRow(result[0]) : null
-        }),
+        withReplyReviewLock(
+          reply.organizationId,
+          reply.reviewId,
+          async (tx) => {
+            if (reply.status !== 'draft' || hasPublicationRecord(reply)) {
+              throw reviewError(
+                'invalid_input',
+                'A new reply starts as a draft with no publication',
+              )
+            }
+            // Never ON CONFLICT DO UPDATE: a reply created since the caller looked
+            // may already be submitted or confirmed, and an insert must not rewrite it.
+            const result = await tx
+              .insert(replies)
+              .values(replyToRow(reply))
+              .onConflictDoNothing({
+                target: [replies.reviewId, replies.source, replies.organizationId],
+              })
+              .returning()
+            return result[0] ? replyFromRow(result[0]) : null
+          },
+          guard,
+        ),
       )
     },
 
-    saveDraft: async (reply, content, now) => {
+    saveDraft: async (reply, content, now, guard) => {
       return trace('reply.saveDraft', () =>
-        withReplyReviewLock(reply.organizationId, reply.reviewId, async (tx) => {
-          const updatedAt = now ?? clock()
-          // The guard is the `save_draft` precondition as a compare-and-set: a
-          // reply that is waiting for approval, being published or published
-          // matches no row, whoever calls. A save never reads the AI draft
-          // binding: a manager typing over AI text, however old, makes the reply
-          // theirs, and the guard records it as human-authored
-          // (domain/reply-ai-text.ts).
-          const { fenceStateRevision, ...fields } = content
-          return guardedReplyUpdate(
-            tx,
-            reply,
-            'save_draft',
-            { ...fields, status: 'draft', rejectedBy: null, rejectionReason: null },
-            updatedAt,
-            fenceStateRevision === true,
-          )
-        }),
+        withReplyReviewLock(
+          reply.organizationId,
+          reply.reviewId,
+          async (tx) => {
+            const updatedAt = now ?? clock()
+            const { fenceStateRevision, ...fields } = content
+            return guardedReplyUpdate(
+              tx,
+              reply,
+              'save_draft',
+              { ...fields, status: 'draft', rejectedBy: null, rejectionReason: null },
+              updatedAt,
+              {
+                fenceStateRevision,
+                selection: !!guard && fields.templateLayer != null,
+              },
+            )
+          },
+          guard,
+        ),
       )
     },
 
@@ -364,31 +526,13 @@ export function createReplyWriter(db: Database, clock: () => Date) {
               'delete',
               RESTARTED_AFTER_FAILURE,
               clock(),
-              true,
+              { fenceStateRevision: true },
             )
             return restarted
               ? { id: restarted.id, stateRevision: restarted.stateRevision }
               : false
           }
-          // A reply that was ever authorized keeps its authorization and attempt
-          // rows (ON DELETE RESTRICT), so it is refused here, not left to fail on
-          // the foreign key.
-          if (!replyCommandMayStart('delete', reply)) return false
-          const deleted = await tx
-            .delete(replies)
-            .where(
-              and(
-                eq(replies.id, reply.id),
-                eq(replies.organizationId, reply.organizationId),
-                // Still the reply that was read, and still without a publication.
-                eq(replies.status, reply.status),
-                eq(replies.stateRevision, reply.stateRevision),
-                isNull(replies.publicationState),
-                eq(replies.publicationCycle, 0),
-              ),
-            )
-            .returning({ id: replies.id })
-          return deleted.length > 0
+          return deleteUnpublishedDraft(tx, reply)
         }),
       )
     },
@@ -399,13 +543,14 @@ export function createReplyWriter(db: Database, clock: () => Date) {
     tx: Tx,
     organizationId: Reply['organizationId'],
     reviewId: Reply['reviewId'],
-  ): Promise<void> {
+  ) {
     await lockReplyTruthScope(tx, organizationId, reviewId)
-    await tx
-      .select({ id: reviews.id })
+    const [review] = await tx
+      .select({ propertyId: reviews.propertyId })
       .from(reviews)
       .where(and(eq(reviews.id, reviewId), eq(reviews.organizationId, organizationId)))
       .for('update')
+    return review
   }
 
   async function casUncertainAttempt(

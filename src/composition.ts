@@ -109,7 +109,7 @@ function buildContainer(
     googleProviderAuthority,
     () => review,
   )
-  const aiRuntime = buildAiRuntime(runtime)
+  const aiRuntime = buildAiRuntime(runtime, identity)
   const review = wireReview(input, identity, property, portal, integration, aiRuntime)
   const ai = wireAi(input, identity, property, portal, review, aiRuntime)
   const inbox = wireInbox(input, identity, property, guest, review, ai)

@@ -31,8 +31,9 @@ export const createPortalAiReplyBrandProfileAuthority = (db: Database) => ({
   async readCurrentAiReplyBrandProfile(
     organizationId: OrganizationId,
     propertyId: PropertyId,
+    tx?: Tx,
   ): Promise<AiReplyBrandProfile | null> {
-    const [row] = await db
+    const query = (tx ?? db)
       .select({
         displayName: propertyPortalBrandProfiles.displayName,
         version: propertyPortalBrandProfiles.version,
@@ -45,6 +46,7 @@ export const createPortalAiReplyBrandProfileAuthority = (db: Database) => ({
         ),
       )
       .limit(1)
+    const [row] = await (tx ? query.for('share') : query)
     return parsedProfile(row)
   },
 

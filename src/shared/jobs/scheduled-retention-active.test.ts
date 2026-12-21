@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Database } from '#/shared/db'
 import { SCHEDULED_RETENTION_ACTIVE } from '#/shared/db/retention/scheduled-retention-activation'
+import { REPLY_SELECTION_RETENTION } from '#/shared/db/retention/reply-local-selection-retention'
 import { createScheduledRetentionSweepHandler } from './retention-sweep.job'
 
 const apply = vi.hoisted(() =>
@@ -9,9 +10,21 @@ const apply = vi.hoisted(() =>
 vi.mock('#/shared/db/retention/execute-retention-rule', () => ({
   executeRetentionRule: apply,
 }))
-vi.mock('#/shared/db/retention/evidence', () => ({
+vi.mock('#/shared/db/retention/evidence', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#/shared/db/retention/evidence')>()),
   openRetentionRun: vi.fn(async () => 'run-1'),
   closeRetentionRun: vi.fn(async () => {}),
+}))
+const selectionExpiry = vi.hoisted(() =>
+  Object.freeze({
+    subject: 'reply_selection.expired' as const,
+    expire: vi.fn(async () => ({ batches: 0, deleted: 0, held: 0, capped: false })),
+    countResidual: vi.fn(async () => ({ unheld: 0, held: 0 })),
+  }),
+)
+vi.mock('#/shared/db/retention/reply-local-selection-retention', () => ({
+  REPLY_SELECTION_EXPIRED_SUBJECT: 'reply_selection.expired',
+  REPLY_SELECTION_RETENTION: selectionExpiry,
 }))
 
 describe('scheduled retention as shipped', () => {
@@ -45,6 +58,7 @@ describe('scheduled retention as shipped', () => {
       olderThanMs: 0,
     }
     const handler = createScheduledRetentionSweepHandler({
+      replyLibraryRetirement: null,
       db: { execute: vi.fn() } as unknown as Database,
       clock: () => new Date('2026-11-14T03:00:00Z'),
       rules: [rule],
@@ -52,6 +66,7 @@ describe('scheduled retention as shipped', () => {
       reviewObservationRetentionSweep: reviewSweep,
       reviewSnapshotRunRetentionSweep: snapshotRunSweep,
       googleImportLifecycleSweep: importSweep,
+      replySelectionRetention: REPLY_SELECTION_RETENTION,
     })
 
     await expect(handler({ data: {} } as never)).resolves.not.toEqual({
@@ -62,6 +77,7 @@ describe('scheduled retention as shipped', () => {
     expect(reviewSweep).toHaveBeenCalledWith({ batchSize: 500 })
     expect(snapshotRunSweep).toHaveBeenCalledOnce()
     expect(importSweep).toHaveBeenCalledOnce()
+    expect(selectionExpiry.expire).toHaveBeenCalledOnce()
     expect(apply).toHaveBeenCalledOnce()
   })
 })

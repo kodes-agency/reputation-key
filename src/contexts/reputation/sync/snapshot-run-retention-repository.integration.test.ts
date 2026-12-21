@@ -12,6 +12,7 @@ import {
   createScheduledRetentionSweepHandler,
   REVIEW_SNAPSHOT_RUN_RETENTION_SUBJECT,
 } from '#/shared/jobs/retention-sweep.job'
+import { REPLY_SELECTION_RETENTION } from '#/shared/db/retention/reply-local-selection-retention'
 import { deleteTestOrganizations } from '#/shared/testing/integration-helpers'
 import { createPropertySetupRepository } from '#/contexts/reporting/property-overview/property-setup-repository.server'
 import { createReviewHeadCheckRepository } from './review-head-check-repository.server'
@@ -271,6 +272,8 @@ describe('snapshot run retention (real PostgreSQL)', () => {
   it('deletes nothing while scheduled retention is inactive', async () => {
     const { kept, deleted } = await seedHistory()
     const handler = createScheduledRetentionSweepHandler({
+      replyLibraryRetirement: null,
+      replySelectionRetention: REPLY_SELECTION_RETENTION,
       db,
       clock: () => new Date(),
       rules: [],

@@ -16,6 +16,7 @@ import {
 } from './openai-connector'
 import { canonicalizeRfc8785 } from '#/shared/merchant-ai-notice-contract'
 import { OPENAI_RESPONSES_URL } from './contracts'
+import { replyStageFits } from '../domain/reply-drafting-v3'
 
 const PERMIT_ID = '10000000-0000-4000-8000-000000000002'
 const request = buildClosedOpenAiRequest({
@@ -87,6 +88,46 @@ function oneShot(
 }
 
 describe('one-shot OpenAI fetch boundary', () => {
+  it.each([
+    ['reply-scenario-v1', 40_000],
+    ['reply-suggestion-v3', 23_000],
+  ] as const)(
+    'checks the %s clock again at the actual send',
+    async (operation, minimum) => {
+      for (const limit of ['deadline', 'source', 'permit'] as const) {
+        for (const short of [0, 1]) {
+          let now = 10_000
+          const clocks = { deadline: 80_000, source: 90_000, permit: 80_000 }
+          clocks[limit] = now + minimum + 5
+          const ready = () =>
+            replyStageFits(operation, now, clocks.deadline, clocks.source, clocks.permit)
+          const outboundFetch = vi.fn(
+            async () =>
+              new Response('{}', { headers: { 'content-type': 'application/json' } }),
+          )
+          const boundary = createOneShotOpenAiFetch({
+            apiKey: 'test-key',
+            permitId: PERMIT_ID,
+            canonicalProviderBytes: canonical,
+            responseBytes: 131_072,
+            outboundFetch,
+            signal: new AbortController().signal,
+            beforeDispatch: ready,
+          })
+          expect(ready()).toBe(true)
+          now += 5 + short
+          if (short === 0) await sdkRequest(boundary.fetch)
+          else
+            await expect(sdkRequest(boundary.fetch)).rejects.toThrow(
+              InvalidOpenAiRequestError,
+            )
+          expect(boundary.state.outboundFetchUsed).toBe(short === 0)
+          expect(outboundFetch).toHaveBeenCalledTimes(short === 0 ? 1 : 0)
+          boundary.dispose()
+        }
+      }
+    },
+  )
   it('sends one exact POST with canonical bytes and the minimal header profile', async () => {
     const outboundFetch = vi.fn(
       async (_url: string | URL | Request, init?: RequestInit) => {

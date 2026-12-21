@@ -1,32 +1,32 @@
-// Register the dark transport in Start's module graph without changing the composer call.
+// Both authenticated transports use the same reviewed draft commands.
+import { getRequest } from '@tanstack/react-start/server'
+import {
+  draftCommandSchema,
+  draftResultSchema,
+  type DraftResult,
+} from '#/shared/reply/draft-session'
 import './reply-suggestion-stream'
 import { createServerFn } from '@tanstack/react-start'
 import { disableResponseCaching } from '#/shared/http/no-store.server'
 import { z } from 'zod/v4'
+import { legacySuggestionFields } from './reply-suggestion-schema'
 import { getContainer } from '#/composition'
 import { headersFromContext } from '#/shared/auth/headers'
 import { resolveTenantContext } from '#/shared/auth/middleware'
 import { requireExecutionAllowed } from '#/shared/auth/execution-policy'
 import { catchUntagged, throwContextError } from '#/shared/auth/server-errors'
-import { reviewId } from '#/shared/domain/ids'
+import { propertyId, reviewId } from '#/shared/domain/ids'
 import { tracedHandler } from '#/shared/observability/traced-server-fn'
 
 const generateReplySuggestionDto = z
   .object({
-    reviewId: z.uuid(),
-    tone: z.enum(['professional', 'friendly', 'casual']),
-    targetLanguage: z.discriminatedUnion('kind', [
-      z.object({ kind: z.literal('property_default') }).strict(),
-      z.object({ kind: z.literal('review_language') }).strict(),
-    ]),
-    idempotencyKey: z.uuid(),
+    ...legacySuggestionFields,
     templateOnly: z.boolean().optional(),
-    trigger: z.enum(['draft', 'try_again', 'shorter', 'tone']).optional(),
   })
   .strict()
 
 export const generateReplySuggestionFn = createServerFn({ method: 'POST' })
-  .validator(generateReplySuggestionDto)
+  .validator(z.discriminatedUnion('v', [generateReplySuggestionDto, draftCommandSchema]))
   .handler(
     tracedHandler(
       async ({ data }) => {
@@ -35,6 +35,35 @@ export const generateReplySuggestionFn = createServerFn({ method: 'POST' })
         const container = getContainer()
         try {
           disableResponseCaching()
+          const usesReviewed = (propertyId: string) =>
+            container.aiPublicApi.usesReviewedDrafts?.({
+              organizationId: ctx.organizationId,
+              propertyId,
+            }) === true
+          if (data.v === 3) {
+            // The property is checked again against the locked review and current
+            // membership. Explicit local actions require no AI permission.
+            await requireExecutionAllowed({
+              actor: ctx,
+              action: 'reply.manage',
+              propertyId: propertyId(data.propertyId),
+            })
+            const sessions = usesReviewed(data.propertyId)
+              ? container.aiPublicApi.draftSessions
+              : undefined
+            const unavailable: DraftResult = {
+              status: 'unavailable',
+              reason: 'unavailable',
+            }
+            if (!sessions) return unavailable
+            try {
+              const value = await sessions.ordinary(data, ctx, getRequest().signal)
+              const parsed = draftResultSchema.safeParse(value)
+              return parsed.success ? parsed.data : unavailable
+            } catch {
+              return unavailable
+            }
+          }
           const id = reviewId(data.reviewId)
           const current =
             await container.reviewPublicApi.aiReviewSource.readCurrentSource({
@@ -60,6 +89,12 @@ export const generateReplySuggestionFn = createServerFn({ method: 'POST' })
             action: data.templateOnly ? 'reply.manage' : 'ai.reply.generate',
             propertyId: current.source.propertyId,
           })
+          if (usesReviewed(current.source.propertyId))
+            return {
+              status: 'unavailable' as const,
+              code: 'policy_unavailable' as const,
+              retryAfterEpochMillis: null,
+            }
           const baseReplyStateRevision =
             await container.reviewPublicApi.aiReviewSource.readReplyStateRevision({
               organizationId: ctx.organizationId,

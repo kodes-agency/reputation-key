@@ -1,0 +1,626 @@
+{
+  "en-Latn": {
+    "serious": {
+      "guest": "A handrail gave way on the back steps. The music was lovely.",
+      "replies": [
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "Your report about the handrail on the back steps concerns us. We're sorry you went through that. We'd like to check how the rail is secured.",
+          "alternatives": [
+            "Your report about the back steps concerns us. We are sorry you went through that and would like to check how the handrail is secured.",
+            "We take your concern about the handrail seriously. We are sorry to hear about your experience on the back steps and would like to inspect them."
+          ]
+        },
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "We are sorry to hear what happened on the back steps. We would like to check the handrail you mentioned and how it is secured.",
+          "alternatives": [
+            "Our apologies for the experience you describe on the back steps. We would like to inspect the handrail there.",
+            "We apologize for what you experienced on the back steps. Your concern about the handrail warrants a close look, and we would like to check it."
+          ]
+        }
+      ]
+    },
+    "money": {
+      "guest": "The guide was fantastic but the equipment deposit is still on my statement.",
+      "replies": [
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "We're sorry for the uncertainty about the equipment deposit you still see. We'd like to check its status.",
+          "alternatives": [
+            "Our apologies for the trouble with the equipment deposit. We'd like to check the entry you mention against our records.",
+            "We apologize for the uncertainty about the equipment deposit you mentioned. We would like to look into the status of that deposit."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "You still see an entry for the equipment deposit. We're sorry for the uncertainty and would like to check its status.",
+          "alternatives": [
+            "We understand you still see the equipment deposit. We're sorry for the uncertainty and would like to look into that entry.",
+            "The equipment deposit you still see deserves a closer look. We're sorry for the uncertainty and would like to check its status."
+          ]
+        }
+      ]
+    },
+    "complaint": {
+      "guest": "The projector was blurry and my call to the desk went unanswered.",
+      "replies": [
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "We're sorry to hear you had trouble seeing the picture clearly. We'd like to check the projector and find out what happened to your call to the desk.",
+          "alternatives": [
+            "We apologize for the trouble you describe with the projector. We'd like to check the picture quality and whether anyone answered your call.",
+            "We're very sorry to hear you had trouble reaching the desk. We'd like to look into your call and check the focus on the projector."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "You mentioned a blurry picture and trouble getting through to the front desk. We're sorry about both and would like to check the projector and look into your call.",
+          "alternatives": [
+            "The projector image and your call to the desk both need a closer look. We're sorry for the trouble and would like to check what happened.",
+            "Reaching the desk matters when you need help with equipment. We're sorry you had trouble getting through and would like to check both the projector and your call."
+          ]
+        }
+      ]
+    },
+    "mixed": {
+      "guest": "We enjoyed painting here. The workshop started very late.",
+      "replies": [
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "You mention a long wait for the workshop to start, and we're sorry about that. We're glad you enjoyed painting. We'd like to check the start time with our team.",
+          "alternatives": [
+            "The wait before the workshop stood out in your note. We are sorry for the delay you describe. We appreciate hearing what you liked about painting and would like to check the start time.",
+            "The late start you describe stood out to us, and we're sorry for the wait. It's good to hear you enjoyed painting. We'd like to look into the workshop schedule."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": "praise_first",
+          "body": "We're glad you enjoyed painting with us. We're sorry about the wait you described and would like to check when the workshop started.",
+          "alternatives": [
+            "It was good to hear how much you enjoyed painting. We are sorry about the late start you mentioned and would like to look into the timing.",
+            "The painting itself sounds like a highlight. We're sorry about the wait you mentioned and would like to check the workshop start time."
+          ]
+        },
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "We're sorry about the wait before your workshop. It was good to hear you enjoyed painting. We'd like to look into the timing of the class.",
+          "alternatives": [
+            "Our apologies for the delay you described. We appreciate your comments about painting and would like to check when the workshop began.",
+            "We apologize for the wait you mentioned. It's good to hear you enjoyed painting. We'd like to review the workshop schedule with our team."
+          ]
+        },
+        {
+          "opening": "thanks",
+          "order": "praise_first",
+          "body": "Thank you for telling us you enjoyed painting with us. We're sorry to hear about the late start and would like to check the workshop schedule.",
+          "alternatives": [
+            "We appreciate hearing how much you enjoyed painting. We are sorry about the wait you described and would like to look into the start time.",
+            "Thanks for sharing what you liked about the painting workshop. We're sorry about the late start you mentioned and would like to check the timing."
+          ]
+        }
+      ]
+    },
+    "praise_with_issue": {
+      "guest": "Brilliant guitar lesson. Getting the door code was a bit tricky.",
+      "replies": [
+        {
+          "opening": "acknowledgement",
+          "order": "praise_first",
+          "body": "We're glad you enjoyed your guitar lesson. We're sorry about the trouble getting the door code and would like to check how we share it.",
+          "alternatives": [
+            "That sounds like a great guitar lesson. We're sorry about the trouble you describe getting the door code and would like to look into how we send it.",
+            "It is a pleasure to hear how much you enjoyed the guitar lesson. We are sorry you had trouble getting the door code and would like to check the instructions."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "You mentioned some trouble getting the door code, and we're sorry about that. We're glad you enjoyed the guitar lesson. We'd like to check how we share the code.",
+          "alternatives": [
+            "The door code sounds like it took some effort to get. We're sorry for the trouble. We appreciate your feedback on the guitar lesson and would like to check the entry instructions.",
+            "We understand that getting the code was tricky for you. We are sorry for the trouble and glad you enjoyed the guitar lesson. We would like to check how we provide the code."
+          ]
+        },
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "We're sorry you had trouble getting the door code. We're glad the guitar lesson went well and would like to check how we share the code.",
+          "alternatives": [
+            "Our apologies for the difficulty you described getting the door code. We are pleased the guitar lesson went well and would like to review the entry instructions.",
+            "We apologize for the trouble getting the code. It's good to hear the guitar lesson went so well. We'd like to check how we send the door code."
+          ]
+        },
+        {
+          "opening": "thanks",
+          "order": "praise_first",
+          "body": "Thank you for telling us how much you enjoyed your guitar lesson. We're sorry about the trouble getting the door code and would like to check how we share it.",
+          "alternatives": [
+            "We appreciate hearing how much you enjoyed your guitar lesson. We are sorry about the trouble you mention with the door code and would like to look into that.",
+            "Thanks for telling us what you thought of the guitar lesson. We're sorry for the extra effort you describe with the door code and would like to check the instructions."
+          ]
+        }
+      ]
+    },
+    "praise": {
+      "guest": "You explained every step of the bike fitting and now I ride comfortably.",
+      "replies": [
+        {
+          "opening": "thanks",
+          "order": null,
+          "body": "Thank you for letting us know how the bike feels after the fitting. We're glad you can ride comfortably now.",
+          "alternatives": [
+            "Thanks for writing about your bike fitting. We're glad you're riding comfortably now.",
+            "Thank you for writing about your bike fitting. It's good to hear you can ride comfortably now."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": null,
+          "body": "We're glad you're riding comfortably now. Thanks for telling us how your bike feels after the fitting.",
+          "alternatives": [
+            "The best part of your note is hearing that you're comfortable on the bike now. Thanks for writing after your fitting.",
+            "It's great to hear how comfortable you feel on the bike now. We appreciate hearing from you after your fitting."
+          ]
+        },
+        {
+          "opening": "neutral",
+          "order": null,
+          "body": "It's good to hear you're comfortable on the bike now. We appreciate your note about the fitting.",
+          "alternatives": [
+            "How the bike feels on a ride matters. It's good to hear you're comfortable now.",
+            "Your note gives us a sense of how the bike feels after the fitting. We're glad the ride is comfortable now."
+          ]
+        }
+      ]
+    },
+    "unclear": {
+      "guest": "It was one of those days, really.",
+      "replies": [
+        {
+          "opening": "neutral",
+          "order": null,
+          "body": "We appreciate you taking a moment to write to us.",
+          "alternatives": [
+            "We appreciate the time you took to share your note.",
+            "It was good of you to take the time to write to us."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": null,
+          "body": "We hear you and appreciate your note.",
+          "alternatives": [
+            "Your note reached us. Thank you for taking the time to write.",
+            "We read your comment and appreciate the time you took to write it."
+          ]
+        }
+      ]
+    }
+  },
+  "es-Latn": {
+    "serious": {
+      "guest": "La barandilla de las escaleras traseras se soltó. La música era estupenda.",
+      "replies": [
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "Nos preocupa lo que cuenta sobre las escaleras traseras. Lamentamos la experiencia que describe y revisaremos el estado de la barandilla.",
+          "alternatives": [
+            "Su comentario sobre la barandilla de las escaleras traseras merece toda nuestra atención. Lamentamos la experiencia que nos describe y revisaremos con cuidado el estado de esa barandilla.",
+            "Lo que nos cuenta de la barandilla en las escaleras traseras es algo que tomamos muy en serio. Sentimos que su experiencia haya sido así y revisaremos el estado de esa barandilla."
+          ]
+        },
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "Lamentamos la experiencia que describe con la barandilla de las escaleras traseras. Revisaremos en qué estado se encuentra.",
+          "alternatives": [
+            "Sentimos mucho lo que nos describe sobre la barandilla de las escaleras traseras. Revisaremos el estado de esa barandilla y cómo está sujeta.",
+            "Le pedimos disculpas por la experiencia que nos describe con la barandilla de las escaleras traseras. Nos gustaría revisar con cuidado el estado de esa barandilla y cómo está sujeta."
+          ]
+        }
+      ]
+    },
+    "money": {
+      "guest": "La guía fue estupenda pero el depósito del equipo sigue en mi extracto.",
+      "replies": [
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "Lamentamos el inconveniente con el depósito del equipo que aún ve en su cuenta. Nos gustaría revisar ese movimiento y comprobar el estado del depósito.",
+          "alternatives": [
+            "Sentimos las molestias por el depósito del equipo que aún ve en su cuenta. Nos gustaría revisar ese movimiento.",
+            "Le pedimos disculpas por las molestias con el depósito del equipo que, según nos indica, sigue apareciendo en su cuenta. Nos gustaría comprobar el estado de ese depósito."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "Nos comenta que el depósito del equipo todavía aparece en su cuenta. Lo sentimos y nos gustaría revisar ese movimiento.",
+          "alternatives": [
+            "Tomamos nota de que sigue viendo el depósito del equipo en su cuenta. Sentimos las molestias y nos gustaría revisar ese movimiento.",
+            "El depósito del equipo sigue apareciendo en su cuenta, según nos indica. Sentimos la molestia y nos gustaría revisar ese movimiento."
+          ]
+        }
+      ]
+    },
+    "complaint": {
+      "guest": "El proyector se veía borroso y nadie contestó mi llamada a recepción.",
+      "replies": [
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "Lamentamos los problemas que menciona con la imagen del proyector y con su llamada a recepción. Revisaremos el proyector y qué ocurrió con esa llamada.",
+          "alternatives": [
+            "Sentimos lo que nos cuenta sobre la imagen borrosa del proyector y sobre su llamada a recepción sin respuesta. Revisaremos tanto el proyector como lo que sucedió con esa llamada.",
+            "Le pedimos disculpas por cómo resultó su experiencia con la imagen borrosa del proyector y con la llamada a recepción que, según nos cuenta, nadie atendió. Revisaremos el proyector y lo ocurrido con esa llamada."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "Nos comenta que la imagen del proyector se veía borrosa y que su llamada a recepción no tuvo respuesta. Lo sentimos y revisaremos tanto el proyector como lo ocurrido con la llamada.",
+          "alternatives": [
+            "Tomamos nota de lo que describe sobre la imagen borrosa del proyector y su llamada a recepción sin respuesta. Lo sentimos y nos gustaría revisar el proyector y lo sucedido con esa llamada.",
+            "Por lo que relata, no pudo ver con nitidez la imagen del proyector ni obtener respuesta al llamar a recepción. Lo sentimos y revisaremos el proyector y lo ocurrido con esa llamada."
+          ]
+        }
+      ]
+    },
+    "mixed": {
+      "guest": "Nos gustó mucho aprender a pintar con acuarelas, pero el taller empezó bastante más tarde de lo previsto.",
+      "replies": [
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "Nos comenta que el taller comenzó con retraso y sentimos la espera. Nos alegra que disfrutara aprendiendo a pintar con acuarelas. Revisaremos el horario de esa sesión.",
+          "alternatives": [
+            "El inicio del taller, según nos cuenta, fue bastante más tarde de lo previsto, y lamentamos esa espera. Nos da gusto que disfrutara aprendiendo a pintar con acuarelas. Revisaremos el horario de esa sesión.",
+            "Nos hace saber que tuvo que esperar antes de que comenzara el taller, y lo sentimos. Nos alegra que aprender a pintar con acuarelas le gustara tanto. Nos gustaría revisar el horario de esa sesión."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": "praise_first",
+          "body": "Nos alegra saber que disfrutó aprendiendo a pintar con acuarelas. Sentimos el retraso que menciona en el inicio del taller y revisaremos el horario de esa sesión.",
+          "alternatives": [
+            "Aprender a pintar con acuarelas le gustó mucho, según nos cuenta, y eso nos alegra. Sentimos la demora que menciona en el comienzo del taller y revisaremos el horario de esa sesión.",
+            "Es un gusto saber que disfrutó de las acuarelas. Sentimos la espera que menciona y nos gustaría comprobar a qué hora empezó el taller."
+          ]
+        },
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "Lamentamos el retraso que menciona en el inicio del taller. Nos alegra que le gustara aprender a pintar con acuarelas. Revisaremos el horario de esa sesión.",
+          "alternatives": [
+            "Sentimos mucho la espera que nos describe al inicio del taller. Nos alegra que aprender a pintar con acuarelas le resultara tan agradable. Revisaremos el horario de esa sesión.",
+            "Le pedimos disculpas por la espera que menciona hasta el comienzo del taller. Aun así, nos alegra mucho que disfrutara aprendiendo a pintar con acuarelas. Revisaremos el horario de esa sesión."
+          ]
+        },
+        {
+          "opening": "thanks",
+          "order": "praise_first",
+          "body": "Gracias por contarnos lo mucho que le gustó aprender a pintar con acuarelas. Sentimos el retraso que menciona en el inicio del taller y revisaremos el horario de esa sesión.",
+          "alternatives": [
+            "Le agradecemos que comparta cuánto disfrutó aprendiendo a pintar con acuarelas. Lamentamos la demora que señala en el inicio del taller y revisaremos el horario de esa sesión.",
+            "Muchas gracias por contarnos que disfrutó de las acuarelas. Sentimos la espera que menciona y nos gustaría revisar el horario del taller."
+          ]
+        }
+      ]
+    },
+    "praise_with_issue": {
+      "guest": "Una clase de guitarra genial. Me costó un poco conseguir el código de la puerta.",
+      "replies": [
+        {
+          "opening": "acknowledgement",
+          "order": "praise_first",
+          "body": "Nos alegra saber que la clase de guitarra le pareció genial. Lamentamos el contratiempo con el código de la puerta y revisaremos cómo se obtiene.",
+          "alternatives": [
+            "La clase de guitarra le pareció genial, y eso nos llena de alegría. Lamentamos el contratiempo que menciona con el código de la puerta y revisaremos cómo se facilita ese código.",
+            "Que la clase de guitarra fuera genial para usted es una gran noticia para nosotros. Sentimos la dificultad que menciona para conseguir el código de la puerta y revisaremos cómo se proporciona."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "Nos comenta que le costó un poco conseguir el código de la puerta, aunque la clase de guitarra le pareció genial. Lamentamos ese contratiempo y nos gustaría revisar cómo se obtiene el código.",
+          "alternatives": [
+            "Conseguir el código de la puerta, según nos cuenta, le costó un poco, y lo sentimos. Nos alegra que la clase de guitarra le pareciera genial. Revisaremos cómo se entrega ese código.",
+            "El paso del código de la puerta, por lo que nos dice, no le resultó sencillo, y lamentamos ese contratiempo. Aun así, nos alegra mucho que disfrutara de la clase de guitarra. Revisaremos cómo se obtiene el código."
+          ]
+        },
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "Lamentamos el contratiempo con el código de la puerta. Nos alegra que la clase de guitarra le pareciera genial. Revisaremos cómo se obtiene el código.",
+          "alternatives": [
+            "Sentimos que conseguir el código de la puerta le costara un poco. Nos alegra mucho que la clase de guitarra le pareciera genial. Revisaremos cómo se obtiene ese código.",
+            "Le pedimos disculpas por la complicación que menciona con el código de la puerta. Es una alegría que, aun así, la clase de guitarra le resultara genial. Revisaremos cómo se obtiene el código."
+          ]
+        },
+        {
+          "opening": "thanks",
+          "order": "praise_first",
+          "body": "Gracias por destacar la clase de guitarra. Lamentamos el contratiempo con el código de la puerta y revisaremos cómo se obtiene.",
+          "alternatives": [
+            "Le agradecemos que nos cuente cuánto disfrutó de la clase de guitarra. Sentimos el contratiempo con el código de la puerta y nos gustaría revisar cómo se envía.",
+            "Muchas gracias por contarnos que la clase de guitarra le pareció genial. Nos alegra mucho leerlo. Lamentamos que le costara un poco conseguir el código de la puerta y nos gustaría revisar cómo se obtiene."
+          ]
+        }
+      ]
+    },
+    "praise": {
+      "guest": "Me explicaron cada paso del ajuste de la bici y ahora pedaleo con comodidad.",
+      "replies": [
+        {
+          "opening": "thanks",
+          "order": null,
+          "body": "Gracias por destacar la explicación paso a paso del ajuste de su bicicleta. Es una buena noticia que ahora pedalee con comodidad.",
+          "alternatives": [
+            "Le agradecemos que mencione la explicación de cada paso en el ajuste de su bicicleta. Nos alegra saber que ahora pedalea con comodidad.",
+            "Muchas gracias por contarnos que ahora pedalea con comodidad. Nos alegra que el ajuste y la explicación de cada paso le ayudaran a lograrlo."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": null,
+          "body": "Nos alegra saber que ahora pedalea con comodidad tras el ajuste de la bicicleta y que la explicación de cada paso le resultó útil.",
+          "alternatives": [
+            "Su comentario sobre la explicación de cada paso del ajuste nos alegra mucho, igual que saber que ahora pedalea con comodidad.",
+            "Que ahora pedalee con comodidad es lo que más valoramos de su comentario. Nos alegra que entender cada paso del ajuste de la bicicleta le resultara útil."
+          ]
+        },
+        {
+          "opening": "neutral",
+          "order": null,
+          "body": "El objetivo del ajuste es que pueda pedalear con comodidad. Nos alegra que la explicación de cada paso le resultara útil.",
+          "alternatives": [
+            "Un buen ajuste busca que pueda pedalear con comodidad, y explicar cada paso ayuda a entenderlo. Nos alegra que así haya sido en su caso.",
+            "Leemos que ahora pedalea con comodidad y que le explicaron cada paso del ajuste. Nos alegra mucho saberlo."
+          ]
+        }
+      ]
+    },
+    "unclear": {
+      "guest": "Me quedé pensando en lo que pasó aquel día y todavía no sé muy bien qué decir.",
+      "replies": [
+        {
+          "opening": "neutral",
+          "order": null,
+          "body": "Hemos leído su comentario sobre aquel día. Gracias por tomarse el tiempo de escribirnos.",
+          "alternatives": [
+            "Su mensaje nos ha llegado y lo hemos leído con atención. Gracias por escribirnos.",
+            "Valoramos el tiempo que ha dedicado a escribirnos sobre aquel día."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": null,
+          "body": "Entendemos que sigue pensando en lo que pasó aquel día. Gracias por compartirlo con nosotros.",
+          "alternatives": [
+            "Aquel día del que nos habla sigue en sus pensamientos, según nos cuenta. Gracias por compartirlo con nosotros.",
+            "Nos dice que aún no sabe muy bien qué decir sobre aquel día. Le agradecemos que, aun así, haya querido escribirnos."
+          ]
+        }
+      ]
+    }
+  },
+  "bg-Cyrl": {
+    "serious": {
+      "guest": "Парапетът на задните стълби се откачи. Музиката беше чудесна.",
+      "replies": [
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "Сигналът Ви за парапета на задните стълби ни тревожи. Съжаляваме за преживяното и бихме искали да проверим как е закрепен.",
+          "alternatives": [
+            "Сигналът Ви за парапета на задните стълби е важен за нас. Съжаляваме за преживяното и бихме искали да проверим как е закрепен парапетът.",
+            "Това, което ни пишете за парапета на задните стълби, ни тревожи. Съжаляваме за преживяното и бихме искали да проверим как е закрепен парапетът."
+          ]
+        },
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "Съжаляваме за преживяното на задните стълби, което описвате. Бихме искали внимателно да проверим парапета и закрепването му.",
+          "alternatives": [
+            "Много съжаляваме за случая с парапета, който описвате. Бихме искали да проверим парапета на задните стълби и как точно е закрепен.",
+            "Съжаляваме, че сте имали такова преживяване с парапета на задните стълби. Бихме искали да го огледаме внимателно и да проверим как е закрепен."
+          ]
+        }
+      ]
+    },
+    "money": {
+      "guest": "Екскурзоводът беше чудесен, но още виждам депозита за екипировката в извлечението си.",
+      "replies": [
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "Съжаляваме за неяснотата около депозита за екипировката, който все още виждате. Бихме искали да проверим какво е станало със сумата.",
+          "alternatives": [
+            "Извиняваме се за неудобството с депозита за екипировката, за който ни пишете. Бихме искали да проверим какво е станало със сумата.",
+            "Съжаляваме за неяснотата около депозита за екипировката. Бихме искали да проверим какво се е случило със сумата, за която ни пишете."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "Пишете, че още виждате депозита за екипировката. Съжаляваме за неудобството и бихме искали да проверим как е отчетена сумата.",
+          "alternatives": [
+            "Разбираме притеснението Ви за депозита за екипировката. Съжаляваме за неудобството и бихме искали да проверим какво е станало със сумата.",
+            "Разбираме, че още виждате депозита за екипировката. Съжаляваме за неяснотата и бихме искали да проверим какво е станало със сумата."
+          ]
+        }
+      ]
+    },
+    "complaint": {
+      "guest": "Картината от проектора беше размазана и никой не вдигна телефона на рецепцията.",
+      "replies": [
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "Съжаляваме за неясната картина, за която ни пишете. Бихме искали да проверим проектора и дали на рецепцията са отговорили на обаждането Ви.",
+          "alternatives": [
+            "Извиняваме се за неудобството с картината, за което ни пишете. Бихме искали да проверим настройките на проектора и дали някой е отговорил на обаждането Ви.",
+            "Много съжаляваме за проблема с проектора, за който ни пишете. Бихме искали да проверим фокуса и какво е станало с обаждането Ви до рецепцията."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "Пишете, че картината е била размазана. Съжаляваме за неудобството. Бихме искали да проверим фокуса на проектора и да разберем какво е станало с обаждането Ви.",
+          "alternatives": [
+            "Разбираме, че сте имали затруднения с проектора. Съжаляваме за неудобството. Бихме искали да проверим фокуса и дали на рецепцията са отговорили на обаждането Ви.",
+            "Споменавате, че не сте успели да се свържете с рецепцията. Съжаляваме за това и бихме искали да проверим телефона и качеството на картината от проектора."
+          ]
+        }
+      ]
+    },
+    "mixed": {
+      "guest": "Хареса ни да рисуваме тук. Занятието започна много късно.",
+      "replies": [
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "Споменавате, че занятието е започнало много късно. Съжаляваме за забавянето и бихме искали да проверим какво се е случило. Благодарим Ви и за добрите думи за рисуването.",
+          "alternatives": [
+            "Споменавате, че занятието е започнало много късно. Съжаляваме за неудобството и бихме искали да проверим какво се е случило. Благодарим Ви и за добрите думи за урока по рисуване.",
+            "Разбираме, че сте чакали дълго преди началото на занятието. Съжаляваме за забавянето. Благодарим Ви за добрите думи за рисуването и бихме искали да проверим началния час."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": "praise_first",
+          "body": "Радваме се, че рисуването при нас Ви е харесало. Съжаляваме за закъснението, което описвате, и бихме искали да проверим какво се е случило с началния час на занятието.",
+          "alternatives": [
+            "Удоволствието от рисуването, което споделяте, ни зарадва. Съжаляваме за много късното начало на занятието, което споменавате, и бихме искали да проверим какво се е случило с началния час.",
+            "Приятно ни е да прочетем, че рисуването тук Ви е донесло удоволствие. Съжаляваме обаче за късното начало на занятието, за което пишете, и бихме искали да проверим какво се е случило."
+          ]
+        },
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "Съжаляваме за късното начало на занятието, което описвате, и бихме искали да проверим какво се е случило. Благодарим Ви и за хубавите думи за рисуването при нас.",
+          "alternatives": [
+            "Много съжаляваме за чакането, за което ни пишете. Радваме се, че рисуването Ви е харесало. Бихме искали да проверим кога е започнало занятието.",
+            "Извиняваме се за неудобството от късното начало, което споменавате. Благодарим Ви, че споделихте колко Ви е харесало рисуването. Бихме искали да проверим какво се е случило."
+          ]
+        },
+        {
+          "opening": "thanks",
+          "order": "praise_first",
+          "body": "Благодарим Ви за добрите думи за рисуването при нас. Съжаляваме за късното начало на занятието, което описвате, и бихме искали да проверим какво се е случило.",
+          "alternatives": [
+            "Благодарни сме Ви, че споделихте впечатленията си от рисуването тук. Съжаляваме за много късното начало на занятието, което описвате, и бихме искали да проверим какво се е случило с началния час.",
+            "Признателни сме, че споделихте колко Ви е харесало да рисувате тук. Съжаляваме за късното начало на занятието, за което пишете, и бихме искали да проверим какво се е случило."
+          ]
+        }
+      ]
+    },
+    "praise_with_issue": {
+      "guest": "Страхотен урок по китара. Малко трудно получих кода за вратата.",
+      "replies": [
+        {
+          "opening": "acknowledgement",
+          "order": "praise_first",
+          "body": "Радваме се, че урокът по китара Ви е харесал. Съжаляваме, че Ви е било малко трудно да получите кода за вратата, и бихме искали да проверим как се предоставя кодът.",
+          "alternatives": [
+            "Думите Ви за страхотния урок по китара ни зарадваха. Съжаляваме за затруднението с кода за вратата, което споменавате, и бихме искали да проверим как гостите получават кода.",
+            "Хубаво е да знаем, че урокът по китара Ви е оставил толкова добро впечатление. Съжаляваме, че получаването на кода за вратата Ви е затруднило, и бихме искали да проверим как се предоставя кодът."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "Споменавате, че Ви е било малко трудно да получите кода за вратата. Съжаляваме за затруднението и бихме искали да проверим как се предоставя кодът. Благодарим Ви и за добрите думи за урока по китара.",
+          "alternatives": [
+            "Споменавате, че Ви е било трудно да получите кода за вратата. Съжаляваме за неудобството. Благодарим Ви за добрите думи за урока по китара и бихме искали да проверим как се изпраща кодът.",
+            "Пишете, че кодът за вратата не Ви е бил лесно достъпен. Съжаляваме за затруднението и бихме искали да проверим как се получава. Приятно ни е, че урокът по китара Ви е допаднал толкова много."
+          ]
+        },
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "Съжаляваме, че Ви е било малко трудно да получите кода за вратата, и бихме искали да проверим как се предоставя. Благодарим Ви и за хубавите думи за урока по китара.",
+          "alternatives": [
+            "Съжаляваме за затруднението с кода за вратата, което споменавате, и бихме искали да проверим как се предоставя кодът. Благодарим Ви и за добрите думи за урока по китара.",
+            "Съжаляваме, че достъпът до кода за вратата се е оказал малко труден за Вас. Бихме искали да проверим как се получава кодът. Благодарим Ви и за думите за урока по китара."
+          ]
+        },
+        {
+          "opening": "thanks",
+          "order": "praise_first",
+          "body": "Благодарим Ви за хубавите думи за урока по китара. Съжаляваме за затруднението с кода за вратата, което споменавате, и бихме искали да проверим как се предоставя.",
+          "alternatives": [
+            "Благодарни сме за високата оценка на урока по китара. Съжаляваме за неудобството с кода за вратата, което споменавате, и бихме искали да проверим как се получава.",
+            "Много благодарим, че споделихте колко Ви е харесал урокът по китара. Съжаляваме, че получаването на кода за вратата е било малко трудно за Вас, и бихме искали да проверим как се предоставя."
+          ]
+        }
+      ]
+    },
+    "praise": {
+      "guest": "Обясниха ми всяка стъпка от настройката на колелото и сега ми е удобно да карам.",
+      "replies": [
+        {
+          "opening": "thanks",
+          "order": null,
+          "body": "Благодарим Ви за отзива. Радваме се, че след настройката вече Ви е удобно да карате колелото.",
+          "alternatives": [
+            "Много благодарим, че ни писахте. Хубаво е да знаем, че вече Ви е удобно на колелото.",
+            "Благодарим за добрите думи. За нас е радост да научим, че вече Ви е удобно да карате."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": null,
+          "body": "Радваме се, че вече Ви е удобно да карате. Благодарим Ви, че ни писахте след настройката на колелото.",
+          "alternatives": [
+            "Хубаво е да чуем, че вече Ви е удобно да карате. Оценяваме отзива Ви за настройката на колелото.",
+            "Приятно ни е да прочетем, че след настройката на колелото Ви е удобно да карате."
+          ]
+        },
+        {
+          "opening": "neutral",
+          "order": null,
+          "body": "Хубаво е да чуем как се чувствате на колелото след настройката. Радваме се, че Ви е удобно.",
+          "alternatives": [
+            "За нас е удоволствие да прочетем, че след настройката вече Ви е удобно да карате колелото.",
+            "За нас е важно да знаем как се чувствате на колелото. Радваме се, че след настройката Ви е удобно да карате."
+          ]
+        }
+      ]
+    },
+    "unclear": {
+      "guest": "Още се чудя какво да кажа за онзи ден. Трудно ми е да го обясня.",
+      "replies": [
+        {
+          "opening": "neutral",
+          "order": null,
+          "body": "Прочетохме коментара Ви. Благодарим, че отделихте време да ни пишете.",
+          "alternatives": [
+            "Ценим времето, което отделихте, за да споделите това с нас.",
+            "Оценяваме, че споделихте това с нас."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": null,
+          "body": "Разбираме, че не Ви е лесно да опишете този ден. Благодарим Ви, че все пак ни написахте.",
+          "alternatives": [
+            "Пишете, че Ви е трудно да обясните онзи ден. Благодарим Ви за тези редове.",
+            "Прочетохме написаното от Вас за онзи ден. Благодарим Ви, че го споделихте с нас."
+          ]
+        }
+      ]
+    }
+  }
+}

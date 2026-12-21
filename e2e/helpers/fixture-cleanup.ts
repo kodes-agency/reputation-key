@@ -99,6 +99,21 @@ export async function cleanupE2eData(input: {
            AND (p.slug LIKE $2 OR gc.google_subject LIKE $2))`,
     [input.organizationId, like],
   )
+  // Importing a review source can create a property-level Portal edit even
+  // before the first review arrives. It restricts the fixture property delete.
+  await dbQuery(
+    `DELETE FROM portal_page_edits
+     WHERE organization_id = $1 AND portal_id IS NULL AND property_id IN (
+       SELECT p.id
+       FROM properties p
+       LEFT JOIN google_connections gc ON gc.id = p.google_connection_id
+       WHERE p.organization_id = $1
+         AND (p.slug LIKE $2 OR gc.google_subject LIKE $2)
+         AND NOT EXISTS (
+           SELECT 1 FROM reviews r WHERE r.property_id = p.id
+         ))`,
+    args,
+  )
   // A spec may give its fixture Property a Portal brand profile, whose name the
   // reply voice signs with; the profile RESTRICTs the Property delete below.
   await dbQuery(

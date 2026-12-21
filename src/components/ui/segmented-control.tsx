@@ -3,9 +3,10 @@
 // and focus together (no `orientation`, so Radix keeps Up and Down working for
 // screen-reader users), and Tab enters and leaves the group once. Not `Tabs`:
 // nothing here swaps a panel.
-import type { ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
 import { RadioGroup as RadioGroupPrimitive } from 'radix-ui'
 import { cn } from '#/shared/class-names/utils'
+import { ControlSize } from './control-size'
 import { SEGMENT_CLASS, SEGMENTED_CONTROL_CLASS } from './segmented-control-styles'
 
 export type SegmentedControlOption = Readonly<{
@@ -54,6 +55,7 @@ export function SegmentedControl({
   className,
   ...props
 }: Props) {
+  const fullSize = useContext(ControlSize) === 'touch'
   return (
     <RadioGroupPrimitive.Root
       data-slot="segmented-control"
@@ -63,7 +65,11 @@ export function SegmentedControl({
       aria-label={props['aria-label']}
       aria-labelledby={props['aria-labelledby']}
       aria-describedby={props['aria-describedby']}
-      className={cn(SEGMENTED_CONTROL_CLASS, className)}
+      className={cn(
+        SEGMENTED_CONTROL_CLASS,
+        fullSize && 'min-w-0 max-w-full flex-wrap',
+        className,
+      )}
     >
       {options.map((option) => (
         <RadioGroupPrimitive.Item
@@ -76,7 +82,11 @@ export function SegmentedControl({
               ? undefined
               : `${option.label} ${option.accessibleLabel}`
           }
-          className={SEGMENT_CLASS}
+          className={cn(
+            SEGMENT_CLASS,
+            fullSize &&
+              'h-auto min-h-(--control-touch) min-w-(--control-touch) flex-auto whitespace-normal wrap-anywhere',
+          )}
         >
           {option.icon}
           {option.label}

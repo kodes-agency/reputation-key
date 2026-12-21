@@ -54,7 +54,12 @@ export const REVIEW_SOURCE_ATTESTATION = Object.freeze({
 export type AiOperationArtifactAttestations = Readonly<Record<string, unknown>>
 
 export type AiOperationProfile = Readonly<{
-  profileVersion: 'review-analysis-v3' | 'reply-suggestion-v2' | 'synthetic-canary-v1'
+  profileVersion:
+    | 'review-analysis-v3'
+    | 'reply-suggestion-v2'
+    | 'synthetic-canary-v1'
+    | 'reply-scenario-v1'
+    | 'reply-suggestion-v3'
   command: 'analysis' | 'reply' | 'synthetic_canary'
   capability: MerchantAiCapability | null
   purpose: 'ai.analyze' | 'ai.generate_reply' | 'ai.synthetic_canary'

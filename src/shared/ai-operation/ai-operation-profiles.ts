@@ -11,6 +11,7 @@ import {
   REVIEW_ANALYSIS_V3_LOGICAL_PROFILE,
   REVIEW_ANALYSIS_V3_OPENAI_PAIRING,
 } from '#/shared/analysis/profile'
+import { REPLY_CLASSIFIER, REPLY_WRITER } from '#/shared/reply/reply-scenario-profile'
 import { REPLY_DRAFTING_V2_OPERATION_PROFILE } from '#/shared/reply/profile'
 
 export { OPENAI_REQUEST_SHAPE_V1_DIGEST } from '#/shared/ai-provider-profile/ai-openai-provider-profile'
@@ -78,11 +79,8 @@ export const SYNTHETIC_CANARY_OPENAI_PAIRING = openAiPairingOf(
   SYNTHETIC_CANARY_LOGICAL_PROFILE,
 )
 
-// The operation profiles a build serves: review analysis v3 and reply drafting v2
-// (each named by its capability in `ai-runtime-capability-contract.ts`) and the
-// release canary. Operations recorded under the retired review analysis v2 and
-// reply v1 profiles stay readable by their recorded version strings alone: no
-// catalogue entry describes them, so nothing new is claimed or priced under them.
+// The registered list includes the two unserved trial operations. The active
+// runtime catalogue separately decides what can be claimed under a grant.
 export const AI_OPERATION_PROFILES: ReadonlyArray<AiOperationProfile> = Object.freeze([
   operationProfileForCatalogue(
     REVIEW_ANALYSIS_V3_LOGICAL_PROFILE,
@@ -93,4 +91,6 @@ export const AI_OPERATION_PROFILES: ReadonlyArray<AiOperationProfile> = Object.f
     SYNTHETIC_CANARY_LOGICAL_PROFILE,
     SYNTHETIC_CANARY_OPENAI_PAIRING,
   ),
+  REPLY_CLASSIFIER.profile,
+  REPLY_WRITER.profile,
 ])

@@ -14,6 +14,7 @@ import {
   releaseOrganizationAttemptConfirmations,
   releasePropertyAttemptConfirmations,
 } from './row-commands.server'
+import { retireLegacyLibraryLinks } from './library-retirement.server'
 import { insertOutboxRow, type Tx } from '#/shared/outbox/commit'
 
 /** A withdrawn Reply as its cancellation fact names it: identifiers only. */
@@ -102,11 +103,35 @@ export async function withdrawAiDrafts(tx: Tx, scope: SQL): Promise<void> {
           rejected_by = NULL,
           rejection_reason = NULL,
           text = '',
+          origin_kind = NULL,
+          adoption_id = NULL,
+          origin_writer = NULL,
+          origin_input_version = NULL,
+          origin_selection_id = NULL,
+          submitted_input_version = NULL,
+          detail_blocks = NULL,
+          reply_language_tag = NULL,
+          voice_choices = NULL,
+          voice_digest = NULL,
           authorship = 'human',
           updated_at = transaction_timestamp()
       FROM held
       WHERE reply.id = held.id
         AND reply.organization_id = held.organization_id
+      RETURNING reply.id, reply.state_revision
+    ), closed AS (
+      -- A surviving row starts a new, empty draft. Old assignments still
+      -- describe their submitted revisions, never the manager's next reply.
+      UPDATE ai_draft_measurement_links AS link
+      SET ends_before_revision = emptied.state_revision
+      FROM emptied
+      WHERE link.reply_id = emptied.id
+        AND link.reply_revision = (
+          SELECT max(previous.reply_revision) FROM ai_draft_measurement_links AS previous
+          WHERE previous.reply_id = emptied.id
+            AND previous.reply_revision < emptied.state_revision
+        )
+        AND link.generation_id IS NOT NULL AND link.ends_before_revision IS NULL
     ), superseded AS (
       UPDATE reply_publication_attempts AS attempt
       SET outcome = 'superseded',
@@ -302,4 +327,5 @@ export const replyScopeEffects = {
   releasePropertyAttemptConfirmations,
   deletePropertyPublicationAttempts,
   lockOrganizationReplyReviews,
+  retireLegacyLibraryLinks,
 } as const

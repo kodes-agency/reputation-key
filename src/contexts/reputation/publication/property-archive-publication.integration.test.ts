@@ -261,6 +261,11 @@ function reviewWorkerConsumers() {
   buildReviewContext({
     replyEffects: replyScopeEffects,
     publicationActorAuthority: async () => true,
+    scenarioVoiceAuthority: {
+      readBrand: async () => null,
+      confirmationKey: Buffer.alloc(32, 1),
+      authorize: async () => false,
+    },
     replyBrandProfiles: { isCurrentAiReplyBrandProfile: async () => true },
     db,
     outboxRepo: createOutboxRepository(db),

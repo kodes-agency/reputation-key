@@ -18,6 +18,7 @@ import {
   createScheduledRetentionSweepHandler,
   RETENTION_RULES,
 } from '#/shared/jobs/retention-sweep.job'
+import { REPLY_SELECTION_RETENTION } from '#/shared/db/retention/reply-local-selection-retention'
 import {
   organizationId,
   propertyId,
@@ -385,6 +386,8 @@ describe.sequential('Google permit retention (PostgreSQL)', () => {
 
     await expect(
       createScheduledRetentionSweepHandler({
+        replyLibraryRetirement: null,
+        replySelectionRetention: REPLY_SELECTION_RETENTION,
         db: getDb(),
         clock: () => SWEEP_AT,
         rules: [rule],

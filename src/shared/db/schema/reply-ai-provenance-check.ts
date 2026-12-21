@@ -59,6 +59,16 @@ export function repliesAiProvenanceValid(
               AND ${t.originReplyTemplateCatalogueDigest} IS NULL
               AND ${t.originTemplateGroup} IN ('en-Latn', 'es-Latn', 'bg-Cyrl')
             )
+            OR (
+              ${t.originAiProfileVersion} = 'reply-draft-v5'
+              AND ${t.originReplyTemplateId} IS NULL
+              AND ${t.originReplyTemplateCatalogueVersion} IS NULL
+              AND ${t.originReplyTemplateCatalogueDigest} IS NULL
+              AND num_nonnulls(${t.originSourceEpoch}, ${t.originSourceRevision},
+                ${t.originBaseReplyStateRevision}, ${t.originReplyDraftingEpoch},
+                ${t.originPropertyProfileVersion}, ${t.originTemplateGroup}) = 6
+              AND ${t.originTemplateGroup} IN ('en-Latn', 'es-Latn', 'bg-Cyrl')
+            )
           )
           AND ${t.originTemplateGroup} IN (
             'en-Latn', 'es-Latn', 'fr-Latn', 'de-Latn', 'pt-Latn',

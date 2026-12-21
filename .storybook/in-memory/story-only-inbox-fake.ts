@@ -12,6 +12,7 @@ import type {
   InboxPriority,
 } from '#/contexts/reputation/domain/inbox-types'
 import { unbrandAll, type UserId } from '#/shared/domain/ids'
+import type { StoryReplySources } from './story-only-reply-sources'
 
 type InboxFilters = Parameters<InboxRepository['findFilteredPaginated']>[0]
 type SourceScopes = Parameters<InboxRepository['countOpenSince']>[3]
@@ -100,7 +101,10 @@ const refuse = (what: string) => async (): Promise<never> => {
 
 export type StoryOnlyInboxFake = InboxRepository & { items: InboxItem[] }
 
-export function createStoryOnlyInboxRepo(): StoryOnlyInboxFake {
+/** `replySources` serves a seeded review's snippet; an unseeded one keeps the canned display. */
+export function createStoryOnlyInboxRepo(
+  replySources: Pick<StoryReplySources, 'snippetFor'>,
+): StoryOnlyInboxFake {
   const items: InboxItem[] = []
   const inOrg = (orgId: string) => items.filter((i) => i.organizationId === orgId)
   const matching = (filters: InboxFilters, orgId: string) =>
@@ -171,6 +175,7 @@ export function createStoryOnlyInboxRepo(): StoryOnlyInboxFake {
       const item = loaded ?? items.find((i) => i.id === id && i.organizationId === orgId)
       if (!item) return null
       const isReview = item.sourceType === 'review'
+      const seeded = replySources.snippetFor(item)
       return {
         item,
         reviewText: isReview ? 'Test review text' : null,
@@ -181,6 +186,7 @@ export function createStoryOnlyInboxRepo(): StoryOnlyInboxFake {
         reviewRating: isReview ? STORY_REVIEW_RATING : null,
         feedbackComment: isReview ? null : 'Test feedback comment',
         feedbackRatingValue: isReview ? null : item.rating,
+        ...seeded,
       }
     },
   }

@@ -1,8 +1,14 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, userEvent, within } from 'storybook/test'
 import { ReplyVoiceCard } from './reply-voice-card'
-import { replyLibraryFixture, storyAction } from './reply-library.stories.fixtures'
+import {
+  replyLibraryFixture,
+  replyLibraryWithAccountDefaults,
+  storyAction,
+} from './reply-library.stories.fixtures'
 
 const library = replyLibraryFixture()
+const configured = replyLibraryWithAccountDefaults()
 
 const meta = {
   title: 'Property/Settings/Reply voice card',
@@ -11,21 +17,113 @@ const meta = {
   args: {
     propertyId: '10000000-0000-4000-8000-000000000101',
     propertyName: 'Harbor Hotel',
-    propertyCount: 1,
+    propertyNames: ['Harbor Hotel'],
     library,
     action: storyAction(library),
+    accountAction: storyAction(library),
   },
 } satisfies Meta<typeof ReplyVoiceCard>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
-export const Default: Story = {}
+/** A single-property account still edits this property by default. */
+export const Default: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByText('These settings apply to Harbor Hotel only.'),
+    ).toBeInTheDocument()
+    await expect(canvas.getByRole('button', { name: 'Save reply voice' })).toBeEnabled()
+  },
+}
 
 export const ReadOnly: Story = {
   args: { library: replyLibraryFixture({ canManage: false }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.queryByRole('radio', { name: 'Account defaults' })).toBeNull()
+    await expect(canvas.queryByRole('button', { name: 'Save reply voice' })).toBeNull()
+  },
 }
 
-export const MultiPropertyScope: Story = {
-  args: { propertyCount: 3 },
+/** An older server sends no account values, so account editing is not offered. */
+export const WithoutAccountDefaults: Story = {
+  args: { library: replyLibraryFixture({ accountVoice: undefined }) },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).queryByRole('radio', { name: 'Account defaults' }),
+    ).toBeNull()
+  },
+}
+
+/** Account defaults show their own values and name what the property keeps. */
+export const AccountDefaults: Story = {
+  args: {
+    propertyNames: ['Harbor Hotel', 'Beach Inn'],
+    library: configured,
+    action: storyAction(configured),
+    accountAction: storyAction(configured),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('textbox', { name: /^Who signs 1–3-star replies/u }),
+    ).toHaveValue('Marco Diaz')
+    await userEvent.click(canvas.getByRole('radio', { name: 'Account defaults' }))
+    await expect(
+      canvas.getByRole('textbox', { name: /^Who signs 1–3-star replies/u }),
+    ).toHaveValue('Elena Park')
+    await expect(
+      canvas.getByText(/Harbor Hotel sets its own Signer, Español wording\./u),
+    ).toBeInTheDocument()
+    await expect(
+      canvas.getByRole('button', { name: 'Review account defaults' }),
+    ).toBeDisabled()
+  },
+}
+
+/** Switching scope keeps each scope's unsaved edits. */
+export const UnsavedEditsKept: Story = {
+  args: AccountDefaults.args,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const signer = () =>
+      canvas.getByRole('textbox', { name: /^Who signs 1–3-star replies/u })
+    await userEvent.clear(signer())
+    await userEvent.type(signer(), 'Nadia')
+    await userEvent.click(canvas.getByRole('radio', { name: 'Account defaults' }))
+    await expect(signer()).toHaveValue('Elena Park')
+    await userEvent.click(canvas.getByRole('radio', { name: 'Harbor Hotel' }))
+    await expect(signer()).toHaveValue('Nadia')
+  },
+}
+
+/** The account save asks first and names every property it reaches. */
+export const AccountConfirmation: Story = {
+  args: AccountDefaults.args,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('radio', { name: 'Account defaults' }))
+    const title = canvas.getByRole('textbox', { name: /^Signer title/u })
+    await userEvent.clear(title)
+    await userEvent.type(title, 'Director')
+    await userEvent.click(canvas.getByRole('button', { name: 'Review account defaults' }))
+    const dialog = within(await within(document.body).findByRole('alertdialog'))
+    await expect(
+      dialog.getByText('Harbor Hotel, Beach Inn, and any property added later'),
+    ).toBeInTheDocument()
+    await expect(dialog.getByText('Signer title')).toBeInTheDocument()
+  },
+}
+
+/** Bulgarian wording is edited and previewed like English and Spanish. */
+export const BulgarianPreview: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('radio', { name: 'Български' }))
+    await expect(
+      canvas.getAllByText('No sample template in Български.').length,
+    ).toBeGreaterThan(0)
+  },
 }

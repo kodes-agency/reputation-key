@@ -36,6 +36,7 @@ import { properties } from '#/shared/db/schema'
 import {
   createAiReplyAdoptionSeeder,
   DAY_MS,
+  LEGACY_V4_PROOF,
   OPERATION_PROVIDER_PROFILE,
   SOURCE_EPOCH,
   SUGGESTION,
@@ -228,11 +229,75 @@ const PURGE_ENTRY_POINTS: ReadonlyArray<readonly [string, PurgeEntryPoint]> = [
 ]
 
 describe.sequential('AI draft purge (real PostgreSQL)', () => {
+  it.each([false, true])(
+    'preserves the original AI approval at enrolment and enforces the legacy binding (expired %s)',
+    async (expired) => {
+      const seeded = await seedAiReply('authorized', LEGACY_V4_PROOF)
+      const clock = () => new Date()
+      const enrolled = createAtomicReplyCommandStore(
+        db,
+        clock,
+        async () => true,
+        replyScopeEffects,
+        {
+          clock,
+          appliesTo: (s) => s.organizationId === ORG && s.propertyId === seeded.property,
+          authority: {
+            authorize: async () => true,
+            readBrand: async () => {
+              throw Error('Legacy approval must not read reviewed settings')
+            },
+            confirmationKey: new Uint8Array(32),
+          },
+        },
+      )
+      const claim = (reply: Reply, attempt: number) =>
+        enrolled.markPublicationSending(reply, {
+          propertyId: seeded.property,
+          sourceEpoch: SOURCE_EPOCH,
+          materialReviewRevision: 1,
+          baseObservationRevision: 0,
+          providerOperationKey: `legacy-approval:${reply.id}:${attempt}`,
+        })
+      if (expired) {
+        await expireAiDraft(seeded)
+        // The fixture changes the stored deadline, advancing the reply revision.
+        expect(await claim(await storedReply(seeded), 1)).toBeNull()
+        await expectWithdrawnWithEvidence(seeded)
+        expect(await attemptRows(seeded.reply)).toEqual([])
+        return
+      }
+      const sending = await claim(seeded.reply, 1)
+      expect(sending).toMatchObject({
+        publicationState: 'sending',
+        aiGenerated: true,
+        text: SUGGESTION,
+      })
+      const queued = await enrolled.markPublicationRetryQueued(sending!)
+      expect(await claim(queued!, 2)).toMatchObject({
+        publicationCycle: 1,
+        publicationAttempts: 2,
+        publicationState: 'sending',
+        text: SUGGESTION,
+      })
+      const attempts = await attemptRows(seeded.reply)
+      expect(attempts).toHaveLength(2)
+      expect(attempts).toEqual(
+        expect.arrayContaining([
+          { attempt_number: 1, outcome: 'retryable_failure' },
+          { attempt_number: 2, outcome: 'sending' },
+        ]),
+      )
+      expect(await cancellationFacts()).toEqual([])
+      expect(await adoptionDisposition(seeded.operationId)).toBe('adopted')
+    },
+  )
+
   describe('a confirmed AI-assisted reply that has not been dispatched', () => {
     it.each(PURGE_ENTRY_POINTS)(
       'the purge for %s withdraws it and keeps the publication evidence',
       async (_label, purge) => {
-        const seeded = await seedAiReply('authorized')
+        const seeded = await seedAiReply('authorized', LEGACY_V4_PROOF)
 
         await db.transaction((tx) => purge(tx, seeded))
 
@@ -241,7 +306,7 @@ describe.sequential('AI draft purge (real PostgreSQL)', () => {
     )
 
     it('lets the AI kill switch apply', async () => {
-      const seeded = await seedAiReply('authorized')
+      const seeded = await seedAiReply('authorized', LEGACY_V4_PROOF)
 
       const killed = await setReplyDrafting('killed')
       await setReplyDrafting('enabled')
@@ -254,7 +319,7 @@ describe.sequential('AI draft purge (real PostgreSQL)', () => {
     })
 
     it('lets a processing-profile change apply', async () => {
-      const seeded = await seedAiReply('authorized')
+      const seeded = await seedAiReply('authorized', LEGACY_V4_PROOF)
       await db
         .update(properties)
         .set({ timezone: 'Europe/Sofia' })
@@ -273,7 +338,7 @@ describe.sequential('AI draft purge (real PostgreSQL)', () => {
     })
 
     it('lets the Property be archived', async () => {
-      const seeded = await seedAiReply('authorized')
+      const seeded = await seedAiReply('authorized', LEGACY_V4_PROOF)
       const occurredAt = new Date()
       const recoveryDeadline = new Date(occurredAt.getTime() + 30 * DAY_MS)
       const [property] = await db
@@ -313,7 +378,7 @@ describe.sequential('AI draft purge (real PostgreSQL)', () => {
     })
 
     it('lets the Review source content be erased', async () => {
-      const seeded = await seedAiReply('authorized')
+      const seeded = await seedAiReply('authorized', LEGACY_V4_PROOF)
 
       const erased = await db.transaction((tx) =>
         eraseReviewSourceContent(
@@ -338,7 +403,7 @@ describe.sequential('AI draft purge (real PostgreSQL)', () => {
     // attempt on record. Cancelling it supersedes that attempt, as every other
     // cancellation does, and deletes nothing.
     it('supersedes the attempt of a cycle that was waiting to be retried', async () => {
-      const seeded = await seedAiReply('authorized')
+      const seeded = await seedAiReply('authorized', LEGACY_V4_PROOF)
       const sending = await claimForDispatch(seeded)
       if (!sending) throw new Error('The publish worker could not claim the cycle')
       const requeued = await replyCommandStore.markPublicationRetryQueued(sending)
@@ -358,7 +423,7 @@ describe.sequential('AI draft purge (real PostgreSQL)', () => {
     // What is left is an ordinary empty draft, so the Review can be answered
     // from RepKey again: a Review holds one internal reply, and this is it.
     it('leaves a draft a manager can write a new reply into', async () => {
-      const seeded = await seedAiReply('authorized')
+      const seeded = await seedAiReply('authorized', LEGACY_V4_PROOF)
       await purgeProperty(seeded)
 
       const rewritten = await replyRepository.saveDraft(
@@ -379,7 +444,7 @@ describe.sequential('AI draft purge (real PostgreSQL)', () => {
     // in between must leave that copy unclaimable: the withdrawn row no longer
     // claims AI authorship, so the binding check alone would let it through.
     it('cannot be claimed by a publish job that read it before the purge', async () => {
-      const seeded = await seedAiReply('authorized')
+      const seeded = await seedAiReply('authorized', LEGACY_V4_PROOF)
       await purgeProperty(seeded)
 
       const claimed = await claimForDispatch(seeded)
@@ -390,7 +455,7 @@ describe.sequential('AI draft purge (real PostgreSQL)', () => {
     })
 
     it('lets a guest edit be observed, and withdraws it once', async () => {
-      const seeded = await seedAiReply('authorized')
+      const seeded = await seedAiReply('authorized', LEGACY_V4_PROOF)
 
       const saved = await observeGuestEdit(seeded)
 
@@ -399,7 +464,7 @@ describe.sequential('AI draft purge (real PostgreSQL)', () => {
     })
 
     it('stays confirmed when the unchanged Review is observed again', async () => {
-      const seeded = await seedAiReply('authorized')
+      const seeded = await seedAiReply('authorized', LEGACY_V4_PROOF)
 
       await observeUnchanged(seeded)
 
@@ -417,7 +482,7 @@ describe.sequential('AI draft purge (real PostgreSQL)', () => {
     // The publish worker refuses to claim a reply whose binding ran out, so
     // without this it would wait in `authorized` for good.
     it('is withdrawn by the next observation once its time has run out', async () => {
-      const seeded = await seedAiReply('authorized')
+      const seeded = await seedAiReply('authorized', LEGACY_V4_PROOF)
       await expireAiDraft(seeded)
 
       await observeUnchanged(seeded)
@@ -431,7 +496,7 @@ describe.sequential('AI draft purge (real PostgreSQL)', () => {
   // to draft, and that draft still holds AI text written for the old revision.
   describe('an AI-assisted reply that was dispatched', () => {
     it('is emptied when a guest edit stops its publication, with one notice', async () => {
-      const seeded = await seedAiReply('authorized')
+      const seeded = await seedAiReply('authorized', LEGACY_V4_PROOF)
       const sending = await claimForDispatch(seeded)
       expect(sending).toMatchObject({ publicationState: 'sending' })
 
@@ -449,7 +514,7 @@ describe.sequential('AI draft purge (real PostgreSQL)', () => {
     })
 
     it('keeps its text when the unchanged Review is observed after its time ran out', async () => {
-      const seeded = await seedAiReply('authorized')
+      const seeded = await seedAiReply('authorized', LEGACY_V4_PROOF)
       const sending = await claimForDispatch(seeded)
       expect(sending).toMatchObject({ publicationState: 'sending' })
       await expireAiDraft(seeded)
@@ -470,9 +535,9 @@ describe.sequential('AI draft purge (real PostgreSQL)', () => {
 
   describe('replies the purge must leave alone', () => {
     it('keeps a reply the manager edited, another Property and a dispatched reply', async () => {
-      const edited = await seedAiReply('draft')
-      const elsewhere = await seedAiReply('draft')
-      const dispatched = await seedAiReply('authorized', edited.property)
+      const edited = await seedAiReply('draft', LEGACY_V4_PROOF)
+      const elsewhere = await seedAiReply('draft', LEGACY_V4_PROOF)
+      const dispatched = await seedAiReply('authorized', LEGACY_V4_PROOF, edited.property)
       // A draft save is a manager writing the text: the store records the
       // reply as human-authored.
       const typedOver = await replyRepository.saveDraft(

@@ -14,7 +14,12 @@ type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
  */
 export async function readCurrentReviewSource(
   tx: Transaction,
-  input: Readonly<{ organizationId: string; propertyId: string; reviewId: string }>,
+  input: Readonly<{
+    organizationId: string
+    propertyId: string
+    reviewId: string
+    lockContents?: boolean
+  }>,
 ) {
   const [source] = await tx
     .select({
@@ -36,7 +41,7 @@ export async function readCurrentReviewSource(
       ),
     )
     .limit(1)
-    .for('share', { of: reviews })
+    .for('share', { of: input.lockContents ? [reviews, reviewSourceContents] : reviews })
   return source
 }
 

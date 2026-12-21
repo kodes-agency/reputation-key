@@ -96,6 +96,13 @@ open reservation and prices usage from the stored provider. Unknown dispatched u
 costs the reservation; proved no-dispatch releases it at zero. Browser provenance
 signatures, output binding and delivery deadlines remain independent.
 
+The private drafting trial can also limit rolling account capacity before
+financial authorization. `ai-provider-control/prepared-invocation.ts` binds
+the verified OpenAI payload byte count to one operation and permit in memory.
+The lane adapter validates that proof against the original tenant, property,
+deployment, profile and Redis lease. Any mismatch stops the send. This check
+never reduces the financial reservation or changes the provider request.
+
 ## Authentication and runtime
 
 `auth/middleware.ts` resolves tenant context through the staged tenant resolver.

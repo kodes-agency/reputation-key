@@ -1,6 +1,7 @@
 import { materiallyChangedMerchantAiCapabilities } from './merchant-ai-notice-change'
 import { digestOf } from '../ai-operation/ai-digest'
 import { z } from 'zod/v4'
+import { REPLY_DRAFTING_V3, type ReplyStage } from '../domain/reply-drafting-v3'
 import {
   MERCHANT_AI_NOTICES_IN_FORCE,
   canonicalizeRfc8785,
@@ -105,8 +106,11 @@ export const AI_RUNTIME_CAPABILITY_CATALOGUE = Object.freeze([
   }),
 ] as const)
 
+// The v1 snapshot keeps its two operations even after their serving flags retire.
 const EXPECTED_RUNTIME_CAPABILITIES = AI_RUNTIME_CAPABILITY_CATALOGUE.filter(
-  (entry) => entry.served,
+  (entry) =>
+    entry.operationProfileVersion === 'review-analysis-v3' ||
+    entry.operationProfileVersion === 'reply-suggestion-v2',
 ).map(({ served: _served, ...entry }) => entry)
 
 function failContract(message: string): never {
@@ -151,6 +155,97 @@ export const AI_RUNTIME_CAPABILITIES_V1_DIGEST = digestOf(
   AI_RUNTIME_CAPABILITIES_V1,
 )
 
+/** Registration records the operation contract. It confers no notice coverage. */
+const registeredReply = {
+  capability: 'reply_drafting',
+  runtimeProfileVersion: REPLY_DRAFTING_V3.runtime,
+  caller: 'web',
+  purpose: 'ai.generate_reply',
+  sourceRoute: 'reply-suggestion',
+  gatewayPath: '/v1/reply-suggestion',
+  gatewayProfileVersion: REPLY_DRAFTING_V3.gateway,
+  providerDeploymentProfileVersion: REPLY_DRAFTING_V3.deployment,
+  noticesInForce: Object.freeze([]),
+} as const
+
+export const AI_REGISTERED_REPLY_RUNTIME = Object.freeze({
+  capability: registeredReply.capability,
+  runtimeProfileVersion: registeredReply.runtimeProfileVersion,
+  purpose: registeredReply.purpose,
+  bindings: Object.freeze(
+    [REPLY_DRAFTING_V3.classifier, REPLY_DRAFTING_V3.writer].map(({ operation }) =>
+      Object.freeze({ ...registeredReply, operationProfileVersion: operation }),
+    ),
+  ),
+})
+
+export type AiRuntimeBinding =
+  | AiRuntimeCapabilityV1
+  | (typeof AI_REGISTERED_REPLY_RUNTIME.bindings)[number]
+export type AiRuntimeSelection = readonly Readonly<{
+  capability: AiRuntimeBinding['capability']
+  purpose: AiRuntimeBinding['purpose']
+  runtimeProfileVersion: AiRuntimeBinding['runtimeProfileVersion']
+  bindings: readonly AiRuntimeBinding[]
+}>[]
+
+const current = AI_RUNTIME_CAPABILITY_CATALOGUE.filter((entry) => entry.served).map(
+  ({ served: _served, ...entry }) =>
+    Object.freeze({
+      capability: entry.capability,
+      purpose: entry.purpose,
+      runtimeProfileVersion: entry.runtimeProfileVersion,
+      bindings: Object.freeze([Object.freeze(entry)]),
+    }),
+)
+
+const selections = [
+  Object.freeze(current),
+  Object.freeze([
+    ...current.filter((entry) => entry.capability !== 'reply_drafting'),
+    AI_REGISTERED_REPLY_RUNTIME,
+  ]),
+] as const
+
+/** Match the entire ordered declaration, then return only our own immutable records. */
+export function parseAiRuntimeSelection(value: unknown): AiRuntimeSelection {
+  const actual = canonicalizeRfc8785(value)
+  for (const candidate of selections) {
+    if (canonicalizeRfc8785(candidate) === actual) return candidate
+  }
+  return failContract('missing, duplicate, retired or cross-wired runtime binding')
+}
+
+export const AI_ACTIVE_RUNTIMES = parseAiRuntimeSelection(current)
+export const AI_ACTIVE_RUNTIMES_DIGEST = digestOf(
+  'ai-runtime-capabilities-v2\0',
+  AI_ACTIVE_RUNTIMES,
+)
+
+export function runtimeBindingFor(
+  capability: MerchantAiCapability,
+  stage?: ReplyStage,
+  runtimes: AiRuntimeSelection = AI_ACTIVE_RUNTIMES,
+): AiRuntimeBinding | null {
+  if (!selections.some((selection) => selection === runtimes)) return null
+  const [runtime, ...duplicates] = runtimes.filter(
+    (item) => item.capability === capability,
+  )
+  if (!runtime || duplicates.length) return null
+  if (runtime.runtimeProfileVersion !== REPLY_DRAFTING_V3.runtime)
+    return stage === undefined && runtime.bindings.length === 1
+      ? runtime.bindings[0]!
+      : null
+  if (stage !== 'classify' && stage !== 'write' && stage !== 'repair') return null
+  const expected =
+    stage === 'classify' ? REPLY_DRAFTING_V3.classifier : REPLY_DRAFTING_V3.writer
+  return (
+    runtime.bindings.find(
+      (binding) => binding.operationProfileVersion === expected.operation,
+    ) ?? null
+  )
+}
+
 const CAPABILITY_SET = new Set<string>(CURRENT_MERCHANT_AI_CAPABILITIES)
 
 export function resolveAiRuntimeCapabilitySet(
@@ -163,7 +258,7 @@ export function resolveAiRuntimeCapabilitySet(
   for (const capability of requestedCapabilities) {
     if (
       !CAPABILITY_SET.has(capability) ||
-      !AI_RUNTIME_CAPABILITIES_V1.some((entry) => entry.capability === capability)
+      !AI_ACTIVE_RUNTIMES.some((entry) => entry.capability === capability)
     )
       failContract(`unavailable capability ${capability}`)
     if (requested.has(capability)) failContract(`duplicate capability ${capability}`)
@@ -171,7 +266,7 @@ export function resolveAiRuntimeCapabilitySet(
   }
 
   const mapping: Partial<Record<MerchantAiCapability, string>> = {}
-  for (const entry of AI_RUNTIME_CAPABILITIES_V1) {
+  for (const entry of AI_ACTIVE_RUNTIMES) {
     if (requested.has(entry.capability)) {
       mapping[entry.capability] = entry.runtimeProfileVersion
     }
@@ -182,10 +277,9 @@ export function resolveAiRuntimeCapabilitySet(
 export function getAiRuntimeCapability(
   capability: MerchantAiCapability,
 ): AiRuntimeCapabilityV1 {
-  const entry = AI_RUNTIME_CAPABILITIES_V1.find(
-    (candidate) => candidate.capability === capability,
-  )
-  if (!entry) failContract(`unknown capability ${capability}`)
+  const entry = runtimeBindingFor(capability)
+  if (!entry || entry.runtimeProfileVersion === REPLY_DRAFTING_V3.runtime)
+    failContract(`unknown capability ${capability}`)
   return entry
 }
 
@@ -215,8 +309,81 @@ export type AiConsentCompatibility = AiConsentExecution &
   }>
 
 /** Compatibility is registered independently of serving; gateway serving remains exact. */
-const AI_CONSENT_COMPATIBILITY: ReadonlyArray<AiConsentCompatibility> =
-  AI_RUNTIME_CAPABILITY_CATALOGUE
+const AI_CONSENT_COMPATIBILITY: ReadonlyArray<AiConsentCompatibility> = Object.freeze([
+  ...AI_RUNTIME_CAPABILITY_CATALOGUE.filter((entry) => !entry.served),
+  ...AI_ACTIVE_RUNTIMES.flatMap((runtime) => runtime.bindings),
+])
+
+/** A server dependency shared by the request reader, gateway and admission authority. */
+export type AiRuntimePolicy = Readonly<{
+  runtimes: AiRuntimeSelection
+  compatibility: readonly AiConsentCompatibility[]
+}>
+export const ACTIVE_AI_RUNTIME_POLICY: AiRuntimePolicy = Object.freeze({
+  runtimes: AI_ACTIVE_RUNTIMES,
+  compatibility: AI_CONSENT_COMPATIBILITY,
+})
+
+export type AiRuntimePolicySource =
+  | AiRuntimePolicy
+  | ((scope: Readonly<{ organizationId: string; propertyId: string }>) => AiRuntimePolicy)
+
+/** Resolve again for each operation. A gateway serves more than one tenant. */
+export function policyForExecution(
+  source: AiRuntimePolicySource | undefined,
+  scope: Readonly<{ organizationId: string; propertyId: string }>,
+): AiRuntimePolicy {
+  return typeof source === 'function'
+    ? source(scope)
+    : (source ?? ACTIVE_AI_RUNTIME_POLICY)
+}
+
+export function isServedAiExecution(
+  binding: MerchantAiNoticeReference &
+    Readonly<{
+      capabilityFence: Readonly<{ capability: MerchantAiCapability }>
+      capabilityRuntimeProfileVersion: string
+      providerDeploymentProfileVersion: string
+      operationProfileVersion: string
+      replyDraftingV3?: Readonly<{ stage: ReplyStage }>
+    }>,
+  policy: AiRuntimePolicy = ACTIVE_AI_RUNTIME_POLICY,
+): boolean {
+  const capability = binding.capabilityFence.capability
+  const served = runtimeBindingFor(
+    capability,
+    binding.replyDraftingV3?.stage,
+    policy.runtimes,
+  )
+  return (
+    !!served &&
+    binding.capabilityRuntimeProfileVersion === served.runtimeProfileVersion &&
+    binding.providerDeploymentProfileVersion ===
+      served.providerDeploymentProfileVersion &&
+    binding.operationProfileVersion === served.operationProfileVersion &&
+    runtimeCoversNotice(capability, binding, policy.runtimes, policy.compatibility)
+  )
+}
+
+/** Both bindings must be covered by the same acknowledged notice before either may run. */
+export function runtimeCoversNotice(
+  capability: MerchantAiCapability,
+  acknowledgedNotice: MerchantAiNoticeReference,
+  runtimes: AiRuntimeSelection = AI_ACTIVE_RUNTIMES,
+  catalogue: readonly AiConsentCompatibility[] = AI_CONSENT_COMPATIBILITY,
+): boolean {
+  if (!selections.some((selection) => selection === runtimes)) return false
+  const [runtime, ...duplicates] = runtimes.filter(
+    (entry) => entry.capability === capability,
+  )
+  if (!runtime || duplicates.length || !runtime.bindings.length) return false
+  return runtime.bindings.every((servedExecution) =>
+    isExecutionCompatibleWithConsent(
+      { capability, acknowledgedNotice, servedExecution },
+      catalogue,
+    ),
+  )
+}
 
 /**
  * Consent follows the notice. Recorded runtime/deployment evidence is deliberately
@@ -234,6 +401,14 @@ export function isExecutionCompatibleWithConsent(
   catalogue: ReadonlyArray<AiConsentCompatibility> = AI_CONSENT_COMPATIBILITY,
 ): boolean {
   const { capability, acknowledgedNotice, servedExecution } = input
+  const [match, ...duplicates] = catalogue.filter(
+    (entry) =>
+      entry.capability === capability &&
+      entry.runtimeProfileVersion === servedExecution.runtimeProfileVersion &&
+      entry.operationProfileVersion === servedExecution.operationProfileVersion &&
+      entry.providerDeploymentProfileVersion ===
+        servedExecution.providerDeploymentProfileVersion,
+  )
   return (
     isMerchantAiNoticeInForce(acknowledgedNotice, capability) &&
     (!input.recordedNotice ||
@@ -241,14 +416,8 @@ export function isExecutionCompatibleWithConsent(
         input.recordedNotice,
         acknowledgedNotice,
       ).includes(capability)) &&
-    catalogue.some(
-      (entry) =>
-        entry.capability === capability &&
-        entry.runtimeProfileVersion === servedExecution.runtimeProfileVersion &&
-        entry.operationProfileVersion === servedExecution.operationProfileVersion &&
-        entry.providerDeploymentProfileVersion ===
-          servedExecution.providerDeploymentProfileVersion &&
-        isAiRuntimeNoticeInForce(entry, acknowledgedNotice),
-    )
+    match !== undefined &&
+    duplicates.length === 0 &&
+    isAiRuntimeNoticeInForce(match, acknowledgedNotice)
   )
 }

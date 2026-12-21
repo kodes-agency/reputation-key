@@ -1,15 +1,26 @@
 import type { Redis } from 'ioredis'
-import type { AiAdmissionPort } from './ai-lane-admission.port.server'
+import type { AiAdmissionPort, AiAdmissionClaim } from './ai-lane-admission.port.server'
 import {
   AI_ADMISSION_IN_FLIGHT,
   AI_ADMISSION_LEASE_MILLIS,
   AI_ADMISSION_RATE_PER_MINUTE,
   AI_ADMISSION_RATE_WINDOW_MILLIS,
   AI_BACKGROUND_DRAFT_RATE_PER_MINUTE,
+  aiAdmissionTrialPolicyProblems,
   isAiAdmissionLane,
   isAiAdmissionScope,
+  isAiLegacyAdmissionProfile,
   type AiAdmissionLane,
+  type AiAdmissionTrialPolicy,
 } from '../domain/admission-lanes'
+import {
+  acquireUnderTrial,
+  isValidTrialActionKey,
+  settleTrialDispatch,
+  startTrialObservation,
+  trialAccountKeys,
+  type AiTrialAccountKeys,
+} from './ai-lane-admission-trial.server'
 
 /**
  * Admit only when every scope of the lane has room, then record the admission
@@ -19,7 +30,7 @@ import {
  * minute); in-flight sets are scored by lease expiry.
  *
  * KEYS: rate global, rate organization, rate property, in-flight global,
- *       in-flight organization, in-flight property, lease; optional draft actor/org rates.
+ *       in-flight organization, in-flight property, lease, trial epoch, optional draft actor/org rates.
  * ARGV: now, lease expiry, window, three rate caps, three in-flight caps,
  *       token, headroom, draft actor cap, draft organization cap.
  *
@@ -67,9 +78,9 @@ for i = 4, 6 do
     if 7 - i > refusedRank then refusedRank = 7 - i end
   end
 end
-for i = 8, #KEYS do
+for i = 9, #KEYS do
   redis.call('ZREMRANGEBYSCORE', KEYS[i], '-inf', now - window)
-  local allowed = tonumber(ARGV[i + 4])
+  local allowed = tonumber(ARGV[i + 3])
   local count = redis.call('ZCARD', KEYS[i])
   if count >= allowed then
     denied = true
@@ -90,11 +101,18 @@ for i = 4, 6 do
   redis.call('ZADD', KEYS[i], expires, token)
   redis.call('PEXPIRE', KEYS[i], (expires - now) + window)
 end
-for i = 8, #KEYS do
+for i = 9, #KEYS do
   redis.call('ZADD', KEYS[i], now, token)
   redis.call('PEXPIRE', KEYS[i], window * 2)
 end
 redis.call('SET', KEYS[7], '1', 'PX', expires - now)
+-- Restart the full observation interval on an unweighed admission. Keep
+-- ledger and loss evidence intact so an already admitted legacy operation
+-- can still prove its hold while replicas roll. Use Redis time for both paths.
+if redis.call('EXISTS', KEYS[8]) == 1 then
+  local clock = redis.call('TIME')
+  redis.call('HSET', KEYS[8], 'since', tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000))
+end
 return {1, expires, ''}
 `
 
@@ -141,6 +159,8 @@ type AdmissionKeys = Readonly<{
   rate: readonly [string, string, string]
   inFlight: readonly [string, string, string]
   lease: string
+  actions: string
+  globalRates: readonly [string, string]
 }>
 
 function encodeOrganization(organizationId: string): string {
@@ -169,6 +189,44 @@ function admissionKeys(
       `${base}:in-flight:property:${propertyId}:${lane}`,
     ],
     lease: `${base}:lease:${token}`,
+    actions: `${base}:actions:property:${propertyId}:interactive`,
+    globalRates: [`${base}:rate:global:interactive`, `${base}:rate:global:background`],
+  }
+}
+
+type AcquireInput = Parameters<AiAdmissionPort['acquire']>[0]
+
+const PROFILE_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/
+
+/**
+ * The server-supplied stage fields are well formed: a profile comes with its
+ * deployment, an action key is opaque hex SHA-256 and the dispatch time is an
+ * instant. Whether they are acceptable is the trial's decision.
+ */
+function validStageFields(input: AcquireInput): boolean {
+  const profile = input.operationProfileVersion
+  const deployment = input.providerDeploymentProfileVersion
+  if ((profile === undefined) !== (deployment === undefined)) return false
+  if (
+    profile !== undefined &&
+    (!PROFILE_NAME.test(profile) || !PROFILE_NAME.test(deployment ?? ''))
+  ) {
+    return false
+  }
+  const latest = input.latestDispatchEpochMillis
+  return (
+    (latest === undefined || (Number.isSafeInteger(latest) && latest >= 0)) &&
+    isValidTrialActionKey(input.actionKey) &&
+    (input.actionAlreadyAdmitted === undefined ||
+      typeof input.actionAlreadyAdmitted === 'boolean')
+  )
+}
+
+function validTrialPolicy(policy: AiAdmissionTrialPolicy | undefined): void {
+  if (policy === undefined) return
+  const problems = aiAdmissionTrialPolicyProblems(policy)
+  if (problems.length > 0) {
+    throw new Error(`AI admission trial policy is incoherent: ${problems.join('; ')}`)
   }
 }
 
@@ -180,9 +238,91 @@ function minimumRateCap(lane: AiAdmissionLane): number {
   )
 }
 
+function validLaneRequest(input: AcquireInput, headroom: number) {
+  return (
+    validDraftActor(input) &&
+    isAiAdmissionLane(input.lane) &&
+    UUID.test(input.propertyId) &&
+    ORGANIZATION_ID.test(input.organizationId) &&
+    Number.isSafeInteger(input.nowEpochMillis) &&
+    input.nowEpochMillis >= 0 &&
+    Number.isSafeInteger(headroom) &&
+    headroom >= 0 &&
+    headroom < minimumRateCap(input.lane) &&
+    validStageFields(input)
+  )
+}
+
+function trialClaim(
+  result: Awaited<ReturnType<typeof acquireUnderTrial>>,
+  input: AcquireInput,
+  token: string,
+  expiresAtEpochMillis: number,
+): AiAdmissionClaim {
+  if (result.kind === 'admitted') {
+    return {
+      ok: true,
+      admissionId: token,
+      expiresAtEpochMillis,
+      ...(result.bindExecution ? { bindExecution: result.bindExecution } : {}),
+      ...(input.latestDispatchEpochMillis === undefined
+        ? {}
+        : { latestDispatchEpochMillis: input.latestDispatchEpochMillis }),
+    }
+  }
+  if (result.kind === 'busy' && isAiAdmissionScope(result.scope)) {
+    return {
+      ok: false,
+      code: 'admission_busy',
+      retryAfterEpochMillis: result.retryAt,
+      scope: result.scope,
+    }
+  }
+  return { ok: false, code: 'admission_unavailable' }
+}
+
+function legacyClaim(
+  raw: unknown,
+  input: AcquireInput,
+  token: string,
+  expiresAtEpochMillis: number,
+): AiAdmissionClaim {
+  if (!Array.isArray(raw) || raw.length !== 3) {
+    return { ok: false, code: 'admission_unavailable' }
+  }
+  const instant = Number(raw[1])
+  if (!Number.isSafeInteger(instant) || instant < input.nowEpochMillis) {
+    return { ok: false, code: 'admission_unavailable' }
+  }
+  if (Number(raw[0]) !== 1) {
+    const scope = raw[2]
+    if (!isAiAdmissionScope(scope)) {
+      return { ok: false, code: 'admission_unavailable' }
+    }
+    return {
+      ok: false,
+      code: 'admission_busy',
+      retryAfterEpochMillis: instant,
+      scope,
+    }
+  }
+  return { ok: true, admissionId: token, expiresAtEpochMillis }
+}
+
 export type RedisAiLaneAdmissionOptions = Readonly<{
   /** Key namespace; tests use a unique one so shared Redis state cannot leak in. */
   namespace?: string
+  /**
+   * The reply stage trial. Absent (default),
+   * admission is exactly today's and only today's legacy profiles are admitted.
+   * Present, every replica must pass the same policy: see
+   * `ai-lane-admission-trial.server.ts`. Nothing reads it from the environment.
+   */
+  trialPolicy?: AiAdmissionTrialPolicy
+  /** Start the observation window once on application boot. */
+  onObservationError?: () => void
+  /** One server-owned selector controls both drafting and its extra headroom. */
+  usesReviewedDrafts?: (scope: { organizationId: string; propertyId: string }) => boolean
 }>
 
 export const createRedisAiLaneAdmissionAdapter = (
@@ -194,21 +334,29 @@ export const createRedisAiLaneAdmissionAdapter = (
   if (!NAMESPACE.test(namespace)) {
     throw new Error('AI admission namespace is invalid')
   }
+  const trialPolicy = options.trialPolicy
+  validTrialPolicy(trialPolicy)
+  const accountKeys: AiTrialAccountKeys | null =
+    trialPolicy === undefined
+      ? null
+      : trialAccountKeys(`ai-admission:{${namespace}}`, trialPolicy)
+  if (accountKeys && trialPolicy && options.onObservationError) {
+    void startTrialObservation(redis, accountKeys.epoch, trialPolicy).catch(
+      options.onObservationError,
+    )
+  }
 
   return Object.freeze({
     async acquire(input) {
       const headroom = input.headroom ?? 0
+      if (!validLaneRequest(input, headroom))
+        return { ok: false, code: 'admission_unavailable' }
       if (
-        !validDraftActor(input) ||
-        !isAiAdmissionLane(input.lane) ||
-        !UUID.test(input.propertyId) ||
-        !ORGANIZATION_ID.test(input.organizationId) ||
-        !Number.isSafeInteger(input.nowEpochMillis) ||
-        input.nowEpochMillis < 0 ||
-        !Number.isSafeInteger(headroom) ||
-        headroom < 0 ||
-        headroom >= minimumRateCap(input.lane)
+        trialPolicy === undefined &&
+        input.operationProfileVersion !== undefined &&
+        !isAiLegacyAdmissionProfile(input.operationProfileVersion)
       ) {
+        // New stage work needs an explicit trial policy; there is none.
         return { ok: false, code: 'admission_unavailable' }
       }
       const id = idGen()
@@ -224,13 +372,40 @@ export const createRedisAiLaneAdmissionAdapter = (
       )
       const expiresAtEpochMillis = input.nowEpochMillis + AI_ADMISSION_LEASE_MILLIS
       const draftKeys = draftRateKeys(namespace, input)
+      if (trialPolicy !== undefined && accountKeys !== null) {
+        try {
+          const result = await acquireUnderTrial(
+            redis,
+            trialPolicy,
+            {
+              ...input,
+              headroom,
+              reviewedProperty: options.usesReviewedDrafts?.(input) ?? true,
+            },
+            {
+              lane: [...keys.rate, ...keys.inFlight],
+              lease: keys.lease,
+              actions: keys.actions,
+              globalRates: keys.globalRates,
+              account: accountKeys,
+              draft: draftKeys,
+            },
+            token,
+            expiresAtEpochMillis,
+          )
+          return trialClaim(result, input, token, expiresAtEpochMillis)
+        } catch {
+          return { ok: false, code: 'admission_unavailable' }
+        }
+      }
       try {
         const raw = await redis.eval(
           ACQUIRE_SCRIPT,
-          7 + draftKeys.length,
+          8 + draftKeys.length,
           ...keys.rate,
           ...keys.inFlight,
           keys.lease,
+          `ai-admission:{${namespace}}:trial:epoch`,
           ...draftKeys,
           input.nowEpochMillis,
           expiresAtEpochMillis,
@@ -246,26 +421,7 @@ export const createRedisAiLaneAdmissionAdapter = (
           AI_BACKGROUND_DRAFT_RATE_PER_MINUTE.actor,
           AI_BACKGROUND_DRAFT_RATE_PER_MINUTE.organization,
         )
-        if (!Array.isArray(raw) || raw.length !== 3) {
-          return { ok: false, code: 'admission_unavailable' }
-        }
-        const instant = Number(raw[1])
-        if (!Number.isSafeInteger(instant) || instant < input.nowEpochMillis) {
-          return { ok: false, code: 'admission_unavailable' }
-        }
-        if (Number(raw[0]) !== 1) {
-          const scope = raw[2]
-          if (!isAiAdmissionScope(scope)) {
-            return { ok: false, code: 'admission_unavailable' }
-          }
-          return {
-            ok: false,
-            code: 'admission_busy',
-            retryAfterEpochMillis: instant,
-            scope,
-          }
-        }
-        return { ok: true, admissionId: token, expiresAtEpochMillis }
+        return legacyClaim(raw, input, token, expiresAtEpochMillis)
       } catch {
         return { ok: false, code: 'admission_unavailable' }
       }
@@ -288,15 +444,24 @@ export const createRedisAiLaneAdmissionAdapter = (
         input.admissionId,
       )
       try {
-        await redis.eval(
+        const released = await redis.eval(
           RELEASE_SCRIPT,
           4,
           ...keys.inFlight,
           keys.lease,
           input.admissionId,
         )
+        // Only the replica that closed the in-flight lease can settle the hold.
+        if (released !== 1) return
       } catch {
         // Lease expiry remains the fail-closed release authority.
+        return
+      }
+      if (accountKeys === null || input.dispatch === undefined) return
+      try {
+        await settleTrialDispatch(redis, accountKeys, input.admissionId, input.dispatch)
+      } catch {
+        // The weight keeps its full bound: the conservative outcome.
       }
     },
   })

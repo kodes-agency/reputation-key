@@ -112,7 +112,10 @@ Screens take other contexts' server-function signatures as types only.
 - Property authorization derives only from current Identity-owned grants. Staff
   Participation, login links, Portal Responsibility, Team history, and responsible
   manager assignments never grant membership or Property access, and never gate
-  Property work.
+  Property work. A successful manager batch decision carries the earliest
+  expiry of all required assigned grants, read under the same row locks.
+  An organisation-wide decision needs no property grant. Callers doing
+  time-limited work must keep that bound across the transaction commit.
 - Staff Participants may exist without users. Login links and participation are
   effective-dated and ambiguity-denying; they drive attribution and, behind `staff.accounts`, own personal-Portal reads. They are never
   read for manager command authority or manager eligibility.

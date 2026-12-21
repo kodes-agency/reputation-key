@@ -38,3 +38,29 @@ export type ReplyBodyFinding = Readonly<{
   code: ReplyBodyIssueCode
   severity: 'hard' | 'soft'
 }>
+
+/**
+ * The staged v3 lint's codes: every rule above plus its own. Kept apart so the
+ * live v2 lint digest and its stored rewrite issues stay exactly as they are.
+ */
+export const REPLY_BODY_V3_RULES = Object.freeze({
+  ...REPLY_BODY_RULES,
+  min_words: [
+    'hard',
+    'Reach the selected minimum using only supported, relevant wording',
+  ],
+  misdirected_thanks: [
+    'hard',
+    'Thank the guest for the feedback, and credit the right person for the work',
+  ],
+  claim_as_fact: [
+    'hard',
+    'Keep each problem the guest raises as their account, as in the wait you describe, and never state it as fact',
+  ],
+} as const)
+
+export type ReplyBodyV3IssueCode = keyof typeof REPLY_BODY_V3_RULES
+export type ReplyBodyV3Finding = Readonly<{
+  code: ReplyBodyV3IssueCode
+  severity: 'hard' | 'soft'
+}>

@@ -45,7 +45,7 @@ const same = (left: ReplyDraftSnapshot, right: ReplyDraftSnapshot | null) =>
  * waits for the tab's next navigation, which does unmount it. Releasing twice
  * is harmless.
  */
-const holdReload = (): (() => void) => {
+export const holdReplyReload = (): (() => void) => {
   let release = (): void => undefined
   void staleTab.trackMutation(
     new Promise<void>((resolve) => {
@@ -92,7 +92,7 @@ export function createReplyAutosaveCoordinator(
   /** The `generation` the save in `active` started in. */
   let activeGeneration = 0
   let timer: ReturnType<typeof setTimeout> | null = null
-  /** Releases the reload hold a running debounce keeps (`holdReload`). */
+  /** Releases the reload hold a running debounce keeps (`holdReplyReload`). */
   let releaseDebounceHold: (() => void) | null = null
   /**
    * The snapshot a running debounce is holding, kept OUTSIDE the timer closure
@@ -127,7 +127,7 @@ export function createReplyAutosaveCoordinator(
     if (accepting) await accepting
     if (draining) return draining
     const work = (async () => {
-      const saved = holdReload()
+      const saved = holdReplyReload()
       try {
         while (pending) {
           const snapshot = pending
@@ -209,11 +209,11 @@ export function createReplyAutosaveCoordinator(
       if (same(snapshot, lastSaved)) return emit('saved')
       emit('pending')
       scheduled = snapshot
-      releaseDebounceHold = holdReload()
+      releaseDebounceHold = holdReplyReload()
       timer = setTimeout(() => {
         // Taken before the debounce lets go, so the words are never unheld on
         // their way from the timer to the request.
-        const saved = holdReload()
+        const saved = holdReplyReload()
         timer = null
         scheduled = null
         releaseDebounceHold?.()
@@ -224,7 +224,7 @@ export function createReplyAutosaveCoordinator(
       }, input.delayMs ?? 700)
     },
     async flush(snapshot: ReplyDraftSnapshot) {
-      const saved = holdReload()
+      const saved = holdReplyReload()
       try {
         cancelTimer()
         if (!same(snapshot, lastSaved)) await enqueue(snapshot)
@@ -233,6 +233,15 @@ export function createReplyAutosaveCoordinator(
       } finally {
         saved()
       }
+    },
+    // The server already saved this exact revision through the template command.
+    // The preview may never supersede typed or queued work.
+    acknowledgeTemplate(snapshot: ReplyDraftSnapshot) {
+      if (active || pending || scheduled || failed || draining)
+        throw new Error('Resolve the earlier draft before loading a template.')
+      generation += 1
+      lastSaved = snapshot
+      emit('saved')
     },
     async acceptAiDraft(snapshot: ReplyDraftSnapshot, provenanceToken: string) {
       cancelTimer()
@@ -344,7 +353,7 @@ export function createReplyAutosaveCoordinator(
       cancelTimer()
       pending = null
       if (!latest) return
-      const saved = holdReload()
+      const saved = holdReplyReload()
       void Promise.allSettled([draining, accepting])
         .then(() => (same(latest, lastSaved) ? undefined : save(latest)))
         .catch(() => undefined)

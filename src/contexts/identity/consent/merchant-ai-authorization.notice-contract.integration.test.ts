@@ -13,7 +13,11 @@ import {
   MAX_AI_REVIEW_SOURCE_CANONICAL_BYTES_V1,
   MAX_AI_REVIEW_SOURCE_RAW_BYTES_V1,
 } from '#/shared/ai-review-source/ai-review-source-contract'
-import { createMerchantAiAuthorizationStore } from './merchant-ai-authorization.repository.server'
+import {
+  createMerchantAiAuthorizationStore,
+  hasActiveMerchantAiConsent,
+} from './merchant-ai-authorization.repository.server'
+import { syntheticStagePolicy } from '#/shared/ai-gateway/reply-stage.test-fixtures'
 import { CURRENT_MERCHANT_AI_CAPABILITIES } from './merchant-ai-authorization.server'
 import { getAiRuntimeCapability } from '#/shared/merchant-ai-notice/ai-runtime-capability-contract'
 import {
@@ -61,6 +65,49 @@ const FORWARD_MIGRATIONS = [
 ] as const
 
 describe('Merchant AI authorization store', () => {
+  it('only admits both covered stages on a live, unchanged drafting grant', async () => {
+    const active = await store.mutate(command())
+    const expected = fence(active, 'reply_drafting')
+    const { runtimes, compatibility } = syntheticStagePolicy
+    const drafting = runtimes.find((entry) => entry.capability === 'reply_drafting')!
+    expect(drafting.bindings).toHaveLength(2)
+    for (const binding of drafting.bindings) {
+      const request = {
+        organizationId: ORG,
+        propertyId: PROPERTY,
+        purpose: PURPOSE_BY_CAPABILITY.reply_drafting,
+        expectedFence: { ...expected, servedExecution: binding },
+      }
+      await expect(hasActiveMerchantAiConsent(db, request)).resolves.toBe(false)
+      await expect(
+        hasActiveMerchantAiConsent(db, request, syntheticStagePolicy),
+      ).resolves.toBe(true)
+      await expect(
+        hasActiveMerchantAiConsent(db, request, {
+          runtimes,
+          compatibility: compatibility.filter(
+            (entry) => entry.operationProfileVersion === binding.operationProfileVersion,
+          ),
+        }),
+      ).resolves.toBe(false)
+      await expect(
+        hasActiveMerchantAiConsent(
+          db,
+          {
+            ...request,
+            expectedFence: {
+              ...request.expectedFence,
+              stateVersion: active.stateVersion + 1,
+            },
+          },
+          syntheticStagePolicy,
+        ),
+      ).resolves.toBe(false)
+    }
+    await expect(
+      isConsentActive(PURPOSE_BY_CAPABILITY.reply_drafting, expected),
+    ).resolves.toBe(true)
+  })
   it('accumulates notice changes once, refuses retired trends, and reads streaming deployment evidence', async () => {
     const before = await store.mutate(command({ ...NOTICE_2026_10_30 }))
     for (const capability of CURRENT_MERCHANT_AI_CAPABILITIES) {

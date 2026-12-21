@@ -8,7 +8,7 @@
 // the editor chain imports, so `reply-status-view.tsx` can reach it without a
 // cycle — for the composer it routes to as well as for the editor below.
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Button } from '#/components/ui/button'
 import { Textarea } from '#/components/ui/textarea'
 import { ConfirmationDialog } from '#/components/ui/confirmation-dialog'
@@ -69,6 +69,47 @@ function useEditorOpenFocus(active = true) {
   return ref
 }
 
+export function PublishedReplyFooter({
+  byteCount,
+  isSaving,
+  onCancel,
+  blockedReason,
+  blockedReasonId,
+  action,
+  children,
+}: Readonly<{
+  byteCount: number
+  isSaving: boolean
+  onCancel: () => void
+  blockedReason: string | null
+  blockedReasonId: string
+  action: ReactNode
+  children?: ReactNode
+}>) {
+  const isOverLimit = byteCount > GOOGLE_REPLY_COMMENT_MAX_BYTES
+  return (
+    <div className={DOCK_FOOT_ROW_CLASS}>
+      <span
+        className={`px-1.5 text-xs tabular-nums ${isOverLimit ? 'text-negative' : 'text-muted-foreground'}`}
+      >
+        {byteCount}/{GOOGLE_REPLY_COMMENT_MAX_BYTES}
+      </span>
+      <div className="ml-auto flex gap-2">
+        <Button size="sm" variant="ghost" disabled={isSaving} onClick={onCancel}>
+          Cancel
+        </Button>
+        {action}
+      </div>
+      {blockedReason !== null && (
+        <p id={blockedReasonId} className="basis-full px-1.5 text-xs text-negative">
+          {blockedReason}
+        </p>
+      )}
+      {children}
+    </div>
+  )
+}
+
 /** The reply as this editor needs it. The two fields it does not read are the
  *  shape the pane's other reply surfaces share, so one literal fits them all. */
 type ReplyView = Readonly<{
@@ -97,7 +138,6 @@ export function ReviewReplyPublishedEditor({
   // Bytes, not characters: Google's limit is 4096 UTF-8 bytes, and a Cyrillic
   // letter is two of them (`reply-comment.ts`).
   const byteCount = replyCommentByteLength(text)
-  const isOverLimit = byteCount > GOOGLE_REPLY_COMMENT_MAX_BYTES
   const publishBlockedReason = unfilledReplySlotsMessage(text)
   const publishBlockedReasonId = useId()
   // Per instance, not the module constant it used to be: the desktop panel is
@@ -160,20 +200,13 @@ export function ReviewReplyPublishedEditor({
           disabled={isSaving}
         />
       </div>
-      <div className={DOCK_FOOT_ROW_CLASS}>
-        <span
-          className={`px-1.5 text-xs tabular-nums ${isOverLimit ? 'text-negative' : 'text-muted-foreground'}`}
-        >
-          {byteCount}/{GOOGLE_REPLY_COMMENT_MAX_BYTES}
-        </span>
-        <div className="ml-auto flex gap-2">
-          {/* 36 px on mobile (row 20), matching the mode segment
-              (`composer-mode-row.tsx`) and every other control in the dock's
-              foot. v1's row 15 raised these to 44; row 20 lowered the rule to
-              36 because WCAG 2.5.8 AA asks for 24 and 44 inflated the strip. */}
-          <Button size="sm" variant="ghost" disabled={isSaving} onClick={onCancel}>
-            Cancel
-          </Button>
+      <PublishedReplyFooter
+        byteCount={byteCount}
+        isSaving={isSaving}
+        onCancel={onCancel}
+        blockedReason={publishBlockedReason}
+        blockedReasonId={publishBlockedReasonId}
+        action={
           <ConfirmationDialog
             trigger={
               <Button
@@ -214,23 +247,8 @@ export function ReviewReplyPublishedEditor({
             // toast) and the caller closes the editor only after a save resolves.
             onConfirm={() => onSave(text)}
           />
-        </div>
-        {/* NOT a live region. This paragraph mounts with its own content the
-          moment the text contains an unfilled slot, and a live region announces
-          only what changes AFTER it is being watched — so `role="status"` here
-          announced nothing while costing the description its only route to the
-          reader. The id and the trigger's `aria-describedby` are that route.
-          In the foot, on a line of its own (`basis-full`), directly under the
-          button it describes. */}
-        {publishBlockedReason !== null && (
-          <p
-            id={publishBlockedReasonId}
-            className="basis-full px-1.5 text-xs text-negative"
-          >
-            {publishBlockedReason}
-          </p>
-        )}
-      </div>
+        }
+      />
     </div>
   )
 }

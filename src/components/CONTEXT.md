@@ -56,8 +56,8 @@ and actions supply server state.
   first-paint closure.
   A control's height is not spelled by the caller. `Button`, `Input`,
   `SelectTrigger` and the menu items are 44px below `md` (the `--control-touch`
-  token) and keep their desktop height from `md`; there is no
-  compact density below `md`. `size="xs"` and `icon-xs` are 44px
+  token). Wrap a form in `<ControlSize value="touch">` for 44px targets even
+  on desktop, including portalled selects. `size="xs"` and `icon-xs` are 44px
   on a phone too; a `size="inline"` link standing alone is `touch`, one set in a
   sentence is `display: inline` and exempt. A button whose label hides below a width
   is `iconBelow="md"` (or `"sm"`): no caller spells `--control-touch`. A button whose

@@ -37,7 +37,7 @@ export function buildIdentityPorts({ options, db, logger }: CompositionRuntime) 
 }
 
 export function wireIdentity(
-  { options, db, clock, logger, env, infra }: ContextWiringInput,
+  { options, db, clock, logger, env, infra, replyBeta }: ContextWiringInput,
   { authSession, identityPort }: ReturnType<typeof buildIdentityPorts>,
   reconcileResponsibleManagerEligibility: MemberAuthorityLifecycle['reconcileResponsibleManagerEligibility'],
   getProperty: () => ReturnType<typeof buildPropertyContext>,
@@ -149,7 +149,7 @@ export function wireIdentity(
       ),
     logger,
     betaFeedbackHmacSecret: env.BETTER_AUTH_SECRET,
-    policy: { env },
+    policy: { env, aiRuntimePolicy: replyBeta.policyFor },
     reconcileResponsibleManagerEligibility,
   })
 

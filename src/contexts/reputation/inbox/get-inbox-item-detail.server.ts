@@ -2,6 +2,11 @@
 // Returns full detail view (item + source data) for a single inbox item.
 // Enforces role-scoped property access.
 
+import type {
+  ReadReplyEditor,
+  ReplyEditorDetails,
+  ReplyEditorRequest,
+} from '../replies/reply-editor-inputs.contracts'
 import type { InboxRepository } from './inbox-repository.port.server'
 import type { PropertyLookupPort } from './property-lookup.port.server'
 import type { ReplyLookupPort, ReplyView } from './reply-lookup.port.server'
@@ -21,8 +26,15 @@ import type {
   ResponseTargetStore,
   ResponseTargetView,
 } from '../response-targets/store.port.server'
+import type {
+  ReadReplyDetailInputs,
+  ReplyDetailInputs,
+  ReplyDetailInputsRequest,
+} from '../reviews/reply-detail-inputs.port.server'
 import { canForContext } from '#/shared/domain/permissions'
+import { isPropertyAccessibleForPermission } from '#/shared/domain/property-access'
 import { inboxError } from '../domain/inbox-errors'
+import { isReviewError } from '../domain/review-errors'
 import {
   assertInboxSourcePropertyAccessible,
   canHandleInboxSource,
@@ -35,6 +47,7 @@ import {
   mapReplyLanguageMetadata,
   parseCanonicalReplyLanguageTag,
 } from '#/shared/reply-language-catalogue'
+import { decideReplyInputFence } from './get-inbox-item-detail-fence.server'
 
 export type GetInboxItemDetailInput = Readonly<{
   inboxItemId: InboxItemId
@@ -48,6 +61,12 @@ export type GetInboxItemDetailDeps = Readonly<{
   aiInsights?: AiReviewInsightsPort
   feedbackHandlingStore: FeedbackHandlingStore
   responseTargetStore: ResponseTargetStore
+  /**
+   * Review's primary version and eligibility metadata read. Read twice around
+   * the snippet read for an enrolled property's manager.
+   */
+  readReplyDetailInputs: ReadReplyDetailInputs
+  readReplyEditor?: ReadReplyEditor
   clock: () => Date
 }>
 
@@ -85,8 +104,184 @@ export type InboxItemDetailResult = Readonly<
     feedbackHandling: FeedbackHandlingState | null
     /** Current Handling Cycle target; elapsed/overdue state uses one server instant. */
     responseTarget: ResponseTargetView | null
+    /**
+     * Opaque version of the exact review words and rating in this response,
+     * present only for a `reply.manage` reader of an available review whose
+     * two metadata reads agreed (`get-inbox-item-detail-fence.server.ts`).
+     * Absent before the protected activation, for an expired or missing
+     * review, for feedback and for every other reader.
+     */
+    replyInputVersion?: string
+    replyEditor?: import('../replies/reply-editor-inputs.contracts').ReplyEditorState
   }
 >
+
+/** Reply visibility depends on the manager's property access, independent of the pilot. */
+const canReadReply = async (
+  deps: GetInboxItemDetailDeps,
+  ctx: AuthContext,
+  propertyId: InboxItemDetail['item']['propertyId'],
+): Promise<boolean> =>
+  canForContext(ctx, 'reply.manage') &&
+  isPropertyAccessibleForPermission(
+    (orgId, userId, orgWide) =>
+      deps.staffPublicApi.getAccessiblePropertyIds(orgId, userId, orgWide),
+    ctx,
+    'reply.manage',
+    propertyId,
+  )
+
+type ReplyFence = Readonly<{
+  request: ReplyDetailInputsRequest
+  first: ReplyDetailInputs
+}>
+
+async function beginReplyFence(
+  deps: GetInboxItemDetailDeps,
+  request: ReplyDetailInputsRequest,
+): Promise<ReplyFence | null> {
+  const { organizationId, propertyId } = request
+  const scope = { organizationId, propertyId }
+  if (
+    deps.readReplyDetailInputs.appliesTo?.(scope) === false ||
+    deps.readReplyEditor?.appliesTo?.(scope) === false
+  )
+    return null
+  return { request, first: await deps.readReplyDetailInputs(request) }
+}
+
+/** A Google observation cannot be the predecessor of an internal reply. */
+function editorRequest(
+  { request, first }: ReplyFence,
+  reply: ReplyView | null,
+): ReplyEditorRequest | null {
+  if (first.status !== 'eligible' || !first.replyInputVersion) return null
+  if (reply && !('stateRevision' in reply)) return null
+  return {
+    propertyId: request.propertyId,
+    reviewId: request.reviewId,
+    replyInputVersion: first.replyInputVersion,
+    observedCycle: reply?.publicationCycle ?? null,
+    expectedReply: reply ? { id: reply.id, stateRevision: reply.stateRevision } : null,
+  }
+}
+
+async function readEditor(
+  read: ReadReplyEditor,
+  request: ReplyEditorRequest,
+  ctx: AuthContext,
+) {
+  try {
+    return await read(request, ctx)
+  } catch (error) {
+    if (!isReviewError(error)) throw error
+    switch (error.code) {
+      case 'forbidden':
+      case 'unauthorized':
+        throw inboxError('forbidden', 'No access to this review')
+      case 'property_not_found':
+      case 'review_not_found':
+        throw inboxError('not_found', 'Review unavailable')
+      case 'invalid_transition':
+        return 'changed' as const
+      default:
+        throw error
+    }
+  }
+}
+
+function matchesEditor(editor: ReplyEditorDetails, request: ReplyEditorRequest | null) {
+  return (
+    request !== null &&
+    editor.replyInputVersion === request.replyInputVersion &&
+    editor.reviewId === request.reviewId &&
+    editor.propertyId === request.propertyId &&
+    editor.observedCycle === request.observedCycle &&
+    editor.expectedReply?.id === request.expectedReply?.id &&
+    editor.expectedReply?.stateRevision === request.expectedReply?.stateRevision
+  )
+}
+
+/** The second metadata read follows all the other reads, including an editor
+ * conflict. Never return words from one input alongside another's version. */
+async function finishReplyFence(
+  deps: GetInboxItemDetailDeps,
+  ctx: AuthContext,
+  fence: ReplyFence,
+  detail: InboxItemDetail,
+  reply: ReplyView | null,
+) {
+  const snippetAvailable = detail.reviewContentStatus === 'available'
+  const requested = snippetAvailable ? editorRequest(fence, reply) : null
+  const editor =
+    requested && deps.readReplyEditor
+      ? await readEditor(deps.readReplyEditor, requested, ctx)
+      : null
+  const result = decideReplyInputFence({
+    ...fence,
+    second: await deps.readReplyDetailInputs(fence.request),
+    snippetAvailable,
+    now: deps.clock(),
+  })
+  if (
+    result.kind === 'discard' ||
+    editor === 'changed' ||
+    (editor && (result.kind !== 'verified' || !matchesEditor(editor, requested)))
+  ) {
+    throw inboxError('revision_conflict', 'The review changed while it was read', {
+      inboxItemId: detail.item.id,
+      reason: 'reply_input_changed',
+    })
+  }
+  return {
+    editor,
+    replyInputVersion: result.kind === 'verified' ? result.replyInputVersion : null,
+  }
+}
+
+async function readFeedbackHandling(
+  deps: GetInboxItemDetailDeps,
+  ctx: AuthContext,
+  { item }: InboxItemDetail,
+): Promise<FeedbackHandlingState | null> {
+  if (item.sourceType !== 'feedback' || !canHandleInboxSource(ctx, 'feedback')) {
+    return null
+  }
+  const handlingScopes = await resolveInboxSourceScopes(
+    deps.staffPublicApi,
+    ctx,
+    'handle',
+  )
+  if (!isInboxSourcePropertyWithinScopes(handlingScopes, 'feedback', item.propertyId)) {
+    return null
+  }
+  return deps.feedbackHandlingStore.getState(item.id, ctx.organizationId)
+}
+
+// A current editor resolved both languages against the same settings it shows.
+// Otherwise keep the ordinary Inbox language mapping.
+function replyLanguages(
+  editor: ReplyEditorDetails | null,
+  configuredPropertyLanguage: string | null,
+  detail: InboxItemDetail,
+) {
+  if (editor)
+    return {
+      propertyDefaultReplyLanguage: editor.propertyDefault,
+      reviewReplyLanguage: editor.guestLanguage,
+    }
+  const propertyDefaultReplyLanguage =
+    configuredPropertyLanguage !== null &&
+    parseCanonicalReplyLanguageTag(configuredPropertyLanguage) !== null
+      ? configuredPropertyLanguage
+      : null
+  const mappedReviewLanguage = mapReplyLanguageMetadata(detail.item.reviewLanguageCode)
+  const reviewReplyLanguage =
+    mappedReviewLanguage.status === 'supported' && mappedReviewLanguage.language !== null
+      ? mappedReviewLanguage.language.tag
+      : null
+  return { propertyDefaultReplyLanguage, reviewReplyLanguage }
+}
 
 export const getInboxItemDetail =
   (deps: GetInboxItemDetailDeps) =>
@@ -117,6 +312,18 @@ export const getInboxItemDetail =
       item.propertyId,
     )
 
+    const replyRequest =
+      item.sourceType === 'review' && (await canReadReply(deps, ctx, item.propertyId))
+        ? {
+            organizationId: ctx.organizationId,
+            propertyId: item.propertyId,
+            reviewId: item.sourceId as ReviewId,
+          }
+        : null
+    // Only an enrolled editor needs a version. Legacy reply reads must not
+    // conflict with provider changes that happen during the detail read.
+    const fence = replyRequest ? await beginReplyFence(deps, replyRequest) : null
+
     const detail = await deps.repo.findDetailById(
       input.inboxItemId,
       ctx.organizationId,
@@ -128,55 +335,9 @@ export const getInboxItemDetail =
       })
     }
 
-    // Attach the review's effective reply; its precedence (including the
-    // saved, unpublished draft that seeds the compose box) is defined on
-    // ReplyLookupPort.getEffectiveReplyByReviewId.
-    // Without provider truth, replies published via the GBP UI are invisible
-    // and the panel renders a compose box over them. Primary
-    // authorization is inbox.read (above); reply.manage is a field-level
-    // scope so Staff (who lack it) never receive reply data. Mild tension
-    // with ADR 0009 §6 ("each use case maps to exactly one permission") —
-    // justified by mandatory leak prevention.
-    // The six enrichments are INDEPENDENT of one another — each reads off the
-    // already-loaded `detail` and none needs another's answer — so they are
-    // issued together. Awaited in sequence, the pane's hot path paid their latencies
-    // one after another; concurrently it pays roughly the slowest one (the
-    // feedback branch's two reads count once, in its own thunk). That branch is
-    // the only one with an internal order (its scope check gates its read), and
-    // that order is kept inside its own thunk.
-    //
-    // Request-level access was settled above (`inbox.read`,
-    // `canReadInboxSource`, the read property-scope assertion). The checks
-    // below are field-level scopes — `reply.manage` for the reply, and the
-    // feedback handle permission plus handle property scope for
-    // feedbackHandling — each evaluated before its own read inside its own
-    // branch or thunk, so running the reads concurrently cannot widen what the
-    // caller receives.
+    // These reads are independent. In addition to inbox.read (ADR 0009),
+    // each sensitive field requires its own access check before its read.
     const isReview = detail.item.sourceType === 'review'
-    const readFeedbackHandling = async (): Promise<FeedbackHandlingState | null> => {
-      if (
-        detail.item.sourceType !== 'feedback' ||
-        !canHandleInboxSource(ctx, 'feedback')
-      ) {
-        return null
-      }
-      const handlingScopes = await resolveInboxSourceScopes(
-        deps.staffPublicApi,
-        ctx,
-        'handle',
-      )
-      if (
-        !isInboxSourcePropertyWithinScopes(
-          handlingScopes,
-          'feedback',
-          detail.item.propertyId,
-        )
-      ) {
-        return null
-      }
-      return deps.feedbackHandlingStore.getState(detail.item.id, ctx.organizationId)
-    }
-
     const [
       analysis,
       reply,
@@ -200,13 +361,13 @@ export const getInboxItemDetail =
             actor: ctx,
           })
         : null,
-      isReview && canForContext(ctx, 'reply.manage')
+      replyRequest
         ? deps.replyLookup.getEffectiveReplyByReviewId(
-            detail.item.sourceId as ReviewId,
+            replyRequest.reviewId,
             ctx.organizationId,
           )
         : null,
-      readFeedbackHandling(),
+      readFeedbackHandling(deps, ctx, detail),
       deps.responseTargetStore.getCycleTarget(
         detail.item.id,
         ctx.organizationId,
@@ -223,18 +384,9 @@ export const getInboxItemDetail =
           )
         : null,
     ])
-    const propertyDefaultReplyLanguage =
-      configuredPropertyLanguage !== null &&
-      parseCanonicalReplyLanguageTag(configuredPropertyLanguage) !== null
-        ? configuredPropertyLanguage
-        : null
-    const mappedReviewLanguage = mapReplyLanguageMetadata(detail.item.reviewLanguageCode)
-    const reviewReplyLanguage =
-      mappedReviewLanguage.status === 'supported' &&
-      mappedReviewLanguage.language !== null
-        ? mappedReviewLanguage.language.tag
-        : null
-
+    const { editor, replyInputVersion } = fence
+      ? await finishReplyFence(deps, ctx, fence, detail, reply)
+      : { editor: null, replyInputVersion: null }
     return {
       ...detail,
       // Normalise, do not source: the repo already applied the eligibility rule
@@ -247,11 +399,14 @@ export const getInboxItemDetail =
       reviewRating: detail.reviewRating ?? null,
       reply,
       analysis,
-      propertyDefaultReplyLanguage,
-      reviewReplyLanguage,
+      ...replyLanguages(editor, configuredPropertyLanguage, detail),
+      ...(fence && deps.readReplyEditor
+        ? { replyEditor: editor ?? { status: 'unavailable' as const } }
+        : {}),
       googlePropertyReviewsUrl,
       feedbackHandling,
       responseTarget,
+      ...(replyInputVersion ? { replyInputVersion } : {}),
     }
   }
 

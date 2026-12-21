@@ -38,6 +38,10 @@ const CONTRACTIONS = [
   '0178_ai_draft_first_index',
   '0179_ai_draft_repair_index',
   '0180_review_reply_input_rotation',
+  '0181_reply_input_scope_index',
+  '0182_reply_selection_source_guard',
+  '0184_reply_delivery_protection',
+  '0186_reply_v3_measurement_contract',
 ]
 
 // Frozen order, columns, predicates and uniqueness. Only these existed outside
@@ -69,6 +73,7 @@ const DEPLOY_INDEXES = [
   'UNIQUE ai_draft_stage_unique ai_operations organization_id actor_user_id draft_request_key draft_stage WHERE draft_stage IS NOT NULL',
   'UNIQUE ai_draft_first_unique ai_operations organization_id actor_user_id draft_request_key WHERE draft_is_first = true',
   'UNIQUE ai_draft_repair_unique ai_operations repair_parent_operation_id WHERE repair_parent_operation_id IS NOT NULL',
+  'UNIQUE reply_input_version_scope_unique review_source_contents organization_id property_id review_id reply_input_version',
 ]
 const AUTH_TABLES = [
   'user',

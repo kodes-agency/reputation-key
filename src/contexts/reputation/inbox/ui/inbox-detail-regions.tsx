@@ -111,6 +111,7 @@ function detailReplySlot(
   return (
     <ReplyEditor
       key={currentItem.id}
+      reviewedDetail={detail?.replyEditor ? detail : undefined}
       propertyId={currentItem.propertyId}
       reviewId={currentItem.sourceId}
       reply={detail?.reply ?? null}

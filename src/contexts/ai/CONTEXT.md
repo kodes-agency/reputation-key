@@ -147,7 +147,9 @@ queued; that is pacing, not a stall. The pure step planner is
 `domain/review-analysis-enrollment-step.ts`; the phased reconcile is
 `replay/enrollment-reconcile.server.ts`; row helpers are in
 `replay/enrollment-row.server.ts`; candidate reads are in
-`replay/enrollment-candidates.server.ts`. Worker drain budgets,
+`replay/enrollment-candidates.server.ts`. The snapshot and each page check
+content by review ID within its tenant, even while PostgreSQL statistics
+still describe the Property before a large import. Worker drain budgets,
 the approval command and orphan-sequence release retain their existing roles.
 
 ## Model
@@ -539,10 +541,11 @@ name resolution, headers, usage and status mapping, price list, rate limit and p
 own digest. A pairing (`AiOperationProviderPairing`) is one provider's carrying of one logical
 profile: the wire schema it derives and the static tokens a reservation prices. The catalogue
 entry a provider serves a profile as is built from the logical profile and that pairing
-(`operationProfileForCatalogue`), every digest intact (`ai-operation-profile.test.ts`). The two
-bundles are `src/shared/analysis/profile.ts` (review analysis v3, with its Anthropic pairing)
-and `src/shared/reply/profile.ts` (reply drafting v2); the release canary's profile sits in
-`ai-operation-profiles.ts` beside the catalogue. The catalogue holds those three. Operations
+(`operationProfileForCatalogue`), every digest intact (`ai-operation-profile.test.ts`). The catalogue includes
+`src/shared/analysis/profile.ts` (review analysis v3, with its Anthropic pairing),
+`src/shared/reply/profile.ts` (reply drafting v2), the release canary in
+`ai-operation-profiles.ts` and the inactive classifier and writer in
+`src/shared/reply/reply-scenario-profile.ts`. Operations
 recorded under the retired `review-analysis-v2` and `reply-suggestion-v1` profiles are read by
 their recorded version strings (the binding parser in `domain/rules.ts`, the provenance
 parser in `ai-reply-provenance.ts`, the consent-compatibility catalogue); no profile object
@@ -1161,9 +1164,115 @@ the outbox and unreceipted: the retention sweep deletes a published event, and
 its receipts with it, 30 days after publication, and a receipt cannot be written
 for an event that is gone.
 
-## Reply drafting v2 contract — registered dark (B1, 2026-10-31)
+## Staged reply drafting (private pilot, inactive by default)
 
-The served drafting selection is `reply-drafting-runtime-v2` / `reply-suggestion-v2`; the
+The default in `src/shared/merchant-ai-notice/ai-runtime-capability-contract.ts`
+continues to serve v2. The server parses `REPLY_DRAFTING_V3_PROPERTIES` once,
+as one exact organisation and property pair in the composition root. The private
+pilot uses the current Reply Drafting permission. The notice must cover both
+`reply-scenario-v1` and `reply-suggestion-v3`. The policy is selected again
+for each execution. A repair uses the writer. The grant's recorded versions,
+Review Analysis and unlisted properties retain their existing policy.
+No browser request or property setting can select the pilot.
+The Reply Drafting owner should remove this temporary selector on 2027-01-19.
+Review outstanding drafts and approvals with Reputation before removal. A
+wider release requires a separate decision.
+
+- `reply/written-reply-input.server.ts` checks the current original, language,
+  source, actor and property snapshot. Its intent digest binds the resolved
+  privacy setting before classification. Classifier, writer, repair and local
+  assembly must agree. Each stage masks repeated family names and applies
+  the same name rule to the whole review and its numbered sentences.
+  `reply/written-reply.server.ts` owns the
+  decision and transient body. It verifies the evidence, reserves one local
+  frame and assembles the checked result. A body alone has no authority to
+  change a saved reply or publish it.
+- `execution/reply-stage-claims.server.ts` elects a single owner and locks the
+  predecessors. `reply/written-reply-attempt.server.ts` binds the deadline
+  and acquires capacity for each operation. Each stage settles independently.
+  Operation rows retain identifiers, versions, digests, settlement and bounded
+  fault codes. Keep prose, decisions, evidence spans and confirmed details out
+  of the ledger.
+- `src/shared/ai-provider-control/reply-stages.ts` constructs the redacted
+  input and checks the final request bytes. Classification alone can include
+  an index of word boundaries derived from the redacted sentences, up to
+  1,536 extra bytes. The local verifier always checks the original numeric
+  evidence against those sentences. Writer acceptance includes the
+  output language, primary evidence, safety and the case-specific style.
+  The writer book in `src/shared/reply/reply-drafting-v3-examples.json`
+  supplies one invented example by case, language group, opening, order
+  and reserved variation. Health privacy mode uses its own example for every
+  language, opening and order in `reply-drafting-v3-private-examples.json`.
+  The writer receives only the chosen scenario guidance. All variants keep
+  the common safety rules. Private requests omit ordinary name instructions.
+  A property that selects consistency gets the first
+  example. The writer defaults to US English for English without another
+  region. It keeps amounts, signatures and contact lines out of the body.
+  A single eligible repair keeps the same example and adds only fault codes.
+  `REPLY_REPAIR_FAULTS` fixes the order for explicit word limits, greeting,
+  sign-off, singular voice, misdirected thanks and unattributed claims.
+  Privacy and safety refusals block repair even when the length is wrong.
+  Before v3 classification, `domain/reported-emergency-injury.ts` checks
+  for nearby reports of both an injury and emergency treatment in the
+  original English, Spanish or Bulgarian sentences. A match leaves writing
+  to the manager. It produces no template, flag or stored medical detail.
+  A filtered or uncertain provider stop cannot offer a checked template.
+  For truncation, require both the provider's explicit output-token limit
+  reason and settled usage equal to that limit.
+  The written flow rechecks the request after classification and stops
+  before selecting the writer frame if the request is no longer live.
+- `execution/ai-lane-admission-trial.server.ts` and
+  `execution/account-token-budget.server.ts` model the separate action, call
+  and account token checks. With an approved reserve, background work and
+  on-demand analysis must leave tokens for a complete interactive draft.
+  On-demand analysis at the enrolled property leaves two calls, one
+  action and one in-flight slot. After a writer in the last minute the
+  property keeps one call available. Other properties retain v2 limits. Protected policies must let
+  an empty lane admit an analysis alongside that draft. Interactive
+  v2 and v3 replies can use the reserve. All senders use one account ledger.
+  Each admission initially holds the registered maximum. An exact, single-use
+  prepared request can reduce only the payload term before authorization.
+  Admission is complete before claiming execution. The later check can
+  only validate or reduce an existing hold. A stale permit fails the
+  claimed attempt before spend authorization and never triggers a repair.
+  Cancellation can race a committed reduction but still stops dispatch.
+  A detected loss of live holds blocks all senders through the last
+  possible expiry and at least one full warm-up. On an empty first boot,
+  only staged drafting waits for warm-up.
+  Confirmed responses keep weight for a minute from confirmation. Ambiguous
+  sends keep their bound through the last possible dispatch plus a minute.
+  Default limits remain in force. Activation requires
+  a reviewed capacity decision, current source and access checks, approved copy
+  and the full delivery and publication safeguards. Migrations 0177–0179 build
+  the protected indexes, which `execution/reply-stage-indexes.server.ts` checks
+  before a staged request can run.
+- `src/composition/reply-delivery.server.ts` leaves delivery uninstalled
+  without an allowlist. Both processes use the same server-side limits
+  when a pair is configured. See [ADR 0058](../../../docs/adr/0058-ai-admission-lanes.md)
+  for the shared account allocation and warm-up.
+  Web must have its signing and sealing keys. Workers must have neither.
+  The composer shows the notice before written drafting. An uncertain
+  classification, serious report or safety refusal leaves manual
+  writing available without an automatic template.
+  `reply/draft-sessions.server.ts` shares a
+  bounded request between ordinary and streaming subscribers.
+  `reply/draft-stage-owner.server.ts` elects a live recipient and
+  `reply/draft-producer.server.ts` routes local and written work. A lost
+  subscriber cannot start the next stage on its own.
+- `reply/draft-attempt-check.server.ts` carries a check for this request
+  into admission. Bind the original deadline to the earliest of manager
+  grant expiry, source expiry and request timeout. Recheck after the budget
+  wait and before dispatch, including time spent waiting for commit.
+  The gateway signs a checked assembly. On acceptance,
+  `reply/reply-writer-authority.server.ts` verifies the original chain and
+  records adoption in Reputation's transaction. Keep subscriber state,
+  local choices and the provider spend ledger separate.
+
+See [ADR 0077](../../../docs/adr/0077-property-reply-voice.md).
+
+## Reply drafting v2 contract — served
+
+The default drafting selection is `reply-drafting-runtime-v2` / `reply-suggestion-v2`; the
 `reply-drafting-runtime-v1` / `reply-suggestion-v1` row is `served: false` and stays in the
 catalogue so consent compatibility still reads historical operations; neither the use case in
 `reply/generate-suggestion.server.ts` nor the gateway route preparer and request schema has a

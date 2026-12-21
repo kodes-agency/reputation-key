@@ -3,8 +3,11 @@ import type {
   AnalysisResult,
   ReplySuggestionGatewayRequestV1,
   ReplySuggestionResult,
+  ReplyStageRequest,
+  ReplyStageResult,
   ReviewAnalysisGatewayRequestV1,
 } from '#/shared/ai-gateway/ai-gateway-transport-contract'
+import type { BindPreparedCapacity } from '#/shared/ai-provider-control/contracts'
 
 export type CommonAiSourceRequest = Readonly<{
   operationId: ReviewAnalysisGatewayRequestV1['operationId']
@@ -20,14 +23,25 @@ export type CommonAiSourceRequest = Readonly<{
 export type ReviewAnalysisSourceInput = ReviewAnalysisGatewayRequestV1
 export type ReplySuggestionSourceInput = ReplySuggestionGatewayRequestV1
 
+export type ReplyStageInferencePort = Readonly<{
+  draftStage(
+    input: ReplyStageRequest,
+    signal: AbortSignal,
+    progress?: import('#/shared/reply/reply-drafting-progress').ReplyDraftingProgressSink,
+    bindPrepared?: BindPreparedCapacity,
+  ): Promise<ReplyStageResult>
+}>
+
 export type AiInferencePort = Readonly<{
   analyzeReview(
     input: ReviewAnalysisSourceInput,
     signal: AbortSignal,
+    bindPrepared?: BindPreparedCapacity,
   ): Promise<AnalysisResult>
   generateReply(
     input: ReplySuggestionSourceInput,
     signal: AbortSignal,
     progress?: import('#/shared/reply/reply-drafting-progress').ReplyDraftingProgressSink,
+    bindPrepared?: BindPreparedCapacity,
   ): Promise<ReplySuggestionResult>
 }>

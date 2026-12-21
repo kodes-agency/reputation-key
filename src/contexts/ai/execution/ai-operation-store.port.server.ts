@@ -156,6 +156,30 @@ export type AiOperationFailureInput = Readonly<{
       }>
   )
 
+export type ReplyStageStorePort = Pick<
+  AiOperationStorePort,
+  'claim' | 'claimExecution' | 'recordFailure'
+> &
+  Readonly<{
+    /** A failed attempt can release its account weight only on durable proof. */
+    replyStageUnsent(
+      input: Readonly<{
+        operationId: AiOperationId
+        organizationId: OrganizationId
+        permitId: string
+      }>,
+    ): Promise<boolean>
+    /** A known, settled provider result. No delivery or reply adoption. */
+    finishReplyStage(
+      input: Readonly<{
+        operationId: AiOperationId
+        organizationId: OrganizationId
+        permitId: string
+        nowEpochMillis: number
+      }>,
+    ): Promise<boolean>
+  }>
+
 export type AiOperationStorePort = Readonly<{
   claim(
     input: Readonly<{
@@ -189,6 +213,7 @@ export type AiOperationStorePort = Readonly<{
       organizationId: OrganizationId | null
       expectedAttempt: number
       nowEpochMillis: number
+      replyStage?: Readonly<{ decisionId: string; interactive: boolean }>
     }>,
   ): Promise<AiOperationRecord | null>
 

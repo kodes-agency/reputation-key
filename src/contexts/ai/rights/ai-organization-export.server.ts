@@ -1,11 +1,18 @@
 // The AI part of an Organization data export: the analysis the product still
 // serves (topic, polarity, strength, the cause phrases and the numbers of the
-// sentences that state each) and the manager corrections beside it, as two
-// allowlisted JSON files. No review text and no provider identifiers leave.
+// sentences that state each) and the manager corrections beside it, and the
+// Reply Drafting usage measurement with its Reply revision links, as four
+// allowlisted JSON files read from one snapshot. No review text and no provider
+// identifiers leave.
 
 import { sql, type SQL } from 'drizzle-orm'
 import type { Database } from '#/shared/db'
 import type { RightsExportFile } from '#/shared/ops/rights/rights-executor'
+import {
+  AI_EXPORT_DRAFT_MEASUREMENT_COLUMNS,
+  AI_EXPORT_DRAFT_MEASUREMENT_LINK_COLUMNS,
+  readDraftMeasurementExport,
+} from './ai-draft-measurement-export.server'
 
 const CONTEXT = 'ai'
 const UTC_TIMESTAMP_FORMAT = 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
@@ -187,21 +194,22 @@ function jsonFile(
   }
 }
 
-export async function readAiOrganizationExport(
-  db: Database,
+/**
+ * The four files from the snapshot the caller holds. The command reads inside
+ * a repeatable-read, read-only transaction; a test may read inside its own
+ * rollback transaction.
+ */
+export async function readAiOrganizationExportWithin(
+  tx: Pick<Database, 'execute'>,
   organizationId: string,
   asOf: Date,
 ): Promise<ReadonlyArray<RightsExportFile>> {
   const asOfIso = asOf.toISOString()
-  const { mentions, corrections } = await db.transaction(
-    async (tx) => ({
-      mentions: (await tx.execute(mentionsQuery(organizationId, asOfIso)))
-        .rows as ExportRow[],
-      corrections: (await tx.execute(correctionsQuery(organizationId, asOfIso)))
-        .rows as ExportRow[],
-    }),
-    { isolationLevel: 'repeatable read', accessMode: 'read only' },
-  )
+  const mentions = (await tx.execute(mentionsQuery(organizationId, asOfIso)))
+    .rows as ExportRow[]
+  const corrections = (await tx.execute(correctionsQuery(organizationId, asOfIso)))
+    .rows as ExportRow[]
+  const measurement = await readDraftMeasurementExport(tx, organizationId)
   return [
     jsonFile(
       'review-analysis-mentions',
@@ -213,5 +221,26 @@ export async function readAiOrganizationExport(
       AI_EXPORT_CORRECTION_COLUMNS,
       allowlisted(corrections, AI_EXPORT_CORRECTION_COLUMNS),
     ),
+    jsonFile(
+      'draft-measurements',
+      AI_EXPORT_DRAFT_MEASUREMENT_COLUMNS,
+      measurement.generations,
+    ),
+    jsonFile(
+      'draft-measurement-links',
+      AI_EXPORT_DRAFT_MEASUREMENT_LINK_COLUMNS,
+      measurement.links,
+    ),
   ]
+}
+
+export async function readAiOrganizationExport(
+  db: Database,
+  organizationId: string,
+  asOf: Date,
+): Promise<ReadonlyArray<RightsExportFile>> {
+  return db.transaction(
+    (tx) => readAiOrganizationExportWithin(tx, organizationId, asOf),
+    { isolationLevel: 'repeatable read', accessMode: 'read only' },
+  )
 }

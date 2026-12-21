@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { replyCommentProblem } from '#/shared/google-provider-control/reply-comment'
-import type { ReplyTemplateListResultDto as ReplyTemplateListResult } from '#/contexts/reputation/library/contracts'
+import type {
+  ReplyTemplateListResultDto as ReplyTemplateListResult,
+  ReplyTemplatePreviewDto,
+} from '#/contexts/reputation/library/contracts'
 import type { ReplyLanguageTarget } from '#/contexts/reputation/replies/ui/composer/reply-language-options'
 import type { LoadedReplyTemplateDraft } from '#/contexts/reputation/replies/ui/composer/reply-suggestion-contract'
 import type { ReplyDraftSnapshot } from './use-reply-autosave'
@@ -56,9 +59,60 @@ export function isVerifiedLoadedReplyTemplate(
   return (
     replyCommentProblem(reply.text) === null &&
     Boolean(reply.replyLanguageTag) &&
-    reply.templateRef === requestedRef &&
-    typeof reply.templateRevision === 'number'
+    (reply.acknowledgement?.ref ?? reply.templateRef) === requestedRef &&
+    (reply.acknowledgement?.templateRevision ?? reply.templateRevision ?? 0) > 0
   )
+}
+
+function matchesTemplateAcknowledgement(
+  reply: LoadedReplyTemplateDraft,
+  preview: ReplyTemplatePreviewDto,
+  ack: NonNullable<LoadedReplyTemplateDraft['acknowledgement']>,
+) {
+  return (
+    ack.origin === 'library_load' &&
+    ack.ref === preview.ref &&
+    ack.templateRevision === preview.templateRevision &&
+    ack.wordingKey === preview.reviewed.wordingKey &&
+    Boolean(preview.choiceId) &&
+    ack.choiceId === preview.choiceId &&
+    ack.successor.id === reply.id &&
+    ack.successor.stateRevision === reply.stateRevision &&
+    (reply.templateRef == null || reply.templateRef === ack.ref) &&
+    (reply.templateRevision == null || reply.templateRevision === ack.templateRevision) &&
+    (reply.templateWordingKey == null || reply.templateWordingKey === ack.wordingKey)
+  )
+}
+
+/** Validate the exact output from the load command before adopting the saved baseline. */
+export function matchesTemplatePreview(
+  reply: LoadedReplyTemplateDraft,
+  preview: ReplyTemplatePreviewDto,
+  unchanged?: boolean,
+) {
+  const { expectedReply: before } = preview
+  const ack = reply.acknowledgement
+  if (
+    !ack ||
+    !reply.id ||
+    reply.text !== preview.text ||
+    reply.replyLanguageTag !== preview.languageTag ||
+    !isVerifiedLoadedReplyTemplate(reply, preview.ref) ||
+    !matchesTemplateAcknowledgement(reply, preview, ack)
+  )
+    return false
+  // The reviewed editor verifies the predecessor and input version itself.
+  if (
+    unchanged === undefined &&
+    ack.predecessor === 'unchanged' &&
+    (ack.replyInputVersion !== undefined || ack.restorationReceipt !== null)
+  )
+    return false
+  const preserved = unchanged ?? ack.predecessor === 'unchanged'
+  return before === null
+    ? !preserved && reply.stateRevision === 1
+    : reply.id === before.id &&
+        reply.stateRevision === before.stateRevision + (preserved ? 0 : 1)
 }
 
 type Input = Readonly<{
@@ -70,7 +124,7 @@ type Input = Readonly<{
     target: ReplyLanguageTarget,
     excludeWordingKeys?: readonly string[],
   ) => Promise<LoadedReplyTemplateDraft>
-  onAccept: (draft: ReplyDraftSnapshot) => Promise<void>
+  onAccept: (draft: ReplyDraftSnapshot) => void
   /** The server's draft is about to be written outside the autosave path. */
   onServerDraftUnknown: () => void
   onAdopt: (draft: ReplyDraftSnapshot, template: LoadedReplyTemplate) => void
@@ -276,14 +330,9 @@ export function useReplyTemplate(input: Input) {
         }
         const library =
           cache.current?.targetKind === target.kind ? cache.current.value : null
-        // ADOPT FIRST, then save. `onLoad` has already succeeded, and its
-        // `onSuccess` has already patched the template into the detail cache
-        // (`use-reply-actions.ts` → `inbox-cache-policy.ts`), so the server's
-        // draft IS this template by the time we get here. With `onAccept`
-        // ahead of `onAdopt` inside the shared `try`, a failed flush threw past
-        // the adopt: the box kept the OLD text while the server held the new
-        // one, the manager was told the template had not loaded, and reopening
-        // the item changed the words under them.
+        // A verified load already wrote the draft. Adopt its saved baseline
+        // without sending a second write through autosave.
+        onAccept(nextDraft)
         onAdopt(nextDraft, {
           templateId,
           title: templateTitleIn(library, templateId),
@@ -295,13 +344,6 @@ export function useReplyTemplate(input: Input) {
           targetKind: target.kind,
           value: `Template loaded: ${title}`,
         })
-        // The flush is a SAVE, and a failed one is reported where every failed
-        // save is: the autosave coordinator has already said `Draft could not
-        // be saved`, offers `Try saving again`, and clears both when a save lands.
-        // It cannot un-load the template, so it must not report a load
-        // failure — and a second, template-specific error line here outlived
-        // a successful retry, because nothing but another load cleared it.
-        await onAccept(nextDraft).catch(() => undefined)
       } catch {
         if (isLive(requestSequence)) {
           setErrorState({

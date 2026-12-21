@@ -1,3 +1,12 @@
+import {
+  rotateSurvivingReplyInputs,
+  assertReplyInputsRotated,
+} from './reply-input-recovery.server'
+import {
+  assertLibraryRetirementComplete,
+  inspectLibraryRetirementForRecovery,
+  retireLibraryLinksForRecovery,
+} from './lifecycle-recovery-library-retirement.server'
 import { and, eq, or, sql } from 'drizzle-orm'
 import type { Database } from '#/shared/db'
 import {
@@ -283,8 +292,14 @@ export const createReviewLifecycleRecoveryExecutionRepository = (
         }
       }),
 
+    retireLibraryLinks: (input) => retireLibraryLinksForRecovery(db, input),
+    inspectLibraryRetirement: (input) => inspectLibraryRetirementForRecovery(db, input),
+    rotateReplyInputs: (input) => rotateSurvivingReplyInputs(db, input),
     complete: async (input) =>
       db.transaction(async (tx) => {
+        // Locks the exact admitted run before either check.
+        await assertReplyInputsRotated(tx, input)
+        await assertLibraryRetirementComplete(tx, input.libraryRetirement)
         const recovery = await tx
           .select({
             id: recoveryRuns.id,

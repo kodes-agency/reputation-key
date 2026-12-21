@@ -8,7 +8,12 @@ import { savePropertyPublicDisplayName } from '#/contexts/portal/server/portals'
 import { propertyQuery } from '#/routes/-queries/route-queries'
 import { can } from '#/shared/domain/permissions'
 import { usePermissions } from '#/shared/hooks/usePermissions'
-import { inboxKeys, portalKeys, propertyKeys } from '#/shared/queries/query-keys'
+import {
+  inboxKeys,
+  portalKeys,
+  propertyKeys,
+  reviewKeys,
+} from '#/shared/queries/query-keys'
 import { propertyPortalExperienceQuery } from '../-settings-queries'
 
 export const Route = createFileRoute(
@@ -37,6 +42,7 @@ function PropertyProfileSettings() {
     invalidateKeys: [
       propertyKeys.detail(propertyId),
       propertyKeys.list(),
+      reviewKeys.replyLibrary(propertyId),
       inboxKeys.details(),
     ],
   })
@@ -44,7 +50,10 @@ function PropertyProfileSettings() {
   // can be older than a change made in Property look.
   const savePublicDisplayName = useActionMutation(savePropertyPublicDisplayName, {
     successMessage: 'Public display name saved',
-    invalidateKeys: [portalKeys.propertyExperience(propertyId)],
+    invalidateKeys: [
+      portalKeys.propertyExperience(propertyId),
+      reviewKeys.replyLibrary(propertyId),
+    ],
   })
 
   return (

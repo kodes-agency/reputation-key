@@ -46,7 +46,8 @@ export type OraclePublication =
 export type OracleFailure = null | 'retryable' | 'terminal_rejection' | 'ambiguous'
 
 /** `ai_assisted`: the unedited text of an AI suggestion a manager adopted. Any
- * act by which a manager makes the text their own ends it. */
+ * act by which a manager makes the text their own ends it: saving other words.
+ * Saving the same words (only surrounding whitespace differs) does not. */
 export type OracleAuthorship = 'human' | 'ai_assisted'
 
 export type OracleReply = Readonly<{
@@ -135,7 +136,8 @@ export const isLegalReplyState = (reply: OracleReply): boolean =>
 export type ReplyOnScreen = Readonly<{ id: string; revision: number }>
 
 export type ManagerCommand =
-  /** Type the reply: a new draft, or over the one that is there. */
+  /** Type the reply: a new draft, or over the one that is there. The same
+   * words leave a draft as it is and reopen a rejected one unchanged. */
   | Readonly<{ kind: 'draft'; text: string }>
   /** Adopt an AI suggestion, unedited, as the review's draft. */
   | Readonly<{ kind: 'adopt_ai'; text: string }>
@@ -238,17 +240,32 @@ const newDraft = (text: string, authorship: OracleAuthorship): OracleReply => ({
   authorship,
 })
 
+/** The words a save compares: the text without its surrounding whitespace,
+ * and nothing else normalised. */
+const sameWords = (left: string, right: string): boolean => left.trim() === right.trim()
+
 function draftVerdict(state: OracleState, text: string): ManagerVerdict {
   if (state === null) return { accepted: true, next: newDraft(text, 'human') }
   // Only an unsubmitted reply is rewritten. In particular not an approved one:
   // its text is what a manager confirmed and what Google is being sent.
-  // Typing over AI text makes the reply the manager's own, however stale the
-  // AI draft was: the binding is not asked.
   const rewritable =
     (state.status === 'draft' || state.status === 'rejected') && outsidePublication(state)
-  return rewritable
-    ? { accepted: true, next: { ...state, status: 'draft', text, authorship: 'human' } }
-    : REFUSED
+  if (!rewritable) return REFUSED
+  // The same words are not a manager writing the reply. On a draft the save
+  // does nothing. On a rejected reply it reopens it for editing with the words,
+  // and the authorship, it holds; stale AI text reopened still cannot advance.
+  if (sameWords(text, state.text)) {
+    return {
+      accepted: true,
+      next: state.status === 'draft' ? state : { ...state, status: 'draft' },
+    }
+  }
+  // Other words make the reply the manager's own, however stale the AI draft
+  // was: the binding is not asked.
+  return {
+    accepted: true,
+    next: { ...state, status: 'draft', text, authorship: 'human' },
+  }
 }
 
 function adoptVerdict(state: OracleState, text: string): ManagerVerdict {
@@ -693,3 +710,151 @@ export const afterGuestEdit = (reply: OracleReply): OracleReply | null => {
  */
 export const guestEditClosesTheAttempt = (reply: OracleReply): boolean =>
   afterGuestEdit(reply) !== null && outcomeUnknown(reply)
+
+// ── A reviewed removal, and Undo of a replaced draft ──────────────────
+//
+// Written from the reply voice design ("When removal leaves nothing", "When
+// replacing a saved draft" and "Undo to a previously empty editor"). A
+// confirmed detail change works on a saved draft and nothing else: a rejected
+// reply is reopened first, and one in or after publication is not a draft.
+// Undo submits a `reply-restore-v1` receipt, which names exactly one saved
+// revision. The receipt's signature, deadlines and the actor's permission are
+// evidence, as the binding of AI text is above.
+
+/** Never authorised: no cycle, no publication state and nothing claimed. */
+const neverAuthorised = (reply: OracleReply): boolean =>
+  reply.publication === null && reply.cycle === 0 && reply.attempts === 0
+
+/** Kept after a cancelled cycle. Its authorisations and attempts are the
+ * record, and the record keeps the row. */
+const retainedAfterCancellation = (reply: OracleReply): boolean =>
+  reply.publication === 'cancelled' && reply.cycle > 0
+
+export type DetailChangeVerdict =
+  | Readonly<{ accepted: true; outcome: 'text'; next: OracleReply }>
+  /** The row is deleted, as Delete would delete it. */
+  | Readonly<{ accepted: true; outcome: 'removed'; next: null }>
+  /** The row is emptied in place and keeps its cycle, attempts and
+   * cancelled state. */
+  | Readonly<{ accepted: true; outcome: 'cleared'; next: OracleReply }>
+  | Readonly<{ accepted: false }>
+
+const NO_DETAIL_CHANGE: DetailChangeVerdict = { accepted: false }
+
+/** What a confirmed detail change does when `resultText` is all that remains
+ * of the reply. Removing visible text makes the reply the manager's own. */
+export function detailChangeVerdict(
+  state: OracleState,
+  resultText: string,
+): DetailChangeVerdict {
+  if (state === null || state.status !== 'draft' || !outsidePublication(state)) {
+    return NO_DETAIL_CHANGE
+  }
+  if (resultText !== '') {
+    return {
+      accepted: true,
+      outcome: 'text',
+      next: { ...state, text: resultText, authorship: 'human' },
+    }
+  }
+  if (neverAuthorised(state)) return { accepted: true, outcome: 'removed', next: null }
+  // Never an open or uncertain publication: those are not drafts outside
+  // publication, and were refused above.
+  return retainedAfterCancellation(state)
+    ? {
+        accepted: true,
+        outcome: 'cleared',
+        next: { ...state, text: '', authorship: 'human' },
+      }
+    : NO_DETAIL_CHANGE
+}
+
+/** A `reply-restore-v1` receipt as the composer holds it. */
+export type RestoreReceipt = Readonly<{
+  /** The manager whose save replaced the predecessor. */
+  actor: string
+  /** The saved reply the replacement became. */
+  successor: ReplyOnScreen
+  /** The predecessor's words and the cycle it was saved in. */
+  prior: Readonly<{ text: string; cycle: number }>
+}>
+
+export type RestoreEvidence = Readonly<{
+  /** The manager asking for the Undo. */
+  actor: string
+  /** They may still manage replies for the property. */
+  mayManage: boolean
+  /** The receipt's signature holds and none of its deadlines has passed. */
+  receiptCurrent: boolean
+  /** The reply that is stored, or null when the review has none. */
+  stored: ReplyOnScreen | null
+}>
+
+/**
+ * The receipt a save that replaces `before` with `after` returns, or null.
+ * Only a saved draft a manager owns can be brought back. Replacing an adopted
+ * AI suggestion invalidates it for good, and a blank predecessor exists only
+ * as a row kept after a cancelled cycle. A new draft over nothing has no
+ * predecessor: its Undo deletes it instead (`undoNewDraftVerdict`).
+ */
+export function receiptOnReplace(
+  before: OracleState,
+  after: ReplyOnScreen,
+  actor: string,
+): RestoreReceipt | null {
+  if (before === null || before.status !== 'draft' || !outsidePublication(before)) {
+    return null
+  }
+  if (before.authorship !== 'human') return null
+  if (before.text === '' && !retainedAfterCancellation(before)) return null
+  return { actor, successor: after, prior: { text: before.text, cycle: before.cycle } }
+}
+
+/**
+ * What Undo with `receipt` and the exact prior `words` does. It restores the
+ * predecessor in one new revision of the same row: its words, as the manager's,
+ * and nothing of the row's record. Any later write moved the revision the
+ * receipt names, whatever words the reply holds now: a reopened rejection, a
+ * disposal, another Undo, or the same Undo whose success was not heard.
+ */
+export function restoreVerdict(
+  state: OracleState,
+  receipt: RestoreReceipt,
+  words: string,
+  evidence: RestoreEvidence,
+): ManagerVerdict {
+  // Lost access clears protected content: nothing is restored for it.
+  if (!evidence.mayManage || !evidence.receiptCurrent) return REFUSED
+  // Never another manager's state.
+  if (receipt.actor !== evidence.actor) return REFUSED
+  // A deleted reply is never brought back by a token.
+  if (state === null || evidence.stored === null) return NO_REPLY
+  if (
+    receipt.successor.id !== evidence.stored.id ||
+    receipt.successor.revision !== evidence.stored.revision
+  ) {
+    return REFUSED
+  }
+  if (state.status !== 'draft' || !outsidePublication(state)) return REFUSED
+  if (state.cycle !== receipt.prior.cycle || words !== receipt.prior.text) return REFUSED
+  // Only a verified restoration writes blank text, and only into a kept row.
+  if (words === '' && !retainedAfterCancellation(state)) return REFUSED
+  return { accepted: true, next: { ...state, text: words, authorship: 'human' } }
+}
+
+/**
+ * Undo of a draft that was saved over no reply: the guarded delete of its
+ * exact revision. A replacement, or a row that has a publication record, is
+ * never deleted.
+ */
+export function undoNewDraftVerdict(
+  state: OracleState,
+  onScreen: ReplyOnScreen,
+  stored: ReplyOnScreen | null,
+): ManagerVerdict {
+  if (state === null || stored === null) return NO_REPLY
+  if (onScreen.id !== stored.id || onScreen.revision !== stored.revision) return REFUSED
+  return state.status === 'draft' && neverAuthorised(state)
+    ? { accepted: true, next: null }
+    : REFUSED
+}

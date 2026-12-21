@@ -297,8 +297,14 @@ describe.sequential('AI-assisted reply after its adoption window (PostgreSQL)', 
         status: 'rejected',
         text: AI_TEXT,
       })
-      // "Edit & resubmit" saves the same text again: a manager took it over.
-      const reworked = await harness.commands.draft(AI_TEXT)
+      const original = await provenance(stale.id)
+      const reopened = await harness.commands.draft(AI_TEXT)
+      expect(reopened).toMatchObject({ status: 'draft', aiGenerated: true })
+      expect(await provenance(stale.id)).toEqual(original)
+      expect(await harness.ai.bindingOf(stale.id)).toBe('stale')
+      await expect(harness.commands.submit()).rejects.toMatchObject(STALE)
+      // Only a material edit ends adoption. Reopening never renews its window.
+      const reworked = await harness.commands.draft(TYPED_TEXT)
       expect(reworked).toMatchObject({ status: 'draft', aiGenerated: false })
       expect(await provenance(stale.id)).toEqual(HUMAN)
       await expect(harness.commands.submit()).resolves.toMatchObject({

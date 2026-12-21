@@ -15,6 +15,7 @@ import {
   createStoryOnlyInboxCommandStore,
   createStoryOnlyInboxRepo,
 } from './story-only-inbox-fake'
+import { createStoryReplySources } from './story-only-reply-sources'
 import {
   organizationId,
   userId,
@@ -37,6 +38,7 @@ import type { InboxHistoryRepository } from '#/contexts/reputation/inbox/inbox-h
 import type { InboxActorDirectory } from '#/contexts/reputation/inbox/inbox-actor-directory.port.server'
 import type { StaffPublicApi } from '#/contexts/identity/public-api'
 import type { LoggerPort } from '#/shared/domain/logger.port'
+import type { ReadReplyEditor } from '#/contexts/reputation/replies/reply-editor-inputs.contracts'
 import type { InboxItem, InboxNote } from '#/contexts/reputation/domain/inbox-types'
 
 const ORG = organizationId('org-00000000-0000-0000-0000-000000000001')
@@ -255,11 +257,23 @@ const storybookActorDirectory: InboxActorDirectory = {
     new Map(userIds.map((id) => [id, `Manager ${String(id).slice(-4)}`])),
 }
 
-export function createInboxContainer() {
-  const inboxRepo = createStoryOnlyInboxRepo()
+export type InboxContainerOptions = Readonly<{
+  /**
+   * The reply editor's settings read. Absent by default, so ordinary stories
+   * keep the v2 detail with no `replyEditor` field; a story that exercises the
+   * reply input fence supplies its own test-only read.
+   */
+  readReplyEditor?: ReadReplyEditor
+}>
+
+export function createInboxContainer(options: InboxContainerOptions = {}) {
+  let clockNow = new Date('2025-01-15T12:00:00Z')
+  // Shared by the snippet read and the reply input metadata read; empty by
+  // default, so ordinary stories keep the canned display and no version.
+  const replySources = createStoryReplySources(() => clockNow)
+  const inboxRepo = createStoryOnlyInboxRepo(replySources)
   const inboxNoteRepo = createInMemoryNoteRepo()
   const inboxViewRepo = createInMemoryViewRepo()
-  let clockNow = new Date('2025-01-15T12:00:00Z')
 
   const useCases = wireUseCases({
     inboxRepo,
@@ -279,6 +293,8 @@ export function createInboxContainer() {
     propertyLookup: noopPropertyLookup,
     responseTargetAuthority: noopResponseTargetAuthority,
     replyLookup: noopReplyLookup,
+    readReplyDetailInputs: replySources.readReplyDetailInputs,
+    ...(options.readReplyEditor ? { readReplyEditor: options.readReplyEditor } : {}),
     // Storybook projects no Google reply observations, so no permit is current.
     replyObservationAuthority: { withExactCurrent: async () => ({ status: 'obsolete' }) },
     // Storybook has no Google provider; its reminder release never runs.
@@ -303,6 +319,13 @@ export function createInboxContainer() {
     },
     seed(items: ReadonlyArray<InboxItem>) {
       inboxRepo.items.push(...items)
+    },
+    /** Synthetic review sources: put, remove and observe reads (see the module). */
+    replySources: {
+      put: replySources.put,
+      remove: replySources.remove,
+      onRead: replySources.onRead,
+      readReplyDetailInputs: replySources.readReplyDetailInputs,
     },
     advanceClock(ms: number) {
       clockNow = new Date(clockNow.getTime() + ms)

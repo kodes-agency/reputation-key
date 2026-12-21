@@ -29,6 +29,8 @@ import {
   replyDraftingV2GenerationSeed,
   rewriteReplyDraftingV2,
   releaseReplyAdmissionOnce,
+  replyDraftingAction,
+  replyDraftingV2DispatchFits,
   type ReplyDraftingV2Attempt,
 } from './workflow.server'
 import type { OrganizationId } from '#/shared/domain/ids'
@@ -333,7 +335,8 @@ export function createGenerateReplySuggestion(
 
     // Admission comes before reserving a frame or claiming an operation, so refused
     // and busy requests leave no generation records.
-    const admission = await admitReplyDraft(dependencies, input, nowEpochMillis)
+    const action = replyDraftingAction(v2)
+    const admission = await admitReplyDraft(dependencies, input, nowEpochMillis, action)
     if (!admission.ok) {
       return admission.code === 'admission_busy'
         ? unavailable('busy', admission.retryAfterEpochMillis)
@@ -343,6 +346,9 @@ export function createGenerateReplySuggestion(
       dependencies.admission,
       admission.admissionId,
     )
+    // Only a provider never called under this admission proves nothing was sent.
+    let providerCalled = false
+    let confirmedAt: number | undefined
     try {
       const generationSeed = replyDraftingV2GenerationSeed(input)
       const replyV2Frame = await dependencies.replyVoices.resolveV2Frame({
@@ -435,6 +441,15 @@ export function createGenerateReplySuggestion(
         nowEpochMillis,
         dependencies.nowEpochMillis(),
       )
+      // Account capacity holds this admission until its latest dispatch; a
+      // request that could still be sent after it stops before its execution.
+      if (
+        !replyDraftingV2DispatchFits(
+          admission.latestDispatchEpochMillis,
+          admittedAtEpochMillis + operationProfile.requestDeadlineMs,
+        )
+      )
+        return unavailable('provider_unavailable', admittedAtEpochMillis + 1_000)
       const execution = await dependencies.operations.claimExecution({
         operationId: claimed.operation.id,
         organizationId: input.organizationId,
@@ -455,6 +470,7 @@ export function createGenerateReplySuggestion(
           v2.logicalDeadlineEpochMillis
       )
         return unavailable('provider_unavailable')
+      providerCalled = true
       const response = await dependencies.inference.generateReply(
         {
           route: 'reply-suggestion',
@@ -484,7 +500,12 @@ export function createGenerateReplySuggestion(
         },
         AbortSignal.timeout(operationProfile.requestDeadlineMs),
         ...replyProgressArguments(input),
+        ...(admission.bindExecution
+          ? [admission.bindExecution(execution.id, execution.executionPermitId)]
+          : []),
       )
+      if (response.status === 'success' && admission.bindExecution)
+        confirmedAt = dependencies.nowEpochMillis()
       if (response.status === 'error') {
         const retryAtEpochMillis = await recordReplyProviderFailure(dependencies, {
           operationId: execution.id,
@@ -512,6 +533,7 @@ export function createGenerateReplySuggestion(
         return await rewriteReplyDraftingV2({
           attempt: {
             ...v2,
+            actionKey: action.actionKey,
             logicalDeadlineEpochMillis:
               v2.logicalDeadlineEpochMillis ?? admittedAtEpochMillis + 150_000,
           },
@@ -606,7 +628,13 @@ export function createGenerateReplySuggestion(
         concreteLanguageTag: concreteReplyLanguage.tag,
       }
     } finally {
-      await releaseAdmission()
+      await releaseAdmission(
+        confirmedAt !== undefined
+          ? { sentAtEpochMillis: confirmedAt }
+          : providerCalled
+            ? undefined
+            : 'not_sent',
+      )
     }
   })
   return generate

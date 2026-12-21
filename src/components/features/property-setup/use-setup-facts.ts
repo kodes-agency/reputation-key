@@ -162,11 +162,16 @@ export function useSetupFacts(
         eligibleManagerIds: managerState.eligibleManagers.map(
           (manager) => manager.userId,
         ),
-        replyVoiceConfigured: setup.steps.some(
-          (step) => step.key === 'reply_voice' && step.status === 'complete',
-        ),
-        replyVoice: replyLibrary.voice,
-        replyVoiceVersion: replyLibrary.voiceVersion,
+        // Import can relink an existing pilot. Its reviewed settings stay on the Replies page.
+        ...(replyLibrary.reviewedReplies === true
+          ? {}
+          : {
+              replyVoiceConfigured: setup.steps.some(
+                (step) => step.key === 'reply_voice' && step.status === 'complete',
+              ),
+              replyVoice: replyLibrary.voice,
+              replyVoiceVersion: replyLibrary.voiceVersion,
+            }),
         propertyCount: list.data.properties.length,
       },
     ]

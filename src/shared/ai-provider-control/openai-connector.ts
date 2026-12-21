@@ -41,6 +41,7 @@ import {
   refusalAtProviderDispatchGate,
 } from './connector-outcomes'
 import { writeGatewayEvent } from './connector-diagnostics'
+import { replyStageFits, replyStageProfile } from '../domain/reply-drafting-v3'
 
 export class AmbiguousOpenAiTransportError extends Error {
   constructor() {
@@ -118,6 +119,7 @@ export function createOneShotOpenAiFetch(
     outboundFetch: typeof fetch
     signal: AbortSignal
     eventStream?: boolean
+    beforeDispatch?(): boolean
     onDispatch?(): void
   }>,
 ): Readonly<{
@@ -127,6 +129,7 @@ export function createOneShotOpenAiFetch(
 }> {
   return createOneShotProviderFetch({
     eventStream: input.eventStream,
+    beforeDispatch: input.beforeDispatch,
     onDispatch: input.onDispatch,
     apiKey: input.apiKey,
     url: OPENAI_RESPONSES_URL,
@@ -254,7 +257,13 @@ function outcomeOfOpenAiResponse(
   invocation: PreparedAiInvocation,
   outputSchema: z.ZodTypeAny,
 ): AiProviderOutcome<unknown> {
-  const reportedRefusal = hasOfficialOpenAiRefusal(response)
+  const incompleteReason = response.incomplete_details?.reason
+  const { descriptor } = invocation
+  const stagedReply =
+    descriptor.route === 'reply-suggestion' && Boolean(descriptor.binding.replyDraftingV3)
+  const reportedRefusal =
+    hasOfficialOpenAiRefusal(response) ||
+    (stagedReply && incompleteReason === 'content_filter')
   const usage = parseUsage(response.usage, invocation)
   if (!usage) {
     return connectorOutcome({
@@ -279,35 +288,31 @@ function outcomeOfOpenAiResponse(
       outboundFetchUsed: true,
     })
   }
-  // A truncated response is a successful, fully-billed provider call that
-  // returns an EMPTY body, so `outputSchema.safeParse` below fails. It used
-  // to report a bare `output_invalid`, indistinguishable from a malformed
-  // answer, and that is what hid a global reasoning-effort fault: every
-  // tenant route spent its entire output budget on reasoning and returned
-  // nothing, while the operator saw only four words.
-  //
-  // Content-free by construction: a provider enum and three integers. No
-  // tenant text, so unlike `usageRejected` this is safe on every route.
+  // Truncation can expose a reasoning-budget problem. The log allows only known
+  // reason codes so a provider-controlled value cannot carry content into it.
   const truncated =
     response.status === 'incomplete' || Boolean(response.incomplete_details)
   if (truncated) {
     writeGatewayEvent({
       event: 'openai_output_truncated',
-      route: invocation.descriptor.route,
-      reason: response.incomplete_details?.reason ?? 'unknown',
+      route: descriptor.route,
+      reason:
+        incompleteReason === 'max_output_tokens' || incompleteReason === 'content_filter'
+          ? incompleteReason
+          : 'unknown',
       outputTokens: usage.outputTokens,
       reasoningTokens: usage.reasoningTokens,
       maxOutputTokens: invocation.sdkRequest.max_output_tokens,
     })
   }
-  // The parse decides whether the answer is usable; truncation decides how
-  // an unusable one is NAMED. The two can never disagree in practice: the
-  // SDK parses only when `status === 'completed'`
-  // (openai/lib/ResponsesParser.js `shouldParse`), so an incomplete
-  // response always arrives with `output_parsed` null however much text it
-  // carries. That is also what keeps a partial answer from escaping.
+  // The SDK may parse a completed response whose incomplete details contradict
+  // its status. A staged reply cannot use that response as a finished answer.
   const parsedOutput = outputSchema.safeParse(response.output_parsed)
-  if (!parsedOutput.success) {
+  if (!parsedOutput.success || (stagedReply && truncated)) {
+    const outputTokenLimitReached =
+      stagedReply &&
+      response.status === 'incomplete' &&
+      incompleteReason === 'max_output_tokens'
     return connectorOutcome({
       disposition: truncated ? 'output_truncated' : 'output_invalid',
       reportedDisposition: 'success',
@@ -315,6 +320,7 @@ function outcomeOfOpenAiResponse(
       usageKnown: true,
       providerRetryable: false,
       usage,
+      ...(outputTokenLimitReached ? { outputTokenLimitReached: true } : {}),
       retryAfterSeconds: null,
       outboundFetchUsed: true,
     })
@@ -389,6 +395,11 @@ export function createOpenAiConnector(
           : (dependencies.pinnedOutboundFactory ?? createPinnedOpenAiOutboundFetch)()
         const outboundFetch = dependencies.outboundFetch ?? pinned?.fetch
         if (outboundFetch === undefined) throw new InvalidOpenAiRequestError()
+        const descriptor = invocation.descriptor
+        const stage =
+          descriptor.route === 'reply-suggestion'
+            ? replyStageProfile(descriptor.binding.operationProfileVersion)
+            : null
         boundary = createOneShotOpenAiFetch({
           route: invocation.descriptor.route,
           apiKey: dependencies.apiKey,
@@ -398,6 +409,17 @@ export function createOpenAiConnector(
           outboundFetch,
           signal,
           eventStream: invocation.sdkRequest.stream,
+          beforeDispatch: stage
+            ? () =>
+                descriptor.route === 'reply-suggestion' &&
+                replyStageFits(
+                  stage.operation,
+                  now(),
+                  descriptor.callerDeadlineEpochMillis,
+                  descriptor.observedContentExpiresAtEpochMillis,
+                  admission.expiresAtEpochMillis,
+                )
+            : undefined,
           onDispatch: observer?.onDispatch,
         })
         const client = new OpenAI({

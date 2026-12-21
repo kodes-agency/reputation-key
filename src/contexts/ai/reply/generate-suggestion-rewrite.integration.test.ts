@@ -15,6 +15,49 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { replyProgressResponse } from '../server/reply-progress-stream.server'
 describe('dark reply v2 rewrite orchestration', () => {
+  it('passes a separate binding for the legacy writer and its one rewrite', async () => {
+    const h = await createV2Harness(['hard', 'accepted'])
+    const binds = [vi.fn(async () => true), vi.fn(async () => true)]
+    for (const [index, bindPrepared] of binds.entries()) {
+      vi.mocked(h.base.mocks.acquire).mockResolvedValueOnce({
+        ok: true,
+        admissionId: 'draft-' + index,
+        expiresAtEpochMillis: NOW + 90_000,
+        bindExecution: () => bindPrepared,
+      })
+    }
+    expect((await h.generate(INPUT)).status).toBe('ready')
+    expect(h.generateReply.mock.calls.map((args) => args.at(3))).toEqual(binds)
+    expect(h.base.mocks.release).toHaveBeenLastCalledWith({
+      admissionId: 'draft-1',
+      dispatch: { sentAtEpochMillis: NOW },
+    })
+  })
+
+  it.each([
+    ['default', undefined, 'ready'],
+    ['trial overrun', NOW + 90_000, 'unavailable'],
+    ['trial after a later grant', NOW + 91_000, 'ready'],
+  ] as const)(
+    'uses only the dispatch bound returned by the successful grant (%s)',
+    async (_case, latestDispatchEpochMillis, status) => {
+      const h = await createV2Harness(['accepted'])
+      let time = NOW
+      vi.spyOn(h.dependencies, 'nowEpochMillis').mockImplementation(() => time)
+      vi.mocked(h.base.mocks.acquire).mockImplementationOnce(async () => {
+        time += 21_000
+        return {
+          ok: true,
+          admissionId: 'later-grant',
+          expiresAtEpochMillis: NOW + 90_000,
+          latestDispatchEpochMillis,
+        }
+      })
+      expect((await h.generate(INPUT)).status).toBe(status)
+      expect(h.generateReply).toHaveBeenCalledTimes(status === 'ready' ? 1 : 0)
+      expect(h.base.mocks.release).toHaveBeenCalledOnce()
+    },
+  )
   it.each(['refused', 'busy'] as const)(
     'writes nothing before a %s admission',
     async (outcome) => {
@@ -39,6 +82,39 @@ describe('dark reply v2 rewrite orchestration', () => {
       expect(await h.storedOperations()).toHaveLength(0)
     },
   )
+
+  it('keeps a failed pre-send lease check distinct from an admission refusal', async () => {
+    const h = await createV2Harness(['accepted'])
+    const binding = vi.fn(async () => false)
+    vi.mocked(h.base.mocks.acquire).mockResolvedValueOnce({
+      ok: true,
+      admissionId: 'already-admitted',
+      expiresAtEpochMillis: NOW + 90_000,
+      bindExecution: () => binding,
+    })
+    h.generateReply.mockResolvedValueOnce({
+      route: 'reply-suggestion',
+      status: 'error',
+      code: 'provider_unavailable',
+      retryAfterEpochMillis: null,
+    })
+    expect(await h.generate(INPUT)).toMatchObject({
+      status: 'unavailable',
+      code: 'provider_unavailable',
+    })
+    expect(h.generateReply).toHaveBeenCalledOnce()
+    expect(h.generateReply.mock.calls[0]?.[3]).toBe(binding)
+    expect(h.claimExecution).toHaveBeenCalledOnce()
+    expect(await h.storedOperations()).toMatchObject([
+      {
+        executionAttempt: 1,
+        failureCode: 'provider_unavailable',
+        reservedMicros: 0,
+        budgetReservedAt: null,
+      },
+    ])
+    expect(h.base.mocks.release).toHaveBeenCalledOnce()
+  })
 
   it('releases admission when the frame cannot be reserved', async () => {
     const h = await createV2Harness(['accepted'])

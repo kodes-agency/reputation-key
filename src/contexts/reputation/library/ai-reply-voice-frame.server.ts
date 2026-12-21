@@ -1,3 +1,7 @@
+import {
+  createReserveWrittenReplyFrame,
+  type ReserveWrittenReplyFrame,
+} from './scenario-frame.server'
 import { buildAiReplyV2Frame } from './ai-reply-v2-frame.server'
 import { readAiReplyVoiceSnapshot } from './ai-reply-voice-snapshot.server'
 import {
@@ -31,6 +35,8 @@ export type AiReplyLocalFrame = Readonly<{
 }>
 
 export type AiReplyVoicePublicApi = Readonly<{
+  /** Available only with the property's scenario signing authority. */
+  reserveWrittenFrame?: ReserveWrittenReplyFrame
   resolveSavedFrame(
     input: ResolveSavedReplyFrameInput,
   ): Promise<Readonly<{ prefix: string; suffix: string }> | null>
@@ -58,9 +64,18 @@ export function createAiReplyVoicePublicApi(
   deps: Readonly<{
     repository: ReplyLibraryRepository
     reviews: ReviewRepository
+    scenarioKey?: Uint8Array
   }>,
 ): AiReplyVoicePublicApi {
   return Object.freeze({
+    ...(deps.scenarioKey
+      ? {
+          reserveWrittenFrame: createReserveWrittenReplyFrame(
+            deps.repository.reserveAiFrame,
+            deps.scenarioKey,
+          ),
+        }
+      : {}),
     resolveSavedFrame: (input) => resolveSavedReplyFrame(deps, input),
     resolveV2Frame: (input) => resolveAiReplyV2Frame(deps, input),
     resolveLocalFrame: async (input) => {

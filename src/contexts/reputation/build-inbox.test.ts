@@ -14,6 +14,16 @@ vi.mock('./inbox/rebuild-inbox-projection.server', () => ({
   rebuildInboxProjection: rebuildFactory,
 }))
 
+const detailFactory = vi.hoisted(() => vi.fn((_deps: unknown) => async () => undefined))
+
+vi.mock('./inbox/get-inbox-item-detail.server', () => ({
+  getInboxItemDetail: detailFactory,
+}))
+
+const readReplyDetailInputs = vi.hoisted(() =>
+  vi.fn(async () => ({ status: 'unavailable' as const })),
+)
+
 describe('buildInboxContext', () => {
   function build() {
     return buildInboxContext({
@@ -25,13 +35,13 @@ describe('buildInboxContext', () => {
       sources: {
         feedback: {},
         property: {},
-        reply: {},
+        reply: { readReplyDetailInputs },
         review: {},
         replyObservationAuthority: {},
         responseTargetAuthority: {},
         sourceTransitionAuthority: {},
         googleReviewCheck: {},
-      } as InboxContextBuildInput['sources'],
+      } as unknown as InboxContextBuildInput['sources'],
       rateLimiter: {
         check: async () => {
           throw new Error('unused')
@@ -84,6 +94,16 @@ describe('buildInboxContext', () => {
       'findProperty',
       'scan',
     ])
+  })
+
+  it("hands Review's reply detail input read to the detail use case", () => {
+    detailFactory.mockClear()
+    build()
+
+    expect(detailFactory).toHaveBeenCalledTimes(1)
+    expect(detailFactory.mock.calls[0]![0]).toMatchObject({ readReplyDetailInputs })
+    // Building reads nothing.
+    expect(readReplyDetailInputs).not.toHaveBeenCalled()
   })
 
   it('registers durable consumers unconditionally', () => {

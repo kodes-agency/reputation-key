@@ -15,6 +15,7 @@ vi.mock(
   '@tanstack/react-start',
   async () => (await import('#/shared/testing/compiled-server-fns')).startServerBuild,
 )
+import { generateReplySuggestionFn } from './reply-suggestion'
 import { generateReplySuggestionStreamFn } from './reply-suggestion-stream'
 
 const harness = setupServerFunctionHarness({ cleanupTables: REVIEW_SEED_TABLES })
@@ -63,6 +64,88 @@ function stream(
     return { response, lines }
   })
 }
+
+function editing(propertyId: string, reviewId: string) {
+  return {
+    v: 3,
+    kind: 'start',
+    nonce: randomUUID(),
+    generation: 1,
+    requestKey: randomUUID(),
+    reviewId,
+    propertyId,
+    replyInputVersion: randomUUID(),
+    expectedReply: null,
+    observedCycle: null,
+    voiceVersion: 'a'.repeat(64),
+    profileVersion: 'b'.repeat(64),
+    catalogueVersion: 'c'.repeat(64),
+    target: { kind: 'review_language' },
+    targetTag: null,
+    preparation: 'explicit',
+    trigger: 'draft',
+  } as const
+}
+
+describe('the reviewed reply contract before release', () => {
+  it('refuses both versions of the transport without downgrading an explicit command', async () => {
+    const { manager, property, review } = await hotel()
+    const data = editing(property.id, review.id)
+    const result = await harness.callAs(manager, () =>
+      generateReplySuggestionFn({ data }),
+    )
+    expect(result).toEqual({ status: 'unavailable', reason: 'unavailable' })
+    const response = await harness.callAs(manager, () =>
+      generateReplySuggestionStreamFn({ data }),
+    )
+    expect(response.headers.get('cache-control')).toContain('no-store')
+    expect(await response.json()).toEqual({
+      v: 3,
+      sequence: 1,
+      event: {
+        status: 'control',
+        state: 'unavailable',
+        nonce: data.nonce,
+        generation: 1,
+      },
+    })
+  })
+  it('checks authenticated property membership on control commands too', async () => {
+    const { organization, property, review } = await hotel()
+    const outsider = await harness.seedMember(organization, 'PropertyManager')
+    const data = { ...editing(property.id, review.id), kind: 'detach' as const }
+    await expect(
+      harness.callAs(null, () => generateReplySuggestionFn({ data })),
+    ).rejects.toMatchObject({ status: 401 })
+    for (const caller of [
+      () => generateReplySuggestionStreamFn({ data }),
+      () => generateReplySuggestionFn({ data }),
+    ])
+      await expect(
+        harness.callAs(outsider, async () => {
+          await caller()
+        }),
+      ).rejects.toMatchObject({ status: 403, code: 'scope_denied' })
+  })
+  it('refuses client decisions, credentials or other subscriber positions', async () => {
+    const { manager, property, review } = await hotel()
+    const command = editing(property.id, review.id)
+    for (const fields of [
+      { scenario: 'billing' },
+      { actor: manager.userId },
+      { credential: 'abc' },
+      { kind: 'choose_template', position: 1 },
+    ]) {
+      const data = { ...command, ...fields } as never
+      await expect(
+        harness.callAs(manager, () => generateReplySuggestionFn({ data })),
+      ).rejects.toThrow(/Unrecognized key|Invalid input|expected 0/i)
+      await expect(
+        harness.callAs(manager, () => generateReplySuggestionStreamFn({ data })),
+      ).rejects.toThrow(/Unrecognized key|Invalid input|expected 0/i)
+    }
+  })
+})
 
 describe('generateReplySuggestionStreamFn', () => {
   it('answers one refused line while AI is not authorized for the Property', async () => {

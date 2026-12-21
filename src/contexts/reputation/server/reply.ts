@@ -4,8 +4,8 @@
 import { createServerFn } from '@tanstack/react-start'
 import { tracedHandler } from '#/shared/observability/traced-server-fn'
 import { reviewId } from '#/shared/domain/ids'
-import { reviewIdDto, rejectReplyDto, deleteReplyDto } from './reply-read'
-import { runReplyCommand } from './reply-command'
+import { retryReplyDto, reviewIdDto, rejectReplyDto, deleteReplyDto } from './reply-read'
+import { runReplyCommand, reviewedReferences } from './reply-command'
 
 // ── rejectReply ──────────────────────────────────────────────────────
 
@@ -44,12 +44,15 @@ export const deleteReplyFn = createServerFn({ method: 'POST' })
 // ── retryPublish ─────────────────────────────────────────────────────
 
 export const retryPublishFn = createServerFn({ method: 'POST' })
-  .validator(reviewIdDto)
+  .validator(retryReplyDto)
   .handler(
     tracedHandler(
       async ({ data }) =>
         runReplyCommand((reply, ctx) =>
-          reply.retryPublish({ reviewId: reviewId(data.reviewId) }, ctx),
+          reply.retryPublish(
+            { reviewId: reviewId(data.reviewId), ...reviewedReferences(data) },
+            ctx,
+          ),
         ),
       'POST',
       'review.retryPublish',

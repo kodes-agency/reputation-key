@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHmac, randomUUID } from 'node:crypto'
 import { buildReviewContext } from '#/contexts/reputation/build-review'
 import { reputationReplyScopeEffects } from './reply-scope-effects'
 import { getLogger } from '#/shared/observability/logger'
@@ -12,6 +12,7 @@ import type { ContextWiringInput } from './runtime'
 export function wireReview(
   {
     db,
+    env,
     outboxRepo,
     clock,
     pool,
@@ -27,11 +28,48 @@ export function wireReview(
   const review = buildReviewContext({
     db,
     replyEffects: reputationReplyScopeEffects,
+    replyDelivery: aiRuntime.delivery?.review,
     outboxRepo,
     clock,
     idGen: randomUUID,
     snapshotRunIdGen: randomUUID,
     staffPublicApi: identity.publicApi.people,
+    scenarioVoiceAuthority: {
+      readBrand: portal.publicApi.portal.readCurrentAiReplyBrandProfile,
+      appliesTo: aiRuntime.delivery?.review.appliesTo ?? (() => false),
+      ...(aiRuntime.delivery
+        ? { settingsCredentials: aiRuntime.delivery.review.credentials ?? null }
+        : {}),
+      confirmationKey: createHmac('sha256', env.BETTER_AUTH_SECRET)
+        .update('repkey/property-voice/preview-key/v1')
+        .digest(),
+      authorize: async (
+        tx,
+        { organizationId, propertyId, actorId },
+        at,
+        permission = 'reply_library.manage',
+      ) => {
+        const result = await identity.authority.decideManagerPropertyAuthorities(tx, {
+          organizationId,
+          at,
+          requirements: [
+            {
+              propertyId,
+              userId: actorId,
+              permissions:
+                permission === 'reply.manage' &&
+                aiRuntime.delivery?.review.appliesTo({ organizationId, propertyId })
+                  ? ['inbox.read', 'review.read', permission]
+                  : [permission],
+            },
+          ],
+        })
+        return (
+          result.allowed &&
+          (permission === 'reply.manage' || result.decisions[0]?.role === 'AccountAdmin')
+        )
+      },
+    },
     publicationActorAuthority: async (tx, authorityInput) =>
       (await identity.authority.decidePublicationActorAuthority(tx, authorityInput))
         .allowed,

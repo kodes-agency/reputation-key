@@ -24,6 +24,11 @@
 //      the recovery generation and fences restored authority/outbox work.
 //      Normal composition is inspection-only and refuses before mutation.
 //   4. Re-scans and proves every bounded backlog/authority count is zero.
+//      After the fence and verified erasure replay, the required reply library
+//      retirement step runs before input rotation and completion: the shared
+//      pass under the recovery admission with composition's installed binding,
+//      or, with none installed, a count only (legacy, never certified). Its
+//      count stays out of the static backlog gate; a dry run only reports it.
 //   5. Prints retention + recovery evidence and the controlled cutover rules.
 //
 // Erasure replay: the operator passes the local journal export
@@ -51,7 +56,15 @@ import {
   type BackupErasureLedgerEntry,
   type RestoreResurrectionFenceResult,
 } from '#/shared/db/lifecycle/backup-erasure-ledger'
+import type { ReplyLibraryRetirementEffects } from '#/shared/db/reply-scope-effects'
+import type { ReplyLibraryRetirementRun } from '#/shared/db/retention/reply-library-retirement'
+import type { ReplyLibraryRetirementApproval } from '#/shared/db/retention/reply-library-retirement-approval'
+import type { ReplyLibraryRetirementInspection } from '#/shared/db/retention/reply-library-retirement-inspection'
 import type { OperatorCommandSpec, OperatorContext, OperatorIO } from './operator-command'
+import {
+  formatReplyLibraryRetirementCounts,
+  formatReplyLibraryRetirementReport,
+} from './retention-library-retirement-report'
 import type {
   RecoveryFenceInput,
   RecoveryFenceInventory,
@@ -100,6 +113,27 @@ export type RestoreVerifyEvidenceRow = Readonly<{
   startedAt: string
 }>
 
+/**
+ * The installed retirement binding composition supplies, the same for the
+ * scheduled worker and the isolated restore. `fixed` is the release-approved
+ * value. A missing half is a recorded refusal. Only a null installation
+ * keeps the legacy restore inactive.
+ */
+export type RestoreLibraryRetirementBinding = Readonly<{
+  writer: ReplyLibraryRetirementEffects
+  fixed: ReplyLibraryRetirementApproval | null
+  supplied: ReplyLibraryRetirementApproval | null
+}>
+
+/**
+ * The required retirement step. `inactive`: no binding is installed, so no
+ * writer ran and nothing is certified. `retired`: the shared pass ran under
+ * the recovery admission and returned its recorded result.
+ */
+export type RestoreLibraryRetirementStep =
+  | Readonly<{ kind: 'inactive'; inspection: ReplyLibraryRetirementInspection }>
+  | Readonly<{ kind: 'retired'; run: ReplyLibraryRetirementRun }>
+
 export type RestoreReviewLifecycleAuthority =
   | Readonly<{
       kind: 'inspection_only'
@@ -126,6 +160,18 @@ export type RestoreReviewLifecycleAuthority =
           approvalBundleSha256: string
           reportSha256: string
           applyReviewLifecycle: () => Promise<void>
+          /** Required after verified replay and before rotation and completion. */
+          retireLibraryLinks: (
+            result: RecoveryFenceResult,
+          ) => Promise<RestoreLibraryRetirementStep>
+          rotateReplyInputs: (result: RecoveryFenceResult) => Promise<
+            Readonly<{
+              runId: string
+              generation: number
+              scanned: number
+              rotated: number
+            }>
+          >
           complete: (result: RecoveryFenceResult) => Promise<void>
         }>
       >
@@ -197,6 +243,8 @@ export type RestoreVerifyDeps = Readonly<{
   inspectRetentionBacklog: () => Promise<Readonly<Record<string, number>>>
   /** Run one bounded, evidence-writing pass over the static retention registry. */
   sweepRetentionBacklog: () => Promise<void>
+  /** Read-only independent count of legacy reply library links. */
+  inspectLibraryRetirement: () => Promise<ReplyLibraryRetirementInspection>
   /** Content-free inventory of restored auth and external-effect authority. */
   inspectRecoveryFence: () => Promise<RecoveryFenceInventory>
   /** Atomically rotate and apply the recovery generation. */
@@ -271,6 +319,7 @@ type RestoreBacklogSnapshot = Readonly<{
   importLifecycle: Awaited<ReturnType<RestoreVerifyDeps['inspectGoogleImportLifecycle']>>
   retention: Awaited<ReturnType<RestoreVerifyDeps['inspectRetentionBacklog']>>
   recovery: Awaited<ReturnType<RestoreVerifyDeps['inspectRecoveryFence']>>
+  libraryRetirement: ReplyLibraryRetirementInspection
 }>
 
 type RestoreApprovalPlan = Awaited<
@@ -296,6 +345,7 @@ function reportRestoreDryRun(
         ? '— re-run with --apply --yes closed-beta-v2'
         : '— Review apply remains unavailable until the environment is confirmed with --yes closed-beta-v2'),
   )
+  io.out(formatReplyLibraryRetirementReport(before.libraryRetirement))
   if (approvalPlan != null) {
     io.out(
       `Review lifecycle recovery report SHA-256=${approvalPlan.reportSha256}: ${approvalPlan.reportContent.trimEnd()}`,
@@ -506,6 +556,7 @@ export async function runRestoreVerifyAction(
         importLifecycle: importLifecycleBefore,
         retention: retentionBefore,
         recovery: recoveryBefore,
+        libraryRetirement: await deps.inspectLibraryRetirement(),
       },
       approvalPlan,
     )
@@ -513,6 +564,41 @@ export async function runRestoreVerifyAction(
   }
 
   return applyConfirmedRestore(ctx, deps, io, recoveryTarget, journal)
+}
+
+/**
+ * Reports the required retirement step. True when the restore may go on: an
+ * inactive legacy restore, or a certified run whose independent count is zero.
+ */
+function libraryRetirementPassed(
+  io: OperatorIO,
+  step: RestoreLibraryRetirementStep,
+): boolean {
+  if (step.kind === 'inactive') {
+    io.out(
+      `reply library retirement inactive — no approved binding is installed; ` +
+        `${formatReplyLibraryRetirementCounts(step.inspection)}; not certified`,
+    )
+    return true
+  }
+  const { run } = step
+  const counts =
+    `pages=${String(run.pages)} visited=${String(run.visited)} changed=${String(run.changed)} ` +
+    `already_clear=${String(run.alreadyClear)} blocked=${String(run.blocked)} held=${String(run.held)} ` +
+    `stale=${String(run.stale)} errors=${String(run.errors)} capped=${String(run.capped)}`
+  const residual =
+    run.residual == null
+      ? 'residual=unknown'
+      : formatReplyLibraryRetirementCounts(run.residual)
+  if (run.outcome === 'certified' && run.residual?.remaining === 0) {
+    io.out(`✓ reply library links retired — ${run.subject} ${counts} ${residual}`)
+    return true
+  }
+  io.err(
+    `FAILED: reply library retirement ${run.outcome} code=${run.code ?? 'retirement_residual'} — ` +
+      `${run.subject} ${counts} ${residual}; the recovery receipt stays open.`,
+  )
+  return false
 }
 
 /** Apply the admitted lifecycles and complete the receipt only after replay verifies. */
@@ -570,6 +656,18 @@ async function applyConfirmedRestore(
   }
   io.out(
     `✓ erasure replay verified — counts=${JSON.stringify(replayed.counts)} held=${replayed.heldEntryIds.length}`,
+  )
+  const retirement = await confirmedApply.retireLibraryLinks(recoveryResult)
+  if (!libraryRetirementPassed(io, retirement)) return 1
+  const rotation = await confirmedApply.rotateReplyInputs(recoveryResult)
+  if (
+    rotation.runId !== recoveryResult.id ||
+    rotation.generation !== recoveryResult.generation
+  ) {
+    throw new Error('Reply rotation does not belong to this restore')
+  }
+  io.out(
+    `Reply inputs checked ${String(rotation.scanned)}, rotated ${String(rotation.rotated)}`,
   )
   // Fencing can take long enough for another Review to expire. Leave the
   // receipt resumable so the next invocation drains that content as well.

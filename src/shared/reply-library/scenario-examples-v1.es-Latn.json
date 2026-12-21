@@ -1,0 +1,438 @@
+{
+  "language": "es-Latn",
+  "ratingName": "Lucía",
+  "ratings": [
+    "Una valoración de una estrella sin reseña escrita.",
+    "Una valoración de dos estrellas sin reseña escrita.",
+    "Una valoración de tres estrellas sin reseña escrita.",
+    "Una valoración de cuatro estrellas sin reseña escrita.",
+    "Una valoración de cinco estrellas sin reseña escrita."
+  ],
+  "guests": [
+    {
+      "id": "es-serious-1",
+      "case": "serious",
+      "topic": "base",
+      "slot": 1,
+      "name": "Lucía",
+      "text": "El suelo de la ducha estaba inundado y mi hija resbaló y se hizo daño en la muñeca.",
+      "bodies": [
+        {
+          "id": "es-serious-1a",
+          "style": ["formal", "acknowledgement", "brief", "issue_first"],
+          "text": "Entendemos lo preocupante que debió de ser esta situación para usted y su familia. Tomamos muy en serio este tipo de avisos y agradeceríamos la oportunidad de conocer más detalles."
+        },
+        {
+          "id": "es-serious-1b",
+          "style": ["neutral", "acknowledgement", "brief", "issue_first"],
+          "text": "Entendemos que esto fue preocupante para usted y su familia. Nos tomamos en serio este tipo de avisos y nos gustaría saber más."
+        },
+        {
+          "id": "es-serious-1c",
+          "style": ["formal", "regret", "brief", "issue_first"],
+          "text": "Lamentamos mucho conocer esta experiencia tan desagradable. Tomamos muy en serio cualquier aviso de este tipo y agradeceríamos la oportunidad de hablarlo con usted."
+        }
+      ]
+    },
+    {
+      "id": "es-serious-2",
+      "case": "serious",
+      "topic": "base",
+      "slot": 2,
+      "name": "Javier",
+      "text": "Había cables pelados saliendo de detrás de la lámpara junto a nuestra cama.",
+      "bodies": [
+        {
+          "id": "es-serious-2a",
+          "style": ["formal", "acknowledgement", "brief", "issue_first"],
+          "text": "Entendemos su preocupación por lo que encontró en su habitación. Tomamos muy en serio los avisos de seguridad y agradeceríamos la oportunidad de conocer más detalles."
+        },
+        {
+          "id": "es-serious-2b",
+          "style": ["neutral", "acknowledgement", "brief", "issue_first"],
+          "text": "Entendemos por qué esto le preocupó. Nos tomamos en serio los avisos de seguridad y nos gustaría conocer más detalles de lo que vio."
+        }
+      ]
+    },
+    {
+      "id": "es-money-1",
+      "case": "money",
+      "topic": "base",
+      "slot": 1,
+      "name": "Lucía",
+      "text": "Me gustó la habitación, pero el depósito todavía aparece en mi tarjeta.",
+      "bodies": [
+        {
+          "id": "es-money-1a",
+          "style": ["formal", "regret", "specific", "issue_first"],
+          "text": "Lamentamos mucho saber de su preocupación por el depósito. Con gusto podemos comprobar su estado actual para usted."
+        },
+        {
+          "id": "es-money-1b",
+          "style": ["conversational", "regret", "specific", "issue_first"],
+          "text": "Sentimos mucho la incertidumbre sobre su depósito. Si le parece bien, podemos revisarlo con usted."
+        },
+        {
+          "id": "es-money-1c",
+          "style": ["neutral", "regret", "specific", "issue_first"],
+          "text": "Sentimos que el depósito le haya causado preocupación. Con gusto podemos revisar su estado con usted."
+        },
+        {
+          "id": "es-money-1d",
+          "style": ["formal", "acknowledgement", "specific", "issue_first"],
+          "text": "Comprendemos perfectamente su preocupación por el depósito. Con gusto podemos comprobar su estado actual para usted."
+        },
+        {
+          "id": "es-money-1e",
+          "style": ["formal", "regret", "brief", "issue_first"],
+          "text": "Lamentamos mucho saber de su preocupación al respecto. Con gusto podemos revisar este asunto para usted."
+        }
+      ]
+    },
+    {
+      "id": "es-money-2",
+      "case": "money",
+      "topic": "base",
+      "slot": 2,
+      "name": "Javier",
+      "text": "Nos cobraron dos veces la misma noche y nadie nos ha explicado por qué.",
+      "bodies": [
+        {
+          "id": "es-money-2a",
+          "style": ["formal", "regret", "specific", "issue_first"],
+          "text": "Lamentamos saber de su preocupación por los cargos de su estancia. Con gusto podemos revisarlos con usted."
+        },
+        {
+          "id": "es-money-2b",
+          "style": ["conversational", "regret", "specific", "issue_first"],
+          "text": "Sentimos mucho la confusión con sus cargos. Si le parece bien, podemos repasarlos con usted."
+        },
+        {
+          "id": "es-money-2c",
+          "style": ["neutral", "regret", "specific", "issue_first"],
+          "text": "Sentimos saber de su preocupación por los cargos. Podemos revisar con usted los pagos de esa noche."
+        }
+      ]
+    },
+    {
+      "id": "es-money-parking-1",
+      "case": "money",
+      "topic": "parking",
+      "slot": 1,
+      "name": "Andrés",
+      "text": "La habitación estaba bien, pero me cobraron un aparcamiento que nunca usé.",
+      "bodies": [
+        {
+          "id": "es-money-parking-1a",
+          "style": ["formal", "regret", "specific", "issue_first"],
+          "text": "Lamentamos saber de su preocupación por el cargo de aparcamiento. Con gusto podemos comprobarlo para usted."
+        },
+        {
+          "id": "es-money-parking-1b",
+          "style": ["conversational", "regret", "specific", "issue_first"],
+          "text": "Sentimos mucho la confusión con el cargo de aparcamiento. Si le parece bien, podemos revisarlo con usted."
+        },
+        {
+          "id": "es-money-parking-1c",
+          "style": ["neutral", "regret", "specific", "issue_first"],
+          "text": "Sentimos que el cargo de aparcamiento le haya causado preocupación. Con gusto podemos revisarlo con usted."
+        }
+      ]
+    },
+    {
+      "id": "es-complaint-1",
+      "case": "complaint",
+      "topic": "base",
+      "slot": 1,
+      "name": "Lucía",
+      "text": "La habitación estaba limpia, pero el aire acondicionado hizo ruido toda la noche y apenas dormimos.",
+      "bodies": [
+        {
+          "id": "es-complaint-1a",
+          "style": ["neutral", "regret", "specific", "issue_first"],
+          "text": "Sentimos saber del ruido del aire acondicionado durante su estancia. Entendemos lo frustrante que es pasar la noche en vela cuando se viene a descansar."
+        },
+        {
+          "id": "es-complaint-1b",
+          "style": ["conversational", "regret", "specific", "issue_first"],
+          "text": "Sentimos mucho lo del ruido del aire acondicionado. Descansar bien es importante, y una noche sin apenas dormir pesa en cualquier viaje."
+        },
+        {
+          "id": "es-complaint-1c",
+          "style": ["formal", "regret", "specific", "issue_first"],
+          "text": "Lamentamos conocer las molestias por el ruido del aire acondicionado durante su estancia. Comprendemos que un descanso interrumpido condicione toda la experiencia de un viaje."
+        },
+        {
+          "id": "es-complaint-1d",
+          "style": ["neutral", "acknowledgement", "specific", "issue_first"],
+          "text": "Entendemos lo molesto que puede ser un aire acondicionado ruidoso por la noche. Cuando apenas se duerme, el día siguiente se hace mucho más largo."
+        },
+        {
+          "id": "es-complaint-1e",
+          "style": ["neutral", "regret", "brief", "issue_first"],
+          "text": "Sentimos saber que su noche no fue tan tranquila como esperaba. Sabemos lo mucho que importa descansar bien cuando se está de viaje."
+        }
+      ]
+    },
+    {
+      "id": "es-complaint-2",
+      "case": "complaint",
+      "topic": "base",
+      "slot": 2,
+      "name": "Javier",
+      "text": "El desayuno se quedó sin casi nada antes de las nueve y no repusieron nada.",
+      "bodies": [
+        {
+          "id": "es-complaint-2a",
+          "style": ["neutral", "regret", "specific", "issue_first"],
+          "text": "Sentimos saber de su experiencia en el desayuno. Entendemos lo decepcionante que resulta encontrar poco donde elegir antes de las nueve."
+        },
+        {
+          "id": "es-complaint-2b",
+          "style": ["conversational", "regret", "specific", "issue_first"],
+          "text": "Sentimos que el desayuno no fuera como esperaba. Un bufé con poco donde elegir no es la mejor manera de empezar la mañana."
+        },
+        {
+          "id": "es-complaint-2c",
+          "style": ["formal", "regret", "specific", "issue_first"],
+          "text": "Lamentamos conocer su experiencia en el desayuno. Comprendemos que un bufé poco surtido a esa hora resulte decepcionante, pues el desayuno marca el tono de la jornada."
+        }
+      ]
+    },
+    {
+      "id": "es-mixed-1",
+      "case": "mixed",
+      "topic": "base",
+      "slot": 1,
+      "name": "Lucía",
+      "text": "El personal fue encantador, pero la habitación olía a tabaco y tuvimos que pedir dos veces el cambio.",
+      "bodies": [
+        {
+          "id": "es-mixed-1a",
+          "style": ["neutral", "acknowledgement", "specific", "issue_first"],
+          "text": "Entendemos lo desagradable que puede ser el olor a tabaco en la habitación. Nos alegra que le gustara el trato del personal y lamentamos que tuviera que pedir el cambio dos veces."
+        },
+        {
+          "id": "es-mixed-1b",
+          "style": ["conversational", "acknowledgement", "specific", "issue_first"],
+          "text": "Comprendemos lo molesto que resulta un olor a tabaco. Nos alegra saber que el personal estuvo encantador, aunque entendemos que lo que más pesa es poder descansar en una habitación agradable."
+        },
+        {
+          "id": "es-mixed-1c",
+          "style": ["formal", "acknowledgement", "specific", "issue_first"],
+          "text": "Comprendemos lo desagradable que resulta un olor a tabaco en una habitación. Nos complace que nuestro personal le atendiera bien, si bien entendemos que el ambiente de la habitación es lo que más cuenta para descansar."
+        },
+        {
+          "id": "es-mixed-1d",
+          "style": ["neutral", "regret", "specific", "issue_first"],
+          "text": "Sentimos saber del olor a tabaco en su habitación. Nos alegra que nuestro personal le atendiera bien, pero entendemos que eso no basta si la habitación no resulta agradable."
+        },
+        {
+          "id": "es-mixed-1e",
+          "style": ["neutral", "acknowledgement", "brief", "issue_first"],
+          "text": "Entendemos que la habitación no fue lo que esperaba. Nos alegra que nuestro equipo le atendiera bien, aunque sabemos que eso no cambia cómo vivió su estancia."
+        }
+      ]
+    },
+    {
+      "id": "es-mixed-2",
+      "case": "mixed",
+      "topic": "base",
+      "slot": 2,
+      "name": "Javier",
+      "text": "Muy buena ubicación y una cama cómoda, pero el wifi se cortaba constantemente y no pude trabajar.",
+      "bodies": [
+        {
+          "id": "es-mixed-2a",
+          "style": ["neutral", "acknowledgement", "specific", "issue_first"],
+          "text": "Entendemos lo difícil que es una conexión inestable cuando necesita trabajar. Nos alegra que disfrutara de la ubicación y la cama, aunque entendemos que eso queda en segundo plano cuando no se puede trabajar con tranquilidad."
+        },
+        {
+          "id": "es-mixed-2b",
+          "style": ["conversational", "acknowledgement", "specific", "issue_first"],
+          "text": "Sabemos lo frustrante que es un wifi que falla cuando hay trabajo pendiente. Nos alegra que la ubicación y la cama le gustaran, aunque sin buena conexión cuesta disfrutarlas igual."
+        },
+        {
+          "id": "es-mixed-2c",
+          "style": ["formal", "acknowledgement", "specific", "issue_first"],
+          "text": "Comprendemos lo difícil que resulta una conexión inestable cuando necesita trabajar. Nos complace que disfrutara de la ubicación y la cama, si bien entendemos que una conexión fiable era imprescindible para su estancia."
+        }
+      ]
+    },
+    {
+      "id": "es-praise_with_issue-1",
+      "case": "praise_with_issue",
+      "topic": "base",
+      "slot": 1,
+      "name": "Lucía",
+      "text": "Una estancia preciosa y un desayuno estupendo, aunque el ascensor estuvo fuera de servicio un día.",
+      "bodies": [
+        {
+          "id": "es-praise_with_issue-1a",
+          "style": ["neutral", "acknowledgement", "specific", "praise_first"],
+          "text": "Nos alegra mucho saber que disfrutó de su estancia y del desayuno. Entendemos que un día sin ascensor es una molestia, aunque nos reconforta que no empañara su visita."
+        },
+        {
+          "id": "es-praise_with_issue-1b",
+          "style": ["conversational", "acknowledgement", "specific", "praise_first"],
+          "text": "Qué alegría que disfrutara de su estancia y del desayuno. Un día sin ascensor es un fastidio, y lo entendemos perfectamente."
+        },
+        {
+          "id": "es-praise_with_issue-1c",
+          "style": ["formal", "acknowledgement", "specific", "praise_first"],
+          "text": "Nos complace saber que disfrutó de su estancia y de nuestro desayuno. Comprendemos que un día sin ascensor resulta incómodo, y le agradecemos que nos lo haya hecho saber."
+        },
+        {
+          "id": "es-praise_with_issue-1d",
+          "style": ["neutral", "thanks", "specific", "praise_first"],
+          "text": "Gracias por sus amables palabras sobre su estancia y el desayuno. Entendemos que un día sin ascensor es una molestia en una estancia tan agradable como la que describe."
+        },
+        {
+          "id": "es-praise_with_issue-1e",
+          "style": ["neutral", "acknowledgement", "brief", "praise_first"],
+          "text": "Nos alegra saber que disfrutó de su estancia. Sentimos la molestia que menciona, aunque celebramos que el conjunto le dejara tan buen recuerdo."
+        }
+      ]
+    },
+    {
+      "id": "es-praise_with_issue-2",
+      "case": "praise_with_issue",
+      "topic": "base",
+      "slot": 2,
+      "name": "Javier",
+      "text": "Un equipo muy amable y una habitación impecable, solo que el registro de entrada tardó algo más de lo esperado.",
+      "bodies": [
+        {
+          "id": "es-praise_with_issue-2a",
+          "style": ["neutral", "acknowledgement", "specific", "praise_first"],
+          "text": "Nos alegra saber que el equipo le pareció amable y la habitación impecable. Entendemos que una espera algo larga al llegar resulta pesada cuando se tienen ganas de instalarse."
+        },
+        {
+          "id": "es-praise_with_issue-2b",
+          "style": ["conversational", "acknowledgement", "specific", "praise_first"],
+          "text": "Qué bien que el equipo y la habitación le causaran tan buena impresión. Una llegada algo lenta no es lo ideal cuando uno solo quiere dejar las maletas."
+        },
+        {
+          "id": "es-praise_with_issue-2c",
+          "style": ["formal", "acknowledgement", "specific", "praise_first"],
+          "text": "Nos complace saber que nuestro equipo le pareció amable y su habitación impecable. Comprendemos que un registro de entrada más largo de lo esperado resulte incómodo al final de un viaje."
+        }
+      ]
+    },
+    {
+      "id": "es-praise-1",
+      "case": "praise",
+      "topic": "base",
+      "slot": 1,
+      "name": "Lucía",
+      "text": "Llegamos tarde y nos guardaron la cena caliente. Eso nos alegró la noche.",
+      "bodies": [
+        {
+          "id": "es-praise-1a",
+          "style": ["neutral", "thanks", "specific", "none"],
+          "text": "Gracias por contarnos lo mucho que le alegró encontrar la cena caliente tras su llegada tardía. Nos alegra que fuera una buena noche."
+        },
+        {
+          "id": "es-praise-1b",
+          "style": ["conversational", "thanks", "specific", "none"],
+          "text": "Muchas gracias por contarnos lo de la cena caliente al llegar tarde. Nos encanta saber que le alegró la noche."
+        },
+        {
+          "id": "es-praise-1c",
+          "style": ["formal", "thanks", "specific", "none"],
+          "text": "Le agradecemos que nos haga saber cuánto apreció disponer de una cena caliente a su llegada."
+        },
+        {
+          "id": "es-praise-1d",
+          "style": ["neutral", "acknowledgement", "specific", "none"],
+          "text": "Nos alegra que tuviera una cena caliente esperándole tras su llegada tardía y que eso le alegrara la noche."
+        },
+        {
+          "id": "es-praise-1e",
+          "style": ["neutral", "thanks", "brief", "none"],
+          "text": "Gracias por tomarse el tiempo de compartir su experiencia. Nos alegra que su noche con nosotros fuera tan agradable."
+        },
+        {
+          "id": "es-praise-1f",
+          "style": ["conversational", "acknowledgement", "brief", "none"],
+          "text": "Qué bien que pudiera disfrutar de una cena caliente tras llegar tarde. ¡Gracias por contárnoslo!"
+        },
+        {
+          "id": "es-praise-1g",
+          "style": ["conversational", "acknowledgement", "specific", "none"],
+          "text": "Nos alegra que guardarle la cena caliente le ayudara tras su llegada tardía. Gracias por contarnos qué hizo especial su noche."
+        }
+      ]
+    },
+    {
+      "id": "es-praise-2",
+      "case": "praise",
+      "topic": "base",
+      "slot": 2,
+      "name": "Javier",
+      "text": "El personal del spa recordó mi nombre el segundo día y el masaje fue excelente.",
+      "bodies": [
+        {
+          "id": "es-praise-2a",
+          "style": ["neutral", "thanks", "specific", "none"],
+          "text": "Gracias por sus amables palabras sobre el masaje y nuestro equipo del spa. Nos alegra que le hicieran sentir como en casa."
+        },
+        {
+          "id": "es-praise-2b",
+          "style": ["conversational", "thanks", "specific", "none"],
+          "text": "Muchas gracias por sus palabras sobre el masaje y el equipo del spa. Qué bonito que recordaran su nombre ya el segundo día."
+        },
+        {
+          "id": "es-praise-2c",
+          "style": ["formal", "thanks", "specific", "none"],
+          "text": "Le agradecemos sus generosas palabras sobre el masaje y nuestro equipo del spa. Nos complace que apreciara ese trato tan personal."
+        }
+      ]
+    },
+    {
+      "id": "es-unclear-1",
+      "case": "unclear",
+      "topic": "base",
+      "slot": 1,
+      "name": "Lucía",
+      "text": "Fue sin duda una estancia, no sé muy bien qué más decir al respecto.",
+      "bodies": [
+        {
+          "id": "es-unclear-1a",
+          "style": ["neutral", "neutral", "brief", "none"],
+          "text": "Hemos leído su reseña y nos gustaría saber más sobre su estancia."
+        },
+        {
+          "id": "es-unclear-1b",
+          "style": ["formal", "neutral", "brief", "none"],
+          "text": "Hemos leído su reseña y agradeceríamos la oportunidad de conocer más sobre su estancia."
+        },
+        {
+          "id": "es-unclear-1c",
+          "style": ["neutral", "acknowledgement", "brief", "none"],
+          "text": "Entendemos que quizá tenga más que contarnos sobre su estancia. Nos gustaría escucharlo."
+        }
+      ]
+    },
+    {
+      "id": "es-unclear-2",
+      "case": "unclear",
+      "topic": "base",
+      "slot": 2,
+      "name": "Javier",
+      "text": "Un sitio curioso, desde luego no era lo que esperábamos al reservar.",
+      "bodies": [
+        {
+          "id": "es-unclear-2a",
+          "style": ["neutral", "neutral", "brief", "none"],
+          "text": "Hemos leído su reseña y nos gustaría saber más sobre lo que esperaba de su estancia."
+        },
+        {
+          "id": "es-unclear-2b",
+          "style": ["formal", "neutral", "brief", "none"],
+          "text": "Hemos leído su reseña y agradeceríamos la oportunidad de conocer mejor lo que esperaba de su estancia."
+        }
+      ]
+    }
+  ]
+}

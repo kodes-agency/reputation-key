@@ -3,7 +3,10 @@ import type {
   GenerateReplySuggestionInput,
   GenerateReplySuggestionResult,
 } from '#/contexts/ai/public-api'
-import type { ReplyTemplateListResultDto as ReplyTemplateListResult } from '#/contexts/reputation/library/contracts'
+import type {
+  ReplyTemplateLoadAcknowledgement,
+  ReplyTemplateListResultDto as ReplyTemplateListResult,
+} from '#/contexts/reputation/library/contracts'
 import {
   equivalentReplyLanguageTags,
   languageDisplayName,
@@ -49,6 +52,9 @@ export type PendingReplySuggestion =
     }>
 
 export type LoadedReplyTemplateDraft = Readonly<{
+  acknowledgement?: ReplyTemplateLoadAcknowledgement
+  id?: string
+  stateRevision?: number
   text: string
   replyLanguageTag?: string | null
   templateRef?: string | null
@@ -56,6 +62,12 @@ export type LoadedReplyTemplateDraft = Readonly<{
   templateWordingKey?: string | null
   hasAlternativeWording?: boolean
 }>
+
+export type LoadReplyTemplate = (
+  templateId: string,
+  target: ReplyLanguageTarget,
+  excludeWordingKeys?: readonly string[],
+) => Promise<LoadedReplyTemplateDraft>
 
 export type ReplyComposerInput = Readonly<{
   initialBodyFrame?: ReplyDraftSnapshot['bodyFrame']
@@ -81,11 +93,7 @@ export type ReplyComposerInput = Readonly<{
   ) => void
   onGenerate?: ReplySuggestionGenerate
   onListTemplates?: (target: ReplyLanguageTarget) => Promise<ReplyTemplateListResult>
-  onLoadTemplate?: (
-    templateId: string,
-    target: ReplyLanguageTarget,
-    excludeWordingKeys?: readonly string[],
-  ) => Promise<LoadedReplyTemplateDraft>
+  onLoadTemplate?: LoadReplyTemplate
   onCheckDraft?: (
     text: string,
   ) => Promise<import('#/contexts/reputation/library/contracts').ReplyDraftCheckDto>

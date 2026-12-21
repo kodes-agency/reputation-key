@@ -30,6 +30,7 @@ import {
 import { getUserByEmail, seedGoogleConnection } from '../../helpers/fixture-seeds'
 import { waitFor } from '../../helpers/wait-for'
 import { expectPhoneLayout } from '../../helpers/phone-layout'
+import { draftSubmitAndApprove } from '../../helpers/reviewed-reply'
 
 const PREFIX = 'e2e-fail-'
 const seed = requireE2eSeedState()
@@ -44,7 +45,6 @@ const REPLY_TEXT = 'Thank you for staying with us, we hope to welcome you back.'
 
 const IMPORT_FILE = 'src/contexts/integration/server/gbp-import.ts'
 const PROPERTY_FILE = 'src/contexts/property/server/properties.ts'
-const REPLY_FILE = 'src/contexts/reputation/server/reply-draft.ts'
 const REPLY_FILE_OPS = 'src/contexts/reputation/server/reply.ts'
 
 const stubReview: StubReview = {
@@ -196,22 +196,13 @@ test.describe('Critical workflow: failures that recover', () => {
     })
 
     // The reply is approved; Google's first answer is a 500, so the send is
-    // uncertain and is only ever read back.
-    await callServerFn(page, {
-      file: REPLY_FILE,
-      exportName: 'draftReplyFn',
-      data: { reviewId, text: REPLY_TEXT },
-    })
-    await callServerFn(page, {
-      file: REPLY_FILE,
-      exportName: 'submitReplyFn',
-      data: { reviewId },
-    })
-    await callServerFn(page, {
-      file: REPLY_FILE,
-      exportName: 'approveReplyFn',
-      data: { reviewId },
-    })
+    // uncertain and is only ever read back. Each command carries the detail the
+    // manager read before it, advanced only by its own acknowledgements.
+    await draftSubmitAndApprove(
+      page,
+      { inboxItemId: inboxItem.id as string, reviewId },
+      REPLY_TEXT,
+    )
     await waitFor(
       async () => {
         const reply = await getReplyForReview(reviewId)
@@ -222,10 +213,18 @@ test.describe('Critical workflow: failures that recover', () => {
       },
       { description: 'the approved reply to be sent once, outcome unknown' },
     )
-    const sentOnce = await gbpStubControl.calls({
-      method: 'PUT',
-      pathPrefix: `/v4/${LOCATION_NAME}`,
-    })
+    // The worker commits 'sending' before it contacts Google. Observe the
+    // request at the stub before changing what the next read will return.
+    const sentOnce = await waitFor(
+      async () => {
+        const writes = await gbpStubControl.calls({
+          method: 'PUT',
+          pathPrefix: `/v4/${LOCATION_NAME}`,
+        })
+        return writes.length ? writes : null
+      },
+      { description: 'the claimed write to reach Google' },
+    )
     expect(sentOnce).toHaveLength(1)
 
     // Google shows the reply after all: checking heals it, and nothing is sent again.

@@ -299,6 +299,7 @@ export const createAiOutputStoreAdapter = (
           operation.propertyProfileVersion !== input.propertyProfileVersion ||
           operation.replyBrandProfileVersion !== input.replyBrandProfileVersion ||
           operation.replyBrandDisplayNameDigest !== input.replyBrandDisplayNameDigest ||
+          operation.operationProfileVersion !== input.operationProfileVersion ||
           input.operationProfileVersion !== REPLY_DRAFTING_V2_VERSIONS.operation ||
           input.replyProfileVersion !== REPLY_DRAFTING_V2_VERSIONS.profile ||
           fence?.capability !== 'reply_drafting' ||

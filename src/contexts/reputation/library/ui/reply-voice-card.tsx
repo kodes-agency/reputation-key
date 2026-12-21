@@ -1,3 +1,4 @@
+import { ControlSize } from '#/components/ui/control-size'
 import { useMemo, useState } from 'react'
 import type { Action } from '#/components/hooks/use-action'
 import { FormActions } from '#/components/forms/form-actions'
@@ -10,126 +11,301 @@ import {
   CardHeader,
   CardTitle,
 } from '#/components/ui/card'
+import { SegmentedControl } from '#/components/ui/segmented-control'
 import type {
   ReplyLibraryDto,
   SaveReplyVoiceInput,
 } from '#/contexts/reputation/library/contracts'
-import { BUILTIN_REPLY_VOICE, resolveVoice } from '#/shared/reply-library/reply-voice'
+import {
+  BUILTIN_REPLY_VOICE,
+  resolveVoice,
+  type ResolvedReplyVoice,
+} from '#/shared/reply-library/reply-voice'
+import {
+  AccountDefaultsConfirmation,
+  AccountDefaultsNotice,
+} from './reply-voice-card-account'
+import { useVoiceDraft, type VoiceDraftState } from './reply-voice-card-state'
 import { ReadOnlyVoice, ReplyVoiceFields } from './reply-voice-fields'
 import {
-  initialVoiceDraft,
+  accountDefaultsSaveInput,
+  changedVoiceLabels,
   emojiSetTooLarge,
+  initialVoiceDraft,
+  legacyVoiceSaveInput,
+  propertyOwnedVoiceFields,
+  propertyVoiceSaveInput,
   resolveDraftVoice,
   voiceDraftChanged,
-  voiceSaveInput,
+  voiceSaveHasChanges,
   type VoiceDraft,
 } from './reply-voice-model'
 import { ReplyVoicePreviews } from './reply-voice-previews'
 import { ReplyVoiceWording } from './reply-voice-wording'
 
 type SaveVoiceAction = Action<{ data: SaveReplyVoiceInput }, ReplyLibraryDto>
+type Editing = 'property' | 'account'
+
+const BUILTIN_DRAFT = initialVoiceDraft(resolveVoice(BUILTIN_REPLY_VOICE, null, null))
+
+/** Editing account defaults starts from the account's own values. */
+function editableAccountVoice(library: ReplyLibraryDto) {
+  return library.reviewedReplies && library.canManage ? library.accountVoice : undefined
+}
+
+function VoiceScopeNotice({
+  scope,
+  reviewed,
+  propertyName,
+  propertyCount,
+  ownFields,
+}: {
+  scope: Editing
+  reviewed: boolean
+  propertyName: string
+  propertyCount: number
+  ownFields: ReturnType<typeof propertyOwnedVoiceFields>
+}) {
+  if (scope === 'account')
+    return <AccountDefaultsNotice propertyName={propertyName} ownFields={ownFields} />
+  if (!reviewed && propertyCount <= 1) return null
+  return (
+    <p className="text-sm text-muted-foreground">
+      These settings apply to {propertyName}
+      {reviewed ? ' only.' : '.'}
+    </p>
+  )
+}
+
+function VoiceSettingsControls({
+  active,
+  canManage,
+  propertyName,
+  pending,
+  reviewed,
+}: {
+  active: VoiceDraftState
+  canManage: boolean
+  propertyName: string
+  pending: boolean
+  reviewed: boolean
+}) {
+  if (!canManage)
+    return (
+      <ReadOnlyVoice
+        draft={active.draft}
+        propertyName={propertyName}
+        reviewed={reviewed}
+      />
+    )
+  const change = <K extends keyof VoiceDraft>(key: K, value: VoiceDraft[K]) =>
+    active.setDraft((current) => ({ ...current, [key]: value }))
+  return (
+    <>
+      <ReplyVoiceFields
+        draft={active.draft}
+        saved={active.saved}
+        propertyName={propertyName}
+        pending={pending}
+        reviewed={reviewed}
+        change={change}
+      />
+      <ReplyVoiceWording
+        draft={active.draft}
+        defaults={BUILTIN_DRAFT}
+        pending={pending}
+        reviewed={reviewed}
+        setDraft={active.setDraft}
+      />
+    </>
+  )
+}
 
 export function ReplyVoiceCard({
   propertyId,
   propertyName,
-  propertyCount,
+  propertyNames,
   library,
   action,
+  accountAction,
 }: Readonly<{
   propertyId: string
   propertyName: string
-  propertyCount: number
+  /** Every property account defaults reach, named in the account confirmation. */
+  propertyNames: readonly string[]
   library: ReplyLibraryDto
+  /** Saves this property's own values. */
   action: SaveVoiceAction
+  /** Saves account defaults after the explicit confirmation. */
+  accountAction: SaveVoiceAction
 }>) {
   const canManage = library.canManage === true
-  const [draft, setDraft] = useState(() => initialVoiceDraft(library.voice))
-  const [saved, setSaved] = useState(() => initialVoiceDraft(library.voice))
-  const voice = useMemo(
-    () => resolveDraftVoice(library.voice, draft),
-    [draft, library.voice],
+  const reviewed = library.reviewedReplies === true
+  const accountVoice = editableAccountVoice(library)
+  const [editing, setEditing] = useState<Editing>('property')
+  const property = useVoiceDraft(library.voice)
+  const account = useVoiceDraft(accountVoice ?? library.voice)
+  const activeAccount = editing === 'account' ? accountVoice : undefined
+  const scope = activeAccount ? 'account' : 'property'
+  const active = activeAccount ? account : property
+  const base: ResolvedReplyVoice = activeAccount ?? library.voice
+  const voice = useMemo(() => resolveDraftVoice(base, active.draft), [base, active.draft])
+  const ownFields = useMemo(
+    () => propertyOwnedVoiceFields(library.voice),
+    [library.voice],
   )
-  const defaults = useMemo(
-    () => initialVoiceDraft(resolveVoice(BUILTIN_REPLY_VOICE, null, null)),
-    [],
+  const footer = activeAccount ? (
+    <AccountFooter
+      propertyId={propertyId}
+      propertyNames={propertyNames}
+      library={library}
+      state={account}
+      action={accountAction}
+    />
+  ) : (
+    <PropertyFooter
+      propertyId={propertyId}
+      library={library}
+      state={property}
+      action={action}
+      legacyPropertyCount={reviewed ? undefined : propertyNames.length}
+    />
   )
-  const dirty = voiceDraftChanged(draft, saved)
-  const emojiInvalid = draft.emojiMode === 'positive' && emojiSetTooLarge(draft.emojiSet)
-  const scope = propertyCount > 1 ? 'property' : 'account'
-  const change = <K extends keyof VoiceDraft>(key: K, value: VoiceDraft[K]) =>
-    setDraft((current) => ({ ...current, [key]: value }))
-
-  const save = async () => {
-    const result = await action({
-      data: voiceSaveInput(propertyId, scope, draft, saved, library),
-    })
-    if (result) setSaved(draft)
-  }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle as="h2">Reply voice</CardTitle>
-        <CardDescription>
-          Set how every template and AI draft greets, closes, and signs.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-6 xl:grid-cols-2">
-        <div className="flex min-w-0 flex-col gap-5">
-          {propertyCount > 1 ? (
-            <p className="text-sm text-muted-foreground">
-              These settings apply to {propertyName}.
-            </p>
-          ) : null}
-          {!canManage ? (
-            <ReadOnlyVoice draft={draft} propertyName={propertyName} />
-          ) : (
-            <>
-              <ReplyVoiceFields
-                draft={draft}
-                saved={saved}
-                propertyName={propertyName}
-                pending={action.isPending}
-                change={change}
+    <ControlSize value="touch">
+      <Card>
+        <CardHeader>
+          <CardTitle as="h2">Reply voice</CardTitle>
+          <CardDescription>
+            {reviewed
+              ? 'Choose default greetings, closings and signatures. Written templates load just the body.'
+              : 'Set how every template and AI draft greets, closes, and signs.'}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-6 xl:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-5">
+            {accountVoice ? (
+              <SegmentedControl
+                aria-label="Settings to edit"
+                value={scope}
+                options={[
+                  { value: 'property', label: propertyName },
+                  { value: 'account', label: 'Account defaults' },
+                ]}
+                onValueChange={(value) => setEditing(value as Editing)}
               />
-              <ReplyVoiceWording
-                draft={draft}
-                defaults={defaults}
-                pending={action.isPending}
-                setDraft={setDraft}
-              />
-            </>
-          )}
-        </div>
-        <ReplyVoicePreviews
-          canManage={canManage}
-          draft={draft}
-          voice={voice}
-          library={library}
-          propertyName={propertyName}
-          onLanguageChange={(language) => change('language', language)}
-        />
-      </CardContent>
-      {canManage ? (
-        <CardFooter>
-          <FormActions
-            dirty={dirty}
-            onReset={() => setDraft(saved)}
-            error={action.error}
-            pending={action.isPending}
-          >
-            <Button
-              type="button"
-              disabled={emojiInvalid}
-              pending={action.isPending}
-              pendingLabel="Saving…"
-              onClick={() => void save().catch(() => undefined)}
-            >
-              Save reply voice
-            </Button>
-          </FormActions>
-        </CardFooter>
-      ) : null}
-    </Card>
+            ) : null}
+            <VoiceScopeNotice
+              scope={scope}
+              reviewed={reviewed}
+              propertyName={propertyName}
+              propertyCount={propertyNames.length}
+              ownFields={ownFields}
+            />
+            <VoiceSettingsControls
+              active={active}
+              canManage={canManage}
+              propertyName={propertyName}
+              pending={action.isPending || accountAction.isPending}
+              reviewed={reviewed}
+            />
+          </div>
+          <ReplyVoicePreviews
+            canManage={canManage}
+            draft={active.draft}
+            voice={voice}
+            library={library}
+            propertyName={propertyName}
+            onLanguageChange={(language) =>
+              active.setDraft((current) => ({ ...current, language }))
+            }
+          />
+        </CardContent>
+        {canManage ? <CardFooter>{footer}</CardFooter> : null}
+      </Card>
+    </ControlSize>
+  )
+}
+
+type FooterProps = Readonly<{
+  propertyId: string
+  library: ReplyLibraryDto
+  state: VoiceDraftState
+  action: SaveVoiceAction
+}>
+
+const invalidEmoji = (draft: VoiceDraft) =>
+  draft.emojiMode === 'positive' && emojiSetTooLarge(draft.emojiSet)
+
+function PropertyFooter({
+  propertyId,
+  library,
+  state,
+  action,
+  legacyPropertyCount,
+}: FooterProps & {
+  legacyPropertyCount?: number | undefined
+}) {
+  const { draft, saved } = state
+  const input =
+    legacyPropertyCount === undefined
+      ? propertyVoiceSaveInput(propertyId, draft, saved, library)
+      : legacyVoiceSaveInput(propertyId, legacyPropertyCount, draft, saved, library)
+  const save = async () => {
+    if (
+      (legacyPropertyCount !== undefined || voiceSaveHasChanges(input)) &&
+      !(await action({ data: input }))
+    )
+      return
+    state.markSaved(draft)
+  }
+  return (
+    <FormActions
+      dirty={voiceDraftChanged(draft, saved)}
+      onReset={() => state.setDraft(saved)}
+      error={action.error}
+      pending={action.isPending}
+    >
+      <Button
+        type="button"
+        disabled={invalidEmoji(draft)}
+        pending={action.isPending}
+        pendingLabel="Saving…"
+        onClick={() => void save().catch(() => undefined)}
+      >
+        Save reply voice
+      </Button>
+    </FormActions>
+  )
+}
+
+function AccountFooter({
+  propertyId,
+  propertyNames,
+  library,
+  state,
+  action,
+}: FooterProps & Readonly<{ propertyNames: readonly string[] }>) {
+  const { draft, saved } = state
+  const input = accountDefaultsSaveInput(propertyId, draft, saved, library)
+  const confirm = async () => {
+    // A refusal rejects here, so the dialog stays open and says why.
+    await action({ data: input })
+    state.markSaved(draft)
+  }
+  return (
+    <FormActions
+      dirty={voiceDraftChanged(draft, saved)}
+      onReset={() => state.setDraft(saved)}
+      pending={action.isPending}
+    >
+      <AccountDefaultsConfirmation
+        propertyNames={propertyNames}
+        changes={changedVoiceLabels(input)}
+        disabled={!voiceSaveHasChanges(input) || invalidEmoji(draft)}
+        onConfirm={confirm}
+      />
+    </FormActions>
   )
 }

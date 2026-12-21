@@ -4,7 +4,15 @@ import { SegmentedControl } from '#/components/ui/segmented-control'
 import type { ReplyLibraryDto } from '#/contexts/reputation/library/contracts'
 import { renderReply } from '#/shared/reply-library/render-reply'
 import type { ResolvedReplyVoice } from '#/shared/reply-library/reply-voice'
-import type { VoiceDraft, VoiceLanguage } from './reply-voice-model'
+import {
+  LEGACY_VOICE_LANGUAGES,
+  VOICE_LANGUAGES,
+  voiceLanguageLabel,
+  type VoiceDraft,
+  type VoiceLanguage,
+} from './reply-voice-model'
+
+const MISSING_BODY = '…'
 
 const PREVIEWS = [
   { key: 'P-GEN', label: '5 stars · with text', rating: 5, hasText: true, wording: 0 },
@@ -50,35 +58,41 @@ export function ReplyVoicePreviews({
   propertyName: string
   onLanguageChange: (language: VoiceLanguage) => void
 }>) {
+  const reviewed = library.reviewedReplies === true
   return (
     <div
       className="flex min-w-0 flex-col gap-3"
       style={{ top: 'calc(var(--app-top-bar-height) + 1rem)' }}
     >
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="font-medium">Live preview</p>
-        {canManage ? (
+        {canManage || reviewed ? (
           <SegmentedControl
             aria-label="Preview language"
             value={draft.language}
-            options={[
-              { value: 'en-Latn', label: 'English' },
-              { value: 'es-Latn', label: 'Español' },
-            ]}
+            options={reviewed ? VOICE_LANGUAGES : LEGACY_VOICE_LANGUAGES}
             onValueChange={(value) => onLanguageChange(value as VoiceLanguage)}
           />
         ) : (
           <p className="text-sm text-muted-foreground">English</p>
         )}
       </div>
+      {reviewed ? (
+        <p className="text-sm text-muted-foreground">
+          These samples use made-up reviews. No real review or AI is used.
+        </p>
+      ) : null}
       {PREVIEWS.map((example) => {
         const template = library.templates.find(
           (item) => item.ref === `builtin:${example.key}`,
         )
-        const body =
+        const sample =
           template?.wordings[draft.language]?.[example.wording]?.body ??
           template?.wordings[draft.language]?.[0]?.body
-        if (!body) return null
+        if (!reviewed && !sample) return null
+        // Without a built-in sample in this language the outer parts still show,
+        // around a body marked as missing.
+        const body = sample ?? MISSING_BODY
         let text = body
         try {
           text = renderReply({
@@ -98,6 +112,13 @@ export function ReplyVoicePreviews({
           text,
           body,
           voice.contact.value !== null && example.rating <= 3,
+        ).map((part) =>
+          part.label === 'Body' && sample === undefined
+            ? {
+                ...part,
+                text: `No sample template in ${voiceLanguageLabel(draft.language)}.`,
+              }
+            : part,
         )
         return (
           <div key={example.key} className="rounded-lg border bg-muted/30 p-4">

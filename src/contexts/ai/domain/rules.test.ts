@@ -80,6 +80,70 @@ const makeReplyBinding = (): Record<string, unknown> => ({
   aiSubjectHmacKeyVersion: null,
 })
 
+describe('content-free scenario stages', () => {
+  const first = {
+    stage: 'classify',
+    requestKey: UUID_A,
+    intentDigest: DIGEST,
+    replyInputVersion: UUID_B,
+    decisionId: UUID_C,
+    deadlineEpochMillis: 1_900_000_000_000,
+    classifierOperationId: null,
+    repairParentOperationId: null,
+    styleDigest: null,
+    repairFaults: [],
+  }
+  const write = {
+    ...first,
+    stage: 'write',
+    classifierOperationId: UUID_B,
+    styleDigest: DIGEST,
+  }
+  const repair = {
+    ...write,
+    stage: 'repair',
+    repairParentOperationId: UUID_A,
+    repairFaults: ['max_words'],
+  }
+  const envelope = (metadata: unknown, operation = 'reply-suggestion-v3') => ({
+    ...makeReplyBinding(),
+    operationProfileVersion: operation,
+    capabilityRuntimeProfileVersion: 'reply-drafting-runtime-v3',
+    concreteReplyLanguage: { tag: 'en-Latn', templateGroup: 'en-Latn' },
+    replyBrandProfileVersion: 1,
+    replyBrandDisplayNameDigest: DIGEST,
+    replyDraftingV3: metadata,
+  })
+  it('distinguishes a classifier, first writer and a repair with both references', () => {
+    for (const binding of [
+      envelope(first, 'reply-scenario-v1'),
+      envelope(write),
+      envelope(repair),
+    ]) {
+      expect(parseAiExecutionBinding(binding).isOk()).toBe(true)
+    }
+  })
+  it('rejects free text, unbound stages and cross-version attempts', () => {
+    for (const bad of [
+      envelope(first),
+      envelope(write, 'reply-scenario-v1'),
+      envelope({ ...write, classifierOperationId: null }),
+      envelope({ ...first, styleDigest: DIGEST }, 'reply-scenario-v1'),
+      envelope({ ...write, repairParentOperationId: UUID_A }),
+      envelope({ ...repair, repairFaults: [] }),
+      envelope({ ...repair, repairFaults: ['private_data'] }),
+      envelope({ ...repair, repairFaults: ['greeting', 'greeting'] }),
+      envelope({ ...repair, repairParentOperationId: UUID_B }),
+      envelope({ ...write, decision: { case: 'complaint' } }),
+      envelope({ ...write, replyInputVersion: 'a' }),
+      { ...envelope(write), providerDeploymentProfileVersion: 'private-beta-global-v3' },
+      { ...envelope(write), replyDraftingV2: {} },
+      { ...makeAnalysisBinding(), replyDraftingV3: first },
+    ])
+      expect(parseAiExecutionBinding(bad).isErr()).toBe(true)
+  })
+})
+
 const REMOVE = Symbol('remove')
 
 type Patch = Record<string, unknown>

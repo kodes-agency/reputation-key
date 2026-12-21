@@ -346,6 +346,8 @@ describe.sequential('AI Organization export through the rights command', () => {
 
     expect(result.code).toBe(0)
     expect(result.paths).toEqual([
+      '/export/ai/draft-measurement-links.json',
+      '/export/ai/draft-measurements.json',
       '/export/ai/review-analysis-mention-corrections.json',
       '/export/ai/review-analysis-mentions.json',
     ])
@@ -389,7 +391,7 @@ describe.sequential('AI Organization export through the rights command', () => {
     expect(text).not.toContain(first)
   })
 
-  it('writes empty files for an Organization with no served analysis', async () => {
+  it('writes empty files for an Organization with no served analysis or measurement', async () => {
     const empty = await seedRightsOrganization(query, 0, async () => {})
     organizations.push(empty.organizationId)
 
@@ -399,5 +401,7 @@ describe.sequential('AI Organization export through the rights command', () => {
     expect(
       result.parse('/export/ai/review-analysis-mention-corrections.json').records,
     ).toEqual([])
+    expect(result.parse('/export/ai/draft-measurements.json').records).toEqual([])
+    expect(result.parse('/export/ai/draft-measurement-links.json').records).toEqual([])
   })
 })

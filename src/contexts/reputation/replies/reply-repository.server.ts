@@ -25,6 +25,7 @@ import {
   reviews,
 } from '#/shared/db/schema/review.schema'
 import { properties } from '#/shared/db/schema/property.schema'
+import { draftAssignmentAt } from '#/shared/db/ai/draft-measurement-assignment'
 import type {
   GoogleReplyHeadRow,
   ReplyMilestoneRow,
@@ -128,6 +129,9 @@ async function findDuePublicationBatch(
   return rows.map(replyFromRow)
 }
 
+/** Each Reply's own current revision, for its protected detail identity. */
+const CURRENT_REVISION = { id: replies.id, stateRevision: replies.stateRevision }
+
 export const createReplyRepository = (
   db: Database,
   clock: () => Date,
@@ -148,14 +152,13 @@ export const createReplyRepository = (
       const rows = await db
         .select({
           ...getTableColumns(replies),
-          measurementBaseReplyRevision: sql<
-            number | null
-          >`(SELECT m.base_reply_revision FROM ai_draft_measurement_links l LEFT JOIN ai_draft_measurements m ON m.id = l.generation_id WHERE l.reply_id = "replies"."id" AND l.reply_revision <= "replies"."state_revision" ORDER BY l.reply_revision DESC LIMIT 1)`.mapWith(
-            Number,
-          ),
+          measurementBaseReplyRevision: sql<number | null>`${draftAssignmentAt(
+            CURRENT_REVISION,
+            'baseReplyRevision',
+          )}`.mapWith(Number),
           measurementGenerationId: sql<
             string | null
-          >`(SELECT l.generation_id FROM ai_draft_measurement_links l WHERE l.reply_id = "replies"."id" AND l.reply_revision <= "replies"."state_revision" ORDER BY l.reply_revision DESC LIMIT 1)`,
+          >`${draftAssignmentAt(CURRENT_REVISION)}`,
         })
         .from(replies)
         .where(

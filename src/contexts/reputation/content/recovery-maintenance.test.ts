@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { RestoreReviewLifecycleRuntimeTarget } from '#/shared/ops/restore-verify'
+import type {
+  RestoreLibraryRetirementBinding,
+  RestoreReviewLifecycleRuntimeTarget,
+} from '#/shared/ops/restore-verify'
 import type { ReviewLifecycleRecoveryExecutionStore } from './lifecycle-recovery-execution-repository.port.server'
 import type {
   ReviewSourceContentLifecycleResult,
@@ -45,6 +48,9 @@ function executionStore(): ReviewLifecycleRecoveryExecutionStore {
     loadActive: vi.fn(async () => null),
     resume: vi.fn(async () => null),
     begin: vi.fn(),
+    rotateReplyInputs: vi.fn(),
+    retireLibraryLinks: vi.fn(),
+    inspectLibraryRetirement: vi.fn(),
     complete: vi.fn(),
     fail: vi.fn(),
   }
@@ -115,6 +121,7 @@ describe('Review lifecycle recovery maintenance factory', () => {
     })
     const authority = factory.createAuthority({
       environmentConfirmation: 'closed-beta-v2',
+      libraryRetirement: null,
     })
     if (authority.kind !== 'confirmed_apply') throw new Error('apply authority required')
     const admitted = await authority.admit(TARGET)
@@ -153,5 +160,92 @@ describe('Review lifecycle recovery maintenance factory', () => {
       authority.admit({ ...TARGET, releaseSha: 'c'.repeat(40) }),
     ).rejects.toThrow('wrong_target')
     expect(executions.begin).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses confirmed apply when composition supplied no retirement binding', () => {
+    const executions = executionStore()
+    const factory = createReviewLifecycleRecoveryAuthorityFactory({
+      clock: () => NOW,
+      createRunLifecycle: () => vi.fn() as RunReviewSourceContentLifecycle,
+      executions,
+      createRecoveryRunId: () => '10000000-0000-4000-8000-000000000099',
+      loadNextRecoveryGeneration: vi.fn(async () => 4),
+    })
+
+    expect(() =>
+      factory.createAuthority({ environmentConfirmation: 'closed-beta-v2' }),
+    ).toThrow('binding is not wired')
+    expect(executions.begin).not.toHaveBeenCalled()
+  })
+
+  it('hands the installed binding to the admitted retirement step unchanged', async () => {
+    const executions = executionStore()
+    vi.mocked(executions.begin).mockImplementation(async (input) => ({
+      state: 'applying',
+      reportExpired: input.reportExpired,
+      checkpoint: null,
+      pages: 0,
+      scanned: 0,
+      rowsRedacted: 0,
+      legacyGoogleRepliesReconciled: 0,
+      resumed: false,
+    }))
+    vi.mocked(executions.fail).mockResolvedValue()
+    vi.mocked(executions.retireLibraryLinks).mockResolvedValue({
+      pages: 0,
+      visited: 0,
+      changed: 0,
+      alreadyClear: 0,
+      blocked: 0,
+      held: 0,
+      stale: 0,
+      errors: 0,
+      capped: false,
+      subject: 'reply_library.legacy_links_retired:restore',
+      outcome: 'refused',
+      code: 'retirement_unapproved',
+      residual: null,
+    })
+    const binding = Object.freeze({
+      writer: { retireLegacyLibraryLinks: vi.fn() },
+      fixed: {},
+      supplied: {},
+    }) as unknown as RestoreLibraryRetirementBinding
+    const factory = createReviewLifecycleRecoveryAuthorityFactory({
+      clock: () => NOW,
+      createRunLifecycle: () =>
+        vi.fn<RunReviewSourceContentLifecycle>(async (input) =>
+          lifecyclePage(input.mode === 'apply' ? 'report' : input.mode),
+        ),
+      executions,
+      createRecoveryRunId: () => '10000000-0000-4000-8000-000000000099',
+      loadNextRecoveryGeneration: vi.fn(async () => 4),
+    })
+    const authority = factory.createAuthority({
+      environmentConfirmation: 'closed-beta-v2',
+      libraryRetirement: binding,
+    })
+    if (authority.kind !== 'confirmed_apply') throw new Error('apply authority required')
+    const admitted = await authority.admit(TARGET)
+    const fenced = {
+      id: '10000000-0000-4000-8000-000000000099',
+      generation: 4,
+      replayed: false,
+      counts: {} as never,
+      completedAt: NOW,
+    }
+
+    const step = await admitted.retireLibraryLinks(fenced)
+
+    expect(step.kind).toBe('retired')
+    expect(vi.mocked(executions.retireLibraryLinks).mock.calls[0]![0].binding).toBe(
+      binding,
+    )
+    expect(vi.mocked(executions.retireLibraryLinks).mock.calls[0]![0].clock()).toEqual(
+      NOW,
+    )
+    expect(executions.inspectLibraryRetirement).not.toHaveBeenCalled()
+    await expect(admitted.complete(fenced)).rejects.toThrow('did not certify')
+    expect(executions.complete).not.toHaveBeenCalled()
   })
 })

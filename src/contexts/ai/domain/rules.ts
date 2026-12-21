@@ -437,8 +437,11 @@ export function createAiOperationIdentity(
 }
 
 import { isReplyDraftingV2Binding } from '#/shared/domain/reply-drafting-v2'
+import { boundReplyStage } from '#/shared/domain/reply-drafting-v3'
 
 function replyProfilePairValid(value: Readonly<Record<string, unknown>>): boolean {
+  if (value.replyDraftingV3 !== undefined)
+    return value.replyBrandProfileVersion != null && boundReplyStage(value)
   if (value.operationProfileVersion === 'reply-suggestion-v1')
     return (
       value.capabilityRuntimeProfileVersion === 'reply-drafting-runtime-v1' &&
@@ -452,6 +455,10 @@ function replyProfilePairValid(value: Readonly<Record<string, unknown>>): boolea
 }
 
 function bindingKeysValid(value: Readonly<Record<string, unknown>>): boolean {
+  if (value.replyDraftingV3 !== undefined)
+    return (
+      exactKeys(value, [...BINDING_KEYS, 'replyDraftingV3']) && boundReplyStage(value)
+    )
   const keys =
     value.replyDraftingV2 === undefined
       ? BINDING_KEYS

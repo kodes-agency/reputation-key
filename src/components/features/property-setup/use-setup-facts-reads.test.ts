@@ -12,7 +12,14 @@ import {
   propertyKeys,
   reviewKeys,
 } from '#/shared/queries/query-keys'
+import { replyLibraryFixture } from '#/contexts/reputation/library/ui/reply-library.stories.fixtures'
+import { EMPTY_SCENARIO_STATE } from '#/shared/reply-library/scenario-settings'
 import type { PropertySetupFns } from './property-setup-contract'
+import {
+  buildSetupPlan,
+  initialSetupAnswers,
+  propertiesAskedReplyVoice,
+} from './setup-plan'
 import { useSetupFacts, type SetupFactsState } from './use-setup-facts'
 
 const scope = { userId: 'user-1', organizationId: 'org-1' }
@@ -103,6 +110,64 @@ async function seed(options: { skip?: string; fail?: string } = {}) {
 }
 
 describe('useSetupFacts', () => {
+  it('plans the existing property-scoped voice write for an imported property on the legacy contract', async () => {
+    await seed()
+    const { voice, voiceVersion, templates, supportedLanguages } = replyLibraryFixture()
+    client.setQueryData(reviewKeys.replyLibrary('p2'), {
+      voice,
+      voiceVersion,
+      templates,
+      supportedLanguages,
+      canManage: true,
+    })
+
+    const state = render(asFns({}))
+
+    if (state.status !== 'ready') throw new Error('expected ready')
+    expect(
+      propertiesAskedReplyVoice(state.facts).map(({ propertyId }) => propertyId),
+    ).toEqual(['p2'])
+    const answers = initialSetupAnswers(state.facts, scope.userId)
+    const second = buildSetupPlan(state.facts, answers).properties.find(
+      ({ propertyId }) => propertyId === 'p2',
+    )
+    expect(second).toMatchObject({
+      replyVoice: { useFirstName: true, signerName: '', emojiMode: 'off' },
+      replyVoiceScope: 'property',
+      replyVoiceExpectedVersion: 0,
+    })
+  })
+
+  it('keeps the existing pilot out of the legacy voice write when its property is relinked', async () => {
+    await seed()
+    client.setQueryData(
+      reviewKeys.replyLibrary('p2'),
+      replyLibraryFixture({
+        scenarioState: EMPTY_SCENARIO_STATE,
+        scenarioFacts: { propertyName: 'Second', languageTag: null },
+      }),
+    )
+
+    const state = render(asFns({}))
+
+    if (state.status !== 'ready') throw new Error('expected ready')
+    expect(
+      propertiesAskedReplyVoice(state.facts).map(({ propertyId }) => propertyId),
+    ).toEqual([])
+    const second = buildSetupPlan(state.facts, {
+      ...initialSetupAnswers(state.facts, scope.userId),
+      replyVoice: {
+        useFirstName: true,
+        signerName: 'Manager',
+        signerTitle: '',
+        contact: '',
+        emojiMode: 'off',
+      },
+    }).properties.find(({ propertyId }) => propertyId === 'p2')
+    expect(second).toBeDefined()
+    expect(second?.replyVoice).toBeUndefined()
+  })
+
   it('reads each fact from its own property, by position', async () => {
     await seed()
 

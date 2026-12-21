@@ -492,12 +492,24 @@ describe.sequential('reply commands and the AI draft purge (PostgreSQL)', () => 
       expect(await storedReply()).toMatchObject(WITHDRAWN)
     })
 
-    it('writes a save that had to wait for the purge into the emptied reply, as the manager’s text', async () => {
+    it('refuses a stale save that waited for a purge, then accepts the manager’s text on the reviewed empty draft', async () => {
       const draft = await cancelledAiDraft()
-
-      const saved = await whileThePurgeHoldsItsLocks(() =>
-        harness.commands.draft(TYPED_TEXT),
-      )
+      const expectedReply = { id: draft.id, stateRevision: draft.stateRevision }
+      await expect(
+        whileThePurgeHoldsItsLocks(() =>
+          harness.commands.draftAs({ text: TYPED_TEXT, expectedReply }),
+        ),
+      ).rejects.toMatchObject(CHANGED_CONCURRENTLY)
+      const emptied = await storedReply()
+      expect(emptied).toMatchObject({
+        ...WITHDRAWN,
+        id: draft.id,
+        stateRevision: draft.stateRevision + 1,
+      })
+      const saved = await harness.commands.draftAs({
+        text: TYPED_TEXT,
+        expectedReply: { id: emptied.id, stateRevision: emptied.stateRevision },
+      })
 
       expect(saved).toMatchObject({
         id: draft.id,

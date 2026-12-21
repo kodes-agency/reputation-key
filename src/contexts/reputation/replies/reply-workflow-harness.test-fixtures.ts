@@ -58,7 +58,6 @@ import {
   retryPublish,
   submitReply,
   type ReplyDeps,
-  type ReplyOnScreen,
 } from './reply-operations.server'
 import { reconcileReplyPublication } from '../publication/reconcile-reply-publication.server'
 import { checkReplyPublication } from '../publication/check-reply-publication.server'
@@ -954,6 +953,9 @@ export async function createReplyWorkflowHarness(
     commands: {
       draft: (text: string, measurementGenerationId?: string | null) =>
         useCases.draft({ ...reviewInput, text, measurementGenerationId }, MANAGER_CTX),
+      /** A save as the composer sends it, e.g. fenced on the reply on screen. */
+      draftAs: (input: Omit<Parameters<typeof useCases.draft>[0], 'reviewId'>) =>
+        useCases.draft({ ...reviewInput, ...input }, MANAGER_CTX),
       /** A manager adopts an AI suggestion, unedited, as the review's draft. */
       adoptAiSuggestion: async (text: string) => {
         const provenanceToken = await ai.issueSuggestion(text)
@@ -963,7 +965,7 @@ export async function createReplyWorkflowHarness(
         measurement?: import('#/shared/domain/draft-measurement').DraftEditMetric,
       ) => useCases.submit({ ...reviewInput, measurement }, MANAGER_CTX),
       /** `expectedReply`: the reply the manager's screen showed, and its revision. */
-      approve: (expectedReply?: ReplyOnScreen) =>
+      approve: (expectedReply?: Pick<Reply, 'id' | 'stateRevision'>) =>
         useCases.approve({ ...reviewInput, expectedReply }, MANAGER_CTX),
       reject: () => useCases.reject(reviewInput, MANAGER_CTX),
       retry: () => useCases.retry(reviewInput, MANAGER_CTX),
@@ -971,7 +973,7 @@ export async function createReplyWorkflowHarness(
       checkGoogle: () => checkGoogle(reviewInput, MANAGER_CTX),
       editPublished: (text: string) =>
         useCases.editPublished({ ...reviewInput, text }, MANAGER_CTX),
-      delete: (expectedReply?: ReplyOnScreen) =>
+      delete: (expectedReply?: Pick<Reply, 'id' | 'stateRevision'>) =>
         useCases.delete({ ...reviewInput, expectedReply }, MANAGER_CTX),
     },
   }

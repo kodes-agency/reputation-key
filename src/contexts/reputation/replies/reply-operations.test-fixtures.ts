@@ -1,6 +1,7 @@
 // Shared fakes and builders for the reply operation tests
 
-import { vi } from 'vitest'
+import { isDeepStrictEqual } from 'node:util'
+import { vi, type Mock } from 'vitest'
 import {
   nextPublicationState,
   PUBLICATION_RECOVERY_RECONCILE_DELAY_MS,
@@ -9,6 +10,7 @@ import type { ReplyDeps } from './reply-operations.server'
 import type {
   ReplyRepository,
   ConditionalReplyUpdate,
+  DraftReplyContent,
 } from './reply-repository.port.server'
 import type { ReplyCommandStore } from './reply-command-store.port.server'
 import type { ReviewRepository } from '../reviews/review-repository.port.server'
@@ -114,14 +116,115 @@ export const makeStaffApi = (
   getAssignedPortals: async () => [],
 })
 
+/**
+ * A repository whose stored reply is `reply`. Draft saves go through one
+ * shared double, so a later read finds what a save left.
+ */
 export const replyRepoWith = (
   reply: Reply | null,
   overrides: Partial<FakeReplyRepository> = {},
-): FakeReplyRepository => ({
-  ...makeDeps().replyRepo,
-  findInternalByReviewId: vi.fn(async () => reply),
-  ...overrides,
-})
+): FakeReplyRepository => {
+  const drafts = createDraftSaveDouble(reply)
+  return {
+    ...makeDeps().replyRepo,
+    saveDraft: drafts.saveDraft,
+    findInternalByReviewId: vi.fn(async () => drafts.current()),
+    ...overrides,
+  }
+}
+
+type SaveDraft = ReplyRepository['saveDraft']
+
+/** The shared draft save double: its guarded write and the row it holds. */
+export type DraftSaveDouble = Readonly<{
+  saveDraft: Mock<SaveDraft>
+  /** The stored reply, as a read inside the double would find it. */
+  current: () => Reply | null
+  /** Saves that changed the stored row. */
+  writes: () => number
+}>
+
+/** Provenance a save may carry beside its words. */
+const DRAFT_METADATA = [
+  'replyLanguageTag',
+  'templateLayer',
+  'templateRef',
+  'templateRevision',
+  'templateWordingKey',
+  'voiceDigest',
+  'voiceChoices',
+] as const
+
+/** Draft or rejected, with no publication open: what a save may start from. */
+const mayBeSavedOver = (reply: Reply): boolean =>
+  (reply.status === 'draft' || reply.status === 'rejected') &&
+  (reply.publicationState === null || reply.publicationState === 'cancelled')
+
+/** The base names the stored row exactly, revision included. */
+const isExactBase = (stored: Reply, base: Reply): boolean =>
+  stored.id === base.id &&
+  stored.organizationId === base.organizationId &&
+  stored.status === base.status &&
+  stored.publicationState === base.publicationState &&
+  stored.publicationCycle === base.publicationCycle &&
+  stored.stateRevision === base.stateRevision
+
+/** The existing canonical rule: the words are the trimmed text. */
+const sameWords = (left: string, right: string): boolean => left.trim() === right.trim()
+
+/** Metadata the save names that differs from the stored row. Omitted means kept. */
+const substitutesMetadata = (stored: Reply, content: DraftReplyContent): boolean =>
+  DRAFT_METADATA.some(
+    (key) =>
+      content[key] !== undefined &&
+      !isDeepStrictEqual(content[key] ?? null, stored[key] ?? null),
+  )
+
+/**
+ * The draft save as the repository decides it, written from the save rule
+ * (domain/reply-ai-text.ts, `compare_draft`) and never from the store:
+ *
+ *   - the base must be the stored row exactly and a reply a save may start
+ *     from; otherwise nothing is written (a competing save, a retry of a save
+ *     that already committed, a reply in publication);
+ *   - a guarded library selection (a non-null template layer with its guard)
+ *     is its own path and writes even when the words are equal;
+ *   - the same words (trimmed) with metadata that differs are refused;
+ *   - the same words on a draft write nothing and keep the revision;
+ *   - the same words on a rejected reply reopen it once as a draft with its
+ *     stored text, authorship, attachments and binding;
+ *   - other words are the manager's: one new revision, human-authored.
+ */
+export function createDraftSaveDouble(initial: Reply | null = null): DraftSaveDouble {
+  let stored = initial
+  let writes = 0
+  const write = (next: Reply): Reply => {
+    stored = next
+    writes += 1
+    return next
+  }
+  const saveDraft = vi.fn<SaveDraft>(async (base, content, now, guard) => {
+    const current = stored ?? base
+    if (!mayBeSavedOver(base) || !isExactBase(current, base)) return null
+    const { fenceStateRevision: _fence, ...fields } = content
+    const changed = {
+      ...current,
+      status: 'draft' as const,
+      rejectedBy: null,
+      rejectionReason: null,
+      stateRevision: current.stateRevision + 1,
+      updatedAt: now ?? NOW,
+    }
+    const selection = guard !== undefined && content.templateLayer != null
+    if (selection || !sameWords(content.text, current.text)) {
+      return write({ ...changed, ...fields, aiGenerated: false })
+    }
+    if (substitutesMetadata(current, content)) return null
+    stored = current
+    return current.status === 'rejected' ? write(changed) : current
+  })
+  return { saveDraft, current: () => stored, writes: () => writes }
+}
 
 /** Deps whose reply repository finds `reply` for the review. */
 export const depsWith = (
@@ -263,16 +366,9 @@ export function makeDeps(overrides: Partial<ReplyDeps> = {}): TestReplyDeps {
   const deps = {
     replyRepo: {
       createDraft: vi.fn(async (r: Reply) => r),
-      // The draft save as the repository applies it: the manager's content on
-      // a human-authored draft with its rejection cleared.
-      saveDraft: vi.fn(async (reply: Reply, content: { text: string }) => ({
-        ...reply,
-        ...content,
-        status: 'draft' as const,
-        rejectedBy: null,
-        rejectionReason: null,
-        aiGenerated: false,
-      })),
+      // The draft save as the repository decides it, on the first base it is
+      // given (createDraftSaveDouble).
+      saveDraft: createDraftSaveDouble().saveDraft,
       // Default conditionalUpdate applies the delta onto a base reply and returns it,
       // mirroring the real atomic guard's success path. TOCTOU tests override this to
       // return null (lost race).

@@ -3,6 +3,7 @@
 
 import { sql } from 'drizzle-orm'
 import type { Database } from '#/shared/db'
+import { REPLY_SELECTION_EXPIRED_SUBJECT } from './reply-local-selection-retention'
 
 /**
  * Retention policy version stamped on every evidence row.
@@ -28,8 +29,52 @@ import type { Database } from '#/shared/db'
  *      snapshot runs and members outside the keep rule.
  *  13: + authorization_execution_permits.expired, the 30-day deletion of
  *      Google API permits that no reply's dispatch evidence reads.
+ *  From 14 on, each released subject set is listed in
+ *  RETENTION_SUBJECT_RELEASES, in actual release order.
  */
-const RETENTION_POLICY_VERSION = 13
+const LAST_POLICY_BEFORE_RELEASE_LEDGER = 13
+
+/**
+ * Subject sets released from policy 14 on. Each change in subjects takes the
+ * next serial version; existing runs keep the version they were stamped with.
+ *  14: + reply_selection.expired, the daily deletion of expired local reply
+ *      selections (Property reply voice D).
+ */
+export const RETENTION_SUBJECT_RELEASES = Object.freeze([
+  Object.freeze({
+    policyVersion: 14,
+    subjects: Object.freeze([REPLY_SELECTION_EXPIRED_SUBJECT]),
+  }),
+] as const)
+
+export const RETENTION_POLICY_VERSION: number =
+  RETENTION_SUBJECT_RELEASES[RETENTION_SUBJECT_RELEASES.length - 1]?.policyVersion ??
+  LAST_POLICY_BEFORE_RELEASE_LEDGER
+
+/**
+ * What started a run. Only a scheduler firing proves scheduled completion; an
+ * operator enqueue, a read-only trial and an isolated restore are recorded
+ * apart.
+ */
+export type RetentionRunTrigger = 'scheduled' | 'operator' | 'trial' | 'restore'
+
+const TRIGGER_LABELLED_SUBJECTS: ReadonlySet<string> = new Set(
+  RETENTION_SUBJECT_RELEASES.flatMap(({ subjects }) => subjects),
+)
+
+/**
+ * The evidence subject for one run. Scheduled runs of a released subject use
+ * the bare subject, which is what scheduled completion is read from; every
+ * other trigger gets its own `subject:trigger`. Subjects released before policy
+ * 14 keep their single subject, so their existing evidence reads as before.
+ */
+export function retentionRunSubject(
+  subject: string,
+  trigger: RetentionRunTrigger,
+): string {
+  if (trigger === 'scheduled' || !TRIGGER_LABELLED_SUBJECTS.has(subject)) return subject
+  return `${subject}:${trigger}`
+}
 
 export async function openRetentionRun(
   db: Database,

@@ -7,8 +7,12 @@ import type {
   ReplyVoiceSettings,
   ResolvedReplyVoice,
 } from '#/shared/reply-library/reply-voice'
+import {
+  BUILTIN_REPLY_VOICE_LANGUAGE_GROUPS,
+  type BuiltinReplyVoiceLanguageGroup,
+} from '#/shared/reply-library/reply-voice-language-groups'
 
-export type VoiceLanguage = 'en-Latn' | 'es-Latn'
+export type VoiceLanguage = BuiltinReplyVoiceLanguageGroup
 export type VoiceListKey =
   | 'positiveText'
   | 'positiveRatingOnly'
@@ -34,6 +38,21 @@ export type VoiceDraft = Readonly<{
   lists: Record<VoiceLanguage, Record<VoiceListKey, string>>
 }>
 
+export const VOICE_LANGUAGES: readonly Readonly<{
+  value: VoiceLanguage
+  label: string
+}>[] = [
+  { value: 'en-Latn', label: 'English' },
+  { value: 'es-Latn', label: 'Español' },
+  { value: 'bg-Cyrl', label: 'Български' },
+]
+export const LEGACY_VOICE_LANGUAGES = VOICE_LANGUAGES.filter(
+  ({ value }) => value !== 'bg-Cyrl',
+)
+
+export const voiceLanguageLabel = (language: VoiceLanguage): string =>
+  VOICE_LANGUAGES.find(({ value }) => value === language)?.label ?? language
+
 export const GREETINGS = [
   { value: 'hi', label: 'Hi' },
   { value: 'hello', label: 'Hello' },
@@ -57,7 +76,7 @@ const lines = (values: readonly string[]) => values.join('\n')
 
 export function initialVoiceDraft(voice: ResolvedReplyVoice): VoiceDraft {
   const lists = Object.fromEntries(
-    (['en-Latn', 'es-Latn'] as const).map((language) => {
+    BUILTIN_REPLY_VOICE_LANGUAGE_GROUPS.map((language) => {
       const locale = voice.localized[language]
       return [
         language,
@@ -204,7 +223,7 @@ function localizedChanges(
   saved: VoiceDraft,
 ): SaveReplyVoiceInput['localized'] {
   const changed: NonNullable<SaveReplyVoiceInput['localized']> = {}
-  for (const language of ['en-Latn', 'es-Latn'] as const) {
+  for (const language of BUILTIN_REPLY_VOICE_LANGUAGE_GROUPS) {
     const locale = localizedLanguageChanges(draft.lists[language], saved.lists[language])
     if (locale) changed[language] = locale
   }
@@ -232,17 +251,12 @@ function draftSettings(draft: VoiceDraft): ReplyVoiceSettings {
   }
 }
 
-export function voiceSaveInput(
-  propertyId: string,
-  scope: SaveReplyVoiceInput['scope'],
-  draft: VoiceDraft,
-  saved: VoiceDraft,
-  library: ReplyLibraryDto,
-): SaveReplyVoiceInput {
+type VoiceChanges = Pick<SaveReplyVoiceInput, 'set' | 'reset' | 'localized'>
+
+function voiceChanges(draft: VoiceDraft, saved: VoiceDraft): VoiceChanges {
   const next = draftSettings(draft)
   const previous = draftSettings(saved)
   const set: SaveReplyVoiceInput['set'] = {}
-  const reset: ReplyVoiceField[] = []
   const nullable = new Set<ReplyVoiceField>([
     'businessNameShort',
     'signerName',
@@ -259,13 +273,142 @@ export function voiceSaveInput(
       : next[field]
   }
   const localized = localizedChanges(draft, saved)
+  return { set, reset: [], ...(localized ? { localized } : {}) }
+}
+
+/** The original editor uses account defaults for the only property. */
+export function legacyVoiceSaveInput(
+  propertyId: string,
+  propertyCount: number,
+  draft: VoiceDraft,
+  saved: VoiceDraft,
+  library: ReplyLibraryDto,
+): SaveReplyVoiceInput {
+  const scope = propertyCount > 1 ? 'property' : 'account'
   return {
     propertyId,
     scope,
-    set,
-    reset,
-    ...(localized ? { localized } : {}),
-    expectedVersion:
-      scope === 'property' ? library.voiceVersion.property : library.voiceVersion.account,
+    ...voiceChanges(draft, saved),
+    expectedVersion: library.voiceVersion[scope],
   }
+}
+
+/** The ordinary save: only the fields edited here, written at this property. */
+export function propertyVoiceSaveInput(
+  propertyId: string,
+  draft: VoiceDraft,
+  saved: VoiceDraft,
+  library: ReplyLibraryDto,
+): SaveReplyVoiceInput {
+  return {
+    propertyId,
+    scope: 'property',
+    ...voiceChanges(draft, saved),
+    expectedVersion: library.voiceVersion.property,
+  }
+}
+
+/**
+ * The deliberate account save. Only the confirmed Account defaults action calls
+ * this: the confirmation flag is what lets the server write account scope.
+ */
+export function accountDefaultsSaveInput(
+  propertyId: string,
+  draft: VoiceDraft,
+  saved: VoiceDraft,
+  library: ReplyLibraryDto,
+): SaveReplyVoiceInput {
+  return {
+    propertyId,
+    scope: 'account',
+    ...voiceChanges(draft, saved),
+    expectedVersion: library.voiceVersion.account,
+    confirmAccountDefaults: true,
+  }
+}
+
+export function voiceSaveHasChanges(input: SaveReplyVoiceInput): boolean {
+  return (
+    Object.keys(input.set).length > 0 ||
+    input.reset.length > 0 ||
+    input.localized !== undefined
+  )
+}
+
+type DraftScalarKey = Exclude<keyof VoiceDraft, 'lists' | 'language'>
+
+/**
+ * Moves an open draft onto newly read settings. A field the admin edited keeps
+ * the edit; every untouched field takes the newer saved value. The admin still
+ * reviews and saves the result: nothing here writes.
+ */
+export function rebaseVoiceDraft(
+  draft: VoiceDraft,
+  previous: VoiceDraft,
+  next: VoiceDraft,
+): Readonly<{ draft: VoiceDraft; saved: VoiceDraft }> {
+  const pick = <T>(edited: T, before: T, after: T): T =>
+    same(edited, before) ? after : edited
+  const scalars = Object.fromEntries(
+    (Object.keys(next) as (keyof VoiceDraft)[])
+      .filter((key): key is DraftScalarKey => key !== 'lists' && key !== 'language')
+      .map((key) => [key, pick(draft[key], previous[key], next[key])]),
+  ) as Pick<VoiceDraft, DraftScalarKey>
+  const lists = Object.fromEntries(
+    BUILTIN_REPLY_VOICE_LANGUAGE_GROUPS.map((language) => [
+      language,
+      Object.fromEntries(
+        WORDING_LISTS.map(({ key }) => [
+          key,
+          pick(
+            draft.lists[language][key],
+            previous.lists[language][key],
+            next.lists[language][key],
+          ),
+        ]),
+      ),
+    ]),
+  ) as VoiceDraft['lists']
+  return { saved: next, draft: { ...scalars, language: draft.language, lists } }
+}
+
+const OWNED_FIELD_LABEL: Readonly<Record<ReplyVoiceField, string>> = {
+  useFirstName: 'First-name greeting',
+  privacyMode: 'Health privacy mode',
+  greetingStyle: 'Greetings',
+  businessNameShort: 'Business name',
+  signerName: 'Signer',
+  signerTitle: 'Signer title',
+  contact: 'Contact',
+  emojiMode: 'Emoji',
+  emojiSet: 'Emoji choice',
+  visitWordKey: 'Visit word',
+}
+
+/** The values this property sets itself, which account defaults do not reach. */
+export function propertyOwnedVoiceFields(voice: ResolvedReplyVoice): readonly string[] {
+  const fields = (Object.keys(OWNED_FIELD_LABEL) as ReplyVoiceField[])
+    .filter((field) => voice[field].source === 'property')
+    .map((field) => OWNED_FIELD_LABEL[field])
+  const languages = BUILTIN_REPLY_VOICE_LANGUAGE_GROUPS.filter((language) => {
+    const locale = voice.localized[language]
+    return [
+      ...Object.values(locale.closings),
+      locale.contactSentences,
+      locale.signOffWords.positive,
+      locale.signOffWords.negative,
+    ].some(({ source }) => source === 'property')
+  }).map((language) => `${voiceLanguageLabel(language)} wording`)
+  return [...fields, ...languages]
+}
+
+/** Plain names of what a save changes, for the account confirmation. */
+export function changedVoiceLabels(input: SaveReplyVoiceInput): readonly string[] {
+  const fields = (Object.keys(OWNED_FIELD_LABEL) as ReplyVoiceField[])
+    .filter((field) => Object.hasOwn(input.set, field))
+    .map((field) => OWNED_FIELD_LABEL[field])
+  const languages = BUILTIN_REPLY_VOICE_LANGUAGE_GROUPS.filter(
+    (language) => input.localized?.[language] !== undefined,
+  ).map((language) => `${voiceLanguageLabel(language)} wording`)
+  return [...fields, ...languages]
 }

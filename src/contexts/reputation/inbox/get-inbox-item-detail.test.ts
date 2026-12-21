@@ -44,6 +44,8 @@ const inertDeps = {
   responseTargetStore: {
     getCycleTarget: async () => null,
   } as unknown as ResponseTargetStore,
+  // No source metadata: every review detail here stays the ordinary one.
+  readReplyDetailInputs: async () => ({ status: 'unavailable' as const }),
   clock: () => FIXED_TIME,
 }
 

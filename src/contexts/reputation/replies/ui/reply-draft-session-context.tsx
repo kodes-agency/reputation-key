@@ -25,6 +25,7 @@ import { mapReplyLanguageMetadata } from '#/shared/reply-language-catalogue'
 type DraftingDetail = Readonly<{
   item: Readonly<{ id: string }>
   replyDraftingAvailable?: boolean
+  replyEditor?: object
   reply: object | null
   reviewText?: string | null
   reviewRating?: number | null
@@ -91,7 +92,12 @@ export function useRestoreDraftSession({
 }
 
 export function backgroundDraftTarget(detail: DraftingDetail | null) {
-  if (!detail?.replyDraftingAvailable || detail.reply || !detail.reviewText?.trim())
+  if (
+    detail?.replyEditor ||
+    !detail?.replyDraftingAvailable ||
+    detail.reply ||
+    !detail.reviewText?.trim()
+  )
     return null
   const language = detail.propertyDefaultReplyLanguage ?? detail.reviewReplyLanguage
   const mapped = mapReplyLanguageMetadata(language)
@@ -147,7 +153,9 @@ export function ReplyDraftSessionProvider({
   useEffect(() => {
     session.seedFrame(currentDetail?.replyBodyFrame ?? null)
   }, [session, currentDetail?.replyBodyFrame])
-  const draftingAvailable = currentDetail?.replyDraftingAvailable
+  const draftingAvailable = currentDetail?.replyEditor
+    ? false
+    : currentDetail?.replyDraftingAvailable
   useEffect(() => {
     if (draftingAvailable === false) session.dismiss()
   }, [session, draftingAvailable])
