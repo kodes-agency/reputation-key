@@ -30,8 +30,8 @@ const CONDITIONAL =
   / (?:if|could have|might have|would have|nearly|almost|nobody|no one|ако|за малко|никой|si hubiera|casi|nadie) /u
 // A hypothetical may govern several coordinated verbs. Do not lose the
 // condition between "what if I slipped" and "and broke my arm".
-const CONDITIONAL_SEQUENCE =
-  /^ +(?:if|ако|si hubiera) | (?:what if|imagine if|could have|might have|would have) /u
+const LEADING_CONDITION = /^ +(?:if|ако|si hubiera) /u
+const HYPOTHETICAL = / (?:what if|imagine if|could have|might have|would have) /u
 const DENIED_INJURY =
   / (?:did not|didn t|never|not|no|не|nunca) (?:actually |really |си |се |изобщо |realmente )?$/u
 const DECLINED =
@@ -95,7 +95,7 @@ export function reportsEmergencyInjury(
       // "So I went" starts a new event. Preserve the negation across
       // "never bled so much that I needed stitches".
       .flatMap((part) =>
-        CONDITIONAL_SEQUENCE.test(part)
+        LEADING_CONDITION.test(part) || HYPOTHETICAL.test(part)
           ? [part]
           : part.split(
               / (?:and|so(?= (?:i|we|he|she|they|my|our|staff|the|an?|someone) )|y|por eso|и|така че) /u,

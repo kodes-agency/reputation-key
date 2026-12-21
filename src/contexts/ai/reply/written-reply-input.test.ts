@@ -393,6 +393,10 @@ describe('staged reply v3 reviews reporting an injury that needed emergency care
     ['en-Latn', 'I cut my finger. My husband was sent to urgent care for his asthma.'],
     ['en-Latn', 'What if I fell, cut my arm and had to go to the ER?'],
     ['en-Latn', 'What if I slipped and broke my arm and needed stitches?'],
+    [
+      'en-Latn',
+      'I kept thinking what if I slipped and broke my arm and needed stitches?',
+    ],
     ['en-Latn', 'If a child fell and cut his hand and needed stitches, who would pay?'],
     [
       'en-Latn',

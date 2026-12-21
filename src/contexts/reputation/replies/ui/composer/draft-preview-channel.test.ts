@@ -221,7 +221,7 @@ describe('readDraftChannel: rejects before showing a preview', () => {
   const cases: ReadonlyArray<readonly [string, string | Uint8Array, string]> = [
     ['not JSON', 'SECRET-WORDS\n', 'malformed'],
     ['a blank line', `${attached}\n`, 'malformed'],
-    ['CRLF', attached.replace('\n', '\r\n'), 'malformed'],
+    ['CRLF', attached.replaceAll('\n', '\r\n'), 'malformed'],
     ['a byte-order mark', `\uFEFF${attached}`, 'malformed'],
     [
       'invalid UTF-8',

@@ -765,6 +765,17 @@ describe('words to keep out of the reply', () => {
     expectManual(serious(spans), bugs)
   })
 
+  it('keeps repeated privacy markers out of evidence on both sides of real words', () => {
+    const sentences = sentencesOf('Lovely staff.', '🐛 [PERSON] bed bugs [PERSON]')
+    expectVerified(serious([span(2, 11, 19)], sentences), 'serious')
+    expectManual(serious([span(2, 3, 9)], sentences), sentences)
+    expectManual(serious([span(2, 21, 27)], sentences), sentences)
+    const onlyMarkers = sentencesOf(
+      '[PERSON] [CONTACT] [ADDRESS] [FINANCIAL] [IDENTIFIER] [SECRET]',
+    )
+    expectManual(run(decision(), onlyMarkers), onlyMarkers)
+  })
+
   it('counts span offsets in characters, not UTF-16 units', () => {
     // 🐛 is one code point and two UTF-16 units: the sentence has 11 code points
     // and a UTF-16 length of 12. Counted in UTF-16 units, 6 to 11 would be " bugs".

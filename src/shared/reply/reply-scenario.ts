@@ -161,9 +161,9 @@ const PRIMARY_KIND: Readonly<Record<WrittenScenario, PointKind | null>> = {
 // ─── Source and evidence ────────────────────────────────────────────────────
 
 function placeholderPattern(): RegExp {
-  const escaped = AI_CLOSED_PLACEHOLDERS.map((p) => p.replace(/[[\]]/gu, '\\$&')).join(
-    '|',
-  )
+  const escaped = AI_CLOSED_PLACEHOLDERS.map((p) =>
+    p.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'),
+  ).join('|')
   // Built from the fixed redaction placeholder list, never from input.
   // eslint-disable-next-line security/detect-non-literal-regexp
   return new RegExp(escaped, 'gu')
