@@ -1,4 +1,12 @@
 import { z } from 'zod/v4'
+import {
+  type ReplyDraftingV3Binding,
+  isReplyDraftingV3Binding,
+  boundReplyStage,
+  replyStageProfile,
+  REPLY_REPAIR_FAULTS,
+  orderedReplyRepairFaults,
+} from '../domain/reply-drafting-v3'
 
 export const AI_REVIEW_ROUTE_MAX_BYTES = 65_536 as const
 export const AI_INTERNAL_RESPONSE_MAX_BYTES = 65_536 as const
@@ -60,6 +68,9 @@ const concreteLanguageSchema = z.object({ tag: safeId, templateGroup: safeId }).
 export const aiExecutionBindingSchema = z
   .object({
     replyDraftingV2: replyDraftingV2BindingSchema.optional(),
+    replyDraftingV3: z
+      .custom<ReplyDraftingV3Binding>(isReplyDraftingV3Binding)
+      .optional(),
     authorizationLineageId: canonicalUuid,
     noticeVersion: safeId,
     noticeDigest: digest,
@@ -255,6 +266,20 @@ function validatePropertyDescriptor(
   value: PropertyDescriptor,
   context: z.RefinementCtx,
 ): void {
+  if (
+    value.binding.replyDraftingV3 ||
+    replyStageProfile(value.binding.operationProfileVersion)
+  ) {
+    if (
+      value.route !== 'reply-suggestion' ||
+      !boundReplyStage(value.binding) ||
+      value.callerDeadlineEpochMillis !==
+        value.binding.replyDraftingV3.deadlineEpochMillis ||
+      value.callerDeadlineEpochMillis > value.observedContentExpiresAtEpochMillis
+    ) {
+      context.addIssue({ code: 'custom', message: 'invalid stage or deadline' })
+    }
+  }
   const profileFields = [
     'redactionProfileVersion',
     'outputLeakageProfileVersion',
@@ -421,11 +446,22 @@ export const aiSettlementRequestSchema = z
     outputTokens: nonnegative,
     reasoningTokens: nonnegative,
     retryAfterSeconds: z.union([z.number().int().min(1).max(300), z.null()]),
+    replyRepairFaults: z
+      .array(z.enum(REPLY_REPAIR_FAULTS))
+      .min(1)
+      .max(REPLY_REPAIR_FAULTS.length)
+      .refine(orderedReplyRepairFaults)
+      .optional(),
   })
   .strict()
   .superRefine((value, context) => {
     if (
       hasInconsistentSettlementUsage(value) ||
+      (value.replyRepairFaults !== undefined &&
+        (value.disposition !== 'output_invalid' ||
+          value.reportedDisposition !== 'success' ||
+          !value.usageKnown ||
+          value.providerRetryable)) ||
       (value.disposition === 'no_dispatch' &&
         (value.usageKnown ||
           hasUsageTokens(value) ||

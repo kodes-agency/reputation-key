@@ -1,3 +1,5 @@
+import { replyScenarioDecisionSchema } from '#/shared/reply/reply-scenario'
+import { replyDraftingV3OutputSchema } from '#/shared/reply/reply-drafting-v3'
 import { replyDraftingV2OutputSchema } from '#/shared/reply/schema'
 import { z } from 'zod/v4'
 import { REVIEW_ANALYSIS_V3_PROVIDER_ANSWER_SCHEMA } from '../analysis/review-analysis-v3'
@@ -36,6 +38,8 @@ export const AI_ROUTE_OUTPUT_JSON_SCHEMAS = Object.freeze({
     REVIEW_ANALYSIS_V3_PROVIDER_ANSWER_SCHEMA,
   ),
   'reply-suggestion-v2': deriveAiRouteOutputJsonSchema(replyDraftingV2OutputSchema),
+  'reply-scenario-v1': deriveAiRouteOutputJsonSchema(replyScenarioDecisionSchema),
+  'reply-suggestion-v3': deriveAiRouteOutputJsonSchema(replyDraftingV3OutputSchema),
   'synthetic-canary': deriveAiRouteOutputJsonSchema(AI_SYNTHETIC_CANARY_OUTPUT_SCHEMA),
 })
 

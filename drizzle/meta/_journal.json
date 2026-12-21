@@ -1269,6 +1269,55 @@
       "when": 1804079808000,
       "tag": "0180_review_reply_input_rotation",
       "breakpoints": true
+    },
+    {
+      "idx": 181,
+      "version": "7",
+      "when": 1804179808000,
+      "tag": "0181_reply_input_scope_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 182,
+      "version": "7",
+      "when": 1804279808000,
+      "tag": "0182_reply_selection_source_guard",
+      "breakpoints": true
+    },
+    {
+      "idx": 183,
+      "version": "7",
+      "when": 1804379808000,
+      "tag": "0183_validate_reply_selection_source",
+      "breakpoints": true
+    },
+    {
+      "idx": 184,
+      "version": "7",
+      "when": 1804479808000,
+      "tag": "0184_reply_delivery_protection",
+      "breakpoints": true
+    },
+    {
+      "idx": 185,
+      "version": "7",
+      "when": 1804579808000,
+      "tag": "0185_validate_reply_delivery_protection",
+      "breakpoints": true
+    },
+    {
+      "idx": 186,
+      "version": "7",
+      "when": 1804679808000,
+      "tag": "0186_reply_v3_measurement_contract",
+      "breakpoints": true
+    },
+    {
+      "idx": 187,
+      "version": "7",
+      "when": 1804779808000,
+      "tag": "0187_validate_reply_v3_measurement",
+      "breakpoints": true
     }
   ]
 }

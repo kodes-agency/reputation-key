@@ -15,6 +15,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { sql } from 'drizzle-orm'
 import { Queue } from 'bullmq'
 import { getDb } from '#/shared/db'
+import { RETENTION_POLICY_VERSION } from '#/shared/db/retention/evidence'
 import {
   acquireRedisTestLease,
   type RedisTestLease,
@@ -106,7 +107,6 @@ describe('quarantine TTL sweep (BQC-7.8, integration)', () => {
     expect(evidence.rows).toHaveLength(1)
     expect(evidence.rows[0]).toMatchObject({ outcome: 'completed' })
     expect(Number(evidence.rows[0].rows_deleted)).toBe(1)
-    // RETENTION_POLICY_VERSION 13: the Google permit subject arrived.
-    expect(Number(evidence.rows[0].policy_version)).toBe(13)
+    expect(Number(evidence.rows[0].policy_version)).toBe(RETENTION_POLICY_VERSION)
   })
 })

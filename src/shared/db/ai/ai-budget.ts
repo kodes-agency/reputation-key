@@ -6,13 +6,27 @@ import {
   aiOperations,
   aiOrganizationCostWindows,
 } from '#/shared/db/schema'
-import { AI_OPERATION_PROFILES } from '#/shared/ai-operation/ai-operation-profiles'
+import {
+  AI_OPERATION_PROFILES,
+  AI_PROVIDER_DEPLOYMENT_PROFILE,
+  type AiOperationProfile,
+} from '#/shared/ai-operation/ai-operation-profiles'
 import { operationProviderPairing } from '#/shared/ai-operation/ai-operation-provider-pairings'
+import { REPLY_DRAFTING_V3 } from '#/shared/domain/reply-drafting-v3'
+import { canonicalizeRfc8785 } from '#/shared/json/canonical-json'
+import { openAiAttestationOf } from '#/shared/ai-provider-profile/ai-openai-provider-attestation'
+import {
+  providerRequestProfileOf,
+  type AiOperationProviderPairing,
+} from '#/shared/ai-provider-profile/ai-provider-attestations'
 import {
   AI_PROVIDER_IDS,
   type AiProviderId,
 } from '#/shared/ai-provider-profile/ai-provider-ids'
-import { maximumCostMicrosWith } from '#/shared/ai-provider-profile/ai-provider-pricing'
+import {
+  maximumCostMicrosWith,
+  type AiProviderPriceCatalogue,
+} from '#/shared/ai-provider-profile/ai-provider-pricing'
 import { priceCatalogueOfProvider } from '#/shared/ai-provider-profile/ai-provider-pricing-registry'
 
 export type AiBudgetTx = Parameters<Parameters<Database['transaction']>[0]>[0]
@@ -70,7 +84,10 @@ type AiBudgetDependencies = Readonly<{
 export const ORGANIZATION_MONTHLY_CAP_MICROS = 50_000_000
 const RESERVATION_TTL_INTERVAL = '15 minutes'
 
-function profileForRoute(routeKey: string, operationProfileVersion?: string) {
+function profileForRoute(
+  routeKey: string,
+  operationProfileVersion?: string,
+): AiOperationProfile | undefined {
   return AI_OPERATION_PROFILES.find(
     (profile) =>
       profile.sourceRoute === routeKey &&
@@ -123,6 +140,168 @@ function reservationFor(
   )
 }
 
+/**
+ * What a new reply stage operation records about the request it may make. Every
+ * column is pre-existing; the operation store writes them at claim.
+ */
+export type ReplyStageLineage = Readonly<{
+  operationProfileVersion: string | null
+  capabilityRuntimeProfileVersion: string | null
+  providerDeploymentProfileVersion: string | null
+  providerId: string | null
+  providerModel: string | null
+  providerRequestProfileVersion: string | null
+  providerRequestProfileDigest: string | null
+}>
+
+/** Money one reply stage reserves, and what else must fit beside it without being reserved. */
+export type ReplyStageMoney = Readonly<{
+  reservedMicros: number
+  headroomMicros: number
+}>
+
+const REPLY_STAGE_OPERATIONS: ReadonlySet<string> = new Set([
+  REPLY_DRAFTING_V3.classifier.operation,
+  REPLY_DRAFTING_V3.writer.operation,
+])
+
+function isReplyStageOperation(profileVersion: string | null | undefined): boolean {
+  return typeof profileVersion === 'string' && REPLY_STAGE_OPERATIONS.has(profileVersion)
+}
+
+/**
+ * The deployed pairing and sealed price a reply stage runs under, from the
+ * operation's own recorded lineage, or null. Nothing defaults: the profile,
+ * runtime, deployment, provider, model, request profile and attestation digest
+ * must each be recorded and match the one the served deployment names, and the
+ * registry's price must be the price that attestation seals. The reply stages
+ * are attested for OpenAI alone; any other provider has no attestation here.
+ */
+function deployedReplyStage(
+  profile: AiOperationProfile,
+  lineage: ReplyStageLineage,
+): Readonly<{
+  pricing: AiProviderPriceCatalogue
+  pairing: AiOperationProviderPairing
+}> | null {
+  if (
+    lineage.operationProfileVersion !== profile.profileVersion ||
+    lineage.capabilityRuntimeProfileVersion !== profile.capabilityRuntimeProfileVersion ||
+    lineage.providerDeploymentProfileVersion !==
+      profile.providerDeploymentProfileVersion ||
+    profile.providerDeploymentProfileVersion !==
+      AI_PROVIDER_DEPLOYMENT_PROFILE.profileVersion ||
+    lineage.providerId !== 'openai'
+  ) {
+    return null
+  }
+  const providerId: AiProviderId = lineage.providerId
+  const attestation = openAiAttestationOf(profile)
+  const pairing = operationProviderPairing(profile.profileVersion, providerId)
+  const request = providerRequestProfileOf(attestation)
+  const pricing = priceCatalogueOfProvider(providerId)
+  if (
+    pairing === null ||
+    pairing.attestationDigest !== attestation.digest ||
+    AI_PROVIDER_DEPLOYMENT_PROFILE.providers[providerId] !== attestation.digest ||
+    lineage.providerModel !== request.model ||
+    lineage.providerRequestProfileVersion !== request.version ||
+    lineage.providerRequestProfileDigest !== request.digest ||
+    pricing === null ||
+    pricing.modelSnapshot !== attestation.model ||
+    canonicalizeRfc8785(pricing) !== canonicalizeRfc8785(attestation.pricing)
+  ) {
+    return null
+  }
+  return { pricing, pairing }
+}
+
+function replyStageMaximum(
+  profile: AiOperationProfile,
+  deployed: NonNullable<ReturnType<typeof deployedReplyStage>>,
+  providerPayloadBytes: number,
+): number {
+  return maximumCostMicrosWith(
+    deployed.pricing,
+    {
+      staticTokenBearingBytes:
+        deployed.pairing.staticTokenBearing.bytes +
+        replyDynamicDeveloperBytes(profile.profileVersion),
+      maxOutputTokens: profile.maxOutputTokens,
+    },
+    providerPayloadBytes,
+  )
+}
+
+/**
+ * The money a new reply stage reserves and the headroom its admission requires.
+ * A writer or repair reserves its own maximum and needs nothing more. A
+ * classifier reserves its own maximum and additionally requires room for the
+ * full approved first writer maximum (the writer's pairing, its dynamic
+ * instructions and its whole payload limit), priced under the classifier's own
+ * recorded provider lineage, so a classification that could never be written is
+ * refused before it spends. The writer is not reserved: it competes again at its
+ * own admission. Null when either stage has no deployed, priced pairing.
+ */
+export function replyStageMoney(
+  profile: AiOperationProfile,
+  lineage: ReplyStageLineage,
+  providerPayloadBytes: number,
+): ReplyStageMoney | null {
+  if (!isReplyStageOperation(profile.profileVersion)) return null
+  const deployed = deployedReplyStage(profile, lineage)
+  if (deployed === null) return null
+  const reservedMicros = replyStageMaximum(profile, deployed, providerPayloadBytes)
+  if (profile.profileVersion !== REPLY_DRAFTING_V3.classifier.operation) {
+    return { reservedMicros, headroomMicros: 0 }
+  }
+  const writer = AI_OPERATION_PROFILES.find(
+    (candidate) => candidate.profileVersion === REPLY_DRAFTING_V3.writer.operation,
+  )
+  if (writer === undefined || writer.sourceRoute !== profile.sourceRoute) return null
+  const writerDeployed = deployedReplyStage(writer, {
+    ...lineage,
+    operationProfileVersion: writer.profileVersion,
+  })
+  if (writerDeployed === null) return null
+  return {
+    reservedMicros,
+    headroomMicros: replyStageMaximum(
+      writer,
+      writerDeployed,
+      writer.providerPayloadByteLimit,
+    ),
+  }
+}
+
+/**
+ * What one admission reserves and what the window must hold beside it. A new
+ * reply stage is priced only from its exact recorded lineage (the requested
+ * version must be stated and match the row); anything else keeps the legacy
+ * pricing unchanged.
+ */
+function admissionMoney(
+  profile: AiOperationProfile,
+  requestedProfileVersion: string | undefined,
+  operation: ReplyStageLineage,
+  providerPayloadBytes: number,
+): ReplyStageMoney | null {
+  if (
+    isReplyStageOperation(profile.profileVersion) ||
+    isReplyStageOperation(operation.operationProfileVersion)
+  ) {
+    return requestedProfileVersion === profile.profileVersion
+      ? replyStageMoney(profile, operation, providerPayloadBytes)
+      : null
+  }
+  const reservedMicros = reservationFor(
+    profile,
+    operation.providerId,
+    providerPayloadBytes,
+  )
+  return reservedMicros === null ? null : { reservedMicros, headroomMicros: 0 }
+}
+
 export function createAiBudgetControl(
   dependencies: AiBudgetDependencies,
 ): AiBudgetControl {
@@ -147,6 +326,12 @@ export function createAiBudgetControl(
           providerId: aiOperations.providerId,
           reservedMicros: aiOperations.reservedMicros,
           costWindowId: aiOperations.costWindowId,
+          operationProfileVersion: aiOperations.operationProfileVersion,
+          capabilityRuntimeProfileVersion: aiOperations.capabilityRuntimeProfileVersion,
+          providerDeploymentProfileVersion: aiOperations.providerDeploymentProfileVersion,
+          providerModel: aiOperations.providerModel,
+          providerRequestProfileVersion: aiOperations.providerRequestProfileVersion,
+          providerRequestProfileDigest: aiOperations.providerRequestProfileDigest,
         })
         .from(aiOperations)
         .where(
@@ -194,12 +379,18 @@ export function createAiBudgetControl(
         return { ok: false, code: 'kill_switch' }
       }
 
-      const reservedMicros = reservationFor(
+      const money = admissionMoney(
         profile,
-        operation.providerId,
+        input.operationProfileVersion,
+        operation,
         input.providerPayloadBytes,
       )
-      if (reservedMicros === null) return { ok: false, code: 'capability_unavailable' }
+      if (money === null) return { ok: false, code: 'capability_unavailable' }
+      const { reservedMicros } = money
+      const requiredMicros = reservedMicros + money.headroomMicros
+      if (!Number.isSafeInteger(requiredMicros)) {
+        return { ok: false, code: 'capability_unavailable' }
+      }
       const now = dependencies.now()
       const startsAt = sql<Date>`date_trunc('month', ${now}::timestamptz)`
       const windowId = dependencies.idGen()
@@ -229,7 +420,9 @@ export function createAiBudgetControl(
           and(
             eq(aiOrganizationCostWindows.organizationId, input.organizationId),
             eq(aiOrganizationCostWindows.windowStart, startsAt),
-            sql`${aiOrganizationCostWindows.reservedMicros} + ${aiOrganizationCostWindows.settledMicros} + ${reservedMicros} <= ${aiOrganizationCostWindows.capMicros}`,
+            // One statement under the window's row lock: the reservation and any
+            // required headroom must fit together, but only the reservation is taken.
+            sql`${aiOrganizationCostWindows.reservedMicros} + ${aiOrganizationCostWindows.settledMicros} + ${requiredMicros} <= ${aiOrganizationCostWindows.capMicros}`,
           ),
         )
         .returning({ id: aiOrganizationCostWindows.id })
@@ -351,6 +544,7 @@ export async function reapStaleAiReservations(tx: AiBudgetTx): Promise<number> {
       .set({
         actualMicros,
         budgetSettledAt: sql`clock_timestamp()`,
+        draftSettlement: sql`CASE WHEN ${aiOperations.draftStage} IS NOT NULL THEN 'ambiguous' END`,
         updatedAt: sql`clock_timestamp()`,
       })
       .where(and(eq(aiOperations.id, operation.id), isNull(aiOperations.budgetSettledAt)))

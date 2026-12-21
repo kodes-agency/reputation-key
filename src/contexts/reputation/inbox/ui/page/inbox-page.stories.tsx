@@ -15,6 +15,7 @@ import {
 } from '../../../../../../.storybook/in-memory/inbox-container'
 import { makeInboxFns } from '../../../../../../.storybook/in-memory/inbox-fns'
 import { SidebarStoryProvider } from '../../../../../../.storybook/SidebarStoryProvider'
+import { inboxPageFrame } from './inbox-page.stories.decorators'
 import type { InboxCtx } from './inbox-types'
 import type { InboxPageNav } from './use-inbox-page'
 import type { InboxServerFns } from './types'
@@ -88,7 +89,7 @@ function InboxPageHarness({
       onNavigate={onNavigate}
       inboxFns={inboxFns}
       recordInboxVisit={recordInboxVisit}
-      scopeLabel={initialSearch.propertyId ? 'Hotel Elegance' : 'All properties'}
+      scopeLabel={initialSearch.propertyId ? 'Cedar Bay Lodge' : 'All properties'}
     />
   )
 }
@@ -97,23 +98,7 @@ const meta: Meta<typeof InboxPageV2> = {
   title: 'Pages/Inbox',
   component: InboxPageV2,
   tags: ['autodocs'],
-  parameters: {
-    layout: 'fullscreen',
-  },
-  decorators: [
-    (Story) => (
-      <div className="h-dvh min-h-[800px] w-full bg-background text-foreground">
-        {/* No sidebar is drawn here, so the provider holds the icon rail: the room
-           the Inbox lays its panes out beside (`use-inbox-compact-layout`). Open,
-           it would reserve 256 px for a sidebar that is not on screen. */}
-        <SidebarStoryProvider initiallyOpen={false}>
-          <main className="relative flex w-full flex-1 flex-col bg-background">
-            <Story />
-          </main>
-        </SidebarStoryProvider>
-      </div>
-    ),
-  ],
+  ...inboxPageFrame(SidebarStoryProvider),
 }
 export default meta
 type Story = StoryObj<typeof InboxPageV2>
@@ -135,7 +120,7 @@ export const Default: Story = {
 }
 
 const approvedProperties = [
-  { id: String(inboxTestIds.PROP), name: 'Hotel Elegance' },
+  { id: '20000000-0000-4000-8000-000000000091', name: 'Cedar Bay Lodge' },
   {
     id: 'prop-00000000-0000-0000-0000-000000000002',
     name: 'Rila Grand Hotel',
@@ -147,6 +132,7 @@ const approvedProperties = [
 ]
 
 const APPROVED_ITEM_ID = '10000000-0000-4000-8000-000000000101'
+const APPROVED_REPLY_INPUT_VERSION = '3c9e7a51-4d2b-4f86-9a0e-b7c1d2e3f4a5'
 const approvedItem: InboxItem = {
   ...makeInboxItem({
     id: APPROVED_ITEM_ID,
@@ -155,7 +141,8 @@ const approvedItem: InboxItem = {
     rating: 4,
   }),
   reviewerName: 'gezgin tekniker',
-  propertyName: 'Hotel Elegance',
+  propertyId: propertyId(approvedProperties[0]!.id),
+  propertyName: 'Cedar Bay Lodge',
   sourceDate: new Date('2026-08-19T07:07:00Z'),
   snippet:
     'Bulgaristanda nadir olarak gorulen Konforlu bir mekan ve konaklamada sabah kahvaltisi dahil',
@@ -201,7 +188,8 @@ approvedContainer.seed([
       rating: 5,
     }),
     reviewerName: 'Yozen Daud',
-    propertyName: 'Hotel Elegance',
+    propertyId: propertyId(approvedProperties[0]!.id),
+    propertyName: 'Cedar Bay Lodge',
     sourceDate: new Date('2026-08-20T12:20:00Z'),
     snippet: 'Прекрасен хотел и качествено обслужване.',
     contentAvailability: 'text',
@@ -261,28 +249,75 @@ const approvedDetail: InboxItemDetailResult = {
   },
   feedbackHandling: null,
   responseTarget: null,
+  // Direct fixture, kept apart from the mounted container regression
+  // (`inbox-page-reply-input.stories.tsx`): the current versions a detail read
+  // would carry for these words, with the languages the menu check expects.
+  replyInputVersion: APPROVED_REPLY_INPUT_VERSION,
+  replyDraftingAvailable: true,
+  replyEditor: {
+    status: 'current',
+    reviewId: String(approvedItem.sourceId),
+    propertyId: String(approvedItem.propertyId),
+    replyInputVersion: APPROVED_REPLY_INPUT_VERSION,
+    expectedReply: { id: '10000000-0000-4000-8000-000000000201', stateRevision: 1 },
+    observedCycle: 0,
+    voiceVersion: '5a0e3c9d27b14f6e8a1c0d2b3f4e5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f',
+    profileVersion: '6b1f4d0e38c25a7f9b2d1e3c4a5f6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a',
+    catalogueVersion: '7c2a5e1f49d36b8a0c3e2f4d5b6a7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b',
+    route: 'written',
+    localReason: null,
+    defaultTarget: { kind: 'property_default' },
+    guestLanguage: 'en-Latn-US',
+    propertyDefault: 'bg-Cyrl',
+    targets: [],
+    action: {
+      reviewId: String(approvedItem.sourceId),
+      expectedInputVersion: APPROVED_REPLY_INPUT_VERSION,
+      expectedReply: { id: '10000000-0000-4000-8000-000000000201', stateRevision: 1 },
+      observedCycle: 0,
+      origin: 'provider',
+      staleSelection: false,
+      warnings: [],
+      shorter: true,
+      shorterTarget: 'review_language',
+      decision: { kind: 'submit' },
+    },
+  },
 }
 
 const approvedFns: InboxServerFns = {
   ...makeInboxFns(approvedContainer),
   getInboxItemDetail: (async () =>
     approvedDetail) as unknown as InboxServerFns['getInboxItemDetail'],
-  generateReplySuggestion: (async ({
-    data,
-  }: Parameters<NonNullable<InboxServerFns['generateReplySuggestion']>>[0]) => {
-    const useReviewLanguage = data.targetLanguage.kind === 'review_language'
+  requestDraft: async ({ data }) => {
+    const editor = approvedDetail.replyEditor
+    if (
+      !editor ||
+      editor.status !== 'current' ||
+      data.v !== 3 ||
+      data.kind !== 'start' ||
+      data.target.kind === 'explicit'
+    )
+      throw Error('Expected the current draft request')
+    const useReviewLanguage = data.target.kind === 'review_language'
     return {
-      status: 'ready' as const,
-      profileVersion: 'reply-draft-v4' as const,
-      replyText: useReviewLanguage
+      status: 'writer_preview',
+      replyInputVersion: editor.replyInputVersion,
+      voiceVersion: editor.voiceVersion,
+      profileVersion: editor.profileVersion,
+      catalogueVersion: editor.catalogueVersion,
+      target: data.target,
+      languageTag: useReviewLanguage ? 'en-Latn-US' : 'bg-Cyrl',
+      guestLanguage: editor.guestLanguage,
+      text: useReviewLanguage
         ? 'Thank you for your kind review. We are glad you enjoyed the stay and breakfast.'
         : approvedDetail.reply!.text,
-      provenanceToken: 'storybook-signed-provenance',
-      expiresAtEpochMillis: Date.now() + 60_000,
-      baseReplyStateRevision: 1,
-      concreteLanguageTag: useReviewLanguage ? 'en-Latn-US' : 'bg-Cyrl',
+      credential: 'rv1.writer-preview-v1.story',
+      expiresAt: Date.now() + 60_000,
+      scenario: 'praise',
+      overrides: [],
     }
-  }) as unknown as NonNullable<InboxServerFns['generateReplySuggestion']>,
+  },
 }
 
 /** Approved middle + detail panel direction with multi-property, language, and AI states. */
@@ -299,7 +334,7 @@ export const ApprovedPanels: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.findAllByText('Hotel Elegance')).resolves.not.toHaveLength(0)
+    await expect(canvas.findAllByText('Cedar Bay Lodge')).resolves.not.toHaveLength(0)
     await expect(
       canvas.findByRole('textbox', { name: 'Public reply' }),
     ).resolves.toHaveValue(approvedDetail.reply!.text)
@@ -373,31 +408,31 @@ export const PropertyScope: Story = {
       return within(await page.findByRole('listbox'))
     }
 
-    // Needs reply 4 = Black Sea 1 + Hotel Elegance 2 + Rila 1.
+    // Needs reply 4 = Black Sea 1 + Cedar Bay Lodge 2 + Rila 1.
     let list = await openSelect('All properties')
     await waitFor(() =>
       expect(list.getAllByRole('option').map((option) => option.textContent)).toEqual([
         'All properties4',
         'Black Sea Residence1',
-        'Hotel Elegance2',
+        'Cedar Bay Lodge2',
         'Rila Grand Hotel1',
       ]),
     )
 
-    await userEvent.click(list.getByRole('option', { name: /hotel elegance/i }))
+    await userEvent.click(list.getByRole('option', { name: /cedar bay lodge/i }))
     await waitFor(() =>
       expect(canvas.getAllByRole('button', { name: /^Open review from/i })).toHaveLength(
         2,
       ),
     )
 
-    list = await openSelect('Hotel Elegance')
+    list = await openSelect('Cedar Bay Lodge')
     await waitFor(() =>
       expect(list.getByRole('option', { name: /all properties/i })).toHaveTextContent(
         'All properties4',
       ),
     )
-    expect(list.getByRole('option', { name: /hotel elegance/i })).toHaveAttribute(
+    expect(list.getByRole('option', { name: /cedar bay lodge/i })).toHaveAttribute(
       'aria-current',
       'true',
     )

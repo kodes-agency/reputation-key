@@ -1,4 +1,13 @@
-import { seedReply } from '../../../../contexts/reputation/replies/reply-seed.test-fixtures'
+import {
+  LEGACY_REPLY_SEED,
+  reviewedReplySeed,
+  seedReply,
+} from '../../../../contexts/reputation/replies/reply-seed.test-fixtures'
+import {
+  holdReviewedPublication,
+  reviewedBy,
+  type ReviewedPublicationHold,
+} from '../../../../contexts/reputation/replies/reviewed-publication-hold.test-fixtures'
 import { replyScopeEffects } from '#/contexts/reputation/public-api'
 // BQC-4.6 — no-fallback fault proof (real PostgreSQL + real Redis/BullMQ).
 //
@@ -18,7 +27,13 @@ import { replyScopeEffects } from '#/contexts/reputation/public-api'
 //       ambiguous. The retry performs one targeted read; absence remains
 //       ambiguous, schedules bounded reconciliation, and never authorizes a
 //       second write or alternate provider. The job then finishes because the
-//       recurring reconciler owns the durable state.
+//       recurring reconciler owns the durable state. The same route runs twice:
+//       once with legacy publication (no reviewed input), once after the
+//       reviewed-publication cutover, where the pending reply carries the
+//       guest input UUID its manager reviewed and the approval, claim and
+//       ambiguity are proved against it. The cutover case runs under the
+//       protected input and delivery triggers in a transaction that always
+//       rolls back; a legacy pending seed is refused there.
 //   (d) AGING/VISIBILITY — health metrics read the real parked state:
 //       oldestUnpublishedAgeMs > 0 for the unpublished event; quarantine
 //       count/age reflect the quarantined job; failedReason is content-safe.
@@ -53,7 +68,7 @@ import {
   acquireRedisTestLease,
   type RedisTestLease,
 } from '#/shared/testing/redis-test-lease'
-import { getDb } from '#/shared/db'
+import { getDb, type Database } from '#/shared/db'
 import { sha256Hex } from '#/shared/domain/sha256'
 import { deleteTestOrganizations } from '#/shared/testing/integration-helpers'
 import { createOutboxRepository } from '#/shared/outbox/infrastructure/outbox-repository'
@@ -85,6 +100,9 @@ import type { PublishReplyJobData } from '#/contexts/reputation/publication/repl
 import { createReviewRepository } from '#/contexts/reputation/reviews/review-repository.server'
 import { createReplyRepository } from '#/contexts/reputation/replies/reply-repository.server'
 import { createAtomicReplyCommandStore } from '#/contexts/reputation/replies/reply-command-store.server'
+import type { ReplyCommandStore } from '#/contexts/reputation/replies/reply-command-store.port.server'
+import { storedAiReviewSourceProvenance } from '#/contexts/reputation/reviews/ai-review-source.server'
+import type { AuthContext } from '#/shared/domain/auth-context'
 import { createGoogleReplyObservationStore } from '#/contexts/reputation/publication/google-reply-observation-store.server'
 import { createPublishReplyHandler } from '#/contexts/reputation/publication/publish-reply-job.server'
 import { createReplyPreReadForTests } from '#/contexts/reputation/publication/reply-pre-read.test-fixtures'
@@ -413,6 +431,133 @@ function publishJob(
   } as unknown as Job<PublishReplyJobData>
 }
 
+/** The manager who approves in the post-cutover case: a reply manager of ORG_C. */
+const MANAGER_C: AuthContext = {
+  organizationId: ORG_C,
+  userId: USER_C,
+  role: 'AccountAdmin',
+}
+
+/**
+ * makeReviewC() with the AI-source provenance Google's own content produces.
+ * Under the protected input trigger a stored digest the provider content does
+ * not reproduce is rewritten by the pre-read, which rotates the guest input
+ * and would end the cycle as source_changed before any provider write.
+ */
+function reviewWithProvenanceC(): Review {
+  const review = makeReviewC()
+  const provenance = storedAiReviewSourceProvenance({
+    text: review.text,
+    rating: review.rating,
+    languageCode: review.languageCode,
+    reviewedAtEpochMillis: review.reviewedAt.getTime(),
+    reviewerDisplayName: review.reviewerName,
+  })
+  return {
+    ...review,
+    aiSourceByteLength: provenance.byteLength,
+    aiSourceDigest: provenance.digest,
+  }
+}
+
+/** The Review's first sync: Google showed no reply. */
+async function recordFirstSyncC(
+  database: Database,
+  savedReview: Pick<Review, 'sourceEpoch' | 'sourceRevision'>,
+) {
+  const observationStore = createGoogleReplyObservationStore(database)
+  return observationStore.record({
+    organizationId: ORG_C,
+    propertyId: PROP_C,
+    reviewId: REVIEW_C,
+    sourceEpoch: savedReview.sourceEpoch,
+    materialReviewRevision: savedReview.sourceRevision,
+    readGeneration: await observationStore.allocateReadGeneration(),
+    observationKey: sha256Hex('bqc46-c-first-sync'),
+    source: 'provider_snapshot',
+    observedText: null,
+    providerUpdatedAt: null,
+    observedAt: NOW_C,
+    contentExpiresAt: new Date(NOW_C.getTime() + 24 * 60 * 60 * 1000),
+  })
+}
+
+/** The approved fact and publication intent of cycle 1 against that head. */
+function approvalFactsC(
+  savedReview: Pick<Review, 'sourceEpoch' | 'sourceRevision'>,
+  baseObservationRevision: number,
+) {
+  const named = {
+    replyId: REPLY_C,
+    reviewId: REVIEW_C,
+    propertyId: PROP_C,
+    organizationId: ORG_C,
+    userId: USER_C,
+  }
+  return {
+    lifecycleEvent: reviewReplyApproved({
+      ...named,
+      authorId: USER_C,
+      occurredAt: NOW_C,
+    }),
+    publicationIntent: reviewReplyPublicationRequested({
+      ...named,
+      publicationCycle: 1,
+      sourceEpoch: savedReview.sourceEpoch,
+      materialReviewRevision: savedReview.sourceRevision,
+      baseObservationRevision,
+      occurredAt: NOW_C,
+    }),
+  }
+}
+
+/** A 5xx is an ambiguous provider outcome: the request may have landed. */
+function gbp5xxC() {
+  return {
+    _tag: 'IntegrationError',
+    code: 'gbp_api_error',
+    message: 'GBP responded 503',
+    context: { status: 503 },
+  }
+}
+
+/** Google: the review exists with no reply echoed; the one write is a fake. */
+function googleReviewApiC(
+  replyToReview: GoogleReviewApiPort['replyToReview'],
+): GoogleReviewApiPort {
+  return {
+    listReviewsPage: async () => ({
+      reviews: [],
+      totalReviewCount: 0,
+      averageRating: null,
+      nextCursorRef: null,
+    }),
+    readReviewsHead: vi.fn(),
+    getReview: async () => ({
+      status: 'found',
+      review: {
+        reviewName: `${GOOGLE_LOCATION_PRIMARY_RESOURCE}/reviews/ext-bqc46-c-1`,
+        externalId: 'ext-bqc46-c-1',
+        externalLocationId: GOOGLE_LOCATION_PRIMARY_RESOURCE,
+        reviewerName: 'Jane Doe',
+        reviewerProfilePhotoUrl: null,
+        googleReviewUrl: null,
+        rating: 5,
+        text: 'Great place!',
+        translatedText: null,
+        languageCode: 'en',
+        reviewedAt: NOW_C,
+        sourceCreatedAt: NOW_C,
+        sourceUpdatedAt: null,
+        replyText: null,
+        replyUpdatedAt: null,
+      },
+    }),
+    discardReviewCursors: async () => {},
+    replyToReview,
+  }
+}
+
 describe('(c) provider (GBP) down (BQC-4.6)', () => {
   /** Children before the parent org (FK) so a crashed previous run re-seeds cleanly. */
   async function cleanOrgC(): Promise<void> {
@@ -478,80 +623,102 @@ describe('(c) provider (GBP) down (BQC-4.6)', () => {
     await db.execute(sql`DELETE FROM reviews WHERE organization_id = ${ORG_C}`)
   })
 
-  it('makes an ambiguous 5xx durable after readback without another provider write or fallback', async () => {
-    if (!redisAvailable) return
+  /**
+   * The rows the provider-5xx route starts from. `hold` absent: legacy
+   * publication on committed rows. `hold` present: after the reviewed
+   * cutover, inside a transaction that always rolls back, where the committed
+   * organization, Property and Google connection of this section are visible.
+   */
+  async function arrangeC(hold?: ReviewedPublicationHold) {
+    const database = hold?.db ?? db
+    // Reviewed publication compares the Review's source connection with the
+    // Property's current one. The committed Property has none; the cutover
+    // case binds it and the rollback takes it away again.
+    if (hold)
+      await hold.db.execute(sql`
+        UPDATE properties SET google_connection_id = ${CONN_C}
+        WHERE organization_id = ${ORG_C} AND id = ${PROP_C}
+      `)
     const reviewRepo = createReviewRepository(
-      db,
+      database,
       () => new Date(),
       undefined,
       replyScopeEffects,
     )
-    const replyRepo = createReplyRepository(db, () => new Date())
-    const savedReview = await reviewRepo.upsert(makeReviewC(), NOW_C)
+    const replyRepo = createReplyRepository(database, () => new Date())
+    const savedReview = await reviewRepo.upsert(
+      hold ? reviewWithProvenanceC() : makeReviewC(),
+      NOW_C,
+    )
     expect(savedReview).toMatchObject({ sourceEpoch: 0, sourceRevision: 1 })
     // The Review's first sync: Google showed no reply. A manager's approval is
     // authorized against that head, and the worker reads Google before it
     // claims, which a Review RepKey has never observed cannot survive (a first
     // head ends an authorization made before any head existed).
-    const observationStore = createGoogleReplyObservationStore(db)
-    const firstSync = await observationStore.record({
-      organizationId: ORG_C,
-      propertyId: PROP_C,
-      reviewId: REVIEW_C,
-      sourceEpoch: savedReview.sourceEpoch,
-      materialReviewRevision: savedReview.sourceRevision,
-      readGeneration: await observationStore.allocateReadGeneration(),
-      observationKey: sha256Hex('bqc46-c-first-sync'),
-      source: 'provider_snapshot',
-      observedText: null,
-      providerUpdatedAt: null,
-      observedAt: NOW_C,
-      contentExpiresAt: new Date(NOW_C.getTime() + 24 * 60 * 60 * 1000),
-    })
-    const pendingReply = await seedReply(getDb(), makeReplyC(), NOW_C)
-    // Identity authority itself is outside this provider-fault proof. The
-    // fixture grants the seeded manager explicitly; production composition
-    // injects the real transaction-bound, fail-closed authority.
-    const replyCommandStore = createAtomicReplyCommandStore(
-      db,
-      () => new Date(),
-      async () => true,
-      replyScopeEffects,
+    const firstSync = await recordFirstSyncC(database, savedReview)
+    // The manager's screen: one explicit read of the guest input shown with
+    // the review. Every later command carries this UUID; none reads a newer one.
+    const reviewedInput = hold ? await hold.displayedInput(ORG_C, REVIEW_C) : null
+    /** The real publish worker handler over this database handle. */
+    const handlerFor = (
+      replyCommandStore: ReplyCommandStore,
+      replyToReview: GoogleReviewApiPort['replyToReview'],
+    ) => {
+      const googleReviewApi = googleReviewApiC(replyToReview)
+      return createPublishReplyHandler({
+        replyRepo,
+        reviewRepo,
+        googleReviewApi,
+        googleConnectionStatus: { findStatus: async () => null },
+        googleReplyObservationStore: createGoogleReplyObservationStore(database),
+        readBeforePublish: createReplyPreReadForTests({
+          db: database,
+          googleReviewApi,
+          clock: () => new Date(),
+          newReviewId: () => REVIEW_C,
+          sourceEpoch: () => savedReview.sourceEpoch,
+        }),
+        replyCommandStore,
+        // A 503 is Google's answer, so the real request started a
+        // `reviews.reply` permit. The fake write creates none, and the real
+        // evidence reader would read that as never dispatched; this proof is
+        // about the uncertain path, so the evidence says what production would.
+        dispatchEvidence: { findDispatchEvidence: async () => 'possibly_dispatched' },
+        clock: () => PROVIDER_OBSERVED_AT_C,
+        logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
+        idGen: () => replyId('4d000000-0000-0000-0000-000000000099'),
+        staffPublicApi: {} as unknown as StaffPublicApi,
+      })
+    }
+    return { database, replyRepo, savedReview, firstSync, reviewedInput, handlerFor }
+  }
+
+  /** Approve, then fail the one provider write with a 5xx and retry it. */
+  async function provider5xxC(
+    arranged: Awaited<ReturnType<typeof arrangeC>>,
+    replyCommandStore: ReplyCommandStore,
+  ) {
+    const { database, replyRepo, savedReview, firstSync, reviewedInput } = arranged
+    const pendingReply = await seedReply(
+      database,
+      makeReplyC(),
+      NOW_C,
+      reviewedInput ? reviewedReplySeed(reviewedInput) : LEGACY_REPLY_SEED,
     )
     const authorizedReply = await replyCommandStore.markPublicationAuthorized(
       pendingReply,
       { status: 'approved', approvedBy: USER_C, approvedAt: NOW_C },
-      {
-        lifecycleEvent: reviewReplyApproved({
-          replyId: REPLY_C,
-          reviewId: REVIEW_C,
-          propertyId: PROP_C,
-          organizationId: ORG_C,
-          userId: USER_C,
-          authorId: USER_C,
-          occurredAt: NOW_C,
-        }),
-        publicationIntent: reviewReplyPublicationRequested({
-          replyId: REPLY_C,
-          reviewId: REVIEW_C,
-          propertyId: PROP_C,
-          organizationId: ORG_C,
-          userId: USER_C,
-          publicationCycle: 1,
-          sourceEpoch: savedReview.sourceEpoch,
-          materialReviewRevision: savedReview.sourceRevision,
-          baseObservationRevision: firstSync.observationRevision,
-          occurredAt: NOW_C,
-        }),
-      },
+      approvalFactsC(savedReview, firstSync.observationRevision),
       NOW_C,
+      reviewedInput ? reviewedBy(MANAGER_C, pendingReply, reviewedInput) : undefined,
     )
     expect(authorizedReply).not.toBeNull()
-    const authorization = await db.execute(sql`
+    const authorization = await database.execute(sql`
       SELECT publication_cycle::int AS "publicationCycle",
              source_epoch AS "sourceEpoch",
              material_review_revision::int AS "materialReviewRevision",
-             base_observation_revision::int AS "baseObservationRevision"
+             base_observation_revision::int AS "baseObservationRevision",
+             reviewed_input_version::text AS "reviewedInputVersion"
       FROM reply_publication_authorizations
       WHERE organization_id = ${ORG_C} AND reply_id = ${REPLY_C}
     `)
@@ -561,73 +728,15 @@ describe('(c) provider (GBP) down (BQC-4.6)', () => {
         sourceEpoch: 0,
         materialReviewRevision: 1,
         baseObservationRevision: firstSync.observationRevision,
+        reviewedInputVersion: reviewedInput,
       },
     ])
 
     // A 5xx is an ambiguous provider outcome: the request may have landed.
     // The next BullMQ attempt may read Google but can never repeat the write.
-    const gbp5xx = {
-      _tag: 'IntegrationError',
-      code: 'gbp_api_error',
-      message: 'GBP responded 503',
-      context: { status: 503 },
-    }
+    const gbp5xx = gbp5xxC()
     const replyToReview = vi.fn().mockRejectedValueOnce(gbp5xx)
-    const googleReviewApi: GoogleReviewApiPort = {
-      listReviewsPage: async () => ({
-        reviews: [],
-        totalReviewCount: 0,
-        averageRating: null,
-        nextCursorRef: null,
-      }),
-      readReviewsHead: vi.fn(),
-      getReview: async () => ({
-        status: 'found',
-        review: {
-          reviewName: `${GOOGLE_LOCATION_PRIMARY_RESOURCE}/reviews/ext-bqc46-c-1`,
-          externalId: 'ext-bqc46-c-1',
-          externalLocationId: GOOGLE_LOCATION_PRIMARY_RESOURCE,
-          reviewerName: 'Jane Doe',
-          reviewerProfilePhotoUrl: null,
-          googleReviewUrl: null,
-          rating: 5,
-          text: 'Great place!',
-          translatedText: null,
-          languageCode: 'en',
-          reviewedAt: NOW_C,
-          sourceCreatedAt: NOW_C,
-          sourceUpdatedAt: null,
-          replyText: null,
-          replyUpdatedAt: null,
-        },
-      }),
-      discardReviewCursors: async () => {},
-      replyToReview,
-    }
-    const handler = createPublishReplyHandler({
-      replyRepo,
-      reviewRepo,
-      googleReviewApi,
-      googleConnectionStatus: { findStatus: async () => null },
-      googleReplyObservationStore: createGoogleReplyObservationStore(db),
-      readBeforePublish: createReplyPreReadForTests({
-        db,
-        googleReviewApi,
-        clock: () => new Date(),
-        newReviewId: () => REVIEW_C,
-        sourceEpoch: () => savedReview.sourceEpoch,
-      }),
-      replyCommandStore,
-      // A 503 is Google's answer, so the real request started a
-      // `reviews.reply` permit. The fake write creates none, and the real
-      // evidence reader would read that as never dispatched; this proof is
-      // about the uncertain path, so the evidence says what production would.
-      dispatchEvidence: { findDispatchEvidence: async () => 'possibly_dispatched' },
-      clock: () => PROVIDER_OBSERVED_AT_C,
-      logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
-      idGen: () => replyId('4d000000-0000-0000-0000-000000000099'),
-      staffPublicApi: {} as unknown as StaffPublicApi,
-    })
+    const handler = arranged.handlerFor(replyCommandStore, replyToReview)
 
     // The one provider write is ambiguous and remains `sending` until the
     // retry performs its targeted read.
@@ -659,7 +768,7 @@ describe('(c) provider (GBP) down (BQC-4.6)', () => {
     )
 
     // The publish_failed fact is persisted identifier-only (3.3/3.8 states).
-    const facts = await db.execute(sql`
+    const facts = await database.execute(sql`
       SELECT payload FROM outbox_events
       WHERE organization_id = ${ORG_C} AND event_type = 'review.reply.publish_failed'
     `)
@@ -678,6 +787,91 @@ describe('(c) provider (GBP) down (BQC-4.6)', () => {
     // The retry completed into reconciler-owned durable state, so there is no
     // exhausted publish job to quarantine.
     await expect(listQuarantinedJobs(q(QUAR_C))).resolves.toEqual([])
+  }
+
+  it('makes an ambiguous 5xx durable after readback without another provider write or fallback', async () => {
+    if (!redisAvailable) return
+    // Identity authority itself is outside this provider-fault proof. The
+    // fixture grants the seeded manager explicitly; production composition
+    // injects the real transaction-bound, fail-closed authority.
+    const replyCommandStore = createAtomicReplyCommandStore(
+      db,
+      () => new Date(),
+      async () => true,
+      replyScopeEffects,
+    )
+    // Legacy publication: the pending row carries no reviewed guest input.
+    await provider5xxC(await arrangeC(), replyCommandStore)
+  })
+
+  it('after the cutover, claims the reviewed pending input and keeps an ambiguous 5xx to one provider write', async () => {
+    if (!redisAvailable) return
+    const hold = await holdReviewedPublication()
+    try {
+      const arranged = await arrangeC(hold)
+      await provider5xxC(arranged, hold.store)
+      // The claim was made, against the input the manager reviewed, which
+      // nothing moved since.
+      const attempts = await hold.db.execute(sql`
+        SELECT publication_cycle::int AS "publicationCycle",
+               attempt_number::int AS "attemptNumber"
+        FROM reply_publication_attempts
+        WHERE organization_id = ${ORG_C} AND reply_id = ${REPLY_C}
+      `)
+      expect(attempts.rows).toEqual([{ publicationCycle: 1, attemptNumber: 1 }])
+      await expect(hold.displayedInput(ORG_C, REVIEW_C)).resolves.toBe(
+        arranged.reviewedInput,
+      )
+    } finally {
+      await hold.rollBack()
+    }
+  })
+
+  it('after the cutover, refuses a legacy pending seed with no reviewed input: no cycle, no claim, no write', async () => {
+    if (!redisAvailable) return
+    const hold = await holdReviewedPublication()
+    try {
+      const { replyRepo, savedReview, firstSync, reviewedInput, handlerFor } =
+        await arrangeC(hold)
+      const pending = await seedReply(hold.db, makeReplyC(), NOW_C, LEGACY_REPLY_SEED)
+      // The manager's pair and input both match; only the proof is missing.
+      await expect(
+        hold.store.markPublicationAuthorized(
+          pending,
+          { status: 'approved', approvedBy: USER_C, approvedAt: NOW_C },
+          approvalFactsC(savedReview, firstSync.observationRevision),
+          NOW_C,
+          reviewedBy(MANAGER_C, pending, reviewedInput!),
+        ),
+      ).resolves.toBeNull()
+      expect(await replyRepo.findById(REPLY_C, ORG_C)).toMatchObject({
+        status: 'pending_approval',
+        stateRevision: 1,
+        publicationState: null,
+        publicationCycle: 0,
+      })
+      // A publish job naming cycle 1 finds nothing approved and sends nothing.
+      const replyToReview = vi.fn()
+      await expect(
+        handlerFor(
+          hold.store,
+          replyToReview,
+        )(publishJob(0, firstSync.observationRevision)),
+      ).resolves.toBeUndefined()
+      expect(replyToReview).not.toHaveBeenCalled()
+      const witness = await hold.db.execute(sql`
+        SELECT (SELECT count(*)::int FROM reply_publication_authorizations
+                WHERE organization_id = ${ORG_C} AND reply_id = ${REPLY_C}) AS cycles,
+               (SELECT count(*)::int FROM reply_publication_attempts
+                WHERE organization_id = ${ORG_C} AND reply_id = ${REPLY_C}) AS attempts,
+               (SELECT count(*)::int FROM outbox_events
+                WHERE organization_id = ${ORG_C}
+                  AND event_type LIKE 'review.reply.%') AS "replyFacts"
+      `)
+      expect(witness.rows).toEqual([{ cycles: 0, attempts: 0, replyFacts: 0 }])
+    } finally {
+      await hold.rollBack()
+    }
   })
 })
 

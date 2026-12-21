@@ -273,6 +273,11 @@ describe('complete container disposal', () => {
           },
         },
       },
+      replyWebCredentials: {
+        dispose: () => {
+          order.push('reply-web')
+        },
+      },
       providerEphemeralRedis: {
         quit: async () => {
           order.push('provider')
@@ -284,6 +289,13 @@ describe('complete container disposal', () => {
         },
       },
     }).run()
-    expect(order).toEqual(['owned', 'provider', 'domain-events', 'background', 'default'])
+    expect(order).toEqual([
+      'owned',
+      'reply-web',
+      'provider',
+      'domain-events',
+      'background',
+      'default',
+    ])
   })
 })

@@ -80,6 +80,9 @@ export type ManagerPropertyAuthorityRequirement = Readonly<{
 export type CurrentManagerPropertyAuthorityBatchDecision =
   | Readonly<{
       allowed: true
+      /** Earliest expiry among the locked grants needed for this command.
+       * Null means every requirement has unbounded time authority. */
+      expiresAtEpochMillis: number | null
       decisions: readonly Readonly<{
         propertyId: string
         userId: string
@@ -282,13 +285,14 @@ async function lockAssignedPropertyGrants(
   organizationId: string,
   pending: readonly PendingPropertyAuthority[],
   at: Date,
-): Promise<DeniedPropertyAuthority | undefined> {
+) {
   let firstDenied: DeniedPropertyAuthority | undefined
+  let expiresAtEpochMillis: number | null = null
   for (const decision of pending) {
     if (decision.scope !== 'assigned-properties') continue
     const { requirement } = decision
     const grant = await db.execute(sql`
-      SELECT id
+      SELECT floor(extract(epoch FROM expires_at) * 1000)::float8 AS "grantEnd"
       FROM property_access_grant
       WHERE organization_id = ${organizationId}
         AND property_id = ${requirement.propertyId}::uuid
@@ -298,10 +302,15 @@ async function lockAssignedPropertyGrants(
       LIMIT 1
       FOR SHARE
     `)
-    const granted = grant.rows.length === 1
-    if (!granted) firstDenied ??= { requirement, reason: 'assignment_denied' }
+    const end = grant.rows[0]?.grantEnd
+    if (end === null) continue
+    if (typeof end !== 'number' || !Number.isSafeInteger(end) || end <= at.getTime()) {
+      firstDenied ??= { requirement, reason: 'assignment_denied' }
+      continue
+    }
+    expiresAtEpochMillis = Math.min(end, expiresAtEpochMillis ?? end)
   }
-  return firstDenied
+  return { firstDenied, expiresAtEpochMillis }
 }
 
 /**
@@ -324,10 +333,9 @@ export async function decideCurrentManagerPropertyAuthorities(
   }>,
 ): Promise<CurrentManagerPropertyAuthorityBatchDecision> {
   const requirements = canonicalizeAuthorityRequirements(input.requirements)
-  if (requirements.length === 0) return { allowed: true, decisions: [] }
-
   const firstRequirement = requirements[0]
-  if (!firstRequirement) return { allowed: true, decisions: [] }
+  if (!firstRequirement)
+    return { allowed: true, expiresAtEpochMillis: null, decisions: [] }
   const observedVersion = await readPermissionVersion(db, input.organizationId, false)
   if (observedVersion === null) {
     return {
@@ -353,12 +361,8 @@ export async function decideCurrentManagerPropertyAuthorities(
     requirements,
     userAuthorities,
   )
-  const grantDenial = await lockAssignedPropertyGrants(
-    db,
-    input.organizationId,
-    pending,
-    input.at,
-  )
+  const { firstDenied: grantDenial, expiresAtEpochMillis } =
+    await lockAssignedPropertyGrants(db, input.organizationId, pending, input.at)
   const firstDenied = plannedDenial ?? grantDenial
 
   const currentVersion = await readPermissionVersion(db, input.organizationId, true)
@@ -381,6 +385,7 @@ export async function decideCurrentManagerPropertyAuthorities(
 
   return {
     allowed: true,
+    expiresAtEpochMillis,
     decisions: pending.map((decision) => ({
       propertyId: decision.requirement.propertyId,
       userId: decision.requirement.userId,

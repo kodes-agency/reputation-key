@@ -13,6 +13,26 @@ export function buildReplySetClause(
 ): Record<string, unknown> {
   const setClause: Record<string, unknown> = { updatedAt }
   if (updates.status !== undefined) setClause.status = updates.status
+  if (updates.submittedInputVersion !== undefined)
+    setClause.submittedInputVersion = updates.submittedInputVersion
+  if (updates.status && updates.status !== 'pending_approval')
+    setClause.submittedInputVersion = null
+  if (updates.reviewedDetails !== undefined) {
+    Object.assign(setClause, {
+      originKind: 'manual',
+      originSelectionId: null,
+      originInputVersion: null,
+      adoptionId: null,
+      originWriter: null,
+      detailBlocks: updates.reviewedDetails,
+      templateLayer: null,
+      templateRef: null,
+      templateRevision: null,
+      templateWordingKey: null,
+      voiceDigest: null,
+      voiceChoices: null,
+    })
+  }
   if (updates.text !== undefined) setClause.text = updates.text
   if (updates.replyLanguageTag !== undefined)
     setClause.replyLanguageTag = updates.replyLanguageTag

@@ -11,6 +11,7 @@ import {
 } from './reply-composer-controller'
 import type { ReplyComposerInput } from '#/contexts/reputation/replies/ui/composer/reply-suggestion-contract'
 import { useReplyActions } from '#/components/inbox/use-reply-actions'
+import { AUTO_DETECT_REVIEW_LANGUAGE } from '#/contexts/reputation/replies/ui/composer/reply-language-options'
 
 vi.mock('@tanstack/react-router', () => ({
   useRouter: () => ({ navigate: vi.fn() }),
@@ -51,16 +52,49 @@ const savedReply = {
   stateRevision: 1,
 } as unknown as NonNullable<InboxItemDetailResult['reply']>
 
+type DraftCall = Readonly<{
+  text: string
+  replyLanguageTag?: string
+  provenanceToken?: string
+}>
+
+/**
+ * The saved draft as `store.server.ts` `compareDraft` keeps it: an ordinary
+ * save of the same trimmed words may not change their language tag (the save
+ * is refused), an omitted tag keeps the stored one, and an authenticated
+ * acceptance (`provenanceToken`) is a selection that may. `loseNextAck` commits
+ * the next write and then fails its answer, as a dropped response does.
+ */
+function serverDraft(initial: Readonly<{ text: string; tag: string | null }>) {
+  const model = { held: initial, loseNextAck: false, refusals: 0 }
+  let revision = 1
+  replyServer.draftReplyFn.mockImplementation(async ({ data }: { data: DraftCall }) => {
+    const sameWords = data.text.trim() === model.held.text.trim()
+    const retags =
+      data.replyLanguageTag !== undefined && data.replyLanguageTag !== model.held.tag
+    if (!data.provenanceToken && sameWords && retags) {
+      model.refusals += 1
+      throw new Error('The draft changed elsewhere.')
+    }
+    model.held = { text: data.text, tag: data.replyLanguageTag ?? model.held.tag }
+    if (model.loseNextAck) {
+      model.loseNextAck = false
+      throw new TypeError('Failed to fetch')
+    }
+    return { ...savedReply, text: data.text, stateRevision: ++revision }
+  })
+  return model
+}
+
 /** A controller wired as the composer is: real commands, a recording AI port. */
 function openComposer(overrides: Partial<ReplyComposerInput> = {}) {
-  let revision = 1
-  replyServer.draftReplyFn.mockImplementation(
-    async ({ data }: { data: { text: string } }) => ({
-      ...savedReply,
-      text: data.text,
-      stateRevision: ++revision,
-    }),
-  )
+  const server = serverDraft({
+    text: overrides.initialText ?? SAVED_TEXT,
+    tag:
+      'initialLanguageTag' in overrides
+        ? (overrides.initialLanguageTag ?? null)
+        : 'en-Latn',
+  })
   replyServer.submitReplyFn.mockResolvedValue({ ...savedReply, status: 'pending' })
   replyServer.deleteReplyFn.mockResolvedValue(DELETED)
   const actions = pane.renderHooks(() =>
@@ -90,13 +124,14 @@ function openComposer(overrides: Partial<ReplyComposerInput> = {}) {
     clearLoadedTemplateMessage: () => calls.push('clearLoaded'),
   })
   const disconnect = controller.connect()
-  return { actions, controller, calls, request, disconnect }
+  return { actions, controller, calls, request, disconnect, server }
 }
 
-const savedTexts = () =>
-  (replyServer.draftReplyFn.mock.calls as Array<[{ data: { text: string } }]>).map(
-    ([call]) => call.data.text,
+const draftCalls = () =>
+  (replyServer.draftReplyFn.mock.calls as Array<[{ data: DraftCall }]>).map(
+    ([call]) => call.data,
   )
+const savedTexts = () => draftCalls().map((call) => call.text)
 
 describe('typing', () => {
   it('retires the preview, tells the stream, then moves the revision, once per edit', () => {
@@ -189,7 +224,7 @@ describe('adopting', () => {
     expect(savedTexts()).toEqual([draft.text])
   })
 
-  it('adopts a template first and saves it after, having forgotten what the server holds', async () => {
+  it('installs the acknowledged template as the saved draft without a second write', async () => {
     const { controller } = openComposer()
     const draft = { text: 'We appreciate your feedback.', languageTag: 'en-Latn' }
 
@@ -200,22 +235,15 @@ describe('adopting', () => {
     })
     expect(controller.getSnapshot().draft).toEqual(draft)
     expect(savedTexts()).toEqual([])
-    await controller.acceptTemplateDraft(draft)
-
-    expect(savedTexts()).toEqual([draft.text])
+    controller.acceptTemplateDraft(draft)
+    controller.blur()
+    await pane.settle()
+    expect(savedTexts()).toEqual([])
+    expect(controller.getSnapshot().autosave.status).toBe('saved')
     expect(controller.getSnapshot().adoption).toMatchObject({
       kind: 'library_template',
       template: { templateId: 'builtin:thanks' },
     })
-  })
-
-  it('writes the box again after a template load, even when it equals the last save', async () => {
-    const { controller } = openComposer()
-
-    controller.serverDraftUnknown()
-    await controller.acceptTemplateDraft({ text: SAVED_TEXT, languageTag: 'en-Latn' })
-
-    expect(savedTexts()).toEqual([SAVED_TEXT])
   })
 })
 
@@ -274,7 +302,7 @@ describe('blur and language', () => {
     expect(savedTexts()).toEqual(['Thanks for the kind words.'])
   })
 
-  it('commits a language without telling the stream, saves it at once, and returns the scope', async () => {
+  it('commits a language without telling the stream and returns the scope', async () => {
     const { controller, calls } = openComposer({ propertyLanguage: 'bg-Cyrl' })
 
     const scope = controller.updateLanguage('en-Latn')
@@ -441,5 +469,185 @@ describe('a saved draft deleted while the composer stays open', () => {
 
     expect(savedTexts()).toEqual(['Thanks, truly.'])
     expect(controller.getSnapshot().autosave.status).toBe('saved')
+  })
+})
+
+// A language pick chooses the language the assist acts in. It is not an edit
+// of saved words: the server refuses to retag unchanged words on an ordinary
+// save, so the composer keeps the exact saved tag for them and gives the picked
+// language only to words that really change.
+describe('a language pick over saved words', () => {
+  const BULGARIAN = 'bg-Cyrl'
+
+  it('sends no save from the AI menu pick, and Submit still goes through', async () => {
+    const { controller, server } = openComposer({ propertyLanguage: BULGARIAN })
+
+    const scope = controller.updateLanguage(BULGARIAN)
+    await pane.settle()
+    await controller.flushForAi(controller.getSnapshot().draft)
+    await controller.submit()
+
+    expect(scope.draft.languageTag).toBe(BULGARIAN)
+    expect(controller.getSnapshot().draft.languageTag).toBe(BULGARIAN)
+    expect(server.refusals).toBe(0)
+    expect(draftCalls()).toEqual([])
+    expect(controller.getSnapshot().autosave.status).not.toBe('error')
+    expect(replyServer.submitReplyFn).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps saved wording after selecting a different template language', async () => {
+    const { controller, server } = openComposer({ propertyLanguage: BULGARIAN })
+
+    controller.updateLanguage(BULGARIAN)
+    controller.blur()
+    await pane.settle()
+
+    expect(server.refusals).toBe(0)
+    expect(draftCalls()).toEqual([])
+  })
+
+  it('submits a reopened legacy draft with no saved tag after a property default appeared', async () => {
+    const { controller, server } = openComposer({ initialLanguageTag: null })
+    expect(controller.getSnapshot().draft.languageTag).toBe('en-Latn')
+
+    await controller.submit()
+
+    expect(server.refusals).toBe(0)
+    expect(draftCalls()).toEqual([])
+    expect(replyServer.submitReplyFn).toHaveBeenCalledTimes(1)
+  })
+
+  it('submits a draft saved under an equivalent tag without rewriting the tag', async () => {
+    const { controller, server } = openComposer({ initialLanguageTag: 'en' })
+
+    controller.blur()
+    await controller.submit()
+
+    expect(server.refusals).toBe(0)
+    expect(server.held.tag).toBe('en')
+    expect(replyServer.submitReplyFn).toHaveBeenCalledTimes(1)
+  })
+
+  it('saves the next real edit in the picked language', async () => {
+    const { controller, server } = openComposer({ propertyLanguage: BULGARIAN })
+
+    controller.updateLanguage(BULGARIAN)
+    controller.typeText('Благодарим ви за престоя.')
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+
+    expect(draftCalls()).toEqual([
+      expect.objectContaining({
+        text: 'Благодарим ви за престоя.',
+        replyLanguageTag: BULGARIAN,
+      }),
+    ])
+    expect(server.held.tag).toBe(BULGARIAN)
+    expect(controller.getSnapshot().autosave.status).toBe('saved')
+  })
+
+  it('still saves unsaved typing at once in a newly picked language', async () => {
+    const { controller } = openComposer({ propertyLanguage: BULGARIAN })
+
+    controller.typeText('Благодарим ви.')
+    controller.updateLanguage(BULGARIAN)
+    await pane.settle()
+
+    expect(draftCalls()).toEqual([
+      expect.objectContaining({ text: 'Благодарим ви.', replyLanguageTag: BULGARIAN }),
+    ])
+  })
+
+  it('keeps the saved tag when the words are typed back to the saved ones', async () => {
+    const { controller, server } = openComposer({ propertyLanguage: BULGARIAN })
+
+    controller.updateLanguage(BULGARIAN)
+    controller.typeText(`${SAVED_TEXT} `)
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+    await controller.submit()
+
+    expect(server.refusals).toBe(0)
+    expect(server.held.tag).toBe('en-Latn')
+    expect(replyServer.submitReplyFn).toHaveBeenCalledTimes(1)
+  })
+
+  it('replays a save whose answer was lost in its own language after a pick', async () => {
+    const { controller, server } = openComposer({ propertyLanguage: BULGARIAN })
+    server.loseNextAck = true
+    controller.typeText('Thanks for the kind words.')
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+    expect(controller.getSnapshot().autosave.status).toBe('error')
+
+    controller.updateLanguage(BULGARIAN)
+    await pane.settle()
+    await controller.retrySave()
+    await controller.submit()
+
+    expect(server.refusals).toBe(0)
+    expect(draftCalls().map((call) => call.replyLanguageTag)).toEqual([
+      'en-Latn',
+      'en-Latn',
+    ])
+    expect(controller.getSnapshot().autosave.status).toBe('saved')
+    expect(replyServer.submitReplyFn).toHaveBeenCalledTimes(1)
+  })
+
+  it('saves Undo of an accepted AI draft under the earlier words’ tag', async () => {
+    const { controller, server } = openComposer({ propertyLanguage: BULGARIAN })
+    const aiDraft = { text: 'Благодарим за отзива.', languageTag: BULGARIAN }
+    await controller.acceptAiDraft(aiDraft, 'token-1')
+    controller.adopt(aiDraft, 'personalized')
+
+    controller.undo()
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+
+    expect(server.refusals).toBe(0)
+    expect(server.held).toEqual({ text: SAVED_TEXT, tag: 'en-Latn' })
+    expect(controller.getSnapshot().selectedLanguage).toBe('en-Latn')
+    expect(controller.getSnapshot().autosave.status).toBe('saved')
+  })
+
+  it('reads Saved again after detection without a save', async () => {
+    const { controller } = openComposer()
+
+    controller.updateLanguage(AUTO_DETECT_REVIEW_LANGUAGE)
+    expect(controller.getSnapshot().autosave.status).toBe('unsaved')
+    controller.updateLanguage('en-Latn')
+    await pane.settle()
+
+    expect(controller.getSnapshot().autosave.status).toBe('saved')
+    expect(draftCalls()).toEqual([])
+  })
+
+  it('leaves a blank composer alone on a pick and saves its first words in that language', async () => {
+    const { controller } = openComposer({
+      initialText: '',
+      initialLanguageTag: null,
+      propertyLanguage: BULGARIAN,
+    })
+
+    controller.updateLanguage('en-Latn')
+    await pane.settle()
+    expect(draftCalls()).toEqual([])
+    expect(controller.getSnapshot().autosave.status).toBe('idle')
+
+    controller.typeText('Thank you.')
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+    expect(draftCalls()).toEqual([
+      expect.objectContaining({ text: 'Thank you.', replyLanguageTag: 'en-Latn' }),
+    ])
+  })
+
+  it('gives a deleted draft’s retyped words the picked language', async () => {
+    const { controller, actions, server } = openComposer({ propertyLanguage: BULGARIAN })
+    await controller.deleteDraft(actions.deleteDraft)
+    server.held = { text: '', tag: null }
+
+    controller.updateLanguage(BULGARIAN)
+    controller.typeText(SAVED_TEXT)
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+
+    expect(draftCalls()).toEqual([
+      expect.objectContaining({ text: SAVED_TEXT, replyLanguageTag: BULGARIAN }),
+    ])
   })
 })

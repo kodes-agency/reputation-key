@@ -98,6 +98,7 @@ export function buildContainerCapabilities({
     shutdown: createContainerDisposer(
       {
         shutdown: containerShutdown,
+        replyWebCredentials: runtime.replyWebCredentials,
         jobQueue: infra.jobQueue,
         backgroundQueue: infra.backgroundQueue,
         opsQueues,

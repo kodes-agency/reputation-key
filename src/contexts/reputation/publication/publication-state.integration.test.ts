@@ -100,6 +100,7 @@ async function truncateAll(p: Pool) {
     [ORG_A],
   )
   await p.query('DELETE FROM outbox_events WHERE organization_id = $1', [ORG_A])
+  await p.query('DELETE FROM work_items WHERE organization_id = $1', [ORG_A])
   await p.query('DELETE FROM replies WHERE organization_id = $1', [ORG_A])
   await p.query('DELETE FROM reviews WHERE organization_id = $1', [ORG_A])
 }
@@ -209,7 +210,11 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  await pool.end()
+  try {
+    await truncateAll(pool)
+  } finally {
+    await pool.end()
+  }
 })
 
 beforeEach(async () => {

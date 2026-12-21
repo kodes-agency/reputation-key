@@ -1,6 +1,7 @@
 // Review context — the SQL and row checks behind the AI source reads
-// (`readForAi`, `assertCurrentForAi`, the Trend population). The canonical-source
-// limits come from the AI source contract (`#/shared/ai-review-source/ai-review-source-contract`),
+// (`readForAi`, `assertCurrentForAi`, the Trend population). `readForAi` sees
+// the provider translation only as `has_translated_prose`, never its words. The
+// canonical-source limits come from the AI source contract (`#/shared/ai-review-source/ai-review-source-contract`),
 // the one definition the writer's refusal marker and these readers both compare
 // against; the "which Review revision is this" expectation lives here.
 
@@ -13,6 +14,7 @@ import type {
   AiReviewSourceDenial,
   AiReviewSourceRequest,
 } from './ai-review-source.port.server'
+import { ENVELOPE_MARKER_PATTERN } from './ai-source-original-status.server'
 
 const MAX_SAFE_INTEGER_BIGINT = BigInt(Number.MAX_SAFE_INTEGER)
 
@@ -72,6 +74,8 @@ export type AiSourceDatabaseRow = Readonly<{
   rating: unknown
   language_code: unknown
   reviewer_name: unknown
+  /** Whether Google's translation holds any words; the translation itself is never selected. */
+  has_translated_prose: unknown
 }>
 
 export function aiSourceLookupSql(input: AiReviewSourceRequest) {
@@ -128,7 +132,13 @@ export function aiSourceLookupSql(input: AiReviewSourceRequest) {
           + COALESCE(octet_length(source.reviewer_name), 0)::bigint
         ) <= ${MAX_AI_REVIEW_SOURCE_RAW_BYTES_V1}
         AND source.content_expires_at > captured.now
-      THEN source.reviewer_name ELSE NULL END AS reviewer_name
+      THEN source.reviewer_name ELSE NULL END AS reviewer_name,
+      COALESCE(
+        regexp_replace(
+          source.translated_text, ${ENVELOPE_MARKER_PATTERN}, '', 'g'
+        ) ~ '[^[:space:]]',
+        false
+      ) AS has_translated_prose
     FROM reviews AS review
     LEFT JOIN review_source_contents AS source ON source.review_id = review.id
       AND source.organization_id = review.organization_id AND source.property_id = review.property_id

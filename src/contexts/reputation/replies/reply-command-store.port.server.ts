@@ -27,6 +27,9 @@
 // revision, so the text it submits or authorizes is the text of the reply it
 // was given, and not what the AI draft purge has left of it since.
 
+import type { AuthContext } from '#/shared/domain/auth-context'
+import type { ReplyRevision } from '#/shared/reply/reply-revision'
+import type { CommitReplyEdit } from './reviewed-reply.contracts'
 import type { PropertyId } from '#/shared/domain/ids'
 import type { Reply } from '../domain/review-types'
 import type { PublicationFailureClass } from '../domain/reply-publication-workflow'
@@ -41,8 +44,16 @@ import type {
 } from '../domain/review-events'
 import type { ConditionalReplyUpdate } from './reply-repository.port.server'
 
+/** Kept out of queue messages, events and provider requests. */
+export type ReviewedInput = Readonly<{
+  actor: AuthContext
+  expectedInputVersion: string
+  expectedReply: ReplyRevision
+}>
+
 /** The edit-and-republish write: new text + re-authorization in one command. */
 export type EditPublishedReplyCommand = Readonly<{
+  reviewed?: ReviewedInput & CommitReplyEdit
   text: string
   lifecycleEvent: ReviewReplyUpdated
   publicationIntent: ReviewReplyPublicationRequested
@@ -106,6 +117,7 @@ export type ReplyCommandStore = Readonly<{
     event: ReviewReplySubmitted,
     now?: Date,
     measurement?: import('#/shared/domain/draft-measurement').DraftEditMetric,
+    reviewed?: ReviewedInput,
   ): Promise<Reply | null>
   /**
    * The approve/retry authorization write. Guarded status update +
@@ -127,6 +139,7 @@ export type ReplyCommandStore = Readonly<{
     updates: ConditionalReplyUpdate,
     facts: PublicationAuthorizationFacts,
     now?: Date,
+    reviewed?: ReviewedInput,
   ): Promise<Reply | null>
   /**
    * The single-use publish-job claim — status='approved' AND

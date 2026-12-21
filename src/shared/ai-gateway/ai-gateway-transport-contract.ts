@@ -1,3 +1,15 @@
+import {
+  boundReplyStage,
+  REPLY_DRAFTING_V3,
+  type ReplyRepairFault,
+} from '../domain/reply-drafting-v3'
+import { replyBodyStyleSchema, draftingLanguage } from '../reply/reply-drafting-v3'
+import {
+  replyScenarioDecisionSchema,
+  WRITTEN_SCENARIOS,
+  type ReplyScenarioDecision,
+} from '../reply/reply-scenario'
+import { digestOf } from '../ai-operation/ai-digest'
 import { REPLY_DRAFTING_V2_VERSIONS } from '#/shared/reply/schema'
 import type { ReplyBodyIssueCode } from '../domain/reply-body-lint-policy'
 import type { ReplyDraftingV2Output } from '#/shared/reply/schema'
@@ -12,8 +24,10 @@ import {
 } from './ai-internal-transport-contract'
 import { parseCanonicalReplyLanguageTag } from '../ai-review-language-catalogue'
 import {
-  AI_RUNTIME_CAPABILITIES_V1,
-  isExecutionCompatibleWithConsent,
+  runtimeBindingFor,
+  isServedAiExecution,
+  ACTIVE_AI_RUNTIME_POLICY,
+  type AiRuntimePolicy,
 } from '../merchant-ai-notice/ai-runtime-capability-contract'
 import { AI_PROVIDER_IDS } from '../ai-provider-profile/ai-provider-ids'
 import { MAX_AI_REVIEW_SENTENCES_V1 } from '../ai-review-source/ai-review-source-contract'
@@ -228,26 +242,17 @@ const aiGatewayRouteRequestSchema = z
   // fallow-ignore-next-line complexity -- complexity unchanged from main; the finding moved with earlier code (ADR 0074 refactor)
   .superRefine((value, context) => {
     const capability = value.binding.capabilityFence.capability
-    const entry = AI_RUNTIME_CAPABILITIES_V1.find(
-      (candidate) => candidate.sourceRoute === value.route,
-    )
+    const entry = runtimeBindingFor(capability)
     if (
-      entry === undefined ||
+      !entry ||
+      value.binding.replyDraftingV3 !== undefined ||
+      entry.sourceRoute !== value.route ||
       capability !== entry.capability ||
       value.binding.capabilityRuntimeProfileVersion !== entry.runtimeProfileVersion ||
       value.binding.operationProfileVersion !== entry.operationProfileVersion ||
       value.binding.providerDeploymentProfileVersion !==
         entry.providerDeploymentProfileVersion ||
-      !isExecutionCompatibleWithConsent({
-        capability: entry.capability,
-        acknowledgedNotice: value.binding,
-        servedExecution: {
-          runtimeProfileVersion: value.binding.capabilityRuntimeProfileVersion,
-          operationProfileVersion: value.binding.operationProfileVersion,
-          providerDeploymentProfileVersion:
-            value.binding.providerDeploymentProfileVersion,
-        },
-      })
+      !isServedAiExecution(value.binding)
     ) {
       context.addIssue({ code: 'custom', message: 'route binding is cross-wired' })
     }
@@ -305,6 +310,170 @@ const aiGatewayRouteRequestSchema = z
     }
   })
 
+// All transient writer inputs live inside the sensitive lease's scrubbed root.
+const writerInstructions = z.strictObject({
+  decision: replyScenarioDecisionSchema,
+  override: z.enum(WRITTEN_SCENARIOS).optional(),
+  style: replyBodyStyleSchema,
+  variation: z.int().min(0).max(2),
+  privacy: z.literal(true).optional(),
+})
+type WriterInstructions = z.infer<typeof writerInstructions>
+
+/** Commit the resolved property setting before classification. The ledger
+ * stores the combined digest and the gateway can check it without editor options. */
+export function replyIntentDigest(
+  intentOptionsDigest: string,
+  privacyMode: boolean,
+): string {
+  return digestOf('repkey-reply-intent-privacy-v3\0', {
+    intentOptionsDigest,
+    privacyMode,
+  })
+}
+
+/** Fixed choices only. Never hash guest evidence, source offsets or a rejected answer into identity. */
+export function replyStyleDigest({
+  style,
+  variation,
+  override,
+  privacy,
+}: Omit<WriterInstructions, 'decision'>): string {
+  return digestOf('repkey-reply-style-v3\0', {
+    style,
+    variation,
+    override: override ?? null,
+    // Only a privacy-mode request adds the key, so other digests stay unchanged.
+    ...(privacy ? { privacy } : {}),
+  })
+}
+
+import { replyWriterAssemblySchema } from '../reply/reply-drafting-v3-binding'
+
+const replyStageSchema = z.strictObject({
+  ...commonShape,
+  attemptNumber: z.literal(1),
+  route: z.literal('reply-suggestion'),
+  actorId: actorIdSchema,
+  gatewayProfileVersion: z.literal(REPLY_DRAFTING_V3.gateway),
+  observedContentExpiresAtEpochMillis: positiveSafeInteger,
+  redactionCountry: z.string().regex(/^[A-Z]{2}$/),
+  provider: providerSelectionSchema.extend({ id: z.literal('openai') }),
+  source: reviewSourceSchema.extend({
+    text: z
+      .string()
+      .refine(
+        (value) =>
+          hasOnlyAllowedUnicodeScalars(value) &&
+          !value.includes('\0') &&
+          value.trim().length > 0,
+      ),
+    sentences: z.array(reviewSentenceSchema).min(1).max(MAX_AI_REVIEW_SENTENCES_V1),
+    businessName: replyBrandProfileSchema.shape.displayName,
+    identities: z
+      .array(z.string().max(2048).refine(hasOnlyAllowedUnicodeScalars))
+      .max(512),
+    writer: writerInstructions.nullable(),
+    assembly: replyWriterAssemblySchema.optional(),
+    /** The business removes pests. Present only when true, read by the checks only. */
+    pestControl: z.literal(true).optional(),
+    /** Local only. Verify the name rule against the claimed intent at every stage. */
+    intentOptionsDigest: z.string().regex(/^[0-9a-f]{64}$/),
+    /** Outside privacy mode, keep names introduced by a staff job title or thanks. */
+    keepStaffNames: z.literal(true).optional(),
+    /** Privacy mode: the reply-input redaction masks common given names wherever they stand. */
+    maskGivenNames: z.literal(true).optional(),
+  }),
+})
+export type ReplyStageRequest = z.infer<typeof replyStageSchema>
+
+/**
+ * The producer binds the property's resolved setting into the intent recorded
+ * with the operation. Here we can check consistency, even before a writer exists.
+ */
+export function boundReplyPrivacy({
+  binding,
+  source,
+}: ReplyStageRequest): boolean | null {
+  const privacyMode = source.maskGivenNames === true
+  if (
+    privacyMode === (source.keepStaffNames === true) ||
+    (source.writer && (source.writer.privacy === true) !== privacyMode) ||
+    (source.assembly && source.assembly.privacyMode !== privacyMode) ||
+    binding.replyDraftingV3?.intentDigest !==
+      replyIntentDigest(source.intentOptionsDigest, privacyMode)
+  )
+    return null
+  return privacyMode
+}
+
+export function isReplyStageRequest(
+  request: AiGatewayRequest,
+): request is ReplyStageRequest {
+  return 'gatewayProfileVersion' in request
+}
+
+function validReplySource({ binding, source }: ReplyStageRequest) {
+  const language = binding.concreteReplyLanguage
+  return (
+    reviewSentencesAreNumberedFromOne(source.sentences) &&
+    reviewSentencesMatchText(source.text, source.sentences) &&
+    binding.sourceRevision !== null &&
+    source.reviewedAtEpochMillis === binding.reviewedAtEpochMillis &&
+    binding.replyBrandProfileVersion != null &&
+    binding.replyBrandDisplayNameDigest != null &&
+    !!language &&
+    draftingLanguage(language.tag) === language.templateGroup &&
+    !!binding.outputLeakageProfileVersion &&
+    !!binding.outputLeakageProfileDigest &&
+    !!binding.replyTemplateCatalogueVersion &&
+    !!binding.replyTemplateCatalogueDigest
+  )
+}
+
+function validReplyStage(request: ReplyStageRequest, policy: AiRuntimePolicy): boolean {
+  const { binding, source, deadlineEpochMillis, operationId } = request
+  if (
+    !boundReplyStage(binding) ||
+    boundReplyPrivacy(request) === null ||
+    binding.capabilityFence.capability !== 'reply_drafting' ||
+    !isServedAiExecution(binding, policy) ||
+    !validReplySource(request) ||
+    deadlineEpochMillis > request.observedContentExpiresAtEpochMillis
+  )
+    return false
+  const stage = binding.replyDraftingV3
+  return (
+    stage.deadlineEpochMillis === deadlineEpochMillis &&
+    operationId !== stage.classifierOperationId &&
+    operationId !== stage.repairParentOperationId &&
+    (source.writer === null
+      ? stage.stage === 'classify' && !source.assembly
+      : stage.stage !== 'classify' &&
+        (!source.assembly ||
+          (source.assembly.frame.indices.opening === source.writer.variation &&
+            source.assembly.frame.override === (source.writer.override ?? null))) &&
+        stage.styleDigest === replyStyleDigest(source.writer))
+  )
+}
+
+/** The policy is a trusted dependency. It is not a request field. Avoid exposing a Zod error with source data. */
+export function parseAiGatewayRequest(
+  value: unknown,
+  policy: AiRuntimePolicy = ACTIVE_AI_RUNTIME_POLICY,
+): AiGatewayRequest {
+  if (value && typeof value === 'object' && 'gatewayProfileVersion' in value) {
+    const stage = replyStageSchema.safeParse(value)
+    if (stage.success && validReplyStage(stage.data, policy)) return stage.data
+  } else {
+    const legacy = aiGatewayRouteRequestSchema.safeParse(value)
+    if (legacy.success && isServedAiExecution(legacy.data.binding, policy))
+      return legacy.data
+  }
+  throw new TypeError('Invalid AI gateway request or runtime')
+}
+
+export type AiGatewayRequest = AiGatewayRouteRequestV1 | ReplyStageRequest
 export type AiGatewayRouteRequestV1 = z.infer<typeof aiGatewayRouteRequestSchema>
 export type ReviewAnalysisGatewayRequestV1 = z.infer<
   typeof reviewAnalysisGatewayRequestSchema
@@ -390,6 +559,24 @@ export type ReplySuggestionResult =
   | GatewaySuccess<'reply-suggestion', ReplyV2Payload>
   | ReplyGatewayError
 export type AiGatewayRouteResponseV1 = AnalysisResult | ReplySuggestionResult
+export type ReplyStagePayload =
+  | Readonly<{ stage: 'classify'; decision: ReplyScenarioDecision }>
+  | Readonly<{ stage: 'write' | 'repair'; body: string; innerProof?: string }>
+/**
+ * `checkedTemplateEligible` is set only by the in-process gateway, for a v3 write or
+ * repair whose verified, settled, usage-known receipt records a definitive
+ * non-policy failure: style faults alone, or an exhausted output budget.
+ */
+export type ReplyStageError = Omit<ReplyGatewayError, 'rewriteIssues'> &
+  Readonly<{
+    /** Only a v3 first writer's repair faults; the gateway's union type allows v2 codes. */
+    rewriteIssues?: readonly (ReplyBodyIssueCode | ReplyRepairFault)[]
+    checkedTemplateEligible?: true
+  }>
+export type ReplyStageResult =
+  | GatewaySuccess<'reply-suggestion', ReplyStagePayload>
+  | ReplyStageError
+export type AiGatewayResponse = AiGatewayRouteResponseV1 | ReplyStageResult
 export type AiGatewayFailure = GatewayError<'review-analysis'> | ReplyGatewayError
 
 /**
@@ -401,7 +588,7 @@ export type AiGatewayFailure = GatewayError<'review-analysis'> | ReplyGatewayErr
  * collapsed the gateway into the calling process, so there is no peer to
  * identify and no certificate to map — the caller is simply which process this
  * is. The route authorization itself did not go with it: it still runs, against
- * `AI_RUNTIME_CAPABILITIES_V1`, in `ai-inprocess.adapter.server.ts`.
+ * the served runtime catalogue, in `ai-inprocess.adapter.server.ts`.
  *
  * `AI_GATEWAY_PATHS_V1` went at the same time. It mapped each route to the URL
  * path the sidecar served it on, and nothing serves URLs any more.

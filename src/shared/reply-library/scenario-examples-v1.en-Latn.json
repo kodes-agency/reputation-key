@@ -1,0 +1,438 @@
+{
+  "language": "en-Latn",
+  "ratingName": "Maya",
+  "ratings": [
+    "A one-star rating with no written review.",
+    "A two-star rating with no written review.",
+    "A three-star rating with no written review.",
+    "A four-star rating with no written review.",
+    "A five-star rating with no written review."
+  ],
+  "guests": [
+    {
+      "id": "en-serious-1",
+      "case": "serious",
+      "topic": "base",
+      "slot": 1,
+      "name": "Maya",
+      "text": "The shower floor was flooded and my daughter slipped and hurt her wrist on the way out.",
+      "bodies": [
+        {
+          "id": "en-serious-1a",
+          "style": ["formal", "acknowledgement", "brief", "issue_first"],
+          "text": "We understand how worrying this must have been for you and your family. We take reports like this very seriously and would welcome the chance to hear more from you."
+        },
+        {
+          "id": "en-serious-1b",
+          "style": ["neutral", "acknowledgement", "brief", "issue_first"],
+          "text": "We understand this was worrying for you and your family. We take reports like this seriously and we’d like to learn more from you."
+        },
+        {
+          "id": "en-serious-1c",
+          "style": ["formal", "regret", "brief", "issue_first"],
+          "text": "We are sorry to hear of this distressing experience. We take every report of this kind seriously and would be grateful for the chance to discuss it with you."
+        }
+      ]
+    },
+    {
+      "id": "en-serious-2",
+      "case": "serious",
+      "topic": "base",
+      "slot": 2,
+      "name": "Sam",
+      "text": "There were bare wires sticking out behind the lamp next to our bed.",
+      "bodies": [
+        {
+          "id": "en-serious-2a",
+          "style": ["formal", "acknowledgement", "brief", "issue_first"],
+          "text": "We understand your concern about what you found in your room. We take safety reports very seriously and would welcome the chance to hear more from you."
+        },
+        {
+          "id": "en-serious-2b",
+          "style": ["neutral", "acknowledgement", "brief", "issue_first"],
+          "text": "We understand why this concerned you. We take safety reports seriously and we’d like to hear more from you directly."
+        }
+      ]
+    },
+    {
+      "id": "en-money-1",
+      "case": "money",
+      "topic": "base",
+      "slot": 1,
+      "name": "Maya",
+      "text": "I liked the room, but the deposit still shows on my card.",
+      "bodies": [
+        {
+          "id": "en-money-1a",
+          "style": ["formal", "regret", "specific", "issue_first"],
+          "text": "We’re sorry to hear of your concern about the deposit. We can check its current status for you."
+        },
+        {
+          "id": "en-money-1b",
+          "style": ["conversational", "regret", "specific", "issue_first"],
+          "text": "We’re sorry for the uncertainty about your deposit. We can check on it for you."
+        },
+        {
+          "id": "en-money-1c",
+          "style": ["neutral", "regret", "specific", "issue_first"],
+          "text": "We’re sorry the deposit has caused you concern. We’d be happy to check its status with you."
+        },
+        {
+          "id": "en-money-1d",
+          "style": ["formal", "acknowledgement", "specific", "issue_first"],
+          "text": "We understand your concern about the deposit. We would be glad to check its current status for you."
+        },
+        {
+          "id": "en-money-1e",
+          "style": ["formal", "regret", "brief", "issue_first"],
+          "text": "We are sorry to hear of your concern. We would be glad to check this for you."
+        }
+      ]
+    },
+    {
+      "id": "en-money-2",
+      "case": "money",
+      "topic": "base",
+      "slot": 2,
+      "name": "Sam",
+      "text": "We were charged twice for the same night and nobody has explained why.",
+      "bodies": [
+        {
+          "id": "en-money-2a",
+          "style": ["formal", "regret", "specific", "issue_first"],
+          "text": "We are sorry to hear of your concern about the charges for your stay. We would be glad to review them with you."
+        },
+        {
+          "id": "en-money-2b",
+          "style": ["conversational", "regret", "specific", "issue_first"],
+          "text": "We’re sorry about the confusion over your charges. We’d be glad to go through them with you."
+        },
+        {
+          "id": "en-money-2c",
+          "style": ["neutral", "regret", "specific", "issue_first"],
+          "text": "We’re sorry to hear about your concern with the charges. We can review the payments for that night with you."
+        }
+      ]
+    },
+    {
+      "id": "en-money-parking-1",
+      "case": "money",
+      "topic": "parking",
+      "slot": 1,
+      "name": "Alex",
+      "text": "The room was fine, but I was charged for parking I never used.",
+      "bodies": [
+        {
+          "id": "en-money-parking-1a",
+          "style": ["formal", "regret", "specific", "issue_first"],
+          "text": "We are sorry to hear of your concern about the parking charge. We would be glad to check it for you."
+        },
+        {
+          "id": "en-money-parking-1b",
+          "style": ["conversational", "regret", "specific", "issue_first"],
+          "text": "We’re sorry about the confusion over the parking charge. We can check it for you."
+        },
+        {
+          "id": "en-money-parking-1c",
+          "style": ["neutral", "regret", "specific", "issue_first"],
+          "text": "We’re sorry the parking charge has caused concern. We’d be happy to check it with you."
+        }
+      ]
+    },
+    {
+      "id": "en-complaint-1",
+      "case": "complaint",
+      "topic": "base",
+      "slot": 1,
+      "name": "Maya",
+      "text": "The room was clean, but the air conditioning was loud all night and we barely slept.",
+      "bodies": [
+        {
+          "id": "en-complaint-1a",
+          "style": ["neutral", "regret", "specific", "issue_first"],
+          "text": "We’re sorry to hear that noise from the air conditioning made it so hard to sleep. A quiet, restful night is a big part of any stay."
+        },
+        {
+          "id": "en-complaint-1b",
+          "style": ["conversational", "regret", "specific", "issue_first"],
+          "text": "We’re so sorry to hear the air conditioning was so loud you barely slept. Nobody wants to spend the night listening to a noisy unit."
+        },
+        {
+          "id": "en-complaint-1c",
+          "style": ["formal", "regret", "specific", "issue_first"],
+          "text": "We are sorry to learn that noise from the air conditioning disturbed your sleep throughout the night. We understand how important a quiet room is when you are travelling."
+        },
+        {
+          "id": "en-complaint-1d",
+          "style": ["neutral", "acknowledgement", "specific", "issue_first"],
+          "text": "We understand how frustrating a noisy air conditioner can be at night. A broken night’s sleep can colour the whole trip, and we’re sorry to hear yours was disrupted."
+        },
+        {
+          "id": "en-complaint-1e",
+          "style": ["neutral", "regret", "brief", "issue_first"],
+          "text": "We’re sorry to hear your night was not as restful as you hoped. We understand how much a good night’s sleep matters when you’re away."
+        }
+      ]
+    },
+    {
+      "id": "en-complaint-2",
+      "case": "complaint",
+      "topic": "base",
+      "slot": 2,
+      "name": "Sam",
+      "text": "Breakfast ran out of almost everything by nine and nothing was refilled.",
+      "bodies": [
+        {
+          "id": "en-complaint-2a",
+          "style": ["neutral", "regret", "specific", "issue_first"],
+          "text": "We’re sorry to hear so much of the breakfast buffet had run out by nine. Coming down to empty trays is a disappointing way to start the day."
+        },
+        {
+          "id": "en-complaint-2b",
+          "style": ["conversational", "regret", "specific", "issue_first"],
+          "text": "We’re sorry breakfast didn’t go the way you hoped. Finding most of the buffet gone by nine is no way to start the morning."
+        },
+        {
+          "id": "en-complaint-2c",
+          "style": ["formal", "regret", "specific", "issue_first"],
+          "text": "We are sorry to learn of your experience at breakfast and of how little remained on the buffet by nine o’clock. We understand how disappointing that is at the start of a day."
+        }
+      ]
+    },
+    {
+      "id": "en-mixed-1",
+      "case": "mixed",
+      "topic": "base",
+      "slot": 1,
+      "name": "Maya",
+      "text": "The staff were lovely, but our room smelled of smoke and we had to ask twice to move.",
+      "bodies": [
+        {
+          "id": "en-mixed-1a",
+          "style": ["neutral", "acknowledgement", "specific", "issue_first"],
+          "text": "We understand how unpleasant a smoky smell in your room would be. We’re glad our staff looked after you, and we’re sorry to hear you had to ask twice about moving."
+        },
+        {
+          "id": "en-mixed-1b",
+          "style": ["conversational", "acknowledgement", "specific", "issue_first"],
+          "text": "We can see why a smoky smell would be frustrating. It’s good to hear our staff were lovely, and sorry to hear moving rooms took more than one request."
+        },
+        {
+          "id": "en-mixed-1c",
+          "style": ["formal", "acknowledgement", "specific", "issue_first"],
+          "text": "We understand how unpleasant a smoky smell in a room would be. We are pleased that our staff looked after you well, and we are sorry to learn that you needed to ask twice before moving."
+        },
+        {
+          "id": "en-mixed-1d",
+          "style": ["neutral", "regret", "specific", "issue_first"],
+          "text": "We’re sorry to hear about the smoky smell in your room. We’re glad our staff looked after you, and we understand that raising the same request twice is frustrating."
+        },
+        {
+          "id": "en-mixed-1e",
+          "style": ["neutral", "acknowledgement", "brief", "issue_first"],
+          "text": "We understand the room did not meet your expectations. We’re glad our team looked after you, and we’re sorry to hear the room was a different story."
+        }
+      ]
+    },
+    {
+      "id": "en-mixed-2",
+      "case": "mixed",
+      "topic": "base",
+      "slot": 2,
+      "name": "Sam",
+      "text": "Great location and a comfortable bed, but the wifi dropped constantly and I couldn’t work.",
+      "bodies": [
+        {
+          "id": "en-mixed-2a",
+          "style": ["neutral", "acknowledgement", "specific", "issue_first"],
+          "text": "We understand how difficult an unreliable connection is when you need to work. We’re glad you enjoyed the location and the bed, and we’re sorry to hear the wifi got in the way of your work."
+        },
+        {
+          "id": "en-mixed-2b",
+          "style": ["conversational", "acknowledgement", "specific", "issue_first"],
+          "text": "We know how frustrating patchy wifi is when you have work to do. Glad the location and bed hit the mark, and sorry to hear the connection made work such a struggle."
+        },
+        {
+          "id": "en-mixed-2c",
+          "style": ["formal", "acknowledgement", "specific", "issue_first"],
+          "text": "We understand how difficult an unreliable connection can be when you need to work. We are pleased you enjoyed the location and the bed, and we are sorry to learn that the wifi interrupted your work."
+        }
+      ]
+    },
+    {
+      "id": "en-praise_with_issue-1",
+      "case": "praise_with_issue",
+      "topic": "base",
+      "slot": 1,
+      "name": "Maya",
+      "text": "Lovely stay and a great breakfast, although the lift was out of order for a day.",
+      "bodies": [
+        {
+          "id": "en-praise_with_issue-1a",
+          "style": ["neutral", "acknowledgement", "specific", "praise_first"],
+          "text": "It’s great to hear you enjoyed your stay and our breakfast. We understand a day without the lift is inconvenient, and we’re sorry to hear it came during your stay."
+        },
+        {
+          "id": "en-praise_with_issue-1b",
+          "style": ["conversational", "acknowledgement", "specific", "praise_first"],
+          "text": "So glad you enjoyed your stay and our breakfast. A day of stairs instead of the lift is a nuisance, so thanks for the kind words all the same."
+        },
+        {
+          "id": "en-praise_with_issue-1c",
+          "style": ["formal", "acknowledgement", "specific", "praise_first"],
+          "text": "We are delighted to hear that you enjoyed your stay and our breakfast. We understand that a day without the lift is inconvenient, and we are sorry to learn of the disruption."
+        },
+        {
+          "id": "en-praise_with_issue-1d",
+          "style": ["neutral", "thanks", "specific", "praise_first"],
+          "text": "Thank you for your kind words about your stay and our breakfast. We understand a day without the lift is inconvenient, and we’re sorry to hear it made getting around harder."
+        },
+        {
+          "id": "en-praise_with_issue-1e",
+          "style": ["neutral", "acknowledgement", "brief", "praise_first"],
+          "text": "It’s great to hear you enjoyed your stay. We’re sorry for the inconvenience you mentioned, and we appreciate you letting us know."
+        }
+      ]
+    },
+    {
+      "id": "en-praise_with_issue-2",
+      "case": "praise_with_issue",
+      "topic": "base",
+      "slot": 2,
+      "name": "Sam",
+      "text": "Friendly team and a spotless room, only the check-in took a little longer than expected.",
+      "bodies": [
+        {
+          "id": "en-praise_with_issue-2a",
+          "style": ["neutral", "acknowledgement", "specific", "praise_first"],
+          "text": "It’s great to hear you found the team friendly and the room spotless. We understand a longer check-in is a nuisance when you’re keen to settle in."
+        },
+        {
+          "id": "en-praise_with_issue-2b",
+          "style": ["conversational", "acknowledgement", "specific", "praise_first"],
+          "text": "So glad the team and the room made a good impression. A wait at check-in is no fun when you just want to drop your bags."
+        },
+        {
+          "id": "en-praise_with_issue-2c",
+          "style": ["formal", "acknowledgement", "specific", "praise_first"],
+          "text": "We are delighted to hear that you found our team friendly and your room spotless. We understand that a check-in taking longer than expected is inconvenient, and we are sorry to learn of the delay."
+        }
+      ]
+    },
+    {
+      "id": "en-praise-1",
+      "case": "praise",
+      "topic": "base",
+      "slot": 1,
+      "name": "Maya",
+      "text": "We arrived late and you kept dinner warm for us. That made our night.",
+      "bodies": [
+        {
+          "id": "en-praise-1a",
+          "style": ["neutral", "thanks", "specific", "none"],
+          "text": "Thank you for letting us know how much a warm dinner meant after your late arrival. We’re glad it made your evening."
+        },
+        {
+          "id": "en-praise-1b",
+          "style": ["conversational", "thanks", "specific", "none"],
+          "text": "Thanks so much for telling us about the warm dinner after your late arrival. We’re really glad it made your night."
+        },
+        {
+          "id": "en-praise-1c",
+          "style": ["formal", "thanks", "specific", "none"],
+          "text": "Thank you for letting us know how much you appreciated having a warm dinner when you arrived."
+        },
+        {
+          "id": "en-praise-1d",
+          "style": ["neutral", "acknowledgement", "specific", "none"],
+          "text": "We’re glad a warm dinner was waiting after your late arrival, and that it made your evening."
+        },
+        {
+          "id": "en-praise-1e",
+          "style": ["neutral", "thanks", "brief", "none"],
+          "text": "Thank you for taking the time to share your experience. We’re glad your evening with us went so well."
+        },
+        {
+          "id": "en-praise-1f",
+          "style": ["conversational", "acknowledgement", "brief", "none"],
+          "text": "So glad you could enjoy a warm dinner after arriving late. Thanks for telling us!"
+        },
+        {
+          "id": "en-praise-1g",
+          "style": ["conversational", "acknowledgement", "specific", "none"],
+          "text": "We’re glad keeping dinner warm helped after your late arrival. Thanks for sharing what made the evening special."
+        }
+      ]
+    },
+    {
+      "id": "en-praise-2",
+      "case": "praise",
+      "topic": "base",
+      "slot": 2,
+      "name": "Sam",
+      "text": "The spa staff remembered my name on the second day and the massage was excellent.",
+      "bodies": [
+        {
+          "id": "en-praise-2a",
+          "style": ["neutral", "thanks", "specific", "none"],
+          "text": "Thank you for your kind words about the massage and our spa team. We’re glad they made you feel at home."
+        },
+        {
+          "id": "en-praise-2b",
+          "style": ["conversational", "thanks", "specific", "none"],
+          "text": "Thanks so much for the lovely words about the massage and the spa team. Being remembered by name on day two is exactly the kind of touch we love to hear about."
+        },
+        {
+          "id": "en-praise-2c",
+          "style": ["formal", "thanks", "specific", "none"],
+          "text": "Thank you for your generous words about the massage and our spa team. We are delighted the personal welcome on your second day stood out."
+        }
+      ]
+    },
+    {
+      "id": "en-unclear-1",
+      "case": "unclear",
+      "topic": "base",
+      "slot": 1,
+      "name": "Maya",
+      "text": "It was certainly a stay, not sure what else to say about it.",
+      "bodies": [
+        {
+          "id": "en-unclear-1a",
+          "style": ["neutral", "neutral", "brief", "none"],
+          "text": "We’ve read your review and would welcome the chance to hear more about your stay."
+        },
+        {
+          "id": "en-unclear-1b",
+          "style": ["formal", "neutral", "brief", "none"],
+          "text": "We have read your review and would welcome the opportunity to hear more about your stay."
+        },
+        {
+          "id": "en-unclear-1c",
+          "style": ["neutral", "acknowledgement", "brief", "none"],
+          "text": "We understand you may have more to say about your stay. We’d welcome the chance to hear it."
+        }
+      ]
+    },
+    {
+      "id": "en-unclear-2",
+      "case": "unclear",
+      "topic": "base",
+      "slot": 2,
+      "name": "Sam",
+      "text": "Interesting place, definitely not what we expected when we booked it.",
+      "bodies": [
+        {
+          "id": "en-unclear-2a",
+          "style": ["neutral", "neutral", "brief", "none"],
+          "text": "We’ve read your review and would like to hear more about what you expected from your stay."
+        },
+        {
+          "id": "en-unclear-2b",
+          "style": ["formal", "neutral", "brief", "none"],
+          "text": "We have read your review and would appreciate the opportunity to learn more about what you expected."
+        }
+      ]
+    }
+  ]
+}

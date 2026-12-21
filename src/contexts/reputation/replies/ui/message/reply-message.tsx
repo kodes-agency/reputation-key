@@ -16,6 +16,7 @@ import { INBOX_CHIP_STATIC_CLASS } from '../../../inbox/ui/page/inbox-chip'
 import { personInitials } from '../../../../../components/ui/person-initials'
 import { ReplyCheckStatus } from './reply-check-status'
 import { ReplyMessageActions, type ReplyOnScreen } from './reply-message-actions'
+import { reviewedGate, type ReviewedShown, type ReviewedThread } from './reviewed-return'
 import {
   presentReplyMessage,
   type ReplyMessageTone,
@@ -130,6 +131,20 @@ function shownReply(reply: NonNullable<ReplyData>): ReplyOnScreen | null {
     : null
 }
 
+export type { ReviewedThread } from './reviewed-return'
+
+/** The reply a reviewed decision must describe; Google's own reply has none. */
+function reviewedShown(reply: ReplyData): ReviewedShown | null {
+  return reply && 'stateRevision' in reply
+    ? {
+        id: reply.id,
+        reviewId: reply.reviewId,
+        stateRevision: reply.stateRevision,
+        publicationCycle: reply.publicationCycle,
+      }
+    : null
+}
+
 function ReplyHeader({
   author,
   view,
@@ -214,6 +229,13 @@ type Props = Readonly<{
   onDeleteReply: () => Promise<unknown>
   onEditPublished: () => void
   onEditRejected: () => void
+  /**
+   * The server's reviewed decision for this reply, from the same held detail.
+   * Absent keeps the legacy actions. Present, approval, retry and editing a
+   * published reply need a matching current decision, and a return replaces
+   * approval or retry; see `reviewedGate`.
+   */
+  reviewed?: ReviewedThread
 }>
 
 /** A successful rejection remounts the actions; return focus to its new control. */
@@ -237,6 +259,16 @@ function useReplyRejection(
       return result
     })
   }
+}
+
+function messageActionGate(
+  view: ReturnType<typeof presentReplyMessage>,
+  reply: Props['reply'],
+  reviewed: Props['reviewed'],
+) {
+  return view
+    ? reviewedGate({ actions: view.actions, reply: reviewedShown(reply), reviewed })
+    : null
 }
 
 /**
@@ -280,6 +312,7 @@ function useReplyRejection(
  * remount the action's own result causes, and put focus back when that remount
  * takes the focused button.
  */
+
 export function ReplyMessage({
   reply,
   propertyName,
@@ -294,9 +327,11 @@ export function ReplyMessage({
   onDeleteReply,
   onEditPublished,
   onEditRejected,
+  reviewed,
 }: Props): ReactNode {
   const view = presentReplyMessage(resolveReplyView(reply))
-  const approvable = view?.actions.includes('approve') === true
+  const gate = messageActionGate(view, reply, reviewed)
+  const approvable = gate?.actions.includes('approve') === true
   const draftChecks = useReplyDraftChecks(
     reply?.text ?? '',
     approvable ? onCheckDraft : undefined,
@@ -305,7 +340,7 @@ export function ReplyMessage({
   const checkRun = useReplyCheckRun(reply, onCheck, articleRef)
   const reject = useReplyRejection(reply, isSaving, onReject, articleRef)
   // A draft lives in the composer, so it is not a thread message at all.
-  if (!view || !reply) return null
+  if (!view || !gate || !reply) return null
 
   // The item carries the property's name or nothing; the pane header settles
   // on the same neutral noun rather than leaving the author blank.
@@ -346,7 +381,9 @@ export function ReplyMessage({
 
           <ReplyMessageActions
             key={actionRowKey(reply.id, reply.status)}
-            actions={view.actions}
+            actions={gate.actions}
+            returnOffer={gate.offer}
+            reviewedNotice={gate.notice}
             text={reply.text}
             shown={shownReply(reply)}
             isSaving={isSaving}

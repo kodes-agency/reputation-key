@@ -29,6 +29,7 @@ export type StorySetupProperty = Readonly<{
   aiEnabled?: boolean
   managerIds?: readonly string[]
   eligibleManagerIds?: readonly string[]
+  replyVoiceConfigured?: boolean
 }>
 
 type Options = Readonly<{
@@ -44,6 +45,14 @@ export function createSetupFnsFixture(options: Options): Spied<PropertySetupFns>
   const properties = new Map(
     options.properties.map((property) => [property.propertyId, { ...property }]),
   )
+  const { voice, voiceVersion, templates, supportedLanguages } = replyLibraryFixture()
+  const replyLibrary = {
+    voice,
+    voiceVersion,
+    templates,
+    supportedLanguages,
+    canManage: true,
+  }
   const failingLanguage = new Set(options.failLanguageFor ?? [])
   let failuresLeft = failingLanguage.size
 
@@ -143,19 +152,22 @@ export function createSetupFnsFixture(options: Options): Spied<PropertySetupFns>
         }
       },
     ),
-    getPropertySetup: fn(async ({ data }: { data: { propertyId: string } }) => ({
-      propertyId: data.propertyId,
-      steps: [
-        {
-          key: 'reply_voice',
-          status: 'complete',
-          asked: true,
-          section: 'replies',
-        },
-      ],
-      attentionCount: 0,
-    })),
-    getReplyLibrary: fn(async () => replyLibraryFixture()),
+    getPropertySetup: fn(async ({ data }: { data: { propertyId: string } }) => {
+      const configured = properties.get(data.propertyId)?.replyVoiceConfigured !== false
+      return {
+        propertyId: data.propertyId,
+        steps: [
+          {
+            key: 'reply_voice',
+            status: configured ? 'complete' : 'todo',
+            asked: true,
+            section: 'replies',
+          },
+        ],
+        attentionCount: configured ? 0 : 1,
+      }
+    }),
+    getReplyLibrary: fn(async () => replyLibrary),
     savePropertyPublicDisplayName: fn(
       async ({ data }: { data: { propertyId: string; displayName: string } }) => {
         const property = properties.get(data.propertyId)
@@ -214,7 +226,7 @@ export function createSetupFnsFixture(options: Options): Spied<PropertySetupFns>
       propertyId: data.propertyId,
       decisionDeferredAt: '2026-09-15T08:00:00.000Z',
     })),
-    saveReplyVoice: fn(async () => replyLibraryFixture()),
+    saveReplyVoice: fn(async () => replyLibrary),
   }
   return fixture as unknown as Spied<PropertySetupFns>
 }

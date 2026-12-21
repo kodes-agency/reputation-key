@@ -4,6 +4,8 @@ import {
   AI_SYNTHETIC_CANARY_OUTPUT_SCHEMA,
   AI_ROUTE_OUTPUT_JSON_SCHEMAS,
 } from './ai-route-output-schemas'
+import { replyScenarioDecisionSchema } from '#/shared/reply/reply-scenario'
+import { replyDraftingV3OutputSchema } from '#/shared/reply/reply-drafting-v3'
 import { replyDraftingV2OutputSchema } from '#/shared/reply/schema'
 import {
   REVIEW_ANALYSIS_V3_MAX_MENTIONS,
@@ -16,6 +18,8 @@ import { REVIEW_TOPICS_V3 } from '../analysis/review-topic-taxonomy'
 const cases = [
   ['review-analysis-v3', REVIEW_ANALYSIS_V3_PROVIDER_ANSWER_SCHEMA],
   ['reply-suggestion-v2', replyDraftingV2OutputSchema],
+  ['reply-scenario-v1', replyScenarioDecisionSchema],
+  ['reply-suggestion-v3', replyDraftingV3OutputSchema],
   ['synthetic-canary', AI_SYNTHETIC_CANARY_OUTPUT_SCHEMA],
 ] as const
 

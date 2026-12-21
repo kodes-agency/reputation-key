@@ -11,15 +11,21 @@
 // `useMutation` sets would give them two independent `isSaving` flags — a write
 // started in one surface leaving the other's buttons live on the same reply.
 
+import { lazy, Suspense } from 'react'
+import type { InboxItemDetailResult } from '#/contexts/reputation/public-api'
 import { ReplyStatusView, resolveReplyView } from './reply-status-view'
 import type { ReplyData, ReplyEditTarget } from './reply-status-view'
 import type { ReplyActions } from '../../../../../components/inbox/use-reply-actions'
 import type { ReviewLanguageReadiness } from './reply-language-options'
 
 import type { GenerateReplySuggestionCall } from '../../../inbox/ui/page/types'
+import type { ReplySuggestionGenerate } from './reply-suggestion-contract'
 export type { ReplyData } from './reply-status-view'
 
+const ReviewedReplyView = lazy(() => import('./reviewed-reply-view'))
+
 type ReplyEditorProps = Readonly<{
+  reviewedDetail?: InboxItemDetailResult
   propertyId: string
   reviewId: string
   reply: ReplyData | null
@@ -41,7 +47,30 @@ type ReplyEditorProps = Readonly<{
   generateReplySuggestion?: GenerateReplySuggestionCall
 }>
 
+function generateForReview(
+  reviewId: string,
+  generate?: GenerateReplySuggestionCall,
+): ReplySuggestionGenerate | undefined {
+  if (!generate) return undefined
+  return async (tone, targetLanguage, templateOnly, idempotencyKey, trigger) => {
+    const result = await generate({
+      data: {
+        reviewId,
+        tone,
+        targetLanguage,
+        idempotencyKey,
+        trigger,
+        ...(templateOnly ? { templateOnly: true } : {}),
+      },
+    })
+    if (result.status === 'ready' || result.status === 'fallback' || 'code' in result)
+      return result
+    throw new Error('Review the current reply before continuing.')
+  }
+}
+
 export function ReplyEditor({
+  reviewedDetail,
   propertyId,
   reviewId,
   reply,
@@ -61,6 +90,29 @@ export function ReplyEditor({
     return <p className="text-sm text-muted-foreground">Loading reply...</p>
   }
 
+  if (reviewedDetail?.replyEditor || actions.reviewed) {
+    if (!reviewedDetail || !actions.reviewed)
+      return <p role="status">Refresh the review before drafting a reply.</p>
+    const view = resolveReplyView(reply)
+    if (
+      view.kind !== 'compose' &&
+      !(view.kind === 'published' && editTarget === 'published')
+    )
+      return null
+    return (
+      <Suspense fallback={<p role="status">Loading reply…</p>}>
+        <ReviewedReplyView
+          detail={reviewedDetail}
+          actions={actions.reviewed}
+          caretRequest={caretRequest}
+          isSaving={actions.isSaving}
+          invalidated={!!actions.outdated}
+          editTarget={editTarget}
+          onEditDone={onEditDone}
+        />
+      </Suspense>
+    )
+  }
   return (
     <ReplyStatusView
       propertyId={propertyId}
@@ -83,23 +135,7 @@ export function ReplyEditor({
       onLoadTemplate={actions.loadTemplate}
       onCheckDraft={actions.checkDraft}
       onMeasure={actions.measureDraft}
-      onGenerateSuggestion={
-        generateReplySuggestion
-          ? (tone, targetLanguage, templateOnly, idempotencyKey, trigger) =>
-              generateReplySuggestion({
-                data: {
-                  reviewId,
-                  tone,
-                  targetLanguage,
-                  // The composer owns the key (`use-reply-suggestion.ts`): a
-                  // busy retry or a repeated click reuses it, Regenerate does not.
-                  idempotencyKey,
-                  trigger,
-                  ...(templateOnly ? { templateOnly: true } : {}),
-                },
-              })
-          : undefined
-      }
+      onGenerateSuggestion={generateForReview(reviewId, generateReplySuggestion)}
     />
   )
 }

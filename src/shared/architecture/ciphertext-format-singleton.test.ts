@@ -33,9 +33,9 @@ const ROOTS = ['src', 'services', 'scripts', 'e2e'] as const
 /**
  * The modules that own a format, each with a distinct plaintext and audience:
  * guest contact details, Google OAuth tokens, and the raw Portal address (ADR
- * 0064, bound to its token row so a download can be offered again). A fourth
- * entry means either a genuine fourth format — which needs its own
- * justification here — or a copy.
+ * 0064, bound to its token row so a download can be offered again). The
+ * fourth format is a short-lived manager proof. Only web instances share
+ * its purpose-bound rv1 envelope and keyrings. It has no database reader.
  */
 const FORMAT_OWNERS = [
   join(
@@ -53,6 +53,7 @@ const FORMAT_OWNERS = [
     'token-encryption.adapter.server.ts',
   ),
   join('src', 'contexts', 'portal', 'addresses', 'portal-address-cipher.server.ts'),
+  join('src', 'shared', 'reply', 'reply-web-credential.server.ts'),
 ] as const
 
 function walk(dir: string): string[] {
@@ -120,10 +121,9 @@ describe('ciphertext format singleton', () => {
     ).toEqual([...FORMAT_OWNERS].sort())
   })
 
-  it('assembles a colon-delimited ciphertext only in those modules', () => {
-    // The format is `version:iv:tag:ciphertext`. A second module joining those
-    // parts is reimplementing the layout even if it delegates the cipher — and
-    // splitting is how a reader hand-parses it. Both directions are the bug.
+  it('handles authentication tags only in those modules', () => {
+    // Both the stored ciphertexts and the reply envelope use these tags.
+    // A second encoder or decoder could drift even if it delegates encryption.
     const owners = new Set<string>(FORMAT_OWNERS)
     expect(
       sources

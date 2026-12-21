@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { AiAdmissionDescriptorV1 } from '../ai-gateway/ai-internal-transport-contract'
+import { REPLY_DRAFTING_V3 } from '../domain/reply-drafting-v3'
 import { canonicalizeRfc8785 } from '#/shared/json/canonical-json'
 import { assertClosedJsonAndFreeze } from '../json/closed-json-contract'
 
@@ -150,7 +151,10 @@ export function renderOpenAiStaticTokenBearingMaterial(
 function isKnownPromptVersion(route: AiGatewayRoute, version: string): boolean {
   return (
     version === OPENAI_PROMPT_VERSIONS[route] ||
-    (route === 'reply-suggestion' && version === 'reply-suggestion-prompt-v2')
+    (route === 'reply-suggestion' &&
+      (version === 'reply-suggestion-prompt-v2' ||
+        version === REPLY_DRAFTING_V3.classifier.prompt ||
+        version === REPLY_DRAFTING_V3.writer.prompt))
   )
 }
 

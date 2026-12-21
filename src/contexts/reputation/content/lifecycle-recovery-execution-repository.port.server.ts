@@ -1,3 +1,7 @@
+import type { ReplyLibraryRetirementRun } from '#/shared/db/retention/reply-library-retirement'
+import type { ReplyLibraryRetirementInspection } from '#/shared/db/retention/reply-library-retirement-inspection'
+import type { RestoreLibraryRetirementBinding } from '#/shared/ops/restore-verify'
+
 export type ReviewLifecycleRecoveryExecutionState =
   | 'applying'
   | 'lifecycle_applied'
@@ -46,7 +50,30 @@ export type ReviewLifecycleRecoveryExecutionAuthorityInput =
 export type BeginReviewLifecycleRecoveryExecutionInput =
   ReviewLifecycleRecoveryExecutionAuthorityInput & Readonly<{ reportExpired: number }>
 
+export type ReplyInputRecovery = ReviewLifecycleRecoveryExecutionIdentity &
+  Readonly<{ recoveryCompletedAt: Date }>
+/** How the restore's library retirement step ended; decides the completion check. */
+export type ReplyLibraryRetirementCompletion = 'inactive' | 'certified'
+
 export interface ReviewLifecycleRecoveryExecutionStore {
+  /**
+   * The shared retirement pass under this recovery's admission: every
+   * transaction re-locks and re-checks the exact admitted run first. The clock
+   * is the recovery worker's injected one.
+   */
+  retireLibraryLinks(
+    input: ReplyInputRecovery &
+      Readonly<{ binding: RestoreLibraryRetirementBinding; clock: () => Date }>,
+  ): Promise<ReplyLibraryRetirementRun>
+  /** The independent count only, under the same admission. Never writes. */
+  inspectLibraryRetirement(
+    input: ReplyInputRecovery,
+  ): Promise<ReplyLibraryRetirementInspection>
+  rotateReplyInputs(
+    input: ReplyInputRecovery,
+  ): Promise<
+    Readonly<{ runId: string; generation: number; scanned: number; rotated: number }>
+  >
   /** Load the frozen binding of unfinished work so a new invocation can resume it. */
   loadActive(): Promise<ReviewLifecycleRecoveryExecutionAuthorityInput | null>
   /** Return only an exact resumable recovery receipt; never creates authority. */
@@ -62,6 +89,8 @@ export interface ReviewLifecycleRecoveryExecutionStore {
       Readonly<{
         recoveryCompletedAt: Date
         recoveryReplayed: boolean
+        /** `certified` repeats the independent zero count in the completion transaction. */
+        libraryRetirement: ReplyLibraryRetirementCompletion
       }>,
   ): Promise<void>
   fail(

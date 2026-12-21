@@ -52,6 +52,12 @@ the capacity a draft needs.
 | Organization | 12                | 120              | 4                     | 16                   |
 | Property     | 6                 | 120              | 2                     | 16                   |
 
+For the private pilot of [ADR 0077](0077-property-reply-voice.md), the six
+interactive property admissions count individual calls. A classification and
+a first writer count as two calls for one action. A correction costs a third
+call. The property also has a ceiling of six actions. Organization and global
+limits stay at 12 and 24. See the 2026-12-21 amendment.
+
 Rates are sliding one-minute windows. An in-flight slot is held until release
 or a 90-second lease, which outlives the 70-second provider deadline. An
 on-demand analysis must leave one interactive slot free (`headroom`), so
@@ -586,3 +592,29 @@ retry and a repeated click reuse it, and any finished answer rotates it.
      increments. A head above 0 but short of the ledger is repaired by the
      operator statement of runbook section 22 and not by the next result. The
      beta check of 2026-12-04 found 0 drifted sole heads of 32.
+
+- **2026-12-21** — One-property reviewed drafting shares the pinned account.
+  Keep the table's interactive limits. A simulated higher property rate
+  could crowd out another manager in the same organization. With the
+  six-call limit, a replay at 340 background analyses per minute admitted
+  1,360 analyses and 16 sibling v2 drafts in each four-minute window with
+  one or two reviewed drafts per minute. This tests scheduling with
+  synthetic input. Actual throughput and provider limits still apply.
+  1. Both processes use the same code-owned policy. Leave 800,000 tokens
+     per minute outside the app. Within the remaining 9,200,000, protect
+     two complete classifier and writer pairs from other traffic. Derive
+     the weights from the four registered profiles and verify the actual
+     prepared bytes before reducing a hold. A first writer can lose room
+     to concurrent work after the initial check. A refusal at that point
+     incurs only the classification charge.
+  2. On-demand analysis at the selected property leaves two calls for a
+     first draft. Once a writer has run in that property's sliding minute,
+     keep one property call free. Preserve the wider reserves for those
+     analyses. Unlisted properties keep their v2 headroom and in-flight
+     limits. All senders contribute to the account ledger.
+  3. Begin observing Redis time at application startup. A new stage waits
+     210 seconds after first observation or untracked traffic. An older
+     sender restarts that clock without discarding evidence for an
+     already admitted legacy operation. Loss of live holds still blocks
+     dispatch. Recheck the account after changes to the deployment, the
+     provider limits, or the registered request sizes.

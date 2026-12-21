@@ -8,13 +8,35 @@ import {
   executeRetentionRule,
   type RetentionRule,
 } from '#/shared/db/retention/execute-retention-rule'
-import { closeRetentionRun, openRetentionRun } from '#/shared/db/retention/evidence'
+import {
+  closeRetentionRun,
+  openRetentionRun,
+  retentionRunSubject,
+  type RetentionRunTrigger,
+} from '#/shared/db/retention/evidence'
+import {
+  REPLY_SELECTION_EXPIRED_SUBJECT,
+  REPLY_SELECTION_RETENTION,
+  type ReplySelectionRetention,
+} from '#/shared/db/retention/reply-local-selection-retention'
 import { retentionRuleCutoff } from '#/shared/db/retention/retention-cutoff'
 import { RESEND_WEBHOOK_DELIVERY_RETENTION_DAYS } from '#/shared/db/schema/notification.schema'
 import { SCHEDULED_RETENTION_ACTIVE } from '#/shared/db/retention/scheduled-retention-activation'
 import { SETTLED_OUTBOX_EVENTS_WHERE } from '#/shared/outbox/infrastructure/retention.server'
 import { getLogger } from '#/shared/observability/logger'
 import { trace } from '#/shared/observability/trace'
+import { getEnv } from '#/shared/config/env'
+import {
+  replyLibraryRetirementLabel,
+  replyLibraryRetirementSubject,
+} from '#/shared/db/retention/reply-library-retirement-approval'
+import {
+  checkReplyLibraryRetirementInstallation,
+  replyLibraryRetirementAdmission,
+  runInstalledReplyLibraryRetirement,
+  type ReplyLibraryRetirementInstallation,
+} from './reply-library-retirement-sweep'
+import { isScheduleFiring, type ScheduleFiringCandidate } from './schedule-firing'
 
 export const JOB_NAME = 'retention-sweep' as const
 export const GOOGLE_IMPORT_LIFECYCLE_RETENTION_SUBJECT =
@@ -428,7 +450,30 @@ type RetentionSweepDeps = Readonly<{
       unreleasedExpiredReceipts: number
     }>
   >
+  /**
+   * Local reply selection expiry: exactly REPLY_SELECTION_RETENTION. Optional
+   * on the explicit apply path until that path installs it.
+   */
+  replySelectionRetention?: ReplySelectionRetention
 }>
+
+/**
+ * The worker must install local selection expiry and must state the legacy
+ * library retirement it installs: null is inert, anything else is checked in
+ * full and a missing value fails closed.
+ */
+type ScheduledRetentionSweepDeps = RetentionSweepDeps &
+  Readonly<{
+    replySelectionRetention: ReplySelectionRetention
+    replyLibraryRetirement: ReplyLibraryRetirementInstallation | null
+    /** The runtime's environment name; the default reads the validated env. */
+    retirementEnvironment?: () => string | null
+  }>
+
+type SweepStep = (
+  failures: RetentionSweepFailure[],
+  logger: RetentionSweepLogger,
+) => Promise<void>
 
 type RetentionSweepFailure = { subject: string }
 type RetentionSweepLogger = ReturnType<typeof getLogger>
@@ -446,13 +491,14 @@ async function recordRetentionFailure(
   failures: RetentionSweepFailure[],
   logger: RetentionSweepLogger,
   logMessage: string,
+  errorCode: 'retention_failed' | 'retention_unwired' = 'retention_failed',
 ): Promise<void> {
   failures.push({ subject })
   if (runId)
     await closeRetentionRun(deps.db, runId, {
       finishedAt: deps.clock(),
       outcome: 'failed',
-      errorCode: 'retention_failed',
+      errorCode,
     }).catch(() => {})
   logger.warn({ err, subject }, logMessage)
 }
@@ -601,6 +647,136 @@ async function sweepGoogleImportLifecycle(
   }
 }
 
+class ReplySelectionRetentionUnwired extends Error {
+  constructor() {
+    super('local reply selection expiry is not the released rule')
+  }
+}
+
+/**
+ * Local reply selection expiry under its own evidence row. The row is opened
+ * before anything is deleted; a missing or substituted binding is recorded as
+ * `retention_unwired` and fails the job. Only counts reach evidence and logs.
+ */
+async function sweepReplySelections(
+  deps: RetentionSweepDeps,
+  trigger: RetentionRunTrigger,
+  batchSize: number,
+  failures: RetentionSweepFailure[],
+  logger: RetentionSweepLogger,
+): Promise<void> {
+  const subject = retentionRunSubject(REPLY_SELECTION_EXPIRED_SUBJECT, trigger)
+  const binding = deps.replySelectionRetention
+  const cutoff = deps.clock()
+  let runId: string | undefined
+  try {
+    runId = await openRetentionRun(deps.db, subject, batchSize, cutoff)
+    if (binding !== REPLY_SELECTION_RETENTION) throw new ReplySelectionRetentionUnwired()
+    const result = await binding.expire(deps.db, { cutoff, batchSize })
+    const residual = await binding.countResidual(deps.db, cutoff)
+    const errorCode = result.capped
+      ? 'retention_capped'
+      : residual.unheld > 0
+        ? 'retention_residual'
+        : undefined
+    await closeRetentionRun(deps.db, runId, {
+      finishedAt: deps.clock(),
+      batches: result.batches,
+      rowsDeleted: result.deleted,
+      outcome: errorCode ? 'failed' : 'completed',
+      ...(errorCode ? { errorCode } : {}),
+    })
+    logger.info(
+      {
+        subject,
+        trigger,
+        batches: result.batches,
+        deleted: result.deleted,
+        held: result.held,
+        capped: result.capped,
+        residualUnheld: residual.unheld,
+        residualHeld: residual.held,
+      },
+      errorCode
+        ? 'Local reply selection expiry left due selections for the next run'
+        : 'Local reply selection expiry completed',
+    )
+  } catch (err) {
+    const unwired = err instanceof ReplySelectionRetentionUnwired
+    await recordRetentionFailure(
+      deps,
+      runId,
+      subject,
+      err,
+      failures,
+      logger,
+      unwired
+        ? 'Local reply selection expiry is not installed'
+        : 'Local reply selection expiry failed',
+      unwired ? 'retention_unwired' : 'retention_failed',
+    )
+  }
+}
+
+function runtimeEnvironment(): string | null {
+  try {
+    return getEnv().RAILWAY_ENVIRONMENT_NAME ?? null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The one-time legacy library link retirement, after ordinary expiry. Its run
+ * is labelled by what started the job and recorded apart from daily expiry;
+ * anything short of a certified run fails the job once every other subject has
+ * been attempted. Only counts and a bounded code reach the logs.
+ */
+async function sweepReplyLibraryRetirement(
+  deps: ScheduledRetentionSweepDeps,
+  job: ScheduleFiringCandidate,
+  failures: RetentionSweepFailure[],
+  logger: RetentionSweepLogger,
+): Promise<void> {
+  const environment = isScheduleFiring(job)
+    ? (deps.retirementEnvironment ?? runtimeEnvironment)()
+    : null
+  const admission = replyLibraryRetirementAdmission(job, environment)
+  const subject = replyLibraryRetirementSubject(replyLibraryRetirementLabel(admission))
+  try {
+    const run = await runInstalledReplyLibraryRetirement({
+      db: deps.db,
+      clock: deps.clock,
+      installation: deps.replyLibraryRetirement,
+      admission,
+    })
+    const summary = {
+      subject: run.subject,
+      outcome: run.outcome,
+      code: run.code,
+      pages: run.pages,
+      visited: run.visited,
+      changed: run.changed,
+      alreadyClear: run.alreadyClear,
+      blocked: run.blocked,
+      held: run.held,
+      stale: run.stale,
+      errors: run.errors,
+      capped: run.capped,
+      remaining: run.residual?.remaining ?? null,
+    }
+    if (run.outcome === 'certified') {
+      logger.info(summary, 'Reply library retirement certified')
+      return
+    }
+    failures.push({ subject: run.subject })
+    logger.warn(summary, 'Reply library retirement did not certify')
+  } catch (err) {
+    failures.push({ subject })
+    logger.warn({ err, subject }, 'Reply library retirement failed')
+  }
+}
+
 async function sweepRetentionRules(
   deps: RetentionSweepDeps,
   rules: ReadonlyArray<RetentionRule>,
@@ -658,16 +834,30 @@ async function sweepRetentionRules(
   }
 }
 
-export const createRetentionSweepHandler = (deps: RetentionSweepDeps) => {
+function failOnRecordedFailures(failures: ReadonlyArray<RetentionSweepFailure>): void {
+  if (failures.length === 0) return
+  throw new Error(
+    `retention sweep: ${failures.length} rule(s) failed: ${failures
+      .map((f) => f.subject)
+      .join(', ')}`,
+  )
+}
+
+/** One full apply pass. `installSelectionExpiry` requires the selection rule. */
+function createSweep(deps: RetentionSweepDeps, installSelectionExpiry: boolean) {
   const rules = deps.rules ?? RETENTION_RULES
   const batchSize = deps.batchSize ?? 500
 
-  return async (_job: Job) => {
+  return async (trigger: RetentionRunTrigger, lastStep?: SweepStep) => {
     return trace('job.retentionSweep', async () => {
       const logger = getLogger()
       const failures: RetentionSweepFailure[] = []
 
       await sweepGuestContactRequests(deps, batchSize, failures, logger)
+
+      if (installSelectionExpiry || deps.replySelectionRetention) {
+        await sweepReplySelections(deps, trigger, batchSize, failures, logger)
+      }
 
       const observationSweep = deps.reviewObservationRetentionSweep
       if (observationSweep) {
@@ -694,15 +884,20 @@ export const createRetentionSweepHandler = (deps: RetentionSweepDeps) => {
 
       await sweepRetentionRules(deps, rules, batchSize, failures, logger)
 
-      if (failures.length > 0) {
-        throw new Error(
-          `retention sweep: ${failures.length} rule(s) failed: ${failures
-            .map((f) => f.subject)
-            .join(', ')}`,
-        )
-      }
+      if (lastStep) await lastStep(failures, logger)
+
+      failOnRecordedFailures(failures)
     })
   }
+}
+
+/**
+ * The explicit apply entry point, used by isolated restore. Its runs of
+ * released subjects are labelled `restore`, never scheduled.
+ */
+export const createRetentionSweepHandler = (deps: RetentionSweepDeps) => {
+  const sweep = createSweep(deps, false)
+  return async (_job: Job) => sweep('restore')
 }
 
 /**
@@ -710,20 +905,30 @@ export const createRetentionSweepHandler = (deps: RetentionSweepDeps) => {
  * While scheduled retention is inactive, only expired Contact Request material
  * is erased: guests were promised it goes within a day of its 30-day expiry.
  */
-export const createScheduledRetentionSweepHandler = (deps: RetentionSweepDeps) => {
-  const apply = createRetentionSweepHandler(deps)
+export const createScheduledRetentionSweepHandler = (
+  deps: ScheduledRetentionSweepDeps,
+) => {
+  const apply = createSweep(deps, true)
+  const retiring = deps.replyLibraryRetirement !== null
+  if (retiring) {
+    // Verified when installed and again by the pass before it opens a run.
+    const code = checkReplyLibraryRetirementInstallation(deps.replyLibraryRetirement)
+    if (code) getLogger().error({ code }, 'Reply library retirement installation refused')
+  }
   return async (job: Job) => {
-    if (SCHEDULED_RETENTION_ACTIVE) return apply(job)
+    // Only a scheduler firing counts as scheduled evidence; the job payload
+    // cannot claim it.
+    if (SCHEDULED_RETENTION_ACTIVE)
+      return apply(
+        isScheduleFiring(job) ? 'scheduled' : 'operator',
+        retiring
+          ? (failures, logger) => sweepReplyLibraryRetirement(deps, job, failures, logger)
+          : undefined,
+      )
     await trace('job.retentionSweep', async () => {
       const failures: RetentionSweepFailure[] = []
       await sweepGuestContactRequests(deps, deps.batchSize ?? 500, failures, getLogger())
-      if (failures.length > 0) {
-        throw new Error(
-          `retention sweep: ${failures.length} rule(s) failed: ${failures
-            .map((f) => f.subject)
-            .join(', ')}`,
-        )
-      }
+      failOnRecordedFailures(failures)
     })
     getLogger().info(
       { mode: 'contact_requests_only' },

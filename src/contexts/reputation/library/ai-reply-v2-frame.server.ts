@@ -11,7 +11,7 @@ import {
 import type { ReplyVoiceChoices } from '#/shared/reply/reply-drafting-v2-binding'
 
 export type AiFrameReservation = Readonly<{
-  choices: ReplyVoiceChoices
+  choices: ReplyVoiceChoices & { readonly opening?: number }
   closingOrder: readonly number[]
 }>
 

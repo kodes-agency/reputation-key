@@ -2,7 +2,10 @@ import { canonicalizeRfc8785 } from '../json/canonical-json'
 import { createErrorFactory } from '../domain/errors'
 import { sha256Hex } from '../domain/sha256'
 import { replyCommentProblem } from '../google-provider-control/reply-comment'
-import type { BuiltinReplyVoiceLanguageGroup } from './reply-voice-language-groups'
+import {
+  isBuiltinReplyVoiceLanguageGroup,
+  type BuiltinReplyVoiceLanguageGroup,
+} from './reply-voice-language-groups'
 import { firstNameForGreeting } from './reviewer-first-name'
 import { replyBand, type ResolvedReplyVoice } from './reply-voice'
 
@@ -68,6 +71,34 @@ function replace(value: string, variables: Readonly<Record<string, string>>): st
   return value.replaceAll(/\{([a-z_]+)\}/gu, (token, name: string) =>
     Object.hasOwn(variables, name) ? variables[name]! : token,
   )
+}
+
+function visitWordKeyFor(voice: ResolvedReplyVoice): string {
+  // Privacy mode never names the visit as an appointment or session.
+  return voice.privacyMode.value ? 'visit' : voice.visitWordKey.value
+}
+
+function localVisitWord(voice: ResolvedReplyVoice, languageGroup: string): string | null {
+  if (!isBuiltinReplyVoiceLanguageGroup(languageGroup)) return null
+  const words = voice.localized[languageGroup].visitWords
+  return words[visitWordKeyFor(voice)] ?? words.visit ?? null
+}
+
+export type ExpandReplyBodyInput = Readonly<{
+  body: string
+  languageGroup: string
+  voice: ResolvedReplyVoice
+}>
+
+/**
+ * The reply body alone, as Settings previews it and Inbox loads it: the visit word in
+ * the body's language, and every other field, such as {staff_name}, left visible for
+ * the manager to fill. A language with no reviewed visit word keeps {visit_word}.
+ */
+export function expandReplyBody(input: ExpandReplyBodyInput): string {
+  const body = input.body.trim()
+  const visitWord = localVisitWord(input.voice, input.languageGroup)
+  return visitWord === null ? body : body.replaceAll('{visit_word}', () => visitWord)
 }
 
 function materialVoice(
@@ -143,12 +174,8 @@ export function renderReply(input: RenderReplyInput): RenderReplyResult {
   const band = replyBand(input.rating, input.hasText)
   const businessName =
     input.voice.businessNameShort.value?.trim() || input.propertyDisplayName.trim()
-  // Privacy mode never names the visit as an appointment or session.
-  const visitWordKey = input.voice.privacyMode.value
-    ? 'visit'
-    : input.voice.visitWordKey.value
   const visitWord =
-    locale.visitWords[visitWordKey] ?? locale.visitWords.visit ?? visitWordKey
+    localVisitWord(input.voice, input.languageGroup) ?? visitWordKeyFor(input.voice)
   const variables: Record<string, string> = {
     business_name: businessName,
     contact: input.voice.contact.value?.trim() ?? '',
@@ -174,7 +201,12 @@ export function renderReply(input: RenderReplyInput): RenderReplyResult {
     (input.rating <= 2 || (input.rating === 3 && includeContact))
   const firstName = firstNameForGreeting(input.reviewerDisplayName, input.languageGroup)
 
-  const sections = [greetingFor(input, firstName), replace(input.body.trim(), variables)]
+  const body = expandReplyBody({
+    body: input.body,
+    languageGroup: input.languageGroup,
+    voice: input.voice,
+  })
+  const sections = [greetingFor(input, firstName), replace(body, variables)]
   if (shouldContact && contactSentence.text.trim()) {
     sections.push(replace(contactSentence.text.trim(), variables))
   }

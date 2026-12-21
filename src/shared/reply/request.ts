@@ -1,3 +1,4 @@
+import { REPLY_DRAFTING_V3 } from '#/shared/domain/reply-drafting-v3'
 import { REPLY_DRAFTING_V2_APOLOGY_STARTS as APOLOGIES } from '#/shared/domain/reply-drafting-v2'
 import { digestOf } from '#/shared/ai-operation/ai-digest'
 import { canonicalizeRfc8785 } from '#/shared/json/canonical-json'
@@ -176,6 +177,8 @@ export function buildReplyDraftingV2Payload(
 }
 
 export function replyDynamicDeveloperBytes(profileVersion: string): number {
+  if (profileVersion === REPLY_DRAFTING_V3.writer.operation)
+    return REPLY_DRAFTING_V3.dynamicDeveloperBytes
   return profileVersion === REPLY_DRAFTING_V2_VERSIONS.operation
     ? REPLY_DRAFTING_V2_DYNAMIC_PROMPT_BYTES
     : 0

@@ -1,3 +1,5 @@
+import { replyStageProfile, REPLY_DRAFTING_V3 } from '#/shared/domain/reply-drafting-v3'
+import { REPLY_INPUT_REDACTION_VERSION } from '#/shared/ai-redaction/reply-input-redaction'
 import { getAiRuntimeCapability } from '#/shared/merchant-ai-notice/ai-runtime-capability-contract'
 // AI context — the identity and execution binding an AI operation is claimed
 // and fenced on. Both feed the RFC 8785 request fingerprint that makes a claim
@@ -108,6 +110,7 @@ export function replyExecutionBinding(
   }>,
 ): AiExecutionBinding {
   const { input, authorization, profile, brandProfile } = facts
+  const stage = replyStageProfile(facts.operationProfile.profileVersion)
   return {
     authorizationLineageId: facts.authorizationLineageId,
     noticeVersion: authorization.noticeVersion,
@@ -133,13 +136,16 @@ export function replyExecutionBinding(
     sourcePolicyId: AI_SOURCE_CANONICALIZER_PROFILE_V1.sourcePolicyId,
     sourceCanonicalizerDigest:
       AI_SOURCE_CANONICALIZER_PROFILE_V1.sourceCanonicalizerDigest,
-    redactionProfileVersion: authorization.redactionProfileFamily,
+    redactionProfileVersion: stage
+      ? REPLY_INPUT_REDACTION_VERSION
+      : authorization.redactionProfileFamily,
     outputLeakageProfileVersion: AI_REPLY_OUTPUT_LEAKAGE_PROFILE_VERSION,
     outputLeakageProfileDigest: AI_REPLY_OUTPUT_LEAKAGE_PROFILE_DIGEST,
     replyTemplateCatalogueVersion: AI_REPLY_TEMPLATE_CATALOGUE_VERSION,
     replyTemplateCatalogueDigest: AI_REPLY_TEMPLATE_CATALOGUE_DIGEST,
-    providerDeploymentProfileVersion:
-      getAiRuntimeCapability('reply_drafting').providerDeploymentProfileVersion,
+    providerDeploymentProfileVersion: stage
+      ? REPLY_DRAFTING_V3.deployment
+      : getAiRuntimeCapability('reply_drafting').providerDeploymentProfileVersion,
     operationProfileVersion: facts.operationProfile.profileVersion,
     capabilityRuntimeProfileVersion:
       facts.operationProfile.capabilityRuntimeProfileVersion!,

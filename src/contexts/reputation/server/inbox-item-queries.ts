@@ -1,6 +1,7 @@
 import { storedReplyFrame } from '#/shared/domain/reply-frame'
 import { mapReplyLanguageMetadata } from '#/shared/reply-language-catalogue'
 import { reviewId } from '#/shared/domain/ids'
+import { canForContext } from '#/shared/domain/permissions'
 import type { InboxItemDetailResult } from '../public-api'
 // Inbox context — item detail query server functions
 
@@ -30,6 +31,11 @@ export const getInboxItemDetailFn = createServerFn({ method: 'GET' })
             },
             ctx,
           )
+          if (detail.item.sourceType !== 'review' || !canForContext(ctx, 'reply.manage'))
+            return detail
+          const editor = detail.replyEditor
+          if (editor && (editor.status !== 'current' || editor.route === 'manual'))
+            return { ...detail, replyDraftingAvailable: false }
           const consent = await getContainer().aiPublicApi.readReplyDraftingConsent(
             {
               organizationId: ctx.organizationId,
@@ -51,7 +57,11 @@ export const getInboxItemDetailFn = createServerFn({ method: 'GET' })
           return {
             ...detail,
             replyDraftingAvailable: policy?.allowed ?? false,
-            replyBodyFrame: await savedReplyBodyFrame(detail, ctx.organizationId),
+            ...(editor
+              ? {}
+              : {
+                  replyBodyFrame: await savedReplyBodyFrame(detail, ctx.organizationId),
+                }),
           }
         }),
       'GET',

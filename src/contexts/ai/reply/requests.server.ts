@@ -7,25 +7,43 @@ import type {
   GenerateReplySuggestionInput,
   GenerateReplySuggestionResult,
 } from './reply-suggestion-contract.server'
-import { admitInteractiveDraft, type ReplyDraftingV2Attempt } from './workflow.server'
+import {
+  admitInteractiveDraft,
+  replyDraftingV2AdmissionStage,
+  type ReplyDraftingAction,
+  type ReplyDraftingV2Attempt,
+} from './workflow.server'
 import {
   reportReplyProgress,
   type ReplyDraftingProgress,
   type ReplyDraftingProgressSink,
 } from '#/shared/reply/reply-drafting-progress'
 
+/**
+ * The draft's admission, carrying the v2 stage for account token capacity. An
+ * explicit draft also names its action; the background lane counts no actions.
+ */
 export async function admitReplyDraft(
-  deps: GenerateReplySuggestionDependencies,
-  input: GenerateReplySuggestionInput,
+  deps: Pick<
+    GenerateReplySuggestionDependencies,
+    'admission' | 'nowEpochMillis' | 'sleep'
+  >,
+  input: Pick<
+    GenerateReplySuggestionInput,
+    'organizationId' | 'propertyId' | 'actorUserId' | 'intent'
+  >,
   now: number,
+  action: ReplyDraftingAction,
 ) {
-  if (input.intent !== 'background') return admitInteractiveDraft(deps, input, now)
+  if (input.intent !== 'background')
+    return admitInteractiveDraft(deps, input, now, action)
   return deps.admission.acquire({
     organizationId: input.organizationId,
     propertyId: input.propertyId,
     lane: 'background',
     backgroundDraftActorUserId: input.actorUserId,
     nowEpochMillis: now,
+    ...replyDraftingV2AdmissionStage(now),
   })
 }
 

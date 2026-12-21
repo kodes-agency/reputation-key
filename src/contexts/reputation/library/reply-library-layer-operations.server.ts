@@ -6,13 +6,16 @@ import { isPropertyAccessibleForPermission } from '#/shared/domain/property-acce
 import { BUILTIN_REPLY_LIBRARY } from '#/shared/reply-library/builtin-library'
 import { REPLY_TEMPLATE_LANGUAGE_GROUPS } from '#/shared/reply-language-catalogue'
 import { checkReplyText } from '#/shared/reply-library/reply-checks'
+import { checkRatingTemplate } from '#/shared/reply-library/rating-template'
 import { BUILTIN_REPLY_VOICE, resolveVoice } from '#/shared/reply-library/reply-voice'
+import { saveReplyVoiceCommandSchema } from './contracts'
+import { effectiveScenarioChoices } from './scenario-comparison.server'
 import type {
   GetReplyLibraryInput,
   ReplyLibraryDto,
   ResetReplyTemplateInput,
   SaveReplyTemplateInput,
-  SaveReplyVoiceInput,
+  SaveReplyVoiceCommand,
   SetReplyTemplateHiddenInput,
 } from './contracts'
 import type {
@@ -36,8 +39,20 @@ async function requireSnapshot(
   inputPropertyId: string,
   ctx: AuthContext,
   access: ReplyLibraryAccess = 'reply_library.manage',
-): Promise<Readonly<{ propertyId: PropertyId; snapshot: ReplyLibrarySnapshot }>> {
-  if (!canForContext(ctx, access)) {
+  includeScenarios = false,
+): Promise<
+  Readonly<{
+    propertyId: PropertyId
+    snapshot: ReplyLibrarySnapshot
+    reviewed: boolean
+  }>
+> {
+  const id = propertyId(inputPropertyId)
+  const reviewed = deps.repository.usesReviewedReplies?.(ctx.organizationId, id) === true
+  if (
+    !canForContext(ctx, access) ||
+    (reviewed && access === 'reply_library.manage' && ctx.role !== 'AccountAdmin')
+  ) {
     throw reviewError(
       'unauthorized',
       access === 'reply.manage'
@@ -45,7 +60,6 @@ async function requireSnapshot(
         : 'Only AccountAdmins can manage the reply library',
     )
   }
-  const id = propertyId(inputPropertyId)
   const accessible = await isPropertyAccessibleForPermission(
     (orgId, userId, orgWide) =>
       deps.staffPublicApi.getAccessiblePropertyIds(orgId, userId, orgWide),
@@ -54,9 +68,13 @@ async function requireSnapshot(
     id,
   )
   if (!accessible) throw reviewError('forbidden', 'No access to this property')
-  const snapshot = await deps.repository.loadSnapshot(ctx.organizationId, id)
+  const snapshot = await deps.repository.loadSnapshot(
+    ctx.organizationId,
+    id,
+    reviewed && includeScenarios,
+  )
   if (!snapshot) throw reviewError('property_not_found', 'Property not found')
-  return { propertyId: id, snapshot }
+  return { propertyId: id, snapshot, reviewed }
 }
 
 function publicLibrary(snapshot: ReplyLibrarySnapshot): ReplyLibraryDto {
@@ -75,33 +93,109 @@ function publicLibrary(snapshot: ReplyLibrarySnapshot): ReplyLibraryDto {
   }
 }
 
+function scopedLibrary(
+  snapshot: ReplyLibrarySnapshot,
+  canManage: boolean,
+): ReplyLibraryDto {
+  const library = { ...publicLibrary(snapshot), reviewedReplies: true as const }
+  const { scenarioState: state } = snapshot
+  const scenarioFacts = {
+    propertyName: snapshot.propertyName,
+    languageTag: snapshot.defaultReplyLanguage,
+  }
+  if (!canManage)
+    return {
+      ...library,
+      scenarioFacts,
+      canManage: false,
+      effectiveScenarios: state
+        ? effectiveScenarioChoices(state, library.voice, snapshot.propertyName)
+        : [],
+    }
+  return {
+    ...library,
+    scenarioFacts,
+    canManage: true,
+    accountVoice: resolveVoice(BUILTIN_REPLY_VOICE, snapshot.accountVoice, null),
+    ...(state ? { scenarioState: state } : {}),
+  }
+}
+
 async function reload(deps: ReplyLibraryDeps, property: PropertyId, ctx: AuthContext) {
-  const snapshot = await deps.repository.loadSnapshot(ctx.organizationId, property)
+  const reviewed =
+    deps.repository.usesReviewedReplies?.(ctx.organizationId, property) === true
+  const snapshot = await deps.repository.loadSnapshot(
+    ctx.organizationId,
+    property,
+    reviewed,
+  )
   if (!snapshot) throw reviewError('property_not_found', 'Property not found')
-  return publicLibrary(snapshot)
+  return reviewed ? scopedLibrary(snapshot, true) : publicLibrary(snapshot)
 }
 
 export type GetReplyLibrary = ReturnType<typeof getReplyLibrary>
 export const getReplyLibrary =
   (deps: ReplyLibraryDeps) =>
   async (input: GetReplyLibraryInput, ctx: AuthContext): Promise<ReplyLibraryDto> => {
-    const { snapshot } = await requireSnapshot(
-      deps,
-      input.propertyId,
-      ctx,
-      'reply.manage',
-    )
-    return {
-      ...publicLibrary(snapshot),
-      canManage: canForContext(ctx, 'reply_library.manage'),
-    }
+    const {
+      snapshot,
+      propertyId: id,
+      reviewed,
+    } = await requireSnapshot(deps, input.propertyId, ctx, 'reply.manage', true)
+    if (!reviewed)
+      return {
+        ...publicLibrary(snapshot),
+        canManage: canForContext(ctx, 'reply_library.manage'),
+      }
+    const canManage =
+      ctx.role === 'AccountAdmin' &&
+      canForContext(ctx, 'reply_library.manage') &&
+      (await isPropertyAccessibleForPermission(
+        (orgId, userId, wide) =>
+          deps.staffPublicApi.getAccessiblePropertyIds(orgId, userId, wide),
+        ctx,
+        'reply_library.manage',
+        id,
+      ))
+    return scopedLibrary(snapshot, canManage)
   }
 
 export type SaveReplyVoice = ReturnType<typeof saveReplyVoice>
 export const saveReplyVoice =
   (deps: ReplyLibraryDeps) =>
-  async (input: SaveReplyVoiceInput, ctx: AuthContext): Promise<ReplyLibraryDto> => {
-    const { propertyId: id } = await requireSnapshot(deps, input.propertyId, ctx)
+  async (request: SaveReplyVoiceCommand, ctx: AuthContext): Promise<ReplyLibraryDto> => {
+    const { propertyId: id, reviewed } = await requireSnapshot(
+      deps,
+      request.propertyId,
+      ctx,
+    )
+    const parsed = saveReplyVoiceCommandSchema.safeParse(request)
+    if (!parsed.success)
+      throw reviewError(
+        'invalid_input',
+        'Reopen Reply settings and review the scope and changes.',
+      )
+    const input = parsed.data
+    if ('kind' in input) {
+      if (!reviewed)
+        throw reviewError('invalid_input', 'Reply situations are unavailable.')
+      const scenarioResult = await deps.repository.scenarioCommand({
+        organizationId: ctx.organizationId,
+        propertyId: id,
+        actorId: String(ctx.userId),
+        command: input,
+      })
+      return { ...(await reload(deps, id, ctx)), scenarioResult }
+    }
+    if (
+      (reviewed &&
+        (input.scope === 'account') !== (input.confirmAccountDefaults === true)) ||
+      (!reviewed && input.confirmAccountDefaults !== undefined)
+    )
+      throw reviewError(
+        'invalid_input',
+        'Reopen Reply settings and confirm whether to change account defaults.',
+      )
     const saved = await deps.repository.saveVoice({
       organizationId: ctx.organizationId,
       propertyId: id,
@@ -121,7 +215,29 @@ export const saveReplyVoice =
     return reload(deps, id, ctx)
   }
 
-function assertSafeTemplate(input: SaveReplyTemplateInput): void {
+function assertSafeTemplate(
+  input: SaveReplyTemplateInput,
+  reviewedPrivacyMode?: boolean,
+): void {
+  if (
+    reviewedPrivacyMode !== undefined &&
+    input.reviewKind === 'rating_only' &&
+    input.wordings.some(
+      ({ body, languageGroup }) =>
+        !checkRatingTemplate({
+          body,
+          languageGroup,
+          starsMin: input.starsMin,
+          starsMax: input.starsMax,
+          privacyMode: reviewedPrivacyMode,
+        }),
+    )
+  ) {
+    throw reviewError(
+      'invalid_input',
+      'Choose a reviewed rating-only reply for every selected language and star.',
+    )
+  }
   const findingCodes = input.wordings.flatMap((wording) =>
     checkReplyText({
       text: wording.body,
@@ -144,12 +260,18 @@ export type SaveReplyTemplate = ReturnType<typeof saveReplyTemplate>
 export const saveReplyTemplate =
   (deps: ReplyLibraryDeps) =>
   async (input: SaveReplyTemplateInput, ctx: AuthContext): Promise<ReplyLibraryDto> => {
-    const { propertyId: id, snapshot } = await requireSnapshot(
-      deps,
-      input.propertyId,
-      ctx,
+    const {
+      propertyId: id,
+      snapshot,
+      reviewed,
+    } = await requireSnapshot(deps, input.propertyId, ctx)
+    assertSafeTemplate(
+      input,
+      reviewed
+        ? resolveVoice(BUILTIN_REPLY_VOICE, snapshot.accountVoice, snapshot.propertyVoice)
+            .privacyMode.value
+        : undefined,
     )
-    assertSafeTemplate(input)
     if (
       input.base !== undefined &&
       !resolveSnapshotTemplates(snapshot).some(({ ref }) => ref === input.base)

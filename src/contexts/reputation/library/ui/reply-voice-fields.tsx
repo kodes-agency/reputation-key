@@ -11,7 +11,12 @@ import {
   SelectValue,
 } from '#/components/ui/select'
 import type { VoiceDraft } from './reply-voice-model'
-import { emojiSetTooLarge, GREETINGS } from './reply-voice-model'
+import {
+  emojiSetTooLarge,
+  GREETINGS,
+  LEGACY_VOICE_LANGUAGES,
+  VOICE_LANGUAGES,
+} from './reply-voice-model'
 
 type Change = <K extends keyof VoiceDraft>(key: K, value: VoiceDraft[K]) => void
 
@@ -28,7 +33,8 @@ const VOICE_LIST_LABEL: Readonly<Record<keyof VoiceDraft['lists']['en-Latn'], st
 export function ReadOnlyVoice({
   draft,
   propertyName,
-}: Readonly<{ draft: VoiceDraft; propertyName: string }>) {
+  reviewed = true,
+}: Readonly<{ draft: VoiceDraft; propertyName: string; reviewed?: boolean }>) {
   return (
     <DescriptionList stacked>
       <DescriptionItem term="Reviewer greeting">
@@ -47,27 +53,29 @@ export function ReadOnlyVoice({
         {[draft.signerName, draft.signerTitle].filter(Boolean).join(', ') ||
           `${draft.businessName || propertyName} Management`}
       </DescriptionItem>
-      <DescriptionItem term="Contact">{draft.contact || 'Not set'}</DescriptionItem>
-      <DescriptionItem term="Emoji">
+      <DescriptionItem term={reviewed ? 'Contact for 1–3-star replies' : 'Contact'}>
+        {draft.contact || 'Not set'}
+      </DescriptionItem>
+      <DescriptionItem term={reviewed ? 'Emoji in 4–5-star replies' : 'Emoji'}>
         {draft.emojiMode === 'positive'
-          ? draft.emojiSet || 'On for positive replies'
+          ? draft.emojiSet || (reviewed ? 'On' : 'On for positive replies')
           : 'Off'}
       </DescriptionItem>
       <DescriptionItem term="Visit word">{draft.visitWordKey}</DescriptionItem>
       <DescriptionItem term="Health privacy mode">
         {draft.privacyMode ? 'On' : 'Off'}
       </DescriptionItem>
-      {(['en-Latn', 'es-Latn'] as const).flatMap((language) => {
-        const label = language === 'en-Latn' ? 'English' : 'Spanish'
-        return Object.entries(draft.lists[language]).map(([key, value]) => (
-          <DescriptionItem
-            key={`${language}-${key}`}
-            term={`${label} · ${VOICE_LIST_LABEL[key as keyof typeof VOICE_LIST_LABEL]}`}
-          >
-            {value.split('\n').filter(Boolean).join(' · ') || 'Not set'}
-          </DescriptionItem>
-        ))
-      })}
+      {(reviewed ? VOICE_LANGUAGES : LEGACY_VOICE_LANGUAGES).flatMap(
+        ({ value: language, label }) =>
+          Object.entries(draft.lists[language]).map(([key, value]) => (
+            <DescriptionItem
+              key={`${language}-${key}`}
+              term={`${!reviewed && language === 'es-Latn' ? 'Spanish' : label} · ${VOICE_LIST_LABEL[key as keyof typeof VOICE_LIST_LABEL]}`}
+            >
+              {value.split('\n').filter(Boolean).join(' · ') || 'Not set'}
+            </DescriptionItem>
+          )),
+      )}
     </DescriptionList>
   )
 }
@@ -78,12 +86,14 @@ export function ReplyVoiceFields({
   propertyName,
   pending,
   change,
+  reviewed = true,
 }: Readonly<{
   draft: VoiceDraft
   saved: VoiceDraft
   propertyName: string
   pending: boolean
   change: Change
+  reviewed?: boolean
 }>) {
   return (
     <>
@@ -147,7 +157,7 @@ export function ReplyVoiceFields({
           id="reply-voice-signer-name"
           label="Who signs 1–3-star replies"
           optional
-          description={`Leave empty to sign as “${draft.businessName || propertyName} Management”.`}
+          description={`Leave empty to sign as “${draft.businessName || propertyName} Management”.${reviewed ? ' Never used at 4–5 stars.' : ''}`}
           invalid={false}
         >
           <Input
@@ -180,7 +190,11 @@ export function ReplyVoiceFields({
         id="reply-voice-contact"
         label="Contact for unhappy reviewers"
         optional
-        description="Complaints answered with a way to reach you tend to do better."
+        description={
+          reviewed
+            ? 'Added to 1–2-star replies, and to 3-star replies when the reply includes it. Never added at 4–5 stars.'
+            : 'Complaints answered with a way to reach you tend to do better.'
+        }
         invalid={false}
       >
         <Input
@@ -193,7 +207,12 @@ export function ReplyVoiceFields({
         />
       </FormFieldFrame>
       <div className="grid gap-4 sm:grid-cols-2">
-        <FormFieldFrame id="reply-voice-emoji-mode" label="Emoji" invalid={false}>
+        <FormFieldFrame
+          id="reply-voice-emoji-mode"
+          label="Emoji"
+          {...(reviewed ? { description: 'Used in 4–5-star replies only.' } : {})}
+          invalid={false}
+        >
           <SegmentedControl
             aria-label="Emoji"
             value={draft.emojiMode}

@@ -23,11 +23,9 @@ import { makeInboxItem } from '../../../../../.storybook/in-memory/inbox-contain
 import { playInThemes } from '../../../../../.storybook/play-in-themes'
 import { mockServerFn } from '../../../../../.storybook/mocks/mock-action'
 import { scriptReplyCommand } from '../../../../../.storybook/stubs/review-reply-server'
-import {
-  draftStreamResponse,
-  scriptReplySuggestionStream,
-} from '../../../../../.storybook/stubs/ai-reply-suggestion-stream'
-import { REPLY_DRAFTING_V2_VERSIONS } from '#/shared/reply/schema'
+import * as draftStream from '../../../../../.storybook/stubs/ai-reply-suggestion-stream'
+import { reviewedActionStory } from './inbox-reviewed-actions.stories.play'
+import * as v3 from './inbox-detail-content.stories.play'
 import {
   withRole,
   withPermissions,
@@ -441,7 +439,6 @@ export const ReplyToolbarWithLanguages: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const body = within(document.body)
     const publicTab = canvas.getByRole('tab', { name: 'Public reply' })
     const noteTab = canvas.getByRole('tab', { name: 'Internal note' })
 
@@ -451,15 +448,7 @@ export const ReplyToolbarWithLanguages: Story = {
       name: 'AI tone and language: Professional, Bulgarian',
     })
     await userEvent.click(chevron)
-    const writeIn = await body.findByRole('group', { name: 'Write in' })
-    await expect(
-      within(writeIn).getByRole('menuitem', { name: 'Bulgarian · property default' }),
-    ).toHaveAttribute('aria-current', 'true')
-    await expect(
-      within(writeIn).getByRole('menuitem', { name: 'Turkish · review language' }),
-    ).not.toHaveAttribute('aria-current')
-    await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(body.queryByRole('menu')).toBeNull())
+    await v3.checkBulgarianLanguageMenu()
 
     await userEvent.click(noteTab)
     await expect(noteTab).toHaveAttribute('aria-selected', 'true')
@@ -479,82 +468,48 @@ export const ReplyToolbarWithLanguages: Story = {
 }
 
 /**
- * No property default and no recorded review language: the draft starts on
- * automatic detection. After the AI draft is adopted, the detected language
- * becomes the review language — the result tag names it and the
- * `Write in` group checks it.
+ * The v3 drafting stories (`inbox-detail-content.stories.play.ts`): the mounted
+ * Bulgarian regression on current versions and UUID scopes, its disagreement
+ * run, the language menu on current versions, the stub's own control and
+ * malformed coverage, and the legacy v2 Bulgarian draft behind its explicit
+ * v2 fixture.
  */
-export const ReplyToolbarDetectsMissingReviewLanguage: Story = {
-  tags: ['ai-language-regression'],
+const v3Kit: v3.StoryKit<PaneProps, Story['decorators']> = {
+  stream: draftStream,
+  scriptReplyCommand,
   decorators: [withRole('PropertyManager')],
-  parameters: { theme: 'light' },
-  args: {
-    currentItem: reviewItem,
-    detailFns,
-    detailState: mkDetailState({
-      detail: {
-        ...reviewDetail,
-        reviewText: 'Много уютно място, а закуската по време на престоя беше чудесна.',
-        propertyDefaultReplyLanguage: null,
-        reviewReplyLanguage: null,
-      },
-      notes,
-    }),
-  },
-  // The pane's session writes a draft through the progress stream, not through
-  // `detailFns.generateReplySuggestion` (which only serves the governed
-  // template). The stream answers what that mock did: a Bulgarian draft, tagged
-  // with the language the boundary detected.
-  beforeEach: () =>
-    scriptReplySuggestionStream(() =>
-      draftStreamResponse([
-        { sequence: 1, step: 'reading' },
-        {
-          sequence: 2,
-          step: 'done',
-          result: {
-            status: 'ready',
-            profileVersion: REPLY_DRAFTING_V2_VERSIONS.profile,
-            replyText:
-              'Благодарим Ви за отзива. Радваме се, че престоят Ви е бил приятен.',
-            provenanceToken: 'storybook-provenance-token',
-            expiresAtEpochMillis: Date.now() + 60_000,
-            baseReplyStateRevision: 0,
-            concreteLanguageTag: 'bg-Cyrl',
-          },
-        },
-      ]),
-    ),
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const body = within(document.body)
-    const aiButton = canvas.getByRole('button', { name: /draft with ai/i })
-
-    await expect(aiButton).toBeEnabled()
-    await userEvent.click(aiButton)
-    // Generating only previews the suggestion — adopting it is a deliberate
-    // second step, so the detected review language reaches the composer once
-    // "Use draft" is pressed.
-    await expect(canvas.findByText('Personalized AI suggestion')).resolves.toBeVisible()
-    await userEvent.click(canvas.getByRole('button', { name: /use draft/i }))
-    // Nothing else to regenerate in (no property default), so the tag is a
-    // fact, not a menu.
-    await waitFor(() =>
-      expect(
-        canvas.getByText(
-          (_, element) =>
-            element?.tagName === 'P' && element.textContent === 'AI draft · Bulgarian',
-        ),
-      ).toBeVisible(),
-    )
-    await userEvent.click(canvas.getByRole('button', { name: /^AI tone and language/ }))
-    const writeIn = await body.findByRole('group', { name: 'Write in' })
-    await expect(
-      within(writeIn).getByRole('menuitem', { name: 'Bulgarian · review language' }),
-    ).toHaveAttribute('aria-current', 'true')
-    await userEvent.keyboard('{Escape}')
-  },
+  base: { item: reviewItem, detail: reviewDetail },
+  args: (item, detail, read) => ({
+    currentItem: item,
+    detailFns: read
+      ? {
+          ...detailFns,
+          getInboxItemDetail: mockServerFn(async () =>
+            read(),
+          ) as unknown as InboxServerFns['getInboxItemDetail'],
+        }
+      : detailFns,
+    detailState: mkDetailState({ currentItem: item, detail, notes }),
+  }),
+  acrossReads: (reads) => (args) => <PaneAcrossReads {...args} reads={reads} />,
+  nextRead: () => giveThePaneItsNextRead(),
 }
+export const ReplyToolbarDetectsMissingReviewLanguage: Story =
+  v3.bulgarianAdoptionStory(v3Kit)
+export const BulgarianDraftIsRefusedWhenTheReviewChanges: Story =
+  v3.bulgarianDisagreementStory(v3Kit)
+export const ReplyToolbarWithLanguagesCurrentVersions: Story = v3.languageMenuStory(v3Kit)
+export const ReplyToolbarDetectsMissingReviewLanguageLegacyV2: Story =
+  v3.legacyV2BulgarianStory(v3Kit)
+export const DraftChannelStubControl: Story = v3.stubControlStory(v3Kit)
+export const DraftChannelStubMalformed: Story = v3.stubMalformedStory(v3Kit)
+export const ReviewedReopen: Story = reviewedActionStory(v3Kit, 'reopen')
+export const ReviewedStaleReopen: Story = reviewedActionStory(v3Kit, 'stale')
+export const ReviewedReopenRetry: Story = reviewedActionStory(v3Kit, 'refusal')
+export const ReviewedApproval: Story = reviewedActionStory(v3Kit, 'approve')
+export const ReviewedApprovalAfterGuestEdit: Story = reviewedActionStory(v3Kit, 'edit')
+export const ReviewedReturn: Story = reviewedActionStory(v3Kit, 'return')
+export const ReviewedRetry: Story = reviewedActionStory(v3Kit, 'retry')
 
 // Review item as restricted reader — reply.manage denied → ReplyEditor is absent.
 export const ReviewAsReader: Story = {

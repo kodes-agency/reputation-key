@@ -1,4 +1,25 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { replyScopeEffects } from '#/contexts/reputation/public-api'
+import {
+  replyLibraryRetirementEffects,
+  reputationReplyScopeEffects,
+} from './reply-scope-effects'
+
+describe('the legacy library retirement projection', () => {
+  it('carries only the Reputation writer method, from the same object', () => {
+    expect(Object.keys(replyLibraryRetirementEffects)).toEqual([
+      'retireLegacyLibraryLinks',
+    ])
+    expect(replyLibraryRetirementEffects.retireLegacyLibraryLinks).toBe(
+      replyScopeEffects.retireLegacyLibraryLinks,
+    )
+    expect(Object.isFrozen(replyLibraryRetirementEffects)).toBe(true)
+  })
+
+  it('leaves the existing Reply scope effects object as it was', () => {
+    expect(reputationReplyScopeEffects).toBe(replyScopeEffects)
+  })
+})
 
 // Each test loads the writer from the module registry it wires from, so the
 // handed-over object is compared with the one that registry holds.
@@ -19,7 +40,14 @@ describe('Reply scope effects at each entry point', () => {
     vi.doMock('#/contexts/reputation/build-review', () => ({ buildReviewContext }))
     const { wireReview } = await import('./review-wiring')
     wireReview(
-      { db: {}, outboxRepo: {}, clock: () => new Date(), pool: {}, infra: {} } as never,
+      {
+        db: {},
+        outboxRepo: {},
+        clock: () => new Date(),
+        pool: {},
+        infra: {},
+        env: { BETTER_AUTH_SECRET: 'x'.repeat(32) },
+      } as never,
       { publicApi: { people: {} }, authority: {} } as never,
       { publicApi: {} } as never,
       { publicApi: { portal: {} } } as never,
@@ -81,6 +109,7 @@ describe('Reply scope effects at each entry point', () => {
       wireIdentity(
         {
           options: undefined,
+          replyBeta: { policyFor: vi.fn() },
           db: {},
           clock: () => new Date(),
           logger: {},

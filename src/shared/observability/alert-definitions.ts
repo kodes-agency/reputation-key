@@ -30,6 +30,10 @@ import type { SnapshotSection } from '#/shared/observability/snapshot-sections'
 import type { AlertFacts } from './alert-facts'
 import type { AlertReading } from './alert-reading'
 import {
+  retentionFailureReading,
+  type ScheduledExpiry,
+} from './alert-aux-reads.scheduled-expiry'
+import {
   inAppDeliveryLagFacts,
   quarantineFacts,
   quarantineTotals,
@@ -92,6 +96,12 @@ export type AlertAuxReads = Readonly<{
     /** false means the PostgreSQL observation failed and must alert fail-visible. */
     monitorAvailable: boolean
     failedSubjects: readonly string[]
+    /**
+     * Each released subject's scheduled completion and independent expiry age
+     * (alert-aux-reads.ts). Absent until a released rule's activation is
+     * recorded; the alert then reads exactly as before.
+     */
+    scheduledExpiry?: ScheduledExpiry
   }>
   /**
    * Content-free age/count of delivered native feedback awaiting resolution.
@@ -1022,12 +1032,10 @@ export const ALERT_DEFINITIONS: readonly AlertDefinition[] = [
             'retention run monitor unavailable — whether the latest sweeps succeeded is unknown',
         }
       }
-      const failed = aux.retention.failedSubjects
-      if (failed.length === 0) return null
-      return {
-        value: failed.length,
-        detail: `latest retention run failed for: ${failed.join(', ')}`,
-      }
+      return retentionFailureReading(
+        aux.retention.failedSubjects,
+        aux.retention.scheduledExpiry,
+      )
     },
   }),
 

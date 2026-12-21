@@ -14,6 +14,7 @@ import type { AiOutputStorePort } from './ai-output-store.port.server'
 import type { AiPropertyAggregateStorePort } from './ai-property-aggregate-store.port.server'
 import type {
   AiAdmissionClaim,
+  AiAdmissionDispatchOutcome,
   AiAdmissionPort,
 } from '../execution/ai-lane-admission.port.server'
 import type { AiAdmissionLane, AiAdmissionScope } from '../domain/admission-lanes'
@@ -24,7 +25,7 @@ import type {
 } from './ai-review-event-store.port.server'
 import type { PropertyProcessingProfilePort } from './property-processing-profile.port.server'
 import type { AiSubjectHmacPort } from './ai-subject-hmac.port.server'
-import type { AiPropertyProfileResult } from '../domain/types'
+import type { AiExecutionBinding, AiPropertyProfileResult } from '../domain/types'
 import {
   AI_PROVIDER_ATTEMPT_BUDGET,
   AI_PROVIDER_CAPACITY_CODES,
@@ -122,6 +123,21 @@ export type AnalyzeReviewEventResult =
    * nothing reopens a settlement that has no operation.
    */
   | Readonly<{ status: 'stopped' }>
+
+/** Account capacity facts: the profile the binding is sent under, and its request
+ * deadline as the latest dispatch (the gateway sends nothing at or after it). */
+type StageField = 'operationProfileVersion' | 'providerDeploymentProfileVersion'
+export function reviewAnalysisAdmissionStage(
+  binding: Pick<AiExecutionBinding, StageField>,
+  nowEpochMillis: number,
+) {
+  return {
+    operationProfileVersion: binding.operationProfileVersion,
+    providerDeploymentProfileVersion: binding.providerDeploymentProfileVersion,
+    latestDispatchEpochMillis:
+      nowEpochMillis + REVIEW_ANALYSIS_OPERATION_PROFILE.requestDeadlineMs,
+  }
+}
 
 export type AnalyzeReviewEventDependencies = Readonly<{
   vocabularyContext: PropertyVocabularyContextPort
@@ -340,12 +356,14 @@ export function createAnalyzeReviewEvent(
   function acquireAdmission(
     input: AnalyzeReviewEventInput,
     nowEpochMillis: number,
+    stage: ReturnType<typeof reviewAnalysisAdmissionStage>,
   ): Promise<AiAdmissionClaim> {
     return dependencies.admission.acquire({
       organizationId: input.organizationId,
       propertyId: input.propertyId,
       lane: input.lane ?? 'background',
       nowEpochMillis,
+      ...stage,
       ...(input.admissionHeadroom === undefined
         ? {}
         : { headroom: input.admissionHeadroom }),
@@ -616,7 +634,8 @@ export function createAnalyzeReviewEvent(
           'policy_disabled',
         )
       }
-      const admission = await acquireAdmission(input, nowEpochMillis)
+      const stage = reviewAnalysisAdmissionStage(binding, nowEpochMillis)
+      const admission = await acquireAdmission(input, nowEpochMillis, stage)
       if (!admission.ok) {
         return settleAdmissionRefusal(
           input,
@@ -627,6 +646,7 @@ export function createAnalyzeReviewEvent(
           operationHorizonEpochMillis,
         )
       }
+      let dispatch: AiAdmissionDispatchOutcome | undefined = 'not_sent'
       try {
         const execution = await dependencies.operations.claimExecution({
           operationId: operation.id,
@@ -644,6 +664,7 @@ export function createAnalyzeReviewEvent(
             operationHorizonEpochMillis,
           )
         }
+        dispatch = undefined
         const response = await dependencies.inference.analyzeReview(
           {
             route: 'review-analysis',
@@ -655,8 +676,7 @@ export function createAnalyzeReviewEvent(
             internalSubjectId: input.reviewId,
             actorId: null,
             binding,
-            deadlineEpochMillis:
-              nowEpochMillis + REVIEW_ANALYSIS_OPERATION_PROFILE.requestDeadlineMs,
+            deadlineEpochMillis: stage.latestDispatchEpochMillis,
             redactionCountry: profile.countryCode,
             observedContentExpiresAtEpochMillis: observation.contentExpiresAtEpochMillis,
             source: {
@@ -674,14 +694,13 @@ export function createAnalyzeReviewEvent(
             provider: preparation.request.provider,
           },
           AbortSignal.timeout(REVIEW_ANALYSIS_OPERATION_PROFILE.requestDeadlineMs),
+          admission.bindExecution?.(execution.id, execution.executionPermitId),
         )
+        if (response.status === 'success' && admission.bindExecution)
+          dispatch = { sentAtEpochMillis: dependencies.nowEpochMillis() }
         if (response.status === 'error') {
-          // ONE clock read for both instants. Anchoring the backoff to the pre-call
-          // `nowEpochMillis` while stamping the failure with a fresh read puts the
-          // retry BEFORE the write whenever the provider call outlasts the backoff,
-          // and ai_operations_attempt_valid enforces `next_attempt_at >= updated_at`,
-          // so the retry write itself threw and the whole request 500'd. aiRetryAt
-          // adds at least 1s, so any call slower than that inverted them.
+          // Anchor failure and retry to the same post-call instant. A slow call
+          // must never invert next_attempt_at and updated_at.
           const failedAtEpochMillis = dependencies.nowEpochMillis()
           const retryAtEpochMillis = AI_PROVIDER_CHARGED_CODES.has(response.code)
             ? null
@@ -768,7 +787,10 @@ export function createAnalyzeReviewEvent(
         })
         return { status: 'completed' }
       } finally {
-        await dependencies.admission.release({ admissionId: admission.admissionId })
+        await dependencies.admission.release({
+          admissionId: admission.admissionId,
+          dispatch,
+        })
       }
     }
     return executeClaimedAnalysis()

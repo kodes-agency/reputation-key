@@ -1,76 +1,235 @@
 import { describe, expect, it } from 'vitest'
+import { BUILTIN_REPLY_VOICE, resolveVoice } from '#/shared/reply-library/reply-voice'
 import { replyLibraryFixture } from './reply-library.stories.fixtures'
-import { initialVoiceDraft, voiceDraftChanged, voiceSaveInput } from './reply-voice-model'
+import {
+  accountDefaultsSaveInput,
+  changedVoiceLabels,
+  initialVoiceDraft,
+  legacyVoiceSaveInput,
+  propertyOwnedVoiceFields,
+  propertyVoiceSaveInput,
+  rebaseVoiceDraft,
+  voiceDraftChanged,
+  voiceSaveHasChanges,
+  type VoiceDraft,
+} from './reply-voice-model'
 
 const PROPERTY_ID = '10000000-0000-4000-8000-000000000101'
-const library = replyLibraryFixture()
+const library = replyLibraryFixture({ voiceVersion: { account: 7, property: 3 } })
 const saved = initialVoiceDraft(library.voice)
 
-describe('voiceSaveInput', () => {
-  it('sends no resolved fields or hidden-language lists when nothing changed', () => {
-    expect(voiceSaveInput(PROPERTY_ID, 'account', saved, saved, library)).toEqual({
-      propertyId: PROPERTY_ID,
-      scope: 'account',
-      set: {},
-      reset: [],
-      expectedVersion: 0,
-    })
-  })
+describe('legacy voice editor', () => {
+  it.each([
+    [1, 'account', 7],
+    [2, 'property', 3],
+  ] as const)(
+    'saves the original voice scope for an account with %i properties',
+    (propertyCount, scope, expectedVersion) => {
+      const input = legacyVoiceSaveInput(
+        PROPERTY_ID,
+        propertyCount,
+        { ...saved, useFirstName: false },
+        saved,
+        library,
+      )
+      expect(input).toEqual({
+        propertyId: PROPERTY_ID,
+        scope,
+        set: { useFirstName: false },
+        reset: [],
+        expectedVersion,
+      })
+    },
+  )
+})
 
-  it('sends only the scalar field that changed', () => {
+const withList = (
+  draft: VoiceDraft,
+  language: keyof VoiceDraft['lists'],
+  key: keyof VoiceDraft['lists']['en-Latn'],
+  value: string,
+): VoiceDraft => ({
+  ...draft,
+  lists: { ...draft.lists, [language]: { ...draft.lists[language], [key]: value } },
+})
+
+describe('propertyVoiceSaveInput', () => {
+  it('saves at this property against the property version, even for the only property', () => {
     const draft = { ...saved, useFirstName: !saved.useFirstName }
-    expect(voiceSaveInput(PROPERTY_ID, 'property', draft, saved, library)).toEqual({
+    expect(propertyVoiceSaveInput(PROPERTY_ID, draft, saved, library)).toEqual({
       propertyId: PROPERTY_ID,
       scope: 'property',
       set: { useFirstName: !saved.useFirstName },
       reset: [],
-      expectedVersion: 0,
+      expectedVersion: 3,
     })
+  })
+
+  it('never carries the account confirmation', () => {
+    const draft = { ...saved, signerName: 'Ana' }
+    expect(propertyVoiceSaveInput(PROPERTY_ID, draft, saved, library)).not.toHaveProperty(
+      'confirmAccountDefaults',
+    )
+  })
+
+  it('sends nothing for an unchanged draft, so Save makes no request', () => {
+    const input = propertyVoiceSaveInput(PROPERTY_ID, saved, saved, library)
+    expect(input).toMatchObject({ set: {}, reset: [] })
+    expect(input).not.toHaveProperty('localized')
+    expect(voiceSaveHasChanges(input)).toBe(false)
   })
 
   it('writes a cleared optional field as an explicit blank, so a property never inherits it back', () => {
     const previous = { ...saved, contact: 'manager@example.test' }
     const draft = { ...previous, contact: '  ' }
-    expect(
-      voiceSaveInput(PROPERTY_ID, 'property', draft, previous, library),
-    ).toMatchObject({
-      set: { contact: null },
-      reset: [],
-    })
-  })
-
-  it('sends only the localized list that changed and never copies Bulgarian values', () => {
-    const draft = {
-      ...saved,
-      lists: {
-        ...saved.lists,
-        'en-Latn': {
-          ...saved.lists['en-Latn'],
-          positiveText: 'Thank you for sharing this.',
-        },
-      },
-    }
-    expect(
-      voiceSaveInput(PROPERTY_ID, 'account', draft, saved, library).localized,
-    ).toEqual({
-      'en-Latn': { closings: { positiveText: ['Thank you for sharing this.'] } },
-    })
+    const input = propertyVoiceSaveInput(PROPERTY_ID, draft, previous, library)
+    expect(input).toMatchObject({ set: { contact: null }, reset: [] })
+    expect(voiceSaveHasChanges(input)).toBe(true)
   })
 
   it('does not submit an oversized emoji set while emoji are off', () => {
     const previous = { ...saved, emojiMode: 'positive' as const, emojiSet: '✨ 💛' }
     const draft = { ...previous, emojiMode: 'off' as const, emojiSet: '1 2 3 4 5 6' }
-    expect(voiceSaveInput(PROPERTY_ID, 'account', draft, previous, library).set).toEqual({
+    expect(propertyVoiceSaveInput(PROPERTY_ID, draft, previous, library).set).toEqual({
       emojiMode: 'off',
+    })
+  })
+})
+
+describe('accountDefaultsSaveInput', () => {
+  it('saves account defaults only with the explicit confirmation and the account version', () => {
+    const draft = { ...saved, signerName: 'Ana Ruiz' }
+    expect(accountDefaultsSaveInput(PROPERTY_ID, draft, saved, library)).toEqual({
+      propertyId: PROPERTY_ID,
+      scope: 'account',
+      set: { signerName: 'Ana Ruiz' },
+      reset: [],
+      expectedVersion: 7,
+      confirmAccountDefaults: true,
+    })
+  })
+})
+
+describe('voice languages', () => {
+  it('edits English, Spanish and Bulgarian wording', () => {
+    expect(Object.keys(saved.lists).sort()).toEqual(['bg-Cyrl', 'en-Latn', 'es-Latn'])
+    expect(saved.lists['bg-Cyrl'].positiveSignOff.length).toBeGreaterThan(0)
+  })
+
+  it('sends only the Bulgarian list that changed', () => {
+    const draft = withList(saved, 'bg-Cyrl', 'negative', 'Благодарим за отзива.')
+    expect(propertyVoiceSaveInput(PROPERTY_ID, draft, saved, library).localized).toEqual({
+      'bg-Cyrl': { closings: { negative: ['Благодарим за отзива.'] } },
+    })
+  })
+
+  it('sends only the English list that changed and copies no other language', () => {
+    const draft = withList(
+      saved,
+      'en-Latn',
+      'positiveText',
+      'Thank you for sharing this.',
+    )
+    expect(
+      accountDefaultsSaveInput(PROPERTY_ID, draft, saved, library).localized,
+    ).toEqual({
+      'en-Latn': { closings: { positiveText: ['Thank you for sharing this.'] } },
     })
   })
 })
 
 describe('voiceDraftChanged', () => {
   it('ignores the preview language but detects a voice edit', () => {
-    expect(voiceDraftChanged({ ...saved, language: 'es-Latn' }, saved)).toBe(false)
+    expect(voiceDraftChanged({ ...saved, language: 'bg-Cyrl' }, saved)).toBe(false)
     expect(voiceDraftChanged({ ...saved, privacyMode: !saved.privacyMode }, saved)).toBe(
       true,
     )
+  })
+})
+
+describe('rebaseVoiceDraft', () => {
+  const refreshed = initialVoiceDraft(
+    resolveVoice(
+      BUILTIN_REPLY_VOICE,
+      {
+        overriddenFields: ['contact', 'signerName'],
+        contact: 'front@example.test',
+        signerName: 'Lena',
+        localized: {
+          'en-Latn': { closings: { negative: ['We hope to hear from you.'] } },
+        },
+      },
+      null,
+    ),
+  )
+
+  it('keeps unsaved edits and takes newer saved values for untouched fields', () => {
+    const draft = withList(
+      { ...saved, signerTitle: 'General manager', language: 'es-Latn' as const },
+      'bg-Cyrl',
+      'threeStar',
+      'Благодарим.',
+    )
+    const next = rebaseVoiceDraft(draft, saved, refreshed)
+    expect(next.saved).toBe(refreshed)
+    expect(next.draft).toMatchObject({
+      signerTitle: 'General manager',
+      contact: 'front@example.test',
+      signerName: 'Lena',
+      language: 'es-Latn',
+    })
+    expect(next.draft.lists['bg-Cyrl'].threeStar).toBe('Благодарим.')
+    expect(next.draft.lists['en-Latn'].negative).toBe('We hope to hear from you.')
+  })
+
+  it('keeps an edit to a field another admin also changed, for the admin to review', () => {
+    const draft = { ...saved, contact: 'desk@example.test' }
+    expect(rebaseVoiceDraft(draft, saved, refreshed).draft.contact).toBe(
+      'desk@example.test',
+    )
+  })
+
+  it('leaves nothing unsaved once the saved draft comes back from the server', () => {
+    const submitted = { ...saved, contact: 'front@example.test', signerName: 'Lena' }
+    const next = rebaseVoiceDraft(submitted, submitted, refreshed)
+    expect(voiceDraftChanged(next.draft, next.saved)).toBe(false)
+  })
+})
+
+describe('propertyOwnedVoiceFields', () => {
+  it('names nothing when the property follows account and built-in values', () => {
+    expect(propertyOwnedVoiceFields(library.voice)).toEqual([])
+  })
+
+  it('names the fields and wording languages this property sets itself', () => {
+    const voice = resolveVoice(
+      BUILTIN_REPLY_VOICE,
+      { overriddenFields: ['contact'], contact: 'owner@example.test' },
+      {
+        overriddenFields: ['signerName', 'signerTitle'],
+        signerName: 'Ana',
+        signerTitle: 'Manager',
+        localized: { 'es-Latn': { signOffWords: { negative: ['Atentamente'] } } },
+      },
+    )
+    expect(propertyOwnedVoiceFields(voice)).toEqual([
+      'Signer',
+      'Signer title',
+      'Español wording',
+    ])
+  })
+})
+
+describe('changedVoiceLabels', () => {
+  it('names each changed field and wording language for the account confirmation', () => {
+    const draft = withList(
+      { ...saved, contact: 'desk@example.test' },
+      'bg-Cyrl',
+      'negative',
+      'Благодарим.',
+    )
+    expect(
+      changedVoiceLabels(accountDefaultsSaveInput(PROPERTY_ID, draft, saved, library)),
+    ).toEqual(['Contact', 'Български wording'])
   })
 })

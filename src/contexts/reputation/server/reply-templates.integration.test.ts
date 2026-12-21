@@ -62,9 +62,11 @@ async function storedReplies(review: TestReview) {
 }
 
 async function listed(caller: Parameters<typeof harness.callAs>[0], review: TestReview) {
-  return harness.callAs(caller, () =>
+  const result = await harness.callAs(caller, () =>
     listReplyTemplatesFn({ data: { reviewId: review.id, targetLanguage: TARGET } }),
   )
+  if ('kind' in result) throw Error('Expected the template list')
+  return result
 }
 
 describe('reply-template server functions', () => {
@@ -110,6 +112,8 @@ describe('listReplyTemplatesFn', () => {
       expect(Object.keys(template).sort()).toEqual(['id', 'title'])
     }
     expect(result.recommendedTemplateId).toBe(templates[0]!.id)
+    expect(result.recommendedReason).toBe('4 stars · least used')
+    expect(result.inputVersion).toBeUndefined()
   })
 
   it('lists to a PropertyManager the Property was granted to', async () => {
@@ -251,5 +255,51 @@ describe('loadReplyTemplateFn', () => {
       status: 404,
     })
     expect(await storedReplies(review)).toEqual([])
+  })
+})
+
+describe('reviewed template requests on an unlisted property', () => {
+  it('refuses both the preview and signed-load forms without changing the existing draft', async () => {
+    const { manager, review } = await hotel()
+    const library = await listed(manager, review)
+    const templateId = library.recommendedTemplateId!
+    const common = { reviewId: review.id, targetLanguage: TARGET, templateId }
+    const saved = await harness.callAs(manager, () =>
+      loadReplyTemplateFn({ data: common }),
+    )
+    const before = await storedReplies(review)
+    const expectedReply = { id: saved.id, stateRevision: saved.stateRevision }
+    const inputVersion = 'f'.repeat(64)
+    const replyInputVersion = crypto.randomUUID()
+    await expect(
+      harness.callAs(manager, () =>
+        listReplyTemplatesFn({
+          data: {
+            ...common,
+            kind: 'preview_library',
+            expectedReply,
+            inputVersion,
+            replyInputVersion,
+          },
+        }),
+      ),
+    ).rejects.toMatchObject({ name: 'ReviewError', status: 400 })
+    await expect(
+      harness.callAs(manager, () =>
+        loadReplyTemplateFn({
+          data: {
+            ...common,
+            expectedReply,
+            replyInputVersion,
+            reviewed: {
+              inputVersion,
+              wordingKey: '1',
+              confirmation: 'v1.1797850800000.' + 'a'.repeat(64),
+            },
+          },
+        }),
+      ),
+    ).rejects.toMatchObject({ name: 'ReviewError', status: 400 })
+    expect(await storedReplies(review)).toEqual(before)
   })
 })

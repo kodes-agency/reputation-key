@@ -243,3 +243,71 @@ describe('recordDraftMeasurementFn', () => {
     await noMeasurementMoved([generationId])
   })
 })
+
+describe('recordDraftMeasurementFn, v3 request-key events', () => {
+  const requestEvent = (reviewId: string, change: Record<string, unknown> = {}) => ({
+    version: 'v3',
+    reviewId,
+    requestKey: '6b000000-0000-4000-8000-000000000001',
+    event: 'undo',
+    ...change,
+  })
+
+  it('answers nothing for a request with no v3 generation and moves no legacy row', async () => {
+    const scope = await hotel()
+    const generationId = await seedGeneration(scope, scope.admin)
+
+    const result = await harness.callAs(scope.admin, () =>
+      recordDraftMeasurementFn({ data: requestEvent(scope.reviewId) as never }),
+    )
+
+    expect(result).toBeUndefined()
+    await noMeasurementMoved([generationId])
+  })
+
+  it('refuses a PropertyManager the Property was not granted to', async () => {
+    const scope = await hotel()
+    const outsider = await harness.seedMember(scope.organization, 'PropertyManager')
+
+    await expect(
+      harness.callAs(outsider, () =>
+        recordDraftMeasurementFn({ data: requestEvent(scope.reviewId) as never }),
+      ),
+    ).rejects.toMatchObject({ code: 'scope_denied', status: 403 })
+  })
+
+  it.each([
+    [
+      'a generation ID',
+      { generationId: '6b000000-0000-4000-8000-000000000002' },
+      /Unrecognized key/,
+    ],
+    ['a base revision', { baseReplyRevision: 1 }, /Unrecognized key/],
+    ['a client timestamp', { at: '2026-12-16T00:00:00Z' }, /Unrecognized key/],
+    ['a button flag as an event', { event: 'draft' }, /event/],
+    ['an unknown version', { version: 'v4' }, /version/],
+    ['a request key that is not a UUID', { requestKey: 'request-1' }, /requestKey/],
+  ])('refuses %s', async (_name, change, message) => {
+    const scope = await hotel()
+
+    await expect(
+      harness.callAs(scope.admin, () =>
+        recordDraftMeasurementFn({ data: requestEvent(scope.reviewId, change) as never }),
+      ),
+    ).rejects.toThrow(message)
+  })
+
+  it('refuses Undo on the legacy generation variant', async () => {
+    const scope = await hotel()
+    const generationId = await seedGeneration(scope, scope.admin)
+
+    await expect(
+      harness.callAs(scope.admin, () =>
+        recordDraftMeasurementFn({
+          data: { ...event(scope.reviewId, generationId), event: 'undo' } as never,
+        }),
+      ),
+    ).rejects.toThrow(/event/)
+    await noMeasurementMoved([generationId])
+  })
+})

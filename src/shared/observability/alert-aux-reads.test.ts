@@ -6,11 +6,22 @@
 // PostgreSQL in src/shared/jobs/infrastructure/repositories/alert-injection.integration.test.ts.
 
 import type pino from 'pino'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Database } from '#/shared/db'
+import {
+  readReplyRetentionHealth,
+  type ReplyRetentionHealth,
+} from '#/shared/db/retention/reply-retention-health'
 import type { OperationsSnapshot } from '#/shared/health/operations-snapshot'
 import { ALERT_AUX_READ_TIMEOUT_MS, createAlertAuxReader } from './alert-aux-reads'
 import { ALERT_DEFINITIONS } from './alert-definitions'
+
+vi.mock('#/shared/db/retention/reply-retention-health', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('#/shared/db/retention/reply-retention-health')
+  >()),
+  readReplyRetentionHealth: vi.fn(),
+}))
 
 type RetentionRow = Readonly<{ subject: string; outcome: string }>
 
@@ -26,10 +37,17 @@ function databaseAnswering(
   } as unknown as Database
 }
 
-function reader(db: Database) {
+function reader(db: Database, replySelectionExpiryActivatedAt?: Date) {
   const warn = vi.fn()
   const logger = { warn } as unknown as pino.Logger
-  return { aux: createAlertAuxReader({ db, logger }), warn }
+  return {
+    aux: createAlertAuxReader({
+      db,
+      logger,
+      ...(replySelectionExpiryActivatedAt ? { replySelectionExpiryActivatedAt } : {}),
+    }),
+    warn,
+  }
 }
 
 describe('the retention run read', () => {
@@ -109,5 +127,147 @@ describe('a read that never answers', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('scheduled expiry of released subjects', () => {
+  const ACTIVATED_AT = new Date('2026-12-20T12:00:00.000Z')
+  const healthMock = vi.mocked(readReplyRetentionHealth)
+  const noFailedRuns = () => databaseAnswering(async () => ({ rows: [] }))
+
+  const health = (
+    overrides: Partial<ReplyRetentionHealth> = {},
+  ): ReplyRetentionHealth => ({
+    subject: 'reply_selection.expired',
+    policyVersion: 14,
+    run: 'completed',
+    backlog: 'clear',
+    unheldDueCount: 0,
+    overdueByMs: null,
+    heldDueCount: 0,
+    oldestHeldAgeMs: null,
+    ...overrides,
+  })
+
+  afterEach(() => {
+    healthMock.mockReset()
+  })
+
+  // Until composition passes the released rule's recorded activation, the
+  // retention reading and its alert stay exactly as they were.
+  it('reads nothing new and adds nothing while no activation is recorded', async () => {
+    const { aux } = reader(noFailedRuns())
+
+    const observed = await aux.read()
+
+    expect(healthMock).not.toHaveBeenCalled()
+    expect(Object.keys(observed.retention).sort()).toEqual([
+      'failedSubjects',
+      'monitorAvailable',
+    ])
+  })
+
+  it('judges the activation against the registered daily schedule and job budget', async () => {
+    healthMock.mockResolvedValue(health())
+    const { aux } = reader(noFailedRuns(), ACTIVATED_AT)
+
+    const observed = await aux.read()
+
+    expect(healthMock).toHaveBeenCalledWith(expect.anything(), {
+      activatedAt: ACTIVATED_AT,
+      schedule: { everyMs: 86_400_000, offsetMs: 10_800_000, timeoutMs: 900_000 },
+    })
+    expect(observed.retention).toEqual({
+      monitorAvailable: true,
+      failedSubjects: [],
+      scheduledExpiry: {
+        monitorAvailable: true,
+        subjects: [
+          {
+            subject: 'reply_selection.expired',
+            problems: [],
+            heldDueCount: 0,
+            oldestHeldAgeMs: null,
+            overdueByMs: null,
+          },
+        ],
+      },
+    })
+  })
+
+  it('hands the alert bounded problem codes, with holds kept apart', async () => {
+    healthMock.mockResolvedValue(
+      health({
+        run: 'capped',
+        backlog: 'overdue',
+        unheldDueCount: 4,
+        overdueByMs: 60_000,
+        heldDueCount: 2,
+        oldestHeldAgeMs: 86_400_000,
+      }),
+    )
+    const { aux } = reader(noFailedRuns(), ACTIVATED_AT)
+
+    expect((await aux.read()).retention.scheduledExpiry?.subjects).toEqual([
+      {
+        subject: 'reply_selection.expired',
+        problems: ['capped', 'overdue_backlog'],
+        heldDueCount: 2,
+        oldestHeldAgeMs: 86_400_000,
+        overdueByMs: 60_000,
+      },
+    ])
+  })
+
+  it('reports an unavailable health read as unknown, without muting the failed-run read', async () => {
+    const failure = new Error('canceling statement due to statement timeout')
+    healthMock.mockRejectedValue(failure)
+    const { aux, warn } = reader(
+      databaseAnswering(async () => ({
+        rows: [{ subject: 'reviews.purge', outcome: 'failed' }],
+      })),
+      ACTIVATED_AT,
+    )
+
+    const observed = await aux.read()
+
+    expect(observed.retention).toEqual({
+      monitorAvailable: true,
+      failedSubjects: ['reviews.purge'],
+      scheduledExpiry: { monitorAvailable: false, subjects: [] },
+    })
+    expect(warn).toHaveBeenCalledWith(
+      { err: failure },
+      '[alert-aux] scheduled retention health read failed — unavailable fallback',
+    )
+    const retentionFailure = ALERT_DEFINITIONS.find(
+      (definition) => definition.name === 'retention.failure',
+    )
+    expect(
+      retentionFailure?.evaluate?.({} as OperationsSnapshot, observed),
+    ).toMatchObject({
+      value: -1,
+    })
+  })
+
+  it('reads a health check that never answers as unavailable', async () => {
+    vi.useFakeTimers()
+    try {
+      healthMock.mockReturnValue(new Promise(() => {}))
+      const { aux } = reader(noFailedRuns(), ACTIVATED_AT)
+      const pending = aux.read()
+      await vi.advanceTimersByTimeAsync(ALERT_AUX_READ_TIMEOUT_MS)
+
+      expect((await pending).retention.scheduledExpiry).toEqual({
+        monitorAvailable: false,
+        subjects: [],
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('refuses an invalid activation when the reader is built', () => {
+    expect(() => reader(noFailedRuns(), new Date(Number.NaN))).toThrow(/activation/)
   })
 })

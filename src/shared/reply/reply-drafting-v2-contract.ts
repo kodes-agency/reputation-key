@@ -90,7 +90,7 @@ function languageOf(tag: string): Language | null {
  * Only prose changes: a semicolon glued between two tokens is not punctuation, so
  * it stays and is refused.
  */
-function normalizeReplyDraftingV2Body(text: string): string {
+export function normalizeReplyDraftingV2Body(text: string): string {
   return text
     .normalize('NFKC')
     .replace(/\s+/gu, ' ')

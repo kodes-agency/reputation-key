@@ -1,5 +1,12 @@
 import { replyRevisionSchema } from '#/shared/reply/reply-revision'
 import { z } from 'zod/v4'
+import type { ScenarioState } from '#/shared/reply-library/scenario-settings'
+import {
+  scenarioCommandSchema,
+  type ScenarioFacts,
+  type ScenarioResult,
+  type EffectiveScenarioChoice,
+} from './scenario-voice.contracts'
 import {
   type ReplyVoiceField,
   type ResolvedReplyVoice,
@@ -236,8 +243,14 @@ export const saveReplyVoiceInputSchema = z
       .strict()
       .optional(),
     expectedVersion: z.number().int().min(0),
+    confirmAccountDefaults: z.literal(true).optional(),
   })
   .strict()
+
+export const saveReplyVoiceCommandSchema = z.union([
+  saveReplyVoiceInputSchema,
+  scenarioCommandSchema,
+])
 
 const layeredReplyTemplateBodySchema = z
   .string()
@@ -353,27 +366,68 @@ const replyTemplateLanguageTargetSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('review_language') }).strict(),
 ])
 
-export const listReplyTemplatesInputSchema = z
-  .object({
-    reviewId: z.uuid(),
-    targetLanguage: replyTemplateLanguageTargetSchema,
-  })
-  .strict()
+const readTemplatesSchema = z.strictObject({
+  replyInputVersion: z.uuid().optional(),
+  reviewId: z.uuid(),
+  targetLanguage: replyTemplateLanguageTargetSchema,
+})
+const inputVersion = z.string().regex(/^[0-9a-f]{64}$/u)
+const excludedKeys = z.array(z.string().min(1).max(80)).max(256).optional()
+const displayedReply = replyRevisionSchema.strict().nullable()
+const previewLibrarySchema = readTemplatesSchema.extend({
+  kind: z.literal('preview_library'),
+  templateId: replyLibraryRefSchema,
+  expectedReply: displayedReply,
+  inputVersion,
+  excludeWordingKeys: excludedKeys,
+})
+export const listReplyTemplatesInputSchema = z.union([
+  readTemplatesSchema,
+  previewLibrarySchema,
+])
 
-export const loadReplyTemplateInputSchema = z
-  .object({
-    expectedReply: replyRevisionSchema.nullable().optional(),
-    reviewId: z.uuid(),
-    templateId: z.union([z.uuid(), replyLibraryRefSchema]),
-    targetLanguage: replyTemplateLanguageTargetSchema,
-    excludeWordingKeys: z.array(z.string()).optional(),
-  })
-  .strict()
+// The opaque confirmation commits to the exact variant, rendered words and base.
+// It cannot be used to approve or publish a reply.
+const reviewedLibrarySchema = z.strictObject({
+  inputVersion,
+  confirmation: z.string().regex(/^v1\.\d{13}\.[a-f0-9]{64}$/u),
+  wordingKey: z.string().min(1).max(80),
+})
+const legacyLoadSchema = readTemplatesSchema.extend({
+  expectedReply: displayedReply.optional(),
+  templateId: z.union([z.uuid(), replyLibraryRefSchema]),
+  excludeWordingKeys: excludedKeys,
+})
+export const loadReplyTemplateInputSchema = z.union([
+  legacyLoadSchema,
+  legacyLoadSchema.extend({
+    expectedReply: displayedReply,
+    templateId: replyLibraryRefSchema,
+    reviewed: reviewedLibrarySchema,
+  }),
+])
+
+export type ReviewedLibraryChoice = z.infer<typeof reviewedLibrarySchema>
+export type ReplyTemplatePreviewDto = Readonly<{
+  kind: 'preview_library'
+  /** Non-authorising match for this exact review, base and selected revision. */
+  choiceId: string
+  templateRevision: number
+  ref: ReplyLibraryRef
+  text: string
+  languageTag: string
+  expectedReply: z.infer<typeof displayedReply>
+  bodyOnly: boolean
+  unfinished: readonly string[]
+  hasAlternativeWording: boolean
+  reviewed: ReviewedLibraryChoice
+}>
 
 export type ReplyLibraryScope = z.infer<typeof replyLibraryScopeSchema>
 export type ReplyLibraryRef = z.infer<typeof replyLibraryRefSchema>
 export type GetReplyLibraryInput = z.infer<typeof getReplyLibraryInputSchema>
 export type SaveReplyVoiceInput = z.infer<typeof saveReplyVoiceInputSchema>
+export type SaveReplyVoiceCommand = z.infer<typeof saveReplyVoiceCommandSchema>
 export type SaveReplyTemplateInput = z.infer<typeof saveReplyTemplateInputSchema>
 export type SetReplyTemplateHiddenInput = z.infer<
   typeof setReplyTemplateHiddenInputSchema
@@ -399,6 +453,8 @@ export type ReplyTemplateListItemDto = Readonly<{
 }>
 
 export type ReplyTemplateListResultDto = Readonly<{
+  inputVersion?: string
+  unavailableReason?: string
   groups: readonly Readonly<{
     languageGroup: ReplyTemplateLanguageGroup
     templates: readonly ReplyTemplateListItemDto[]
@@ -407,9 +463,25 @@ export type ReplyTemplateListResultDto = Readonly<{
   recommendedReason: string | null
 }>
 
+/** Private acknowledgement for the requesting composer. It does not depend on
+ * template columns remaining on a reply or grant permission to publish. */
+export type ReplyTemplateLoadAcknowledgement = Readonly<{
+  origin: 'library_load'
+  choiceId: string
+  successor: import('#/shared/reply/reply-revision').ReplyRevision
+  ref: ReplyLibraryRef
+  templateRevision: number
+  wordingKey: string
+  restorationReceipt?: string | null
+  predecessor?: 'absent' | 'unchanged' | 'saved'
+  warnings?: readonly import('../replies/reply-detail.contracts').ReplyDetailWarningGroup[]
+  replyInputVersion?: string
+}>
+
 export type LoadedReplyTemplateDto = Reply &
   Readonly<{
-    duplicateCheck: ReplyDraftCheckDto
+    acknowledgement?: ReplyTemplateLoadAcknowledgement
+    duplicateCheck: ReplyDraftCheckDto | null
     hasAlternativeWording: boolean
   }>
 
@@ -440,6 +512,13 @@ export type ReplyLibraryDto = Readonly<{
   voiceVersion: Readonly<{ account: number; property: number }>
   templates: readonly ReplyLibraryTemplateDto[]
   supportedLanguages: readonly ReplyTemplateLanguageGroup[]
-  /** Only `getReplyLibrary` sets it: whether the caller may change the library. */
+  /** Management state is returned only to an administrator of this property. */
   canManage?: boolean
+  /** This Property uses reviewed reply settings and template previews. */
+  reviewedReplies?: true
+  accountVoice?: ResolvedReplyVoice
+  scenarioFacts?: ScenarioFacts
+  scenarioState?: ScenarioState
+  effectiveScenarios?: readonly EffectiveScenarioChoice[]
+  scenarioResult?: ScenarioResult
 }>

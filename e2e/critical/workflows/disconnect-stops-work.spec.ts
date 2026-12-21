@@ -9,6 +9,9 @@
 //            job (the one production enqueued) is on the queue and unstarted
 //            when the disconnect lands.
 //
+// Each reply command carries the Inbox detail read before it and the pair its
+// own acknowledgement returned (`helpers/reviewed-reply.ts`), never a later read.
+//
 // The disconnect is the real server function. It commits the connection as
 // disconnected with its durable fact; Review's consumer of that fact cancels
 // every publication of the connection that was never dispatched, which returns
@@ -22,7 +25,6 @@
 // run it must still see exactly that one. A reply sent after the disconnect is
 // a second PUT under the same prefix.
 
-import type { Page } from '@playwright/test'
 import { test, expect } from '../../helpers/error-detection'
 import { expectPhoneLayout } from '../../helpers/phone-layout'
 import { signIn } from '../../helpers/auth'
@@ -51,6 +53,7 @@ import {
   seedProperty,
 } from '../../helpers/fixture-seeds'
 import { waitFor } from '../../helpers/wait-for'
+import { draftSubmitAndApprove } from '../../helpers/reviewed-reply'
 
 const PREFIX = 'e2e-dis-'
 const seed = requireE2eSeedState()
@@ -68,7 +71,6 @@ const HELD_TEXT = 'Approved before the disconnect, never sent'
 
 const PUBLISH_QUEUE = 'default'
 const PUBLISH_JOB = 'publish-reply'
-const REPLY_FILE = 'src/contexts/reputation/server/reply-draft.ts'
 const CONNECTIONS_FILE = 'src/contexts/integration/server/google-connections.ts'
 
 const stubReview = (externalId: string, body: string): StubReview => ({
@@ -83,26 +85,12 @@ const stubReview = (externalId: string, body: string): StubReview => ({
 const replyWrites = () =>
   gbpStubControl.calls({ method: 'PUT', pathPrefix: `/v4/${LOCATION}` })
 
-/** Draft, submit and Confirm & Publish a reply through the real commands. */
-async function approveReply(page: Page, reviewId: string, text: string): Promise<void> {
-  await callServerFn(page, {
-    file: REPLY_FILE,
-    exportName: 'draftReplyFn',
-    data: { reviewId, text },
-  })
-  await callServerFn(page, {
-    file: REPLY_FILE,
-    exportName: 'submitReplyFn',
-    data: { reviewId },
-  })
-  await callServerFn(page, {
-    file: REPLY_FILE,
-    exportName: 'approveReplyFn',
-    data: { reviewId },
-  })
-}
+type ArrivedReview = Readonly<{ reviewId: string; inboxItemId: string }>
 
-async function arrivedReviewId(propertyId: string, externalId: string): Promise<string> {
+async function arrivedReview(
+  propertyId: string,
+  externalId: string,
+): Promise<ArrivedReview> {
   const review = await waitFor(
     async () => {
       const [row] = await dbQuery<{ id: string }>(
@@ -113,11 +101,11 @@ async function arrivedReviewId(propertyId: string, externalId: string): Promise<
     },
     { timeoutMs: 30_000, description: `arrived review ${externalId}` },
   )
-  await waitFor(() => getInboxItemForReview(review.id), {
+  const inboxItem = await waitFor(() => getInboxItemForReview(review.id), {
     timeoutMs: 15_000,
     description: `inbox item for arrived review ${externalId}`,
   })
-  return review.id
+  return { reviewId: review.id, inboxItemId: inboxItem.id as string }
 }
 
 async function publicationAttemptCount(reviewId: string): Promise<number> {
@@ -222,11 +210,13 @@ test.describe('Critical workflow: disconnect stops queued protected work', () =>
       connectionId,
       locationName: LOCATION,
     })
-    const controlReviewId = await arrivedReviewId(propertyId, CONTROL_REVIEW)
-    const heldReviewId = await arrivedReviewId(propertyId, HELD_REVIEW)
+    const control = await arrivedReview(propertyId, CONTROL_REVIEW)
+    const held = await arrivedReview(propertyId, HELD_REVIEW)
+    const controlReviewId = control.reviewId
+    const heldReviewId = held.reviewId
 
     // ── Control: while connected, an approved reply reaches the provider. ──
-    await approveReply(page, controlReviewId, CONTROL_TEXT)
+    await draftSubmitAndApprove(page, control, CONTROL_TEXT)
     await waitFor(
       async () => {
         const [attempt] = await dbQuery<{ outcome: string }>(
@@ -251,7 +241,7 @@ test.describe('Critical workflow: disconnect stops queued protected work', () =>
 
     // ── Held: approved, its publish job queued and unstarted. ──────────────
     await pauseFixtureQueue(PUBLISH_QUEUE)
-    await approveReply(page, heldReviewId, HELD_TEXT)
+    await draftSubmitAndApprove(page, held, HELD_TEXT)
     const approved = await getReplyForReview(heldReviewId)
     expect(approved).toMatchObject({
       status: 'approved',

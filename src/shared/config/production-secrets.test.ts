@@ -107,6 +107,8 @@ describe('findPlaceholderSecrets (BQC-7.6)', () => {
       ['AI_SUBJECT_HMAC_KEYS', `subject-v1:${'33'.repeat(32)}`],
       ['AI_SAFETY_IDENTIFIER_HMAC_KEYS', `safety-v1:${'55'.repeat(32)}`],
       ['AI_PROVENANCE_ED25519_PRIVATE_KEY_B64', 'A'.repeat(64)],
+      ['REPLY_WEB_HMAC_KEYS', `v1:${'66'.repeat(32)}`],
+      ['REPLY_WEB_SEAL_KEYS', `s1:${'0'.repeat(64)}`],
       ['RESEND_WEBHOOK_SECRET', 'whsec_placeholder'],
       ['AWS_S3_SECRET_ACCESS_KEY', 'x'.repeat(40)],
     ]
@@ -126,6 +128,10 @@ describe('findPlaceholderSecrets (BQC-7.6)', () => {
           'subject-v1:bae857a2ccaa77786a33cca7939076b40db34123ba18d2568ae1e114b068d407',
         RESEND_WEBHOOK_SECRET: 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw',
         AWS_S3_SECRET_ACCESS_KEY: '6831f3f16002293886e31c0974fe7c8f',
+        REPLY_WEB_HMAC_KEYS:
+          'v2:5d0e8a41c7f39b26e1d4a08c73f5b92e46a1d07c38e5f92b61d4a07e3c85f19a,v1:a83f2c61e09d47b58c1e3f20a6d94b71e5c08a32f7d1b96e40c2a85f3d71e9b4',
+        REPLY_WEB_SEAL_KEYS:
+          's1:e71c4a09d38f25b6a1e0c47d92f3b58e16a4d03c79e5b28f41d6a0c37e82b95f',
       }),
     ).toEqual([])
   })

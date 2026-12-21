@@ -5,7 +5,9 @@
 // lifecycle) → BullMQ publish-reply job in the worker → the real GBP reply
 // adapter against the stub's scripted provider modes. Scenario (a) drives the
 // reply UX in the inbox detail panel; (b)-(d) use RPC for setup and assert
-// durable state + stub-recorded provider calls.
+// durable state + stub-recorded provider calls. Every direct transition carries
+// the Inbox detail read before it and its own acknowledged pair
+// (`helpers/reviewed-reply.ts`), never a later read.
 //
 //   (a) draft → edit → submit → approve → published (stub records the upsert)
 //   (b) approve → uncertain 500 → the send waits inside its propagation grace
@@ -41,12 +43,14 @@ import {
 } from '../../helpers/fixture-seeds'
 import { seedAmbiguousReply } from '../../helpers/fixture-inbox-seeds'
 import { getReplyForReview, getInboxItemForReview } from '../../helpers/fixture-reads'
-import {
-  callServerFn,
-  callServerFnGet,
-  callServerFnExpectError,
-} from '../../helpers/server-fn'
+import { callServerFn, callServerFnGet } from '../../helpers/server-fn'
 import { waitFor } from '../../helpers/wait-for'
+import {
+  draftSubmitAndApprove,
+  readReviewedScreen,
+  refusedRetry,
+  retryReviewed,
+} from '../../helpers/reviewed-reply'
 
 const PREFIX = 'e2e-rep-'
 const seed = requireE2eSeedState()
@@ -57,7 +61,6 @@ const ACCOUNT_NAME = `accounts/${ACCOUNT}`
 // collide with the surviving row on properties_org_gbp_location_id_unique.
 const locationId = (name: string) => `${name}-loc-${e2eRunId}`
 
-const REPLY_FILE = 'src/contexts/reputation/server/reply-draft.ts'
 const REPLY_FILE_OPS = 'src/contexts/reputation/server/reply.ts'
 const PROPERTY_FILE = 'src/contexts/property/server/properties.ts'
 
@@ -543,21 +546,7 @@ test.describe('Critical workflow: reply lifecycle', () => {
       replyBehavior: { mode: 'fail-then-success', status: 500, failures: 1 },
     })
 
-    await callServerFn(page, {
-      file: REPLY_FILE,
-      exportName: 'draftReplyFn',
-      data: { reviewId: s.reviewId, text: 'Transient retry reply text' },
-    })
-    await callServerFn(page, {
-      file: REPLY_FILE,
-      exportName: 'submitReplyFn',
-      data: { reviewId: s.reviewId },
-    })
-    await callServerFn(page, {
-      file: REPLY_FILE,
-      exportName: 'approveReplyFn',
-      data: { reviewId: s.reviewId },
-    })
+    await draftSubmitAndApprove(page, s, 'Transient retry reply text')
 
     // A 500 is Google's answer, so the request reached Google and its outcome
     // is unknown: a reply Google accepted but did not echo yet looks exactly
@@ -647,12 +636,14 @@ test.describe('Critical workflow: reply lifecycle', () => {
     expect(getsAfterCheck.length).toBeGreaterThan(getsBeforeCheck.length)
 
     // A send still in flight is not a failed publication, so "Try publishing
-    // again" is refused and enqueues nothing.
-    await callServerFnExpectError(page, {
-      file: REPLY_FILE_OPS,
-      exportName: 'retryPublishFn',
-      data: { reviewId: s.reviewId },
-    })
+    // again" is refused and enqueues nothing. The retry names the sending reply
+    // the manager reads, so the refusal is the command's own, not a stale screen.
+    const sending = await readReviewedScreen(page, s)
+    expect(sending.status).toBe('approved')
+    const refusal = await refusedRetry(page, sending)
+    expect(refusal.message ?? '').toContain(
+      'Only a reply that failed to publish can be sent again',
+    )
     const putsAfterCheck = await gbpStubControl.calls({
       method: 'PUT',
       pathPrefix: `/v4/${s.locationName}`,
@@ -669,21 +660,7 @@ test.describe('Critical workflow: reply lifecycle', () => {
       replyBehavior: { mode: 'always-fail', status: 403 },
     })
 
-    await callServerFn(page, {
-      file: REPLY_FILE,
-      exportName: 'draftReplyFn',
-      data: { reviewId: s.reviewId, text: 'Terminal rejection reply text' },
-    })
-    await callServerFn(page, {
-      file: REPLY_FILE,
-      exportName: 'submitReplyFn',
-      data: { reviewId: s.reviewId },
-    })
-    await callServerFn(page, {
-      file: REPLY_FILE,
-      exportName: 'approveReplyFn',
-      data: { reviewId: s.reviewId },
-    })
+    await draftSubmitAndApprove(page, s, 'Terminal rejection reply text')
 
     // Terminal 4xx: one attempt, marked publish_failed/terminal, NO retry burn.
     await waitFor(
@@ -738,12 +715,11 @@ test.describe('Critical workflow: reply lifecycle', () => {
     await expect(page.getByRole('button', { name: 'Check Google again' })).toHaveCount(0)
 
     // A fresh retry is offered but does NOT heal against a still-403 provider:
-    // the new cycle is rejected conclusively and settles terminal again.
-    await callServerFn(page, {
-      file: REPLY_FILE_OPS,
-      exportName: 'retryPublishFn',
-      data: { reviewId: s.reviewId },
-    })
+    // the new cycle is rejected conclusively and settles terminal again. The
+    // retry carries the exact failed reply the manager reviewed.
+    const failed = await readReviewedScreen(page, s)
+    expect(failed.status).toBe('publish_failed')
+    expect((await retryReviewed(page, failed)).status).toBe('approved')
     await waitFor(
       async () => {
         const puts = await gbpStubControl.calls({
@@ -875,21 +851,7 @@ test.describe('Critical workflow: reply lifecycle', () => {
       ],
     })
 
-    await callServerFn(page, {
-      file: REPLY_FILE,
-      exportName: 'draftReplyFn',
-      data: { reviewId: s.reviewId, text: 'A reply Google must not receive' },
-    })
-    await callServerFn(page, {
-      file: REPLY_FILE,
-      exportName: 'submitReplyFn',
-      data: { reviewId: s.reviewId },
-    })
-    await callServerFn(page, {
-      file: REPLY_FILE,
-      exportName: 'approveReplyFn',
-      data: { reviewId: s.reviewId },
-    })
+    await draftSubmitAndApprove(page, s, 'A reply Google must not receive')
 
     // The worker reads the review before it claims, finds a reply that is not
     // on record, and the cycle ends as provider truth: the reply is a draft

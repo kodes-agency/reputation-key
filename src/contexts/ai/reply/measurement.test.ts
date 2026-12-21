@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { organizationId, propertyId, reviewId, userId } from '#/shared/domain/ids'
-import { measureReplyDrafting } from './measurement.server'
+import { measureReplyDrafting, recordWriterMeasurement } from './measurement.server'
 import type {
   GenerateReplySuggestionInput,
   GenerateReplySuggestionResult,
@@ -114,4 +114,83 @@ it('warns when storage skips a measurement without changing draft delivery', asy
     { errorCode: 'measurement_not_recorded' },
     'Draft measurement skipped',
   )
+})
+
+describe('v3 writer measurement', () => {
+  const writer = {
+    organizationId: input.organizationId,
+    propertyId: input.propertyId,
+    reviewId: input.reviewId,
+    actorUserId: input.actorUserId,
+    writerOperationId: '4f000000-0000-4000-8000-000000000030',
+    action: { intent: 'explicit', trigger: 'draft' },
+    outcome: 'ready',
+    refusalCode: null,
+    startedEpochMillis: 4,
+  } as const
+
+  it('records the writer with a clamped latency and returns its identity', async () => {
+    const record = vi.fn(async () => 'generation')
+    expect(
+      await recordWriterMeasurement(
+        { record, nowEpochMillis: () => 10.4 },
+        { ...writer, outcome: 'refused', refusalCode: 'output_invalid' },
+      ),
+    ).toBe('generation')
+    expect(record).toHaveBeenCalledWith({
+      organizationId: input.organizationId,
+      propertyId: input.propertyId,
+      reviewId: input.reviewId,
+      actorUserId: input.actorUserId,
+      writerOperationId: writer.writerOperationId,
+      action: { intent: 'explicit', trigger: 'draft' },
+      outcome: 'refused',
+      refusalCode: 'output_invalid',
+      latencyMs: 6,
+    })
+  })
+
+  it('never lets a negative clock reading through', async () => {
+    const record = vi.fn(async () => 'generation')
+    await recordWriterMeasurement({ record, nowEpochMillis: () => 1 }, writer)
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({ latencyMs: 0 }))
+  })
+
+  it('is a no-op without a recorder', async () => {
+    expect(await recordWriterMeasurement({ nowEpochMillis: () => 10 }, writer)).toBeNull()
+  })
+
+  it('answers null and logs only the error class when storage fails', async () => {
+    const warn = vi.fn()
+    const result = await recordWriterMeasurement(
+      {
+        logger: { warn },
+        nowEpochMillis: () => 10,
+        record: async () => {
+          throw Object.assign(new Error('PRIVATE'), { code: '57014' })
+        },
+      },
+      writer,
+    )
+    expect(result).toBeNull()
+    expect(warn).toHaveBeenCalledWith(
+      { errorName: 'Error', errorCode: '57014' },
+      'Draft measurement failed',
+    )
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('PRIVATE')
+  })
+
+  it('warns when storage skips the generation', async () => {
+    const warn = vi.fn()
+    expect(
+      await recordWriterMeasurement(
+        { logger: { warn }, nowEpochMillis: () => 10, record: async () => null },
+        writer,
+      ),
+    ).toBeNull()
+    expect(warn).toHaveBeenCalledWith(
+      { errorCode: 'measurement_not_recorded' },
+      'Draft measurement skipped',
+    )
+  })
 })

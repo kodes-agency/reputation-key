@@ -5,6 +5,7 @@
 // consent repositories; no database policy snapshot or background poller is
 // involved.
 
+import type { AiRuntimePolicySource } from '#/shared/merchant-ai-notice/ai-runtime-capability-contract'
 import type { Database } from '#/shared/db'
 import type {
   CapabilityPolicyEnv,
@@ -21,6 +22,7 @@ import {
   createDelayedExecutionPolicy,
   type DelayedExecutionPolicy,
 } from '#/shared/auth/system-execution-policy'
+import type { PropertyAccessLookup } from '#/shared/domain/property-access'
 import { organizationId, userId } from '#/shared/domain/ids'
 import { createGrantAccessLookup } from '../members/grant-access-lookup.adapter.server'
 import { hasActiveMerchantAiConsent } from '../consent/merchant-ai-authorization.repository.server'
@@ -47,54 +49,82 @@ export type PolicyStoreHandle = Readonly<{
   currentVersion: () => number
 }>
 
-export function buildCapabilityPolicyHandle(deps: {
-  db: Database
+/** Reuse the caller's connection for policy reads while it holds locks.
+ * These decisions never replace the process policy binding. */
+export function buildExecutionAccess(deps: {
   env: CapabilityPolicyEnv
+  aiRuntimePolicy?: AiRuntimePolicySource
   clock: () => Date
-}): PolicyStoreHandle {
-  // Throws when BETA_CAPABILITIES_OFF names something that is not a switch, so
-  // the web process refuses to start rather than run with an unread stop.
-  const capabilityPolicyStore = Object.freeze(createEnvCapabilityPolicyStore(deps.env))
-
+}) {
   // BQC-2.4: build the ExecutionPolicy with identity-owned dependencies —
   // the grant adapter (property scope) and consent reader (purpose classes).
   // Binding this handle's trio together (ARC-03-T8) keeps tenant state
   // consistent across interactive and delayed decisions.
   // BQC-7.5: the operator branch's named-operator allowlist binds from
   // OPS_OPERATOR_IDENTITIES (absent/empty = every operator command denies).
-  const grantLookup = createGrantAccessLookup(deps.db, deps.clock)
   const operatorIdentities = parseOperatorIdentities(deps.env)
-  const hasActiveConsent = async (input: {
-    organizationId: string
-    subjectType: 'organization' | 'property' | 'user'
-    subjectId: string
-    purpose: string
-    expectedFence?: MerchantAiConsentFence
-    at: Date
-  }): Promise<boolean> => {
-    if (MERCHANT_AI_PURPOSES[input.purpose]) {
-      if (input.subjectType !== 'property') return false
-      return hasActiveMerchantAiConsent(deps.db, {
-        organizationId: input.organizationId,
-        propertyId: input.subjectId,
-        purpose: input.purpose,
-        expectedFence: input.expectedFence,
-      })
+
+  return (
+    db: Pick<Database, 'execute'>,
+  ): Readonly<{
+    propertyAccess: PropertyAccessLookup
+    executionPolicy: ExecutionPolicy
+  }> => {
+    const grantLookup = createGrantAccessLookup(db, deps.clock)
+    const hasActiveConsent = async (input: {
+      organizationId: string
+      subjectType: 'organization' | 'property' | 'user'
+      subjectId: string
+      purpose: string
+      expectedFence?: MerchantAiConsentFence
+      at: Date
+    }): Promise<boolean> => {
+      if (MERCHANT_AI_PURPOSES[input.purpose]) {
+        if (input.subjectType !== 'property') return false
+        return hasActiveMerchantAiConsent(
+          db,
+          {
+            organizationId: input.organizationId,
+            propertyId: input.subjectId,
+            purpose: input.purpose,
+            expectedFence: input.expectedFence,
+          },
+          deps.aiRuntimePolicy,
+        )
+      }
+      return false
     }
-    return false
+
+    const executionPolicy = Object.freeze(
+      createExecutionPolicy({
+        listAccessiblePropertyIds: async (orgId, uid) => {
+          const ids = await grantLookup(organizationId(orgId), userId(uid))
+          return ids.map((id) => id as string)
+        },
+        hasActiveConsent,
+        isRegisteredOperator: (id) => operatorIdentities.has(id),
+      }),
+    )
+
+    return Object.freeze({
+      executionPolicy,
+      propertyAccess: async (org, user, orgWide) =>
+        orgWide ? null : grantLookup(org, user),
+    })
   }
+}
+export function buildCapabilityPolicyHandle(deps: {
+  db: Database
+  env: CapabilityPolicyEnv
+  aiRuntimePolicy?: AiRuntimePolicySource
+  clock: () => Date
+}): PolicyStoreHandle {
+  // Throws when BETA_CAPABILITIES_OFF names something that is not a switch, so
+  // the web process refuses to start rather than run with an unread stop.
+  const capabilityPolicyStore = Object.freeze(createEnvCapabilityPolicyStore(deps.env))
 
-  const executionPolicy = Object.freeze(
-    createExecutionPolicy({
-      listAccessiblePropertyIds: async (orgId, uid) => {
-        const ids = await grantLookup(organizationId(orgId), userId(uid))
-        return ids.map((id) => id as string)
-      },
-      hasActiveConsent,
-      isRegisteredOperator: (id) => operatorIdentities.has(id),
-    }),
-  )
-
+  const accessFor = buildExecutionAccess(deps)
+  const { executionPolicy } = accessFor(deps.db)
   const delayedExecutionPolicy = Object.freeze(createDelayedExecutionPolicy())
 
   return {

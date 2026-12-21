@@ -3,6 +3,7 @@ import type { ReplyTemplateListResultDto as ReplyTemplateListResult } from '#/co
 import {
   INITIAL_TEMPLATE_REQUESTS,
   isVerifiedLoadedReplyTemplate,
+  matchesTemplatePreview,
   isLiveTemplateRequest,
   retargetTemplateRequests,
   settleTemplateRequest,
@@ -25,6 +26,117 @@ describe('loaded template verification', () => {
 
   it('accepts the layered load result using its real ref and revision fields', () => {
     expect(isVerifiedLoadedReplyTemplate(loaded, 'builtin:RO5')).toBe(true)
+  })
+
+  it('acknowledges only the reviewed text, wording, tag and exact successor', () => {
+    const id = APPRECIATION_ID
+    const receipt = {
+      kind: 'preview_library' as const,
+      ref: loaded.templateRef,
+      templateRevision: 3,
+      choiceId: '3'.repeat(64),
+      text: loaded.text,
+      languageTag: 'en-Latn',
+      expectedReply: { id, stateRevision: 7 },
+      bodyOnly: true,
+      unfinished: [],
+      hasAlternativeWording: true,
+      reviewed: { wordingKey: '3', inputVersion: 'f'.repeat(64), confirmation: 'signed' },
+    }
+    const acknowledgement = {
+      origin: 'library_load' as const,
+      ref: loaded.templateRef,
+      templateRevision: 3,
+      wordingKey: '3',
+      choiceId: receipt.choiceId,
+      successor: { id, stateRevision: 8 },
+      restorationReceipt: null,
+    }
+    const result = {
+      text: loaded.text,
+      replyLanguageTag: loaded.replyLanguageTag,
+      id,
+      stateRevision: 8,
+      acknowledgement,
+    }
+    expect(matchesTemplatePreview({ ...loaded, id, stateRevision: 8 }, receipt)).toBe(
+      false,
+    )
+    for (const mismatch of [
+      { ref: 'builtin:RO3' },
+      { wordingKey: '1' },
+      { templateRevision: 4 },
+      { choiceId: '2'.repeat(64) },
+      { successor: { id, stateRevision: 7 } },
+    ]) {
+      expect(
+        matchesTemplatePreview(
+          { ...result, acknowledgement: { ...acknowledgement, ...mismatch } },
+          receipt,
+        ),
+      ).toBe(false)
+    }
+    expect(matchesTemplatePreview(result, receipt)).toBe(true)
+    const unchanged = {
+      ...result,
+      stateRevision: 7,
+      acknowledgement: {
+        ...acknowledgement,
+        predecessor: 'unchanged' as const,
+        successor: { id, stateRevision: 7 },
+      },
+    }
+    expect(matchesTemplatePreview(unchanged, receipt)).toBe(true)
+    for (const mismatch of [
+      { predecessor: undefined },
+      { predecessor: 'saved' as const },
+      { replyInputVersion: APOLOGY_ID },
+      { restorationReceipt: 'unexpected' },
+      { choiceId: '2'.repeat(64) },
+    ])
+      expect(
+        matchesTemplatePreview(
+          {
+            ...unchanged,
+            acknowledgement: { ...unchanged.acknowledgement, ...mismatch },
+          },
+          receipt,
+        ),
+      ).toBe(false)
+    expect(matchesTemplatePreview({ ...unchanged, text: 'Different' }, receipt)).toBe(
+      false,
+    )
+    expect(
+      matchesTemplatePreview(
+        {
+          ...unchanged,
+          stateRevision: 8,
+          acknowledgement: {
+            ...unchanged.acknowledgement,
+            successor: acknowledgement.successor,
+          },
+        },
+        receipt,
+      ),
+    ).toBe(false)
+    for (const delta of [
+      { id: APOLOGY_ID },
+      { stateRevision: 7 },
+      { stateRevision: 9 },
+      { text: 'Different' },
+      { replyLanguageTag: 'en-Latn-US' },
+    ])
+      expect(matchesTemplatePreview({ ...result, ...delta }, receipt)).toBe(false)
+    expect(
+      matchesTemplatePreview(
+        {
+          ...result,
+          stateRevision: 1,
+          acknowledgement: { ...acknowledgement, successor: { id, stateRevision: 1 } },
+        },
+        { ...receipt, expectedReply: null },
+      ),
+    ).toBe(true)
   })
 
   it('refuses a different ref or a missing layered revision', () => {

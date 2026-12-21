@@ -194,6 +194,33 @@ export const AUX: AlertAuxReads = {
   },
 }
 
+type ScheduledExpiry = NonNullable<AlertAuxReads['retention']['scheduledExpiry']>
+
+/** One released subject's scheduled expiry reading; healthy unless overridden. */
+export function scheduledSubject(
+  overrides: Partial<ScheduledExpiry['subjects'][number]> = {},
+): ScheduledExpiry['subjects'][number] {
+  return {
+    subject: 'reply_selection.expired',
+    problems: [],
+    heldDueCount: 0,
+    oldestHeldAgeMs: null,
+    overdueByMs: null,
+    ...overrides,
+  }
+}
+
+/** AUX whose retention read also carries the scheduled expiry reading. */
+export function withScheduledExpiry(
+  scheduledExpiry: ScheduledExpiry,
+  failedSubjects: readonly string[] = [],
+): AlertAuxReads {
+  return {
+    ...AUX,
+    retention: { monitorAvailable: true, failedSubjects, scheduledExpiry },
+  }
+}
+
 export function evaluateOne(
   name: string,
   snapshot: MutableSnapshot,

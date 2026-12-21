@@ -108,6 +108,36 @@ const PINNED_PROFILES = [
     staticTokenBearingDigest:
       '11c7e44c309c144fa7ef7904710350bfeea1c829e36fa0b51ae736b9bdf02cf4',
   },
+  // Registered together for the unserved two-stage reply trial. The streaming v2 pins stay unchanged.
+  {
+    profileVersion: 'reply-scenario-v1',
+    profileDigest: '7448c6c9ee534657e25f1045893bc792df2973ab918b91947cbb87c4b6e49bdb',
+    outputSchemaDigest:
+      '78d293688985257a767fd9bdce05311c4c18c1b964f789df96afb691d65f3202',
+    promptDigest: '1c4ceb8aaee7a3b28bd19da382c7008e632c9354c5dbe0dd39eb4ed7f518bc02',
+    artifactAttestationsDigest:
+      'd920a00dfdf37be0d57f0b736e05a6c57a3f786c575d3190dadc83bbb5bb7918',
+    sdkRequestShapeDigest:
+      '0bf52569683db47a551f212b33a8e19dfdd768f0a70047740b5f57a72c11ce37',
+    staticTokenBearingBytes: 6521,
+    staticTokenBearingDigest:
+      'e7985650def5da1d71728778a92fc4496ec23086870671583fa88a9c7c8bd8f7',
+  },
+  {
+    // Candidate book 3.8, prompt v3.16, lint v3.13 and verifier v1.6.
+    profileVersion: 'reply-suggestion-v3',
+    profileDigest: 'ed5551fe5321fe7a14af938222829f9d893de4463653143edbae348a09276240',
+    outputSchemaDigest:
+      '1db89b8a1b81e7eac72441b16fd17ce9036c27446befb2874b791b816fc554de',
+    promptDigest: 'c1f44dc185ed2bd0babb3a70fd689c611c0b63e717d7d0332f194c37c99aaa35',
+    artifactAttestationsDigest:
+      '34cabd62d34eb5712106668693c6fc9c7ebcd00ef964e889ecd51d278fd2bd69',
+    sdkRequestShapeDigest:
+      '0bf52569683db47a551f212b33a8e19dfdd768f0a70047740b5f57a72c11ce37',
+    staticTokenBearingBytes: 9640,
+    staticTokenBearingDigest:
+      '51ebadd4a14cd3a5282735604de93cc82afaea9e8034d898bbdd0c0fde5f6d02',
+  },
 ] as const
 
 const PINNED_PROVIDER_LEVEL = {
@@ -203,7 +233,7 @@ function underServedNotice(request: AiGatewayRouteRequestV1) {
 }
 
 describe('OpenAI and the live profiles, as pinned at the switch-on', () => {
-  it('keeps every digest of every profile in the live catalogue', () => {
+  it('keeps every digest of every profile in the registered catalogue', () => {
     expect(
       AI_OPERATION_PROFILES.map((profile) => ({
         profileVersion: profile.profileVersion,

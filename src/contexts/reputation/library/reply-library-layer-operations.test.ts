@@ -9,9 +9,12 @@ import {
   saveReplyTemplate,
   saveReplyVoice,
 } from './reply-library-layer-operations.server'
+import type { SaveReplyTemplateInput, SaveReplyVoiceInput } from './contracts'
+import type { ScenarioPreview } from './scenario-voice.contracts'
 
 const ORGANIZATION = organizationId('org-1')
 const PROPERTY = propertyId('10000000-0000-4000-8000-000000000001')
+const PILOT = propertyId('10000000-0000-4000-8000-000000000002')
 const USER = userId('user-1')
 const ADMIN: AuthContext = {
   organizationId: ORGANIZATION,
@@ -22,6 +25,8 @@ const MANAGER: AuthContext = { ...ADMIN, role: 'PropertyManager' }
 
 function deps() {
   const repository: ReplyLibraryRepository = {
+    scenarioCommand: vi.fn(),
+    templateLoadGuard: vi.fn(),
     loadSnapshot: vi.fn(async () => ({
       propertyName: 'Harbor House',
       defaultReplyLanguage: 'en-Latn-US',
@@ -75,6 +80,99 @@ describe('reply library layer operations', () => {
     ).rejects.toMatchObject({
       code: 'unauthorized',
     })
+  })
+
+  it('only serves scenario settings on the enrolled Property in the actor’s organization', async () => {
+    const dependencies = deps()
+    const repository = {
+      ...dependencies.repository,
+      usesReviewedReplies: (org: string, property: string) =>
+        org === ORGANIZATION && property === PILOT,
+    }
+    const read = getReplyLibrary({ ...dependencies, repository })
+    expect(await read({ propertyId: PILOT }, ADMIN)).toMatchObject({
+      canManage: true,
+      reviewedReplies: true,
+      scenarioFacts: { propertyName: 'Harbor House', languageTag: 'en-Latn-US' },
+    })
+    for (const [propertyId, actor] of [
+      [PROPERTY, ADMIN],
+      [PILOT, { ...ADMIN, organizationId: organizationId('org-2') }],
+    ] as const) {
+      const library = await read({ propertyId }, actor)
+      expect(library.canManage).toBe(true)
+      for (const field of [
+        'reviewedReplies',
+        'scenarioFacts',
+        'scenarioState',
+        'effectiveScenarios',
+        'accountVoice',
+      ])
+        expect(library).not.toHaveProperty(field)
+    }
+  })
+
+  it('refuses scenario previews and applies for an unlisted Property', async () => {
+    const dependencies = deps()
+    const preview: ScenarioPreview = {
+      kind: 'preview',
+      propertyId: PROPERTY,
+      scope: 'property',
+      expectedAccountVersion: 0,
+      expectedPropertyVersion: 0,
+      changes: { rows: [], details: [], splitHigh: true },
+    }
+    const save = saveReplyVoice(dependencies)
+    await expect(save(preview, ADMIN)).rejects.toMatchObject({ code: 'invalid_input' })
+    await expect(
+      save(
+        { ...preview, kind: 'apply', confirmation: `v1.1800000000000.${'0'.repeat(64)}` },
+        ADMIN,
+      ),
+    ).rejects.toMatchObject({ code: 'invalid_input' })
+    expect(dependencies.repository.scenarioCommand).not.toHaveBeenCalled()
+  })
+
+  it('preserves legacy account defaults and rating-only template edits', async () => {
+    const dependencies = deps()
+    const input: SaveReplyVoiceInput = {
+      propertyId: PROPERTY,
+      scope: 'account',
+      set: { useFirstName: false },
+      reset: [],
+      expectedVersion: 0,
+    }
+    const save = saveReplyVoice(dependencies)
+    await expect(save(input, ADMIN)).resolves.not.toHaveProperty('scenarioState')
+    expect(dependencies.repository.saveVoice).toHaveBeenCalledWith(
+      expect.objectContaining({
+        scope: 'account',
+        expectedVersion: 0,
+        set: { useFirstName: false },
+      }),
+    )
+
+    const template: SaveReplyTemplateInput = {
+      propertyId: PROPERTY,
+      scope: 'property',
+      title: 'Positive rating',
+      starsMin: 5,
+      starsMax: 5,
+      reviewKind: 'rating_only',
+      topic: null,
+      wordings: [
+        { key: '1', languageGroup: 'en-Latn', body: 'We appreciate your five stars.' },
+      ],
+    }
+    await expect(
+      saveReplyTemplate(dependencies)(template, ADMIN),
+    ).resolves.toHaveProperty('templates')
+    expect(dependencies.repository.saveTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reviewKind: 'rating_only',
+        wordings: template.wordings,
+      }),
+    )
   })
 
   it('returns a typed block-code refusal before saving an unsafe body', async () => {

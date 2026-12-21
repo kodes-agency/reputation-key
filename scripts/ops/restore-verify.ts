@@ -14,6 +14,9 @@
 //   - Erasure replay: journal=<file> names the local erasure journal export;
 //     apply re-applies it through applyRestoreResurrectionFence and refuses
 //     without it.
+//   - Reply library retirement: composition's installed binding only. After
+//     verified replay the admitted recovery runs the shared pass (or, with no
+//     binding, only counts); a dry run reports the independent count.
 //
 // The restore-only apply path requires the typed beta environment name;
 // the confirmation is logged with the operator and time before mutation.
@@ -41,7 +44,11 @@ import {
   inspectRecoveryFence,
 } from '../../src/shared/db/recovery/postgres-recovery-fence'
 import { createRetentionSweepHandler } from '../../src/shared/jobs/retention-sweep.job'
-import { RETENTION_RULES } from '../../src/composition/retention-rules'
+import {
+  installedLibraryRetirement,
+  RETENTION_RULES,
+} from '../../src/composition/retention-rules'
+import { readReplyLibraryRetirementReport } from '../../src/shared/ops/retention-library-retirement-report'
 import { countRetentionRuleCandidates } from '../../src/shared/db/retention/execute-retention-rule'
 import { retentionRuleCutoff } from '../../src/shared/db/retention/retention-cutoff'
 import {
@@ -61,8 +68,11 @@ async function main(): Promise<void> {
   const result = await runOperatorCommand(RESTORE_VERIFY_SPEC, async (ctx, args, io) => {
     const env = getEnv()
     const { container } = ctx
+    // The same installed retirement binding as the scheduled worker; null keeps
+    // a legacy, inactive restore. No argument or environment value supplies it.
     const reviewLifecycle = container.reviewMaintenanceRuntime.recovery.createAuthority({
       environmentConfirmation: ctx.dryRun ? undefined : args.yes,
+      libraryRetirement: installedLibraryRetirement(),
     })
 
     const retentionHandler = createRetentionSweepHandler({
@@ -134,6 +144,7 @@ async function main(): Promise<void> {
         sweepRetentionBacklog: async () => {
           await retentionHandler({} as never)
         },
+        inspectLibraryRetirement: () => readReplyLibraryRetirementReport(container.db),
         inspectRecoveryFence: () => inspectRecoveryFence(container.db),
         applyRecoveryFence: (input) =>
           applyRecoveryFence(

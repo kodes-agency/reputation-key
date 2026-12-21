@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import { eq, sql } from 'drizzle-orm'
 import { expect, it } from 'vitest'
 import { holdTransaction } from '../testing/held-transaction'
-import { installReplyDeliveryTriggers } from '../testing/reply-delivery-triggers'
 import { installAiOperationFixture } from '../testing/ai-operation-fixture'
 import { reviews, replies } from './review.schema'
 import { reviewSourceContents } from './review-source-content.schema'
@@ -10,7 +9,6 @@ import { reviewSourceContents } from './review-source-content.schema'
 it('binds submission to the source under review and advances both revisions once per material change', async () => {
   const { db, rollBack } = await holdTransaction()
   try {
-    await installReplyDeliveryTriggers(db)
     const organizationId = randomUUID(),
       propertyId = randomUUID()
     const fixture = await installAiOperationFixture({
@@ -109,7 +107,10 @@ it('binds submission to the source under review and advances both revisions once
         ),
       ),
     ).rejects.toMatchObject({
-      cause: expect.objectContaining({ message: 'Legacy library writes are closed' }),
+      cause: expect.objectContaining({
+        code: '23514',
+        constraint: 'replies_delivery_origin_valid',
+      }),
     })
     await write({ text: 'My own words' }, 8)
     await db.delete(replies).where(eq(replies.id, reply!.id))
@@ -117,6 +118,53 @@ it('binds submission to the source under review and advances both revisions once
       (await db.select().from(reviews).where(eq(reviews.id, reviewId)))[0]
         ?.replyStateRevision,
     ).toBe(9)
+  } finally {
+    await rollBack()
+  }
+})
+
+it('preserves legacy library writes and metadata-only revisions beside typed origins', async () => {
+  const { db, rollBack } = await holdTransaction()
+  try {
+    const organizationId = randomUUID()
+    const fixture = await installAiOperationFixture({
+      db,
+      organizationId,
+      propertyId: randomUUID(),
+      actorUserId: randomUUID(),
+      now: new Date(Date.now() - 10_000),
+    })
+    const reviewId = await fixture.seedReview()
+    const [before] = await db
+      .insert(replies)
+      .values({
+        organizationId,
+        reviewId,
+        status: 'draft',
+        source: 'internal',
+        text: 'Thank you for getting in touch.',
+        replyLanguageTag: 'en-Latn',
+        templateLayer: 'builtin',
+        templateRef: 'builtin:P-GEN',
+        templateRevision: 1,
+        templateWordingKey: 'p-gen-1',
+      })
+      .returning()
+    expect(before).toMatchObject({ originKind: null, templateRef: 'builtin:P-GEN' })
+    const [after] = await db
+      .update(replies)
+      .set({
+        replyLanguageTag: 'en-Latn-GB',
+        templateRevision: 2,
+      })
+      .where(eq(replies.id, before!.id))
+      .returning()
+    expect(after).toMatchObject({
+      originKind: null,
+      replyLanguageTag: 'en-Latn-GB',
+      templateRevision: 2,
+      stateRevision: before!.stateRevision,
+    })
   } finally {
     await rollBack()
   }

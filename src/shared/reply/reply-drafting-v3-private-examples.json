@@ -1,0 +1,626 @@
+{
+  "en-Latn": {
+    "serious": {
+      "guest": "The ramp outside the clinic has a loose board. Someone could take a bad fall.",
+      "replies": [
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "We're concerned about the risk you describe. We're sorry to hear about it and would like to check the ramp.",
+          "alternatives": [
+            "You mention a possible hazard on the ramp. We're sorry to hear that and would like to take a closer look.",
+            "Your note about the ramp caught our attention. We're sorry to hear about the safety issue you describe. We'd like to check it out."
+          ]
+        },
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "We're sorry to hear about the safety issue you describe. We'd like to check the ramp.",
+          "alternatives": [
+            "We're sorry about the risk you describe. We'd like to take a close look at the ramp.",
+            "We apologize for the trouble you mention and would like to check the condition of the ramp."
+          ]
+        }
+      ]
+    },
+    "money": {
+      "guest": "The clinic sent a bill for the same lab work twice. Why do I owe this again?",
+      "replies": [
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "We're sorry about the billing concern you describe. We'd like to take a closer look at it.",
+          "alternatives": [
+            "We're sorry to hear about the billing concern you describe and would like to check on it.",
+            "We apologize for the trouble and would like to look into the billing concern you describe."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "The billing concern you describe deserves a closer look. We're sorry about the trouble and would like to check on it.",
+          "alternatives": [
+            "We understand the billing concern you describe. We're sorry about that and would like to look into it.",
+            "We'd like to look into the billing concern you describe. We're sorry to hear about it."
+          ]
+        }
+      ]
+    },
+    "complaint": {
+      "guest": "I kept getting cut off when I called the clinic to ask about my test results.",
+      "replies": [
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "We're sorry to hear about the trouble getting through by phone. We'd like to check how calls are coming through to our front desk.",
+          "alternatives": [
+            "We apologize for the phone trouble you describe. We'd like to check whether calls are getting through to the right extension.",
+            "We're sorry about the difficulty you mention with getting through. We'd like to take a look at our phone system."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "You mention trouble reaching us by phone. We're sorry to hear that and would like to check how our lines are working.",
+          "alternatives": [
+            "The difficulty you describe with our phone lines concerns us. We're sorry to hear about it and would like to check the connection.",
+            "We understand your concern about getting through by phone. We're sorry about the trouble and would like to look into it."
+          ]
+        }
+      ]
+    },
+    "mixed": {
+      "guest": "Everyone at the front desk is friendly, but I waited nearly an hour to see the doctor.",
+      "replies": [
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "You mention a long wait, and we're sorry about that. We'd like to look into it. We appreciate your note about how friendly our front desk team is.",
+          "alternatives": [
+            "The wait you describe concerns us. We're sorry to hear about it and would like to check into it. We're glad our front desk team comes across as friendly.",
+            "We understand your concern about the wait. We're sorry to hear about it. We'd like to check on it, and we appreciate your note about our friendly front desk team."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": "praise_first",
+          "body": "We're glad to hear how friendly our front desk team is. We're sorry about the wait you describe and would like to look into it.",
+          "alternatives": [
+            "We appreciate your note about the warmth of our front desk team. We're sorry to hear about the long wait and would like to check on it.",
+            "It's good to hear that the people at our front desk are friendly. We're sorry about the wait you mention. We'd like to take a closer look at that."
+          ]
+        },
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "We're sorry about the long wait you describe. We'd like to look into it. We also appreciate your comments about how friendly our front desk team is.",
+          "alternatives": [
+            "We apologize for the wait you mention and would like to check on it. It's good to hear about the warmth of our front desk team.",
+            "We're sorry to hear about the wait. We're glad our front desk team comes across as friendly, and we'd like to look into the delay you describe."
+          ]
+        },
+        {
+          "opening": "thanks",
+          "order": "praise_first",
+          "body": "Thank you for mentioning how friendly our front desk team is. We're sorry about the wait you describe and would like to check on it.",
+          "alternatives": [
+            "Thanks for highlighting the warmth of our front desk team. We're sorry to hear about the delay. We'd like to look into it.",
+            "Thank you for telling us how friendly the people at our front desk are. We're sorry about the long wait you mention. We'd like to check into that."
+          ]
+        }
+      ]
+    },
+    "praise_with_issue": {
+      "guest": "The entire dental team is so kind. My only suggestion is a clearer sign out front. It was hard to spot.",
+      "replies": [
+        {
+          "opening": "acknowledgement",
+          "order": "praise_first",
+          "body": "We're glad to hear how kind our team is. We're sorry about the trouble you mention with the sign and would like to check how easy it is to see.",
+          "alternatives": [
+            "Your note about the kindness of our whole team means a lot to us. We're sorry to hear about the sign. We'd like to check its visibility.",
+            "We appreciate hearing that our whole team is kind. We're sorry about the difficulty you describe and would like to take another look at the sign."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "You mention that the sign is hard to spot. We're sorry about that and would like to check it. We appreciate your note about our team's kindness.",
+          "alternatives": [
+            "You mention trouble spotting the sign. We're sorry to hear that and would like to take a closer look. Your note about our team's kindness means a lot to us.",
+            "You raise a good point about the sign. We're sorry about the trouble and would like to check the sign. Your comments about our team's kindness mean a lot to us."
+          ]
+        },
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "We're sorry to hear about the trouble spotting the sign. We'd like to check how well it stands out. We appreciate your note about the kindness of our team.",
+          "alternatives": [
+            "We apologize for the difficulty you mention with the sign and would like to check its visibility. We're glad to hear how kind our whole team is.",
+            "We're sorry about the trouble you describe. We'd like to see how easy the sign is to spot. It means a lot to us to hear about our team's kindness."
+          ]
+        },
+        {
+          "opening": "thanks",
+          "order": "praise_first",
+          "body": "Thank you for highlighting the kindness of our whole team. We're sorry about the trouble you mention with the sign. We'd like to check how visible it is.",
+          "alternatives": [
+            "Thanks for telling us how kind our team is. We're sorry to hear about the sign and would like to take a closer look at it.",
+            "Thank you for your note about our team's kindness. We're sorry about the difficulty you describe and would like to check how easy the sign is to spot."
+          ]
+        }
+      ]
+    },
+    "praise": {
+      "guest": "The whole team is so warm and the front desk is easy to talk to.",
+      "replies": [
+        {
+          "opening": "thanks",
+          "order": null,
+          "body": "Thank you for taking a moment to highlight the warmth of our front desk team.",
+          "alternatives": [
+            "Thanks for letting us know how easy our front desk team is to talk to.",
+            "Thank you very much for your thoughtful note about the people at our front desk."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": null,
+          "body": "We're glad to hear that our front desk team is so easy to talk to.",
+          "alternatives": [
+            "It means a lot to us to hear how approachable the people at our front desk are.",
+            "We appreciate hearing that the people at our front desk are easy to talk to."
+          ]
+        },
+        {
+          "opening": "neutral",
+          "order": null,
+          "body": "Your note about the warmth of our team means a great deal to all of us.",
+          "alternatives": [
+            "Our whole team appreciates your note about how approachable the people at the front desk are.",
+            "Knowing that our front desk is easy to talk to means a lot to us."
+          ]
+        }
+      ]
+    },
+    "unclear": {
+      "guest": "Well, that was something.",
+      "replies": [
+        {
+          "opening": "neutral",
+          "order": null,
+          "body": "We appreciate the time you took to write to us.",
+          "alternatives": [
+            "Your note means a lot to our team.",
+            "It's good to hear from you, and we appreciate your time."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": null,
+          "body": "We appreciate hearing your perspective and value the time you took to write.",
+          "alternatives": [
+            "We've read your note and appreciate the time you took to share it.",
+            "It's good to get your perspective, and we're grateful for your note."
+          ]
+        }
+      ]
+    }
+  },
+  "es-Latn": {
+    "serious": {
+      "guest": "El suelo de la entrada resbalaba muchísimo y mi padre se cayó al salir de la consulta. El equipo fue muy amable.",
+      "replies": [
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "Nos tomamos en serio su aviso sobre la seguridad de la entrada. Lamentamos lo que describe y podemos comprobar el estado del suelo.",
+          "alternatives": [
+            "Nos preocupa lo que señala sobre la seguridad del acceso. Sentimos el problema que describe y queremos comprobar en qué estado está el suelo.",
+            "Tomamos nota de su aviso sobre la seguridad en la entrada. Lamentamos el problema que menciona y quisiéramos revisar si el pavimento ofrece buen agarre."
+          ]
+        },
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "Sentimos mucho el problema de seguridad que señala en la entrada. Podemos revisar el estado de la superficie del acceso.",
+          "alternatives": [
+            "Lamentamos lo que describe en relación con la seguridad del acceso. Queremos comprobar en qué condiciones se encuentra el suelo de la entrada.",
+            "Sentimos de veras el problema que menciona sobre la seguridad de la entrada. Nos gustaría comprobar si el suelo ofrece suficiente agarre."
+          ]
+        }
+      ]
+    },
+    "money": {
+      "guest": "Vi dos cargos por la misma férula y sigue sin aparecer el ajuste del seguro. La recepcionista fue amable.",
+      "replies": [
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "Lamentamos la inquietud sobre la facturación que describe. Podemos revisar si la información general que ofrecemos es clara.",
+          "alternatives": [
+            "Sentimos lo que señala sobre la facturación. Nos gustaría comprobar si la información general de facturación se presenta con claridad.",
+            "Lamentamos la duda sobre la facturación que plantea. Podemos revisar los pasos que se siguen para comprobar la información de facturación."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "Usted señala una inquietud sobre la facturación. Lo lamentamos y quisiéramos revisar cómo se explica la información de facturación.",
+          "alternatives": [
+            "Tomamos nota de su observación sobre la facturación. Lo sentimos y podemos revisar qué comprobaciones se hacen en el proceso de facturación.",
+            "Nos señala una inquietud sobre la facturación. Lamentamos lo que describe y podemos revisar cómo se comprueban los datos de facturación."
+          ]
+        }
+      ]
+    },
+    "complaint": {
+      "guest": "Quería leer la web antes de mi consulta, pero desde el móvil el texto era tan pequeño y el fondo tan claro que la cerré.",
+      "replies": [
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "Sentimos la dificultad de lectura que señala en la web. Podemos comprobar el tamaño y el contraste del texto en pantallas pequeñas.",
+          "alternatives": [
+            "Lamentamos el problema de legibilidad que describe en nuestra página. Queremos revisar cómo se distingue el texto del fondo en el móvil.",
+            "Sentimos el problema de lectura que menciona en la web. Nos gustaría comprobar si la letra se ve con claridad en el móvil."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "Nos señala un problema de legibilidad en la web. Lo sentimos y podemos revisar el tamaño y el contraste de la letra en el móvil.",
+          "alternatives": [
+            "La dificultad de lectura que señala en la web merece atención. Lo lamentamos y podemos comprobar cómo se ve el texto en el móvil.",
+            "Tomamos nota de lo que señala sobre el texto de la web. Lo lamentamos y queremos comprobar cómo se lee la página en pantallas pequeñas."
+          ]
+        }
+      ]
+    },
+    "mixed": {
+      "guest": "El equipo es muy respetuoso. En cambio, entre la música ambiental y los avisos del altavoz, había demasiado ruido cuando fui a la revisión.",
+      "replies": [
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "Usted señala el ruido y lo lamentamos. Nos alegra que destaque lo respetuoso que es nuestro equipo. Podemos comprobar el volumen de los avisos y de la música.",
+          "alternatives": [
+            "Tomamos en cuenta lo que señala sobre el ruido y sentimos el problema que describe. Valoramos que mencione el respeto de nuestro equipo. Nos gustaría revisar los niveles de sonido.",
+            "El ruido que menciona merece atención y lo lamentamos. Nos alegra que señale el trato respetuoso de nuestro equipo. Podemos comprobar a qué volumen se oyen los avisos."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": "praise_first",
+          "body": "Nos alegra saber que destaca el trato respetuoso de nuestro equipo. Sentimos el problema de ruido que señala y podemos comprobar el volumen de los avisos.",
+          "alternatives": [
+            "En su comentario destaca lo respetuoso que es nuestro equipo, y nos alegra leerlo. Lamentamos el ruido que menciona y queremos revisar el volumen de la música.",
+            "Su comentario sobre lo respetuoso que es nuestro equipo nos alegra. Sentimos el problema que describe con el ruido y podemos comprobar los niveles de sonido."
+          ]
+        },
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "Lamentamos el problema de ruido que describe. Valoramos que destaque lo respetuoso que es nuestro equipo. Podemos comprobar el volumen de la música y de los avisos.",
+          "alternatives": [
+            "Sentimos lo que señala sobre el ruido. Nos alegra que mencione el trato respetuoso de nuestro equipo. Queremos comprobar el volumen de los avisos.",
+            "Lamentamos la dificultad que señala con el ruido. Nos importa que destaque el respeto de nuestro equipo. Nos gustaría comprobar cómo están ajustados los altavoces."
+          ]
+        },
+        {
+          "opening": "thanks",
+          "order": "praise_first",
+          "body": "Gracias por señalar lo respetuoso que es nuestro equipo. Sentimos el problema de ruido que describe y podemos comprobar los niveles de sonido.",
+          "alternatives": [
+            "Le agradecemos que destaque el trato respetuoso de nuestro equipo. Lamentamos el ruido que menciona y queremos revisar el volumen de los avisos.",
+            "Gracias por dedicar unas palabras al respeto de nuestro equipo. Sentimos el problema de ruido que plantea y nos gustaría comprobar el volumen de la música."
+          ]
+        }
+      ]
+    },
+    "praise_with_issue": {
+      "guest": "Me encanta lo amable que es el equipo de recepción. Lo único es que los carteles para orientarse se ven poco.",
+      "replies": [
+        {
+          "opening": "acknowledgement",
+          "order": "praise_first",
+          "body": "Nos alegra leer que destaca la amabilidad de nuestro equipo de recepción. Sentimos el problema de señalización que menciona y podemos comprobar si los carteles se ven bien.",
+          "alternatives": [
+            "Valoramos que mencione lo amable que es nuestro equipo de recepción. Lamentamos la dificultad que señala con los carteles y queremos revisar dónde están colocados.",
+            "El comentario que hace sobre la amabilidad de nuestro equipo de recepción nos alegra. Sentimos lo que señala sobre la señalización y podemos revisar su visibilidad."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "Nos señala una dificultad con la señalización y lo sentimos. Nos alegra que destaque la amabilidad de nuestro equipo de recepción. Podemos revisar la visibilidad de los carteles.",
+          "alternatives": [
+            "Tomamos nota de lo que señala sobre los carteles y lo lamentamos. Valoramos que mencione lo amable que es nuestro equipo de recepción. Podemos comprobar dónde están colocados.",
+            "La señalización es el detalle que señala y sentimos el contratiempo que describe. Nos alegra que mencione la amabilidad de nuestro equipo de recepción. Podemos comprobar si se leen bien los carteles."
+          ]
+        },
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "Sentimos la dificultad que menciona con la señalización. Nos alegra que destaque la amabilidad de nuestro equipo de recepción. Queremos comprobar si los carteles se distinguen bien.",
+          "alternatives": [
+            "Lamentamos lo que señala sobre la visibilidad de los carteles. Valoramos su comentario sobre lo amable que es nuestro equipo de recepción. Podemos revisar la ubicación de las señales.",
+            "Sentimos el problema de señalización que describe. Apreciamos su observación sobre la amabilidad de nuestro equipo de recepción. Podemos comprobar cómo se ven los carteles."
+          ]
+        },
+        {
+          "opening": "thanks",
+          "order": "praise_first",
+          "body": "Gracias por mencionar lo amable que es nuestro equipo de recepción. Lamentamos el problema de señalización que describe y podemos comprobar dónde están colocados los carteles.",
+          "alternatives": [
+            "Le agradecemos que haya destacado la amabilidad de nuestro equipo de recepción. Sentimos la dificultad que señala con la señalización y queremos comprobar si las indicaciones se ven bien.",
+            "Gracias por hablar de la amabilidad de nuestro equipo de recepción. Lamentamos lo que señala sobre los carteles y nos gustaría comprobar si se leen con facilidad."
+          ]
+        }
+      ]
+    },
+    "praise": {
+      "guest": "Todo el equipo tiene muchísima paciencia. Me explicaron la recuperación sin prisas y pude entender los pasos.",
+      "replies": [
+        {
+          "opening": "thanks",
+          "order": null,
+          "body": "Gracias por dedicar parte de su reseña a hablar de la paciencia de nuestro equipo.",
+          "alternatives": [
+            "Le agradecemos que haya querido mencionar la paciencia de todo nuestro equipo en su comentario.",
+            "Gracias por compartir su opinión sobre nuestro equipo y por destacar en ella su paciencia."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": null,
+          "body": "Nos alegra leer que la paciencia de nuestro equipo es lo que subraya en su reseña.",
+          "alternatives": [
+            "Que mencione la paciencia de nuestro equipo significa mucho para quienes lo formamos, y valoramos su comentario.",
+            "Nos da gusto leer que la paciencia es una de las cualidades que destaca de nuestro equipo."
+          ]
+        },
+        {
+          "opening": "neutral",
+          "order": null,
+          "body": "Su reseña pone el acento en la paciencia de nuestro equipo, un detalle que apreciamos.",
+          "alternatives": [
+            "En su comentario nos habla de la paciencia de todo nuestro equipo, y valoramos ese detalle.",
+            "Para nuestro equipo es importante leer una reseña en la que se menciona su paciencia."
+          ]
+        }
+      ]
+    },
+    "unclear": {
+      "guest": "Por ahora prefiero dejar un comentario general, sin entrar en detalles.",
+      "replies": [
+        {
+          "opening": "neutral",
+          "order": null,
+          "body": "Hemos leído con atención el comentario que ha compartido.",
+          "alternatives": [
+            "Su comentario nos ha llegado y lo hemos leído con atención.",
+            "Valoramos que haya dedicado unas palabras a compartir su comentario."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": null,
+          "body": "Entendemos que por ahora prefiera dejar un comentario general. Apreciamos que lo haya compartido.",
+          "alternatives": [
+            "Vemos que ha optado por un comentario breve. Le agradecemos que lo haya escrito.",
+            "Nos indica que prefiere expresarse en términos generales. Valoramos que haya compartido su comentario."
+          ]
+        }
+      ]
+    }
+  },
+  "bg-Cyrl": {
+    "serious": {
+      "guest": "Стъклото над входа е пукнато и парче от него виси точно над вратата. Иначе е много чисто.",
+      "replies": [
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "Тревожи ни това, което описвате за входа. Съжаляваме за случая и бихме искали да проверим стъклото над вратата.",
+          "alternatives": [
+            "Сигналът Ви за стъклото над входа ни тревожи. Съжаляваме за описаната опасност и бихме искали да проверим как е закрепено стъклото.",
+            "Обръщате ни внимание на опасност над входа. Съжаляваме за описаната ситуация и искаме да проверим стъклото над вратата."
+          ]
+        },
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "Съжаляваме за опасността, за която сигнализирате. Бихме искали да проверим в какво състояние е стъклото над входа.",
+          "alternatives": [
+            "Съжаляваме за това, което описвате. Можем да проверим стъклото над входа и дали е добре закрепено.",
+            "Искрено съжаляваме за описаната от Вас ситуация. Бихме искали да проверим дали мястото над входната врата е безопасно."
+          ]
+        }
+      ]
+    },
+    "money": {
+      "guest": "Във фактурата за прегледа на сина ми една и съща сума фигурира два пъти. Защо?",
+      "replies": [
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "Съжаляваме за проблема с таксуването, който описвате. Бихме искали да проверим какво се е случило.",
+          "alternatives": [
+            "Искрено съжаляваме за описания от Вас проблем с таксуването. Бихме искали да го проверим по-подробно.",
+            "Съжаляваме за притеснението Ви във връзка с таксуването и бихме искали да проверим случая внимателно."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "Разбираме притеснението Ви относно таксуването. Съжаляваме за описания проблем и бихме искали да го проверим.",
+          "alternatives": [
+            "Обръщате ни внимание на проблем с таксуването. Съжаляваме за това и сме готови да проверим случая.",
+            "Въпросът Ви за таксуването е важен за нас. Съжаляваме за притеснението и можем да проверим случая."
+          ]
+        }
+      ]
+    },
+    "complaint": {
+      "guest": "Имах час за десет, а ме извикаха чак по обяд. За какво изобщо записвате часове?",
+      "replies": [
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "Съжаляваме за дългото чакане, което описвате. Бихме искали да проверим как се следи времето за изчакване и кога се съобщава за забавяне.",
+          "alternatives": [
+            "Искрено съжаляваме за чакането, за което ни пишете. Можем да проверим как се движи опашката и как съобщаваме за забавяния.",
+            "Много съжаляваме за продължителното чакане, което споменавате. Бихме искали да проверим на какво може да се дължи толкова голямо забавяне."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "Споменавате дълго чакане и съжаляваме за това. Бихме искали да проверим как се следи редът и кога съобщаваме за забавяне.",
+          "alternatives": [
+            "Разбираме от отзива Ви, че става дума за дълго чакане. Съжаляваме за това и можем да проверим как се следи редът.",
+            "Обръщате ни внимание на времето за изчакване. Съжаляваме за забавянето, което описвате. Бихме искали да проверим какво може да го е причинило."
+          ]
+        }
+      ]
+    },
+    "mixed": {
+      "guest": "Много любезен екип, но в чакалнята е ужасно шумно. С майка ми едва се чувахме.",
+      "replies": [
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "Споменавате силен шум. Съжаляваме за това и бихме искали да проверим откъде идва. Благодарим Ви и за думите за любезността на екипа ни.",
+          "alternatives": [
+            "Обръщате ни внимание на шума. Съжаляваме за неудобството, което описвате, и искаме да проверим причината. Ценим думите Ви за любезността на колегите ни.",
+            "Тревожи ни описанието Ви на шума. Съжаляваме за това и можем да проверим източника му. Благодарим Ви и за оценката на екипа."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": "praise_first",
+          "body": "Радваме се, че цените любезността на колегите ни. Съжаляваме за шума, който описвате. Можем да проверим откъде идва.",
+          "alternatives": [
+            "Ценим оценката Ви за любезността на колегите ни. Съжаляваме за силния шум, за който пишете, и бихме искали да проверим причината.",
+            "Приятно ни е да прочетем колко любезни намирате колегите ни. Съжаляваме за шума, който споменавате, и бихме искали да проверим източника му."
+          ]
+        },
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "Съжаляваме за шума, за който ни пишете. Бихме искали да проверим откъде идва. Благодарим Ви и за оценката за любезността на екипа.",
+          "alternatives": [
+            "Искрено съжаляваме за силния шум, който описвате, и можем да проверим причината за него. Благодарим Ви, че изтъквате колко любезни са колегите ни.",
+            "Съжаляваме за описания от Вас шум. Готови сме да проверим сигнала Ви. За нас е важно и това, че цените любезността на екипа ни."
+          ]
+        },
+        {
+          "opening": "thanks",
+          "order": "praise_first",
+          "body": "Благодарим Ви, че отбелязвате колко любезен е екипът ни. Съжаляваме за шума, който описвате, и можем да проверим каква е причината.",
+          "alternatives": [
+            "Благодарим Ви за високата оценка за любезността на колегите ни. Съжаляваме за силния шум, за който пишете. Бихме искали да проверим откъде идва.",
+            "Благодарим Ви, че цените любезността на екипа ни. Съжаляваме за шума, който споменавате, и сме готови да проверим случая."
+          ]
+        }
+      ]
+    },
+    "praise_with_issue": {
+      "guest": "На рецепцията са толкова приветливи! Само надписите по табелите са малко дребни, едва разчетох къде е лабораторията.",
+      "replies": [
+        {
+          "opening": "acknowledgement",
+          "order": "praise_first",
+          "body": "Радваме се, че намирате колегите ни на рецепцията за приветливи. Съжаляваме за трудността, която споменавате. Можем да проверим дали табелите се четат лесно.",
+          "alternatives": [
+            "Приятно ни е да прочетем, че цените приветливостта на екипа ни на рецепцията. Съжаляваме за нечетливите надписи, за които пишете, и бихме искали да ги проверим.",
+            "За нас е важно, че намирате колегите ни на рецепцията за приветливи. Съжаляваме за описания проблем с надписите. Готови сме да проверим размера на буквите."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": "issue_first",
+          "body": "Споменавате размера на буквите по табелите. Съжаляваме за описаното затруднение и бихме искали да проверим надписите. Благодарим Ви за оценката за екипа на рецепцията.",
+          "alternatives": [
+            "Обръщате ни внимание на размера на буквите. Съжаляваме за описаното затруднение и бихме искали да проверим надписите. Благодарим Ви, че отбелязвате колко приветлив е екипът ни на рецепцията.",
+            "Обръщате ни внимание на надписите. Съжаляваме за трудността, която описвате, и бихме искали да проверим дали се четат лесно. Ценим думите Ви за екипа на рецепцията."
+          ]
+        },
+        {
+          "opening": "regret",
+          "order": "issue_first",
+          "body": "Съжаляваме за дребния шрифт, който споменавате. Можем да проверим как се четат надписите. Благодарим Ви, че цените приветливостта на колегите ни на рецепцията.",
+          "alternatives": [
+            "Съжаляваме за проблема с надписите, за който ни пишете. Ценим думите Ви за екипа на рецепцията. Можем да проверим размера на буквите.",
+            "Съжаляваме за описаната трудност при разчитането на табелите. Готови сме да проверим надписите. Благодарим Ви, че изтъквате колко приветливи са колегите ни на рецепцията."
+          ]
+        },
+        {
+          "opening": "thanks",
+          "order": "praise_first",
+          "body": "Благодарим Ви, че отбелязвате колко приветливи са колегите ни на рецепцията. Съжаляваме за дребния шрифт, който описвате. Можем да проверим надписите.",
+          "alternatives": [
+            "Благодарим Ви за оценката за приветливостта на екипа ни на рецепцията. Съжаляваме за проблема с надписите, който споменавате, и бихме искали да проверим размера на буквите.",
+            "Благодарим Ви, че цените приветливостта на колегите ни на рецепцията. Съжаляваме за затруднението, за което пишете. Готови сме да проверим дали табелите се четат лесно."
+          ]
+        }
+      ]
+    },
+    "praise": {
+      "guest": "Целият екип е сърдечен и дискретен. Дори по телефона внимават кой какво може да чуе. Препоръчвам ги!",
+      "replies": [
+        {
+          "opening": "thanks",
+          "order": null,
+          "body": "Благодарим Ви, че цените дискретността на екипа ни. Радваме се, че отбелязвате и колко сърдечни са колегите ни.",
+          "alternatives": [
+            "Благодарим Ви, че изтъквате и сърдечността, и дискретността на екипа ни. И двете качества са важни за нас.",
+            "Благодарим Ви, че споменавате колко сърдечни са колегите ни. Особено много ценим и оценката Ви за тяхната дискретност."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": null,
+          "body": "Радваме се, че оценявате дискретността на колегите ни. Благодарим Ви, че споменавате и тяхната сърдечност.",
+          "alternatives": [
+            "Приятно ни е да прочетем колко високо цените сърдечността и дискретността на колегите ни. Благодарим Ви.",
+            "За нас означава много, че откроявате сърдечността на екипа ни. Радваме се и на оценката Ви за неговата дискретност."
+          ]
+        },
+        {
+          "opening": "neutral",
+          "order": null,
+          "body": "Държим еднакво на сърдечността и на дискретността. Радваме се, че откроявате и двете качества у колегите ни.",
+          "alternatives": [
+            "В отзива Ви за екипа ни сърдечността и дискретността вървят ръка за ръка. Това означава много за нас.",
+            "За нас дискретността е особено важна. Приятно ни е, че наред с нея отбелязвате и сърдечността на колегите ни."
+          ]
+        }
+      ]
+    },
+    "unclear": {
+      "guest": "Ами, не знам. Още си подреждам мислите. Засега толкова.",
+      "replies": [
+        {
+          "opening": "neutral",
+          "order": null,
+          "body": "Прочетохме написаното от Вас. Благодарим Ви, че ни писахте.",
+          "alternatives": [
+            "Ценим времето, което сте отделили за този отзив.",
+            "Прочетохме отзива Ви с внимание. Благодарим, че споделихте мнението си."
+          ]
+        },
+        {
+          "opening": "acknowledgement",
+          "order": null,
+          "body": "Разбираме, че засега предпочитате да кажете само толкова. Благодарим Ви, че ни писахте.",
+          "alternatives": [
+            "Виждаме, че все още обмисляте какво да споделите. Благодарим Ви за отделеното време.",
+            "Разбираме, че още подреждате мислите си. Благодарим Ви за коментара."
+          ]
+        }
+      ]
+    }
+  }
+}

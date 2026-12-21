@@ -1,4 +1,5 @@
 import { reviewContentJoin } from '#/shared/db/review-content-join'
+import { organization } from '#/shared/db/schema/auth'
 import { reviewSourceContents } from '#/shared/db/schema/review-source-content.schema'
 import { adoptDraftMeasurement } from '#/shared/db/ai/draft-measurement-lineage'
 import { replyAiFrameReservations } from '#/shared/db/schema'
@@ -112,6 +113,14 @@ export const createAiSuggestedDraftStore = (
         ) {
           return { status: 'rejected', reason: 'expired' } as const
         }
+        // A voice save locks this parent before the property. Take the
+        // corresponding read lock first, including on an absent voice row.
+        const [tenant] = await tx
+          .select({ id: organization.id })
+          .from(organization)
+          .where(eq(organization.id, input.organizationId))
+          .for('share')
+        if (!tenant) return { status: 'rejected', reason: 'stale' } as const
         const [property] = await tx
           .select({
             organizationId: properties.organizationId,
@@ -339,8 +348,8 @@ export const createAiSuggestedDraftStore = (
         if (
           review.replyStateRevision !== provenance.baseReplyStateRevision ||
           (existing !== undefined &&
-            existing.status !== 'draft' &&
-            existing.status !== 'rejected')
+            (existing.originKind !== null ||
+              (existing.status !== 'draft' && existing.status !== 'rejected')))
         ) {
           return { status: 'rejected', reason: 'stale' } as const
         }

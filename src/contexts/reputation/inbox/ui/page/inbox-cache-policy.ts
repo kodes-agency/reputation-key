@@ -17,6 +17,9 @@
 // reply type comes from the inbox context — shared must not import a context.
 
 import type { InfiniteData, QueryClient } from '@tanstack/react-query'
+import { matchesExpectedReply, type ReplyRevision } from '#/shared/reply/reply-revision'
+import { savedReplyFields } from '../../../replies/saved-reply.contracts'
+import type { ReplyEditorDetails } from '../../../replies/reply-editor-inputs.contracts'
 import { inboxKeys } from '#/shared/queries/query-keys'
 import { isUncertainReplyStillChecked } from '#/shared/domain/reply-queue-stage'
 import type {
@@ -27,6 +30,7 @@ import type {
 
 export type InboxReplyCacheChange = Readonly<{
   kind: 'draft_saved' | 'state_changed'
+  reviewed?: Readonly<{ before: ReplyRevision | null; after: ReplyEditorDetails }>
   reply: InboxItemDetailResult['reply']
   /**
    * The review the command was issued for, read from the command's own input.
@@ -295,11 +299,58 @@ function cachedItemIdsForReview(qc: QueryClient, reviewId: string): string[] {
     .map(([key]) => String(key[DETAIL_ID_INDEX]))
 }
 
+function matchesReviewedCacheBase(
+  old: InboxItemDetailResult,
+  { before, after }: NonNullable<InboxReplyCacheChange['reviewed']>,
+): boolean {
+  const { item, reply, replyEditor } = old
+  if (
+    item.propertyId !== after.propertyId ||
+    item.sourceId !== after.reviewId ||
+    old.replyInputVersion !== after.replyInputVersion ||
+    replyEditor?.status !== 'current' ||
+    !matchesExpectedReply(replyEditor.expectedReply, before) ||
+    replyEditor.voiceVersion !== after.voiceVersion ||
+    replyEditor.profileVersion !== after.profileVersion ||
+    replyEditor.catalogueVersion !== after.catalogueVersion
+  )
+    return false
+  return reply ? 'stateRevision' in reply && matchesExpectedReply(reply, before) : !before
+}
+
 function patchReply(qc: QueryClient, change: InboxReplyCacheChange): void {
   for (const itemId of cachedItemIdsForReview(qc, change.reviewId)) {
-    qc.setQueryData<InboxItemDetailResult>(inboxKeys.detail(itemId), (old) =>
-      old ? { ...old, reply: change.reply } : old,
-    )
+    qc.setQueryData<InboxItemDetailResult>(inboxKeys.detail(itemId), (old) => {
+      if (!old) return old
+      if (change.reviewed) {
+        if (!matchesReviewedCacheBase(old, change.reviewed)) return old
+        const { after } = change.reviewed
+        const row = change.reply
+        if (
+          row &&
+          (row.kind === 'google_observation' ||
+            row.status !== 'draft' ||
+            row.source !== 'internal' ||
+            row.reviewId !== after.reviewId ||
+            row.publicationCycle !== after.observedCycle ||
+            !matchesExpectedReply(row, after.expectedReply))
+        )
+          return old
+        if (!row && (after.expectedReply || after.action || after.observedCycle !== null))
+          return old
+        // Project again at the shared boundary, even when a caller hands us
+        // a structurally assignable response that also carries a receipt.
+        return {
+          ...old,
+          reply: row ? savedReplyFields(row) : null,
+          replyEditor: after,
+        }
+      }
+      return { ...old, reply: change.reply }
+    })
+    // Only the authorised detail read may decide the next action.
+    if (qc.getQueryData<InboxItemDetailResult>(inboxKeys.detail(itemId))?.replyEditor)
+      void qc.invalidateQueries({ queryKey: inboxKeys.detail(itemId), exact: true })
   }
 }
 /**

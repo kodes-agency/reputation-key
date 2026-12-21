@@ -1,3 +1,7 @@
+import type { BindPreparedCapacity } from './contracts'
+import { isDeepStrictEqual } from 'node:util'
+import type { PreparedInvocationBase } from './provider-contracts'
+import { replyStageProfile } from '#/shared/domain/reply-drafting-v3'
 import { createHash } from 'node:crypto'
 import {
   aiAdmissionDescriptorSchema,
@@ -170,6 +174,59 @@ export function finalizePreparedProviderInvocation<Invocation>(
   }
 }
 
+type CapacityEvidence = Parameters<BindPreparedCapacity>[0]
+const prepared = new WeakMap<PreparedInvocationBase, Omit<CapacityEvidence, 'signal'>>()
+const issued = new WeakSet<CapacityEvidence>()
+
+function capacityOf(descriptor: AiAdmissionDescriptorV1) {
+  if (descriptor.subjectKind !== 'property') return null
+  return {
+    organizationId: descriptor.organizationId,
+    propertyId: descriptor.propertyId,
+    operationId: descriptor.operationId,
+    permitId: descriptor.permitId,
+    operationProfileVersion: descriptor.binding.operationProfileVersion,
+    providerDeploymentProfileVersion: descriptor.binding.providerDeploymentProfileVersion,
+    providerId: 'openai' as const,
+    providerPayloadByteCount: descriptor.providerPayloadByteCount,
+  }
+}
+
+/** Only an invocation produced by the checked OpenAI builder can attest its
+ * bytes. Neither a copied proof nor a second use of its invocation is valid. */
+export async function bindPreparedRequest(
+  invocation: PreparedInvocationBase,
+  signal: AbortSignal,
+  bind: BindPreparedCapacity,
+): Promise<boolean> {
+  const snapshot = prepared.get(invocation)
+  prepared.delete(invocation)
+  if (!snapshot || signal.aborted) return false
+  const { descriptor, canonicalProviderBytes } = invocation
+  if (
+    !isDeepStrictEqual(snapshot, capacityOf(descriptor)) ||
+    sha256(PREPARED_DOMAIN, canonicalProviderBytes) !== descriptor.preparedDigest
+  )
+    return false
+  const evidence = Object.freeze({ ...snapshot, signal })
+  const cancelled = Promise.withResolvers<boolean>()
+  const stop = () => cancelled.resolve(false)
+  signal.addEventListener('abort', stop, { once: true })
+  issued.add(evidence)
+  try {
+    return await Promise.race([bind(evidence), cancelled.promise])
+  } catch {
+    return false
+  } finally {
+    issued.delete(evidence)
+    signal.removeEventListener('abort', stop)
+  }
+}
+
+export function consumePreparedCapacity(evidence: CapacityEvidence): boolean {
+  return issued.delete(evidence) && !evidence.signal.aborted
+}
+
 export function createPreparedAiInvocation(
   input: Readonly<{
     sourceBytes: Uint8Array
@@ -180,7 +237,7 @@ export function createPreparedAiInvocation(
   }>,
 ): PreparedAiInvocation {
   let cacheMatch: RegExpExecArray | null = null
-  return finalizePreparedProviderInvocation({
+  const invocation = finalizePreparedProviderInvocation({
     ...input,
     providerPayloadContent: input.sdkRequest.input[1].content,
     payloadMismatchMessage:
@@ -211,7 +268,8 @@ export function createPreparedAiInvocation(
         promptVersion !==
           (descriptor.binding?.operationProfileVersion === 'reply-suggestion-v2'
             ? 'reply-suggestion-prompt-v2'
-            : OPENAI_PROMPT_VERSIONS[descriptor.route]) ||
+            : (replyStageProfile(descriptor.binding?.operationProfileVersion ?? '')
+                ?.prompt ?? OPENAI_PROMPT_VERSIONS[descriptor.route])) ||
         promptCacheShard !== expectedShard ||
         descriptor.promptCacheShard !== expectedShard
       ) {
@@ -226,6 +284,9 @@ export function createPreparedAiInvocation(
         [preparedAiInvocationBrand]: PREPARED_AI_INVOCATION_BRAND_VALUE,
       }),
   })
+  const snapshot = capacityOf(invocation.descriptor)
+  if (snapshot) prepared.set(invocation, snapshot)
+  return invocation
 }
 
 function assertReplyStreamRequest(

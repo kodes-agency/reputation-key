@@ -3,6 +3,7 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { Slot } from 'radix-ui'
 
 import { cn } from '#/shared/class-names/utils'
+import { ControlSize } from './control-size'
 import { PHONE_TOUCH_PAD } from './touch-pad'
 
 // Below `md` a control is at least a tap target tall: `--control-touch` is 44px, and
@@ -108,13 +109,20 @@ function Button({
 }: ButtonProps) {
   const Comp = asChild ? Slot.Root : 'button'
   const pending = isPending && !asChild
+  const fullSize = React.useContext(ControlSize) === 'touch'
 
   return (
     <Comp
       data-slot="button"
       data-variant={variant}
       data-size={size}
-      className={cn(buttonVariants({ variant, size, touch, wrap, iconBelow, className }))}
+      className={cn(
+        buttonVariants({ variant, size, touch, wrap, iconBelow, className }),
+        fullSize &&
+          (size !== 'inline' || touch) &&
+          'min-h-(--control-touch) min-w-(--control-touch) max-w-full',
+        fullSize && wrap && 'wrap-anywhere',
+      )}
       aria-busy={pending || undefined}
       disabled={disabled || pending || undefined}
       {...props}

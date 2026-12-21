@@ -38,6 +38,50 @@ function parseRuntimeProfiles(
   return result
 }
 
+export function merchantAuthorization(
+  input: Parameters<AiAuthorizationPort['readMerchantAuthorization']>[0],
+  row: typeof merchantAiEnablement.$inferSelect,
+): AiMerchantAuthorizationSnapshot {
+  if (row.sourcePolicyId !== AI_SOURCE_CANONICALIZER_PROFILE_V1.sourcePolicyId) {
+    throw new Error('Merchant AI authorization source profile is unavailable')
+  }
+  const changedAtEpochMillis = row.updatedAt.getTime()
+  return {
+    organizationId: input.organizationId,
+    propertyId: input.propertyId,
+    state: row.state as 'disabled' | 'enabled' | 'revoked',
+    stateVersion: row.stateVersion,
+    authorizationLineageId: row.state === 'enabled' ? row.authorizationLineageId : null,
+    authorizedSourceEpoch: row.authorizedSourceEpoch,
+    capabilities: parseCapabilities(row.capabilities),
+    capabilityRuntimeProfileVersions: parseRuntimeProfiles(
+      row.capabilityRuntimeProfileVersions,
+    ),
+    capabilityEpochs: {
+      review_analysis: {
+        epoch: row.reviewAnalysisEpoch,
+        changedAtEpochMillis,
+      },
+      reply_drafting: {
+        epoch: row.replyDraftingEpoch,
+        changedAtEpochMillis,
+      },
+      property_trends: {
+        epoch: row.propertyTrendsEpoch,
+        changedAtEpochMillis,
+      },
+    },
+    reviewAnalysisStartSequence: row.analysisStartSequence,
+    noticeVersion: row.noticeVersion,
+    noticeDigest: row.noticeDigest,
+    sourcePolicyId: AI_SOURCE_CANONICALIZER_PROFILE_V1.sourcePolicyId,
+    sourceCanonicalizerDigest:
+      AI_SOURCE_CANONICALIZER_PROFILE_V1.sourceCanonicalizerDigest,
+    redactionProfileFamily: row.redactionProfileFamily,
+    providerDeploymentProfileVersion: row.providerDeploymentProfileVersion,
+  }
+}
+
 export const createAiAuthorizationAdapter = (db: Database): AiAuthorizationPort => {
   return {
     async readMerchantAuthorization(
@@ -55,45 +99,7 @@ export const createAiAuthorizationAdapter = (db: Database): AiAuthorizationPort 
         .limit(1)
       if (!row) return null
 
-      if (row.sourcePolicyId !== AI_SOURCE_CANONICALIZER_PROFILE_V1.sourcePolicyId) {
-        throw new Error('Merchant AI authorization source profile is unavailable')
-      }
-      const changedAtEpochMillis = row.updatedAt.getTime()
-      return {
-        organizationId: input.organizationId,
-        propertyId: input.propertyId,
-        state: row.state as 'disabled' | 'enabled' | 'revoked',
-        stateVersion: row.stateVersion,
-        authorizationLineageId:
-          row.state === 'enabled' ? row.authorizationLineageId : null,
-        authorizedSourceEpoch: row.authorizedSourceEpoch,
-        capabilities: parseCapabilities(row.capabilities),
-        capabilityRuntimeProfileVersions: parseRuntimeProfiles(
-          row.capabilityRuntimeProfileVersions,
-        ),
-        capabilityEpochs: {
-          review_analysis: {
-            epoch: row.reviewAnalysisEpoch,
-            changedAtEpochMillis,
-          },
-          reply_drafting: {
-            epoch: row.replyDraftingEpoch,
-            changedAtEpochMillis,
-          },
-          property_trends: {
-            epoch: row.propertyTrendsEpoch,
-            changedAtEpochMillis,
-          },
-        },
-        reviewAnalysisStartSequence: row.analysisStartSequence,
-        noticeVersion: row.noticeVersion,
-        noticeDigest: row.noticeDigest,
-        sourcePolicyId: AI_SOURCE_CANONICALIZER_PROFILE_V1.sourcePolicyId,
-        sourceCanonicalizerDigest:
-          AI_SOURCE_CANONICALIZER_PROFILE_V1.sourceCanonicalizerDigest,
-        redactionProfileFamily: row.redactionProfileFamily,
-        providerDeploymentProfileVersion: row.providerDeploymentProfileVersion,
-      }
+      return merchantAuthorization(input, row)
     },
   }
 }

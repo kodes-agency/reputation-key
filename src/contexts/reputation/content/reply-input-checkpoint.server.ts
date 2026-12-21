@@ -1,19 +1,39 @@
 import { sql } from 'drizzle-orm'
 import type { Database } from '#/shared/db'
-import { deployedMigrationJournalHead } from '#/shared/db/migration-journal-order'
+import {
+  collectMigrationJournalFaults,
+  deployedMigrationJournalHead,
+  readMigrationJournal,
+} from '#/shared/db/migration-journal-order'
 
 // The protected default, trigger and staged check are one checkpoint. A
 // partially installed or disabled trigger cannot certify even an empty queue.
 const ROTATION_BODY_SHA256 =
   '9254e597750310d1479759816fc5612d2279af76f36d3f76dcee8bfbb435482a'
 
-export async function readReplyInputCheckpoint(db: Pick<Database, 'execute'>) {
+async function appliedReplyMigrations(db: Pick<Database, 'execute'>) {
   const applied = await db.execute<{ hash: string; created_at: string }>(sql`
     SELECT hash,created_at FROM drizzle.__drizzle_migrations ORDER BY created_at,id
   `)
-  const head = deployedMigrationJournalHead(
-    applied.rows.map((row) => ({ hash: row.hash, createdAt: Number(row.created_at) })),
-  )
+  return applied.rows.map((row) => ({
+    hash: row.hash,
+    createdAt: Number(row.created_at),
+  }))
+}
+
+export async function matchingReplyJournalHead(db: Pick<Database, 'execute'>) {
+  const faults = collectMigrationJournalFaults(await appliedReplyMigrations(db))
+  return faults.length === 0 ? readMigrationJournal().at(-1) : undefined
+}
+
+export async function readReplyInputCheckpoint(
+  db: Pick<Database, 'execute'>,
+  purpose: 'restore' | 'backfill' = 'restore',
+) {
+  const head =
+    purpose === 'backfill'
+      ? deployedMigrationJournalHead(await appliedReplyMigrations(db))
+      : await matchingReplyJournalHead(db)
   if (!head || head.idx < 170) throw new Error('Unsupported reply input journal')
   const result = await db.execute<{
     rotation: boolean

@@ -437,7 +437,7 @@ export const SaveFailureBeforeSubmitIsAnnounced: Story = {
   },
 }
 
-export const LegacyDraftPersistsDefaultLanguageOnSubmit: Story = {
+export const LegacyDraftKeepsItsMissingTagOnSubmit: Story = {
   args: {
     initialText: 'Thank you for your feedback!',
     initialLanguageTag: null,
@@ -450,9 +450,28 @@ export const LegacyDraftPersistsDefaultLanguageOnSubmit: Story = {
 
     await userEvent.click(canvas.getByRole('button', { name: /submit for approval/i }))
 
+    // The property default is a choice for new writing. An ordinary save
+    // cannot add a tag to words the manager has left unchanged.
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce())
+    expect(onSaveDraft).not.toHaveBeenCalled()
+  },
+}
+
+export const EditedLegacyDraftSavesDefaultLanguageBeforeSubmit: Story = {
+  args: {
+    initialText: 'Благодарим Ви за отзива',
+    initialLanguageTag: null,
+    propertyDefaultReplyLanguage: 'bg-Cyrl',
+  },
+  play: async ({ canvasElement }) => {
+    onSaveDraft.mockClear()
+    onSubmit.mockClear()
+    const canvas = within(canvasElement)
+    await userEvent.type(canvas.getByRole('textbox'), '!')
+    await userEvent.click(canvas.getByRole('button', { name: /submit for approval/i }))
     await waitFor(() =>
       expect(onSaveDraft).toHaveBeenCalledWith(
-        'Thank you for your feedback!',
+        'Благодарим Ви за отзива!',
         undefined,
         'bg-Cyrl',
         undefined,
@@ -846,46 +865,6 @@ export const ShortReviewUsesPropertyTemplate: Story = {
   },
 }
 
-// The template loads, then the composer's own save of it fails. The load has
-// already written the template server-side, so the box must show it (adopted
-// BEFORE the save, not skipped by the save's failure), the failure is reported
-// where every failed save is — `Try saving again` — and nothing claims the LOAD failed.
-let refuseTemplateSaves = true
-const onSaveDraftRefused = fn(async () => {
-  if (refuseTemplateSaves) throw new Error('offline')
-})
-export const TemplateLoadsEvenWhenItsSaveFails: Story = {
-  args: {
-    propertyDefaultReplyLanguage: 'en-Latn-US',
-    reviewReplyLanguage: null,
-    reviewLanguageReadiness: 'no_review_text',
-    onListTemplates: onListLibraryTemplates,
-    onLoadTemplate: onLoadLibraryTemplate,
-    onSaveDraft: onSaveDraftRefused,
-  },
-  play: async ({ canvas }) => {
-    onLoadLibraryTemplate.mockClear()
-    onSaveDraftRefused.mockClear()
-    refuseTemplateSaves = true
-
-    await userEvent.click(canvas.getByRole('button', { name: 'Template' }))
-
-    await waitFor(() => expect(canvas.getByRole('textbox')).toHaveValue(LIBRARY_REPLY))
-    const retry = await canvas.findByRole('button', { name: 'Try saving again' })
-    expect(canvas.queryByText(/template could not be loaded/i)).toBeNull()
-
-    // The retry lands, and with it every trace of the failure goes. A second,
-    // template-specific error line used to stay up here, because only another
-    // load cleared it.
-    refuseTemplateSaves = false
-    await userEvent.click(retry)
-    await waitFor(() =>
-      expect(canvas.queryByRole('button', { name: 'Try saving again' })).toBeNull(),
-    )
-    expect(canvas.queryByText(/could not be saved/i)).toBeNull()
-  },
-}
-
 export const LibraryTemplateLoadsAsManualDraft: Story = {
   args: {
     propertyDefaultReplyLanguage: 'en-Latn-US',
@@ -940,14 +919,8 @@ export const LibraryTemplateLoadsAsManualDraft: Story = {
       'role',
       'status',
     )
-    await waitFor(() =>
-      expect(onSaveDraft).toHaveBeenCalledWith(
-        LIBRARY_REPLY,
-        undefined,
-        'en-Latn-US',
-        undefined,
-      ),
-    )
+    expect(onSaveDraft).not.toHaveBeenCalled()
+    expect(page().queryByRole('alertdialog')).toBeNull()
   },
 }
 

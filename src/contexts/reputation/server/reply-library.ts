@@ -10,7 +10,7 @@ import {
   getReplyLibraryInputSchema,
   resetReplyTemplateInputSchema,
   saveReplyTemplateInputSchema,
-  saveReplyVoiceInputSchema,
+  saveReplyVoiceCommandSchema,
   setReplyTemplateHiddenInputSchema,
 } from '../library/contracts'
 import { isReviewError } from '../domain/review-errors'
@@ -68,7 +68,7 @@ export const getReplyLibraryFn = createServerFn({ method: 'GET' })
   )
 
 export const saveReplyVoiceFn = createServerFn({ method: 'POST' })
-  .validator(saveReplyVoiceInputSchema)
+  .validator(saveReplyVoiceCommandSchema)
   .handler(
     tracedHandler(
       async ({ data }) => {

@@ -1,10 +1,14 @@
+import type { AiRuntimePolicySource } from '#/shared/merchant-ai-notice/ai-runtime-capability-contract'
 import type { Pool } from 'pg'
 import type { Env } from '#/shared/config/env'
 import type { GoogleProviderEndpoints } from '#/contexts/integration/build'
 import type { GoogleOAuthPort } from '#/contexts/integration/connections/google-oauth.port.server'
 import type { GoogleAuthorizedProviderExecutor } from '#/contexts/integration/provider/google-client.port.server'
 import type { StoragePort } from '#/contexts/portal/application/ports/storage.port'
-import type { AiInferencePort } from '#/contexts/ai/execution/ai-inprocess.port.server'
+import type {
+  AiInferencePort,
+  ReplyStageInferencePort,
+} from '#/contexts/ai/execution/ai-inprocess.port.server'
 import type { AiSubjectHmacPort } from '#/contexts/ai/analysis/ai-subject-hmac.port.server'
 import { createAiInProcessInference } from '#/contexts/ai/execution/ai-inprocess.adapter.server'
 import { createAiEgressRuntime } from './ai-egress-runtime'
@@ -129,7 +133,7 @@ export function applyProviderEndpointOverrides(
 }
 
 export type AiRuntimeProviders = Readonly<{
-  inference?: AiInferencePort
+  inference?: AiInferencePort & Partial<ReplyStageInferencePort>
   subjectHmac?: AiSubjectHmacPort
   provenancePublicKeys?: ReturnType<typeof loadNamedEd25519PublicKeyring>
 }>
@@ -141,6 +145,7 @@ export type AiRuntimeProviders = Readonly<{
  */
 export function createAiRuntimeProviders(
   input: Readonly<{
+    runtimePolicy?: AiRuntimePolicySource
     env: Env
     runtimeEnvironment: Readonly<Record<string, string | undefined>>
     enableJobs: boolean
@@ -162,15 +167,17 @@ export function createAiRuntimeProviders(
   // of those six described how to reach a sidecar that no longer exists, so the
   // signal is now the one value a provider call cannot be made without.
   const caller: AiGatewayCaller = input.enableJobs ? 'worker' : 'web'
-  let inference: AiInferencePort | undefined
+  let inference: AiRuntimeProviders['inference']
   if (input.env.OPENAI_API_KEY !== undefined) {
     const runtime = createAiEgressRuntime({
+      runtimePolicy: input.runtimePolicy,
       env: input.env,
       pool: input.pool,
       clock: input.clock,
       runtimeEnvironment: input.runtimeEnvironment,
     })
     inference = createAiInProcessInference({
+      runtimePolicy: input.runtimePolicy,
       gateway: () => runtime.service(),
       caller,
     })

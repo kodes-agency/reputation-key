@@ -246,6 +246,29 @@ describe('AI settlement transport', () => {
       ).toBe(false)
     }
   })
+
+  it('carries claim_as_fact as the last repair fault of a failed first writer', () => {
+    const failed = { ...valid, disposition: 'output_invalid' } as const
+    const parses = (replyRepairFaults: readonly string[]) =>
+      aiSettlementRequestSchema.safeParse({ ...failed, replyRepairFaults }).success
+    expect(parses(['claim_as_fact'])).toBe(true)
+    expect(parses(['min_words', 'misdirected_thanks', 'claim_as_fact'])).toBe(true)
+    expect(parses(['misdirected_thanks', 'min_words'])).toBe(false)
+    expect(parses(['min_words', 'min_words'])).toBe(false)
+    expect(parses(['max_words', 'claim_as_fact'])).toBe(true)
+    expect(
+      parses(['max_words', 'greeting', 'sign_off', 'singular_voice', 'claim_as_fact']),
+    ).toBe(true)
+    expect(parses(['claim_as_fact', 'max_words'])).toBe(false)
+    expect(parses(['claim_as_fact', 'claim_as_fact'])).toBe(false)
+    expect(parses(['prohibited_content'])).toBe(false)
+    expect(
+      aiSettlementRequestSchema.safeParse({
+        ...valid,
+        replyRepairFaults: ['claim_as_fact'],
+      }).success,
+    ).toBe(false)
+  })
 })
 
 describe('AI admission descriptor', () => {

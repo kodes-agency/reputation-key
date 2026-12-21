@@ -20,13 +20,9 @@
 // comes from nextPublicationState (the domain authority), never from a
 // caller-supplied literal.
 
-import { and, eq, sql } from 'drizzle-orm'
+import { deliveryForProperty } from './reply-access.server'
+import { managerTransaction } from './reply-delivery-snapshot.server'
 import type { Database } from '#/shared/db'
-import {
-  replies,
-  replyPublicationAuthorizations,
-  replyPublicationAttempts,
-} from '#/shared/db/schema/review.schema'
 import type { DomainEvent } from '#/shared/events/events'
 import { insertOutboxRow, type Tx } from '#/shared/outbox/commit'
 import {
@@ -34,6 +30,9 @@ import {
   submitDraftMeasurement,
   submittedMeasurementIdentity,
 } from '#/shared/db/ai/draft-measurement-lineage'
+import { submitDraftMeasurementAssignment } from '#/shared/db/ai/draft-measurement-assignment'
+import type { PublicationChecks } from './publication-proof.server'
+import { reviewedSubmit } from './reviewed-write.server'
 import { trace } from '#/shared/observability/trace'
 import type { Reply } from '../domain/review-types'
 import { reviewError } from '../domain/review-errors'
@@ -41,7 +40,6 @@ import {
   AMBIGUOUS_RECONCILE_DELAY_MS,
   PROVIDER_OBSERVATION_RECONCILE_DELAY_MS,
   PUBLICATION_RECOVERY_RECONCILE_DELAY_MS,
-  nextPublicationCycle,
   nextPublicationState,
   type PersistedPublicationState,
   type PublicationStateEvent,
@@ -51,7 +49,6 @@ import {
   type UncertainSendSnapshot,
 } from './reply-writer.port.server'
 import { createReplyWriter } from './store.server'
-import { cancelUnclaimablePublication } from '../publication/unclaimable-publication.server'
 import type { ReplyScopeEffects } from '#/shared/db/reply-scope-effects'
 import {
   cancelledPublication,
@@ -60,38 +57,16 @@ import {
 } from '../domain/reply-command-preconditions'
 import type { ConditionalReplyUpdate } from './reply-repository.port.server'
 import type { ReplyCommandStore } from './reply-command-store.port.server'
-import type { PublicationAuthorizationFacts } from './reply-command-store.port.server'
-import { googleReplyTextDigest } from '../domain/google-reply-observation'
-import {
-  lockCurrentReplyTruthHead,
-  lockReplyTruthReview,
-  lockReplyTruthScope,
-} from '../reviews/reply-truth-serialization.server'
+import { claimReplyPublication } from './claim-publication.server'
 import { attemptMayHaveDispatched } from '../publication/reply-publication-dispatch-evidence.server'
 import {
-  lockPublicationProperty,
-  propertyAdmitsCycle,
-} from '../publication/publication-property-admission.server'
-import {
-  insertPublicationAttempt,
-  insertPublicationAuthorization,
-} from './row-commands.server'
+  assertPublicationIntentMatchesCycle,
+  authorizePublicationCycle,
+  type PublicationCycleAuthorizer,
+  type ReplyPublicationActorAuthority,
+} from './authorize-publication-cycle.server'
 
-/**
- * Identity-owned, transaction-bound decision injected at composition. The
- * callback must lock the actor's current permission generation plus the
- * membership/grant rows it uses; Review invokes it inside the same command
- * transaction that authorizes or claims the provider write.
- */
-export type ReplyPublicationActorAuthority = (
-  tx: Tx,
-  input: Readonly<{
-    organizationId: string
-    propertyId: string
-    userId: string
-    at: Date
-  }>,
-) => Promise<boolean>
+export type { ReplyPublicationActorAuthority } from './authorize-publication-cycle.server'
 
 const missingPublicationActorAuthority: ReplyPublicationActorAuthority = async () => {
   throw reviewError('build_config_error', 'Reply publication actor authority is required')
@@ -108,108 +83,6 @@ function nextStateOrNull(
 ): PersistedPublicationState | null {
   return nextPublicationState(reply.publicationState, event)
 }
-
-function assertPublicationIntentMatchesCycle(
-  reply: Reply,
-  facts: Pick<PublicationAuthorizationFacts, 'publicationIntent'> &
-    Readonly<{
-      lifecycleEvent?: Readonly<{
-        replyId: Reply['id']
-        reviewId: Reply['reviewId']
-        organizationId: Reply['organizationId']
-        propertyId: string
-        userId: string | null
-      }> | null
-    }>,
-): number {
-  const nextCycle = nextPublicationCycle(reply.publicationCycle)
-  const intent = facts.publicationIntent
-  if (
-    intent.replyId !== reply.id ||
-    intent.reviewId !== reply.reviewId ||
-    intent.organizationId !== reply.organizationId ||
-    typeof intent.userId !== 'string' ||
-    intent.userId.trim().length === 0 ||
-    intent.publicationCycle !== nextCycle ||
-    (facts.lifecycleEvent != null &&
-      (facts.lifecycleEvent.replyId !== reply.id ||
-        facts.lifecycleEvent.reviewId !== reply.reviewId ||
-        facts.lifecycleEvent.organizationId !== reply.organizationId ||
-        facts.lifecycleEvent.propertyId !== intent.propertyId ||
-        facts.lifecycleEvent.userId !== intent.userId)) ||
-    !Number.isSafeInteger(intent.sourceEpoch) ||
-    intent.sourceEpoch < 0 ||
-    !Number.isSafeInteger(intent.materialReviewRevision) ||
-    intent.materialReviewRevision < 1 ||
-    !Number.isSafeInteger(intent.baseObservationRevision) ||
-    intent.baseObservationRevision < 0
-  ) {
-    throw reviewError(
-      'invalid_transition',
-      'Reply publication intent does not match the authorized cycle',
-    )
-  }
-  return nextCycle
-}
-
-type LockedReplyTruthScope = Readonly<{
-  review: Readonly<{
-    propertyId: string
-    sourceEpoch: number
-    materialReviewRevision: number
-    sourceContentState: string
-  }>
-  head: Readonly<{
-    observationRevision: number
-    sourceEpoch: number
-    materialReviewRevision: number
-    state: string
-    source: string
-    contentState: string
-    observedAt: Date
-  }> | null
-}>
-
-async function lockCurrentReplyTruthScope(
-  tx: Tx,
-  input: Readonly<{
-    organizationId: Reply['organizationId']
-    reviewId: Reply['reviewId']
-    propertyId: string
-  }>,
-): Promise<LockedReplyTruthScope | null> {
-  await lockReplyTruthScope(tx, input.organizationId, input.reviewId)
-  const review = await lockReplyTruthReview(tx, input)
-  if (!review) return null
-
-  const headRows = await lockCurrentReplyTruthHead(tx, input)
-  return { review, head: headRows[0] ?? null }
-}
-
-function authorizationFenceIsCurrent(
-  fence: Readonly<{
-    sourceEpoch: number
-    materialReviewRevision: number
-    baseObservationRevision: number
-  }>,
-  scope: LockedReplyTruthScope,
-): boolean {
-  const { review, head } = scope
-  return (
-    review.sourceContentState === 'active' &&
-    review.sourceEpoch === fence.sourceEpoch &&
-    review.materialReviewRevision === fence.materialReviewRevision &&
-    (head === null
-      ? fence.baseObservationRevision === 0
-      : head.observationRevision === fence.baseObservationRevision &&
-        head.sourceEpoch === fence.sourceEpoch &&
-        head.materialReviewRevision === fence.materialReviewRevision &&
-        head.contentState === 'active')
-  )
-}
-
-type PublicationAttemptStart = Parameters<ReplyCommandStore['markPublicationSending']>[1]
-type PublicationAuthorizationRow = typeof replyPublicationAuthorizations.$inferSelect
 
 /** D3: only a send still in flight waits out the propagation grace. */
 const DEFERRABLE_SEND: ReadonlyArray<UncertainSendSnapshot> = [
@@ -257,73 +130,38 @@ function assertDueAfter(dueAt: Date, now: Date): void {
   }
 }
 
-/**
- * The stored authorization for this cycle, but only while it still describes
- * the reply text, the manager-observed source, and the locked provider truth
- * this attempt claims. Anything else means the authorization is no longer the
- * one being executed, and the claim must not proceed.
- */
-async function readCurrentPublicationAuthorization(
-  tx: Tx,
-  reply: Reply,
-  attempt: PublicationAttemptStart,
-  scope: LockedReplyTruthScope,
-): Promise<PublicationAuthorizationRow | null> {
-  const authorizationRows = await tx
-    .select()
-    .from(replyPublicationAuthorizations)
-    .where(
-      and(
-        eq(replyPublicationAuthorizations.organizationId, reply.organizationId),
-        eq(replyPublicationAuthorizations.propertyId, attempt.propertyId),
-        eq(replyPublicationAuthorizations.reviewId, reply.reviewId),
-        eq(replyPublicationAuthorizations.replyId, reply.id),
-        eq(replyPublicationAuthorizations.publicationCycle, reply.publicationCycle),
-      ),
-    )
-    .limit(1)
-  const authorization = authorizationRows[0]
-  if (
-    !authorization ||
-    authorization.sourceEpoch !== attempt.sourceEpoch ||
-    authorization.materialReviewRevision !== attempt.materialReviewRevision ||
-    authorization.baseObservationRevision !== attempt.baseObservationRevision ||
-    googleReplyTextDigest(reply.text) !== authorization.expectedReplyDigest ||
-    scope.review.sourceContentState !== 'active' ||
-    scope.review.sourceEpoch !== authorization.sourceEpoch ||
-    scope.review.materialReviewRevision !== authorization.materialReviewRevision ||
-    (scope.head !== null &&
-      (scope.head.sourceEpoch !== authorization.sourceEpoch ||
-        scope.head.materialReviewRevision !== authorization.materialReviewRevision ||
-        scope.head.contentState !== 'active'))
-  ) {
-    return null
-  }
-  return authorization
-}
-
 export const createAtomicReplyCommandStore = (
   db: Database,
   clock: () => Date,
   publicationActorAuthority: ReplyPublicationActorAuthority = missingPublicationActorAuthority,
   replyEffects: ReplyScopeEffects,
+  delivery?: PublicationChecks,
 ): ReplyCommandStore => {
   const writer = createReplyWriter(db, clock)
+  const reviewedWriter = delivery && createReplyWriter(db, clock, true)
   const {
-    aiTextMayBeClaimed,
     casUncertainAttempt,
     lockUncertainAttempt,
     guardedPublicationUpdate,
     guardedReplyUpdate,
     updateCurrentAttempt,
   } = writer
-  const cancelUnclaimable = (
-    tx: Tx,
-    reply: Reply,
-    attempt: PublicationAttemptStart,
-    at: Date,
-    cause: 'policy' | 'ai_draft_withdrawn',
-  ) => cancelUnclaimablePublication(writer, tx, reply, attempt, at, cause, replyEffects)
+  const managerScope = (scope: {
+    organizationId: string
+    propertyId: string
+  }): PublicationCycleAuthorizer => {
+    const checks = deliveryForProperty(delivery, scope)
+    return {
+      guardedReplyUpdate:
+        checks && reviewedWriter ? reviewedWriter.guardedReplyUpdate : guardedReplyUpdate,
+      publicationActorAuthority,
+      checks,
+    }
+  }
+  const managerWrite = <T>(
+    scope: PublicationCycleAuthorizer,
+    fn: (tx: Tx) => Promise<T>,
+  ) => (scope.checks ? managerTransaction(db, fn) : db.transaction(fn))
   /** Submit and its scalar measurement share the same guarded transaction. */
   const submitReply: ReplyCommandStore['submitReply'] = (
     reply,
@@ -331,18 +169,53 @@ export const createAtomicReplyCommandStore = (
     event,
     now,
     measurement,
+    reviewed,
   ) =>
-    trace('reply.commandStore.submitReply', () =>
-      db.transaction(async (tx) => {
-        const row = await guardedReplyUpdate(tx, reply, 'submit', updates, now ?? clock())
+    trace('reply.commandStore.submitReply', () => {
+      const scope = managerScope(event)
+      const { checks } = scope
+      return managerWrite(scope, async (tx) => {
+        if (
+          event.reviewId !== reply.reviewId ||
+          event.replyId !== reply.id ||
+          event.organizationId !== reply.organizationId ||
+          (checks
+            ? !(await reviewedSubmit(tx, checks, reply, event, reviewed))
+            : !!reviewed)
+        )
+          return null
+        const fields = checks
+          ? {
+              status: 'pending_approval' as const,
+              submittedBy: event.userId,
+              submittedAt: event.occurredAt,
+              submittedInputVersion: reviewed!.expectedInputVersion,
+            }
+          : updates
+        const row = await scope.guardedReplyUpdate(
+          tx,
+          reply,
+          'submit',
+          fields,
+          now ?? clock(),
+          { expectedPropertyId: event.propertyId },
+        )
         if (!row) return null
-        const identity = submittedMeasurementIdentity(reply, measurement)
-        await carryDraftMeasurement(tx, reply, row, identity)
-        await submitDraftMeasurement(tx, reply, row, measurement)
+        if (checks) {
+          await submitDraftMeasurementAssignment(
+            tx,
+            { before: reply, after: row },
+            measurement,
+          )
+        } else {
+          const identity = submittedMeasurementIdentity(reply, measurement)
+          await carryDraftMeasurement(tx, reply, row, identity)
+          await submitDraftMeasurement(tx, reply, row, measurement)
+        }
         await insertOutboxRow(tx, event)
         return row
-      }),
-    )
+      })
+    })
 
   /** Shared runner for the guarded-transition commands. */
   const transition = async (
@@ -397,71 +270,6 @@ export const createAtomicReplyCommandStore = (
     })
   }
 
-  /**
-   * Split the shared authorization-fence validation and evidence write from
-   * command-specific lifecycle facts so approval and edit keep one invariant.
-   */
-  const authorizePublicationCycle = async (
-    tx: Tx,
-    input: Readonly<{
-      reply: Reply
-      command: Extract<ReplyCommand, 'approve' | 'retry_publication' | 'edit_published'>
-      intent: PublicationAuthorizationFacts['publicationIntent']
-      publicationCycle: number
-      updates: ConditionalReplyUpdate
-      occurredAt: Date
-    }>,
-  ): Promise<Reply | null> => {
-    const { reply, command, intent, publicationCycle, updates, occurredAt } = input
-    const scope = await lockCurrentReplyTruthScope(tx, {
-      organizationId: reply.organizationId,
-      reviewId: reply.reviewId,
-      propertyId: intent.propertyId,
-    })
-    if (!scope || !authorizationFenceIsCurrent(intent, scope)) return null
-    const actorAllowed = await publicationActorAuthority(tx, {
-      organizationId: reply.organizationId,
-      propertyId: intent.propertyId,
-      userId: intent.userId,
-      at: occurredAt,
-    })
-    if (!actorAllowed) return null
-    const row = await guardedReplyUpdate(
-      tx,
-      reply,
-      command,
-      {
-        ...updates,
-        publicationState: 'authorized',
-        publicationCycle,
-        publicationAttempts: 0,
-        publicationLastErrorClass: null,
-        reconcileDueAt: new Date(
-          occurredAt.getTime() + PUBLICATION_RECOVERY_RECONCILE_DELAY_MS,
-        ),
-      },
-      occurredAt,
-    )
-    if (!row) return null
-    await insertPublicationAuthorization(tx, {
-      organizationId: reply.organizationId,
-      propertyId: intent.propertyId,
-      reviewId: reply.reviewId,
-      replyId: reply.id,
-      publicationCycle,
-      sourceEpoch: intent.sourceEpoch,
-      materialReviewRevision: intent.materialReviewRevision,
-      baseObservationRevision: intent.baseObservationRevision,
-      authorizedByUserId: intent.userId,
-      replyStateRevision: row.stateRevision,
-      normalizationVersion: 'google-reply-v1',
-      expectedReplyDigest: googleReplyTextDigest(row.text),
-      authorizedAt: occurredAt,
-      createdAt: occurredAt,
-    })
-    return row
-  }
-
   return {
     submitReply,
     rejectReply: (reply, updates, event, now) =>
@@ -480,7 +288,7 @@ export const createAtomicReplyCommandStore = (
     // failure, and keeps the approval the reply already has. A retry-shaped
     // call can therefore not approve a pending reply, and neither shape can
     // re-authorize a reply whose last attempt is of unknown outcome.
-    markPublicationAuthorized: (reply, updates, facts, now) => {
+    markPublicationAuthorized: (reply, updates, facts, now, reviewed) => {
       const command = facts.lifecycleEvent ? 'approve' : 'retry_publication'
       if (!replyCommandMayStart(command, reply) || !nextStateOrNull(reply, 'authorize')) {
         return Promise.resolve(null)
@@ -488,11 +296,13 @@ export const createAtomicReplyCommandStore = (
       const publicationCycle = assertPublicationIntentMatchesCycle(reply, facts)
       const occurredAt = now ?? clock()
       return trace('reply.commandStore.markPublicationAuthorized', async () => {
-        const saved = await db.transaction(async (tx) => {
-          const row = await authorizePublicationCycle(tx, {
+        const authorizer = managerScope(facts.publicationIntent)
+        const saved = await managerWrite(authorizer, async (tx) => {
+          const row = await authorizePublicationCycle(tx, authorizer, {
             reply,
             command,
             intent: facts.publicationIntent,
+            reviewed,
             publicationCycle,
             updates:
               command === 'approve'
@@ -522,122 +332,14 @@ export const createAtomicReplyCommandStore = (
     // authorized Reply and nothing reaches the provider authorizer to refuse.
     // AI text the last gate refuses ends its cycle the same way, as a
     // withdrawal (unclaimable-publication.server.ts).
-    markPublicationSending: async (reply, attempt, now) => {
-      return trace('reply.commandStore.markPublicationSending', async () => {
-        const target = nextStateOrNull(reply, 'claim')
-        if (!target) return null
-        if (
-          attempt.providerOperationKey.length < 1 ||
-          attempt.providerOperationKey.length > 255 ||
-          attempt.sourceEpoch < 0 ||
-          !Number.isSafeInteger(attempt.sourceEpoch) ||
-          attempt.materialReviewRevision < 1 ||
-          !Number.isSafeInteger(attempt.materialReviewRevision) ||
-          attempt.baseObservationRevision < 0 ||
-          !Number.isSafeInteger(attempt.baseObservationRevision)
-        ) {
-          throw reviewError('invalid_input', 'Invalid publication attempt fence')
-        }
-        const at = now ?? clock()
-        const claimed = await db.transaction(async (tx) => {
-          const property = await lockPublicationProperty(
-            tx,
-            reply.organizationId,
-            attempt.propertyId,
-          )
-          const scope = await lockCurrentReplyTruthScope(tx, {
-            organizationId: reply.organizationId,
-            reviewId: reply.reviewId,
-            propertyId: attempt.propertyId,
-          })
-          if (!scope) return null
-          // The last gate for AI text (reputation/domain/reply-ai-text.ts): it is claimed
-          // while its binding is current, or, once it was claimed before,
-          // after its adoption window alone has passed. Anything else is not
-          // sent, by this cycle or by a retry of it: the Reply is withdrawn,
-          // as the AI draft purge withdraws one it reaches first.
-          if (!(await aiTextMayBeClaimed(tx, reply))) {
-            return cancelUnclaimable(tx, reply, attempt, at, 'ai_draft_withdrawn')
-          }
-          const authorization = await readCurrentPublicationAuthorization(
-            tx,
-            reply,
-            attempt,
-            scope,
-          )
-          if (!authorization) return null
-          if (!propertyAdmitsCycle(property, authorization)) {
-            return cancelUnclaimable(tx, reply, attempt, at, 'policy')
-          }
-          const actorAllowed = await publicationActorAuthority(tx, {
-            organizationId: authorization.organizationId,
-            propertyId: authorization.propertyId,
-            userId: authorization.authorizedByUserId,
-            at,
-          })
-          if (!actorAllowed) {
-            return cancelUnclaimable(tx, reply, attempt, at, 'policy')
-          }
-          const duplicate = await tx
-            .select({ id: replyPublicationAttempts.id })
-            .from(replyPublicationAttempts)
-            .where(
-              and(
-                eq(replyPublicationAttempts.organizationId, reply.organizationId),
-                eq(
-                  replyPublicationAttempts.providerOperationKey,
-                  attempt.providerOperationKey,
-                ),
-              ),
-            )
-            .limit(1)
-          if (duplicate[0]) return null
-
-          const head = scope.head
-          if (
-            (head?.observationRevision ?? 0) !== authorization.baseObservationRevision
-          ) {
-            return null
-          }
-          const claimed = await guardedPublicationUpdate(
-            tx,
-            reply,
-            'approved',
-            ['authorized'],
-            {
-              publicationState: target,
-              publicationAttempts: sql`${replies.publicationAttempts} + 1`,
-              reconcileDueAt: new Date(
-                at.getTime() + PUBLICATION_RECOVERY_RECONCILE_DELAY_MS,
-              ),
-              updatedAt: at,
-            },
-          )
-          if (!claimed) return null
-          await insertPublicationAttempt(tx, {
-            organizationId: reply.organizationId,
-            propertyId: attempt.propertyId,
-            reviewId: reply.reviewId,
-            replyId: reply.id,
-            publicationCycle: reply.publicationCycle,
-            attemptNumber: claimed.publicationAttempts,
-            providerOperationKey: attempt.providerOperationKey,
-            sourceEpoch: authorization.sourceEpoch,
-            materialReviewRevision: authorization.materialReviewRevision,
-            replyStateRevision: authorization.replyStateRevision,
-            baseObservationRevision: head?.observationRevision ?? 0,
-            normalizationVersion: authorization.normalizationVersion,
-            expectedReplyDigest: authorization.expectedReplyDigest,
-            outcome: 'sending',
-            createdAt: at,
-            updatedAt: at,
-          })
-          return claimed
-        })
-        return claimed
-      })
-    },
-
+    markPublicationSending: claimReplyPublication(
+      db,
+      clock,
+      writer,
+      publicationActorAuthority,
+      replyEffects,
+      delivery,
+    ),
     markProviderOutcomePendingObservation: (reply, outcome, now) =>
       publicationTransition(
         'reply.commandStore.markProviderOutcomePendingObservation',
@@ -857,16 +559,18 @@ export const createAtomicReplyCommandStore = (
       const publicationCycle = assertPublicationIntentMatchesCycle(reply, command)
       const occurredAt = command.now ?? clock()
       return trace('reply.commandStore.editPublishedReply', async () => {
-        const saved = await db.transaction(async (tx) => {
-          const row = await authorizePublicationCycle(tx, {
+        const authorizer = managerScope(command.publicationIntent)
+        const saved = await managerWrite(authorizer, async (tx) => {
+          const row = await authorizePublicationCycle(tx, authorizer, {
             reply,
             command: 'edit_published',
             intent: command.publicationIntent,
+            reviewed: command.reviewed,
             publicationCycle,
             updates: { text: command.text, status: 'approved' },
             occurredAt,
           })
-          if (!row) return null
+          if (!row || row.publicationCycle === reply.publicationCycle) return row
           await insertOutboxRow(tx, command.lifecycleEvent)
           await insertOutboxRow(tx, command.publicationIntent)
           return row

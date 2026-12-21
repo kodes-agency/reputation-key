@@ -22,6 +22,7 @@ import type { AiReviewInsightsPort } from './inbox/ai-review-insights.port.serve
 import type {
   FeedbackLookupSource,
   PropertyLookupSource,
+  ReplyDetailInputsLookupSource,
   ReplyLookupSource,
   ReviewSourceLookupSource,
 } from './inbox/lookup-sources.port.server'
@@ -75,7 +76,8 @@ export type InboxContextBuildInput = Readonly<{
   sources: Readonly<{
     feedback: FeedbackLookupSource
     property: PropertyLookupSource
-    reply: ReplyLookupSource
+    /** Review's reply reads, with its reply detail input metadata read. */
+    reply: ReplyLookupSource & ReplyDetailInputsLookupSource
     review: ReviewSourceLookupSource
     replyObservationAuthority: ReviewReplyObservationAuthority
     responseTargetAuthority: ReviewResponseTargetAuthority
@@ -164,6 +166,10 @@ export const buildInboxContext = (input: InboxContextBuildInput): InboxContextAp
     responseTargetAuthority,
     reviewSourceLookup,
     replyLookup,
+    // Passed on its own, to the detail use case only; the reply lookup adapter
+    // above never reads it.
+    readReplyDetailInputs: input.sources.reply.readReplyDetailInputs,
+    readReplyEditor: input.sources.reply.readReplyEditor,
     replyObservationAuthority,
     googleReviewCheck: input.sources.googleReviewCheck,
     googleCheckRateLimit: createGoogleCheckRateLimitAdapter(input.rateLimiter),

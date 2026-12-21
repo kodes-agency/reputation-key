@@ -1,3 +1,5 @@
+import { parseReplyBeta } from '#/shared/merchant-ai-notice/reply-beta.server'
+import { createReplyWebCredentialsFromEnv } from './reply-web-credentials.server'
 import { getDb } from '#/shared/db'
 import { getPool } from '#/shared/db/pool'
 import { getLogger } from '#/shared/observability/logger'
@@ -99,6 +101,12 @@ export function createCompositionRuntime(options: CreateContainerOptions | undef
     clock,
     env,
     reviewProviderSubjectKeyring,
+    replyBeta: parseReplyBeta(env.REPLY_DRAFTING_V3_PROPERTIES),
+    replyWebCredentials: createReplyWebCredentialsFromEnv({
+      env,
+      enableJobs,
+      now: clock,
+    }),
     providerEndpoints,
     infra,
   }

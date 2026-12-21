@@ -17,11 +17,15 @@ import {
   assistTargetFor,
   draftInLanguage,
   draftInText,
+  draftToSave,
+  heldAfterSaveLanded,
+  heldAfterSaveSent,
   regenerateScope,
   restoreSnapshot,
   submitAfterSave,
   type LanguageContext,
   type ReplyComposerSnapshot,
+  type ReplyHeldDrafts,
 } from './reply-composer-transitions'
 
 /**
@@ -151,20 +155,31 @@ export function createReplyComposerController(initialInput: ReplyComposerInput) 
     listeners.forEach((listener) => listener())
   }
 
+  const initialSaved: ReplyDraftSnapshot = {
+    measurementBaseReplyRevision: initialInput.initialMeasurementBaseReplyRevision,
+    measurementGenerationId: initialInput.initialMeasurementGenerationId,
+    text: initialInput.initialText,
+    languageTag: initialInput.initialLanguageTag,
+  }
+  // The exact copies the server may hold, kept apart from
+  // `state.draft.languageTag` (the language last asked for). Every ordinary
+  // save of the draft on screen goes through `toSave`.
+  let held: ReplyHeldDrafts = [initialSaved]
+  const toSave = (draft: ReplyDraftSnapshot) => draftToSave(draft, held)
+
   const coordinator = createReplyAutosaveCoordinator({
-    initial: {
-      measurementBaseReplyRevision: initialInput.initialMeasurementBaseReplyRevision,
-      measurementGenerationId: initialInput.initialMeasurementGenerationId,
-      text: initialInput.initialText,
-      languageTag: initialInput.initialLanguageTag,
-    },
-    save: (snapshot, provenanceToken) =>
-      input.onSaveDraft(
+    initial: initialSaved,
+    save: async (snapshot, provenanceToken) => {
+      held = heldAfterSaveSent(held, snapshot)
+      const saved = await input.onSaveDraft(
         snapshot.text,
         provenanceToken,
         snapshot.languageTag ?? undefined,
         snapshot.measurementGenerationId,
-      ),
+      )
+      held = heldAfterSaveLanded(held, snapshot)
+      return saved
+    },
     onState: (autosave) => commit({ autosave }),
   })
 
@@ -195,7 +210,7 @@ export function createReplyComposerController(initialInput: ReplyComposerInput) 
     noteEdit(kind)
     commit({ draft: next })
     coordinator.schedule(
-      next,
+      toSave(next),
       isValidReplyDraft(next) && selection !== AUTO_DETECT_REVIEW_LANGUAGE,
     )
   }
@@ -249,23 +264,31 @@ export function createReplyComposerController(initialInput: ReplyComposerInput) 
     )
   }
 
-  // The autosave branches are the select's: the sentinel is scheduled with
-  // `canSave` false — an auto-detect draft must not persist a language it has
-  // not resolved — and a concrete tag is flushed at once when the draft is
-  // valid, scheduled unsaved when it is not. An EMPTY box is left alone: there
+  // A pick is the language the assist acts in, not an edit of saved words:
+  // `toSave` keeps their saved tag, so a pick over them sends nothing. Words
+  // not saved yet take the picked language and are flushed at once when valid,
+  // scheduled unsaved when not. The sentinel is scheduled with `canSave` false
+  // — an auto-detect draft must not persist a language it has not resolved —
+  // and leaving it re-reads the save state. An EMPTY box is left alone: there
   // is nothing to save, and scheduling it printed and announced `Not saved`
   // for a language pick on a composer nobody had written in.
   const updateLanguage = (languageTag: string): ReplyAssistScope => {
+    const wasDetecting = isAutoDetecting()
+    const before = toSave(state.draft)
     const next = draftInLanguage(state.draft, languageTag)
     noteEdit('language')
     commit({ selectedLanguage: languageTag, draft: next })
+    const saving = toSave(next)
     const hasText = next.text.trim().length > 0
     const canSave = languageTag !== AUTO_DETECT_REVIEW_LANGUAGE && isValidReplyDraft(next)
+    const retagsUnsavedWords = saving.languageTag !== before.languageTag
     // `schedule` first even when flushing at once: it is what re-emits `Saved`
     // for a draft identical to the last save (back from detection to the
     // language it was saved in), which `flush` alone leaves reading `Not saved`.
-    if (hasText) coordinator.schedule(next, canSave)
-    if (hasText && canSave) void coordinator.flush(next).catch(() => undefined)
+    if (hasText && (retagsUnsavedWords || wasDetecting || !canSave))
+      coordinator.schedule(saving, canSave)
+    if (hasText && canSave && retagsUnsavedWords)
+      void coordinator.flush(saving).catch(() => undefined)
     return { draft: next, target: assistTargetFor(languageTag, languageContext()) }
   }
 
@@ -304,13 +327,13 @@ export function createReplyComposerController(initialInput: ReplyComposerInput) 
       ) ?? Promise.resolve(),
     blur() {
       if (isValidReplyDraft(state.draft) && !isAutoDetecting())
-        void coordinator.flush(state.draft).catch(() => undefined)
+        void coordinator.flush(toSave(state.draft)).catch(() => undefined)
     },
     /** One draft per call: the one saved is the one the metric describes. */
     async submit() {
       const draft = state.draft
       await submitAfterSave(
-        () => coordinator.flush(draft),
+        () => coordinator.flush(toSave(draft)),
         () => input.onSubmit(draftEditMetric(draft)),
       )
     },
@@ -329,6 +352,7 @@ export function createReplyComposerController(initialInput: ReplyComposerInput) 
         throw error
       }
       coordinator.reset()
+      held = []
       noteEdit('type')
       commit({
         draft: draftInText(state.draft, ''),
@@ -342,14 +366,18 @@ export function createReplyComposerController(initialInput: ReplyComposerInput) 
     // The AI assist's calls.
     flushForAi: async (snapshot: ReplyDraftSnapshot) => {
       if (isValidReplyDraft(snapshot) && !isAutoDetecting())
-        await coordinator.flush(snapshot)
+        await coordinator.flush(toSave(snapshot))
     },
+    // Without a token this is an ordinary save, so the server's tag rule holds.
     acceptAiDraft: async (draft: ReplyDraftSnapshot, provenanceToken: string | null) => {
-      if (provenanceToken === null) await coordinator.flush(draft)
+      if (provenanceToken === null) await coordinator.flush(toSave(draft))
       else await coordinator.acceptAiDraft(draft, provenanceToken)
     },
     // The template library's calls.
-    acceptTemplateDraft: (draft: ReplyDraftSnapshot) => coordinator.flush(draft),
+    acceptTemplateDraft: (snapshot: ReplyDraftSnapshot) => {
+      coordinator.acknowledgeTemplate(snapshot)
+      held = [snapshot]
+    },
     serverDraftUnknown: coordinator.invalidate,
     loadLocalSafe: () => bindings?.ai.request(undefined, true) ?? Promise.resolve(),
     dismissSuggestion: () => bindings?.ai.dismiss(false),

@@ -1,19 +1,11 @@
 import { replyScopeEffects } from '#/contexts/reputation/public-api'
-import { randomUUID } from 'node:crypto'
-import { eq, sql } from 'drizzle-orm'
+import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { completeImportsForRestore } from '#/contexts/integration/imports/import-completion.server'
-import { createPropertyGoogleBindingStore } from '#/contexts/property/profile/google-binding-store.server'
 import { getEnv } from '#/shared/config/env'
-import { createDatabase, type Database } from '#/shared/db'
+import type { Database } from '#/shared/db'
 import { ZERO_BACKUP_ERASURE_REPLAY_COUNTS } from '#/shared/db/lifecycle/backup-erasure-ledger'
 import { encodeErasureJournalExport } from '#/shared/db/lifecycle/erasure-journal.server'
-import {
-  applyRecoveryFence,
-  inspectRecoveryFence,
-} from '#/shared/db/recovery/postgres-recovery-fence'
-import { organizationId, propertyId } from '#/shared/domain/ids'
-import type { RecoveryFenceInput } from '#/shared/ops/recovery-fence'
+import { inspectRecoveryFence } from '#/shared/db/recovery/postgres-recovery-fence'
 import {
   recoveryRuns,
   reviewLifecycleRecoveryExecutions,
@@ -22,176 +14,27 @@ import {
   runRestoreVerifyAction,
   type RestoreReviewLifecycleRuntimeTarget,
 } from '#/shared/ops/restore-verify'
+import { readReplyLibraryRetirementReport } from '#/shared/ops/retention-library-retirement-report'
 import { collectReviewSourceContentLifecycleReport } from './collect-source-content-lifecycle-report.server'
-import { dropTestDatabase } from '#/shared/testing/drop-test-database'
-import { ensureTestDatabase } from '#/shared/testing/test-db-setup'
-import {
-  acquireTestLease,
-  type TestLease,
-  validateTestDatabaseUrl,
-} from '#/shared/testing/test-environment-lease'
-import { createReviewLifecycleRecoveryAuthorityFactory } from './recovery-maintenance.server'
-import {
-  createRunReviewSourceContentLifecycle,
-  type RunReviewSourceContentLifecycle,
-} from './run-source-content-lifecycle.server'
-import {
-  createReviewLifecycleRecoveryExecutionRepository,
-  createReviewLifecycleRecoveryPlanningQuery,
-} from './lifecycle-recovery-execution-repository.server'
+import { acquireTestLease, type TestLease } from '#/shared/testing/test-environment-lease'
+import { createRunReviewSourceContentLifecycle } from './run-source-content-lifecycle.server'
 import { createReviewSourceContentLifecycleStore } from './source-content-lifecycle-store.server'
-import { fixHistoryCutoff } from '../sync/review-provider-snapshot-repository.server'
-
-const NOW = new Date('2026-08-28T10:00:00.000Z')
-const LATER = new Date('2026-08-30T10:00:00.000Z')
-const CREATED_AT = new Date('2026-08-28T08:00:00.000Z')
-const PROPERTY_ID = '10000000-0000-4000-8000-000000001000'
-const FIRST_RUN_ID = '10000000-0000-4000-8000-000000002001'
-const NEXT_RUN_ID = '10000000-0000-4000-8000-000000002002'
-const INTERRUPTED = new Error('interrupted after a committed lifecycle page')
-const TARGET: RestoreReviewLifecycleRuntimeTarget = {
-  releaseSha: 'a'.repeat(40),
-  releaseManifestSha256: 'b'.repeat(64),
-  restorePointAt: new Date('2026-08-28T09:00:00.000Z'),
-  restoreDatabaseServiceName: 'Postgres-restored-20260828-0900',
-  railwayProjectId: 'project-proof',
-  railwayEnvironmentId: 'environment-proof',
-  operatorId: 'operator@example.invalid',
-  correlationId: 'recovery-proof',
-}
-
-const reviewIdAt = (ordinal: number) =>
-  `10000000-0000-4000-8000-${String(ordinal).padStart(12, '0')}`
-
-function createInvocation(
-  db: Database,
-  options: { now?: Date; interruptAfterPage?: boolean } = {},
-) {
-  const store = createReviewSourceContentLifecycleStore(db, replyScopeEffects)
-  const runLifecycle = vi.fn<RunReviewSourceContentLifecycle>()
-  const createRecoveryRunId = vi.fn(() => NEXT_RUN_ID)
-  const loadNextRecoveryGeneration = vi.fn(
-    createReviewLifecycleRecoveryPlanningQuery(db).loadNextRecoveryGeneration,
-  )
-  const factory = createReviewLifecycleRecoveryAuthorityFactory({
-    clock: () => options.now ?? NOW,
-    executions: createReviewLifecycleRecoveryExecutionRepository(db),
-    createRecoveryRunId,
-    loadNextRecoveryGeneration,
-    createRunLifecycle: ({ clock, authorizeApply }) => {
-      const run = createRunReviewSourceContentLifecycle({
-        store,
-        clock,
-        ...(authorizeApply === undefined ? {} : { authorizeApply }),
-      })
-      return async (input) => {
-        // The real store has committed before the simulated process interruption.
-        runLifecycle.mockImplementation(run)
-        const result = await runLifecycle(input)
-        if (input.mode === 'apply' && options.interruptAfterPage) throw INTERRUPTED
-        return result
-      }
-    },
-  })
-  const authority = factory.createAuthority({ environmentConfirmation: 'closed-beta-v2' })
-  if (authority.kind !== 'confirmed_apply') throw new Error('apply authority required')
-  return { authority, runLifecycle, createRecoveryRunId, loadNextRecoveryGeneration }
-}
-
-async function seedVerification(db: Database, id: string) {
-  await db.execute(sql`
-    INSERT INTO verification (
-      id, identifier, value, "expiresAt", "createdAt", "updatedAt"
-    ) VALUES (
-      ${id}, 'recovery-proof', 'opaque-proof-value',
-      clock_timestamp() + interval '1 hour', clock_timestamp(), clock_timestamp()
-    )
-  `)
-}
-
-async function seedReviews(db: Database, expired: number, eligible = 0) {
-  await seedVerification(db, 'recovery-proof-verification')
-  await db.execute(sql`
-    INSERT INTO properties (id, organization_id, name, slug, timezone, source_epoch)
-    VALUES (${PROPERTY_ID}::uuid, 'recovery-proof', 'Recovery proof',
-            'recovery-proof', 'UTC', 1)
-  `)
-  await db.execute(sql`
-    INSERT INTO reviews (
-      id, organization_id, property_id, platform, external_id,
-      external_location_id, first_fetched_at, source_epoch,
-      source_revision, analysis_sequence, source_content_state, created_at,
-      updated_at
-    )
-    SELECT ('10000000-0000-4000-8000-' || lpad(ordinal::text, 12, '0'))::uuid,
-           'recovery-proof', ${PROPERTY_ID}::uuid, 'google',
-           'provider-review-' || ordinal, 'locations/recovery-proof',
-           ${CREATED_AT}::timestamptz, 0, 1, 0, 'active',
-           ${CREATED_AT}::timestamptz, ${CREATED_AT}::timestamptz
-    FROM generate_series(1, ${expired + eligible}) AS ordinal
-  `)
-  await db.execute(sql`
-    INSERT INTO review_source_contents (
-      review_id, organization_id, property_id, platform, external_id,
-      external_location_id, reviewer_name, rating, text, reviewed_at,
-      source_created_at, first_fetched_at, last_fetched_at,
-      content_expires_at, content_hash, source_epoch, source_revision,
-      ai_source_byte_length, ai_source_digest,
-      created_at, updated_at
-    )
-    SELECT id, organization_id, property_id, platform, external_id,
-           external_location_id, 'Private reviewer', 2, 'Private review text',
-           ${CREATED_AT}::timestamptz, ${CREATED_AT}::timestamptz,
-           first_fetched_at, ${CREATED_AT}::timestamptz,
-           CASE WHEN substring(external_id from 17)::int <= ${expired}
-             THEN ${NOW}::timestamptz - interval '1 minute'
-             ELSE ${NOW}::timestamptz + interval '1 day' END,
-           'content-hash', source_epoch, source_revision,
-           19, ${'a'.repeat(64)},
-           created_at, updated_at
-    FROM reviews WHERE property_id = ${PROPERTY_ID}::uuid
-  `)
-}
-
-async function readExecution(db: Database, id = FIRST_RUN_ID) {
-  const [row] = await db
-    .select()
-    .from(reviewLifecycleRecoveryExecutions)
-    .where(eq(reviewLifecycleRecoveryExecutions.id, id))
-  if (!row) throw new Error('expected durable recovery receipt')
-  return row
-}
-
-async function commitRecoveryRun(
-  db: Database,
-  admitted: Readonly<{ recoveryInput: RecoveryFenceInput }>,
-) {
-  return applyRecoveryFence(
-    db,
-    admitted.recoveryInput,
-    (tx, now) => {
-      const binding = createPropertyGoogleBindingStore(
-        tx as unknown as Database,
-        replyScopeEffects,
-      )
-      return completeImportsForRestore(
-        tx,
-        {
-          ensureImportFollowUps: binding.ensureImportFollowUps,
-          readReceipt: binding.readReceipt,
-          prepareImportSync: (ownerTx, scope) =>
-            fixHistoryCutoff(ownerTx, {
-              ...scope,
-              organizationId: organizationId(scope.organizationId),
-              propertyId: propertyId(scope.propertyId),
-            }),
-        },
-        now,
-      )
-    },
-    replyScopeEffects,
-  )
-}
+import {
+  commitRecoveryRun,
+  CREATED_AT,
+  createInvocation,
+  FIRST_RUN_ID,
+  INTERRUPTED,
+  LATER,
+  NEXT_RUN_ID,
+  NOW,
+  readExecution,
+  reviewIdAt,
+  seedReviews,
+  seedVerification,
+  TARGET,
+  withDisposableRecoveryDatabase,
+} from './recovery-maintenance.test-fixtures'
 
 function restoreCommand(
   db: Database,
@@ -260,6 +103,7 @@ function restoreCommand(
         sweepGoogleImportLifecycle: async () => {},
         inspectRetentionBacklog: async () => ({}),
         sweepRetentionBacklog: async () => {},
+        inspectLibraryRetirement: () => readReplyLibraryRetirementReport(db),
         inspectRecoveryFence: () => inspectRecoveryFence(db),
         applyRecoveryFence: async (recoveryInput) => {
           const result = await commitRecoveryRun(db, { recoveryInput })
@@ -284,29 +128,109 @@ describe('typed-confirmation recovery receipt discovery (PostgreSQL)', () => {
     await maintenance?.release()
   })
 
-  async function withCommittedDatabase(
+  const withCommittedDatabase = (
     proof: (db: Database, freshDb: Database) => Promise<void>,
-  ) {
-    // Receipts cannot be deleted. Each proof owns a migrated disposable database
-    // so page commits and fresh connections exercise the production safeguards.
-    const target = new URL(getEnv().DATABASE_URL)
-    const database = `${target.pathname.slice(1, 21)}_recovery_${randomUUID().replaceAll('-', '')}`
-    target.pathname = `/${database}`
-    const url = target.toString()
-    validateTestDatabaseUrl(url)
-    let lease: TestLease | undefined
-    let freshLease: TestLease | undefined
-    try {
-      await ensureTestDatabase(url)
-      lease = await acquireTestLease(url, 2)
-      freshLease = await acquireTestLease(url, 2)
-      await proof(createDatabase(lease.pool), createDatabase(freshLease.pool))
-    } finally {
-      await freshLease?.release()
-      await lease?.release()
-      await dropTestDatabase(maintenance.pool, database)
-    }
-  }
+  ) => withDisposableRecoveryDatabase(maintenance.pool, proof)
+
+  it('rotates survivors once across an interrupted restore and rechecks the markers at completion', async () => {
+    await withCommittedDatabase(async (db, freshDb) => {
+      await seedReviews(db, 0, 3)
+      await db.execute(sql`UPDATE review_source_contents
+        SET content_expires_at = GREATEST(content_expires_at, clock_timestamp() + interval '1 day')`)
+      const read = async () =>
+        (
+          await db.execute<{
+            version: string
+            marker: string | null
+            expiry: string
+          }>(sql`SELECT
+          reply_input_version AS version,reply_input_recovery_run_id AS marker,content_expires_at::text AS expiry
+          FROM review_source_contents ORDER BY review_id`)
+        ).rows
+      const old = await read()
+      await db.execute(sql`
+        WITH inserted AS (INSERT INTO replies(review_id,organization_id,text,status,source,reply_language_tag,origin_kind,origin_input_version,origin_selection_id)
+          SELECT review_id,organization_id,'Approved words','draft','internal','en-Latn','local',reply_input_version,gen_random_uuid()
+          FROM review_source_contents RETURNING *)
+        INSERT INTO reply_local_selections (selection_id,organization_id,property_id,review_id,reply_id,input_version,route,choice,expires_at)
+          SELECT i.origin_selection_id,i.organization_id,c.property_id,c.review_id,i.id,c.reply_input_version,'rating','{"version":1,"wordingId":"fixture"}',c.content_expires_at
+          FROM inserted i JOIN review_source_contents c USING (review_id,organization_id)
+      `)
+      const countSelections = async () =>
+        (await db.execute(sql`SELECT 1 FROM reply_local_selections`)).rows.length
+      expect(await countSelections()).toBe(3)
+      const first = createInvocation(db)
+      first.createRecoveryRunId.mockReturnValue(FIRST_RUN_ID)
+      const approval = await first.authority.admit(TARGET)
+      await approval.applyReviewLifecycle()
+      const recovery = await commitRecoveryRun(db, approval)
+      await expect(approval.complete(recovery)).rejects.toThrow('retirement step')
+      await approval.retireLibraryLinks(recovery)
+      await expect(approval.complete(recovery)).rejects.toThrow('rotation')
+      await expect(
+        approval.rotateReplyInputs({ ...recovery, generation: recovery.generation + 1 }),
+      ).rejects.toThrow('tuple')
+      await db.execute(sql`CREATE FUNCTION fail_rotation_test() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+          RAISE EXCEPTION 'synthetic rollback';
+        END $$`)
+      await db.execute(sql`CREATE TRIGGER stop_rotation_test AFTER UPDATE ON review_source_contents
+        FOR EACH ROW WHEN (NEW.review_id = '10000000-0000-4000-8000-000000000002'::uuid)
+        EXECUTE FUNCTION fail_rotation_test()`)
+      await expect(approval.rotateReplyInputs(recovery)).rejects.toMatchObject({
+        cause: expect.objectContaining({ message: 'synthetic rollback' }),
+      })
+      const partial = await read()
+      expect(partial[0]?.marker).toBe(FIRST_RUN_ID)
+      expect(partial[0]?.version).not.toEqual(old[0]?.version)
+      expect(await countSelections()).toBe(2)
+      expect(partial.slice(1)).toEqual(old.slice(1))
+      await db.execute(sql`DROP TRIGGER stop_rotation_test ON review_source_contents`)
+      const resumed = await createInvocation(freshDb).authority.admit(TARGET)
+      const replay = await commitRecoveryRun(freshDb, resumed)
+      await resumed.retireLibraryLinks(replay)
+      const evidence = await resumed.rotateReplyInputs(replay)
+      expect(evidence).toMatchObject({
+        rotated: 2,
+        generation: replay.generation,
+        runId: replay.id,
+      })
+      expect(await countSelections()).toBe(0)
+      expect(
+        (
+          await db.execute(
+            sql`SELECT 1 FROM replies WHERE text='Approved words' AND origin_kind='local'`,
+          )
+        ).rows,
+      ).toHaveLength(3)
+      const rotated = await read()
+      expect(rotated[0]).toEqual(partial[0])
+      expect(rotated.map((row) => row.expiry)).toEqual(old.map((row) => row.expiry))
+      rotated.forEach((row, i) => {
+        expect(row.marker).toBe(FIRST_RUN_ID)
+        expect(row.version).not.toEqual(old[i]?.version)
+      })
+      expect(await resumed.rotateReplyInputs(replay)).toMatchObject({ rotated: 0 })
+      expect(await read()).toEqual(rotated)
+      await db.execute(sql`UPDATE review_source_contents SET reply_input_recovery_run_id=gen_random_uuid()
+        WHERE review_id=${reviewIdAt(3)}::uuid`)
+      await expect(resumed.complete(replay)).rejects.toThrow('rotation')
+      expect(await resumed.rotateReplyInputs(replay)).toMatchObject({ rotated: 1 })
+      await resumed.complete(replay)
+      await expect(resumed.rotateReplyInputs(replay)).rejects.toThrow(
+        'has no exact recovery run',
+      )
+      const second = await createInvocation(db).authority.admit({
+        ...TARGET,
+        restorePointAt: new Date('2026-08-28T09:30:00Z'),
+      })
+      await second.applyReviewLifecycle()
+      const next = await commitRecoveryRun(db, second)
+      await second.retireLibraryLinks(next)
+      expect(await second.rotateReplyInputs(next)).toMatchObject({ rotated: 3 })
+      expect((await read()).every((row) => row.marker === NEXT_RUN_ID)).toBe(true)
+      await second.complete(next)
+    })
+  }, 60_000)
 
   it('resumes a committed checkpoint in a fresh invocation with its frozen evidence', async () => {
     await withCommittedDatabase(async (db, freshDb) => {
@@ -393,6 +317,7 @@ describe('typed-confirmation recovery receipt discovery (PostgreSQL)', () => {
       })
       expect(recovery.counts.verificationTokensInvalidated).toBeGreaterThanOrEqual(1)
       expect((await db.execute(sql`SELECT id FROM verification`)).rows).toEqual([])
+      await resumed.retireLibraryLinks(recovery)
       await resumed.complete(recovery)
       expect(await readExecution(db)).toMatchObject({
         id: FIRST_RUN_ID,
@@ -470,6 +395,7 @@ describe('typed-confirmation recovery receipt discovery (PostgreSQL)', () => {
         recovery.counts.verificationTokensInvalidated + 1,
       )
       expect((await db.execute(sql`SELECT id FROM verification`)).rows).toEqual([])
+      await resumed.retireLibraryLinks(replay)
       await resumed.complete(replay)
       expect(await readExecution(db)).toMatchObject({
         state: 'completed',
@@ -609,7 +535,9 @@ describe('typed-confirmation recovery receipt discovery (PostgreSQL)', () => {
       first.createRecoveryRunId.mockReturnValue(FIRST_RUN_ID)
       const admitted = await first.authority.admit(TARGET)
       await admitted.applyReviewLifecycle()
-      await admitted.complete(await commitRecoveryRun(db, admitted))
+      const fenced = await commitRecoveryRun(db, admitted)
+      await admitted.retireLibraryLinks(fenced)
+      await admitted.complete(fenced)
       const completed = await readExecution(db)
 
       const fresh = createInvocation(freshDb, { now: LATER })

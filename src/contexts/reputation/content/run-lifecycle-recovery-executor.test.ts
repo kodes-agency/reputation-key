@@ -7,6 +7,8 @@ import {
   type ReviewLifecycleRecoveryApprovalRequest,
 } from '#/shared/ops/review-lifecycle-recovery-approval'
 import type { RecoveryFenceResult } from '#/shared/ops/recovery-fence'
+import type { RestoreLibraryRetirementBinding } from '#/shared/ops/restore-verify'
+import type { ReplyLibraryRetirementRun } from '#/shared/db/retention/reply-library-retirement'
 import type {
   ReviewLifecycleRecoveryExecutionProgress,
   ReviewLifecycleRecoveryExecutionStore,
@@ -86,6 +88,50 @@ function progress(
   }
 }
 
+const CLEAR = Object.freeze({
+  remaining: 0,
+  malformed: 0,
+  held: 0,
+  orphaned: 0,
+  activeDependencies: 0,
+  voiceOnly: 0,
+})
+
+function retirementRun(
+  patch: Partial<ReplyLibraryRetirementRun> = {},
+): ReplyLibraryRetirementRun {
+  return {
+    pages: 1,
+    visited: 1,
+    changed: 1,
+    alreadyClear: 0,
+    blocked: 0,
+    held: 0,
+    stale: 0,
+    errors: 0,
+    capped: false,
+    subject: 'reply_library.legacy_links_retired:restore',
+    outcome: 'certified',
+    code: null,
+    residual: CLEAR,
+    ...patch,
+  }
+}
+
+const BINDING = Object.freeze({
+  writer: { retireLegacyLibraryLinks: vi.fn() },
+  fixed: { operation: 'reply_library.retire_legacy_links' },
+  supplied: { operation: 'reply_library.retire_legacy_links' },
+}) as unknown as RestoreLibraryRetirementBinding
+
+const FENCED: RecoveryFenceResult = {
+  id: '10000000-0000-4000-8000-000000000001',
+  generation: 7,
+  replayed: true,
+  counts: {} as never,
+  completedAt: new Date('2026-08-28T11:10:00.000Z'),
+}
+
 function memoryExecutionStore(
   resumed: ReviewLifecycleRecoveryExecutionProgress | null = null,
 ): ReviewLifecycleRecoveryExecutionStore & {
@@ -93,6 +139,9 @@ function memoryExecutionStore(
   begin: ReturnType<typeof vi.fn>
   complete: ReturnType<typeof vi.fn>
   fail: ReturnType<typeof vi.fn>
+  retireLibraryLinks: ReturnType<typeof vi.fn>
+  inspectLibraryRetirement: ReturnType<typeof vi.fn>
+  rotateReplyInputs: ReturnType<typeof vi.fn>
 } {
   return {
     loadActive: vi.fn(async () => null),
@@ -101,6 +150,14 @@ function memoryExecutionStore(
       ...progress('applying', { reportExpired: input.reportExpired }),
       resumed: false,
     })),
+    rotateReplyInputs: vi.fn(async (input) => ({
+      runId: input.recoveryRunId,
+      generation: input.recoveryGeneration,
+      scanned: 0,
+      rotated: 0,
+    })),
+    retireLibraryLinks: vi.fn(async () => retirementRun()),
+    inspectLibraryRetirement: vi.fn(async () => ({ ...CLEAR, remaining: 2 })),
     complete: vi.fn(async () => {}),
     fail: vi.fn(async () => {}),
   }
@@ -111,6 +168,7 @@ async function fixture(
     resumed?: ReviewLifecycleRecoveryExecutionProgress
     confirmation?: string
     now?: Date
+    libraryRetirement?: RestoreLibraryRetirementBinding | null
   } = {},
 ) {
   const runLifecycle = vi
@@ -219,6 +277,7 @@ async function fixture(
     }),
     createRunLifecycle,
     executions,
+    libraryRetirement: 'libraryRetirement' in options ? options.libraryRetirement! : null,
   })
   return { executor, executions, runLifecycle, evidence, bundle, createRunLifecycle }
 }
@@ -444,6 +503,7 @@ describe('confirmed Review lifecycle recovery executor', () => {
       completedAt: new Date('2026-08-28T11:10:00.000Z'),
     }
 
+    await admitted.retireLibraryLinks(result)
     await admitted.complete(result)
     expect(executions.complete).toHaveBeenCalledWith(
       expect.objectContaining({ recoveryRunId: result.id, recoveryGeneration: 7 }),
@@ -479,5 +539,140 @@ describe('confirmed Review lifecycle recovery executor', () => {
       expect.objectContaining({ errorCode: 'review_lifecycle_apply_failed' }),
     )
     expect(JSON.stringify(executions.fail.mock.calls)).not.toContain(privateMarker)
+  })
+
+  describe('reply library retirement step', () => {
+    it('refuses rotation and completion until the step has run', async () => {
+      const { executor, executions } = await fixture()
+      const admitted = await executor.admit(target())
+
+      await expect(admitted.rotateReplyInputs(FENCED)).rejects.toThrow(
+        /retirement step has not run/,
+      )
+      await expect(admitted.complete(FENCED)).rejects.toThrow(
+        /retirement step has not run/,
+      )
+      expect(executions.rotateReplyInputs).not.toHaveBeenCalled()
+      expect(executions.complete).not.toHaveBeenCalled()
+    })
+
+    it('reports a legacy restore with no binding as inactive and never calls the writer', async () => {
+      const { executor, executions } = await fixture({ libraryRetirement: null })
+      const admitted = await executor.admit(target())
+
+      const step = await admitted.retireLibraryLinks(FENCED)
+
+      expect(step).toEqual({ kind: 'inactive', inspection: { ...CLEAR, remaining: 2 } })
+      expect(executions.retireLibraryLinks).not.toHaveBeenCalled()
+      expect(executions.inspectLibraryRetirement).toHaveBeenCalledWith(
+        expect.objectContaining({
+          recoveryRunId: FENCED.id,
+          recoveryGeneration: 7,
+          recoveryCompletedAt: FENCED.completedAt,
+        }),
+      )
+      await admitted.rotateReplyInputs(FENCED)
+      await admitted.complete(FENCED)
+      expect(executions.complete).toHaveBeenCalledWith(
+        expect.objectContaining({
+          libraryRetirement: 'inactive',
+          recoveryReplayed: true,
+        }),
+      )
+    })
+
+    it('runs an installed binding under the exact recovery and completes as certified', async () => {
+      const { executor, executions } = await fixture({ libraryRetirement: BINDING })
+      const admitted = await executor.admit(target())
+
+      const step = await admitted.retireLibraryLinks(FENCED)
+
+      expect(step).toEqual({ kind: 'retired', run: retirementRun() })
+      expect(executions.inspectLibraryRetirement).not.toHaveBeenCalled()
+      expect(executions.retireLibraryLinks).toHaveBeenCalledWith(
+        expect.objectContaining({
+          recoveryRunId: FENCED.id,
+          recoveryGeneration: 7,
+          approvalId: 'REV-01-restore-2026-08-28',
+          recoveryCompletedAt: FENCED.completedAt,
+          binding: BINDING,
+        }),
+      )
+      // The worker's injected clock, never the process time.
+      expect(executions.retireLibraryLinks.mock.calls[0]![0].clock()).toEqual(
+        new Date(EVALUATED_AT),
+      )
+      await admitted.complete(FENCED)
+      expect(executions.complete).toHaveBeenCalledWith(
+        expect.objectContaining({ libraryRetirement: 'certified' }),
+      )
+    })
+
+    it.each([
+      [
+        'refused',
+        retirementRun({
+          outcome: 'refused',
+          code: 'retirement_unapproved',
+          residual: null,
+        }),
+      ],
+      [
+        'failed',
+        retirementRun({ outcome: 'failed', code: 'retirement_unresolved', held: 1 }),
+      ],
+      [
+        'certified with a residual',
+        retirementRun({ residual: { ...CLEAR, remaining: 1 } }),
+      ],
+    ])(
+      'keeps an installed binding %s from falling back to an inactive completion',
+      async (_label, run) => {
+        const { executor, executions } = await fixture({ libraryRetirement: BINDING })
+        executions.retireLibraryLinks.mockResolvedValueOnce(run)
+        const admitted = await executor.admit(target())
+
+        expect(await admitted.retireLibraryLinks(FENCED)).toEqual({
+          kind: 'retired',
+          run,
+        })
+
+        await expect(admitted.rotateReplyInputs(FENCED)).rejects.toThrow(
+          /did not certify/,
+        )
+        await expect(admitted.complete(FENCED)).rejects.toThrow(/did not certify/)
+        expect(executions.inspectLibraryRetirement).not.toHaveBeenCalled()
+        expect(executions.complete).not.toHaveBeenCalled()
+        expect(executions.fail).toHaveBeenCalledWith(
+          expect.objectContaining({
+            errorCode: `library_retirement_${run.code ?? 'retirement_residual'}`,
+          }),
+        )
+      },
+    )
+
+    it('binds the step to the approved recovery tuple', async () => {
+      const { executor, executions } = await fixture({ libraryRetirement: BINDING })
+      const admitted = await executor.admit(target())
+
+      await expect(
+        admitted.retireLibraryLinks({ ...FENCED, generation: 8 }),
+      ).rejects.toThrow(/does not match the approved recovery tuple/)
+      await admitted.retireLibraryLinks(FENCED)
+      await expect(
+        admitted.complete({ ...FENCED, completedAt: new Date(0) }),
+      ).rejects.toThrow(/another recovery result/)
+      expect(executions.retireLibraryLinks).toHaveBeenCalledOnce()
+      expect(executions.complete).not.toHaveBeenCalled()
+    })
+
+    it('refuses to admit when the binding was never wired', async () => {
+      const { executor, executions } = await fixture({
+        libraryRetirement: undefined as never,
+      })
+
+      await expect(executor.admit(target())).rejects.toThrow(/binding is not wired/)
+      expect(executions.begin).not.toHaveBeenCalled()
+    })
   })
 })

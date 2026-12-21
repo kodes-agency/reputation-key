@@ -5,15 +5,77 @@ import type {
 import { resolveReplyDraftingV2Options } from '#/shared/reply/request'
 import type { AiExecutionBinding } from '../domain/types'
 import { aiRequestFingerprint } from '../application/ai-workflow-support'
-import type { AiAdmissionPort } from '../execution/ai-lane-admission.port.server'
+import { createHash, randomUUID } from 'node:crypto'
+import type {
+  AiAdmissionDispatchOutcome,
+  AiAdmissionPort,
+} from '../execution/ai-lane-admission.port.server'
+import { AI_ADMISSION_LEASE_MILLIS } from '../domain/admission-lanes'
 import type { ReplyBodyIssueCode } from '#/shared/domain/reply-body-lint-policy'
+import { REPLY_DRAFTING_V2_OPERATION_PROFILE } from '#/shared/reply/profile'
 
 export type ReplyDraftingV2Attempt = Readonly<{
   parentOperationId: string | null
   rewriteOrdinal: 0 | 1
   rewriteIssues: readonly ReplyBodyIssueCode[]
   logicalDeadlineEpochMillis?: number
+  /** The root request's admission action, carried to its one rewrite. Never fingerprinted. */
+  actionKey?: string
 }>
+
+/**
+ * Legacy v2 drafting as account token capacity counts it: its exact registered
+ * profile, and a latest dispatch at the end of the admission lease. The caller
+ * sends nothing whose provider deadline falls after it (see
+ * `replyDraftingV2DispatchFits`), and the gateway sends nothing at or after
+ * that deadline, so the bound covers every possible send of the permit.
+ */
+export function replyDraftingV2AdmissionStage(nowEpochMillis: number) {
+  return {
+    operationProfileVersion: REPLY_DRAFTING_V2_OPERATION_PROFILE.profileVersion,
+    providerDeploymentProfileVersion:
+      REPLY_DRAFTING_V2_OPERATION_PROFILE.providerDeploymentProfileVersion,
+    latestDispatchEpochMillis: nowEpochMillis + AI_ADMISSION_LEASE_MILLIS,
+  } as const
+}
+
+/**
+ * Check the successful trial grant, even if a previous attempt was busy.
+ * The ordinary lane does not put a new deadline on a legacy operation.
+ */
+export function replyDraftingV2DispatchFits(
+  latestDispatchEpochMillis: number | undefined,
+  requestDeadlineEpochMillis: number,
+): boolean {
+  return (
+    latestDispatchEpochMillis === undefined ||
+    requestDeadlineEpochMillis <= latestDispatchEpochMillis
+  )
+}
+
+export type ReplyDraftingAction = Readonly<{
+  actionKey: string
+  actionAlreadyAdmitted: boolean
+}>
+
+/**
+ * The user action an admission belongs to: an opaque, server-generated
+ * SHA-256 for each new request, so a client-chosen key can never merge
+ * actions, and the parent's own key, already admitted, for its rewrite.
+ */
+export function replyDraftingAction(
+  attempt: ReplyDraftingV2Attempt,
+): ReplyDraftingAction {
+  if (attempt.rewriteOrdinal === 1 && attempt.actionKey !== undefined) {
+    return { actionKey: attempt.actionKey, actionAlreadyAdmitted: true }
+  }
+  return {
+    actionKey: createHash('sha256')
+      .update(`repkey:ai-admission-action:reply-drafting-v2:${randomUUID()}`, 'utf8')
+      .digest('hex'),
+    actionAlreadyAdmitted: false,
+  }
+}
 
 export function replyDraftingV2GenerationSeed(
   input: Readonly<{
@@ -33,12 +95,20 @@ export function replyDraftingV2GenerationSeed(
   })
 }
 
+/**
+ * Release the admission once. Without an outcome the account weight is held to
+ * its full bound (dispatch unknown); `not_sent` is only for proof that the
+ * provider was never called under this admission.
+ */
 export function releaseReplyAdmissionOnce(
   admission: AiAdmissionPort,
   admissionId: string,
 ) {
   let released: Promise<void> | null = null
-  return () => (released ??= admission.release({ admissionId }))
+  return (dispatch?: AiAdmissionDispatchOutcome) =>
+    (released ??= admission.release(
+      dispatch === undefined ? { admissionId } : { admissionId, dispatch },
+    ))
 }
 
 export async function rewriteReplyDraftingV2<Result>(
@@ -65,6 +135,7 @@ export async function rewriteReplyDraftingV2<Result>(
       rewriteOrdinal: 1,
       rewriteIssues: [...new Set(issues)].sort(),
       logicalDeadlineEpochMillis: deadline,
+      ...(attempt.actionKey === undefined ? {} : { actionKey: attempt.actionKey }),
     },
     aiRequestFingerprint({ parentOperationId: input.operationId, rewriteOrdinal: 1 }),
   )
@@ -132,6 +203,7 @@ export async function admitInteractiveDraft(
   >,
   input: Pick<GenerateReplySuggestionInput, 'organizationId' | 'propertyId'>,
   startedAtEpochMillis: number,
+  action: ReplyDraftingAction,
 ) {
   const sleep = dependencies.sleep ?? defaultSleep
   const deadline = startedAtEpochMillis + REPLY_ADMISSION_WAIT_MILLIS
@@ -142,6 +214,9 @@ export async function admitInteractiveDraft(
       propertyId: input.propertyId,
       lane: 'interactive',
       nowEpochMillis,
+      ...replyDraftingV2AdmissionStage(nowEpochMillis),
+      actionKey: action.actionKey,
+      actionAlreadyAdmitted: action.actionAlreadyAdmitted,
     })
     if (claim.ok || claim.code !== 'admission_busy') return claim
     if (claim.retryAfterEpochMillis > deadline) return claim

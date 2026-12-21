@@ -1,4 +1,4 @@
-import { getAiRuntimeCapability } from '#/shared/merchant-ai-notice/ai-runtime-capability-contract'
+import { runtimeBindingFor } from '#/shared/merchant-ai-notice/ai-runtime-capability-contract'
 import type { RenderReplyResult } from '#/shared/reply-library/render-reply'
 import type { ReplyFrameBand } from '#/shared/domain/reply-frame'
 
@@ -7,7 +7,7 @@ export function templateFrameChoices(
   choices: RenderReplyResult['choices'],
   ratingBand: ReplyFrameBand,
 ) {
-  return getAiRuntimeCapability('reply_drafting').operationProfileVersion ===
+  return runtimeBindingFor('reply_drafting')?.operationProfileVersion ===
     'reply-suggestion-v2'
     ? { ...choices, ratingBand }
     : choices

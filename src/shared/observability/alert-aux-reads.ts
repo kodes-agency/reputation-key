@@ -30,9 +30,16 @@ import {
   MAX_AI_REVIEW_SOURCE_RAW_BYTES_V1,
 } from '#/shared/ai-review-source/ai-review-source-contract'
 import type { Database } from '#/shared/db'
+import {
+  readReplyRetentionHealth,
+  replyRetentionProblems,
+  retentionSweepSchedule,
+  type RetentionSweepSchedule,
+} from '#/shared/db/retention/reply-retention-health'
 import { releasedAwaitingSequenceCountSql } from '#/shared/db/review-analysis-released-sequences'
 import { betaFeedbackTriage } from '#/shared/db/schema/beta-feedback-triage.schema'
 import { retentionRuns } from '#/shared/db/schema/review-sync.schema'
+import { JOB_DEFINITIONS } from '#/shared/jobs/job-definitions'
 import type { AlertAuxReads } from '#/shared/observability/alert-definitions'
 
 /** One slow aggregate must not hold the whole health check; it reads as unavailable. */
@@ -56,7 +63,52 @@ export type AlertAuxReader = Readonly<{
 export type AlertAuxReaderDeps = Readonly<{
   db: Database
   logger: pino.Logger
+  /**
+   * The recorded activation of the released local reply selection expiry
+   * rule. Absent, no scheduled expiry is owed and the retention reading stays
+   * as it was. Never a guessed or default date.
+   */
+  replySelectionExpiryActivatedAt?: Date
 }>
+
+type ScheduledExpiry = NonNullable<AlertAuxReads['retention']['scheduledExpiry']>
+
+const SCHEDULED_EXPIRY_UNAVAILABLE: ScheduledExpiry = {
+  monitorAvailable: false,
+  subjects: [],
+}
+
+/** The retention sweep's registered cadence and budget (job-definitions.ts). */
+function retentionSweepCadence(): RetentionSweepSchedule {
+  const definition = JOB_DEFINITIONS.find((job) => job.name === 'retention-sweep')
+  if (!definition) throw new Error('alert aux: retention-sweep is not a governed job')
+  return retentionSweepSchedule(definition)
+}
+
+/**
+ * Scheduled completion and expiry age of each released subject, as bounded
+ * codes, counts and ages. Read apart from the failed-run read, so one cannot
+ * mute the other.
+ */
+async function readScheduledExpiry(
+  db: Database,
+  activatedAt: Date,
+  schedule: RetentionSweepSchedule,
+): Promise<ScheduledExpiry> {
+  const health = await readReplyRetentionHealth(db, { activatedAt, schedule })
+  return {
+    monitorAvailable: true,
+    subjects: [
+      {
+        subject: health.subject,
+        problems: replyRetentionProblems(health),
+        heldDueCount: health.heldDueCount,
+        oldestHeldAgeMs: health.oldestHeldAgeMs,
+        overdueByMs: health.overdueByMs,
+      },
+    ],
+  }
+}
 
 /** retention_runs subjects whose LATEST sweep run failed (DISTINCT ON). */
 async function readRetentionFailedSubjects(
@@ -350,20 +402,43 @@ async function readReviewAnalysisHealth(
 }
 
 export function createAlertAuxReader(deps: AlertAuxReaderDeps): AlertAuxReader {
+  const activatedAt = deps.replySelectionExpiryActivatedAt
+  if (activatedAt !== undefined && Number.isNaN(activatedAt.getTime())) {
+    throw new Error('alert aux: invalid reply selection expiry activation')
+  }
+  const schedule = activatedAt === undefined ? null : retentionSweepCadence()
+
+  const scheduledExpiryRead = async (): Promise<ScheduledExpiry | null> => {
+    if (activatedAt === undefined || schedule === null) return null
+    return withinBudget(
+      readScheduledExpiry(deps.db, activatedAt, schedule),
+      'scheduled retention health read',
+    ).catch((err: unknown) => {
+      deps.logger.warn(
+        { err },
+        '[alert-aux] scheduled retention health read failed — unavailable fallback',
+      )
+      return SCHEDULED_EXPIRY_UNAVAILABLE
+    })
+  }
+
   return {
     read: async () => {
-      const [retention, betaFeedbackTriage, reviewAnalysis] = await Promise.all([
-        withinBudget(readRetentionFailedSubjects(deps.db), 'retention_runs read').catch(
-          (err: unknown) => {
-            deps.logger.warn(
-              { err },
-              '[alert-aux] retention_runs read failed — unavailable fallback',
-            )
-            return { monitorAvailable: false, failedSubjects: [] } as const
-          },
-        ),
-        withinBudget(readBetaFeedbackTriage(deps.db), 'beta-feedback triage read').catch(
-          (err: unknown) => {
+      const [retention, betaFeedbackTriage, reviewAnalysis, scheduledExpiry] =
+        await Promise.all([
+          withinBudget(readRetentionFailedSubjects(deps.db), 'retention_runs read').catch(
+            (err: unknown) => {
+              deps.logger.warn(
+                { err },
+                '[alert-aux] retention_runs read failed — unavailable fallback',
+              )
+              return { monitorAvailable: false, failedSubjects: [] } as const
+            },
+          ),
+          withinBudget(
+            readBetaFeedbackTriage(deps.db),
+            'beta-feedback triage read',
+          ).catch((err: unknown) => {
             deps.logger.warn(
               { err },
               '[alert-aux] beta-feedback triage read failed — unavailable fallback',
@@ -373,28 +448,32 @@ export function createAlertAuxReader(deps: AlertAuxReaderDeps): AlertAuxReader {
               deliveredUnresolvedCount: 0,
               oldestDeliveredUnresolvedAgeMs: null,
             } as const
-          },
-        ),
-        withinBudget(
-          readReviewAnalysisHealth(deps.db),
-          'Review Analysis health read',
-        ).catch((err: unknown) => {
-          deps.logger.warn(
-            { err },
-            '[alert-aux] Review Analysis health read failed — unavailable fallback',
-          )
-          return {
-            monitorAvailable: false,
-            incompletePropertyCount: 0,
-            pendingSettlementCount: 0,
-            oldestNoProgressAgeMs: null,
-            zeroSnapshotEnrollmentCount: 0,
-            eligibleReviewCountMissed: 0,
-          } as const
-        }),
-      ])
+          }),
+          withinBudget(
+            readReviewAnalysisHealth(deps.db),
+            'Review Analysis health read',
+          ).catch((err: unknown) => {
+            deps.logger.warn(
+              { err },
+              '[alert-aux] Review Analysis health read failed — unavailable fallback',
+            )
+            return {
+              monitorAvailable: false,
+              incompletePropertyCount: 0,
+              pendingSettlementCount: 0,
+              oldestNoProgressAgeMs: null,
+              zeroSnapshotEnrollmentCount: 0,
+              eligibleReviewCountMissed: 0,
+            } as const
+          }),
+          scheduledExpiryRead(),
+        ])
 
-      return { retention, betaFeedbackTriage, reviewAnalysis }
+      return {
+        retention: scheduledExpiry ? { ...retention, scheduledExpiry } : retention,
+        betaFeedbackTriage,
+        reviewAnalysis,
+      }
     },
   }
 }

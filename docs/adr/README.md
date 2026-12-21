@@ -47,6 +47,7 @@ The operator-provisioning decision was renumbered from 0063 to [0065](0065-platf
 | [0074](0074-merchant-ai-consent-follows-the-notice.md)                    | Merchant AI consent follows the notice                          | accepted | —             |
 | [0075](0075-standing-ai-opt-in-renews-automatically.md)                   | A standing AI opt-in renews automatically                       | accepted | —             |
 | [0076](0076-staff-accounts-and-personal-portals.md)                       | Staff accounts and personal Portals                             | accepted | —             |
+| [0077](0077-property-reply-voice.md)                                      | Property reply voice by situation                               | accepted | —             |
 
 ## Archived decisions
 

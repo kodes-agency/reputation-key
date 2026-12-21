@@ -69,6 +69,61 @@ export function draftInText(draft: ReplyDraftSnapshot, text: string): ReplyDraft
 }
 
 /**
+ * The copies of the draft the server may hold, oldest first: the last
+ * acknowledged save, then every save sent after it whose answer has not come
+ * back (in flight, failed or lost on the way back — a failed save may have
+ * landed).
+ */
+export type ReplyHeldDrafts = ReadonlyArray<ReplyDraftSnapshot>
+
+const sameSnapshot = (left: ReplyDraftSnapshot, right: ReplyDraftSnapshot) =>
+  left.text === right.text && left.languageTag === right.languageTag
+
+/** A save was sent: its copy may now be the one held. A resend moves to the end. */
+export function heldAfterSaveSent(
+  held: ReplyHeldDrafts,
+  sent: ReplyDraftSnapshot,
+): ReplyHeldDrafts {
+  return [...held.filter((copy) => !sameSnapshot(copy, sent)), sent]
+}
+
+/**
+ * A save was acknowledged: the server holds it, and every copy sent before it
+ * is gone. Saves are sent one at a time, so later entries are still possible.
+ */
+export function heldAfterSaveLanded(
+  held: ReplyHeldDrafts,
+  landed: ReplyDraftSnapshot,
+): ReplyHeldDrafts {
+  const at = held.map((copy) => sameSnapshot(copy, landed)).lastIndexOf(true)
+  return at === -1 ? [landed] : held.slice(at)
+}
+
+/**
+ * The snapshot an ordinary save sends for the draft on screen.
+ *
+ * The draft's `languageTag` is the language the manager last asked for: the
+ * assist previews and adoptions run in it, and words that really change are
+ * saved in it. It is not a reason to rewrite words the server may already
+ * hold. `compareDraft` (`store.server.ts`) refuses an ordinary save of the
+ * same trimmed words under a different tag, so a language pick from the AI or
+ * template menu that retagged the saved words failed autosave, failed every
+ * flush retrying it and turned Submit off. A legacy draft saved with no tag,
+ * shown in a property default picked since, failed a plain Submit the same
+ * way. Words the server may hold keep that copy's exact tag, `null` included.
+ */
+export function draftToSave(
+  draft: ReplyDraftSnapshot,
+  held: ReplyHeldDrafts,
+): ReplyDraftSnapshot {
+  const words = draft.text.trim()
+  const copy = held.filter((candidate) => candidate.text.trim() === words).at(-1)
+  return copy === undefined || copy.languageTag === draft.languageTag
+    ? draft
+    : { ...draft, languageTag: copy.languageTag }
+}
+
+/**
  * What a regenerate row on the result tag asks for (row 18): the other
  * language's target, and the draft its answer is verified against
  * (`resolveSuggestedReplyLanguageTag` requires an explicit tag to match).

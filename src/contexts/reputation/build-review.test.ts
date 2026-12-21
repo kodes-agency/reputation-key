@@ -30,6 +30,11 @@ function setup() {
   const api = buildReviewContext({
     replyEffects: replyScopeEffects,
     publicationActorAuthority: async () => true,
+    scenarioVoiceAuthority: {
+      readBrand: async () => null,
+      confirmationKey: Buffer.alloc(32, 1),
+      authorize: async () => false,
+    },
     replyBrandProfiles: {
       isCurrentAiReplyBrandProfile: async () => true,
     },
@@ -102,11 +107,14 @@ describe('Review context build', () => {
       'checkDraft',
       'checkPublication',
       'delete',
+      'deliver',
       'draft',
       'editPublished',
       'getLibrary',
+      'inspectEdit',
       'listTemplates',
       'loadTemplate',
+      'previewTemplate',
       'reject',
       'resetTemplate',
       'retryPublish',
@@ -171,7 +179,11 @@ describe('Review context build', () => {
       'findMilestonesByReviewIds',
       'findReviewIdsByReplyStage',
       'findStatesByReviewIds',
+      // Version and eligibility metadata only: Inbox brackets the detail
+      // snippet read with it (reply-detail-inputs.port.server.ts).
+      'readReplyDetailInputs',
     ])
+    expect(api.lookups.reply.readReplyDetailInputs).toEqual(expect.any(Function))
     expect(Object.keys(api.lookups.review).sort()).toEqual([
       'findById',
       'findByIds',

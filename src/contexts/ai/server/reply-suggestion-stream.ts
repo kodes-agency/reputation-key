@@ -1,26 +1,22 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 import { z } from 'zod/v4'
+import { legacySuggestionFields } from './reply-suggestion-schema'
 import { getContainer } from '#/composition'
 import { headersFromContext } from '#/shared/auth/headers'
 import { resolveTenantContext } from '#/shared/auth/middleware'
 import { requireExecutionAllowed } from '#/shared/auth/execution-policy'
 import { catchUntagged, throwContextError } from '#/shared/auth/server-errors'
-import { reviewId } from '#/shared/domain/ids'
+import { propertyId, reviewId } from '#/shared/domain/ids'
 import { tracedHandler } from '#/shared/observability/traced-server-fn'
+import { draftCommandSchema } from '#/shared/reply/draft-session'
+import { draftChannelResponse } from './draft-channel.server'
 import { replyProgressResponse } from './reply-progress-stream.server'
 
 const requestSchema = z
   .object({
-    reviewId: z.uuid(),
-    tone: z.enum(['professional', 'friendly', 'casual']),
-    targetLanguage: z.discriminatedUnion('kind', [
-      z.object({ kind: z.literal('property_default') }).strict(),
-      z.object({ kind: z.literal('review_language') }).strict(),
-    ]),
-    idempotencyKey: z.uuid(),
+    ...legacySuggestionFields,
     intent: z.enum(['explicit', 'background']).default('explicit'),
-    trigger: z.enum(['draft', 'try_again', 'shorter', 'tone']).optional(),
     variation: z.number().int().nonnegative().safe().optional(),
     length: z.enum(['standard', 'short']).optional(),
     maxWords: z.number().int().min(8).max(80).optional(),
@@ -30,13 +26,42 @@ const requestSchema = z
 
 /** Separate raw Response transport; v1's DTO, RPC result and provider bytes are unchanged. */
 export const generateReplySuggestionStreamFn = createServerFn({ method: 'POST' })
-  .validator(requestSchema)
+  .validator(z.discriminatedUnion('v', [requestSchema, draftCommandSchema]))
   .handler(
     tracedHandler(
       async ({ data }) => {
         try {
           const ctx = await resolveTenantContext(await headersFromContext())
           const container = getContainer()
+          const usesReviewed = (propertyId: string) =>
+            container.aiPublicApi.usesReviewedDrafts?.({
+              organizationId: ctx.organizationId,
+              propertyId,
+            }) === true
+          if (data.v === 3) {
+            await requireExecutionAllowed({
+              actor: ctx,
+              action: 'reply.manage',
+              propertyId: propertyId(data.propertyId),
+            })
+            const sessions = usesReviewed(data.propertyId)
+              ? container.aiPublicApi.draftSessions
+              : undefined
+            const signal = getRequest().signal
+            return draftChannelResponse(
+              data,
+              async (sink) =>
+                sessions && !signal.aborted
+                  ? sessions.dispatch(data, ctx, sink)
+                  : {
+                      state: 'unavailable',
+                      nonce: data.nonce,
+                      generation: data.generation,
+                    },
+              async () => sessions?.disconnect(data, ctx),
+              signal,
+            )
+          }
           const id = reviewId(data.reviewId)
           const current =
             await container.reviewPublicApi.aiReviewSource.readCurrentSource({
@@ -54,6 +79,16 @@ export const generateReplySuggestionStreamFn = createServerFn({ method: 'POST' }
             action: 'ai.reply.generate',
             propertyId: current.source.propertyId,
           })
+          if (usesReviewed(current.source.propertyId))
+            return replyProgressResponse(
+              async () => ({
+                status: 'unavailable',
+                code: 'policy_unavailable',
+                retryAfterEpochMillis: null,
+              }),
+              data.intent,
+              getRequest().signal,
+            )
           const baseReplyStateRevision =
             await container.reviewPublicApi.aiReviewSource.readReplyStateRevision({
               organizationId: ctx.organizationId,

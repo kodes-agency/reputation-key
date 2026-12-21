@@ -126,6 +126,7 @@ type OneShotProviderFetchInput = Readonly<{
   parseRetryAfter(value: string | null): number | null
   validJsonContentType(value: string | null): boolean
   eventStream?: boolean
+  beforeDispatch?(): boolean
   onDispatch?(): void
   onSecondInvocation?(requestInfo: string | URL | Request, init?: RequestInit): void
   onInvalidJson?(bytes: Uint8Array, response: Response): void
@@ -272,6 +273,8 @@ export function createOneShotProviderFetch(input: OneShotProviderFetchInput): Re
     // Built before the flag: a header that cannot be derived is a request that was
     // never sent, not an ambiguous one.
     const outboundHeaders = input.outboundHeaders()
+    // Nothing asynchronous may intervene between this check and the one send.
+    if (input.beforeDispatch && !input.beforeDispatch()) throw input.invalidError()
     state.outboundFetchUsed = true
     const dispatched = dispatchOneShotProviderRequest(input, outboundHeaders)
     input.onDispatch?.()

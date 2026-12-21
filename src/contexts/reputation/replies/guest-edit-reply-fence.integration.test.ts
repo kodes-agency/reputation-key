@@ -11,6 +11,11 @@
 // These tests run the real use cases, command stores, publish worker and
 // reconciliation sweep (testing/reply-workflow-harness.ts). Google is the
 // witness: `google.sent` is every reply write that left RepKey.
+//
+// Legacy controls (v2 behaviour): the workflow harness installs the command
+// store without reviewed-publication checks, so commands send no reply pair or
+// guest input UUID. They stay as they are while the reviewed writer is off.
+// The reviewed counterparts are in guest-edit-reviewed-fence.integration.test.ts.
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Pool } from 'pg'
@@ -160,7 +165,7 @@ const sourceChangedFact = (reply: Reply) => ({
   cause: 'source_changed',
 })
 
-describe.sequential('a guest edit and the replies written before it (PostgreSQL)', () => {
+describe.sequential('a guest edit and the replies written before it (legacy control, PostgreSQL)', () => {
   describe('a reply awaiting approval', () => {
     it('returns to draft with the text its manager wrote, and the people waiting on it are told', async () => {
       const pending = await submitReply()
@@ -201,7 +206,7 @@ describe.sequential('a guest edit and the replies written before it (PostgreSQL)
       await syncSeesTheGuestEdit()
 
       await expect(harness.commands.approve(onScreen)).rejects.toMatchObject(
-        NOT_AWAITING_APPROVAL,
+        refusal('Reply status changed concurrently'),
       )
       expect(harness.google.sent).toEqual([])
     })

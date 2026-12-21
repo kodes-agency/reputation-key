@@ -10,7 +10,7 @@ const CHOICES = {
 }
 describe('template frame metadata activation', () => {
   it('keeps the exact served v1 metadata while B1 is dark', () => {
-    const historical = vi.spyOn(catalogue, 'getAiRuntimeCapability').mockReturnValue({
+    const historical = vi.spyOn(catalogue, 'runtimeBindingFor').mockReturnValue({
       ...catalogue.getAiRuntimeCapability('reply_drafting'),
       runtimeProfileVersion: 'reply-drafting-runtime-v1',
       operationProfileVersion: 'reply-suggestion-v1',
@@ -23,7 +23,7 @@ describe('template frame metadata activation', () => {
   })
   it('records the selected band when the catalogue deliberately serves v2', () => {
     const served = catalogue.getAiRuntimeCapability('reply_drafting')
-    const selected = vi.spyOn(catalogue, 'getAiRuntimeCapability').mockReturnValue({
+    const selected = vi.spyOn(catalogue, 'runtimeBindingFor').mockReturnValue({
       ...served,
       operationProfileVersion: 'reply-suggestion-v2',
       runtimeProfileVersion: 'reply-drafting-runtime-v2',

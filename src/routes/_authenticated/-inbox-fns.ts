@@ -44,6 +44,7 @@ export const inboxFns: InboxServerFns = {
   correctFeedbackHandlingOutcome: correctFeedbackHandlingOutcomeFn,
   checkReviewOnGoogle: checkReviewOnGoogleFn,
   generateReplySuggestion: generateReplySuggestionFn,
+  requestDraft: generateReplySuggestionFn,
   requestReviewAnalysisNow: requestReviewAnalysisNowFn,
   correctReviewMention: correctReviewMentionFn,
   getPortalPresence,

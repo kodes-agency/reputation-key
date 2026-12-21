@@ -183,6 +183,24 @@ function depsFor(journalBytes: string): RestoreVerifyDeps {
         approvalBundleSha256: 'c'.repeat(64),
         reportSha256: 'd'.repeat(64),
         applyReviewLifecycle: async () => {},
+        retireLibraryLinks: async () => ({
+          kind: 'inactive' as const,
+          inspection: {
+            remaining: 0,
+            malformed: 0,
+            held: 0,
+            orphaned: 0,
+            activeDependencies: 0,
+            voiceOnly: 0,
+          },
+        }),
+        rotateReplyInputs: async ({
+          id: runId,
+          generation,
+        }: {
+          id: string
+          generation: number
+        }) => ({ runId, generation, scanned: 0, rotated: 0 }),
         complete: async () => {},
       })),
     },
@@ -196,6 +214,14 @@ function depsFor(journalBytes: string): RestoreVerifyDeps {
     sweepGoogleImportLifecycle: async () => {},
     inspectRetentionBacklog: async () => ({}),
     sweepRetentionBacklog: async () => {},
+    inspectLibraryRetirement: async () => ({
+      remaining: 0,
+      malformed: 0,
+      held: 0,
+      orphaned: 0,
+      activeDependencies: 0,
+      voiceOnly: 0,
+    }),
     inspectRecoveryFence: async () => ZERO_RECOVERY,
     applyRecoveryFence: async () => ({
       id: randomUUID(),

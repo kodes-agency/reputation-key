@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type {
+  RestoreLibraryRetirementBinding,
   RestoreReviewLifecycleAuthority,
   RestoreReviewLifecycleRuntimeTarget,
 } from '#/shared/ops/restore-verify'
@@ -23,6 +24,11 @@ export type ReviewLifecycleRecoveryAuthorityFactory = Readonly<{
   createAuthority: (
     configuration: Readonly<{
       environmentConfirmation?: string
+      /**
+       * Composition's installed retirement binding, required for apply: null
+       * keeps a legacy inactive restore. Inspection never needs it.
+       */
+      libraryRetirement?: RestoreLibraryRetirementBinding | null
     }>,
   ) => RestoreReviewLifecycleAuthority
 }>
@@ -66,8 +72,12 @@ export function createReviewLifecycleRecoveryAuthorityFactory(
       ) {
         throw new Error('Confirm the restore environment with --yes closed-beta-v2')
       }
+      if (configuration.libraryRetirement === undefined) {
+        throw new Error('Reply library retirement binding is not wired')
+      }
       const executor = createRunReviewLifecycleRecoveryExecutor({
         environmentConfirmation: configuration.environmentConfirmation,
+        libraryRetirement: configuration.libraryRetirement,
         clock: deps.clock,
         createRunLifecycle: deps.createRunLifecycle,
         executions: deps.executions,

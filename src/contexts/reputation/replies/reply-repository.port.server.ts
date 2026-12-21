@@ -1,6 +1,7 @@
 // Review context — reply repository port
 // Per architecture: "Repository ports for all data access."
 
+import type { Tx } from '#/shared/outbox/commit'
 import type { Reply, ReplySource, ReplyStatus } from '../domain/review-types'
 import type {
   PersistedPublicationState,
@@ -85,6 +86,8 @@ export type ConditionalReplyUpdate = Readonly<{
   voiceDigest?: string | null
   voiceChoices?: Reply['voiceChoices']
   aiGenerated?: boolean
+  submittedInputVersion?: string | null
+  reviewedDetails?: readonly import('./reply-detail.contracts').ReplyDetailBlock[] | null
   submittedAt?: Date | null
   submittedBy?: string | null
   approvedBy?: string | null
@@ -116,6 +119,9 @@ export type DraftReplyContent = Readonly<{
   voiceDigest?: string | null
   voiceChoices?: Reply['voiceChoices']
 }>
+
+/** Lock the property inputs first and check the source after the Review lock. */
+export type DraftWriteGuard = (tx: Tx) => Promise<() => Promise<void>>
 
 export type ReplyRepository = Readonly<{
   findById(id: ReplyId, organizationId: OrganizationId): Promise<Reply | null>
@@ -217,21 +223,21 @@ export type ReplyRepository = Readonly<{
    * already has one (it was created after the caller looked): the insert never
    * rewrites an existing reply, whatever its status.
    */
-  createDraft(reply: Omit<Reply, 'createdAt' | 'updatedAt'>): Promise<Reply | null>
+  createDraft(
+    reply: Omit<Reply, 'createdAt' | 'updatedAt'>,
+    guard?: DraftWriteGuard,
+  ): Promise<Reply | null>
   /**
-   * Rewrite a draft or a rejected reply as a human-authored draft. The write
-   * is a compare-and-set on the `save_draft` precondition
-   * (reputation/domain/reply-command-preconditions.ts): `reply` must be a draft or a
-   * rejected reply with no open publication, and the row must still have its
-   * status, publication state and cycle (and its state revision, when the
-   * content asks for that fence). Null otherwise, with nothing written.
-   *
-   * An AI-assisted reply is saved over like any other, whether or not its AI
-   * draft binding is still current: a manager typing over AI text makes the
-   * reply theirs, and the save clears its AI provenance
-   * (reputation/domain/reply-ai-text.ts).
+   * Compare the exact predecessor under lock. An ordinary save keeps
+   * authorship and metadata on equal text, reopening a rejection once.
+   * A real edit or a guarded selection replaces its authorship.
    */
-  saveDraft(reply: Reply, content: DraftReplyContent, now?: Date): Promise<Reply | null>
+  saveDraft(
+    reply: Reply,
+    content: DraftReplyContent,
+    now?: Date,
+    guard?: DraftWriteGuard,
+  ): Promise<Reply | null>
   /**
    * Delete a never-authorized draft or rejected reply (true), or clear a
    * settled failed reply in place (its new revision). False when refused or

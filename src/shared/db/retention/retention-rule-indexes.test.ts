@@ -4,6 +4,10 @@ import { describe, expect, it } from 'vitest'
 import { RETENTION_RULES } from '#/composition/retention-rules'
 import * as schema from '../schema/migratable'
 import type { RetentionRule } from './execute-retention-rule'
+import {
+  REPLY_SELECTION_EXPIRY_INDEX,
+  REPLY_SELECTION_EXPIRY_ORDER,
+} from './reply-local-selection-retention'
 
 // Every batch of a retention rule is
 // `SELECT <key> FROM <table> WHERE <ts> < $1 [AND extra] ORDER BY <ts> LIMIT n`
@@ -145,5 +149,24 @@ describe('retention rule indexes', () => {
     expect(
       Object.keys(NOT_LED_BY_TIMESTAMP).filter((subject) => !subjects.has(subject)),
     ).toEqual([])
+  })
+
+  // Local selection expiry is its own statement, not a registry rule: it walks
+  // the table in (expires_at, selection_id) order and resumes after the last
+  // row it visited, so a held row never makes a later batch read it again.
+  it('serves local selection expiry from an index in exactly its walk order', () => {
+    const model = tables.get('reply_local_selections')
+    const index = model
+      ? getTableConfig(model).indexes.find(
+          ({ config }) => config.name === REPLY_SELECTION_EXPIRY_INDEX,
+        )
+      : undefined
+
+    expect({
+      columns: index?.config.columns.map((column) =>
+        'name' in column ? column.name : undefined,
+      ),
+      partial: index?.config.where !== undefined,
+    }).toEqual({ columns: [...REPLY_SELECTION_EXPIRY_ORDER], partial: false })
   })
 })

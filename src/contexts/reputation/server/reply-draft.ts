@@ -3,22 +3,28 @@
 import { createServerFn } from '@tanstack/react-start'
 import { setResponseHeader } from '@tanstack/react-start/server'
 import { tracedHandler } from '#/shared/observability/traced-server-fn'
-import { replyId, reviewId } from '#/shared/domain/ids'
-import { approveReplyDto, submitReplyDto, draftReplyDto } from './reply-read'
-import { runReplyCommand } from './reply-command'
+import { reviewId } from '#/shared/domain/ids'
+import {
+  approveReplyDto,
+  submitReplyDto,
+  draftCommandDto,
+  editCommandDto,
+} from './reply-read'
+import { reviewedReferences, runReplyCommand } from './reply-command'
 
 // ── draftReply ───────────────────────────────────────────────────────
 
 export const draftReplyFn = createServerFn({ method: 'POST' })
-  .validator(draftReplyDto)
+  .validator(draftCommandDto)
   .handler(
     tracedHandler(
       async ({ data }) => {
         setResponseHeader('Cache-Control', 'private, no-store, max-age=0')
         setResponseHeader('Pragma', 'no-cache')
         setResponseHeader('Expires', '0')
-        return runReplyCommand((reply, ctx) =>
-          reply.draft(
+        return runReplyCommand(async (reply, ctx) => {
+          if ('kind' in data) return reply.deliver(data, ctx)
+          return reply.draft(
             {
               reviewId: reviewId(data.reviewId),
               text: data.text,
@@ -28,8 +34,8 @@ export const draftReplyFn = createServerFn({ method: 'POST' })
               measurementGenerationId: data.measurementGenerationId,
             },
             ctx,
-          ),
-        )
+          )
+        })
       },
       'POST',
       'review.draftReply',
@@ -45,7 +51,11 @@ export const submitReplyFn = createServerFn({ method: 'POST' })
       async ({ data }) =>
         runReplyCommand((reply, ctx) =>
           reply.submit(
-            { reviewId: reviewId(data.reviewId), measurement: data.measurement },
+            {
+              reviewId: reviewId(data.reviewId),
+              measurement: data.measurement,
+              ...reviewedReferences(data),
+            },
             ctx,
           ),
         ),
@@ -65,14 +75,7 @@ export const approveReplyFn = createServerFn({ method: 'POST' })
           reply.approve(
             {
               reviewId: reviewId(data.reviewId),
-              ...(data.expectedReply === undefined
-                ? {}
-                : {
-                    expectedReply: {
-                      id: replyId(data.expectedReply.id),
-                      stateRevision: data.expectedReply.stateRevision,
-                    },
-                  }),
+              ...reviewedReferences(data),
             },
             ctx,
           ),
@@ -88,16 +91,29 @@ export const approveReplyFn = createServerFn({ method: 'POST' })
 // duplicate is possible). Mirrors approveReplyFn's permission and error shape.
 
 export const editPublishedReplyFn = createServerFn({ method: 'POST' })
-  .validator(draftReplyDto)
+  .validator(editCommandDto)
   .handler(
     tracedHandler(
-      async ({ data }) =>
-        runReplyCommand((reply, ctx) =>
-          reply.editPublished(
+      async ({ data }) => {
+        setResponseHeader('Cache-Control', 'private, no-store, max-age=0')
+        return runReplyCommand(async (reply, ctx) => {
+          if ('kind' in data) {
+            if (data.kind === 'preview_edit') return reply.inspectEdit(data, ctx)
+            return reply.editPublished(
+              {
+                reviewId: reviewId(data.reviewId),
+                text: data.reviewedResult,
+                reviewed: data,
+              },
+              ctx,
+            )
+          }
+          return reply.editPublished(
             { reviewId: reviewId(data.reviewId), text: data.text },
             ctx,
-          ),
-        ),
+          )
+        })
+      },
       'POST',
       'review.editPublishedReply',
     ),

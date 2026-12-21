@@ -14,7 +14,10 @@ import {
 // makes both easier to understand."
 
 import type { Container } from './composition'
-import { RETENTION_RULES } from './composition/retention-rules'
+import {
+  installedLibraryRetirement,
+  RETENTION_RULES,
+} from './composition/retention-rules'
 import {
   assertContainerCanBuild,
   containerLifecycleState,
@@ -79,6 +82,7 @@ import {
   createScheduledRetentionSweepHandler,
   JOB_NAME as RETENTION_SWEEP_JOB_NAME,
 } from '#/shared/jobs/retention-sweep.job'
+import { REPLY_SELECTION_RETENTION } from '#/shared/db/retention/reply-local-selection-retention'
 import {
   createQuarantineTtlSweepHandler,
   JOB_NAME as QUARANTINE_TTL_JOB_NAME,
@@ -417,6 +421,9 @@ export async function bootstrap(
 
   // ── Retention sweep (BQC-1.6: bounded, evidence-backed, daily) ──────
   const retentionSweepHandler = createScheduledRetentionSweepHandler({
+    replySelectionRetention: REPLY_SELECTION_RETENTION,
+    // Inert (null) until the separate owner-approved retirement deployment.
+    replyLibraryRetirement: installedLibraryRetirement(),
     db: container.db,
     clock: container.clock,
     rules: RETENTION_RULES,

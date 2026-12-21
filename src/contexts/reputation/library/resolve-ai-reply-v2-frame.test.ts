@@ -32,6 +32,8 @@ function deps(
     closingOrder: [1, 0, 2],
   }))
   const repository: ReplyLibraryRepository = {
+    scenarioCommand: vi.fn(),
+    templateLoadGuard: vi.fn(),
     loadSnapshot: vi.fn(async () => ({
       propertyName: 'Harbor House',
       defaultReplyLanguage: 'en-Latn-US',

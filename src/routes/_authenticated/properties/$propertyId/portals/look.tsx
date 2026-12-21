@@ -7,7 +7,7 @@ import { roleUnavailable } from '#/shared/auth/route-notice'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { can } from '#/shared/domain/permissions'
 import { gateControlledRoute } from '#/shared/shell-context/remembered-route-gate'
-import { portalKeys } from '#/shared/queries/query-keys'
+import { portalKeys, reviewKeys } from '#/shared/queries/query-keys'
 import { useCapabilities } from '#/shared/hooks/useCapabilities'
 import { useTakeDownImage } from './-portal-media-takedown'
 import { usePermissions } from '#/shared/hooks/usePermissions'
@@ -106,7 +106,10 @@ function PropertyLookRoute() {
   // The name alone, for a property that has none yet: the page opens once it is saved.
   const saveDisplayName = useActionMutation(savePropertyPublicDisplayName, {
     successMessage: 'Public display name saved',
-    invalidateKeys: [portalKeys.propertyExperience(propertyId)],
+    invalidateKeys: [
+      portalKeys.propertyExperience(propertyId),
+      reviewKeys.replyLibrary(propertyId),
+    ],
   })
   const saveLocales = useActionMutation(savePropertyDefaultGuestLocales, {
     // New portals read them in the New portal dialog.

@@ -1,6 +1,7 @@
 // The gateway and admission authority run in process. PostgreSQL owns permits
 // and budget settlement; the gateway releases output only after settlement.
 
+import type { AiRuntimePolicySource } from '#/shared/merchant-ai-notice/ai-runtime-capability-contract'
 import type { Pool } from 'pg'
 import type { Env } from '#/shared/config/env'
 import { createCld3ReplyLanguageDetector } from '#/shared/ai-reply-language-verifier'
@@ -18,6 +19,7 @@ import {
   settlementPermitOf,
   type AiExecutionAdmissionAuthority,
 } from '#/shared/ai-provider-control/execution-admission'
+import { currentDraftAttempt } from '#/contexts/ai/reply/draft-attempt-check.server'
 import { createAiExecutionAdmissionAdapter } from '#/contexts/ai/execution/ai-execution-admission.adapter.server'
 import { createAiGatewayRoutePreparer } from '#/shared/ai-provider-control/route-preparer'
 import { createOpenAiConnector } from '#/shared/ai-provider-control/openai-connector'
@@ -130,6 +132,7 @@ function assertLocalProviderOriginAllowed(env: Env): void {
  */
 export function createAiEgressRuntime(
   input: Readonly<{
+    runtimePolicy?: AiRuntimePolicySource
     env: Env
     pool: Pool
     clock: () => Date
@@ -174,7 +177,12 @@ export function createAiEgressRuntime(
     )
 
     const admission = inProcessAdmissionClient(
-      createAiExecutionAdmissionAdapter({ pool: input.pool, now: input.clock }),
+      createAiExecutionAdmissionAdapter({
+        runtimePolicy: input.runtimePolicy,
+        pool: input.pool,
+        now: input.clock,
+        currentReplyStage: currentDraftAttempt,
+      }),
     )
 
     const connector = createOpenAiConnector({
@@ -195,6 +203,7 @@ export function createAiEgressRuntime(
     )
 
     const preparer = createAiGatewayRoutePreparer({
+      runtimePolicy: input.runtimePolicy,
       providers,
       safetyIdentifierKey: safety.key,
       replyLanguageDetector: await createCld3ReplyLanguageDetector(),

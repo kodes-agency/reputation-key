@@ -96,7 +96,7 @@ describe('PR5 immutable AI execution catalogues', () => {
     )
   })
 
-  it('pins the one global routing row, the two served profiles and the isolated canary', () => {
+  it('pins the one global routing row, the served profiles, isolated canary and unserved drafting pair', () => {
     expect(AI_ROUTING_POLICY).toEqual({
       version: 1,
       region: 'global',
@@ -107,16 +107,22 @@ describe('PR5 immutable AI execution catalogues', () => {
       'review-analysis-v3',
       'reply-suggestion-v2',
       'synthetic-canary-v1',
+      'reply-scenario-v1',
+      'reply-suggestion-v3',
     ])
     expect(AI_OPERATION_PROFILES.map((profile) => profile.capability)).toEqual([
       'review_analysis',
       'reply_drafting',
       null,
+      'reply_drafting',
+      'reply_drafting',
     ])
     expect(AI_OPERATION_PROFILES.map((profile) => profile.gatewayPath)).toEqual([
       '/v1/review-analysis',
       '/v1/reply-suggestion',
       'internal:synthetic-canary',
+      '/v1/reply-suggestion',
+      '/v1/reply-suggestion',
     ])
     expect(
       AI_OPERATION_PROFILES.map((profile) => [
@@ -127,6 +133,8 @@ describe('PR5 immutable AI execution catalogues', () => {
       ['review-analysis-v3', 'private-beta-global-v2'],
       ['reply-suggestion-v2', 'private-beta-global-v3'],
       ['synthetic-canary-v1', 'private-beta-global-v2'],
+      ['reply-scenario-v1', 'private-beta-global-v2'],
+      ['reply-suggestion-v3', 'private-beta-global-v2'],
     ])
   })
 
@@ -199,6 +207,30 @@ describe('PR5 immutable AI execution catalogues', () => {
         requestDeadlineMs: 70_000,
         executionLeaseMs: 120_000,
       },
+      {
+        profileVersion: 'reply-scenario-v1',
+        sourceByteLimit: 16_384,
+        providerPayloadByteLimit: 57_344,
+        preparedRequestByteLimit: 131_072,
+        responseByteLimit: 131_072,
+        maxOutputTokens: 2_048,
+        reasoningEffort: 'low',
+        providerDeadlineMs: 10_000,
+        requestDeadlineMs: 70_000,
+        executionLeaseMs: 120_000,
+      },
+      {
+        profileVersion: 'reply-suggestion-v3',
+        sourceByteLimit: 16_384,
+        providerPayloadByteLimit: 57_344,
+        preparedRequestByteLimit: 131_072,
+        responseByteLimit: 131_072,
+        maxOutputTokens: 4_096,
+        reasoningEffort: 'medium',
+        providerDeadlineMs: 18_000,
+        requestDeadlineMs: 70_000,
+        executionLeaseMs: 120_000,
+      },
     ])
   })
 
@@ -212,6 +244,23 @@ describe('PR5 immutable AI execution catalogues', () => {
       AI_ROUTE_OUTPUT_JSON_SCHEMAS['reply-suggestion-v2'],
     )
     expect(canary?.capabilityRuntimeProfileVersion).toBeNull()
+    for (const [index, version, name] of [
+      [3, 'reply-scenario-v1', 'reply_scenario_v1'],
+      [4, 'reply-suggestion-v3', 'reply_body_v3'],
+    ] as const) {
+      expect(AI_OPERATION_PROFILES[index]).toMatchObject({
+        profileVersion: version,
+        outputSchemaName: name,
+        outputSchema: AI_ROUTE_OUTPUT_JSON_SCHEMAS[version],
+        callerRole: 'web',
+        purpose: 'ai.generate_reply',
+        capabilityRuntimeProfileVersion: 'reply-drafting-runtime-v3',
+        artifactAttestations: {
+          sentenceProfile: 'review-sentences-v1',
+          replyInputRedactionDigest: expect.stringMatching(/^[0-9a-f]{64}$/),
+        },
+      })
+    }
 
     for (const entry of AI_OPERATION_PROFILES) {
       expect(entry.outputSchemaDigest).toBe(

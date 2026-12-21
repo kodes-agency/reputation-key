@@ -155,10 +155,10 @@ change the hand-written migrations have made since.
 Edit `db-constructs.sql` directly for functions, triggers, EXCLUDE constraints,
 and DDL on Better Auth tables; its parser derives the register, and the
 migration that changes one restates it (below). Put every construct expressible
-by Drizzle in the model instead. The exception is a trigger on a table a later
-migration creates: `0001` copies `db-constructs.sql` byte for byte and runs
-before that table exists, so the trigger is stated only in its migration and
-covered by the canonical dump, as `0069` does for the Response Target exclusions.
+by Drizzle in the model instead. If a function or trigger depends on a table or
+column created after `0001`, state it only in its migration. The canonical dump
+covers these constructs, including the Response Target exclusions (`0069`) and
+the reply input rotation rule (`0180`).
 
 An index on a continuously written table uses `CREATE INDEX CONCURRENTLY` in a
 file headed `-- migrate:nontransactional` containing that one build, and is
@@ -374,21 +374,38 @@ A table with one owner is written only from the owner's files: `eslint-rules/sch
 
 ## Editable reply data
 
-Migrations 0166–0174 add the storage for per-property choices, staged operations,
-review source versions, and draft and publication evidence. Earlier replies
-keep their existing identity and approval window. No staged operation or
-selection is written by the served application. The current review writer can
-signal a lapse in source continuity on an already versioned row. Nothing fills
-missing versions during migration.
+`schema/reply-delivery-columns.ts` and `schema/reply-local-selections.schema.ts`
+describe the draft origin, approval and local selection records. Migrations
+0169–0174 allow the served writer to keep working during expansion.
 
-0175 widens the two checks for ordered repair codes on the new columns.
-The journal treats the constraint replacements as a contract. Verify both
-running images at deployment. 0176 validates the checks separately.
-After compatibility checks, 0177–0179 make each draft stage, first attempt and
-repair unique. 0180 versions new sources and rotates the version when a review
-changes or its serving window lapses. Existing rows get a version on their next
-write or through the [scoped operator command](../../../docs/operations/operator-commands.md).
-Only the selection and delivery protections remain isolated rehearsal fixtures.
+0175 widens the checks on both ordered repair lists for staged written
+drafts. It replaces two checks in one transaction. The journal treats the
+constraint drops as a contraction, so the usual web and worker compatibility
+preflight applies. 0176 validates both checks separately. Keep the SQL lists
+in the order of `REPLY_REPAIR_FAULTS` when adding new repair reasons.
+
+0177–0179 build the three unique stage indexes concurrently. They enforce one
+operation per stage and actor request, one first operation per request, and one
+repair per writer operation. 0180 installs the source version default, rotation
+trigger and `NOT VALID` null check together. Existing null versions stay eligible
+for the bounded backfill until they are next updated. Record the successful
+backfill report before validating the null check. Both the unique indexes and
+source rotation require the verified compatibility deployment on web and worker.
+
+0181 builds the composite source key concurrently. 0182 attaches it, binds
+each selection to the current source, and installs the triggers that remove
+selections on rotation or lapse and shorten their expiry with the source.
+0183 validates the foreign key. 0184 adds complete v5 provenance and tracks
+changes to reviewed inputs, adoption and local details in the Reply revision
+and adoption triggers. Existing template writes and v2 provenance remain
+available for legacy replies. 0186 adds v3 measurements with a fixed unrecorded
+rating band and null case. 0185 and 0187 validate their respective checks.
+
+`ai/draft-measurement-authority.ts` scopes a generation to its admitted
+writer and any valid repair. `ai/draft-measurement-assignment.ts` follows a
+saved generation across reply revisions. `ai/draft-measurement-report.ts`
+also counts charged stages that produced no visible draft. Local-only
+actions create no operation or provider measurement.
 
 ## Verification
 

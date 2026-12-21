@@ -121,7 +121,7 @@ describe('digests that stored operations and provenance carry', () => {
     expect(actual).toBe(recorded)
   })
 
-  it('keeps every served operation profile digest', () => {
+  it('keeps every registered operation profile digest', () => {
     expect(
       Object.fromEntries(
         AI_OPERATION_PROFILES.map((profile) => [
@@ -134,6 +134,10 @@ describe('digests that stored operations and provenance carry', () => {
         '34bb6ef036fda96a1787a4efd4e513d99cc5671b6157ca373fab7699443b0a39',
       'reply-suggestion-v2':
         'bf58d58b26568b62ff23911fc978abab6f961b20327ec5cea452fd094e261a22',
+      'reply-scenario-v1':
+        '7448c6c9ee534657e25f1045893bc792df2973ab918b91947cbb87c4b6e49bdb',
+      'reply-suggestion-v3':
+        'ed5551fe5321fe7a14af938222829f9d893de4463653143edbae348a09276240',
       'synthetic-canary-v1':
         '6f986a1fe771b2d92d7e16acc09e39cc63aaba4a4f6a9203ad61a0412189f9f5',
     })

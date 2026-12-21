@@ -19,6 +19,7 @@ import type {
 } from './reply-lookup.port.server'
 import type { FeedbackContentFilter } from './feedback-lookup.port.server'
 import type { InboxItemReplyState } from '../domain/inbox-types'
+import type { ReadReplyDetailInputs } from '../reviews/reply-detail-inputs.port.server'
 
 /**
  * Guest-owned feedback/rating reads. `findResponseSnippetsByIds` reads the
@@ -128,6 +129,16 @@ export type ReplyLookupSource = Readonly<{
       }>
     >
   >
+}>
+
+/**
+ * Review's reply detail input metadata read, required beside
+ * `ReplyLookupSource` on the reply source. Inbox hands it to the detail use
+ * case only; queue and count reads never see it.
+ */
+export type ReplyDetailInputsLookupSource = Readonly<{
+  readReplyDetailInputs: ReadReplyDetailInputs
+  readReplyEditor?: import('../replies/reply-editor-inputs.contracts').ReadReplyEditor
 }>
 
 /** Structural shape the review repository rows satisfy (metadata only). */

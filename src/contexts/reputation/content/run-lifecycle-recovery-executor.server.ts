@@ -7,6 +7,12 @@ import {
 import { CLOSED_BETA_RAILWAY_ENVIRONMENT_NAME } from '#/shared/release/railway-deployment-profile'
 import type { RecoveryFenceInput, RecoveryFenceResult } from '#/shared/ops/recovery-fence'
 import type {
+  RestoreLibraryRetirementBinding,
+  RestoreLibraryRetirementStep,
+} from '#/shared/ops/restore-verify'
+import type {
+  ReplyInputRecovery,
+  ReplyLibraryRetirementCompletion,
   ReviewLifecycleRecoveryExecutionAuthorityInput,
   ReviewLifecycleRecoveryExecutionIdentity,
   ReviewLifecycleRecoveryExecutionStore,
@@ -41,6 +47,12 @@ export type AdmittedReviewLifecycleRecoveryExecutor = Readonly<{
   approvalBundleSha256: string
   reportSha256: string
   applyReviewLifecycle: () => Promise<void>
+  retireLibraryLinks: (
+    result: RecoveryFenceResult,
+  ) => Promise<RestoreLibraryRetirementStep>
+  rotateReplyInputs: (
+    result: RecoveryFenceResult,
+  ) => ReturnType<ReviewLifecycleRecoveryExecutionStore['rotateReplyInputs']>
   complete: (result: RecoveryFenceResult) => Promise<void>
 }>
 
@@ -80,6 +92,70 @@ async function drainLifecycle(
   } while (checkpoint != null)
 }
 
+function certifies(step: RestoreLibraryRetirementStep): boolean {
+  return (
+    step.kind === 'retired' &&
+    step.run.outcome === 'certified' &&
+    step.run.residual?.remaining === 0
+  )
+}
+
+/** Runs the required step once per admission; inactive only without a binding. */
+function libraryRetirementStep(
+  binding: RestoreLibraryRetirementBinding | null,
+  executions: ReviewLifecycleRecoveryExecutionStore,
+  identity: ReviewLifecycleRecoveryExecutionIdentity,
+  clock: () => Date,
+) {
+  let done: Readonly<{
+    recovery: ReplyInputRecovery
+    step: RestoreLibraryRetirementStep
+  }> | null = null
+  return {
+    run: async (recovery: ReplyInputRecovery): Promise<RestoreLibraryRetirementStep> => {
+      const step: RestoreLibraryRetirementStep =
+        binding === null
+          ? {
+              kind: 'inactive',
+              inspection: await executions.inspectLibraryRetirement(recovery),
+            }
+          : {
+              kind: 'retired',
+              run: await executions.retireLibraryLinks({ ...recovery, binding, clock }),
+            }
+      done = { recovery, step }
+      if (step.kind === 'retired' && !certifies(step)) {
+        await executions
+          .fail({
+            ...identity,
+            errorCode: `library_retirement_${step.run.code ?? 'retirement_residual'}`,
+          })
+          .catch(() => {})
+      }
+      return step
+    },
+    /** The completion check this recovery earned, or a refusal. */
+    require: (recovery: ReplyInputRecovery): ReplyLibraryRetirementCompletion => {
+      if (done === null) {
+        throw new Error('Reply library retirement step has not run for this recovery')
+      }
+      if (
+        done.recovery.recoveryCompletedAt.getTime() !==
+        recovery.recoveryCompletedAt.getTime()
+      ) {
+        throw new Error('Reply library retirement ran for another recovery result')
+      }
+      if (done.step.kind === 'inactive') return 'inactive'
+      if (!certifies(done.step)) {
+        throw new Error(
+          'Reply library retirement did not certify; the receipt stays open',
+        )
+      }
+      return 'certified'
+    },
+  }
+}
+
 /**
  * Restore-only lifecycle execution. The typed environment confirmation precedes
  * admission; frozen evidence and durable checkpoints bind the original pass.
@@ -97,12 +173,17 @@ export function createRunReviewLifecycleRecoveryExecutor(
     >
     createRunLifecycle: CreateRunLifecycle
     executions: ReviewLifecycleRecoveryExecutionStore
+    /** Composition's installed retirement binding; null keeps a legacy inactive restore. */
+    libraryRetirement: RestoreLibraryRetirementBinding | null
   }>,
 ): RunReviewLifecycleRecoveryExecutor {
   return {
     admit: async (target) => {
       if (deps.environmentConfirmation !== CLOSED_BETA_RAILWAY_ENVIRONMENT_NAME) {
         throw new Error('Confirm the restore environment with --yes closed-beta-v2')
+      }
+      if (deps.libraryRetirement === undefined) {
+        throw new Error('Reply library retirement binding is not wired')
       }
       const { request, authority } = await deps.prepare(target)
       const evaluatedAt = new Date(request.lifecycle.evaluatedAt)
@@ -195,6 +276,21 @@ export function createRunReviewLifecycleRecoveryExecutor(
         generation: identity.recoveryGeneration,
       }
 
+      function checkedRecovery(result: RecoveryFenceResult) {
+        if (
+          result.id !== identity.recoveryRunId ||
+          result.generation !== identity.recoveryGeneration
+        ) {
+          throw new Error('Recovery result does not match the approved recovery tuple')
+        }
+        return { ...identity, recoveryCompletedAt: result.completedAt }
+      }
+      const retirement = libraryRetirementStep(
+        deps.libraryRetirement,
+        deps.executions,
+        identity,
+        deps.clock,
+      )
       return {
         recoveryInput,
         expired: execution.reportExpired,
@@ -243,17 +339,18 @@ export function createRunReviewLifecycleRecoveryExecutor(
             throw error
           }
         },
+        retireLibraryLinks: async (result) => retirement.run(checkedRecovery(result)),
+        rotateReplyInputs: async (result) => {
+          const recovery = checkedRecovery(result)
+          retirement.require(recovery)
+          return deps.executions.rotateReplyInputs(recovery)
+        },
         complete: async (result) => {
-          if (
-            result.id !== identity.recoveryRunId ||
-            result.generation !== identity.recoveryGeneration
-          ) {
-            throw new Error('Recovery result does not match the approved recovery tuple')
-          }
+          const recovery = checkedRecovery(result)
           await deps.executions.complete({
-            ...identity,
-            recoveryCompletedAt: result.completedAt,
+            ...recovery,
             recoveryReplayed: result.replayed,
+            libraryRetirement: retirement.require(recovery),
           })
         },
       }

@@ -1,0 +1,159 @@
+{
+  "version": "case-templates-v1",
+  "templates": [
+    {
+      "id": "case.serious",
+      "revision": 2,
+      "case": "serious",
+      "registers": ["formal", "neutral"],
+      "openings": ["acknowledgement"],
+      "order": null,
+      "text": {
+        "en-Latn": {
+          "text": "We are concerned by what you have described. We take it seriously and would like to look into it carefully.",
+          "review": "provisional"
+        },
+        "es-Latn": {
+          "text": "Nos preocupa lo que nos cuenta. Nos lo tomamos muy en serio y quisiéramos revisar la situación con cuidado.",
+          "review": "provisional"
+        },
+        "bg-Cyrl": {
+          "text": "Това, което описвате, ни тревожи. Приемаме го сериозно и бихме искали да проверим внимателно случая.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "case.money",
+      "revision": 3,
+      "case": "money",
+      "registers": ["formal", "neutral"],
+      "openings": ["regret"],
+      "order": null,
+      "text": {
+        "en-Latn": {
+          "text": "We are sorry about the billing issue you described. We would like to review the details.",
+          "review": "provisional"
+        },
+        "es-Latn": {
+          "text": "Lamentamos el inconveniente con el cobro que menciona. Nos gustaría revisar los detalles con atención.",
+          "review": "provisional"
+        },
+        "bg-Cyrl": {
+          "text": "Съжаляваме за неудобството и бихме искали да проверим какво се е случило със сумата, за която пишете.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "case.complaint",
+      "revision": 2,
+      "case": "complaint",
+      "registers": ["formal", "neutral"],
+      "openings": ["regret"],
+      "order": null,
+      "text": {
+        "en-Latn": {
+          "text": "We are sorry to hear about the problem you described. We would like to look into what happened and see what we can improve.",
+          "review": "provisional"
+        },
+        "es-Latn": {
+          "text": "Lamentamos el problema que nos describe. Nos gustaría revisar lo ocurrido para entender mejor la situación y saber qué podemos mejorar.",
+          "review": "provisional"
+        },
+        "bg-Cyrl": {
+          "text": "Съжаляваме за трудностите, които описвате. Бихме искали да проверим какво се е случило и да разберем какво можем да подобрим.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "case.mixed",
+      "revision": 3,
+      "case": "mixed",
+      "registers": ["formal", "neutral"],
+      "openings": ["acknowledgement"],
+      "order": "issue_first",
+      "text": {
+        "en-Latn": {
+          "text": "We understand your concern and are sorry for the trouble. We would like to look into what happened. We also appreciate hearing what you enjoyed.",
+          "review": "provisional"
+        },
+        "es-Latn": {
+          "text": "Entendemos lo que nos señala y sentimos las molestias. Nos gustaría revisar lo ocurrido. También le agradecemos que nos cuente qué le gustó.",
+          "review": "provisional"
+        },
+        "bg-Cyrl": {
+          "text": "Разбираме, че не всичко е минало добре. Съжаляваме за това и бихме искали да проверим какво се е случило. Благодарим Ви и за добрите думи.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "case.praise-with-issue",
+      "revision": 2,
+      "case": "praise_with_issue",
+      "registers": ["formal", "neutral"],
+      "openings": ["acknowledgement", "thanks"],
+      "order": "praise_first",
+      "text": {
+        "en-Latn": {
+          "text": "Thank you for the kind words. We are sorry about the inconvenience you mentioned and would like to look into it.",
+          "review": "provisional"
+        },
+        "es-Latn": {
+          "text": "Gracias por sus amables palabras. Lamentamos la molestia que menciona y nos gustaría revisar lo ocurrido con atención.",
+          "review": "provisional"
+        },
+        "bg-Cyrl": {
+          "text": "Благодарим Ви за добрите думи. Съжаляваме за неудобството, което споменавате, и бихме искали да проверим какво се е случило.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "case.praise",
+      "revision": 2,
+      "case": "praise",
+      "registers": ["formal", "neutral"],
+      "openings": ["thanks"],
+      "order": null,
+      "text": {
+        "en-Latn": {
+          "text": "Thank you for taking the time to tell us what you enjoyed. Your kind words mean a lot to our team.",
+          "review": "provisional"
+        },
+        "es-Latn": {
+          "text": "Gracias por tomarse el tiempo de contarnos lo que le gustó. Sus amables palabras significan mucho para nuestro equipo.",
+          "review": "provisional"
+        },
+        "bg-Cyrl": {
+          "text": "Благодарим Ви, че споделихте какво Ви е харесало. Добрите Ви думи означават много за нашия екип.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "case.unclear",
+      "revision": 3,
+      "case": "unclear",
+      "registers": ["formal", "neutral"],
+      "openings": ["neutral", "acknowledgement"],
+      "order": null,
+      "text": {
+        "en-Latn": {
+          "text": "We appreciate you taking the time to write to us.",
+          "review": "provisional"
+        },
+        "es-Latn": {
+          "text": "Agradecemos que se haya tomado el tiempo de escribirnos.",
+          "review": "provisional"
+        },
+        "bg-Cyrl": {
+          "text": "Благодарим Ви, че отделихте време да ни пишете.",
+          "review": "provisional"
+        }
+      }
+    }
+  ]
+}

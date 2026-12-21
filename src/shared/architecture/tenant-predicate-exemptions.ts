@@ -635,6 +635,27 @@ export const TENANT_PREDICATE_EXEMPTIONS: readonly TenantPredicateExemption[] = 
     category: 'LEGITIMATE-GLOBAL',
   },
   {
+    file: 'src/contexts/reputation/content/reply-input-recovery.server.ts',
+    symbol: 'anyReplyInputAuthority',
+    reason:
+      'Admitted isolated recovery must refuse a missing rotation checkpoint if any source retains a version or recovery marker. The database-wide probe returns only existence.',
+    category: 'LEGITIMATE-GLOBAL',
+  },
+  {
+    file: 'src/contexts/reputation/content/reply-input-recovery.server.ts',
+    symbol: 'anySurvivingLocalSelection',
+    reason:
+      'A restored database cannot reopen while a local selection survives under any tenant. The final recovery check reads at most one constant and returns only existence.',
+    category: 'LEGITIMATE-GLOBAL',
+  },
+  {
+    file: 'src/contexts/reputation/content/reply-input-maintenance.server.ts',
+    symbol: 'listUnrotatedReplyInputs',
+    reason:
+      'The admitted recovery checks a bounded page of surviving source IDs across tenants and repeats from the start before completion.',
+    category: 'LEGITIMATE-GLOBAL',
+  },
+  {
     file: 'src/contexts/reputation/content/source-content-lifecycle-store.server.ts',
     symbol: 'selectLockedLifecycleRows',
     reason:

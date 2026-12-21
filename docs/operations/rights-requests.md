@@ -99,22 +99,50 @@ pseudonym, but not the one the erasure wrote.
   operations, draft measurements, cost windows); the merchant consent evidence
   stays. Apply refuses while an AI authorization is enabled, an enrollment is
   active or an AI operation is in flight. `organization` with `out=<dir>` writes
-  two files under `<dir>/ai/`: `review-analysis-mentions.json` (topic, polarity,
-  strength, cause phrases and the sentence numbers that state each) and
-  `review-analysis-mention-corrections.json` (the manager corrections). Only
-  allowlisted columns leave, never review text. Only the analysis the product
-  still serves is exported: retired, revoked or expired generations are left
-  out. `access` does not run this executor: an access request covers the
-  requester's own records, and this analysis is the Organization's derived
-  data.
-- **review** (`access`, `organization`): the version 2 export includes manager
-  replies and their origin kind, publication authorizations and attempts, the
-  layered library, per-property choices, confirmed contact and signer details,
-  and rotation order. Active local selections on internal replies include their
-  route and expiry. Omit reversible choices, template links and expired
-  selections that could reveal the guest's rating. Provider-mirrored replies,
-  review source content, reply observations, provider identifiers and operation
-  keys are never exported. On
+  four files under `<dir>/ai/`, read from one repeatable-read snapshot:
+  `review-analysis-mentions.json` (topic, polarity, strength, cause phrases and
+  the sentence numbers that state each) and
+  `review-analysis-mention-corrections.json` (the manager corrections), which
+  hold only the analysis the product still serves (retired, revoked or expired
+  generations are left out); and `draft-measurements.json` and
+  `draft-measurement-links.json` for Reply Drafting usage measurement. Only
+  allowlisted columns leave, never review or reply text.
+
+  `draft-measurements.json` holds each retained generation once, for a Property
+  whose Reply Drafting consent is enabled now and whose operation sits on that
+  consent's lineage and Reply Drafting epoch, so a row outliving a withdrawal is
+  not exported. Its fields are the independent measurement ID, Property ID,
+  contract, intent, trigger, language, tone, rating band, provider attempts,
+  outcome, refusal code, latency, button flags, the event times in UTC
+  (`created_at`, `shown_at`, `superseded_at`, `dismissed_at`, `adopted_at`,
+  `submitted_at`, `published_at`, `undone_at`) and the edit distance and
+  edited flag. `undone_at` is the first recorded Undo of a v3 generation and
+  null for every v1 and v2 row. A v3 row carries only the band `unrecorded`;
+  any other value refuses the export rather than leave. No operation ID,
+  request key, actor, review ID or case leaves.
+
+  `draft-measurement-links.json` holds Property ID, reply ID, reply revision,
+  measurement ID and `ends_before_revision`. A link is exported only for an
+  exported generation adopted into that reply, on the same review and Property
+  (the reply's Property comes from its review). Its `ends_before_revision` is
+  the first revision it no longer covers: its recorded end or the reply's next
+  change, whichever comes first, so a change the export leaves out never
+  extends an exported link, and an end recorded before a later generation was
+  deleted stays in force. A null link (end of attribution) is exported only
+  directly after an exported link on the same reply. The reader checks the two
+  lists against each other before writing: a duplicate, a link naming an
+  omitted generation or another Property, or an end at or before its own
+  revision refuses the export. Empty lists are written when nothing qualifies.
+
+  `access` does not run this executor: an access request covers the
+  requester's own records, and this analysis and measurement are the
+  Organization's derived data.
+
+- **review** (`access`, `organization`): exports manager-authored replies with
+  their template and AI provenance, publication authorizations and attempts,
+  and the layered reply library (voices, templates, revisions, wordings,
+  visibility). Provider-mirrored replies, review source content, reply
+  observations, provider identifiers and operation keys are never exported. On
   closure it stops sync schedules, cancels replies authorized but not yet sent,
   deletes provider observations, source content and the reply library, and
   scrubs reply and review text. Authorizations stay as content-free proof.

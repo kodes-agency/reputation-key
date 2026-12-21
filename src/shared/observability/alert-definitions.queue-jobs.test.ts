@@ -11,6 +11,8 @@ import {
   healthy,
   jobRow,
   jobsReport,
+  scheduledSubject,
+  withScheduledExpiry,
 } from './alert-definitions.test-fixtures'
 
 describe('ai.review-analysis-stalled', () => {
@@ -339,6 +341,113 @@ describe('retention.failure', () => {
     })
 
     expect(event).toMatchObject({ name: 'retention.failure', severity: 'P1', value: -1 })
+    expect(event!.detail).toBe(
+      'retention run monitor unavailable — whether the latest sweeps succeeded is unknown',
+    )
+  })
+})
+
+// Released subjects (Property reply voice D on) also prove a scheduled pass and
+// an expiry age read on their own. The existing failed-run signal is kept.
+describe('retention.failure — scheduled expiry of released subjects', () => {
+  it('stays quiet when each released subject completed on schedule', () => {
+    const aux = withScheduledExpiry({
+      monitorAvailable: true,
+      subjects: [scheduledSubject()],
+    })
+    expect(evaluateOne('retention.failure', healthy(), aux)).toBeNull()
+  })
+
+  it.each([
+    ['missing_start', 'no scheduled run started'],
+    ['unfinished', 'scheduled run unfinished past its budget'],
+    ['failed', 'scheduled run failed'],
+    ['capped', 'scheduled run capped'],
+  ] as const)('fires on a %s scheduled run', (problem, wording) => {
+    const event = evaluateOne(
+      'retention.failure',
+      healthy(),
+      withScheduledExpiry({
+        monitorAvailable: true,
+        subjects: [scheduledSubject({ problems: [problem] })],
+      }),
+    )
+    expect(event).toMatchObject({ name: 'retention.failure', severity: 'P1', value: 1 })
+    expect(event!.detail).toBe(
+      `scheduled expiry late for reply_selection.expired: ${wording}`,
+    )
+  })
+
+  it('fires on overdue unheld work behind a hold and keeps the held count apart', () => {
+    const event = evaluateOne(
+      'retention.failure',
+      healthy(),
+      withScheduledExpiry({
+        monitorAvailable: true,
+        subjects: [
+          scheduledSubject({
+            problems: ['overdue_backlog'],
+            overdueByMs: 60_000,
+            heldDueCount: 3,
+            oldestHeldAgeMs: 86_400_000,
+          }),
+        ],
+      }),
+    )
+    expect(event).toMatchObject({ value: 1 })
+    expect(event!.detail).toBe(
+      'scheduled expiry late for reply_selection.expired: unheld rows past their deletion deadline (oldest 60000ms late); 3 due row(s) held (oldest 86400000ms)',
+    )
+  })
+
+  it('does not fire on held rows alone', () => {
+    const aux = withScheduledExpiry({
+      monitorAvailable: true,
+      subjects: [scheduledSubject({ heldDueCount: 2, oldestHeldAgeMs: 1_000 })],
+    })
+    expect(evaluateOne('retention.failure', healthy(), aux)).toBeNull()
+  })
+
+  it('reports both signals, counting a subject once', () => {
+    const event = evaluateOne(
+      'retention.failure',
+      healthy(),
+      withScheduledExpiry(
+        {
+          monitorAvailable: true,
+          subjects: [scheduledSubject({ problems: ['failed'] })],
+        },
+        ['reviews.purge', 'reply_selection.expired'],
+      ),
+    )
+    expect(event).toMatchObject({ value: 2 })
+    expect(event!.detail).toBe(
+      'latest retention run failed for: reviews.purge, reply_selection.expired; scheduled expiry late for reply_selection.expired: scheduled run failed',
+    )
+  })
+
+  // An unavailable reading is unknown, never "the scheduled pass completed".
+  it('fails visible when the scheduled expiry reading is unavailable', () => {
+    const event = evaluateOne(
+      'retention.failure',
+      healthy(),
+      withScheduledExpiry({ monitorAvailable: false, subjects: [] }, ['reviews.purge']),
+    )
+    expect(event).toMatchObject({ name: 'retention.failure', value: -1 })
+    expect(event!.detail).toBe(
+      'scheduled retention expiry monitor unavailable — whether released subjects were removed on schedule is unknown; latest retention run failed for: reviews.purge',
+    )
+  })
+
+  it('keeps the original unavailable reading when the run evidence itself is unreadable', () => {
+    const event = evaluateOne('retention.failure', healthy(), {
+      ...withScheduledExpiry({ monitorAvailable: false, subjects: [] }),
+      retention: {
+        monitorAvailable: false,
+        failedSubjects: [],
+        scheduledExpiry: { monitorAvailable: false, subjects: [] },
+      },
+    })
     expect(event!.detail).toBe(
       'retention run monitor unavailable — whether the latest sweeps succeeded is unknown',
     )

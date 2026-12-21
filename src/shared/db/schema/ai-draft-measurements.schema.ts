@@ -79,7 +79,8 @@ export const aiDraftMeasurements = pgTable(
     }).onDelete('cascade'),
     check(
       'ai_draft_measurements_contract_valid',
-      sql`${t.contract}::text = ANY (ARRAY['v1'::text, 'v2'::text])`,
+      sql`${t.contract} IN ('v1','v2')
+        OR (${t.contract} = 'v3' AND ${t.ratingBand} = 'unrecorded' AND ${t.case} IS NULL)`,
     ),
     check(
       'ai_draft_measurements_undo_valid',

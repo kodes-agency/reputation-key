@@ -1,3 +1,4 @@
+import { REPLY_CLASSIFIER, REPLY_WRITER } from '../reply/reply-scenario-profile'
 import type { AiProviderId } from '../ai-provider-profile/ai-provider-ids'
 import type { AiOperationProviderPairing } from '../ai-provider-profile/ai-provider-attestations'
 import {
@@ -24,6 +25,8 @@ const PAIRINGS: ReadonlyMap<string, AiOperationProviderPairing> = new Map(
   (
     [
       [SYNTHETIC_CANARY_LOGICAL_PROFILE, SYNTHETIC_CANARY_OPENAI_PAIRING],
+      [REPLY_CLASSIFIER.logical, REPLY_CLASSIFIER.pairing],
+      [REPLY_WRITER.logical, REPLY_WRITER.pairing],
       [REPLY_DRAFTING_V2_LOGICAL_PROFILE, REPLY_DRAFTING_V2_OPENAI_PAIRING],
       [REVIEW_ANALYSIS_V3_LOGICAL_PROFILE, REVIEW_ANALYSIS_V3_OPENAI_PAIRING],
       [REVIEW_ANALYSIS_V3_LOGICAL_PROFILE, REVIEW_ANALYSIS_V3_ANTHROPIC_PAIRING],

@@ -52,6 +52,91 @@ describe('Portal address keyring', () => {
   })
 })
 
+describe('reply web credential keyrings', () => {
+  const HMAC = `v1:${'3c'.repeat(16)}${'9a'.repeat(16)}`
+  const SEAL = `s1:${'4d'.repeat(16)}${'8b'.repeat(16)}`
+  const parse = (keys: Record<string, string>) =>
+    parseEnvironment({ ...testEnvironment({}), ...keys })
+  const refusal = (keys: Record<string, string>) => {
+    try {
+      parse(keys)
+    } catch (error) {
+      return String(error)
+    }
+    return ''
+  }
+
+  it('is optional: without both rings the credential paths stay unavailable', () => {
+    const env = parse({})
+    expect(env.REPLY_WEB_HMAC_KEYS).toBe(undefined)
+    expect(env.REPLY_WEB_SEAL_KEYS).toBe(undefined)
+  })
+
+  it('accepts both rings, each one active key and at most one retained key', () => {
+    const keys = {
+      REPLY_WEB_HMAC_KEYS: `${HMAC},v0:${'5e'.repeat(32)}`,
+      REPLY_WEB_SEAL_KEYS: SEAL,
+    }
+    expect(parse(keys)).toMatchObject(keys)
+  })
+
+  it.each([
+    ['REPLY_WEB_HMAC_KEYS', { REPLY_WEB_HMAC_KEYS: HMAC }],
+    ['REPLY_WEB_SEAL_KEYS', { REPLY_WEB_SEAL_KEYS: SEAL }],
+  ])('refuses one ring without the other, naming %s', (field, keys) => {
+    const message = refusal(keys)
+    expect(message).toContain(
+      field === 'REPLY_WEB_HMAC_KEYS' ? 'REPLY_WEB_SEAL_KEYS' : 'REPLY_WEB_HMAC_KEYS',
+    )
+    expect(message).not.toContain(HMAC.slice(3))
+    expect(message).not.toContain(SEAL.slice(3))
+  })
+
+  it.each([
+    ['an empty value', ''],
+    ['a bare key', HMAC.slice(3)],
+    ['upper-case hex', HMAC.toUpperCase()],
+    ['a short key', HMAC.slice(0, -1)],
+    ['a repeated version', `${HMAC},v1:${'6f'.repeat(32)}`],
+    ['the same key twice', `${HMAC},v2:${HMAC.slice(3)}`],
+    ['two retained keys', `${HMAC},v2:${'6f'.repeat(32)},v3:${'7a'.repeat(32)}`],
+    ['a space after the comma', `${HMAC}, v2:${'6f'.repeat(32)}`],
+    ['a trailing comma', `${HMAC},`],
+  ])('refuses %s at boot, naming the field and never the key', (_label, value) => {
+    const message = refusal({ REPLY_WEB_HMAC_KEYS: value, REPLY_WEB_SEAL_KEYS: SEAL })
+    expect(message).toContain('REPLY_WEB_HMAC_KEYS')
+    expect(message).not.toContain('3c3c3c3c')
+    expect(message).not.toContain('4d4d4d4d')
+  })
+
+  it('refuses the same key in both rings', () => {
+    const message = refusal({
+      REPLY_WEB_HMAC_KEYS: HMAC,
+      REPLY_WEB_SEAL_KEYS: `s1:${HMAC.slice(3)}`,
+    })
+    expect(message).toContain('REPLY_WEB_SEAL_KEYS')
+    expect(message).not.toContain(HMAC.slice(3))
+  })
+
+  it('refuses a key copied from another configured secret', () => {
+    const shared = '2b'.repeat(16) + '7c'.repeat(16)
+    const otherSecrets: Record<string, string>[] = [
+      { ENCRYPTION_KEY: shared },
+      { GOOGLE_REPLAY_HMAC_KEYS: `v1:${shared}` },
+      { CONTACT_REQUEST_ENCRYPTION_KEY: shared },
+    ]
+    for (const other of otherSecrets) {
+      const message = refusal({
+        ...other,
+        REPLY_WEB_HMAC_KEYS: `v1:${shared}`,
+        REPLY_WEB_SEAL_KEYS: SEAL,
+      })
+      expect(message).toContain('REPLY_WEB_HMAC_KEYS')
+      expect(message).not.toContain(shared)
+    }
+  })
+})
+
 describe('PORTAL_PRINT_ORIGIN', () => {
   const parse = (value?: string, base: Record<string, unknown> = {}) =>
     parseEnvironment({

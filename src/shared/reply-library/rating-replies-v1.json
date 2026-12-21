@@ -1,0 +1,258 @@
+{
+  "version": "rating-replies-v1",
+  "bodies": [
+    {
+      "id": "rating.thanks-for-rating",
+      "revision": 1,
+      "stars": [1, 2, 3, 4, 5],
+      "registers": ["neutral", "formal", "conversational"],
+      "openings": ["acknowledgement", "thanks"],
+      "text": {
+        "en-Latn": { "builtin": "RO3/1" },
+        "es-Latn": { "builtin": "RO3/1" },
+        "bg-Cyrl": { "text": "Благодарим за оценката Ви.", "review": "provisional" }
+      }
+    },
+    {
+      "id": "rating.moment-to-rate",
+      "revision": 1,
+      "stars": [1, 2, 3, 4, 5],
+      "registers": ["neutral", "formal"],
+      "openings": ["acknowledgement", "thanks"],
+      "text": {
+        "en-Latn": { "builtin": "RO3/2" },
+        "es-Latn": { "builtin": "RO3/2" },
+        "bg-Cyrl": {
+          "text": "Благодарим Ви, че отделихте време да ни оцените.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "rating.sorry-one-star",
+      "revision": 1,
+      "stars": [1],
+      "registers": ["neutral", "formal", "conversational"],
+      "openings": ["regret"],
+      "text": {
+        "en-Latn": {
+          "text": "We are sorry to see a one-star rating.",
+          "review": "provisional"
+        },
+        "es-Latn": {
+          "text": "Lamentamos ver una calificación de una estrella.",
+          "review": "provisional"
+        },
+        "bg-Cyrl": {
+          "text": "Съжаляваме за оценката с една звезда.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "rating.sorry-two-star",
+      "revision": 1,
+      "stars": [2],
+      "registers": ["neutral", "formal", "conversational"],
+      "openings": ["regret"],
+      "text": {
+        "en-Latn": {
+          "text": "We are sorry to see a two-star rating.",
+          "review": "provisional"
+        },
+        "es-Latn": {
+          "text": "Lamentamos ver una calificación de dos estrellas.",
+          "review": "provisional"
+        },
+        "bg-Cyrl": {
+          "text": "Съжаляваме за оценката с две звезди.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "rating.five-star-thanks",
+      "revision": 1,
+      "stars": [5],
+      "registers": ["neutral", "formal", "conversational"],
+      "openings": ["thanks"],
+      "text": {
+        "en-Latn": { "builtin": "RO5/1" },
+        "es-Latn": { "builtin": "RO5/1" },
+        "bg-Cyrl": { "text": "Благодарим Ви за петте звезди.", "review": "provisional" }
+      }
+    },
+    {
+      "id": "rating.five-star-means-a-lot",
+      "revision": 1,
+      "stars": [5],
+      "registers": ["neutral", "formal"],
+      "openings": ["acknowledgement"],
+      "text": {
+        "en-Latn": { "builtin": "RO5/2" },
+        "es-Latn": { "builtin": "RO5/2" },
+        "bg-Cyrl": {
+          "text": "Оценката Ви с пет звезди означава много за нашия екип.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "rating.five-star-made-our-day",
+      "revision": 1,
+      "stars": [5],
+      "registers": ["conversational", "neutral"],
+      "openings": ["acknowledgement"],
+      "text": {
+        "en-Latn": { "builtin": "RO5/3" },
+        "es-Latn": { "builtin": "RO5/3" },
+        "bg-Cyrl": {
+          "text": "Петте звезди ни зарадваха. Благодарим Ви, че отделихте време да ни оцените.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "rating.five-star-support",
+      "revision": 1,
+      "stars": [5],
+      "registers": ["neutral", "conversational"],
+      "openings": ["thanks"],
+      "text": {
+        "en-Latn": { "builtin": "RO5/4" },
+        "es-Latn": { "builtin": "RO5/4" },
+        "bg-Cyrl": {
+          "text": "Много ценим петте звезди и подкрепата Ви.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "rating.rated-so-highly",
+      "revision": 1,
+      "stars": [5],
+      "registers": ["neutral", "formal", "conversational"],
+      "openings": ["thanks"],
+      "text": {
+        "en-Latn": { "builtin": "RO5/5" },
+        "es-Latn": { "builtin": "RO5/5" },
+        "bg-Cyrl": {
+          "text": "Благодарим Ви, че ни оценихте толкова високо.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "rating.four-star-lovely",
+      "revision": 1,
+      "stars": [4],
+      "registers": ["conversational", "neutral"],
+      "openings": ["acknowledgement"],
+      "text": {
+        "en-Latn": { "builtin": "RO4/1" },
+        "es-Latn": { "builtin": "RO4/1" },
+        "bg-Cyrl": {
+          "text": "Радваме се на четирите звезди и Ви благодарим, че отделихте време да ни оцените.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "rating.four-star-support",
+      "revision": 1,
+      "stars": [4],
+      "registers": ["neutral", "formal", "conversational"],
+      "openings": ["thanks"],
+      "text": {
+        "en-Latn": { "builtin": "RO4/2" },
+        "es-Latn": { "builtin": "RO4/2" },
+        "bg-Cyrl": {
+          "text": "Благодарим Ви за четирите звезди и за подкрепата.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "rating.thanks-for-rating-us",
+      "revision": 1,
+      "stars": [4, 5],
+      "registers": ["conversational"],
+      "openings": ["thanks"],
+      "text": {
+        "en-Latn": { "text": "Thanks for rating us!", "review": "provisional" },
+        "es-Latn": { "text": "¡Gracias por valorarnos!", "review": "provisional" },
+        "bg-Cyrl": { "text": "Благодарим за оценката!", "review": "provisional" }
+      }
+    },
+    {
+      "id": "rating.thanks-name",
+      "revision": 1,
+      "stars": [4, 5],
+      "registers": ["conversational"],
+      "openings": ["thanks"],
+      "text": {
+        "en-Latn": {
+          "text": "Thanks!",
+          "named": "Thanks, {first_name}!",
+          "review": "provisional"
+        },
+        "es-Latn": {
+          "text": "¡Gracias!",
+          "named": "¡Gracias, {first_name}!",
+          "review": "provisional"
+        },
+        "bg-Cyrl": {
+          "text": "Благодарим!",
+          "named": "Благодарим, {first_name}!",
+          "review": "provisional"
+        }
+      }
+    }
+  ],
+  "invitations": [
+    {
+      "id": "rating.invite-share-more",
+      "revision": 1,
+      "stars": [1, 2, 3, 4, 5],
+      "text": {
+        "en-Latn": {
+          "text": "If you’d like to share more, you can reach us at {contact}.",
+          "review": "approved"
+        },
+        "es-Latn": {
+          "text": "Si desea contarnos más, puede escribirnos a {contact}.",
+          "review": "provisional"
+        },
+        "bg-Cyrl": {
+          "text": "Ако желаете да споделите повече, пишете ни на {contact}.",
+          "review": "provisional"
+        }
+      }
+    }
+  ],
+  "closings": [
+    {
+      "id": "rating.close-thanks-time",
+      "revision": 1,
+      "stars": [1, 2, 3, 4, 5],
+      "text": {
+        "en-Latn": { "text": "Thank you for your time.", "review": "provisional" },
+        "es-Latn": { "text": "Gracias por su tiempo.", "review": "provisional" },
+        "bg-Cyrl": {
+          "text": "Благодарим Ви за отделеното време.",
+          "review": "provisional"
+        }
+      }
+    },
+    {
+      "id": "rating.close-appreciate-support",
+      "revision": 1,
+      "stars": [4, 5],
+      "text": {
+        "en-Latn": { "text": "We appreciate your support.", "review": "provisional" },
+        "es-Latn": { "text": "Agradecemos su apoyo.", "review": "provisional" },
+        "bg-Cyrl": { "text": "Благодарим Ви за подкрепата.", "review": "provisional" }
+      }
+    }
+  ]
+}

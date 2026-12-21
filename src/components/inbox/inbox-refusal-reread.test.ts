@@ -234,15 +234,27 @@ describe('a refused reply command', () => {
   it('loads a template after the blur autosave and uses the revision that save returned', async () => {
     const initial = { ...replyIn('draft'), stateRevision: 1 }
     const saved = { ...initial, stateRevision: 2, text: 'Thank you for visiting.' }
-    const loaded = { ...saved, stateRevision: 3, text: 'We appreciate your feedback.' }
+    const loaded = {
+      ...saved,
+      stateRevision: 3,
+      text: 'We appreciate your feedback.',
+      replyLanguageTag: 'en-Latn',
+      templateRef: 'builtin:thanks',
+      templateRevision: 2,
+    }
+    const onReplyChanged = vi.fn()
     const pendingSave = Promise.withResolvers<typeof saved>()
     replyServer.draftReplyFn.mockReturnValueOnce(pendingSave.promise)
-    replyServer.loadReplyTemplateFn.mockResolvedValueOnce(loaded)
+    replyServer.loadReplyTemplateFn.mockResolvedValueOnce({
+      ...loaded,
+      duplicateCheck: null,
+      hasAlternativeWording: false,
+    })
     const actions = pane.renderHooks(() =>
       useReplyActions({
         reviewId: REVIEW_ID,
         reply: initial,
-        onReplyChanged: () => {},
+        onReplyChanged,
       }),
     )
 
@@ -256,6 +268,12 @@ describe('a refused reply command', () => {
       expect(replyServer.loadReplyTemplateFn).not.toHaveBeenCalled()
       pendingSave.resolve(saved)
       await Promise.all([save, load])
+      expect(replyServer.listReplyTemplatesFn).not.toHaveBeenCalled()
+      expect(onReplyChanged).toHaveBeenLastCalledWith({
+        reviewId: REVIEW_ID,
+        kind: 'draft_saved',
+        reply: loaded,
+      })
       expect(replyServer.loadReplyTemplateFn.mock.calls).toEqual([
         [
           {
@@ -335,7 +353,7 @@ describe('a refused reply command', () => {
     })
   })
 
-  it('advances the original review fence when a pending mutation receives replacement callbacks', async () => {
+  it('keeps a late draft private and advances its own review fence after navigation', async () => {
     const initial = { ...replyIn('draft'), stateRevision: 1 }
     const saved = { ...initial, stateRevision: 2, text: 'Thank you for visiting.' }
     const final = { ...saved, stateRevision: 3, text: 'We hope to see you again.' }
@@ -351,18 +369,20 @@ describe('a refused reply command', () => {
     )
     const firstSave = actions.saveDraft(saved.text)
     await pane.settle()
-    const pendingMutation = pane.client.getMutationCache().getAll()[0]
-    if (!pendingMutation) throw new Error('The draft mutation did not start')
-    // Query replaces a pending mutation's options when the pane navigates.
-    // The new pane's callback cannot advance the previous review's fence.
-    pendingMutation.setOptions({
-      ...pendingMutation.options,
-      onSuccess: () => undefined,
-    })
+    expect(replyServer.draftReplyFn).toHaveBeenCalledOnce()
+    // An in-flight private save must not be stored in a mutable cache entry.
+    // Open a second review before the first review's teardown write completes.
+    expect(pane.client.getMutationCache().getAll()).toHaveLength(0)
+    const changed = vi.fn()
+    pane.renderHooks(() =>
+      useReplyActions({ reviewId: 'other-review', onReplyChanged: changed }),
+    )
     const teardownSave = actions.saveDraft(final.text)
     try {
       pendingSave.resolve(saved)
       await Promise.all([firstSave, teardownSave])
+      expect(changed).not.toHaveBeenCalled()
+      expect(pane.client.getMutationCache().getAll()).toHaveLength(0)
       expect(replyServer.draftReplyFn.mock.calls[1]?.[0]).toMatchObject({
         data: {
           reviewId: REVIEW_ID,

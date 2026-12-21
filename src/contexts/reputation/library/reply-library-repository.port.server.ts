@@ -1,3 +1,6 @@
+import type { LibraryOptionSet } from './library-rotation.server'
+import type { Reply, Review } from '../domain/review-types'
+import type { DraftWriteGuard } from '../replies/reply-repository.port.server'
 import type { AiFrameReservation } from './ai-reply-v2-frame.server'
 import type { ReplyBand } from '#/shared/reply-library/reply-voice'
 import type { OrganizationId, PropertyId } from '#/shared/domain/ids'
@@ -10,6 +13,35 @@ import type {
 import type { ReviewTopicV3 } from '#/shared/analysis/review-topic-taxonomy'
 import type { ReplyLibraryRef, ReplyLibraryScope } from './contracts'
 import type { Tx } from '#/shared/outbox/commit'
+import type { ScenarioState } from '#/shared/reply-library/scenario-settings'
+import type { ScenarioCommand, ScenarioResult } from './scenario-voice.contracts'
+import type { PortalAiReplyBrandProfilePublicApi } from '#/contexts/portal/public-api'
+import type { ReplyWebCredentials } from '#/shared/reply/reply-web-credential.server'
+
+export type ScenarioActor = Readonly<{
+  organizationId: OrganizationId
+  propertyId: PropertyId
+  actorId: string
+}>
+export type ScenarioCommandRequest = ScenarioActor & { command: ScenarioCommand }
+export type ScenarioVoiceAuthority = Readonly<{
+  /** Pre-release B v1 receipts; unused once `settingsCredentials` is passed. */
+  confirmationKey: Uint8Array
+  /**
+   * Sealed settings-v1 confirmations from the web credential service. Omitted:
+   * pre-release v1 receipts. Null: after cutover with web keys missing, so
+   * previews and saves end in a safe conflict. Present: settings-v1 only.
+   */
+  settingsCredentials?: ReplyWebCredentials | null
+  appliesTo?: import('../replies/reply-editor-inputs.contracts').ReplyDeliveryScope
+  authorize: (
+    tx: Tx,
+    actor: ScenarioActor,
+    at: Date,
+    permission?: 'reply_library.manage' | 'reply.manage',
+  ) => Promise<boolean>
+  readBrand: PortalAiReplyBrandProfilePublicApi['readCurrentAiReplyBrandProfile']
+}>
 
 export type StoredReplyVoice = ReplyVoiceOverride &
   Readonly<{
@@ -48,7 +80,9 @@ export type StoredReplyTemplateVisibility = Readonly<{
 }>
 
 export type ReplyLibrarySnapshot = Readonly<{
+  sourceEpoch?: number
   propertyName: string
+  scenarioState?: ScenarioState
   defaultReplyLanguage: string | null
   accountVoice: StoredReplyVoice | null
   propertyVoice: StoredReplyVoice | null
@@ -85,9 +119,12 @@ export type SaveReplyTemplateRecord = Readonly<{
 }>
 
 export type ReplyLibraryRepository = Readonly<{
+  usesReviewedReplies?(organizationId: OrganizationId, propertyId: PropertyId): boolean
+  scenarioCommand(input: ScenarioCommandRequest): Promise<ScenarioResult>
   loadSnapshot(
     organizationId: OrganizationId,
     propertyId: PropertyId,
+    includeScenarios?: boolean,
   ): Promise<ReplyLibrarySnapshot | null>
   loadVoiceOverridesForShare(
     tx: Tx,
@@ -125,7 +162,9 @@ export type ReplyLibraryRepository = Readonly<{
       voiceDigest: string
       generationSeed: string
       nowEpochMillis: number
+      keepSignOff?: number
       optionCounts: Readonly<{
+        opening?: number
         closing: number
         signOff: number
         contactSentence: number
@@ -136,20 +175,24 @@ export type ReplyLibraryRepository = Readonly<{
   findPublishedUsage(input: {
     organizationId: OrganizationId
     propertyId: PropertyId
-    templateRef?: string
+    set: LibraryOptionSet
+  }): Promise<readonly string[]>
+  findLegacyPublishedUsage?(input: {
+    organizationId: OrganizationId
+    propertyId: PropertyId
+    templateRef?: ReplyLibraryRef
   }): Promise<
-    readonly Readonly<{
+    readonly {
       wordingKey: string | null
+      voiceChoices: NonNullable<Reply['voiceChoices']> | null
       publishedAt: Date
-      voiceChoices: Readonly<{
-        closing: number
-        signOff: number
-        contactSentence: number
-        emoji: number
-        includeContact: boolean
-      }> | null
-    }>[]
+    }[]
   >
+  templateLoadGuard(input: {
+    actor: ScenarioActor
+    review: Review
+    validate: (snapshot: ReplyLibrarySnapshot, at: Date) => boolean
+  }): DraftWriteGuard
   findRecentLiveReplyTexts(input: {
     organizationId: OrganizationId
     propertyId: PropertyId

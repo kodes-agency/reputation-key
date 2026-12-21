@@ -45,6 +45,8 @@ export type AiProviderOutcome<T> = Readonly<{
   usageKnown: boolean
   providerRetryable: boolean
   usage: AiProviderUsage
+  /** The provider explicitly reported that its output token limit stopped the response. */
+  outputTokenLimitReached?: true
   retryAfterSeconds: number | null
   outboundFetchUsed: boolean
 }>

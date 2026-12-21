@@ -82,6 +82,7 @@ async function clearTenant(p: Pool) {
     'google_reply_observations',
     'reply_publication_attempts',
     'reply_publication_authorizations',
+    'work_items',
     'outbox_events',
     'replies',
     'reviews',
@@ -340,7 +341,11 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  await pool.end()
+  try {
+    await clearTenant(pool)
+  } finally {
+    await pool.end()
+  }
 })
 
 beforeEach(async () => {

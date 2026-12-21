@@ -170,6 +170,8 @@ export type PortalAiReplyBrandProfilePublicApi = Readonly<{
   readCurrentAiReplyBrandProfile: (
     organizationId: OrganizationId,
     propertyId: PropertyId,
+    /** Keep the public name stable through the caller's property settings change. */
+    tx?: Tx,
   ) => Promise<AiReplyBrandProfile | null>
   isCurrentAiReplyBrandProfile: (
     tx: Tx,

@@ -73,19 +73,44 @@ export function useInboxComposerController({
   )
   useComposerFocusRegistration(composerFocusRef, focusComposer)
 
+  const reviewed = replyActions.reviewed
+  const screen = replyActions.screen
+  const invalidated = !!replyActions.outdated || !screen
+  const changeThread = useCallback(
+    async (kind: 'return' | 'reopen') => {
+      if (!reviewed) throw Error('Review the current reply before continuing.')
+      const { changeReviewedThread } = await import('./reviewed-thread-changes')
+      try {
+        await changeReviewedThread(reviewed, screen, reply, invalidated, kind)
+      } catch (error) {
+        if (kind === 'return') void reviewed.refresh().catch(() => undefined)
+        throw error
+      }
+    },
+    [reviewed, screen, reply, invalidated],
+  )
   const reopenRejectedReply = useCallback(() => {
     if (!reply || reply.kind === 'google_observation') return
     setEdit(null, 'pending')
-    void replyActions
-      .saveDraft(reply.text, undefined, reply.replyLanguageTag ?? undefined)
+    const request = reviewed
+      ? changeThread('reopen')
+      : replyActions.saveDraft(reply.text, undefined, reply.replyLanguageTag ?? undefined)
+    void request
       .then(() => {
         setEdit(null)
         focusComposer('reply')
       })
       .catch(() => setEdit(null, 'failed'))
-  }, [focusComposer, reply, replyActions, setEdit])
+  }, [focusComposer, reply, replyActions, setEdit, reviewed, changeThread])
 
   const threadReplyActions: ThreadReplyActions = {
+    reviewed: reviewed
+      ? {
+          action: screen?.action ?? null,
+          invalidated,
+          onReturn: () => changeThread('return'),
+        }
+      : undefined,
     isSaving: replyActions.isSaving || edit.reopen === 'pending',
     isEditing: editTarget !== null,
     onApprove: replyActions.approve,

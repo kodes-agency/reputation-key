@@ -20,6 +20,7 @@ import { ConfirmationDialog } from '#/components/ui/confirmation-dialog'
 type Props = Readonly<{
   origin: ReplyDraftOrigin
   languageChoices: ReplyLanguageChoices
+  draftDescriptionId?: string
   /**
    * Whether an AI request can run at all: a generator is wired and the review
    * has enough text for the governed language check. The composer's own
@@ -172,6 +173,7 @@ export function ReplyDraftOriginTag(props: Props) {
         {choices.map((choice) => (
           <DropdownMenuItem
             key={choice.tag}
+            aria-describedby={props.draftDescriptionId}
             onSelect={() => props.onRegenerate(choice.tag)}
           >
             <Globe2 aria-hidden="true" />

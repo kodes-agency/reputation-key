@@ -1,3 +1,13 @@
+import {
+  isReplyStageRequest,
+  parseAiGatewayRequest,
+} from '../ai-gateway/ai-gateway-transport-contract'
+import {
+  isServedAiExecution,
+  policyForExecution,
+  type AiRuntimePolicySource,
+} from '../merchant-ai-notice/ai-runtime-capability-contract'
+import { prepareReplyStage } from './reply-stages'
 import type { AiReplyOutputRefusal } from './reply-output-refusal'
 import { prepareReplyDraftingV2 } from './reply-drafting-v2'
 import { replyDynamicDeveloperBytes } from '#/shared/reply/request'
@@ -31,7 +41,7 @@ import type {
   AiSettlementReceiptV1,
 } from '#/shared/ai-gateway/ai-internal-transport-contract'
 import type {
-  AiGatewayRouteRequestV1,
+  AiGatewayRequest,
   AiGatewayRouteResponseV1,
 } from '#/shared/ai-gateway/ai-gateway-transport-contract'
 import {
@@ -54,9 +64,7 @@ import {
 } from './review-evidence-request'
 
 /**
- * What the preparer reads of an operation profile. The live catalogue holds the
- * v2 profiles only; a profile for review-analysis v3 is handed in by a test or,
- * at activation, by the catalogue, and never found by accident.
+ * Profile registration and runtime authorisation are checked independently.
  */
 export type RoutePreparationProfile = Omit<
   AiOperationProfile,
@@ -81,14 +89,14 @@ export type RoutePreparationProfile = Omit<
 /** The profile a request names: its route and its operation profile version. */
 function profileFor(
   profiles: readonly RoutePreparationProfile[],
-  request: AiGatewayRouteRequestV1,
+  request: AiGatewayRequest,
 ): RoutePreparationProfile {
-  const profile = profiles.find(
+  const [profile, ...duplicates] = profiles.filter(
     (candidate) =>
       candidate.sourceRoute === request.route &&
       candidate.profileVersion === request.binding.operationProfileVersion,
   )
-  if (!profile || profile.sourceRoute === 'synthetic-canary')
+  if (!profile || duplicates.length || profile.sourceRoute === 'synthetic-canary')
     throw new GatewayPreparationError('policy_unavailable')
   return profile
 }
@@ -104,9 +112,9 @@ function reservationMicros(
       provider.pricing,
       {
         staticTokenBearingBytes:
-          profile.pairings?.[provider.providerId]?.staticTokenBearing.bytes ??
-          profile.staticTokenBearingBytes +
-            replyDynamicDeveloperBytes(profile.profileVersion),
+          (profile.pairings?.[provider.providerId]?.staticTokenBearing.bytes ??
+            profile.staticTokenBearingBytes) +
+          replyDynamicDeveloperBytes(profile.profileVersion),
         maxOutputTokens: profile.maxOutputTokens,
       },
       providerPayloadBytes,
@@ -149,11 +157,11 @@ function providerFor(
  * the switch: it ends and a new one is claimed (contract section 7.3).
  */
 function assertClaimedProvider(
-  request: AiGatewayRouteRequestV1,
+  request: AiGatewayRequest,
   profile: RoutePreparationProfile,
   provider: AiProviderPreparation,
 ): void {
-  const claimed = request.route === 'review-analysis' ? request.provider : undefined
+  const claimed = 'provider' in request ? request.provider : undefined
   if (claimed === undefined) {
     if ((profile.attestedProviders?.length ?? 1) > 1) {
       throw new GatewayPreparationError('invalid_request')
@@ -171,7 +179,7 @@ function assertClaimedProvider(
 }
 
 function createDescriptor(
-  request: AiGatewayRouteRequestV1,
+  request: AiGatewayRequest,
   profile: RoutePreparationProfile,
   facts: DerivedDescriptorFacts,
   costMicros: number,
@@ -224,10 +232,7 @@ function createDescriptor(
 }
 
 function languageFor(
-  request: Extract<
-    AiGatewayRouteRequestV1,
-    { route: 'review-analysis' | 'reply-suggestion' }
-  >,
+  request: Extract<AiGatewayRequest, { route: 'review-analysis' | 'reply-suggestion' }>,
 ): EvaluatedReviewLanguage {
   const mapped = mapReviewLanguageMetadata(request.source.languageCode)
   if (mapped.status === 'language_not_supported')
@@ -243,10 +248,7 @@ function languageFor(
 }
 
 function redactedText(
-  request: Extract<
-    AiGatewayRouteRequestV1,
-    { route: 'review-analysis' | 'reply-suggestion' }
-  >,
+  request: Extract<AiGatewayRequest, { route: 'review-analysis' | 'reply-suggestion' }>,
 ): string {
   if (request.source.text === null || request.source.text.length === 0)
     throw new GatewayPreparationError('text_unavailable')
@@ -266,10 +268,7 @@ function redactedText(
 }
 
 function reviewSourceBytes(
-  request: Extract<
-    AiGatewayRouteRequestV1,
-    { route: 'review-analysis' | 'reply-suggestion' }
-  >,
+  request: Extract<AiGatewayRequest, { route: 'review-analysis' | 'reply-suggestion' }>,
 ): Uint8Array {
   return encodeCanonicalAiReviewSource({
     text: request.source.text,
@@ -290,6 +289,7 @@ export function createAiGatewayRoutePreparer(
     now?: () => number
     /** The operation profiles requests may name. Defaults to the live catalogue. */
     profiles?: readonly RoutePreparationProfile[]
+    runtimePolicy?: AiRuntimePolicySource
     /**
      * The providers that can shape a request, and the operator's choice among
      * them.
@@ -315,10 +315,41 @@ export function createAiGatewayRoutePreparer(
   const registry = dependencies.providers
   return Object.freeze({
     prepare: (request): PreparedGatewayRouteExecution => {
+      const policy = policyForExecution(dependencies.runtimePolicy, request)
+      if (
+        request.route === 'reply-suggestion' &&
+        !isServedAiExecution(request.binding, policy)
+      )
+        throw new GatewayPreparationError('policy_unavailable')
       const profile = profileFor(profiles, request)
       assertPreparationProfile(request, profile)
       const provider = providerFor(registry, profile)
       assertClaimedProvider(request, profile, provider)
+      if (isReplyStageRequest(request)) {
+        const verified = parseAiGatewayRequest(request, policy)
+        if (!isReplyStageRequest(verified))
+          throw new GatewayPreparationError('invalid_request')
+        const sourceBytes = reviewSourceBytes(verified)
+        try {
+          return prepareReplyStage(verified, {
+            ...dependencies,
+            now,
+            sourceBytes,
+            profile,
+            provider,
+            evaluated: languageFor(verified),
+            createDescriptor: (facts) =>
+              createDescriptor(
+                verified,
+                profile,
+                facts,
+                reservationMicros(profile, provider, facts.providerPayloadByteCount),
+              ),
+          })
+        } finally {
+          sourceBytes.fill(0)
+        }
+      }
       const v2 = prepareReplyV2Route(request, profile, provider, dependencies, now)
       if (v2) return v2
 
@@ -394,7 +425,7 @@ export function createAiGatewayRoutePreparer(
 }
 
 function prepareReplyV2Route(
-  request: AiGatewayRouteRequestV1,
+  request: AiGatewayRequest,
   profile: RoutePreparationProfile,
   provider: AiProviderPreparation,
   dependencies: Parameters<typeof createAiGatewayRoutePreparer>[0],
@@ -402,6 +433,7 @@ function prepareReplyV2Route(
 ): PreparedGatewayRouteExecution | null {
   if (
     request.route !== 'reply-suggestion' ||
+    isReplyStageRequest(request) ||
     profile.profileVersion !== 'reply-suggestion-v2'
   )
     return null
@@ -429,7 +461,7 @@ function prepareReplyV2Route(
 }
 
 function assertPreparationProfile(
-  request: AiGatewayRouteRequestV1,
+  request: AiGatewayRequest,
   profile: RoutePreparationProfile,
 ): void {
   if (

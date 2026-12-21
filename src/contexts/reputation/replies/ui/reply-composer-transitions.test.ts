@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   adoptionRevealsReviewLanguage,
   draftInText,
+  draftToSave,
+  heldAfterSaveLanded,
+  heldAfterSaveSent,
   regenerateScope,
   restoreSnapshot,
   submitAfterSave,
@@ -210,5 +213,50 @@ describe('saving before a submit', () => {
     )
 
     expect(order).toEqual(['save', 'submit'])
+  })
+})
+
+describe('the tag a save carries', () => {
+  const saved = { text: 'Thank you for staying.', languageTag: 'en-Latn' }
+
+  it('keeps the exact saved tag on the same words in a newly picked language', () => {
+    const picked = { ...saved, languageTag: 'bg-Cyrl', measurementGenerationId: 'g-1' }
+    expect(draftToSave(picked, [saved])).toEqual({ ...picked, languageTag: 'en-Latn' })
+  })
+
+  it('keeps a legacy null tag and ignores surrounding spaces, as the server does', () => {
+    const legacy = { text: 'Thank you.', languageTag: null }
+    expect(
+      draftToSave({ text: ' Thank you. ', languageTag: 'en-Latn' }, [legacy]),
+    ).toEqual({
+      text: ' Thank you. ',
+      languageTag: null,
+    })
+  })
+
+  it('gives changed words the requested language', () => {
+    const edited = { text: 'Thank you for your stay.', languageTag: 'bg-Cyrl' }
+    expect(draftToSave(edited, [saved])).toBe(edited)
+  })
+
+  it('prefers the newest copy the server may hold for the same words', () => {
+    const resent = { ...saved, languageTag: 'tr-Latn' }
+    expect(
+      draftToSave({ ...saved, languageTag: 'bg-Cyrl' }, [saved, resent]).languageTag,
+    ).toBe('tr-Latn')
+  })
+
+  it('treats every unconfirmed send as possibly held until a later one lands', () => {
+    const first = { text: 'One.', languageTag: 'en-Latn' }
+    const second = { text: 'Two.', languageTag: 'bg-Cyrl' }
+    const sent = heldAfterSaveSent(heldAfterSaveSent([saved], first), second)
+    expect(sent).toEqual([saved, first, second])
+    expect(heldAfterSaveLanded(sent, first)).toEqual([first, second])
+    expect(heldAfterSaveLanded(sent, second)).toEqual([second])
+  })
+
+  it('records a resend once, as the newest copy', () => {
+    const failed = { text: 'One.', languageTag: 'en-Latn' }
+    expect(heldAfterSaveSent([saved, failed], { ...failed })).toEqual([saved, failed])
   })
 })

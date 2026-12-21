@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, sql } from 'drizzle-orm'
+import { and, asc, eq, gt, isNull, or, sql } from 'drizzle-orm'
 import type { Database } from '#/shared/db'
 import { properties } from '#/shared/db/schema/property.schema'
 import { reviewSourceContents as contents } from '#/shared/db/schema/review-source-content.schema'
@@ -35,14 +35,31 @@ function listPendingReplyInputScopes(
     .limit(limit)
 }
 
-async function boundReplyInputMaintenance(tx: Tx) {
+export function listUnrotatedReplyInputs(tx: Tx, runId: string, after: string | null) {
+  return tx
+    .select(ids)
+    .from(contents)
+    .where(
+      and(
+        after == null ? undefined : gt(contents.reviewId, after),
+        or(
+          isNull(contents.replyInputVersion),
+          sql`${contents.replyInputRecoveryRunId} IS DISTINCT FROM ${runId}::uuid`,
+        ),
+      ),
+    )
+    .orderBy(asc(contents.reviewId))
+    .limit(100)
+}
+
+export async function boundReplyInputMaintenance(tx: Tx) {
   await tx.execute(sql`SET LOCAL lock_timeout='5s'`)
   await tx.execute(sql`SET LOCAL statement_timeout='10s'`)
 }
 
 /** Always enter through the current Property epoch, even for an old source.
  * A losing backfill must never replace a version supplied by another writer. */
-async function maintainReplyInput(tx: Tx, scope: Scope, recoveryRunId?: string) {
+export async function maintainReplyInput(tx: Tx, scope: Scope, recoveryRunId?: string) {
   const [property] = await tx
     .select({ sourceEpoch: properties.sourceEpoch })
     .from(properties)
@@ -123,7 +140,7 @@ export async function backfillReplyInputs(
     throw new Error('Invalid backfill limit')
   if (!organizationId || !propertyId)
     throw new Error('Missing reply input property scope')
-  const { ready, journalHead } = await readReplyInputCheckpoint(db)
+  const { ready, journalHead } = await readReplyInputCheckpoint(db, 'backfill')
   if (apply && !ready) throw new Error('Reply input checkpoint is incomplete')
   const [property] = await db
     .select({ id: properties.id })

@@ -25,9 +25,27 @@ export const listReplyTemplatesFn = createServerFn({ method: 'POST' })
         const ctx = await resolveTenantContext(headers)
         await requireExecutionAllowed({ actor: ctx, action: 'reply.manage' })
         try {
+          if ('kind' in data)
+            return await getContainer().reviewPublicApi.reply.previewTemplate(
+              {
+                reviewId: reviewId(data.reviewId),
+                ref: data.templateId,
+                ...(data.replyInputVersion
+                  ? { replyInputVersion: data.replyInputVersion }
+                  : {}),
+                targetLanguage: data.targetLanguage,
+                expectedReply: data.expectedReply,
+                inputVersion: data.inputVersion,
+                excludeWordingKeys: data.excludeWordingKeys,
+              },
+              ctx,
+            )
           return await getContainer().reviewPublicApi.reply.listTemplates(
             {
               reviewId: reviewId(data.reviewId),
+              ...(data.replyInputVersion
+                ? { replyInputVersion: data.replyInputVersion }
+                : {}),
               targetLanguage: data.targetLanguage,
             },
             ctx,
@@ -57,6 +75,10 @@ export const loadReplyTemplateFn = createServerFn({ method: 'POST' })
             {
               reviewId: reviewId(data.reviewId),
               expectedReply: data.expectedReply,
+              ...(data.replyInputVersion
+                ? { replyInputVersion: data.replyInputVersion }
+                : {}),
+              ...('reviewed' in data ? { reviewed: data.reviewed } : {}),
               ref: replyLibraryRefSchema.parse(
                 data.templateId.startsWith('builtin:') ||
                   data.templateId.startsWith('template:')

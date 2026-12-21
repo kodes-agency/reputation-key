@@ -65,6 +65,21 @@ describe('getInboxItemDetailFn', () => {
     expect(getInboxItemDetailFn).toHaveProperty('method', 'GET')
   })
 
+  it('keeps a private feedback item outside reply drafting even with consent', async () => {
+    const { admin, property } = await withDraftingConsent()
+    const item = await harness.seedInboxItem({ feedback: property })
+    const read = await detail(admin, item.id)
+    expect(read.item.sourceType).toBe('feedback')
+    for (const field of [
+      'replyEditor',
+      'replyInputVersion',
+      'replyDraftingAvailable',
+      'replyBodyFrame',
+    ]) {
+      expect(read).not.toHaveProperty(field)
+    }
+  })
+
   it('offers reply drafting to an AccountAdmin when the Property has current AI consent', async () => {
     const { admin, item } = await withDraftingConsent()
 

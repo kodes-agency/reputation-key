@@ -9,6 +9,7 @@ import { organizationId, propertyId } from '#/shared/domain/ids'
 import { deleteTestOrganizations } from '#/shared/testing/integration-helpers'
 import { seedReviewContent } from '#/contexts/ai/analysis/review-content.test-fixtures'
 import { createReplyLibraryRepository } from './reply-library-repository.server'
+import { orderOptions } from '#/shared/reply-library/reply-rotation'
 
 const ORG = organizationId('org-reply-library-repository-0001')
 const PROPERTY = propertyId('81000000-0000-4000-8000-000000000001')
@@ -389,7 +390,7 @@ describe.sequential('AI frame reservations (PostgreSQL)', () => {
     expect(next!.choices.closing).not.toBe(newestClosing)
     expect(next!.choices.closing).toBe(oldestClosing)
   })
-  it('keeps a published option in its recorded band after the source rating changes', async () => {
+  it('keeps library publications out of new generation orders, including after a changed rating', async () => {
     const ids = [
       '81000000-0000-4000-8000-000000000031',
       '81000000-0000-4000-8000-000000000032',
@@ -436,15 +437,35 @@ describe.sequential('AI frame reservations (PostgreSQL)', () => {
         publishedAt: new Date(NOW.getTime() - index * 60_000),
       })
     }
+    const seed = ['a', 'b', 'c', 'd', 'e', 'f']
+      .map((s) => s.repeat(64))
+      .find((s) => orderOptions(2, [], s + ':closing')[0] === 1)!
     const selected = await repository.reserveAiFrame!({
       ...scope,
       ratingBand: 'negative',
-      generationSeed: 'd'.repeat(64),
+      generationSeed: seed,
       optionCounts: { closing: 2, signOff: 1, contactSentence: 1, emoji: 0 },
     })
-    expect(selected!.choices.closing).toBe(0)
+    expect(selected!.choices.closing).toBe(1)
     await db.delete(replies).where(eq(replies.organizationId, ORG))
     await db.delete(reviews).where(eq(reviews.organizationId, ORG))
+  })
+  it('replays the bounded opening for a retry, avoiding it on the next generation', async () => {
+    const input = {
+      ...scope,
+      optionCounts: { ...scope.optionCounts, opening: 2 },
+      generationSeed: 'c'.repeat(64),
+    }
+    const first = await repository.reserveAiFrame(input)
+    const replay = await repository.reserveAiFrame(input)
+    const fresh = await repository.reserveAiFrame({
+      ...input,
+      generationSeed: 'b'.repeat(64),
+    })
+    expect(replay).toEqual(first)
+    expect(new Set([first?.choices.opening, fresh?.choices.opening])).toEqual(
+      new Set([0, 1]),
+    )
   })
   it('separates language, band and configuration and handles zero options', async () => {
     const empty = await repository.reserveAiFrame!({

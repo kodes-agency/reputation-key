@@ -132,6 +132,7 @@ export type {
 export type { GuestVoiceCheck } from './guest-voice/guest-voice-interactive.contracts'
 
 // Operator commands and the worker reach history replay only through here.
+export type { ReplyWriterAuthority } from './reply/reply-writer-authority.server'
 export {
   AI_BACKLOG_DRAIN_CONCURRENCY,
   AI_BACKLOG_DRAIN_PEAK_CLIENTS,

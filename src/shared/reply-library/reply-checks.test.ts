@@ -163,3 +163,33 @@ describe('checkReplyText warning findings', () => {
     },
   )
 })
+
+describe('checkReplyText manual fields', () => {
+  it.each(['{staff_name}', '{thing}', '{visit_word}'])(
+    'allows %s in a template body and leaves the final fill check to publication',
+    (slot) => {
+      const text = `Thank you for mentioning ${slot}.`
+
+      expect(codes(text, { kind: 'template_body' }).blocks).toEqual([])
+      expect(codes(text, { kind: 'final_reply' }).blocks).toEqual([])
+    },
+  )
+
+  it.each(['template_body', 'final_reply'] as const)(
+    'blocks an unsupported field in a %s',
+    (kind) => {
+      expect(codes('Thank you, {first_name}.', { kind }).blocks).toContain(
+        'unknown_variable',
+      )
+    },
+  )
+
+  it('keeps greetings, sign-offs and contacts out of template bodies only', () => {
+    const text = 'Hello,\n\nPlease email help@example.test.\n\nKind regards,'
+
+    expect(codes(text, { kind: 'template_body' }).blocks).toEqual(
+      expect.arrayContaining(['greeting_or_signoff_in_body', 'contact_in_template']),
+    )
+    expect(codes(text, { kind: 'final_reply' }).blocks).toEqual([])
+  })
+})

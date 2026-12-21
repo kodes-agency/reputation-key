@@ -33,7 +33,10 @@ function eligibleReviewsSql(
       AND review.source_epoch = ${input.sourceEpoch}
       AND review.source_revision >= 1
       AND review.analysis_sequence <= ${input.analysisStartSequence}
-      AND ${ANALYSABLE_REVIEW_SQL}
+      -- Keep the content check correlated by review ID. After a bulk import
+      -- a tenant join can rescan the entire Property once per candidate until
+      -- PostgreSQL updates its statistics.
+      AND (SELECT ${ANALYSABLE_REVIEW_SQL})
   `
 }
 

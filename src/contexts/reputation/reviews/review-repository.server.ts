@@ -64,6 +64,7 @@ import {
 import type { ReplyScopeEffects } from '#/shared/db/reply-scope-effects'
 import { persistReviewObservation } from './review-observation-repository.server'
 import { logTrendPopulationReadFailure } from './trend-population-read-failure.server'
+import { aiReviewOriginalStatus } from './ai-source-original-status.server'
 import { readCurrentSourceMembers } from './current-source-members.server'
 import type { ReviewProviderObservationOrigin } from './response-target-authority.port.server'
 
@@ -257,6 +258,10 @@ export const createReviewRepository = (
             propertyId: input.propertyId,
             text: provenance.text,
             ...(sentences === null ? {} : { sentences }),
+            originalStatus: aiReviewOriginalStatus({
+              storedText: row.text,
+              translationProse: row.has_translated_prose,
+            }),
             rating: provenance.rating,
             languageCode: provenance.languageCode,
             reviewedAtEpochMillis,

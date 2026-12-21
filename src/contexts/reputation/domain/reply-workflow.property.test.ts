@@ -34,13 +34,11 @@ import {
   replyCommandMayStart,
   takenBackByGuestEdit,
   type ReplyCommand,
-  type ReplyCommandSubject,
 } from './reply-command-preconditions'
 import { aiTextRuleOf } from './reply-ai-text'
 import { replyCommentProblem } from '#/shared/google-provider-control/reply-comment'
 import {
   nextPublicationState,
-  type PersistedPublicationState,
   type PublicationStateEvent,
 } from './reply-publication-workflow'
 import type { ReplyStatus } from './review-types'
@@ -60,68 +58,23 @@ import {
   type CommandEvidence,
   type ManagerCommand,
   type ManagerVerdict,
-  type OracleAuthorship,
-  type OracleFailure,
-  type OraclePublication,
   type OracleReply,
   type OracleState,
   type PublicationEvent,
   type ReplyOnScreen,
 } from './reply-workflow-oracle.test-fixtures'
-
-const STATUSES: ReadonlyArray<ReplyStatus> = [
-  'draft',
-  'pending_approval',
-  'approved',
-  'published',
-  'rejected',
-  'publish_failed',
-]
-const PUBLICATION_STATES: ReadonlyArray<PersistedPublicationState | null> = [
-  null,
-  'requested',
-  'authorized',
-  'sending',
-  'pending_observation',
-  'published',
-  'terminal',
-  'ambiguous',
-  'cancelled',
-]
-const FAILURES: ReadonlyArray<OracleFailure> = [
-  null,
-  'retryable',
-  'terminal_rejection',
-  'ambiguous',
-]
-
-const AUTHORSHIPS: ReadonlyArray<OracleAuthorship> = ['human', 'ai_assisted']
-
-/** The reply the tables below are asked about, as an up-to-date screen shows it. */
-const THIS_REPLY: ReplyOnScreen = { id: 'reply-1', revision: 2 }
-
-const NEVER_SENT: CommandEvidence = {
-  provablyNeverSent: true,
-  aiBindingCurrent: true,
-  aiInputsCurrent: true,
-  textClaimedBefore: false,
-  stored: THIS_REPLY,
-}
-const MAYBE_SENT: CommandEvidence = { ...NEVER_SENT, provablyNeverSent: false }
-/** The same two, ten minutes after an AI suggestion was generated; and once
- * something it was generated from has changed. */
-const STALE_AI: ReadonlyArray<CommandEvidence> = [
-  { ...NEVER_SENT, aiBindingCurrent: false },
-  { ...MAYBE_SENT, aiBindingCurrent: false },
-  { ...NEVER_SENT, aiBindingCurrent: false, aiInputsCurrent: false },
-]
-
-const subject = (reply: OracleReply): ReplyCommandSubject => ({
-  status: reply.status,
-  publicationState: reply.publication,
-  publicationCycle: reply.cycle,
-  publicationLastErrorClass: reply.lastFailure,
-})
+import {
+  AUTHORSHIPS,
+  everyReplyState,
+  FAILURES,
+  MAYBE_SENT,
+  NEVER_SENT,
+  PUBLICATION_STATES,
+  STALE_AI,
+  STATUSES,
+  subject,
+  THIS_REPLY,
+} from './reply-workflow-states.test-fixtures'
 
 /**
  * A manager command that goes through a reply command's precondition. Adopting
@@ -197,31 +150,6 @@ function productionAccepts(
     'retry_publication',
     subject({ ...reply, publication: 'terminal', lastFailure: 'retryable' }),
   )
-}
-
-function everyReplyState(): OracleReply[] {
-  const replies: OracleReply[] = []
-  for (const status of STATUSES) {
-    for (const publicationState of PUBLICATION_STATES) {
-      for (const lastFailure of FAILURES) {
-        for (const cycle of [0, 1, 2]) {
-          for (const authorship of AUTHORSHIPS) {
-            replies.push({
-              status,
-              // `requested` is reserved; the oracle has no move for it.
-              publication: publicationState as OraclePublication,
-              lastFailure,
-              cycle,
-              attempts: 0,
-              text: 'Thank you',
-              authorship,
-            })
-          }
-        }
-      }
-    }
-  }
-  return replies
 }
 
 describe('reply command preconditions against the hand-written workflow', () => {
@@ -313,8 +241,8 @@ describe('the AI text rule of each command against the hand-written workflow', (
         const verdict = managerVerdict(reply, commandOf(kind), NEVER_SENT)
         if (!verdict.accepted || verdict.next === null || verdict.next === reply) continue
         const becameHuman = verdict.next.authorship === 'human'
-        expect(becameHuman, `${kind} from ${reply.status}`).toBe(
-          aiTextRuleOf(PRODUCTION_COMMAND[kind]) === 'ends_adoption',
+        expect(becameHuman, `${kind} (other words) from ${reply.status}`).toBe(
+          /^(ends_adoption|compare_draft)$/.test(aiTextRuleOf(PRODUCTION_COMMAND[kind])),
         )
         if (becameHuman) endsAdoption.add(kind)
       }
@@ -764,7 +692,8 @@ type Step = Readonly<{
   onlyTheWindowPassed: boolean
 }>
 
-const TEXTS = ['Thank you!', 'We are sorry.', 'See you again.'] as const
+// The last is the first padded: the same words to a draft save.
+const TEXTS = ['Thank you!', 'We are sorry.', 'See you again.', ' Thank you!\n'] as const
 const arbText = fc.constantFrom(...TEXTS)
 const arbManagerCommand: fc.Arbitrary<GeneratedCommand> = fc.oneof(
   arbText.map((text) => ({ kind: 'draft' as const, text })),
@@ -948,11 +877,12 @@ function assertManagerMoveKeepsTheInvariants(
     )
   }
   // A label follows the words: it changes only when a manager writes them.
-  if (after.text === before.text && command.kind === 'retry') {
-    expect(after.authorship, 'a retry relabelled text it did not change').toBe(
-      before.authorship,
-    )
-  }
+  // A retry, and a draft save of the same words, keep the words and the label.
+  const keepsTheWords =
+    command.kind === 'retry' ||
+    (command.kind === 'draft' && command.text.trim() === before.text.trim())
+  if (keepsTheWords)
+    expect([after.text, after.authorship]).toEqual([before.text, before.authorship])
   // Unedited AI text moves toward Google only while its binding is current.
   const movedTowardGoogle =
     (before.status === 'draft' && after.status === 'pending_approval') ||

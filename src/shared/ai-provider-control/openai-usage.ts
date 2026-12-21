@@ -1,3 +1,4 @@
+import { REPLY_DRAFTING_V3 } from '#/shared/domain/reply-drafting-v3'
 import { z } from 'zod/v4'
 import { AI_OPERATION_PROFILES } from '#/shared/ai-operation/ai-operation-profiles'
 import type { PreparedAiInvocation } from './contracts'
@@ -17,7 +18,11 @@ function inputTokenCeiling(invocation: PreparedAiInvocation): number | null {
   )
   if (profile === undefined) return null
   const ceiling =
-    profile.staticTokenBearingBytes + invocation.descriptor.providerPayloadByteCount
+    profile.staticTokenBearingBytes +
+    (profile.profileVersion === REPLY_DRAFTING_V3.writer.operation
+      ? REPLY_DRAFTING_V3.dynamicDeveloperBytes
+      : 0) +
+    invocation.descriptor.providerPayloadByteCount
   return Number.isSafeInteger(ceiling) ? ceiling : null
 }
 

@@ -1,8 +1,5 @@
 import { resultFromRow } from './google-reply-observation-result.server'
-import {
-  carryDraftMeasurement,
-  publishDraftMeasurement,
-} from '#/shared/db/ai/draft-measurement-lineage'
+import { carryDraftMeasurement } from '#/shared/db/ai/draft-measurement-lineage'
 import { and, desc, eq, sql } from 'drizzle-orm'
 import type { Database } from '#/shared/db'
 import {
@@ -52,6 +49,12 @@ import { assertObservationFence } from './google-reply-observation-fence.server'
 import { renewHeadContentClock } from './google-reply-observation-clock.server'
 import { resolveSupersededReplyRead } from './google-reply-superseded-read.server'
 import { readPublicationCandidate } from './google-reply-publication-candidate.server'
+import { deliveryForProperty } from '../replies/reply-access.server'
+import type { ReplyChecks } from '../replies/reply-delivery-snapshot.server'
+import {
+  confirmLocalPublication,
+  lockConfirmationParents,
+} from './confirm-library-load.server'
 
 type ObservationRow = typeof googleReplyObservations.$inferSelect
 type InternalReplyRow = typeof replies.$inferSelect
@@ -67,13 +70,8 @@ const UNCERTAIN_PUBLICATION_STATES = [
 
 const CLAIMABLE_PUBLICATION_STATUSES = ['approved', 'publish_failed'] as const
 
-/**
- * A committed idempotency key names immutable provider evidence, not the
- * Review's later current revision. Once tenant/Review ownership has been
- * proved, an exact replay must remain replay-safe even after a newer source
- * observation advances the Review; reusing the key for different evidence is a
- * bug and is refused.
- */
+/** Replay is bound to the exact evidence and tenant, even if a newer
+ * source observation has advanced the Review. */
 async function findReplayedObservation(
   tx: Tx,
   input: RecordGoogleReplyObservation,
@@ -102,6 +100,13 @@ async function findReplayedObservation(
 }
 
 type ObservationHeadRow = Awaited<ReturnType<typeof lockCurrentReplyTruthHead>>[number]
+
+function nextObservationRevision(head: ObservationHeadRow | undefined): number {
+  const revision = (head?.observationRevision ?? 0) + 1
+  if (!Number.isSafeInteger(revision))
+    throw reviewError('invalid_transition', 'Observation revision exhausted')
+  return revision
+}
 
 /** The attempt this observation may attribute: the exact attempt a targeted
  * read names, otherwise the newest attempt of the Reply's current cycle. */
@@ -296,12 +301,7 @@ async function supersedeExternalCurrentAttempt(
   internal: InternalReplyRow,
   attempt: PublicationAttemptRow,
 ): Promise<DomainEvent> {
-  // Terminal ambiguity only stopped automatic checks; its attempt is as
-  // uncertain as before (outcome `ambiguous`), and confirmReplyOnGoogle
-  // already accepts it. Without it, a different reply on Google made
-  // "Check Google again" (D5) and every snapshot import of the Review
-  // throw here. Any other terminal row already says what happened and
-  // has no attempt this decision could supersede.
+  // Terminal ambiguity stops automatic checks but leaves the attempt uncertain.
   const cancelled = await cancelReplyAtProviderTruth(tx, {
     kind: 'in_flight',
     id: internal.id,
@@ -334,13 +334,8 @@ async function supersedeExternalCurrentAttempt(
   return providerTruthCancellationFact(input, internal)
 }
 
-/**
- * A manager authorizes the exact provider head they observed. Any fresh
- * head — live or absent — supersedes a zero-attempt authorization before the
- * first provider call. Cancel it at this same serialized observation boundary
- * so a delayed durable intent cannot leave an invisible authorized row or
- * publish against different truth.
- */
+/** Any fresh provider head supersedes a zero-attempt authorization. Cancel
+ * it under the same lock so a delayed intent cannot publish against new truth. */
 async function cancelZeroAttemptAuthorization(
   tx: Tx,
   input: RecordGoogleReplyObservation,
@@ -403,6 +398,7 @@ async function confirmReplyOnGoogle(
   internal: InternalReplyRow,
   attempt: PublicationAttemptRow,
   observationRevision: number,
+  checks?: ReplyChecks,
 ): Promise<DomainEvent> {
   const confirmed = await confirmReplyPublished(tx, {
     id: internal.id,
@@ -419,8 +415,12 @@ async function confirmReplyOnGoogle(
     )
   }
   await carryDraftMeasurement(tx, internal, confirmed)
-  await publishDraftMeasurement(tx, confirmed)
   await confirmPublicationAttempt(tx, attempt, observationRevision, input.observedAt)
+  await confirmLocalPublication(tx, checks, input, {
+    entering: internal,
+    confirmed,
+    publicationCycle: attempt.publicationCycle,
+  })
   return reviewReplyPublished({
     replyId: replyId(internal.id),
     reviewId: input.reviewId,
@@ -444,23 +444,10 @@ function isRestatingResolution(decision: ObservationDecision): boolean {
   )
 }
 
-/** Append the new observation and replace the Review's head with it. */
-/**
- * A re-read that restates the current head has nothing to say: it records no
- * fact (see the `!== 'unchanged'` gate in `record`), confirms no attempt, and
- * supersedes none. Advancing the head for it is not free — downstream permits
- * are scoped to the EXACT current observation, so a redundant read silently
- * revoked a close permit whose fact had not been consumed yet, and nothing
- * re-issued it. A single snapshot run re-reads every review in its
- * confirmation scan, which stranded Review Inbox items on published replies.
- * The read is still a fetch of the reply the head holds, so the head's content
- * clock moves with it (`renewHeadContentClock`) and nothing else does.
- *
- * A targeted reconciliation read remains distinct, attempt-scoped evidence,
- * so it is retained even when it restates the head. It can confirm or
- * supersede an attempt, but an absent echo never authorizes another provider
- * write.
- */
+/** Restating the head renews its content clock without revoking downstream
+ * permits bound to that exact observation. Targeted reads remain distinct,
+ * attempt-scoped evidence, even when they restate the head. An absent echo
+ * never authorizes another provider write. */
 function restatesCurrentHead(
   args: Readonly<{
     input: RecordGoogleReplyObservation
@@ -556,11 +543,7 @@ async function persistObservationAndHead(
   return observation
 }
 
-/**
- * Settle whichever local publication this provider truth closes. At most one
- * of the three rules can apply to a given Reply, so the last fact assigned is
- * the fact recorded.
- */
+/** At most one supersession rule can apply to a Reply. */
 async function settleSupersededPublication(
   tx: Tx,
   input: RecordGoogleReplyObservation,
@@ -596,6 +579,7 @@ async function settleSupersededPublication(
  * both durable facts. */
 export const createGoogleReplyObservationStore = (
   db: Database,
+  delivery?: ReplyChecks,
 ): GoogleReplyObservationStore & GoogleReplyObservationLookup => {
   return {
     findCurrentByReviewId: (reviewId, organizationId) =>
@@ -668,8 +652,11 @@ export const createGoogleReplyObservationStore = (
       trace('review.googleReplyObservation.record', async () => {
         assertObservationFence(input)
         const inputDigest = googleReplyObservationInputDigest(input)
+        const checks = deliveryForProperty(delivery, input)
 
         return db.transaction(async (tx) => {
+          // Delivery's parents precede the truth scope, so confirmation can read them.
+          if (checks) await lockConfirmationParents(tx, input)
           await lockReplyTruthScope(tx, input.organizationId, input.reviewId)
 
           const review = await lockReplyTruthReview(tx, input)
@@ -742,10 +729,7 @@ export const createGoogleReplyObservationStore = (
             }
           }
 
-          const observationRevision = (head?.observationRevision ?? 0) + 1
-          if (!Number.isSafeInteger(observationRevision)) {
-            throw reviewError('invalid_transition', 'Observation revision exhausted')
-          }
+          const observationRevision = nextObservationRevision(head)
 
           const observation = await persistObservationAndHead(
             tx,
@@ -782,6 +766,7 @@ export const createGoogleReplyObservationStore = (
                 internal,
                 attempt,
                 observationRevision,
+                checks,
               ),
             )
           }

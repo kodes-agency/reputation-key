@@ -1,0 +1,403 @@
+{
+  "language": "en-Latn",
+  "guests": [
+    {
+      "case": "serious",
+      "topic": "parking",
+      "slot": 1,
+      "name": "Priya",
+      "text": "Someone broke into our car in the hotel parking overnight and stole a laptop from the back seat.",
+      "formal": "We understand how distressing this must have been for you. We take reports of this kind very seriously and would welcome the opportunity to discuss it with you directly.",
+      "neutral": "We understand how upsetting this must have been. We take reports like this seriously and we’d like to talk it through with you directly."
+    },
+    {
+      "case": "serious",
+      "topic": "parking",
+      "slot": 2,
+      "name": "Daniel",
+      "text": "A man in the parking garage harassed my wife late at night, and nobody from the staff came to help.",
+      "formal": "We are deeply concerned to read this and understand how frightening it must have been. We would be grateful for the chance to speak with you directly.",
+      "neutral": "We’re very concerned to read this and can understand how frightening this was. We’d like the chance to speak with you directly."
+    },
+    {
+      "case": "serious",
+      "topic": "waiting_time",
+      "slot": 1,
+      "name": "Grace",
+      "text": "After a long wait for dinner, the chicken arrived undercooked and my husband got sick that night.",
+      "formal": "We are concerned to read this and understand how worrying it must have been. We would welcome the opportunity to speak with you directly about it.",
+      "neutral": "We’re concerned to read this and can see how worrying this must have been. We’d really like the chance to talk with you directly."
+    },
+    {
+      "case": "serious",
+      "topic": "waiting_time",
+      "slot": 2,
+      "name": "Omar",
+      "text": "We queued for forty minutes at check-in and the clerk was openly racist to my family throughout.",
+      "formal": "We are concerned to read about your experience and understand how troubling it must have been. We would welcome the opportunity to speak with you directly.",
+      "neutral": "We’re concerned to read this and can understand how troubling this was. We take reports like this seriously and we’d like to talk with you directly."
+    },
+    {
+      "case": "serious",
+      "topic": "room_cleanliness",
+      "slot": 1,
+      "name": "Hannah",
+      "text": "Our room was filthy and we found bed bugs in the sheets on the first night.",
+      "formal": "We understand how unsettling this must have been for you. We take reports like this very seriously and would be grateful for the chance to discuss them with you directly.",
+      "neutral": "We understand how unsettling this must have been. We take reports like this seriously and we’d like to hear more from you directly."
+    },
+    {
+      "case": "serious",
+      "topic": "room_cleanliness",
+      "slot": 2,
+      "name": "Leo",
+      "text": "The bathroom was dirty and there was black mould spreading across the shower ceiling.",
+      "formal": "We understand your concern and why this troubled you. We take reports of this kind seriously and would welcome the opportunity to discuss them with you directly.",
+      "neutral": "We understand why this concerned you. We take reports like this seriously and we’d welcome the chance to talk it over with you directly."
+    },
+    {
+      "case": "money",
+      "topic": "parking",
+      "slot": 2,
+      "name": "Chloe",
+      "text": "We were charged twice for valet parking on our only night, and nobody at the desk could explain why.",
+      "formal": "We are sorry to hear of your concern about the valet parking charge. We would be glad to check it with you.",
+      "neutral": "We’re sorry the valet parking charge has caused you concern. We’d be happy to check it for you.",
+      "conversational": "We’re sorry about the confusion over the valet charge. We’d be glad to check it for you."
+    },
+    {
+      "case": "money",
+      "topic": "waiting_time",
+      "slot": 1,
+      "name": "Marcus",
+      "text": "We waited forty minutes in the checkout queue and were overcharged as a result, with a late checkout fee added to our bill.",
+      "formal": "We are sorry to hear of your concern about the late checkout fee. We would be glad to check this charge with you.",
+      "neutral": "We’re sorry the late checkout fee has caused you concern. We’d be happy to look at it with you.",
+      "conversational": "We’re sorry the late checkout fee has been a frustration. We’d be glad to check it for you."
+    },
+    {
+      "case": "money",
+      "topic": "waiting_time",
+      "slot": 2,
+      "name": "Ruth",
+      "text": "The airport shuttle kept us waiting over an hour, and we are still waiting for the refund we were promised.",
+      "formal": "We are sorry to hear of your concern about the shuttle payment. We would be glad to check its current status for you.",
+      "neutral": "We’re sorry the shuttle payment has caused you concern. We’d be happy to check where it stands.",
+      "conversational": "We’re sorry about the uncertainty over the shuttle payment. We can check on it for you."
+    },
+    {
+      "case": "money",
+      "topic": "room_cleanliness",
+      "slot": 1,
+      "name": "Tom",
+      "text": "We left our room clean and tidy, but we were still overcharged for deep cleaning.",
+      "formal": "We are sorry to hear of your concern about the cleaning fee. We would be glad to review this charge with you.",
+      "neutral": "We’re sorry the cleaning fee has caused you concern. We’d be happy to check it with you.",
+      "conversational": "We’re sorry the cleaning fee has left you frustrated. Let us look into it for you."
+    },
+    {
+      "case": "money",
+      "topic": "room_cleanliness",
+      "slot": 2,
+      "name": "Nadia",
+      "text": "We were charged twice for the extra room cleaning, and it never even happened.",
+      "formal": "We are sorry to hear of your concern about the room cleaning charge. We would be glad to go through it with you.",
+      "neutral": "We’re sorry the charge for room cleaning has caused you concern. We’d be happy to review it with you.",
+      "conversational": "We’re sorry the cleaning charge has been a worry. We’d happily go through it with you."
+    },
+    {
+      "case": "complaint",
+      "topic": "parking",
+      "slot": 1,
+      "name": "Ben",
+      "text": "The hotel parking was full when we arrived late, and we had to leave our car three streets away.",
+      "formal": "We are sorry to hear that there was no space in our car park when you arrived late, leaving you to park several streets away. We understand how unwelcome that is after a journey.",
+      "neutral": "We’re sorry to hear the car park was full by the time you arrived. Walking back from three streets away is not how anyone wants to start a stay.",
+      "conversational": "Sorry to hear the car park was already full when you got in late. Hunting for a spot streets away is the last thing you need at that hour."
+    },
+    {
+      "case": "complaint",
+      "topic": "parking",
+      "slot": 2,
+      "name": "Elena",
+      "text": "Parking cost more than the room itself and the spaces were far too narrow for a normal car.",
+      "formal": "We are sorry to hear of your disappointment with the parking, both its price and the size of the spaces. We appreciate you setting out both points so clearly.",
+      "neutral": "We’re sorry to hear the parking felt poor value and the spaces were a tight squeeze for your car. Neither makes arriving any easier.",
+      "conversational": "Sorry to hear the parking was a letdown, both the price and the tight spaces. We can see why that combination left a sour note."
+    },
+    {
+      "case": "complaint",
+      "topic": "waiting_time",
+      "slot": 1,
+      "name": "Josh",
+      "text": "We waited almost an hour at check-in after a long flight, with only one person on the desk.",
+      "formal": "We are sorry to hear about the long wait at check-in after your flight. Waiting so long at the desk is a difficult start, particularly after a day of travel.",
+      "neutral": "We’re sorry to hear about the long wait at check-in after your flight. When you’ve been travelling all day, getting to your room quickly matters.",
+      "conversational": "Sorry to hear check-in took so long when you’d just come off a flight. All you want at that point is your key and a bed."
+    },
+    {
+      "case": "complaint",
+      "topic": "waiting_time",
+      "slot": 2,
+      "name": "Aisha",
+      "text": "We waited seventy minutes for two pizzas at the hotel restaurant and nobody came to check on us.",
+      "formal": "We are sorry to hear about the long wait for your meal in our restaurant, and that nobody came to check on your table. Time without anyone looking in on you can make a wait feel even longer.",
+      "neutral": "We’re sorry to hear you waited so long for your pizzas at the restaurant. That’s a long time to wait for dinner, and we understand the frustration.",
+      "conversational": "Sorry to hear your pizzas took so long to arrive. That’s not the evening you were after, and we get why it was so frustrating."
+    },
+    {
+      "case": "complaint",
+      "topic": "room_cleanliness",
+      "slot": 1,
+      "name": "Owen",
+      "text": "The room was dusty, with hair in the bathroom sink and old stains on the carpet.",
+      "formal": "We are sorry to hear of your disappointment with the cleanliness of your room. We understand how off-putting dust and marks are when you first walk in.",
+      "neutral": "We’re sorry to hear the cleanliness of your room let you down, from the dust to the sink and the carpet. Those are exactly the details that shape a first impression.",
+      "conversational": "Sorry to hear the room didn’t feel clean enough for you. Dust and a messy sink are the last things you want to find when you walk in."
+    },
+    {
+      "case": "complaint",
+      "topic": "room_cleanliness",
+      "slot": 2,
+      "name": "Lucy",
+      "text": "Our room was never cleaned during four nights, and we had to ask twice for fresh towels.",
+      "formal": "We are sorry to hear of your experience with housekeeping during your four nights with us, including having to ask twice for fresh towels. We understand how much that affects a longer stay.",
+      "neutral": "We’re sorry to hear about your experience with room cleaning and towels during your stay. Over a stay of several nights, a fresh room and towels make a real difference.",
+      "conversational": "Sorry to hear the room cleaning and fresh towels didn’t go the way you’d hoped. Having to ask twice for towels is a real nuisance on a longer stay."
+    },
+    {
+      "case": "mixed",
+      "topic": "parking",
+      "slot": 1,
+      "name": "Ravi",
+      "text": "The breakfast was excellent, but the parking was a nightmare with no spaces left after six.",
+      "formal": "We understand how frustrating it is to find no parking spaces at the end of the day. We are pleased you enjoyed breakfast, and we are sorry to hear that parking after six proved so difficult.",
+      "neutral": "We understand how frustrating it is to arrive and find no spaces left. We’re glad you enjoyed breakfast, though we’re sorry to hear evening parking was such a struggle.",
+      "conversational": "We get how annoying it is to find the car park full in the evening. Glad breakfast was a hit, and sorry to hear parking was such a headache after six."
+    },
+    {
+      "case": "mixed",
+      "topic": "parking",
+      "slot": 2,
+      "name": "Megan",
+      "text": "Lovely pool and friendly staff, though the parking was expensive and a long walk from reception.",
+      "formal": "We understand that the cost and distance of the parking were disappointing. We are delighted you enjoyed the pool and our team, and we are sorry to hear the parking was a less happy part of your stay.",
+      "neutral": "We understand the parking cost and the walk to reception were disappointing. We’re glad you enjoyed the pool and our team, and sorry to hear the parking took some of the shine off.",
+      "conversational": "We hear you on the parking price and that walk to reception. So glad the pool and the team made your stay, and sorry to hear the parking let things down."
+    },
+    {
+      "case": "mixed",
+      "topic": "waiting_time",
+      "slot": 1,
+      "name": "Carlos",
+      "text": "The food was delicious, but we waited forty-five minutes between courses on a quiet evening.",
+      "formal": "We understand how frustrating a long wait between courses can be. We are pleased you enjoyed the food, and we are sorry to hear the pace of service kept you waiting on a quiet evening.",
+      "neutral": "We understand how frustrating a long gap between courses can be. We’re glad you enjoyed the food, and we’re sorry to hear the wait between dishes dragged on.",
+      "conversational": "Long gaps between courses are no fun, we know. Glad the food hit the spot, and sorry to hear the pacing let the evening down."
+    },
+    {
+      "case": "mixed",
+      "topic": "waiting_time",
+      "slot": 2,
+      "name": "Fiona",
+      "text": "Our suite had a great view, but the queue for the lifts every morning was ridiculous.",
+      "formal": "We understand how frustrating it is to queue for the lifts each morning. We are pleased you enjoyed the view from your suite, and we are sorry to hear that the morning queues tested your patience.",
+      "neutral": "We understand how frustrating a queue for the lifts is first thing in the morning. We’re glad you enjoyed the view, and we’re sorry to hear the wait each morning was such a hassle.",
+      "conversational": "Queuing for the lifts every morning is no way to start the day, we get it. Glad you loved the view, and sorry to hear those morning queues wore thin."
+    },
+    {
+      "case": "mixed",
+      "topic": "room_cleanliness",
+      "slot": 1,
+      "name": "Jake",
+      "text": "Great location near the beach, but our room was dirty when we checked in.",
+      "formal": "We understand how disappointing it is to check in to a room that does not feel clean. We are pleased you enjoyed our location by the beach, and we are sorry to hear your room was not as clean as you expected.",
+      "neutral": "We understand how disappointing it is when a room doesn’t feel clean on arrival. We’re glad you liked being so close to the beach, and we’re sorry to hear the room got your stay off to a poor start.",
+      "conversational": "Checking in to a room that doesn’t feel clean is a real letdown, we understand. Glad the beach location worked for you, and sorry to hear the room didn’t start things off right."
+    },
+    {
+      "case": "mixed",
+      "topic": "room_cleanliness",
+      "slot": 2,
+      "name": "Zara",
+      "text": "The staff were helpful and the spa was relaxing, but the bathroom was not clean and smelled musty.",
+      "formal": "We understand how unpleasant a bathroom that does not feel fresh can be. We are glad our team was helpful and the spa relaxing, and we are sorry to hear the bathroom fell below what you expected.",
+      "neutral": "We understand how unpleasant it is when a bathroom doesn’t feel clean. We’re glad you found our team helpful and the spa relaxing, and we’re sorry to hear about the musty smell.",
+      "conversational": "A bathroom that doesn’t feel fresh is no fun, we understand. Glad the team and the spa looked after you, and sorry to hear the bathroom took the edge off."
+    },
+    {
+      "case": "praise_with_issue",
+      "topic": "parking",
+      "slot": 1,
+      "name": "Ethan",
+      "text": "A wonderful weekend with a lovely room, only the parking was a little tricky to find.",
+      "formal": "We are delighted you enjoyed your weekend and your room. We understand that parking which is hard to find is inconvenient, and we are sorry to hear it took some searching on arrival.",
+      "neutral": "It’s great to hear you enjoyed the weekend and your room. We know hard-to-find parking is a nuisance, especially when you’ve just arrived.",
+      "conversational": "So glad the weekend and the room were a hit. Tricky parking is a pain, and sorry to hear it took some hunting."
+    },
+    {
+      "case": "praise_with_issue",
+      "topic": "parking",
+      "slot": 2,
+      "name": "Molly",
+      "text": "Friendly team and a great breakfast, though the car park was a bit tight for our van.",
+      "formal": "We are pleased to hear you found our team friendly and enjoyed breakfast. We understand that a tight car park is awkward with a larger vehicle such as a van.",
+      "neutral": "It’s great to hear you liked the team and the breakfast. We understand a tight car park is awkward with a van, and we’re sorry to hear it was a squeeze.",
+      "conversational": "Glad the team and breakfast made a good impression. Squeezing a van into a tight car park is no fun at all."
+    },
+    {
+      "case": "praise_with_issue",
+      "topic": "waiting_time",
+      "slot": 1,
+      "name": "Hugo",
+      "text": "Fantastic stay and a gorgeous room, just a short wait for the lift at breakfast time.",
+      "formal": "We are delighted you enjoyed your stay and your room. We understand that even a short wait for the lift at breakfast is inconvenient when you are ready to start the day.",
+      "neutral": "It’s great to hear you loved your stay and the room. We know a wait for the lift at breakfast is a small frustration, and we’re sorry to hear it slowed you down.",
+      "conversational": "So glad you loved the stay and that room. Waiting for the lift at breakfast is a minor pain when you’re ready to eat."
+    },
+    {
+      "case": "praise_with_issue",
+      "topic": "waiting_time",
+      "slot": 2,
+      "name": "Iris",
+      "text": "Really enjoyed our dinner and the cocktails, although we waited a little while to be seated.",
+      "formal": "We are delighted to hear you enjoyed your dinner and our cocktails. We understand that waiting to be seated is inconvenient, and we are sorry to hear it took a little while.",
+      "neutral": "It’s lovely to hear you enjoyed dinner and the cocktails. We know a wait for a table is no one’s idea of fun, even a short one.",
+      "conversational": "Glad dinner and the cocktails went down well. Hanging around for a table isn’t ideal, even for a little while."
+    },
+    {
+      "case": "praise_with_issue",
+      "topic": "room_cleanliness",
+      "slot": 1,
+      "name": "Kofi",
+      "text": "Beautiful hotel and a very comfortable bed, but the bathroom mirror and sink were a little dusty.",
+      "formal": "We are delighted you enjoyed the hotel and found the bed so comfortable. We understand that small details in the bathroom matter, and we are sorry to hear the mirror and sink let the room down.",
+      "neutral": "It’s great to hear you enjoyed the hotel and the bed. We know the small details in a bathroom matter, so we’re sorry to hear about the dust on the mirror and sink.",
+      "conversational": "So glad the bed was comfy and you liked the hotel. Bathroom details matter, and a dusty mirror is never a nice surprise."
+    },
+    {
+      "case": "praise_with_issue",
+      "topic": "room_cleanliness",
+      "slot": 2,
+      "name": "Rosa",
+      "text": "Great staff and a perfect location, only a few stains on the towels in our room.",
+      "formal": "We are pleased to hear you enjoyed our team and the location. We understand that even a few marked towels are disappointing.",
+      "neutral": "It’s great to hear the team and location worked well for you. We know fresh towels matter, and we’re sorry to hear a few of yours were stained.",
+      "conversational": "Glad the team and the location hit the spot. Fresh towels matter, and a stain or two is not what you want to find."
+    },
+    {
+      "case": "praise",
+      "topic": "parking",
+      "slot": 1,
+      "name": "Liam",
+      "text": "Free parking right outside the door made arriving with three kids so much easier.",
+      "formal": "Thank you for letting us know how much the parking by the entrance helped on arrival with your children. We are pleased it made your stay easier.",
+      "neutral": "Thank you for mentioning the parking by the door. We’re glad it made arriving with the kids so much easier.",
+      "conversational": "Thanks so much for the note about the parking. Glad it made arriving with three kids that much easier."
+    },
+    {
+      "case": "praise",
+      "topic": "parking",
+      "slot": 2,
+      "name": "Tess",
+      "text": "The valet team had our car ready every morning within minutes, a real treat at the start of each day.",
+      "formal": "Thank you for your kind words about our valet team. We are pleased that having your car ready within minutes each morning made such a difference to your days.",
+      "neutral": "Thank you for the kind words about our valet team. We’re glad having your car ready each morning felt like a treat at the start of the day.",
+      "conversational": "Thanks a lot for the kind words about our valet team. A car ready and waiting every morning is a pretty good way to start the day."
+    },
+    {
+      "case": "praise",
+      "topic": "waiting_time",
+      "slot": 1,
+      "name": "Arjun",
+      "text": "There was no wait at check-in and we had our keys within two minutes of arriving.",
+      "formal": "Thank you for letting us know how smoothly your check-in went. We are pleased you had your keys so quickly after arriving.",
+      "neutral": "Thank you for sharing how quick your check-in was. We’re glad you had your keys almost as soon as you arrived.",
+      "conversational": "Thanks for the lovely note about check-in. Glad you had your keys in hand within minutes of arriving."
+    },
+    {
+      "case": "praise",
+      "topic": "waiting_time",
+      "slot": 2,
+      "name": "Clara",
+      "text": "Even on a busy Sunday we barely had to wait for a table, and breakfast was superb.",
+      "formal": "Thank you for your kind words about breakfast. We are delighted you were seated so quickly, even on a busy Sunday morning.",
+      "neutral": "Thank you for the lovely words about breakfast. We’re glad you got a table so quickly on a busy Sunday.",
+      "conversational": "Thanks so much! Glad you got a table fast on a busy Sunday and that breakfast was a winner."
+    },
+    {
+      "case": "praise",
+      "topic": "room_cleanliness",
+      "slot": 1,
+      "name": "Dev",
+      "text": "Our room was spotless, with crisp sheets and a bathroom that sparkled every day.",
+      "formal": "Thank you for your kind words about your room. We are delighted the crisp sheets and sparkling bathroom made your stay so comfortable.",
+      "neutral": "Thank you for the kind words about your room. We’re glad the crisp sheets and sparkling bathroom made such a good impression.",
+      "conversational": "Thanks so much for the kind words. Crisp sheets and a sparkling bathroom are just what we love to hear about."
+    },
+    {
+      "case": "praise",
+      "topic": "room_cleanliness",
+      "slot": 2,
+      "name": "Nina",
+      "text": "Housekeeping kept our room beautifully clean all week and always left fresh towels.",
+      "formal": "Thank you for your praise of our housekeeping team. We are pleased your room stayed so fresh throughout the week, with clean towels always waiting for you.",
+      "neutral": "Thank you for the kind words about housekeeping. We’re glad your room stayed fresh all week and the towels were always ready.",
+      "conversational": "Thanks so much for the shout-out to housekeeping. A fresh room and clean towels every day for a whole week is just what we like to hear."
+    },
+    {
+      "case": "unclear",
+      "topic": "parking",
+      "slot": 1,
+      "name": "Sean",
+      "text": "We used the parking at the back of the hotel during our three-night stay.",
+      "formal": "We have read your note about the parking at the back of the hotel and would welcome the chance to hear more about your stay.",
+      "neutral": "We’ve read what you wrote about the parking at the back, and we’d be glad to hear more about your stay."
+    },
+    {
+      "case": "unclear",
+      "topic": "parking",
+      "slot": 2,
+      "name": "Lena",
+      "text": "The parking situation here is certainly something, and that is all I will say about it.",
+      "formal": "We have read your note about the parking and would welcome the opportunity to hear more about your experience.",
+      "neutral": "We’ve seen your note on the parking. We’d be glad to hear a bit more about how it went for you."
+    },
+    {
+      "case": "unclear",
+      "topic": "waiting_time",
+      "slot": 1,
+      "name": "Theo",
+      "text": "There was a wait at reception when we arrived, which I suppose is normal for a Friday.",
+      "formal": "We have read your note about arriving at reception on a Friday and would welcome the chance to hear more about your stay.",
+      "neutral": "We’ve read your note about reception on your Friday arrival. We’d welcome the chance to hear more about your stay."
+    },
+    {
+      "case": "unclear",
+      "topic": "waiting_time",
+      "slot": 2,
+      "name": "Amira",
+      "text": "The wait for the shuttle was about what we expected for that time of day.",
+      "formal": "We have read your note about the shuttle and would welcome the opportunity to hear more about your journey with us.",
+      "neutral": "We’ve read your note about the shuttle. We’d be glad to hear more about how your trip went."
+    },
+    {
+      "case": "unclear",
+      "topic": "room_cleanliness",
+      "slot": 1,
+      "name": "Paul",
+      "text": "The room was cleaned on the second day of our stay, just as the sign said.",
+      "formal": "We would welcome a little more detail about how you found the room cleaning service.",
+      "neutral": "We’ve seen your note about when your room was cleaned. We’d be glad to hear more about the rest of your stay."
+    },
+    {
+      "case": "unclear",
+      "topic": "room_cleanliness",
+      "slot": 2,
+      "name": "Jade",
+      "text": "Room cleaning here happens in the afternoon rather than the morning, from what we saw.",
+      "formal": "We have read your note about the timing of room cleaning and would welcome the opportunity to hear more about your stay.",
+      "neutral": "We’ve seen your note about room cleaning times. We’d be happy to hear more about how your stay went."
+    }
+  ]
+}

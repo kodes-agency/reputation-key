@@ -1,4 +1,5 @@
 import type { ReplyDraftingV2Binding } from '#/shared/domain/reply-drafting-v2'
+import type { ReplyDraftingV3Binding } from '#/shared/domain/reply-drafting-v3'
 import type { Brand } from '#/shared/domain/brand'
 import type { OrganizationId, PropertyId } from '#/shared/domain/ids'
 
@@ -66,6 +67,7 @@ export type ConcreteReplyLanguage = Readonly<{
 
 export type AiExecutionBinding = Readonly<{
   replyDraftingV2?: ReplyDraftingV2Binding
+  replyDraftingV3?: ReplyDraftingV3Binding
   authorizationLineageId: string
   noticeVersion: string
   noticeDigest: string

@@ -9,6 +9,20 @@ import type { StarRating } from '../domain/review-types'
  */
 export type AiReviewSentence = Readonly<{ number: number; text: string }>
 
+/**
+ * Whether the guest's own words survive for this revision, decided by Review on
+ * the same authorised, current read. `original_present`: a nonempty original
+ * is held. `no_comment`: both the original and Google's translation are known
+ * empty (a bare envelope marker counts as empty). `original_unavailable`: only
+ * translated words remain, or emptiness cannot be proved. The translation
+ * itself never leaves Review; this status is local routing metadata and never
+ * part of a model payload.
+ */
+export type AiReviewOriginalStatus =
+  | 'original_present'
+  | 'no_comment'
+  | 'original_unavailable'
+
 export type AiReviewObservation = Readonly<{
   kind: 'review'
   reviewId: ReviewId
@@ -21,6 +35,11 @@ export type AiReviewObservation = Readonly<{
    * stored by AI, logged or sent anywhere but the provider call.
    */
   sentences?: readonly AiReviewSentence[]
+  /**
+   * Always set by `readForAi` on an `available` read; optional only so
+   * hand-built observations in older fixtures still type-check.
+   */
+  originalStatus?: AiReviewOriginalStatus
   rating: StarRating
   languageCode: string | null
   reviewedAtEpochMillis: number
