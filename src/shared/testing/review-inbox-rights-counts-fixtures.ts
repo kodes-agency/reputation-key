@@ -30,6 +30,35 @@ export const bindPool = (leased: TestLease['pool']): void => {
 
 export const q = (text: string, params: unknown[] = []) => pool.query(text, params)
 
+/**
+ * A Property's reply settings: a confirmed contact and signer, two scenario
+ * choices that name them, and one library order.
+ */
+async function seedReplyVoiceSettings(tenant: Tenant, propertyId: string): Promise<void> {
+  const org = tenant.organizationId
+  const contactId = randomUUID()
+  const signerId = randomUUID()
+  await q(
+    `INSERT INTO reply_voice_details (
+       organization_id, property_id, id, kind, label, forms, revision, confirmed_by, confirmed_at)
+     VALUES ($1, $2, $3, 'contact', 'Front desk', '{"all":"desk@example.com"}', 1, $5, $6),
+            ($1, $2, $4, 'signer', 'Manager', '{"all":{"title":"Manager"}}', 2, $5, $6)`,
+    [org, propertyId, contactId, signerId, tenant.userId, AT],
+  )
+  await q(
+    `INSERT INTO reply_scenario_voices (
+       organization_id, property_id, scenario, language, topic, settings, contact_id, signer_id)
+     VALUES ($1, $2, 'stars_4_5', 'all', 'base', '{}', $3, NULL),
+            ($1, $2, 'stars_1_2', 'en-Latn', 'base', '{}', NULL, $4)`,
+    [org, propertyId, contactId, signerId],
+  )
+  await q(
+    `INSERT INTO reply_library_rotation (organization_id, property_id, set_key, ordered_keys)
+     VALUES ($1, $2, $3, ARRAY['P-GEN', 'P-THANKS'])`,
+    [org, propertyId, hex64()],
+  )
+}
+
 /** Properties differ in size, so a count that mixes them up shows. */
 async function seedProperty(
   tenant: Tenant,
@@ -231,6 +260,7 @@ async function seedProperty(
      VALUES ($1, $2, 'VOICE', ARRAY['contact'], $3)`,
     [org, propertyId, user],
   )
+  await seedReplyVoiceSettings(tenant, propertyId)
   await q(
     `INSERT INTO reply_templates (id, organization_id, property_id, builtin_key, created_by, updated_by)
      VALUES ($1, $2, $3, 'P-GEN', $4, $4)`,
@@ -545,6 +575,9 @@ export async function cleanup(tenant: Tenant): Promise<void> {
     [org],
   )
   for (const table of [
+    'reply_scenario_voices',
+    'reply_voice_details',
+    'reply_library_rotation',
     'reply_templates',
     'property_reply_voices',
     'organization_reply_voices',

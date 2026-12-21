@@ -30,6 +30,9 @@ const PROTECTED_COLUMN_PATTERNS: ReadonlyArray<RegExp> = [
   /^pseudonym$/,
   /source_name/,
   /message_id/,
+  /^forms$/,
+  /^label$/,
+  /^confirmed_by$/,
 ]
 
 const GOVERNED_TABLES: ReadonlyArray<string> = [
@@ -50,6 +53,7 @@ const GOVERNED_TABLES: ReadonlyArray<string> = [
   'idempotency_receipts',
   'scan_events',
   'guest_network_pressure_records',
+  'reply_voice_details',
 ]
 
 const REQUIRED_EVENT_FIELDS: ReadonlyArray<

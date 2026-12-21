@@ -198,6 +198,7 @@ export async function cancelRepliesForOrganizationClosing(
   const result = await tx.execute(sql`UPDATE replies
         SET publication_state = 'cancelled',
             status = 'draft',
+            submitted_input_version = NULL,
             reconcile_due_at = NULL,
             updated_at = GREATEST(updated_at, ${request.occurredAt}::timestamptz)
         WHERE organization_id = ${request.organizationId}
@@ -213,6 +214,16 @@ export async function scrubOrganizationReplyContent(
     tx,
     sql`review.organization_id = ${request.organizationId}`,
   )
+  return scrubReplyContent(
+    tx,
+    sql`organization_id = ${request.organizationId}`,
+    request.occurredAt,
+  )
+}
+
+async function scrubReplyContent(tx: Tx, scope: SQL, occurredAt: Date) {
+  // Clear the private references in the same statement as their public text.
+  // Restoration can never reconstitute a selection of an erased scope.
   const result = await tx.execute(sql`UPDATE replies
         SET text = '',
             rejection_reason = NULL,
@@ -221,17 +232,29 @@ export async function scrubOrganizationReplyContent(
             approved_by = NULL,
             rejected_by = NULL,
             reply_language_tag = NULL,
+            submitted_input_version = NULL,
+            origin_kind = NULL,
+            origin_input_version = NULL,
+            origin_selection_id = NULL,
+            adoption_id = NULL,
+            origin_writer = NULL,
+            detail_blocks = NULL,
+            template_layer = NULL,
+            template_ref = NULL,
+            template_revision = NULL,
+            template_wording_key = NULL,
+            voice_digest = NULL,
+            voice_choices = NULL,
+            authorship = CASE WHEN source = 'internal' THEN 'human'::reply_authorship ELSE NULL END,
+            ai_generated = false,
             reconcile_due_at = NULL,
             publication_last_error_class = NULL,
-            updated_at = GREATEST(updated_at, ${request.occurredAt}::timestamptz)
-        WHERE organization_id = ${request.organizationId}
-          AND (text <> ''
-               OR rejection_reason IS NOT NULL
-               OR created_by IS NOT NULL
-               OR submitted_by IS NOT NULL
-               OR approved_by IS NOT NULL
-               OR rejected_by IS NOT NULL
-               OR reply_language_tag IS NOT NULL)`)
+            updated_at = GREATEST(updated_at, ${occurredAt}::timestamptz)
+        WHERE ${scope}
+          AND (text <> '' OR ai_generated
+               OR num_nonnulls(rejection_reason, created_by, submitted_by, approved_by, rejected_by,
+                   reply_language_tag, submitted_input_version, origin_kind, detail_blocks, template_ref,
+                   voice_digest, voice_choices, origin_operation_id) > 0)`)
   return result.rowCount ?? 0
 }
 
@@ -243,6 +266,7 @@ export async function cancelRepliesForPropertyClosing(
   const result = await tx.execute(sql`UPDATE replies
         SET publication_state = 'cancelled',
             status = 'draft',
+            submitted_input_version = NULL,
             reconcile_due_at = NULL,
             updated_at = GREATEST(updated_at, ${request.occurredAt}::timestamptz)
         WHERE ${propertyReplyRows(request)}
@@ -255,26 +279,7 @@ export async function scrubPropertyReplyContent(
   request: Readonly<{ organizationId: string; propertyId: string; occurredAt: Date }>,
 ): Promise<number> {
   await lockReplyReviewsInScope(tx, propertyReviews(request))
-  const result = await tx.execute(sql`UPDATE replies
-        SET text = '',
-            rejection_reason = NULL,
-            created_by = NULL,
-            submitted_by = NULL,
-            approved_by = NULL,
-            rejected_by = NULL,
-            reply_language_tag = NULL,
-            reconcile_due_at = NULL,
-            publication_last_error_class = NULL,
-            updated_at = GREATEST(updated_at, ${request.occurredAt}::timestamptz)
-        WHERE ${propertyReplyRows(request)}
-          AND (text <> ''
-               OR rejection_reason IS NOT NULL
-               OR created_by IS NOT NULL
-               OR submitted_by IS NOT NULL
-               OR approved_by IS NOT NULL
-               OR rejected_by IS NOT NULL
-               OR reply_language_tag IS NOT NULL)`)
-  return result.rowCount ?? 0
+  return scrubReplyContent(tx, propertyReplyRows(request), request.occurredAt)
 }
 
 export function lockOrganizationReplyReviews(

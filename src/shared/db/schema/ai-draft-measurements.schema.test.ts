@@ -22,11 +22,14 @@ describe('draft measurement storage shape', () => {
       'operation_id',
     ])
     expect(aiDraftMeasurements.id.default).toBeDefined()
+    expect(aiDraftMeasurements.undoneAt.notNull).toBe(false)
+    expect(aiDraftMeasurements.undoneAt.default).toBeUndefined()
     const links = getTableConfig(aiDraftMeasurementLinks)
     expect(links.columns.map((column) => column.name)).toEqual([
       'reply_id',
       'reply_revision',
       'generation_id',
+      'ends_before_revision',
     ])
     expect(links.foreignKeys.every((key) => key.onDelete === 'cascade')).toBe(true)
   })

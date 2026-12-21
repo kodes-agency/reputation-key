@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { expect, it } from 'vitest'
+import { getTableColumns } from 'drizzle-orm'
+import { aiOperations } from './schema/ai.schema'
 import { upgradeCustomerRows } from '../../../scripts/ci/populated-upgrade-fixture'
 import { migrateJournal } from './migrate-journal.server'
 import { withDatabaseBeforeMigration } from '#/shared/testing/database-before-migration'
@@ -89,9 +91,19 @@ it(
         ).rejects.toMatchObject({ code: '23514', constraint: HEADS_CHECK })
         expect(await upgradeCustomerRows(pool)).toEqual(customerBeforeUpgrade)
 
+        // Later draft migrations extend this table. Every surviving column
+        // must remain, and the complete set must match the shipping schema.
         await migrateJournal(client, 'drizzle')
+        const current = await columns()
+        expect(current).toEqual(expect.arrayContaining(remaining))
+        expect([...current].sort()).toEqual(
+          Object.values(getTableColumns(aiOperations))
+            .map((column) => column.name)
+            .sort(),
+        )
         await migrateJournal(client, 'drizzle')
-        expect(await columns()).toEqual(remaining)
+        expect(await columns()).toEqual(current)
+        expect(await upgradeCustomerRows(pool)).toEqual(customerBeforeUpgrade)
       },
     ),
   150_000,

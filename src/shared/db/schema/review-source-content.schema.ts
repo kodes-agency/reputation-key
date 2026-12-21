@@ -64,6 +64,9 @@ export const reviewSourceContents = pgTable(
     sourceRevision: bigint('source_revision', { mode: 'number' }).notNull(),
     aiSourceByteLength: integer('ai_source_byte_length').notNull(),
     aiSourceDigest: varchar('ai_source_digest', { length: 64 }).notNull(),
+    // Null while the compatibility release has no source rotation trigger.
+    replyInputVersion: uuid('reply_input_version'),
+    replyInputRecoveryRunId: uuid('reply_input_recovery_run_id'),
     createdAt: createdAtColumn(),
     updatedAt: updatedAtColumn(),
   },
@@ -80,6 +83,9 @@ export const reviewSourceContents = pgTable(
     ),
     index('review_source_contents_expiry_idx').on(t.contentExpiresAt, t.reviewId),
     index('review_source_contents_connection_idx').on(t.googleConnectionId),
+    index('reply_input_pending_idx')
+      .on(t.organizationId, t.propertyId, t.reviewId)
+      .where(sql`${t.replyInputVersion} IS NULL`),
     check('review_source_contents_rating_valid', sql`${t.rating} BETWEEN 1 AND 5`),
     check(
       'review_source_contents_epoch_revision_safe',

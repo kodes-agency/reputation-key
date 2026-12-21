@@ -362,6 +362,21 @@ must not import them.
 Database and test-support import boundaries are enforced by `oxlint.config.ts` and `scripts/check-architecture-boundary-controls.mjs`.
 A table with one owner is written only from the owner's files: `eslint-rules/schema-writers.mjs` lists the owners (Reply tables, audit events, notifications) and fails a second writer outside tests and `testing/` helpers.
 
+## Editable reply data
+
+Migrations 0166–0174 add the storage for per-property choices, staged operations,
+review source versions, and draft and publication evidence. Earlier replies
+keep their existing identity and approval window. No staged operation or
+selection is written by the served application. The current review writer can
+signal a lapse in source continuity on an already versioned row. Nothing fills
+missing versions during migration.
+
+0175 widens the two checks for ordered repair codes on the new columns.
+The journal treats the constraint replacements as a contract. Verify both
+running images at deployment. 0176 validates the checks separately.
+Source rotation and the selection and delivery protections in `testing/`
+are isolated test fixtures until their own migrations are deployed.
+
 ## Verification
 
 The worker's daily retention entry point is active. An owner-approved release set

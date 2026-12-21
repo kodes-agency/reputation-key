@@ -33,6 +33,12 @@ type ReplyVoiceChoices = Readonly<{
   includeContact: boolean
 }>
 
+/** A reservation also keeps the bounded opening it chose, never the wording itself. */
+type ReplyAiFrameReservationChoices = ReplyVoiceChoices &
+  Readonly<{
+    opening?: number
+  }>
+
 /** Layered reply provenance kept with the reply, owned by the reply-library schema. */
 export const layeredReplyProvenanceColumns = () => ({
   templateLayer: varchar('template_layer', { length: 20 }),
@@ -111,6 +117,10 @@ export const propertyReplyVoices = pgTable(
     organizationId: varchar('organization_id', { length: 255 }).notNull(),
     propertyId: uuid('property_id').notNull(),
     ...replyVoiceColumns,
+    /** The 1–2 star group is set star by star; off keeps the group's settings. */
+    splitLow: boolean('split_low').notNull().default(false),
+    /** The 4–5 star group is set star by star; off keeps the group's settings. */
+    splitHigh: boolean('split_high').notNull().default(false),
   },
   (t) => [
     primaryKey({
@@ -310,7 +320,7 @@ export const replyAiFrameReservations = pgTable(
     ratingBand: varchar('rating_band', { length: 30 }).notNull(),
     voiceDigest: varchar('voice_digest', { length: 64 }).notNull(),
     generationSeed: varchar('generation_seed', { length: 64 }).notNull(),
-    choices: jsonb('choices').$type<ReplyVoiceChoices>().notNull(),
+    choices: jsonb('choices').$type<ReplyAiFrameReservationChoices>().notNull(),
     closingOrder: integer('closing_order').array().notNull(),
     adoptedAt: timestamp('adopted_at', { withTimezone: true }),
     createdAt: createdAtColumn(),

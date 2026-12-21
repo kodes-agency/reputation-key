@@ -134,6 +134,28 @@ describe('data-fate authority', () => {
     }
   })
 
+  it("files a Property's reply settings as live Review authority with the reply library, and the library order apart from them", () => {
+    // Arrange
+    const fateOf = (schemaFile: string, exportName: string) =>
+      DATA_FATE_AUTHORITY.find(
+        (row) => row.schemaFile === schemaFile && row.exportName === exportName,
+      )
+    const settings = ['replyScenarioVoices', 'replyVoiceDetails'].map((name) =>
+      fateOf('reply-scenario-voice.schema.ts', name),
+    )
+    const rotation = fateOf('reply-scenario-voice.schema.ts', 'replyLibraryRotation')
+
+    // Act / Assert
+    for (const fate of [...settings, rotation]) {
+      expect(fate).toMatchObject({ owner: 'review', disposition: 'active_authority' })
+    }
+    expect(settings[0]?.exitCriteria).toBe(settings[1]?.exitCriteria)
+    expect(rotation?.exitCriteria).not.toBe(settings[0]?.exitCriteria)
+    expect(
+      fateOf('reply-library.schema.ts', 'propertyReplyVoices')?.exitCriteria,
+    ).not.toBe(settings[0]?.exitCriteria)
+  })
+
   it('keeps no compatibility mirror tables', () => {
     expect(
       DATA_FATE_AUTHORITY.filter((row) => row.disposition === 'compatibility_read'),

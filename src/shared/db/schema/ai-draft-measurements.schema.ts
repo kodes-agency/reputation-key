@@ -49,6 +49,7 @@ export const aiDraftMeasurements = pgTable(
     shownAt: instant('shown_at'),
     dismissedAt: instant('dismissed_at'),
     supersededAt: instant('superseded_at'),
+    undoneAt: instant('undone_at'),
     adoptedAt: instant('adopted_at'),
     adoptedReplyId: uuid('adopted_reply_id'),
     adoptedRevision: bigint('adopted_revision', { mode: 'number' }),
@@ -81,6 +82,10 @@ export const aiDraftMeasurements = pgTable(
       sql`${t.contract}::text = ANY (ARRAY['v1'::text, 'v2'::text])`,
     ),
     check(
+      'ai_draft_measurements_undo_valid',
+      sql.raw(`(undone_at IS NULL OR (contract = 'v3' AND outcome = 'ready'))`),
+    ),
+    check(
       'ai_draft_measurements_intent_valid',
       sql`${t.intent}::text = ANY (ARRAY['explicit'::text, 'background'::text])`,
     ),
@@ -110,6 +115,7 @@ export const aiDraftMeasurementLinks = pgTable(
     replyId: uuid('reply_id').notNull(),
     replyRevision: bigint('reply_revision', { mode: 'number' }).notNull(),
     generationId: uuid('generation_id'),
+    endsBeforeRevision: bigint('ends_before_revision', { mode: 'number' }),
   },
   (t) => [
     foreignKey({
@@ -124,6 +130,12 @@ export const aiDraftMeasurementLinks = pgTable(
     }).onDelete('cascade'),
     primaryKey({ columns: [t.replyId, t.replyRevision] }),
     index('ai_draft_measurement_links_generation_idx').on(t.generationId),
+    check(
+      'ai_draft_measurement_links_end_valid',
+      sql.raw(
+        `(ends_before_revision IS NULL OR (generation_id IS NOT NULL AND ends_before_revision > reply_revision AND ends_before_revision <= '9007199254740991'::bigint))`,
+      ),
+    ),
     check(
       'ai_draft_measurement_links_revision_valid',
       sql`${t.replyRevision} >= 1 AND ${t.replyRevision} <= '9007199254740991'::bigint`,

@@ -1164,6 +1164,83 @@
       "when": 1802579808000,
       "tag": "0165_ai_backlog_claimed_index",
       "breakpoints": true
+    },
+    {
+      "idx": 166,
+      "version": "7",
+      "when": 1802679808000,
+      "tag": "0166_reply_scenario_voice",
+      "breakpoints": true
+    },
+    {
+      "idx": 167,
+      "version": "7",
+      "when": 1802779808000,
+      "tag": "0167_ai_reply_stages",
+      "breakpoints": true
+    },
+    {
+      "idx": 168,
+      "version": "7",
+      "when": 1802879808000,
+      "tag": "0168_validate_ai_reply_stages",
+      "breakpoints": true
+    },
+    {
+      "idx": 169,
+      "version": "7",
+      "when": 1802979808000,
+      "tag": "0169_reply_input_metadata",
+      "breakpoints": true
+    },
+    {
+      "idx": 170,
+      "version": "7",
+      "when": 1803079808000,
+      "tag": "0170_reply_input_pending_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 171,
+      "version": "7",
+      "when": 1803179808000,
+      "tag": "0171_reply_delivery_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 172,
+      "version": "7",
+      "when": 1803279808000,
+      "tag": "0172_validate_reply_delivery",
+      "breakpoints": true
+    },
+    {
+      "idx": 173,
+      "version": "7",
+      "when": 1803379808000,
+      "tag": "0173_reply_adoption_identity",
+      "breakpoints": true
+    },
+    {
+      "idx": 174,
+      "version": "7",
+      "when": 1803479808000,
+      "tag": "0174_validate_reply_adoption_identity",
+      "breakpoints": true
+    },
+    {
+      "idx": 175,
+      "version": "7",
+      "when": 1803579808000,
+      "tag": "0175_reply_repair_faults",
+      "breakpoints": true
+    },
+    {
+      "idx": 176,
+      "version": "7",
+      "when": 1803679808000,
+      "tag": "0176_validate_reply_repair_faults",
+      "breakpoints": true
     }
   ]
 }

@@ -188,7 +188,15 @@ it(
           [live.id],
         )
 
+        // 0169 adds two nullable columns. Installing the new-source default
+        // in 0180 must not grant an input version to historical reviews.
+        const awaitingBackfill = beforeContent.map((row) => ({
+          ...row,
+          reply_input_version: null,
+          reply_input_recovery_run_id: null,
+        }))
         await migrateJournal(client, 'drizzle')
+        expect(await contentRows()).toEqual(awaitingBackfill)
         const applied = await journal()
         expect(applied).toHaveLength(entries.length)
         expect(applied[migrationIndex]).toMatchObject({
@@ -197,7 +205,7 @@ it(
         })
         await migrateJournal(client, 'drizzle')
         expect(await journal()).toEqual(applied)
-        expect(await contentRows()).toEqual(beforeContent)
+        expect(await contentRows()).toEqual(awaitingBackfill)
       },
     ),
   150_000,

@@ -129,8 +129,14 @@ export const DATA_FATE_AUTHORITY = Object.freeze([
       'aiOperations',
       'aiOrganizationCostWindows',
       'aiPropertyProcessingProfiles',
-      'aiReviewAnalysisEnrollments',
     ],
+    owner: 'ai',
+    disposition: 'active_authority',
+    authority: 'AI-01/AI-02/AI-04',
+  }),
+  ...rows({
+    schemaFile: 'ai-review-analysis-enrollments.schema.ts',
+    exportNames: ['aiReviewAnalysisEnrollments'],
     owner: 'ai',
     disposition: 'active_authority',
     authority: 'AI-01/AI-02/AI-04',
@@ -670,6 +676,33 @@ export const DATA_FATE_AUTHORITY = Object.freeze([
     authority: 'RPL-01/LIF-01',
     exitCriteria:
       "The Review lifecycle contributor deletes the Organization's rows at purge; nothing else removes them, and they RESTRICT the Property delete until it has.",
+  }),
+  ...rows({
+    schemaFile: 'reply-scenario-voice.schema.ts',
+    exportNames: ['replyScenarioVoices', 'replyVoiceDetails'],
+    owner: 'review',
+    disposition: 'active_authority',
+    authority: 'Property reply voice B/RPL-01/LIF-01',
+    exitCriteria:
+      "Choices an admin saved for one Property, review case, language and topic, and the contact and signer details an admin confirmed. They hold no review text, history or source evidence. An absent choice inherits, and a reset deletes only the confirmed choices. A detail leaves only once no choice names it. The Review lifecycle contributor counts, exports and deletes them with the Property's voice at Property erasure and Organization closure.",
+  }),
+  ...rows({
+    schemaFile: 'reply-scenario-voice.schema.ts',
+    exportNames: ['replyLibraryRotation'],
+    owner: 'review',
+    disposition: 'active_authority',
+    authority: 'Property reply voice B/RPL-01/LIF-01',
+    exitCriteria:
+      "One order of active library keys per Property and option set, oldest first, with no review, reply, guest or time. Retired keys and obsolete sets are pruned. It is never used to rebuild a lost selection, identify a guest or teach reply style. The Review lifecycle contributor counts, exports and deletes it with the Property's reply library.",
+  }),
+  ...rows({
+    schemaFile: 'reply-local-selections.schema.ts',
+    exportNames: ['replyLocalSelections'],
+    owner: 'review',
+    disposition: 'erasable_source_content',
+    authority: 'Property reply voice D/RPL-01/LIF-01',
+    exitCriteria:
+      'The Review owns one short-lived wording choice per Reply. Remove on replacement, invalidation, confirmed publication, source expiry, restore, or erasure of the Reply or source. Its opaque identifier cannot restore a retired choice.',
   }),
   ...rows({
     schemaFile: 'review-sync.schema.ts',

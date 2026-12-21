@@ -69,6 +69,10 @@ function providerVersion(
   return row.sourceUpdatedAt ?? row.sourceCreatedAt ?? row.reviewedAt
 }
 
+function sourceIsActive(existing: ReviewHeadRow | null): boolean {
+  return existing?.sourceContentState === 'active' && existing.contentExpiresAt != null
+}
+
 /**
  * The one decision per read: whether this fetch moves the content clock. When
  * the new expiry is under a day later than the stored one, the stored expiry
@@ -755,7 +759,13 @@ export async function persistReviewObservation(
       }),
     )
   }
-  if (!(await upsertReviewSourceContent(tx, observedReview))) {
+  if (
+    !(await upsertReviewSourceContent(tx, observedReview, {
+      active: sourceIsActive(existing),
+      fetchedAt: input.review.lastFetchedAt,
+      observedAt: input.observedAt,
+    }))
+  ) {
     throw reviewError(
       'repo_upsert_failed',
       'Provider Review observation requires a fetch-based expiry',

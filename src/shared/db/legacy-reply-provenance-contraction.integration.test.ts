@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { expect, it } from 'vitest'
+import { getTableColumns } from 'drizzle-orm'
+import { replies } from './schema/review.schema'
 import { upgradeCustomerRows } from '../../../scripts/ci/populated-upgrade-fixture'
 import { migrateJournal } from './migrate-journal.server'
 import { withDatabaseBeforeMigration } from '#/shared/testing/database-before-migration'
@@ -144,9 +146,26 @@ it(
           created_at: String(entries[migrationIndex]!.when),
           is_contract: true,
         })
+        // Later migrations add draft provenance. They must never backfill a
+        // selection, adoption or author onto these existing layered replies.
+        const currentColumns = Object.values(getTableColumns(replies)).map(
+          (column) => column.name,
+        )
+        expect((await columns()).map(({ column_name }) => column_name).sort()).toEqual(
+          [...currentColumns].sort(),
+        )
+        const added = Object.fromEntries(
+          currentColumns
+            .filter(
+              (name) => !beforeColumns.some(({ column_name }) => column_name === name),
+            )
+            .map((name) => [name, null]),
+        )
+        const expected = beforeRows.map(({ row }) => ({ row: { ...row, ...added } }))
+        expect(await retainedReplyRows()).toEqual(expected)
         await migrateJournal(client, 'drizzle')
         expect(await journal()).toEqual(applied)
-        expect(await retainedReplyRows()).toEqual(beforeRows)
+        expect(await retainedReplyRows()).toEqual(expected)
         expect(await upgradeCustomerRows(pool)).toEqual(customerBeforeUpgrade)
       },
     ),

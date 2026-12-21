@@ -15,6 +15,19 @@ export type RightsTarget = string | RightsScope
 export const scopeOf = (target: RightsTarget): RightsScope =>
   typeof target === 'string' ? { organizationId: target } : target
 
+/** Rows of a table that has `organization_id` and `property_id` columns. */
+export const scopedRows = (scope: RightsScope): SQL =>
+  scope.propertyId
+    ? sql`organization_id = ${scope.organizationId} AND property_id = ${scope.propertyId}`
+    : sql`organization_id = ${scope.organizationId}`
+
+const UTC = 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+
+/** An exported instant in UTC. `column` and `alias` must be literals of the calling file. */
+export function utc(column: string, alias = column.split('.').pop() as string): SQL {
+  return sql`to_char(${sql.raw(column)} AT TIME ZONE 'UTC', ${UTC}) AS ${sql.raw(alias)}`
+}
+
 export const notFound = (scope: RightsScope) =>
   scope.propertyId ? 'property not found' : 'organization not found'
 

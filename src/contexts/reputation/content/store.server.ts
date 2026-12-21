@@ -78,6 +78,7 @@ function contentRowIsCurrent(
 export async function upsertReviewSourceContent(
   writer: ReviewSourceContentWriter,
   review: Omit<Review, 'createdAt' | 'updatedAt'>,
+  continuity: Readonly<{ active: boolean; fetchedAt: Date; observedAt: Date }>,
 ): Promise<boolean> {
   if (review.lastFetchedAt == null || review.contentExpiresAt == null) {
     // Callers without provider fetch evidence cannot
@@ -125,7 +126,17 @@ export async function upsertReviewSourceContent(
         eq(reviewSourceContents.organizationId, values.organizationId),
       ),
     )
-  if (stored != null && contentRowIsCurrent(stored, values)) return true
+    .for('update')
+  // An unchanged provider observation can hold the earlier fetch clock.
+  // Check continuity against the actual read before taking that shortcut.
+  const gap =
+    stored?.replyInputVersion != null &&
+    (!continuity.active ||
+      !(
+        stored.contentExpiresAt.getTime() >
+        Math.max(continuity.fetchedAt.getTime(), continuity.observedAt.getTime())
+      ))
+  if (!gap && stored != null && contentRowIsCurrent(stored, values)) return true
 
   await writer
     .insert(reviewSourceContents)
@@ -133,6 +144,8 @@ export async function upsertReviewSourceContent(
     .onConflictDoUpdate({
       target: reviewSourceContents.reviewId,
       set: {
+        // Null requests a fresh server UUID. Never copy the insert default on conflict.
+        ...(gap ? { replyInputVersion: null } : {}),
         organizationId: values.organizationId,
         propertyId: values.propertyId,
         platform: values.platform,

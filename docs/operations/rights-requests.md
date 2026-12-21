@@ -107,11 +107,14 @@ pseudonym, but not the one the erasure wrote.
   out. `access` does not run this executor: an access request covers the
   requester's own records, and this analysis is the Organization's derived
   data.
-- **review** (`access`, `organization`): exports manager-authored replies with
-  their template and AI provenance, publication authorizations and attempts,
-  and the layered reply library (voices, templates, revisions, wordings,
-  visibility). Provider-mirrored replies, review source content, reply
-  observations, provider identifiers and operation keys are never exported. On
+- **review** (`access`, `organization`): the version 2 export includes manager
+  replies and their origin kind, publication authorizations and attempts, the
+  layered library, per-property choices, confirmed contact and signer details,
+  and rotation order. Active local selections on internal replies include their
+  route and expiry. Omit reversible choices, template links and expired
+  selections that could reveal the guest's rating. Provider-mirrored replies,
+  review source content, reply observations, provider identifiers and operation
+  keys are never exported. On
   closure it stops sync schedules, cancels replies authorized but not yet sent,
   deletes provider observations, source content and the reply library, and
   scrubs reply and review text. Authorizations stay as content-free proof.
