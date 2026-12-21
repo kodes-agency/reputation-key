@@ -225,7 +225,14 @@ for (const [rating, text, template] of [
     await expect(editor).toHaveValue(/^Hello Alex,/)
     const loaded = await editor.inputValue()
     expect(loaded).toContain(`${name} Management`)
-    if (!text) expect(loaded).toMatch(/\b(?:your rating|rate us)\b/i)
+    if (!text) {
+      const [, body] = /^Hello Alex,\n\n([^\n]+)\n\n/u.exec(loaded) ?? []
+      expect([
+        'Thank you for your rating.',
+        'We appreciate you taking a moment to rate us.',
+        'We appreciate the three-star rating. It tells us there is room to do better.',
+      ]).toContain(body)
+    }
     await expect(page.getByRole('alertdialog')).toHaveCount(0)
     await expect
       .poll(replies)
