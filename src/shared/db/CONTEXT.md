@@ -234,6 +234,16 @@ object SQL and function bodies remain verbatim. The checker requires PostgreSQL
 16 `pg_dump`, matching the CI database major, for reproducible SQL rendering.
 The same client major must generate and check the snapshot.
 
+The read-only check selects its expected layout from the complete migration
+history. A fresh history requires the canonical file unchanged. Only the original
+beta history with the recorded 0001 hash, its matching pinned SQL file and all
+other hashes and timestamps exact requires the original layout. That layout
+adds the public pg_stat_statements extension after btree_gist and puts
+propertyIds before staffParticipationId at the end of public.invitation.
+Compare every byte of the normalized dump. A missing or ambiguous anchor, a
+crossed history or any other difference fails. Writing the reference still
+requires a fresh history.
+
 After a schema migration, build a new disposable database through the supported
 migration path, then record its structure:
 

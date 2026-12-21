@@ -23,7 +23,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     process.exitCode = 1
     return
   }
-  console.log('Schema and migration journal match the canonical structure.')
+  console.log('The journal is verified and the schema matches its recorded history.')
 }
 
 const startedScript = process.argv[1]
