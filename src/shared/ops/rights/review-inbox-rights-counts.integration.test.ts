@@ -3,6 +3,7 @@
 // second Organization, then each reported number is compared with the rows the
 // apply really removes or scrubs, counted here with SQL of its own.
 
+import { randomUUID } from 'node:crypto'
 import { reputationReplyScopeEffects } from '#/composition/reply-scope-effects'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
@@ -12,7 +13,10 @@ import {
   INBOX_RIGHTS_TABLES,
   readInboxRightsExport,
 } from '#/shared/db/lifecycle/inbox-rights-store'
-import { REVIEW_RIGHTS_TABLES } from '#/shared/db/lifecycle/review-rights-store'
+import {
+  REVIEW_RIGHTS_TABLES,
+  readReviewRightsExport,
+} from '#/shared/db/lifecycle/review-rights-store'
 import { acquireTestLease, type TestLease } from '#/shared/testing/test-environment-lease'
 import { parseOperatorArgs, type OperatorContext } from '../operator-command'
 import { runRightsExecutors } from './rights-executor'
@@ -28,6 +32,7 @@ import {
   q,
   seedTenant,
   tenants,
+  type Tenant,
 } from '#/shared/testing/review-inbox-rights-counts-fixtures'
 
 const NOW = new Date('2026-11-08T12:00:00.000Z')
@@ -78,12 +83,16 @@ const REVIEW_PROBES: ReadonlyArray<Probe> = [
       WHERE r.organization_id = $1 AND ($2::text IS NULL OR r.property_id::text = $2))`,
     scrub: { key: 't.id::text', done: `t.text = '' AND t.created_by IS NULL` },
   },
+  direct('reply_local_selections'),
   direct('review_provider_snapshot_runs'),
   direct('review_provider_history_cutoffs'),
   direct('review_ai_analysis_heads'),
   direct('review_google_reputation_snapshot_facts'),
   { table: 'organization_reply_voices', where: `t.organization_id = $1` },
   direct('property_reply_voices'),
+  direct('reply_scenario_voices'),
+  direct('reply_voice_details'),
+  direct('reply_library_rotation'),
   direct('reply_templates'),
   {
     table: 'reply_template_visibility',
@@ -144,6 +153,109 @@ const INBOX_PROBES: ReadonlyArray<Probe> = [
 ]
 
 const ROW_KEY = `md5(to_jsonb(t.*)::text)`
+
+/** Far from the database clock either way, so liveness never depends on today. */
+const LIVE_UNTIL = '2099-01-01T00:00:00.000Z'
+const EXPIRED_AT = '2020-01-01T00:00:00.000Z'
+const CHOICE = JSON.stringify({ version: 1, wordingId: 'private-wording-example' })
+const LEGACY_DIGEST = 'f'.repeat(64)
+
+type SeededSelection = Readonly<{
+  selectionId: string
+  propertyId: string
+  reviewId: string
+  replyId: string
+  inputVersion: string
+  live: boolean
+}>
+
+async function insertSelection(
+  tenant: Tenant,
+  row: Readonly<{ propertyId: string; reviewId: string; replyId: string }>,
+  live: boolean,
+): Promise<SeededSelection> {
+  const inserted = await q(
+    `INSERT INTO reply_local_selections (
+       organization_id, property_id, review_id, reply_id, input_version, route,
+       choice, expires_at)
+     VALUES ($1, $2, $3, $4, gen_random_uuid(), 'library_load', $5::jsonb, $6)
+     RETURNING selection_id, input_version`,
+    [
+      tenant.organizationId,
+      row.propertyId,
+      row.reviewId,
+      row.replyId,
+      CHOICE,
+      live ? LIVE_UNTIL : EXPIRED_AT,
+    ],
+  )
+  return {
+    ...row,
+    selectionId: String(inserted.rows[0]?.selection_id),
+    inputVersion: String(inserted.rows[0]?.input_version),
+    live,
+  }
+}
+
+/**
+ * Each Property's internal reply gets an old layered library load and a live
+ * selection. A Property with a review that has no reply also gets a second
+ * internal reply whose selection has expired but is not yet cleaned up.
+ */
+async function seedReplySelections(tenant: Tenant): Promise<SeededSelection[]> {
+  const seeded: SeededSelection[] = []
+  for (const propertyId of tenant.propertyIds) {
+    const internal = await q(
+      `UPDATE replies AS reply
+          SET template_layer = 'builtin', template_ref = 'RO3', template_revision = 1,
+              template_wording_key = 'RO3-THANKS', voice_digest = $3,
+              voice_choices = '{"frame":"RO3-FRAME"}'::jsonb
+         FROM reviews AS review
+        WHERE review.id = reply.review_id
+          AND review.organization_id = $1 AND review.property_id = $2
+          AND reply.source = 'internal'
+        RETURNING reply.id, reply.review_id`,
+      [tenant.organizationId, propertyId, LEGACY_DIGEST],
+    )
+    for (const reply of internal.rows) {
+      seeded.push(
+        await insertSelection(
+          tenant,
+          { propertyId, reviewId: String(reply.review_id), replyId: String(reply.id) },
+          true,
+        ),
+      )
+    }
+    const bare = await q(
+      `SELECT review.id FROM reviews AS review
+        WHERE review.organization_id = $1 AND review.property_id = $2
+          AND NOT EXISTS (SELECT 1 FROM replies WHERE replies.review_id = review.id)
+        ORDER BY review.id LIMIT 1`,
+      [tenant.organizationId, propertyId],
+    )
+    const reviewId = bare.rows[0]?.id as string | undefined
+    if (!reviewId) continue
+    const replyId = randomUUID()
+    await q(
+      `INSERT INTO replies (
+         id, review_id, organization_id, text, status, source, created_by, authorship,
+         created_at, updated_at)
+       VALUES ($1, $2, $3, 'LOADED', 'draft', 'internal', $4, 'human', $5, $5)`,
+      [replyId, reviewId, tenant.organizationId, tenant.userId, EXPIRED_AT],
+    )
+    seeded.push(await insertSelection(tenant, { propertyId, reviewId, replyId }, false))
+  }
+  return seeded
+}
+
+/** A tenant whose every counted Review table, reply selections included, holds rows. */
+async function seedCountedTenant(
+  propertyReviewCounts: ReadonlyArray<number>,
+): Promise<Tenant> {
+  const tenant = await seedTenant(propertyReviewCounts)
+  await seedReplySelections(tenant)
+  return tenant
+}
 
 type Target = Readonly<{ organizationId: string; propertyId: string | null }>
 
@@ -434,6 +546,85 @@ describe.sequential('Review and Inbox rights report counts', () => {
     ])
   })
 
+  it("exports each Property's reply settings under its Property, and nothing of another Organization", async () => {
+    // Arrange
+    const tenant = await seedTenant([2, 3])
+    const other = await seedTenant([2])
+    const [split, plain] = tenant.propertyIds as [string, string]
+    await q(
+      `UPDATE property_reply_voices SET split_low = true, split_high = true
+        WHERE organization_id = $1 AND property_id = $2`,
+      [tenant.organizationId, split],
+    )
+    const details = await q(
+      `SELECT property_id, id, kind FROM reply_voice_details
+        WHERE organization_id = $1 ORDER BY property_id, kind`,
+      [tenant.organizationId],
+    )
+    const detailOf = (propertyId: string, kind: string) =>
+      details.rows.find((row) => row.property_id === propertyId && row.kind === kind)?.id
+
+    // Act
+    const exported = await readReviewRightsExport(db, tenant.organizationId)
+
+    // Assert
+    expect(exported.version).toBe('review-rights-export/v2')
+    expect(
+      exported.propertyReplyVoices.map((row) => [
+        row.property_id,
+        row.split_low,
+        row.split_high,
+      ]),
+    ).toEqual(
+      expect.arrayContaining([
+        [split, true, true],
+        [plain, false, false],
+      ]),
+    )
+    const sections = [
+      exported.replyVoiceDetails,
+      exported.replyScenarioVoices,
+      exported.replyLibraryRotation,
+    ]
+    for (const rows of sections) {
+      expect(new Set(rows.map((row) => row.organization_id))).toEqual(
+        new Set([tenant.organizationId]),
+      )
+      expect(new Set(rows.map((row) => row.property_id))).toEqual(
+        new Set(tenant.propertyIds),
+      )
+    }
+    expect(exported.replyVoiceDetails).toHaveLength(4)
+    expect(exported.replyVoiceDetails).toContainEqual({
+      organization_id: tenant.organizationId,
+      property_id: split,
+      id: detailOf(split, 'signer'),
+      kind: 'signer',
+      label: 'Manager',
+      forms: '{"all": {"title": "Manager"}}',
+      revision: 2,
+      confirmed_by: tenant.userId,
+      confirmed_at: '2026-08-26T10:00:00.000000Z',
+    })
+    expect(exported.replyScenarioVoices).toHaveLength(4)
+    expect(exported.replyScenarioVoices).toContainEqual({
+      organization_id: tenant.organizationId,
+      property_id: plain,
+      scenario: 'stars_4_5',
+      language: 'all',
+      topic: 'base',
+      settings: '{}',
+      contact_id: detailOf(plain, 'contact'),
+      signer_id: null,
+    })
+    expect(exported.replyLibraryRotation).toHaveLength(2)
+    expect(exported.replyLibraryRotation.map((row) => row.ordered_keys)).toEqual([
+      '["P-GEN","P-THANKS"]',
+      '["P-GEN","P-THANKS"]',
+    ])
+    expect(JSON.stringify(exported)).not.toContain(other.organizationId)
+  })
+
   it('owns and cleans up its provider key without changing the existing key inventory', async () => {
     const inventory = async () =>
       (
@@ -459,8 +650,8 @@ describe.sequential('Review and Inbox rights report counts', () => {
   })
 
   it('counts, for an Organization, exactly the rows its apply removes or scrubs', async () => {
-    const closing = await seedTenant([2, 3])
-    const kept = await seedTenant([3, 2])
+    const closing = await seedCountedTenant([2, 3])
+    const kept = await seedCountedTenant([3, 2])
 
     await expectReportMatchesApply(
       { organizationId: closing.organizationId, propertyId: null },
@@ -469,8 +660,8 @@ describe.sequential('Review and Inbox rights report counts', () => {
   })
 
   it('counts, for a Property, exactly the rows its apply removes or scrubs', async () => {
-    const closing = await seedTenant([2, 3])
-    const kept = await seedTenant([3, 2])
+    const closing = await seedCountedTenant([2, 3])
+    const kept = await seedCountedTenant([3, 2])
     const [first, second] = closing.propertyIds as [string, string]
     const organizationId = closing.organizationId
 
@@ -480,6 +671,128 @@ describe.sequential('Review and Inbox rights report counts', () => {
     ])
     await expectReportMatchesApply({ organizationId, propertyId: second }, [
       { organizationId: kept.organizationId, propertyId: null },
+    ])
+  })
+
+  it('exports only live reply selections, under their Property, with no choice, reference or library link', async () => {
+    // Arrange
+    const tenant = await seedTenant([2, 3])
+    const other = await seedTenant([2])
+    const seeded = await seedReplySelections(tenant)
+    const otherSeeded = await seedReplySelections(other)
+    const live = seeded.filter((row) => row.live)
+    const expired = seeded.filter((row) => !row.live)
+    expect(live).toHaveLength(2)
+    expect(expired).toHaveLength(1)
+
+    // Act
+    const exported = await readReviewRightsExport(db, tenant.organizationId)
+
+    // Assert
+    const sortById = <T extends Readonly<Record<string, unknown>>>(rows: T[]) =>
+      [...rows].sort((a, b) => String(a.reply_id).localeCompare(String(b.reply_id)))
+    expect(sortById([...exported.replyLocalSelections])).toEqual(
+      sortById(
+        live.map((row) => ({
+          property_id: row.propertyId,
+          review_id: row.reviewId,
+          reply_id: row.replyId,
+          route: 'library_load',
+          expires_at: '2099-01-01T00:00:00.000000Z',
+        })),
+      ),
+    )
+    for (const reply of exported.replies) {
+      expect(Object.keys(reply)).toContain('origin_kind')
+      for (const legacy of [
+        'template_layer',
+        'template_ref',
+        'template_revision',
+        'template_wording_key',
+        'voice_digest',
+        'voice_choices',
+        'origin_reply_template_id',
+        'origin_selection_id',
+        'origin_input_version',
+        'submitted_input_version',
+      ]) {
+        expect(Object.keys(reply)).not.toContain(legacy)
+      }
+    }
+    const text = JSON.stringify(exported)
+    for (const leaked of [
+      'RO3',
+      'wordingId',
+      'private-wording-example',
+      LEGACY_DIGEST,
+      other.organizationId,
+      // The reply itself remains exportable after its selection expires.
+      ...seeded.flatMap((row) => [row.selectionId, row.inputVersion]),
+      ...otherSeeded.map((row) => row.replyId),
+    ]) {
+      expect(text).not.toContain(leaked)
+    }
+  })
+
+  it('erases a local-origin reply of one Property and leaves the other Property and Organization', async () => {
+    // Arrange: one Property's reply was saved from a live local selection.
+    const tenant = await seedTenant([2, 3])
+    const other = await seedTenant([2])
+    const [erased, keptProperty] = tenant.propertyIds as [string, string]
+    await seedReplySelections(other)
+    const seeded = await seedReplySelections(tenant)
+    const chosen = seeded.find((row) => row.propertyId === erased && row.live)
+    expect(chosen).toBeDefined()
+    await q(
+      `UPDATE replies
+          SET template_layer = NULL, template_ref = NULL, template_revision = NULL,
+              template_wording_key = NULL, voice_digest = NULL, voice_choices = NULL,
+              reply_language_tag = 'en-Latn', origin_kind = 'local',
+              status = 'pending_approval', submitted_input_version = $3, publication_state = 'requested',
+              origin_input_version = $3, origin_selection_id = $4
+        WHERE organization_id = $1 AND id = $2`,
+      [tenant.organizationId, chosen?.replyId, chosen?.inputVersion, chosen?.selectionId],
+    )
+    const selectionsOf = async (organizationId: string, propertyId: string | null) =>
+      Number(
+        (
+          await q(
+            `SELECT count(*)::int AS count FROM reply_local_selections
+              WHERE organization_id = $1 AND ($2::text IS NULL OR property_id::text = $2)`,
+            [organizationId, propertyId],
+          )
+        ).rows[0]?.count,
+      )
+    const keptBefore = await selectionsOf(tenant.organizationId, keptProperty)
+    const otherBefore = await selectionsOf(other.organizationId, null)
+
+    // Act
+    const applied = await runScript(
+      applyArgv({ organizationId: tenant.organizationId, propertyId: erased }),
+    )
+
+    // Assert
+    expect(applied.err).toEqual([])
+    expect(applied.exit).toBe(0)
+    expect(await selectionsOf(tenant.organizationId, erased)).toBe(0)
+    expect(await selectionsOf(tenant.organizationId, keptProperty)).toBe(keptBefore)
+    expect(await selectionsOf(other.organizationId, null)).toBe(otherBefore)
+    const reply = await q(
+      `SELECT text, origin_kind, origin_input_version, origin_selection_id, submitted_input_version,
+              template_ref, voice_choices
+         FROM replies WHERE organization_id = $1 AND id = $2`,
+      [tenant.organizationId, chosen?.replyId],
+    )
+    expect(reply.rows).toEqual([
+      {
+        text: '',
+        origin_kind: null,
+        origin_input_version: null,
+        origin_selection_id: null,
+        submitted_input_version: null,
+        template_ref: null,
+        voice_choices: null,
+      },
     ])
   })
 })

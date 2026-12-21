@@ -9,6 +9,14 @@ import {
   jsonb,
 } from 'drizzle-orm/pg-core'
 
+// Rebuild the column objects for each table sharing the same scoped reply key.
+export const replyScopeColumns = () => ({
+  organizationId: varchar('organization_id', { length: 255 }).notNull(),
+  propertyId: uuid('property_id').notNull(),
+  reviewId: uuid('review_id').notNull(),
+  replyId: uuid('reply_id').notNull(),
+})
+
 // Nullable for earlier client generations. The current UUID for publication
 // is always read independently of either kind of stored authorship.
 export const replyOriginColumns = () => ({

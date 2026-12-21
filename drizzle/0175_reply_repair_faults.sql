@@ -29,8 +29,8 @@ ALTER TABLE "ai_operations" ADD CONSTRAINT "ai_operations_draft_stage_valid" CHE
     AND draft_request_key IS NOT NULL AND draft_decision_id IS NOT NULL AND reply_input_version IS NOT NULL
     AND draft_intent_digest ~ '^[0-9a-f]{64}$'
     AND draft_deadline_epoch_millis BETWEEN 1 AND '9007199254740991'::bigint
-    AND draft_deadline_epoch_millis <= extract(epoch from (created_at + interval '70 seconds')) * 1000
-    AND draft_deadline_epoch_millis <= extract(epoch from expires_at) * 1000
+    AND to_timestamp(0) + draft_deadline_epoch_millis * interval '1 millisecond' <= created_at + interval '70 seconds'
+    AND to_timestamp(0) + draft_deadline_epoch_millis * interval '1 millisecond' <= expires_at
     AND ((execution_attempt = 0 AND execution_permit_id IS NULL AND draft_interactive IS NULL)
       OR (execution_attempt = 1 AND execution_permit_id IS NOT NULL AND draft_interactive IS NOT NULL))
     AND (

@@ -7,7 +7,9 @@
 // selected: a `google_sync` reply mirrors provider-authored text. Reviews,
 // source contents and observations, reply observations, provider subjects and
 // snapshot material, operation keys and digests, and unadopted AI drafts are
-// never selected.
+// never selected. A reply keeps only its content-free origin kind: the layered
+// library links, voice choices and frame template a reply carried before could
+// reveal the guest's rating, so no projection selects them, even on old rows.
 
 import { sql, type SQL } from 'drizzle-orm'
 import type { Database } from '#/shared/db'
@@ -18,20 +20,26 @@ import {
   notFound,
   organizationExists,
   scopeOf,
+  scopedRows,
   toCount,
+  utc,
   type RightsRow,
   type RightsScope,
   type RightsTarget,
 } from './rights-primitives'
+import {
+  REPLY_VOICE_RIGHTS_TABLES,
+  purgeReplyVoices,
+  readReplyVoiceExport,
+} from './reply-voice-rights-store'
+import {
+  REPLY_SELECTION_EXCLUDED_RECORD_CLASSES,
+  REPLY_SELECTION_RIGHTS_TABLE,
+  purgeReplySelections,
+  readReplySelectionExport,
+} from './reply-selection-rights-store'
 
-const REVIEW_EXPORT_VERSION = 'review-rights-export/v1'
-
-const UTC = 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
-
-/** `column` and `alias` come from literals in this file, never from input. */
-function utc(column: string, alias = column.split('.').pop() as string): SQL {
-  return sql`to_char(${sql.raw(column)} AT TIME ZONE 'UTC', ${UTC}) AS ${sql.raw(alias)}`
-}
+const REVIEW_EXPORT_VERSION = 'review-rights-export/v2'
 
 const REVIEW_EXCLUDED_RECORD_CLASSES = Object.freeze([
   {
@@ -86,12 +94,6 @@ const scopeProperties = (scope: ReviewRightsScope) =>
     ? sql`(SELECT ${scope.propertyId}::text AS property_id)`
     : propertyScope(scope.organizationId)
 
-/** Rows of a table that has `organization_id` and `property_id` columns. */
-const scopedRows = (scope: ReviewRightsScope) =>
-  scope.propertyId
-    ? sql`organization_id = ${scope.organizationId} AND property_id = ${scope.propertyId}`
-    : sql`organization_id = ${scope.organizationId}`
-
 /** `scopedRows` against a table alias, for joins. */
 const aliasedScope = (scope: ReviewRightsScope, alias: string) => {
   const table = sql.identifier(alias)
@@ -123,12 +125,14 @@ const COUNTED_TABLES: ReadonlyArray<
 > = [
   { table: 'reviews', rows: scopedRows },
   { table: 'replies', rows: scopedReviews },
+  { table: REPLY_SELECTION_RIGHTS_TABLE, rows: scopedRows },
   { table: 'review_provider_snapshot_runs', rows: scopedRows },
   { table: 'review_provider_history_cutoffs', rows: scopedRows },
   { table: 'review_ai_analysis_heads', rows: scopedRows },
   { table: 'review_google_reputation_snapshot_facts', rows: scopedRows },
   { table: 'organization_reply_voices', organizationOnly: true, rows: scopedRows },
   { table: 'property_reply_voices', rows: scopedRows },
+  ...REPLY_VOICE_RIGHTS_TABLES.map((table) => ({ table, rows: scopedRows })),
   { table: 'reply_templates', rows: scopedRows },
   {
     table: 'reply_template_visibility',
@@ -301,14 +305,12 @@ export async function readReviewRightsExport(db: Database, organizationId: strin
         version: REVIEW_EXPORT_VERSION,
         organizationId,
         replies: await rows(sql`
-          SELECT id, review_id, text, reply_language_tag, template_layer, template_ref,
-            template_revision, template_wording_key, voice_digest,
-            voice_choices::text AS voice_choices, status, source, created_by,
+          SELECT id, review_id, text, reply_language_tag, origin_kind, status, source, created_by,
             submitted_by, approved_by, rejected_by, rejection_reason, ai_generated,
             authorship, origin_operation_id, origin_source_epoch, origin_source_revision,
             origin_base_reply_state_revision, origin_reply_drafting_epoch,
             origin_property_profile_version, origin_ai_profile_version,
-            origin_reply_template_id, origin_reply_template_catalogue_version,
+            origin_reply_template_catalogue_version,
             origin_reply_template_catalogue_digest, origin_concrete_language_tag,
             origin_template_group, publication_state, publication_cycle,
             publication_attempts, ${utc('submitted_at')}, ${utc('approved_at')},
@@ -357,10 +359,11 @@ export async function readReviewRightsExport(db: Database, organizationId: strin
             array_to_json(emoji_set)::text AS emoji_set, signer_name, signer_title,
             business_name_short, visit_word_key, localized::text AS localized,
             array_to_json(overridden_fields)::text AS overridden_fields, version,
-            updated_by, ${utc('created_at')}, ${utc('updated_at')}
+            split_low, split_high, updated_by, ${utc('created_at')}, ${utc('updated_at')}
           FROM property_reply_voices
           WHERE organization_id = ${organizationId}
           ORDER BY property_id`),
+        ...(await readReplyVoiceExport(tx, organizationId)),
         replyTemplates: await rows(sql`
           SELECT id, organization_id, property_id, builtin_key, based_on_template_id,
             based_on_builtin_version, current_revision_id, ${utc('archived_at')},
@@ -389,7 +392,11 @@ export async function readReviewRightsExport(db: Database, organizationId: strin
           FROM reply_template_visibility
           WHERE organization_id = ${organizationId}
           ORDER BY id`),
-        excludedRecordClasses: REVIEW_EXCLUDED_RECORD_CLASSES,
+        ...(await readReplySelectionExport(tx, organizationId)),
+        excludedRecordClasses: [
+          ...REVIEW_EXCLUDED_RECORD_CLASSES,
+          ...REPLY_SELECTION_EXCLUDED_RECORD_CLASSES,
+        ],
       }
     },
     { isolationLevel: 'repeatable read', accessMode: 'read only' },
@@ -457,6 +464,9 @@ async function purge(
   } else {
     await effects.releaseOrganizationAttemptConfirmations(tx, replyRequest)
   }
+  // A reply selection can reveal the rating, so it goes before the source and
+  // reply content it was chosen from.
+  deleted += await purgeReplySelections(tx, scope)
   // Children before parents; the snapshot run delete cascades its members and
   // deletion candidates.
   for (const table of [
@@ -518,7 +528,8 @@ async function purge(
 
 /**
  * The layered reply library, child first. An Organization closure takes all of
- * it; a Property request takes that Property's templates, visibility and voice.
+ * it; a Property request takes that Property's templates, visibility, voice and
+ * reply settings.
  */
 async function purgeReplyLibrary(tx: Tx, scope: ReviewRightsScope): Promise<number> {
   const org = scope.organizationId
@@ -553,6 +564,7 @@ async function purgeReplyLibrary(tx: Tx, scope: ReviewRightsScope): Promise<numb
         WHERE template_id IN (SELECT id FROM reply_templates WHERE ${templates})`,
   )
   deleted += await affected(tx, sql`DELETE FROM reply_templates WHERE ${templates}`)
+  deleted += await purgeReplyVoices(tx, scope)
   deleted += await affected(
     tx,
     sql`DELETE FROM property_reply_voices WHERE ${scopedRows(scope)}`,

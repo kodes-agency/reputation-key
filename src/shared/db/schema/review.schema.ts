@@ -1,4 +1,8 @@
-import { replyOriginColumns, replyDeliveryChecks } from './reply-delivery-columns'
+import {
+  replyScopeColumns,
+  replyOriginColumns,
+  replyDeliveryChecks,
+} from './reply-delivery-columns'
 import { repliesAiProvenanceValid } from './reply-ai-provenance-check'
 // Review context — Drizzle schema for reviews & replies tables
 
@@ -880,10 +884,7 @@ export const replies = pgTable(
 export const replyPublicationAuthorizations = pgTable(
   'reply_publication_authorizations',
   {
-    organizationId: varchar('organization_id', { length: 255 }).notNull(),
-    propertyId: uuid('property_id').notNull(),
-    reviewId: uuid('review_id').notNull(),
-    replyId: uuid('reply_id').notNull(),
+    ...replyScopeColumns(),
     publicationCycle: bigint('publication_cycle', { mode: 'number' }).notNull(),
     sourceEpoch: integer('source_epoch').notNull(),
     materialReviewRevision: bigint('material_review_revision', {
@@ -983,10 +984,7 @@ export const replyPublicationAttempts = pgTable(
   'reply_publication_attempts',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    organizationId: varchar('organization_id', { length: 255 }).notNull(),
-    propertyId: uuid('property_id').notNull(),
-    reviewId: uuid('review_id').notNull(),
-    replyId: uuid('reply_id').notNull(),
+    ...replyScopeColumns(),
     publicationCycle: bigint('publication_cycle', { mode: 'number' }).notNull(),
     attemptNumber: integer('attempt_number').notNull(),
     providerOperationKey: varchar('provider_operation_key', { length: 255 }).notNull(),

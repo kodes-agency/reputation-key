@@ -10,6 +10,7 @@ import {
   index,
   check,
 } from 'drizzle-orm/pg-core'
+import { replyScopeColumns } from './reply-delivery-columns'
 import { reviews, replies } from './review.schema'
 import { reviewSourceContents } from './review-source-content.schema'
 
@@ -19,10 +20,7 @@ export const replyLocalSelections = pgTable(
   'reply_local_selections',
   {
     selectionId: uuid('selection_id').primaryKey().defaultRandom(),
-    organizationId: varchar('organization_id', { length: 255 }).notNull(),
-    propertyId: uuid('property_id').notNull(),
-    reviewId: uuid('review_id').notNull(),
-    replyId: uuid('reply_id').notNull(),
+    ...replyScopeColumns(),
     inputVersion: uuid('input_version').notNull(),
     route: varchar('route', { length: 24 })
       .$type<'rating' | 'short_phrase' | 'explicit_template' | 'library_load'>()

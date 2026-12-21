@@ -144,8 +144,8 @@ export function aiReplyStageChecks(
     AND ${t.draftRequestKey} IS NOT NULL AND ${t.draftDecisionId} IS NOT NULL AND ${t.replyInputVersion} IS NOT NULL
     AND ${t.draftIntentDigest} ~ '^[0-9a-f]{64}$'
     AND ${t.draftDeadlineEpochMillis} BETWEEN 1 AND '9007199254740991'::bigint
-    AND ${t.draftDeadlineEpochMillis} <= extract(epoch from (${t.createdAt} + interval '70 seconds')) * 1000
-    AND ${t.draftDeadlineEpochMillis} <= extract(epoch from ${t.expiresAt}) * 1000
+    AND to_timestamp(0) + ${t.draftDeadlineEpochMillis} * interval '1 millisecond' <= ${t.createdAt} + interval '70 seconds'
+    AND to_timestamp(0) + ${t.draftDeadlineEpochMillis} * interval '1 millisecond' <= ${t.expiresAt}
     AND ((${t.executionAttempt} = 0 AND ${t.executionPermitId} IS NULL AND ${t.draftInteractive} IS NULL)
       OR (${t.executionAttempt} = 1 AND ${t.executionPermitId} IS NOT NULL AND ${t.draftInteractive} IS NOT NULL))
     AND (
