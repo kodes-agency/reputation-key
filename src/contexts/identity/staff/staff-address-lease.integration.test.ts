@@ -77,7 +77,13 @@ function staffDeps(
   portalStep: () => Promise<void> = async () => undefined,
 ): ManageStaffDeps {
   const deps: StaffAccountDeps = {
-    store: createStaffAccountStore(database, () => NOW, randomUUID, 7 * 86_400_000),
+    store: createStaffAccountStore(
+      database,
+      () => NOW,
+      randomUUID,
+      7 * 86_400_000,
+      async () => undefined,
+    ),
     spendAddressCheckBudget: async () => undefined,
     reportDeliveryFailure: () => undefined,
     idGen: randomUUID,

@@ -1,9 +1,17 @@
 import { replyScopeEffects } from '#/contexts/reputation/public-api'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { getDb } from '#/shared/db'
 import { sha256Hex } from '#/shared/domain/sha256'
 import { contentExpiresAtFromFetch } from '#/shared/domain/source-content-policy'
+import { GOOGLE_LOCATION_PRIMARY_RESOURCE } from '#/shared/testing/google-provider-identifiers-v1'
+import { createMockLogger } from '#/shared/testing/mock-logger'
 import type { Review } from '../domain/review-types'
+import {
+  createReplyWorkflowHarness,
+  WORKFLOW_ORG,
+  WORKFLOW_REVIEW,
+  type ReplyWorkflowHarness,
+} from '../replies/reply-workflow-harness.test-fixtures'
 import { createReviewRepository } from '../reviews/review-repository.server'
 import { createEligibleGoogleReplyReads } from '../reviews/eligible-reads.server'
 import { eraseReviewSourceContent } from '#/contexts/reputation/content/store.server'
@@ -78,10 +86,10 @@ describe.sequential("a re-read of Google's reply keeps its content clock alive",
   const headRow = () =>
     oneRow('SELECT * FROM google_reply_observation_heads WHERE review_id = $1')
 
-  const observationAt = (revision: number) =>
+  const observationAt = (revision: number, reviewId = REVIEW_A) =>
     oneRow(
       'SELECT * FROM google_reply_observations WHERE review_id = $1 AND observation_revision = $2',
-      [REVIEW_A, revision],
+      [reviewId, revision],
     )
 
   async function count(query: string, param: string): Promise<number> {
@@ -165,16 +173,20 @@ describe.sequential("a re-read of Google's reply keeps its content clock alive",
     ).resolves.toMatchObject({ text: REPLY_TEXT, observationRevision: 1 })
   })
 
-  it('never moves the clock backwards: a read whose expiry is older changes nothing', async () => {
+  it('orders a newer read without moving its content clock backwards', async () => {
     const review = await seedReview()
     const store = createGoogleReplyObservationStore(getDb())
     await store.record(readAt(review, after(DAY_MS), 'newest'))
     const stored = await headObservation()
 
-    const reread = await store.record(readAt(review, NOW, 'a read a day older'))
+    const read = readAt(review, NOW, 'a read a day older')
+    const reread = await store.record(read)
 
     expect(reread).toMatchObject({ duplicate: true, observationRevision: 1 })
-    expect(await headObservation()).toEqual(stored)
+    expect(await headObservation()).toEqual({
+      ...stored,
+      read_generation: String(read.readGeneration),
+    })
   })
 
   it('writes no row, revision or fact, and changes nothing else on the row or the head', async () => {
@@ -187,14 +199,14 @@ describe.sequential("a re-read of Google's reply keeps its content clock alive",
     const laterRead = after(6 * HOUR_MS)
 
     // Google's own time for the reply moved too; the stored one stays.
-    await store.record(
-      readAt(review, laterRead, 'second', {
-        providerUpdatedAt: new Date(laterRead.getTime() - HOUR_MS),
-      }),
-    )
+    const read = readAt(review, laterRead, 'second', {
+      providerUpdatedAt: new Date(laterRead.getTime() - HOUR_MS),
+    })
+    await store.record(read)
 
     expect(await headObservation()).toEqual({
       ...rowBefore,
+      read_generation: String(read.readGeneration),
       content_expires_at: contentExpiresAtFromFetch(laterRead),
       updated_at: laterRead,
     })
@@ -229,9 +241,13 @@ describe.sequential("a re-read of Google's reply keeps its content clock alive",
     await store.record(readAt(review, NOW, 'no reply first', NO_REPLY))
     const stored = await headObservation()
 
-    await store.record(readAt(review, after(6 * HOUR_MS), 'no reply second', NO_REPLY))
+    const read = readAt(review, after(6 * HOUR_MS), 'no reply second', NO_REPLY)
+    await store.record(read)
 
-    expect(await headObservation()).toEqual(stored)
+    expect(await headObservation()).toEqual({
+      ...stored,
+      read_generation: String(read.readGeneration),
+    })
   })
 
   it('does not renew an erased head: it stays erased, with the clock the erasure left', async () => {
@@ -245,6 +261,76 @@ describe.sequential("a re-read of Google's reply keeps its content clock alive",
     await store.record(readAt(review, after(6 * HOUR_MS), 'erased second', NO_REPLY))
 
     expect(await headObservation()).toEqual(erased)
+  })
+
+  describe('when the same unanswered review returns after erasure', () => {
+    let workflow: ReplyWorkflowHarness
+
+    beforeEach(async () => {
+      workflow = await createReplyWorkflowHarness({
+        pool,
+        locationName: GOOGLE_LOCATION_PRIMARY_RESOURCE,
+        logger: createMockLogger(),
+      })
+      await workflow.seed()
+    })
+
+    afterEach(async () => {
+      await workflow.remove()
+    })
+
+    async function observeReturningReview() {
+      const { reviewRepo } = workflow.reads
+      const review = await reviewRepo.findById(WORKFLOW_REVIEW, WORKFLOW_ORG)
+      if (!review) throw new Error('Missing workflow review')
+      expect(await erase(review)).toBe(true)
+      const erased = await observationAt(1, WORKFLOW_REVIEW)
+      expect(erased).toMatchObject({ state: 'absent', content_state: 'source_expired' })
+
+      workflow.advance(31 * DAY_MS)
+      const at = workflow.clock()
+      const restored = await reviewRepo.upsert({
+        ...review,
+        lastFetchedAt: at,
+        contentExpiresAt: contentExpiresAtFromFetch(at),
+      })
+      expect(restored.sourceRevision).toBe(review.sourceRevision)
+      await workflow.observeGoogle()
+      expect(await observationAt(1, WORKFLOW_REVIEW)).toEqual(erased)
+    }
+
+    async function approveReply() {
+      await workflow.commands.draft(REPLY_TEXT)
+      await workflow.commands.submit()
+      return workflow.commands.approve()
+    }
+
+    it('publishes a newly approved reply against a fresh observation of absence', async () => {
+      await observeReturningReview()
+      await expect(approveReply()).resolves.toMatchObject({
+        publicationState: 'authorized',
+      })
+      expect(await observationAt(2, WORKFLOW_REVIEW)).toMatchObject({
+        state: 'absent',
+        content_state: 'active',
+        observed_at: workflow.clock(),
+        matched_reply_id: null,
+        provenance: 'none',
+      })
+      await workflow.runPublishJob(0, 'accepted')
+      expect(workflow.google.sent).toMatchObject([{ text: REPLY_TEXT }])
+    })
+
+    it('cancels the approval made before erasure and never sends its queued job', async () => {
+      await approveReply()
+      await observeReturningReview()
+      expect(await workflow.currentReply()).toMatchObject({
+        publicationState: 'cancelled',
+      })
+      await workflow.runPublishJob(0, 'accepted')
+      expect(workflow.google.sent).toEqual([])
+      expect((await workflow.evidence()).attempts).toEqual([])
+    })
   })
 
   it('records a reply that shows again after erasure as new content, and leaves the erased row alone', async () => {

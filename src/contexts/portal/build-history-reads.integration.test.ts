@@ -32,8 +32,6 @@ async function wire() {
   const portalRepo = world.portalRepo()
   const deps: PortalHistoryReadDeps = {
     portalRepo,
-    portalLinkRepo: untouchable('portalLinkRepo'),
-    experienceRepo: untouchable('experienceRepo'),
     publicationRepo: untouchable('publicationRepo'),
     historyRepo: untouchable('historyRepo'),
     healthRepo: untouchable('healthRepo'),

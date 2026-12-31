@@ -91,7 +91,7 @@ export const createPropertyResponsibleManagerRepository = (
       if (property.revision !== input.expectedRevision) {
         throw propertyError(
           'revision_conflict',
-          'responsible managers changed; reload them',
+          'Review alert recipients changed. Reset to see the latest selection.',
         )
       }
 

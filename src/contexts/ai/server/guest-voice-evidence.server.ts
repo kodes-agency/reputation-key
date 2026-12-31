@@ -5,19 +5,22 @@
 // stands for the rest of the request. No review text is read here; Review only confirms, without words, that a
 // counted review is still the source it was counted at.
 import { getContainer } from '#/composition'
-import { getExecutionPolicy } from '#/shared/auth/execution-policy'
+import {
+  getExecutionPolicy,
+  refuseDecision,
+  type ExecutionDecision,
+} from '#/shared/auth/execution-policy'
+import { throwContextError } from '#/shared/auth/server-errors'
 import type { AuthContext } from '#/shared/domain/auth-context'
 import { reviewId, type PropertyId } from '#/shared/domain/ids'
+import { canForContext } from '#/shared/domain/permissions'
 import {
   mayUsePermissionsOnProperties,
   type PropertyAccessLookup,
 } from '#/shared/domain/property-access'
+import { HTTP_STATUS } from '#/shared/http/status'
 import { getLogger } from '#/shared/observability/logger'
-import type {
-  GuestVoiceDetailResult,
-  GuestVoiceInboxSearch,
-  GuestVoicePageRead,
-} from '../guest-voice/contracts'
+import type { GuestVoiceDetailResult, GuestVoicePageRead } from '../guest-voice/contracts'
 import { detailWithoutInboxSearch } from '../guest-voice/get-detail.server'
 import type { GuestVoiceLinkAccess } from '../guest-voice/get-read-context.server'
 import { withoutInboxSearch } from '../guest-voice/guest-voice-interactive.contracts'
@@ -36,6 +39,12 @@ function grantLookup(): PropertyAccessLookup {
   }
 }
 
+type SearchRefusal =
+  | ExecutionDecision
+  | 'scope_denied'
+  | 'permission_denied'
+  | 'policy_unavailable'
+
 /**
  * Whether this reader may search the Inbox for this Property now: the interactive
  * `inbox.read` decision, then both `inbox.read` and `review.read` on the Property through
@@ -44,7 +53,7 @@ function grantLookup(): PropertyAccessLookup {
 async function guestVoiceInboxSearch(
   ctx: AuthContext,
   pid: PropertyId,
-): Promise<GuestVoiceInboxSearch> {
+): Promise<'permitted' | SearchRefusal> {
   try {
     const decision = await getExecutionPolicy().decide({
       principal: { kind: 'user', ctx },
@@ -54,21 +63,22 @@ async function guestVoiceInboxSearch(
       executionKind: 'interactive',
       now: getContainer().clock(),
     })
-    if (!decision.allowed) return 'denied'
+    if (!decision.allowed) return decision
     const permitted = await mayUsePermissionsOnProperties(
       grantLookup(),
       ctx,
       ['inbox.read', 'review.read'],
       { organizationId: ctx.organizationId, propertyIds: [pid] },
     )
-    return permitted ? 'permitted' : 'denied'
+    if (permitted) return 'permitted'
+    return canForContext(ctx, 'review.read') ? 'scope_denied' : 'permission_denied'
   } catch (error) {
     // No tenant identifier in a log field: the request id ties it to its read.
     getLogger().warn(
       error instanceof Error ? { err: error } : {},
       'Guest voice Inbox search check failed; links withheld',
     )
-    return 'denied'
+    return 'policy_unavailable'
   }
 }
 
@@ -77,30 +87,39 @@ async function guestVoiceInboxSearch(
  * open (Inbox applies its own grants and answers nothing outside them), and Review's
  * text-free check that each is still exactly the source that was counted.
  */
-function guestVoiceExampleReaders(ctx: AuthContext, pid: PropertyId): ExampleReaders {
+function guestVoiceExampleReaders(
+  ctx: AuthContext,
+  pid: PropertyId,
+): Pick<GuestVoiceLinkAccess, 'readers' | 'openItemIds'> {
   const { inboxPublicApi, reviewPublicApi } = getContainer()
-  return {
-    inboxItemIds: async (ids) => {
+  const lookup =
+    (openOnly: boolean): ExampleReaders['inboxItemIds'] =>
+    async (ids) => {
       const items = await inboxPublicApi.getReviewInboxItemIds(
-        { propertyId: pid, reviewIds: ids.map(reviewId) },
+        { propertyId: pid, reviewIds: ids.map(reviewId), ...(openOnly && { openOnly }) },
         ctx,
       )
       return new Map([...items].map(([review, item]): [string, string] => [review, item]))
-    },
-    currentSourceMembers: async (request) => {
-      const result = await reviewPublicApi.readCurrentSourceMembers({
-        organizationId: ctx.organizationId,
-        propertyId: pid,
-        sourceEpoch: request.sourceEpoch,
-        timezone: request.timezone,
-        candidates: request.candidates.map((candidate) => ({
-          ...candidate,
-          reviewId: reviewId(candidate.reviewId),
-        })),
-      })
-      return result.status === 'checked'
-        ? { status: 'checked', members: new Set<string>(result.members) }
-        : { status: result.status }
+    }
+  return {
+    openItemIds: lookup(true),
+    readers: {
+      inboxItemIds: lookup(false),
+      currentSourceMembers: async (request) => {
+        const result = await reviewPublicApi.readCurrentSourceMembers({
+          organizationId: ctx.organizationId,
+          propertyId: pid,
+          sourceEpoch: request.sourceEpoch,
+          timezone: request.timezone,
+          candidates: request.candidates.map((candidate) => ({
+            ...candidate,
+            reviewId: reviewId(candidate.reviewId),
+          })),
+        })
+        return result.status === 'checked'
+          ? { status: 'checked', members: new Set<string>(result.members) }
+          : { status: result.status }
+      },
     },
   }
 }
@@ -114,17 +133,28 @@ function guestVoiceExampleReaders(ctx: AuthContext, pid: PropertyId): ExampleRea
 export function guestVoiceLinkAccess(
   ctx: AuthContext,
   pid: PropertyId,
+  surface: 'evidence' | 'matching-reviews' = 'evidence',
 ): GuestVoiceLinkAccess {
-  let refused = false
+  let refusal: SearchRefusal | undefined
   return {
     inboxSearch: async () => {
-      if (refused) return 'denied'
-      const decision = await guestVoiceInboxSearch(ctx, pid)
-      if (decision === 'denied') refused = true
-      // A refusal another ask found meanwhile stands over this one's permission.
-      return refused ? 'denied' : decision
+      if (!refusal) {
+        const decision = await guestVoiceInboxSearch(ctx, pid)
+        // A refusal found by a concurrent check stands over this one's permission.
+        if (decision !== 'permitted') refusal ??= decision
+      }
+      // Only a stale set is local to this list. Access failures affect other Inbox reads.
+      if (surface === 'matching-reviews' && refusal) {
+        if (typeof refusal !== 'string') refuseDecision(refusal)
+        throwContextError(
+          'AuthError',
+          { code: refusal, message: 'Inbox access could not be confirmed' },
+          HTTP_STATUS.FORBIDDEN,
+        )
+      }
+      return refusal ? 'denied' : 'permitted'
     },
-    readers: guestVoiceExampleReaders(ctx, pid),
+    ...guestVoiceExampleReaders(ctx, pid),
   }
 }
 

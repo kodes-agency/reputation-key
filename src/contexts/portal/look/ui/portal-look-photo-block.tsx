@@ -91,7 +91,6 @@ export function PortalLookPhotoBlock({
 
   return (
     <PortalLookBlock
-      isFirst
       title="Photo"
       hint="Fills the top of this portal’s page and tints its colour field."
     >

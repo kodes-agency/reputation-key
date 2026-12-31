@@ -27,6 +27,7 @@ import {
   makeReview,
   observe,
   pool,
+  seedLegacyExternalAuthorization,
   seedLegacyUncertainSend,
   seedReviewAndReply,
   storedReply,
@@ -185,7 +186,7 @@ describe.sequential('Google reply observation authority (real PostgreSQL)', () =
     },
   )
 
-  it('supersedes a newer attempt when the existing external-live head is unchanged', async () => {
+  async function resubmitOverExternalReply() {
     const { review } = await seedReviewAndReply({ claim: false })
     const observationStore = createGoogleReplyObservationStore(getDb())
     await expect(
@@ -202,8 +203,7 @@ describe.sequential('Google reply observation authority (real PostgreSQL)', () =
     const cancelled = await storedReply()
     expect(cancelled).toMatchObject({ status: 'draft', publicationState: 'cancelled' })
 
-    // A cancelled reply is a draft again: it is submitted and approved anew
-    // before its next cycle is authorized.
+    // A stale pane can still submit a cancelled draft.
     const commandStore = createTestReplyCommandStore()
     const resubmitted = await commandStore.submitReply(
       cancelled!,
@@ -218,8 +218,14 @@ describe.sequential('Google reply observation authority (real PostgreSQL)', () =
       }),
       NOW,
     )
+    if (!resubmitted) throw new Error('Expected the resubmitted reply')
+    return { review, observationStore, commandStore, resubmitted }
+  }
+
+  it('refuses authorization even with the exact current revision of an external reply', async () => {
+    const { review, commandStore, resubmitted } = await resubmitOverExternalReply()
     const authorized = await commandStore.markPublicationAuthorized(
-      resubmitted!,
+      resubmitted,
       { status: 'approved', approvedBy: USER, approvedAt: NOW },
       {
         lifecycleEvent: reviewReplyApproved({
@@ -246,9 +252,22 @@ describe.sequential('Google reply observation authority (real PostgreSQL)', () =
       },
       NOW,
     )
-    expect(authorized).not.toBeNull()
+    expect(authorized).toBeNull()
+    expect(await storedReply()).toMatchObject({
+      status: 'pending_approval',
+      publicationCycle: 1,
+    })
+  })
+
+  it('cancels a legacy authorization that already named the external reply before claim', async () => {
+    const { review, commandStore, resubmitted } = await resubmitOverExternalReply()
+    const authorized = await seedLegacyExternalAuthorization(
+      review,
+      resubmitted,
+      'authorized',
+    )
     const claimed = await commandStore.markPublicationSending(
-      authorized!,
+      authorized,
       {
         providerOperationKey: `publish:${REPLY_A}:2:1`,
         propertyId: PROP_A,
@@ -258,9 +277,22 @@ describe.sequential('Google reply observation authority (real PostgreSQL)', () =
       },
       NOW,
     )
-    expect(claimed).not.toBeNull()
+    expect(claimed).toBeNull()
+    expect(await storedReply()).toMatchObject({
+      status: 'draft',
+      publicationState: 'cancelled',
+      publicationAttempts: 0,
+    })
+    expect(await attemptOutcome()).toBeUndefined()
+    expect(await cancellationFacts()).toBe(2)
+  })
+
+  it('supersedes a legacy in-flight attempt when the existing external-live head is unchanged', async () => {
+    const { review, commandStore, resubmitted, observationStore } =
+      await resubmitOverExternalReply()
+    const claimed = await seedLegacyExternalAuthorization(review, resubmitted, 'sending')
     const pending = await commandStore.markProviderOutcomePendingObservation(
-      claimed!,
+      claimed,
       { providerCorrelationId: 'new-attempt', providerRespondedAt: NOW },
       NOW,
     )

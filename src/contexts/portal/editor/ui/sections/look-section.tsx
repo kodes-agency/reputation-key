@@ -67,6 +67,7 @@ export function LookSection({ resources, canEdit }: PortalEditorSectionProps) {
             experience={portalExperience}
             profile={profile}
             actions={portalLookActions}
+            getPortalPreview={resources.getPortalPreview}
           />
         </Suspense>
       </PortalEditorSectionFrame>

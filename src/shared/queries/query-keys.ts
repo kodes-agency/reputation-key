@@ -410,6 +410,7 @@ export function createKeys({ userId, organizationId }: TenantScope) {
   const integrationKeys = {
     all: ['integrations', userId, organizationId] as const,
     connections: () => [...integrationKeys.all, 'connections'] as const,
+    connectionUsage: () => [...integrationKeys.connections(), 'usage'] as const,
     googleImportContent: () => [...integrationKeys.all, 'google-import-content'] as const,
     googleImportAccounts: (
       organizationId: string,
@@ -457,9 +458,11 @@ export function createKeys({ userId, organizationId }: TenantScope) {
   /** Staff reads stay apart from manager queries, participations and rating cutoffs. */
   const staffSelfKeys = {
     all: ['staff-self', userId, organizationId] as const,
-    home: (userId: string) => [...staffSelfKeys.all, 'home', userId] as const,
+    home: (staffUserId = userId) => [...staffSelfKeys.all, 'home', staffUserId] as const,
     code: (participationId: string) =>
       [...staffSelfKeys.all, participationId, 'code'] as const,
+    codeVersion: (participationId: string, version: number | null) =>
+      [...staffSelfKeys.code(participationId), version] as const,
     resultsCurrent: (
       participationId: string,
       period: 'today' | 'week' | 'month' | 'last_month',

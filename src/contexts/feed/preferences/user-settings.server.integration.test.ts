@@ -287,7 +287,27 @@ describe.sequential('notification user settings (real PostgreSQL)', () => {
         quietHoursEnd: '06:00',
       })
 
-      await settings.saveQuietHours(USER, ORG, { propertyId: PROPERTY, follow: true })
+      const reviewed = { ...OPEN_WINDOW, updatedAt: NOW.toISOString() }
+      await expect(
+        settings.saveQuietHours(USER, ORG, {
+          propertyId: PROPERTY,
+          follow: true,
+          reviewed: { ...reviewed, urgentBypassEnabled: true },
+        }),
+      ).rejects.toMatchObject({ code: 'invalid_input' })
+      await expect(
+        settings.saveQuietHours(USER, ORG, {
+          propertyId: PROPERTY,
+          follow: true,
+          reviewed: { ...reviewed, updatedAt: new Date(0).toISOString() },
+        }),
+      ).rejects.toMatchObject({ code: 'invalid_input' })
+      await expect(storedWindows()).resolves.toHaveLength(1)
+      await settings.saveQuietHours(USER, ORG, {
+        propertyId: PROPERTY,
+        follow: true,
+        reviewed,
+      })
 
       await expect(storedWindows()).resolves.toEqual([])
     })

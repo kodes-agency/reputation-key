@@ -1,25 +1,18 @@
-// Security settings form stories — change-password card + a disabled 2FA card.
+// Security settings form stories — change-password form.
 // The component receives a single `changePassword` Action prop; stories build
 // mock Actions to cover idle / submitting / mutation-error. Success is visible:
 // `onSubmit` calls `form.reset()`, so the password fields clear.
 import type { Meta, StoryObj } from '@storybook/react'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
-import type { Action } from '#/components/hooks/use-action'
+import {
+  pendingSubmission,
+  resolveSubmission,
+  expectNativePost,
+} from './auth-action.stories.fixtures'
+import { mockAction } from '../../../../../.storybook/mocks/mock-action'
 import { SecuritySettingsForm } from './security-settings-form'
 
-type PasswordInput = { data: { currentPassword: string; newPassword: string } }
-
-function makeAction(
-  impl: (input: PasswordInput) => Promise<unknown>,
-  overrides: { isPending?: boolean; error?: unknown; isSuccess?: boolean } = {},
-): Action<PasswordInput, unknown> {
-  return Object.assign(impl, {
-    isPending: overrides.isPending ?? false,
-    error: overrides.error ?? null,
-    isSuccess: overrides.isSuccess ?? false,
-    data: null,
-  })
-}
+const resolvingAction = mockAction(resolveSubmission)
 
 const meta: Meta<typeof SecuritySettingsForm> = {
   title: 'Identity/SecuritySettingsForm',
@@ -30,30 +23,46 @@ const meta: Meta<typeof SecuritySettingsForm> = {
 export default meta
 type Story = StoryObj<typeof SecuritySettingsForm>
 
-const resolvingAction = makeAction(async () => ({ ok: true }))
-
 export const Idle: Story = {
   args: { changePassword: resolvingAction },
-  // Before hydration the browser submits this form natively; `method="post"`
-  // keeps the password out of the URL, history, and request logs.
+  play: expectNativePost,
+}
+
+export const RevealIndependently: Story = {
+  args: { changePassword: resolvingAction },
   play: async ({ canvasElement }) => {
-    await expect(canvasElement.querySelector('form')).toHaveAttribute('method', 'post')
+    const canvas = within(canvasElement)
+    const current = canvas.getByLabelText('Current password')
+    await userEvent.type(current, 'saved-password')
+    await userEvent.tab()
+    expect(canvas.getByRole('button', { name: 'Show current password' })).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+    expect(current).toHaveAttribute('type', 'text')
+    expect(canvas.getByLabelText('New password')).toHaveAttribute('type', 'password')
+    expect(canvas.getByLabelText('Confirm new password')).toHaveAttribute(
+      'type',
+      'password',
+    )
+    await userEvent.keyboard(' ')
+    expect(current).toHaveAttribute('type', 'password')
+    expect(current).toHaveValue('saved-password')
   },
 }
 
 export const Submitting: Story = {
   args: {
-    changePassword: makeAction(() => new Promise<unknown>(() => {}), { isPending: true }),
+    changePassword: mockAction(pendingSubmission, { isPending: true }),
   },
 }
 
+const wrongPassword = new Error('Current password is incorrect')
 export const MutationError: Story = {
   args: {
-    changePassword: makeAction(
+    changePassword: mockAction(
       async () => {
-        throw new Error('Current password is incorrect')
+        throw wrongPassword
       },
-      { error: new Error('Current password is incorrect') },
+      { error: wrongPassword },
     ),
   },
 }
@@ -71,42 +80,40 @@ export const ValidationError: Story = {
   },
 }
 
+async function updatePassword(canvas: ReturnType<typeof within>, confirmation: string) {
+  await userEvent.type(canvas.getByLabelText(/^current password$/i), 'oldpass123')
+  await userEvent.type(canvas.getByLabelText(/^new password$/i), 'newpass123')
+  await userEvent.type(canvas.getByLabelText(/confirm new password/i), confirmation)
+  await userEvent.click(canvas.getByRole('button', { name: /update password/i }))
+}
+
 // New + confirm mismatch → the schema refinement surfaces "Passwords do not match".
 export const PasswordMismatch: Story = {
   args: { changePassword: resolvingAction },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.type(canvas.getByLabelText(/current password/i), 'oldpass123')
-    await userEvent.type(canvas.getByLabelText(/^new password$/i), 'newpass123')
-    await userEvent.type(canvas.getByLabelText(/confirm new password/i), 'differentpass')
-    await userEvent.click(canvas.getByRole('button', { name: /update password/i }))
+    await updatePassword(canvas, 'differentpass')
     expect(await canvas.findByText(/passwords do not match/i)).toBeInTheDocument()
   },
 }
 
-const submitSpy = fn()
+const changePassword = fn(resolveSubmission)
 export const Success: Story = {
   args: {
-    changePassword: makeAction(async (input) => {
-      submitSpy(input)
-      return { ok: true }
-    }),
+    changePassword: mockAction(changePassword),
   },
   play: async ({ canvasElement }) => {
-    submitSpy.mockClear()
+    changePassword.mockClear()
     const canvas = within(canvasElement)
-    await userEvent.type(canvas.getByLabelText(/current password/i), 'oldpass123')
-    await userEvent.type(canvas.getByLabelText(/^new password$/i), 'newpass123')
-    await userEvent.type(canvas.getByLabelText(/confirm new password/i), 'newpass123')
-    await userEvent.click(canvas.getByRole('button', { name: /update password/i }))
+    await updatePassword(canvas, 'newpass123')
     await waitFor(() => {
-      expect(submitSpy).toHaveBeenCalledWith({
+      expect(changePassword).toHaveBeenCalledWith({
         data: { currentPassword: 'oldpass123', newPassword: 'newpass123' },
       })
     })
     // onSuccess the component resets the form → password fields clear.
     await waitFor(() => {
-      expect(canvas.getByLabelText(/current password/i)).toHaveValue('')
+      expect(canvas.getByLabelText(/^current password$/i)).toHaveValue('')
       expect(canvas.getByLabelText(/^new password$/i)).toHaveValue('')
     })
   },

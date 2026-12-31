@@ -35,7 +35,7 @@ export function ImmersiveRemovedResponse({
   onStartOver,
 }: ImmersiveRemovedResponseProps) {
   return (
-    <>
+    <div className="ih-response" data-ih-response="removed">
       <GlassSurface variant="card" as="section" role="status" className="ih-notice">
         <h2 ref={headingRef} tabIndex={-1} className="ih-display ih-card-title">
           {pack.copy.responseRemoveAllDoneTitle}
@@ -50,7 +50,7 @@ export function ImmersiveRemovedResponse({
           onStartOver={onStartOver}
         />
       )}
-    </>
+    </div>
   )
 }
 

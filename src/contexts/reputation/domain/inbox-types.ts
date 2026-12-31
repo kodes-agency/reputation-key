@@ -121,6 +121,7 @@ export type HandlingCycleTransition = Readonly<{
 
 export type InboxItemReplyState = Readonly<{
   status: ReplyStatus
+  publishedBeforeReopen?: boolean
   publicationState: ReplyPublicationState | null
   publicationLastErrorClass: ReplyPublicationFailureClass | null
   /**
@@ -152,6 +153,8 @@ export type InboxItem = Readonly<{
   sourceDate: Date
   platform: string | null
   snippet: string | null
+  /** Material revision served with these exact review words, never the projection's command revision. */
+  reviewSourceRevision?: number | null
   /** Governed list-content state. Absent on unenriched command/detail reads. */
   contentAvailability?: 'text' | 'rating_only' | 'unavailable'
   assignedTo: UserId | null

@@ -50,6 +50,7 @@ beforeEach(() => {
           propertyName: 'Harbor',
           propertyActive: true,
           portalState: 'live',
+          codeVersion: 1,
           colleagueListEnabled: false,
         },
       ],
@@ -67,6 +68,7 @@ describe('staff home when the Portal look cannot be read', () => {
       expect.objectContaining({
         participationId,
         propertyName: 'Harbor',
+        codeVersion: 1,
         look: expect.objectContaining({
           logo: null,
           hero: null,

@@ -180,7 +180,9 @@ test.describe('Critical a11y: axe page scans', () => {
   test('settings members (/settings/members) is axe-clean', async ({ page }) => {
     await signIn(page)
     await page.goto('/settings/members')
-    await expect(page.getByRole('heading', { name: /^members$/i }).first()).toBeVisible({
+    await expect(
+      page.getByRole('heading', { name: /^(members|team, all properties)$/i }).first(),
+    ).toBeVisible({
       timeout: 15_000,
     })
     await assertNoAxeViolations(page, 'settings members (/settings/members)')
@@ -296,7 +298,7 @@ test.describe('Critical a11y: keyboard', () => {
     await expect(page.getByText(firstRow!).nth(1)).toBeVisible({ timeout: 10_000 })
     // Escape → detail closes.
     await page.keyboard.press('Escape')
-    await expect(page.getByText(/no message selected/i)).toBeVisible({
+    await expect(page.getByText(/^choose a review$/i)).toBeVisible({
       timeout: 10_000,
     })
     await expect(page).not.toHaveURL(/itemId=/)
@@ -313,7 +315,9 @@ test.describe('Critical a11y: keyboard', () => {
   }) => {
     await signIn(page)
     await page.goto('/settings/members')
-    await expect(page.getByRole('heading', { name: /^members$/i }).first()).toBeVisible({
+    await expect(
+      page.getByRole('heading', { name: /^(members|team, all properties)$/i }).first(),
+    ).toBeVisible({
       timeout: 15_000,
     })
 

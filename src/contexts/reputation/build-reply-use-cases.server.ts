@@ -40,6 +40,7 @@ import {
   createDraftDelivery,
   type DraftDeliveryDependencies,
 } from './replies/draft-delivery.server'
+import { accountReplyVoice } from './library/account-reply-voice.server'
 import { createLibraryLoad } from './library/library-load.server'
 
 export function wireReplyUseCases(
@@ -112,6 +113,7 @@ export function wireReplyUseCases(
     loadTemplate: loadReplyTemplate(layeredReplyTemplateDeps),
     previewTemplate: previewReplyTemplate(layeredReplyTemplateDeps),
     checkDraft: checkReplyDraft(layeredReplyTemplateDeps),
+    ...accountReplyVoice(input.library),
     getLibrary: getReplyLibrary(replyLibraryDeps),
     saveVoice: saveReplyVoice(replyLibraryDeps),
     saveTemplate: saveReplyTemplate(replyLibraryDeps),

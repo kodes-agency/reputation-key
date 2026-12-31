@@ -89,6 +89,7 @@ export function resolveReplyView(reply: ReplyData | null): ResolvedReplyView {
 
 type ReplyStatusViewProps = Readonly<{
   propertyId: string
+  propertyName?: string | null
   view: ResolvedReplyView
   editTarget: ReplyEditTarget
   /**
@@ -118,7 +119,7 @@ type ReplyStatusViewProps = Readonly<{
   ) => Promise<unknown>
   onSubmitReply: ReplyComposeProps['onSubmit']
   onDeleteDraft: (() => Promise<unknown>) | undefined
-  onSaveEdit: (text: string) => Promise<unknown>
+  onSaveEdit: (text: string, expectedRemovalRevision?: number) => Promise<unknown>
   /** The editor closed itself — saved or cancelled. Clears the edit target. */
   onEditDone: () => void
   onGenerateSuggestion?: ReplySuggestionGenerate
@@ -131,6 +132,7 @@ type ReplyStatusViewProps = Readonly<{
 // fallow-ignore-next-line complexity -- exhaustive reply status rendering keeps one accessible state boundary
 export function ReplyStatusView({
   propertyId,
+  propertyName,
   view,
   editTarget,
   caretRequest,
@@ -189,6 +191,8 @@ export function ReplyStatusView({
         <div ref={composeRef} className="flex min-h-0 grow basis-auto flex-col">
           <ReplyCompose
             propertyId={propertyId}
+            propertyName={propertyName}
+            caretRequest={caretRequest}
             initialBodyFrame={storedReplyFrame(
               view.reply?.text ?? '',
               view.reply?.voiceChoices,
@@ -224,8 +228,8 @@ export function ReplyStatusView({
         <ReviewReplyPublishedEditor
           reply={view.reply}
           isSaving={isSaving}
-          onSave={async (text) => {
-            await onSaveEdit(text)
+          onSave={async (...args) => {
+            await onSaveEdit(...args)
             onEditDone()
           }}
           onCancel={onEditDone}

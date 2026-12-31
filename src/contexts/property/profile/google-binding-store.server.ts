@@ -12,13 +12,14 @@ import { trace } from '#/shared/observability/trace'
 import type { ReplyScopeEffects } from '#/shared/db/reply-scope-effects'
 import { purgeAiDraftsForProfile } from '#/shared/db/ai/ai-draft-purge'
 import { clearGooglePrimaryCategoryForProperty } from '#/shared/db/google-primary-category-purge'
-import { lockGoogleConnectionBindingAuthority } from '#/shared/db/google-connection-binding-authority'
+import { lockGoogleImportAuthority } from '#/shared/db/google-connection-binding-authority'
 import { googleConnectionId } from '#/shared/domain/ids'
 import { normalizeGooglePrimaryCategory } from '#/shared/domain/google-primary-category'
 import { isGoogleResourceSuffix } from '../domain/google-binding-contract'
 import {
   PROPERTY_OPERATION_SWEEP_LIMIT,
   PropertyGoogleBindingError,
+  type ImportGrant,
   type PropertyGoogleBindingStore,
   type PropertyGoogleBindingInternalView,
   type PropertyOperationCommit,
@@ -80,6 +81,7 @@ const lockPropertyRow = async (
   tx: Tx,
   organizationIdValue: string,
   propertyIdValue: string,
+  operation: 'relink' | 'disconnect',
 ) => {
   const [row] = await tx
     .select()
@@ -90,9 +92,16 @@ const lockPropertyRow = async (
         eq(properties.id, propertyIdValue),
       ),
     )
-    .for('update')
+    // A demotion holds a Property key-share lock before taking the member
+    // lock. Relink already holds the member, so yield to the worker retry.
+    .for('update', operation === 'relink' ? { noWait: true } : {})
     .limit(1)
   return row
+}
+
+async function lockImportGrant(tx: Tx, input: ImportGrant, connectionId: string) {
+  const authority = await lockGoogleImportAuthority(tx, { ...input, connectionId })
+  if (authority !== 'authorized') deny(authority)
 }
 
 export const createPropertyGoogleBindingStore = (
@@ -218,13 +227,7 @@ export const createPropertyGoogleBindingStore = (
               return replayReceipt(receiptFromRow(racedReceipt), 'imported')
             }
 
-            if (
-              !(await lockGoogleConnectionBindingAuthority(tx, {
-                organizationId: input.organizationId,
-                connectionId: connectionIdValue,
-              }))
-            )
-              deny('connection_unavailable')
+            await lockImportGrant(tx, input, connectionIdValue)
             await tx.insert(properties).values(propertyToRow(input.property))
             await recordReceipt(tx, {
               organizationId: input.organizationId,
@@ -302,13 +305,12 @@ export const createPropertyGoogleBindingStore = (
                 input.propertyId,
               )
             }
-            if (!(await lockGoogleConnectionBindingAuthority(tx, input))) {
-              deny('connection_unavailable')
-            }
+            await lockImportGrant(tx, input, input.connectionId)
             const current = await lockPropertyRow(
               tx,
               input.organizationId,
               input.propertyId,
+              'relink',
             )
             if (!current) deny('property_not_found')
             if (current.deletedAt !== null) deny('property_deleted')
@@ -412,6 +414,7 @@ export const createPropertyGoogleBindingStore = (
             tx,
             input.organizationId,
             input.propertyId,
+            'disconnect',
           )
           if (!current) deny('property_not_found')
           if (current.deletedAt !== null) deny('property_deleted')

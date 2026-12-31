@@ -30,6 +30,19 @@ function render(props: Partial<Props> = {}): string {
 }
 
 describe('InheritedSetting', () => {
+  it('can show both choices, with only the saved source selected', () => {
+    const html = render({
+      variant: 'segmented',
+      groupLabel: 'Layout source',
+      inheritLabel: 'Follow property',
+      overrideLabel: 'Own layout',
+    })
+    expect(html).toContain('aria-label="Layout source"')
+    expect(html.match(/role="radio"/gu)).toHaveLength(2)
+    expect(html.match(/aria-checked="true"/gu)).toHaveLength(1)
+    expect(html).toContain('Follow property')
+    expect(html).toContain('Own layout')
+  })
   it('says what it follows, and what that is worth, while the value is inherited', () => {
     const html = render()
 

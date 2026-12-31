@@ -1,3 +1,4 @@
+import type { NotificationDefaultInput, NotificationResetInput } from '../contracts'
 import type {
   ConfigurableNotificationCategory,
   NotificationCategoryDefault,
@@ -27,9 +28,8 @@ export type PreferenceUpdate = Readonly<{
   >
 }>
 
-export type PreferenceReset = Readonly<{
-  data: Readonly<{ propertyId: string; category: ConfigurableNotificationCategory }>
-}>
+export type DefaultUpdate = Readonly<{ data: NotificationDefaultInput }>
+export type PreferenceReset = Readonly<{ data: NotificationResetInput }>
 
 type Snapshot = Readonly<{
   preferences: readonly NotificationPreference[]
@@ -134,6 +134,29 @@ export function createNotificationPreferenceWrites() {
         save(current, snapshot, propertyId, category, channel, patch, update),
       )
     },
+    saveDefault(
+      snapshot: Snapshot,
+      category: ConfigurableNotificationCategory,
+      channel: NotificationChannel,
+      patch: PreferencePatch,
+      update: (input: DefaultUpdate) => Promise<NotificationCategoryDefault>,
+    ) {
+      return run(category, async (current) => {
+        const values = applyPreferencePatch(
+          category,
+          channel,
+          current.defaults.get(channel) ??
+            findCategoryDefault(snapshot.categoryDefaults, category, channel),
+          patch,
+        )
+        current.defaults.set(channel, values)
+        const saved = await update({
+          data: { category, channel, ...preferenceRequestValues(values) },
+        })
+        current.defaults.set(channel, saved)
+        return saved
+      })
+    },
     applyToAll(
       snapshot: Snapshot,
       propertyId: string,
@@ -148,24 +171,15 @@ export function createNotificationPreferenceWrites() {
       )
     },
     reset(
-      category: ConfigurableNotificationCategory,
-      propertyIds: readonly string[],
+      data: NotificationResetInput,
       reset: (input: PreferenceReset) => Promise<void>,
     ) {
-      return run(category, async (current) => {
-        let done = 0
-        for (const propertyId of propertyIds) {
-          try {
-            await reset({ data: { propertyId, category } })
-          } catch {
-            return { done, failed: true }
-          }
-          for (const channel of ['in_app', 'email'] as const) {
-            current.rows.set(preferenceRowKey(propertyId, category, channel), null)
-          }
-          done += 1
-        }
-        return { done, failed: false }
+      return run(data.category, async (current) => {
+        await reset({ data })
+        current.rows.set(
+          preferenceRowKey(data.propertyId, data.category, data.channel),
+          null,
+        )
       })
     },
   }

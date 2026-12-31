@@ -1,7 +1,6 @@
 // What choosing a role in the Change role dialog means, in words: whether it can
 // be confirmed and the consequence the person should read first. Pure.
 
-import type { BetaInteractiveRole } from '#/shared/domain/beta-interactive-role'
 import type { Role } from '#/shared/domain/roles'
 
 export type RoleChange = Readonly<{
@@ -11,7 +10,7 @@ export type RoleChange = Readonly<{
 
 export function describeRoleChange(
   current: Role | null,
-  next: BetaInteractiveRole | null,
+  next: Role | null,
   memberName: string,
 ): RoleChange {
   if (next === null) {
@@ -19,6 +18,12 @@ export function describeRoleChange(
   }
   if (next === current) {
     return { canConfirm: false, note: `${memberName} already has this role.` }
+  }
+  if (next === 'Member') {
+    return {
+      canConfirm: true,
+      note: `${memberName} keeps their QR code and loses manager access at every property.`,
+    }
   }
   if (next === 'AccountAdmin') {
     return {
@@ -29,7 +34,7 @@ export function describeRoleChange(
   if (current === 'AccountAdmin') {
     return {
       canConfirm: true,
-      note: `${memberName} will see only the properties you grant them, which can be none until you choose some. If they are the last Account Admin, the change is refused.`,
+      note: `${memberName} will see only the properties you grant them. Choose at least one property. If they are the last Account Admin, the change is refused.`,
     }
   }
   return {

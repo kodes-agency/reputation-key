@@ -405,10 +405,10 @@ const renderPortalLinkApprovalNeeded = (p: NotificationPayload): RendererCopy =>
 }
 
 const renderPropertyResponsibilityNeeded = (p: NotificationPayload): RendererCopy => ({
-  title: `${p.propertyName ?? 'A property'} needs a responsible manager`,
-  body: 'Choose an eligible manager so property-wide updates reach the right people.',
-  actionLabel: 'Choose manager',
-  summary: factsAt(p, 'responsible manager needed'),
+  title: `Choose who gets review alerts for ${p.propertyName ?? 'this property'}`,
+  body: 'Account admins receive review alerts until you choose someone in Team.',
+  actionLabel: 'Choose recipients',
+  summary: factsAt(p, 'choose who gets review alerts'),
 })
 
 /**

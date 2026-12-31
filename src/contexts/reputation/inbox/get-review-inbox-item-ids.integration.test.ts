@@ -174,6 +174,20 @@ describe.sequential('getReviewInboxItemIds', () => {
     )
   })
 
+  it('daily work excludes a closed item while historical evidence keeps it', async () => {
+    const { useCase } = await setup()
+    const old = makeReviewItem(runScopedId('20000000-0000-4000-8000-000000000075'), {
+      sourceId: REVIEW_WITHOUT_ITEM,
+    })
+    await seed({ ...old, status: 'closed', closedAt: old.createdAt })
+    const ctx = ctxWith('inbox.read', 'review.read')
+    const request = { propertyId: PROPERTY, reviewIds: ALL_REVIEWS }
+    const open = await useCase({ ...request, openOnly: true }, ctx)
+    expect(open.size).toBe(2)
+    expect(open.has(REVIEW_WITHOUT_ITEM)).toBe(false)
+    expect((await useCase(request, ctx)).get(REVIEW_WITHOUT_ITEM)).toBe(old.id)
+  })
+
   it('reads only the requested Property within the caller organization', async () => {
     const { useCase, findActiveReviewItemIds } = await setup()
     await seed(

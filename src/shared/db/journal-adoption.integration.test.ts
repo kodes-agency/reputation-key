@@ -42,6 +42,10 @@ const CONTRACTIONS = [
   '0182_reply_selection_source_guard',
   '0184_reply_delivery_protection',
   '0186_reply_v3_measurement_contract',
+  '0190_google_connector_owner_tokens',
+  '0191_local_reply_details',
+  '0192_google_connector_owner_whitespace',
+  '0193_google_connector_cleanup_scope',
 ]
 
 // Frozen order, columns, predicates and uniqueness. Only these existed outside

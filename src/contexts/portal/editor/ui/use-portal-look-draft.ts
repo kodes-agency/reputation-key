@@ -33,6 +33,8 @@ export function usePortalLookDraft<T>(key: string, seed: T, persist: PortalLookS
   const tracker = useRef<DraftSaveTracker<T>>({ saved: seed })
   useEffect(() => {
     latest.current = { draft, persist }
+    // Until the first edit the draft follows a refreshed portal, including its save baseline.
+    if (edited === null) tracker.current.saved = seed
   })
 
   const edit = useCallback(

@@ -76,34 +76,24 @@ function PieceCard({
   const orientation = printState.choice.orientations[piece]
   const held = piece === 'tent' && print.printer === 'print_shop'
   return (
-    <Label
-      htmlFor={id}
-      className="relative flex cursor-pointer items-center gap-3 rounded-lg border p-3 pr-8 font-normal has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-primary/5 sm:flex-col sm:items-start"
-      // A print shop takes no tents: the card stays, dimmed, so the choice reads as held.
-      style={held ? { opacity: 0.6, cursor: 'not-allowed' } : undefined}
+    <div
+      className="relative flex min-w-0 items-center gap-3 rounded-xl border p-2 has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:ring-1 has-[[data-state=checked]]:ring-primary sm:flex-col sm:items-start"
+      style={held ? { opacity: 0.6 } : undefined}
     >
-      <span className="flex h-12 w-11 shrink-0 items-end justify-center sm:w-auto">
-        <PrintPieceThumbnail
-          piece={piece}
-          orientation={orientation}
-          look={print.look}
-          selected={piece === print.piece}
-          colours={view.look}
-        />
-      </span>
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="text-sm font-medium">{PRINT_PIECE_FACTS[piece].title}</span>
-        <span className="text-xs text-pretty text-muted-foreground">
-          {printPieceCardDetail({ ...print, piece, orientation })}
-        </span>
-      </span>
-      <RadioGroupItem
-        value={piece}
-        id={id}
-        disabled={held}
-        className="absolute top-3 right-3"
-      />
-    </Label>
+      <PrintPieceThumbnail piece={piece} state={printState} print={print} view={view} />
+      <div className="flex min-w-0 flex-1 items-start gap-2 sm:w-full sm:px-1 sm:pb-2">
+        <Label
+          htmlFor={id}
+          className="flex min-w-0 flex-1 cursor-pointer flex-col items-start gap-1 after:absolute after:inset-0"
+        >
+          <span className="text-sm font-semibold">{PRINT_PIECE_FACTS[piece].title}</span>
+          <span className="text-xs leading-4 font-normal text-pretty text-muted-foreground">
+            {printPieceCardDetail({ ...print, piece, orientation })}
+          </span>
+        </Label>
+        <RadioGroupItem value={piece} id={id} disabled={held} />
+      </div>
+    </div>
   )
 }
 

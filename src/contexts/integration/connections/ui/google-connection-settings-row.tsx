@@ -1,3 +1,5 @@
+import type { ConnectionUsage } from '../contracts'
+import { InlineLink } from '#/components/ui/inline-link'
 import { ConnectGoogleButton } from './connect-google-button'
 import {
   ConfirmationDialog,
@@ -17,6 +19,7 @@ import {
 
 type Props = Readonly<{
   connection: GoogleConnectionDto
+  usage?: readonly ConnectionUsage[] | null | undefined
   /** Starts a Google authorization: the page's one request, which every button here uses. */
   getAuthUrl: (opts: { data: GoogleAuthUrlInput }) => Promise<{ url: string }>
   /** Another authorization is starting; this row waits for it. */
@@ -38,6 +41,7 @@ const CONNECTION_STATUS: StatusMap<GoogleConnectionStatus> = {
 
 export function GoogleConnectionSettingsRow({
   connection,
+  usage,
   getAuthUrl,
   authorizationPending,
   disconnectPending,
@@ -48,14 +52,47 @@ export function GoogleConnectionSettingsRow({
 
   return (
     <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-      <div>
-        <div className="flex items-center gap-2">
-          <p className="text-sm font-medium">Google Business Profile</p>
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm font-medium wrap-anywhere">
+            {googleConnectionLabel(connection)}
+          </p>
           <StatusBadge status={connection.status} map={CONNECTION_STATUS} />
         </div>
-        <p className="mt-0.5 text-xs text-muted-foreground">
-          {googleConnectionLabel(connection)}
-        </p>
+        {usage === null ? (
+          <p className="mt-1 text-sm text-muted-foreground">
+            Property links unavailable.
+          </p>
+        ) : usage && usage.length > 0 ? (
+          <div className="mt-2 space-y-1">
+            <p className="text-sm text-muted-foreground">
+              {usage.length} {usage.length === 1 ? 'property' : 'properties'} on this
+              account
+            </p>
+            <ul className="space-y-1">
+              {usage.map((row) => (
+                <li key={row.propertyId} className="text-sm">
+                  <InlineLink
+                    standalone
+                    to="/properties/$propertyId/settings/google"
+                    params={{ propertyId: row.propertyId }}
+                  >
+                    {row.name}
+                    {row.state !== 'active' && (
+                      <span className="text-warn">
+                        {' '}
+                        ·{' '}
+                        {row.state === 'account_confirmation_required'
+                          ? 'Confirm account'
+                          : 'Check connection'}
+                      </span>
+                    )}
+                  </InlineLink>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         {reauthorization ? (
           <p className="mt-2 max-w-lg text-sm text-muted-foreground">
             Google needs your permission again to keep this connection working.

@@ -14,6 +14,15 @@ const canonicalReplyLanguageSchema = z
 export const updatePropertyInputSchema = z
   .object({
     propertyId: z.string().min(1, 'Property ID is required'),
+    /** Profile editor snapshot. Other commands, such as a reply-language change, don't edit this group. */
+    expectedProfile: z
+      .object({
+        profileVersion: z.number().int().positive(),
+        sourceEpoch: z.number().int().nonnegative(),
+        countryCode: z.string().length(2).nullable(),
+      })
+      .strict()
+      .optional(),
     name: z.string().min(1, 'This field is required').max(100).optional(),
     slug: z.string().min(2, 'Must be at least 2 characters').max(64).optional(),
     timezone: z.string().min(1, 'This field is required').optional(),

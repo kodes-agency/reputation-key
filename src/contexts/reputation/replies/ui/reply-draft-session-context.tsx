@@ -1,3 +1,4 @@
+import type { DraftEditBase, RecoveredReplyDraft } from '../contracts'
 import {
   createContext,
   useContext,
@@ -35,6 +36,15 @@ type DraftingDetail = Readonly<{
 }>
 const draftingLanguages = new Set<string>(REPLY_DRAFTING_V2_SERVED_LANGUAGES)
 const idleSession = createReplyDraftSession('', async () => {})
+// Keep the ordinary editor's words and language together through a failed read.
+export const ReplyRecoveryContext = createContext<Readonly<{
+  restore: RecoveredReplyDraft | undefined
+  remember: (draft: RecoveredReplyDraft | undefined) => void
+  resumeBase: DraftEditBase | undefined
+  onDraftRevision: (base: DraftEditBase) => void
+  onSubmitFailed: (draft: RecoveredReplyDraft) => void
+}> | null>(null)
+
 const DraftSessionContext = createContext<Readonly<{
   session: ReplyDraftSession
   original: string

@@ -11,6 +11,23 @@ import type {
   ImmersiveResponseViewProps,
 } from '#/contexts/guest/page/ui/public-portal/immersive/immersive-response-types'
 
+// One signed visit permits one rating, one correction, one note and
+// withdrawals. A slower read or write must not undo any of those events.
+export function latestGuestReceipt(
+  current: GuestResponseView | null,
+  incoming: GuestResponseView | null,
+) {
+  if (!current || !incoming || incoming.status === 'deleted') return incoming
+  if (
+    current.status === 'deleted' ||
+    (current.correctedAt && !incoming.correctedAt) ||
+    (current.feedbackSubmittedAt && !incoming.feedbackSubmittedAt) ||
+    (current.feedbackWithdrawnAt && !incoming.feedbackWithdrawnAt)
+  )
+    return current
+  return incoming
+}
+
 /** The part of the response view's props the session decides; the page adds the pack and the name. */
 export type ImmersiveSessionProps = Omit<
   ImmersiveResponseViewProps,
@@ -40,8 +57,17 @@ export function useGuestResponse(
   }>,
 ): ImmersiveSessionProps {
   const [response, setResponse] = useState(input.initialResponse)
+  const [checked, setChecked] = useState(input.initialResponse)
+  // Corrections and withdrawals in another tab keep the same session key.
+  // Refresh the receipt in place so an unchanged visit keeps its open form.
+  if (checked !== input.initialResponse) {
+    setChecked(input.initialResponse)
+    setResponse(latestGuestReceipt(response, input.initialResponse))
+  }
   const [csrfNonce, setCsrfNonce] = useState(input.csrfNonce)
-  const [failure, setFailure] = useState<ImmersiveResponseFailure | null>(null)
+  const [failure, setFailure] = useState<
+    ImmersiveResponseFailure | 'first-rating' | null
+  >(null)
   const [notice, setNotice] = useState<ImmersiveResponseNotice | null>(null)
   // The route hands in a composed callback for start-over (it also refreshes
   // the route's cache), so it is wrapped here to report whether it is pending.
@@ -55,12 +81,19 @@ export function useGuestResponse(
     csrfNonce,
     googleReviewAvailable: input.googleReviewAvailable,
     currentResponse: response,
-    setResponse,
+    setResponse: (next) => setResponse((previous) => latestGuestReceipt(previous, next)),
     setCsrfNonce,
-    setFailure,
+    setFailure: (next) =>
+      setFailure(next === 'rating' && !response ? 'first-rating' : next),
     setNotice,
     navigate: (url) => window.location.assign(url),
   })
+
+  // A verified receipt wins over a lost mutation response, even if the
+  // error handler finishes after the read or the read resumes on reconnect.
+  const removed = failure === 'remove-note' && response?.feedbackWithdrawnAt
+  const visibleFailure =
+    failure === 'first-rating' ? (response ? null : 'rating') : failure
 
   return {
     csrfNonce,
@@ -68,8 +101,8 @@ export function useGuestResponse(
     response,
     googleReviewAvailable: input.googleReviewAvailable,
     pending,
-    failure,
-    notice,
+    failure: removed ? null : visibleFailure,
+    notice: removed ? 'note-removed' : notice,
     yourResponse: {
       onChangeRating: handlers.onChangeRating,
       onRemoveNote: handlers.onRemoveNote,

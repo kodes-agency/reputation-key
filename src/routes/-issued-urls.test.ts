@@ -257,7 +257,10 @@ describe('issued URL contracts', () => {
         localization: { selectedLocale: 'en', languagePackVersion: 'guest-ui-en-v2' },
       })
       await loadPage(token, 'de')
-      expect(mocks.readPage).toHaveBeenCalledWith({ data: { token, locale: 'de' } })
+      expect(mocks.readPage).toHaveBeenCalledWith({
+        data: { token, locale: 'de' },
+        signal: expect.any(AbortSignal),
+      })
     },
   )
 

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from 'react'
-import { UserRound } from 'lucide-react'
+import { CircleUserRound, LockKeyhole, LogOut, MessagesSquare } from 'lucide-react'
 import { useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { IconButton } from '#/components/ui/icon-button'
@@ -7,6 +7,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '#/components/ui/dropdown-menu'
 import {
@@ -26,8 +28,20 @@ const FeedbackBody = lazy(
   () => import('#/contexts/identity/feedback/ui/beta-feedback-dialog-body'),
 )
 
-export function StaffAccountMenu({ fns }: Readonly<{ fns: StaffHomeFns }>) {
-  const [panel, setPanel] = useState<'password' | 'report' | null>(null)
+export function StaffAccountMenu({
+  fns,
+  propertyName,
+  onPanelChange,
+}: Readonly<{
+  fns: StaffHomeFns
+  propertyName: string
+  onPanelChange?: (open: boolean) => void
+}>) {
+  const [panel, show] = useState<'password' | 'report' | null>(null)
+  function setPanel(next: typeof panel) {
+    onPanelChange?.(next !== null)
+    show(next)
+  }
   const client = useQueryClient()
   const navigate = useNavigate()
   const password = useActionMutation(fns.changePassword, {
@@ -43,21 +57,26 @@ export function StaffAccountMenu({ fns }: Readonly<{ fns: StaffHomeFns }>) {
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <IconButton label="Account menu" variant="ghost">
-            <UserRound />
+            <CircleUserRound />
           </IconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          <DropdownMenuLabel>
+            <span className="block max-w-56 wrap-anywhere">Staff at {propertyName}</span>
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => setPanel('password')}>
-            Change password
+            <LockKeyhole aria-hidden /> Change password
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setPanel('report')}>
-            Report a problem
+            <MessagesSquare aria-hidden /> Report a problem
           </DropdownMenuItem>
           <DropdownMenuItem
+            variant="destructive"
             disabled={leave.isPending}
             onSelect={() => void leave().catch(() => undefined)}
           >
-            Sign out
+            <LogOut aria-hidden /> Sign out
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

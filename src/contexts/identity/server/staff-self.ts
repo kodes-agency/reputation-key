@@ -68,6 +68,7 @@ export const getMyStaffHomeHandler = createServerOnlyFn(async () => {
           look,
           propertyName: look.displayName || row.propertyName,
           portalState: row.portalState,
+          codeVersion: row.portalState === 'live' ? row.codeVersion : null,
           noticeAcknowledged: person.noticeVersion === STAFF_NOTICE_VERSION,
           colleagueListEnabled: row.colleagueListEnabled,
         }

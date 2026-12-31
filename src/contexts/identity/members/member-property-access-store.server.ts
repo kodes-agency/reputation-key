@@ -23,6 +23,7 @@ import {
   lockPropertyGrant,
   lockPropertyInOrganization,
 } from './property-grant-locks.server'
+import { requireRemainingProperty } from './manager-properties.server'
 import { writePropertyGrant } from './property-grant-write.server'
 
 /** The Better Auth role token of a PropertyManager. */
@@ -109,6 +110,15 @@ async function applyPropertyAccess(
       reason: MEMBER_ACCESS_EDIT_REASON,
     })
     if (revoked) revokedPropertyIds.push(propertyId)
+  }
+
+  if (revokedPropertyIds.length) {
+    await requireRemainingProperty(
+      tx,
+      command.organizationId,
+      command.userId,
+      command.now,
+    )
   }
 
   const applied = { grantedPropertyIds, revokedPropertyIds }

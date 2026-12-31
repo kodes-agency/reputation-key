@@ -43,6 +43,25 @@ describe('isInboxScopeInView', () => {
     expect(isInboxScopeInView(reviews, null)).toBe(false)
   })
 
+  it('leaves a finding and its open review behind when switching properties or selecting All properties', () => {
+    const search = {
+      propertyId: PROPERTY,
+      itemId: '20000000-0000-4000-8000-000000000001',
+      voice: {
+        detail: 'topic:location_access',
+        range: '30d',
+        startLocalDate: '2026-03-01',
+        endLocalDate: '2026-03-30',
+        revision: 'a'.repeat(64),
+      },
+    }
+    const inbox = { pathname: '/inbox', search }
+    expect(isInboxScopeInView(inbox, PROPERTY)).toBe(true)
+    expect(isInboxScopeInView(inbox, OTHER)).toBe(false)
+    expect(isInboxScopeInView(inbox, null)).toBe(false)
+    expect(searchAfterInboxScopeChange(search)).toEqual({})
+  })
+
   it('reads a property from an inbox deep link', () => {
     const deepLink = { pathname: '/inbox', search: { propertyId: PROPERTY } }
     expect(isInboxScopeInView(deepLink, PROPERTY)).toBe(true)

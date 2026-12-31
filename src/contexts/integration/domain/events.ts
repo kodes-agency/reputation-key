@@ -76,6 +76,8 @@ export type IntegrationGoogleAccountReauthorizationRequired = Readonly<{
    * Organization or lost the AccountAdmin role.
    */
   cause: 'member_removed' | 'account_admin_role_lost' | 'provider_revoked'
+  /** Older facts predate the durable import cleanup cutoff. */
+  throughLifecycleVersion?: number
   occurredAt: Date
   correlationId: string | null
 }>

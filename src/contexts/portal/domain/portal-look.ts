@@ -1,13 +1,14 @@
 // Portal context — a Portal's own look (ADR 0070). Pure rules.
 //
 // Every Portal follows its Property's look (the Brand Profile) until an Account
-// Admin gives it its own version of one of three groups:
+// Admin gives it its own version of independent groups:
 //
 //  - photo: the hero, where it is anchored and its description per language;
 //    besides following and owning, a Portal can show no photo at all;
 //  - colours: the accent and the background together, as contrast is judged on
 //    the pair;
-//  - identity: the wordmark and the logo.
+//  - identity: the wordmark and the logo;
+//  - layout and rating question: each held only when explicitly selected.
 //
 // Each group follows or is owned on its own, so a Portal with its own photo
 // still picks up a later change of the Property's colours. The public display
@@ -23,13 +24,14 @@
 //
 // The Portal's effective look version is the override's `lookVersion` when it
 // has one, else the Property's. `nextPortalLook` decides the next override from
-// what guests would see before and after, so a save that moves nothing visible
-// moves no version and records nothing.
+// what guests would see before and after, including explicit presentation
+// choices even if the Property currently shows the same option.
 
 import { isGuestLocale, type GuestLocale } from '#/shared/domain/guest-locale'
 import type { Permission } from '#/shared/domain/permissions'
 import { readLookContrast } from '#/shared/domain/portal-look-readout'
 import { portalError } from './errors'
+import type { PortalPresentation, PresentationDraft } from './portal-publication-snapshot'
 import {
   BACKGROUND_MODES,
   normaliseFocalPoint,
@@ -46,7 +48,7 @@ import {
  */
 export const PORTAL_LOOK_EDIT_PERMISSION = 'portal.admin' satisfies Permission
 
-export type PortalLookGroup = 'photo' | 'colours' | 'identity'
+export type PortalLookGroup = 'photo' | 'colours' | 'identity' | 'layout' | 'question'
 
 export const PORTAL_LOOK_PHOTO_MODES = Object.freeze(['inherit', 'own', 'none'] as const)
 export type PortalLookPhotoMode = (typeof PORTAL_LOOK_PHOTO_MODES)[number]
@@ -57,7 +59,7 @@ export type PortalLookGroupMode = (typeof PORTAL_LOOK_GROUP_MODES)[number]
 
 /**
  * The parts of a Portal's own look a change can name, in the order they are
- * listed. The text colour is never a Portal's (no v4 snapshot), so it is not here.
+ * listed. Text colour belongs to the Property.
  */
 export const PORTAL_LOOK_FACETS = Object.freeze([
   'accent',
@@ -65,6 +67,8 @@ export const PORTAL_LOOK_FACETS = Object.freeze([
   'wordmark',
   'logo',
   'photo',
+  'layout',
+  'question',
 ] as const satisfies readonly LookFacet[])
 export type PortalLookFacet = (typeof PORTAL_LOOK_FACETS)[number]
 
@@ -105,33 +109,37 @@ export type PortalLookIdentity =
     }>
 
 /** A Portal's override of the Property look: one mode per group and its version. */
-export type PortalLookOverride = Readonly<{
-  photo: PortalLookPhoto
-  colours: PortalLookColours
-  identity: PortalLookIdentity
-  /** The Portal's effective look version. */
-  lookVersion: number
-}>
+export type PortalLookOverride = PresentationDraft &
+  Readonly<{
+    photo: PortalLookPhoto
+    colours: PortalLookColours
+    identity: PortalLookIdentity
+    /** The Portal's effective look version. */
+    lookVersion: number
+  }>
 
 /** The look columns of a `portal_look_overrides` row, as a reader gets them. */
-export type PortalLookOverrideRow = Readonly<{
-  photoMode: string
-  heroAssetId: string | null
-  heroFocalX: number | null
-  heroFocalY: number | null
-  heroAltTexts: unknown
-  coloursMode: string
-  primaryColor: string | null
-  backgroundMode: string | null
-  backgroundColor: string | null
-  identityMode: string
-  wordmark: string | null
-  logoAssetId: string | null
-  lookVersion: number
-}>
+export type PortalLookOverrideRow = PresentationDraft &
+  Readonly<{
+    photoMode: string
+    heroAssetId: string | null
+    heroFocalX: number | null
+    heroFocalY: number | null
+    heroAltTexts: unknown
+    coloursMode: string
+    primaryColor: string | null
+    backgroundMode: string | null
+    backgroundColor: string | null
+    identityMode: string
+    wordmark: string | null
+    logoAssetId: string | null
+    lookVersion: number
+  }>
 
 /** The look columns as a writer stores them: each group's values only while it is owned. */
 export type PortalLookOverrideColumns = Readonly<{
+  guestLayout: PortalPresentation['layout'] | null
+  ratingQuestion: PortalPresentation['ratingQuestion'] | null
   photoMode: PortalLookPhotoMode
   heroAssetId: string | null
   heroFocalX: number | null
@@ -149,6 +157,9 @@ export type PortalLookOverrideColumns = Readonly<{
 
 /** Where each group of a Portal's look comes from. */
 export type PortalLookSources = Readonly<{
+  /** A missing source follows the Property, including before v4 was introduced. */
+  layout?: 'portal'
+  question?: 'portal'
   photo: 'property' | 'portal' | 'none'
   colours: 'property' | 'portal'
   identity: 'property' | 'portal'
@@ -162,17 +173,18 @@ export const PROPERTY_LOOK_SOURCES: PortalLookSources = Object.freeze({
 })
 
 /** The look-bearing fields of a Brand Profile, as the working-copy reader and the draft preview hold them. */
-export type PortalLookProfile = Readonly<{
-  primaryColor: string
-  backgroundColor: string
-  backgroundMode: string
-  wordmark: string | null
-  logoAssetId: string | null
-  heroAssetId: string | null
-  heroFocalX: number | null
-  heroFocalY: number | null
-  lookVersion: number
-}>
+export type PortalLookProfile = PresentationDraft &
+  Readonly<{
+    primaryColor: string
+    backgroundColor: string
+    backgroundMode: string
+    wordmark: string | null
+    logoAssetId: string | null
+    heroAssetId: string | null
+    heroFocalX: number | null
+    heroFocalY: number | null
+    lookVersion: number
+  }>
 
 /** One language's Property content row, as far as the photo's description goes. */
 export type PortalHeroAltContent = Readonly<{
@@ -253,6 +265,8 @@ function coloursOfRow(row: PortalLookOverrideRow): PortalLookColours {
  */
 export function portalLookOverrideOf(row: PortalLookOverrideRow): PortalLookOverride {
   return {
+    ...(row.guestLayout ? { guestLayout: row.guestLayout } : {}),
+    ...(row.ratingQuestion ? { ratingQuestion: row.ratingQuestion } : {}),
     photo: photoOfRow(row),
     colours: coloursOfRow(row),
     identity:
@@ -268,22 +282,24 @@ export function portalLookColumnsOf(
   override: PortalLookOverride,
 ): PortalLookOverrideColumns {
   const { photo, colours, identity } = override
-  const ownPhoto = photo.mode === 'own' ? photo : null
-  const ownColours = colours.mode === 'own' ? colours : null
-  const ownIdentity = identity.mode === 'own' ? identity : null
+  const ownPhoto = photo.mode === 'own'
+  const ownColours = colours.mode === 'own'
+  const ownIdentity = identity.mode === 'own'
   return {
+    guestLayout: override.guestLayout ?? null,
+    ratingQuestion: override.ratingQuestion ?? null,
     photoMode: photo.mode,
-    heroAssetId: ownPhoto?.heroAssetId ?? null,
-    heroFocalX: ownPhoto?.focalX ?? null,
-    heroFocalY: ownPhoto?.focalY ?? null,
-    heroAltTexts: ownPhoto ? { ...ownPhoto.altTexts } : {},
+    heroAssetId: ownPhoto ? photo.heroAssetId : null,
+    heroFocalX: ownPhoto ? photo.focalX : null,
+    heroFocalY: ownPhoto ? photo.focalY : null,
+    heroAltTexts: ownPhoto ? { ...photo.altTexts } : {},
     coloursMode: colours.mode,
-    primaryColor: ownColours?.accent ?? null,
-    backgroundMode: ownColours?.backgroundMode ?? null,
-    backgroundColor: ownColours?.backgroundColour ?? null,
+    primaryColor: ownColours ? colours.accent : null,
+    backgroundMode: ownColours ? colours.backgroundMode : null,
+    backgroundColor: ownColours ? colours.backgroundColour : null,
     identityMode: identity.mode,
-    wordmark: ownIdentity?.wordmark ?? null,
-    logoAssetId: ownIdentity?.logoAssetId ?? null,
+    wordmark: ownIdentity ? identity.wordmark : null,
+    logoAssetId: ownIdentity ? identity.logoAssetId : null,
     lookVersion: override.lookVersion,
   }
 }
@@ -299,6 +315,8 @@ export function lookSourcesOf(override: PortalLookOverride | null): PortalLookSo
   if (override === null) return PROPERTY_LOOK_SOURCES
   const { photo, colours, identity } = override
   return {
+    ...(override.guestLayout ? { layout: 'portal' as const } : {}),
+    ...(override.ratingQuestion ? { question: 'portal' as const } : {}),
     photo: PHOTO_SOURCE[photo.mode],
     colours: colours.mode === 'own' ? 'portal' : 'property',
     identity: identity.mode === 'own' ? 'portal' : 'property',
@@ -312,6 +330,8 @@ const GROUPS_OF_FACET: Readonly<Record<LookFacet, readonly PortalLookGroup[]>> =
   wordmark: ['identity'],
   logo: ['identity'],
   photo: ['photo'],
+  layout: ['layout'],
+  question: ['question'],
   // Rows written before the split named the photo and the logo together.
   images: ['photo', 'identity'],
 }
@@ -329,7 +349,9 @@ export function facetReachesPortal(
   facet: LookFacet,
   sources: PortalLookSources,
 ): boolean {
-  return lookGroupsOfFacet(facet).some((group) => sources[group] === 'property')
+  return lookGroupsOfFacet(facet).some(
+    (group) => (sources[group] ?? 'property') === 'property',
+  )
 }
 
 /**
@@ -345,6 +367,8 @@ export function applyPortalLook<P extends PortalLookProfile>(
   const { photo, colours, identity } = override
   return {
     ...profile,
+    ...(override.guestLayout ? { guestLayout: override.guestLayout } : {}),
+    ...(override.ratingQuestion ? { ratingQuestion: override.ratingQuestion } : {}),
     ...(colours.mode === 'own'
       ? {
           primaryColor: colours.accent,
@@ -417,6 +441,8 @@ export type PortalLookBase = Readonly<{
  * group never overwrite each other.
  */
 export type PortalLookChange =
+  | Readonly<{ group: 'layout'; value: PortalPresentation['layout'] | null }>
+  | Readonly<{ group: 'question'; value: PortalPresentation['ratingQuestion'] | null }>
   | Readonly<{ group: 'colours'; mode: 'inherit' }>
   | Readonly<{
       group: 'colours'
@@ -597,6 +623,10 @@ function withChange(
   change: PortalLookChange,
 ): PortalLookOverride {
   switch (change.group) {
+    case 'layout':
+      return { ...current, guestLayout: change.value }
+    case 'question':
+      return { ...current, ratingQuestion: change.value }
     case 'colours':
       return { ...current, colours: nextColours(current.colours, base, change) }
     case 'identity':
@@ -634,6 +664,9 @@ function changedPortalLookFacets(
   const was = applyPortalLook(base.profile, before)
   const is = applyPortalLook(base.profile, after)
   const moved: Readonly<Record<PortalLookFacet, boolean>> = {
+    // Pinning the value currently inherited is still an explicit draft edit.
+    layout: (before.guestLayout ?? null) !== (after.guestLayout ?? null),
+    question: (before.ratingQuestion ?? null) !== (after.ratingQuestion ?? null),
     accent: was.primaryColor !== is.primaryColor,
     field:
       was.backgroundMode !== is.backgroundMode ||

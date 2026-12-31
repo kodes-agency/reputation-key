@@ -222,6 +222,38 @@ export const ViewShowsThePageOfTheVersion: Story = {
   },
 }
 
+export const RelinkedGoogleFirstVersion: Story = {
+  args: {
+    reads: {
+      ...reads,
+      getVersionPreview: mockServerFn(async () => {
+        const page = storyVersionPreview(4)
+        if (page.status !== 'ready') return page
+        return {
+          ...page,
+          preview: {
+            ...page.preview,
+            skipPrivateRating: true,
+            googleReviewAvailable: false,
+          },
+        }
+      }) as unknown as typeof getPortalVersionPreview,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: 'View version 4' }))
+    const dialog = within(await within(document.body).findByRole('dialog'))
+    const phone = within(
+      await dialog.findByRole('region', {
+        name: /^Preview of the guest page: Version 4/,
+      }),
+    )
+    await expect(phone.getByText('How was your experience?')).toBeVisible()
+    await expect(phone.queryByText('Continue to Google')).toBeNull()
+  },
+}
+
 export const ViewShowsAnotherLanguageAndState: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)

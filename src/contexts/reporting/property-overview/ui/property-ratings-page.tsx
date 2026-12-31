@@ -6,23 +6,21 @@ import { useRef } from 'react'
 import { useFocusLeavesInert } from '#/components/hooks/use-focus-leaves-inert'
 import { PageShell } from '#/components/layout/page-shell'
 import { PageHeader } from '#/components/layout/page-header'
-import { NAV_LABEL } from '#/components/layout/nav-labels'
-import { trailCrumbs } from '#/components/layout/page-identity'
 import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
 import { BusyBar } from '#/components/ui/progress-bar'
 import { PeriodControl } from '#/components/ui/period-control'
 import type { PeriodSelection } from '#/components/ui/period-control-words'
 import { RATINGS_PERIOD_PROFILE } from '#/shared/dashboard/ratings-search'
 import { cn } from '#/shared/class-names/utils'
-import type {
-  RatingsCheckIn,
-  RatingsCheckInResult,
-} from '#/contexts/reporting/ratings-check-in/contracts'
+import type { RatingsCheckInResult } from '#/contexts/reporting/ratings-check-in/contracts'
+import {
+  windowText,
+  yearOf,
+} from '#/contexts/reporting/ratings-check-in/ui/ratings-words'
 import { RatingsCheckInReport } from '#/contexts/reporting/ratings-check-in/ui/ratings-check-in-report'
 import {
   ratingsLoadingWords,
   ratingsThroughText,
-  todaySoFarText,
 } from '#/contexts/reporting/ratings-check-in/ui/ratings-status-words'
 
 export interface PropertyRatingsPageProps {
@@ -34,29 +32,6 @@ export interface PropertyRatingsPageProps {
   onSelectionChange: (selection: PeriodSelection) => void
   /** The next period is being read: the report shown is the previous one's, dimmed. */
   busy?: boolean
-}
-
-function RatingsStatusLine({
-  report,
-  loadingWords,
-}: Readonly<{ report: RatingsCheckIn | null; loadingWords: string }>) {
-  return (
-    <p aria-live="polite" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-      {loadingWords !== '' ? (
-        <span>{loadingWords}</span>
-      ) : report ? (
-        <>
-          <span>
-            <b className="font-medium tabular-nums">{ratingsThroughText(report)}</b>
-          </span>
-          <span aria-hidden="true" className="max-sm:hidden">
-            ·
-          </span>
-          <span className="text-muted-foreground">{todaySoFarText(report)}</span>
-        </>
-      ) : null}
-    </p>
-  )
 }
 
 function NoEarlierFigures() {
@@ -118,27 +93,32 @@ export function PropertyRatingsPage({
     <PageShell tier="dashboard">
       <PageHeader
         title="Ratings"
-        description="How you are rated, and whether you are replying."
-        breadcrumbs={trailCrumbs(
-          'property',
-          { propertyId: property.id, propertyName: property.name },
-          NAV_LABEL.ratings,
-        )}
+        meta={
+          report
+            ? [
+                windowText(report.period.current, yearOf(report.period.throughLocalDate)),
+                <span key="status" aria-live="polite">
+                  {loadingWords || ratingsThroughText(report)}
+                </span>,
+              ]
+            : undefined
+        }
+        actions={
+          <div ref={controlRef}>
+            <PeriodControl
+              compact
+              period={shown.period}
+              compare={shown.compare}
+              throughLocalDate={through}
+              dataStartLocalDate={dataStartLocalDate}
+              profile={RATINGS_PERIOD_PROFILE}
+              pending={pending}
+              onChange={onSelectionChange}
+            />
+          </div>
+        }
       />
-
       <div className="flex flex-col gap-4">
-        <div ref={controlRef}>
-          <PeriodControl
-            period={shown.period}
-            compare={shown.compare}
-            throughLocalDate={through}
-            dataStartLocalDate={dataStartLocalDate}
-            profile={RATINGS_PERIOD_PROFILE}
-            pending={pending}
-            onChange={onSelectionChange}
-          />
-        </div>
-        <RatingsStatusLine report={report} loadingWords={loadingWords} />
         {comparisonMissing ? <NoEarlierFigures /> : null}
         {report === null ? (
           <OutOfRange />
@@ -155,7 +135,7 @@ export function PropertyRatingsPage({
                 busy && 'opacity-50',
               )}
             >
-              <RatingsCheckInReport report={report} />
+              <RatingsCheckInReport report={report} propertyId={property.id} />
             </div>
           </div>
         )}

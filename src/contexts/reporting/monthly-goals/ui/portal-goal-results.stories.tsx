@@ -13,8 +13,9 @@
 // `portal-goal-results-list.stories.tsx`.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
-import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { Button } from '#/components/ui/button'
+import { novemberResults, GOALS_THIS_MONTH } from './portal-goal-table.stories.fixtures'
 import { PortalGoalResults } from './portal-goal-results'
 import {
   MONTHLY_GOAL,
@@ -80,16 +81,64 @@ async function expectMonths(
   }
 }
 
+async function checkDecember(canvas: Canvas) {
+  const opening = await canvas.findByRole('button', { name: /December 2026, No figure/ })
+  await userEvent.click(opening)
+  const detail = await canvas.findByRole('button', { name: /^December 2026/ })
+  await expect(detail).toHaveAttribute('aria-expanded', 'true')
+  await userEvent.click(detail)
+}
+
+export const MonthlyComparison: Story = {
+  parameters: { theme: 'light' },
+  args: { matrix: novemberResults(), now: GOALS_THIS_MONTH.now },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const table = within(
+      await canvas.findByRole('table', { name: 'Actual and target by month' }),
+    )
+    await expect(
+      table.getByRole('button', {
+        name: /Reception.*November 2026, 3 of 5, Still counting/,
+      }),
+    ).toBeVisible()
+    await expect(
+      table.getByRole('button', {
+        name: /West wing.*October 2026, 39 of 40, Missed by 1/,
+      }),
+    ).toBeVisible()
+    await expect(
+      table.getByRole('button', {
+        name: /Breakfast room.*November 2026, No figure, target 4.5, More ratings needed: 4 of 10/,
+      }),
+    ).toBeVisible()
+  },
+}
+
+export const CurrentFiguresUnavailable: Story = {
+  args: { failure: { onRetry: fn(), retrying: false } },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(
+      'This month’s figures couldn’t be loaded.',
+    )
+    await expect(
+      canvas.getByRole('button', { name: /November 2026, 36 of 40/ }),
+    ).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Try again' }))
+    await expect(args.failure?.onRetry).toHaveBeenCalledOnce()
+  },
+}
+
 export const Months: Story = {
   args: resultsOf([MONTHLY_GOAL]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    // The goal's name is the card's title: no "Monthly results", no table per month.
+    await checkDecember(canvas)
     await expect(await outline(canvasElement)).toEqual([
       'h1 Portal goal results',
       'h2 Monthly portal goal',
     ])
-    await expect(canvas.queryByRole('table')).toBeNull()
     // October met, November missed by 4; December has no figure yet, so no bar.
     await expect(
       barLines(
@@ -111,14 +160,46 @@ export const Months: Story = {
   },
 }
 
+export const Compare: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const matrix = within(
+      await canvas.findByRole('table', { name: 'Actual and target by month' }),
+    )
+    await expect(
+      matrix.getByRole('columnheader', { name: 'December 2026' }),
+    ).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Earlier month' }))
+    await waitFor(() =>
+      expect(matrix.getByRole('columnheader', { name: 'September 2026' })).toBeVisible(),
+    )
+    await userEvent.click(matrix.getByRole('button', { name: /November 2026, 36 of 40/ }))
+    const month = await canvas.findByRole('button', {
+      name: /^November 2026/,
+    })
+    await waitFor(() => expect(month).toHaveFocus())
+    await expect(month).toHaveAttribute('aria-expanded', 'true')
+    await expect(canvas.getByText('Counted through Nov 30, 2026.')).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Monthly results' }))
+    await waitFor(() =>
+      expect(
+        canvas.getByRole('button', { name: /November 2026, 36 of 40/ }),
+      ).toHaveFocus(),
+    )
+    await expect(
+      canvas.getByRole('columnheader', { name: 'September 2026' }),
+    ).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Later month' }))
+    await waitFor(() =>
+      expect(canvas.getByRole('button', { name: 'Later month' })).toBeDisabled(),
+    )
+  },
+}
+
 export const Ended: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(await outline(canvasElement)).toEqual([
-      'h1 Portal goal results',
-      'h2 Monthly portal goal',
-      'h2 Ended portal goals',
-    ])
+    await checkDecember(canvas)
     // The scans goal it took over from has the same name: its months are in the same
     // card, under what each block of months counted.
     await expectMonths(monthsOf(canvas, 'Counted private ratings'), [
@@ -130,6 +211,17 @@ export const Ended: Story = {
       ['September 2026', '90 of 120', 'Missed by 30'],
       ['August 2026', '130 of 120', 'Met'],
     ])
+    await expectEveryResultInView(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: 'Monthly results' }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Ended goals' }))
+    await expect(
+      await canvas.findByRole('heading', { name: 'Ended portal goals' }),
+    ).toBeVisible()
+    await expect(await outline(canvasElement)).toEqual([
+      'h1 Portal goal results',
+      'h2 Ended portal goals',
+      'h2 Last closed month',
+    ])
     // Where the Portal goals section's "Ended portal goals (3)" lands.
     await expect(
       canvas.getByRole('heading', { level: 2, name: 'Ended portal goals' }),
@@ -138,7 +230,7 @@ export const Ended: Story = {
     await expect(
       goals.getAllByRole('listitem').map((item) => item.textContent ?? ''),
     ).toEqual([
-      'Monthly portal goalScans · target 120 · Seaview HotelEnded on Sep 12',
+      'Monthly portal goalScans · target 120 · Seaview HotelEnded on Sep 1290 of 120',
       'Reception ratingsPrivate ratings · target 20 · ReceptionEnded on Nov 12, 2025',
       // Ended before the day a goal ends on was kept: no day to say.
       'Spa scansScans · target 60 · SpaEnded',
@@ -147,6 +239,14 @@ export const Ended: Story = {
       'href',
       '/properties/property-seaview/goals/goal-reception',
     )
+    await expect(canvas.getByText('Results stay available')).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Check September 2026' }))
+    const result = await canvas.findByRole('button', { name: /^September 2026/ })
+    await waitFor(() => expect(result).toHaveFocus())
+    await expect(result).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.click(canvas.getByRole('button', { name: 'Ended goals' }))
+    const ended = await canvas.findByRole('heading', { name: 'Ended portal goals' })
+    await waitFor(() => expect(ended).toHaveFocus())
   },
 }
 
@@ -175,7 +275,6 @@ export const Phone320: Story = {
   parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
   play: playInThemes(async (context) => {
     await Ended.play?.(context)
-    await expectEveryResultInView(context.canvasElement)
   }),
 }
 

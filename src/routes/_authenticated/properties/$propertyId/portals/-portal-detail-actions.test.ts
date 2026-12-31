@@ -30,6 +30,7 @@ vi.mock('#/contexts/portal/server/portal-responsible-managers', () => ({
 }))
 
 vi.mock('#/contexts/portal/server/portal-look', () => ({
+  savePortalPresentation: vi.fn(),
   savePortalLookColours: vi.fn(),
   savePortalLookIdentity: vi.fn(),
   savePortalLookPhoto: vi.fn(),
@@ -49,6 +50,15 @@ const scope = { propertyId: PROPERTY_ID, portalId: PORTAL_ID }
 type Actions = ReturnType<typeof usePortalDetailActions>
 
 const lookWrites = [
+  {
+    name: 'layout',
+    command: look.savePortalPresentation,
+    input: { data: { ...scope, change: { group: 'layout', value: 'poster' } } },
+    run: (a: Actions) =>
+      a.look.savePresentation({
+        data: { ...scope, change: { group: 'layout', value: 'poster' } },
+      }),
+  },
   {
     name: 'colours',
     command: look.savePortalLookColours,

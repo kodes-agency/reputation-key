@@ -36,6 +36,9 @@ import type {
   MentionCorrectionAction,
 } from '#/contexts/ai/public-api'
 
+import type { Cursor } from '#/contexts/reputation/public-api'
+import type { InboxSearchParams } from './inbox-search-schema'
+
 type ServerCall<T> = T extends (...args: infer Args) => infer Result
   ? (...args: Args) => Result
   : never
@@ -51,6 +54,11 @@ export type GenerateReplySuggestionCall = (
 
 export type InboxServerFns = Readonly<{
   getInboxItems: typeof getInboxItemsFn
+  getMatchingReviews?: (
+    propertyId: string,
+    voice: NonNullable<InboxSearchParams['voice']>,
+    cursor: Cursor | undefined,
+  ) => Promise<Awaited<ReturnType<typeof getInboxItemsFn>> & { openReportCount?: number }>
   getInboxItemDetail: typeof getInboxItemDetailFn
   getInboxNotes: typeof getInboxNotesFn
   getInboxItemHistory: typeof getInboxItemHistoryFn

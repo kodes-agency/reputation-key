@@ -8,6 +8,7 @@ import type { PortalDraftAttention } from '#/contexts/portal/editor/ui/portal-dr
 
 const FIXED: Readonly<Record<string, string>> = {
   welcome: 'the portal’s name',
+  rating: 'the private rating setting',
   'private-note': 'the private note setting',
   'linktree-title': 'the Linktree title',
   languages: 'the languages',
@@ -15,6 +16,8 @@ const FIXED: Readonly<Record<string, string>> = {
   look: 'the property look',
   locales: 'the property’s languages',
   'photo-focal': 'the photo’s focus point',
+  'portal-look-layout': 'this portal’s layout',
+  'portal-look-question': 'this portal’s rating question',
   'portal-look-colours': 'this portal’s colours',
   'portal-look-wordmark': 'this portal’s wordmark',
   'portal-photo-focal': 'this portal’s photo focus point',

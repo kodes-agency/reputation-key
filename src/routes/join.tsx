@@ -14,7 +14,7 @@ import { z } from 'zod/v4'
 import { ensureActiveOrg } from '#/shared/auth/auth.functions'
 import { INVITATION_ID_MAX_LENGTH } from '#/shared/domain/ids'
 import { clearTenantCacheBeforeNavigation } from '#/shared/queries/tenant-cache-transition'
-import { AuthCard, AuthFooterLink } from '#/components/layout/auth-layout'
+import { AuthScreen, AuthCard } from '#/components/layout/auth-layout'
 import { InvitationLinkStateCard } from '#/contexts/identity/members/ui/registration/invitation-state-card'
 import { InvitationSummary } from '#/contexts/identity/members/ui/registration/invitation-summary'
 import { RegisterForm } from '#/contexts/identity/members/ui/registration/register-form'
@@ -46,7 +46,11 @@ export const Route = createFileRoute('/join')({
     const entry = await import('./-invitation-entry')
     return entry.resolveJoinLink(search.invitationId)
   },
-  component: JoinPage,
+  component: () => (
+    <AuthScreen>
+      <JoinPage />
+    </AuthScreen>
+  ),
 })
 
 function JoinPage() {
@@ -59,14 +63,10 @@ function JoinPage() {
     await ensureActiveOrg()
     // /join never held an authenticated match, and the _authenticated layout
     // re-reads the session on navigation, so no whole-router invalidation.
-    await clearTenantCacheBeforeNavigation(queryClient, () =>
-      navigate({
-        to:
-          link?.state === 'pending' && link.details.role === 'Member'
-            ? '/my'
-            : '/properties',
-      }),
-    )
+    await clearTenantCacheBeforeNavigation(queryClient, async () => {
+      const { signInDestination } = await import('./-sign-in-destination')
+      await navigate(await signInDestination())
+    })
   })
   const retryEnter = () => void enter(undefined).catch(() => undefined)
 
@@ -147,7 +147,17 @@ function JoinPage() {
         </InlineLink>
         .
       </p>
-      <AuthFooterLink message="Already have an account?" linkText="Sign in" to="/login" />
+      <p className="mt-6 text-center text-sm text-muted-foreground">
+        Already have an account?{' '}
+        <InlineLink
+          to="/login"
+          search={{
+            redirect: `/accept-invitation?id=${encodeURIComponent(link.invitationId)}`,
+          }}
+        >
+          Sign in
+        </InlineLink>
+      </p>
     </AuthCard>
   )
 }

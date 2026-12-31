@@ -74,6 +74,7 @@ async function historyHasPendingChanges(scenario: WorkingCopyScenario): Promise<
     getAssignedPortals: async () => [],
   }
   const history = await getPortalPublicationHistory({
+    propertyGoogleReviewDestinationApi: { getGoogleReviewDestination: async () => null },
     portalRepo: createPortalRepository(getDb()),
     publicationRepo: createPortalPublicationRepository(getDb()),
     staffPublicApi,

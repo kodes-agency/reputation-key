@@ -11,6 +11,8 @@ import {
   CardHeader,
   CardTitle,
 } from '#/components/ui/card'
+import { ConfirmationDialog } from '#/components/ui/confirmation-dialog'
+import { ReplyVoiceScope, ReplyVoiceLeavePrompt } from './reply-voice-scope'
 import { SegmentedControl } from '#/components/ui/segmented-control'
 import type {
   ReplyLibraryDto,
@@ -32,7 +34,6 @@ import {
   changedVoiceLabels,
   emojiSetTooLarge,
   initialVoiceDraft,
-  legacyVoiceSaveInput,
   propertyOwnedVoiceFields,
   propertyVoiceSaveInput,
   resolveDraftVoice,
@@ -55,24 +56,18 @@ function editableAccountVoice(library: ReplyLibraryDto) {
 
 function VoiceScopeNotice({
   scope,
-  reviewed,
   propertyName,
-  propertyCount,
   ownFields,
 }: {
   scope: Editing
-  reviewed: boolean
   propertyName: string
-  propertyCount: number
   ownFields: ReturnType<typeof propertyOwnedVoiceFields>
 }) {
   if (scope === 'account')
     return <AccountDefaultsNotice propertyName={propertyName} ownFields={ownFields} />
-  if (!reviewed && propertyCount <= 1) return null
   return (
     <p className="text-sm text-muted-foreground">
-      These settings apply to {propertyName}
-      {reviewed ? ' only.' : '.'}
+      These settings apply to {propertyName} only.
     </p>
   )
 }
@@ -121,6 +116,87 @@ function VoiceSettingsControls({
   )
 }
 
+function UseAccountDefaults({
+  propertyId,
+  propertyName,
+  version,
+  ownStyle,
+  action,
+  disabled,
+}: Readonly<{
+  propertyId: string
+  propertyName: string
+  version: ReplyLibraryDto['voiceVersion']
+  ownStyle: readonly string[]
+  action: SaveVoiceAction
+  disabled: boolean
+}>) {
+  if (ownStyle.length === 0) return null
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <p className="text-sm">
+        {propertyName} sets its own {ownStyle.join(', ')}.
+      </p>
+      <ConfirmationDialog
+        key={version.property + ':' + version.account}
+        trigger={
+          <Button type="button" variant="outline" disabled={disabled}>
+            Use account defaults
+          </Button>
+        }
+        title={'Use account defaults for ' + propertyName + '?'}
+        description="The property will follow current and future account defaults for these settings. Its business name, signer, contact and templates stay the same."
+        cancelLabel="Cancel"
+        confirmLabel="Use account defaults"
+        pendingLabel="Updating…"
+        onConfirm={async () => {
+          await action({
+            data: {
+              propertyId,
+              scope: 'property',
+              expectedVersion: version.property,
+              inheritStyleFromVersion: version.account,
+              set: {},
+              reset: [],
+            },
+          })
+        }}
+      >
+        <p className="text-sm">{ownStyle.join(', ')}</p>
+      </ConfirmationDialog>
+    </div>
+  )
+}
+
+// Keep each scope’s unsaved draft while switching between them. The preview
+// follows the active draft, while leaving the page protects both.
+function useVoiceEditor(library: ReplyLibraryDto) {
+  const accountVoice = editableAccountVoice(library)
+  const [editing, setEditing] = useState<Editing>('property')
+  const property = useVoiceDraft(library.voice)
+  const account = useVoiceDraft(accountVoice ?? library.voice)
+  const activeAccount = editing === 'account' ? accountVoice : undefined
+  const scope: Editing = activeAccount ? 'account' : 'property'
+  const active = activeAccount ? account : property
+  const base: ResolvedReplyVoice = activeAccount ?? library.voice
+  const voice = useMemo(() => resolveDraftVoice(base, active.draft), [base, active.draft])
+  const propertyDirty = voiceDraftChanged(property.draft, property.saved)
+  const accountDirty = Boolean(
+    accountVoice && voiceDraftChanged(account.draft, account.saved),
+  )
+  return {
+    accountVoice,
+    setEditing,
+    scope,
+    active,
+    property,
+    account,
+    voice,
+    propertyDirty,
+    dirty: propertyDirty || accountDirty,
+  }
+}
+
 export function ReplyVoiceCard({
   propertyId,
   propertyName,
@@ -141,39 +217,44 @@ export function ReplyVoiceCard({
 }>) {
   const canManage = library.canManage === true
   const reviewed = library.reviewedReplies === true
-  const accountVoice = editableAccountVoice(library)
-  const [editing, setEditing] = useState<Editing>('property')
-  const property = useVoiceDraft(library.voice)
-  const account = useVoiceDraft(accountVoice ?? library.voice)
-  const activeAccount = editing === 'account' ? accountVoice : undefined
-  const scope = activeAccount ? 'account' : 'property'
-  const active = activeAccount ? account : property
-  const base: ResolvedReplyVoice = activeAccount ?? library.voice
-  const voice = useMemo(() => resolveDraftVoice(base, active.draft), [base, active.draft])
+  const {
+    accountVoice,
+    setEditing,
+    scope,
+    active,
+    property,
+    account,
+    voice,
+    propertyDirty,
+    dirty,
+  } = useVoiceEditor(library)
   const ownFields = useMemo(
     () => propertyOwnedVoiceFields(library.voice),
     [library.voice],
   )
-  const footer = activeAccount ? (
-    <AccountFooter
-      propertyId={propertyId}
-      propertyNames={propertyNames}
-      library={library}
-      state={account}
-      action={accountAction}
-    />
-  ) : (
-    <PropertyFooter
-      propertyId={propertyId}
-      library={library}
-      state={property}
-      action={action}
-      legacyPropertyCount={reviewed ? undefined : propertyNames.length}
-    />
-  )
+  const ownStyle = propertyOwnedVoiceFields(library.voice, true)
+  const pending = action.isPending || accountAction.isPending
+  const footer =
+    scope === 'account' ? (
+      <AccountFooter
+        propertyId={propertyId}
+        propertyNames={propertyNames}
+        library={library}
+        state={account}
+        action={accountAction}
+      />
+    ) : (
+      <PropertyFooter
+        propertyId={propertyId}
+        library={library}
+        state={property}
+        action={action}
+      />
+    )
 
   return (
     <ControlSize value="touch">
+      <ReplyVoiceLeavePrompt dirty={canManage && dirty} />
       <Card>
         <CardHeader>
           <CardTitle as="h2">Reply voice</CardTitle>
@@ -185,6 +266,9 @@ export function ReplyVoiceCard({
         </CardHeader>
         <CardContent className="grid gap-6 xl:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-5">
+            {canManage && !accountVoice ? (
+              <ReplyVoiceScope active="property" propertyId={propertyId} />
+            ) : null}
             {accountVoice ? (
               <SegmentedControl
                 aria-label="Settings to edit"
@@ -198,16 +282,24 @@ export function ReplyVoiceCard({
             ) : null}
             <VoiceScopeNotice
               scope={scope}
-              reviewed={reviewed}
               propertyName={propertyName}
-              propertyCount={propertyNames.length}
               ownFields={ownFields}
             />
+            {canManage && scope === 'property' ? (
+              <UseAccountDefaults
+                propertyId={propertyId}
+                propertyName={propertyName}
+                version={library.voiceVersion}
+                ownStyle={ownStyle}
+                action={action}
+                disabled={pending || propertyDirty}
+              />
+            ) : null}
             <VoiceSettingsControls
               active={active}
               canManage={canManage}
               propertyName={propertyName}
-              pending={action.isPending || accountAction.isPending}
+              pending={pending}
               reviewed={reviewed}
             />
           </div>
@@ -238,26 +330,11 @@ type FooterProps = Readonly<{
 const invalidEmoji = (draft: VoiceDraft) =>
   draft.emojiMode === 'positive' && emojiSetTooLarge(draft.emojiSet)
 
-function PropertyFooter({
-  propertyId,
-  library,
-  state,
-  action,
-  legacyPropertyCount,
-}: FooterProps & {
-  legacyPropertyCount?: number | undefined
-}) {
+function PropertyFooter({ propertyId, library, state, action }: FooterProps) {
   const { draft, saved } = state
-  const input =
-    legacyPropertyCount === undefined
-      ? propertyVoiceSaveInput(propertyId, draft, saved, library)
-      : legacyVoiceSaveInput(propertyId, legacyPropertyCount, draft, saved, library)
+  const input = propertyVoiceSaveInput(propertyId, draft, saved, library)
   const save = async () => {
-    if (
-      (legacyPropertyCount !== undefined || voiceSaveHasChanges(input)) &&
-      !(await action({ data: input }))
-    )
-      return
+    if (voiceSaveHasChanges(input) && !(await action({ data: input }))) return
     state.markSaved(draft)
   }
   return (

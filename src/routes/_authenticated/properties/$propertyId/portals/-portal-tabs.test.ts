@@ -44,9 +44,6 @@ vi.mock('#/contexts/portal/editor/ui/portal-editor', () => ({
 vi.mock('#/contexts/portal/workspace/ui/portal-unsaved-changes-prompt', () => ({
   PortalUnsavedChangesPrompt: () => null,
 }))
-vi.mock('#/contexts/portal/workspace/ui/portal-workspace/portal-link-issuance', () => ({
-  usePortalLinkIssuance: () => ({}),
-}))
 vi.mock('#/contexts/portal/printing/ui/portal-share/portal-share', () => ({
   PortalShare: (props: unknown) => {
     screen.share(props)
@@ -89,6 +86,7 @@ vi.mock('#/contexts/portal/server/portal-publish-changes', () => ({
   publishPortalChanges: vi.fn(),
 }))
 vi.mock('#/contexts/portal/server/portal-look', () => ({
+  savePortalPresentation: vi.fn(),
   savePortalLookColours: vi.fn(),
   savePortalLookIdentity: vi.fn(),
   savePortalLookPhoto: vi.fn(),
@@ -134,7 +132,11 @@ vi.mock('#/routes/-queries/route-queries', () => ({
 
 import { Route } from './$portalId/index'
 import { PortalWorkspaceHeaderSlot } from './-portal-workspace-header-slot'
-import { revokePortalTokens, rotatePortalToken } from '#/contexts/portal/server/portals'
+import {
+  getPortal,
+  revokePortalTokens,
+  rotatePortalToken,
+} from '#/contexts/portal/server/portals'
 const portal = {
   id: 'portal-1',
   propertyId: 'property-1',
@@ -158,6 +160,8 @@ function render(client: QueryClient) {
   )
 }
 beforeEach(() => {
+  vi.mocked(revokePortalTokens).mockClear()
+  vi.mocked(getPortal).mockReset()
   screen.mounted = false
   screen.tab = 'share'
   screen.allowedResults = true
@@ -189,6 +193,56 @@ describe('Portal commands across tab switches', () => {
       createElement(QueryClientProvider, { client }, createElement(Component)),
     )
   }
+
+  it.each([false, true])(
+    'keeps the confirmed code after leaving the workspace if refresh fails (newer issue %s)',
+    async (reissued) => {
+      screen.mounted = true
+      const client = clientWithPortal()
+      const key = portalKeys.detail(portal.id)
+      const active = { ...token, version: 2, addressRecoverable: true }
+      const stopped = {
+        hasActiveToken: false,
+        qualifiedScanReady: false,
+        version: null,
+        issuedAt: null,
+        graceExpiresAt: null,
+        addressRecoverable: false,
+        madeBy: null,
+      }
+      client.setQueryData(key, {
+        portal: { ...portal, updatedAt: new Date(100) },
+        tokenStatus: active,
+      })
+      client.setQueryData(portalKeys.responsibleManagers(portal.id), {
+        assignments: [],
+        eligibleManagers: [],
+      })
+      client.setQueryData(['members'], { members: [] })
+      vi.mocked(getPortal).mockRejectedValue(new Error('Refresh failed'))
+      const newer = { ...active, version: 3 }
+      vi.mocked(revokePortalTokens).mockImplementationOnce(async () => {
+        if (reissued)
+          client.setQueryData(key, {
+            portal: { ...portal, updatedAt: new Date(300) },
+            tokenStatus: newer,
+          })
+        return { revoked: 1, portalRevision: 200, tokenStatus: stopped }
+      })
+      await show(client, 'share')
+      await act(async () => {
+        await share().revokeMutation({
+          data: { portalId: portal.id, reason: 'security' },
+        })
+      })
+      await root.unmount()
+      screen.share.mockClear()
+      await show(client, 'share')
+      expect(getPortal).toHaveBeenCalled()
+      expect(share().tokenStatus).toEqual(reissued ? newer : stopped)
+      client.clear()
+    },
+  )
 
   it.each([
     ['replacement', rotatePortalToken, 'rotateMutation'],

@@ -12,7 +12,7 @@ describe('sidebarWidthPx', () => {
 
   it('takes the rail or the open width on a desktop', () => {
     expect(sidebarWidthPx(RAIL)).toBe(48)
-    expect(sidebarWidthPx(OPEN)).toBe(256)
+    expect(sidebarWidthPx(OPEN)).toBe(226)
   })
 
   it('assumes the rail when there is no shell around the page', () => {
@@ -41,7 +41,7 @@ describe('inboxUsesCompactLayout', () => {
   it('switches at the room the three panes need beside the sidebar', () => {
     expect(compactAt(1069, RAIL)).toBe(true)
     expect(compactAt(1070, RAIL)).toBe(false)
-    expect(compactAt(1277, OPEN)).toBe(true)
-    expect(compactAt(1278, OPEN)).toBe(false)
+    expect(compactAt(1247, OPEN)).toBe(true)
+    expect(compactAt(1248, OPEN)).toBe(false)
   })
 })

@@ -1,15 +1,14 @@
-import type { ComponentProps } from 'react'
+import { useState, type ComponentProps } from 'react'
 import type { Meta, StoryObj } from '@storybook/react'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { withRole } from '../../../../.storybook/AuthedRouterDecorator'
 import { PageHeader } from '#/components/layout/page-header'
+import { PAGE_GUTTER, PageShell } from '#/components/layout/page-shell'
+import { SectionNavLayout } from '#/components/ui/section-nav-layout'
 import { PropertyGoogleSection } from '../../../contexts/property/profile/ui/settings/property-google-section'
 import { PropertyProfileCard } from '#/contexts/property/profile/ui/property-profile-card'
-import { PropertySettingsNav } from '../../../contexts/property/profile/ui/settings/property-settings-nav'
-import {
-  propertySettingsHeader,
-  visiblePropertySettingsSections,
-} from '../../../contexts/property/profile/ui/settings/property-settings-sections'
+import { WorkspaceSettingsNav } from '#/components/layout/workspace-settings-nav'
+import { propertySettingsHeader } from '#/contexts/property/profile/ui/settings/property-settings-sections'
 import { ReviewAnalysisProgressCard } from '../../../contexts/ai/replay/ui/review-analysis-progress-card'
 import { PropertySetupStrip } from './property-setup-strip'
 import type { PropertySetup } from '#/contexts/reporting/public-api'
@@ -28,6 +27,8 @@ const saveProfile = Object.assign(saveProfileSpy, {
 
 const property = {
   id: PROPERTY_ID,
+  profileVersion: 8,
+  sourceEpoch: 2,
   name: 'Harborline Suites',
   countryCode: 'BG',
   timezone: 'Europe/Sofia',
@@ -48,34 +49,49 @@ type Story = StoryObj<typeof meta>
  * the one `aria-current` row is the current section and wears the accent-muted fill.
  */
 export const SectionNavigation: Story = {
+  parameters: { layout: 'fullscreen' },
   decorators: [
     withRole('AccountAdmin', { at: `/properties/${PROPERTY_ID}/settings/google` }),
   ],
   render: () => (
-    <div className="max-w-xs px-4 md:px-0">
-      <PropertySettingsNav
-        propertyId={PROPERTY_ID}
-        sections={visiblePropertySettingsSections(() => true)}
-      />
-    </div>
+    <main className={PAGE_GUTTER}>
+      <PageShell tier="dashboard">
+        <SectionNavLayout frame="inline">
+          <WorkspaceSettingsNav property={property} propertyCount={2} />
+        </SectionNavLayout>
+      </PageShell>
+    </main>
   ),
   play: async ({ canvasElement }) => {
     const nav = within(canvasElement).getByRole('navigation', {
-      name: 'Property settings sections',
+      name: 'Settings navigation',
     })
     const labelOf = (link: HTMLElement) =>
       link.querySelector('[data-slot="section-nav-label"]')?.textContent
     const links = within(nav).getAllByRole('link')
     // A section names its scope where the same word means another one elsewhere.
-    expect(links.map(labelOf)).toEqual([
-      'Property profile',
+    expect(
+      links
+        .filter((link) =>
+          link.getAttribute('href')?.startsWith(`/properties/${PROPERTY_ID}/`),
+        )
+        .map(labelOf),
+    ).toEqual([
+      'Property details',
       'Google connection',
       'Replies',
       'AI features',
-      'Responsible managers',
-      'Targets',
-      'Danger zone',
+      'Team',
+      'Private feedback target',
+      'Archive or remove',
     ])
+    expect(within(nav).getByRole('link', { name: 'Profile' })).toHaveAttribute(
+      'href',
+      '/settings/profile',
+    )
+    expect(
+      within(nav).getByRole('link', { name: 'Team, all properties' }),
+    ).toHaveAttribute('href', '/settings/members')
     expect(within(nav).getByRole('link', { name: /^AI features/ })).toHaveAttribute(
       'href',
       `/properties/${PROPERTY_ID}/settings/ai`,
@@ -102,18 +118,19 @@ export const EditableProfile: Story = {
     expect(canvas.getByRole('combobox', { name: 'Timezone' })).toHaveTextContent(
       /^Sofia \(UTC\+[23]\)$/,
     )
-    const name = canvas.getByLabelText('Workspace name')
+    const name = canvas.getByLabelText('Property name')
     await userEvent.clear(name)
     await userEvent.type(name, 'Harborline Suites Varna')
     expect(canvas.getByText('1 Seaside Boulevard, Varna')).toBeVisible()
 
-    await userEvent.click(canvas.getByRole('button', { name: 'Save profile' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Save changes' }))
 
     await waitFor(() =>
       expect(saveProfileSpy).toHaveBeenCalledWith({
         data: {
           propertyId: PROPERTY_ID,
           name: 'Harborline Suites Varna',
+          expectedProfile: { profileVersion: 8, sourceEpoch: 2, countryCode: 'BG' },
           countryCode: 'BG',
           timezone: 'Europe/Sofia',
         },
@@ -134,9 +151,22 @@ export const ReadOnlyProfile: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    expect(canvas.getByLabelText('Workspace name')).toBeDisabled()
-    expect(canvas.queryByRole('button', { name: 'Save profile' })).toBeNull()
+    expect(canvas.getByLabelText('Property name')).toBeDisabled()
+    expect(canvas.queryByRole('button', { name: 'Save changes' })).toBeNull()
   },
+}
+
+const linkedProperty = {
+  id: PROPERTY_ID,
+  lifecycleState: 'active',
+  googleBindingState: 'active',
+} as const
+
+function checkLinkedProperty(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement)
+  expect(canvas.getByText('Linked')).toBeVisible()
+  expect(canvas.queryByRole('link', { name: 'Disconnect…' })).toBeNull()
+  return canvas
 }
 
 export const GoogleLinked: Story = {
@@ -144,21 +174,41 @@ export const GoogleLinked: Story = {
     <div className="max-w-2xl">
       <PropertyGoogleSection
         property={{
-          id: PROPERTY_ID,
-          lifecycleState: 'active',
-          googleBindingState: 'active',
+          ...linkedProperty,
           googleReviewDestination: { state: 'verified' },
         }}
       />
     </div>
   ),
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    expect(canvas.getByText('Linked')).toBeVisible()
-    expect(canvas.getByRole('link', { name: 'Disconnect…' })).toHaveAttribute(
+    const canvas = checkLinkedProperty(canvasElement)
+    expect(canvas.getByRole('link', { name: 'Archive or remove' })).toHaveAttribute(
       'href',
       `/properties/${PROPERTY_ID}/settings/danger`,
     )
+  },
+}
+
+export const GoogleRetryKeepsFocus: Story = {
+  render: function Render() {
+    const [retrying, setRetrying] = useState(false)
+    return (
+      <PropertyGoogleSection
+        property={linkedProperty}
+        googleIssue="unknown"
+        retry={() => setRetrying(true)}
+        retrying={retrying}
+      />
+    )
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const retry = canvas.getByRole('button', { name: 'Try again' })
+    retry.focus()
+    await userEvent.keyboard('{Enter}')
+    expect(canvas.getByRole('button', { name: 'Try again' })).toBe(retry)
+    expect(retry).toHaveAttribute('aria-busy', 'true')
+    expect(retry).toHaveFocus()
   },
 }
 
@@ -178,11 +228,26 @@ export const GoogleLinkedWhileArchived: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    expect(canvas.queryByRole('link', { name: 'Relink with Google import' })).toBeNull()
+    expect(canvas.getByRole('link', { name: 'Disconnect…' })).toHaveAttribute(
+      'href',
+      `/properties/${PROPERTY_ID}/settings/danger`,
+    )
     expect(
       canvas.getByText(
         'On hold while this property is archived — restoring it brings the review link back',
       ),
     ).toBeVisible()
+  },
+}
+
+export const ManagerGoogleProfile: Story = {
+  decorators: [withRole('PropertyManager')],
+  render: () => <PropertyGoogleSection property={linkedProperty} />,
+  play: async ({ canvasElement }) => {
+    const canvas = checkLinkedProperty(canvasElement)
+    expect(canvas.queryByRole('link', { name: 'Archive or remove' })).toBeNull()
+    expect(canvas.queryByRole('link', { name: 'Relink with Google import' })).toBeNull()
   },
 }
 
@@ -201,8 +266,8 @@ export const GoogleDisconnected: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     expect(canvas.getByText('Disconnected')).toBeVisible()
-    expect(canvas.getByRole('link', { name: 'Link with Google import' })).toBeVisible()
-    expect(canvas.queryByRole('link', { name: 'Disconnect…' })).toBeNull()
+    expect(canvas.getByRole('link', { name: 'Reconnect this property' })).toBeVisible()
+    expect(canvas.queryByRole('link', { name: 'Archive or remove' })).toBeNull()
   },
 }
 
@@ -274,6 +339,9 @@ export const SetupStripAfterImport: Story = {
     expect(
       canvas.getByRole('link', { name: /choose a reply language/i }),
     ).toHaveAttribute('href', `/properties/${PROPERTY_ID}/settings/replies`)
+    expect(
+      canvas.getByRole('link', { name: /choose who gets review alerts/i }),
+    ).toHaveAttribute('href', `/properties/${PROPERTY_ID}/people`)
     expect(canvas.getByRole('link', { name: /publish a portal/i })).toHaveAttribute(
       'href',
       `/properties/${PROPERTY_ID}/portals`,
@@ -395,7 +463,7 @@ export const ProfileResetRestoresTheSavedName: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     expect(canvas.queryByRole('button', { name: 'Reset' })).toBeNull()
-    const name = canvas.getByLabelText('Workspace name')
+    const name = canvas.getByLabelText('Property name')
     await userEvent.type(name, ' Varna')
     await userEvent.click(await canvas.findByRole('button', { name: 'Reset' }))
     expect(name).toHaveValue('Harborline Suites')
@@ -424,13 +492,7 @@ export const HeaderNamesTheSection: Story = {
           meta={[property.name]}
           breadcrumbs={header.breadcrumbs}
         />
-        <PropertyGoogleSection
-          property={{
-            id: PROPERTY_ID,
-            lifecycleState: 'active',
-            googleBindingState: 'active',
-          }}
-        />
+        <PropertyGoogleSection property={linkedProperty} />
       </div>
     )
   },

@@ -148,7 +148,9 @@ test.describe('Compatibility: core surfaces', () => {
     await signIn(page)
     await page.goto('/settings/members')
 
-    await expect(page.getByRole('heading', { name: /^members$/i }).first()).toBeVisible({
+    await expect(
+      page.getByRole('heading', { level: 1, name: /^(Members|Team, all properties)$/i }),
+    ).toBeVisible({
       timeout: 15_000,
     })
     // The Properties column is read from the signed-in Account Admin's own row,
@@ -161,6 +163,9 @@ test.describe('Compatibility: core surfaces', () => {
       .locator('table[aria-label="Members"] tr')
       .filter({ hasText: '(you)' })
     await expect(ownMemberRow.getByText('All properties', { exact: true })).toBeVisible()
+    await expect(
+      ownMemberRow.getByText('and any added later', { exact: true }),
+    ).toBeVisible()
     // Stacked or tabled, the page itself must still not overflow at any width.
     await expectNoHorizontalOverflow(page)
     await assertNoAxeViolations(page, 'compatibility manager members shell')

@@ -5,20 +5,22 @@ import type {
   PropertySetupStepKey,
 } from '#/contexts/reporting/public-api'
 import { RATING_GOAL_ARRIVAL_SEARCH } from '#/contexts/reporting/rating-goals/ui/rating-goal-arrival-search'
-import type { PropertySettingsSectionKey } from '../../../contexts/property/profile/ui/settings/property-settings-sections'
 
 const STEP_LABEL: Readonly<Record<PropertySetupStepKey, string>> = {
   google_linked: 'Link the Google Business Profile',
   reviews_synced: 'Sync Google reviews',
   reply_language: 'Choose a reply language',
   ai_decision: 'Decide on AI',
-  responsible_manager: 'Assign a responsible manager',
+  responsible_manager: 'Choose who gets review alerts',
   reply_voice: 'Set the reply voice',
   portal_published: 'Publish a portal',
   rating_goal: 'Set a Google rating goal',
 }
 
 export function propertySetupStepLabel(step: PropertySetupStep): string {
+  if (step.googleIssue === 'paused') return 'Google sync is paused'
+  if (step.googleIssue === 'reauth_required') return 'Reconnect the Google account'
+  if (step.googleIssue === 'unavailable') return 'Check the Google account'
   if (step.key === 'reviews_synced' && step.status === 'waiting') {
     return 'Reviews are syncing'
   }
@@ -57,33 +59,30 @@ export function completedPropertySetupStepCount(setup: PropertySetup): number {
   ).length
 }
 
-/**
- * Where the hub should open while setup is unfinished: the section of the
- * first step the viewer can act on. Portals and Goals live outside the hub, so
- * a gap only there still opens on Profile.
- */
-export function firstPropertySetupSection(
-  setup: PropertySetup,
-): PropertySettingsSectionKey | null {
-  const step = setup.steps.find(
-    (candidate) =>
-      candidate.status === 'pending' &&
-      candidate.section !== null &&
-      candidate.section !== 'portals' &&
-      candidate.section !== 'goals',
-  )
-  return (step?.section as PropertySettingsSectionKey | undefined) ?? null
+/** Team, Portals and Goals each have their own page outside Property settings. */
+type PageSection = Extract<PropertySetupSection, 'people' | 'portals' | 'goals'>
+type SettingsSection = Exclude<PropertySetupSection, PageSection>
+
+function isPageSection(section: PropertySetupSection) {
+  return section === 'people' || section === 'portals' || section === 'goals'
 }
 
-/** Sections that are Property pages of their own, outside the settings hub. */
-type PageSection = Extract<PropertySetupSection, 'portals' | 'goals'>
+/** Open the first actionable settings section, falling back to Profile. */
+export function firstPropertySetupSection(setup: PropertySetup): SettingsSection | null {
+  for (const { status, section } of setup.steps) {
+    if (status === 'pending' && section !== null && !isPageSection(section)) {
+      return section
+    }
+  }
+  return null
+}
 
 export type PropertySetupStepTarget =
   | `/properties/$propertyId/${PageSection}`
-  | `/properties/$propertyId/settings/${Exclude<PropertySetupSection, PageSection>}`
+  | `/properties/$propertyId/settings/${SettingsSection}`
 
 /**
- * The page that finishes a step: its settings section, or the Portals or Goals
+ * The page that finishes a step: its settings section, or the Team, Portals or Goals
  * page, which live outside the hub (the Goals page opens the rating goal wizard
  * on arrival, `propertySetupStepSearch`). `null` for a step with nothing to
  * edit (the first review sync).
@@ -92,8 +91,7 @@ export function propertySetupStepTarget(
   step: PropertySetupStep,
 ): PropertySetupStepTarget | null {
   if (step.section === null) return null
-  if (step.section === 'portals') return '/properties/$propertyId/portals'
-  if (step.section === 'goals') return '/properties/$propertyId/goals'
+  if (isPageSection(step.section)) return `/properties/$propertyId/${step.section}`
   return `/properties/$propertyId/settings/${step.section}`
 }
 

@@ -5,7 +5,14 @@ import type {
 } from '#/contexts/identity/public-api'
 import type { MerchantAiNoticeDto } from '#/contexts/identity/consent/merchant-ai-notice.contracts'
 import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
-import { CardContent } from '#/components/ui/card'
+import { ChevronDown, MessagesSquare, PenLine } from 'lucide-react'
+import { HumanReviewNotice } from './merchant-ai-read-only-card'
+import { Button } from '#/components/ui/button'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '#/components/ui/collapsible'
 import { Checkbox } from '#/components/ui/checkbox'
 import { ConsentCheckbox } from '#/components/forms/consent-checkbox'
 import { Field, FieldGroup, FieldLabel } from '#/components/ui/field'
@@ -39,7 +46,7 @@ function MerchantAiGoogleSourceUnavailable() {
           AI features. Existing authorization can still be turned off.
         </p>
         {canManageGoogleConnection || canConfirmGoogleProperty ? (
-          <div className="flex flex-wrap items-center gap-1">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             {canManageGoogleConnection ? (
               <TouchInlineLink to="/settings/integrations" className="text-xs">
                 Open Google integrations
@@ -66,6 +73,8 @@ function MerchantAiGoogleSourceUnavailable() {
 export function MerchantAiSettingsContent({
   propertyName,
   sourceActive,
+  paused,
+  selectionChanged,
   state,
   notice,
   selectedCapabilities,
@@ -77,6 +86,8 @@ export function MerchantAiSettingsContent({
 }: Readonly<{
   propertyName: string
   sourceActive: boolean
+  paused?: boolean
+  selectionChanged: boolean
   state: MerchantAiState
   notice: MerchantAiNoticeDto
   selectedCapabilities: ReadonlyArray<CurrentMerchantAiCapability>
@@ -87,41 +98,46 @@ export function MerchantAiSettingsContent({
   onAcknowledgedChange: (acknowledged: boolean) => void
 }>) {
   const isEnabled = state === 'enabled'
+  const noticeForReference = isEnabled && !selectionChanged && !paused
   const showsInitialEnablement = state === 'disabled' || state === 'revoked'
   const { payload } = notice
-
-  return (
-    <CardContent className="flex min-w-0 flex-col gap-6">
-      {!sourceActive ? <MerchantAiGoogleSourceUnavailable /> : null}
-
+  const proposed = payload.capabilities.filter(({ id }) =>
+    selectedCapabilities.includes(id),
+  )
+  const fullNotice = (
+    <div className="min-w-0 space-y-4">
+      <div className="space-y-2">
+        <SectionTitle>{payload.title}</SectionTitle>
+        <p className="text-sm text-muted-foreground">{payload.summary}</p>
+      </div>
       <MerchantAiDataHandling notice={notice} />
+    </div>
+  )
+  return (
+    <div className="flex min-w-0 flex-col gap-5">
+      {!sourceActive ? <MerchantAiGoogleSourceUnavailable /> : null}
+      {showsInitialEnablement ? (
+        <p className="text-sm text-muted-foreground">
+          Enabling AI turns on all the features below. You can change them individually
+          afterward.
+        </p>
+      ) : null}
 
-      <FieldGroup data-slot="checkbox-group">
-        <div>
-          <SectionTitle>AI features</SectionTitle>
-          <p className="text-sm text-muted-foreground">
-            Initial enablement turns on all three features. Afterward, each feature can be
-            changed independently.
-          </p>
-        </div>
+      <FieldGroup data-slot="checkbox-group" className="divide-y border-b">
         {payload.capabilities.map((capability) => {
-          const checked = showsInitialEnablement
-            ? true
-            : selectedCapabilities.includes(capability.id)
+          const checked =
+            showsInitialEnablement || selectedCapabilities.includes(capability.id)
+          const Icon = capability.id === 'review_analysis' ? MessagesSquare : PenLine
           return (
             <Field
               key={capability.id}
               orientation="horizontal"
               data-disabled={!isEnabled}
+              className="py-3"
             >
-              <Checkbox
-                id={`merchant-ai-${capability.id}`}
-                checked={checked}
-                disabled={!isEnabled || pending}
-                onCheckedChange={(next) =>
-                  onToggleCapability(capability.id, next === true)
-                }
-              />
+              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-link">
+                <Icon className="size-4" aria-hidden="true" />
+              </span>
               <FieldLabel htmlFor={`merchant-ai-${capability.id}`}>
                 <span className="flex min-w-0 flex-col gap-1">
                   <span>{capability.title}</span>
@@ -130,15 +146,50 @@ export function MerchantAiSettingsContent({
                   </span>
                 </span>
               </FieldLabel>
+              <Checkbox
+                id={`merchant-ai-${capability.id}`}
+                checked={checked}
+                disabled={!isEnabled || pending}
+                onCheckedChange={(next) =>
+                  onToggleCapability(capability.id, next === true)
+                }
+              />
             </Field>
           )
         })}
       </FieldGroup>
 
+      {isEnabled && selectionChanged ? (
+        <Alert variant="warning" role="status">
+          <AlertTitle>Unsaved change</AlertTitle>
+          <AlertDescription>
+            {proposed.length === 0
+              ? 'Select a feature or use Turn off AI features to stop all of them.'
+              : `After you save, ${propertyName} will allow ${proposed.map(({ title }) => title).join(' and ')}.`}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {/* Every path that can grant or change access shows the served notice
+          in full before the acknowledgement. */}
+      {noticeForReference ? (
+        <Collapsible>
+          <CollapsibleTrigger asChild>
+            <Button type="button" variant="ghost">
+              Read the full notice <ChevronDown aria-hidden="true" />
+            </Button>
+          </CollapsibleTrigger>
+          <CollapsibleContent className="pt-4">{fullNotice}</CollapsibleContent>
+        </Collapsible>
+      ) : (
+        fullNotice
+      )}
+      <HumanReviewNotice />
       <ConsentCheckbox
         id="merchant-ai-acknowledgement"
+        className={acknowledged ? 'bg-accent' : undefined}
         checked={acknowledged}
-        disabled={pending}
+        disabled={pending || noticeForReference}
         onCheckedChange={onAcknowledgedChange}
         description="Required to enable or change AI features. RepKey records who agreed and the notice version they read. Turning features off does not need it."
       >
@@ -148,6 +199,6 @@ export function MerchantAiSettingsContent({
       {/* A refusal of the command, not of the checkbox: it ends the body, directly
           above the actions. */}
       <FormErrorBanner error={errorMessage} />
-    </CardContent>
+    </div>
   )
 }

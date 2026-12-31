@@ -12,8 +12,9 @@
 //   - a requeued cycle (it was tried and went back to `authorized`): the store
 //     leaves it, the claim refuses it, and this module cancels it the same way;
 //   - the claim (reply-command-store.server.ts markPublicationSending) compares the
-//     head with the one the manager authorized against. That comparison is the
-//     only fence; nothing here adds a second one.
+//     head with the one the manager authorized against. If a newer read
+//     restated that head while the worker saw a different answer, stop here
+//     too: the revision alone cannot reveal that conflict.
 //
 // A reply typed on Google between this read and the write is still overwritten
 // (the window is now about a second); Google's upsert offers no precondition.
@@ -150,9 +151,8 @@ export async function readGoogleBeforeClaim(
     )
     return null
   }
-  if (result.status === 'reply_unreadable') {
-    // Google shows a reply whose text it did not return. Nothing can be
-    // recorded for it, and the write would replace it.
+  if (result.status === 'reply_unreadable' || result.status === 'reply_conflict') {
+    // Neither an unreadable nor an overtaken reply can safely be replaced.
     const cancelled = await cancelPublicationCycle(
       deps,
       current,
@@ -160,8 +160,8 @@ export async function readGoogleBeforeClaim(
       'provider_truth',
     )
     deps.logger.warn(
-      { cancelled },
-      'Google shows a reply RepKey cannot read; publication cancelled as provider truth, nothing sent',
+      { cancelled, reason: result.status },
+      'Google reply could not be verified before publication; cancelled as provider truth, nothing sent',
     )
     return null
   }

@@ -32,6 +32,7 @@ const googleAccountReauthorizationRequiredSchema = z.object({
   connectionId: z.string(),
   organizationId: z.string(),
   cause: z.enum(['member_removed', 'account_admin_role_lost', 'provider_revoked']),
+  throughLifecycleVersion: z.number().int().positive().optional(),
   occurredAt: z.iso.datetime(),
 })
 

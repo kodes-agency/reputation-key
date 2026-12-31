@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { ChevronDown, ShieldCheck } from 'lucide-react'
+import { ChevronDown, LayoutTemplate } from 'lucide-react'
 import { Button } from '#/components/ui/button'
 import { ButtonGroup } from '#/components/ui/button-group'
 import {
@@ -209,7 +209,7 @@ export function ReplyTemplateMenu(props: ReplyTemplateMenuProps) {
             void props.onLoadRecommended()
           }}
         >
-          <ShieldCheck aria-hidden="true" />
+          <LayoutTemplate aria-hidden="true" />
           <span className={ASSIST_LABEL_CLASS}>
             {props.isLoadingTemplate ? 'Loading…' : 'Template'}
           </span>

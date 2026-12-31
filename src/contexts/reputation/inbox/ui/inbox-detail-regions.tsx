@@ -95,6 +95,7 @@ type DetailComposerSharedProps = Readonly<{
   replyActions: ReplyActions
   noteDraft: NoteDraft
   setNoteDraft: Dispatch<SetStateAction<NoteDraft>>
+  setFocusedNote: (id: string | undefined) => void
   addInboxNote: ComponentProps<typeof InboxNotesThread>['addInboxNote']
   canAddNotes: boolean
   handlingAction: 'mark' | 'correct' | null
@@ -112,6 +113,7 @@ function detailReplySlot(
     <ReplyEditor
       key={currentItem.id}
       reviewedDetail={detail?.replyEditor ? detail : undefined}
+      propertyName={currentItem.propertyName}
       propertyId={currentItem.propertyId}
       reviewId={currentItem.sourceId}
       reply={detail?.reply ?? null}
@@ -145,14 +147,9 @@ function detailNoteSlot(props: DetailComposerSharedProps): ReactNode {
       expectedCommandRevision={currentItem.commandRevision}
       addInboxNote={addInboxNote}
       canAdd={canAddNotes}
+      setFocusedNote={props.setFocusedNote}
       draftText={noteDraft.itemId === currentItem.id ? noteDraft.text : ''}
-      onDraftChange={(text) =>
-        setNoteDraft((previous) =>
-          text === '' && previous.itemId !== currentItem.id
-            ? previous
-            : { itemId: currentItem.id, text },
-        )
-      }
+      onDraftChange={(text) => setNoteDraft({ itemId: currentItem.id, text })}
       caretRequest={caretFor('note')}
       submitVariant={handlingAction === 'correct' ? 'outline' : 'default'}
     />
@@ -172,6 +169,7 @@ export function DetailComposerRegion({
   replyActions,
   noteDraft,
   setNoteDraft,
+  setFocusedNote,
   addInboxNote,
   canAddNotes,
   handlingAction,
@@ -199,6 +197,7 @@ export function DetailComposerRegion({
     replyActions,
     noteDraft,
     setNoteDraft,
+    setFocusedNote,
     addInboxNote,
     canAddNotes,
     handlingAction,
@@ -213,6 +212,9 @@ export function DetailComposerRegion({
       modes={modes}
       hideUnavailableModesOnMobile={
         replyView.kind === 'mirror' || replyView.kind === 'published'
+      }
+      googleReplyAbsent={
+        replyView.kind === 'published' && !!replyView.reply.googleReplyAbsent
       }
       editTarget={editTarget}
       collapse={{

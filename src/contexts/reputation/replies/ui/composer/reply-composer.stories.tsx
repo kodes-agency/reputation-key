@@ -437,6 +437,7 @@ function storyFeedbackPrimary(
     <FeedbackHandlingBody
       state={handling}
       canHandle={canHandle}
+      pending={false}
       onMark={onMark}
       onCorrect={onCorrect}
     />

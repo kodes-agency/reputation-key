@@ -53,7 +53,7 @@ export type PopulationChoice = Readonly<{
 
 type PopulationReader = Pick<AiReviewSourcePort, 'readTrendPopulation'>
 
-function windowStart(endLocalDate: string, window: Window): string {
+export function windowStart(endLocalDate: string, window: Window): string {
   return addDays(endLocalDate, -(WINDOW_DAYS[window] - 1))
 }
 

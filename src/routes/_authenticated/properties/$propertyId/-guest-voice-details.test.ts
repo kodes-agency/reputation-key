@@ -21,6 +21,7 @@ describe('tolerant single-token detail addresses', () => {
     for (const target of [
       { kind: 'issue', issueId: id, sense: 'praise' },
       { kind: 'concern', issueId: null, reason: 'health' },
+      { kind: 'concern', openOnly: true, issueId: null, reason: 'health' },
       { kind: 'topic', topic: 'safety' },
     ] as const) {
       expect(

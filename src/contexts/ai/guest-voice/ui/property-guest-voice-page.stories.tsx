@@ -199,7 +199,7 @@ export const RecoverableFailure: Story = {
   args: { content: { kind: 'failed', retry: RETRY } },
   play: async ({ canvas }) => {
     const alert = await canvas.findByRole('alert')
-    expect(alert).toHaveTextContent('Guest voice couldn’t be loaded.')
+    expect(alert).toHaveTextContent('Customer voice couldn’t be loaded.')
     const range = focusRange(canvas)
     expect(range).toHaveFocus()
     expect(range).toBeEnabled()
@@ -231,7 +231,7 @@ export const ScopeChanged: Story = {
 export const ReadingNextRange: Story = {
   args: { busy: true, pendingRange: '30d', content: readOf(HAMPTON_READ) },
   play: async ({ canvas, canvasElement }) => {
-    expect(await canvas.findByRole('heading', { name: 'Guest voice' })).toBeVisible()
+    expect(await canvas.findByRole('heading', { name: 'Customer voice' })).toBeVisible()
     expect(canvasElement.querySelector('[aria-busy="true"]')).not.toBeNull()
     expect(
       await canvas.findByText(/Updating this period\. Figures shown cover/),

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react'
-import { expect, within } from 'storybook/test'
+import { expect, fn, userEvent, within } from 'storybook/test'
 import { withRole } from '../../../../../.storybook/AuthedRouterDecorator'
 import { OrganizationAiOverviewPage } from './organization-ai-overview-page'
 
@@ -85,6 +85,25 @@ export const MixedOrganization: Story = {
       'href',
       `/properties/${PINE}/settings/ai`,
     )
+  },
+}
+
+export const SpendUnavailable: Story = {
+  args: {
+    ...MixedOrganization.args,
+    spend: undefined,
+    spendFailure: { onRetry: fn(), retrying: false },
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    expect(canvas.queryByText('Checking spend…')).toBeNull()
+    expect(
+      canvas.getByText('Monthly spend couldn’t be loaded.').closest('[aria-busy="true"]'),
+    ).toBeNull()
+    expect(canvas.getByText('Monthly spend couldn’t be loaded.')).toBeVisible()
+    expect(canvas.getByRole('link', { name: /pine lodge/i })).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Try again' }))
+    expect(args.spendFailure?.onRetry).toHaveBeenCalledOnce()
   },
 }
 

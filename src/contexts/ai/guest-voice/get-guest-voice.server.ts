@@ -1,11 +1,12 @@
 // Guest Voice's page, which Overview shares: the first matching period rule over one
 // authorised read. Counts come from Review's population and findings from the assessed
-// comments alone. Links come last, after the facts lock is released, and only for a
-// Property whose year is proved too small for patterns; a full page looks none up. A link
+// comments alone. After the facts lock is released, only a small Property looks up
+// recent example links. The automatic period also checks open serious reports. A link
 // that finds a counted source changed asks for one fresh read of the membership. No
 // sentence and no review text is read on this path.
 import type { AiTrendPopulationReview } from '#/contexts/reputation/public-api'
 import {
+  guestVoiceClaimsContext,
   projectGuestVoiceClaims,
   projectSeriousReports,
 } from '../application/read-models/guest-voice-v2-build'
@@ -38,6 +39,7 @@ import {
   type GuestVoiceReadOutcome,
   type GuestVoiceReadStop,
 } from './get-read-context.server'
+import { dailyConcern } from './daily-concern.server'
 import type { GuestVoiceInteractivePeriod } from './period.server'
 
 export type GuestVoiceV2Range = PopulationRange
@@ -72,10 +74,11 @@ function pageStatus(coverage: GuestVoiceCoverage): PeriodStatus {
 /** With an unknown breakdown, the reports the comments assessed so far prove; else none. */
 function provedReports(
   period: GuestVoiceInteractivePeriod,
+  claims: ReturnType<typeof guestVoiceClaimsContext> | undefined,
 ): GuestVoiceSeriousReports | null {
   return period.coverage.selected.breakdown.status === 'unknown' &&
     period.selected.analysed.length > 0
-    ? projectSeriousReports(period)
+    ? projectSeriousReports(period, claims)
     : null
 }
 
@@ -106,23 +109,35 @@ async function recentLinks(
 async function periodPage(
   context: GuestVoiceReadContext,
   links: GuestVoiceLinkAccess,
+  range: PopulationRange,
 ): Promise<PageFinish> {
   const { period, population } = context
   const { coverage } = period
   // Asked even when no link is wanted: it decides the staff search and the recent rows.
   const inboxSearch = await links.inboxSearch()
+  const status = pageStatus(coverage)
+  const checkDaily = range === 'auto' && inboxSearch === 'permitted'
+  const claims =
+    checkDaily && period.build.current.some((review) => review.urgentReason !== null)
+      ? guestVoiceClaimsContext(period)
+      : undefined
   const read = {
+    ...(checkDaily
+      ? { dailyConcern: await dailyConcern(context, claims?.concerns ?? [], links) }
+      : {}),
     contract: GUEST_VOICE_CONTRACT,
     window: population.window,
     coverage,
     inboxSearch,
   }
-  const status = pageStatus(coverage)
   if (status === 'ready')
     return guestVoiceAnswer({
       ...read,
       status,
-      ...projectGuestVoiceClaims(period, { inboxSearch }),
+      ...projectGuestVoiceClaims(period, {
+        inboxSearch,
+        ...(claims ? { context: claims } : {}),
+      }),
     })
   // Recent rows only for a proved small Property: an unknown year proves nothing.
   const looksUp = coverage.annual.status === 'below_ten' && inboxSearch === 'permitted'
@@ -133,21 +148,28 @@ async function periodPage(
     status === 'preparing'
       ? { ...read, ...rows, status }
       : status === 'coverage_only'
-        ? { ...read, ...rows, status, seriousConcerns: provedReports(period) }
-        : { ...read, ...rows, status, seriousConcerns: projectSeriousReports(period) }
+        ? { ...read, ...rows, status, seriousConcerns: provedReports(period, claims) }
+        : {
+            ...read,
+            ...rows,
+            status,
+            seriousConcerns: projectSeriousReports(period, claims),
+          }
   if (!looksUp || (await links.inboxSearch()) === 'permitted')
     return guestVoiceAnswer(page)
   // Refused while the links were looked up: the counts stay, every link goes.
-  return guestVoiceAnswer({ ...page, inboxSearch: 'denied', ...NO_RECENT_LINKS })
+  const { dailyConcern: _lead, ...visible } = page
+  return guestVoiceAnswer({ ...visible, inboxSearch: 'denied', ...NO_RECENT_LINKS })
 }
 
 async function pageOf(
   outcome: GuestVoiceReadOutcome,
   links: GuestVoiceLinkAccess,
+  range: PopulationRange,
 ): Promise<PageFinish> {
   switch (outcome.status) {
     case 'loaded':
-      return periodPage(outcome, links)
+      return periodPage(outcome, links, range)
     case 'failed':
       return guestVoiceAnswer({
         contract: GUEST_VOICE_CONTRACT,
@@ -174,7 +196,7 @@ export function createReadGuestVoiceV2(
       deps,
       input,
       {},
-      { finish: (outcome) => pageOf(outcome, input.links), stop: stopped },
+      { finish: (outcome) => pageOf(outcome, input.links, input.range), stop: stopped },
     )
 }
 export type ReadGuestVoiceV2 = ReturnType<typeof createReadGuestVoiceV2>

@@ -336,10 +336,7 @@ const PHONE = {
   viewport: { defaultViewport: 'mobileStaff' },
 } as const
 
-// 158 px of 13px medium text: over the 153 px a 65% cap allows on the
-// 236 px identity line of a 320 px phone, and it still fits there beside
-// "· Spa" (158 + 14 star + 9 rating + 29 property + 12 gaps = 222).
-const NAME_FITTING_BESIDE_SHORT_PROPERTY = 'Bartholomew Featherstone'
+const REVIEWER_AT_SPA = 'Bartholomew Featherstone'
 
 const longNameItem = makeItem({
   id: 'rev-long',
@@ -348,18 +345,15 @@ const longNameItem = makeItem({
   propertyName: 'The Grand Riverside Hotel and Spa',
 })
 
-// A long name beside a SHORT property: name and property fit the line together,
-// so the name must not truncate (capping the name at 65% would cut it at 320).
-// The Playwright metrics read that off this row.
+// A short property name must remain distinguishable from the longer one ending in “Spa”.
 const shortPropertyItem = makeItem({
   id: 'rev-short-property',
   sourceType: 'review',
-  reviewerName: NAME_FITTING_BESIDE_SHORT_PROPERTY,
+  reviewerName: REVIEWER_AT_SPA,
   propertyName: 'Spa',
 })
 
-// All properties: the guest name is the row's subject, so the PROPERTY is what
-// gives way first; both parts stay in the accessible row.
+// The guest names the row. Its property is a separate line and the row's description.
 export const AllPropertiesPhone: Story = {
   args: {
     ...baseArgs,
@@ -371,8 +365,12 @@ export const AllPropertiesPhone: Story = {
     const canvas = within(canvasElement)
     expect(canvas.getByText('Bartholomew Featherstonehaugh-Smythe')).toBeVisible()
     expect(canvas.getByText(/The Grand Riverside Hotel and Spa/)).toBeVisible()
-    expect(canvas.getByText(NAME_FITTING_BESIDE_SHORT_PROPERTY)).toBeVisible()
-    expect(canvas.getByText(/· Spa/)).toBeVisible()
+    const spaRow = canvas.getByRole('button', {
+      name: `Open review from ${REVIEWER_AT_SPA}`,
+    })
+    expect(within(spaRow).getByText(REVIEWER_AT_SPA)).toBeVisible()
+    expect(within(spaRow).getByText('Spa')).toBeVisible()
+    expect(spaRow).toHaveAccessibleDescription('Spa')
     expect(canvas.getByText(/Beachside Resort/)).toBeVisible()
   },
 }

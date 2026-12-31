@@ -6,6 +6,7 @@ import {
   reconcileInboxPageItems,
   removeInboxSelection,
   toggleInboxSelection,
+  visibleInboxSelection,
 } from './inbox-selection'
 import { itemMatchesQueue } from './inbox-queues'
 
@@ -27,6 +28,13 @@ describe('toggleInboxSelection', () => {
 })
 
 describe('selection reconciliation', () => {
+  it('frees the bulk limit immediately after losing rows, keeping only visible choices in order', () => {
+    const selected = Array.from({ length: INBOX_BULK_LIMIT }, (_, i) => String(i))
+    const remaining = visibleInboxSelection(selected, new Set(['5', '7', 'new']))
+    expect(toggleInboxSelection(remaining, 'new')).toEqual(['5', '7', 'new'])
+    expect(visibleInboxSelection(selected, new Set())).toEqual([])
+  })
+
   it('removes a selected row after it leaves the active folder', () => {
     expect(removeInboxSelection(['one', 'two'], 'one')).toEqual(['two'])
     expect(removeInboxSelection(['two'], 'missing')).toEqual(['two'])

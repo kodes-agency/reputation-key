@@ -74,6 +74,9 @@ function writeFnsFrom(fns: PropertySetupFns): SetupWriteFns {
           scope,
           set: {
             useFirstName: voice.useFirstName,
+            ...(voice.greeting
+              ? { greetingStyle: { positive: voice.greeting, negative: voice.greeting } }
+              : {}),
             ...(voice.signerName.trim() ? { signerName: voice.signerName.trim() } : {}),
             ...(voice.signerTitle.trim()
               ? { signerTitle: voice.signerTitle.trim() }
@@ -243,13 +246,56 @@ function NothingLeftToAsk() {
     <Alert variant="info">
       <AlertTitle>Nothing left to ask</AlertTitle>
       <AlertDescription>
-        These properties already have a public display name, a reply language, a
-        responsible manager and an AI decision.{' '}
-        <TouchInlineLink to="/properties" underline="always">
-          View properties
-        </TouchInlineLink>
+        You’ve answered the questions for this import. Check Setup &amp; guides for any
+        remaining steps.
       </AlertDescription>
     </Alert>
+  )
+}
+
+function ImportedPropertyLinks({ properties }: Pick<Props, 'properties'>) {
+  const multiple = properties.length > 1
+  const links = (
+    <ul className="divide-y">
+      {properties.map(({ propertyId, propertyName }) => (
+        <li
+          key={propertyId}
+          className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2 text-sm"
+        >
+          {multiple && (
+            <span className="min-w-0 flex-auto font-medium wrap-anywhere">
+              {propertyName}
+            </span>
+          )}
+          <TouchInlineLink
+            to="/properties/$propertyId/reviews"
+            params={{ propertyId }}
+            search={{ queue: 'reply' }}
+            aria-label={`Open Inbox for ${propertyName}`}
+            underline="always"
+          >
+            Open Inbox
+          </TouchInlineLink>
+          <TouchInlineLink
+            to="/properties/$propertyId/setup"
+            params={{ propertyId }}
+            aria-label={`Setup & guides for ${propertyName}`}
+            underline="always"
+          >
+            Setup &amp; guides
+          </TouchInlineLink>
+        </li>
+      ))}
+    </ul>
+  )
+  if (!multiple) return links
+  return (
+    <details className="mt-2 text-sm">
+      <summary className="cursor-pointer font-medium max-md:min-h-(--control-touch) max-md:py-3">
+        Open Inbox or setup by property
+      </summary>
+      {links}
+    </details>
   )
 }
 
@@ -271,9 +317,9 @@ export function SetupPropertiesStep({ properties, fns, viewerUserId, then }: Pro
           Set up properties
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          A few answers finish setting up what you imported. Nothing here blocks the
-          inbox.
+          Start in the Inbox. You can finish setup for each property later.
         </p>
+        <ImportedPropertyLinks properties={properties} />
       </div>
       {state.status === 'loading' ? (
         <div
@@ -292,7 +338,13 @@ export function SetupPropertiesStep({ properties, fns, viewerUserId, then }: Pro
           retrying={state.retrying}
         />
       ) : (
-        <SetupStepBody ready={state} fns={fns} viewerUserId={viewerUserId} then={then} />
+        <SetupStepBody
+          key={properties.map(({ propertyId }) => propertyId).join(':')}
+          ready={state}
+          fns={fns}
+          viewerUserId={viewerUserId}
+          then={then}
+        />
       )}
     </section>
   )

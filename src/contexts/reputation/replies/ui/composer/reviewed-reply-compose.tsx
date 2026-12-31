@@ -5,11 +5,7 @@ import { Button } from '#/components/ui/button'
 import { ConfirmationDialog } from '#/components/ui/confirmation-dialog'
 import { Textarea } from '#/components/ui/textarea'
 import { unfilledReplySlotsMessage } from '#/contexts/reputation/replies/contracts'
-import {
-  GOOGLE_REPLY_COMMENT_MAX_BYTES,
-  replyCommentByteLength,
-  replyCommentProblem,
-} from '#/shared/google-provider-control/reply-comment'
+import { replyCommentProblem } from '#/shared/google-provider-control/reply-comment'
 import { useReplyDraftChecks } from '../use-reply-draft-checks'
 import { putCaretIn } from './composer-caret'
 import {
@@ -20,7 +16,7 @@ import {
 } from './composer-dock-rows'
 import { useComposerSaveStateReport } from './composer-mode-row'
 import { ReplyAiMenu } from './reply-ai-menu'
-import { ReplyComposerFooter } from './reply-composer-footer'
+import { ReplyComposerFooter, useReplyPreview } from './reply-composer-footer'
 import { ReplyDetailRepair } from './reply-detail-repair'
 import { ReplyDraftCheckAlerts } from './reply-draft-check-alerts'
 import { ReplyDraftOriginTag } from './reply-draft-origin-tag'
@@ -498,6 +494,7 @@ function useComposerDisplay(
 }
 
 function ReviewedTextField({
+  preview,
   live,
   display,
   container,
@@ -507,6 +504,7 @@ function ReviewedTextField({
 }: {
   live: ReviewedSession
   display: ReturnType<typeof useComposerDisplay>
+  preview: ReturnType<typeof useReplyPreview>
   container: React.RefObject<HTMLDivElement | null>
   field: React.RefObject<HTMLTextAreaElement | null>
   isSaving: boolean
@@ -522,24 +520,28 @@ function ReviewedTextField({
   const { invalid, warnings, disabled, locked } = display
   return (
     <>
-      <Textarea
-        aria-label="Public reply"
-        lang={reply?.replyLanguageTag ?? undefined}
-        ref={field}
-        className={DOCK_TEXTAREA_CLASS}
-        placeholder="Write a reply…"
-        rows={9}
-        value={text}
-        aria-invalid={!!invalid && invalid !== 'empty'}
-        disabled={isSaving || busy === 'submit' || busy === 'remove' || busy === 'repair'}
-        onChange={(event) => {
-          session.supersede()
-          editor.type(event.target.value)
-        }}
-        onBlur={(event) => {
-          if (!container.current?.contains(event.relatedTarget)) void editor.flush()
-        }}
-      />
+      {preview.body ?? (
+        <Textarea
+          aria-label="Public reply"
+          lang={reply?.replyLanguageTag ?? undefined}
+          ref={field}
+          className={DOCK_TEXTAREA_CLASS}
+          placeholder="Write a reply…"
+          rows={9}
+          value={text}
+          aria-invalid={!!invalid && invalid !== 'empty'}
+          disabled={
+            isSaving || busy === 'submit' || busy === 'remove' || busy === 'repair'
+          }
+          onChange={(event) => {
+            session.supersede()
+            editor.type(event.target.value)
+          }}
+          onBlur={(event) => {
+            if (!container.current?.contains(event.relatedTarget)) void editor.flush()
+          }}
+        />
+      )}
       {warnings.length > 0 && (
         <div className="px-3 pb-2">
           <ReplyDetailRepair
@@ -583,6 +585,13 @@ function LiveComposer({
     if (caretRequest && field.current) putCaretIn(field.current)
   }, [caretRequest])
   const checks = useReplyDraftChecks(text, canChoose ? actions.check : undefined)
+  const preview = useReplyPreview({
+    text,
+    propertyName: detail.item.propertyName,
+    field,
+    caretRequest,
+    suggestionVisible: live.suggestion.visible,
+  })
   const readiness = reviewLanguageReadiness(detail.reviewText)
   const assist = useReviewedSuggestions(live, readiness, focus, () =>
     draftNoticeInView(notice.current),
@@ -647,12 +656,13 @@ function LiveComposer({
             origin={origin}
             languageChoices={assist.languageChoices}
             canRegenerate={written}
-            disabled={disableStart}
+            disabled={disableStart || preview.open}
             draftDescriptionId={draftDescriptionId}
             onRegenerate={assist.regenerate}
           />
         )}
         <ReviewedTextField
+          preview={preview}
           live={live}
           display={display}
           container={container}
@@ -662,26 +672,26 @@ function LiveComposer({
         />
       </div>
       <div className={DOCK_FOOT_ROW_CLASS}>
-        <ReviewedAssistControls
-          live={live}
-          assist={assist}
-          actions={actions}
-          readiness={readiness}
-          written={written}
-          disabled={disabled}
-          disableStart={disableStart}
-          waiting={waiting}
-          locked={locked}
-          draftDescriptionId={draftDescriptionId}
-          focus={focus}
-          onDiscard={() => dialogs.setDiscarding(true)}
-          invalid={invalid}
-        />
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {replyCommentByteLength(text)}/{GOOGLE_REPLY_COMMENT_MAX_BYTES}
-        </span>
-        <div className="ml-auto">
+        <div hidden={preview.open} className="flex w-full min-w-0 px-1 py-1">
+          <ReviewedAssistControls
+            live={live}
+            assist={assist}
+            actions={actions}
+            readiness={readiness}
+            written={written}
+            disabled={disabled}
+            disableStart={disableStart}
+            waiting={waiting}
+            locked={locked}
+            draftDescriptionId={draftDescriptionId}
+            focus={focus}
+            onDiscard={() => dialogs.setDiscarding(true)}
+            invalid={invalid}
+          />
+        </div>
+        <div className="w-full min-w-0 border-t px-1 pt-2">
           <ReplyComposerFooter
+            preview={preview}
             status={status}
             error={null}
             disabled={disabled}

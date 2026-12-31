@@ -1,4 +1,7 @@
 import { toast } from 'sonner'
+import { QueryClient, QueryObserver } from '@tanstack/react-query'
+import { inboxKeys } from '#/shared/queries/query-keys'
+import { inboxCachePolicy } from '../../../inbox/ui/page/inbox-cache-policy'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
   ReplyPublicationCheckOutcome,
@@ -248,6 +251,124 @@ describe('replyCheckMutationOptions', () => {
     return { options, onReplyChanged, onCheckFailed }
   }
 
+  it.each([
+    ['different_reply_on_google', false],
+    ['different_reply_on_google', true],
+    ['not_on_google', false],
+    ['not_on_google', true],
+  ] as const)(
+    'refreshes the live words once after %s (previously live: %s)',
+    async (outcome, previouslyLive) => {
+      const client = new QueryClient()
+      const key = inboxKeys.detail('item-1')
+      const failed = checkedReply({
+        publicationCycle: previouslyLive ? 2 : 1,
+        reconcileDueAt: null,
+      })
+      const liveGoogleReply = { kind: 'google_observation', text: 'Old public answer' }
+      const item = { sourceId: failed.reviewId }
+      const checked =
+        outcome === 'different_reply_on_google'
+          ? checkedReply({
+              ...failed,
+              status: 'draft',
+              publicationState: 'cancelled',
+            })
+          : failed
+      const fresh = {
+        item,
+        reply:
+          outcome === 'different_reply_on_google'
+            ? { ...liveGoogleReply, text: 'New answer from Google' }
+            : failed,
+      }
+      const pending = Promise.withResolvers<typeof fresh>()
+      const read = vi.fn(() => pending.promise)
+      client.setQueryData(key, {
+        item,
+        reply: previouslyLive ? { ...failed, liveGoogleReply } : failed,
+      })
+      const observer = new QueryObserver(client, {
+        queryKey: key,
+        staleTime: Infinity,
+        queryFn: read,
+      })
+      const stop = observer.subscribe(() => {})
+      try {
+        const options = replyCheckMutationOptions({
+          reviewId: failed.reviewId,
+          onReplyChanged: (change) => inboxCachePolicy.onReplyChanged(client, change),
+          onCheckFailed: vi.fn(),
+        })
+        await options.onSuccess?.(
+          result(outcome, { reply: checked, nextAutomaticCheckAt: null }),
+          { data: { reviewId: failed.reviewId } },
+        )
+        expect(read).toHaveBeenCalledTimes(1)
+        expect(client.getQueryData(key)).toEqual(
+          outcome === 'different_reply_on_google'
+            ? { item, reply: null, awaitingGoogleReply: { previousErrors: 0 } }
+            : { item, reply: checked },
+        )
+        pending.resolve(fresh)
+        await client.getQueryCache().find({ queryKey: key })?.promise
+        expect(client.getQueryData(key)).toEqual(fresh)
+        expect(read).toHaveBeenCalledTimes(1)
+      } finally {
+        stop()
+        client.clear()
+      }
+    },
+  )
+
+  it('supersedes a not-on-Google read when another check finds a reply first', async () => {
+    const client = new QueryClient()
+    const key = inboxKeys.detail('item-1')
+    const failed = checkedReply({ publicationCycle: 2, reconcileDueAt: null })
+    const item = { sourceId: failed.reviewId }
+    const liveGoogleReply = { kind: 'google_observation', text: 'Old public answer' }
+    const earlier = Promise.withResolvers<unknown>()
+    const later = Promise.withResolvers<unknown>()
+    const read = vi
+      .fn()
+      .mockReturnValueOnce(earlier.promise)
+      .mockReturnValueOnce(later.promise)
+    const previous = { item, reply: { ...failed, liveGoogleReply } }
+    client.setQueryData(key, previous)
+    const observer = new QueryObserver(client, {
+      queryKey: key,
+      staleTime: Infinity,
+      queryFn: read,
+    })
+    const stop = observer.subscribe(() => {})
+    try {
+      const { onSuccess } = replyCheckMutationOptions({
+        reviewId: failed.reviewId,
+        onReplyChanged: (change) => inboxCachePolicy.onReplyChanged(client, change),
+        onCheckFailed: vi.fn(),
+      })
+      const input = { data: { reviewId: failed.reviewId } }
+      await onSuccess?.(result('not_on_google', { reply: failed }), input)
+      expect(read).toHaveBeenCalledTimes(1)
+      const draft = checkedReply({
+        ...failed,
+        status: 'draft',
+        publicationState: 'cancelled',
+      })
+      await onSuccess?.(result('different_reply_on_google', { reply: draft }), input)
+      expect(read).toHaveBeenCalledTimes(2)
+      const fresh = { item, reply: { kind: 'google_observation', text: 'New answer' } }
+      later.resolve(fresh)
+      await client.getQueryCache().find({ queryKey: key })?.promise
+      earlier.resolve(previous)
+      await earlier.promise
+      expect(client.getQueryData(key)).toEqual(fresh)
+    } finally {
+      stop()
+      client.clear()
+    }
+  })
+
   it('hands the returned reply to the cache and toasts a confirmed reply', async () => {
     const { options, onReplyChanged } = optionsFor()
     const live = result('live_on_google', {
@@ -258,6 +379,7 @@ describe('replyCheckMutationOptions', () => {
 
     expect(onReplyChanged).toHaveBeenCalledWith({
       kind: 'state_changed',
+      googleCheckOutcome: 'live_on_google',
       reply: live.reply,
       reviewId: 'review-1',
     })
@@ -273,6 +395,7 @@ describe('replyCheckMutationOptions', () => {
 
     expect(onReplyChanged).toHaveBeenCalledWith({
       kind: 'state_changed',
+      googleCheckOutcome: 'not_on_google',
       reply: notShowing.reply,
       reviewId: 'review-1',
     })

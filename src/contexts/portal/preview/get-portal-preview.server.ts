@@ -18,12 +18,16 @@
 // as the repository returns it.
 
 import type { StaffPublicApi } from '#/contexts/identity/public-api'
-import type { PropertyFactsPublicApi } from '#/contexts/property/public-api'
+import type {
+  PropertyFactsPublicApi,
+  PropertyGoogleReviewDestinationPublicApi,
+} from '#/contexts/property/public-api'
 import type { AuthContext } from '#/shared/domain/auth-context'
 import { portalId } from '#/shared/domain/ids'
 import { buildPortalLinktreeView } from '../domain/portal-linktree-view'
 import { applyPortalLook, withPortalHeroAlt } from '../domain/portal-look'
 import { loadPortalOrThrow } from '../publication/load-accessible-portal.server'
+import { findVerifiedGoogleReviewDestination } from '../publication/portal-publication-readiness.server'
 import {
   buildDraftPortalPreview,
   buildLivePortalPreview,
@@ -64,6 +68,7 @@ export type GetPortalPreviewDeps = Readonly<{
    */
   mediaRepo: Pick<PortalMediaAssetRepository, 'listServableIds' | 'findById'>
   propertyFacts: Pick<PropertyFactsPublicApi, 'getPropertyTimezone'>
+  propertyGoogleReviewDestinationApi: PropertyGoogleReviewDestinationPublicApi
   staffPublicApi: StaffPublicApi
   clock: () => Date
 }>
@@ -85,6 +90,7 @@ async function buildDraft(
     destinations,
     timeZone,
     lookOverride,
+    destination,
   ] = await Promise.all([
     deps.portalLinkRepo.listCategories(organizationId, portal.id),
     deps.portalLinkRepo.listAllLinks(organizationId, portal.id),
@@ -98,6 +104,7 @@ async function buildDraft(
     deps.destinationRepo.list(organizationId, portal.propertyId),
     deps.propertyFacts.getPropertyTimezone(organizationId, portal.propertyId),
     deps.portalLookRepo.findForPortal(organizationId, portal.propertyId, portal.id),
+    findVerifiedGoogleReviewDestination(deps, organizationId, portal),
   ])
   // The Portal's own groups go over the Brand Profile before its images are
   // resolved, so an own photo is checked as the Property's is. A Property with
@@ -121,6 +128,7 @@ async function buildDraft(
     status: 'ready',
     preview: buildDraftPortalPreview({
       portal,
+      googleReviewAvailable: destination !== null,
       linktree,
       profile,
       media,
@@ -149,12 +157,12 @@ export const getPortalPreview =
     if (!snapshot) {
       return { status: 'unavailable', source: 'live', reason: 'not_published' }
     }
-    const { approvedUris, mediaUrls } = await readPublishedPreviewInputs(
+    const inputs = await readPublishedPreviewInputs(
       deps,
       { organizationId: ctx.organizationId, propertyId: portal.propertyId },
       snapshot,
     )
-    return buildLivePortalPreview({ snapshot, approvedUris, mediaUrls })
+    return buildLivePortalPreview({ snapshot, ...inputs })
   }
 
 export type GetPortalPreview = ReturnType<typeof getPortalPreview>

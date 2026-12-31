@@ -415,6 +415,10 @@ export const createServingStats = (deps: {
         .select({
           date: sql<string>`TO_CHAR(${reviewDate}, 'YYYY-MM-DD')`.as('date'),
           stars: reviewSourceContents.rating,
+          written:
+            sql<number>`count(*) filter (where length(trim(${reviewSourceContents.text})) > 0)`.mapWith(
+              Number,
+            ),
           count: count(),
         })
         .from(reviews)
@@ -440,7 +444,14 @@ export const createServingStats = (deps: {
       return rows.flatMap((row) =>
         row.stars === null
           ? []
-          : [{ date: row.date, stars: row.stars, count: row.count }],
+          : [
+              {
+                date: row.date,
+                stars: row.stars,
+                count: row.count,
+                written: row.written,
+              },
+            ],
       )
     })
   },

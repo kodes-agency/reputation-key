@@ -28,6 +28,11 @@ export const createAtomicPropertyCommandStore = (db: Database): PropertyCommandS
                 isNull(properties.deletedAt),
                 eq(properties.sourceEpoch, command.expectedSourceEpoch),
                 eq(properties.profileVersion, command.expectedProfileVersion),
+                command.expectedCountryCode === undefined
+                  ? undefined
+                  : command.expectedCountryCode === null
+                    ? isNull(properties.countryCode)
+                    : eq(properties.countryCode, command.expectedCountryCode),
               ),
             )
             .returning()

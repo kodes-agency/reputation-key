@@ -30,6 +30,25 @@ function render(props: Partial<Props> = {}): string {
 }
 
 describe('SettingSwitchRow', () => {
+  it('can explain both choices and keep the same save status', () => {
+    const html = render({
+      layout: 'choices',
+      choices: {
+        off: { label: 'Skip', description: 'Go straight to the end.' },
+        on: { label: 'Ask', description: 'Start with the question.' },
+      },
+      checked: true,
+      commit: 'deferred',
+      unsaved: true,
+    })
+    expect(html.match(/role="radio"/gu)).toHaveLength(2)
+    expect(html).toContain('id="emoji-on-label"')
+    expect(html).toContain('aria-describedby="emoji-off-description"')
+    expect(html).toContain('aria-labelledby="emoji-label"')
+    expect(html.match(/aria-checked="true"/gu)).toHaveLength(1)
+    expect(html).toContain('Unsaved')
+    expect(html).not.toContain('role="switch"')
+  })
   it('is a switch named by its visible label, the label first and the switch last', () => {
     const html = render()
 
@@ -147,7 +166,7 @@ describe('a disabled row', () => {
 })
 
 describe('the cell layout', () => {
-  const cell = (props: Partial<Props> = {}) =>
+  const cell = (props: Partial<Omit<Props, 'layout' | 'choices'>> = {}) =>
     render({
       layout: 'cell',
       label: 'Welcome back template',

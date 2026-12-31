@@ -1,5 +1,14 @@
 import { isDeepStrictEqual } from 'node:util'
-import { and, eq, inArray, isNull, isNotNull, notExists, type SQL } from 'drizzle-orm'
+import {
+  and,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  isNotNull,
+  notExists,
+  type SQL,
+} from 'drizzle-orm'
 import type { Database } from '#/shared/db'
 import { carryDraftMeasurement } from '#/shared/db/ai/draft-measurement-lineage'
 import { endDraftMeasurementAssignment } from '#/shared/db/ai/draft-measurement-assignment'
@@ -12,7 +21,7 @@ import {
 } from '#/shared/db/schema/review.schema'
 import type { Tx } from '#/shared/outbox/commit'
 import { trace } from '#/shared/observability/trace'
-import { aiTextRuleOf } from '../domain/reply-ai-text'
+import { aiTextRuleOf, publishedTextRule } from '../domain/reply-ai-text'
 import { googleReplyTextDigest } from '../domain/google-reply-observation'
 import {
   hasPublicationRecord,
@@ -105,6 +114,10 @@ function replySnapshotWhere(
       ? isNull(replies.publicationState)
       : eq(replies.publicationState, reply.publicationState),
     eq(replies.publicationCycle, reply.publicationCycle),
+    // Classification of a published edit depends on both predecessor values.
+    command === 'edit_published'
+      ? and(eq(replies.text, reply.text), eq(replies.aiGenerated, reply.aiGenerated))
+      : undefined,
     PUTS_TEXT_FORWARD.has(command) || fenceStateRevision
       ? eq(replies.stateRevision, reply.stateRevision)
       : undefined,
@@ -251,23 +264,9 @@ export function createReplyWriter(
     return binding !== 'stale'
   }
 
-  /**
-   * Whether a worker may claim the reply's text for sending now. The claim is
-   * the last gate for unedited AI text: it needs a current binding until the
-   * text has been claimed once. An attempt row is written only by a claim that
-   * passed this gate, and it carries the digest of the text it was for. So an
-   * attempt for the text the reply holds now is the evidence that these words
-   * went through while they were current, and a later attempt for them, in the
-   * same cycle or in the cycle of a retry, does not wait on a window that has
-   * closed since. An attempt for other text proves nothing about this one.
-   *
-   * The evidence excuses the window and nothing else. When something the text
-   * was generated from has changed since (AI switched off, a consent or profile
-   * change, a guest edit), the AI draft purge withdraws every such reply it can
-   * still reach, and it leaves a failed one alone only because its cycle ran to
-   * its end. A retry of that reply must not send what the purge would have
-   * withdrawn, so the claim refuses it, claimed before or not.
-   */
+  /** Only a retry of the latest failed attempt can outlive the adoption
+   * window. A confirmed publication ends that permission even if Google
+   * later removes the same words. Changed inputs always prevent a claim. */
   async function aiTextMayBeClaimed(tx: Tx, reply: Reply): Promise<boolean> {
     if (await aiTextMayAdvance(tx, reply)) return true
     const onlyItsWindowPassed = await aiDraftInputsAreCurrent(tx, {
@@ -275,21 +274,29 @@ export function createReplyWriter(
       replyId: reply.id,
     })
     if (!onlyItsWindowPassed) return false
-    const claimedBefore = await tx
-      .select({ id: replyPublicationAttempts.id })
+    const [latest] = await tx
+      .select({
+        outcome: replyPublicationAttempts.outcome,
+        digest: replyPublicationAttempts.expectedReplyDigest,
+      })
       .from(replyPublicationAttempts)
       .where(
         and(
           eq(replyPublicationAttempts.organizationId, reply.organizationId),
+          eq(replyPublicationAttempts.reviewId, reply.reviewId),
           eq(replyPublicationAttempts.replyId, reply.id),
-          eq(
-            replyPublicationAttempts.expectedReplyDigest,
-            googleReplyTextDigest(reply.text),
-          ),
         ),
       )
+      .orderBy(
+        desc(replyPublicationAttempts.publicationCycle),
+        desc(replyPublicationAttempts.attemptNumber),
+      )
       .limit(1)
-    return claimedBefore[0] !== undefined
+      .for('share')
+    return (
+      latest?.outcome === 'retryable_failure' &&
+      latest.digest === googleReplyTextDigest(reply.text)
+    )
   }
 
   /**
@@ -315,7 +322,10 @@ export function createReplyWriter(
     const parent = await lockReplyReview(tx, reply.organizationId, reply.reviewId)
     if (expectedPropertyId !== undefined && parent?.propertyId !== expectedPropertyId)
       return null
-    const aiText = aiTextRuleOf(command)
+    const rule = aiTextRuleOf(command)
+    const aiText =
+      rule === 'compare_published' ? publishedTextRule(reply.text, updates.text) : rule
+    if (!aiText) return null
     if (aiText === 'compare_draft') {
       const decision = await compareDraft(tx, reply, updates, selection)
       if (!decision) return null

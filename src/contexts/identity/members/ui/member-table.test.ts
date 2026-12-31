@@ -5,22 +5,31 @@
 // There is no DOM here: the table is server-rendered with its menu and remove
 // dialog replaced by recorders, and the recorded callbacks are called.
 
-import { createElement, type ReactNode } from 'react'
+import { act, createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Action } from '#/components/hooks/use-action'
-import { MemberTable, type MemberRow } from './member-table'
+import { setupHookRoot } from '#/shared/testing/hook-root'
+import { MemberRowActions } from './member-row-actions'
+import { MemberTable, OtherSignIns, type MemberRow } from './member-table'
 
 type RecordedItem = Readonly<{ children?: ReactNode; onSelect?: () => unknown }>
 
-const { menus, items, removeDialogs, permissions } = vi.hoisted(() => ({
+const { menus, items, removeDialogs, permissions, notice } = vi.hoisted(() => ({
   menus: [] as string[],
   items: [] as Array<
     Readonly<{ children?: ReactNode; onSelect?: () => unknown; menu: string }>
   >,
-  removeDialogs: [] as Array<{ memberName: string; onRemove: () => Promise<unknown> }>,
+  removeDialogs: [] as Array<{
+    memberName: string
+    open: boolean
+    onRemove: () => Promise<unknown>
+  }>,
   permissions: { granted: new Set<string>() },
+  notice: vi.fn(),
 }))
+
+vi.mock('sonner', () => ({ toast: { error: notice } }))
 
 vi.mock('#/shared/hooks/usePermissions', () => ({
   usePermissions: () => ({
@@ -119,10 +128,65 @@ function item(label: string, menu?: string): RecordedItem {
 }
 
 beforeEach(() => {
+  notice.mockClear()
   menus.length = 0
   items.length = 0
   removeDialogs.length = 0
   permissions.granted = new Set(['member.list', 'member.update', 'member.delete'])
+})
+
+describe('row removal in Team and Members', () => {
+  const root = setupHookRoot()
+
+  it.each([true, false])(
+    'reports a failure outside the confirmation only after its row disappears (removed=%s)',
+    async (removed) => {
+      const held = Promise.withResolvers<never>()
+      const remove = vi.fn((_input: RemoveInput) => held.promise)
+      const removeMemberAction = Object.assign(remove, {
+        isPending: false,
+        error: null,
+        isSuccess: false,
+        data: null,
+      })
+      const row = (member: MemberRow) =>
+        createElement(MemberRowActions, {
+          key: member.id,
+          memberId: member.id,
+          name: member.name,
+          email: member.email,
+          onChangeRole: null,
+          onEditAccess: null,
+          removeMemberAction,
+        })
+      await root.render(row(MANAGER))
+      await act(() => {
+        item('Remove member', MANAGER.name).onSelect?.()
+      })
+      const dialog = removeDialogs.at(-1)
+      if (!dialog?.open) throw new Error('Missing removal confirmation')
+      const pending = dialog.onRemove()
+      expect(remove).toHaveBeenCalledExactlyOnceWith({ data: { memberId: MANAGER.id } })
+      if (removed) {
+        await root.render(row(ADMIN))
+        await act(() => {
+          item('Remove member', ADMIN.name).onSelect?.()
+        })
+      }
+
+      const failure = new Error('Confidential removal failure')
+      held.reject(failure)
+      await expect(pending).rejects.toBe(failure)
+      expect(removeDialogs.at(-1)).toMatchObject({
+        memberName: removed ? ADMIN.name : MANAGER.name,
+        open: true,
+      })
+      if (removed) {
+        expect(notice).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/remov/i))
+        expect(notice.mock.calls[0]?.[0]).not.toContain(failure.message)
+      } else expect(notice).not.toHaveBeenCalled()
+    },
+  )
 })
 
 describe('MemberTable properties column', () => {
@@ -186,6 +250,61 @@ describe('MemberTable rows', () => {
     renderTable({ members: [MANAGER], currentUserId: MANAGER.userId })
     expect(items).toEqual([])
     expect(removeDialogs).toEqual([])
+  })
+})
+
+describe('Other sign-ins in the all-property directory', () => {
+  const staff: MemberRow = {
+    ...MANAGER,
+    id: 'staff',
+    userId: 'staff-user',
+    role: 'Member',
+    rawRole: 'member',
+  }
+  const custom = {
+    ...MANAGER,
+    id: 'custom',
+    userId: 'other',
+    role: null,
+    rawRole: 'editor',
+  }
+  const combined = { ...ADMIN, id: 'combined', role: null, rawRole: 'owner,editor' }
+
+  function render(members: MemberRow[], onChangeRole = vi.fn()) {
+    return renderToStaticMarkup(
+      createElement(OtherSignIns, {
+        members,
+        currentUserId: ADMIN.userId,
+        onChangeRole,
+        onEditAccess: vi.fn(),
+        removeMemberAction: refusingAction([]),
+      }),
+    )
+  }
+
+  it('omits the section when only managers and staff are present', () => {
+    expect(render([ADMIN, MANAGER, staff])).toBe('')
+  })
+
+  it('keeps the existing read-only view free of actions', () => {
+    permissions.granted = new Set(['member.list'])
+    expect(render([custom])).toContain('>editor<')
+    expect(items).toEqual([])
+    expect(removeDialogs).toEqual([])
+  })
+
+  it('shows unsupported roles separately and keeps the existing member action guards', () => {
+    const change = vi.fn()
+    const html = render([MANAGER, staff, custom, combined], change)
+    expect(html).toContain('aria-label="Other sign-ins"')
+    expect(html).toContain('>editor<')
+    expect(html).toContain('>owner,editor<')
+    expect(html).not.toContain('>Member<')
+    expect(html).not.toContain('Property Manager')
+    expect(items.map((entry) => entry.children)).toEqual(['Change role', 'Remove member'])
+    expect(change).not.toHaveBeenCalled()
+    item('Change role').onSelect?.()
+    expect(change).toHaveBeenCalledExactlyOnceWith(custom)
   })
 })
 

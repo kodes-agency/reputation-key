@@ -17,6 +17,8 @@ export type ReplyQueueStage = 'needs_reply' | 'awaiting' | 'waiting'
 export type ReplyQueueStageInput = Readonly<{
   status: string
   publicationState: string | null
+  /** The published answer belongs to an earlier Inbox handling cycle. */
+  publishedBeforeReopen?: boolean
   /**
    * A serialized browser cache snapshot may carry the due time as a string; a
    * snapshot without the field is not evidence that automatic checks continue.
@@ -50,6 +52,7 @@ export function isUncertainReplyStillChecked(reply: ReplyQueueStageInput): boole
 }
 
 export function replyQueueStage(reply: ReplyQueueStageInput): ReplyQueueStage {
+  if (reply.status === 'published' && reply.publishedBeforeReopen) return 'needs_reply'
   if (AWAITING_REPLY_STATUSES.includes(reply.status)) return 'awaiting'
   if (WAITING_REPLY_STATUSES.includes(reply.status)) return 'waiting'
   if (isUncertainReplyStillChecked(reply)) return 'waiting'

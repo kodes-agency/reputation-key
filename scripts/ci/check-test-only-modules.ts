@@ -74,8 +74,6 @@ export const UNWIRED_MODULES: Readonly<Record<string, string>> = {
     'part of the unregistered Anthropic provider',
   'src/shared/ai-provider-control/anthropic/provider-adapter.ts':
     'part of the unregistered Anthropic provider',
-  'src/shared/dashboard/chart-buckets.ts':
-    'grouping and axis labels for dashboard charts; no chart calls it, only its test',
 }
 
 export type TestOnlyModule = Readonly<{ module: string; importers: readonly string[] }>

@@ -62,6 +62,8 @@ export type InboxFilters = Readonly<{
   polarity?: ReadonlyArray<ReviewAspectPolarity>
   /** A Property issue of the v3 analysis, by id: with `polarity`, the same mention. */
   issueId?: string
+  /** Server-resolved Customer voice membership, separate from queue status. */
+  matchingReviewIds?: readonly ReviewId[]
   q?: string
   sort?: InboxSort
 }>
@@ -102,6 +104,7 @@ export type InboxRepository = Readonly<{
     orgId: OrganizationId,
     propertyId: PropertyId,
     reviewIds: ReadonlyArray<ReviewId>,
+    openOnly?: boolean,
   ): Promise<ReadonlyMap<ReviewId, InboxItemId>>
   findFilteredPaginated(
     filters: InboxFilters,

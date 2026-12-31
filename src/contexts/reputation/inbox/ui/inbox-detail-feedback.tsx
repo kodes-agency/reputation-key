@@ -1,23 +1,27 @@
 import type { ReactNode } from 'react'
 import type { InboxItem, InboxItemDetailResult } from '#/contexts/reputation/public-api'
-import { FeedbackHandlingPrimary } from './feedback-handling-primary'
+import {
+  FeedbackHandlingPrimary,
+  type OpenFeedbackDecision,
+} from './feedback-handling-primary'
 import { feedbackHandlingAction } from './feedback-handling-presentation'
 import type { InboxDetailState } from './use-inbox-detail'
+import { isHeaderCommandPending } from './page/inbox-header-command-pending'
 
 export function inboxDetailFeedbackPresentation({
   item,
   detail,
   canAddNotes,
   canHandleFeedback,
-  markFeedbackHandled,
-  correctFeedbackHandlingOutcome,
+  commands,
+  onDecision,
 }: Readonly<{
   item: InboxItem
   detail: InboxItemDetailResult | null
   canAddNotes: boolean
   canHandleFeedback: boolean
-  markFeedbackHandled: InboxDetailState['markFeedbackHandled']
-  correctFeedbackHandlingOutcome: InboxDetailState['correctFeedbackHandlingOutcome']
+  commands: InboxDetailState
+  onDecision: OpenFeedbackDecision
 }>): Readonly<{
   action: 'mark' | 'correct' | null
   primary: ReactNode
@@ -31,10 +35,12 @@ export function inboxDetailFeedbackPresentation({
     action: feedbackHandlingAction(state),
     primary: (
       <FeedbackHandlingPrimary
+        key={`${item.id}:${state.cycleNumber}:${state.sourceRevision}`}
         item={item}
         state={state}
-        markFeedbackHandled={markFeedbackHandled}
-        correctFeedbackHandlingOutcome={correctFeedbackHandlingOutcome}
+        commandPending={isHeaderCommandPending(commands)}
+        notes={commands.notes}
+        onDecision={onDecision}
       />
     ),
   }

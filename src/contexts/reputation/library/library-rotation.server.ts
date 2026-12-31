@@ -8,7 +8,9 @@ import type { ReplyScenario } from '#/shared/reply/reply-scenario-cases'
 import type { ReplyLibraryRef, ReplyLibraryScope } from './contracts'
 
 type Scope = Readonly<{ organizationId: OrganizationId; propertyId: PropertyId }>
-type ChangedScope = Scope & { scope: ReplyLibraryScope }
+type ChangedScope =
+  | (Scope & { scope: ReplyLibraryScope })
+  | Readonly<{ organizationId: OrganizationId; scope: 'account'; propertyId: null }>
 
 export type LibraryIdentity = Readonly<{ ref: ReplyLibraryRef; revision: number }> &
   (

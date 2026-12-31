@@ -19,6 +19,7 @@ export type ReplyMilestoneRow = Readonly<{
 /** Content-free reply state used by bounded foreign list enrichment. */
 export type ReplyStateRow = Readonly<{
   reviewId: ReviewId
+  publishedBeforeReopen?: boolean
   source: ReplySource
   status: ReplyStatus
   publicationState: PersistedPublicationState | null
@@ -128,7 +129,7 @@ export type ReplyRepository = Readonly<{
   findByReviewId(
     reviewId: ReviewId,
     organizationId: OrganizationId,
-  ): Promise<ReadonlyArray<Reply>>
+  ): Promise<ReadonlyArray<Reply & Readonly<{ publishedBeforeReopen?: boolean }>>>
   findInternalByReviewId(
     reviewId: ReviewId,
     organizationId: OrganizationId,

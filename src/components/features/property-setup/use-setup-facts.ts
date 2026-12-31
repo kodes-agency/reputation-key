@@ -14,6 +14,7 @@ import type {
 } from './property-setup-contract'
 import type { SetupPropertyFacts } from './setup-plan'
 import { hasFailed, isRetrying } from '#/components/hooks/is-retrying'
+import { retainedAccess } from '#/components/layout/route-query-cache'
 
 export type SetupFactsState =
   | Readonly<{ status: 'loading' }>
@@ -81,6 +82,7 @@ export function useSetupFacts(
 ): SetupFactsState {
   const { identityKeys } = createKeys(useTenantScope())
   const list = useQuery({
+    ...retainedAccess,
     queryKey: propertyKeys.list(),
     queryFn: () => fns.listProperties(),
     staleTime: 0,
@@ -96,11 +98,13 @@ export function useSetupFacts(
     staleTime: 60_000,
   })
   const members = useQuery({
+    ...retainedAccess,
     queryKey: identityKeys.members(),
     queryFn: () => fns.listMembers(),
     staleTime: 30_000,
   })
   const managers = usePerProperty(properties, (propertyId) => ({
+    ...retainedAccess,
     queryKey: propertyKeys.responsibleManagers(propertyId),
     queryFn: () => fns.listPropertyResponsibleManagers({ data: { propertyId } }),
   }))
@@ -162,17 +166,21 @@ export function useSetupFacts(
         eligibleManagerIds: managerState.eligibleManagers.map(
           (manager) => manager.userId,
         ),
-        // Import can relink an existing pilot. Its reviewed settings stay on the Replies page.
-        ...(replyLibrary.reviewedReplies === true
-          ? {}
-          : {
-              replyVoiceConfigured: setup.steps.some(
-                (step) => step.key === 'reply_voice' && step.status === 'complete',
-              ),
+        // A reviewed-replies pilot may also be a brand-new location. Protect
+        // existing settings even when the checklist was read before a save.
+        ...(replyLibrary.canManage === true
+          ? {
+              replyVoiceConfigured:
+                setup.steps.some(
+                  (step) => step.key === 'reply_voice' && step.status === 'complete',
+                ) ||
+                replyLibrary.voiceVersion.property > 0 ||
+                (replyLibrary.hasAccountDefaults ??
+                  replyLibrary.voiceVersion.account > 0),
               replyVoice: replyLibrary.voice,
               replyVoiceVersion: replyLibrary.voiceVersion,
-            }),
-        propertyCount: list.data.properties.length,
+            }
+          : {}),
       },
     ]
   })

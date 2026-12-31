@@ -11,7 +11,7 @@ import type {
   ReplyVoiceSettings,
 } from '#/shared/reply-library/reply-voice'
 import type { ReviewTopicV3 } from '#/shared/analysis/review-topic-taxonomy'
-import type { ReplyLibraryRef, ReplyLibraryScope } from './contracts'
+import type { AccountReplyVoice, ReplyLibraryRef, ReplyLibraryScope } from './contracts'
 import type { Tx } from '#/shared/outbox/commit'
 import type { ScenarioState } from '#/shared/reply-library/scenario-settings'
 import type { ScenarioCommand, ScenarioResult } from './scenario-voice.contracts'
@@ -34,6 +34,11 @@ export type ScenarioVoiceAuthority = Readonly<{
    */
   settingsCredentials?: ReplyWebCredentials | null
   appliesTo?: import('../replies/reply-editor-inputs.contracts').ReplyDeliveryScope
+  /** Required to change account defaults without an anchor property. */
+  authorizeAccount?: (
+    tx: Tx,
+    actor: Pick<ScenarioActor, 'organizationId' | 'actorId'>,
+  ) => Promise<boolean>
   authorize: (
     tx: Tx,
     actor: ScenarioActor,
@@ -93,14 +98,17 @@ export type ReplyLibrarySnapshot = Readonly<{
 
 export type SaveReplyVoiceRecord = Readonly<{
   organizationId: OrganizationId
-  propertyId: PropertyId
-  scope: ReplyLibraryScope
+  inheritStyleFromVersion?: number
   set: Partial<ReplyVoiceSettings>
   reset: readonly ReplyVoiceField[]
   localized?: Partial<Record<string, LocalizedReplyVoiceOverride>>
   expectedVersion: number
   actorId: string
-}>
+}> &
+  (
+    | Readonly<{ scope: ReplyLibraryScope; propertyId: PropertyId }>
+    | Readonly<{ scope: 'account'; propertyId: null; expectedPropertiesRevision: string }>
+  )
 
 export type SaveReplyTemplateRecord = Readonly<{
   organizationId: OrganizationId
@@ -134,6 +142,7 @@ export type ReplyLibraryRepository = Readonly<{
     accountVoice: StoredReplyVoice | null
     propertyVoice: StoredReplyVoice | null
   }> | null>
+  loadAccountVoice(organizationId: OrganizationId): Promise<AccountReplyVoice>
   saveVoice(input: SaveReplyVoiceRecord): Promise<StoredReplyVoice | 'version_conflict'>
   saveTemplate(
     input: SaveReplyTemplateRecord,

@@ -9,32 +9,53 @@ export type LinearRgb = readonly [number, number, number]
 const OKLCH = /^oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*(?:\/\s*([\d.]+%?)\s*)?\)$/
 const VAR_REF = /^var\(\s*(--[\w-]+)\s*\)$/
 
-/** The declarations of the first rule whose selector is exactly `selector`. */
+type Block = Readonly<{ prelude: string; body: string }>
+
+/** The blocks directly inside `css` (one level), with their braces matched. */
+export function topLevelBlocks(css: string): ReadonlyArray<Block> {
+  const blocks: Block[] = []
+  let depth = 0
+  let preludeStart = 0
+  let bodyStart = 0
+  let prelude = ''
+  for (let index = 0; index < css.length; index += 1) {
+    const char = css[index]
+    if (char === '{') {
+      if (depth === 0) {
+        prelude = css.slice(preludeStart, index).trim()
+        bodyStart = index + 1
+      }
+      depth += 1
+    } else if (char === '}') {
+      depth -= 1
+      if (depth === 0) {
+        blocks.push({ prelude, body: css.slice(bodyStart, index) })
+        preludeStart = index + 1
+      }
+    } else if (char === ';' && depth === 0) {
+      preludeStart = index + 1
+    }
+  }
+  return blocks
+}
+
+// Read both the palette and any shared declarations in source order. The
+// semantic colours are declared together for :root and nested .dark surfaces.
 export function readTokenBlock(
   css: string,
   selector: string,
 ): ReadonlyMap<string, string> {
-  const open = css.search(new RegExp(`(^|\\n)${escapeRegExp(selector)}\\s*\\{`))
-  if (open === -1) throw new Error(`No "${selector}" block in the stylesheet`)
-  const start = css.indexOf('{', open) + 1
-  let depth = 1
-  let end = start
-  while (depth > 0 && end < css.length) {
-    const char = css[end]
-    if (char === '{') depth += 1
-    if (char === '}') depth -= 1
-    end += 1
-  }
-  const body = css.slice(start, end - 1).replace(/\/\*[\s\S]*?\*\//g, '')
+  const blocks = topLevelBlocks(css.replace(/\/\*[\s\S]*?\*\//gu, '')).filter(
+    ({ prelude }) => prelude.split(',').some((part) => part.trim() === selector),
+  )
+  if (!blocks.length) throw new Error(`No "${selector}" block in the stylesheet`)
   const tokens = new Map<string, string>()
-  for (const match of body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
-    tokens.set(match[1]!, match[2]!.trim())
+  for (const { body } of blocks) {
+    for (const match of body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
+      tokens.set(match[1]!, match[2]!.trim())
+    }
   }
   return tokens
-}
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 /**

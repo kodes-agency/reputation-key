@@ -274,20 +274,20 @@ describe('announcing a change', () => {
     expect(changed).toEqual({
       keys: ['coverage-1', 'serious-2', 'findings-1'],
       sequence: 1,
-      text: 'Guest voice updated. Serious two.',
+      text: 'Customer voice updated. Serious two.',
     })
     expect(nextAnnouncement(changed, [coverage, { ...moved }, findings])).toBe(changed)
     const back = nextAnnouncement(changed, [coverage, serious, findings])
     expect(back).toMatchObject({
       sequence: 2,
-      text: 'Guest voice updated. Serious one.',
+      text: 'Customer voice updated. Serious one.',
     })
   })
 
   it('names every part when the read changes shape', () => {
     const first = nextAnnouncement(null, [coverage, serious])
     expect(nextAnnouncement(first, [coverage, serious, findings]).text).toBe(
-      'Guest voice updated. Coverage one. Serious one. The findings changed.',
+      'Customer voice updated. Coverage one. Serious one. The findings changed.',
     )
   })
 

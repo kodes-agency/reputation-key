@@ -35,6 +35,25 @@ code reaches them and they type-import the port. In `infrastructure/` stay
 no place for a JSON fixture in a feature folder. Every other port sits beside its
 implementation as `<impl>.port.server.ts`.
 
+The Daily brief in `property-overview/ui/daily-brief.tsx` picks the next action
+through `daily-priority.ts`. Serious reports come from the current open cycle
+within 14 property-local days. At local midnight the open brief cancels
+yesterday’s in-flight reads (including retries) and refreshes the report,
+dashboard, portals and goals. If the loader crosses midnight, the brief catches
+up on mount using the start of the earlier dashboard read. A failed dashboard
+refresh keeps the previous figures with their date and a retry. A refusal of
+access or a missing property still withdraws the brief. The brief also checks
+cached goal cards against the start of today in the property’s timezone.
+Cards carry their request time, so a response from Goals that arrives
+after midnight cannot extend yesterday’s card into today.
+A pending or failed portal read cannot establish a quiet day. Ratings links
+to open reviews in the selected window, independent of published reply counts.
+The review pace chart and the keyboard-readable table share the same two 30-day
+series. Ratings uses the selected Google window separately from the authorized
+private rating count for the current property month, which uses the Goals metric
+when Goals is enabled and `goal.read` reaches that property independently
+of the dashboard grants.
+
 Reporting depends on the public interfaces of Property, Portal, Staff, Review, Inbox and
 Guest, never on their repositories. `buildReportingContext` returns one public interface,
 one outbox registration function, goal maintenance and the rights adapter. Root

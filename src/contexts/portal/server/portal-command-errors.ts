@@ -24,6 +24,7 @@ export const portalErrorStatus = (code: PortalErrorCode): number =>
       'link_limit_reached',
       'brand_profile_missing',
       'personal_portal_name_private',
+      'personal_portal_review_required',
       'personal_portal_goal_locked',
       () => 409,
     )

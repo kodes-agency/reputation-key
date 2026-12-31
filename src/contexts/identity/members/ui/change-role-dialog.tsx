@@ -13,6 +13,8 @@ import {
   type BetaInteractiveRole,
 } from '#/shared/domain/beta-interactive-role'
 import type { Role } from '#/shared/domain/roles'
+import { PropertyAssignmentSelector } from './property-assignment-selector'
+import type { PropertyRef } from './member-table'
 import { RoleChoice } from './role-choice'
 import { describeRoleChange } from './role-change'
 
@@ -20,10 +22,11 @@ export type RoleChangeTarget = Readonly<{
   id: string
   name: string
   role: Role | null
+  hasStaffCode?: boolean
 }>
 
 type UpdateRoleAction = Action<{
-  data: { memberId: string; role: BetaInteractiveRole }
+  data: { memberId: string; role: Role; propertyIds?: string[] }
 }>
 
 type Props = Readonly<{
@@ -31,6 +34,8 @@ type Props = Readonly<{
   member: RoleChangeTarget | null
   onClose: () => void
   allowedRoles: ReadonlyArray<BetaInteractiveRole>
+  properties: readonly PropertyRef[]
+  initialPropertyId?: string
   /**
    * The confirmation stays open while it runs and says a refusal in place, so
    * the route's Action does not also toast one.
@@ -42,11 +47,20 @@ function ChangeRoleConfirmation({
   member,
   onClose,
   allowedRoles,
+  properties,
+  initialPropertyId,
   updateRoleAction,
 }: Props & Readonly<{ member: RoleChangeTarget }>) {
-  const [chosen, setChosen] = useState<BetaInteractiveRole | null>(
-    member.role !== null && isBetaInteractiveRole(member.role) ? member.role : null,
+  const [chosen, setChosen] = useState<Role | null>(
+    member.role !== null && isBetaInteractiveRole(member.role)
+      ? member.role
+      : 'PropertyManager',
   )
+  const [propertyIds, setPropertyIds] = useState<string[]>(
+    initialPropertyId ? [initialPropertyId] : [],
+  )
+  const promoting = member.role === 'Member' && member.hasStaffCode
+  const assign = chosen === 'PropertyManager' && member.role !== chosen
   const change = describeRoleChange(member.role, chosen, member.name)
 
   return (
@@ -55,26 +69,54 @@ function ChangeRoleConfirmation({
       onOpenChange={(open) => {
         if (!open) onClose()
       }}
-      title={`Change role for ${member.name}`}
-      description={`Pick the role ${member.name} should have in your organization.`}
+      title={
+        promoting
+          ? `Give manager access to ${member.name}`
+          : `Change role for ${member.name}`
+      }
+      description={
+        promoting
+          ? `${member.name} keeps their personal code and uses the same account. No invitation is needed.`
+          : `Pick the role ${member.name} should have in your organization.`
+      }
       cancelLabel="Cancel"
-      confirmLabel="Change role"
+      confirmLabel={promoting ? 'Give manager access' : 'Change role'}
       pendingLabel="Changing…"
-      confirmDisabled={!change.canConfirm || chosen === null}
+      confirmDisabled={
+        !change.canConfirm || chosen === null || (assign && !propertyIds.length)
+      }
       onConfirm={() =>
-        chosen === null
+        chosen === null || (assign && !propertyIds.length)
           ? undefined
-          : updateRoleAction({ data: { memberId: member.id, role: chosen } })
+          : updateRoleAction({
+              data: {
+                memberId: member.id,
+                role: chosen,
+                ...(assign ? { propertyIds } : {}),
+              },
+            })
       }
     >
       <RoleChoice
         value={chosen}
         onValueChange={setChosen}
-        allowedRoles={allowedRoles}
+        allowedRoles={
+          member.hasStaffCode && !promoting ? [...allowedRoles, 'Member'] : allowedRoles
+        }
         idPrefix="change-role"
         aria-label={`Role for ${member.name}`}
         disabled={updateRoleAction.isPending}
       />
+      {assign ? (
+        <PropertyAssignmentSelector
+          field={{ state: { value: propertyIds } }}
+          properties={properties}
+          onToggleProperty={(id) => setPropertyIds((ids) => [...ids, id])}
+          onRemoveProperty={(id) =>
+            setPropertyIds((ids) => ids.filter((value) => value !== id))
+          }
+        />
+      ) : null}
       <p className="text-sm" role="status">
         {change.note}
       </p>

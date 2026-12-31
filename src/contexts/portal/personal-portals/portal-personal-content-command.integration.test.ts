@@ -67,8 +67,18 @@ const rows = async (sql: string, ...values: unknown[]) =>
   (await getPool().query(sql, values)).rows
 
 /** The source live, and a person's page holding wording, a link, a look and print words of its own. */
-async function world() {
+async function world({ withPresentation = false } = {}) {
   await seedPortalWorkingCopy(getPool(), SOURCE)
+  if (withPresentation) {
+    await getPool().query(
+      "UPDATE property_portal_brand_profiles SET rating_question='stay' WHERE property_id=$1",
+      [SOURCE.propertyId],
+    )
+    await seedPortalLookOverride(getPool(), SOURCE, {
+      guestLayout: 'studio',
+      lookVersion: 5,
+    })
+  }
   const publication = createPortalPublicationRepository(getDb())
   const working = await publication.loadWorkingCopy(
     SOURCE.organizationId,
@@ -210,7 +220,7 @@ const pageContent = async () => ({
   ),
   look: (
     await rows(
-      `SELECT primary_color, look_version FROM portal_look_overrides WHERE portal_id = $1`,
+      `SELECT primary_color, guest_layout, rating_question, look_version FROM portal_look_overrides WHERE portal_id = $1`,
       PAGE,
     )
   )[0],
@@ -256,6 +266,62 @@ describe.sequential('replacing a person’s guest page (real PostgreSQL)', () =>
     ).resolves.toEqual([expect.objectContaining({ event_type: 'portal.updated' })])
   })
 
+  it('copies a live v4 source with the layout pinned and question inherited, without publishing the copy', async () => {
+    const { command, store, publication } = await world({ withPresentation: true })
+    const write = command()
+    const presentation = { layout: 'studio', ratingQuestion: 'stay' }
+    expect(write.sourceFence.snapshot.configuration).toMatchObject({
+      schemaVersion: 4,
+      presentation,
+    })
+    await store.replacePersonalPortalContent(write)
+    expect((await pageContent()).look).toMatchObject({
+      guest_layout: 'studio',
+      rating_question: null,
+    })
+    expect(await publication.loadWorkingCopy(SOURCE.organizationId, PAGE)).toMatchObject({
+      presentation,
+    })
+    expect(await publication.findActiveForPortal(SOURCE.organizationId, PAGE)).toBeNull()
+  })
+
+  it('refuses a staff copy when the source has an unpublished question edit', async () => {
+    const { command, store } = await world({ withPresentation: true })
+    const write = command()
+    const before = await pageContent()
+    await getPool().query(
+      "UPDATE portal_look_overrides SET rating_question='visit' WHERE portal_id=$1",
+      [SOURCE.portalId],
+    )
+    await expect(store.replacePersonalPortalContent(write)).rejects.toMatchObject({
+      code: 'source_has_unpublished_changes',
+    })
+    expect(await pageContent()).toEqual(before)
+  })
+
+  it('rejects a staff copy when a Google relink commits after preflight', async () => {
+    const { command, store } = await world()
+    const write = command()
+    const before = await pageContent()
+    await getPool().query(
+      `UPDATE properties SET google_review_destination_state = 'verified',
+         google_review_uri = $1, google_review_destination_retrieved_at = $2,
+         google_review_destination_source_epoch = $3, google_review_destination_profile_version = $4
+       WHERE id = $5`,
+      [
+        write.sourceFence.snapshot.destinationUri,
+        write.sourceFence.snapshot.destinationRetrievedAt,
+        write.sourceFence.snapshot.destinationSourceEpoch + 1,
+        write.sourceFence.snapshot.destinationProfileVersion,
+        SOURCE.propertyId,
+      ],
+    )
+    await expect(store.replacePersonalPortalContent(write)).rejects.toMatchObject({
+      code: 'source_has_unpublished_changes',
+    })
+    expect(await pageContent()).toEqual(before)
+  })
+
   it('takes away the page’s own look when the source follows the Property', async () => {
     const { command, store } = await world()
     await store.replacePersonalPortalContent(command())
@@ -270,6 +336,8 @@ describe.sequential('replacing a person’s guest page (real PostgreSQL)', () =>
       content: {
         ...replaced.content,
         look: {
+          guestLayout: 'poster',
+          ratingQuestion: 'visit',
           photoMode: 'inherit',
           heroAssetId: null,
           heroFocalX: null,
@@ -288,6 +356,8 @@ describe.sequential('replacing a person’s guest page (real PostgreSQL)', () =>
     })
     expect((await pageContent()).look).toEqual({
       primary_color: '#445566',
+      guest_layout: 'poster',
+      rating_question: 'visit',
       look_version: 41,
     })
   })

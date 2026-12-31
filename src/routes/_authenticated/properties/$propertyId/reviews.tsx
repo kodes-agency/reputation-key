@@ -1,3 +1,4 @@
+import { NAV_LABEL } from '#/components/layout/nav-labels'
 import { useTenantScope } from '#/shared/hooks/useTenantScope'
 // Property-scoped reviews = the inbox triage surface filtered by this property.
 // propertyId comes from the route param (path), NOT from search params.
@@ -26,10 +27,10 @@ const reviewsSearchSchema = inboxSearchObjectSchema
   .transform((search) => inboxSearchSchema.parse(normalizeInboxRatingPreset(search)))
 
 export const Route = createFileRoute('/_authenticated/properties/$propertyId/reviews')({
-  staticData: { page: { title: 'Reviews', fullBleed: true, loading: 'inbox' } },
+  staticData: { page: { title: NAV_LABEL.reviews, fullBleed: true, loading: 'inbox' } },
   beforeLoad: ({ context }) => {
     const { role } = context
-    if (!can(role, 'inbox.read')) throw roleUnavailable('Reviews', 'properties')
+    if (!can(role, 'inbox.read')) throw roleUnavailable(NAV_LABEL.reviews, 'properties')
   },
   validateSearch: (search) => reviewsSearchSchema.parse(search),
   staleTime: 30_000,

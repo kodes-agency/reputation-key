@@ -1,223 +1,195 @@
 import {
-  LayoutDashboard,
-  MessageSquare,
-  Users,
-  Globe,
+  ChartNoAxesColumn,
+  House,
+  Inbox,
+  Link2,
+  MessagesSquare,
+  Settings,
+  Star,
   Target,
-  SlidersHorizontal,
+  Users,
+  type LucideIcon,
 } from 'lucide-react'
-import { SidebarMenu, SidebarMenuBadge } from '#/components/ui/sidebar'
+import {
+  SidebarMenu,
+  SidebarMenuBadge,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+} from '#/components/ui/sidebar'
 import { InboxVisitBadge } from '#/contexts/reputation/inbox/ui/page/inbox-visit-badge'
 import type { getLastVisitCountFn } from '#/contexts/reputation/server/inbox'
-import { useCapabilities } from '#/shared/hooks/useCapabilities'
 import type { Capabilities } from '#/shared/hooks/useCapabilities'
-import {
-  CategoryNavItem,
-  CategoryNavSubItem,
-  InertNavItem,
-  LinkNavItem,
-  type NavLinkTarget,
-} from './nav-items-shared'
+import { InertNavItem, LinkNavItem, type NavLinkTarget } from './nav-items-shared'
 import type { Capability } from '#/shared/auth/beta-capabilities'
 import { REFUSAL_COPY } from '#/shared/auth/capability-refusal-category'
+import type { Permission } from '#/shared/domain/permissions'
 import { NAV_LABEL } from './nav-labels'
 
-type Props = Readonly<{
-  propertyId: string | undefined
-  activeSection: string
-  getLastVisitCount: typeof getLastVisitCountFn
-}>
-
-/**
- * `capability` is the one the destination route already gates on (see
- * `gateControlledRoute`); keep them in lockstep so the nav never links to the
- * unavailable page. Dashboard and Reviews carry none. See `nav-items-shared`.
- */
-type ManagerNavItem = Readonly<{
-  capability?: Capability
+export type ManagerDestination = Readonly<{
   key: string
   label: string
-  icon: typeof LayoutDashboard
-  to: string
+  icon: LucideIcon
+  link: NavLinkTarget | null
+  tooltip?: string
 }>
 
-/**
- * The dashboard's sub-pages. Overview leads because it is also the category's
- * landing page. No entry carries a capability: none of these routes gates on one
- * (Guest voice checks the `dashboard.read` permission, which every role that sees
- * this sidebar holds), so an inert row would be a phantom.
- */
-const dashboardSubItems: ReadonlyArray<
-  Readonly<{ key: string; label: string; to: string }>
-> = [
-  { key: 'dashboard', label: NAV_LABEL.overview, to: '/properties/$propertyId' },
-  { key: 'ratings', label: NAV_LABEL.ratings, to: '/properties/$propertyId/ratings' },
-  { key: 'google', label: NAV_LABEL.google, to: '/properties/$propertyId/google' },
-  { key: 'guests', label: NAV_LABEL.guests, to: '/properties/$propertyId/guests' },
-]
+type Group = Readonly<{ heading?: string; items: readonly ManagerDestination[] }>
 
-const DASHBOARD_SECTIONS: ReadonlySet<string> = new Set(
-  dashboardSubItems.map((item) => item.key),
-)
-
-/** Entries below the Dashboard category, in sidebar order. */
-const navItems: ReadonlyArray<ManagerNavItem> = [
-  {
-    key: 'reviews',
-    label: NAV_LABEL.reviews,
-    icon: MessageSquare,
-    to: '/properties/$propertyId/reviews',
-  },
-  {
-    key: 'people',
-    label: NAV_LABEL.staff,
-    icon: Users,
-    to: '/properties/$propertyId/people',
-    capability: 'staff.use',
-  },
-  {
-    key: 'portals',
-    label: NAV_LABEL.portals,
-    icon: Globe,
-    to: '/properties/$propertyId/portals',
-    capability: 'portal.read',
-  },
-  {
-    key: 'goals',
-    label: NAV_LABEL.goals,
-    icon: Target,
-    to: '/properties/$propertyId/goals',
-    capability: 'goal.use',
-  },
-  {
-    key: 'property-settings',
-    label: NAV_LABEL.propertySettings,
-    icon: SlidersHorizontal,
-    to: '/properties/$propertyId/settings',
-  },
-]
-
-// Reviews opens the Inbox at the scope you are in: a property's pages open
-// that property; a page without one (the properties list) opens All properties.
-// Portals does the same: a page without a Property opens All properties, the
-// Portals of the whole Organization, grouped by Property.
-function navLinkFor(
-  item: ManagerNavItem,
-  propertyId: string | undefined,
-  activeSection: string,
-): NavLinkTarget | null {
-  if (item.key === 'reviews' && (activeSection === 'inbox' || !propertyId)) {
-    return { to: '/inbox' }
-  }
-  if (item.key === 'portals' && !propertyId) return { to: '/portals' }
-  return propertyId ? { to: item.to, params: { propertyId } } : null
+export function canOpenPropertyTeam(
+  can: (permission: Permission) => boolean,
+  has: Capabilities['has'],
+): boolean {
+  return can('member.list') || (can('staff.read') && has('staff.accounts'))
 }
 
-function ManagerNavRow({
-  item,
-  propertyId,
+// The sidebar and page finder share the same targets, including their access checks.
+// A missing property leaves its rows visible in the rail but out of search.
+export function managerGroups(
+  propertyId: string | undefined,
+  propertyCount: number,
+  activeSection: string,
+  can: (permission: Permission) => boolean,
+  { has, refusal }: Pick<Capabilities, 'has' | 'refusal'>,
+): readonly Group[] {
+  const local = (to: string) => (propertyId ? { to, params: { propertyId } } : null)
+  function page(
+    key: string,
+    label: string,
+    icon: LucideIcon,
+    link: NavLinkTarget | null,
+    gate?: Capability,
+  ): ManagerDestination {
+    if (gate && !has(gate))
+      return {
+        key,
+        label,
+        icon,
+        link: null,
+        tooltip: REFUSAL_COPY[refusal(gate) ?? 'not_in_beta'].tooltip,
+      }
+    return { key, label, icon, link }
+  }
+  // Reselecting the current Inbox keeps the open item, queue, filters and
+  // Customer voice finding. A move from another page starts with its own scope.
+  const inbox: NavLinkTarget =
+    activeSection === 'inbox' || !propertyId
+      ? { to: '/inbox', ...(activeSection === 'inbox' && { search: true }) }
+      : {
+          to: '/properties/$propertyId/reviews',
+          params: { propertyId },
+          ...(activeSection === 'reviews' && { search: true }),
+        }
+  const team = propertyId
+    ? canOpenPropertyTeam(can, has)
+      ? local('/properties/$propertyId/people')
+      : null
+    : propertyCount > 1 && can('member.list') && can('organization.update')
+      ? { to: '/settings/members' }
+      : null
+  return [
+    {
+      items: [
+        page('dashboard', NAV_LABEL.overview, House, local('/properties/$propertyId')),
+        page(
+          'guests',
+          NAV_LABEL.guests,
+          MessagesSquare,
+          local('/properties/$propertyId/guests'),
+        ),
+        page('reviews', NAV_LABEL.reviews, Inbox, inbox),
+      ],
+    },
+    {
+      heading: 'Performance',
+      items: [
+        page(
+          'ratings',
+          NAV_LABEL.ratings,
+          Star,
+          local('/properties/$propertyId/ratings'),
+        ),
+        page(
+          'google',
+          NAV_LABEL.google,
+          ChartNoAxesColumn,
+          local('/properties/$propertyId/google'),
+        ),
+        page(
+          'goals',
+          NAV_LABEL.goals,
+          Target,
+          local('/properties/$propertyId/goals'),
+          'goal.use',
+        ),
+      ],
+    },
+    {
+      heading: 'Management',
+      items: [
+        page('people', NAV_LABEL.staff, Users, team),
+        page(
+          'portals',
+          NAV_LABEL.portals,
+          Link2,
+          local('/properties/$propertyId/portals') ?? { to: '/portals' },
+          'portal.read',
+        ),
+        page(
+          'settings',
+          NAV_LABEL.settings,
+          Settings,
+          local('/properties/$propertyId/settings/profile') ?? {
+            to: '/settings/profile',
+          },
+        ),
+      ],
+    },
+  ]
+}
+
+export function ManagerNavItems({
+  groups,
   activeSection,
-  has,
-  refusal,
   getLastVisitCount,
 }: Readonly<{
-  item: ManagerNavItem
-  propertyId: string | undefined
+  groups: readonly Group[]
   activeSection: string
-  has: Capabilities['has']
-  refusal: Capabilities['refusal']
   getLastVisitCount: typeof getLastVisitCountFn
 }>) {
-  const isUnavailable = item.capability !== undefined && !has(item.capability)
-  const category = item.capability === undefined ? null : refusal(item.capability)
-  const isOrganizationInbox = item.key === 'reviews' && activeSection === 'inbox'
-  const link = navLinkFor(item, propertyId, activeSection)
-
-  // Same disabled affordance as the no-property case: the manager sees why the
-  // destination is inert instead of landing on the unavailable page.
-  if (link === null || isUnavailable) {
-    return (
-      <InertNavItem
-        icon={item.icon}
-        label={item.label}
-        tooltip={
-          isUnavailable ? REFUSAL_COPY[category ?? 'not_in_beta'].tooltip : item.label
-        }
-      />
-    )
-  }
-
-  return (
-    <LinkNavItem
-      icon={item.icon}
-      label={item.label}
-      isActive={activeSection === item.key || isOrganizationInbox}
-      link={link}
-      badge={
-        item.key === 'reviews' && (
-          <SidebarMenuBadge>
-            <InboxVisitBadge getLastVisitCount={getLastVisitCount} />
-          </SidebarMenuBadge>
-        )
-      }
-    />
-  )
-}
-
-/** The Dashboard category and its sub-pages; without a property the whole category is inert. */
-function DashboardCategory({
-  propertyId,
-  activeSection,
-}: Readonly<{
-  propertyId: string | undefined
-  activeSection: string
-}>) {
-  if (!propertyId) {
-    return (
-      <InertNavItem
-        icon={LayoutDashboard}
-        label={NAV_LABEL.dashboard}
-        tooltip={NAV_LABEL.dashboard}
-      />
-    )
-  }
-
-  return (
-    <CategoryNavItem
-      icon={LayoutDashboard}
-      label={NAV_LABEL.dashboard}
-      isActive={DASHBOARD_SECTIONS.has(activeSection)}
-      link={{ to: '/properties/$propertyId', params: { propertyId } }}
-    >
-      {dashboardSubItems.map((item) => (
-        <CategoryNavSubItem
-          key={item.key}
-          label={item.label}
-          isActive={activeSection === item.key}
-          link={{ to: item.to, params: { propertyId } }}
-        />
-      ))}
-    </CategoryNavItem>
-  )
-}
-
-export function ManagerNavItems({ propertyId, activeSection, getLastVisitCount }: Props) {
-  const { has, refusal } = useCapabilities()
-
-  return (
-    <SidebarMenu>
-      <DashboardCategory propertyId={propertyId} activeSection={activeSection} />
-      {navItems.map((item) => (
-        <ManagerNavRow
-          key={item.key}
-          item={item}
-          propertyId={propertyId}
-          activeSection={activeSection}
-          has={has}
-          refusal={refusal}
-          getLastVisitCount={getLastVisitCount}
-        />
-      ))}
-    </SidebarMenu>
-  )
+  const active = activeSection === 'inbox' ? 'reviews' : activeSection
+  return groups.map(({ heading, items }) => (
+    <SidebarGroup key={heading ?? 'daily'}>
+      {heading && <SidebarGroupLabel>{heading}</SidebarGroupLabel>}
+      <SidebarGroupContent>
+        <SidebarMenu>
+          {items.map(({ key, icon, label, link, tooltip }) =>
+            link ? (
+              <LinkNavItem
+                key={key}
+                icon={icon}
+                label={label}
+                link={link}
+                isActive={active === key}
+                badge={
+                  key === 'reviews' && (
+                    <SidebarMenuBadge>
+                      <InboxVisitBadge getLastVisitCount={getLastVisitCount} />
+                    </SidebarMenuBadge>
+                  )
+                }
+              />
+            ) : (
+              <InertNavItem
+                key={key}
+                icon={icon}
+                label={label}
+                tooltip={tooltip ?? 'Choose a property'}
+              />
+            ),
+          )}
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
+  ))
 }

@@ -26,7 +26,7 @@ import { randomUUID } from 'node:crypto'
 import type { Browser } from '@playwright/test'
 import { hashPassword } from 'better-auth/crypto'
 import { test, expect } from '../helpers/error-detection'
-import { expectPhoneLayout } from '../helpers/phone-layout'
+import { expectPhoneLayout, PHONE_VIEWPORT } from '../helpers/phone-layout'
 import { signIn, TEST_EMAIL } from '../helpers/auth'
 import { clickWhenReady, waitForHydration } from '../helpers/interaction'
 import { requireE2eSeedState } from '../helpers/seed-state'
@@ -64,7 +64,7 @@ async function seedInvitation(browser: Browser, input: InvitationSeed): Promise<
       data: {
         email: input.email,
         role: 'PropertyManager',
-        propertyIds: input.propertyIds ?? [],
+        propertyIds: input.propertyIds ?? [seed.propertyId],
       },
     })
     if (input.expiresInHours !== undefined) {
@@ -167,6 +167,10 @@ test.describe('Critical workflow: invitation link pages', () => {
     await page.goto(link)
     await expect(page.getByText('This invitation has expired')).toBeVisible()
     await expect(page.getByText(`Ask ${seed.managerName} to resend it`)).toBeVisible()
+    await page.setViewportSize(PHONE_VIEWPORT)
+    const bounds = await card.boundingBox()
+    expect(bounds?.x).toBeGreaterThanOrEqual(16)
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(PHONE_VIEWPORT.width - 16)
     await expectPhoneLayout(page)
     await expect(card.getByRole('link', { name: 'Sign in' })).toBeVisible()
     await expect(page.locator('form')).toHaveCount(0)
@@ -244,7 +248,7 @@ test.describe('Critical workflow: invitation link pages', () => {
       await page.goto('/login')
       await waitForHydration(page)
       await page.getByLabel('Email').fill(email)
-      await page.getByLabel('Password').fill(PASSWORD)
+      await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
       await clickWhenReady(page.getByRole('button', { name: /^sign in$/i }))
 
       await expect(page.getByText('Verify your email first')).toBeVisible()
@@ -279,7 +283,7 @@ test.describe('Critical workflow: invitation link pages', () => {
     await expect(page).toHaveURL(/\/login\?redirect=/)
     await waitForHydration(page)
     await page.getByLabel('Email').fill(email)
-    await page.getByLabel('Password').fill(PASSWORD)
+    await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
     await clickWhenReady(page.getByRole('button', { name: /^sign in$/i }))
 
     await expect(page).toHaveURL(/\/accept-invitation\?id=/, { timeout: 20_000 })

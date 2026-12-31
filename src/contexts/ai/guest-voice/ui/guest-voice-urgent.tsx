@@ -39,7 +39,9 @@ function renderConcern(
         })
       }
     >
-      {item.topic ? <GuestVoiceTopicIcon topic={item.topic} row /> : null}
+      {item.topic ? (
+        <GuestVoiceTopicIcon topic={item.topic} title={item.title} row />
+      ) : null}
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span
           data-issue-title
@@ -49,7 +51,7 @@ function renderConcern(
         </span>
         <span className="font-normal text-muted-foreground">
           {reviewsPhrase(item.reviewCount)} ·{' '}
-          {lastReportedText(item.lastReportedLocalDate)}
+          {lastReportedText(item.lastReportedLocalDate)} · Unverified
         </span>
       </span>
       <ChevronRight aria-hidden="true" />

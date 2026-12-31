@@ -17,6 +17,7 @@ import type { PortalLookChange } from '../domain/portal-look'
 import { normaliseWordmark, type BackgroundMode } from '../domain/property-look'
 import type { Portal } from '../domain/types'
 import type { PortalLookSaved } from '../application/dto/portal-look.dto'
+import type { PortalPresentationInput } from './property-look.contracts'
 import { storedLookColour } from './look-colour-rules.server'
 import { checkedAsset } from './look-media-rules.server'
 import {
@@ -102,6 +103,13 @@ async function identityChangeOf(
     ...(logo === undefined ? {} : { logoAssetId: logo }),
   }
 }
+
+export const savePortalPresentation =
+  (deps: PortalLookCommandDeps) =>
+  async (input: PortalPresentationInput, ctx: AuthContext): Promise<PortalLookSaved> => {
+    const portal = await loadPortalForOwnLook(deps, ctx, input)
+    return savePortalLookChange(deps, ctx, portal, input.change)
+  }
 
 export const savePortalLookColours =
   (deps: PortalLookCommandDeps) =>

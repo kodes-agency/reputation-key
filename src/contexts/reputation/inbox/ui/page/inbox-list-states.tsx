@@ -1,4 +1,7 @@
-import { Inbox } from 'lucide-react'
+import { CalendarClock, Inbox } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
+import { Button } from '#/components/ui/button'
+import type { ReviewSetUnavailable } from './inbox-search-schema'
 import type { ReactNode } from 'react'
 import { ClearFiltersButton } from '#/components/ui/clear-filters-button'
 import { EmptyState } from '#/components/ui/empty-state'
@@ -36,7 +39,35 @@ export function InboxListError({
   error,
   onRetry,
   isRetrying = false,
-}: Readonly<{ error: string; onRetry: () => void; isRetrying?: boolean }>) {
+}: Readonly<{
+  error: string | ReviewSetUnavailable
+  onRetry: () => void
+  isRetrying?: boolean
+}>) {
+  if (typeof error !== 'string') {
+    return (
+      <div className="p-4">
+        <EmptyState
+          size="compact"
+          tone="error"
+          icon={CalendarClock}
+          title={error.message}
+          description="The date range, reviews or your access may have changed. Open Customer voice to check the latest figures."
+          action={
+            <Button asChild size="sm">
+              <Link
+                to="/properties/$propertyId/guests"
+                params={{ propertyId: error.propertyId }}
+                search={error.search}
+              >
+                Reopen Customer voice
+              </Link>
+            </Button>
+          }
+        />
+      </div>
+    )
+  }
   return (
     <div className="p-4">
       <RegionError

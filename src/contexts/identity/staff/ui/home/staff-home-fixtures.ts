@@ -15,6 +15,7 @@ export const STAFF_HOME_FIXTURE: StaffHomeData = {
         hero: null,
       },
       portalState: 'live',
+      codeVersion: 1,
       noticeAcknowledged: true,
       colleagueListEnabled: false,
     },

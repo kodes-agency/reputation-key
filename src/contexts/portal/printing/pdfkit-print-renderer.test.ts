@@ -59,22 +59,27 @@ const paper = (piece: PrintFace['piece'], orientation: PrintFace['orientation'])
 
 const text = (pdf: Uint8Array) => Buffer.from(pdf).toString('latin1')
 
-describe('createPdfKitPrintRenderer', () => {
-  it.each(
-    (['paper', 'immersive'] as const).flatMap((look) =>
-      PRINT_PIECES.flatMap((piece) =>
-        PRINT_ORIENTATIONS.map((orientation) => ({
-          look,
-          piece,
-          orientation,
-          region: 'us' as const,
-        })),
-      ),
+const faces = (['us', 'eu'] as const).flatMap((region) =>
+  (['paper', 'immersive'] as const).flatMap((look) =>
+    PRINT_PIECES.flatMap((piece) =>
+      PRINT_ORIENTATIONS.map((orientation) => ({
+        region,
+        look,
+        piece,
+        orientation,
+      })),
     ),
-  )('decodes the rendered $look $piece $orientation to its issued URL', async (face) => {
-    const pdf = await renderer.render(inputFor(face))
-    expect(await decodePrintQr(pdf)).toBe(SHORT)
-  })
+  ),
+)
+
+describe('createPdfKitPrintRenderer', () => {
+  it.each(faces)(
+    'decodes the rendered $region $look $piece $orientation to its issued URL',
+    async (face) => {
+      const pdf = await renderer.render(inputFor(face))
+      expect(await decodePrintQr(pdf)).toBe(SHORT)
+    },
+  )
 
   it.each(
     PRINT_PIECES.flatMap((piece) =>
@@ -91,20 +96,7 @@ describe('createPdfKitPrintRenderer', () => {
     expect(pdf).not.toContain('AP.UP.RAILWAY.APP')
   })
 
-  it.each(
-    (['us', 'eu'] as const).flatMap((region) =>
-      (['paper', 'immersive'] as const).flatMap((look) =>
-        PRINT_PIECES.flatMap((piece) =>
-          PRINT_ORIENTATIONS.map((orientation) => ({
-            region,
-            look,
-            piece,
-            orientation,
-          })),
-        ),
-      ),
-    ),
-  )(
+  it.each(faces)(
     'refuses an unbreakable headline on $region $look $piece $orientation',
     async (face) => {
       const blocks = printBlocks(

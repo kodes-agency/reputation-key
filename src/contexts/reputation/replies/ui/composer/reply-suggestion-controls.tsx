@@ -5,7 +5,7 @@ import {
   DropdownMenuTrigger,
 } from '#/components/ui/dropdown-menu'
 import { Link } from '@tanstack/react-router'
-import { FileText, RotateCcw, Undo2 } from 'lucide-react'
+import { FileText, RotateCcw, Shrink, Undo2 } from 'lucide-react'
 import { usePermissions } from '#/shared/hooks/usePermissions'
 import { Button } from '#/components/ui/button'
 import { cn } from '#/shared/class-names/utils'
@@ -87,7 +87,7 @@ export function ReplySuggestionControls(props: Props) {
               disabled={props.disabled || props.aiDisabled}
               onClick={props.onShorter}
             >
-              Shorter
+              <Shrink aria-hidden="true" /> Shorter
             </Button>
           )}
           <DropdownMenu>

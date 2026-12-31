@@ -2,7 +2,9 @@ import { merchantAiNoticeInForceSql } from '#/shared/db/merchant-ai-notice-in-fo
 import { sql, type SQL } from 'drizzle-orm'
 import type { Database } from '#/shared/db'
 import { propertyIdInScope } from '#/shared/db/property-scope'
+import { propertyIsSyncable } from '#/shared/db/syncable-property'
 import {
+  googleConnections,
   merchantAiDecisionDeferrals,
   merchantAiEnablement,
   metricCurrentGoogleReputationSnapshots,
@@ -27,6 +29,8 @@ import type { PropertySetupMerchantAiState } from '../domain/property-setup'
 type FactRow = Readonly<{
   property_id: unknown
   google_binding_active: unknown
+  google_syncable: unknown
+  reauth_required: unknown
   reviews_synced: unknown
   reply_language_chosen: unknown
   merchant_ai_state: unknown
@@ -80,9 +84,18 @@ function toFacts(row: FactRow): PropertySetupFacts {
   if (typeof row.property_id !== 'string') {
     throw new Error('Property setup Property identifier is unavailable')
   }
+  const googleBindingActive = readFlag(row, 'google_binding_active')
+  const propertyActive = readFlag(row, 'property_active')
+  const googleAccessIssue: PropertySetupFacts['googleAccessIssue'] =
+    propertyActive && googleBindingActive && !readFlag(row, 'google_syncable')
+      ? readFlag(row, 'reauth_required')
+        ? 'reauth_required'
+        : 'unavailable'
+      : undefined
   return Object.freeze({
     propertyId: propertyId(row.property_id),
-    googleBindingActive: readFlag(row, 'google_binding_active'),
+    googleBindingActive,
+    ...(googleAccessIssue && { googleAccessIssue }),
     reviewsSyncedForCurrentSource: readFlag(row, 'reviews_synced'),
     replyLanguageChosen: readFlag(row, 'reply_language_chosen'),
     merchantAiState: readMerchantAiState(row),
@@ -90,7 +103,7 @@ function toFacts(row: FactRow): PropertySetupFacts {
     responsibleManagerAssigned: readFlag(row, 'responsible_manager_assigned'),
     replyVoiceConfigured: readFlag(row, 'reply_voice_configured'),
     portalPublished: readFlag(row, 'portal_published'),
-    propertyActive: readFlag(row, 'property_active'),
+    propertyActive,
     googleReviewCount: readGoogleReviewCount(row),
     ratingGoalSet: readFlag(row, 'rating_goal_set'),
     ratingGoalDeferred: readFlag(row, 'rating_goal_deferred'),
@@ -120,11 +133,16 @@ function toFacts(row: FactRow): PropertySetupFacts {
 function propertyFactsSql(organizationId: OrganizationId, scope: SQL): SQL {
   return sql`
     WITH scoped_properties AS MATERIALIZED (
-      SELECT p.id, p.source_epoch, p.google_binding_state, p.default_reply_language,
-        p.lifecycle_state
-      FROM ${properties} p
-      WHERE p.organization_id = ${organizationId}
-        AND p.deleted_at IS NULL
+      SELECT ${properties.id}, ${properties.sourceEpoch}, ${properties.googleBindingState},
+        ${properties.defaultReplyLanguage}, ${properties.lifecycleState},
+        (${propertyIsSyncable}) IS TRUE AS google_syncable,
+        (${googleConnections.status} = 'reauth_required') IS TRUE AS reauth_required
+      FROM ${properties}
+      LEFT JOIN ${googleConnections}
+        ON ${googleConnections.organizationId} = ${organizationId}
+        AND ${googleConnections.id} = ${properties.googleConnectionId}
+      WHERE ${properties.organizationId} = ${organizationId}
+        AND ${properties.deletedAt} IS NULL
         AND ${scope}
     ), synced_properties AS (
       SELECT DISTINCT run.property_id
@@ -138,6 +156,7 @@ function propertyFactsSql(organizationId: OrganizationId, scope: SQL): SQL {
     SELECT
       p.id::text AS property_id,
       (p.google_binding_state = 'active') AS google_binding_active,
+      p.google_syncable, p.reauth_required,
       (synced.property_id IS NOT NULL) AS reviews_synced,
       (p.default_reply_language IS NOT NULL) AS reply_language_chosen,
       CASE WHEN enablement.state = 'enabled' AND NOT ${merchantAiNoticeInForceSql(sql`enablement.notice_version`, sql`enablement.notice_digest`, sql`enablement.capabilities`)}
@@ -164,6 +183,8 @@ function propertyFactsSql(organizationId: OrganizationId, scope: SQL): SQL {
         SELECT 1
         FROM ${organizationReplyVoices} organization_voice
         WHERE organization_voice.organization_id = ${organizationId}
+          AND (cardinality(organization_voice.overridden_fields) > 0
+            OR organization_voice.localized <> '{}'::jsonb)
       ) AS reply_voice_configured,
       EXISTS (
         SELECT 1
@@ -216,7 +237,7 @@ export const createPropertySetupRepository = (db: Database): PropertySetupReposi
       const result = await db.execute<FactRow>(
         propertyFactsSql(
           input.organizationId,
-          propertyIdInScope(sql`p.id`, [input.propertyId]),
+          propertyIdInScope(sql`${properties.id}`, [input.propertyId]),
         ),
       )
       const row = result.rows[0]
@@ -228,7 +249,7 @@ export const createPropertySetupRepository = (db: Database): PropertySetupReposi
       const result = await db.execute<FactRow>(
         propertyFactsSql(
           input.organizationId,
-          propertyIdInScope(sql`p.id`, input.accessiblePropertyIds),
+          propertyIdInScope(sql`${properties.id}`, input.accessiblePropertyIds),
         ),
       )
       return result.rows.map(toFacts)

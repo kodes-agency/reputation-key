@@ -1,5 +1,6 @@
 import { getGlobalStartContext } from '@tanstack/react-start'
 import { QueryClient } from '@tanstack/react-query'
+import { createRouteQueryCache } from '#/components/layout/route-query-cache'
 import { createRouter as createTanStackRouter } from '@tanstack/react-router'
 import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query'
 import { routeTree } from './routeTree.gen'
@@ -42,6 +43,7 @@ export function getRouter() {
   // One per call: the server calls this for every request, so nothing a request
   // caches (the shell's checks never are, ADR 0072) can answer another request.
   const queryClient = new QueryClient({
+    queryCache: createRouteQueryCache(),
     defaultOptions: {
       queries: { staleTime: 30_000, retry: 1 },
     },

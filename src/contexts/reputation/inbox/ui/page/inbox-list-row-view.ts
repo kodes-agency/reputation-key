@@ -34,9 +34,13 @@ function inboxRowPriority(item: InboxItem): 'Urgent' | 'High' | null {
   return level === 'high' ? 'High' : null
 }
 
-function inboxRowSignals(item: InboxItem): ReadonlyArray<InboxRowSignal> {
+function inboxRowSignals(
+  item: InboxItem,
+  finding: boolean,
+): ReadonlyArray<InboxRowSignal> {
   const signals: string[] = []
-  const reply = replyStateRowLabel(item.replyState)
+  const reply =
+    finding && item.status === 'closed' ? 'Replied' : replyStateRowLabel(item.replyState)
   if (reply) signals.push(reply)
   if (item.isEscalated && item.escalationResolvedAt === null) signals.push('Escalated')
   const priority = inboxRowPriority(item)
@@ -51,6 +55,7 @@ function isInboxRowNew(item: InboxItem, viewedUpTo: Date | null): boolean {
 export function inboxRowView(
   item: InboxItem,
   options: Readonly<{
+    finding?: boolean
     assignmentOptions: ReadonlyArray<InboxAssignmentOption>
     currentUser?: InboxCurrentUser
     viewedUpTo: Date | null
@@ -58,7 +63,7 @@ export function inboxRowView(
   }>,
 ) {
   const name = inboxRowName(item)
-  const signals = inboxRowSignals(item)
+  const signals = inboxRowSignals(item, !!options.finding)
   const isNew = isInboxRowNew(item, options.viewedUpTo)
   const suffix = [...signals, ...(isNew ? ['new'] : [])]
   return {

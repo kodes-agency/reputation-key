@@ -242,7 +242,7 @@ describe('the AI text rule of each command against the hand-written workflow', (
         if (!verdict.accepted || verdict.next === null || verdict.next === reply) continue
         const becameHuman = verdict.next.authorship === 'human'
         expect(becameHuman, `${kind} (other words) from ${reply.status}`).toBe(
-          /^(ends_adoption|compare_draft)$/.test(aiTextRuleOf(PRODUCTION_COMMAND[kind])),
+          /^compare_(draft|published)$/.test(aiTextRuleOf(PRODUCTION_COMMAND[kind])),
         )
         if (becameHuman) endsAdoption.add(kind)
       }

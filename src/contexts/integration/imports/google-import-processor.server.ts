@@ -1,4 +1,5 @@
 import type { AuthContext } from '#/shared/domain/auth-context'
+import { importInitiatorLocks } from './import-claims.server'
 import { googleConnectionId, organizationId, propertyId } from '#/shared/domain/ids'
 import {
   buildGoogleImportedProperty,
@@ -66,6 +67,8 @@ function propertyOutcome(error: unknown): TerminalOutcome | null {
       return { outcomeCode: 'active_binding_conflict' }
     case 'connection_unavailable':
       return { outcomeCode: 'reconnect_required' }
+    case 'authorization_changed':
+      return { outcomeCode: 'authorization_changed' }
     case 'stale_binding':
     case 'stale_profile':
       return { outcomeCode: 'stale_binding' }
@@ -346,6 +349,11 @@ export function createGoogleImportProcessor(
             return { kind: 'effect_expired' as const }
           }
 
+          const grant = {
+            ...importInitiatorLocks(item.authorization),
+            expectedLifecycleVersion: item.expectedConnectionLifecycleVersion,
+            expectedAccessVersion: item.expectedConnectionAccessVersion,
+          }
           if (item.action === 'create') {
             if (item.countryCode === null) {
               return {
@@ -354,6 +362,7 @@ export function createGoogleImportProcessor(
               }
             }
             await deps.propertyBindingApi.createBoundProperty({
+              ...grant,
               organizationId: organizationId(item.organizationId),
               idempotencyKey: item.itemId,
               property: buildGoogleImportedProperty({
@@ -376,6 +385,7 @@ export function createGoogleImportProcessor(
             })
           } else {
             await deps.propertyBindingApi.relink({
+              ...grant,
               organizationId: organizationId(item.organizationId),
               propertyId: propertyId(item.existingPropertyId!),
               idempotencyKey: item.itemId,

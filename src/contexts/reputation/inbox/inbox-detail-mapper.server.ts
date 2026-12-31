@@ -18,6 +18,7 @@ export function reviewItemDetail(
   return {
     item: {
       ...item,
+      reviewSourceRevision: snippet?.sourceRevision ?? null,
       reviewerName: snippet?.reviewerName ?? null,
       reviewLanguageCode: snippet?.languageCode ?? null,
     },

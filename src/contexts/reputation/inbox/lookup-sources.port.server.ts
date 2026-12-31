@@ -77,21 +77,27 @@ export type ReplyLookupSource = Readonly<{
     id: ReviewId,
     orgId: OrganizationId,
   ) => Promise<ReadonlyArray<Omit<ReplyEntityView, 'kind'>>>
-  /** Governed current Google observation; null when absent or ineligible. */
+  /** A recorded absence carries no Google content. */
   getCurrentGoogleReplyByReviewId: (
     id: ReviewId,
     orgId: OrganizationId,
-  ) => Promise<Readonly<{
-    id: string
-    reviewId: ReviewId
-    organizationId: OrganizationId
-    text: string
-    observationRevision: number
-    provenance: 'repkey_confirmed' | 'external_or_unknown'
-    matchedReplyId: ReplyId | null
-    providerUpdatedAt: Date | null
-    observedAt: Date
-  }> | null>
+  ) => Promise<
+    | Readonly<{
+        state: 'live'
+        id: string
+        reviewId: ReviewId
+        organizationId: OrganizationId
+        text: string
+        observationRevision: number
+        provenance: 'repkey_confirmed' | 'external_or_unknown'
+        matchedReplyId: ReplyId | null
+        carriedReplyId?: ReplyId | null
+        providerUpdatedAt: Date | null
+        observedAt: Date
+      }>
+    | Readonly<{ state: 'absent'; observationRevision: number }>
+    | null
+  >
   /** Content-free, one-query lifecycle aggregation for projection repair. */
   findMilestonesByReviewIds: (
     ids: ReadonlyArray<ReviewId>,

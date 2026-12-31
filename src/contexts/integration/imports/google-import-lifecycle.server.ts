@@ -121,7 +121,7 @@ export function createGoogleImportLifecycle(
 
   const cancelScope = async (
     scope: GoogleImportLifecycleScope,
-    outcomeCode: 'authorization_changed' | 'user_cancelled',
+    outcomeCode: 'authorization_changed' | 'user_cancelled' | 'reconnect_required',
     invalidate?: () => Promise<boolean>,
   ): Promise<GoogleImportLifecycleCancellationResult> => {
     if (invalidate && !(await invalidate())) {
@@ -252,18 +252,21 @@ export function createGoogleImportLifecycle(
   return Object.freeze({
     inspectBacklog,
     sweep,
-    cancelConnection: (organizationIdValue: string, connectionId: string) =>
-      cancelScope(
-        { kind: 'connection', organizationId: organizationIdValue, connectionId },
-        'authorization_changed',
+    cancelConnection: (
+      organizationId: string,
+      connectionId: string,
+      throughLifecycleVersion?: number,
+      outcome: 'authorization_changed' | 'reconnect_required' = 'authorization_changed',
+    ) => {
+      const connection = { organizationId, connectionId, throughLifecycleVersion }
+      return cancelScope(
+        { kind: 'connection', ...connection },
+        outcome,
         deps.references
-          ? () =>
-              deps.references!.invalidateConnection({
-                organizationId: organizationIdValue,
-                connectionId,
-              })
+          ? () => deps.references!.invalidateConnection(connection)
           : undefined,
-      ),
+      )
+    },
     cancelUser: (organizationIdValue: string, userId: string) =>
       cancelScope(
         { kind: 'user', organizationId: organizationIdValue, userId },

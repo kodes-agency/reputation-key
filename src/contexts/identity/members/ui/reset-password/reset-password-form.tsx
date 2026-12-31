@@ -3,6 +3,7 @@
 // This form calls authClient.requestPasswordReset directly (client-side SDK) —
 // no server function involved. The mutation wraps the client SDK call.
 
+import { Mail } from 'lucide-react'
 import { useForm } from '@tanstack/react-form'
 import { FieldGroup } from '#/components/ui/field'
 import { SubmitButton } from '#/components/forms/submit-button'
@@ -36,7 +37,7 @@ export function ResetPasswordForm({ mutation }: Props) {
   })
 
   return (
-    <form onSubmit={submitHandler(form)} className="space-y-4">
+    <form method="post" onSubmit={submitHandler(form)} className="space-y-4">
       <FieldGroup>
         <form.Field name="email">
           {(field: BaseFieldApi) => (
@@ -45,6 +46,7 @@ export function ResetPasswordForm({ mutation }: Props) {
               label="Email"
               id="reset-email"
               type="email"
+              leadingIcon={<Mail aria-hidden />}
               placeholder="you@example.com"
               autoComplete="email"
             />

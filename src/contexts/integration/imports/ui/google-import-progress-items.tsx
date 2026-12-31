@@ -87,22 +87,31 @@ function NextStep({
   mobile?: boolean
   onRetry: (item: ImportProgressItemDto) => void
 }>) {
-  if (importItemNeedsReimport(item)) {
+  const reconnect = item.userAction === 'reconnect'
+  if (reconnect || importItemNeedsReimport(item)) {
     return (
-      <Button
-        asChild
-        size="sm"
-        variant="outline"
-        className={mobile ? 'w-full' : undefined}
-      >
-        <Link
-          to="/properties/import-google"
-          aria-label={`Import ${item.propertyName} again`}
-        >
-          Import again
-          <ArrowRight aria-hidden="true" />
-        </Link>
-      </Button>
+      <div className="flex flex-col gap-2 md:items-end">
+        {reconnect ? (
+          <Button asChild size="sm" variant="outline">
+            <Link
+              to="/settings/integrations"
+              aria-label={`Check Google connection for ${item.propertyName}`}
+            >
+              Check Google connection
+              <ArrowRight aria-hidden="true" />
+            </Link>
+          </Button>
+        ) : null}
+        <Button asChild size="sm" variant="outline">
+          <Link
+            to="/properties/import-google"
+            aria-label={`Import ${item.propertyName} again`}
+          >
+            Import again
+            <ArrowRight aria-hidden="true" />
+          </Link>
+        </Button>
+      </div>
     )
   }
   if (item.propertyId !== null) {

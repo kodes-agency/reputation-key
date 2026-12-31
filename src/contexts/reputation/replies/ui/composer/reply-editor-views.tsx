@@ -116,7 +116,33 @@ type ReplyView = Readonly<{
   text: string
   publishedAt: Date | null
   rejectionReason: string | null
+  googleReplyAbsent?: boolean
+  googleReplyRemovalRevision?: number
 }>
+
+export function publishedReplyConfirmation(
+  googleReplyAbsent = false,
+  hasDetails = false,
+) {
+  if (googleReplyAbsent) {
+    return {
+      title: 'Publish this reply again on Google?',
+      description: hasDetails
+        ? 'Review the affected details below. Confirming publishes the resulting text again on Google.'
+        : 'Your previous reply was removed from Google. Confirm to publish the text below again.',
+      confirmLabel: 'Confirm & publish',
+    }
+  }
+  return {
+    title: hasDetails
+      ? 'Remove old details and update this Google reply?'
+      : 'Confirm and update this Google reply?',
+    description: hasDetails
+      ? 'Your edit affects details attached to this reply. Decide each one below. Confirming replaces the current Google reply with the result shown here, and RepKey keeps the update pending until Google confirms it is live.'
+      : 'This records your confirmation and starts replacing the current Google reply with the exact text shown here. RepKey keeps the update pending until Google confirms it is live.',
+    confirmLabel: 'Confirm & update',
+  }
+}
 
 /**
  * Inline editor for a published reply (edit-and-republish). Saving re-enters
@@ -131,14 +157,21 @@ export function ReviewReplyPublishedEditor({
 }: Readonly<{
   reply: ReplyView
   isSaving: boolean
-  onSave: (text: string) => Promise<unknown>
+  onSave: (text: string, expectedRemovalRevision?: number) => Promise<unknown>
   onCancel: () => void
 }>) {
   const [text, setText] = useState(reply.text)
+  // Capture what the dialog was opened on. A refresh cannot turn an update
+  // into permission to restore or substitute a different removal.
+  const [confirmation, setConfirmation] = useState<ReplyView | null>(null)
+  const shown = confirmation ?? reply
   // Bytes, not characters: Google's limit is 4096 UTF-8 bytes, and a Cyrillic
   // letter is two of them (`reply-comment.ts`).
   const byteCount = replyCommentByteLength(text)
-  const publishBlockedReason = unfilledReplySlotsMessage(text)
+  const publishBlockedReason =
+    shown.googleReplyAbsent && shown.googleReplyRemovalRevision === undefined
+      ? 'Refresh this review before publishing the reply again.'
+      : unfilledReplySlotsMessage(text)
   const publishBlockedReasonId = useId()
   // Per instance, not the module constant it used to be: the desktop panel is
   // `hidden md:flex` rather than unmounted, so a fixed id could in principle be
@@ -232,21 +265,30 @@ export function ReviewReplyPublishedEditor({
                 Review update
               </Button>
             }
-            title="Confirm and update this Google reply?"
-            description="This records your confirmation and starts replacing the current Google reply with the exact text shown here. RepKey keeps the update pending until Google confirms it is live."
+            {...publishedReplyConfirmation(shown.googleReplyAbsent)}
             cancelLabel="Keep editing"
-            confirmLabel="Confirm & update"
             pendingLabel="Confirming…"
             confirmDisabled={!canSave}
             // The pane keeps the reply it shows while this dialog is open. A
             // refused update re-reads the reply, and once it is no longer
             // `published` the pane's edit target is not live and this editor
             // goes, with the dialog drawn inside it.
-            onOpenChange={holdReply}
+            onOpenChange={(open) => {
+              setConfirmation(open ? reply : null)
+              holdReply(open)
+            }}
             // A refused update stays in the dialog (the edit mutation passes no
             // toast) and the caller closes the editor only after a save resolves.
-            onConfirm={() => onSave(text)}
-          />
+            onConfirm={() =>
+              shown.googleReplyAbsent
+                ? onSave(text, shown.googleReplyRemovalRevision)
+                : onSave(text)
+            }
+          >
+            {shown.googleReplyAbsent && (
+              <p className="break-words whitespace-pre-wrap">{text}</p>
+            )}
+          </ConfirmationDialog>
         }
       />
     </div>

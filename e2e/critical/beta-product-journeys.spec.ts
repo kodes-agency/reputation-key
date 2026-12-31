@@ -1057,6 +1057,17 @@ test.describe('Critical: beta-local-1 product journeys', () => {
     await expect(
       page.getByRole('heading', { level: 1, name: 'Portal goal results' }),
     ).toBeVisible()
+    const comparison = page.getByRole('table', { name: 'Actual and target by month' })
+    const group = comparison.getByRole('row').filter({ hasText: groupName })
+    const month = group.getByRole('button', {
+      name: new RegExp(
+        `Scans, .+, ${qualifiedScanCount} of ${scanGoalTarget}, Missed by ${scanGoalTarget - qualifiedScanCount}`,
+        'i',
+      ),
+    })
+    await expect(month).toHaveCount(1)
+    await month.click()
+    await expect(page).toHaveURL(/[?&]monthResult=/)
     const resultRow = page
       .locator('[data-slot="portal-goal-results-goal"]')
       .filter({ has: page.getByRole('heading', { level: 2, name: activeGoalName }) })
@@ -1079,7 +1090,11 @@ test.describe('Critical: beta-local-1 product journeys', () => {
     // P2 has no goal with a month, as on a first visit: the Goals page shows no
     // way to every month's result (PG-18), and no results of its own.
     await expect(page.getByRole('heading', { level: 1, name: 'Goals' })).toBeVisible()
-    await expect(page.getByRole('link', { name: 'All monthly results' })).toHaveCount(0)
+    await expect(
+      page.getByRole('link', { name: /^(All monthly results|Monthly results)$/i }),
+    ).toHaveCount(0)
+    await expect(comparison).toHaveCount(0)
+    await expect(page.getByText(groupName, { exact: true })).toHaveCount(0)
     await expect(page.locator('[data-slot="portal-goal-results-goal"]')).toHaveCount(0)
     await page.goto(`/properties/${seed.p3PropertyId}/goals/${governedGoalId}`)
     await expect(page.getByText(/doesn't exist|not found/i).first()).toBeVisible()
@@ -1490,10 +1505,13 @@ test.describe('Critical: beta-local-1 product journeys', () => {
     page,
   }) => {
     await signIn(page, seed.email, seed.password, BASE_ORIGIN, '/settings/profile')
-    // Timezone and date format are the person's clock, set on Profile (D6).
-    await expect(page.getByRole('combobox', { name: 'Timezone' })).toBeVisible()
+    // Both personal edits are reachable from Profile and have reloadable addresses.
     await waitForHydration(page)
-    const nameInput = page.getByLabel('Name')
+    await clickWhenReady(page.getByRole('link', { name: /^Time zone/u }))
+    await expect(page.getByRole('combobox', { name: 'Timezone' })).toBeVisible()
+    await clickWhenReady(page.getByRole('link', { name: 'Back to profile' }))
+    await clickWhenReady(page.getByRole('link', { name: /^Edit profile/u }))
+    const nameInput = page.getByLabel('Name', { exact: true })
     // The name is shared suite state: a failure inside must not leave it changed.
     try {
       await nameInput.fill(`${seed.managerName} Persisted`)
@@ -1621,17 +1639,17 @@ test.describe('Critical: beta-local-1 product journeys', () => {
     try {
       await signIn(page, seed.email, seed.password, BASE_ORIGIN, '/settings/security')
       await waitForHydration(page)
-      await page.getByLabel('Current password').fill(seed.password)
+      await page.getByLabel('Current password', { exact: true }).fill(seed.password)
       await page.getByLabel('New password', { exact: true }).fill(temporaryPassword)
       await page.getByLabel('Confirm new password').fill(temporaryPassword)
       await clickWhenReady(page.getByRole('button', { name: 'Update password' }))
       await expect(page.getByText('Password updated')).toBeVisible()
       // The form resets after the save resolves; a refill before that is wiped
       // and the second submit would send nothing.
-      await expect(page.getByLabel('Current password')).toHaveValue('')
+      await expect(page.getByLabel('Current password', { exact: true })).toHaveValue('')
       await expect(page.getByLabel('New password', { exact: true })).toHaveValue('')
       await expect(page.getByLabel('Confirm new password')).toHaveValue('')
-      await page.getByLabel('Current password').fill(temporaryPassword)
+      await page.getByLabel('Current password', { exact: true }).fill(temporaryPassword)
       await page.getByLabel('New password', { exact: true }).fill(seed.password)
       await page.getByLabel('Confirm new password').fill(seed.password)
       const passwordRestore = page.waitForResponse(
@@ -1705,6 +1723,11 @@ test.describe('Critical: beta-local-1 product journeys', () => {
       inviteDialog.getByText('Account Admins can access every property.'),
     ).toBeVisible()
     await inviteDialog.getByRole('radio', { name: /property manager/i }).click()
+    await expect(
+      inviteDialog.getByRole('button', { name: /send invitation/i }),
+    ).toBeDisabled()
+    await inviteDialog.getByRole('combobox', { name: 'Add a property' }).click()
+    await page.getByRole('option').first().click()
     await clickWhenReady(inviteDialog.getByRole('button', { name: /send invitation/i }))
     await expect(page.getByText(inviteEmail, { exact: true })).toBeVisible()
     await page.reload()
@@ -1850,7 +1873,9 @@ test.describe('Critical: beta-local-1 product journeys', () => {
     // be asserted here is now a property of the page rather than the link, and
     // the scorecard's caption states it, with whose rating it is (decision 16).
     await expect(page).toHaveURL(new RegExp(`/properties/${seed.p1PropertyId}$`))
-    await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible()
+    await expect(
+      page.getByRole('heading', { name: 'Daily brief', level: 1 }),
+    ).toBeVisible()
     await expect(
       page.getByText(
         'Last 30 days against the 30 before (profile views: 28 against 28) · the rating is Google’s own.',

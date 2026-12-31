@@ -10,6 +10,7 @@ const own = {
   propertyName: 'Harbor',
   propertyActive: true,
   portalState: 'live' as const,
+  codeVersion: 1,
   colleagueListEnabled: false,
   timezone: 'Europe/Sofia',
   countryCode: 'BG',

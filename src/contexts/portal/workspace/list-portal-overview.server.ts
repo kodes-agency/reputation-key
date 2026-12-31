@@ -50,7 +50,10 @@ export type ListPortalOverviewInput = Readonly<
 export type ListPortalOverviewDeps = Readonly<{
   portalRepo: Pick<PortalRepository, 'list' | 'listByProperty'>
   portalHealthRepo: Pick<PortalHealthRepository, 'listCurrentForPortals'>
-  publicationRepo: Pick<PortalPublicationRepository, 'countOpenPendingContentChanges'>
+  publicationRepo: Pick<
+    PortalPublicationRepository,
+    'countOpenPendingContentChanges' | 'listPortalsWithChangedDestination'
+  >
   portalGroupRepo: Pick<PortalGroupRepository, 'listGroupsForPortals'>
   managerRepo: Pick<PortalResponsibleManagerRepository, 'listActiveForPortals'>
   portalTokenRepo: Pick<PortalTokenRepository, 'findResolvableSummariesForPortals'>
@@ -75,7 +78,7 @@ export type PortalOverviewRow = Readonly<{
   additionalGuestLocales: readonly GuestLocale[]
   /** Null until Health has been derived for the Portal once. */
   health: PortalHealth | null
-  /** Page changes made since the live version, not yet published. */
+  /** Pending page edits and a verified Google destination awaiting publication. */
   pendingChangeCount: number
   group: Readonly<{ id: PortalGroupId; name: string }> | null
   /** Sorted; empty means nobody is responsible for the Portal yet. */
@@ -122,21 +125,32 @@ export const listPortalOverview =
 
     const portalIds = portals.map((portal) => portal.id)
     const asOf = deps.clock()
-    const [healths, pending, groups, managers, tokens, lookSources] = await Promise.all([
-      deps.portalHealthRepo.listCurrentForPortals(ctx.organizationId, portalIds),
-      deps.publicationRepo.countOpenPendingContentChanges(ctx.organizationId, portalIds),
-      deps.portalGroupRepo.listGroupsForPortals(ctx.organizationId, portalIds, asOf),
-      deps.managerRepo.listActiveForPortals(ctx.organizationId, portalIds),
-      deps.portalTokenRepo.findResolvableSummariesForPortals(
-        ctx.organizationId,
-        portalIds,
-        asOf,
-      ),
-      deps.portalLookRepo.listSourcesForPortals(
-        ctx.organizationId,
-        portals.map((portal) => ({ propertyId: portal.propertyId, portalId: portal.id })),
-      ),
-    ])
+    const [healths, pending, changedDestinations, groups, managers, tokens, lookSources] =
+      await Promise.all([
+        deps.portalHealthRepo.listCurrentForPortals(ctx.organizationId, portalIds),
+        deps.publicationRepo.countOpenPendingContentChanges(
+          ctx.organizationId,
+          portalIds,
+        ),
+        deps.publicationRepo.listPortalsWithChangedDestination(
+          ctx.organizationId,
+          portalIds,
+        ),
+        deps.portalGroupRepo.listGroupsForPortals(ctx.organizationId, portalIds, asOf),
+        deps.managerRepo.listActiveForPortals(ctx.organizationId, portalIds),
+        deps.portalTokenRepo.findResolvableSummariesForPortals(
+          ctx.organizationId,
+          portalIds,
+          asOf,
+        ),
+        deps.portalLookRepo.listSourcesForPortals(
+          ctx.organizationId,
+          portals.map((portal) => ({
+            propertyId: portal.propertyId,
+            portalId: portal.id,
+          })),
+        ),
+      ])
     const healthByPortal = indexByPortal(healths)
     const pendingByPortal = indexByPortal(pending)
     const groupByPortalId = indexByPortal(groups)
@@ -159,7 +173,9 @@ export const listPortalOverview =
         primaryGuestLocale: portal.primaryGuestLocale,
         additionalGuestLocales: portal.additionalGuestLocales,
         health: health ? { status: health.status, reason: health.reason } : null,
-        pendingChangeCount: pendingByPortal.get(portal.id)?.count ?? 0,
+        pendingChangeCount:
+          (pendingByPortal.get(portal.id)?.count ?? 0) +
+          Number(changedDestinations.has(portal.id)),
         group: group ? { id: group.id, name: group.name } : null,
         responsibleManagerUserIds: (managersByPortal.get(portal.id) ?? [])
           .map((manager) => manager.userId)

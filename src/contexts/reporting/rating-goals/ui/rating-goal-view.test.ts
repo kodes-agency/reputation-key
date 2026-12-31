@@ -3,6 +3,7 @@
 // Google review only, and a forecast that is a duration, never a date.
 import { describe, expect, it } from 'vitest'
 import {
+  canSummarizeRatingGoal,
   changeText,
   googleShows,
   historyEntryView,
@@ -18,6 +19,8 @@ import {
 import {
   CARD,
   CARD_REACHED,
+  CARD_KEEP,
+  CARD_JUST_SET,
   FIXTURE_NOW,
   FIXTURE_TIMEZONE,
   HISTORY,
@@ -205,5 +208,25 @@ describe('the change log', () => {
     expect(changeText({ ...quality, oldValue: '45', newValue: null })).toBe(
       'New reviews average 4.5★ → none',
     )
+  })
+})
+
+describe('the Goals overview', () => {
+  it('summarizes an active climb with a current Google reading', () => {
+    expect(canSummarizeRatingGoal(CARD)).toBe(true)
+    expect(canSummarizeRatingGoal(CARD_JUST_SET)).toBe(true)
+  })
+  it('keeps stale figures, warnings and other modes in the full card', () => {
+    for (const card of [
+      CARD_REACHED,
+      CARD_KEEP,
+      undefined,
+      null,
+      { ...CARD, google: null },
+      { ...CARD, google: { ...CARD.google!, current: false } },
+      { ...CARD, status: 'waiting_for_google' as const },
+      { ...CARD, status: 'reviews_too_low' as const },
+    ])
+      expect(canSummarizeRatingGoal(card)).toBe(false)
   })
 })

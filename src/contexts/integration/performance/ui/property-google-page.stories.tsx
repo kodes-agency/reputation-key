@@ -3,7 +3,7 @@
 // whole report inside its 320 and 390 px layouts, and has no second range.
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
+import { expect, userEvent } from 'storybook/test'
 import { AuthedRouterDecorator } from '../../../../../.storybook/AuthedRouterDecorator'
 import type {
   getPropertyGooglePerformance,
@@ -19,6 +19,7 @@ const property = {
   id: '11111111-1111-4111-8111-111111111111',
   name: 'Harborline Suites',
   timezone: 'America/New_York',
+  lifecycleState: 'active' as const,
 }
 
 const renewLease = (async () => ({
@@ -90,7 +91,7 @@ type Story = StoryObj<typeof Page>
 export const Default: Story = {
   play: async ({ canvas }) => {
     expect(
-      canvas.getByRole('heading', { name: 'Google Business Profile', level: 1 }),
+      canvas.getByRole('heading', { name: 'Google profile', level: 1 }),
     ).toBeVisible()
     expect(canvas.getAllByRole('radiogroup', { name: 'Time range' })).toHaveLength(1)
     expect(canvas.queryByText(/provides up to/)).toBeNull()
@@ -110,6 +111,43 @@ export const UnavailableWithCta: Story = {
   },
 }
 
+export const AccountNeedsReconnection: Story = {
+  args: {
+    performanceFns: {
+      getPerformance: (async () => ({
+        status: 'unavailable',
+        reason: 'reauthentication_required',
+        action: 'reauthenticate',
+      })) as unknown as typeof getPropertyGooglePerformance,
+      renewLease,
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.findByText(/Reconnect Google to restore access/),
+    ).resolves.toBeVisible()
+    await expect(canvas.getByRole('link', { name: 'Open integrations' })).toHaveAttribute(
+      'href',
+      '/settings/integrations',
+    )
+    await expect(
+      canvas.getByRole('link', { name: 'Connection settings' }),
+    ).toHaveAttribute('href', `/properties/${property.id}/settings/google`)
+  },
+}
+
+export const SuspendedProperty: Story = {
+  args: { property: { ...property, lifecycleState: 'suspended' } },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText(/paused while this property is suspended/i),
+    ).toBeVisible()
+    await expect(canvas.queryByRole('radiogroup', { name: 'Time range' })).toBeNull()
+    await userEvent.click(canvas.getByRole('tab', { name: 'Profile details' }))
+    await expect(canvas.getByText(property.timezone)).toBeVisible()
+  },
+}
+
 export const Compact320: Story = {
   parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
   play: async ({ canvas }) => {
@@ -125,5 +163,18 @@ export const Compact390: Story = {
     await expect(
       canvas.findByText('Is your profile being seen more?'),
     ).resolves.toBeVisible()
+  },
+}
+export const ListingDetails: Story = {
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('tab', { name: 'Profile details' }))
+    expect(canvas.getByRole('link', { name: 'Connection settings' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/settings/google'),
+    )
+    expect(canvas.getByText('Time zone')).toBeVisible()
+    expect(canvas.getByRole('heading', { name: 'Worth checking' })).toBeVisible()
+    await userEvent.click(canvas.getByRole('tab', { name: 'Performance' }))
+    expect(await canvas.findByText('What did they search for?')).toBeVisible()
   },
 }

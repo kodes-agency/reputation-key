@@ -139,6 +139,9 @@ function setup(
     useCase: getPortalPublicationHistory({
       portalRepo,
       publicationRepo,
+      propertyGoogleReviewDestinationApi: {
+        getGoogleReviewDestination: async () => destination,
+      },
       staffPublicApi: peopleApi(options?.accessible ?? null),
     }),
     publicationRepo,
@@ -193,6 +196,9 @@ function setupLocalized(options?: Readonly<{ workingDisplayName?: string }>) {
   return getPortalPublicationHistory({
     portalRepo,
     publicationRepo,
+    propertyGoogleReviewDestinationApi: {
+      getGoogleReviewDestination: async () => destination,
+    },
     staffPublicApi: peopleApi(),
   })
 }

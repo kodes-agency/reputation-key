@@ -226,6 +226,7 @@ export const recordScanFn = createServerFn({ method: 'POST' })
 
 const publicPortalSchema = z.object({
   token: z.string().min(1).max(256),
+  readMode: z.enum(['refresh', 'verify']).optional(),
   locale: guestLocaleSchema.optional(),
 })
 
@@ -303,14 +304,35 @@ export const getPublicPortal = createServerFn({ method: 'GET' })
               404,
             )
           }
+          // A delayed receipt may arrive after another Portal has opened.
+          // Its verification must never replace that visit or its language.
+          // A normal refresh may renew an expired visit. Verification of a
+          // replacement never issues one, even if cookies are disabled.
           if (!session) {
+            const cookies = requestHeaders?.get('cookie') ?? ''
+            if (
+              data.readMode === 'verify' ||
+              (data.readMode === 'refresh' &&
+                useCases.guestSessions.hasActiveVisit(cookies))
+            ) {
+              throwContextError(
+                'GuestError',
+                { code: 'invalid_session', message: 'Guest visit ended' },
+                400,
+              )
+            }
             const issued = useCases.guestSessions.issue(
               scope,
               portal.localization.selectedLocale,
+              cookies,
+              data.readMode,
             )
             session = issued.session
             setResponseHeader('Set-Cookie', [...issued.cookies])
-          } else if (session.guestLocale !== portal.localization.selectedLocale) {
+          } else if (
+            !data.readMode &&
+            session.guestLocale !== portal.localization.selectedLocale
+          ) {
             const selected = useCases.guestSessions.selectLocale(
               session,
               portal.localization.selectedLocale,

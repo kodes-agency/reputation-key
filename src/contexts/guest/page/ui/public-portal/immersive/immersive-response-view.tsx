@@ -18,6 +18,14 @@ export type {
   YourResponseActions,
 } from './immersive-response-types'
 
+export function ImmersiveResponseStyles() {
+  return (
+    <style href={IMMERSIVE_RESPONSE_STYLE_HREF} precedence="default">
+      {IMMERSIVE_RESPONSE_CSS}
+    </style>
+  )
+}
+
 /**
  * The response area of the Immersive Hub, a pure view of its props. Before a
  * rating it is the rating card, or the Google card on a published direct
@@ -34,9 +42,7 @@ export type {
 export function ImmersiveResponseView(props: ImmersiveResponseViewProps) {
   return (
     <>
-      <style href={IMMERSIVE_RESPONSE_STYLE_HREF} precedence="default">
-        {IMMERSIVE_RESPONSE_CSS}
-      </style>
+      <ImmersiveResponseStyles />
       <ResponseBody {...props} />
     </>
   )

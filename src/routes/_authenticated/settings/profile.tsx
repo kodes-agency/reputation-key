@@ -1,3 +1,4 @@
+import { z } from 'zod/v4'
 import { tenantScope } from '#/shared/queries/tenant-scope'
 import { useTenantScope } from '#/shared/hooks/useTenantScope'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
@@ -24,6 +25,9 @@ import { invalidateShellContext } from '#/shared/queries/shell-context-cache'
 const NO_ACTIVE_ORGANIZATION = 'no-active-organization'
 
 export const Route = createFileRoute('/_authenticated/settings/profile')({
+  validateSearch: z.object({
+    edit: z.enum(['details', 'format']).optional().catch(undefined),
+  }),
   staticData: { page: { title: 'Profile', tier: 'narrow', under: 'settings' } },
   loader: async ({ context }) => {
     // Awaited, so the server renders the card the client hydrates: rendering
@@ -44,6 +48,7 @@ function ProfileSettings() {
   const scope = useTenantScope()
   const { notificationKeys, identityKeys } = createKeys(scope)
   const ctx = Route.useRouteContext()
+  const { edit } = Route.useSearch()
   const router = useRouter()
   const queryClient = useQueryClient()
   const organizationId = ctx.activeOrganization?.id ?? NO_ACTIVE_ORGANIZATION
@@ -96,30 +101,36 @@ function ProfileSettings() {
     <>
       <PageHeader
         title="Profile"
-        description="Manage your name, email, avatar, timezone and date format."
+        description="Your name and avatar are shared across properties. Your time zone and date format apply to you."
         breadcrumbs={trailCrumbs('settings', {}, 'Profile')}
       />
       <div className="mt-6 space-y-6">
         <ProfileSettingsPage
           user={ctx.user}
+          role={ctx.role}
+          edit={edit}
           updateProfile={updateProfile}
           updateUserImage={updateUserImage}
           removeUserImage={removeUserImage}
           requestAvatarUpload={requestUpload}
           finalizeAvatarUpload={finalizeUpload}
+          clock={ctx.activeOrganization ? userSettings.data : null}
+          formatting={
+            ctx.activeOrganization && userSettings.data !== null ? (
+              <TimezoneAndFormatCard
+                settings={userSettings.data}
+                failed={
+                  userSettings.errorUpdateCount > 0 && userSettings.data === undefined
+                }
+                retrying={userSettings.isFetching}
+                onRetry={() => void userSettings.refetch()}
+                organizationId={ctx.activeOrganization.id}
+                organizationName={ctx.activeOrganization.name}
+                updateUserSettings={updateUserSettings}
+              />
+            ) : null
+          }
         />
-        {/* The server answers null without an Organization context. */}
-        {ctx.activeOrganization && userSettings.data !== null ? (
-          <TimezoneAndFormatCard
-            settings={userSettings.data}
-            failed={userSettings.errorUpdateCount > 0 && userSettings.data === undefined}
-            retrying={userSettings.isFetching}
-            onRetry={() => void userSettings.refetch()}
-            organizationId={ctx.activeOrganization.id}
-            organizationName={ctx.activeOrganization.name}
-            updateUserSettings={updateUserSettings}
-          />
-        ) : null}
       </div>
     </>
   )

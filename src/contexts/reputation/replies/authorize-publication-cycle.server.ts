@@ -18,6 +18,10 @@ import {
 import type { ReplyCommand } from '../domain/reply-command-preconditions'
 import { googleReplyTextDigest } from '../domain/google-reply-observation'
 import {
+  permitsReplyPublication,
+  removalRevisionOf,
+} from '../publication/google-reply-observation-fence.server'
+import {
   deliveryForPublication,
   publicationTime,
   type PublicationChecks,
@@ -96,15 +100,12 @@ export function assertPublicationIntentMatchesCycle(
 }
 
 function authorizationFenceIsCurrent(
-  fence: Readonly<{
-    sourceEpoch: number
-    materialReviewRevision: number
-    baseObservationRevision: number
-  }>,
+  fence: PublicationAuthorizationFacts['publicationIntent'],
   scope: LockedReplyTruthScope,
 ): boolean {
   const { review, head } = scope
   return (
+    permitsReplyPublication(head, fence.replyId) &&
     review.sourceContentState === 'active' &&
     review.sourceEpoch === fence.sourceEpoch &&
     review.materialReviewRevision === fence.materialReviewRevision &&
@@ -128,6 +129,7 @@ export type PublicationCycleInput = Readonly<{
   command: Extract<ReplyCommand, 'approve' | 'retry_publication' | 'edit_published'>
   intent: PublicationAuthorizationFacts['publicationIntent']
   reviewed?: ReviewedInput | EditPublishedReplyCommand['reviewed']
+  expectedRemovalRevision?: number
   publicationCycle: number
   updates: ConditionalReplyUpdate
   occurredAt: Date
@@ -155,6 +157,9 @@ async function checkPublicationAuthorization(
     propertyId: intent.propertyId,
   })
   if (!scope || !authorizationFenceIsCurrent(intent, scope)) return null
+  const removalRevision = removalRevisionOf(scope.head)
+  if (command === 'edit_published' && input.expectedRemovalRevision !== removalRevision)
+    return null
   const actorAllowed = await publicationActorAuthority(tx, {
     organizationId: reply.organizationId,
     propertyId: intent.propertyId,
@@ -174,7 +179,7 @@ async function checkPublicationAuthorization(
           updates,
         )
       : null
-  return checks && !approval ? null : { approval }
+  return checks && !approval ? null : { approval, absent: removalRevision !== undefined }
 }
 
 /**
@@ -191,7 +196,7 @@ export async function authorizePublicationCycle(
   const checked = await checkPublicationAuthorization(tx, authorizer, input)
   if (!checked) return null
   const { approval } = checked
-  if (approval?.unchanged) return reply
+  if (approval?.unchanged && !checked.absent) return reply
   const row = await guardedReplyUpdate(
     tx,
     reply,

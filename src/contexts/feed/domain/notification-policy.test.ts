@@ -16,6 +16,7 @@ const LATER = new Date('2026-01-01T09:00:00.000Z')
 const unread = (
   payload: Record<string, unknown>,
   type: Notification['type'] = 'inbox.escalated',
+  scope: Partial<Pick<Notification, 'propertyId' | 'resourceType' | 'resourceId'>> = {},
 ): Notification => {
   const result = createNotification(
     {
@@ -28,6 +29,7 @@ const unread = (
       resourceId: 'item-1',
       eventId: 'event-1',
       payload,
+      ...scope,
     },
     () => NOW,
   )
@@ -142,6 +144,29 @@ describe('notification policy', () => {
       expect(bumped.body).toContain(body)
     },
   )
+
+  // Switching a manager back to staff only names no role. An unread notice from
+  // the earlier promotion must not keep saying they are a manager.
+  it('stops naming an earlier role once a later change names none', () => {
+    const bumped = applyCoalescence(
+      unread(
+        { organizationName: 'Riverside Group', memberRole: 'property_manager' },
+        'account.organization_role_changed',
+        { propertyId: null, resourceType: 'organization', resourceId: 'org-1' },
+      ),
+      { organizationName: 'Riverside Group' },
+      LATER,
+    )
+
+    expect(bumped.payload).toEqual({
+      organizationName: 'Riverside Group',
+      occurrences: 2,
+    })
+    expect(bumped.body).toContain(
+      'Your account permissions for this organization were updated.',
+    )
+    expect(bumped.body).not.toContain('Property Manager')
+  })
 
   // Both occurrence facts go in the same merge: a repeat that named no cause
   // and measured no wait keeps neither from the earlier event.

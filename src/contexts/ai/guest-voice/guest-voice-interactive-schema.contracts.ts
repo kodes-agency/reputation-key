@@ -345,6 +345,17 @@ const issueCardFields = {
   causeRows: z.array(causeRowSchema).max(CARD_CAUSE_ROWS),
 }
 const periodReadFields = {
+  dailyConcern: z
+    .union([
+      z.enum(['checking', 'unavailable']),
+      z.strictObject({
+        key: z.string(),
+        openCount: positiveCount,
+        lastLocalDate: localDate,
+      }),
+    ])
+    .nullable()
+    .optional(),
   contract: marker,
   window: windowSchema,
   coverage: coverageSchema,
@@ -441,6 +452,7 @@ export const guestVoicePageSchema: z.ZodType<GuestVoicePageRead> = z.discriminat
 
 // ─── Detail ──────────────────────────────────────────────────────────────────────────
 const concernTargetSchema = z.strictObject({
+  openOnly: z.literal(true).optional(),
   kind: z.literal('concern'),
   issueId: itemId.nullable(),
   reason: reasonSchema,
@@ -462,7 +474,21 @@ const supportMonthSchema = z.strictObject({
 /** The legacy quote list: always present, always empty. */
 const noLiveEvidence = z.tuple([])
 
+// In a URL, ~ separates the membership digest from an inline or saved selection.
+export const reviewSetRevision = z.union([
+  z.string().regex(/^[a-f0-9]{64}$/u),
+  z.string().regex(/^[a-f0-9]{64}~[A-Za-z0-9_-]{2,1667}$/u),
+])
+const reviewSet = z
+  .strictObject({
+    pinned: z.literal(true).optional(),
+    revision: reviewSetRevision,
+    range: z.enum(GUEST_VOICE_RANGES).exclude(['all']),
+  })
+  .optional()
+
 const issueDetailSchema = z.strictObject({
+  reviewSet,
   kind: z.literal('issue'),
   issueId: itemId,
   sense: senseSchema,
@@ -488,6 +514,7 @@ const issueDetailSchema = z.strictObject({
   liveEvidence: noLiveEvidence,
 })
 const concernDetailSchema = z.strictObject({
+  reviewSet,
   kind: z.literal('concern'),
   target: concernTargetSchema,
   title: z.string(),
@@ -507,6 +534,7 @@ const topicIssueRowSchema = z.strictObject({
   causeRows: z.array(causeRowSchema),
 })
 const topicDetailSchema = z.strictObject({
+  reviewSet,
   kind: z.literal('topic'),
   topic: topicSchema,
   assessment: assessmentSchema,
@@ -565,7 +593,14 @@ const keyHead = [
   z.enum(GUEST_VOICE_RANGES).exclude(['all']),
 ] as const
 
-export const guestVoicePageKeySchema = z.tuple([...keyHead, z.literal('page')])
+const pageHead = [...keyHead, z.literal('page')] as const
+export const guestVoicePageKeySchema = z.union([
+  z.tuple(pageHead),
+  z.tuple([
+    ...pageHead,
+    z.strictObject({ startLocalDate: localDate, endLocalDate: localDate }),
+  ]),
+])
 
 export const guestVoiceDetailKeySchema = z.tuple([
   ...keyHead,

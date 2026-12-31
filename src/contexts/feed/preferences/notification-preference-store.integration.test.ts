@@ -58,6 +58,18 @@ const categoryDefault = (
   ...overrides,
 })
 
+async function clearCategory(
+  db: Database,
+  user: string,
+  org: string,
+  property: string,
+  category: NotificationPreference['category'],
+) {
+  for (const channel of ['in_app', 'email'] as const) {
+    await store.deletePropertyPreference(db, user, org, property, category, channel)
+  }
+}
+
 describe.sequential('notification preference repository (real PostgreSQL)', () => {
   let lease: TestLease
   let db: Database
@@ -340,7 +352,22 @@ describe.sequential('personal notification delivery (real PostgreSQL)', () => {
       updatedAt: CREATED,
     })
 
-    await store.clearPropertyDeliveryWindow(db, USER, ORG, PROPERTY)
+    const reviewed = {
+      updatedAt: CREATED.toISOString(),
+      quietHoursStart: '22:00',
+      quietHoursEnd: '07:00',
+      urgentBypassEnabled: false,
+    }
+    await expect(
+      store.followPersonalWindow(db, USER, ORG, PROPERTY, {
+        ...reviewed,
+        urgentBypassEnabled: true,
+      }),
+    ).rejects.toMatchObject({ code: 'invalid_input' })
+    await expect(store.findPropertyDeliveryWindows(db, USER, ORG)).resolves.toHaveLength(
+      1,
+    )
+    await store.followPersonalWindow(db, USER, ORG, PROPERTY, reviewed)
 
     await expect(
       store.resolveDeliveryWindow(db, USER, ORG, PROPERTY),
@@ -515,16 +542,10 @@ describe.sequential('personal notification delivery (real PostgreSQL)', () => {
         'email',
       ),
     ).resolves.toEqual({ enabled: false, cadence: 'daily' })
-    await store.resetPropertyCategory(
-      db,
-      USER,
-      ORG,
-      OTHER_PROPERTY,
-      'workflow_collaboration',
-    )
+    await clearCategory(db, USER, ORG, OTHER_PROPERTY, 'workflow_collaboration')
   })
 
-  it("resets one property's own settings for a category, both channels", async () => {
+  it('resets only the reviewed channel and refuses a later mute or default change', async () => {
     await store.upsert(
       db,
       preference({
@@ -547,13 +568,50 @@ describe.sequential('personal notification delivery (real PostgreSQL)', () => {
       }),
     )
 
-    await store.resetPropertyCategory(db, USER, ORG, PROPERTY, 'workflow_collaboration')
+    const reviewed = {
+      propertyId: PROPERTY,
+      category: 'workflow_collaboration',
+      channel: 'in_app',
+      preferenceId: '84000000-0000-4000-8000-00000000000e',
+      updatedAt: CREATED.toISOString(),
+      defaultUpdatedAt: null,
+    } as const
+    await store.upsertEnabled(db, preference({ enabled: false, updatedAt: MUTED }))
+    await expect(
+      store.resetPropertyCategory(db, USER, ORG, reviewed),
+    ).rejects.toMatchObject({ code: 'invalid_input' })
+    await store.saveCategoryDefault(db, categoryDefault({ channel: 'in_app' }), null)
+    const muted = { ...reviewed, updatedAt: MUTED.toISOString() }
+    await expect(store.resetPropertyCategory(db, USER, ORG, muted)).rejects.toMatchObject(
+      { code: 'invalid_input' },
+    )
+    const confirmed = { ...muted, defaultUpdatedAt: CREATED.toISOString() }
+    await expect(
+      store.resetPropertyCategory(db, 'another', ORG, confirmed),
+    ).rejects.toMatchObject({ code: 'invalid_input' })
+    await expect(
+      store.resetPropertyCategory(db, USER, 'another', confirmed),
+    ).rejects.toMatchObject({ code: 'invalid_input' })
+    await store.resetPropertyCategory(db, USER, ORG, confirmed)
+    expect(await store.findByUser(db, USER, ORG)).toHaveLength(2)
+    const [email] = (await store.findByUser(db, USER, ORG)).filter(
+      (row) => row.channel === 'email',
+    )
+    const personal = (await store.findCategoryDefaults(db, USER, ORG)).find(
+      (row) => row.channel === 'email',
+    )
+    await store.resetPropertyCategory(db, USER, ORG, {
+      ...reviewed,
+      channel: 'email',
+      preferenceId: email!.id,
+      defaultUpdatedAt: personal?.updatedAt.toISOString() ?? null,
+    })
 
     const left = await store.findByUser(db, USER, ORG)
     expect(left.map((row) => [row.category, row.channel])).toEqual([
       ['recognition', 'in_app'],
     ])
-    await store.resetPropertyCategory(db, USER, ORG, PROPERTY, 'recognition')
+    await clearCategory(db, USER, ORG, PROPERTY, 'recognition')
   })
 
   it('isolates defaults, preference mutations and quiet windows by user and Organization', async () => {
@@ -565,6 +623,12 @@ describe.sequential('personal notification delivery (real PostgreSQL)', () => {
       { user: USER, org: otherOrg, property: otherProperty },
       { user: otherUser, org: ORG, property: PROPERTY },
     ]
+    const reviewed = {
+      updatedAt: CREATED.toISOString(),
+      quietHoursStart: null,
+      quietHoursEnd: null,
+      urgentBypassEnabled: false,
+    }
     await db.insert(properties).values({
       id: otherProperty,
       organizationId: otherOrg,
@@ -634,14 +698,10 @@ describe.sequential('personal notification delivery (real PostgreSQL)', () => {
         'workflow_collaboration',
         'email',
       )
-      await store.resetPropertyCategory(
-        db,
-        USER,
-        ORG,
-        otherProperty,
-        'workflow_collaboration',
-      )
-      await store.clearPropertyDeliveryWindow(db, USER, ORG, otherProperty)
+      await clearCategory(db, USER, ORG, otherProperty, 'workflow_collaboration')
+      await expect(
+        store.followPersonalWindow(db, USER, ORG, otherProperty, reviewed),
+      ).rejects.toMatchObject({ code: 'invalid_input' })
 
       // Applying a default, resetting and undoing a mute must also leave another
       // user's own row at this very Property untouched.
@@ -657,8 +717,8 @@ describe.sequential('personal notification delivery (real PostgreSQL)', () => {
         'email',
       )
       await store.upsert(db, preference({ channel: 'email' }))
-      await store.resetPropertyCategory(db, USER, ORG, PROPERTY, 'workflow_collaboration')
-      await store.clearPropertyDeliveryWindow(db, USER, ORG, PROPERTY)
+      await clearCategory(db, USER, ORG, PROPERTY, 'workflow_collaboration')
+      await store.followPersonalWindow(db, USER, ORG, PROPERTY, reviewed)
       await expect(store.findByUser(db, USER, ORG)).resolves.toEqual([])
       await expect(store.findPropertyDeliveryWindows(db, USER, ORG)).resolves.toEqual([])
 
@@ -698,14 +758,27 @@ describe.sequential('personal notification delivery (real PostgreSQL)', () => {
       }
     } finally {
       for (const scope of scopes) {
-        await store.resetPropertyCategory(
+        await clearCategory(
           db,
           scope.user,
           scope.org,
           scope.property,
           'workflow_collaboration',
         )
-        await store.clearPropertyDeliveryWindow(db, scope.user, scope.org, scope.property)
+        const remaining = await store.findPropertyDeliveryWindows(
+          db,
+          scope.user,
+          scope.org,
+        )
+        if (remaining.some((row) => row.propertyId === scope.property)) {
+          await store.followPersonalWindow(
+            db,
+            scope.user,
+            scope.org,
+            scope.property,
+            reviewed,
+          )
+        }
       }
       await db.delete(properties).where(eq(properties.id, otherProperty))
     }

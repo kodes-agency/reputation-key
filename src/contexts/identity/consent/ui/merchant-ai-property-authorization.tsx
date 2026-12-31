@@ -100,6 +100,7 @@ export function MerchantAiPropertyAuthorization({
     capability: CurrentMerchantAiCapability,
     checked: boolean,
   ) => {
+    setAcknowledged(false)
     setSelectedCapabilities((current) =>
       toggleAiCapability(
         current,

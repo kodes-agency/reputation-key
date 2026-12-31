@@ -126,6 +126,39 @@ function setup(fail?: StaffOnboardingStep, existingMember = false) {
 }
 
 describe('addStaffMember', () => {
+  it('uses the property page digest from creation only in that setup run', async () => {
+    const h = setup('publication')
+    const publish = vi.fn(h.deps.portals.publish)
+    const add = addStaffMember({
+      ...h.deps,
+      portals: {
+        ...h.deps.portals,
+        create: async () => ({ creationDigest: 'as-created' }),
+        publish,
+      },
+    })
+    const first = await add(input, ctx)
+    expect(first.status).toBe('failed')
+    await add(input, ctx)
+    expect(publish.mock.calls).toEqual([
+      [first.portalId, ctx, null, 'as-created'],
+      [first.portalId, ctx, null, undefined],
+    ])
+  })
+
+  it('publishes against the reserved copy source even when a retry omits it', async () => {
+    const h = setup('publication')
+    const publish = vi.fn(h.deps.portals.publish)
+    const add = addStaffMember({ ...h.deps, portals: { ...h.deps.portals, publish } })
+    const first = await add({ ...input, sourcePortalId: 'reception' }, ctx)
+    expect(first.status).toBe('failed')
+    expect((await add(input, ctx)).status).toBe('done')
+    expect(publish.mock.calls).toEqual([
+      [first.portalId, ctx, 'reception', undefined],
+      [first.portalId, ctx, 'reception', undefined],
+    ])
+  })
+
   it('refuses a competing invitation under the address lock before creating anything', async () => {
     const h = setup()
     const store = {

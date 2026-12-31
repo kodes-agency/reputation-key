@@ -1,5 +1,6 @@
 import { type TenantScope } from '#/shared/queries/tenant-scope'
 import { queryOptions } from '@tanstack/react-query'
+import { retainedAccess } from '#/components/layout/route-query-cache'
 import { getMerchantAiAuthorizationFn } from '#/contexts/identity/server/merchant-ai'
 import { listPropertyResponsibleManagers } from '#/contexts/property/server/property-responsible-managers'
 import { getResponseTargetPolicySettingsFn } from '#/contexts/reputation/server/inbox'
@@ -14,6 +15,7 @@ import {
 /** Queries the property settings sections share; each section loads only its own. */
 export const responsibleManagersQuery = (propertyId: string) =>
   queryOptions({
+    ...retainedAccess,
     queryKey: propertyKeys.responsibleManagers(propertyId),
     queryFn: () => listPropertyResponsibleManagers({ data: { propertyId } }),
     staleTime: 30_000,
@@ -40,10 +42,4 @@ export const merchantAiAuthorizationQuery = (scope: TenantScope, propertyId: str
     staleTime: 0,
   })
 
-// Re-exported, not redefined: the people section reads the same members cache as
-// the inbox and portal routes, and a second copy of these options could drift
-// from their key or staleTime without anything noticing.
-export {
-  membersQuery,
-  reviewAnalysisProgressQuery,
-} from '#/routes/-queries/route-queries'
+export { reviewAnalysisProgressQuery } from '#/routes/-queries/route-queries'

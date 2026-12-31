@@ -5,17 +5,17 @@ import { PageHeader } from '#/components/layout/page-header'
 import { NAV_LABEL } from '#/components/layout/nav-labels'
 import { PageShell } from '#/components/layout/page-shell'
 import { SectionNavLayout } from '#/components/ui/section-nav-layout'
-import { PropertySettingsNav } from '#/contexts/property/profile/ui/settings/property-settings-nav'
+import { WorkspaceSettingsNav } from '#/components/layout/workspace-settings-nav'
+import { propertiesQuery } from '#/routes/-queries/route-queries'
+import { partitionWorkspaceProperties } from '#/contexts/property/lifecycle/ui/property-workspace'
 import {
   activePropertySettingsSection,
   propertySettingsHeader,
-  visiblePropertySettingsSections,
 } from '#/contexts/property/profile/ui/settings/property-settings-sections'
 import { PropertySetupStrip } from '#/components/features/property-setup/property-setup-strip'
 import { primeWithinGrace } from '#/routes/-queries/prime-within-grace'
 import { propertyQuery, propertySetupQuery } from '#/routes/-queries/route-queries'
 import { can } from '#/shared/domain/permissions'
-import { usePermissions } from '#/shared/hooks/usePermissions'
 import { useRatingGoalNotNow } from './goals/-rating-goal-not-now'
 
 /**
@@ -57,11 +57,11 @@ export const Route = createFileRoute('/_authenticated/properties/$propertyId/set
 
 function PropertySettingsLayout() {
   const { propertyId } = Route.useParams()
-  const { can: canDo } = usePermissions()
+  const { data: portfolio } = useSuspenseQuery(propertiesQuery)
+  const { workspace } = partitionWorkspaceProperties(portfolio.properties)
   const { data } = useSuspenseQuery(propertyQuery(propertyId))
   const { data: setup } = useQuery(propertySetupQuery(propertyId))
   const notNow = useRatingGoalNotNow(propertyId)
-  const sections = visiblePropertySettingsSections(canDo)
   // The section that is on screen, from the rendered leaf: while the next
   // section loads, the location is already the new one, and the header and the
   // nav would name a section whose page has not arrived.
@@ -77,14 +77,19 @@ function PropertySettingsLayout() {
   })
 
   return (
-    <PageShell>
+    <PageShell tier="dashboard">
       <PageHeader
         title={header.title}
         meta={[data.property.name]}
         breadcrumbs={header.breadcrumbs}
       />
       <SectionNavLayout frame="inline">
-        <PropertySettingsNav propertyId={propertyId} sections={sections} />
+        <WorkspaceSettingsNav
+          // The open property, not its workspace row: an archived or disconnected
+          // property still has settings to read, restore or remove.
+          property={{ id: propertyId, name: data.property.name }}
+          propertyCount={workspace.length}
+        />
         <div className="flex min-w-0 flex-col gap-6">
           <PropertySetupStrip
             propertyId={propertyId}

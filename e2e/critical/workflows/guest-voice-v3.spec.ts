@@ -7,6 +7,7 @@
 //   3. A manager removes a mention that named a person. The review still supports another
 //      finding, which keeps counting it, and none of its words reach Guest voice, in what
 //      is drawn or in what the server sends the page.
+import type { Page } from '@playwright/test'
 import { test, expect } from '../../helpers/error-detection'
 import { expectPhoneLayout } from '../../helpers/phone-layout'
 import { signIn } from '../../helpers/auth'
@@ -23,6 +24,7 @@ import {
   OTHER_BREAKFAST_WORDS,
   seedLoneHealthConcern,
   seedNamedPersonPraise,
+  seedQuietComments,
   setUpV3Fixture,
   seedSmallCheckIn,
   watchResponseText,
@@ -46,7 +48,7 @@ const URGENT_PREFIX = 'e2e-gv3u-'
 const BASE_ORIGIN = process.env.E2E_BASE_URL ?? 'http://localhost:3000'
 const seedState = requireE2eSeedState()
 /** Where Overview keeps Guest voice: the section under its own heading. */
-const OVERVIEW_GUEST_VOICE = 'Guest voice'
+const OVERVIEW_GUEST_VOICE = 'Customer voice'
 
 const AIR_CONDITIONING = mentionOf({
   topic: 'facilities_equipment',
@@ -80,6 +82,13 @@ const RAILING = mentionOf({
 
 /** A review the shared fixture holds as a serious complaint; no journey changes it. */
 const LATE_URGENT_REVIEW = 12
+
+function allFourReviews(page: Page) {
+  return page
+    .getByRole('dialog')
+    .getByRole('link', { name: /Open in Reviews Inbox.*all 4 reviews/u })
+    .first()
+}
 
 async function seedReviews(fixture: V3Fixture): Promise<void> {
   const { seed } = fixture
@@ -154,9 +163,9 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
     })
     await seedSmallCheckIn(small)
     for (const index of [101, 102, 103]) await small.openInboxItem(index)
-    // The four air conditioning reviews and the serious complaint are in the Inbox.
+    // The four air conditioning reviews, three breakfast reviews and the serious complaint are in the Inbox.
     let handled = ''
-    for (const index of [1, 2, 3, 4, LATE_URGENT_REVIEW]) {
+    for (const index of [1, 2, 3, 4, 5, 6, 7, LATE_URGENT_REVIEW]) {
       const itemId = await fixture.openInboxItem(index)
       if (index === 4) handled = itemId
     }
@@ -219,8 +228,26 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
         timeout: 20_000,
       })
     }
+    const topics = page.getByRole('region', { name: 'Explore topics' })
+    await topics.scrollIntoViewIfNeeded()
+    const firstPhoto = topics.locator('img').first()
+    await expect(firstPhoto).toHaveAttribute('loading', 'lazy')
+    await expect(firstPhoto).toHaveAttribute('alt', '')
+    await expect
+      .poll(() =>
+        firstPhoto.evaluate(
+          (node) => node instanceof HTMLImageElement && node.naturalWidth > 0,
+        ),
+      )
+      .toBe(true)
+    await topics.getByRole('radio', { name: 'Praise' }).click()
+    await expect(topics.getByRole('radio', { name: 'Praise' })).toBeChecked()
+    await topics.getByRole('radio', { name: 'Complaints' }).click()
     await expect(page.getByRole('link', { name: /Open the goal/u })).toHaveCount(0)
-    await assertNoAxeViolations(page, 'Guest voice check-in (desktop)')
+    await expect(
+      page.getByRole('heading', { name: 'Customer voice', level: 1 }),
+    ).toBeVisible()
+    await assertNoAxeViolations(page, 'Customer voice check-in (desktop)')
     await expectPhoneLayout(page)
     const opener = page
       .getByRole('button', { name: /Air conditioning.*4 reviews/u })
@@ -246,20 +273,107 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
     await expect(opener).toBeFocused()
     await page.goto(bookmark)
     await expect(page.getByRole('dialog').getByText('With this issue')).toBeVisible()
-    // The default Inbox can omit handled reviews: the action deliberately promises no "all N".
-    await clickWhenReady(
-      page
-        .getByRole('dialog')
-        .getByRole('link', { name: /Search the Inbox for this period.*broader search/u })
-        .first(),
-    )
+    // The full set includes a fourth review beyond the three examples.
+    await clickWhenReady(allFourReviews(page))
     await page.waitForURL(/\/inbox\?/, { timeout: 20_000 })
-    await expect(page).toHaveURL(/issue=[0-9a-f-]{36}/)
-    await expect(page).toHaveURL(/since=\d{4}-\d{2}-\d{2}/)
-    await expect(page).toHaveURL(/until=\d{4}-\d{2}-\d{2}/)
-    await expect(page.getByText('Synthetic reviewer').first()).toBeVisible({
-      timeout: 20_000,
-    })
+    await expect(page).toHaveURL(/voice=/u)
+    await expect(
+      page.getByRole('heading', { name: 'Matching reviews · 4' }),
+    ).toBeVisible()
+    const inbox = page.getByRole('list', { name: 'Inbox items' })
+    await expect(inbox.getByText('Synthetic reviewer')).toHaveCount(4)
+    await page.reload()
+    await expect(inbox.getByText('Synthetic reviewer')).toHaveCount(4)
+    await assertNoAxeViolations(page, 'All four counted reviews in the Inbox')
+    const matchingUrl = page.url()
+    await page.getByRole('button', { name: 'Find a page or property' }).click()
+    const find = page
+      .getByRole('dialog', { name: 'Find a page or property' })
+      .getByRole('combobox')
+    await find.fill('Reviews Inbox')
+    await find.press('Enter')
+    await expect(find).toBeHidden()
+    await expect(page).toHaveURL(matchingUrl)
+    const primary = page.getByRole('navigation', { name: 'Primary navigation' })
+    await primary.getByRole('link', { name: 'Reviews Inbox' }).click()
+    await expect(page).toHaveURL(matchingUrl)
+    await primary.getByRole('link', { name: 'Settings', exact: true }).click()
+    await page.getByRole('link', { name: 'Back to app' }).click()
+    await expect(page).toHaveURL(matchingUrl)
+    await expect(inbox.getByText('Synthetic reviewer')).toHaveCount(4)
+    await page.getByRole('link', { name: 'Back to Customer voice' }).click()
+    await expect(page).toHaveURL(/detail=/u)
+    await expect(page.getByRole('dialog').getByText('With this issue')).toBeVisible()
+  })
+
+  test('Overview opens all four complaints including the one with a reply', async ({
+    page,
+  }) => {
+    await signIn(page, fixture.manager.email, fixture.manager.password, BASE_ORIGIN)
+    await page.goto(`/properties/${fixture.propertyId}`)
+    await clickWhenReady(
+      page.getByRole('link', { name: /Complaints: Air conditioning.*4 reviews/u }),
+    )
+    const matches = allFourReviews(page)
+    await expect(matches).toBeVisible()
+    const finding = page.url()
+    await clickWhenReady(matches)
+    const list = page.getByRole('list', { name: 'Inbox items' })
+    await expect(list.getByText('Synthetic reviewer')).toHaveCount(4)
+    await page.getByRole('link', { name: 'Back to Customer voice' }).click()
+    await expect(page).toHaveURL(finding)
+    await expect(matches).toBeVisible()
+  })
+
+  test('yesterday’s matching review link reopens the current finding without exposing the queue', async ({
+    page,
+  }) => {
+    await signIn(page, fixture.manager.email, fixture.manager.password, BASE_ORIGIN)
+    const propertyPath = `/properties/${fixture.propertyId}/guests`
+    await page.goto(`${propertyPath}?range=30d`)
+    await waitForHydration(page)
+    await clickWhenReady(
+      page.getByRole('button', { name: /Air conditioning.*4 reviews/u }).first(),
+    )
+    const matches = allFourReviews(page)
+    await clickWhenReady(matches)
+    const list = page.getByRole('list', { name: 'Inbox items' })
+    await expect(list.getByText('Synthetic reviewer')).toHaveCount(4)
+
+    await list.getByText('Synthetic reviewer').first().click()
+    await expect(page).toHaveURL(/itemId=/u)
+    await expect(page.getByRole('region', { name: 'Conversation' })).toBeVisible()
+
+    // Keep even the authorized selection. Only the local calendar has advanced.
+    const expired = new URL(page.url())
+    const voice = expired.searchParams.get('voice')
+    if (!voice) throw new Error('Missing matching review scope')
+    expired.searchParams.set(
+      'voice',
+      voice.replace(/\d{4}-\d{2}-\d{2}/gu, (day) => {
+        const date = new Date(`${day}T00:00:00Z`)
+        date.setUTCDate(date.getUTCDate() - 1)
+        return date.toISOString().slice(0, 10)
+      }),
+    )
+    await page.goto(expired.toString())
+    const reopen = page.getByRole('link', { name: 'Reopen Customer voice' })
+    await expect(reopen).toBeVisible()
+    await expect(page).not.toHaveURL(/itemId=/u)
+    await expect(page).toHaveURL(/voice=/u)
+    await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0)
+    await expect(list).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'Conversation' })).toHaveCount(0)
+    await assertNoAxeViolations(page, 'Unavailable matching reviews')
+    await clickWhenReady(reopen)
+    await expect(page.getByRole('dialog').getByText('With this issue')).toBeVisible()
+    const refreshed = new URL(page.url())
+    expect(refreshed.pathname).toBe(propertyPath)
+    expect(refreshed.searchParams.get('range')).toBe('30d')
+    expect(refreshed.searchParams.has('voice')).toBe(false)
+    expect(refreshed.searchParams.has('itemId')).toBe(false)
+    await clickWhenReady(matches)
+    await expect(list.getByText('Synthetic reviewer')).toHaveCount(4)
   })
 
   test('the page holds together on a phone', async ({ page }) => {
@@ -296,11 +410,18 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
         element.scrollTop = element.scrollHeight
       })
     const footer = page.getByRole('dialog').locator('[data-slot="sheet-footer"]')
+    const action = footer.getByRole('link', {
+      name: /Open in Reviews Inbox.*all 4 reviews/u,
+    })
+    await expect(action.locator('svg')).toHaveAttribute('stroke', 'currentColor')
+    await clickWhenReady(action)
     await expect(
-      footer.getByRole('link', {
-        name: /Search the Inbox for this period.*broader search/u,
-      }),
+      page.getByRole('heading', { name: 'Matching reviews · 4' }),
     ).toBeVisible()
+    await expectPhoneLayout(page)
+    await page.getByRole('link', { name: 'Back to Customer voice' }).click()
+    await expect(page).toHaveURL(/range=30d/u)
+    await expect(page.getByRole('dialog').getByText('With this issue')).toBeVisible()
     await page.keyboard.press('Escape')
     const reflow = await page.evaluate(() => ({
       scrollWidth: document.documentElement.scrollWidth,
@@ -347,9 +468,17 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
     await expect(page.getByRole('dialog').getByText('What guests liked')).toBeVisible({
       timeout: 20_000,
     })
+    await clickWhenReady(
+      page
+        .getByRole('dialog')
+        .getByRole('link', { name: /Open in Reviews Inbox.*all 3 reviews/u })
+        .first(),
+    )
     await expect(
-      page.getByRole('dialog').getByRole('link', { name: /Search the Inbox/u }),
-    ).toHaveCount(0)
+      page.getByRole('heading', { name: 'Matching reviews · 3' }),
+    ).toBeVisible()
+    await page.getByRole('link', { name: 'Back to Customer voice' }).click()
+    await expect(page.getByRole('dialog').getByText('What guests liked')).toBeVisible()
     await page.keyboard.press('Escape')
     await page.getByRole('radio', { name: '30 days', exact: true }).click()
     await expect(page).toHaveURL(/range=30d/u)
@@ -373,10 +502,11 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     await signIn(page, fixture.manager.email, fixture.manager.password, BASE_ORIGIN)
     await page.goto(`/properties/${fixture.propertyId}/guests`)
-    await page.getByRole('button', { name: 'Copy team summary' }).click()
+    await waitForHydration(page)
+    await clickWhenReady(page.getByRole('button', { name: 'Copy team summary' }))
     await expect(page.getByRole('button', { name: 'Copied', exact: true })).toBeVisible()
     const note = await page.evaluate(() => navigator.clipboard.readText())
-    expect(note).toContain('Guest voice ·')
+    expect(note).toContain('Customer voice ·')
     expect(note).toContain('What to work on: Facilities and equipment — 4 reviews.')
     expect(note).not.toMatch(/Synthetic reviewer|air conditioning|team_member|https?:/u)
     await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
@@ -522,6 +652,13 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
     // Neither the reply nor the priority takes the report or its link away.
     await page.goto(concern)
     await expect(detail.getByText(/health/iu).first()).toBeVisible({ timeout: 20_000 })
+    await clickWhenReady(
+      detail.getByRole('link', { name: /Open in Reviews Inbox.*1 review/u }).first(),
+    )
+    await expect(
+      page.getByRole('heading', { name: 'Matching reviews · 1' }),
+    ).toBeVisible()
+    await page.getByRole('link', { name: 'Back to Customer voice' }).click()
     await clickWhenReady(detail.locator(`a[href*="${loneItemId}"]`).first())
     await page.waitForURL(new RegExp(`itemId=${loneItemId}`, 'u'), { timeout: 20_000 })
     await expect(page.getByText('Synthetic reviewer').first()).toBeVisible({
@@ -588,5 +725,77 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
     await waitForHydration(page)
     await expectWordsWithheld(page, after, [NAMED_REVIEW_WORDS, 'Quillfeather'])
     after.stop()
+  })
+})
+
+test.describe('A finding across fresh reads', () => {
+  test.use({
+    extraErrorAllowlist: [
+      {
+        id: 'matching-review-access-loss',
+        kind: 'console-error',
+        pattern: /status of 403/u,
+        pagePattern: '/inbox',
+        owner: 'reputation',
+        reason: 'Opening the row must fail after the manager loses the Property grant.',
+        expires: '2027-03-17',
+      },
+    ],
+  })
+
+  test('Comment 60 keeps the dates and a revoked grant hides the rows', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000)
+    const fixture = await setUpV3Fixture({
+      organizationId: seedState.organizationId,
+      prefix: 'e2e-gv3w-',
+      label: 'review-window',
+    })
+    try {
+      for (const index of [1, 2, 3, 4]) {
+        await fixture.seed.addReview({
+          index,
+          rating: 2,
+          reviewedAt: daysAgo(index === 4 ? 40 : index),
+          sentiment: 'negative',
+          mentions: [AIR_CONDITIONING],
+        })
+        await fixture.openInboxItem(index)
+      }
+      const quiet = Array.from({ length: 56 }, (_, i) => i + 5)
+      await seedQuietComments(fixture, quiet)
+      await fixture.seed.seal()
+      await signIn(page, fixture.manager.email, fixture.manager.password, BASE_ORIGIN)
+      await page.goto(`/properties/${fixture.propertyId}`)
+      const name = /Complaints: Air conditioning.*4 reviews/u
+      const chip = page.getByRole('link', { name })
+      await expect(chip).toBeVisible()
+      const href = await chip.getAttribute('href')
+      if (!href) throw new Error('Missing complaint link')
+      const dates = new URL(href, BASE_ORIGIN).searchParams.get('dates')
+      await seedQuietComments(fixture, [61])
+      await fixture.seed.seal()
+      await page.goto(href)
+      await clickWhenReady(allFourReviews(page))
+      const rows = page.getByText('Synthetic reviewer')
+      await expect(rows).toHaveCount(4)
+      const voice = JSON.parse(new URL(page.url()).searchParams.get('voice') ?? 'null')
+      expect(voice.range).toBe('90d')
+      const { startLocalDate, endLocalDate } = voice
+      expect(JSON.parse(dates ?? 'null')).toEqual({ startLocalDate, endLocalDate })
+      const back = page.getByRole('link', { name: 'Back to Customer voice' })
+      const url = new URL((await back.getAttribute('href')) ?? '', BASE_ORIGIN)
+      expect(url.searchParams.get('dates')).toBe(dates)
+      await fixture.revokeManagerAccess()
+      await rows.first().click()
+      const reopen = page.getByRole('link', { name: 'Reopen Customer voice' })
+      await expect(reopen).toBeVisible()
+      await expect(page).not.toHaveURL(/itemId=/u)
+      await expect(rows).toHaveCount(0)
+      await expect(page.getByRole('region', { name: 'Conversation' })).toHaveCount(0)
+    } finally {
+      await fixture.tearDown()
+    }
   })
 })

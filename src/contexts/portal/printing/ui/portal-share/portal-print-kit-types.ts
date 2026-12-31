@@ -22,6 +22,7 @@ export type PortalPrintKitReader = (args: {
 export type DownloadPrintInput = {
   data: {
     portalId: string
+    reviewedPrint?: { liveVersion: number; codeVersion: number }
     piece: PrintPiece
     orientation: PrintOrientation
     look: PrintLook

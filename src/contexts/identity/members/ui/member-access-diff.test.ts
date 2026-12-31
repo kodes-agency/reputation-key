@@ -168,14 +168,14 @@ describe('summarizeAccessChange', () => {
     ])
   })
 
-  it('warns what a revoke costs: the Inbox and the Responsible manager role', () => {
+  it('warns that a revoke ends Inbox access and both kinds of alerts', () => {
     const lines = summarizeAccessChange(
       change({ revokePropertyIds: ['c'] }),
       nameOf,
       'Maria',
     )
     expect(lines[0]).toBe(
-      'Removes access to Burgas. Maria loses its Inbox, and any Responsible manager role there is released.',
+      'Removes access to Burgas. Maria loses its Inbox and stops receiving review alerts and private feedback there.',
     )
   })
 
@@ -187,8 +187,8 @@ describe('summarizeAccessChange', () => {
         'Maria',
       ),
     ).toEqual([
-      'Makes Maria responsible for Sofia: Maria gets its review, feedback and health updates.',
-      'Maria stops being responsible for Varna.',
+      'Adds Maria to review alerts for Sofia.',
+      'Removes Maria from review alerts for Varna.',
     ])
   })
 })

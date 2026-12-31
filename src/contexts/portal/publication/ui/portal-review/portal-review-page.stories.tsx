@@ -1,14 +1,14 @@
 // fallow-ignore-file code-duplication
 // Review & publish (board A9): what guests will see change, the checks, the
 // languages and the 1 star and 5 star pages side by side, with the footer that
-// publishes. The reader stands in for the draft preview; the publish is a spy.
+// publishes. The review includes the exact draft shown in the phones.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { AuthedRouterDecorator } from '../../../../../../.storybook/AuthedRouterDecorator'
 import {
   PREVIEW_DRAFT,
   PREVIEW_DRAFT_ONE_LANGUAGE,
-  previewReader,
+  previewDraftWithPresentation,
 } from '../../../../../components/features/portal/portal-preview/__fixtures__/portal-preview-fixtures'
 import {
   REVIEW_ALL_CLEAR,
@@ -21,6 +21,7 @@ import {
   REVIEW_PROPERTY_ID,
 } from './__fixtures__/portal-review-fixtures'
 import { PortalReviewPage } from './portal-review-page'
+import type { ReviewRead } from '#/components/features/portal/portal-review/use-review-preview'
 
 /** The four languages of board 05; the German and Spanish pages reuse the English one. */
 const FOUR_LANGUAGES = {
@@ -33,6 +34,18 @@ const FOUR_LANGUAGES = {
   },
 } satisfies typeof PREVIEW_DRAFT
 
+function reviewRead(
+  review: ReviewRead['data'],
+  preview: typeof PREVIEW_DRAFT = FOUR_LANGUAGES,
+): ReviewRead {
+  return {
+    data: { ...review, draftPreview: { status: 'ready', preview } },
+    fetchStatus: 'idle',
+    isError: false,
+    refetch: fn(),
+  }
+}
+
 const meta = {
   title: 'Portal/PortalReviewPage',
   component: PortalReviewPage,
@@ -41,12 +54,11 @@ const meta = {
   args: {
     propertyId: REVIEW_PROPERTY_ID,
     portal: REVIEW_PORTAL,
-    review: REVIEW_LIVE_WITH_CHANGES,
+    read: reviewRead(REVIEW_LIVE_WITH_CHANGES),
     timeZone: 'Europe/Sofia',
     viewerId: 'u-me',
     fixPeople: REVIEW_PEOPLE,
     tab: 'page',
-    getPortalPreview: previewReader({ draft: FOUR_LANGUAGES }),
     onPublish: fn(),
     isPublishing: false,
   },
@@ -93,6 +105,7 @@ export const LiveWithChanges: Story = {
     // The footer.
     await expect(canvas.getByText('Publishes as version 6')).toBeVisible()
     await expect(canvas.getByText('Printed codes keep working')).toBeVisible()
+    await pagePhone(canvas, '1★ Poor')
     await expect(canvas.getByRole('button', { name: 'Publish changes' })).toBeEnabled()
     await expect(canvas.getByRole('link', { name: 'Back to editing' })).toBeVisible()
   },
@@ -136,6 +149,33 @@ export const OneStarAndFiveStarPair: Story = {
   },
 }
 
+export const GoogleFirstOnHold: Story = {
+  args: {
+    read: reviewRead(
+      {
+        ...REVIEW_BLOCKED,
+        checks: REVIEW_BLOCKED.checks.map((check) => ({
+          ...check,
+          status: check.code === 'google_destination' ? 'blocked' : 'passed',
+        })),
+      },
+      { ...PREVIEW_DRAFT, skipPrivateRating: true, googleReviewAvailable: false },
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    for (const rating of ['1★ Poor', '5★ Excellent']) {
+      const page = within(await pagePhone(canvas, rating))
+      await expect(
+        page.getByText('Google can’t be opened from here right now'),
+      ).toBeVisible()
+      await expect(page.queryByText('Continue to Google')).toBeNull()
+    }
+    await userEvent.click(canvas.getByRole('button', { name: /See every guest state/ }))
+    await expect(canvas.getByRole('button', { name: 'Arrival' })).toBeVisible()
+  },
+}
+
 /** "Show" brings a change's language into the phones. */
 export const ShowSwitchesLanguage: Story = {
   play: async ({ canvasElement }) => {
@@ -146,7 +186,10 @@ export const ShowSwitchesLanguage: Story = {
         name: /Show on the page: Welcome · reworded the Spanish/,
       }),
     )
-    await waitFor(() => expect(canvas.getByRole('radio', { name: /ES/ })).toBeChecked())
+    await waitFor(
+      () => expect(canvas.getByRole('radio', { name: /ES/ })).toBeChecked(),
+      WAIT,
+    )
     await expect(
       canvas.getByRole('button', { name: /Show on the page: Welcome/ }),
     ).toHaveAttribute('aria-pressed', 'true')
@@ -157,6 +200,7 @@ export const ShowSwitchesLanguage: Story = {
 export const PublishChanges: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
+    await pagePhone(canvas, '1★ Poor')
     await userEvent.click(canvas.getByRole('button', { name: 'Publish changes' }))
     await expect(args.onPublish).toHaveBeenCalledTimes(1)
   },
@@ -173,7 +217,7 @@ export const Publishing: Story = {
 
 /** A blocked check says what to do, who can do it and where; the button waits. */
 export const BlockedByAMissingCode: Story = {
-  args: { review: REVIEW_BLOCKED },
+  args: { read: reviewRead(REVIEW_BLOCKED) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('No working code')).toBeVisible()
@@ -183,9 +227,33 @@ export const BlockedByAMissingCode: Story = {
   },
 }
 
+export const MissingPhotoDescription: Story = {
+  args: {
+    read: reviewRead({
+      ...REVIEW_ALL_CLEAR,
+      checks: [
+        { code: 'copied_text', status: 'warning', locale: 'de', keys: ['heroAlt'] },
+        ...REVIEW_ALL_CLEAR.checks,
+      ],
+      checkCounts: { ...REVIEW_ALL_CLEAR.checkCounts, warning: 1 },
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('An account admin can fix this')).toBeVisible()
+    await expect(canvas.getByRole('link', { name: 'Open Appearance' })).toHaveAttribute(
+      'href',
+      `/properties/${REVIEW_PROPERTY_ID}/portals/${REVIEW_PORTAL.id}?tab=page&section=look`,
+    )
+    await expect(canvas.queryByRole('link', { name: 'Open Languages' })).toBeNull()
+    await pagePhone(canvas, '1★ Poor')
+    await expect(canvas.getByRole('button', { name: 'Publish changes' })).toBeEnabled()
+  },
+}
+
 /** Nothing waits: the footer says which version is live, and the way back is the action. */
 export const NothingToPublish: Story = {
-  args: { review: REVIEW_NOTHING_TO_PUBLISH },
+  args: { read: reviewRead(REVIEW_NOTHING_TO_PUBLISH) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('Nothing has changed since version 5.')).toBeVisible()
@@ -204,7 +272,7 @@ export const NothingToPublish: Story = {
 /** A portal that is not live has no change list; publishing makes it public. */
 export const FirstPublication: Story = {
   args: {
-    review: REVIEW_FIRST_PUBLICATION,
+    read: reviewRead(REVIEW_FIRST_PUBLICATION),
     portal: { ...REVIEW_PORTAL, publicationState: 'draft' },
   },
   // Under `lg` the preview is below the lists, and a button brings it up.
@@ -221,6 +289,7 @@ export const FirstPublication: Story = {
     await expect(canvas.queryByText(/on the right/)).toBeNull()
     await expect(canvas.getByRole('button', { name: 'See the guest page' })).toBeVisible()
     await expect(canvas.getByText('Publishes as version 1')).toBeVisible()
+    await pagePhone(canvas, '1★ Poor')
     await expect(canvas.getByRole('button', { name: 'Publish portal' })).toBeEnabled()
     // A page that is not live offers nothing to turn off.
     await expect(
@@ -229,9 +298,39 @@ export const FirstPublication: Story = {
   },
 }
 
+export const OmittedGuestLink: Story = {
+  args: {
+    read: reviewRead({
+      ...REVIEW_FIRST_PUBLICATION,
+      checks: [
+        {
+          code: 'omitted_links',
+          status: 'warning',
+          locale: null,
+          keys: [],
+          omittedLabels: ['Pool menu'],
+        },
+        ...REVIEW_FIRST_PUBLICATION.checks,
+      ],
+      checkCounts: { ...REVIEW_FIRST_PUBLICATION.checkCounts, warning: 1 },
+    }),
+    portal: { ...REVIEW_PORTAL, publicationState: 'draft' },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByText(/^Change the address in Guest links, then publish/),
+    ).toBeVisible()
+    await expect(canvas.getByText('Who can fix: you or Georgi Ivanov')).toBeVisible()
+    await expect(canvas.getByRole('link', { name: 'Open Guest links' })).toBeVisible()
+    await pagePhone(canvas, '1★ Poor')
+    await expect(canvas.getByRole('button', { name: 'Publish portal' })).toBeEnabled()
+  },
+}
+
 /** Taking a live page down is not a step of publishing: the review offers no "Disable public page". */
 export const LiveOffersNoDisable: Story = {
-  args: { review: REVIEW_ALL_CLEAR },
+  args: { read: reviewRead(REVIEW_ALL_CLEAR) },
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).queryByRole('button', { name: /disable public page/i }),
@@ -241,7 +340,7 @@ export const LiveOffersNoDisable: Story = {
 
 /** Passed checks fold into one line that opens to the list. */
 export const PassedChecksOpen: Story = {
-  args: { review: REVIEW_ALL_CLEAR },
+  args: { read: reviewRead(REVIEW_ALL_CLEAR) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.queryByText('The address works')).toBeNull()
@@ -289,8 +388,10 @@ export const EveryGuestState: Story = {
 /** One language: no switch, as the guest page shows no chip. */
 export const OneLanguage: Story = {
   args: {
-    getPortalPreview: previewReader({ draft: PREVIEW_DRAFT_ONE_LANGUAGE }),
-    review: { ...REVIEW_ALL_CLEAR, languages: REVIEW_ALL_CLEAR.languages.slice(0, 1) },
+    read: reviewRead(
+      { ...REVIEW_ALL_CLEAR, languages: REVIEW_ALL_CLEAR.languages.slice(0, 1) },
+      PREVIEW_DRAFT_ONE_LANGUAGE,
+    ),
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -301,14 +402,54 @@ export const OneLanguage: Story = {
   },
 }
 
-export const PreviewFailure: Story = {
-  args: { getPortalPreview: previewReader({ fail: true }) },
+export const RefreshingReview: Story = {
+  args: { read: { ...reviewRead(REVIEW_LIVE_WITH_CHANGES), fetchStatus: 'fetching' } },
   play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('button', { name: 'Publish changes' })).toBeDisabled()
+    await expect(canvas.queryByRole('region', { name: /Page after/ })).toBeNull()
+  },
+}
+
+export const PreviewFailure: Story = {
+  args: { read: { ...reviewRead(REVIEW_LIVE_WITH_CHANGES), isError: true } },
+  play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
     await expect(
       await canvas.findByText('The preview couldn’t be loaded.', undefined, WAIT),
     ).toBeVisible()
     // The lists beside it are unaffected.
     await expect(canvas.getByText('Publishes as version 6')).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Publish changes' })).toBeDisabled()
+    await userEvent.click(canvas.getByRole('button', { name: 'Try again' }))
+    await expect(args.read.refetch).toHaveBeenCalledTimes(1)
+  },
+}
+
+const poster = { layout: 'poster', ratingQuestion: 'visit' } as const
+export const CompareLayoutAndQuestion: Story = {
+  parameters: { theme: 'light' },
+  args: {
+    read: reviewRead(
+      {
+        ...REVIEW_LIVE_WITH_CHANGES,
+        presentation: {
+          live: { layout: 'heritage', ratingQuestion: 'stay' },
+          draft: poster,
+        },
+      },
+      previewDraftWithPresentation(poster),
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('Layout', { selector: 'dt' })).toBeVisible()
+    await expect(canvas.getByText('Rating question', { selector: 'dt' })).toBeVisible()
+    await expect(canvas.getByText(/Poster/, { selector: 'dd' })).toHaveTextContent(
+      'Draft · Poster',
+    )
+    await expect(
+      canvas.getByText(/How was your stay/, { selector: 'dd' }),
+    ).toHaveTextContent('Live · How was your stay?')
   },
 }

@@ -15,13 +15,21 @@ import type {
   PublicPortalMedia,
   PublicPortalResult,
 } from '../public-api'
+import type {
+  ImmersivePublicationContent,
+  PortalPublicationSource,
+} from '../domain/portal-publication-source'
+
+/** The resolved page can be shown at review before a Google binding exists. */
+export type ImmersivePage = ImmersivePublicationContent &
+  Pick<PortalPublicationSource, 'presentation'>
 
 /** Servable media URLs by asset id; an asset missing from it is not served. */
 export type ServableMediaUrls = Readonly<Record<string, string>>
 
 /** Every asset id an immersive configuration refers to, once each, in a stable order. */
 export function immersiveAssetIds(
-  configuration: ImmersiveSnapshotConfiguration,
+  configuration: ImmersivePublicationContent,
 ): readonly string[] {
   const { logo, hero } = configuration.brandProfile
   const ids = [
@@ -97,7 +105,7 @@ export type PublicImmersivePresentation = Readonly<{
  * whole request closed.
  */
 export function presentImmersivePortal(
-  configuration: ImmersiveSnapshotConfiguration,
+  configuration: ImmersivePage,
   locale: PortalGuestLocale,
   approvedLinks: readonly ImmersiveLink[],
   mediaUrls: ServableMediaUrls,
@@ -110,9 +118,7 @@ export function presentImmersivePortal(
   const { hero, logo } = presentedBrand
   return {
     immersive: {
-      ...('presentation' in configuration
-        ? { presentation: configuration.presentation }
-        : {}),
+      ...(configuration.presentation ? { presentation: configuration.presentation } : {}),
       timeZone: configuration.timeZone,
       brand: presentedBrand,
       content: {

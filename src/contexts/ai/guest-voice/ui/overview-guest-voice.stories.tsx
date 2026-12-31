@@ -1,4 +1,4 @@
-// The Guest voice row of Overview: a serious report first, opening its exact detail, then
+// The Customer voice row of Overview: a serious report first, opening its exact detail, then
 // the coverage line, then the first complaint and strength. It reads through the shared
 // page reader, so every story answers with a strict coverage-v1 page, as the server
 // would; a state that must never render nothing (analysis off, a failure) says so.
@@ -51,7 +51,7 @@ function failingUntilRecovered(page: GuestVoicePageRead) {
   let recovered = false
   return {
     fetch: fn(async () => {
-      if (!recovered) throw new Error('Guest voice unavailable')
+      if (!recovered) throw new Error('Customer voice unavailable')
       return page
     }),
     recover: () => {
@@ -128,6 +128,14 @@ export const SeriousReportsFirst: Story = {
     const model = overviewGuestVoiceModel(HAMPTON_READ)
     const lead = await canvas.findByRole('link', { name: / · \d+ reviews?$/u })
     expect(urlOf(lead).searchParams.get('detail')).toMatch(/^concern:/u)
+    if (!model.praise) throw new Error('Expected praise on the full read')
+    const praise = urlOf(canvas.getByRole('link', { name: /^Praise: /u }))
+    expect(praise.pathname).toBe(`/properties/${PROPERTY_ID}/guests`)
+    expect(praise.searchParams.get('detail')).toBe(`issue:${model.praise.issueId}:praise`)
+    expect(praise.searchParams.get('range')).toBe(HAMPTON_READ.window)
+    for (const url of [urlOf(lead), praise]) {
+      expect(JSON.parse(url.searchParams.get('dates') ?? 'null')).toEqual(model.bounds)
+    }
     expect(canvas.getByText(/^\d+ serious reports in \d+ groups$/u)).toBeVisible()
     expect(
       canvasElement.querySelector('[data-slot="guest-voice-coverage"]'),
@@ -147,10 +155,10 @@ export const SingleReportWithoutIssue: Story = {
     const url = urlOf(lead)
     expect(url.pathname).toBe(`/properties/${PROPERTY_ID}/guests`)
     expect(url.searchParams.get('detail')).toBe('concern:other:health')
-    expect(url.searchParams.get('range')).toBe('auto')
+    expect(url.searchParams.get('range')).toBe('365d')
     expect(canvas.getByText('1 serious report')).toBeVisible()
     expect(canvas.getByText('Not enough comments to spot patterns yet')).toBeVisible()
-    expect(canvas.getByRole('link', { name: 'Open Guest voice' })).toBeVisible()
+    expect(canvas.getByRole('link', { name: 'Open Customer voice' })).toBeVisible()
     // A settled answer stays one sentence: nothing a read could change, so no Try again.
     expect(canvas.queryByRole('button', { name: 'Try again' })).toBeNull()
   },
@@ -160,15 +168,15 @@ export const SingleReportWithoutIssue: Story = {
 export const PartiallyAssessedComplaint: Story = {
   args: { serverFns: { getGuestVoice: answering(CHECK_IN_PROVISIONAL) } },
   play: async ({ canvas, canvasElement }) => {
-    const text = overviewIssueCountText(complaintOf(CHECK_IN_PROVISIONAL))
+    const complaint = complaintOf(CHECK_IN_PROVISIONAL)
+    const text = overviewIssueCountText(complaint)
     const search = await canvas.findByRole('link', {
-      name: `Complaints: ${text}; search the Inbox`,
+      name: `Complaints: ${text}; open Customer voice`,
     })
     const url = urlOf(search)
-    expect(url.pathname).toBe('/inbox')
-    expect(url.searchParams.get('since')).toBe(
-      CHECK_IN_PROVISIONAL.coverage.selected.startLocalDate,
-    )
+    expect(url.pathname).toBe(`/properties/${PROPERTY_ID}/guests`)
+    expect(url.searchParams.get('detail')).toBe(`issue:${complaint.issueId}:complaint`)
+    expect(url.searchParams.get('range')).toBe(CHECK_IN_PROVISIONAL.window)
     const coverage = canvasElement.querySelector('[data-slot="guest-voice-coverage"]')
     expect(coverage).toHaveTextContent(
       '132 of 144 comments assessed · 12 pending · 0 unavailable',
@@ -189,8 +197,8 @@ export const MissingSearchGrant: Story = {
     const text = overviewIssueCountText(complaintOf(CHECK_IN_NO_SEARCH))
     expect(await canvas.findByText(/^\d+ serious reports in \d+ groups$/u)).toBeVisible()
     expect(canvasElement).toHaveTextContent(text)
-    expect(canvas.queryByRole('link', { name: /search the Inbox/u })).toBeNull()
-    // The serious lead opens Guest voice's own detail, not a search: it stays.
+    expect(canvas.queryByRole('link', { name: /^(Complaints|Praise): /u })).toBeNull()
+    // The serious lead opens Customer voice's own detail, not a search: it stays.
     const lead = canvas.getByRole('link', { name: / · \d+ reviews?$/u })
     expect(urlOf(lead).pathname).toBe(`/properties/${PROPERTY_ID}/guests`)
   },
@@ -233,12 +241,12 @@ export const AnalysisOffWithoutPermission: Story = {
   },
 }
 
-/** No valid population: the range stays, with a retry, as on the Guest voice page. */
+/** No valid population: the range stays, with a retry, as on the Customer voice page. */
 export const TooManyToCount: Story = {
   args: { serverFns: { getGuestVoice: READS.tooManyToCount } },
   play: async ({ canvas }) => {
     expect(await canvas.findByText(/Too many reviews to count in one read/)).toBeVisible()
-    expect(canvas.getByRole('link', { name: 'Open Guest voice' })).toBeVisible()
+    expect(canvas.getByRole('link', { name: 'Open Customer voice' })).toBeVisible()
     await retriesOnce(canvas, READS.tooManyToCount)
   },
 }
@@ -252,7 +260,7 @@ export const ScopeChanged: Story = {
         /These figures or your access changed while we were checking them\./u,
       ),
     ).toBeVisible()
-    expect(canvas.getByText('Guest voice couldn’t be loaded.')).toBeVisible()
+    expect(canvas.getByText('Customer voice couldn’t be loaded.')).toBeVisible()
     await retriesOnce(canvas, READS.scopeChanged)
   },
 }
@@ -264,7 +272,7 @@ export const FailedRefresh: Story = {
     FLAKY.reset()
   },
   play: async ({ canvas, canvasElement }) => {
-    expect(await canvas.findByText('Guest voice couldn’t be loaded.')).toBeVisible()
+    expect(await canvas.findByText('Customer voice couldn’t be loaded.')).toBeVisible()
     expect(canvas.getByText('Everything else on this page still works.')).toBeVisible()
     FLAKY.recover()
     await retriesOnce(canvas, FLAKY.fetch)
@@ -276,7 +284,7 @@ export const FailedRefresh: Story = {
     // Recovered in place: the lead opens its exact detail again.
     const lead = canvas.getByRole('link', { name: / · \d+ reviews?$/u })
     expect(urlOf(lead).searchParams.get('detail')).toMatch(/^concern:/u)
-    expect(canvas.queryByText('Guest voice couldn’t be loaded.')).toBeNull()
+    expect(canvas.queryByText('Customer voice couldn’t be loaded.')).toBeNull()
   },
 }
 
@@ -287,7 +295,7 @@ export const StartingWithRetry: Story = {
     const { answer, hint } = retryableCounts(CHECK_IN_PREPARING)
     expect(await canvas.findByText(answer)).toBeVisible()
     expect(canvas.getByText(hint)).toBeVisible()
-    expect(canvas.getByRole('link', { name: 'Open Guest voice' })).toBeVisible()
+    expect(canvas.getByRole('link', { name: 'Open Customer voice' })).toBeVisible()
     await retriesOnce(canvas, READS.starting)
   },
 }
@@ -312,7 +320,7 @@ export const TwelveMonthTotalUnknown: Story = {
     const { answer, hint } = retryableCounts(ANNUAL_UNKNOWN)
     expect(canvas.getByText(answer)).toBeVisible()
     expect(canvas.getByText(hint)).toBeVisible()
-    expect(canvas.getByRole('link', { name: 'Open Guest voice' })).toBeVisible()
+    expect(canvas.getByRole('link', { name: 'Open Customer voice' })).toBeVisible()
     await retriesOnce(canvas, READS.annualUnknown)
   },
 }

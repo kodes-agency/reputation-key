@@ -22,6 +22,7 @@ export type { InvitationEmailSender }
 export type InviteMember = ReturnType<typeof inviteMember>
 
 export type InviteMemberDeps = Readonly<{
+  authorizeStaffRemoval?: (ctx: AuthContext, propertyId: string) => Promise<void>
   identity: IdentityPort
   commandStore: IdentityCommandStore
   clock: () => Date
@@ -68,6 +69,18 @@ export const inviteMember =
       throw identityError(authResult.error.code, authResult.error.message)
     }
 
+    if (input.replace) {
+      if (!canForContext(ctx, 'invitation.cancel')) {
+        throw identityError('forbidden', 'This account cannot replace invitations.')
+      }
+      if (input.replace.kind === 'staff') {
+        if (!deps.authorizeStaffRemoval || !canForContext(ctx, 'staff.remove')) {
+          throw identityError('forbidden', 'This account cannot retire staff codes.')
+        }
+        await deps.authorizeStaffRemoval(ctx, input.replace.propertyId)
+      }
+    }
+
     // An AccountAdmin reaches every Property; stored Property ids would only
     // mislead the Members page and the email.
     const propertyIds = input.role === 'AccountAdmin' ? [] : (input.propertyIds ?? [])
@@ -76,6 +89,7 @@ export const inviteMember =
     const invitationId = deps.idGen()
     const now = deps.clock()
     await deps.commandStore.inviteMember({
+      ...(input.replace ? { replacement: { target: input.replace, actor: ctx } } : {}),
       invitationId,
       organizationId: ctx.organizationId,
       email: input.email,

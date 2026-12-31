@@ -7,6 +7,8 @@ type Facts = Parameters<typeof describeReviewFooter>[0]
 const facts = (over: Partial<Facts> = {}): Facts => ({
   action: 'publish_changes',
   canPublish: true,
+  reviewDigest: 'draft-6',
+  previewStatus: 'ready',
   nothingToPublish: false,
   publishesAsVersion: 6,
   checkCounts: { blocked: 0, warning: 0, passed: 7 },
@@ -15,6 +17,23 @@ const facts = (over: Partial<Facts> = {}): Facts => ({
 })
 
 describe('describeReviewFooter', () => {
+  it.each(['loading', 'error', 'unavailable'] as const)(
+    'blocks first publication and replacement while the reviewed preview is %s',
+    (previewStatus) => {
+      for (const action of ['publish', 'publish_changes'] as const) {
+        const view = describeReviewFooter(facts({ action, previewStatus }))
+        expect(view.primary?.disabled).toBe(true)
+        expect(view.hint).toBeTruthy()
+      }
+    },
+  )
+
+  it('does not confirm a preview without a publishable digest', () => {
+    expect(describeReviewFooter(facts({ reviewDigest: null })).primary?.disabled).toBe(
+      true,
+    )
+  })
+
   it('offers to publish changes to a live portal as the next version', () => {
     expect(describeReviewFooter(facts())).toEqual({
       versionLine: 'Publishes as version 6',

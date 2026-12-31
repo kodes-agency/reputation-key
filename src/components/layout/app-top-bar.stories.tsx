@@ -104,7 +104,7 @@ export const Default: Story = {
       'top-0',
       'z-20',
       'h-(--app-top-bar-height)',
-      'bg-background',
+      'bg-card',
     )
     expect(bar).not.toHaveAttribute('data-full-bleed')
   },

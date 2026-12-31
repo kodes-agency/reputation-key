@@ -103,6 +103,8 @@ async function lookBaseOf(
 ): Promise<PortalLookBase | null> {
   const [profile] = await tx
     .select({
+      guestLayout: propertyPortalBrandProfiles.guestLayout,
+      ratingQuestion: propertyPortalBrandProfiles.ratingQuestion,
       primaryColor: propertyPortalBrandProfiles.primaryColor,
       backgroundColor: propertyPortalBrandProfiles.backgroundColor,
       backgroundMode: propertyPortalBrandProfiles.backgroundMode,
@@ -167,7 +169,9 @@ async function currentOverride(
 const followsEverything = (override: PortalLookOverride): boolean =>
   override.photo.mode === 'inherit' &&
   override.colours.mode === 'inherit' &&
-  override.identity.mode === 'inherit'
+  override.identity.mode === 'inherit' &&
+  !override.guestLayout &&
+  !override.ratingQuestion
 
 /** The row as `next` holds it; a group that follows the Property is stored with no values. */
 async function writeOverride(

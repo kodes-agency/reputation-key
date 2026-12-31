@@ -3,9 +3,10 @@ import { BUILTIN_REPLY_VOICE, resolveVoice } from '#/shared/reply-library/reply-
 import { replyLibraryFixture } from './reply-library.stories.fixtures'
 import {
   accountDefaultsSaveInput,
+  accountStyleChanges,
+  accountVoiceDiff,
   changedVoiceLabels,
   initialVoiceDraft,
-  legacyVoiceSaveInput,
   propertyOwnedVoiceFields,
   propertyVoiceSaveInput,
   rebaseVoiceDraft,
@@ -17,31 +18,6 @@ import {
 const PROPERTY_ID = '10000000-0000-4000-8000-000000000101'
 const library = replyLibraryFixture({ voiceVersion: { account: 7, property: 3 } })
 const saved = initialVoiceDraft(library.voice)
-
-describe('legacy voice editor', () => {
-  it.each([
-    [1, 'account', 7],
-    [2, 'property', 3],
-  ] as const)(
-    'saves the original voice scope for an account with %i properties',
-    (propertyCount, scope, expectedVersion) => {
-      const input = legacyVoiceSaveInput(
-        PROPERTY_ID,
-        propertyCount,
-        { ...saved, useFirstName: false },
-        saved,
-        library,
-      )
-      expect(input).toEqual({
-        propertyId: PROPERTY_ID,
-        scope,
-        set: { useFirstName: false },
-        reset: [],
-        expectedVersion,
-      })
-    },
-  )
-})
 
 const withList = (
   draft: VoiceDraft,
@@ -231,5 +207,41 @@ describe('changedVoiceLabels', () => {
     expect(
       changedVoiceLabels(accountDefaultsSaveInput(PROPERTY_ID, draft, saved, library)),
     ).toEqual(['Contact', 'Български wording'])
+  })
+})
+
+describe('account style review', () => {
+  const account = { version: 7, propertiesRevision: 'a'.repeat(64) }
+  it('reviews a changed greeting band without writing local identity, contact or unrelated fields', () => {
+    const base = { ...saved, positiveGreeting: 'hello' as const }
+    const draft = {
+      ...base,
+      positiveGreeting: 'dear' as const,
+      contact: 'private@example.test',
+      signerName: 'Private name',
+      signerTitle: 'Duty manager',
+      businessName: 'Harbor',
+    }
+    const input = accountStyleChanges(account, draft, base)
+    expect(input).toEqual({
+      expectedVersion: 7,
+      expectedPropertiesRevision: account.propertiesRevision,
+      confirmAccountDefaults: true,
+      set: { greetingStyle: { positive: 'dear', negative: base.negativeGreeting } },
+    })
+    expect(accountVoiceDiff(input, draft, base)).toEqual([
+      { label: 'Greeting for 4–5 stars', from: 'Hello', to: 'Dear' },
+    ])
+  })
+  it('names the specific language, list and values when wording changes', () => {
+    const draft = withList(saved, 'es-Latn', 'negative', 'Gracias por informarnos.')
+    const input = accountStyleChanges(account, draft, saved)
+    expect(accountVoiceDiff(input, draft, saved)).toEqual([
+      {
+        label: 'Español · Closings for 1–2 stars',
+        from: saved.lists['es-Latn'].negative,
+        to: 'Gracias por informarnos.',
+      },
+    ])
   })
 })

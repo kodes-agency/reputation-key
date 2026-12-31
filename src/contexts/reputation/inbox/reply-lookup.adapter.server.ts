@@ -18,7 +18,7 @@ type ObservedGoogleReply = Awaited<
 >
 
 function observedReplyView(
-  observed: NonNullable<ObservedGoogleReply>,
+  observed: Extract<ObservedGoogleReply, { state: 'live' }>,
 ): GoogleObservedReplyView {
   const publishedAt = observed.providerUpdatedAt ?? observed.observedAt
   return {
@@ -51,12 +51,27 @@ export const createReplyLookupAdapter = (deps: ReplyLookupSource): ReplyLookupPo
     // reply, so retain its RepKey provenance and editable lifecycle. Any other
     // current live observation is provider-owned truth and outranks a stale or
     // superseded internal row.
-    if (observed) {
-      if (internal && observed.matchedReplyId === internal.id) {
-        return replyEntityView(internal)
+    if (observed?.state === 'live') {
+      if (
+        internal &&
+        (observed.matchedReplyId ?? observed.carriedReplyId) === internal.id
+      ) {
+        const reply = replyEntityView(internal)
+        return reply.status === 'published'
+          ? reply
+          : { ...reply, liveGoogleReply: observedReplyView(observed) }
       }
-      return observedReplyView(observed)
+      const live = observedReplyView(observed)
+      return internal?.publishedBeforeReopen
+        ? { ...live, publishedBeforeReopen: true }
+        : live
     }
+    if (observed?.state === 'absent' && internal?.status === 'published')
+      return {
+        ...replyEntityView(internal),
+        googleReplyAbsent: true,
+        googleReplyRemovalRevision: observed.observationRevision,
+      }
     return internal ? replyEntityView(internal) : null
   },
   getReplyMilestonesByReviewIds: async (ids, orgId) => {

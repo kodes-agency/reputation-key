@@ -60,7 +60,9 @@ pack's locale and the published choice. The response form, eligibility and
 session logic stay shared across layouts. Only v4 mounts the extra self-hosted
 font faces in `public/fonts/guest-layouts/` and artwork in `public/guest/`.
 
-"Start over" on a shared device issues a fresh signed session. The server allows it to a
+"Start over" and changing portals each advance the signed visit on a shared
+device. A delayed update for an older visit cannot replace the new visit.
+The server allows "Start over" to a
 session whose response holds a durable rating and to one whose response the guest withdrew
 (`canStartNewGuestResponse`): a session takes one response, so a withdrawn one can only be
 replaced by a fresh session. Google actions still need a rating; Linktree taps do not.
@@ -89,8 +91,12 @@ use case calls it yet, so nothing emits the fact. Network Pressure Records are
 seven-day, content-free, daily-rotating pseudonymous admission facts, not Guest
 identity or analytics attribution.
 
-A signed session is issued, with no limiter of its own, to any page read that carries no
-valid session cookie for the Portal. So the per-session rules (one response, one Qualified
+Opening a Portal issues a signed session, with no limiter of its own, if the
+visitor has no valid session for it. Automatic refresh may renew an expired
+visit only when no visit is active. If both requests leave after expiry,
+the explicit visit takes priority in either response order. A replacement
+check cannot start a visit.
+So the per-session rules (one response, one Qualified
 Scan per 24 hours, the "Start over" budget of 2 per session and 60 per network and Portal
 per 24 hours) hold a guest who keeps the cookie and not a client that drops it. What holds
 that client is the network-and-Portal layer, which does not depend on the session: for one
@@ -201,6 +207,62 @@ response”. Its body uses googleDirectBody in all six packs; the card takes no
 rating. An unrated signed session can open Google through the same checks,
 limiter and once-per-session receipt. New ratings and notes are refused while
 this published mode is available. Google unavailable restores the rating path.
+If Google becomes unavailable after arrival, a refused tap refreshes the
+published page for this address. The guest can then rate without reloading.
+Every refresh, including on tab focus, adopts a replaced session’s nonce and
+response together. A refresh within the same session applies another tab’s
+correction or withdrawal and keeps the open form for an unchanged receipt.
+If a correction or a switch to direct Google makes an open note ineligible,
+the guest can reveal and copy the unsent draft or discard it. Restoring rating
+mode does not reveal the draft. A refusal or uncertain write that outlives
+its visit gets a separate notice before showing the next receipt. Further
+restarts on that Portal keep the notice until the guest acknowledges it.
+Only the operation and outcome carry forward. A withdrawal, restart, confirmed
+delivery or the end of the signed visit clears the draft.
+Note recovery waits for a pending send and uses the server clock plus elapsed
+page time to check the signed visit’s deadline.
+The browser checks a returning receipt before showing it. While checking or
+recovering from a failed refresh, the page keeps the property header and title
+in place without a language control. Hiding the form closes its language sheet
+so the guest can retry. A retry keeps the error visible and the button busy,
+and repeated taps share one read. A paused check resumes on reconnect.
+If a deploy requires a reload, retry first lets the guest copy an open unsent
+note before discarding it, even when the first sign of the update is a removed
+send action. After a lost send response the page checks the visit again, without
+repeating the send. If that check requires a reload, the guest may copy their
+text with a warning that delivery is unknown. Only that tab's form supplies
+the text, until the rating's signed session ends. The unconfirmed receipt stays
+hidden.
+Refreshes reuse the document's copy only when the new language and immutable
+pack version both match. The session and receipt still come from the server.
+“Start over” aborts pending reads before rotating the session and pauses focus
+and reconnect reads during rotation. It updates every cached language for this
+address and keeps the confirmation visible. It expires the previous cookie
+and gives the new session its own cookie name on the same three paths. A
+late response can therefore neither replace the new guest’s cookie nor
+shorten its recovery period. The server prefers an explicit visit to a
+concurrent automatic renewal, then checks signed start times before matching
+the newest such session to the requested Portal.
+If a rating, correction, withdrawal or restart loses its response, check the
+signed visit before allowing another attempt. A confirmed first rating clears
+its error before a later correction. A confirmed note withdrawal reports
+success even after a lost response. A confirmed change of session
+after a lost restart response also signals the old session’s other tabs.
+Open tabs showing the same session retire their receipts on a restart signal.
+If a refresh returns a different visit, the page listens for that visit’s
+restart signal and checks the signed visit again before showing its receipt
+or rating form. This covers a restart through another printed address.
+All automatic checks leave the current visit and its language alone, including
+a retry after a lost response and the check after acknowledgement. If another
+Portal is now active, the guest can explicitly reload to return to this one.
+A normal refresh renews an expired visit. Verification of a replacement
+visit never creates one. Opening a guest page in another tab during that
+check starts a fresh check in browsers with BroadcastChannel. A delayed
+restart response asks each open guest tab to check its own visit when
+another tab has already restarted. The signal carries no guest data. A confirmed end to a visit hides its draft immediately. The page
+waits for a pending action and retains a refusal or uncertain result through
+later read failures. A confirmed note that finishes after a switch to another
+Portal shows only the usual delivery confirmation, without the note text.
 Existing responses keep the normal view, correction and withdrawal. Scans and
 Linktree taps are unchanged. Legacy schema versions 1 and 2 ignore the switch.
 

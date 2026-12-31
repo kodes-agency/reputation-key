@@ -202,6 +202,18 @@ describe('quiet hours contract', () => {
   it('lets a property follow the person again', () => {
     expect(
       notificationQuietHoursDto.safeParse({ propertyId: PROPERTY, follow: true }).success,
+    ).toBe(false)
+    expect(
+      notificationQuietHoursDto.safeParse({
+        propertyId: PROPERTY,
+        follow: true,
+        reviewed: {
+          updatedAt: new Date().toISOString(),
+          quietHoursStart: null,
+          quietHoursEnd: null,
+          urgentBypassEnabled: false,
+        },
+      }).success,
     ).toBe(true)
   })
 

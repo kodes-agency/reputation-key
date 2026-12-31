@@ -247,8 +247,10 @@ export const Default: Story = {
     expect(
       canvas.getByText('Ratings and review counts are Google’s own.', { exact: false }),
     ).toBeVisible()
+    expect(canvas.getByRole('heading', { name: 'All properties' })).toBeVisible()
+    expect(canvas.getByText('Average rating 4.1 from 722 Google reviews')).toBeVisible()
     expect(
-      within(canvas.getByLabelText('Portfolio summary')).getByText(/Google reviews$/),
+      canvas.getByText('улица „Петко Р. Славейков“ 54, Стара Загора, 6000'),
     ).toBeVisible()
     // The slug and the IANA timezone left the list.
     expect(canvas.queryByText(/Los_Angeles/)).toBeNull()
@@ -375,7 +377,7 @@ export const StaleGoogleNumbers: Story = {
           google: {
             shows: 4.3,
             reviewCount: 412,
-            asOf: '2026-10-12T08:00:00.000Z',
+            asOf: '2025-10-12T08:00:00.000Z',
             current: false,
           },
         },
@@ -388,7 +390,7 @@ export const StaleGoogleNumbers: Story = {
       within(row).queryByText('Harborline Suites'),
     )!
     expect(within(harborline).getByText('4.3')).toBeVisible()
-    expect(within(harborline).getByText('as of Oct 12')).toBeVisible()
+    expect(within(harborline).getByText('as of Oct 12, 2025')).toBeVisible()
     expect(within(harborline).getByText('412')).toBeVisible()
   },
 }
@@ -481,16 +483,65 @@ export const ShowNeedsAttention: Story = {
   args: ready,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const strip = within(canvas.getByLabelText('Portfolio summary'))
-
-    await userEvent.click(strip.getByRole('button', { name: /13\s*in 3 properties/ }))
+    const views = within(canvas.getByRole('navigation', { name: 'Which properties' }))
+    const tab = views.getByRole('link', { name: /Needs attention\s*3/ })
+    expect(tab).toHaveAttribute('href', '/properties?show=attention')
+    await userEvent.click(tab)
+    expect(tab).toHaveAttribute('aria-current', 'page')
     expect(bodyRows(canvas)).toHaveLength(3)
     expect(canvas.getByText('3 of 6')).toBeVisible()
-    expect(canvas.getByRole('button', { name: 'Show: Needs attention' })).toBeVisible()
 
     // Only a filter is in force, so the one Clear control says "filters".
     await userEvent.click(canvas.getByRole('button', { name: 'Clear filters' }))
     expect(bodyRows(canvas)).toHaveLength(6)
+  },
+}
+
+export const ViewsPreserveSearchAndSort: Story = {
+  args: {
+    ...ready,
+    properties: [...properties, removedProperty],
+    initialSearch: { q: 'hotel', sort: 'rating', dir: 'asc' },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const views = within(canvas.getByRole('navigation', { name: 'Which properties' }))
+    const setup = views.getByRole('link', { name: /Setup to finish\s*4/ })
+    expect(setup).toHaveAttribute(
+      'href',
+      '/properties?q=hotel&show=setup&sort=rating&dir=asc',
+    )
+    await userEvent.click(setup)
+    const removed = views.getByRole('link', { name: /Removed\s*1/ })
+    expect(removed).toHaveAttribute(
+      'href',
+      '/properties?tab=removed&q=hotel&show=setup&sort=rating&dir=asc',
+    )
+    await userEvent.click(removed)
+    expect(canvas.getByText(removedProperty.name)).toBeVisible()
+    await userEvent.click(setup)
+    expect(canvas.getByRole('searchbox')).toHaveValue('hotel')
+    expect(canvas.getByText('Hotel Elegance')).toBeVisible()
+    expect(bodyRows(canvas)).toHaveLength(1)
+    expect(canvas.getByRole('button', { name: /^Rating/ }).closest('th')).toHaveAttribute(
+      'aria-sort',
+      'ascending',
+    )
+  },
+}
+
+export const PartialFigures: Story = {
+  args: { ...ready, comparison: new Map(), setup: new Map() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(canvas.getByText('Some figures are unavailable')).toBeVisible()
+    expect(canvas.queryByText(/Average rating/)).toBeNull()
+    const views = within(canvas.getByRole('navigation', { name: 'Which properties' }))
+    expect(views.getByRole('link', { name: 'Needs attention' })).toBeVisible()
+    expect(views.getByRole('link', { name: 'Setup to finish' })).toBeVisible()
+    await userEvent.click(views.getByRole('link', { name: /Google not linked\s*1/ }))
+    expect(canvas.getByText('Initech Campus')).toBeVisible()
+    expect(bodyRows(canvas)).toHaveLength(1)
   },
 }
 
@@ -569,8 +620,8 @@ export const SingleProperty: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     expect(canvas.getByText('Hotel Elegance')).toBeVisible()
-    expect(canvas.queryByLabelText('Portfolio summary')).toBeNull()
-    expect(canvas.queryByRole('textbox', { name: 'Search properties' })).toBeNull()
+    expect(canvas.queryByRole('navigation', { name: 'Which properties' })).toBeNull()
+    expect(canvas.queryByRole('searchbox', { name: 'Search properties' })).toBeNull()
   },
 }
 
@@ -612,7 +663,7 @@ export const WithRemovedProperty: Story = {
     // The views are links to the list, the current one marked, not a tablist.
     expect(canvas.queryByRole('tablist')).toBeNull()
     const views = within(canvas.getByRole('navigation', { name: 'Which properties' }))
-    expect(views.getByRole('link', { name: /Workspace\s*6/ })).toHaveAttribute(
+    expect(views.getByRole('link', { name: /All properties\s*6/ })).toHaveAttribute(
       'aria-current',
       'page',
     )
@@ -699,9 +750,10 @@ export const RowActions: Story = {
       '/properties/prop-elegance/settings',
     )
     // Removal is never done from the list: it opens the danger zone.
-    expect(
-      menu.getByRole('menuitem', { name: 'Remove from workspace…' }),
-    ).toHaveAttribute('href', '/properties/prop-elegance/settings/danger')
+    expect(menu.getByRole('menuitem', { name: 'Archive or remove…' })).toHaveAttribute(
+      'href',
+      '/properties/prop-elegance/settings/danger',
+    )
   },
 }
 
@@ -711,7 +763,7 @@ export const RowActionsForPropertyManager: Story = {
   play: async ({ canvasElement }) => {
     const menu = await openRowActions(canvasElement, 'Hotel Elegance')
     expect(menu.getByRole('menuitem', { name: 'Settings' })).toBeVisible()
-    expect(menu.queryByRole('menuitem', { name: /Remove/ })).toBeNull()
+    expect(menu.queryByRole('menuitem', { name: /Archive or remove/ })).toBeNull()
   },
 }
 

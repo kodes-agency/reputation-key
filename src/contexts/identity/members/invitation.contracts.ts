@@ -6,7 +6,22 @@ import { z } from 'zod/v4'
 import { INVITATION_ID_MAX_LENGTH } from '#/shared/domain/ids'
 import type { Role } from '#/shared/domain/roles'
 
+const replacementSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('manager'),
+    invitationId: z.string().min(1).max(INVITATION_ID_MAX_LENGTH),
+  }),
+  z.object({
+    kind: z.literal('staff'),
+    participationId: z.uuid(),
+    propertyId: z.uuid(),
+    portalId: z.uuid(),
+  }),
+])
+export type InvitationReplacement = z.infer<typeof replacementSchema>
+
 export const inviteMemberInputSchema = z.object({
+  replace: replacementSchema.optional(),
   email: z.email('A valid email address is required'),
   role: z.enum(['AccountAdmin', 'PropertyManager'] as const),
   propertyIds: z.array(z.string().min(1, 'This field is required')).default([]),
@@ -20,7 +35,8 @@ export type AcceptInvitationInput = z.infer<typeof acceptInvitationInputSchema>
 
 export const updateMemberRoleInputSchema = z.object({
   memberId: z.string().min(1, 'Member ID is required'),
-  role: z.enum(['AccountAdmin', 'PropertyManager'] as const),
+  role: z.enum(['AccountAdmin', 'PropertyManager', 'Member'] as const),
+  propertyIds: z.array(z.string().min(1)).optional(),
 })
 export type UpdateMemberRoleInput = z.infer<typeof updateMemberRoleInputSchema>
 

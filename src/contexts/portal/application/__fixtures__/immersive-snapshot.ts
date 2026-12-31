@@ -1,10 +1,11 @@
-// Test-only builder for schema version 3 (Immersive Hub) publication snapshots:
+// Test-only builder for Immersive Hub publication snapshots:
 // the configuration builder's output, digested by the production function, plus
 // helpers that re-digest an altered configuration so only the content rules
 // can object to it. Not imported by production code.
 
 import type {
   ImmersivePortalPublicationConfiguration,
+  ImmersiveSnapshotConfiguration,
   PortalPublicationSnapshot,
 } from '../../domain/portal-publication-snapshot'
 import {
@@ -17,12 +18,12 @@ import { digestPortalPublicationConfiguration } from '../../publication/portal-p
 export * from '../../domain/__fixtures__/immersive-configuration'
 
 /**
- * The snapshot a v3 writer would store for `configuration`, digested by the
+ * The snapshot an immersive writer would store for `configuration`, digested by the
  * production function. `overrides` may replace row fields; the configuration
  * is digested as given, so an invalid one still carries a matching digest.
  */
 export function immersiveSnapshot(
-  configuration: ImmersivePortalPublicationConfiguration = immersiveConfiguration(),
+  configuration: ImmersiveSnapshotConfiguration = immersiveConfiguration(),
   overrides: Partial<PortalPublicationSnapshot> = {},
 ): PortalPublicationSnapshot {
   return {

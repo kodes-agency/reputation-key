@@ -1,12 +1,11 @@
 import { stopReplyDraft } from './reply-ai-menu'
 import { ReplyDraftWaiting, draftStepText } from './reply-draft-waiting'
 import { replyBodyWords, shorterReplyMaxWords } from '#/shared/domain/reply-frame'
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ReplyRecoveryContext } from '../reply-draft-session-context'
+import type { RecoveredReplyDraft } from '../../contracts'
+import { staleTab } from '#/shared/stale-tab/stale-tab'
 import { Textarea } from '#/components/ui/textarea'
-import {
-  GOOGLE_REPLY_COMMENT_MAX_BYTES,
-  replyCommentByteLength,
-} from '#/shared/google-provider-control/reply-comment'
 import type { ReplyTemplateListResultDto as ReplyTemplateListResult } from '#/contexts/reputation/library/contracts'
 import { cn } from '#/shared/class-names/utils'
 import {
@@ -15,7 +14,7 @@ import {
   DOCK_TEXTAREA_CLASS,
 } from './composer-dock-rows'
 import { useComposerSaveStateReport } from './composer-mode-row'
-import { ReplyComposerFooter } from './reply-composer-footer'
+import { ReplyComposerFooter, useReplyPreview } from './reply-composer-footer'
 import { ReplyDraftOriginTag } from './reply-draft-origin-tag'
 import type {
   ReplyLanguageTarget,
@@ -37,6 +36,8 @@ export type {
 
 export type ReplyComposeProps = Readonly<{
   propertyId: string
+  propertyName?: string | null
+  caretRequest?: number
   initialBodyFrame?: import('#/contexts/reputation/replies/ui/reply-autosave-coordinator').ReplyDraftSnapshot['bodyFrame']
   initialText: string
   initialLanguageTag: string | null
@@ -117,24 +118,36 @@ function aiUnavailableReason(
 
 // fallow-ignore-next-line complexity -- the composer coordinates mutually exclusive product states behind one public surface
 export function ReplyCompose(props: ReplyComposeProps) {
-  const state = useReplyComposer({
-    initialText: props.initialText,
-    initialBodyFrame: props.initialBodyFrame,
-    initialLanguageTag: props.initialLanguageTag,
-    initialMeasurementBaseReplyRevision: props.initialMeasurementBaseReplyRevision,
-    initialMeasurementGenerationId: props.initialMeasurementGenerationId,
-    initialAiGenerated: props.initialAiGenerated ?? false,
-    propertyLanguage: props.propertyDefaultReplyLanguage,
-    reviewLanguage: props.reviewReplyLanguage,
-    reviewLanguageReadiness: props.reviewLanguageReadiness,
-    onSaveDraft: props.onSaveDraft,
-    onSubmit: props.onSubmit,
-    onGenerate: props.onGenerateSuggestion,
-    onMeasure: props.onMeasure,
-    onListTemplates: props.onListTemplates,
-    onLoadTemplate: props.onLoadTemplate,
-    onCheckDraft: props.onCheckDraft,
-  })
+  const recovery = useContext(ReplyRecoveryContext)
+  const onScreen = useRef<RecoveredReplyDraft | null>(null)
+  const state = useReplyComposer(
+    {
+      initialText: props.initialText,
+      initialBodyFrame: props.initialBodyFrame,
+      initialLanguageTag: props.initialLanguageTag,
+      initialMeasurementBaseReplyRevision: props.initialMeasurementBaseReplyRevision,
+      initialMeasurementGenerationId: props.initialMeasurementGenerationId,
+      initialAiGenerated: props.initialAiGenerated ?? false,
+      propertyLanguage: props.propertyDefaultReplyLanguage,
+      reviewLanguage: props.reviewReplyLanguage,
+      reviewLanguageReadiness: props.reviewLanguageReadiness,
+      onSaveDraft: props.onSaveDraft,
+      onSubmit: (metric) =>
+        props.onSubmit(metric).catch((error: unknown) => {
+          // A refused Submit re-reads the reply. Keep the manager's words
+          // available for comparison even if the draft was already saved.
+          if (onScreen.current) recovery?.onSubmitFailed(onScreen.current)
+          throw error
+        }),
+      onGenerate: props.onGenerateSuggestion,
+      onMeasure: props.onMeasure,
+      onListTemplates: props.onListTemplates,
+      onLoadTemplate: props.onLoadTemplate,
+      onCheckDraft: props.onCheckDraft,
+    },
+    recovery?.restore,
+    recovery?.resumeBase,
+  )
   // Row 16: the autosave status is produced HERE and printed in the dock's
   // head, which this component does not render. The hook reports it up through
   // the dock's context and retracts it on unmount (`composer-mode-row.tsx`
@@ -150,6 +163,34 @@ export function ReplyCompose(props: ReplyComposeProps) {
   // preview, and `Use draft` with it, so nothing moves.
   const draftButton = useRef<HTMLButtonElement>(null)
   const textarea = useRef<HTMLTextAreaElement>(null)
+  const remember = recovery?.remember
+  // A fallback template saves as ordinary text before the field updates.
+  // A personalized suggestion must only be accepted with its provenance.
+  const adopting =
+    state.ai.isAdopting && state.ai.suggestion?.kind === 'local_fallback'
+      ? state.ai.suggestion.draft
+      : undefined
+  const { status } = state.autosave
+  const { text, languageTag } = adopting ?? state.draft
+  const selectedLanguage = adopting ? languageTag : state.languageChoices.selectedTag
+  // Teardown flushes pending words, including during the debounce. A saved
+  // null language is meaningful and must not be changed by a later pick.
+  const sentLanguage =
+    adopting ||
+    (state.sentLanguage === undefined && (status === 'pending' || status === 'saving'))
+      ? languageTag
+      : state.sentLanguage
+  useLayoutEffect(() => {
+    const snapshot = { text, selectedLanguage, sentLanguage }
+    onScreen.current = snapshot
+    remember?.(status === 'idle' || status === 'saved' || !text ? undefined : snapshot)
+    return () => {
+      onScreen.current = null
+    }
+  }, [remember, status, text, selectedLanguage, sentLanguage])
+  useLayoutEffect(() => {
+    if (recovery?.restore && textarea.current) staleTab.noteEdit(textarea.current)
+  }, [recovery?.restore])
   const returnCaretAfterAdopt = useRef(false)
   const [templateMenuOpen, setTemplateMenuOpen] = useState(false)
   const openTemplates = () => {
@@ -183,6 +224,13 @@ export function ReplyCompose(props: ReplyComposeProps) {
   )
   const primaryExplanation = PRIMARY_EXPLANATIONS[props.reviewLanguageReadiness]
   const { draftOrigin, languageChoices } = state
+  const preview = useReplyPreview({
+    text: state.draft.text,
+    propertyName: props.propertyName,
+    field: textarea,
+    caretRequest: props.caretRequest,
+    suggestionVisible: waiting || state.ai.isGenerating || !!suggestion,
+  })
 
   return (
     // The slot's column, transparent to the region's bound: `min-h-0 grow
@@ -247,7 +295,7 @@ export function ReplyCompose(props: ReplyComposeProps) {
               Boolean(props.onGenerateSuggestion) &&
               props.reviewLanguageReadiness === 'detectable'
             }
-            disabled={busy}
+            disabled={busy || preview.open}
             onRegenerate={(languageTag) => void state.regenerateIn(languageTag)}
             onAnotherWording={state.anotherWording ?? undefined}
             anotherWordingNeedsConfirmation={state.anotherWordingNeedsConfirmation}
@@ -261,7 +309,9 @@ export function ReplyCompose(props: ReplyComposeProps) {
         <p role="status" className="sr-only">
           {state.templates.loadedMessage}
         </p>
+        {preview.body}
         <Textarea
+          hidden={preview.open}
           ref={textarea}
           aria-label="Public reply"
           className={cn(DOCK_TEXTAREA_CLASS, draftOrigin && 'pt-1')}
@@ -280,16 +330,10 @@ export function ReplyCompose(props: ReplyComposeProps) {
         ) : null}
       </div>
       <div className={DOCK_FOOT_ROW_CLASS}>
-        {/* `flex-auto`, not the controls' own `flex-1`: `flex-1` is a ZERO
-            basis, so the foot never broke its line — the tools were squeezed
-            instead, and at 390 px the two split buttons stacked on top of
-            each other beside the count (measured: `Template ▾` 44 px below
-            `Draft with AI ▾`, the foot 93 px tall). An auto basis makes the
-            tools' natural width the line-break test, so the count and
-            `Submit for approval` wrap under the tools as a unit. `min-w-0`
-            still lets a long error sentence in the tools wrap on its own
-            line rather than overflow the dock. */}
-        <div className="flex min-w-0 flex-auto">
+        <div
+          hidden={preview.open && !state.ai.error && !state.templates.error}
+          className="flex w-full min-w-0 px-1 py-1"
+        >
           <ReplySuggestionControls
             draftButtonRef={draftButton}
             primaryMode={usesTemplatePath ? 'template' : 'ai'}
@@ -333,20 +377,9 @@ export function ReplyCompose(props: ReplyComposeProps) {
             onUndo={state.undo}
           />
         </div>
-        <span
-          className={cn(
-            'px-1.5 text-xs tabular-nums',
-            state.overLimit ? 'text-negative' : 'text-muted-foreground',
-          )}
-        >
-          {replyCommentByteLength(state.draft.text)}/{GOOGLE_REPLY_COMMENT_MAX_BYTES}
-        </span>
-        {/* `ml-auto` keeps the primary against the trailing edge whether the
-            foot fits one line or wraps; the footer brings `Delete draft`,
-            `Try saving again`, the blocked reason and the error line with it, and
-            the publication guarantee on `Submit for approval`'s tooltip. */}
-        <div className="ml-auto">
+        <div className="w-full min-w-0 border-t px-1 pt-2">
           <ReplyComposerFooter
+            preview={preview}
             status={state.autosave.status}
             error={state.autosave.error}
             canSubmit={state.canSubmit}

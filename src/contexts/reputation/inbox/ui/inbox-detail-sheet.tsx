@@ -11,13 +11,11 @@ import {
   SheetTitle,
   SheetDescription,
 } from '#/components/ui/sheet'
-import { InboxDetailPending } from './inbox-detail-pending'
 import { InboxDetailContent } from './inbox-detail-content'
+import { guardInboxEditorEscape } from './page/use-inbox-keyboard-shortcuts'
 import type { InboxItem } from '#/contexts/reputation/public-api'
 import { InboxDetailHeader } from './inbox-detail-header'
-import { isCaseToolbarShown } from './inbox-case-toolbar-props'
 import type { InboxDetailState } from './use-inbox-detail'
-import { RegionError } from '#/components/ui/region-error'
 
 type Props = Readonly<{
   open: boolean
@@ -72,6 +70,7 @@ export function InboxDetailSheet({ open, onOpenChange, item, detailState }: Prop
           primitive's 1 px `border-l` would be a stray line at x=0 and would
           shift the 16 px gutter by 1 px. */}
       <SheetContent
+        onEscapeKeyDown={guardInboxEditorEscape}
         side="right"
         showCloseButton={false}
         className="flex w-full flex-col gap-0 overflow-hidden max-sm:border-l-0 sm:max-w-lg"
@@ -99,27 +98,7 @@ export function InboxDetailSheet({ open, onOpenChange, item, detailState }: Prop
           onClose={() => onOpenChange(false)}
         />
 
-        {/* The `e` shortcut's own predicate (`inbox-case-toolbar-props.ts`); the
-            null check only narrows the type for the content branch. */}
-        {!isCaseToolbarShown(detailState) || !detailState.currentItem ? (
-          detailState.error ? (
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-              <RegionError
-                size="compact"
-                message={detailState.error}
-                onRetry={detailState.refetch}
-                retrying={detailState.retrying}
-              />
-            </div>
-          ) : (
-            <InboxDetailPending />
-          )
-        ) : (
-          <InboxDetailContent
-            currentItem={detailState.currentItem}
-            detailState={detailState}
-          />
-        )}
+        <InboxDetailContent currentItem={currentItem} detailState={detailState} />
       </SheetContent>
     </Sheet>
   )

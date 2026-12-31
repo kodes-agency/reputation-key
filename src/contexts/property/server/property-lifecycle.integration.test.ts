@@ -280,6 +280,53 @@ describe('restoreProperty', () => {
     expect((await lifecycleRow(property.id)).lifecycle_state).toBe('archived')
   })
 
+  it('requires an explicit current manager, even with admin fallback, and preserves grants when restoring', async () => {
+    const { organization, admin, manager } = await hotel()
+    const property = await harness.seedProperty(organization)
+    await harness.grantProperty(manager, property)
+    const data = { propertyId: property.id }
+    const grants = async () =>
+      (
+        await harness
+          .pool()
+          .query(
+            'SELECT user_id,property_id,expires_at,revoked_at FROM property_access_grant WHERE organization_id=$1 ORDER BY user_id,property_id',
+            [organization.id],
+          )
+      ).rows
+    const before = await grants()
+    await harness.callAs(admin, () =>
+      archiveProperty({ data: { ...data, reason: REASON } }),
+    )
+    const alerts = () =>
+      harness.callAs(admin, () => listPropertyResponsibleManagers({ data }))
+    const restore = () => harness.callAs(admin, () => restoreProperty({ data }))
+    const state = await alerts()
+    expect(state.assignments).toHaveLength(0)
+    expect(state.eligibleManagers.map((m) => m.userId)).toContain(admin.userId)
+    await expect(restore()).rejects.toMatchObject({ code: 'property_restore_not_ready' })
+    await assignResponsibleManager(admin, manager, property.id)
+    const saved = await alerts()
+    expect(saved.revision).toBeGreaterThan(state.revision)
+    expect(saved.assignments.map((a) => a.userId)).toEqual([manager.userId])
+    await expect(
+      harness.callAs(admin, () =>
+        updatePropertyResponsibleManagers({
+          data: {
+            ...data,
+            managerUserIds: [admin.userId],
+            expectedRevision: state.revision,
+          },
+        }),
+      ),
+    ).rejects.toMatchObject({ status: 409 })
+    const result = await restore()
+    expect(result.googleBindingReadiness).toBe('reconnect_required')
+    expect(result.property.lifecycleState).toBe('active')
+    expect((await alerts()).assignments.map((a) => a.userId)).toEqual([manager.userId])
+    expect(await grants()).toEqual(before)
+  })
+
   it('refuses after the recovery window has ended', async () => {
     const { admin, property } = await archivedWithManager()
     await harness

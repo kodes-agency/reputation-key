@@ -58,6 +58,7 @@ export type EligibleReviewContentFilter = Readonly<{
 
 /** Current Google reply content that remains eligible to serve. */
 export type EligibleGoogleReply = Readonly<{
+  state: 'live'
   id: string
   reviewId: ReviewId
   organizationId: OrganizationId
@@ -65,6 +66,7 @@ export type EligibleGoogleReply = Readonly<{
   observationRevision: number
   provenance: 'repkey_confirmed' | 'external_or_unknown'
   matchedReplyId: ReplyId | null
+  carriedReplyId: ReplyId | null
   providerUpdatedAt: Date | null
   observedAt: Date
 }>
@@ -101,11 +103,15 @@ export type EligibleReviewReads = Readonly<{
 }>
 
 export type EligibleGoogleReplyReads = Readonly<{
-  /** Current live Google reply, or null when absent, expired, or erased. */
+  /** A recorded absence is distinct from an unknown or ineligible reply. */
   getCurrentGoogleReplyByReviewId(
     id: ReviewId,
     orgId: OrganizationId,
-  ): Promise<EligibleGoogleReply | null>
+  ): Promise<
+    | EligibleGoogleReply
+    | Readonly<{ state: 'absent'; observationRevision: number }>
+    | null
+  >
 }>
 
 export type EligibleReads = EligibleReviewReads & EligibleGoogleReplyReads
@@ -189,6 +195,8 @@ export const createEligibleGoogleReplyReads = (deps: {
 }): EligibleGoogleReplyReads => ({
   getCurrentGoogleReplyByReviewId: async (id, orgId) => {
     const current = await deps.googleReplyObservations.findCurrentByReviewId(id, orgId)
+    if (current?.state === 'absent')
+      return { state: 'absent', observationRevision: current.observationRevision }
     if (
       !current ||
       current.state !== 'live' ||
@@ -200,6 +208,7 @@ export const createEligibleGoogleReplyReads = (deps: {
       return null
     }
     return {
+      state: current.state,
       id: current.id,
       reviewId: current.reviewId,
       organizationId: current.organizationId,
@@ -207,6 +216,7 @@ export const createEligibleGoogleReplyReads = (deps: {
       observationRevision: current.observationRevision,
       provenance: current.provenance,
       matchedReplyId: current.matchedReplyId,
+      carriedReplyId: current.carriedReplyId ?? null,
       providerUpdatedAt: current.providerUpdatedAt,
       observedAt: current.observedAt,
     }

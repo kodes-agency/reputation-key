@@ -100,6 +100,26 @@ type CurrentObservationHeadRow = Awaited<
   ReturnType<typeof selectCurrentObservationHead>
 >[number]
 
+/** A second deletion directly after a deletion carries the same removal
+ * across erasure. Only its new head may authorize the Inbox consumer. */
+async function restoresDeletion(tx: Tx, current: CurrentObservationHeadRow) {
+  if (current.change !== 'deleted') return false
+  const observations = googleReplyObservations
+  const [previous] = await tx
+    .select({ change: observations.change })
+    .from(observations)
+    .where(
+      and(
+        eq(observations.organizationId, current.organizationId),
+        eq(observations.propertyId, current.propertyId),
+        eq(observations.reviewId, current.reviewId),
+        eq(observations.observationRevision, current.observationRevision - 1),
+      ),
+    )
+    .limit(1)
+  return previous?.change === 'deleted'
+}
+
 /**
  * A revision gap is safe for Inbox to collapse only when Review attests a
  * source-epoch carry — the same rule the Inbox projection permit marks carries
@@ -236,6 +256,7 @@ export const createReviewReplyObservationAuthority = (
         materialReviewRevision: current.materialReviewRevision,
         sourceEpochCarryFromMaterialReviewRevision: sourceEpochCarryFrom,
         state: current.state === 'live' ? 'live' : 'absent',
+        ...((await restoresDeletion(tx, current)) ? { restoredDeletion: true } : {}),
         change: expectation.change,
         resolution: expectation.resolution,
         provenance: expectation.provenance,

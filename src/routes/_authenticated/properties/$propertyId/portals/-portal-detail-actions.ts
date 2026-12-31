@@ -1,3 +1,4 @@
+import { isServerFunctionError } from '#/shared/auth/server-function-error'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   completeContentReview,
@@ -36,6 +37,7 @@ import {
   savePortalPrintWording,
 } from '#/contexts/portal/server/portal-print-final'
 import {
+  savePortalPresentation,
   savePortalLookColours,
   savePortalLookIdentity,
   savePortalLookPhoto,
@@ -84,7 +86,11 @@ function usePortalAutosaveAction<V extends { data: { portalId: string } }>(
     },
     onError: async (_error, _input, context) => {
       const queryKey = portalKeys.detail(portalId)
-      queryClient.setQueryData(queryKey, context?.previous)
+      const previous = context?.previous
+      if (previous)
+        queryClient.setQueryData<PortalQueryResult>(queryKey, (current) =>
+          current ? { ...current, portal: previous.portal } : previous,
+        )
       await queryClient.refetchQueries({ queryKey, exact: true })
     },
     onSuccess: async () => {
@@ -182,6 +188,7 @@ function usePortalLookActions(propertyId: string, portalId: string): PortalLookA
     portalKeys.lookReview(propertyId),
   ]
   return {
+    savePresentation: useActionMutation(savePortalPresentation, { invalidateKeys }),
     saveColours: useActionMutation(savePortalLookColours, { invalidateKeys }),
     saveIdentity: useActionMutation(savePortalLookIdentity, { invalidateKeys }),
     savePhoto: useActionMutation(savePortalLookPhoto, { invalidateKeys }),
@@ -245,6 +252,22 @@ export function usePortalDetailActions(propertyId: string, portalId: string) {
   // The print download, silent the same way.
   const downloadPrint = useActionMutation(downloadPortalPrintFinal, {
     errorMessage: actionErrorMessage,
+    onError: async (error) => {
+      if (
+        !isServerFunctionError(error) ||
+        ![
+          'revision_conflict',
+          'address_unavailable',
+          'publication_snapshot_unavailable',
+        ].includes(error.code)
+      )
+        return
+      await Promise.all(
+        [portalKeys.detail(portalId), portalKeys.printKit(portalId)].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      )
+    },
   })
   // "Save wording" beside it: a manager who saves asked for it, so it says so,
   // and a refusal is a toast like the download's.
@@ -254,7 +277,18 @@ export function usePortalDetailActions(propertyId: string, portalId: string) {
   })
   const revokeToken = useActionMutation(revokePortalTokens, {
     successMessage: 'All codes stopped',
-    invalidateKeys: tokenInvalidations,
+    onSuccess: async ({ portalRevision, tokenStatus }, input) => {
+      // Share may be reopened from cache after a failed read. Record the stop
+      // there too, unless the cache already saw a more recent command.
+      const queryKey = portalKeys.detail(input.data.portalId)
+      await queryClient.cancelQueries({ queryKey, exact: true })
+      queryClient.setQueryData<PortalQueryResult>(queryKey, (cached) =>
+        cached?.portal && cached.portal.updatedAt.getTime() <= portalRevision
+          ? { ...cached, tokenStatus }
+          : undefined,
+      )
+      await queryClient.invalidateQueries({ queryKey })
+    },
   })
   const completeReview = useActionMutation(completeContentReview, {
     successMessage: 'Link check recorded',

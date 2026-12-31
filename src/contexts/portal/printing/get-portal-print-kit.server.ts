@@ -51,6 +51,7 @@ export const getPortalPrintKit =
         ? null
         : await presentLastPrint(deps, ctx.organizationId, context, last)
     return {
+      liveVersion: context.liveVersion,
       ...presentPortalPrintKit(portal.id, context, lastPrint, savedWording),
       ...(portal.kind === 'personal' ? { personal: true } : {}),
     }

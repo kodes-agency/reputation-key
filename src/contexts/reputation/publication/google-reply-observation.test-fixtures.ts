@@ -24,6 +24,12 @@ import {
 } from '#/shared/testing/reputation-fixtures'
 import { acquireTestLease, type TestLease } from '#/shared/testing/test-environment-lease'
 import type { Reply, Review } from '../domain/review-types'
+import { googleReplyTextDigest } from '../domain/google-reply-observation'
+import { createReplyWriter } from '../replies/store.server'
+import {
+  insertPublicationAttempt,
+  insertPublicationAuthorization,
+} from '../replies/row-commands.server'
 import { createReviewRepository } from '../reviews/review-repository.server'
 import { createReplyRepository } from '../replies/reply-repository.server'
 import {
@@ -228,6 +234,63 @@ export function advanceReviewMaterially(
     later,
     sha256Hex(upsertKey),
   )
+}
+
+/** A cycle created before approval checked ownership of the live Google
+ * reply. The command store now refuses to create this state. */
+export async function seedLegacyExternalAuthorization(
+  review: Review,
+  pending: Reply,
+  stage: 'authorized' | 'sending',
+) {
+  const db = getDb()
+  const writer = createReplyWriter(db, () => NOW)
+  return db.transaction(async (tx) => {
+    const reply = await writer.guardedReplyUpdate(
+      tx,
+      pending,
+      'approve',
+      {
+        status: 'approved',
+        approvedBy: USER,
+        approvedAt: NOW,
+        publicationState: stage,
+        publicationCycle: 2,
+        publicationAttempts: stage === 'sending' ? 1 : 0,
+      },
+      NOW,
+    )
+    if (!reply) throw new Error('Legacy publication fixture could not be seeded')
+    const evidence = {
+      organizationId: ORG,
+      propertyId: review.propertyId,
+      reviewId: review.id,
+      replyId: reply.id,
+      publicationCycle: reply.publicationCycle,
+      sourceEpoch: review.sourceEpoch,
+      materialReviewRevision: review.sourceRevision,
+      baseObservationRevision: 1,
+      replyStateRevision: reply.stateRevision,
+      normalizationVersion: 'google-reply-v1',
+      expectedReplyDigest: googleReplyTextDigest(reply.text),
+      createdAt: NOW,
+    }
+    await insertPublicationAuthorization(tx, {
+      ...evidence,
+      authorizedByUserId: USER,
+      authorizedAt: NOW,
+    })
+    if (stage === 'sending') {
+      await insertPublicationAttempt(tx, {
+        ...evidence,
+        attemptNumber: 1,
+        providerOperationKey: `publish:${reply.id}:2:1`,
+        outcome: 'sending',
+        updatedAt: NOW,
+      })
+    }
+    return reply
+  })
 }
 
 /** A send from before the evidence chain: the reply is ambiguous and has no

@@ -8,6 +8,8 @@ import { InboxDetailPanel } from '#/contexts/reputation/inbox/ui/inbox-detail-pa
 import { PageHeader } from '#/components/layout/page-header'
 import { Panel, Separator, type LayoutStorage } from 'react-resizable-panels'
 import { Inbox } from 'lucide-react'
+import { EmptyState } from '#/components/ui/empty-state'
+import type { InboxKind } from './inbox-queues'
 
 /**
  * Stable Panel ids for the desktop inbox layout.
@@ -75,21 +77,31 @@ export function InboxNoOrgState() {
   )
 }
 
-function EmptyDetailPlaceholder() {
+function EmptyDetailPlaceholder({ kind }: Readonly<{ kind: InboxKind | null }>) {
+  const review = kind === 'review'
   return (
-    <div className="flex h-full flex-col border-l items-center justify-center gap-4 px-8">
-      <div className="rounded-full bg-accent-muted/20 p-4">
-        <Inbox className="size-14 opacity-30 text-accent" />
-      </div>
-      <p className="text-base font-semibold text-foreground">No message selected</p>
-      <p className="text-sm text-muted-foreground/70">
-        Select a review from the list to view details
-      </p>
+    <div className="grid h-full place-items-center px-8">
+      <EmptyState
+        icon={Inbox}
+        title={
+          review
+            ? 'Choose a review'
+            : kind === 'feedback'
+              ? 'Choose a private message'
+              : 'Choose an item'
+        }
+        description={
+          review
+            ? 'Its text, history and reply open here.'
+            : 'Its text and history open here.'
+        }
+      />
     </div>
   )
 }
 
 type InboxDetailPaneProps = Readonly<{
+  kind: InboxKind | null
   selectedItem: InboxItem | null
   detailState: InboxDetailState
   onClose: () => void
@@ -112,6 +124,7 @@ type InboxDetailPaneProps = Readonly<{
  * sentence that keeps this honest is that the mobile branch never gets here.
  */
 export function InboxDetailPane({
+  kind,
   selectedItem,
   detailState,
   onClose,
@@ -125,7 +138,7 @@ export function InboxDetailPane({
           onClose={onClose}
         />
       ) : (
-        <EmptyDetailPlaceholder />
+        <EmptyDetailPlaceholder kind={kind} />
       )}
     </Panel>
   )

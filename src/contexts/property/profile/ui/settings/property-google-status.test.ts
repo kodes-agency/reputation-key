@@ -80,6 +80,64 @@ const lifecycleCard = (googleBindingState: GoogleBindingState) =>
   )
 
 describe("a Property's Google link as a pill", () => {
+  it('distinguishes restoring account consent from relinking one property', () => {
+    const page = render(
+      createElement(PropertyGoogleSection, {
+        property: {
+          id: PROPERTY_ID,
+          lifecycleState: 'active',
+          googleBindingState: 'active',
+        },
+        googleIssue: 'reauth_required',
+      }),
+    )
+    expect(page).toContain('href="/settings/integrations"')
+    expect(page).toMatch(/reauthorize/i)
+    expect(page).toContain('Paused')
+    expect(pillsOf(page)).toEqual([{ label: 'Reconnect needed', tone: 'warn' }])
+    expect(page).not.toContain('Reviews sync from')
+    expect(page).not.toContain('href="/properties/import-google"')
+    expect(googleSection('active')).toContain('Linked to Google')
+  })
+
+  it('keeps a suspended property paused even if its binding and review link are intact', () => {
+    const page = render(
+      createElement(PropertyGoogleSection, {
+        property: {
+          id: PROPERTY_ID,
+          lifecycleState: 'suspended',
+          googleBindingState: 'active',
+          googleReviewDestination: { state: 'verified' },
+        },
+      }),
+    )
+    expect(pillsOf(page)).toEqual([{ label: 'Paused', tone: 'warn' }])
+    expect(page).toContain('Paused while suspended')
+    expect(page).not.toMatch(
+      /Linked to Google|Reviews sync from|guests can leave|Relink with Google import/u,
+    )
+  })
+
+  it.each(['checking', 'unknown', 'unavailable'] as const)(
+    'avoids a healthy status when Google access is %s',
+    (googleIssue) => {
+      const page = render(
+        createElement(PropertyGoogleSection, {
+          property: {
+            id: PROPERTY_ID,
+            lifecycleState: 'active',
+            googleBindingState: 'active',
+          },
+          googleIssue,
+        }),
+      )
+      expect(page).not.toMatch(
+        /Linked to Google|Reviews sync from|replies can be published/u,
+      )
+      expect(pillsOf(page)).not.toContainEqual(GOOGLE_BINDING_STATUS.active)
+    },
+  )
+
   it.each(STATES)(
     'reads the same under Google connection and in the Danger zone: %s',
     (state) => {

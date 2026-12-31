@@ -128,14 +128,35 @@ export function NotificationPage({
   }
 
   return (
-    <PageShell tier="narrow">
+    <PageShell tier="narrow" className="space-y-4 md:space-y-4">
       <PageHeader
         title="Notifications"
-        description="What needs you comes first. Dismissed notifications and categories you muted are not listed."
+        actions={
+          <Button asChild variant="ghost">
+            <Link to="/settings/notifications" search={{ propertyId: scope }}>
+              <Settings2 aria-hidden="true" />
+              My notifications
+            </Link>
+          </Button>
+        }
+      />
+      <NotificationAnnouncer announcement={announcement} />
+      <div className="flex flex-wrap items-center gap-3">
+        <NotificationPropertyFilter
+          properties={properties}
+          propertyId={scope ?? null}
+          onChange={onPropertyChange}
+        />
+        <p className="text-sm text-muted-foreground">
+          Reading a notification leaves the task open.
+        </p>
+      </div>
+      <NotificationFilterTabs
+        value={filter}
         actions={
           <>
             {offersMarkAllRead && (
-              <Button variant="outline" onClick={markAllRead}>
+              <Button variant="ghost" size="sm" onClick={markAllRead}>
                 <CheckCheck aria-hidden="true" />
                 Mark all read
               </Button>
@@ -143,7 +164,8 @@ export function NotificationPage({
             <ConfirmationDialog
               trigger={
                 <Button
-                  variant="outline"
+                  variant="ghost"
+                  size="sm"
                   // It dismisses every notification (or the filtered
                   // Property's), not this tab's, so an empty tab (Needs you,
                   // most mornings) does not disable it.
@@ -180,24 +202,9 @@ export function NotificationPage({
                 mutations.dismissAll(scope)
               }}
             />
-            <Button asChild variant="ghost">
-              <Link to="/settings/notifications">
-                <Settings2 aria-hidden="true" />
-                Preferences
-              </Link>
-            </Button>
           </>
         }
-      />
-      <NotificationAnnouncer announcement={announcement} />
-      <div className="mt-6">
-        <NotificationPropertyFilter
-          properties={properties}
-          propertyId={scope ?? null}
-          onChange={onPropertyChange}
-        />
-      </div>
-      <NotificationFilterTabs value={filter} className="mt-4">
+      >
         <NotificationListBody
           groups={groups}
           isLoading={list.isLoading}
@@ -215,6 +222,9 @@ export function NotificationPage({
           emptyTitle={EMPTY_TITLES[filter] ?? 'Nothing here right now'}
         />
       </NotificationFilterTabs>
+      <p className="text-sm text-muted-foreground">
+        Dismissed notifications and categories you’ve muted are hidden.
+      </p>
     </PageShell>
   )
 }

@@ -30,7 +30,7 @@ export function RemoveMemberDialog({
   const body = {
     tone: 'destructive',
     title: `Remove ${memberName}?`,
-    description: `This will remove ${memberName} (${memberEmail}) from your organization. They will lose access to the organization and its properties.`,
+    description: `This will remove ${memberName} (${memberEmail}) from your organization. They will lose access to the organization and its properties. Any personal QR codes they have here will stop working.`,
     cancelLabel: 'Cancel',
     confirmLabel: 'Remove member',
     pendingLabel: 'Removing…',

@@ -369,6 +369,8 @@ describe('assertCreateCommand', () => {
 
     describe('the copied own look', () => {
       const look = {
+        guestLayout: null,
+        ratingQuestion: null,
         photoMode: 'own' as const,
         heroAssetId: '30000000-0000-4000-8000-000000000001',
         heroFocalX: 0.5,

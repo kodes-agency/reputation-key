@@ -71,7 +71,7 @@ import { createReplyPublicationDispatchEvidence } from '../publication/reply-pub
 import { createPublishReplyHandler } from '../publication/publish-reply-job.server'
 import { createReconcileAmbiguousPublicationsHandler } from '../publication/reconcile-ambiguous-publications-job.server'
 import { createReplyWorkflowAiFixture } from './reply-workflow-ai.test-fixtures'
-import { createReplyPreReadForTests } from '../publication/reply-pre-read.test-fixtures'
+import { createReplyReadFixture } from '../publication/reply-pre-read.test-fixtures'
 import { createReviewChangeObserver } from './reply-workflow-review-change.test-fixtures'
 
 export const WORKFLOW_ORG = organizationId('org-reply-workflow-model-00000001')
@@ -280,9 +280,7 @@ export async function createReplyWorkflowHarness(
     replyUnreadable: false,
     /** Google no longer has the review: a read answers 404. */
     reviewGone: false,
-    /** The next reads fail: `transient` as an outage does (raised by the stand-in,
-     * so a worker execution fails and BullMQ would retry it); it stays until
-     * a test clears it. */
+    /** A transient outage persists until a test clears it. */
     readFailure: 'none' as 'none' | 'transient',
     /** Set while Google's reads are behind what it holds: every read answers
      * with the reply as it stood when `holdGoogleReads` was called. */
@@ -296,6 +294,8 @@ export async function createReplyWorkflowHarness(
     /** Rules a reply write broke at the moment it left RepKey. */
     violations: [] as string[],
     next: 'accepted' as GoogleWriteOutcome,
+    /** Work that finishes while Google's GET is in flight. */
+    beforeRead: null as (() => Promise<void>) | null,
     /** Set to hold the next write open after its request has left RepKey. */
     gate: null as Readonly<{ entered: () => void; release: Promise<void> }> | null,
   }
@@ -444,6 +444,7 @@ export async function createReplyWorkflowHarness(
     // a test applies, `observeReviewChange`, is in the row), or the read would
     // undo the edit. Only the reply is Google's to vary.
     getReview: async () => {
+      if (google.beforeRead) await google.beforeRead()
       if (google.readFailure === 'transient') throw providerError('answered', 503)
       const stored = await reviewRepo.findById(WORKFLOW_REVIEW, WORKFLOW_ORG)
       if (!stored || google.reviewGone) return { status: 'not_found' }
@@ -541,20 +542,21 @@ export async function createReplyWorkflowHarness(
     staffPublicApi,
   }
 
+  const reads = createReplyReadFixture({
+    db,
+    googleReviewApi,
+    clock,
+    newReviewId: () => WORKFLOW_REVIEW,
+    sourceEpoch: () => 0,
+    runSalt: () => String(runs),
+  })
   const publishHandler = createPublishReplyHandler({
     replyRepo,
     reviewRepo,
     googleReviewApi,
     googleConnectionStatus: { findStatus: async () => null },
     googleReplyObservationStore: observationStore,
-    readBeforePublish: createReplyPreReadForTests({
-      db,
-      googleReviewApi,
-      clock,
-      newReviewId: () => WORKFLOW_REVIEW,
-      sourceEpoch: () => 0,
-      runSalt: () => String(runs),
-    }),
+    readBeforePublish: reads.readBeforePublish,
     replyCommandStore: commandStore,
     dispatchEvidence,
     clock,
@@ -614,6 +616,7 @@ export async function createReplyWorkflowHarness(
     google.replyUnreadable = false
     google.reviewGone = false
     google.readFailure = 'none'
+    google.beforeRead = null
     google.readsHeldAt = null
     google.calls = 0
     google.asked = []
@@ -883,6 +886,7 @@ export async function createReplyWorkflowHarness(
       nowMs += ms
     },
     google,
+    reads,
     wasClaimedBefore,
     jobs: jobs as ReadonlyArray<QueuedPublishJob>,
     replyRepo,
@@ -922,18 +926,10 @@ export async function createReplyWorkflowHarness(
     },
     /** Hold the next reply write open after its request has left RepKey. */
     holdNextWrite: () => {
-      let entered!: () => void
-      let release!: () => void
-      const reached = new Promise<void>((resolve) => {
-        entered = resolve
-      })
-      google.gate = {
-        entered,
-        release: new Promise<void>((resolve) => {
-          release = resolve
-        }),
-      }
-      return { reached, release }
+      const entered = Promise.withResolvers<void>()
+      const release = Promise.withResolvers<void>()
+      google.gate = { entered: entered.resolve, release: release.promise }
+      return { reached: entered.promise, release: release.resolve }
     },
     ai: {
       /** The ten-minute adoption window of every AI-assisted reply is over. */
@@ -971,8 +967,11 @@ export async function createReplyWorkflowHarness(
       retry: () => useCases.retry(reviewInput, MANAGER_CTX),
       /** Check Google again: read-only, it never sends. */
       checkGoogle: () => checkGoogle(reviewInput, MANAGER_CTX),
-      editPublished: (text: string) =>
-        useCases.editPublished({ ...reviewInput, text }, MANAGER_CTX),
+      editPublished: (text: string, expectedRemovalRevision?: number) =>
+        useCases.editPublished(
+          { ...reviewInput, text, expectedRemovalRevision },
+          MANAGER_CTX,
+        ),
       delete: (expectedReply?: Pick<Reply, 'id' | 'stateRevision'>) =>
         useCases.delete({ ...reviewInput, expectedReply }, MANAGER_CTX),
     },

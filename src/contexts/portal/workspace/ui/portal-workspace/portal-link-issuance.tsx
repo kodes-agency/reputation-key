@@ -9,6 +9,13 @@
 // copy is held here in the same way.
 
 import { createContext, useContext, useState, type ReactNode } from 'react'
+import type { PortalTokenStatus } from '#/contexts/portal/application/portal-management-contracts'
+import {
+  currentIssuedLink,
+  hasActivePortalCode,
+  type HeldPortalLink,
+  type PortalCodeStatus,
+} from '../../../printing/ui/portal-share/portal-share-state'
 import type { IssuedPortalLink } from '../../../printing/ui/portal-share/portal-share-types'
 
 export type PortalLinkIssuance = Readonly<{
@@ -20,22 +27,33 @@ export type PortalLinkIssuance = Readonly<{
   onLinksRevoked: () => void
 }>
 
-function useLinkIssuanceState(): PortalLinkIssuance {
-  const [issuedLink, setIssuedLink] = useState<IssuedPortalLink | null>(null)
-  const [linksRevoked, setLinksRevoked] = useState(false)
+function useLinkIssuanceState(tokenStatus?: PortalCodeStatus): PortalLinkIssuance {
+  const [held, setIssuedLink] = useState<HeldPortalLink | null>(null)
+  const [stoppedVersion, setStoppedVersion] = useState<number | null>(null)
+  // A local stop wins over the previous read, but not a subsequent issue
+  // by a different manager.
+  const linksRevoked =
+    stoppedVersion !== null && (tokenStatus?.version ?? 0) <= stoppedVersion
+  if (stoppedVersion !== null && !linksRevoked) setStoppedVersion(null)
+  // Reconcile above the tabs so a stopped or replaced code cannot reappear
+  // after leaving Share and opening it again.
+  const issuedLink = tokenStatus
+    ? currentIssuedLink(held, tokenStatus, linksRevoked)
+    : held
+  if (issuedLink !== held) setIssuedLink(issuedLink)
   return {
     issuedLink,
     linksRevoked,
     onLinkIssued: (link) => {
       setIssuedLink(link)
-      setLinksRevoked(false)
+      setStoppedVersion(null)
     },
     onAddressRevealed: (link) => {
       setIssuedLink({ ...link, revealed: true })
     },
     onLinksRevoked: () => {
       setIssuedLink(null)
-      setLinksRevoked(true)
+      setStoppedVersion(issuedLink?.version ?? tokenStatus?.version ?? 0)
     },
   }
 }
@@ -45,8 +63,9 @@ const PortalLinkIssuanceContext = createContext<PortalLinkIssuance | null>(null)
 /** Mount once per portal (key it on the portal id) above the workspace's routes. */
 export function PortalLinkIssuanceProvider({
   children,
-}: Readonly<{ children: ReactNode }>) {
-  const value = useLinkIssuanceState()
+  tokenStatus,
+}: Readonly<{ children: ReactNode; tokenStatus: PortalCodeStatus }>) {
+  const value = useLinkIssuanceState(tokenStatus)
   return (
     <PortalLinkIssuanceContext.Provider value={value}>
       {children}
@@ -63,4 +82,19 @@ export function usePortalLinkIssuance(): PortalLinkIssuance {
   const shared = useContext(PortalLinkIssuanceContext)
   const local = useLinkIssuanceState()
   return shared ?? local
+}
+
+/** Both header decisions use the same code as Share, even with cached detail. */
+export function useWorkspaceCode(cached: PortalTokenStatus) {
+  const { issuedLink, linksRevoked } = usePortalLinkIssuance()
+  const hasActiveToken = hasActivePortalCode(cached, linksRevoked, issuedLink !== null)
+  return {
+    heldLink: issuedLink,
+    tokenStatus: {
+      ...cached,
+      hasActiveToken,
+      addressRecoverable:
+        hasActiveToken && (issuedLink?.addressRecoverable ?? cached.addressRecoverable),
+    },
+  }
 }

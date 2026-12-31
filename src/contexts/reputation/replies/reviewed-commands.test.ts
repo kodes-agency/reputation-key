@@ -97,6 +97,19 @@ it('keeps strict variants separate, including nested fields and zero cycles', ()
   expect(draftCommandDto.safeParse(edit).success).toBe(false)
   const commit = { ...edit, kind: 'edit_text', removals: [], reviewedResult: edit.text }
   expect(editCommandDto.parse(commit)).toEqual(commit)
+  expect(editCommandDto.safeParse({ ...edit, expectedRemovalRevision: 7 }).success).toBe(
+    false,
+  )
+  for (const command of [commit, { reviewId: edit.reviewId, text: edit.text }]) {
+    const restore = { ...command, expectedRemovalRevision: 7 }
+    expect(editCommandDto.parse(restore)).toEqual(restore)
+    expect(draftCommandDto.safeParse(restore).success).toBe(false)
+    for (const invalid of [0, -1, 1.5, '7', null])
+      expect(
+        editCommandDto.safeParse({ ...command, expectedRemovalRevision: invalid })
+          .success,
+      ).toBe(false)
+  }
   expect(editCommandDto.safeParse({ ...commit, observedCycle: -1 }).success).toBe(false)
   expect(
     draftCommandDto.safeParse({ ...input, text: edit.text, kind: 'accept_provider' })

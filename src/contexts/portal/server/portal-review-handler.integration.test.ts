@@ -71,6 +71,42 @@ const read = (caller: Parameters<typeof harness.callAs>[0], portalId: string) =>
   harness.callAs(caller, () => getPortalReview({ data: { portalId } }))
 
 describe('getPortalReview', () => {
+  it('returns the saved draft alongside its confirmation and rejects it after an edit', async () => {
+    const { property, live, admin } = await hotel()
+    await seedWording(property)
+    const reviewPage = () =>
+      harness.callAs(admin, () =>
+        getPortalReview({ data: { portalId: live.id, includePreview: true } }),
+      )
+    const before = await reviewPage()
+    expect(before.draftPreview).toMatchObject({
+      status: 'ready',
+      preview: {
+        source: 'draft',
+        portalId: live.id,
+        experiences: { en: { content: { title: { value: 'Harbor Hotel' } } } },
+      },
+    })
+    expect((await read(admin, live.id)).draftPreview).toBeUndefined()
+    await harness.pool().query(
+      `UPDATE property_portal_brand_contents SET title = 'Harbor Spa'
+       WHERE property_id = $1 AND locale = 'en'`,
+      [property.id],
+    )
+    const after = await reviewPage()
+    expect(after.reviewDigest).not.toBe(before.reviewDigest)
+    expect(after.draftPreview).toMatchObject({
+      preview: { experiences: { en: { content: { title: { value: 'Harbor Spa' } } } } },
+    })
+    await expect(
+      harness.callAs(admin, () =>
+        publishPortalChanges({
+          data: { portalId: live.id, reviewedDigest: before.reviewDigest! },
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'revision_conflict', status: 409 })
+  })
+
   it.each(['admin', 'manager'] as const)(
     "reads a draft Portal's review as %s: it publishes as version 1 and names what is missing",
     async (who) => {

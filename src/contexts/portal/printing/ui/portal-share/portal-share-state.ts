@@ -2,7 +2,11 @@
 // descriptions of what is on screen: which blocks show, what the code block says
 // about when it was made, and what the screen reader is told.
 import type { PortalTokenStatus } from '#/contexts/portal/application/portal-management-contracts'
-import type { PortalShareMutations, PortalShareProps } from './portal-share-types'
+import type {
+  IssuedPortalLink,
+  PortalShareMutations,
+  PortalShareProps,
+} from './portal-share-types'
 import { formatDate } from '#/shared/format/format'
 import { describeGraceCutoff } from './portal-share-guidance'
 
@@ -85,6 +89,50 @@ export function directAddressOf(
   return link?.publicUrls.direct ?? null
 }
 
+export type HeldPortalLink = IssuedPortalLink & Readonly<{ confirmed?: true }>
+export type PortalCodeStatus = Pick<PortalTokenStatus, 'version' | 'hasActiveToken'> &
+  Readonly<{ portalRevision?: number }>
+
+// The portal revision advances on issue, replace and stop. A fresh read can
+// already show a stop without ever having observed the issued version.
+export function currentIssuedLink(
+  link: HeldPortalLink | null,
+  status: PortalCodeStatus,
+  revoked: boolean,
+): HeldPortalLink | null {
+  if (!link || revoked) return null
+  const caughtUp =
+    status.portalRevision !== undefined &&
+    link.portalRevision !== undefined &&
+    status.portalRevision >= link.portalRevision
+  if (!status.hasActiveToken && (link.revealed || link.confirmed || caughtUp)) return null
+  if (
+    status.version !== null &&
+    link.version !== undefined &&
+    status.version > link.version
+  )
+    return null
+  // Only older servers omit the revision. In that case remember seeing the
+  // code before treating an empty read as a stop.
+  if (
+    link.portalRevision === undefined &&
+    !link.confirmed &&
+    status.hasActiveToken &&
+    status.version === link.version
+  )
+    return { ...link, confirmed: true }
+  return link
+}
+
+/** Issue and stop take effect before the detail refresh, even if it fails. */
+export function hasActivePortalCode(
+  token: PortalCodeStatus,
+  revoked: boolean,
+  held: boolean,
+): boolean {
+  return !revoked && (held || token.hasActiveToken)
+}
+
 export function derivePortalShareView(input: ViewInput): PortalShareView {
   const {
     canManage,
@@ -98,13 +146,7 @@ export function derivePortalShareView(input: ViewInput): PortalShareView {
     timeZone,
   } = input
 
-  // The raw URL only exists in memory for the render that issued or rotated it,
-  // so `publicUrl` cannot answer "is a code live?" after a reload — deriving the
-  // replace/stop affordances from it left a leaked QR permanently unrevocable.
-  // `tokenStatus` (C2, returned by getPortal) is the durable answer; in-session
-  // issue/revoke outcomes run ahead of it until the detail query refetches, so
-  // they take precedence.
-  const hasActiveToken = !revoked && (publicUrl !== null || tokenStatus.hasActiveToken)
+  const hasActiveToken = hasActivePortalCode(tokenStatus, revoked, publicUrl !== null)
   const canDownloadAgain = canManage && hasActiveToken && addressRecoverable
   // A code made here is newer than what `tokenStatus` last saw, until its
   // refetch reaches the version that was made.

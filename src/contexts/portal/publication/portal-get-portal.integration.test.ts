@@ -183,7 +183,11 @@ describe.sequential('reading a Portal (real PostgreSQL, two tenants)', () => {
     const { issue, read } = wire()
     const issued = await issue({ portalId: portal.id }, ctxOf(ORG_A))
 
-    const { tokenStatus } = await read({ portalId: portal.id }, ctxOf(ORG_A))
+    const { tokenStatus, portal: current } = await read(
+      { portalId: portal.id },
+      ctxOf(ORG_A),
+    )
+    expect(issued.portalRevision).toEqual(current.updatedAt.getTime())
 
     expect(tokenStatus).toEqual({
       hasActiveToken: true,
@@ -223,8 +227,8 @@ describe.sequential('reading a Portal (real PostgreSQL, two tenants)', () => {
   it('reports the replacement as current, with the window the printed code is still inside', async () => {
     const portal = await seedPortal(ORG_A)
     const { issue, rotate, read } = wire()
-    await issue({ portalId: portal.id }, ctxOf(ORG_A))
-    await rotate(
+    const issued = await issue({ portalId: portal.id }, ctxOf(ORG_A))
+    const rotated = await rotate(
       { portalId: portal.id, replacementKind: 'planned', gracePeriodDays: 1 },
       ctxOf(ORG_A),
     )
@@ -232,6 +236,8 @@ describe.sequential('reading a Portal (real PostgreSQL, two tenants)', () => {
 
     const inside = await read({ portalId: portal.id }, ctxOf(ORG_A))
 
+    expect(rotated.portalRevision).toBeGreaterThan(issued.portalRevision)
+    expect(rotated.portalRevision).toEqual(inside.portal.updatedAt.getTime())
     expect(inside.tokenStatus).toMatchObject({
       hasActiveToken: true,
       version: 2,

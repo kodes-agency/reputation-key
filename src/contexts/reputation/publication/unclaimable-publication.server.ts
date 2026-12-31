@@ -1,17 +1,12 @@
 // A publication cycle the publish worker finds it may not claim.
 //
-// The claim (reply-command-store.server.ts, markPublicationSending) decides under its
-// locks whether the cycle may still be sent. Three answers end the cycle
-// instead of leaving it for the reconciliation sweep: the manager it names has
-// lost current authority, its Property is no longer active at its source
-// epoch, or it holds AI-assisted text the last gate refuses
-// (reputation/replies/store.server.ts, `aiTextMayBeClaimed`).
+// The claim decides under lock whether the worker may send. A live answer
+// belonging to someone else cancels an older authorization as provider truth.
+// Losing the manager's authority or the Property's source epoch stops the
+// cycle as policy. A change to the guest's review can also return the Reply
+// to draft. In each case the manager keeps the text.
 //
-// The first two are policy stops: the cycle is cancelled, the Reply returns to
-// draft with its text, and a manager submits it again when the Property or the
-// authority allows.
-//
-// The third is a withdrawal. Unedited AI text that may no longer be published
+// Unedited AI text that may no longer be published
 // is what the AI draft purge (src/shared/db/ai/ai-draft-purge.ts) removes: the
 // transaction that changes an input runs it, and so does the next sync that
 // sees the Review once the ten minutes are over. The claim only got there
@@ -37,7 +32,7 @@ import type { ReplyWriter } from '../replies/reply-writer.port.server'
 /** Why the claim ends the cycle instead of taking it. */
 export type UnclaimableCause = Extract<
   ReviewReplyPublicationCancelled['cause'],
-  'policy' | 'ai_draft_withdrawn' | 'source_changed'
+  'policy' | 'ai_draft_withdrawn' | 'source_changed' | 'provider_truth'
 >
 
 /**

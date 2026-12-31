@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  portalPresentationInputSchema,
   propertyDefaultLocalesInputSchema,
   propertyHeroInputSchema,
   propertyLogoInputSchema,
@@ -7,6 +8,49 @@ import {
 } from './property-look.contracts'
 
 const LOOK = { propertyId: 'property-1', accentColour: '#EAD6A8', backgroundMode: 'auto' }
+
+describe('explicit presentation choices', () => {
+  const property = { propertyId: LOOK.propertyId }
+  const portal = { ...property, portalId: '00000000-0000-4000-8000-000000000001' }
+  it.each([
+    { guestLayout: 'poster' },
+    { ratingQuestion: 'appointment' },
+    { guestLayout: 'heritage', ratingQuestion: 'experience' },
+  ])('preserves a sparse property edit %j', (edit) => {
+    const input = { ...property, ...edit }
+    expect(propertyLookInputSchema.parse(input)).toEqual(input)
+  })
+  it.each([
+    {},
+    { ratingQuestion: 'freeform' },
+    { guestLayout: 'modern' },
+    { guestLayout: 'poster', accentColour: '#000000' },
+    { ratingQuestion: null },
+  ])('rejects invalid or incomplete property edits %j', (edit) => {
+    expect(propertyLookInputSchema.safeParse({ ...property, ...edit }).success).toBe(
+      false,
+    )
+  })
+  it.each([
+    { group: 'layout', value: 'poster' },
+    { group: 'question', value: 'stay' },
+    { group: 'layout', value: null },
+    { group: 'question', value: null },
+  ])('accepts one override or reset %j', (change) => {
+    const input = { ...portal, change }
+    expect(portalPresentationInputSchema.parse(input)).toEqual(input)
+  })
+  it.each([
+    { group: 'layout', value: 'visit' },
+    { group: 'question', value: 'heritage' },
+    { group: 'question' },
+    { group: 'layout', value: null, ratingQuestion: 'visit' },
+  ])('refuses ambiguous override edits %j', (change) => {
+    expect(portalPresentationInputSchema.safeParse({ ...portal, change }).success).toBe(
+      false,
+    )
+  })
+})
 
 describe('propertyLookInputSchema', () => {
   it('takes an accent, a mode and, optionally, a background and a wordmark', () => {

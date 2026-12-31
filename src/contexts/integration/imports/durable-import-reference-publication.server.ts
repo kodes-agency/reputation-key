@@ -155,6 +155,7 @@ export const createDurableImportReferencePublisher = (
         try {
           await insertDurableImportRecords(
             deps.db,
+            authorization.data,
             built.records.map((record) => record.record),
             invalidationScopesFor(authorization.data, input.propertyIds),
             issuedAt,

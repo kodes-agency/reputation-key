@@ -11,7 +11,10 @@ export type GoogleConnectorDepartureFenceInput = Readonly<{
 
 export type GoogleConnectorDepartureFenceResult = Readonly<{
   /** Every still-credentialed connection whose current OAuth grant belongs to the user. */
-  connectionIds: readonly GoogleConnectionId[]
+  connections: readonly Readonly<{
+    connectionId: GoogleConnectionId
+    throughLifecycleVersion: number
+  }>[]
   /** The subset moved to reauthorization-required by this invocation. */
   transitionedConnectionIds: readonly GoogleConnectionId[]
 }>

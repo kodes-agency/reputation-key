@@ -8,6 +8,9 @@ import {
   setupServerFunctionHarness,
   type TestProperty,
 } from '#/shared/testing/server-function-harness'
+import { acceptInvitation } from './organizations.invitations'
+import { inviteMember, updateMemberRole } from './organizations.members'
+import { listMemberPropertyAccess } from './organizations.member-access'
 import { PORTAL_SEED_CLEANUP_TABLES } from '#/shared/testing/server-function-portal-seeds'
 
 vi.mock(
@@ -28,7 +31,13 @@ import {
 } from './staff-accounts'
 
 const harness = setupServerFunctionHarness({
-  cleanupTables: PORTAL_SEED_CLEANUP_TABLES,
+  // The missing-key cases must also run on machines configured for address recovery.
+  env: { PORTAL_ADDRESS_ENCRYPTION_KEYS: undefined },
+  cleanupTables: [
+    ...PORTAL_SEED_CLEANUP_TABLES,
+    'portal_pending_content_changes',
+    'portal_page_edits',
+  ],
 })
 
 const UNKNOWN_ID = '33333333-3333-4333-8333-333333333333'
@@ -257,11 +266,13 @@ describe('another Organization', () => {
   it('refuses to change the colleague list and writes nothing', async () => {
     const scope = await hotel()
 
-    const response = await harness.respondAs(await otherAdmin(), () =>
-      setColleagueListEnabled({ data: { propertyId: scope.property.id, enabled: true } }),
-    )
-
-    expect(response.ok).toBe(false)
+    await expect(
+      harness.callAs(await otherAdmin(), () =>
+        setColleagueListEnabled({
+          data: { propertyId: scope.property.id, enabled: true },
+        }),
+      ),
+    ).rejects.toMatchObject({ status: 403, code: 'forbidden' })
     expect(await colleagueListEnabled(scope.property)).toBeUndefined()
   })
 })
@@ -378,6 +389,61 @@ describe('adding staff before Portal address recovery is configured', () => {
 })
 
 describe('invitations', () => {
+  it.each(['invited', 'active'])(
+    'requires the reserved staff page to be live on access retry (%s)',
+    async (access) => {
+      const { admin, member, property, participation } = await hotel()
+      const pool = harness.pool()
+      const input = {
+        operationId: UNKNOWN_ID,
+        propertyId: property.id,
+        displayName: 'Polly Smith',
+        email: access === 'active' ? member.email : 'new.person@example.test',
+      }
+      const setState = (state: string) =>
+        pool.query('UPDATE portals SET publication_state = $1 WHERE id = $2', [
+          state,
+          participation.personalPortal!.id,
+        ])
+      await setState('published')
+      await pool.query(
+        `INSERT INTO staff_onboardings
+         (id, organization_id, property_id, email, display_name, requested_by, status, step,
+          staff_participant_id, staff_participation_id, portal_id, invitation_id, failure_code)
+       VALUES ($1, $2, $3, $4, $5, $6, 'failed', 'access', $7, $8, $9, gen_random_uuid(), 'rate_limited')`,
+        [
+          input.operationId,
+          property.organizationId,
+          property.id,
+          input.email,
+          input.displayName,
+          admin.userId,
+          participation.participantId,
+          participation.participationId,
+          participation.personalPortal!.id,
+        ],
+      )
+      const retry = () => harness.callAs(admin, () => addStaffMember({ data: input }))
+      await setState('disabled')
+      await expect(retry()).resolves.toMatchObject({
+        step: 'access',
+        status: 'failed',
+        code: 'personal_portal_review_required',
+      })
+      expect(
+        (
+          await pool.query(
+            `SELECT id FROM invitation WHERE "staffParticipationId" = $1
+       UNION ALL SELECT id::text FROM staff_user_links WHERE staff_participant_id = $2`,
+            [participation.participationId, participation.participantId],
+          )
+        ).rows,
+      ).toEqual([])
+      await setState('published')
+      await expect(retry()).resolves.toMatchObject({ status: 'done', access })
+    },
+  )
+
   it('refuses a resend for a staff member whose invitation has ended', async () => {
     const { admin, participation } = await hotel()
 
@@ -403,5 +469,225 @@ describe('invitations', () => {
         }),
       ),
     ).rejects.toMatchObject({ code: 'operation_conflict', status: 409 })
+  })
+})
+
+it('grants and withdraws manager access without replacing the joined staff pass', async () => {
+  const { organization, admin, property, manager } = await hotel()
+  const staff = await harness.seedMember(organization, 'Member')
+  const portal = await harness.seedPublishedPortal(property, {
+    kind: 'personal',
+    name: 'Joanna Park',
+    publicName: 'Hotel',
+    state: 'published',
+  })
+  const { participationId } = await harness.seedStaffParticipation(staff, property, {
+    personalPortal: portal,
+  })
+  const roster = async (viewer: typeof admin) => {
+    const list = await harness.callAs(viewer, () =>
+      listStaffMembers({ data: { propertyId: property.id } }),
+    )
+    return list.members.find((row) => row.participationId === participationId)
+  }
+  const access = async () =>
+    (await harness.callAs(admin, () => listMemberPropertyAccess())).access.find(
+      (row) => row.userId === staff.userId,
+    )
+  const memberId = `member-${staff.userId}`
+  expect(await roster(manager)).not.toHaveProperty('staffMemberId')
+  expect(await roster(admin)).toMatchObject({
+    access: 'active',
+    portalId: portal.id,
+    staffMemberId: memberId,
+  })
+  const promote = () =>
+    updateMemberRole({
+      data: { memberId, role: 'PropertyManager', propertyIds: [property.id] },
+    })
+  await expect(harness.callAs(manager, promote)).rejects.toMatchObject({
+    code: 'permission_denied',
+  })
+  await harness.callAs(admin, promote)
+  expect(await access()).toMatchObject({ propertyIds: [property.id] })
+  expect(await roster(admin)).toMatchObject({
+    access: 'active',
+    portalId: portal.id,
+    managerUserId: staff.userId,
+  })
+  await harness.callAs(admin, () =>
+    updateMemberRole({ data: { memberId, role: 'Member' } }),
+  )
+  expect(await access()).toBeUndefined()
+  expect(await roster(admin)).toMatchObject({
+    access: 'active',
+    portalId: portal.id,
+    staffMemberId: memberId,
+  })
+  const sameToken = await harness
+    .pool()
+    .query('SELECT id FROM portal_tokens WHERE portal_id=$1 AND revoked_at IS NULL', [
+      portal.id,
+    ])
+  expect(sameToken.rows).toEqual([{ id: portal.tokenId }])
+})
+
+describe('replace an open invitation', () => {
+  async function pendingStaff() {
+    const { admin, organization, property, manager } = await hotel()
+    const visitor = await harness.seedVisitor()
+    const portal = await harness.seedPublishedPortal(property, {
+      kind: 'personal',
+      name: 'Invited staff',
+      publicName: 'Harbor',
+      state: 'published',
+    })
+    const { participationId } = await harness.seedStaffParticipation(admin, property, {
+      linkUser: false,
+      personalPortal: portal,
+    })
+    const invite = await harness.seedInvitation(organization, {
+      inviter: admin,
+      email: visitor.email,
+      role: 'Member',
+    })
+    await harness
+      .pool()
+      .query('UPDATE invitation SET "staffParticipationId"=$1 WHERE id=$2', [
+        participationId,
+        invite.id,
+      ])
+    const replace = {
+      kind: 'staff',
+      participationId,
+      propertyId: property.id,
+      portalId: portal.id,
+    } as const
+    const input = {
+      email: invite.email,
+      role: 'PropertyManager' as const,
+      propertyIds: [property.id],
+      replace,
+    }
+    const status = async () =>
+      (
+        await harness.pool().query(
+          `
+      SELECT i.status, p.status AS participation, c.publication_state AS portal
+      FROM invitation i JOIN staff_participations p ON i."staffParticipationId"=p.id::text
+      JOIN portals c ON c.id=p.personal_portal_id WHERE i.id=$1`,
+          [invite.id],
+        )
+      ).rows[0]
+    return { admin, manager, visitor, organization, property, input, status, invite }
+  }
+  const unchanged = { status: 'pending', participation: 'active', portal: 'published' }
+  it('replaces one pending staff invitation and its live personal code, once', async () => {
+    const { admin, visitor, invite, input, status } = await pendingStaff()
+    const send = () => harness.callAs(admin, () => inviteMember({ data: input }))
+    const result = await send()
+    expect(await status()).toEqual({
+      status: 'canceled',
+      participation: 'archived',
+      portal: 'archived',
+    })
+    await expect(send()).rejects.toMatchObject({ code: 'invitation_not_found' })
+    const links = await harness
+      .pool()
+      .query("SELECT id FROM invitation WHERE email=$1 AND status='pending'", [
+        input.email,
+      ])
+    expect(links.rows).toEqual([{ id: result.invitationId }])
+    await expect(
+      harness.callAs(visitor, () =>
+        acceptInvitation({ data: { invitationId: invite.id } }),
+      ),
+    ).rejects.toMatchObject({ status: 404 })
+    await harness.callAs(visitor, () =>
+      acceptInvitation({ data: { invitationId: result.invitationId } }),
+    )
+    const { rows } = await harness
+      .pool()
+      .query('SELECT role FROM member WHERE "userId"=$1', [visitor.userId])
+    expect(rows).toEqual([{ role: 'admin' }])
+  })
+  it('rolls back code retirement and link cancellation if manager grants are refused', async () => {
+    const { admin, input, status } = await pendingStaff()
+    await expect(
+      harness.callAs(admin, () =>
+        inviteMember({ data: { ...input, propertyIds: [UNKNOWN_ID] } }),
+      ),
+    ).rejects.toMatchObject({ code: 'validation_error' })
+    expect(await status()).toEqual(unchanged)
+    const result = await harness.callAs(admin, () => inviteMember({ data: input }))
+    expect(result.invitationId).toBeTruthy()
+  })
+  it('rejects manager callers, stale portal references, wrong kind and alien organizations', async () => {
+    const { admin, manager, invite, input, status } = await pendingStaff()
+    const other = await harness.seedOrganization()
+    const outsider = await harness.seedMember(other, 'AccountAdmin')
+    const elsewhere = await harness.seedProperty(other)
+    const send = () => inviteMember({ data: input })
+    await expect(harness.callAs(manager, send)).rejects.toMatchObject({ status: 403 })
+    await expect(
+      harness.callAs(outsider, () =>
+        inviteMember({
+          data: {
+            ...input,
+            propertyIds: [elsewhere.id],
+            replace: { ...input.replace, propertyId: elsewhere.id },
+          },
+        }),
+      ),
+    ).rejects.toMatchObject({ status: 404 })
+    await expect(
+      harness.callAs(admin, () =>
+        inviteMember({
+          data: { ...input, replace: { ...input.replace, portalId: UNKNOWN_ID } },
+        }),
+      ),
+    ).rejects.toMatchObject({ status: 404 })
+    await expect(
+      harness.callAs(admin, () =>
+        inviteMember({
+          data: { ...input, replace: { kind: 'manager', invitationId: invite.id } },
+        }),
+      ),
+    ).rejects.toMatchObject({ status: 404 })
+    expect(await status()).toEqual(unchanged)
+  })
+  it('rotates a manager invitation with new terms but the same recipient', async () => {
+    const { organization, admin, property } = await hotel()
+    const old = await harness.seedInvitation(organization, {
+      inviter: admin,
+      role: 'AccountAdmin',
+    })
+    const data = {
+      email: old.email,
+      role: 'PropertyManager' as const,
+      propertyIds: [property.id],
+      replace: { kind: 'manager' as const, invitationId: old.id },
+    }
+    await expect(
+      harness.callAs(admin, () =>
+        inviteMember({ data: { ...data, email: 'different@example.test' } }),
+      ),
+    ).rejects.toMatchObject({ status: 404 })
+    const result = await harness.callAs(admin, () => inviteMember({ data }))
+    const links = await harness
+      .pool()
+      .query(
+        'SELECT id, role, status, "propertyIds" FROM invitation WHERE email=$1 ORDER BY status',
+        [old.email],
+      )
+    expect(links.rows).toEqual([
+      { id: old.id, role: 'owner', status: 'canceled', propertyIds: null },
+      {
+        id: result.invitationId,
+        role: 'admin',
+        status: 'pending',
+        propertyIds: JSON.stringify([property.id]),
+      },
+    ])
   })
 })

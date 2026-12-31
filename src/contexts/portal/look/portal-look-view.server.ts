@@ -33,6 +33,8 @@ export function portalLookViewOf(
 ): PortalLookView {
   const { photo, colours, identity } = override
   return {
+    ...(override.guestLayout ? { guestLayout: override.guestLayout } : {}),
+    ...(override.ratingQuestion ? { ratingQuestion: override.ratingQuestion } : {}),
     sources: lookSourcesOf(override),
     lookVersion: override.lookVersion,
     photo: photo.mode === 'own' ? { ...photo, hero: media.hero } : photo,

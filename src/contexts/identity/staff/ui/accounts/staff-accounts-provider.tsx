@@ -22,7 +22,7 @@ export function StaffAccountsProvider({
   const parent = useStaffAccounts()
   const { all } = useCapabilities()
   const { can } = usePermissions()
-  const enabled = !parent && all.includes('staff.accounts')
+  const enabled = !parent && all.includes('staff.accounts') && can('staff.read')
   const client = useQueryClient()
   const personOpener = useRef<HTMLElement | null>(null)
   const [personId, setPersonId] = useState<string | null>(null)
@@ -30,7 +30,7 @@ export function StaffAccountsProvider({
   const [groupId, setGroupId] = useState<string | undefined>(undefined)
   const roster = useQuery({
     ...staffAccountsQuery(propertyId, functions.listStaffMembers),
-    enabled: enabled && can('staff.read'),
+    enabled,
   })
   const refresh = async () => {
     await Promise.all([

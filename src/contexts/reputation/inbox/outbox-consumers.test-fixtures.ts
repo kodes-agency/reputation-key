@@ -126,6 +126,7 @@ export const guestFeedbackEvent = (
 export const AVAILABLE_SNIPPET: ReviewSnippetResult = {
   status: 'available',
   snippet: {
+    sourceRevision: 1,
     text: 'Fresh text',
     translatedText: null,
     reviewerName: 'Jane',

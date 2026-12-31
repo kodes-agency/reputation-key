@@ -15,6 +15,7 @@ import {
   RowActionsMenu,
   RowActionsSeparator,
 } from '#/components/ui/row-actions-menu'
+import { useMemberEditorFailure } from './use-member-editor-action'
 
 type InvitationAction = Action<{ data: { invitationId: string } }>
 
@@ -23,6 +24,7 @@ type Props = Readonly<{
   email: string
   /** The invitation lapsed: Resend reads as a new link. */
   expired: boolean
+  onChange?: () => void
   /** Null where the viewer may not resend. */
   resendAction: InvitationAction | null
   /** Null where the viewer may not cancel. */
@@ -33,16 +35,27 @@ export function InvitationRowActions({
   invitationId,
   email,
   expired,
+  onChange,
   resendAction,
   cancelAction,
 }: Props) {
   const [cancelling, setCancelling] = useState(false)
+  const onFailure = useMemberEditorFailure(
+    cancelling && cancelAction ? invitationId : null,
+    'cancel',
+  )
+  const pending = cancelAction?.isPending
   return (
     <>
       <RowActionsMenu name={email}>
+        {onChange ? (
+          <RowActionsItem disabled={pending} opensDialog onSelect={onChange}>
+            Change invitation
+          </RowActionsItem>
+        ) : null}
         {resendAction ? (
           <RowActionsItem
-            disabled={resendAction.isPending}
+            disabled={resendAction.isPending || pending}
             onSelect={() =>
               void resendAction({ data: { invitationId } }).catch(() => undefined)
             }
@@ -52,7 +65,12 @@ export function InvitationRowActions({
         ) : null}
         {resendAction && cancelAction ? <RowActionsSeparator /> : null}
         {cancelAction ? (
-          <RowActionsItem destructive opensDialog onSelect={() => setCancelling(true)}>
+          <RowActionsItem
+            disabled={pending}
+            destructive
+            opensDialog
+            onSelect={() => setCancelling(true)}
+          >
             Cancel invitation
           </RowActionsItem>
         ) : null}
@@ -67,7 +85,7 @@ export function InvitationRowActions({
           cancelLabel="Keep invitation"
           confirmLabel="Cancel invitation"
           pendingLabel="Cancelling…"
-          onConfirm={() => cancelAction({ data: { invitationId } })}
+          onConfirm={() => cancelAction({ data: { invitationId } }).catch(onFailure)}
         />
       ) : null}
     </>

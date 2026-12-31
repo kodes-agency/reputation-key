@@ -25,6 +25,7 @@ import {
   reviews,
 } from '#/shared/db/schema/review.schema'
 import { properties } from '#/shared/db/schema/property.schema'
+import { inboxHandlingCycles, inboxItems } from '#/shared/db/schema/inbox.schema'
 import { draftAssignmentAt } from '#/shared/db/ai/draft-measurement-assignment'
 import type {
   GoogleReplyHeadRow,
@@ -51,6 +52,32 @@ import {
   WAITING_REPLY_STATUSES,
 } from '#/shared/domain/reply-queue-stage'
 
+// Reopening leaves a published Reply intact. The first cycle can still be
+// waiting for its close event. On a timestamp tie, a confirmation for this
+// exact publication and review revision distinguishes a fresh answer.
+const currentConfirmation = sql`EXISTS (
+  SELECT 1 FROM ${googleReplyObservationHeads}
+  JOIN ${googleReplyObservations}
+    ON ${googleReplyObservations.id} = ${googleReplyObservationHeads.observationId}
+  WHERE ${googleReplyObservationHeads.reviewId} = ${replies.reviewId}
+    AND ${googleReplyObservationHeads.organizationId} = ${replies.organizationId}
+    AND ${googleReplyObservationHeads.materialReviewRevision} = ${inboxItems.currentSourceRevision}
+    AND ${googleReplyObservationHeads.state} = 'live'
+    AND ${googleReplyObservations.matchedReplyId} = ${replies.id}
+    AND ${googleReplyObservations.matchedPublicationCycle} = ${replies.publicationCycle}
+)`
+const publishedBeforeReopen = sql<boolean>`${replies.status} = 'published' AND EXISTS (
+  SELECT 1 FROM ${inboxItems}
+  JOIN ${inboxHandlingCycles}
+    ON ${inboxHandlingCycles.inboxItemId} = ${inboxItems.id}
+   AND ${inboxHandlingCycles.cycleNumber} = ${inboxItems.currentCycleNumber}
+  WHERE ${inboxItems.organizationId} = ${replies.organizationId}
+    AND ${inboxItems.sourceType} = 'review' AND ${inboxItems.sourceId} = ${replies.reviewId}
+    AND ${inboxItems.status} = 'open' AND ${inboxItems.currentCycleNumber} > 1
+    AND (${replies.publishedAt} IS NULL OR ${replies.publishedAt} < ${inboxHandlingCycles.openedAt}
+      OR (${replies.publishedAt} = ${inboxHandlingCycles.openedAt} AND NOT ${currentConfirmation}))
+)`
+
 /**
  * D8: SQL form of `replyQueueStage` (`#/shared/domain/reply-queue-stage.ts`),
  * built from the same constants so the queue lists/counts and the browser's
@@ -59,6 +86,7 @@ import {
  * time against the shared rule and the client helper.
  */
 const replyQueueStageSql = sql<ReplyStageRow['stage']>`CASE
+  WHEN ${publishedBeforeReopen} THEN 'needs_reply'
   WHEN ${replies.status}::text = ANY(${sql.param([...AWAITING_REPLY_STATUSES])}::text[])
     THEN 'awaiting'
   WHEN ${replies.status}::text = ANY(${sql.param([...WAITING_REPLY_STATUSES])}::text[])
@@ -152,6 +180,7 @@ export const createReplyRepository = (
       const rows = await db
         .select({
           ...getTableColumns(replies),
+          publishedBeforeReopen: sql<boolean>`${publishedBeforeReopen}`,
           measurementBaseReplyRevision: sql<number | null>`${draftAssignmentAt(
             CURRENT_REVISION,
             'baseReplyRevision',
@@ -166,6 +195,7 @@ export const createReplyRepository = (
         )
       return rows.map((row) => ({
         ...replyFromRow(row),
+        ...(row.publishedBeforeReopen && { publishedBeforeReopen: true }),
         measurementGenerationId: row.measurementGenerationId,
         measurementBaseReplyRevision: row.measurementBaseReplyRevision,
       }))
@@ -306,6 +336,7 @@ export const createReplyRepository = (
           status: replies.status,
           publicationState: replies.publicationState,
           publicationLastErrorClass: replies.publicationLastErrorClass,
+          publishedBeforeReopen: sql<boolean>`${publishedBeforeReopen}`,
           reconcileDueAt: replies.reconcileDueAt,
           updatedAt: replies.updatedAt,
         })
@@ -319,8 +350,9 @@ export const createReplyRepository = (
           ),
         )
         .orderBy(asc(replies.reviewId), asc(replies.source))
-      return rows.map((row): ReplyStateRow => ({
+      return rows.map(({ publishedBeforeReopen, ...row }): ReplyStateRow => ({
         ...row,
+        ...(publishedBeforeReopen && { publishedBeforeReopen: true }),
         reviewId: toReviewId(row.reviewId),
         publicationState: row.publicationState as ReplyStateRow['publicationState'],
         publicationLastErrorClass:

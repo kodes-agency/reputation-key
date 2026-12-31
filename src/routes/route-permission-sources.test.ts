@@ -114,6 +114,10 @@ describe('route permission checks', () => {
     Record<string, Readonly<{ uses: number; decides: string }>>
   > = {
     '_authenticated.tsx': { uses: 1, decides: 'which sidebar the shell draws' },
+    '_authenticated/settings.tsx': {
+      uses: 1,
+      decides: 'which settings navigation the shell draws',
+    },
     '_authenticated/settings/members.tsx': {
       uses: 1,
       decides: 'which roles an inviter may assign (at or below their own)',

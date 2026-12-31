@@ -73,11 +73,12 @@ const noOutcomeSentence = (closeReason: FeedbackHandlingState['closeReason']): s
  */
 function ActionFoot({
   label,
+  disabled,
   onClick,
-}: Readonly<{ label: string; onClick: () => void }>): ReactNode {
+}: Readonly<{ label: string; disabled: boolean; onClick: () => void }>): ReactNode {
   return (
     <div className="flex shrink-0 justify-end">
-      <Button size="sm" variant="default" onClick={onClick}>
+      <Button size="sm" variant="default" disabled={disabled} onClick={onClick}>
         {label}
       </Button>
     </div>
@@ -87,6 +88,7 @@ function ActionFoot({
 type Props = Readonly<{
   state: FeedbackHandlingState
   canHandle: boolean
+  pending: boolean
   onMark: () => void
   onCorrect: () => void
 }>
@@ -110,6 +112,7 @@ type Props = Readonly<{
 export function FeedbackHandlingBody({
   state,
   canHandle,
+  pending,
   onMark,
   onCorrect,
 }: Props): ReactNode {
@@ -125,11 +128,11 @@ export function FeedbackHandlingBody({
 
   const action = feedbackHandlingAction(state)
   if (action === 'mark') {
-    return <ActionFoot label="Mark as handled" onClick={onMark} />
+    return <ActionFoot label="Mark as handled" disabled={pending} onClick={onMark} />
   }
 
   if (action === 'correct') {
-    return <ActionFoot label="Correct outcome" onClick={onCorrect} />
+    return <ActionFoot label="Correct outcome" disabled={pending} onClick={onCorrect} />
   }
 
   return (

@@ -403,34 +403,40 @@ describe('publish-reply when Google shows a reply RepKey had not seen', () => {
     expect(deps.googleReviewApi.replyToReview).not.toHaveBeenCalled()
   })
 
-  it('cancels as provider truth, and never writes, over a reply it cannot read', async () => {
-    const deps = makeDeps({ replies: [authorizedReply, reloadedAfterPreRead()] })
-    deps.readBeforePublish.mockResolvedValue({ status: 'reply_unreadable' } as never)
-    const handler = createPublishReplyHandler(deps as never)
+  it.each(['reply_unreadable', 'reply_conflict'])(
+    'cancels as provider truth, and never writes, on %s',
+    async (status) => {
+      const deps = makeDeps({ replies: [authorizedReply, reloadedAfterPreRead()] })
+      deps.readBeforePublish.mockResolvedValue({ status } as never)
+      const handler = createPublishReplyHandler(deps as never)
 
-    await expect(handler(makeJob())).resolves.toBeUndefined()
+      await expect(handler(makeJob())).resolves.toBeUndefined()
 
-    expect(deps.replyCommandStore.cancelPublications).toHaveBeenCalledWith([
-      {
-        reply: expect.objectContaining({ id: IDS.reply, stateRevision: 9 }),
-        event: expect.objectContaining({ cause: 'provider_truth' }),
-        now: NOW,
-      },
-    ])
-    expect(deps.replyCommandStore.markPublicationSending).not.toHaveBeenCalled()
-    expect(deps.googleReviewApi.replyToReview).not.toHaveBeenCalled()
-  })
+      expect(deps.replyCommandStore.cancelPublications).toHaveBeenCalledWith([
+        {
+          reply: expect.objectContaining({ id: IDS.reply, stateRevision: 9 }),
+          event: expect.objectContaining({ cause: 'provider_truth' }),
+          now: NOW,
+        },
+      ])
+      expect(deps.replyCommandStore.markPublicationSending).not.toHaveBeenCalled()
+      expect(deps.googleReviewApi.replyToReview).not.toHaveBeenCalled()
+    },
+  )
 
-  it('leaves an unreadable reply alone when recording the review already ended the cycle', async () => {
-    const deps = makeDeps({ replies: [authorizedReply, cancelledByStore] })
-    deps.readBeforePublish.mockResolvedValue({ status: 'reply_unreadable' } as never)
-    const handler = createPublishReplyHandler(deps as never)
+  it.each(['reply_unreadable', 'reply_conflict'])(
+    'leaves %s alone when recording the review already ended the cycle',
+    async (status) => {
+      const deps = makeDeps({ replies: [authorizedReply, cancelledByStore] })
+      deps.readBeforePublish.mockResolvedValue({ status } as never)
+      const handler = createPublishReplyHandler(deps as never)
 
-    await handler(makeJob())
+      await handler(makeJob())
 
-    expect(deps.replyCommandStore.cancelPublications).not.toHaveBeenCalled()
-    expect(deps.googleReviewApi.replyToReview).not.toHaveBeenCalled()
-  })
+      expect(deps.replyCommandStore.cancelPublications).not.toHaveBeenCalled()
+      expect(deps.googleReviewApi.replyToReview).not.toHaveBeenCalled()
+    },
+  )
 })
 
 describe('publish-reply when the pre-read finds the review gone or the Property moved on', () => {

@@ -96,16 +96,16 @@ describe('renderNotification — portal, property and integration notices', () =
         propertyName: 'Riverside Hotel',
       }),
     ).toEqual({
-      title: 'Riverside Hotel needs a responsible manager',
-      body: 'Choose an eligible manager so property-wide updates reach the right people.',
+      title: 'Choose who gets review alerts for Riverside Hotel',
+      body: 'Account admins receive review alerts until you choose someone in Team.',
       detail: '',
-      actionLabel: 'Choose manager',
-      summary: 'Riverside Hotel · responsible manager needed',
+      actionLabel: 'Choose recipients',
+      summary: 'Riverside Hotel · choose who gets review alerts',
     })
     expect(renderNotification('property.responsibility_needed', {}).title).toBe(
-      'A property needs a responsible manager',
+      'Choose who gets review alerts for this property',
     )
-    // "Choose manager" lands where the manager picker is, not on whichever
+    // "Choose recipients" lands where the manager picker is, not on whichever
     // setup section the settings hub redirects to first.
     expect(notificationLink('property', 'prop-1', 'prop-1')).toEqual({
       path: '/properties/prop-1/settings/people',

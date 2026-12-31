@@ -6,10 +6,19 @@
 // the autosave coordinator; the decorator below stands in for it.
 import type { Meta, StoryObj } from '@storybook/react'
 import { expect, userEvent, within } from 'storybook/test'
+import { useState } from 'react'
+import { Button } from '#/components/ui/button'
 import { previewReader } from '#/components/features/portal/portal-preview/__fixtures__/portal-preview-fixtures'
 import { PortalEditor } from '#/contexts/portal/editor/ui/portal-editor'
 import type { PortalEditorSection } from '#/contexts/portal/editor/ui/portal-editor-sections'
-import { usePortalLinkIssuance } from '#/contexts/portal/workspace/ui/portal-workspace/portal-link-issuance'
+import {
+  PortalLinkIssuanceProvider,
+  usePortalLinkIssuance,
+  useWorkspaceCode,
+} from './portal-workspace/portal-link-issuance'
+import { PortalWorkspaceHeader } from './portal-workspace/portal-workspace-header'
+import { PortalOpenPageControl } from './portal-workspace/portal-open-page-control'
+import { workspaceStatus } from './portal-workspace/portal-workspace-status'
 import type { PortalHistoryReads } from './portal-history-context'
 import { PortalHistorySection } from './portal-history-section'
 import { PortalShareSection } from './portal-share-section'
@@ -50,6 +59,7 @@ type TabProps = Readonly<{
   section?: PortalEditorSection
   /** The History and Share sections' reads; the Page tab's editor loads its own. */
   reads?: ReadState
+  code?: PortalTokenStatus
   resources: Parameters<typeof PortalEditor>[0]['resources']
 }>
 
@@ -64,7 +74,7 @@ function readOf<T>(data: T, state: ReadState): SectionRead<T> {
   }
 }
 
-function WorkspaceTab({ tab, section, reads = 'ready', resources }: TabProps) {
+function WorkspaceTab({ tab, section, reads = 'ready', resources, code }: TabProps) {
   const issuance = usePortalLinkIssuance()
   if (tab === 'page') {
     return <PortalEditor resources={resources} requestedSection={section} />
@@ -82,7 +92,7 @@ function WorkspaceTab({ tab, section, reads = 'ready', resources }: TabProps) {
   return (
     <PortalShareSection
       portal={portal}
-      tokenStatus={tokenStatus}
+      tokenStatus={code ?? tokenStatus}
       property={{ timeZone: STORY_TIME_ZONE, countryCode: 'US' }}
       reads={{
         managers: readOf(responsibleManagers, reads),
@@ -361,7 +371,7 @@ export const LinktreeSection: Story = {
   args: { ...baseArgs, section: 'linktree' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole('heading', { name: 'Linktree' })).toBeInTheDocument()
+    await expect(canvas.getByRole('heading', { name: 'Guest links' })).toBeInTheDocument()
     await expect(canvas.getByText('Google Reviews')).toBeInTheDocument()
   },
 }
@@ -389,6 +399,96 @@ export const ShareTab: Story = {
     await userEvent.click(canvas.getByRole('button', { name: /make code/i }))
     await expect(await canvas.findByText(publicUrl)).toBeInTheDocument()
     await expect(canvas.getByText(/save this address now/i)).toBeInTheDocument()
+  },
+}
+
+function ShareHeader({ code }: Readonly<{ code: PortalTokenStatus }>) {
+  const { tokenStatus, heldLink } = useWorkspaceCode(code)
+  const status = workspaceStatus({
+    publicationState: portal.publicationState,
+    propertyAvailable: true,
+    hasLiveVersion: true,
+    liveVersion: 2,
+    hasPendingChanges: false,
+    token: tokenStatus,
+  })
+  return (
+    <PortalWorkspaceHeader
+      mode="edit"
+      activeTab="share"
+      propertyId={portal.propertyId}
+      portalId={portal.id}
+      portalName={portal.name}
+      propertyName="Avela"
+      canReview
+      publishWaiting={false}
+      statusLine={status.line}
+      statusProblem={status.problem}
+      pendingNote={null}
+      openPage={
+        <PortalOpenPageControl
+          propertyId={portal.propertyId}
+          portalId={portal.id}
+          activeTab="share"
+          publicationState={portal.publicationState}
+          canUpdate
+          portalWriteEnabled
+          tokenStatus={tokenStatus}
+          heldLink={heldLink}
+          revealMutation={revealAddressMutation}
+        />
+      }
+    />
+  )
+}
+
+function ShareWithCachedCode(props: TabProps) {
+  // The detail refresh failed after Stop, so the last successful read stays
+  // in both places until another manager's code reaches the cache.
+  const [version, setVersion] = useState(2)
+  const code = {
+    ...tokenStatus,
+    hasActiveToken: true,
+    qualifiedScanReady: true,
+    addressRecoverable: true,
+    version,
+    madeBy: version === 2 ? 'Ana' : 'Eva',
+    issuedAt: '2026-10-12T10:00:00Z',
+  }
+  return (
+    <PortalLinkIssuanceProvider tokenStatus={code}>
+      <ShareHeader code={code} />
+      <WorkspaceTab {...props} code={code} />
+      <Button onClick={() => setVersion(3)}>Read Eva’s new code</Button>
+    </PortalLinkIssuanceProvider>
+  )
+}
+
+export const StopWithFailedDetailRefresh: Story = {
+  args: { ...baseArgs, tab: 'share' },
+  render: (args) => <ShareWithCachedCode {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const open = { name: /^Open live page/ }
+    await expect(canvas.getByRole('button', open)).toBeVisible()
+    await userEvent.click(
+      canvas.getByRole('button', { name: /more actions for the code/i }),
+    )
+    const body = within(document.body)
+    await userEvent.click(await body.findByRole('menuitem', { name: /stop all codes/i }))
+    const dialog = within(await body.findByRole('alertdialog'))
+    await userEvent.type(dialog.getByLabelText(/reason/i), 'Code retired')
+    await userEvent.click(dialog.getByRole('button', { name: /stop all codes/i }))
+    await expect(await canvas.findByText(/all codes stopped/i)).toBeVisible()
+    await expect(canvas.queryByRole('button', open)).toBeNull()
+    await expect(canvas.getByText('no working code')).toBeVisible()
+    await expect(canvas.queryByText(/up to date/)).toBeNull()
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Read Eva’s new code' }))
+    await expect(await canvas.findByText(/by Eva/)).toBeVisible()
+    await expect(canvas.queryByText(/all codes stopped/i)).toBeNull()
+    await expect(canvas.getByRole('button', open)).toBeVisible()
+    await expect(canvas.getByText(/up to date/)).toBeVisible()
   },
 }
 

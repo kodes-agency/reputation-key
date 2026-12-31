@@ -23,6 +23,20 @@ describe('publish changes while live: input', () => {
     ).toBe(false)
   })
 
+  it('accepts the reviewed live activation on single and batch publishes', () => {
+    const input = { portalId: 'p1', reviewedDigest: 'd1', reviewedActivation: 4 }
+    expect(publishPortalChangesInputSchema.parse(input)).toEqual(input)
+    expect(publishPortalsChangesInputSchema.parse({ portals: [input] })).toEqual({
+      portals: [input],
+    })
+    for (const reviewedActivation of [0, -1, '1', 1.25, null]) {
+      expect(
+        publishPortalChangesInputSchema.safeParse({ ...input, reviewedActivation })
+          .success,
+      ).toBe(false)
+    }
+  })
+
   it('names at least one and at most the batch limit of Portals', () => {
     const ids = (count: number) =>
       Array.from({ length: count }, (_, i) => ({

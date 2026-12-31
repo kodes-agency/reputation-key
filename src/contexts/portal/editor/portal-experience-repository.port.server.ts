@@ -2,11 +2,13 @@ import type { OrganizationId, PortalId, PropertyId, UserId } from '#/shared/doma
 import type { BackgroundMode } from '../domain/property-look'
 import type {
   PortalBrandProfileSnapshot,
+  PresentationDraft,
   PortalGuestLocale,
   PortalLocalizedContentSnapshot,
 } from '../domain/portal-publication-snapshot'
 
 export type PropertyPortalBrandProfile = PortalBrandProfileSnapshot &
+  PresentationDraft &
   Readonly<{
     /** Short name for the page header when there is no logo; null for none. */
     wordmark: string | null
@@ -80,7 +82,7 @@ export type PortalExperienceRepository = Readonly<{
     portalId: PortalId,
   ) => Promise<readonly PortalLocalizedOverride[]>
   /**
-   * Save the look alone: the accent, the background and the wordmark. It reads
+   * Save the look alone: presentation, colours and wordmark. It reads
    * and writes the Brand Profile inside the Property's publication lock, so a
    * display-name or image write that lands beside it is never reverted, and it
    * leaves the public display name, the images, the text colour and who last
@@ -94,13 +96,14 @@ export type PortalExperienceRepository = Readonly<{
     input: Readonly<{
       organizationId: OrganizationId
       propertyId: PropertyId
-      look: Readonly<{
-        primaryColor: string
-        backgroundMode: BackgroundMode
-        backgroundColor?: string
-        /** Left as it is when omitted; null clears it. */
-        wordmark?: string | null
-      }>
+      look: PresentationDraft &
+        Readonly<{
+          primaryColor?: string
+          backgroundMode?: BackgroundMode
+          backgroundColor?: string
+          /** Left as it is when omitted; null clears it. */
+          wordmark?: string | null
+        }>
       actorUserId: UserId
       at: Date
     }>,

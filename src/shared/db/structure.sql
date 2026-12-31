@@ -1145,25 +1145,24 @@ $$;
 CREATE FUNCTION "public"."fence_google_connector_departure_v1"() RETURNS "trigger"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'pg_catalog', 'public'
-    AS $$
+    AS $_$
 DECLARE
   v_cause text;
   v_event_cause text;
+  -- ECMAScript String.trim() in isOwnerToken, independent of the database locale.
+  v_padding CONSTANT text := E'[\u0009-\u000D\u0020\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]*';
+  v_owner_pattern CONSTANT text := '(^|,)' || v_padding || 'owner' || v_padding || '(,|$)';
   v_old_is_owner boolean;
   v_new_is_owner boolean;
   v_occurred_at timestamptz := clock_timestamp();
 BEGIN
-  v_old_is_owner := 'owner' = ANY (
-    regexp_split_to_array(COALESCE(OLD."role", ''), '\\s*,\\s*')
-  );
+  v_old_is_owner := COALESCE(OLD."role", '') COLLATE "C" ~* v_owner_pattern;
 
   IF TG_OP = 'DELETE' THEN
     v_cause := 'connector_departure_member_removed';
     v_event_cause := 'member_removed';
   ELSE
-    v_new_is_owner := 'owner' = ANY (
-      regexp_split_to_array(COALESCE(NEW."role", ''), '\\s*,\\s*')
-    );
+    v_new_is_owner := COALESCE(NEW."role", '') COLLATE "C" ~* v_owner_pattern;
     IF NOT v_old_is_owner OR v_new_is_owner THEN
       RETURN NEW;
     END IF;
@@ -1191,12 +1190,13 @@ BEGIN
         'disconnecting',
         'disconnected'
       )
-    RETURNING connection.id, connection.organization_id
+    RETURNING connection.id, connection.organization_id, connection.lifecycle_version
   ), facts AS (
     SELECT
       gen_random_uuid() AS event_id,
       transitioned.id AS connection_id,
-      transitioned.organization_id
+      transitioned.organization_id,
+      transitioned.lifecycle_version
     FROM transitioned
   )
   INSERT INTO public.outbox_events (
@@ -1216,6 +1216,7 @@ BEGIN
     1,
     jsonb_build_object(
       'connectionId', facts.connection_id::text,
+      'throughLifecycleVersion', facts.lifecycle_version,
       'organizationId', facts.organization_id,
       'cause', v_event_cause,
       'occurredAt', to_char(
@@ -1236,7 +1237,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END
-$$;
+$_$;
 
 
 --

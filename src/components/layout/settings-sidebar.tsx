@@ -8,6 +8,7 @@ import {
   Bell,
   Plug,
   BrainCircuit,
+  MessagesSquare,
 } from 'lucide-react'
 import {
   Sidebar,
@@ -22,6 +23,7 @@ import {
   SidebarRail,
 } from '#/components/ui/sidebar'
 import { NavLink } from '#/components/ui/nav-link'
+import { useCapabilities } from '#/shared/hooks/useCapabilities'
 import { usePermissions } from '#/shared/hooks/usePermissions'
 import { hasRole } from '#/shared/domain/roles'
 import { useRenderedPathname } from './rendered-location'
@@ -40,14 +42,9 @@ function useActiveSettingsSection(): string {
   return pathname.match(/\/settings\/([^/]+)/)?.[1] ?? 'profile'
 }
 
-export function SettingsSidebar() {
-  const activeSection = useActiveSettingsSection()
-  const { can, role } = usePermissions()
-  const isManager = hasRole(role, 'PropertyManager')
-  const owner = useAppLocationOwner()
-  // Back to the last app page in this tab; with none, the Properties list for a manager, else Home.
-  const back = appLocationStore.get(owner)
-
+function useAccountSettingsGroups() {
+  const { has } = useCapabilities()
+  const { can } = usePermissions()
   // Two labelled scopes: "You" is the signed-in account (notification rows
   // included), "Organization" is shared by every member.
   const groups: ReadonlyArray<
@@ -92,9 +89,19 @@ export function SettingsSidebar() {
           ? [
               {
                 key: 'integrations',
-                label: 'Integrations',
+                label: 'Google accounts',
                 icon: Plug,
                 href: '/settings/integrations',
+              },
+            ]
+          : []),
+        ...(can('reply_library.manage') && has('property.publish_reply')
+          ? [
+              {
+                key: 'reply-voice',
+                label: 'Reply voice',
+                icon: MessagesSquare,
+                href: '/settings/reply-voice',
               },
             ]
           : []),
@@ -111,6 +118,46 @@ export function SettingsSidebar() {
       ],
     },
   ]
+
+  return groups
+}
+
+// The same account destinations appear in Settings, the account menu and search.
+export function useWorkspaceAccounts(propertyCount: number) {
+  const { can } = usePermissions()
+  const groups = useAccountSettingsGroups()
+  return groups.flatMap(({ label, items }) => {
+    const personal = label === 'You'
+    return items
+      .filter(
+        (item) => personal || can('organization.update') || item.key === 'reply-voice',
+      )
+      .map((item) => ({
+        key: item.href,
+        group: personal ? 'Only you' : 'All properties',
+        to: item.href,
+        icon: item.icon,
+        label:
+          item.key === 'members' && propertyCount > 1
+            ? 'Team, all properties'
+            : item.key === 'notifications'
+              ? 'My notifications'
+              : item.key === 'integrations'
+                ? 'Google accounts'
+                : item.label,
+      }))
+  })
+}
+
+export function SettingsSidebar() {
+  const activeSection = useActiveSettingsSection()
+  const { role } = usePermissions()
+  const isManager = hasRole(role, 'PropertyManager')
+  const owner = useAppLocationOwner()
+  // Back to the last app page in this tab; with none, the Properties list for a manager, else Home.
+  const back = appLocationStore.get(owner)
+
+  const groups = useAccountSettingsGroups()
 
   return (
     <Sidebar className="border-r">

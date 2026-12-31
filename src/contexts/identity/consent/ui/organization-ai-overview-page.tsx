@@ -1,8 +1,9 @@
 import { MerchantAiNoticeUpdateLine } from '#/contexts/identity/consent/ui/merchant-ai-notice-update-line'
 import type { MerchantAiNoticeUpdate } from '#/shared/merchant-ai-notice/merchant-ai-notice-announcements'
 import { Link } from '@tanstack/react-router'
-import { ArrowRight, BrainCircuit } from 'lucide-react'
-import { Badge } from '#/components/ui/badge'
+import { BrainCircuit, Building2, ChevronRight } from 'lucide-react'
+import { formatMonthYear } from '#/shared/format/format'
+import { RegionError } from '#/components/ui/region-error'
 import { EmptyState } from '#/components/ui/empty-state'
 import { StatusBadge } from '#/components/ui/status-badge'
 import type { MerchantAiOverview } from '#/contexts/identity/public-api'
@@ -11,7 +12,12 @@ import type {
   ReviewAnalysisProgress,
 } from '#/contexts/ai/public-api'
 import { cn } from '#/shared/class-names/utils'
-import { Metric, MetricStrip, MetricValue } from '#/components/ui/metric-strip'
+import {
+  Metric,
+  MetricStrip,
+  MetricValue,
+  METRIC_TILE_FIGURE_CLASS,
+} from '#/components/ui/metric-strip'
 import { ROW_LINK_SURFACE } from '#/components/ui/row-link'
 import {
   AI_OVERVIEW_STATUS,
@@ -22,14 +28,98 @@ import {
   formatMicros,
   spendShare,
   summarizeAiOverview,
+  type AiOverviewStatus,
 } from './organization-ai-overview-model'
 
 type Props = Readonly<{
   onUpdateSeen?: (update: MerchantAiNoticeUpdate) => Promise<unknown>
   overview: MerchantAiOverview
   spend: AiOrganizationMonthSpend | undefined
+  spendFailure?: Readonly<{ onRetry: () => void; retrying: boolean }> | undefined
   progressByProperty: ReadonlyMap<string, ReviewAnalysisProgress | undefined>
 }>
+
+function propertySummary(
+  entry: MerchantAiOverview['properties'][number],
+  status: AiOverviewStatus,
+) {
+  switch (status) {
+    case 'paused':
+      return aiPauseReason(entry.pauseReason)
+    case 'not_now':
+      return 'You chose not to use AI here for now'
+    case 'off':
+      return 'Choose whether to use AI here'
+    case 'turned_off':
+      return 'AI features are turned off'
+    case 'on':
+      return entry.capabilities.map(aiCapabilityLabel).join(' · ')
+  }
+}
+
+function MonthlySpend({ spend, spendFailure }: Pick<Props, 'spend' | 'spendFailure'>) {
+  if (spendFailure)
+    return (
+      <RegionError
+        size="compact"
+        message="Monthly spend couldn’t be loaded."
+        {...spendFailure}
+      />
+    )
+  const share = spend ? spendShare(spend) : 0
+  const percentage = Math.round(share * 100)
+  return (
+    <div className="space-y-3 rounded-xl bg-muted p-4 @md:p-5" aria-busy={!spend}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+        <span className="font-medium">Monthly spend</span>
+        {spend ? (
+          <span className="text-muted-foreground">
+            {formatMonthYear(spend.monthStartEpochMillis, 'UTC')}
+          </span>
+        ) : null}
+      </div>
+      {spend ? (
+        <>
+          <div className="flex flex-wrap items-baseline gap-2 text-foreground">
+            <span className={METRIC_TILE_FIGURE_CLASS}>
+              {formatMicros(spend.settledMicros)}
+            </span>
+            <span className="text-sm text-muted-foreground">
+              of {formatMicros(spend.capMicros)} limit
+            </span>
+            <span className="ml-auto text-sm font-medium tabular-nums">
+              {percentage}%
+            </span>
+          </div>
+          <div
+            role="meter"
+            aria-label="Monthly AI spend against the limit"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={percentage}
+            className="h-1.5 overflow-hidden rounded-full bg-border"
+          >
+            <div
+              className={cn(
+                'h-full w-full origin-left rounded-full transition-transform duration-500 ease-out motion-reduce:transition-none',
+                share >= 0.9 ? 'bg-destructive' : 'bg-link',
+              )}
+              style={{ transform: `scaleX(${share})` }}
+            />
+          </div>
+          {spend.reservedMicros > 0 ? (
+            <p className="text-xs text-muted-foreground">
+              The percentage includes {formatMicros(spend.reservedMicros)} reserved for
+              work in progress.
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <p className="text-sm text-muted-foreground">Checking spend…</p>
+      )}
+    </div>
+  )
+}
 
 /**
  * The organization's AI at a glance. Nothing here changes anything: each
@@ -39,6 +129,7 @@ type Props = Readonly<{
 export function OrganizationAiOverviewPage({
   overview,
   spend,
+  spendFailure,
   progressByProperty,
   onUpdateSeen,
 }: Props) {
@@ -62,7 +153,7 @@ export function OrganizationAiOverviewPage({
   const summary = summarizeAiOverview(overview.properties)
 
   return (
-    <div className="flex w-full min-w-0 flex-col gap-6">
+    <div className="@container flex w-full min-w-0 flex-col gap-4">
       {overview.latestUpdate && (
         <MerchantAiNoticeUpdateLine
           update={overview.latestUpdate}
@@ -70,12 +161,10 @@ export function OrganizationAiOverviewPage({
         />
       )}
       <section aria-label="AI summary" className="flex flex-col gap-4">
-        <MetricStrip aria-label="AI at a glance" variant="tiles">
+        <MonthlySpend spend={spend} spendFailure={spendFailure} />
+        <MetricStrip aria-label="AI at a glance" variant="ruled">
           <Metric label="AI on">
-            <MetricValue
-              value={`${summary.on} of ${summary.total}`}
-              detail="properties"
-            />
+            <MetricValue value={`${summary.on} of ${summary.total}`} />
           </Metric>
           <Metric label="Needs attention">
             <MetricValue value={String(summary.reconsent)} />
@@ -83,38 +172,13 @@ export function OrganizationAiOverviewPage({
           <Metric label="Not decided">
             <MetricValue value={String(summary.undecided)} />
           </Metric>
-          <Metric label="Spend this month">
-            <MetricValue
-              value={spend ? formatMicros(spend.settledMicros) : '…'}
-              detail={spend ? `of ${formatMicros(spend.capMicros)} limit` : undefined}
-            />
-          </Metric>
         </MetricStrip>
-        {spend ? (
-          <div
-            role="meter"
-            aria-label="Monthly AI spend against the limit"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(spendShare(spend) * 100)}
-            className="h-1.5 overflow-hidden rounded-full bg-muted"
-          >
-            <div
-              className={cn(
-                'h-full w-full origin-left rounded-full transition-transform duration-500 ease-out motion-reduce:transition-none',
-                spendShare(spend) >= 0.9 ? 'bg-destructive' : 'bg-primary',
-              )}
-              style={{ transform: `scaleX(${spendShare(spend)})` }}
-            />
-          </div>
-        ) : null}
       </section>
-
       <section aria-labelledby="ai-overview-properties">
         <h2 id="ai-overview-properties" className="sr-only">
           Properties
         </h2>
-        <ul className="divide-y rounded-lg border">
+        <ul className="divide-y border-b">
           {overview.properties.map((entry) => {
             const status = aiOverviewStatus(entry)
             return (
@@ -123,47 +187,37 @@ export function OrganizationAiOverviewPage({
                   to="/properties/$propertyId/settings/ai"
                   params={{ propertyId: entry.propertyId }}
                   className={cn(
-                    'group grid gap-2 p-4 md:grid-cols-[minmax(0,1.4fr)_9rem_minmax(0,1.6fr)_minmax(0,1fr)_1rem] md:items-center md:gap-4 lg:grid-cols-[minmax(0,1.4fr)_11.5rem_minmax(0,1.6fr)_minmax(0,1fr)_1rem]',
+                    'flex min-h-16 items-center gap-2 py-3 @md:gap-3',
                     ROW_LINK_SURFACE,
                   )}
                 >
-                  <span className="min-w-0 truncate font-medium">
-                    {entry.propertyName}
+                  <span className="hidden size-9 shrink-0 place-items-center rounded-lg bg-accent text-link @md:grid">
+                    <Building2 className="size-4" aria-hidden="true" />
                   </span>
-                  <span className="flex flex-wrap items-center gap-1.5">
-                    <StatusBadge
-                      status={status}
-                      map={AI_OVERVIEW_STATUS}
-                      wrap={status === 'paused'}
-                    />
-                  </span>
-                  <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs">
-                    {status === 'paused' ? (
-                      <span>{aiPauseReason(entry.pauseReason)}</span>
+                  <span className="flex min-w-0 flex-1 flex-col gap-1 @2xl:flex-row @2xl:items-center @2xl:gap-4">
+                    <span className="min-w-0 flex-1 space-y-1 wrap-anywhere">
+                      <span className="block text-sm font-medium">
+                        {entry.propertyName}
+                      </span>
+                      <span className="block text-xs text-muted-foreground">
+                        {propertySummary(entry, status)}
+                      </span>
+                      {!entry.googleBindingActive &&
+                      entry.pauseReason !== 'google_unbound' ? (
+                        <StatusBadge tone="warn" label="Google not linked" />
+                      ) : null}
+                    </span>
+                    {status === 'on' && entry.capabilities.includes('review_analysis') ? (
+                      <span className="text-xs tabular-nums text-link @2xl:w-44">
+                        {analysisSummary(progressByProperty.get(entry.propertyId))}
+                      </span>
                     ) : null}
-                    {!entry.googleBindingActive &&
-                    entry.pauseReason !== 'google_unbound' ? (
-                      <StatusBadge tone="warn" label="Google not linked" />
-                    ) : null}
-                    {entry.state === 'enabled'
-                      ? entry.capabilities.map((capability) => (
-                          <Badge
-                            key={capability}
-                            variant="secondary"
-                            className="font-normal"
-                          >
-                            {aiCapabilityLabel(capability)}
-                          </Badge>
-                        ))
-                      : null}
                   </span>
-                  <span className="text-sm tabular-nums text-muted-foreground">
-                    {status === 'on' && entry.capabilities.includes('review_analysis')
-                      ? analysisSummary(progressByProperty.get(entry.propertyId))
-                      : null}
+                  <span className="flex max-w-[38%] justify-end @2xl:w-48">
+                    <StatusBadge status={status} map={AI_OVERVIEW_STATUS} wrap />
                   </span>
-                  <ArrowRight
-                    className="hidden size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 md:block"
+                  <ChevronRight
+                    className="size-4 shrink-0 text-muted-foreground"
                     aria-hidden="true"
                   />
                 </Link>

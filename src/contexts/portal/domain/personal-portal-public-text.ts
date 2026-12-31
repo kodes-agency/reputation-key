@@ -45,7 +45,7 @@ const commonWords = new Set([
   'или',
   'като',
 ])
-const wordingKeys = new Set([
+const wordingKeys = [
   'wordmark',
   'title',
   'shortDescription',
@@ -55,7 +55,9 @@ const wordingKeys = new Set([
   'line',
   'headline',
   'subline',
-])
+] as const
+
+export type PersonalPortalWordingField = (typeof wordingKeys)[number] | 'text'
 
 /**
  * The Property's brand is public already, so only a wordmark the Portal wrote
@@ -76,42 +78,49 @@ export function withoutInheritedBrand(
   return Object.fromEntries(entries)
 }
 
+const wordsOf = (text: string) =>
+  text
+    .normalize('NFKC')
+    .toLowerCase()
+    .match(/[\p{L}\p{N}]+/gu) ?? []
+
+/** Review can point to the field without repeating a staff name or the offending text. */
+export function personalPortalNameField(
+  portal: Pick<Portal, 'kind' | 'name'>,
+  value: unknown,
+): PersonalPortalWordingField | null {
+  if (portal.kind !== 'personal') return null
+  const names = new Set(
+    wordsOf(portal.name).filter((word) => word.length >= 3 && !commonWords.has(word)),
+  )
+  return (
+    wordingIn(value).find(({ text }) => wordsOf(text).some((word) => names.has(word)))
+      ?.field ?? null
+  )
+}
+
 /** Names remain manager labels even when wording is entered by hand. */
 export function assertPersonalPortalPublicText(
   portal: Pick<Portal, 'kind' | 'name'>,
   value: unknown,
 ): void {
-  if (portal.kind !== 'personal') return
-  const words =
-    portal.name
-      .normalize('NFKC')
-      .toLowerCase()
-      .match(/[\p{L}\p{N}]+/gu) ?? []
-  const textWords = stringsIn(value).flatMap(
-    (text) =>
-      text
-        .normalize('NFKC')
-        .toLowerCase()
-        .match(/[\p{L}\p{N}]+/gu) ?? [],
-  )
-  if (
-    words.some(
-      (word) => word.length >= 3 && !commonWords.has(word) && textWords.includes(word),
-    )
-  )
+  if (personalPortalNameField(portal, value))
     throw portalError(
       'personal_portal_name_private',
       'Remove the staff name from the guest wording before saving or publishing',
     )
 }
 
-function stringsIn(value: unknown): readonly string[] {
-  if (typeof value === 'string') return [value]
-  if (Array.isArray(value)) return value.flatMap(stringsIn)
+function wordingIn(
+  value: unknown,
+): ReadonlyArray<{ field: PersonalPortalWordingField; text: string }> {
+  if (typeof value === 'string') return [{ field: 'text', text: value }]
+  if (Array.isArray(value)) return value.flatMap(wordingIn)
   if (value && typeof value === 'object')
     return Object.entries(value).flatMap(([key, child]) => {
-      if (wordingKeys.has(key)) return allStrings(child)
-      return child && typeof child === 'object' ? stringsIn(child) : []
+      const field = wordingKeys.find((candidate) => candidate === key)
+      if (field) return allStrings(child).map((text) => ({ field, text }))
+      return child && typeof child === 'object' ? wordingIn(child) : []
     })
   return []
 }

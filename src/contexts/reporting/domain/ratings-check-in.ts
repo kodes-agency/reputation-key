@@ -147,10 +147,10 @@ export function singleDayWindow(localDate: string): LocalDateWindow {
 }
 
 /** The rows that fall on days of the window, for one read that covers several windows. */
-export function rowsWithin(
-  rows: readonly StarDayCount[],
+export function rowsWithin<T extends StarDayCount>(
+  rows: readonly T[],
   window: LocalDateWindow,
-): readonly StarDayCount[] {
+): readonly T[] {
   return rows.filter(
     (row) => row.date >= window.startLocalDate && row.date <= window.endLocalDate,
   )

@@ -25,7 +25,7 @@ import { waitForHydration } from './helpers/interaction'
 import { requireE2eSeedState } from './helpers/seed-state'
 
 const WIDE = { width: 1440, height: 900 }
-const EXPANDED_PX = 256
+const EXPANDED_PX = 226
 const RAIL_PX = 48
 /** What one hop may shift, summed over every layout-shift entry (input-flagged too). */
 const MAX_SHIFT_PER_HOP = 0.02
@@ -185,7 +185,9 @@ test.describe('Shell stability', () => {
     const nav = page.getByRole('navigation', { name: 'Primary navigation' })
     await page.goto(`/properties/${seed.propertyId}`)
     await waitForHydration(page)
-    await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Daily brief' }),
+    ).toBeVisible()
     await untilSettled(page)
     await startProbe(page)
 
@@ -198,7 +200,7 @@ test.describe('Shell stability', () => {
     }> = [
       {
         name: 'Overview to Reviews',
-        go: () => nav.getByRole('link', { name: 'Reviews', exact: true }).click(),
+        go: () => nav.getByRole('link', { name: 'Reviews Inbox', exact: true }).click(),
         url: /\/reviews(?:\?|$)/,
         frame: 'surface',
       },
@@ -311,15 +313,15 @@ test.describe('Shell stability', () => {
       }
     }
 
-    // Staff to Settings: the sidebar swaps from the app's to Settings'.
+    // Team to Settings keeps the primary sidebar alongside the settings sections.
     await page.goto(`/properties/${seed.propertyId}/people`)
     await waitForHydration(page)
-    await expect(page.getByRole('heading', { level: 1, name: 'Staff' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Team' })).toBeVisible()
     await startProbe(page)
     const toSettings = await slowHop(
       () =>
         page
-          .locator('[data-slot="sidebar-container"] a[href="/settings/profile"]')
+          .locator('[data-slot="sidebar-container"] a[href$="/settings/profile"]')
           .click(),
       /\/settings\/profile$/,
     )
@@ -362,7 +364,7 @@ test.describe('Shell stability', () => {
 
     const topBar = page.locator('[data-slot="sidebar-inset"] > header')
     const sectionNav = page.getByRole('navigation', {
-      name: 'Property settings sections',
+      name: 'Settings navigation',
     })
     await expect(topBar).toBeVisible()
     await expect(sectionNav).toBeVisible()

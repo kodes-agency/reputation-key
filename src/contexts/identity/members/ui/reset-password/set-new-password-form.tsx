@@ -36,6 +36,7 @@ export function SetNewPasswordForm({ mutation }: Props) {
               field={field}
               label="New password"
               id="new-password"
+              revealPassword="new password"
               type="password"
               placeholder="Enter your new password"
               autoComplete="new-password"
@@ -49,6 +50,7 @@ export function SetNewPasswordForm({ mutation }: Props) {
               field={field}
               label="Confirm password"
               id="confirm-new-password"
+              revealPassword="confirmation"
               type="password"
               placeholder="Confirm your new password"
               autoComplete="new-password"

@@ -72,7 +72,7 @@ export function guestVoiceTeamSummary(read: TeamSummaryInput): string {
   const pending =
     period.breakdown.status === 'known' && period.breakdown.pendingTextReviewCount > 0
   return [
-    `Guest voice · ${windowDates(period.startLocalDate, period.endLocalDate) ?? `${period.startLocalDate} to ${period.endLocalDate}`}`,
+    `Customer voice · ${windowDates(period.startLocalDate, period.endLocalDate) ?? `${period.startLocalDate} to ${period.endLocalDate}`}`,
     periodCoverageText(period),
     ...(period.starOnlyCount > 0 ? [starOnlyText(period.starOnlyCount)] : []),
     ...(praise ? [`What guests praised: ${praise}.`] : []),

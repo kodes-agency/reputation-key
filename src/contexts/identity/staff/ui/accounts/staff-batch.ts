@@ -86,6 +86,8 @@ const PROBLEMS: Readonly<Record<string, string>> = {
     'Your access has changed. Ask an account admin to finish adding this person.',
   operation_conflict: 'This setup has changed. Refresh Staff before trying again.',
   revision_conflict: 'The portal changed during setup. Try again.',
+  personal_portal_review_required:
+    'Review and publish the personal portal before retrying setup.',
   slug_taken: 'The code address was taken during setup. Try again.',
   personal_portal_name_private:
     'Remove this person’s name from the guest wording before trying again.',

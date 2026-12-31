@@ -110,9 +110,9 @@ const STATUS_LINE: Readonly<
  *
  * A status sentence becomes a toast when the returned reply is a `draft`: a
  * superseded or cancelled publication returns the reply to draft
- * (`reply-command-store.server.ts` cancel → `status: 'draft'`), `resolveReplyView`
- * sends a draft to the composer, and `ReplyMessage` renders nothing for it —
- * so there is no action row left for the line to sit under.
+ * (`reply-command-store.server.ts` cancel → `status: 'draft'`). The pane either
+ * opens the composer or reads the new Google answer. In both cases the
+ * previous reply's action row is gone.
  */
 export function replyCheckFeedback(
   result: ReplyPublicationCheckResult,
@@ -185,6 +185,7 @@ export function replyCheckMutationOptions(
     onSuccess: (result, check) => {
       input.onReplyChanged({
         kind: 'state_changed',
+        googleCheckOutcome: result.outcome,
         reply: result.reply,
         reviewId: check.data.reviewId,
       })

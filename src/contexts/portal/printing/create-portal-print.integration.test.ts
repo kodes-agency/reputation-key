@@ -64,6 +64,49 @@ const request = (
 })
 
 describe.sequential('Print kit (real PostgreSQL)', () => {
+  it.each([
+    { liveVersion: 2, codeVersion: 1 },
+    { liveVersion: 1, codeVersion: 2 },
+  ])(
+    'requires a new preview before revealing an address for a stale print (%j)',
+    async (reviewedPrint) => {
+      const { make, ctx, rendered, read } = await harness()
+      expect(await read({ portalId: COMPLETE_SCENARIO.portalId }, ctx)).toMatchObject({
+        liveVersion: 1,
+      })
+      await expect(make(request({ reviewedPrint }), ctx)).rejects.toMatchObject({
+        code: 'revision_conflict',
+      })
+      expect(rendered).toHaveLength(0)
+      expect(await downloads()).toBe(0)
+      expect(await read({ portalId: COMPLETE_SCENARIO.portalId }, ctx)).toMatchObject({
+        lastPrint: null,
+        savedWording: null,
+      })
+    },
+  )
+
+  it('withholds the PDF and remembers no print if the code is revoked during rendering', async () => {
+    const { make, ctx, rendered, read } = await harness({
+      renderer: 'stub',
+      duringRender: async (pool) => {
+        await pool.query(
+          "UPDATE portal_tokens SET status='revoked', encrypted_raw_token=NULL, address_encryption_key_version=NULL WHERE portal_id=$1",
+          [COMPLETE_SCENARIO.portalId],
+        )
+      },
+    })
+    await expect(
+      make(request({ reviewedPrint: { liveVersion: 1, codeVersion: 1 } }), ctx),
+    ).rejects.toMatchObject({ code: 'revision_conflict' })
+    expect(rendered).toHaveLength(1)
+    expect(await downloads()).toBe(1)
+    expect(await read({ portalId: COMPLETE_SCENARIO.portalId }, ctx)).toMatchObject({
+      lastPrint: null,
+      savedWording: null,
+    })
+  })
+
   it('prints ten Paper wide tents on three Letter sheets, on the short address', async () => {
     const { make, ctx, rendered } = await harness()
 
@@ -81,6 +124,29 @@ describe.sequential('Print kit (real PostgreSQL)', () => {
     )
     expect(await decodePrintQr(file.pdf)).toBe(rendered[0]?.qrAddress)
     expect(rendered[0]?.blocks.map((block) => block.kicker)).toEqual(['Хотел Рила'])
+    expect(await downloads()).toBe(1)
+  })
+
+  it('decodes an A4 sheet of Immersive cards for a live v4 page to its issued address', async () => {
+    const { make, ctx, rendered } = await harness({
+      country: 'BG',
+      presentation: { layout: 'poster', ratingQuestion: 'stay' },
+    })
+    const file = await make(
+      request({
+        reviewedPrint: { liveVersion: 1, codeVersion: 1 },
+        piece: 'counter',
+        orientation: 'upright',
+        look: 'immersive',
+        quantity: 1,
+        languages: ['en'],
+      }),
+      ctx,
+    )
+    expect(pageSizes(file.pdf)).toEqual([[842, 595]])
+    const address = rendered[0]?.qrAddress
+    expect(address).toMatch(/^HTTPS:\/\/AP\.EXAMPLE\.TEST\/p\/[0-9A-Z]{20}$/u)
+    expect(await decodePrintQr(file.pdf)).toBe(address)
     expect(await downloads()).toBe(1)
   })
 

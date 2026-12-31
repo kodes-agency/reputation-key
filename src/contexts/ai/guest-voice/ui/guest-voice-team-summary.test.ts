@@ -38,7 +38,7 @@ describe('team summary', () => {
   it('copies the exact one-of-twelve coverage with no praise and no all-clear', () => {
     expect(guestVoiceTeamSummary(ONE_OF_TWELVE)).toBe(
       [
-        'Guest voice · Oct 1 to Oct 30, 2026',
+        'Customer voice · Oct 1 to Oct 30, 2026',
         '1 of 12 comments assessed · 0 pending · 11 unavailable',
         '4 star-only ratings without comments',
         'Serious reports: none found in the 1 assessed comment.',
@@ -98,7 +98,7 @@ describe('team summary', () => {
     })
     expect(note).toBe(
       [
-        'Guest voice · Oct 1 to Oct 30, 2026',
+        'Customer voice · Oct 1 to Oct 30, 2026',
         '10 of 12 comments assessed · 2 pending · 0 unavailable',
         '1 star-only rating without a comment',
         `What guests praised: ${LABEL.cleanliness} — 3 reviews; ${LABEL.staff_service} — 5 reviews.`,

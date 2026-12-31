@@ -99,8 +99,8 @@ export function MemberAccessPropertyList({
                     id={`${checkboxId}-responsible`}
                     layout="cell"
                     commit="deferred"
-                    label={`Responsible for ${property.name}`}
-                    stateWords={['Responsible', 'Not responsible']}
+                    label={`Review alerts for ${property.name}`}
+                    stateWords={['Review alerts on', 'Review alerts off']}
                     checked={responsibleIds.includes(property.id)}
                     disabled={disabled}
                     onCheckedChange={() =>
@@ -115,8 +115,8 @@ export function MemberAccessPropertyList({
       )}
       {showResponsibility ? (
         <p className="text-xs text-muted-foreground">
-          "Responsible" means they get that property's review, feedback and health
-          updates.
+          Review alerts include property updates. Choose who gets private feedback on each
+          portal.
         </p>
       ) : null}
     </div>

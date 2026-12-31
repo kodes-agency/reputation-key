@@ -16,6 +16,7 @@ import {
 import type { PortalEditorSection } from '#/contexts/portal/editor/ui/portal-editor-sections'
 import { PortalDraftSaveStatus } from '#/contexts/portal/editor/ui/portal-draft-save-status'
 import { PortalOpenPageControl } from '#/contexts/portal/workspace/ui/portal-workspace/portal-open-page-control'
+import { useWorkspaceCode } from '#/contexts/portal/workspace/ui/portal-workspace/portal-link-issuance'
 import { PortalWorkspaceHeader } from '#/contexts/portal/workspace/ui/portal-workspace/portal-workspace-header'
 import {
   workspaceBackTarget,
@@ -82,7 +83,8 @@ export function PortalWorkspaceHeaderSlot({
   const historyData = hydrated ? historyQuery.data : undefined
   const groupsDataRead = hydrated ? groupsQuery.data : undefined
   const revealForOpenPage = usePortalOpenPageReveal()
-  const { portal, tokenStatus } = portalData
+  const { portal } = portalData
+  const { tokenStatus, heldLink } = useWorkspaceCode(portalData.tokenStatus)
   if (!portal) throw notFound()
 
   const queries = [historyQuery, groupsQuery]
@@ -141,6 +143,7 @@ export function PortalWorkspaceHeaderSlot({
           portalWriteEnabled={access.portalWriteEnabled}
           publicationState={portal.publicationState}
           tokenStatus={tokenStatus}
+          heldLink={heldLink}
           activeTab={activeTab}
           revealMutation={revealForOpenPage}
         />

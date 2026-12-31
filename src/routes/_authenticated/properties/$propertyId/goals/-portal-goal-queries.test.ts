@@ -48,6 +48,7 @@ describe('the Monthly portal goal reads', () => {
     })
     expect(queryClient.getQueryData(portalGoalCardQuery(PROPERTY).queryKey)).toEqual({
       state: 'no_portal',
+      readStartedAt: expect.any(Number),
     })
 
     getMonthlyPortalGoalCard.mockRejectedValueOnce(new Error('unavailable'))

@@ -84,6 +84,36 @@ beforeEach(async () => {
 })
 
 describe.sequential('propertyCommandStore (integration)', () => {
+  it('refuses a concurrent change to the country held by a details form', async () => {
+    const store = createAtomicPropertyCommandStore(db)
+    await seedTestProperty(
+      db,
+      makeProperty({ countryCode: 'DE', countrySource: 'tenant_confirmed' }),
+    )
+    await expect(
+      store.updateProperty({
+        organizationId: ORG_ID,
+        propertyId: PROP_ID,
+        expectedSourceEpoch: 0,
+        expectedProfileVersion: 1,
+        expectedCountryCode: null,
+        patch: { countryCode: 'BG', countrySource: 'tenant_confirmed', updatedAt: NOW },
+        event: () =>
+          propertyUpdated({
+            propertyId: PROP_ID,
+            organizationId: ORG_ID,
+            name: 'Grand Hotel',
+            slug: 'propcmd-grand-hotel',
+            occurredAt: NOW,
+          }),
+      }),
+    ).rejects.toMatchObject({ code: 'stale_property' })
+    const { rows } = await pool.query('SELECT country_code FROM properties WHERE id=$1', [
+      PROP_ID,
+    ])
+    expect(rows).toEqual([{ country_code: 'DE' }])
+  })
+
   it('updateProperty commits the patch + updated fact in one transaction', async () => {
     const store = createAtomicPropertyCommandStore(db)
     await seedTestProperty(db, makeProperty())

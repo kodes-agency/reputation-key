@@ -82,6 +82,7 @@ describe('inboxCachePolicy.onPolledReplyChanged', () => {
   it('invalidates the lists and queue counts a moved reply makes stale', () => {
     const invalidated: Array<ReadonlyArray<unknown>> = []
     const qc = {
+      getQueryCache: () => ({ findAll: () => [] }),
       invalidateQueries: (filters: { queryKey: ReadonlyArray<unknown> }) => {
         invalidated.push(filters.queryKey)
         return Promise.resolve()

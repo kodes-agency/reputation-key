@@ -147,8 +147,8 @@ export function PortalPrintSection({
           Print cards
         </h2>
         <p className="text-sm text-muted-foreground">
-          Tents and cards with your code. Guests scan to rate their visit; the card opens
-          your live page.
+          Choose where customers will scan. Each print uses your live page and its current
+          code.
         </p>
       </div>
       {isError && (

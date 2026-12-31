@@ -16,10 +16,12 @@ import { formatExactTime } from './utils'
 type RowView = ReturnType<typeof inboxRowView>
 
 type InboxListRowProps = Readonly<{
+  finding?: boolean
   item: InboxItem
   isChecked: boolean
   isActive: boolean
   selectionAtLimit: boolean
+  compactRows?: boolean
   selectionMode: boolean
   allProperties: boolean
   assignmentOptions: ReadonlyArray<InboxAssignmentOption>
@@ -50,7 +52,7 @@ function RowSelectionGutter({
   return (
     <div
       className={cn(
-        'relative mr-2 flex w-5 shrink-0 items-start justify-center pt-0.5',
+        'relative mr-2 flex min-h-5 w-5 shrink-0 items-start justify-center pt-0.5',
         // Phones select through the header's Select button, so at rest the
         // gutter takes no width: the row text starts on the 16px gutter and the
         // new dot sits centred in the row's left padding (row top padding 12px).
@@ -85,12 +87,7 @@ function RowSelectionGutter({
   )
 }
 
-function RowIdentity({
-  item,
-  view,
-  allProperties,
-}: Pick<InboxListRowProps, 'item' | 'allProperties'> & Readonly<{ view: RowView }>) {
-  const showProperty = allProperties && Boolean(item.propertyName)
+function RowIdentity({ item, view }: Readonly<{ item: InboxItem; view: RowView }>) {
   return (
     <span
       data-inbox-row-identity
@@ -105,16 +102,7 @@ function RowIdentity({
           <span className="tabular-nums">{item.rating}</span>
         </>
       )}
-      {/* The guest name is what the row is about, so the PROPERTY is what is
-          capped: it takes at most 40% of the line, and the name keeps the rest
-          and truncates only when it alone does not fit. Capping the name
-          instead made a short property force a long name to truncate. */}
       <span className="min-w-0 truncate font-medium">{view.name}</span>
-      {showProperty && (
-        <span className="max-w-[40%] shrink-0 truncate text-muted-foreground">
-          · {item.propertyName}
-        </span>
-      )}
     </span>
   )
 }
@@ -144,8 +132,12 @@ function RowSummary({ view }: Readonly<{ view: RowView }>) {
   )
 }
 
-function RowTrailing({ item, view }: Readonly<{ item: InboxItem; view: RowView }>) {
-  let owner: ReactNode = <span className="size-5" />
+function RowTrailing({
+  item,
+  view,
+  compact,
+}: Readonly<{ item: InboxItem; view: RowView; compact: boolean }>) {
+  let owner: ReactNode = compact ? null : <span className="size-5" />
   if (view.owner.initials) {
     owner = (
       <span
@@ -162,7 +154,14 @@ function RowTrailing({ item, view }: Readonly<{ item: InboxItem; view: RowView }
   }
 
   return (
-    <span className="flex w-11 shrink-0 flex-col items-end justify-between text-xs">
+    <span
+      className={cn(
+        'flex shrink-0 text-xs',
+        compact
+          ? 'flex-row-reverse items-center gap-2'
+          : 'w-11 flex-col items-end justify-between',
+      )}
+    >
       <time
         className="tabular-nums text-muted-foreground"
         dateTime={new Date(item.sourceDate).toISOString()}
@@ -181,32 +180,75 @@ function RowOpenButton({
   isActive,
   allProperties,
   ownerDescriptionId,
+  compact,
   onOpen,
 }: Pick<InboxListRowProps, 'item' | 'isActive' | 'allProperties' | 'onOpen'> &
-  Readonly<{ view: RowView; ownerDescriptionId: string }>) {
+  Readonly<{ view: RowView; ownerDescriptionId: string; compact: boolean }>) {
+  const propertyId =
+    allProperties && item.propertyName ? 'inbox-property-' + item.id : undefined
+  const description = [propertyId, view.owner.isAssigned ? ownerDescriptionId : undefined]
+    .filter(Boolean)
+    .join(' ')
   return (
     <button
       data-slot="picker-tile"
       type="button"
       aria-current={isActive ? 'true' : undefined}
       aria-label={view.accessibleName}
-      aria-describedby={view.owner.isAssigned ? ownerDescriptionId : undefined}
-      className="flex min-w-0 flex-1 gap-2 rounded-sm text-left focus-ring"
+      aria-describedby={description || undefined}
+      className={cn(
+        'flex min-w-0 flex-1 gap-2 rounded-sm text-left focus-ring',
+        compact && 'min-h-11 py-1.5',
+      )}
       onClick={() => onOpen(item)}
     >
-      <span className="min-w-0 flex-1">
-        <RowIdentity item={item} view={view} allProperties={allProperties} />
-        <RowSummary view={view} />
-      </span>
-      <RowTrailing item={item} view={view} />
+      {compact ? (
+        <span className="min-w-0 flex-1 self-center">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="min-w-0 max-w-[55%]">
+              <RowIdentity item={item} view={view} />
+            </span>
+            <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+              {view.signals.map((signal) => (
+                <RowSignal key={signal} signal={signal} />
+              ))}
+              {view.content}
+            </span>
+          </span>
+          {propertyId ? (
+            <span
+              id={propertyId}
+              className="block truncate text-xs text-muted-foreground"
+            >
+              {item.propertyName}
+            </span>
+          ) : null}
+        </span>
+      ) : (
+        <span className="min-w-0 flex-1">
+          <RowIdentity item={item} view={view} />
+          {propertyId ? (
+            <span
+              id={propertyId}
+              className="mt-1 block truncate text-xs text-muted-foreground"
+            >
+              {item.propertyName}
+            </span>
+          ) : null}
+          <RowSummary view={view} />
+        </span>
+      )}
+      <RowTrailing item={item} view={view} compact={compact} />
     </button>
   )
 }
 
 export function InboxListRow({
+  finding,
   item,
   isChecked,
   isActive,
+  compactRows = false,
   selectionAtLimit,
   selectionMode,
   allProperties,
@@ -216,14 +258,17 @@ export function InboxListRow({
   onToggleSelect,
   onOpen,
 }: InboxListRowProps) {
-  const view = inboxRowView(item, { assignmentOptions, currentUser, viewedUpTo })
+  const view = inboxRowView(item, { assignmentOptions, currentUser, viewedUpTo, finding })
   const ownerDescriptionId = `inbox-owner-${item.id}`
   return (
     <div
       role="listitem"
-      data-inbox-list-row
+      data-inbox-list-row={item.id}
+      data-density={compactRows ? 'compact' : 'roomy'}
       className={cn(
-        'group relative flex h-[78px] overflow-hidden border-b px-3 py-3 transition-colors hover:bg-accent/40 max-md:px-4',
+        'group relative flex overflow-hidden border-b px-3 transition-colors hover:bg-accent/40 max-md:px-4',
+        compactRows ? 'min-h-11 items-center' : 'min-h-[78px] py-3',
+        isActive && 'border-l-2 border-l-primary',
         inboxRowFill({ isActive, isChecked, isUrgent: view.isUrgent }),
       )}
     >
@@ -236,6 +281,7 @@ export function InboxListRow({
         onToggleSelect={onToggleSelect}
       />
       <RowOpenButton
+        compact={compactRows}
         item={item}
         view={view}
         isActive={isActive}

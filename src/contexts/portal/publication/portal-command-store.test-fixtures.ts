@@ -1,3 +1,7 @@
+import {
+  WORKING_COPY_DESTINATION,
+  seedVerifiedPortalDestination,
+} from './portal-working-copy-seed.test-fixtures'
 import { createPortalRatingGoalGuard } from '#/contexts/reporting/monthly-goals/portal-rating-goal-guard.server'
 import { createHash } from 'node:crypto'
 import { beforeEach } from 'vitest'
@@ -206,13 +210,7 @@ export function publicationMutation(
       },
       links: [],
     }),
-    destination: {
-      state: 'verified',
-      uri: 'https://search.google.com/local/writereview?placeid=portal-command',
-      retrievedAt: CREATED_AT,
-      sourceEpoch: 1,
-      profileVersion: 1,
-    },
+    destination: WORKING_COPY_DESTINATION,
     createdBy: MANAGER,
     createdAt: at,
   })
@@ -303,6 +301,7 @@ export function setupPortalCommandStoreTestDb() {
        VALUES ($1, $2, 'Portal Command Property', 'portal-command-property', 'UTC', $3, $3)`,
       [PROPERTY_A, ORG_A, CREATED_AT],
     )
+    await seedVerifiedPortalDestination(getPool(), PROPERTY_A)
     await getPool().query(
       `INSERT INTO property_portal_brand_contents
          (id, organization_id, property_id, locale, title, short_description,

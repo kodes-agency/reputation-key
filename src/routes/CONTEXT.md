@@ -73,6 +73,15 @@ The shell is one tree on every route, a full-bleed surface only toggles classes,
 the sidebar's open state is the person's: the `sidebar_state` cookie, read here with
 the request next to the viewport hint and applied from the first paint.
 
+Managers keep the same sidebar through personal and property Settings. The
+shell remembers the selected property and the return address separately for
+the current user and organization. Opening Settings or Restore from Properties
+keeps the list's tab, filters and sort for Back to app. With one accessible
+property, account pages keep its navigation links even on a direct load. An
+explicit All properties choice or a property named in the URL takes precedence.
+The directory at `/settings/members` always shows the whole organization.
+Server functions and route guards continue to take their scope from the URL.
+
 Its loader also returns the request's viewport hint (`-viewport-hint.ts`) and the
 layout provides it to the breakpoint hooks, so the server renders the layout the
 browser will show. The hint is read in the loader because loader data is what
@@ -123,6 +132,13 @@ own. `route-query-definitions.test.ts` fails on a key defined in two places. It
 lists two goal reads that stay per route because sharing them costs first-paint
 bytes (the measurement is beside the list), and holds their copies to the same
 read.
+
+The shared member list, invitations, grants, properties, property detail and
+review alert recipients use `retainedAccess`. A temporary read failure, including
+a failed property lookup (`policy_unavailable`), preserves the open editor.
+A refused or removed record skips the automatic retry and loses its
+cached data, so a failed manual retry cannot restore it. A new success makes
+the record available again without reopening the closed editor.
 
 The Portal workspace loader first resolves the Portal in the URL Property's
 authorized collection, then primes its detail (including token status). A missing
@@ -280,7 +296,11 @@ files.
 ## Guest voice details
 
 The Guest voice page keeps its range in the URL and replaces history when the shared
-header RangeControl changes it. One optional `detail` token (kind, identifier and sense/reason) is bounded tolerantly in
+header RangeControl changes it. An Overview link keeps its exact local dates.
+The loader and page recover a missing or automatic range from that span.
+Unsupported spans, malformed dates and contradictory ranges offer a fresh
+link to Customer voice without requesting the invalid evidence.
+One optional `detail` token (kind, identifier and sense/reason) is bounded tolerantly in
 `-guest-voice-search.ts`; the lazy `-guest-voice-details.ts` validates the complete
 UUID/sense, concern/reason or taxonomy topic before requesting anything and normalizes
 the address to that one complete target. Direct links have no

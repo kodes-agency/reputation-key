@@ -1,15 +1,12 @@
 import { useState } from 'react'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { RowButton as Button } from '#/components/ui/button-layouts'
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from '#/components/ui/collapsible'
+import { IconButton } from '#/components/ui/icon-button'
+import { SectionTitle } from '#/components/ui/section-title'
+import { SegmentedControl } from '#/components/ui/segmented-control'
 import { StatusBadge, type StatusMap } from '#/components/ui/status-badge'
 import type { GuestVoiceTopicStatus, TopicRow } from '../contracts'
 import { PROVISIONAL_HINT } from './guest-voice-coverage'
-import { GuestVoiceDisclosure } from './guest-voice-disclosure'
 import {
   isNeutralOnly,
   NEUTRAL_ONLY_WORDS,
@@ -35,86 +32,146 @@ function topicBadge(row: TopicRow): TopicBadge {
   return isNeutralOnly(row.assessment) ? 'neutral_only' : row.assessment.status
 }
 
-/** How many topics show before the disclosure. */
-const SHOWN = 3
+const PAGE_SIZE = 6
+const ORDER = [
+  { value: 'complaintReviews', label: 'Complaints' },
+  { value: 'praiseReviews', label: 'Praise' },
+] as const
 
-function TopicRows({
-  rows,
-  onOpenDetail,
-}: Readonly<{
-  rows: readonly TopicRow[]
-  onOpenDetail: ReturnType<typeof useGuestVoice>['onOpenDetail']
-}>) {
+function TopicCount({
+  value,
+  total,
+  praise = false,
+}: Readonly<{ value: number; total: number; praise?: boolean }>) {
   return (
-    <ul className="divide-y">
-      {rows.map((row) => (
-        <li key={row.topic}>
-          <Button
-            type="button"
-            variant="ghost"
-            className="gap-2"
-            disabled={!onOpenDetail}
-            aria-haspopup={onOpenDetail ? 'dialog' : undefined}
-            onClick={() => onOpenDetail?.({ kind: 'topic', topic: row.topic })}
-          >
-            <GuestVoiceTopicIcon topic={row.topic} row />
-            <span className="flex-1 text-base font-semibold">
-              {topicLabel(row.topic)}
-            </span>
-            <StatusBadge status={topicBadge(row)} map={TOPIC_BADGES} />
-            <ChevronRight aria-hidden="true" />
-          </Button>
-        </li>
-      ))}
-    </ul>
+    <span className="flex items-center gap-2 font-normal tabular-nums">
+      <span>
+        {value}{' '}
+        <span className="@3xl:sr-only">{praise ? 'with praise' : 'with complaints'}</span>
+      </span>
+      <span
+        aria-hidden
+        className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-muted @3xl:block"
+      >
+        <span
+          className={praise ? 'block h-full bg-positive' : 'block h-full bg-warn'}
+          style={{ width: total ? String((100 * value) / total) + '%' : '0%' }}
+        />
+      </span>
+    </span>
   )
 }
 
-/** Every topic in the server's order (least happy first, unjudged last): no second sort here. */
+/** Sort only the server's assessed totals. Equal counts keep the server's assessment order. */
 export function GuestVoiceEveryTopic({
   rows,
   provisional = false,
-}: Readonly<{
-  rows: readonly TopicRow[]
-  /** Some comments are still owed an assessment: every part's feeling may move. */
-  provisional?: boolean
-}>) {
-  const [open, setOpen] = useState(false)
+}: Readonly<{ rows: readonly TopicRow[]; provisional?: boolean }>) {
   const { onOpenDetail } = useGuestVoice()
+  const [order, setOrder] = useState<(typeof ORDER)[number]['value']>('complaintReviews')
+  const [page, setPage] = useState(0)
+  const sorted = [...rows].sort((a, b) => b[order] - a[order])
+  const start = page * PAGE_SIZE < rows.length ? page * PAGE_SIZE : 0
+  const shown = sorted.slice(start, start + PAGE_SIZE)
+  if (!rows.length) return null
   return (
-    <Collapsible
-      open={open}
-      onOpenChange={setOpen}
-      className="rounded-xl border bg-card p-4"
+    <section
+      aria-label="Explore topics"
+      className="min-w-0 rounded-xl border bg-card p-4"
     >
-      <CollapsibleTrigger asChild>
-        <Button type="button" variant="ghost">
-          <span>
-            <span className="block text-base font-semibold">
-              Every part of your property
-            </span>
-            <span className="block font-normal text-muted-foreground">
-              How guests feel about {rows.length} parts, the least happy first
-            </span>
-            {provisional ? (
-              <span className="block font-medium">{PROVISIONAL_HINT}</span>
-            ) : null}
-          </span>
-          <ChevronDown aria-hidden="true" className={open ? 'rotate-180' : undefined} />
-        </Button>
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <p className="py-2 text-sm text-muted-foreground">
-          The parts guests are least happy with come first. Fewer than six reviews means a
-          part stays unjudged; a part mentioned only neutrally says so.
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <SectionTitle>Explore topics</SectionTitle>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm text-muted-foreground">Order by</span>
+          <SegmentedControl
+            aria-label="Order topics by"
+            options={ORDER}
+            value={order}
+            onValueChange={(value) => {
+              setOrder(value === 'praiseReviews' ? 'praiseReviews' : 'complaintReviews')
+              setPage(0)
+            }}
+          />
+        </div>
+      </div>
+      {provisional ? (
+        <p className="mb-2 text-sm text-muted-foreground">{PROVISIONAL_HINT}</p>
+      ) : null}
+      <div
+        aria-hidden
+        className="hidden grid-cols-[2fr_1fr_1fr_1fr_1rem] items-center gap-3 rounded-md bg-muted px-2 py-2 text-xs text-muted-foreground @3xl:grid"
+      >
+        <span>Topic</span>
+        <span>Complaints</span>
+        <span>Praise</span>
+        <span>Assessment</span>
+      </div>
+      <ul className="divide-y">
+        {shown.map((row) => (
+          <li key={row.topic}>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={!onOpenDetail}
+              aria-haspopup={onOpenDetail ? 'dialog' : undefined}
+              onClick={() => onOpenDetail?.({ kind: 'topic', topic: row.topic })}
+            >
+              <span className="grid min-w-0 flex-1 items-center gap-1.5 @3xl:grid-cols-[2fr_1fr_1fr_1fr_1rem] @3xl:gap-3 @3xl:px-2">
+                <span className="flex min-w-0 items-center gap-2 font-semibold">
+                  <GuestVoiceTopicIcon topic={row.topic} row />
+                  {topicLabel(row.topic)}
+                  <ChevronRight className="ml-auto @3xl:hidden" aria-hidden />
+                </span>
+                <TopicCount
+                  value={row.complaintReviews}
+                  total={row.statistics.textReviewCount}
+                />
+                <TopicCount
+                  value={row.praiseReviews}
+                  total={row.statistics.textReviewCount}
+                  praise
+                />
+                <StatusBadge status={topicBadge(row)} map={TOPIC_BADGES} wrap />
+                <ChevronRight className="hidden @3xl:block" aria-hidden />
+              </span>
+            </Button>
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+        <p className="text-sm text-muted-foreground">
+          One review can mention several topics.
         </p>
-        <TopicRows rows={rows.slice(0, SHOWN)} onOpenDetail={onOpenDetail} />
-        {rows.length > SHOWN ? (
-          <GuestVoiceDisclosure label={`Show ${rows.length - SHOWN} more parts`}>
-            <TopicRows rows={rows.slice(SHOWN)} onOpenDetail={onOpenDetail} />
-          </GuestVoiceDisclosure>
+        {rows.length > PAGE_SIZE ? (
+          <div className="flex items-center gap-2">
+            <span className="text-sm tabular-nums" aria-live="polite">
+              {start + 1}–{start + shown.length} of {rows.length}
+            </span>
+            <IconButton
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              label="Previous topics"
+              tooltip={false}
+              disabled={start === 0}
+              onClick={() => setPage(0)}
+            >
+              <ChevronLeft />
+            </IconButton>
+            <IconButton
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              label="Next topics"
+              tooltip={false}
+              disabled={start + shown.length >= rows.length}
+              onClick={() => setPage(start / PAGE_SIZE + 1)}
+            >
+              <ChevronRight />
+            </IconButton>
+          </div>
         ) : null}
-      </CollapsibleContent>
-    </Collapsible>
+      </div>
+    </section>
   )
 }

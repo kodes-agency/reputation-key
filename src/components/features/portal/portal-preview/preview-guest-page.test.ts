@@ -26,6 +26,7 @@ function render(
       copy: pack,
       locale: 'en',
       hasLanguageChip: true,
+      googleReviewAvailable: true,
       state,
       ...extra,
     }),
@@ -110,6 +111,7 @@ describe('PreviewGuestPage draws the real guest page', () => {
         copy: pack,
         locale: 'en',
         hasLanguageChip: false,
+        googleReviewAvailable: true,
         state: ARRIVAL_STATE,
       }),
     )
@@ -134,6 +136,7 @@ describe('PreviewGuestPage draws the real guest page', () => {
         copy: pack,
         locale: 'en',
         hasLanguageChip: true,
+        googleReviewAvailable: true,
         state: ARRIVAL_STATE,
       }),
     )

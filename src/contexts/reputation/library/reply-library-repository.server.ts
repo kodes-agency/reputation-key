@@ -1,3 +1,4 @@
+import { readAccountVoice, voiceProperties } from './account-voice-snapshot.server'
 import { readLibrarySnapshot, templatesFromRows } from './reply-library-snapshot.server'
 import { guardTemplateLoad, lockTemplateOwner } from './template-load-guard.server'
 import {
@@ -41,7 +42,11 @@ import type {
   SaveReplyVoiceRecord,
   ScenarioVoiceAuthority,
 } from './reply-library-repository.port.server'
-import type { ReplyLibraryRef, ReplyLibraryScope } from './contracts'
+import {
+  accountVoiceFields,
+  type ReplyLibraryRef,
+  type ReplyLibraryScope,
+} from './contracts'
 import { reviewError } from '../domain/review-errors'
 
 function voiceValues(input: Partial<ReplyVoiceSettings>) {
@@ -115,26 +120,43 @@ async function saveVoice(
       .limit(1)
       .for('update')
     if (!tenant) return 'version_conflict' as const
-    const [property] = await tx
-      .select({ id: properties.id })
-      .from(properties)
-      .where(
-        and(
-          eq(properties.organizationId, input.organizationId),
-          eq(properties.id, input.propertyId),
-          isNull(properties.deletedAt),
-          eq(properties.lifecycleState, 'active'),
-        ),
-      )
-      .for('share')
-    if (!property) return 'version_conflict' as const
-    if (
-      authority &&
-      authority.appliesTo?.(input) !== false &&
-      !(await authority.authorize(tx, input, clock()))
-    )
-      throw reviewError('forbidden', 'Your access to reply settings changed.')
+    if (input.propertyId === null) {
+      if (!(await authority?.authorizeAccount?.(tx, input)))
+        throw reviewError('forbidden', 'Your access to reply settings changed.')
+      // The owner lock also serializes property overrides and scenario edits.
+      const currentScope = await voiceProperties(tx, input.organizationId, true)
+      if (currentScope.propertiesRevision !== input.expectedPropertiesRevision)
+        return 'version_conflict' as const
+    } else {
+      const [property] = await tx
+        .select({ id: properties.id })
+        .from(properties)
+        .where(
+          and(
+            eq(properties.organizationId, input.organizationId),
+            eq(properties.id, input.propertyId),
+            isNull(properties.deletedAt),
+            eq(properties.lifecycleState, 'active'),
+          ),
+        )
+        .for('share')
+      if (!property) return 'version_conflict' as const
+      if (authority && !(await authority.authorize(tx, input, clock())))
+        throw reviewError('forbidden', 'Your access to reply settings changed.')
+    }
     const propertyScope = input.scope === 'property'
+    // Keep local public details and reviewed choices. Return the style and
+    // wording to the defaults the admin actually reviewed.
+    const inherit = input.inheritStyleFromVersion !== undefined
+    if (inherit) {
+      if (!propertyScope) return 'version_conflict' as const
+      const [account] = await tx
+        .select({ version: organizationReplyVoices.version })
+        .from(organizationReplyVoices)
+        .where(eq(organizationReplyVoices.organizationId, input.organizationId))
+      if ((account?.version ?? 0) !== input.inheritStyleFromVersion)
+        return 'version_conflict' as const
+    }
     const [current] = propertyScope
       ? await tx
           .select()
@@ -164,13 +186,15 @@ async function saveVoice(
     Object.assign(next, input.set)
     const fields = new Set(currentVoice?.overriddenFields ?? [])
     for (const field of Object.keys(input.set) as ReplyVoiceField[]) fields.add(field)
-    for (const field of input.reset) {
+    for (const field of inherit ? accountVoiceFields : input.reset) {
       fields.delete(field)
       delete (next as Record<string, unknown>)[field]
     }
     const values = {
       ...voiceValues(next),
-      localized: mergeLocalizedVoice(currentVoice?.localized ?? {}, input.localized),
+      localized: inherit
+        ? {}
+        : mergeLocalizedVoice(currentVoice?.localized ?? {}, input.localized),
       overriddenFields: [...fields],
       updatedBy: input.actorId,
       updatedAt: clock(),
@@ -460,6 +484,12 @@ export const createReplyLibraryRepository = (
         propertyVoice: propertyVoice ? voiceFromRow(propertyVoice, propId) : null,
       }
     }),
+  loadAccountVoice: (orgId) =>
+    trace('replyLibrary.loadAccountVoice', () =>
+      db.transaction((tx) => readAccountVoice(tx, orgId), {
+        isolationLevel: 'repeatable read',
+      }),
+    ),
   saveVoice: (input) =>
     trace('replyLibrary.saveVoice', () => saveVoice(db, clock, input, authority)),
   saveTemplate: (input) =>

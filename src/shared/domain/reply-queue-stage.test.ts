@@ -68,6 +68,12 @@ describe('replyQueueStage', () => {
     },
   )
 
+  it('sends an earlier cycle’s publication back to Needs reply on reopen', () => {
+    const reply = { status: 'published', publicationState: 'published' }
+    expect(replyQueueStage({ ...reply, publishedBeforeReopen: true })).toBe('needs_reply')
+    expect(replyQueueStage({ ...reply, publishedBeforeReopen: false })).toBe('waiting')
+  })
+
   it('keeps an uncertain publish waiting while automatic checks continue', () => {
     const uncertain = { status: 'publish_failed', publicationState: 'ambiguous' }
 

@@ -66,6 +66,13 @@ export const printCustomWordsSchema = z.partialRecord(guestLocaleSchema, customC
 export const downloadPortalPrintInputSchema = z
   .object({
     portalId: z.string().min(1, 'Portal ID is required'),
+    /** The artwork and code the manager saw. Older clients omit the pair. */
+    reviewedPrint: z
+      .strictObject({
+        liveVersion: z.number().int().positive(),
+        codeVersion: z.number().int().positive(),
+      })
+      .optional(),
     piece: z.enum(PRINT_PIECES),
     orientation: z.enum(PRINT_ORIENTATIONS),
     look: z.enum(PRINT_LOOKS),

@@ -234,12 +234,12 @@ describe('Google import item behaviour on the import store (real PostgreSQL)', (
         invalidProfileField: null,
       })
 
-      // A scrub clears that reference like an import's.
+      // A sweep that selected the item earlier must keep the existing Property.
       await expect(scrub()).resolves.toBe(1)
       const afterSweep = await suite.store.getProgress(ORG_ID, USER_ID, REQUEST_ID)
       expect(afterSweep?.items[0]).toMatchObject({
         status: 'already_exists',
-        propertyId: null,
+        propertyId: existingPropertyId,
       })
     })
 

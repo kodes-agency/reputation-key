@@ -78,8 +78,8 @@ const MEMBER_ROLES: ReadonlyMap<string, NotificationMemberRole> = new Map([
  * name. A removal writes its flag true or false: a repeat folds into the unread
  * notice and its payload merges as `old || new`, so an omitted flag would let
  * an earlier self-leave survive an administrator's later removal. A role the
- * copy has no phrase for (the inert `Member` role) writes nothing, so an
- * earlier role on a still-unread notice stays.
+ * copy has no phrase for (`Member`, a staff-only sign-in) writes nothing, and
+ * the merge drops the earlier role, so the notice reads as a plain update.
  */
 const routeFacts = (
   notificationType: NotificationType,

@@ -1,8 +1,9 @@
 // Password reset request and completion page
+import { KeyRound } from 'lucide-react'
 import { createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod/v4'
 import { authClient } from '#/shared/auth/auth-client'
-import { AuthCard, AuthFooterLink } from '#/components/layout/auth-layout'
+import { AuthScreen, AuthCard, AuthFooterLink } from '#/components/layout/auth-layout'
 import { ResetPasswordForm } from '#/contexts/identity/members/ui/reset-password/reset-password-form'
 import { SetNewPasswordForm } from '#/contexts/identity/members/ui/reset-password/set-new-password-form'
 import { useActionMutation } from '#/components/hooks/use-action-mutation'
@@ -18,7 +19,11 @@ const resetPasswordSearch = z.object({
 
 export const Route = createFileRoute('/reset-password')({
   validateSearch: resetPasswordSearch,
-  component: ResetPasswordPage,
+  component: () => (
+    <AuthScreen>
+      <ResetPasswordPage />
+    </AuthScreen>
+  ),
 })
 
 function ResetPasswordPage() {
@@ -89,9 +94,10 @@ function CompletePasswordReset({ token }: Readonly<{ token: string }>) {
   return (
     <AuthCard
       title="Choose a new password"
-      description="Enter a new password with at least 8 characters."
+      description="Use at least 8 characters. Choose a password you don’t use anywhere else."
     >
       <SetNewPasswordForm mutation={mutation} />
+      <AuthFooterLink message="" linkText="Back to sign in" to="/login" />
     </AuthCard>
   )
 }
@@ -128,8 +134,9 @@ function RequestPasswordReset() {
 
   return (
     <AuthCard
-      title="Reset your password"
-      description="Enter your email and we'll send you a reset link"
+      icon={KeyRound}
+      title="Forgot your password?"
+      description="Enter the email address you use to sign in. We’ll send you a link to reset your password."
     >
       <ResetPasswordForm mutation={mutation} />
       <AuthFooterLink message="Remember your password?" linkText="Sign in" to="/login" />

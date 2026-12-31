@@ -609,6 +609,37 @@ describe('published detail edit', () => {
     })
   })
 
+  it('compares the trimmed reply even when there are no ranges to remove', () => {
+    const text = REPLY.replace('staying', 'your stay')
+    const input = edit(`  ${text}\n\n`)
+    expect(previewPublishedDetailEdit(input)).toMatchObject({
+      status: 'ready',
+      resultText: text,
+      removed: [],
+    })
+    expect(
+      commitPublishedDetailEdit({ ...input, removals: [], reviewedResult: text }),
+    ).toMatchObject({ status: 'commit', text, blocks: blocksOf(text) })
+    expect(previewPublishedDetailEdit(edit(`${REPLY} `))).toMatchObject({
+      status: 'ready',
+      unchanged: true,
+      resultText: REPLY,
+    })
+  })
+
+  it('leaves a padded publication alone and maps its details if restored', () => {
+    const stored = `  ${REPLY}\n`
+    const input = { ...edit(stored, blocksOf(stored)), publishedText: stored }
+    expect(previewPublishedDetailEdit(input)).toMatchObject({
+      status: 'ready',
+      unchanged: true,
+      resultText: REPLY,
+    })
+    expect(
+      commitPublishedDetailEdit({ ...input, removals: [], reviewedResult: REPLY }),
+    ).toMatchObject({ status: 'commit', unchanged: true, blocks: blocksOf(REPLY) })
+  })
+
   it('reports an unchanged reply without republication', () => {
     const blocks = blocksOf(REPLY)
     expect(previewPublishedDetailEdit(edit(REPLY, blocks))).toMatchObject({

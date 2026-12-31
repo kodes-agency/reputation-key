@@ -39,6 +39,15 @@ export type GoalListProgress = Readonly<{
   metric: GoalMetric
   /** Subjects counting this month. */
   subjectCount: number
+  /** Live figures already read for this goal. Only the matching open month
+   * can use one. Older readers and goals without a figure omit them. */
+  readings?: readonly Readonly<{
+    subject: GoalSubject
+    version: number
+    period: Readonly<{ start: Date; end: Date }>
+    targetValue: number
+    reading: CountingReading
+  }>[]
   /** Whole local days still to begin after today. */
   daysLeft: number
   /** The one subject's month so far; null for a goal with several subjects. */

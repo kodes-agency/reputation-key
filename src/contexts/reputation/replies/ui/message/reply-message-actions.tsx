@@ -7,6 +7,7 @@
 // mounts in a different subtree at the foot of the pane's scroller.
 
 import { useEffect, useId, useRef, useState } from 'react'
+import { Globe2, MessageSquareText } from 'lucide-react'
 import { Button } from '#/components/ui/button'
 import { Label } from '#/components/ui/label'
 import { Textarea } from '#/components/ui/textarea'
@@ -40,6 +41,10 @@ export type ReplyMessageActionsProps = Readonly<{
   reviewedNotice?: string | null
   /** The SERVER copy of the reply — the same text the publish fence reads. */
   text: string
+  replacesLiveReply?: boolean
+  propertyName: string
+  reviewName?: string
+  reviewTime?: string
   /**
    * Which reply `text` is, and at which state revision. Null for a reply
    * Google shows, which is never confirmed here.
@@ -184,13 +189,13 @@ function RejectAction({
   if (!canReject) return null
   return (
     <Button
-      size="sm"
-      variant="destructive"
+      variant="ghost"
       disabled={isSaving}
       aria-expanded={expanded}
       ref={triggerRef}
       onClick={onOpen}
     >
+      <MessageSquareText aria-hidden="true" />
       Reject
     </Button>
   )
@@ -312,15 +317,26 @@ export function ReplyMessageActions(props: ReplyMessageActionsProps): ReactNode 
 
   return (
     <>
-      {/* `data-reply-actions`: where `useReplyFocusReturn` returns a focus
-          that a check's answer or a reject took away by unmounting the
-          focused button. */}
-      <div data-reply-actions className="mt-3 flex flex-wrap items-center gap-2">
-        {/* A changed guest input revokes the control. Unmount its hold too,
-            so the manager sees the new review as soon as the dialog closes. */}
+      {approvable && (
+        <p className="mt-3 flex items-start gap-2 text-sm text-muted-foreground">
+          <Globe2 aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-link" />
+          Only the reply text will be public on Google.
+        </p>
+      )}
+      {/* useReplyFocusReturn targets this row after a status change. */}
+      <div
+        data-reply-actions
+        className="mt-3 flex flex-wrap items-center gap-2 border-t pt-3"
+      >
+        {/* Revoke the confirmation hold when the guest input changes. */}
         {approvable && (
           <ReplyMessagePublishAction
             approvable={approvable}
+            propertyName={props.propertyName}
+            reviewName={props.reviewName}
+            reviewTime={props.reviewTime}
+            text={text}
+            replacesLiveReply={props.replacesLiveReply}
             isSaving={isSaving}
             blockedReason={publishBlockedReason}
             blockedReasonId={publishBlockedReasonId}

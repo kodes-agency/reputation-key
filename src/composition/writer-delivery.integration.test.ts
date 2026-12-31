@@ -12,6 +12,9 @@ import {
   aiDraftMeasurements,
 } from '#/shared/db/schema'
 import { publicationFixture } from '#/contexts/reputation/replies/reviewed-publication.test-fixtures'
+import { createGoogleReplyObservationStore } from '#/contexts/reputation/publication/google-reply-observation-store.server'
+import { contentExpiresAtFromFetch } from '#/shared/domain/source-content-policy'
+import { sha256Hex } from '#/shared/domain/sha256'
 import { replyFromRow } from '#/contexts/reputation/replies/reply-mapper.server'
 import { holdTransaction } from '#/shared/db/testing/held-transaction'
 import { recordDraftWriterGeneration } from '#/shared/db/ai/draft-generation-measurement'
@@ -319,6 +322,118 @@ describe.sequential('a checked provider draft survives a web replica handoff', (
       throw error
     }
   }
+  it.each(['current', 'consent changed', 'expired'])(
+    'restoring an unchanged provider reply after Google removal checks its adoption (%s)',
+    async (state) => {
+      const { f, p, row, pending, uuid } = await submitted()
+      try {
+        const approved = await p.approve(pending, uuid)
+        if (!approved || !(await p.claim(approved))) throw Error('First claim refused')
+        const { clock } = f.a.deps
+        const { propertyId, reviewId } = f.accept
+        const target = { organizationId: f.ctx.organizationId, propertyId, reviewId }
+        const scope = { ...target, sourceEpoch: 1, materialReviewRevision: 1 }
+        const observations = createGoogleReplyObservationStore(f.db, f.a.deps)
+        const observe = async (observedText: string | null) =>
+          observations.record({
+            ...scope,
+            source: 'provider_snapshot',
+            observationKey: sha256Hex(randomUUID()),
+            readGeneration: await observations.allocateReadGeneration(),
+            observedText,
+            providerUpdatedAt: observedText ? clock() : null,
+            observedAt: clock(),
+            contentExpiresAt: contentExpiresAtFromFetch(clock()),
+          })
+        let head = await observe(row.text)
+        expect(head.resolution).toBe('confirmed_on_google')
+        const published = replyFromRow((await f.saved())!)
+        const compare = async (text: string) => {
+          const screen = {
+            reviewId,
+            expectedReply: { id: published.id, stateRevision: published.stateRevision },
+            expectedInputVersion: uuid,
+            observedCycle: 1,
+            text,
+          }
+          const { preview, removalRevision } = await f.b.api.inspectPublishedEdit(
+            { ...screen, kind: 'preview_edit' },
+            f.ctx,
+          )
+          if (preview.status !== 'ready' || preview.groups.length)
+            throw Error('Unexpected published comparison')
+          const revision = head.observationRevision
+          return () =>
+            p.edit(
+              published,
+              {
+                ...screen,
+                kind: 'edit_text',
+                removals: [],
+                reviewedResult: preview.resultText,
+                ...(removalRevision === undefined
+                  ? {}
+                  : { expectedRemovalRevision: removalRevision }),
+              },
+              revision,
+            )
+        }
+        const live = await compare(row.text)
+        expect(await live()).toEqual(published)
+        head = await observe(null)
+        expect(head.resolution).toBe('absent')
+        const restore = await compare(row.text)
+        if (state === 'consent changed')
+          await f.env.fixture.changeConsent('move_reply_drafting_epoch', f.db)
+        if (state === 'expired') f.env.advance(601000)
+        if (state !== 'current') {
+          expect(await restore()).toBeNull()
+          await expect(compare(row.text)).rejects.toMatchObject({
+            code: 'ai_suggestion_stale',
+            message: expect.stringContaining('Edit the wording'),
+          })
+          expect(await p.cycles()).toHaveLength(1)
+          expect(await f.saved()).toMatchObject({
+            status: 'published',
+            adoptionId: row.adoptionId,
+            aiGenerated: true,
+          })
+          const rewrite = await compare('Thank you for reaching out.\n\n' + row.text)
+          expect(await rewrite()).toMatchObject({
+            aiGenerated: false,
+          })
+          expect(await f.saved()).toMatchObject({
+            originKind: 'manual',
+            adoptionId: null,
+            originWriter: null,
+          })
+          return
+        }
+        const restored = await restore()
+        if (!restored) throw Error('Restoring a current adoption was refused')
+        const proof = {
+          adoptionId: row.adoptionId,
+          adoptionExpiresAt: row.aiDraftExpiresAt,
+          reviewedInputVersion: uuid,
+        }
+        expect(await p.cycles()).toMatchObject([proof, { ...proof, publicationCycle: 2 }])
+        expect(await f.saved()).toMatchObject({
+          originKind: 'provider',
+          authorship: 'ai_assisted',
+          originOperationId: row.originOperationId,
+          originWriter: row.originWriter,
+          detailBlocks: row.detailBlocks,
+        })
+        expect(await p.claim(restored, head.observationRevision)).toMatchObject({
+          publicationState: 'sending',
+          aiGenerated: true,
+        })
+      } finally {
+        await f.close()
+      }
+    },
+  )
+
   it.each(['delete', 'withdraw at claim', 'return for review'] as const)(
     'ends the measured draft when disposal retains the reply row (%s)',
     async (disposal) => {

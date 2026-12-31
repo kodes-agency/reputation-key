@@ -1,8 +1,13 @@
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, lte, notExists, sql } from 'drizzle-orm'
 import type { Database } from '#/shared/db'
 import { googleImportDiscoveryRecords } from '#/shared/db/schema/google-import-discovery.schema'
 import { idempotencyReceipts } from '#/shared/db/schema/outbox.schema'
-import type { GoogleImportReferenceStore } from './durable-import-reference-store.port.server'
+import { member } from '#/shared/db/schema/auth'
+import { permissionVersion } from '#/shared/db/schema/dac.schema'
+import type {
+  ImportConnectionScope,
+  GoogleImportReferenceStore,
+} from './durable-import-reference-store.port.server'
 import {
   invalidationDigest,
   invalidationScopeFor,
@@ -17,7 +22,7 @@ type InvalidationMethod = 'invalidateUser' | 'invalidateConnection' | 'invalidat
 
 type InvalidationInput =
   | Readonly<{ kind: 'user'; organizationId: string; userId: string }>
-  | Readonly<{ kind: 'connection'; organizationId: string; connectionId: string }>
+  | (Readonly<{ kind: 'connection' }> & ImportConnectionScope)
   | Readonly<{ kind: 'property'; organizationId: string; propertyId: string }>
 
 const scopeFor = (input: InvalidationInput): DurableImportInvalidationScope => {
@@ -39,9 +44,31 @@ const deleteScope = async (
     input.organizationId,
   )
   if (input.kind === 'user') {
+    // Keep only pages published under the returning admin's current authority.
+    const currentAdmin = tx
+      .select({ id: member.id })
+      .from(member)
+      .innerJoin(
+        permissionVersion,
+        eq(permissionVersion.organizationId, member.organizationId),
+      )
+      .where(
+        and(
+          eq(member.organizationId, input.organizationId),
+          eq(member.userId, input.userId),
+          eq(member.role, 'owner'),
+          sql`${googleImportDiscoveryRecords.authorizationVector}->>'permissionVersion' = ${permissionVersion.version}::text`,
+        ),
+      )
     await tx
       .delete(googleImportDiscoveryRecords)
-      .where(and(organization, eq(googleImportDiscoveryRecords.userId, input.userId)))
+      .where(
+        and(
+          organization,
+          eq(googleImportDiscoveryRecords.userId, input.userId),
+          notExists(currentAdmin),
+        ),
+      )
   } else if (input.kind === 'connection') {
     await tx
       .delete(googleImportDiscoveryRecords)
@@ -49,6 +76,12 @@ const deleteScope = async (
         and(
           organization,
           eq(googleImportDiscoveryRecords.connectionId, input.connectionId),
+          input.throughLifecycleVersion === undefined
+            ? undefined
+            : lte(
+                googleImportDiscoveryRecords.connectionLifecycleVersion,
+                input.throughLifecycleVersion,
+              ),
         ),
       )
   } else {
@@ -76,6 +109,12 @@ export const createDurableImportReferenceInvalidation = (
     try {
       await deps.db.transaction(async (tx) => {
         await acquireDurableImportScopeLocks(tx, [target])
+        await deleteScope(tx, input)
+        // Publication checks current authority under this scope lock. A
+        // blanket fence would block fresh discovery after rejoin or reconnect.
+        if (input.kind === 'user') return
+        if (input.kind === 'connection' && input.throughLifecycleVersion !== undefined)
+          return
         await tx
           .insert(idempotencyReceipts)
           .values({
@@ -96,7 +135,6 @@ export const createDurableImportReferenceInvalidation = (
               recordedAt: sql`excluded.recorded_at`,
             },
           })
-        await deleteScope(tx, input)
       })
       return true
     } catch {
@@ -111,12 +149,7 @@ export const createDurableImportReferenceInvalidation = (
         organizationId: input.organizationId,
         userId: input.userId,
       }),
-    invalidateConnection: (input) =>
-      invalidate({
-        kind: 'connection',
-        organizationId: input.organizationId,
-        connectionId: input.connectionId,
-      }),
+    invalidateConnection: (input) => invalidate({ ...input, kind: 'connection' }),
     invalidateProperty: (input) =>
       invalidate({
         kind: 'property',

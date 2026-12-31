@@ -1,4 +1,4 @@
-// The Property people tab: a refused responsible-managers save re-reads the
+// The Team review alert dialog: a refused responsible-managers save re-reads the
 // managers it was about.
 //
 // The server refuses a save whose revision is behind, the card keeps the
@@ -25,7 +25,7 @@ import {
 } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ServerFunctionError } from '#/shared/auth/server-function-error'
-import { propertyKeys } from '#/shared/queries/query-keys'
+import { createKeys, propertyKeys } from '#/shared/queries/query-keys'
 
 type SaveInput = Readonly<{
   data: Readonly<{
@@ -106,22 +106,19 @@ vi.mock('../-settings-queries', async () => {
       }),
   }
 })
-vi.mock(
-  '#/contexts/property/responsibility/ui/property-responsible-managers-card',
-  () => ({
-    PropertyResponsibleManagersCard: (props: {
-      updateAction: (input: SaveInput) => Promise<unknown>
-      disabled: boolean
-    }) => {
-      page.updateAction = props.updateAction
-      page.cardDisabled = props.disabled
-      return null
-    },
-  }),
-)
+vi.mock('#/contexts/property/responsibility/ui/team-review-alerts', () => ({
+  TeamReviewAlerts: (props: {
+    update: (input: SaveInput) => Promise<unknown>
+    disabled: boolean
+  }) => {
+    page.updateAction = props.update
+    page.cardDisabled = props.disabled
+    return null
+  },
+}))
 
-import { membersQuery, responsibleManagersQuery } from '../-settings-queries'
-import { Route } from './people'
+import { responsibleManagersQuery } from '../-settings-queries'
+import { ReviewAlerts } from '../-review-alerts'
 
 let client: QueryClient
 const mounted: Array<() => void> = []
@@ -188,31 +185,51 @@ function installManagersServer(propertyIds: readonly string[]) {
   }
 }
 
-/** Keep a Property's managers on screen, as its people tab does. */
+/** Keep a Property's managers on screen, as Team does. */
 function showManagers(propertyId: string) {
   const observer = new QueryObserver(client, responsibleManagersQuery(propertyId))
   mounted.push(observer.subscribe(() => {}))
 }
 
-/** Render the people tab of `propertyId` and hand back the save it gave its card. */
+/** Render the Team dialog of `propertyId` and hand back the save it gave its card. */
 async function openPeopleTab(propertyId: string) {
   page.propertyId = propertyId
-  await client.fetchQuery(membersQuery({ userId: 'user-1', organizationId: 'org-1' }))
   await settle()
-  const component = Route.options.component
-  if (!component) throw new Error('the people route has no component')
-  renderToString(createElement(QueryClientProvider, { client }, createElement(component)))
-  if (!page.updateAction) throw new Error('the people tab did not render its card')
+  renderToString(
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(ReviewAlerts, {
+        propertyId,
+        members: [],
+        state: {
+          revision: 5,
+          assignments: [],
+          eligibleManagers: [],
+          responsibilityNeeded: false,
+        },
+      }),
+    ),
+  )
+  if (!page.updateAction) throw new Error('the Team dialog did not render its card')
   return page.updateAction
 }
 
 const readsOf = (propertyId: string) =>
   page.readManagers.mock.calls.filter(([id]) => id === propertyId).length
 
-describe('a responsible-managers save the server refused, on the people tab', () => {
-  it('re-reads the managers, so Reset shows what the other admin saved', async () => {
+describe('a responsible-managers save the server refused, on Team', () => {
+  it('re-reads recipients and the member directory, so Reset shows who the other admin added', async () => {
     const server = installManagersServer(['property-a'])
     showManagers('property-a')
+    const { identityKeys } = createKeys({ userId: 'user-1', organizationId: 'org-1' })
+    const directory = new QueryObserver(client, {
+      queryKey: identityKeys.members(),
+      queryFn: async () => ['user-1', 'user-2', 'user-3'],
+      initialData: ['user-1', 'user-2'],
+      staleTime: 30_000,
+    })
+    mounted.push(directory.subscribe(() => {}))
     const save = await openPeopleTab('property-a')
     server.saveFromElsewhere('property-a', ['user-1', 'user-3'])
 
@@ -227,6 +244,11 @@ describe('a responsible-managers save the server refused, on the people tab', ()
 
     expect(refused).toMatchObject({ code: 'revision_conflict', status: 409 })
     expect(readsOf('property-a')).toBe(2)
+    expect(client.getQueryData(identityKeys.members())).toEqual([
+      'user-1',
+      'user-2',
+      'user-3',
+    ])
     expect(client.getQueryData(propertyKeys.responsibleManagers('property-a'))).toEqual({
       managerUserIds: ['user-1', 'user-3'],
       revision: 6,
@@ -234,8 +256,7 @@ describe('a responsible-managers save the server refused, on the people tab', ()
   })
 
   it('re-reads the Property the command named, not the one the page has moved to', async () => {
-    // The route is not remounted when its params change: a save issued on
-    // Property A can settle through the options Property B's render built.
+    // A save issued on Property A can settle after the reader moves to B.
     const server = installManagersServer(['property-a', 'property-b'])
     showManagers('property-a')
     showManagers('property-b')
@@ -257,7 +278,7 @@ describe('a responsible-managers save the server refused, on the people tab', ()
 // The page asks what the server resolved for this member, as every component
 // does (`usePermissions()`), not the static table of their role: the card beside
 // it on a settings page must not answer from another authority.
-describe('who may edit the responsible managers, on the people tab', () => {
+describe('who may edit the responsible managers, on Team', () => {
   it('follows the permissions resolved for the member, not the table of their role', async () => {
     installManagersServer(['property-a'])
     showManagers('property-a')

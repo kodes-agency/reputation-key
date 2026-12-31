@@ -24,6 +24,7 @@ export const IMMERSIVE_RESPONSE_CSS = `
 }
 .ih-placeholder, .ih-notice { margin-top: 18px; padding: 22px 20px; }
 .ih-notice { text-align: center; }
+.ih-response > .ih-notice { margin-top: 0; }
 .ih-placeholder__line, .ih-placeholder__block {
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.12);
@@ -225,7 +226,9 @@ export const IMMERSIVE_RESPONSE_CSS = `
     color-mix(in srgb, var(--ih-accent) 5%, transparent)
   );
 }
-.ih-google-card .ih-button { margin-top: 18px; }
+.ih-google-card .ih-button, .ih-notice .ih-button { margin-top: 18px; }
+/* The offline retry uses the body face already loaded for the message. */
+.ih-notice .ih-button { font-weight: inherit; }
 .ih-hint {
   margin: 12px 0 0;
   text-align: center;

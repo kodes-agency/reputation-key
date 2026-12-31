@@ -1,5 +1,5 @@
 import { ChevronDown, Globe } from 'lucide-react'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { GuestLocale } from '#/shared/domain/guest-locale'
 import { glassClassName } from './glass-surface'
 import {
@@ -41,6 +41,13 @@ function LanguageChipAndSheet({
   const dialogRef = useRef<HTMLDialogElement>(null)
   const chipRef = useRef<HTMLButtonElement>(null)
   const [isOpen, setIsOpen] = useState(false)
+
+  // Hiding the journey preserves its drafts, but a hidden native modal
+  // would keep the recovery page inert. Release it before the next paint.
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current
+    return () => dialog?.close()
+  }, [])
 
   const open = useCallback(() => {
     const dialog = dialogRef.current

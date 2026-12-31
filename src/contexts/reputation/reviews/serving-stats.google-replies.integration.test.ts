@@ -52,6 +52,7 @@ type ReviewSeed = Readonly<{
   org?: string
   prop?: string
   reviewedAt?: Date
+  reviewText?: string
   contentExpiresAt?: Date
 }>
 
@@ -82,11 +83,15 @@ async function insertReview(id: string, seed: ReviewSeed = {}): Promise<void> {
        source_epoch, source_revision, ai_source_byte_length, ai_source_digest
      )
      SELECT id, organization_id, property_id, platform, external_id,
-            external_location_id, 'Guest', 4, 'A good stay', $2,
+            external_location_id, 'Guest', 4, $3, $2,
             first_fetched_at, first_fetched_at, expires_at,
             source_epoch, source_revision, 1, repeat('0', 64)
      FROM reviews WHERE id = $1`,
-    [id, seed.reviewedAt ?? new Date('2026-10-05T00:00:00.000Z')],
+    [
+      id,
+      seed.reviewedAt ?? new Date('2026-10-05T00:00:00.000Z'),
+      seed.reviewText ?? 'A good stay',
+    ],
   )
   // The material revision every reply observation binds to.
   await pool.query(
@@ -597,7 +602,10 @@ describe('getStarCountsByDay', () => {
   it('counts reviews per Property-local day and star, inside the period and tenant only', async () => {
     await insertReview(REVIEW.a, { reviewedAt: new Date('2026-10-05T10:00:00.000Z') })
     await insertReview(REVIEW.b, { reviewedAt: new Date('2026-10-05T23:30:00.000Z') })
-    await insertReview(REVIEW.c, { reviewedAt: new Date('2026-10-07T00:00:00.000Z') })
+    await insertReview(REVIEW.c, {
+      reviewedAt: new Date('2026-10-07T00:00:00.000Z'),
+      reviewText: '',
+    })
     await insertReview(REVIEW.d, { reviewedAt: new Date('2026-09-20T00:00:00.000Z') })
     await insertReview(REVIEW.other, {
       org: OTHER_ORG,
@@ -606,8 +614,8 @@ describe('getStarCountsByDay', () => {
     })
 
     expect(await stats.getStarCountsByDay(ORG, PROP, PERIOD_START, PERIOD_END)).toEqual([
-      { date: '2026-10-05', stars: 4, count: 2 },
-      { date: '2026-10-07', stars: 4, count: 1 },
+      { date: '2026-10-05', stars: 4, count: 2, written: 2 },
+      { date: '2026-10-07', stars: 4, count: 1, written: 0 },
     ])
   })
 })

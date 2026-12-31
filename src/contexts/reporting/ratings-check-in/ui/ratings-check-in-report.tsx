@@ -1,6 +1,11 @@
-// The Ratings check-in: four questions, each a band. How did guests rate you,
-// how many new reviews came, are you keeping up with replies, and what does
-// Google show. Reading order is the page's order; the answer comes first.
+import { Button } from '#/components/ui/button'
+import { Link } from '@tanstack/react-router'
+import { SectionTitle } from '#/components/ui/section-title'
+import { formatNumber } from '#/shared/format/format'
+import { ratingBandView } from './ratings-rating-view'
+import { replyBandView } from './ratings-replies-view'
+import { dayText } from './ratings-words'
+import { todaySoFarText } from './ratings-status-words'
 import { AboutNumbers, type AboutLine } from '#/components/ui/about-numbers'
 import type { RatingsCheckIn } from '../contracts'
 import { RatingsRatingBand } from './ratings-rating-band'
@@ -35,14 +40,110 @@ const ABOUT_LINES: readonly AboutLine[] = [
   },
 ]
 
-export function RatingsCheckInReport({ report }: Readonly<{ report: RatingsCheckIn }>) {
+function Figure({
+  label,
+  value,
+  note,
+}: Readonly<{ label: string; value: string; note: string }>) {
   return (
-    <div className="@container flex min-w-0 flex-col gap-4">
-      <RatingsRatingBand report={report} />
-      <RatingsVolumeBand report={report} />
-      <RatingsRepliesBand report={report} />
-      <RatingsShownBand report={report} />
-      <AboutNumbers lines={ABOUT_LINES} />
+    <div className="flex min-w-0 flex-1 flex-col gap-1 px-2 first:pl-0 last:pr-0 @md:px-5">
+      <dt className="text-xs font-medium text-muted-foreground @md:text-sm">{label}</dt>
+      <dd className="text-xl font-bold tabular-nums @md:text-3xl">{value}</dd>
+      <dd className="text-xs text-muted-foreground @md:text-sm">{note}</dd>
+    </div>
+  )
+}
+
+function ReviewFigures({ report }: Readonly<{ report: RatingsCheckIn }>) {
+  const rating = ratingBandView(report)
+  const replies = replyBandView(report)
+  const share = replies.status === 'ready' ? replies.cells[0] : null
+  return (
+    <section aria-label="Review totals" className="flex flex-col gap-4">
+      <SectionTitle>New Google reviews</SectionTitle>
+      <dl className="flex divide-x">
+        <Figure
+          label="Average"
+          value={rating.average ?? '–'}
+          note={rating.average === null ? 'From 5 reviews' : 'out of 5'}
+        />
+        <Figure
+          label="Reviews"
+          value={formatNumber(rating.total)}
+          note={
+            report.written === undefined
+              ? 'All ratings'
+              : `${formatNumber(report.written)} written`
+          }
+        />
+        {share && report.replies.status === 'ready' && (
+          <Figure
+            label="Reply rate"
+            value={share.value}
+            note={`${formatNumber(report.replies.current.replied)} replied`}
+          />
+        )}
+      </dl>
+    </section>
+  )
+}
+
+function PrivateRatings({
+  propertyId,
+  report,
+}: Readonly<{ propertyId: string; report: RatingsCheckIn }>) {
+  if (report.privateRatings === undefined) return null
+  const through = dayText(report.today.localDate)
+  return (
+    <section className="flex flex-col gap-3 text-sm">
+      <SectionTitle>Private portal ratings this month</SectionTitle>
+      {report.privateRatings === null ? (
+        <p>Private rating count unavailable</p>
+      ) : (
+        <p>
+          <b className="text-3xl tabular-nums">{formatNumber(report.privateRatings)}</b>{' '}
+          so far
+        </p>
+      )}
+      <p>All portals this month through {through}, independent of the dates above.</p>
+      <p className="text-muted-foreground">
+        Only your team sees this feedback. It does not affect the Google score.
+      </p>
+      <div>
+        <Button variant="link" asChild>
+          <Link
+            to="/properties/$propertyId/goals"
+            params={{ propertyId }}
+            hash="portal-goals"
+          >
+            See portal goals
+          </Link>
+        </Button>
+      </div>
+    </section>
+  )
+}
+
+export function RatingsCheckInReport({
+  report,
+  propertyId,
+}: Readonly<{ report: RatingsCheckIn; propertyId: string }>) {
+  return (
+    <div className="@container">
+      <div className="grid min-w-0 gap-6 border-t pt-5 @4xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)] @4xl:gap-8">
+        <div className="flex min-w-0 flex-col gap-5 divide-y [&>section]:pb-4">
+          <ReviewFigures report={report} />
+          <RatingsVolumeBand report={report} />
+          <RatingsRatingBand report={report} />
+          <RatingsRepliesBand report={report} propertyId={propertyId} />
+        </div>
+        <div className="flex min-w-0 flex-col gap-6 border-t pt-5 @4xl:border-t-0 @4xl:border-l @4xl:pt-0 @4xl:pl-8">
+          <RatingsShownBand report={report} />
+          <PrivateRatings report={report} propertyId={propertyId} />
+          <p className="rounded-xl bg-muted p-4 text-sm">{todaySoFarText(report)}</p>
+          <AboutNumbers lines={ABOUT_LINES} />
+        </div>
+      </div>
     </div>
   )
 }

@@ -37,7 +37,7 @@ folder beside it; routes import the screens from there:
   (`operator/ui/`).
 - `staff/` — staff accounts, invitations and address checks; Staff
   Participations and their read repository, the staff self reader, the assigned-Portal
-  lookup, the invitation budget and `people-public-api`; the account roster is in
+  lookup, the invitation budget and `people-public-api`; the Team page in `staff/ui/people/` pairs the manager directory with the staff roster in
   `staff/ui/accounts/` and the personal staff home in `staff/ui/home/`.
 - `members/` — member invitations, role changes, removal and Property access
   grants; the Better Auth adapter and port, the Identity command store, the
@@ -82,6 +82,10 @@ Screens take other contexts' server-function signatures as types only.
   tenant resolution.
 - Better Auth membership is Organization authority. An interactive login belongs
   to exactly one Organization, and the final AccountAdmin cannot leave or be removed.
+  Repairing a legacy multi-role sign-in compares its original role string under lock.
+  The Google trigger uses the same token boundaries and JavaScript whitespace as
+  Identity. Owner loss fences the connection immediately. The role-change fact
+  records the lost AccountAdmin authority for pending import cancellation.
 - Invitation-bound registration is the only beta account-creation path. Invitation
   acceptance locks and rechecks membership, then creates it and grants the
   invitation's Properties in one transaction: the three acceptance paths (signed
@@ -278,9 +282,58 @@ Property access grants.
 
 Add reserves one operation and stable identifiers under the address lease before creating anything. Add, Remove, Resend and Change email hold a row in `staff_address_leases` for each address while they run, keyed by a hash of the address across Organizations, so a second command on the address waits without holding a database connection. The holder renews the row; a stopped holder's row expires after a minute and the next command takes it over. Each write checks the lease is still held, and every invitation write takes the transaction-scoped invitation email lock that manager invitations take, then rereads the address. One process-wide limit admits four staff commands at a time and queues forty. Each step commits independently and a failed step resumes; completion or cancellation clears email and name in the checkpoint statement. Staff invitation acceptance creates membership and login link in the same transaction on signed-in, registration and recovery paths, with no Property grant. Existing Organization members link directly. Remove first cancels acceptance and ends participation access, then converges on Portal archival and, at the last Property, link closure and Member-only login removal. A manager login survives.
 
+Every access attempt, including a retry after publication, asks Portal to lock
+the reserved personal page in the grant transaction. A paused or missing page
+blocks the invitation or staff link until a manager publishes it again.
+
 `staff_onboardings` and `staff_property_settings` belong to Identity's retained `staff` export and purge contribution. The former holds contact data only while unfinished. The latter defaults the colleague list off. `staff_address_leases` holds no contact data and no rows once its commands finish. The notice version and acknowledgement time live on the effective-dated login link.
 
+### Personal code and results
+
+Staff without manager access land on `/my`. A manager with a personal code
+can open the same screen inside the workspace at `/my-code`. Both require the
+same staff self read. An unassigned manager gets a link back to Properties
+and retains manager access. A valid return link takes precedence over either default.
+
+A property switch hides the pass until the new selection is ready and fetches
+a fresh code. Returning to the same property can keep the code through a network
+error or rate limit. The regular home refresh includes the active sealed code's
+version. A stop or replacement discards the old image even if the portal
+remains published. Only the Code tab requests a replacement. Turning off the
+colleague list hides that list and refreshes the setting without interrupting
+personal results or the pass. A loss of staff access clears all personal
+results and codes and unmounts the reader while the route rechecks access.
+
 ### Roster, delivery failures and email correction
+
+Team at `/properties/$propertyId/people` lists the property's eligible managers
+separately from staff. Review alert assignments do not grant access. Only
+administrators read manager invitations and property grants. The review alert
+editor keeps unsaved changes during a failed roster refresh. The list and
+editing controls wait for a successful read. A refusal of access closes the
+editor. The member directory supplies names even when a selection loses
+eligibility. The staff section
+requires staff read access and the staff capability. The two lists match joined
+managers by the authorized user id, never by email or name. Staff invitations
+are managed through their own roster to keep their personal codes in sync.
+Multi-property account admins see the same property rosters and alert assignments
+in the Team directory at `/settings/members`. A manager's direct link to that
+route still provides the read-only member list.
+
+Manager invitations and role changes need a live property selection. Editing
+grants cannot leave a manager without a live grant. Switching to staff only
+requires a current linked participation with a personal code. Role changes retire
+previous grants in the same commit, preserving staff links and codes.
+
+An administrator can replace an open invitation for its original recipient.
+The invite command takes the address lock, verifies the inviting admin again,
+and records the cancellation and new invitation together. Replacing a pending
+staff invitation also requires staff removal permission for its property.
+The transaction locks the invitation and exact unjoined participation under
+the property goal fence and asks Portal to archive the referenced personal code
+in that transaction. A refused write preserves the original link and code.
+As for an ordinary invitation, delivery follows commit and Resend repairs an
+unsent email.
 
 Staff is one account roster; there are no standalone profile server functions or forms. The older participation commands (create, list, archive, replace responsibilities) and their `people` readers were removed as unused; the participation read repository now serves only the assigned-Portal lookup.
 The roster exposes joinedAt, current Group and a delivery failure code while

@@ -1,9 +1,8 @@
 // The Inbox's one h1 (UI consistency scan: FRAME-10). The queue's name was an h1 inside
 // a `max-md:hidden` box, so on a phone the page had no h1 at all (a `display: none`
 // heading is not in the outline). It stays in the page at every width and is only
-// drawn from `md`: the phone's queue button names the queue on screen. Search and the
-// selection toolbar take the header over and the drawn heading with it, so the h1 is
-// then read and not drawn at every width, and the page still has exactly one.
+// drawn from `md`: the phone's queue button names the queue on screen. Search on a phone and the selection toolbar take over the header.
+// A wider screen keeps the queue heading above the search field.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -67,11 +66,13 @@ describe('InboxListHeader heading while the header is taken over', () => {
     expect(headings(markup)).toHaveLength(1)
   })
 
-  it('keeps one h1, read and not drawn, while search is open', () => {
+  it('keeps one visible queue heading above the desktop search field', () => {
     const html = render({ searchQ: 'breakfast' })
 
     expect(headings(html)).toHaveLength(1)
-    expect(html).toMatch(/<h1[^>]*class="sr-only"[^>]*>Needs reply<\/h1>/u)
+    expect(html).toMatch(/<h1[^>]*max-md:sr-only[^>]*>Needs reply<\/h1>/u)
+    expect(html).toContain('aria-label="Search reviews"')
+    expect(html).toContain('value="breakfast"')
   })
 
   it('keeps one h1, read and not drawn, while the selection toolbar is shown', () => {

@@ -4,7 +4,17 @@
 // bound behaviour (acting on a click) is in `src/contexts/guest/page/ui/guest-response-actions.test.ts`
 // and the browser journey in `e2e/critical/guest-portal.spec.ts`.
 
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { noteCardMode } from './immersive-note-card'
+import { latestGuestReceipt } from '../../use-guest-response'
+import { guestTimeAt } from './use-guest-clock'
+import {
+  discardNote,
+  GuestPageCheck,
+  unsentNoteForReload,
+} from './immersive-public-portal'
 import { text } from '../__fixtures__/markup-walk'
 import {
   BG_PACK,
@@ -17,6 +27,142 @@ import {
 import { PACKS, RATINGS } from './__fixtures__/immersive-response-fixtures'
 
 const clickHref = (linkId: string) => `/api/public/p/${TOKEN}/click/${linkId}`
+
+describe('an unsent note before a stale tab reloads', () => {
+  const field = { isConnected: true, value: '  My unsent note.' }
+  const end = Date.parse('2026-10-02T11:55:00.000Z')
+
+  it('distinguishes a French guest’s message from their saved rating', () => {
+    for (const sentence of discardNote.fr) {
+      expect(sentence).toContain('message')
+      expect(sentence).not.toMatch(/\bnote\b/u)
+    }
+  })
+
+  it('keeps only the open draft until the signed visit ends', () => {
+    expect(unsentNoteForReload(RATED, field, end - 1)).toEqual({
+      text: field.value,
+      remainingMs: 1,
+    })
+    expect(unsentNoteForReload(RATED, field, end)).toBeUndefined()
+    expect(unsentNoteForReload(null, field, end - 1)).toBeUndefined()
+    expect(
+      unsentNoteForReload({ ...RATED, privateFeedbackEligible: false }, field, end - 1),
+    ).toBeUndefined()
+  })
+
+  it('keeps a corrected draft only for the same open visit without a sent or removed note', () => {
+    const changed = {
+      ...RATED,
+      rating: 5,
+      correctedAt: '2026-10-02T11:46:00.000Z',
+      privateFeedbackEligible: false,
+    }
+    const recover = (response: typeof RATED) =>
+      unsentNoteForReload(response, field, end - 1)
+    expect(noteCardMode(RATED, false)).toBe('write')
+    expect(noteCardMode(RATED, true)).toBe('copy')
+    expect(noteCardMode(changed, false)).toBe('copy')
+    expect(noteCardMode(changed, true)).toBe('copy')
+    expect(
+      noteCardMode({ ...changed, feedbackWithdrawnAt: changed.correctedAt }, true),
+    ).toBe('closed')
+    expect(recover(changed)?.text).toBe(field.value)
+    expect(unsentNoteForReload(changed, field, end)).toBeUndefined()
+    expect(
+      recover({ ...changed, feedbackSubmittedAt: changed.correctedAt }),
+    ).toBeUndefined()
+    expect(
+      recover({ ...changed, feedbackWithdrawnAt: changed.correctedAt }),
+    ).toBeUndefined()
+    expect(recover({ ...changed, status: 'deleted' })).toBeUndefined()
+  })
+
+  it.each([-20, 20])('uses elapsed time on a tablet %i minutes off', (offset) => {
+    const servedAt = new Date(end - 60000).toISOString()
+    const openedAt = Date.parse(servedAt) + offset * 60000
+    const read = (clock: number) =>
+      unsentNoteForReload(RATED, field, guestTimeAt({ servedAt, at: openedAt }, clock))
+    expect(read(openedAt + 59999)?.remainingMs).toBe(1)
+    expect(read(openedAt + 60000)).toBeUndefined()
+  })
+
+  it('skips the warning for a closed, dismissed or empty form', () => {
+    for (const draft of [
+      undefined,
+      { ...field, isConnected: false },
+      { ...field, value: ' ' },
+    ])
+      expect(unsentNoteForReload(RATED, draft, end - 1)).toBeUndefined()
+  })
+})
+
+describe('checking a returning visit', () => {
+  it('updates the same visit without resurrecting an earlier receipt', () => {
+    const corrected = { ...RATED, correctedAt: '2026-10-02T11:46:00.000Z', rating: 1 }
+    const sent = {
+      ...corrected,
+      feedbackSubmittedAt: '2026-10-02T11:47:00.000Z',
+      privateFeedbackEligible: false,
+    }
+    const withdrawn = {
+      ...sent,
+      feedbackWithdrawnAt: '2026-10-02T11:48:00.000Z',
+      hasPrivateFeedback: false,
+    }
+    const removed = { ...sent, status: 'deleted' as const, rating: null }
+    for (const [earlier, later] of [
+      [RATED, corrected],
+      [corrected, sent],
+      [sent, withdrawn],
+      [sent, removed],
+    ] as const) {
+      expect(latestGuestReceipt(earlier, later)).toBe(later)
+      expect(latestGuestReceipt(later, earlier)).toBe(later)
+    }
+    expect(latestGuestReceipt(removed, null)).toBeNull()
+  })
+
+  it('shows a localized public cover while the response is being confirmed', () => {
+    const html = renderToStaticMarkup(
+      createElement(GuestPageCheck, { immersive: IMMERSIVE, pack: BG_PACK }),
+    )
+    expect(text(html)).toContain('AVELA')
+    expect(text(html)).toContain('Avela Resort')
+    expect(text(html)).toContain('Зареждане…')
+    expect(html).not.toMatch(/<(button|dialog|input|textarea|a)\b/u)
+  })
+
+  it('keeps the property and offers a retry after an interrupted check', () => {
+    const logo = { url: '/hotel.svg', width: 120, height: 32 }
+    const html = renderToStaticMarkup(
+      createElement(GuestPageCheck, {
+        immersive: { ...IMMERSIVE, brand: { ...IMMERSIVE.brand, logo } },
+        pack: BG_PACK,
+        onRetry: () => {},
+      }),
+    )
+    expect(html).toMatch(/<img\b[^>]*alt="[^"]*Avela Resort[^"]*"/u)
+    expect(text(html)).toContain('Avela Resort')
+    expect(text(html)).toContain(BG_PACK.copy.errorGeneric)
+    expect(text(html)).toContain(BG_PACK.copy.unavailableRetry)
+    expect(html.match(/<button\b/gu)).toHaveLength(1)
+  })
+
+  it('keeps the failure and shows progress on the disabled button while retrying', () => {
+    const html = renderToStaticMarkup(
+      createElement(GuestPageCheck, {
+        immersive: IMMERSIVE,
+        pack: BG_PACK,
+        onRetry: () => {},
+        retrying: true,
+      }),
+    )
+    expect(text(html)).toContain(BG_PACK.copy.errorGeneric)
+    expect(html).toMatch(/<button\b[^>]*disabled[^>]*>Зареждане…<\/button>/u)
+    expect(html).toMatch(/<button\b[^>]*aria-busy="true"/u)
+  })
+})
 
 describe('a guest arriving at a schema version 3 portal', () => {
   const html = renderImmersivePortal()

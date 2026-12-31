@@ -10,6 +10,7 @@ import {
   type ReviewTopicV3,
 } from '#/shared/analysis/review-topic-taxonomy'
 import {
+  hasPendingWork,
   isFullyAssessed,
   type GuestVoiceCoverage,
   type PeriodCoverage,
@@ -43,7 +44,7 @@ import {
 } from './guest-voice-interactive-rules.contracts'
 import { WINDOW_DAYS, distinct } from './guest-voice-interactive-schema.contracts'
 import { isApprovedGuestVoiceSentence } from './guest-voice-sentences.contracts'
-import { addDays } from './local-date.contracts'
+import { addDays, dailyReportWindow } from './local-date.contracts'
 
 type PageVariant = GuestVoicePeriodPageRead['status']
 
@@ -337,6 +338,37 @@ function fullRefusal(
   )
 }
 
+function dailyConcernRefusal(
+  read: GuestVoicePeriodPageRead,
+  automatic: boolean,
+): Refusal | null {
+  const daily = read.dailyConcern
+  if (daily === undefined) return null
+  if (!automatic || read.inboxSearch !== 'permitted')
+    return malformed('daily concern access')
+  const { selected } = read.coverage
+  if (
+    daily === 'checking' &&
+    selected.breakdown.status === 'known' &&
+    !hasPendingWork(selected)
+  )
+    return malformed('daily concern pending')
+  if (daily === null || typeof daily === 'string') return null
+  if (!('seriousConcerns' in read) || !read.seriousConcerns)
+    return malformed('daily concern access')
+  const { items, additionalItems } = read.seriousConcerns
+  const group = [...items, ...additionalItems].find((item) => item.key === daily.key)
+  const end = selected.endLocalDate
+  if (
+    !group ||
+    daily.openCount > group.reviewCount ||
+    daily.lastLocalDate > group.lastReportedLocalDate ||
+    !within(daily.lastLocalDate, dailyReportWindow(end))
+  )
+    return malformed('daily concern membership')
+  return null
+}
+
 /** Why a schema-valid page cannot answer this Property and range, or null. */
 export function pageRefusal(
   read: GuestVoicePageRead,
@@ -345,7 +377,16 @@ export function pageRefusal(
   if (!('coverage' in read)) return null
   const range = guestVoiceReadRange(expected.range)
   if (range !== 'auto' && read.window !== range) return mismatch('window')
+  const { dates } = expected
+  if (
+    dates &&
+    (range === 'auto' ||
+      read.coverage.selected.startLocalDate !== dates.startLocalDate ||
+      read.coverage.selected.endLocalDate !== dates.endLocalDate)
+  )
+    return mismatch('dates')
   return (
+    dailyConcernRefusal(read, range === 'auto') ??
     coverageRefusal(read.coverage, read.window) ??
     variantRefusal(read) ??
     recentRefusal(read) ??

@@ -1,3 +1,4 @@
+import type { PresentationDraft } from '#/contexts/portal/application/portal-management-contracts'
 import type { Action } from '#/components/hooks/use-action'
 import type {
   PortalLookSettings,
@@ -6,16 +7,19 @@ import type {
 import type { GuestLocale, OfferedGuestLocale } from '#/shared/domain/guest-locale'
 
 export type PortalExperienceSettings = Readonly<{
-  profile: Readonly<{
-    displayName: string
-    primaryColor: string
-    backgroundColor: string
-    textColor: string
-    /** How the background is chosen: from the accent ("auto") or typed ("manual"). */
-    backgroundMode?: 'auto' | 'manual'
-    /** The short name at the top of a page until a logo replaces it. */
-    wordmark?: string | null
-  }> | null
+  profile:
+    | (PresentationDraft &
+        Readonly<{
+          displayName: string
+          primaryColor: string
+          backgroundColor: string
+          textColor: string
+          /** How the background is chosen: from the accent ("auto") or typed ("manual"). */
+          backgroundMode?: 'auto' | 'manual'
+          /** The short name at the top of a page until a logo replaces it. */
+          wordmark?: string | null
+        }>)
+    | null
   /** The Property's photograph and logo, as a page draws them. */
   media?: PropertyLookMedia
   content: readonly Readonly<{

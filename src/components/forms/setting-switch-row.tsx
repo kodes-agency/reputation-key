@@ -19,7 +19,11 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { FieldDescription } from '#/components/ui/field'
 import { Label } from '#/components/ui/label'
 import { Switch } from '#/components/ui/switch'
+import { RadioGroup, RadioGroupItem } from '#/components/ui/radio-group'
 import { cn } from '#/shared/class-names/utils'
+
+type Choice = Readonly<{ label: string; description: string; icon?: ReactNode }>
+type ChoicePair = Readonly<{ on: Choice; off: Choice }>
 
 type Props = Readonly<{
   id: string
@@ -44,16 +48,21 @@ type Props = Readonly<{
    * belongs to). The visible label stays inside it.
    */
   accessibleName?: string
+  /** The words for on and off, drawn beside the switch of a `cell`: ['On', 'Off']. */
+  stateWords?: readonly [on: string, off: string]
+  className?: string
+}> &
   /**
    * `row` is the setting on a page of its own. `cell` is the switch inside a table
    * or a list that already names it: the label is read but not drawn, and
    * `stateWords` print beside the switch.
    */
-  layout?: 'row' | 'cell'
-  /** The words for on and off, drawn beside the switch of a `cell`: ['On', 'Off']. */
-  stateWords?: readonly [on: string, off: string]
-  className?: string
-}>
+
+  (
+    | Readonly<{ layout?: 'row' | 'cell'; choices?: never }>
+    /** Both outcomes need their own explanation, shown without switching first. */
+    | Readonly<{ layout: 'choices'; choices: ChoicePair }>
+  )
 
 type Part = 'description' | 'note'
 
@@ -66,6 +75,27 @@ const describedByOf = (
 ): string | undefined => {
   const parts = (['description', 'note'] as const).filter((part) => lines[part])
   return parts.map((part) => idOf(id, part)).join(' ') || undefined
+}
+
+function SettingDetails({
+  id,
+  description,
+  note,
+  children,
+}: Pick<Props, 'id' | 'description' | 'note'> & Readonly<{ children?: ReactNode }>) {
+  return (
+    <>
+      {description ? (
+        <FieldDescription id={idOf(id, 'description')}>{description}</FieldDescription>
+      ) : null}
+      {children}
+      {note ? (
+        <p id={idOf(id, 'note')} className="text-sm text-muted-foreground">
+          {note}
+        </p>
+      ) : null}
+    </>
+  )
 }
 
 /** The label, and the lines under it. A `cell` reads the label and draws none of it. */
@@ -81,14 +111,7 @@ function RowText({
       <Label htmlFor={id} className={cn('leading-snug', cell ? 'sr-only' : 'w-fit')}>
         {label}
       </Label>
-      {description ? (
-        <FieldDescription id={idOf(id, 'description')}>{description}</FieldDescription>
-      ) : null}
-      {note ? (
-        <p id={idOf(id, 'note')} className="text-sm text-muted-foreground">
-          {note}
-        </p>
-      ) : null}
+      <SettingDetails id={id} description={description} note={note} />
     </div>
   )
 }
@@ -131,6 +154,59 @@ function RowStatus({
   )
 }
 
+function ChoiceCard({
+  id,
+  value,
+  choice,
+}: Readonly<{ id: string; value: 'off' | 'on'; choice: Choice }>) {
+  const itemId = id + '-' + value
+  return (
+    <Label
+      htmlFor={itemId}
+      className="flex min-w-0 cursor-pointer items-start gap-3 rounded-xl border p-4 has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-primary/5 has-disabled:cursor-not-allowed has-disabled:opacity-60"
+    >
+      {choice.icon ? (
+        <span aria-hidden className="mt-0.5 shrink-0 text-muted-foreground">
+          {choice.icon}
+        </span>
+      ) : null}
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span id={itemId + '-label'} className="text-sm leading-5 font-medium">
+          {choice.label}
+        </span>
+        <span
+          id={itemId + '-description'}
+          className="text-sm leading-5 font-normal text-muted-foreground"
+        >
+          {choice.description}
+        </span>
+      </span>
+      <RadioGroupItem
+        id={itemId}
+        value={value}
+        aria-labelledby={itemId + '-label'}
+        aria-describedby={itemId + '-description'}
+      />
+    </Label>
+  )
+}
+
+function useSettingCommit({
+  commit,
+  pending = false,
+  unsaved = false,
+  onCheckedChange,
+}: Pick<Props, 'commit' | 'pending' | 'unsaved' | 'onCheckedChange'>) {
+  const [status, trackSave] = useSaveStatus()
+  const phase = phaseOf({ commit, pending, unsaved, status })
+  const waiting = commit === 'immediate' && pending
+  const change = (next: boolean) => {
+    const result = onCheckedChange(next)
+    if (commit === 'immediate') trackSave(result)
+  }
+  return { phase, waiting, change }
+}
+
 export function SettingSwitchRow({
   id,
   label,
@@ -139,21 +215,54 @@ export function SettingSwitchRow({
   checked,
   onCheckedChange,
   commit,
-  pending = false,
-  unsaved = false,
+  pending,
+  unsaved,
   disabled = false,
   accessibleName,
   layout = 'row',
+  choices,
   stateWords,
   className,
 }: Props) {
-  const [status, trackSave] = useSaveStatus()
-  const phase = phaseOf({ commit, pending, unsaved, status })
-  const waiting = commit === 'immediate' && pending
+  const { phase, waiting, change } = useSettingCommit({
+    commit,
+    pending,
+    unsaved,
+    onCheckedChange,
+  })
   const cell = layout === 'cell'
-  const change = (next: boolean) => {
-    const result = onCheckedChange(next)
-    if (commit === 'immediate') trackSave(result)
+  const control = {
+    id,
+    disabled: disabled || waiting,
+    'aria-describedby': describedByOf(id, { description, note }),
+    'aria-busy': phase === 'saving' || undefined,
+  }
+  if (choices) {
+    return (
+      <div
+        data-slot="setting-switch-row"
+        data-commit={commit}
+        data-layout={layout}
+        data-disabled={disabled}
+        className={cn('grid min-w-0 gap-2', className)}
+      >
+        <span className="sr-only" id={id + '-label'}>
+          {accessibleName ?? label}
+        </span>
+        <SettingDetails id={id} description={description} note={note}>
+          <RadioGroup
+            {...control}
+            aria-labelledby={id + '-label'}
+            value={checked ? 'on' : 'off'}
+            onValueChange={(value) => change(value === 'on')}
+          >
+            <ChoiceCard id={id} value="off" choice={choices.off} />
+            <ChoiceCard id={id} value="on" choice={choices.on} />
+          </RadioGroup>
+        </SettingDetails>
+        <RowStatus phase={phase} checked={checked} />
+      </div>
+    )
   }
   return (
     <div
@@ -171,12 +280,9 @@ export function SettingSwitchRow({
       <div className="flex shrink-0 items-center gap-2">
         <RowStatus phase={phase} checked={checked} stateWords={stateWords} />
         <Switch
-          id={id}
+          {...control}
           checked={checked}
-          disabled={disabled || waiting}
           aria-label={accessibleName}
-          aria-describedby={describedByOf(id, { description, note })}
-          aria-busy={phase === 'saving' || undefined}
           onCheckedChange={change}
         />
       </div>

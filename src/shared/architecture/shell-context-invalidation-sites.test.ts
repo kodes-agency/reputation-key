@@ -3,9 +3,10 @@
 // role for 30 seconds, so a site that forgets to forget leaves the person looking at
 // the old name, or opening pages with the old role, until the entry ages out.
 //
-// The profile save and the Organization update are tested by behaviour
-// (`settings/-profile.test.ts`, `organization-cache-policy.test.ts`), sign-in and
-// sign-out by `tenant-cache-transition.test.ts`. The rest are mutations inside large
+// Profile saves, role changes, member removal and Organization updates have behavioural
+// tests in `settings/-profile.test.ts`, `settings/-member-actions.test.ts` and
+// `organization-cache-policy.test.ts`. Sign-in and
+// sign-out are covered by `tenant-cache-transition.test.ts`. The rest are mutations inside large
 // route components, so this holds each one to the call by reading its source.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -25,9 +26,6 @@ function mutationOptions(source: string, fn: string): string {
 }
 
 const SITES = [
-  // An admin may change or remove their own membership among other admins.
-  ['src/routes/_authenticated/settings/members.tsx', 'updateMemberRole'],
-  ['src/routes/_authenticated/settings/members.tsx', 'removeMember'],
   // The member may be the reader, whose Property access the shell holds.
   ['src/routes/_authenticated/settings/-member-access-container.tsx', 'saveMemberAccess'],
   // The password change replaces the session and sets its Organization again.

@@ -16,6 +16,7 @@ export function filterStaff(
   return staffInNameOrder(members).filter(
     (person) =>
       (joined !== 'pending' || notJoined(person)) &&
+      (joined !== 'active' || !notJoined(person)) &&
       (group === 'all' ||
         (group === 'none' ? !person.group : person.group?.id === group)),
   )

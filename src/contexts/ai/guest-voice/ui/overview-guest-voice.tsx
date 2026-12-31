@@ -1,7 +1,7 @@
-// The Guest voice row of Overview (redesign rows 4, 12).
+// The Customer voice row of Overview (redesign rows 4, 12).
 //
 // One row, not a section. It reads through the shared page reader (the same entry, key
-// and refresh policy as the Guest voice page, so opening the page from here finds it
+// and refresh policy as the Customer voice page, so opening the page from here finds it
 // warm) and leads with what matters most: a serious report, opening its exact detail,
 // then the coverage line, then the first recurring complaint and strength.
 //
@@ -24,6 +24,7 @@ import { formatNumber } from '#/shared/format/format'
 import { usePermissions } from '#/shared/hooks/usePermissions'
 import { useTenantScope } from '#/shared/hooks/useTenantScope'
 import type { GuestVoicePageRead, GuestVoicePeriodPageRead } from '../contracts'
+import { concernCoverageOf } from '../guest-voice-interactive-rules.contracts'
 import {
   changeKeyOf,
   countsAnswer,
@@ -32,7 +33,6 @@ import {
   periodCoverageText,
   type GuestVoiceChange,
 } from './guest-voice-coverage'
-import { issueReviewsSearch } from './guest-voice-links'
 import {
   useGuestVoicePageRead,
   type GuestVoicePageFetcher,
@@ -61,9 +61,9 @@ function Row({
   return (
     <section aria-labelledby="overview-guest-voice" className="space-y-3">
       <h2 id="overview-guest-voice" className="text-lg font-semibold tracking-tight">
-        Guest voice
+        Customer voice
       </h2>
-      <div className="flex flex-col items-start gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col items-start gap-3">
         <div className="flex min-w-0 items-start gap-3">
           <MessagesSquare
             className="mt-0.5 size-4 shrink-0 text-muted-foreground"
@@ -155,9 +155,8 @@ function Unavailable({
 }
 
 /**
- * One recurring issue and its distinct reviews. With the reader's current search
- * permission it opens an Inbox search of the same days and sense, and says it is one;
- * without it, the figure stays and the destination goes.
+ * The matching drawer proves the complete set of reviews, including replies
+ * that an ordinary Inbox search would omit.
  */
 function IssueChip({
   tone,
@@ -186,15 +185,17 @@ function IssueChip({
     )
   return (
     <Link
-      to="/inbox"
-      search={issueReviewsSearch({
-        propertyId,
-        startLocalDate: model.bounds.startLocalDate,
-        endLocalDate: model.bounds.endLocalDate,
-        issueId: issue.issueId,
-        sense: tone,
-      })}
-      aria-label={`${name}: ${text}; search the Inbox`}
+      to="/properties/$propertyId/guests"
+      params={{ propertyId }}
+      search={overviewLeadSearch(
+        {
+          kind: 'issue',
+          issueId: issue.issueId,
+          sense: tone,
+        },
+        model,
+      )}
+      aria-label={`${name}: ${text}; open Customer voice`}
       className={cn('flex min-h-11 items-center gap-1.5 md:min-h-0', ROW_FIGURE_LINK)}
     >
       {badge}
@@ -213,11 +214,16 @@ function seriousTotalText(serious: OverviewSerious): string {
     : reports
 }
 
-/** The first ordered group opens its own detail on the Guest voice page: same count, same target. */
+/** The first ordered group opens its own detail on the Customer voice page: same count, same target. */
 function SeriousLead({
   propertyId,
   serious,
-}: Readonly<{ propertyId: string; serious: OverviewSerious }>) {
+  model,
+}: Readonly<{
+  propertyId: string
+  serious: OverviewSerious
+  model: OverviewGuestVoiceModel
+}>) {
   const { lead } = serious
   return (
     <div className="flex flex-col items-start gap-1.5">
@@ -226,7 +232,7 @@ function SeriousLead({
           <Link
             to="/properties/$propertyId/guests"
             params={{ propertyId }}
-            search={overviewLeadSearch(lead.target)}
+            search={overviewLeadSearch(lead.target, model)}
           >
             {lead.title} · {reviewsPhrase(lead.reviewCount)}
           </Link>
@@ -341,7 +347,7 @@ function PeriodRow({
   const readMore = (
     <ReadMore
       propertyId={propertyId}
-      label={read.status === 'ready' ? 'All topics' : 'Open Guest voice'}
+      label={read.status === 'ready' ? 'All topics' : 'Open Customer voice'}
     />
   )
   return (
@@ -356,7 +362,7 @@ function PeriodRow({
     >
       <GuestVoiceChangeAnnouncer parts={changes} />
       {serious && serious.reviewCount > 0 ? (
-        <SeriousLead propertyId={propertyId} serious={serious} />
+        <SeriousLead propertyId={propertyId} serious={serious} model={model} />
       ) : null}
       <GuestVoiceCoverage coverage={read.coverage.selected} />
       <PeriodFindings
@@ -385,7 +391,7 @@ export function OverviewGuestVoiceAnswer({
     case 'failed':
       return (
         <Unavailable
-          message="Guest voice couldn’t be loaded."
+          message="Customer voice couldn’t be loaded."
           why={guestVoiceFailureText(page.reason)}
           retry={retry}
         />
@@ -396,13 +402,13 @@ export function OverviewGuestVoiceAnswer({
         <Row
           action={
             <RetryBeside retry={retry}>
-              <ReadMore propertyId={propertyId} label="Open Guest voice" />
+              <ReadMore propertyId={propertyId} label="Open Customer voice" />
             </RetryBeside>
           }
         >
           <p className="text-sm">
-            Too many reviews to count in one read. A shorter range on the Guest voice page
-            shows them.
+            Too many reviews to count in one read. A shorter range on the Customer voice
+            page shows them.
           </p>
         </Row>
       )
@@ -411,16 +417,84 @@ export function OverviewGuestVoiceAnswer({
   }
 }
 
-export function OverviewGuestVoice({
+export function useOverviewGuestVoice({
   propertyId,
   serverFns,
 }: Readonly<{ propertyId: string; serverFns: OverviewGuestVoiceServerFns }>) {
-  const reading = useGuestVoicePageRead({
+  return useGuestVoicePageRead({
     scope: useTenantScope(),
     propertyId,
     range: OVERVIEW_GUEST_VOICE_RANGE,
     getPage: serverFns.getGuestVoice,
   })
+}
+
+type Reading = ReturnType<typeof useOverviewGuestVoice>
+
+/** With no daily check or reports, only a fully checked selection proves a quiet day. */
+function reportFromCounts(selected: GuestVoicePeriodPageRead['coverage']['selected']) {
+  if (selected.breakdown.status === 'known' && selected.textReviewCount === 0)
+    return 'none' as const
+  switch (concernCoverageOf(selected)) {
+    case 'complete':
+      return 'none' as const
+    case 'provisional':
+      return 'checking' as const
+    case 'partial':
+      return 'unavailable' as const
+  }
+}
+
+export function overviewReport(reading: Reading) {
+  if (reading.status === 'loading') return 'checking' as const
+  if (reading.status !== 'ready') return 'unavailable' as const
+  const page = reading.page
+  if (page.status === 'disabled') return 'none' as const
+  if (!('coverage' in page)) return 'unavailable' as const
+  const report = page.dailyConcern
+  if (report === null) return 'none' as const
+  if (page.status === 'preparing')
+    return page.coverage.selected.breakdown.status === 'unknown' &&
+      page.coverage.selected.breakdown.reason === 'starting'
+      ? ('checking' as const)
+      : ('unavailable' as const)
+  if (typeof report === 'string') return report
+  const groups = page.seriousConcerns
+  if (!report)
+    return groups?.groupCount
+      ? ('unavailable' as const)
+      : reportFromCounts(page.coverage.selected)
+  if (!groups) return 'unavailable' as const
+  const group = [...groups.items, ...groups.additionalItems].find(
+    (item) => item.key === report.key,
+  )
+  if (!group) return 'unavailable' as const
+  return {
+    title: group.title,
+    count: report.openCount,
+    latest: report.lastLocalDate,
+    search: overviewLeadSearch(
+      {
+        kind: 'concern',
+        openOnly: true,
+        issueId: group.issueId,
+        reason: group.urgentReason,
+      },
+      { window: page.window, bounds: page.coverage.selected },
+    ),
+  }
+}
+
+export function OverviewGuestVoice(
+  props: Readonly<{ propertyId: string; serverFns: OverviewGuestVoiceServerFns }>,
+) {
+  const reading = useOverviewGuestVoice(props)
+  return <OverviewGuestVoiceContent propertyId={props.propertyId} reading={reading} />
+}
+export function OverviewGuestVoiceContent({
+  propertyId,
+  reading,
+}: Readonly<{ propertyId: string; reading: Reading }>) {
   switch (reading.status) {
     case 'loading':
       return (
@@ -435,7 +509,7 @@ export function OverviewGuestVoice({
       return (
         <Row>
           <p className="text-sm text-muted-foreground">
-            Guest voice isn’t available with your access to this property.
+            Customer voice isn’t available with your access to this property.
           </p>
         </Row>
       )
@@ -444,8 +518,8 @@ export function OverviewGuestVoice({
         <Unavailable
           message={
             reading.reload
-              ? 'Guest voice couldn’t be loaded in this out-of-date tab. Reload the page.'
-              : 'Guest voice couldn’t be loaded.'
+              ? 'Customer voice couldn’t be loaded in this out-of-date tab. Reload the page.'
+              : 'Customer voice couldn’t be loaded.'
           }
           retry={reading.retry}
         />

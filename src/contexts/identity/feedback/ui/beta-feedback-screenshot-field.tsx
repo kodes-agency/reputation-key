@@ -1,6 +1,14 @@
 import { useId, useRef } from 'react'
-import { ImageOff, ImageUp } from 'lucide-react'
+import { Expand, ImageOff, ImageUp } from 'lucide-react'
 import { Button } from '#/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+  DialogTrigger,
+  DialogHeader,
+} from '#/components/ui/dialog'
 import { Kbd } from '#/components/ui/kbd'
 import { useShortcutModifier } from '#/components/hooks/use-shortcut-modifier'
 import type { ScreenshotRefusal } from './beta-feedback-screenshot-encode'
@@ -87,10 +95,32 @@ export function BetaFeedbackScreenshotField({
             height={state.prepared.height}
             className="max-h-60 w-full rounded-md border bg-muted/40 object-contain"
           />
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs text-muted-foreground">
-              Screenshot · {sizeLabel(state)}. This is what is sent.
-            </p>
+          <p className="text-xs text-muted-foreground">
+            Screenshot · {sizeLabel(state)}. This is what is sent.
+          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Dialog>
+              <DialogTrigger asChild>
+                <Button type="button" variant="outline" size="sm" disabled={disabled}>
+                  <Expand aria-hidden /> Preview screenshot
+                </Button>
+              </DialogTrigger>
+              <DialogContent size="xl">
+                <DialogHeader>
+                  <DialogTitle>Screenshot preview</DialogTitle>
+                  <DialogDescription>
+                    {sizeLabel(state)}. This is what is sent.
+                  </DialogDescription>
+                </DialogHeader>
+                <img
+                  src={state.previewUrl}
+                  width={state.prepared.width}
+                  height={state.prepared.height}
+                  alt="Attached screenshot"
+                  className="mx-auto max-w-full rounded-lg"
+                />
+              </DialogContent>
+            </Dialog>
             <Button
               type="button"
               variant="ghost"

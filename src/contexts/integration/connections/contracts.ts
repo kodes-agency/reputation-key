@@ -1,3 +1,10 @@
+import type { GoogleBindingState } from '#/contexts/property/public-api'
+export type ConnectionUsage = Readonly<{
+  account: string
+  propertyId: string
+  name: string
+  state: GoogleBindingState
+}>
 // Integration context — GoogleConnection DTO
 // Strips sensitive token fields before returning to API consumers.
 // Per architecture: server functions map domain → DTO at the boundary.

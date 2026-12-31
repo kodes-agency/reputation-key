@@ -10,9 +10,11 @@ import { PROPERTY_SETTINGS_SECTIONS } from '#/contexts/property/profile/ui/setti
 import { NAV_LABEL } from './nav-labels'
 
 describe('NAV_LABEL', () => {
-  it('is sentence case: a label never capitalises a word after its first', () => {
+  it('is sentence case: only the named Inbox keeps its capital', () => {
     for (const label of Object.values(NAV_LABEL)) {
-      expect(label).toMatch(/^[A-Z][a-z]*( [a-z]+)*$/u)
+      expect(label.replace('Reviews Inbox', 'Reviews inbox')).toMatch(
+        /^[A-Z][a-z]*( [a-z]+)*$/u,
+      )
     }
   })
 
@@ -25,10 +27,10 @@ describe('NAV_LABEL', () => {
 describe('the sections of a Property’s settings', () => {
   const labels = PROPERTY_SETTINGS_SECTIONS.map((section) => section.label)
 
-  it('name no destination of the sidebar, whose scope is another', () => {
+  it('distinguish settings from performance destinations', () => {
     // The sidebar's Staff is who works at the Property, its Google is how the
     // Property performs there; a settings section of the same name is something else.
-    const sidebar = [NAV_LABEL.staff, NAV_LABEL.google, NAV_LABEL.overview] as string[]
+    const sidebar = [NAV_LABEL.google, NAV_LABEL.overview] as string[]
     expect(labels.filter((label) => sidebar.includes(label))).toEqual([])
   })
 
@@ -40,13 +42,13 @@ describe('the sections of a Property’s settings', () => {
 
   it('name the Property or what they hold', () => {
     expect(labels).toEqual([
-      'Property profile',
+      'Property details',
       'Google connection',
       'Replies',
       'AI features',
-      'Responsible managers',
-      'Targets',
-      'Danger zone',
+      'Team',
+      'Private feedback target',
+      'Archive or remove',
     ])
   })
 })

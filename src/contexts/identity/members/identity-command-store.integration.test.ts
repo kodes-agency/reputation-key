@@ -29,6 +29,8 @@ const ORG_ID = organizationId('org-idcmd-0000-0000-0000-000000000001')
 const INVITER_ID = userId('user-idcmd-inviter-00000000000001')
 const ACCEPTOR_ID = userId('user-idcmd-acceptor-0000000000001')
 const ACCEPTOR_EMAIL = 'idcmd-acceptor@test.com'
+const PROPERTY = 'a001face-0000-4000-8000-000000000022'
+const OTHER_PROPERTY = 'a001face-0000-4000-8000-000000000023'
 const NOW = new Date('2026-06-01T12:00:00.000Z')
 const INVITE_EXPIRES_AT = new Date('2026-06-08T12:00:00.000Z')
 const PENDING_EXPIRES_AT = new Date('2027-01-01T00:00:00.000Z')
@@ -37,6 +39,7 @@ const h = setupIdentityMembersDb(createAtomicIdentityCommandStore)
 
 beforeEach(async () => {
   await h.seedOrganization(ORG_ID)
+  await h.seedProperty(ORG_ID, PROPERTY)
   await h.seedUser({
     id: INVITER_ID,
     email: 'idcmd-inviter@test.com',
@@ -71,7 +74,7 @@ const inviteArgs = (id: string, overrides: Partial<InviteArgs> = {}): InviteArgs
   email: 'idcmd-new@test.com',
   role: 'admin',
   inviterId: INVITER_ID,
-  propertyIds: [],
+  propertyIds: [PROPERTY],
   now: NOW,
   expiresAt: INVITE_EXPIRES_AT,
   event: invitedEvent(id, overrides.organizationId),
@@ -150,7 +153,7 @@ describe.sequential('identityCommandStore (integration)', () => {
     await h.store().inviteMember(
       inviteArgs('inv-idcmd-1', {
         email: 'IdCmd-New@Test.com',
-        propertyIds: ['prop-a'],
+        propertyIds: [PROPERTY],
         event,
       }),
     )
@@ -168,7 +171,7 @@ describe.sequential('identityCommandStore (integration)', () => {
       role: 'admin',
       status: 'pending',
       inviterId: INVITER_ID,
-      propertyIds: '["prop-a"]',
+      propertyIds: JSON.stringify([PROPERTY]),
     })
     const facts = await h.pool().query(
       `SELECT id, event_type, event_version, payload FROM outbox_events
@@ -226,12 +229,15 @@ describe.sequential('identityCommandStore (integration)', () => {
 
   it('serializes competing cross-Organization invitations for one email', async () => {
     const otherOrg = await seedOtherOrganization('org-idcmd-0000-0000-0000-000000000003')
+    await h.seedProperty(otherOrg, OTHER_PROPERTY)
     const invite = (id: string, organizationId: typeof ORG_ID) =>
-      h
-        .store()
-        .inviteMember(
-          inviteArgs(id, { email: 'idcmd-invite-race@test.com', organizationId }),
-        )
+      h.store().inviteMember(
+        inviteArgs(id, {
+          email: 'idcmd-invite-race@test.com',
+          organizationId,
+          propertyIds: [organizationId === ORG_ID ? PROPERTY : OTHER_PROPERTY],
+        }),
+      )
 
     const outcomes = await Promise.allSettled([
       invite('inv-idcmd-email-race-a', ORG_ID),
@@ -398,7 +404,9 @@ describe.sequential('identityCommandStore (integration)', () => {
       organizationId: ORG_ID,
       memberId: 'member-idcmd-staff',
       actorUserId: INVITER_ID,
+      expectedRawRole: 'member',
       newRole: 'admin',
+      propertyIds: [PROPERTY],
       event: identityMemberRoleChanged({
         organizationId: ORG_ID,
         memberUserId: ACCEPTOR_ID,
@@ -425,7 +433,9 @@ describe.sequential('identityCommandStore (integration)', () => {
       organizationId: ORG_ID,
       memberId,
       actorUserId: actor,
+      expectedRawRole: 'owner',
       newRole: 'admin',
+      propertyIds: [PROPERTY],
       event: identityMemberRoleChanged({
         organizationId: ORG_ID,
         memberUserId,

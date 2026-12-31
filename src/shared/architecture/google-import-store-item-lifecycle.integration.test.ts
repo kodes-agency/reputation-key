@@ -93,7 +93,7 @@ describe('Google import item behaviour on the import store (real PostgreSQL)', (
       })
     })
 
-    it('keeps the produced Property on an imported item until a scrub clears it', async () => {
+    it('keeps the produced Property when provider cleanup follows receipt reconciliation', async () => {
       await resetIntent()
       await recordReceipt()
 
@@ -133,10 +133,13 @@ describe('Google import item behaviour on the import store (real PostgreSQL)', (
         await expect(suite.store.listLifecycleScopeItems(scope, 100)).resolves.toEqual([])
       }
 
-      // A scrub still clears the reference.
+      // The sweep may already have selected this item before it completed.
       await expect(scrub()).resolves.toBe(1)
       const afterSweep = await suite.store.getProgress(ORG_ID, USER_ID, REQUEST_ID)
-      expect(afterSweep?.items[0]).toMatchObject({ status: 'imported', propertyId: null })
+      expect(afterSweep?.items[0]).toMatchObject({
+        status: 'imported',
+        propertyId: PROPERTY_ID,
+      })
     })
 
     it('sweeps expired items and atomically releases retention before parent cascade', async () => {
@@ -389,9 +392,7 @@ describe('Google import item behaviour on the import store (real PostgreSQL)', (
       })
     })
 
-    // The same row shape reached another way: its Property was deleted and the
-    // deletion sweep cleared the reference. That item is not a cancelled one.
-    it('does not give a deleted Property back to an imported item whose reference was cleared', async () => {
+    it('refuses to restore a cleared reference on an already imported item', async () => {
       await resetIntent()
       await recordReceipt()
       await suite.store.reconcileFromReceipt({
@@ -399,7 +400,17 @@ describe('Google import item behaviour on the import store (real PostgreSQL)', (
         itemId: ITEM_ID,
         now: NOW,
       })
-      await scrub()
+      // Simulate a missing link independently of provider cleanup. A full
+      // Property erasure deletes the matching import item altogether.
+      await suite.db
+        .update(googleImportItems)
+        .set({ destinationPropertyId: null })
+        .where(
+          and(
+            eq(googleImportItems.organizationId, ORG_ID),
+            eq(googleImportItems.id, ITEM_ID),
+          ),
+        )
 
       await expect(
         suite.store.reconcileFromReceipt({

@@ -3,6 +3,7 @@
 // answer like the server function (the draft, the live version, a version with
 // the earlier design, or a failure).
 import type {
+  PortalPresentation,
   PortalPreview,
   PortalPreviewExperience,
   PortalPreviewOutcome,
@@ -108,7 +109,19 @@ export const PREVIEW_DRAFT: PortalPreview = {
   locales: ['en', 'bg'],
   privateFeedbackThreshold: 3,
   skipPrivateRating: false,
+  googleReviewAvailable: true,
   experiences: { en: ENGLISH, bg: BULGARIAN },
+}
+
+/** A draft read carrying the same published layout and question in every language. */
+export function previewDraftWithPresentation(
+  presentation: PortalPresentation | undefined,
+): PortalPreview {
+  if (!presentation) return PREVIEW_DRAFT
+  return {
+    ...PREVIEW_DRAFT,
+    experiences: { en: { ...ENGLISH, presentation }, bg: { ...BULGARIAN, presentation } },
+  }
 }
 
 export const PREVIEW_LIVE: PortalPreview = {

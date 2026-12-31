@@ -10,7 +10,10 @@ import { buildTestAuthContext } from '#/shared/testing/fixtures'
 import { organizationId, propertyId, userId, type PropertyId } from '#/shared/domain/ids'
 import type { StaffPublicApi } from '#/contexts/identity/public-api'
 import { createPortalRatingGoalGuard } from '#/contexts/reporting/monthly-goals/portal-rating-goal-guard.server'
-import { archivePersonalPortal } from '../personal-portals/archive-personal-portal.server'
+import {
+  archivePersonalPortal,
+  archivePersonalPortalInTransaction,
+} from '../personal-portals/archive-personal-portal.server'
 import { createPortalPublicationRepository } from './portal-publication-repository.server'
 import { createPortalRepository } from './portal-repository.server'
 import { createPortalTokenRepository } from '../addresses/portal-token-repository.server'
@@ -172,6 +175,7 @@ export function world(options: World = {}) {
     archive: archivePortal(deps),
     restore: restorePortal(deps),
     archivePerson: archivePersonalPortal(deps),
+    archiveInTransaction: archivePersonalPortalInTransaction(deps, ratingGoalGuard),
     archiveForDeparture: archivePersonalPortal(deps, true),
     calls,
     writes: () => updatePortalWrites.mock.calls.length,

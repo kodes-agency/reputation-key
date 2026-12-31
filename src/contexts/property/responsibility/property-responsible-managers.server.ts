@@ -21,7 +21,7 @@ type QueryDeps = PropertyManagerEligibilityDeps &
     clock: () => Date
   }>
 
-const RESPONSIBILITY_DENIED = 'this role cannot manage Property responsibility'
+const RESPONSIBILITY_DENIED = 'You can’t manage review alerts for this property.'
 
 export const listPropertyResponsibleManagers =
   (deps: QueryDeps) =>
@@ -49,7 +49,7 @@ export const listPropertyResponsibleManagers =
 const noLongerEligible = () =>
   propertyError(
     'responsible_manager_ineligible',
-    'one or more selected managers are no longer eligible',
+    'One or more selected managers can no longer receive review alerts.',
   )
 
 /**
@@ -117,7 +117,7 @@ export const updatePropertyResponsibleManagers =
     if (managerUserIds.length !== input.managerUserIds.length) {
       throw propertyError(
         'responsible_manager_ineligible',
-        'responsible manager selection contains duplicates',
+        'Choose each review alert recipient only once.',
       )
     }
     const ineligible = await listIneligibleResponsibleManagers(

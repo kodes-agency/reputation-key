@@ -110,8 +110,9 @@ type ValidatedUpdateFields = Awaited<ReturnType<typeof validateUpdateFields>>
 /**
  * The columns this request changes, and nothing else.
  *
- * `existing` was read without a lock, and the command store's fence covers only
- * `sourceEpoch` and `profileVersion`. `profileVersion` moves with the name and
+ * `existing` was read without a lock. All writes compare `sourceEpoch` and
+ * `profileVersion`. Property details also compares the displayed country.
+ * `profileVersion` moves with the name and
  * the timezone alone (it pins reply drafts and the Google destination), so a
  * slug or reply language repeated here from that read would silently undo
  * another admin's save of it that committed in between. A column the request
@@ -155,6 +156,18 @@ export const updateProperty =
       'property.update',
       'this role cannot edit properties',
     )
+    const expected = input.expectedProfile
+    if (
+      expected &&
+      (expected.profileVersion !== existing.profileVersion ||
+        expected.sourceEpoch !== existing.sourceEpoch ||
+        expected.countryCode !== existing.countryCode)
+    ) {
+      throw propertyError(
+        'stale_property',
+        'These property details have changed. Reload the page to review them before saving again.',
+      )
+    }
     const propertyId = existing.id
 
     const updatedAt = deps.clock()
@@ -174,6 +187,7 @@ export const updateProperty =
       propertyId,
       expectedSourceEpoch: existing.sourceEpoch,
       expectedProfileVersion: existing.profileVersion,
+      ...(expected ? { expectedCountryCode: expected.countryCode } : {}),
       patch: { ...changes, updatedAt },
       event: (committed) =>
         propertyUpdated({

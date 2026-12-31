@@ -25,6 +25,7 @@ export type { PairedColumnItem } from './paired-columns-model'
 type Props = Readonly<{
   /** What the columns count, above them. */
   caption: string
+  compact?: boolean
   columns: readonly PairedColumnItem[]
   /** Draw the compared period beside each column. */
   showCompared: boolean
@@ -246,6 +247,7 @@ function Labels({
 
 export function PairedColumns({
   caption,
+  compact = false,
   columns,
   showCompared,
   label,
@@ -273,7 +275,10 @@ export function PairedColumns({
       widestFigure * FIGURE_CHAR_PX
   return (
     <figure aria-labelledby={id} className="flex flex-col gap-2 py-2">
-      <figcaption id={id} className="text-sm text-muted-foreground">
+      <figcaption
+        id={id}
+        className={compact ? 'sr-only' : 'text-sm text-muted-foreground'}
+      >
         {caption}
       </figcaption>
       {compareKey}
@@ -291,7 +296,13 @@ export function PairedColumns({
           aria-hidden="true"
           className={cn('@container', stacked ? 'pt-10' : 'pt-6')}
         >
-          <div className="relative flex items-end gap-1 border-b" style={PLOT}>
+          <div
+            className={cn(
+              'relative flex items-end gap-1 border-b',
+              compact && 'h-12 @lg:h-20',
+            )}
+            style={compact ? undefined : PLOT}
+          >
             {model.views.map((view, index) => (
               <Pair
                 key={view.item.key}

@@ -325,7 +325,7 @@ test.describe('Critical workflow: live Google Performance', () => {
     // is off unless the address asks for it.
     await page.goto(`/properties/${propertyId}/google`)
     await expect(
-      page.getByRole('heading', { name: 'Google Business Profile', level: 1 }),
+      page.getByRole('heading', { name: 'Google profile', level: 1 }),
     ).toBeVisible()
     const performanceRegion = page.getByRole('main')
     await expect(performanceRegion).toBeVisible()
@@ -355,7 +355,7 @@ test.describe('Critical workflow: live Google Performance', () => {
       performanceRegion.getByText('364', { exact: true }).first(),
     ).toBeVisible()
     await expect(
-      page.getByRole('heading', { name: 'Google Business Profile', level: 1 }),
+      page.getByRole('heading', { name: 'Google profile', level: 1 }),
     ).toBeVisible()
   })
 

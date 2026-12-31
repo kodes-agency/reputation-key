@@ -9,11 +9,7 @@ import type { PortalPublicApi } from '#/contexts/portal/public-api'
 import type { LoggerPort } from '#/shared/domain/logger.port'
 import type { Queue } from 'bullmq'
 import { notificationId, notificationEmailId } from '#/shared/domain/ids'
-import {
-  findByUser,
-  findCategoryDefaults,
-  findPropertyDeliveryWindows,
-} from './preferences/notification-preferences.server'
+import { readNotificationPreferences } from './preferences/notification-preferences.server'
 import { createOneClickUnsubscribeRepository } from './email/one-click-unsubscribe-repository.server'
 import { createNotificationDbUserLookupAdapter } from './notify/notification-db-user-lookup.adapter.server'
 import type { ResponsibleManagerLookupPort } from './notify/responsible-manager-lookup.port.server'
@@ -251,11 +247,7 @@ const buildNotificationFeed = (input: NotificationBuildInput) => {
     // Bulk actions resolve the same Property scope as the reads.
     markAllRead: feedReads.markAllRead,
     dismissAll: feedReads.dismissAll,
-    getPreferences: async (userId: string, orgId: string) => ({
-      preferences: await findByUser(input.db, userId, orgId),
-      categoryDefaults: await findCategoryDefaults(input.db, userId, orgId),
-      propertyWindows: await findPropertyDeliveryWindows(input.db, userId, orgId),
-    }),
+    getPreferences: readNotificationPreferences(input.db, input.propertyAccess),
     getUserSettings: (userId: UserId, orgId: OrganizationId) =>
       userSettings.read(userId, orgId),
     ...preferenceCommands,

@@ -205,6 +205,20 @@ describe('assertGuestVoicePage and assertGuestVoiceDetail', () => {
 })
 
 describe('checkGuestVoiceQueryEntry', () => {
+  it('keeps the original Overview period separate from a rolling window and a different day', () => {
+    const key = guestVoicePageKey({ ...SCOPE, dates: SELECTED_DATES })
+    expect(key).not.toEqual(PAGE_KEY)
+    expect(checkGuestVoiceQueryEntry(key, READY_PAGE).ok).toBe(true)
+    const other = guestVoicePageKey({
+      ...SCOPE,
+      dates: { ...SELECTED_DATES, endLocalDate: '2025-01-02' },
+    })
+    expect(checkGuestVoiceQueryEntry(other, READY_PAGE)).toEqual({
+      ok: false,
+      problem: 'mismatch',
+    })
+    expect(checkGuestVoiceQueryEntry([...PAGE_KEY, 'extra'], READY_PAGE).ok).toBe(false)
+  })
   it('accepts the initial page entry and a later streamed detail entry, hydrated', () => {
     const initial = hydrated(PAGE_KEY, READY_PAGE)
     const streamed = hydrated(detailKey(ISSUE_TARGET), ISSUE_DETAIL)

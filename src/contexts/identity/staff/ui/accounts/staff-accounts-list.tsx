@@ -2,9 +2,11 @@ import { StaffAccountRow } from './staff-account-row'
 import { StaffColleagueSetting } from './staff-colleague-setting'
 import { usePermissions } from '#/shared/hooks/usePermissions'
 import { useCapabilities } from '#/shared/hooks/useCapabilities'
-import { useState, type Dispatch, type SetStateAction } from 'react'
+import { useState, type ReactNode, type Dispatch, type SetStateAction } from 'react'
 import type { StaffMember } from './staff-account-view'
 import { useQuery } from '@tanstack/react-query'
+import { ControlSize } from '#/components/ui/control-size'
+import { SectionTitle } from '#/components/ui/section-title'
 import { Users } from 'lucide-react'
 import { EmptyState } from '#/components/ui/empty-state'
 import { Button } from '#/components/ui/button'
@@ -35,7 +37,13 @@ export function StaffAddAction({
     </AddAction>
   ) : null
 }
-export function StaffAccountsList() {
+export function StaffAccountsList({
+  managerIds,
+  renderActions,
+}: Readonly<{
+  managerIds?: ReadonlySet<string>
+  renderActions?: (member: StaffMember) => ReactNode
+}> = {}) {
   const accounts = useStaffAccounts()
   const { can } = usePermissions()
   const { has } = useCapabilities()
@@ -58,7 +66,14 @@ export function StaffAccountsList() {
     (property) => property.propertyId === accounts.propertyId,
   )?.timezone
   return (
-    <section aria-label="Staff" className="space-y-4">
+    <section aria-label="Staff" className="space-y-3">
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <SectionTitle>Staff</SectionTitle>
+        <p className="text-sm text-muted-foreground">
+          They show customers their own QR code and see their own results.
+        </p>
+        <StaffTotals members={accounts.members} results={results.data} />
+      </div>
       <StaffListToolbar
         members={accounts.members}
         joined={joined}
@@ -69,6 +84,8 @@ export function StaffAccountsList() {
       />
       <FormErrorBanner error={groups.error ?? results.error} />
       <StaffRosterRows
+        managerIds={managerIds}
+        renderActions={renderActions}
         selectable={selectable}
         shown={shown}
         selected={selected}
@@ -94,6 +111,35 @@ export function StaffAccountsList() {
       />
       <StaffColleagueSetting />
     </section>
+  )
+}
+
+// Include each personal portal once. Property totals also contain place portals.
+function StaffTotals({
+  members,
+  results,
+}: Readonly<{
+  members: readonly StaffMember[]
+  results: ReturnType<typeof useStaffResults>['data']
+}>) {
+  if (!results || !members.length) return null
+  const personal = new Set(
+    members.flatMap((member) => (member.portalId ? [member.portalId] : [])),
+  )
+  const rows = results.portals.filter((portal) => personal.has(portal.portalId))
+  if (!personal.size || rows.length !== personal.size) return null
+  let scans = 0
+  let ratings = 0
+  for (const { kpis } of rows) {
+    if (kpis.scans.value === null || kpis.ratings.value === null) return null
+    scans += kpis.scans.value
+    ratings += kpis.ratings.value
+  }
+  return (
+    <p className="text-sm text-muted-foreground md:ml-auto">
+      {scans} {scans === 1 ? 'scan' : 'scans'} and {ratings}{' '}
+      {ratings === 1 ? 'rating' : 'ratings'} this month
+    </p>
   )
 }
 
@@ -147,16 +193,19 @@ function StaffListToolbar({
   const pending = members.filter(notJoined).length
   return (
     <div className="flex flex-wrap items-end gap-3">
-      {pending > 0 && pending < members.length ? (
-        <SegmentedControl
-          aria-label="Show staff"
-          value={joined}
-          onValueChange={onJoined}
-          options={[
-            { value: 'all', label: `Everyone (${members.length})` },
-            { value: 'pending', label: `Not joined (${pending})` },
-          ]}
-        />
+      {members.length > 0 ? (
+        <ControlSize value="touch">
+          <SegmentedControl
+            aria-label="Show staff"
+            value={joined}
+            onValueChange={onJoined}
+            options={[
+              { value: 'all', label: `Everyone (${members.length})` },
+              { value: 'pending', label: `Not joined (${pending})` },
+              { value: 'active', label: `Signed in (${members.length - pending})` },
+            ]}
+          />
+        </ControlSize>
       ) : null}
       {new Set(members.map((member) => member.group?.id ?? 'none')).size > 1 ? (
         <FormSelectField
@@ -176,6 +225,8 @@ function StaffListToolbar({
 }
 
 function StaffRosterRows({
+  managerIds,
+  renderActions,
   selectable,
   shown,
   selected,
@@ -184,6 +235,8 @@ function StaffRosterRows({
   zone,
   now,
 }: Readonly<{
+  managerIds?: ReadonlySet<string>
+  renderActions?: (member: StaffMember) => ReactNode
   selectable: boolean
   shown: readonly StaffMember[]
   selected: readonly string[]
@@ -204,15 +257,21 @@ function StaffRosterRows({
               </DataTableHead>
             ) : null}
             <DataTableHead>Name</DataTableHead>
-            <DataTableHead>Group</DataTableHead>
-            <DataTableHead>Access</DataTableHead>
+            <DataTableHead>Portal group</DataTableHead>
+            <DataTableHead>Sign-in</DataTableHead>
             <DataTableHead>Scans this month</DataTableHead>
+            <DataTableHead>Ratings</DataTableHead>
+            <DataTableHead>Last scan</DataTableHead>
           </DataTableHeader>
           <DataTableBody>
             {shown.map((member) => (
               <StaffAccountRow
                 key={member.participationId}
                 member={member}
+                actions={renderActions?.(member)}
+                alsoManager={Boolean(
+                  member.managerUserId && managerIds?.has(member.managerUserId),
+                )}
                 figures={results?.portals.find(
                   (portal) => portal.portalId === member.portalId,
                 )}

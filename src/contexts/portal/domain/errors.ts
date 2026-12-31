@@ -7,6 +7,7 @@ import { createErrorFactory } from '#/shared/domain/errors'
 export type PortalErrorCode =
   | 'forbidden'
   | 'personal_portal_name_private'
+  | 'personal_portal_review_required'
   | 'personal_portal_goal_locked'
   | 'personal_portal_rename_locked'
   | 'personal_portal_archive_locked'

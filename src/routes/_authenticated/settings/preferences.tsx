@@ -15,7 +15,7 @@ function PreferencesSettings() {
     <>
       <PageHeader
         title="Preferences"
-        description="Customize how the app looks and behaves."
+        description="Choose how Reputation Key looks on this device."
         breadcrumbs={trailCrumbs('settings', {}, 'Preferences')}
       />
       <PreferencesSettingsPage

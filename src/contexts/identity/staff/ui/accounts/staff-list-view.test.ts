@@ -53,3 +53,17 @@ it('says one person has not joined, and several people have not joined', () => {
     staffRosterSummary([person('Ana', 'invited'), person('Zoe', 'invite_expired')]),
   ).toBe("2 people, 2 haven't joined yet")
 })
+
+it('combines Signed in with a group without ranking anyone', () => {
+  const group = { id: 'desk', name: 'Desk' }
+  const people = [
+    person('Jo', 'invited', group),
+    person('Zoe', 'active', group),
+    person('Ava', 'active', group),
+    person('Ben', 'active'),
+  ]
+  expect(filterStaff(people, 'active', 'desk').map((row) => row.displayName)).toEqual([
+    'Ava',
+    'Zoe',
+  ])
+})

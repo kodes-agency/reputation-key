@@ -20,7 +20,7 @@ type ObservationRow = typeof googleReplyObservations.$inferSelect
 
 type RestatingRead = Pick<
   RecordGoogleReplyObservation,
-  'organizationId' | 'reviewId' | 'observedAt' | 'contentExpiresAt'
+  'organizationId' | 'reviewId' | 'observedAt' | 'contentExpiresAt' | 'readGeneration'
 >
 
 /** The observation the current head points at, in full. */
@@ -46,14 +46,10 @@ async function selectHeadObservation(
 }
 
 /**
- * The observation the head points at, its content clock moved to this read's
- * expiry. Only the head's row moves, and only forward: a read whose expiry is
- * not later changes nothing, `updated_at` included. A row that no longer holds
- * a reply, erased or recording none, keeps the clock it has. A row already past
- * its clock is renewed like any other, because the read shows Google still has
- * the reply. `observed_at` stays the first time the reply was seen and
- * `updated_at` becomes the latest fetch that returned it. No row, revision,
- * fact or provider time is written. Returns the row as it now stands.
+ * The caller holds the Review lock. Record the newest read even if the answer
+ * and its expiry are unchanged. Otherwise an older read arriving late can
+ * replace an answer Google just confirmed. Only live content gets a later
+ * expiry. Keep the original observation, revision and publication match.
  */
 export async function renewHeadContentClock(
   tx: Tx,
@@ -61,16 +57,22 @@ export async function renewHeadContentClock(
 ): Promise<ObservationRow | undefined> {
   const current = await selectHeadObservation(tx, read)
   if (!current) return undefined
+  const extend =
+    current.state === 'live' && current.contentExpiresAt < read.contentExpiresAt
   const renewed = await tx
     .update(googleReplyObservations)
-    .set({ contentExpiresAt: read.contentExpiresAt, updatedAt: read.observedAt })
+    .set({
+      readGeneration: read.readGeneration,
+      ...(extend
+        ? { contentExpiresAt: read.contentExpiresAt, updatedAt: read.observedAt }
+        : {}),
+    })
     .where(
       and(
         eq(googleReplyObservations.id, current.id),
         eq(googleReplyObservations.organizationId, read.organizationId),
-        eq(googleReplyObservations.state, 'live'),
         eq(googleReplyObservations.contentState, 'active'),
-        lt(googleReplyObservations.contentExpiresAt, read.contentExpiresAt),
+        lt(googleReplyObservations.readGeneration, read.readGeneration),
       ),
     )
     .returning()

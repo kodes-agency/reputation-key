@@ -79,8 +79,8 @@ describe('portalEditorNavItems', () => {
 
     expect(list.map((item) => item.key)).toEqual([...PORTAL_EDITOR_SECTIONS])
     expect([...new Set(list.map((item) => item.group))]).toEqual([
-      'On the page',
-      'Behind the page',
+      'Guest page',
+      'Management',
     ])
   })
 
@@ -88,7 +88,7 @@ describe('portalEditorNavItems', () => {
     const list = items(['look', 'welcome'])
 
     expect(list.map((item) => item.key)).toEqual(['look', 'welcome'])
-    expect(new Set(list.map((item) => item.group))).toEqual(new Set(['On the page']))
+    expect(new Set(list.map((item) => item.group))).toEqual(new Set(['Guest page']))
   })
 
   it('links each section to the same route with its own ?section=', () => {
@@ -123,8 +123,8 @@ describe('PortalEditorNav', () => {
   it('prints the two group headings and names each list after its heading', () => {
     const html = render('welcome')
 
-    expect(html).toContain('>On the page</p>')
-    expect(html).toContain('>Behind the page</p>')
+    expect(html).toContain('>Guest page</p>')
+    expect(html).toContain('>Management</p>')
     expect(html.match(/<ul [^>]*aria-labelledby=/gu)).toHaveLength(2)
   })
 
@@ -132,10 +132,10 @@ describe('PortalEditorNav', () => {
     const html = render('welcome')
 
     expect(html).toContain('The property look')
-    expect(html).toContain('Always included')
+    expect(html).toContain('Rating, then Google')
     expect(html).toContain('3 missing')
-    // The two fixed sections wear a lock, the languages row an attention icon.
-    expect(html.match(/lucide-lock/gu)).toHaveLength(2)
+    // The fixed footer wears a lock, the languages row an attention icon.
+    expect(html.match(/lucide-lock/gu)).toHaveLength(1)
     expect(html).toContain('lucide-circle-alert')
   })
 

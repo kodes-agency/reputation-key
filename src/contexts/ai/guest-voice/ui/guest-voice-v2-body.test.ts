@@ -94,7 +94,7 @@ const textOf = (markup: string) =>
 /** The serious-reports section's markup: from its heading to the next section's. */
 function urgentPart(markup: string): string {
   const start = markup.indexOf('Anything urgent?')
-  const next = ['Are guests happier lately?', 'What are guests saying?']
+  const next = ['What changed', 'Are guests happier lately?', 'What are guests saying?']
     .map((title) => markup.indexOf(title, start))
     .filter((index) => index > start)
   return markup.slice(start, Math.min(...next))
@@ -113,14 +113,18 @@ describe('a ready read', () => {
       'Are guests happier lately?',
       'What should we fix first?',
       'What are we doing well?',
-      'Every part of your property',
+      'Explore topics',
     ].map((words) => text.indexOf(words))
     expect(order.every((index) => index >= 0)).toBe(true)
     expect(order).toEqual([...order].sort((a, b) => a - b))
     expect(text).toMatch(/Yes — five serious reports in \w+ groups?/u)
     expect(markup).not.toContain('data-slot="guest-voice-quote"')
     expect(text).not.toContain('In short')
-    expect(text).not.toContain('What changed')
+    expect(text.includes('What changed')).toBe(HAMPTON_READ.whatChanged.length > 0)
+    expect(text).toContain('Unverified')
+    expect(markup).toContain('src="/customer-voice/')
+    expect(markup).toContain('loading="lazy"')
+    expect(markup).toContain('alt=""')
     expect(markup).not.toContain('role="progressbar"')
     expect(markup).not.toContain('aria-busy="true"')
     // One page announcer; the coverage line is never a live region.
@@ -140,6 +144,7 @@ describe('a ready read', () => {
     expect(text).not.toMatch(IN_PROGRESS)
     expect(text).not.toMatch(ALL_CLEAR)
     expect(text).not.toMatch(CHANGE_CLAIM)
+    expect(text).not.toMatch(/What changed|More often|Less often/u)
   })
 })
 
@@ -236,7 +241,7 @@ describe('a refresh', () => {
     const changed = nextAnnouncement(first, guestVoiceChanges(retitled))
     expect(changed).toMatchObject({
       sequence: 1,
-      text: 'Guest voice updated. The serious report groups changed.',
+      text: 'Customer voice updated. The serious report groups changed.',
     })
     expect(nextAnnouncement(changed, guestVoiceChanges(retitled))).toBe(changed)
   })
@@ -378,7 +383,7 @@ describe('provisional findings', () => {
     expect(text).toContain(PROVISIONAL_LINE)
     expect(text).toMatch(/Yes — five serious reports/u)
     expect(text).toContain(PENDING_SERIOUS)
-    // What should we fix first, What are we doing well, and Every part of your property.
+    // What should we fix first, What are we doing well, and Explore topics.
     expect(count(text, SECTION_LABEL)).toBe(3)
     expect(text).not.toMatch(ALL_CLEAR)
   })

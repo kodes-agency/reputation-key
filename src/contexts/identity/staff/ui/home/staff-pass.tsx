@@ -1,3 +1,4 @@
+import { Smartphone } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { focalObjectPosition } from '#/components/features/guest/public-portal/immersive/guest-hero'
 import { usePreviewLogo } from '#/components/features/portal/portal-share/use-print-pictures'
@@ -73,12 +74,14 @@ export function StaffPass({
             style={{ objectPosition: focalObjectPosition(hero.focalX, hero.focalY) }}
           />
         ) : null}
-        <PassBrand look={look} name={name} onDark={staffHeaderIsDark(look)} />
+        <div className="staff-pass__brand">
+          <PassBrand look={look} name={name} onDark={!hero && staffHeaderIsDark(look)} />
+        </div>
       </header>
       {children}
       {cue ? (
         <p className="staff-pass__cue" lang={lang}>
-          {cue}
+          <Smartphone aria-hidden size={16} /> {cue}
         </p>
       ) : null}
     </article>

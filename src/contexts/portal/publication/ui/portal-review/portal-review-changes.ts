@@ -138,6 +138,18 @@ export function describeReviewChange(
   switch (change.type) {
     case 'edit': {
       const place = placeOfSubject(change.subject)
+      if (change.omitted) {
+        return {
+          id,
+          glyph: place.glyph,
+          headline: withArea(place.area, [plain('link left out of this version')]),
+          detail: null,
+          actor: actorName(change.actor),
+          at: change.occurredAt,
+          part: null,
+          locale: null,
+        }
+      }
       const line = describePageEditLine(null, {
         kind: 'page_edited',
         subject: change.subject,
@@ -153,7 +165,7 @@ export function describeReviewChange(
         detail: line.detail,
         actor: actorName(change.actor),
         at: change.occurredAt,
-        part: place.part,
+        part: change.subject.area === 'destination' ? null : place.part,
         locale: localeOfSubject(change.subject),
       }
     }
@@ -166,7 +178,7 @@ export function describeReviewChange(
         detail: null,
         actor: actorName(change.actor),
         at: change.occurredAt,
-        part: place.part,
+        part: change.kind === 'approved_destination' ? null : place.part,
         locale: null,
       }
     }
@@ -174,7 +186,7 @@ export function describeReviewChange(
       return reason(
         id,
         'The live page is the earlier design',
-        'Publishing moves guests to the new design.',
+        'Publishing moves guests to the new design. You cannot restore the earlier design.',
       )
     case 'google_destination_moved':
       return reason(

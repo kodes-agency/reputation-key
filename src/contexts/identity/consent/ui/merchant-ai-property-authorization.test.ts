@@ -95,10 +95,10 @@ describe('MerchantAiPropertyAuthorization pending state', () => {
     expect(turnOff(markup)).not.toContain('disabled=""')
   })
 
-  it('leaves the controls live while no command is in flight', () => {
+  it('allows revocation but no acknowledgement while the current notice is collapsed', () => {
     const markup = render({})
 
-    expect(acknowledgement(markup)).not.toContain('disabled=""')
+    expect(acknowledgement(markup)).toContain('disabled=""')
     expect(turnOff(markup)).not.toContain('disabled=""')
   })
 

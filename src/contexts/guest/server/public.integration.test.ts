@@ -445,6 +445,25 @@ describe('private feedback', () => {
     expect(error(response)).toMatchObject(UNAVAILABLE)
   })
 
+  it('accepts an eligible note after a Google relink until the portal is republished', async () => {
+    const { portal, property } = await venue({ skipPrivateRating: true })
+    const visit = await openPortal(harness, portal)
+    await harness.pool().query(
+      `UPDATE properties SET source_epoch = source_epoch + 1,
+        profile_version = profile_version + 1,
+        google_review_destination_source_epoch = source_epoch + 1,
+        google_review_destination_profile_version = profile_version + 1 WHERE id = $1`,
+      [property.id],
+    )
+    const refused = await mutate(visit, selectGoogleReviewFn, base(portal))
+    expect(error(refused)).toMatchObject(UNAVAILABLE)
+    expect(await clickFacts(portal)).toHaveLength(0)
+    const rated = await mutate(visit, submitGuestResponseFn, ratingOf(portal, 2))
+    expect(value(rated)).toMatchObject({ privateFeedbackEligible: true })
+    const noted = await mutate(visit, submitPrivateFeedbackFn, text(portal))
+    expect(value(noted)).toMatchObject({ hasPrivateFeedback: true })
+  })
+
   it('answers a filled honeypot on a note with a decoy and stores nothing', async () => {
     const { portal } = await venue()
     const visit = await openPortal(harness, portal)

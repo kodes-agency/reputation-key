@@ -6,6 +6,7 @@ import type { PortalLastPrintRepository } from './printing/portal-last-print-rep
 import type { PortalPrintWordingRepository } from './printing/portal-print-wording-repository.port.server'
 import type { PortalMediaAssetRepository } from './media/portal-media-asset-repository.port.server'
 import type { PortalPublicationRepository } from './publication/portal-publication-repository.port.server'
+import type { PortalTokenRepository } from './addresses/portal-token-repository.port.server'
 import type { PortalRepository } from './publication/portal-repository.port.server'
 import type { StoragePort } from './application/ports/storage.port'
 import { createPortalPrint } from './printing/create-portal-print.server'
@@ -18,6 +19,7 @@ import type { PropertyCountryReader } from './printing/print-kit-property-countr
 
 export type PortalPrintKitDeps = Readonly<{
   portalRepo: PortalRepository
+  portalTokenRepo: Pick<PortalTokenRepository, 'findResolvableSummaryForPortal'>
   staffPublicApi: StaffPublicApi
   publicationRepo: Pick<
     PortalPublicationRepository,
@@ -68,6 +70,7 @@ export function buildPortalPrintKit(deps: PortalPrintKitDeps) {
       clock: deps.clock,
     }),
     createPortalPrint: createPortalPrint({
+      portalTokenRepo: deps.portalTokenRepo,
       portalRepo: deps.portalRepo,
       staffPublicApi: deps.staffPublicApi,
       publicationRepo: deps.publicationRepo,

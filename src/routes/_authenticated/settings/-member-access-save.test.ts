@@ -24,6 +24,7 @@ const INPUT = {
   responsibleOnPropertyIds: [] as string[],
   responsibleOffPropertyIds: [] as string[],
 }
+const eligibleManagers = [{ userId: 'user-1' }, { userId: 'other-manager' }]
 
 function deps(overrides: Partial<Parameters<typeof createSaveMemberAccess>[0]> = {}) {
   return {
@@ -38,7 +39,8 @@ function deps(overrides: Partial<Parameters<typeof createSaveMemberAccess>[0]> =
       }),
     ),
     listResponsible: vi.fn(async (_input: { data: { propertyId: string } }) => ({
-      assignments: [{ userId: 'other-manager' }],
+      assignments: [{ userId: 'other-manager' }, { userId: 'retired' }],
+      eligibleManagers,
       revision: 4,
     })),
     updateResponsible: vi.fn(
@@ -103,6 +105,7 @@ describe('saveMemberAccess', () => {
     const d = deps({
       listResponsible: vi.fn(async () => ({
         assignments: [{ userId: 'user-1' }, { userId: 'other-manager' }],
+        eligibleManagers,
         revision: 7,
       })),
     })
@@ -124,7 +127,7 @@ describe('saveMemberAccess', () => {
       }),
       listResponsible: vi.fn(async () => {
         order.push('read')
-        return { assignments: [], revision: 1 }
+        return { assignments: [], eligibleManagers, revision: 1 }
       }),
     })
     const save = createSaveMemberAccess(d)
@@ -138,6 +141,7 @@ describe('saveMemberAccess', () => {
     const d = deps({
       listResponsible: vi.fn(async () => ({
         assignments: [{ userId: 'user-1' }],
+        eligibleManagers,
         revision: 2,
       })),
     })
@@ -148,6 +152,24 @@ describe('saveMemberAccess', () => {
     expect(d.updateResponsible).toHaveBeenCalledExactlyOnceWith({
       data: { propertyId: 'a', managerUserIds: ['user-1'], expectedRevision: 2 },
     })
+  })
+
+  it('reports lost eligibility without replacing the other recipients', async () => {
+    const d = deps({
+      listResponsible: vi.fn(async () => ({
+        assignments: [{ userId: 'other-manager' }],
+        eligibleManagers: [{ userId: 'other-manager' }],
+        revision: 5,
+      })),
+    })
+    const result = await createSaveMemberAccess(d)({
+      ...INPUT,
+      responsibleOnPropertyIds: ['a'],
+    })
+    expect(d.updateResponsible).not.toHaveBeenCalled()
+    expect(result.responsibilityFailures).toEqual([
+      { propertyId: 'a', code: 'responsible_manager_ineligible' },
+    ])
   })
 
   it('reports the properties whose responsibility could not be saved, with why, and saves the rest', async () => {
@@ -221,7 +243,8 @@ describe('saveMemberAccess', () => {
     let attempts = 0
     const d = deps({
       listResponsible: vi.fn(async () => ({
-        assignments: [{ userId: 'other-manager' }],
+        assignments: [{ userId: 'other-manager' }, { userId: 'lost-access' }],
+        eligibleManagers,
         revision: ++attempts === 1 ? 4 : 5,
       })),
       updateResponsible: vi.fn(
@@ -294,9 +317,12 @@ describe('saveMemberAccess', () => {
 
 describe('responsibilityFailureReason', () => {
   it.each([
-    ['revision_conflict', 'its Responsible managers changed while you were saving'],
-    ['forbidden', 'you cannot change its Responsible managers'],
-    ['responsible_manager_ineligible', 'they cannot be its Responsible manager'],
+    ['revision_conflict', 'review alert recipients changed while you were saving'],
+    ['forbidden', 'you cannot change review alerts here'],
+    [
+      'responsible_manager_ineligible',
+      'a selected manager can no longer receive review alerts here',
+    ],
     ['property_not_found', 'it is no longer available'],
     ['property_not_active', 'it is no longer available'],
   ])('says why for %s', (code, reason) => {

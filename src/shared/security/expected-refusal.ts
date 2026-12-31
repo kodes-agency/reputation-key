@@ -17,3 +17,25 @@ export function isExpectedRefusal(error: unknown): boolean {
   const status = httpStatus(error)
   return status !== undefined && status < 500
 }
+
+/** The session lost its organization. Other 400/409 errors do not revoke access. */
+export function isOrganizationSessionChange(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null | undefined)?.code
+  return code === 'no_active_org' || code === 'organization_membership_conflict'
+}
+
+export function isReadAccessRefusal(error: unknown): boolean {
+  const status = httpStatus(error)
+  return status === 401 || status === 403 || isOrganizationSessionChange(error)
+}
+
+/** Unmount an editor if access ended or the record is no longer available.
+ * A failed background refresh alone can keep its unsaved choices. */
+export function isUnavailableRead(error: unknown): boolean {
+  const status = httpStatus(error)
+  // A failed property lookup also returns 403. Retry the read and keep an
+  // existing draft until the server can decide whether access has ended.
+  if (status === 403 && (error as { code?: unknown }).code === 'policy_unavailable')
+    return false
+  return isReadAccessRefusal(error) || status === 404 || status === 410
+}

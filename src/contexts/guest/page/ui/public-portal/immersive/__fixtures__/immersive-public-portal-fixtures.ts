@@ -25,7 +25,8 @@ export const NONCE = '11111111-1111-4111-8111-111111111111'
 export const SERVED_AT = '2026-10-01T12:00:00.000Z'
 const own = (value: string) => ({ value, fallbackFrom: null }) as const
 
-export const [EN_PACK, BG_PACK] = PACKS as [(typeof PACKS)[0], (typeof PACKS)[1]]
+export const EN_PACK = PACKS.find((pack) => pack.locale === 'en')!
+export const BG_PACK = PACKS.find((pack) => pack.locale === 'bg')!
 
 export const IMMERSIVE: PublicImmersiveLoaderData = {
   timeZone: 'Europe/Sofia',

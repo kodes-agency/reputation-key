@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
-import { ArrowDownUp, Search } from 'lucide-react'
+import { ArrowDownUp, Search, Rows2, Rows4 } from 'lucide-react'
 import { Button } from '#/components/ui/button'
-import { ButtonGroup } from '#/components/ui/button-group'
+import { SegmentedControl } from '#/components/ui/segmented-control'
+import { SearchField } from '#/components/ui/search-field'
 import {
   Select,
   SelectContent,
@@ -21,6 +22,7 @@ type Props = Readonly<{
   /** The queue in view: it decides which filters are offered. */
   queue: InboxQueue
   queueLabel: string
+  finding?: ReactNode
   scopeLabel: string
   /** Replaces the plain scope line when the scope can be changed from here. */
   scopeControl?: ReactNode
@@ -39,10 +41,13 @@ type Props = Readonly<{
   onClearFilters: () => void
   onStartSelection?: () => void
   isCompactLayout?: boolean
+  compactRows?: boolean
+  onCompactRowsChange?: (compact: boolean) => void
   selectionToolbar?: ReactNode
 }>
 
 type ControlsProps = Readonly<{
+  rowSpacing?: ReactNode
   queue: InboxQueue
   filters: InboxListFilterValues
   sort: InboxSort
@@ -80,6 +85,7 @@ function SelectButton({ className, onClick }: SelectButtonProps) {
  */
 function PhoneControls({
   queue,
+  rowSpacing,
   filters,
   sort,
   totalCount,
@@ -102,6 +108,7 @@ function PhoneControls({
       </IconButton>
       <InboxFilterSheet
         queue={queue}
+        rowSpacing={rowSpacing}
         filters={filters}
         sort={sort}
         totalCount={totalCount}
@@ -117,66 +124,23 @@ function PhoneControls({
   )
 }
 
-/** Tablet and desktop bar: 32px controls, the filter popover and the sort select. */
-function WideControls({
-  queue,
-  filters,
+function SortReviews({
   sort,
-  onOpenSearch,
-  onFiltersChange,
   onSortChange,
-  onStartSelection,
-}: ControlsProps) {
+}: Pick<ControlsProps, 'sort' | 'onSortChange'>) {
   return (
-    <>
-      <IconButton variant="ghost" size="icon-sm" label="Search" onClick={onOpenSearch}>
-        <Search />
-      </IconButton>
-      <ButtonGroup>
-        <InboxFilterPopover queue={queue} value={filters} onChange={onFiltersChange} />
-        <Select value={sort} onValueChange={(value) => onSortChange(value as InboxSort)}>
-          <SelectTrigger size="sm" aria-label="Sort reviews">
-            <ArrowDownUp className="size-4" aria-hidden="true" />
-            <span>{sort === 'newest' ? 'Newest' : 'Oldest'}</span>
-          </SelectTrigger>
-          <SelectContent position="popper">
-            <SelectGroup>
-              <SelectItem value="newest">Newest</SelectItem>
-              <SelectItem value="oldest">Oldest</SelectItem>
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      </ButtonGroup>
-      {onStartSelection && (
-        <SelectButton className="h-8 px-2" onClick={onStartSelection} />
-      )}
-    </>
-  )
-}
-
-/** The phone's bar or the wide one: `isMobile` is `useIsMobile`'s answer. */
-function HeaderControls({
-  isMobile,
-  totalCount,
-  isLoading,
-  onClearFilters,
-  ...controls
-}: ControlsProps &
-  Readonly<{
-    isMobile: boolean
-    totalCount: number
-    isLoading: boolean
-    onClearFilters: () => void
-  }>) {
-  return isMobile ? (
-    <PhoneControls
-      {...controls}
-      totalCount={totalCount}
-      isLoading={isLoading}
-      onClearFilters={onClearFilters}
-    />
-  ) : (
-    <WideControls {...controls} />
+    <Select value={sort} onValueChange={(value) => onSortChange(value as InboxSort)}>
+      <SelectTrigger size="sm" aria-label="Sort reviews">
+        <ArrowDownUp className="size-4" aria-hidden="true" />
+        <span>{sort === 'newest' ? 'Newest' : 'Oldest'}</span>
+      </SelectTrigger>
+      <SelectContent position="popper">
+        <SelectGroup>
+          <SelectItem value="newest">Newest</SelectItem>
+          <SelectItem value="oldest">Oldest</SelectItem>
+        </SelectGroup>
+      </SelectContent>
+    </Select>
   )
 }
 
@@ -199,7 +163,9 @@ function QueueHeading({
   return (
     <div className="min-w-0 flex-1">
       <div className="flex min-w-0 items-center gap-2">
-        <h1 className="truncate text-sm font-semibold max-md:sr-only">{queueLabel}</h1>
+        <h1 className="truncate text-lg font-semibold tracking-tight max-md:sr-only">
+          {queueLabel}
+        </h1>
         <span className="text-xs tabular-nums text-muted-foreground max-md:hidden">
           {isLoading ? <span aria-hidden="true">–</span> : totalCount}
         </span>
@@ -213,6 +179,83 @@ function QueueHeading({
   )
 }
 
+function RowSpacing({
+  isMobile,
+  compact,
+  onChange,
+}: Readonly<{
+  isMobile: boolean
+  compact: boolean
+  onChange: (compact: boolean) => void
+}>) {
+  return (
+    <SegmentedControl
+      aria-label="Row spacing"
+      value={compact ? 'compact' : 'roomy'}
+      onValueChange={(value) => onChange(value === 'compact')}
+      options={[
+        {
+          value: 'roomy',
+          label: isMobile ? 'Roomy' : '',
+          accessibleLabel: 'Roomy rows',
+          icon: <Rows2 className="size-4" aria-hidden />,
+        },
+        {
+          value: 'compact',
+          label: isMobile ? 'Compact' : '',
+          accessibleLabel: 'Compact rows',
+          icon: <Rows4 className="size-4" aria-hidden />,
+        },
+      ]}
+    />
+  )
+}
+
+type QueueHeaderProps = Props &
+  Readonly<{
+    heading: ReactNode
+    spacing: ReactNode
+  }>
+
+function DesktopListHeader({
+  heading,
+  spacing,
+  queue,
+  sort,
+  filters,
+  searchQ,
+  onSearchChange,
+  onSortChange,
+  onFiltersChange,
+  onStartSelection,
+}: QueueHeaderProps) {
+  return (
+    <header data-inbox-list-header className="shrink-0 px-4">
+      <div className="flex min-w-0 items-center gap-2 border-b py-4">
+        {heading}
+        <SortReviews sort={sort} onSortChange={onSortChange} />
+        {onStartSelection ? (
+          <SelectButton className="h-8 px-2" onClick={onStartSelection} />
+        ) : null}
+      </div>
+      <div className="flex min-w-0 items-center gap-2 py-2">
+        <div className="flex min-w-0 flex-1">
+          <SearchField
+            label="Search reviews"
+            value={searchQ ?? ''}
+            onValueChange={(next) => onSearchChange(next || undefined)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') onSearchChange(undefined)
+            }}
+          />
+        </div>
+        <InboxFilterPopover queue={queue} value={filters} onChange={onFiltersChange} />
+        {spacing}
+      </div>
+    </header>
+  )
+}
+
 /**
  * Search and the selection toolbar take the whole header over, the drawn heading with
  * it. The page keeps its one h1 (FRAME-10), read and not drawn.
@@ -220,32 +263,30 @@ function QueueHeading({
 const takesHeaderOver = (selectionToolbar: ReactNode, searchVisible: boolean) =>
   (selectionToolbar ?? null) !== null || searchVisible
 
-export function InboxListHeader({
-  queue,
+function ListToolbar({
+  heading,
+  spacing,
   queueLabel,
-  scopeLabel,
-  scopeControl,
-  totalCount,
-  queueTotal,
+  selectionToolbar,
+  searchVisible,
+  setSearchOpen,
   searchQ,
+  totalCount,
+  isLoading = false,
+  queueTotal,
+  onSearchChange,
+  queue,
   filters,
   sort,
-  isLoading = false,
-  onSearchChange,
   onFiltersChange,
   onSortChange,
   onClearFilters,
   onStartSelection,
-  isCompactLayout = false,
-  selectionToolbar,
-}: Props) {
-  const [searchOpen, setSearchOpen] = useState(false)
-  const isMobile = useIsMobile()
-  const searchVisible = searchOpen || searchQ !== undefined
-  const openSearch = () => setSearchOpen(true)
-  // Only the compact layout offers the Select button.
-  const startSelection = isCompactLayout ? onStartSelection : undefined
-
+}: QueueHeaderProps &
+  Readonly<{
+    searchVisible: boolean
+    setSearchOpen: (open: boolean) => void
+  }>) {
   return (
     <header
       data-inbox-list-header
@@ -266,28 +307,81 @@ export function InboxListHeader({
           />
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            <QueueHeading
-              queueLabel={queueLabel}
-              scopeLabel={scopeLabel}
-              scopeControl={scopeControl}
-              totalCount={totalCount}
-              isLoading={isLoading}
-            />
-            <HeaderControls
-              isMobile={isMobile}
+            {heading}
+            <PhoneControls
+              rowSpacing={spacing}
               queue={queue}
               filters={filters}
               sort={sort}
               totalCount={totalCount}
               isLoading={isLoading}
-              onOpenSearch={openSearch}
+              onOpenSearch={() => setSearchOpen(true)}
               onFiltersChange={onFiltersChange}
               onSortChange={onSortChange}
               onClearFilters={onClearFilters}
-              onStartSelection={startSelection}
+              onStartSelection={onStartSelection}
             />
           </div>
         ))}
     </header>
+  )
+}
+
+export function InboxListHeader(props: Props) {
+  const {
+    finding,
+    queueLabel,
+    scopeLabel,
+    scopeControl,
+    totalCount,
+    isLoading = false,
+    selectionToolbar,
+    compactRows = false,
+    onCompactRowsChange,
+    isCompactLayout,
+    onStartSelection,
+  } = props
+  const [searchOpen, setSearchOpen] = useState(false)
+  const isMobile = useIsMobile()
+  if (finding && !selectionToolbar)
+    return (
+      <header
+        data-inbox-list-header
+        className="flex flex-col items-start border-b px-4 py-2"
+      >
+        {finding}
+        <h1 className="text-sm font-semibold">
+          {queueLabel}
+          {!isLoading && totalCount > 0 ? ' · ' + totalCount : ''}
+        </h1>
+        <p className="text-xs text-muted-foreground">{scopeLabel}</p>
+      </header>
+    )
+  // Only the compact layout offers the Select button.
+  const startSelection = isCompactLayout ? onStartSelection : undefined
+  const spacing = onCompactRowsChange ? (
+    <RowSpacing
+      isMobile={isMobile}
+      compact={compactRows}
+      onChange={onCompactRowsChange}
+    />
+  ) : null
+  const heading = (
+    <QueueHeading
+      queueLabel={queueLabel}
+      scopeLabel={scopeLabel}
+      scopeControl={scopeControl}
+      totalCount={totalCount}
+      isLoading={isLoading}
+    />
+  )
+  const queueHeader = { ...props, heading, spacing, onStartSelection: startSelection }
+  if (!isMobile && !selectionToolbar) return <DesktopListHeader {...queueHeader} />
+  return (
+    <ListToolbar
+      {...queueHeader}
+      searchVisible={searchOpen || props.searchQ !== undefined}
+      setSearchOpen={setSearchOpen}
+    />
   )
 }

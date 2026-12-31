@@ -1,10 +1,7 @@
-import { RegionError } from '#/components/ui/region-error'
 import { InboxDetailContent } from '#/contexts/reputation/inbox/ui/inbox-detail-content'
-import { InboxDetailPending } from '#/contexts/reputation/inbox/ui/inbox-detail-pending'
 import { InboxDetailHeader } from '#/contexts/reputation/inbox/ui/inbox-detail-header'
 import type { InboxItem } from '#/contexts/reputation/public-api'
 import type { useInboxDetail } from '#/contexts/reputation/inbox/ui/use-inbox-detail'
-import { isCaseToolbarShown } from './inbox-case-toolbar-props'
 
 type DetailState = ReturnType<typeof useInboxDetail>
 
@@ -38,25 +35,7 @@ export function InboxDetailPanel({
         />
       )}
 
-      {/* The same predicate the `e` shortcut asks (`inbox-case-toolbar-props.ts`),
-          so the key can never reach an Escalate this branch has not rendered.
-          `!currentItem` only narrows the type for the content branch. */}
-      {!isCaseToolbarShown(detailState) || !currentItem ? (
-        detailState.error ? (
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-            <RegionError
-              size="compact"
-              message={detailState.error}
-              onRetry={() => detailState.refetch()}
-              retrying={detailState.retrying}
-            />
-          </div>
-        ) : (
-          <InboxDetailPending />
-        )
-      ) : (
-        <InboxDetailContent currentItem={currentItem} detailState={detailState} />
-      )}
+      <InboxDetailContent currentItem={currentItem} detailState={detailState} />
     </div>
   )
 }

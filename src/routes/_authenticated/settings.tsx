@@ -1,16 +1,42 @@
-// Settings layout route — renders within the authenticated layout's SidebarProvider.
-// The authenticated layout swaps to SettingsSidebar when on /settings/* routes.
 import { createFileRoute, Outlet } from '@tanstack/react-router'
+import { useSuspenseQuery } from '@tanstack/react-query'
 import { PageShell } from '#/components/layout/page-shell'
+import { SectionNavLayout } from '#/components/ui/section-nav-layout'
+import { WorkspaceSettingsNav } from '#/components/layout/workspace-settings-nav'
+import { useWorkspaceProperty } from '#/components/layout/workspace-property'
+import { partitionWorkspaceProperties } from '#/contexts/property/lifecycle/ui/property-workspace'
+import { propertiesQuery } from '#/routes/-queries/route-queries'
+import { hasRole } from '#/shared/domain/roles'
 
 export const Route = createFileRoute('/_authenticated/settings')({
   component: SettingsLayout,
 })
 
 function SettingsLayout() {
+  const { role } = Route.useRouteContext()
+  if (!hasRole(role, 'PropertyManager'))
+    return (
+      <PageShell tier="narrow">
+        <Outlet />
+      </PageShell>
+    )
+  return <ManagerSettings />
+}
+
+function ManagerSettings() {
+  const { data } = useSuspenseQuery(propertiesQuery)
+  const properties = partitionWorkspaceProperties(data.properties).workspace
+  const property = useWorkspaceProperty(properties)
   return (
-    <PageShell tier="narrow">
-      <Outlet />
+    <PageShell tier="dashboard">
+      <SectionNavLayout frame="inline">
+        <WorkspaceSettingsNav property={property} propertyCount={properties.length} />
+        <div className="min-w-0">
+          <PageShell tier="narrow">
+            <Outlet />
+          </PageShell>
+        </div>
+      </SectionNavLayout>
     </PageShell>
   )
 }

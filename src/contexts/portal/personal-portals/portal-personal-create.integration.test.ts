@@ -3,8 +3,32 @@
 // the managers and print words it inherits). A refusal must leave every row and
 // outbox fact as it was.
 
+import { randomUUID } from 'node:crypto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDb } from '#/shared/db'
+import {
+  blockedStatements,
+  waitForDatabaseCondition,
+  withTriggerLockGate,
+} from '#/shared/db/testing/lock-gate'
+import { createPortalHealthReconciliationStore } from '../health/portal-health-reconciliation-store.server'
+import { createPortalResponsibleManagerRepository } from '../responsibility/portal-responsible-manager-repository.server'
+import { portalId } from '#/shared/domain/ids'
+import { createPortalRatingGoalGuard } from '#/contexts/reporting/monthly-goals/portal-rating-goal-guard.server'
+import {
+  seedVerifiedPortalDestination,
+  WORKING_COPY_DESTINATION,
+} from '../publication/portal-working-copy-seed.test-fixtures'
+import { republishFromSource } from '../publication/portal-working-copy-publish.test-fixtures'
+import {
+  disablePortal,
+  publishPortal,
+  updatePortalSettings,
+} from '../publication/portal-intents.server'
+import { reviewedPublicationDigest } from '../publication/portal-publication-snapshot.server'
+import { createPortalPublicationRepository } from '../publication/portal-publication-repository.server'
+import { createPortalTokenRepository } from '../addresses/portal-token-repository.server'
+import { createPortalLookRepository } from '../look/portal-look-repository.server'
 import { setupIntegrationDb } from '#/shared/testing/integration-helpers'
 import { buildPersonalPortalUseCases } from '../build-personal-portals'
 import { assertPersonalPropertySource } from './personal-portal-property-source.server'
@@ -19,6 +43,7 @@ import {
   seedCreationGroup,
   seedCreationPortal,
   seedCreationResponsibleManager,
+  seedCreationToken,
 } from '../infrastructure/testing/portal-creation-world'
 import {
   CREATOR,
@@ -192,6 +217,295 @@ describe.sequential('createPersonalPortal', () => {
     )
     expect(source).toMatchObject({ id: RECEPTION, omittedLinks: [] })
   })
+
+  it('requires a new review before a staff page can copy a relinked Google-first Portal', async () => {
+    await seedReception({ skipPrivateRating: true })
+    const deps = worldDeps()
+    const destination = { ...WORKING_COPY_DESTINATION, profileVersion: 2 }
+    await seedVerifiedPortalDestination(getPool(), PROPERTY, destination)
+    const relinked = {
+      ...deps,
+      propertyGoogleReviewDestinationApi: {
+        getGoogleReviewDestination: async () => destination,
+      },
+    }
+    const input = { propertyId: PROPERTY, sourcePortalId: RECEPTION }
+    await expect(checkPersonalPortalSource(relinked)(input, ctx)).rejects.toMatchObject({
+      code: 'source_has_unpublished_changes',
+    })
+    await expect(
+      createPersonalPortal(relinked)({ ...newPerson, ...input }, ctx),
+    ).rejects.toMatchObject({
+      code: 'source_has_unpublished_changes',
+    })
+    expect(await portalCount()).toBe(1)
+
+    const source = portalId(RECEPTION)
+    const working = await deps.publicationRepo.loadWorkingCopy(ORG_A, source)
+    await republishFromSource(
+      { organizationId: ORG_A, propertyId: PROPERTY, portalId: source },
+      working!,
+      createPortalRatingGoalGuard(),
+      destination,
+    )
+    await createPersonalPortal(relinked)({ ...newPerson, ...input }, ctx)
+    expect(await portalCount()).toBe(2)
+  })
+
+  const issueReservedCode = () =>
+    seedCreationToken({
+      organizationId: ORG_A,
+      propertyId: PROPERTY,
+      portalId: RESERVED,
+      tokenId: 'c2a70000-0000-4000-8000-000000000001',
+      identifier: 'personal-page-code',
+    })
+
+  const staffPublicationDeps = (deps: ReturnType<typeof worldDeps>) => ({
+    ...deps,
+    publicationRepo: createPortalPublicationRepository(getDb()),
+    ratingGoalGuard: { findRunningRatingGoalBlock: async () => null },
+    idGen: randomUUID,
+    portalTokenRepo: createPortalTokenRepository(getDb()),
+  })
+
+  it.each(['health reconciliation', 'manager release'])(
+    'publishes a staff copy while %s locks the same Portals in ID order',
+    async (work) => {
+      const pool = getPool()
+      const deps = worldDeps()
+      await seedReception()
+      await seedCreationResponsibleManager(pool, {
+        organizationId: ORG_A,
+        propertyId: PROPERTY,
+        portalId: RECEPTION,
+        userId: CREATOR,
+      })
+      const input = { ...newPerson, sourcePortalId: RECEPTION }
+      await createPersonalPortal(deps)(input, ctx)
+      await issueReservedCode()
+      const publish = publishPortal(staffPublicationDeps(deps))
+      const eventId = (
+        await pool.query<{ id: string }>(
+          'SELECT id FROM outbox_events WHERE organization_id = $1 LIMIT 1',
+          [ORG_A],
+        )
+      ).rows[0]?.id
+      if (!eventId) throw new Error('Expected the staff setup outbox event')
+      const at = new Date(CLOCK.getTime() + 1000)
+      await withTriggerLockGate(
+        pool,
+        {
+          name: 'gate_staff_copy_publish',
+          table: 'portals',
+          event: 'UPDATE',
+          when: `NEW.id = '${RESERVED}' AND NEW.publication_state = 'published'`,
+          lockClass: 92805,
+          lockObject: 1,
+        },
+        async (gate) => {
+          const publishing = gate.track(publish(input, ctx))
+          await gate.waitForQueued('staff copy publication')
+          const other: Promise<unknown> =
+            work === 'manager release'
+              ? createPortalResponsibleManagerRepository(getDb()).releaseForUser({
+                  organizationId: ORG_A,
+                  userId: CREATOR,
+                  at,
+                  endReason: 'manager_offboarded',
+                })
+              : createPortalHealthReconciliationStore(getDb(), {
+                  clock: () => at,
+                  idGen: randomUUID,
+                }).reconcile({
+                  eventId,
+                  consumerName: 'portal.reconcile-health-dependencies',
+                  organizationId: ORG_A,
+                  propertyId: PROPERTY,
+                  portalId: null,
+                  sourceVersion: `${eventId}:property`,
+                  occurredAt: at,
+                })
+          gate.track(other)
+          await waitForDatabaseCondition(
+            work,
+            async () =>
+              (await blockedStatements(pool, '%from "portals"%order by%for update%')) > 0,
+          )
+          await gate.commit()
+          await Promise.all([publishing, other])
+        },
+      )
+    },
+  )
+
+  it.each(['Portal', 'Property'])(
+    'keeps a disabled %s copy paused when staff setup retries',
+    async (source) => {
+      const deps = worldDeps()
+      if (source === 'Portal') await seedReception()
+      const sourcePortalId = source === 'Portal' ? RECEPTION : undefined
+      const created = await createPersonalPortal(deps)(
+        { ...newPerson, sourcePortalId },
+        ctx,
+      )
+      await issueReservedCode()
+      const publicationDeps = staffPublicationDeps(deps)
+      const { publicationRepo } = publicationDeps
+      const publish = publishPortal(publicationDeps)
+      const draft = await publicationRepo.loadWorkingCopy(ORG_A, created.id)
+      const reviewedDigest = reviewedPublicationDigest(draft!, WORKING_COPY_DESTINATION)!
+      await publish({ portalId: RESERVED, reviewedDigest }, ctx)
+      await disablePortal(publicationDeps)({ portalId: RESERVED }, ctx)
+      const before = await outboxCount()
+
+      const retry = {
+        portalId: RESERVED,
+        sourcePortalId,
+        creationDigest: created.creationDigest,
+      }
+      await expect(publish(retry, ctx)).rejects.toMatchObject({
+        code: 'personal_portal_review_required',
+      })
+      expect(await publicationRepo.findActiveForPortal(ORG_A, created.id)).toBeNull()
+      expect(await outboxCount()).toBe(before)
+
+      await publish({ portalId: RESERVED, reviewedDigest }, ctx)
+      await expect(publish(retry, ctx)).resolves.toMatchObject({
+        publicationState: 'published',
+      })
+    },
+  )
+
+  it.each(['rating', 'layout', 'unchanged'])(
+    'checks the original property page before staff publication (%s)',
+    async (edit) => {
+      const deps = worldDeps()
+      const created = await createPersonalPortal(deps)(newPerson, ctx)
+      await issueReservedCode()
+      const publicationDeps = staffPublicationDeps(deps)
+      const { publicationRepo } = publicationDeps
+      const publish = publishPortal(publicationDeps)
+      const input = { portalId: RESERVED }
+      const first = { ...input, creationDigest: created.creationDigest }
+      if (edit === 'rating') {
+        await updatePortalSettings(publicationDeps)(
+          { portalId: RESERVED, skipPrivateRating: true },
+          ctx,
+        )
+      } else if (edit === 'layout') {
+        await createPortalLookRepository(getDb()).savePortalLookPart({
+          organizationId: ORG_A,
+          propertyId: PROPERTY,
+          portalId: portalId(RESERVED),
+          change: { group: 'layout', value: 'studio' },
+          actorUserId: CREATOR,
+          at: CLOCK,
+        })
+      }
+      if (edit === 'unchanged') {
+        await expect(publish(first, ctx)).resolves.toMatchObject({
+          publicationState: 'published',
+        })
+      } else {
+        await expect(publish(first, ctx)).rejects.toMatchObject({
+          code: 'personal_portal_review_required',
+        })
+        const resumed = await createPersonalPortal(deps)(newPerson, ctx)
+        expect(resumed.creationDigest).toBeUndefined()
+        await expect(publish(input, ctx)).rejects.toMatchObject({
+          code: 'personal_portal_review_required',
+        })
+        expect(
+          await publicationRepo.findActiveForPortal(ORG_A, portalId(RESERVED)),
+        ).toBeNull()
+        const draft = await publicationRepo.loadWorkingCopy(ORG_A, portalId(RESERVED))
+        const reviewedDigest = reviewedPublicationDigest(
+          draft!,
+          WORKING_COPY_DESTINATION,
+        )!
+        await publish({ portalId: RESERVED, reviewedDigest }, ctx)
+      }
+      await expect(publish(input, ctx)).resolves.toMatchObject({
+        publicationState: 'published',
+      })
+    },
+  )
+
+  it.each(['a relink', 'an inherited layout change', 'a relink and a staff page edit'])(
+    'cannot activate a staff copy after %s until its source has been reviewed again',
+    async (change) => {
+      await seedReception()
+      const deps = worldDeps()
+      const input = { ...newPerson, sourcePortalId: RECEPTION }
+      await createPersonalPortal(deps)(input, ctx)
+      await issueReservedCode()
+      const relinked = change !== 'an inherited layout change'
+      const destination = relinked
+        ? { ...WORKING_COPY_DESTINATION, profileVersion: 2 }
+        : WORKING_COPY_DESTINATION
+      if (relinked) {
+        await seedVerifiedPortalDestination(getPool(), PROPERTY, destination)
+      } else {
+        await getPool().query(
+          "UPDATE property_portal_brand_profiles SET guest_layout='studio' WHERE property_id=$1",
+          [PROPERTY],
+        )
+      }
+      const publicationDeps = {
+        ...staffPublicationDeps(deps),
+        propertyGoogleReviewDestinationApi: {
+          getGoogleReviewDestination: async () => destination,
+        },
+      }
+      const { publicationRepo } = publicationDeps
+      const publish = publishPortal(publicationDeps)
+      const before = await outboxCount()
+      await expect(publish(input, ctx)).rejects.toMatchObject({
+        code: 'source_has_unpublished_changes',
+      })
+      expect(
+        await publicationRepo.findActiveForPortal(ORG_A, portalId(RESERVED)),
+      ).toBeNull()
+      expect(await outboxCount()).toBe(before)
+
+      const edited = change === 'a relink and a staff page edit'
+      if (edited) {
+        await updatePortalSettings(publicationDeps)(
+          { portalId: RESERVED, skipPrivateRating: true },
+          ctx,
+        )
+      }
+      const source = portalId(RECEPTION)
+      const working = await publicationRepo.loadWorkingCopy(ORG_A, source)
+      await republishFromSource(
+        { organizationId: ORG_A, propertyId: PROPERTY, portalId: source },
+        working!,
+        createPortalRatingGoalGuard(),
+        destination,
+      )
+      if (edited) {
+        await expect(publish(input, ctx)).rejects.toMatchObject({
+          code: 'personal_portal_review_required',
+        })
+        expect(
+          await publicationRepo.findActiveForPortal(ORG_A, portalId(RESERVED)),
+        ).toBeNull()
+        const draft = await publicationRepo.loadWorkingCopy(ORG_A, portalId(RESERVED))
+        expect(draft?.skipPrivateRating).toBe(true)
+        const reviewedDigest = reviewedPublicationDigest(draft!, destination)!
+        await publish({ portalId: RESERVED, reviewedDigest }, ctx)
+      }
+      await expect(publish(input, ctx)).resolves.toMatchObject({
+        publicationState: 'published',
+      })
+      if (!relinked) {
+        expect(
+          await publicationRepo.findActiveForPortal(ORG_A, portalId(RESERVED)),
+        ).toMatchObject({ configuration: { presentation: { layout: 'studio' } } })
+      }
+    },
+  )
 
   it.each([
     [

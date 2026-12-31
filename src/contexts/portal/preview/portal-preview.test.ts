@@ -138,6 +138,7 @@ function draft(options: DraftOptions = {}): PortalPreview {
     ],
   })
   return buildDraftPortalPreview({
+    googleReviewAvailable: true,
     portal,
     linktree,
     profile: PROFILE,
@@ -183,6 +184,7 @@ function draftWithSpaDestination(
     sortKey: 'a1',
   })
   return buildDraftPortalPreview({
+    googleReviewAvailable: true,
     portal,
     linktree: buildPortalLinktreeView({
       servableImageIds: new Set<string>(),
@@ -217,6 +219,7 @@ function draftWithTilePhoto(imageAssetId: string | null, isServable = true) {
     imageAssetId: imageAssetId as never,
   })
   return buildDraftPortalPreview({
+    googleReviewAvailable: true,
     portal,
     linktree: buildPortalLinktreeView({
       servableImageIds: new Set(imageAssetId && isServable ? [imageAssetId] : []),
@@ -615,16 +618,19 @@ describe('buildDraftPortalPreview', () => {
   })
 })
 
+const allApproved = {
+  googleReviewAvailable: true,
+  approvedUris: new Set([
+    'https://harbor.example.com/menu',
+    'https://harbor.example.com/spa',
+  ]),
+}
+
 describe('buildLivePortalPreview', () => {
   const snapshot = immersiveSnapshot()
-  const allApproved = new Set(
-    snapshot.configuration.schemaVersion === 3
-      ? ['https://harbor.example.com/menu', 'https://harbor.example.com/spa']
-      : [],
-  )
 
   it('presents the verified version in every language it was published in', () => {
-    const outcome = buildLivePortalPreview({ snapshot, approvedUris: allApproved })
+    const outcome = buildLivePortalPreview({ snapshot, ...allApproved })
 
     expect(outcome.status).toBe('ready')
     if (outcome.status !== 'ready') return
@@ -646,6 +652,7 @@ describe('buildLivePortalPreview', () => {
 
   it('leaves out a tile whose approval has lapsed, as the guest page does', () => {
     const outcome = buildLivePortalPreview({
+      googleReviewAvailable: true,
       snapshot,
       approvedUris: new Set(['https://harbor.example.com/menu']),
     })
@@ -661,7 +668,7 @@ describe('buildLivePortalPreview', () => {
       immersiveConfiguration({ linktree: { enabled: false } }),
     )
 
-    const outcome = buildLivePortalPreview({ snapshot: off, approvedUris: allApproved })
+    const outcome = buildLivePortalPreview({ snapshot: off, ...allApproved })
 
     if (outcome.status !== 'ready') throw new Error('expected a preview')
     expect(experienceOf(outcome.preview, 'en')).toMatchObject({
@@ -671,7 +678,7 @@ describe('buildLivePortalPreview', () => {
   })
 
   it('never puts an address or an asset id into the preview', () => {
-    const outcome = buildLivePortalPreview({ snapshot, approvedUris: allApproved })
+    const outcome = buildLivePortalPreview({ snapshot, ...allApproved })
 
     const json = JSON.stringify(outcome)
     expect(json).not.toContain('harbor.example.com/menu')
@@ -679,7 +686,7 @@ describe('buildLivePortalPreview', () => {
   })
 
   it('has no photo to show for an image nothing says may be served', () => {
-    const outcome = buildLivePortalPreview({ snapshot, approvedUris: allApproved })
+    const outcome = buildLivePortalPreview({ snapshot, ...allApproved })
 
     if (outcome.status !== 'ready') throw new Error('expected a preview')
     expect(experienceOf(outcome.preview, 'en').brand).toMatchObject({
@@ -691,7 +698,7 @@ describe('buildLivePortalPreview', () => {
   it('shows the photo and logo of the live version when their addresses are given, and none that were not', () => {
     const outcome = buildLivePortalPreview({
       snapshot,
-      approvedUris: allApproved,
+      ...allApproved,
       mediaUrls: {
         [IMMERSIVE_HERO_ASSET_ID]: '/api/public/portal-media/hero',
         [IMMERSIVE_LOGO_ASSET_ID]: '/api/public/portal-media/logo',
@@ -714,9 +721,7 @@ describe('buildLivePortalPreview', () => {
       links: [{ ...first, texts: onlyEnglish }, ...rest],
     })
 
-    expect(
-      buildLivePortalPreview({ snapshot: broken, approvedUris: allApproved }),
-    ).toEqual({
+    expect(buildLivePortalPreview({ snapshot: broken, ...allApproved })).toEqual({
       status: 'unavailable',
       source: 'live',
       reason: 'incomplete',
@@ -729,9 +734,7 @@ describe('buildLivePortalPreview', () => {
       configuration: { ...snapshot.configuration, schemaVersion: 2 },
     } as unknown as typeof snapshot
 
-    expect(
-      buildLivePortalPreview({ snapshot: legacy, approvedUris: allApproved }),
-    ).toEqual({
+    expect(buildLivePortalPreview({ snapshot: legacy, ...allApproved })).toEqual({
       status: 'unavailable',
       source: 'live',
       reason: 'earlier_design',
@@ -741,13 +744,8 @@ describe('buildLivePortalPreview', () => {
 
 describe('buildVersionPortalPreview', () => {
   const snapshot = immersiveSnapshot()
-  const allApproved = new Set([
-    'https://harbor.example.com/menu',
-    'https://harbor.example.com/spa',
-  ])
-
   it('presents a published version as a version, naming which one', () => {
-    const outcome = buildVersionPortalPreview({ snapshot, approvedUris: allApproved })
+    const outcome = buildVersionPortalPreview({ snapshot, ...allApproved })
 
     if (outcome.status !== 'ready') throw new Error('expected a preview')
     expect(outcome.preview).toMatchObject({
@@ -763,6 +761,7 @@ describe('buildVersionPortalPreview', () => {
 
   it('draws only the tiles guests would be served if the version were live now', () => {
     const outcome = buildVersionPortalPreview({
+      googleReviewAvailable: true,
       snapshot,
       approvedUris: new Set(['https://harbor.example.com/menu']),
     })
@@ -779,15 +778,15 @@ describe('buildVersionPortalPreview', () => {
       configuration: { ...snapshot.configuration, schemaVersion: 2 },
     } as unknown as typeof snapshot
 
-    expect(
-      buildVersionPortalPreview({ snapshot: legacy, approvedUris: allApproved }),
-    ).toEqual({ status: 'unavailable', source: 'version', reason: 'earlier_design' })
+    expect(buildVersionPortalPreview({ snapshot: legacy, ...allApproved })).toEqual({
+      status: 'unavailable',
+      source: 'version',
+      reason: 'earlier_design',
+    })
   })
 
   it('never puts an address into the preview', () => {
-    const json = JSON.stringify(
-      buildVersionPortalPreview({ snapshot, approvedUris: allApproved }),
-    )
+    const json = JSON.stringify(buildVersionPortalPreview({ snapshot, ...allApproved }))
 
     expect(json).not.toContain('harbor.example.com/menu')
   })

@@ -257,3 +257,19 @@ export function ratingGoalOutcome(
 ): RatingGoalOutcomeView | null {
   return card === null ? recentOutcome(history, now) : outcomeFromCard(card, readAt)
 }
+
+/** Keep the full explanation visible for a stale reading, a warning or a
+ * pending check-in. Only an ordinary active climb can share the summary row. */
+export function canSummarizeRatingGoal(
+  card: RatingGoalCardView | null | undefined,
+): boolean {
+  return (
+    card?.state === 'active' &&
+    card.mode === 'climb' &&
+    card.google?.current === true &&
+    card.google.shows !== null &&
+    card.status !== 'waiting_for_google' &&
+    card.status !== 'reviews_too_low' &&
+    !card.recap
+  )
+}

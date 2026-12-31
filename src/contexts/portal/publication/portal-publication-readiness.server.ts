@@ -26,6 +26,14 @@ export async function findVerifiedGoogleReviewDestination(
       orgId,
       existing.propertyId,
     )
+  return verifiedPublicationDestination(destination)
+}
+
+export function verifiedPublicationDestination(
+  destination: Awaited<
+    ReturnType<PropertyGoogleReviewDestinationPublicApi['getGoogleReviewDestination']>
+  >,
+): VerifiedPublicationDestination | null {
   if (
     destination?.state !== 'verified' ||
     destination.uri === null ||

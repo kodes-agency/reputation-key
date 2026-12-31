@@ -200,19 +200,18 @@ export type InboxDetailBranchState = Pick<
 
 /**
  * Whether the pane is showing the case toolbar at all — the condition under
- * which `InboxDetailContent`, and with it the toolbar, is mounted.
+ * which the loaded content, and with it the toolbar, is mounted.
  *
- * Both surfaces branch on it before rendering the content: `InboxDetailPanel`
- * and `InboxDetailSheet` show the error block (with `Try again`) or skeletons when
- * it is false, and mount the content otherwise. The HEADER renders in all three
+ * Both surfaces branch on it in `InboxDetailContent`. They show the error
+ * block (with `Try again`) or skeletons when it is false. The header renders in all three
  * branches, but the toolbar is inside the content, so in the loading and error
  * branches there is no escalation control on screen at all.
  *
  * The `e` shortcut (`use-inbox-page.ts`) promises parity with that control — a
  * key must never reach past a control the pane has taken away — so it asks
  * this predicate too. Without it, `e` on an uncached item's first open
- * (`use-inbox-detail.ts`, `isLoading` is `detailQuery.isLoading ||
- * notesQuery.isLoading`) or on a pane stuck on the detail error would issue
+ * (including a pending read paused offline) or on a pane stuck on
+ * the detail error would issue
  * `escalate` from a pane that shows no Escalate button.
  *
  * Both surfaces call THIS predicate rather than restating the condition inline,

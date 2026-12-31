@@ -111,6 +111,13 @@ export type DashboardData = Readonly<{
   ratingDistribution: RatingDistribution
   ratingTrend: RatingTrendPoint[]
   reviewVolume: ReviewVolumePoint[]
+  /** Only the Overview pulse compares daily totals. Both ends can be partial days. */
+  volumeComparison?: Readonly<{
+    start: string
+    end: string
+    priorStart: string
+    prior: ReviewVolumePoint[]
+  }>
   replyPerformance: ReplyPerformance
   recentReviews: RecentReview[]
 }>
@@ -137,6 +144,8 @@ export type AttentionSignals = Readonly<{
   overdue: number
   /** Current open Inbox work across Review and Private Feedback sources. */
   itemsToTriage: number
+  /** Included in itemsToTriage. Only exposed to readers of private feedback. */
+  privateFeedback?: number
   /** Active goals whose progress is behind the pro-rated pace. */
   goalsBehindPace: number
   /** Avg rating dropped ≥ 0.3 vs prior period. */

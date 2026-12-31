@@ -6,11 +6,12 @@
 
 import type { IdentityPort } from './auth-identity.port.server'
 import type { IdentityCommandStore } from './identity-command-store.port.server'
+import type { AccessiblePropertyLookup } from './grant-access-lookup.adapter.server'
 import type { AuthContext } from '#/shared/domain/auth-context'
 import { canForContext } from '#/shared/domain/permissions'
 import { ADMIN_ROLE, isOwnerToken, toBetterAuthRole } from '#/shared/domain/roles'
 import type { RoleChangeCleanup } from './member-role-cleanup.server'
-import { canChangeRole } from '../domain/rules'
+import { canChangeRole, previousRoleForChange } from '../domain/rules'
 import { identityError } from '../domain/errors'
 import { identityMemberRoleChanged } from '../domain/events'
 import { assertAnotherOwnerRemains } from './last-owner-guard.server'
@@ -23,12 +24,22 @@ export type UpdateMemberRoleOutput = Readonly<{
 }>
 export type UpdateMemberRoleDeps = Readonly<{
   identity: IdentityPort
-  commandStore: IdentityCommandStore
+  commandStore: Pick<
+    IdentityCommandStore,
+    'changeMemberRole' | 'pendingRoleChangeCleanup'
+  >
   clock: () => Date
   /** What a committed role change owes: Responsible Manager eligibility. */
   cleanup: RoleChangeCleanup
+  /** The Properties a member holds now, to compare with a repeated request. */
+  accessibleProperties: AccessiblePropertyLookup
 }>
 export type UpdateMemberRole = ReturnType<typeof updateMemberRole>
+
+const sameProperties = (held: readonly string[], asked: readonly string[]): boolean => {
+  const wanted = new Set(asked)
+  return new Set(held).size === wanted.size && held.every((id) => wanted.has(id))
+}
 
 /**
  * Update a member's role in the organization.
@@ -45,6 +56,8 @@ export type UpdateMemberRole = ReturnType<typeof updateMemberRole>
  * 5. Clean up — reconcile Responsible Manager eligibility and record it done.
  *    A failure is reported, and the same request sent again resumes it
  *    instead of being refused as a change to the role the member already has.
+ *    The Properties went in with the first request, so a repeat that names
+ *    different ones is refused rather than reported as done.
  */
 export const updateMemberRole =
   (deps: UpdateMemberRoleDeps) =>
@@ -64,7 +77,8 @@ export const updateMemberRole =
     }
 
     // 3. Check business invariants — role hierarchy with actual current role
-    const authResult = canChangeRole(ctx.role, targetMember.role ?? 'Member', input.role)
+    const previousRole = targetMember.role ?? 'Member'
+    const authResult = canChangeRole(ctx.role, previousRole, input.role)
     if (authResult.isErr()) {
       throw identityError(authResult.error.code, authResult.error.message)
     }
@@ -75,7 +89,10 @@ export const updateMemberRole =
     if (targetMember.userId === ctx.userId) {
       throw identityError('forbidden', 'Ask another Account Admin to change your role')
     }
-    if (targetMember.role === input.role) {
+    if (previousRole === input.role) {
+      if (targetMember.role === null) {
+        throw identityError('validation_error', 'Choose a supported manager role')
+      }
       const pending = await deps.commandStore.pendingRoleChangeCleanup({
         organizationId: ctx.organizationId,
         memberUserId: targetMember.userId,
@@ -89,6 +106,18 @@ export const updateMemberRole =
         memberUserId: targetMember.userId,
         actorUserId: pending.actorUserId,
       })
+      if (input.role === 'PropertyManager') {
+        const held = await deps.accessibleProperties(
+          ctx.organizationId,
+          toUserId(targetMember.userId),
+        )
+        if (!sameProperties(held, input.propertyIds ?? [])) {
+          throw identityError(
+            'validation_error',
+            'This person is already a Property Manager, with the properties chosen before. Refresh Team, then use Edit access to change them.',
+          )
+        }
+      }
       return { success: true }
     }
 
@@ -110,7 +139,7 @@ export const updateMemberRole =
     const event = identityMemberRoleChanged({
       organizationId: ctx.organizationId,
       memberUserId: toUserId(targetMember.userId),
-      previousRole: targetMember.role ?? 'Member',
+      previousRole: previousRoleForChange(targetMember.rawRole, input.role),
       newRole: input.role,
       userId: ctx.userId,
       occurredAt: deps.clock(),
@@ -119,7 +148,9 @@ export const updateMemberRole =
       organizationId: ctx.organizationId,
       memberId: input.memberId,
       actorUserId: ctx.userId,
+      expectedRawRole: targetMember.rawRole,
       newRole: toBetterAuthRole(input.role),
+      propertyIds: input.propertyIds ?? [],
       event,
     })
 

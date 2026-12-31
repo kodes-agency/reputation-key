@@ -79,6 +79,7 @@ function RefusedInvite() {
   return (
     <InviteMemberForm
       mutation={mutation}
+      initialPropertyId="prop-1"
       allowedRoles={allowedRoles}
       properties={properties}
     />
@@ -102,7 +103,12 @@ export const MutationError: Story = {
 
 // Submit an empty form → Zod schema marks the email field touched + invalid.
 export const ValidationError: Story = {
-  args: { mutation: resolvingAction, allowedRoles, properties },
+  args: {
+    mutation: resolvingAction,
+    allowedRoles,
+    properties,
+    initialPropertyId: 'prop-1',
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement.ownerDocument.body)
     await userEvent.click(canvas.getByRole('button', { name: /send invitation/i }))
@@ -110,6 +116,15 @@ export const ValidationError: Story = {
       await canvas.findByText(/a valid email address is required/i),
     ).toBeInTheDocument()
   },
+}
+
+async function sendForSunsetApartments(
+  canvas: ReturnType<typeof within>,
+  send: HTMLElement,
+) {
+  await userEvent.click(canvas.getByRole('combobox', { name: 'Add a property' }))
+  await userEvent.click(await canvas.findByText('Sunset Apartments'))
+  await userEvent.click(send)
 }
 
 const submitSpy = fn()
@@ -126,16 +141,18 @@ export const Success: Story = {
     submitSpy.mockClear()
     const canvas = within(canvasElement.ownerDocument.body)
     await userEvent.type(canvas.getByLabelText(/email address/i), 'teammate@example.com')
-    await userEvent.click(canvas.getByRole('button', { name: /send invitation/i }))
+    const send = canvas.getByRole('button', { name: /send invitation/i })
+    expect(send).toBeDisabled()
+    await sendForSunsetApartments(canvas, send)
     await waitFor(() => {
       expect(submitSpy).toHaveBeenCalledTimes(1)
     })
-    // role defaults to Property Manager; propertyIds defaults to [].
+    // The chosen property accompanies the manager invitation.
     expect(submitSpy).toHaveBeenCalledWith({
       data: {
         email: 'teammate@example.com',
         role: 'PropertyManager',
-        propertyIds: [],
+        propertyIds: ['prop-1'],
       },
     })
     // No field-level validation alerts render once the form is valid.
@@ -152,7 +169,7 @@ export const DefaultsToPropertyManager: Story = {
     const canvas = within(canvasElement.ownerDocument.body)
     expect(canvas.getByRole('radio', { name: /property manager/i })).toBeChecked()
     expect(canvas.getByText('Properties they can work')).toBeInTheDocument()
-    expect(canvas.getByText(/sign in to an empty app/i)).toBeInTheDocument()
+    expect(canvas.getByRole('button', { name: /send invitation/i })).toBeDisabled()
   },
 }
 
@@ -184,5 +201,113 @@ export const AccountAdminHidesTheProperties: Story = {
         data: { email: 'lead@example.com', role: 'AccountAdmin', propertyIds: [] },
       })
     })
+  },
+}
+
+export const PropertyTeamInvitation: Story = {
+  args: {
+    mutation: makeAction(async (input) => submitSpy(input)),
+    allowedRoles: ['PropertyManager'],
+    properties,
+    initialPropertyId: 'prop-2',
+  },
+  play: async ({ canvasElement }) => {
+    submitSpy.mockClear()
+    const canvas = within(canvasElement.ownerDocument.body)
+    await userEvent.type(canvas.getByLabelText(/email address/i), 'maya@example.com')
+    const send = canvas.getByRole('button', { name: /send invitation/i })
+    await userEvent.click(canvas.getByRole('button', { name: 'Remove Harbor View' }))
+    expect(send).toBeDisabled()
+    expect(
+      canvas.getByText('Choose at least one property for this manager.'),
+    ).toBeVisible()
+    await sendForSunsetApartments(canvas, send)
+    await waitFor(() =>
+      expect(submitSpy).toHaveBeenCalledWith({
+        data: {
+          email: 'maya@example.com',
+          role: 'PropertyManager',
+          propertyIds: ['prop-1'],
+        },
+      }),
+    )
+  },
+}
+
+const managerReplacement = { kind: 'manager' as const, invitationId: 'invite-original' }
+export const ChangeOpenInvitation: Story = {
+  args: {
+    mutation: makeAction(async (input) => {
+      submitSpy(input)
+    }),
+    replacement: {
+      email: 'same@example.test',
+      role: 'AccountAdmin',
+      propertyIds: [],
+      target: managerReplacement,
+    },
+    properties,
+    allowedRoles,
+  },
+  play: async ({ canvasElement }) => {
+    submitSpy.mockClear()
+    const body = within(canvasElement.ownerDocument.body)
+    expect(body.getByText('same@example.test')).toBeVisible()
+    expect(body.queryByLabelText(/email address/i)).toBeNull()
+    expect(body.getByRole('radio', { name: /account admin/i })).toBeChecked()
+    await userEvent.click(body.getByRole('radio', { name: /property manager/i }))
+    await userEvent.click(body.getByRole('combobox', { name: 'Add a property' }))
+    await userEvent.click(await body.findByText('Harbor View'))
+    await userEvent.click(body.getByRole('button', { name: 'Replace invitation' }))
+    await waitFor(() =>
+      expect(submitSpy).toHaveBeenCalledWith({
+        data: {
+          email: 'same@example.test',
+          role: 'PropertyManager',
+          propertyIds: ['prop-2'],
+          replace: managerReplacement,
+        },
+      }),
+    )
+  },
+}
+
+const staffReplacement = {
+  kind: 'staff' as const,
+  propertyId: 'prop-1',
+  participationId: 'participation-3',
+  portalId: 'personal-pass',
+}
+export const ReplacePendingStaff: Story = {
+  args: {
+    mutation: makeAction(async (input) => {
+      submitSpy(input)
+    }),
+    replacement: {
+      email: 'staff@example.test',
+      role: 'PropertyManager',
+      propertyIds: ['prop-1'],
+      target: staffReplacement,
+    },
+    properties,
+    allowedRoles,
+  },
+  play: async ({ canvasElement }) => {
+    submitSpy.mockClear()
+    const body = within(canvasElement.ownerDocument.body)
+    expect(
+      body.getByText(/their staff invitation and QR code will stop working/i),
+    ).toBeVisible()
+    await userEvent.click(body.getByRole('button', { name: 'Replace invitation' }))
+    await waitFor(() =>
+      expect(submitSpy).toHaveBeenCalledWith({
+        data: {
+          email: 'staff@example.test',
+          role: 'PropertyManager',
+          propertyIds: ['prop-1'],
+          replace: staffReplacement,
+        },
+      }),
+    )
   },
 }

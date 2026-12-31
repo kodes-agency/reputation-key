@@ -129,6 +129,7 @@ describe.sequential('print download pictures (real PostgreSQL)', () => {
     expect(result).toEqual({
       photo: { bytes: hero?.body, focalX: 0.4, focalY: 0.6 },
       logo: logo?.body,
+      codeVersion: 1,
       qrAddress: expect.stringMatching(/^HTTPS:\/\/AP\.EXAMPLE\.TEST\/p\/[0-9A-Z]{20}$/u),
     })
     expect(await downloads()).toEqual([{ purpose: 'download' }])

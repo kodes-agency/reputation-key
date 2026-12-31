@@ -1,5 +1,7 @@
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { Database } from '#/shared/db'
+import { lockGoogleImportAuthority } from '#/shared/db/google-connection-binding-authority'
+import { importInitiatorLocks } from './import-claims.server'
 import { googleImportDiscoveryRecords } from '#/shared/db/schema/google-import-discovery.schema'
 import { idempotencyReceipts } from '#/shared/db/schema/outbox.schema'
 import type { ImportDiscoveryAuthorization } from './durable-import-reference-store.port.server'
@@ -88,12 +90,21 @@ const lockScopes = async (
 
 export const insertDurableImportRecords = async (
   db: Database,
+  authorization: ImportDiscoveryAuthorization,
   records: readonly DurableImportRecord[],
   scopes: readonly DurableImportInvalidationScope[],
   now: Date,
 ): Promise<void> => {
   await db.transaction(async (tx) => {
     await lockScopes(tx, scopes)
+    const current = await lockGoogleImportAuthority(tx, {
+      ...importInitiatorLocks(authorization),
+      organizationId: authorization.organizationId,
+      connectionId: authorization.connectionId,
+      expectedLifecycleVersion: authorization.connectionLifecycleVersion,
+      expectedAccessVersion: authorization.connectionAccessVersion,
+    })
+    if (current !== 'authorized') throw new DurableImportReferenceInvalidated()
     const digests = scopes.map(invalidationDigest)
     if (digests.length > 0) {
       await tx

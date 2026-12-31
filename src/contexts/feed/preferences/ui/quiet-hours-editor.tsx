@@ -47,7 +47,7 @@ export function QuietHoursEditor({
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-3">
+    <div className="flex min-w-0 flex-wrap items-end justify-between gap-3">
       <div className="flex flex-wrap items-end gap-3">
         <Field className="w-auto">
           <FieldLabel htmlFor={startId}>Quiet from</FieldLabel>
@@ -93,7 +93,7 @@ export function QuietHoursEditor({
           pending={saving}
           aria-label={`Save quiet hours for ${categoryLabel}`}
           aria-describedby={sameTimes ? sameTimesHintId : undefined}
-          disabled={disabled || halfOpen || sameTimes}
+          disabled={disabled || !dirty || halfOpen || sameTimes}
           onClick={() => void save()}
         >
           Save quiet hours

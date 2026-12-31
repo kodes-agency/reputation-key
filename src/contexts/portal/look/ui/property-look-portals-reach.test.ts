@@ -33,6 +33,8 @@ describe('a property whose portals have parts of their own', () => {
     colours: 'portal',
   }
   const ownEverything: PortalLookSources = {
+    layout: 'portal',
+    question: 'portal',
     photo: 'portal',
     colours: 'portal',
     identity: 'portal',
@@ -80,7 +82,7 @@ describe('a property whose portals have parts of their own', () => {
     expect(waiting.waiting).toBe(2)
     expect(waiting.following.waiting).toBe(1)
     expect(describeLookStatus({ status: 'idle' }, waiting).text).toBe(
-      'Changes are waiting to go live on 1 of 2 portals · 2 portals have their own photo, colours or name and logo',
+      'Changes are waiting to go live on 1 of 2 portals · 2 portals have their own layout, photo, colours, name and logo or rating question',
     )
   })
 

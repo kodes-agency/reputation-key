@@ -15,7 +15,7 @@ import { setupIdentityMembersDb } from '#/shared/testing/identity-members-fixtur
 import { buildTestAuthContext } from '#/shared/testing/fixtures'
 import { isIdentityError } from '../domain/errors'
 import type { MemberRecord } from './auth-identity.port.server'
-import { userId } from '#/shared/domain/ids'
+import { propertyId, userId } from '#/shared/domain/ids'
 
 const MEMBER_RECORD: MemberRecord = {
   id: 'member-standard',
@@ -64,6 +64,7 @@ const ADMIN_MEMBER_2: MemberRecord = {
 /** An AccountAdmin caller who is neither of the seeded admins. */
 const ADMIN_ACTOR = userId('user-admin-actor')
 
+const PROPERTY = 'a001face-0000-4000-8000-000000000011'
 const FIXED_TIME = new Date('2026-04-10T12:00:00Z')
 const DEFAULT_ORG_ID = 'org-00000000-0000-0000-0000-000000000001'
 
@@ -109,16 +110,53 @@ const setup = async (
   const identity = createInMemoryIdentityPort()
   const commandStore = fixtures.store()
   await seedActors()
+  await fixtures.seedProperty(DEFAULT_ORG_ID, PROPERTY)
   const useCase = updateMemberRole({
     identity,
     commandStore,
     clock: () => FIXED_TIME,
     cleanup: roleChangeCleanup({ commandStore, reconcileResponsibleManagerEligibility }),
+    accessibleProperties: async (_organizationId, member) =>
+      (await fixtures.allPropertyGrants())
+        .filter((grant) => grant.userId === member)
+        .map((grant) => propertyId(grant.propertyId)),
   })
   return { useCase, identity, commandStore }
 }
 
 describe('updateMemberRole', () => {
+  it.each(
+    [[], ['a001face-0000-4000-8000-000000000099'], ['bad-id']].map((propertyIds) => ({
+      propertyIds,
+    })),
+  )(
+    'keeps the original role when the selected properties are unavailable: $propertyIds',
+    async ({ propertyIds }) => {
+      const { useCase, identity } = await setup()
+      await seedMemberBoth(identity, MEMBER_RECORD)
+      const ctx = buildTestAuthContext({ role: 'AccountAdmin' })
+      await expect(
+        useCase(
+          { memberId: MEMBER_RECORD.id, role: 'PropertyManager', propertyIds },
+          ctx,
+        ),
+      ).rejects.toSatisfy((e) => isIdentityError(e) && e.code === 'validation_error')
+      expect((await fixtures.memberById(MEMBER_RECORD.id))?.role).toBe('member')
+      expect(await fixtures.allPropertyGrants()).toEqual([])
+      expect(await fixtures.facts()).toEqual([])
+    },
+  )
+  it('refuses to leave a manager as staff when they have no linked staff pass', async () => {
+    const { useCase, identity } = await setup()
+    await seedMemberBoth(identity, PM_MEMBER)
+    const ctx = buildTestAuthContext({ role: 'AccountAdmin' })
+    await expect(
+      useCase({ memberId: PM_MEMBER.id, role: 'Member' }, ctx),
+    ).rejects.toSatisfy((e) => isIdentityError(e) && e.code === 'validation_error')
+    expect((await fixtures.memberById(PM_MEMBER.id))?.role).toBe('admin')
+    expect(await fixtures.facts()).toEqual([])
+  })
+
   it('reconciles manager responsibilities after a role change', async () => {
     const calls: string[][] = []
     const { useCase, identity } = await setup(async (...input) => {
@@ -143,7 +181,10 @@ describe('updateMemberRole', () => {
     const ctx = buildTestAuthContext({ role: 'AccountAdmin' })
 
     await expect(
-      useCase({ memberId: MEMBER_RECORD.id, role: 'PropertyManager' }, ctx),
+      useCase(
+        { memberId: MEMBER_RECORD.id, role: 'PropertyManager', propertyIds: [PROPERTY] },
+        ctx,
+      ),
     ).rejects.toThrow('temporary reconciliation failure')
     // The role committed: a fresh read of the member now shows it.
     identity.seedMembers([
@@ -151,14 +192,20 @@ describe('updateMemberRole', () => {
     ])
 
     await expect(
-      useCase({ memberId: MEMBER_RECORD.id, role: 'PropertyManager' }, ctx),
+      useCase(
+        { memberId: MEMBER_RECORD.id, role: 'PropertyManager', propertyIds: [PROPERTY] },
+        ctx,
+      ),
     ).resolves.toEqual({ success: true })
     expect(attempts).toBe(2)
     expect(await fixtures.factsByTag('identity.member.role_changed')).toHaveLength(1)
 
     // Finished: the same request is now an ordinary no-op change.
     await expect(
-      useCase({ memberId: MEMBER_RECORD.id, role: 'PropertyManager' }, ctx),
+      useCase(
+        { memberId: MEMBER_RECORD.id, role: 'PropertyManager', propertyIds: [PROPERTY] },
+        ctx,
+      ),
     ).rejects.toSatisfy((e) => isIdentityError(e) && e.code === 'validation_error')
     expect(attempts).toBe(2)
   })
@@ -169,7 +216,7 @@ describe('updateMemberRole', () => {
     const ctx = buildTestAuthContext({ role: 'AccountAdmin' })
 
     const result = await useCase(
-      { memberId: 'member-standard', role: 'PropertyManager' },
+      { memberId: 'member-standard', role: 'PropertyManager', propertyIds: [PROPERTY] },
       ctx,
     )
 
@@ -177,6 +224,9 @@ describe('updateMemberRole', () => {
 
     // The member row carries the better-auth role string
     expect((await fixtures.memberById('member-standard'))?.role).toBe('admin')
+    expect(await fixtures.allPropertyGrants()).toMatchObject([
+      { propertyId: PROPERTY, userId: MEMBER_RECORD.userId },
+    ])
 
     // Verify the durable fact.
     const facts = await fixtures.factsByTag('identity.member.role_changed')
@@ -185,13 +235,99 @@ describe('updateMemberRole', () => {
     expect(facts[0]?.payload.newRole).toBe('PropertyManager')
   })
 
+  it('can normalize a multi-role owner to Account Admin without recording owner loss', async () => {
+    const { useCase, identity } = await setup()
+    identity.seedMembers([ADMIN_MEMBER])
+    await seedMemberBoth(identity, {
+      ...MEMBER_RECORD,
+      role: null,
+      rawRole: 'owner,editor',
+    })
+    await useCase(
+      { memberId: MEMBER_RECORD.id, role: 'AccountAdmin' },
+      buildTestAuthContext({ role: 'AccountAdmin' }),
+    )
+    expect((await fixtures.memberById(MEMBER_RECORD.id))?.role).toBe('owner')
+    expect(await fixtures.factsByTag('identity.member.role_changed')).toMatchObject([
+      { payload: { newRole: 'AccountAdmin' } },
+    ])
+  })
+
+  it.each([
+    ['editor', 'Member'],
+    ['owner,editor', 'AccountAdmin'],
+  ] as const)(
+    'repairs the %s sign-in with a built-in role while preserving owner loss',
+    async (rawRole, previousRole) => {
+      const { useCase, identity } = await setup()
+      identity.seedMembers([ADMIN_MEMBER])
+      await seedMemberBoth(identity, { ...MEMBER_RECORD, role: null, rawRole })
+      const ctx = buildTestAuthContext({ role: 'AccountAdmin' })
+
+      await useCase(
+        { memberId: MEMBER_RECORD.id, role: 'PropertyManager', propertyIds: [PROPERTY] },
+        ctx,
+      )
+
+      expect((await fixtures.memberById(MEMBER_RECORD.id))?.role).toBe('admin')
+      expect(await fixtures.allPropertyGrants()).toMatchObject([
+        { propertyId: PROPERTY, userId: MEMBER_RECORD.userId },
+      ])
+      expect(await fixtures.factsByTag('identity.member.role_changed')).toMatchObject([
+        { payload: { previousRole, newRole: 'PropertyManager' } },
+      ])
+    },
+  )
+
+  it.each(['member', 'another-custom-role'])(
+    'refuses a repair if the locked role changed from editor to %s after the read',
+    async (rawRole) => {
+      const reconcile = vi.fn(async () => undefined)
+      const { useCase, identity } = await setup(reconcile)
+      await seedMemberBoth(identity, { ...MEMBER_RECORD, role: null, rawRole })
+      // The read saw editor. Both versions have the same previous role in the fact.
+      identity.seedMembers([{ ...MEMBER_RECORD, role: null, rawRole: 'editor' }])
+      const ctx = buildTestAuthContext({ role: 'AccountAdmin' })
+
+      await expect(
+        useCase(
+          {
+            memberId: MEMBER_RECORD.id,
+            role: 'PropertyManager',
+            propertyIds: [PROPERTY],
+          },
+          ctx,
+        ),
+      ).rejects.toSatisfy((e) => isIdentityError(e) && e.code === 'forbidden')
+      expect((await fixtures.memberById(MEMBER_RECORD.id))?.role).toBe(rawRole)
+      expect(await fixtures.allPropertyGrants()).toEqual([])
+      expect(await fixtures.facts()).toEqual([])
+      expect(reconcile).not.toHaveBeenCalled()
+    },
+  )
+
+  it('refuses an unsupported sign-in switching directly to staff only', async () => {
+    const { useCase, identity } = await setup()
+    await seedMemberBoth(identity, { ...MEMBER_RECORD, role: null, rawRole: 'editor' })
+    const ctx = buildTestAuthContext({ role: 'AccountAdmin' })
+
+    await expect(
+      useCase({ memberId: MEMBER_RECORD.id, role: 'Member' }, ctx),
+    ).rejects.toSatisfy((e) => isIdentityError(e) && e.code === 'validation_error')
+    expect((await fixtures.memberById(MEMBER_RECORD.id))?.role).toBe('editor')
+    expect(await fixtures.facts()).toEqual([])
+  })
+
   it('rejects PropertyManager from changing any member role', async () => {
     const { useCase, identity } = await setup()
     await seedMemberBoth(identity, MEMBER_RECORD)
     const ctx = buildTestAuthContext({ role: 'PropertyManager' })
 
     await expect(
-      useCase({ memberId: 'member-standard', role: 'PropertyManager' }, ctx),
+      useCase(
+        { memberId: 'member-standard', role: 'PropertyManager', propertyIds: [PROPERTY] },
+        ctx,
+      ),
     ).rejects.toSatisfy((e) => isIdentityError(e) && e.code === 'forbidden')
   })
 
@@ -201,7 +337,10 @@ describe('updateMemberRole', () => {
     const ctx = buildTestAuthContext({ role: 'Member' })
 
     await expect(
-      useCase({ memberId: 'member-standard', role: 'PropertyManager' }, ctx),
+      useCase(
+        { memberId: 'member-standard', role: 'PropertyManager', propertyIds: [PROPERTY] },
+        ctx,
+      ),
     ).rejects.toSatisfy((e) => isIdentityError(e) && e.code === 'forbidden')
   })
 
@@ -211,7 +350,10 @@ describe('updateMemberRole', () => {
     const ctx = buildTestAuthContext({ role: 'PropertyManager' })
 
     await expect(
-      useCase({ memberId: 'member-pm', role: 'PropertyManager' }, ctx),
+      useCase(
+        { memberId: 'member-pm', role: 'PropertyManager', propertyIds: [PROPERTY] },
+        ctx,
+      ),
     ).rejects.toSatisfy((e) => isIdentityError(e) && e.code === 'forbidden')
   })
 
@@ -230,7 +372,10 @@ describe('updateMemberRole', () => {
     const ctx = buildTestAuthContext({ role: 'AccountAdmin' })
 
     await expect(
-      useCase({ memberId: 'nonexistent', role: 'PropertyManager' }, ctx),
+      useCase(
+        { memberId: 'nonexistent', role: 'PropertyManager', propertyIds: [PROPERTY] },
+        ctx,
+      ),
     ).rejects.toSatisfy((e) => isIdentityError(e) && e.code === 'member_not_found')
   })
 
@@ -239,7 +384,10 @@ describe('updateMemberRole', () => {
     await seedMemberBoth(identity, MEMBER_RECORD)
     const ctx = buildTestAuthContext({ role: 'AccountAdmin' })
 
-    await useCase({ memberId: 'member-standard', role: 'PropertyManager' }, ctx)
+    await useCase(
+      { memberId: 'member-standard', role: 'PropertyManager', propertyIds: [PROPERTY] },
+      ctx,
+    )
 
     const [fact] = await fixtures.factsByTag('identity.member.role_changed')
     const event = fact?.payload
@@ -257,7 +405,10 @@ describe('updateMemberRole', () => {
     const ctx = buildTestAuthContext({ role: 'AccountAdmin' })
 
     await expect(
-      useCase({ memberId: 'member-admin', role: 'PropertyManager' }, ctx),
+      useCase(
+        { memberId: 'member-admin', role: 'PropertyManager', propertyIds: [PROPERTY] },
+        ctx,
+      ),
     ).rejects.toSatisfy((e) => isIdentityError(e) && e.code === 'forbidden')
 
     // The admin was not demoted (neither read-side nor write-side).
@@ -273,7 +424,10 @@ describe('updateMemberRole', () => {
     const ctx = buildTestAuthContext({ role: 'AccountAdmin', userId: ADMIN_ACTOR })
 
     await expect(
-      useCase({ memberId: 'member-admin', role: 'PropertyManager' }, ctx),
+      useCase(
+        { memberId: 'member-admin', role: 'PropertyManager', propertyIds: [PROPERTY] },
+        ctx,
+      ),
     ).resolves.toEqual({ success: true })
 
     expect((await fixtures.memberById('member-admin'))?.role).toBe('admin')
@@ -295,7 +449,10 @@ describe('updateMemberRole', () => {
     })
 
     await expect(
-      useCase({ memberId: 'member-admin', role: 'PropertyManager' }, ctx),
+      useCase(
+        { memberId: 'member-admin', role: 'PropertyManager', propertyIds: [PROPERTY] },
+        ctx,
+      ),
     ).rejects.toSatisfy(
       (e) =>
         isIdentityError(e) &&
@@ -345,7 +502,10 @@ describe('updateMemberRole', () => {
     const ctx = buildTestAuthContext({ role: 'AccountAdmin', userId: ADMIN_ACTOR })
 
     await expect(
-      useCase({ memberId: ADMIN_MEMBER.id, role: 'PropertyManager' }, ctx),
+      useCase(
+        { memberId: ADMIN_MEMBER.id, role: 'PropertyManager', propertyIds: [PROPERTY] },
+        ctx,
+      ),
     ).rejects.toSatisfy((e) => isIdentityError(e) && e.code === 'forbidden')
 
     expect(reconcile).not.toHaveBeenCalled()
@@ -373,7 +533,10 @@ describe('updateMemberRole', () => {
     // Demoting the sole multi-role owner must be blocked — the guard fires via
     // isOwnerToken(rawRole) even though the built-in role is null.
     await expect(
-      useCase({ memberId: 'multi-owner', role: 'PropertyManager' }, ctx),
+      useCase(
+        { memberId: 'multi-owner', role: 'PropertyManager', propertyIds: [PROPERTY] },
+        ctx,
+      ),
     ).rejects.toSatisfy((e) => isIdentityError(e) && e.code === 'forbidden')
   })
 })

@@ -76,6 +76,12 @@ describe('readDashboard', () => {
       [1, 2, 3, 4, 5].map((stars) => ({ stars, count: stars >= 3 ? 1 : 0 })),
     )
     expect(result.ratingTrend).toHaveLength(3)
+    expect(result.volumeComparison).toEqual({
+      start: '2025-05-16',
+      end: '2025-06-15',
+      priorStart: '2025-04-16',
+      prior: [{ date: '2025-05-06', count: 1 }],
+    })
     expect(result.reviewVolume.map((point) => point.count)).toEqual([1, 1, 1])
     expect(result.replyPerformance).toEqual({ replyRate: 66.67, avgReplyHours: 27 })
     expect(result.recentReviews.map((r) => r.rating)).toEqual([5, 4, 3, 2])

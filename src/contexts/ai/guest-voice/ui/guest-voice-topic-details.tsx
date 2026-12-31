@@ -1,3 +1,4 @@
+import { GuestVoiceIssueActions } from './guest-voice-issue-actions'
 import type { GuestVoiceTopicDetail, GuestVoiceTopicIssueRow } from '../contracts'
 import { StrongSectionTitle as SectionTitle } from '#/components/ui/section-title-strong'
 import { RowButton as Button } from '#/components/ui/button-layouts'
@@ -129,6 +130,9 @@ export function GuestVoiceTopicDetails({
         </>
       )}
       <GuestVoiceLinkedConcerns items={drawer.linkedConcerns} />
+      <div className="hidden md:block">
+        <GuestVoiceIssueActions drawer={drawer} />
+      </div>
     </>
   )
 }

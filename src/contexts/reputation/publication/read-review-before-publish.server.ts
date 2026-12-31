@@ -32,6 +32,8 @@ export type ReadReviewBeforePublishInput = Readonly<{
 export type ReadReviewBeforePublishResult =
   /** Google's answer is recorded: the Reply's head is now what Google shows. */
   | Readonly<{ status: 'recorded' }>
+  /** A newer read overtook this one and disagreed about the Google reply. */
+  | Readonly<{ status: 'reply_conflict' }>
   /** Google shows a reply RepKey cannot read. The review is recorded; the reply
    * is not, because recording it would say "no reply". */
   | Readonly<{ status: 'reply_unreadable' }>
@@ -82,9 +84,8 @@ async function getReview(
  * One `reviews.get` of the review a Reply is about to be published on, recorded
  * through the writer sync and push use. A `reviews.reply` write is an upsert
  * with no precondition, so this read is the only thing that lets RepKey see an
- * answer someone wrote on Google since its last sync. The publish job claims
- * after it, and the claim's head fence is the check that decides: a reply
- * RepKey had not seen has moved the head.
+ * answer someone wrote on Google since its last sync. The claim checks the
+ * head revision. Report a conflicting read even when the head did not move.
  *
  * Throws when the read or the recording fails; the caller classifies it.
  */
@@ -101,22 +102,32 @@ export const readReviewBeforePublish =
     if (!(await sourceIsCurrent())) return { status: 'obsolete' }
 
     const providerResult = await getReview(deps, input)
+    const found =
+      providerResult.status === 'found'
+        ? {
+            review: providerResult.review,
+            replyReadGeneration:
+              await deps.observationWriter.allocateReplyReadGeneration(),
+          }
+        : null
     if (!(await sourceIsCurrent())) return { status: 'obsolete' }
-    if (providerResult.status === 'not_found') return { status: 'review_missing' }
+    if (!found) return { status: 'review_missing' }
 
-    await persistGoogleReviewObservation(deps, {
+    const persisted = await persistGoogleReviewObservation(deps, {
       organizationId: input.organizationId,
       propertyId: input.propertyId,
       connectionId: input.connectionId,
       sourceEpoch: input.sourceEpoch,
       locationName: input.locationName,
-      review: providerResult.review,
+      ...found,
+      forReplyPublication: true,
       observationKey: sha256Hex(
         ['repkey-prepublish-review-read-v1', input.readKey, input.reviewName].join('\0'),
       ),
       firstSeenVia: 'demand',
     })
-    return providerResult.review.replyUnreadable === true
+    if (persisted.replyConflict) return { status: 'reply_conflict' }
+    return found.review.replyUnreadable === true
       ? { status: 'reply_unreadable' }
       : { status: 'recorded' }
   }

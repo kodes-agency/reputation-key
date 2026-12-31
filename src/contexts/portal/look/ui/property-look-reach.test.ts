@@ -22,7 +22,13 @@ const sources = (own: Partial<PortalLookSources>): PortalLookSources => ({
   ...FOLLOWS,
   ...own,
 })
-const OWNS_ALL = sources({ photo: 'portal', colours: 'portal', identity: 'portal' })
+const OWNS_ALL = sources({
+  layout: 'portal',
+  question: 'portal',
+  photo: 'portal',
+  colours: 'portal',
+  identity: 'portal',
+})
 
 const portal = (
   name: string,
@@ -57,9 +63,7 @@ describe('followsPart and followsAnyPart', () => {
 
   it('is out of reach of the look only when every part is the portal’s', () => {
     expect(followsAnyPart(OWNS_ALL)).toBe(false)
-    expect(
-      followsAnyPart(sources({ photo: 'none', colours: 'portal', identity: 'portal' })),
-    ).toBe(false)
+    expect(followsAnyPart(sources({ ...OWNS_ALL, photo: 'none' }))).toBe(false)
     expect(followsAnyPart(FOLLOWS)).toBe(true)
   })
 })
@@ -71,14 +75,22 @@ describe('ownPartsOf and ownChipsOf', () => {
       'photo',
       'identity',
     ])
-    expect(ownPartsOf(OWNS_ALL)).toEqual(['photo', 'colours', 'identity'])
+    expect(ownPartsOf(OWNS_ALL)).toEqual([
+      'layout',
+      'photo',
+      'colours',
+      'identity',
+      'question',
+    ])
   })
 
   it('words the chips as the board does, and says No photo for a portal that shows none', () => {
     expect(ownChipsOf(OWNS_ALL)).toEqual([
+      'Own layout',
       'Own photo',
       'Own colours',
       'Own name and logo',
+      'Own question',
     ])
     expect(ownChipsOf(sources({ photo: 'none' }))).toEqual(['No photo'])
     expect(ownChipsOf(FOLLOWS)).toEqual([])
@@ -102,7 +114,7 @@ describe('describeOwnLooks', () => {
     )
   })
 
-  it('calls a portal with all three parts of its own a look of its own', () => {
+  it('calls a portal with all parts of its own a look of its own', () => {
     expect(describeOwnLooks([portal('Spa', OWNS_ALL)])).toBe('Spa has its own look')
   })
 
@@ -178,7 +190,7 @@ describe('describeLookHeader', () => {
 
   it('describes the look every portal starts with once portals can have their own', () => {
     expect(describeLookHeader('Avela Resort', true)).toBe(
-      'The look every portal at Avela Resort starts with. A portal can use its own photo, colours, or name and logo.',
+      'The look every portal at Avela Resort starts with. Portals can use their own layout, photo, colours, branding or rating question.',
     )
   })
 })

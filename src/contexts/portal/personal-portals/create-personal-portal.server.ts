@@ -29,9 +29,17 @@ import { assertNewPortalPropertyAccess } from '../publication/load-accessible-po
 import type { AuthContext } from '#/shared/domain/auth-context'
 import { portalId, propertyId, type PropertyId } from '#/shared/domain/ids'
 import { portalError } from '../domain/errors'
-import { workingCopyMatchesSnapshot } from '../publication/portal-working-copy-match.server'
+import {
+  destinationMatchesSnapshot,
+  workingCopyMatchesSnapshot,
+} from '../publication/portal-working-copy-match.server'
+import type { VerifiedPublicationDestination } from '../domain/portal-publication-snapshot'
 import type { PortalPublicationRepository } from '../publication/portal-publication-repository.port.server'
-import { createPortal, type CreatePortalDeps } from '../publication/create-portal.server'
+import {
+  createPortal,
+  type CreatedPortal,
+  type CreatePortalDeps,
+} from '../publication/create-portal.server'
 
 export type CreatePersonalPortalDeps = CreatePortalDeps &
   Readonly<{
@@ -93,9 +101,13 @@ export const checkPersonalPortalSource =
     // Publishing runs these two first. A check that passes must mean publish won't
     // refuse, or the person ends up with a draft Portal and an unfinished setup.
     await assertPropertyAllowsPublication(deps, ctx.organizationId, { propertyId: pid })
-    await loadVerifiedGoogleReviewDestination(deps, ctx.organizationId, {
-      propertyId: pid,
-    })
+    const destination = await loadVerifiedGoogleReviewDestination(
+      deps,
+      ctx.organizationId,
+      {
+        propertyId: pid,
+      },
+    )
     if (!input.sourcePortalId) {
       await checkGroupTarget(false)
       await assertPersonalPropertySource(deps, ctx, pid, input.displayNames)
@@ -106,6 +118,7 @@ export const checkPersonalPortalSource =
       ctx,
       pid,
       input.sourcePortalId,
+      destination,
       input.displayNames,
     )
     await checkGroupTarget(source.skipPrivateRating)
@@ -118,6 +131,7 @@ export async function readPersonalCopySource(
   ctx: AuthContext,
   pid: PropertyId,
   sourcePortalId: string,
+  destination: VerifiedPublicationDestination,
   displayNames?: readonly string[],
 ) {
   const source = await deps.portalRepo.findById(
@@ -135,7 +149,12 @@ export async function readPersonalCopySource(
     deps.publicationRepo.findActiveForPortal(ctx.organizationId, source.id),
   ])
   if (working) assertPersonalPublicationReady(working, displayNames)
-  if (!working || !snapshot || !workingCopyMatchesSnapshot(working, snapshot)) {
+  if (
+    !working ||
+    !snapshot ||
+    !destinationMatchesSnapshot(destination, snapshot) ||
+    !workingCopyMatchesSnapshot(working, snapshot)
+  ) {
     throw portalError(
       'source_has_unpublished_changes',
       'Publish the changes on the Portal being copied first',
@@ -165,7 +184,7 @@ export const createPersonalPortal =
       portalGroupId?: string
     }>,
     ctx: AuthContext,
-  ) => {
+  ): Promise<CreatedPortal> => {
     await assertNewPortalPropertyAccess(
       deps,
       ctx,

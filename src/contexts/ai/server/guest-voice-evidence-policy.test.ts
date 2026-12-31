@@ -3,7 +3,8 @@
 // Identity's grants, the Inbox and Review. Every built-in role holds `dashboard.read`,
 // `inbox.read` and `review.read` together, so a reader refused the Inbox or Review alone
 // is a context with its own permissions and scopes.
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { aroundEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { withStartContext } from '#/shared/testing/tanstack-start-als'
 import type * as AuthModule from '#/shared/auth/auth'
 import type * as ExecutionPolicyModule from '#/shared/auth/execution-policy'
 import { ServerFunctionError } from '#/shared/auth/server-function-error'
@@ -14,19 +15,11 @@ import type { Permission } from '#/shared/domain/permissions'
 import type { Role } from '#/shared/domain/roles'
 import { getLogger } from '#/shared/observability/logger'
 
-type StandardValidator = Readonly<{
-  '~standard': Readonly<{
-    validate: (
-      input: unknown,
-    ) =>
-      | Promise<{ value?: unknown; issues?: ReadonlyArray<unknown> }>
-      | { value?: unknown; issues?: ReadonlyArray<unknown> }
-  }>
-}>
-
 const mocks = vi.hoisted(() => ({
   readGuestVoiceV2: vi.fn(),
   readGuestVoiceDetail: vi.fn(),
+  readGuestVoiceMatches: vi.fn(),
+  getInboxItems: vi.fn(),
   headersFromContext: vi.fn(),
   resolveTenantContext: vi.fn(),
   requireExecutionAllowed: vi.fn(),
@@ -38,37 +31,25 @@ const mocks = vi.hoisted(() => ({
   getActiveMember: vi.fn(),
 }))
 
-vi.mock('@tanstack/react-start', () => ({
-  createServerFn: () => {
-    let validator: StandardValidator | null = null
-    const builder = {
-      validator(next: StandardValidator) {
-        validator = next
-        return builder
-      },
-      handler(fn: (context: { data: unknown }) => Promise<unknown>) {
-        return async (options: { data: unknown }) => {
-          if (validator === null) throw new Error('server fn declared no validator')
-          const parsed = await validator['~standard'].validate(options.data)
-          if (parsed.issues) throw new Error(JSON.stringify(parsed.issues))
-          return fn({ data: parsed.value })
-        }
-      },
-    }
-    return builder
-  },
-}))
+vi.mock(
+  '@tanstack/react-start',
+  async () => (await import('#/shared/testing/compiled-server-fns')).startServerBuild,
+)
 vi.mock('#/composition', () => ({
   getContainer: () => ({
     clock: () => new Date('2026-08-20T03:00:00.000Z'),
     aiPublicApi: {
       readGuestVoiceV2: mocks.readGuestVoiceV2,
       readGuestVoiceDetail: mocks.readGuestVoiceDetail,
+      readGuestVoiceMatches: mocks.readGuestVoiceMatches,
     },
     identityPublicApi: {
       people: { getAccessiblePropertyIds: mocks.getAccessiblePropertyIds },
     },
-    inboxPublicApi: { getReviewInboxItemIds: mocks.getReviewInboxItemIds },
+    inboxPublicApi: {
+      getReviewInboxItemIds: mocks.getReviewInboxItemIds,
+      getInboxItems: mocks.getInboxItems,
+    },
     reviewPublicApi: { readCurrentSourceMembers: mocks.readCurrentSourceMembers },
   }),
 }))
@@ -92,7 +73,10 @@ vi.mock('#/shared/auth/execution-policy', async (importOriginal) => {
   }
 })
 
-import { createReadGuestVoiceDetail } from '#/contexts/ai/guest-voice/get-detail.server'
+import {
+  createReadGuestVoiceDetail,
+  createReadGuestVoiceMatches,
+} from '#/contexts/ai/guest-voice/get-detail.server'
 import { createReadGuestVoiceV2 } from '#/contexts/ai/guest-voice/get-guest-voice.server'
 import {
   AC,
@@ -110,11 +94,10 @@ import {
 } from '#/contexts/ai/guest-voice/read.test-fixtures'
 import {
   GUEST_VOICE_CONTRACT,
-  type GuestVoiceDetailResult,
   type GuestVoiceDetailTarget,
   type GuestVoicePageRead,
 } from '../guest-voice/contracts'
-import { getGuestVoiceDetailFn } from './guest-voice-details'
+import { getGuestVoiceDetailFn, getGuestVoiceInboxFn } from './guest-voice-details'
 import { guestVoiceLinkAccess } from './guest-voice-evidence.server'
 import { getGuestVoiceV2Fn } from './guest-voice-v2'
 
@@ -178,6 +161,11 @@ function property(options: Parameters<typeof harness>[0]) {
   const h = harness(options)
   mocks.readGuestVoiceV2.mockImplementation(createReadGuestVoiceV2(h.deps))
   mocks.readGuestVoiceDetail.mockImplementation(createReadGuestVoiceDetail(h.deps))
+  mocks.readGuestVoiceMatches.mockImplementation(createReadGuestVoiceMatches(h.deps))
+  mocks.getReviewInboxItemIds.mockImplementation(
+    ({ reviewIds }: { reviewIds: string[] }) => h.inboxItemIds(reviewIds),
+  )
+  mocks.readCurrentSourceMembers.mockImplementation(h.currentSourceMembers)
   return h
 }
 
@@ -227,21 +215,11 @@ const busy = () => {
   } as const
 }
 
-const readPage = (range = '90d') =>
-  getGuestVoiceV2Fn({
-    data: { propertyId: PROPERTY_ID, range, contract: GUEST_VOICE_CONTRACT },
-  } as never) as Promise<GuestVoicePageRead>
-
+const contract = { propertyId: PROPERTY_ID, contract: GUEST_VOICE_CONTRACT } as const
+const readPage = () => getGuestVoiceV2Fn({ data: { ...contract, range: '90d' } })
+const detailRequest = { ...contract, range: '30d' } as const
 const readDetail = (target: GuestVoiceDetailTarget = HEALTH, dates = DATES) =>
-  getGuestVoiceDetailFn({
-    data: {
-      propertyId: PROPERTY_ID,
-      range: '30d',
-      ...dates,
-      target,
-      contract: GUEST_VOICE_CONTRACT,
-    },
-  } as never) as Promise<GuestVoiceDetailResult>
+  getGuestVoiceDetailFn({ data: { ...detailRequest, ...dates, target } })
 
 const TOPIC: GuestVoiceDetailTarget = { kind: 'topic', topic: 'facilities_equipment' }
 
@@ -317,24 +295,14 @@ function figures(page: GuestVoicePageRead) {
   return counts
 }
 
+aroundEach((run) => withStartContext(run))
+
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.headersFromContext.mockResolvedValue(HEADERS)
   mocks.requireExecutionAllowed.mockResolvedValue(undefined)
   mocks.decide.mockResolvedValue({ allowed: true })
   mocks.getAccessiblePropertyIds.mockResolvedValue([PROPERTY_ID])
-  mocks.getReviewInboxItemIds.mockImplementation(
-    async (request: Readonly<{ reviewIds: readonly string[] }>) =>
-      new Map(request.reviewIds.map((review) => [review, itemOf(review)])),
-  )
-  mocks.readCurrentSourceMembers.mockImplementation(
-    async (
-      request: Readonly<{ candidates: readonly Readonly<{ reviewId: string }>[] }>,
-    ) => ({
-      status: 'checked',
-      members: new Set(request.candidates.map((candidate) => candidate.reviewId)),
-    }),
-  )
   signIn(ADMIN)
 })
 
@@ -581,6 +549,52 @@ describe('the full page and its staff praise', () => {
   })
 })
 
+describe('matching reviews', () => {
+  const failure = { _tag: 'AuthError', code: 'policy_unavailable', status: 403 }
+  const denied = { ...failure, code: 'scope_denied' }
+  const unavailable = { _tag: 'AiError', code: 'source_unavailable', status: 503 }
+  it.each([1, 2])(
+    'distinguishes an outage from revoked access on recheck %i',
+    async (checks) => {
+      signIn(MANAGER)
+      const h = property(small())
+      const detail = await readDetail()
+      if (detail.status !== 'ready' || !detail.drawer.reviewSet)
+        throw new Error('Expected a matching review link')
+      const { revision } = detail.drawer.reviewSet
+      const data = { ...detailRequest, ...DATES, target: HEALTH, revision, limit: 10 }
+      const read = () => getGuestVoiceInboxFn({ data })
+      const item = { sourceId: id(2), reviewSourceRevision: 1 }
+      const page = { items: [item], totalCount: 1 }
+      mocks.getInboxItems.mockResolvedValue(page)
+      permitsFirst(checks)
+      mocks.decide.mockResolvedValueOnce({ allowed: false, reason: 'policy_unavailable' })
+
+      await expect(read()).rejects.toMatchObject(failure)
+      expect(mocks.getInboxItems).toHaveBeenCalledTimes(checks - 1)
+      mocks.decide.mockResolvedValue({ allowed: true })
+      const grants = mocks.getAccessiblePropertyIds
+      grants.mockRejectedValueOnce(new Error('grants unavailable'))
+      await expect(read()).rejects.toMatchObject(failure)
+      h.readTrendPopulation.mockResolvedValueOnce({ status: 'policy_unavailable' })
+      await expect(read()).rejects.toMatchObject(unavailable)
+      h.currentSourceMembers.mockResolvedValueOnce({ status: 'read_failed' })
+      await expect(read()).rejects.toMatchObject(unavailable)
+      await expect(read()).resolves.toEqual(page)
+      // The Inbox checks its own visible properties between the two gates.
+      const refusal = { _tag: 'InboxError', code: 'forbidden', message: 'Denied' }
+      mocks.getInboxItems.mockRejectedValueOnce(refusal)
+      await expect(read()).rejects.toMatchObject({ code: 'forbidden', status: 403 })
+      for (let i = 0; i < checks; i++) grants.mockResolvedValueOnce([PROPERTY_ID])
+      grants.mockResolvedValueOnce([])
+      await expect(read()).rejects.toMatchObject(denied)
+      permitsFirst(checks)
+      mocks.decide.mockResolvedValueOnce({ allowed: false, reason: 'scope_denied' })
+      await expect(read()).rejects.toMatchObject(denied)
+    },
+  )
+})
+
 describe('one request’s Inbox side', () => {
   const links = () => guestVoiceLinkAccess(ADMIN, propertyId(PROPERTY_ID))
 
@@ -726,11 +740,11 @@ describe('the Inbox search, decided a last time before anything leaves', () => {
     const refusedFirst = await readDetail(TOPIC)
     permitsFirst(1)
     const refusedLast = await readDetail(TOPIC)
-
-    expect(permitted).toMatchObject({ status: 'ready', drawer: { kind: 'topic' } })
-    expect(permitted).not.toHaveProperty('inboxSearch')
-    expect(refusedFirst).toEqual({ ...permitted, inboxSearch: 'denied' })
-    expect(refusedLast).toEqual({ ...permitted, inboxSearch: 'denied' })
+    if (permitted.status !== 'ready') throw new Error('Missing topic')
+    const { reviewSet, ...drawer } = permitted.drawer
+    expect(reviewSet).toBeDefined()
+    expect(refusedFirst).toEqual({ ...permitted, drawer, inboxSearch: 'denied' })
+    expect(refusedLast).toEqual(refusedFirst)
   })
 
   it.each([

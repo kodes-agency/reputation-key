@@ -236,6 +236,7 @@ describe('draft, submit and approve', () => {
       submitReplyFn({ data: { reviewId: review.id } }),
     )
     expect(submitted).toMatchObject({ id: drafted.id, status: 'pending_approval' })
+    expect(await factTypes(organization.id)).toEqual(['review.reply.submitted'])
 
     const approved = await harness.callAs(manager, () =>
       approveReplyFn({
@@ -252,8 +253,10 @@ describe('draft, submit and approve', () => {
       approved_by: manager.userId,
       publication_state: 'authorized',
     })
-    expect(await factTypes(organization.id)).toEqual([
-      'review.reply.submitted',
+    // Both approval facts share a transaction timestamp. Their UUIDs are random.
+    const [submission, ...approval] = await factTypes(organization.id)
+    expect(submission).toBe('review.reply.submitted')
+    expect(approval.sort()).toEqual([
       'review.reply.approved',
       'review.reply.publication_requested',
     ])
@@ -379,6 +382,21 @@ describe('editPublishedReplyFn', () => {
     })
     expect(await factTypes(organization.id)).toContain('review.reply.updated')
     expect(harness.fakes().queues.default.enqueuedJobs).toHaveLength(1)
+  })
+
+  it('keeps the removal revision through the handler even for unchanged text', async () => {
+    const { organization, admin, review } = await hotel({ ...PUBLISHED, text: TEXT })
+    const before = await storedReply(review)
+    await expect(
+      harness.callAs(admin, () =>
+        editPublishedReplyFn({
+          data: { reviewId: review.id, text: TEXT, expectedRemovalRevision: 7 },
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'invalid_transition', status: 400 })
+    expect(await storedReply(review)).toEqual(before)
+    expect(await factTypes(organization.id)).toEqual([])
+    expect(harness.fakes().queues.default.enqueuedJobs).toEqual([])
   })
 
   it('does nothing when the trimmed text is unchanged', async () => {

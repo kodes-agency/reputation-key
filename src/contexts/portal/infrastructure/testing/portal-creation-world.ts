@@ -194,14 +194,20 @@ export async function seedCreationProperty(
   }>,
 ): Promise<void> {
   await pool.query(
-    `INSERT INTO properties (id, organization_id, name, slug, timezone, created_at, updated_at)
-     VALUES ($1, $2, 'Harbor Hotel', $3, $4, $5, $5)`,
+    `INSERT INTO properties (id, organization_id, name, slug, timezone, created_at, updated_at,
+       google_review_destination_state, google_review_uri, google_review_destination_retrieved_at,
+       google_review_destination_source_epoch, google_review_destination_profile_version)
+     VALUES ($1, $2, 'Harbor Hotel', $3, $4, $5, $5, 'verified', $6, $7, $8, $9)`,
     [
       input.propertyId,
       input.organizationId,
       `creation-${input.propertyId}`,
       input.timezone ?? 'Europe/Sofia',
       SEEDED_AT,
+      VERIFIED_DESTINATION.uri,
+      VERIFIED_DESTINATION.retrievedAt,
+      VERIFIED_DESTINATION.sourceEpoch,
+      VERIFIED_DESTINATION.profileVersion,
     ],
   )
   if (!input.brand) return

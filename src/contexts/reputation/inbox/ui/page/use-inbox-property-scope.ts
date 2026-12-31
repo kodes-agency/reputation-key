@@ -4,6 +4,7 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { InboxPropertyCounts, InboxQueue } from '#/contexts/reputation/public-api'
+import { canReadInbox } from './inbox-access-policy'
 import { inboxKeys } from '#/shared/queries/query-keys'
 import {
   offersPropertyScope,
@@ -32,7 +33,7 @@ export function useInboxPropertyCounts(
   const { data } = useQuery({
     queryKey: inboxKeys.propertyCountsFor(queue),
     queryFn: () => getInboxPropertyCounts({ data: { queue } }),
-    enabled,
+    enabled: (query) => enabled && canReadInbox(query),
     staleTime: 0,
   })
   return data

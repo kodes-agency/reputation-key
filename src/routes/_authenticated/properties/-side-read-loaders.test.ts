@@ -6,6 +6,7 @@
 // loads on demand. These run the real loaders over the real prefetching modules,
 // with every side read held, and ask the one question that catches a read nobody
 // named: is anything left pending in the client the SSR integration is about to send?
+import { createRouteQueryCache } from '#/components/layout/route-query-cache'
 import { hashKey, QueryClient, type QueryKey } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { dashboardKeys, goalKeys, propertyKeys } from '#/shared/queries/query-keys'
@@ -46,7 +47,7 @@ type Answers = ReadonlyArray<readonly [QueryKey, unknown]>
  */
 function requestClient(answers: Answers = []) {
   const started: string[] = []
-  const queryClient = new QueryClient()
+  const queryClient = new QueryClient({ queryCache: createRouteQueryCache() })
   const answerFor = (queryKey: QueryKey): Promise<unknown> => {
     started.push(hashKey(queryKey))
     const found = answers.find(([key]) => hashKey(key) === hashKey(queryKey))
@@ -96,7 +97,7 @@ async function loaded(
 
 describe('the loaders that hold the page for a side read', () => {
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     vi.clearAllMocks()
     mocks.getProperty.mockResolvedValue({ property: { id: PROPERTY, name: 'Hotel' } })
     mocks.getPropertyOverviewFn.mockResolvedValue({ dashboard: {} })
@@ -104,6 +105,26 @@ describe('the loaders that hold the page for a side read', () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
+  })
+
+  it('reads both windows again on Try again after a refused Overview refresh', async () => {
+    const { queryClient } = requestClient()
+    const open = () =>
+      loaded(OverviewRoute, {
+        params: { propertyId: PROPERTY },
+        context: { queryClient, role: 'AccountAdmin', capabilities: { allowed: [] } },
+      })
+    await open()
+    const dashboard = { queryKey: dashboardKeys.property({ propertyId: PROPERTY }) }
+    const denied = Object.assign(new Error('access lost'), { status: 403 })
+    mocks.getPropertyOverviewFn.mockRejectedValue(denied)
+    await queryClient.refetchQueries(dashboard)
+    mocks.getPropertyOverviewFn.mockResolvedValue({ dashboard: { fresh: true } })
+    await open()
+    const windows = queryClient.getQueriesData(dashboard)
+    expect(windows).toHaveLength(2)
+    for (const [, data] of windows)
+      expect(data).toMatchObject({ dashboard: { fresh: true } })
   })
 
   describe('on the server', () => {
@@ -137,6 +158,13 @@ describe('the loaders that hold the page for a side read', () => {
         [goalKeys.ratingGoalRead(PROPERTY, 'card'), { state: 'none' }],
       ])
 
+      // Both dashboards start before midnight and arrive after it. Hydration
+      // needs the earlier date to discover the missed day change.
+      const startedAt = Date.parse('2026-03-31T23:59:59.990Z')
+      vi.setSystemTime(startedAt)
+      mocks.getPropertyOverviewFn.mockImplementation(
+        () => new Promise((resolve) => setTimeout(() => resolve({ dashboard: {} }), 20)),
+      )
       await loaded(OverviewRoute, {
         params: { propertyId: PROPERTY },
         context: {
@@ -157,11 +185,13 @@ describe('the loaders that hold the page for a side read', () => {
           .map((key) => hashKey(key))
           .sort(),
       )
-      expect(
-        queryClient.getQueryData(
-          dashboardKeys.property({ propertyId: PROPERTY, timeRange: 'all' }),
-        ),
-      ).toEqual({ dashboard: {} })
+      for (const timeRange of ['all', '30d']) {
+        expect(
+          queryClient.getQueryData(
+            dashboardKeys.property({ propertyId: PROPERTY, timeRange }),
+          ),
+        ).toEqual({ dashboard: {}, startedAt })
+      }
       expect(queryClient.getQueryData(goalKeys.ratingGoalRead(PROPERTY, 'card'))).toEqual(
         {
           state: 'none',

@@ -1,3 +1,4 @@
+import type { BusinessFamily } from '#/shared/google-contracts/google-business-family'
 import { createContext, use, type ReactNode } from 'react'
 import type { GuestVoiceWindow, GuestVoiceDetailTarget } from '../contracts'
 
@@ -8,6 +9,7 @@ import type { GuestVoiceWindow, GuestVoiceDetailTarget } from '../contracts'
  */
 export type GuestVoiceContextValue = Readonly<{
   propertyId: string
+  businessFamily?: BusinessFamily | null | undefined
   window: GuestVoiceWindow
   startLocalDate: string
   endLocalDate: string

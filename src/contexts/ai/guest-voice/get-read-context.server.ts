@@ -38,6 +38,7 @@ import type { GuestVoiceInboxSearch, GuestVoiceReadFailure } from './contracts'
 import {
   GUEST_VOICE_RANGES,
   selectInteractivePopulation,
+  windowStart,
   type PopulationRange,
   type SelectedPopulation,
 } from './guest-voice-v2-population.server'
@@ -72,6 +73,7 @@ export type GuestVoiceReadInput = Readonly<{
   /** The reader, authorised for the Property before anything is read. */
   actor: AuthContext
   range: PopulationRange
+  dates?: GuestVoiceDates
 }>
 
 /**
@@ -82,6 +84,8 @@ export type GuestVoiceReadInput = Readonly<{
 export type GuestVoiceLinkAccess = Readonly<{
   inboxSearch: () => Promise<GuestVoiceInboxSearch>
   readers: ExampleReaders
+  /** Available to the automatic page read. Closed items remain historical evidence. */
+  openItemIds?: ExampleReaders['inboxItemIds']
 }>
 
 export type GuestVoiceReadOptions = Readonly<{
@@ -110,6 +114,7 @@ export type GuestVoiceFactsState =
 
 export type GuestVoiceReadContext = Readonly<{
   status: 'loaded'
+  today: string
   facts: GuestVoiceFactsState
   /** Where the population was read: what the text-free source check asks again. */
   source: ExampleSource
@@ -309,6 +314,17 @@ async function readLockedFacts(
   }
 }
 
+/** An Overview link has the exact length of its explicit window and cannot end in the future. */
+function validSelection({ dates, range }: GuestVoiceReadInput, today: string) {
+  if (!dates) return true
+  if (range === 'auto' || dates.endLocalDate > today) return false
+  try {
+    return windowStart(dates.endLocalDate, range) === dates.startLocalDate
+  } catch {
+    return false
+  }
+}
+
 /** One read under one admitted authority, up to the caller's answer. */
 async function attemptRead<T>(
   deps: GuestVoiceReadDependencies,
@@ -317,12 +333,14 @@ async function attemptRead<T>(
   gate: EnabledGate,
   finish: GuestVoiceReadSteps<T>['finish'],
 ): Promise<Attempt<T>> {
-  const endLocalDate = await deps.calendar.resolveLocalDate({
+  const today = await deps.calendar.resolveLocalDate({
     reviewedAtEpochMillis: deps.nowEpochMillis(),
     timezone: gate.profile.timezone,
   })
-  if (endLocalDate === null) return finish({ status: 'failed', reason: 'calendar' })
-  const scopes = guestVoiceScopes(input, gate, endLocalDate)
+  if (today === null || !validSelection(input, today)) {
+    return finish({ status: 'failed', reason: 'calendar' })
+  }
+  const scopes = guestVoiceScopes(input, gate, input.dates?.endLocalDate ?? today)
   // The population first: it proves what the period holds before any analysis exists.
   const population = await selectInteractivePopulation(
     deps.reviewSources,
@@ -366,6 +384,7 @@ async function attemptRead<T>(
         })
   return finish({
     status: 'loaded',
+    today,
     facts: locked.state,
     source: {
       sourceEpoch: scopes.population.sourceEpoch,

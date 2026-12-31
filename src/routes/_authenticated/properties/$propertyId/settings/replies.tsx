@@ -111,11 +111,7 @@ function ReplyLibrarySettings({
     void queryClient.invalidateQueries({ queryKey: reviewKeys.replyLibrary(propertyId) })
   const saveVoice = useActionMutation(saveReplyVoiceLazily, {
     successMessage: 'Reply voice saved',
-    invalidateKeys: libraryKeys,
-    onSuccess: async (result) => {
-      if (result.reviewedReplies)
-        await queryClient.invalidateQueries({ queryKey: inboxKeys.details() })
-    },
+    invalidateKeys: [...accountVoiceRefreshKeys(propertyId)],
     onError: rereadLibrary,
   })
   const saveAccountDefaults = useActionMutation(saveReplyVoiceLazily, {
@@ -160,11 +156,7 @@ function ReplyLibrarySettings({
   return (
     <>
       <ReplyVoiceCard
-        key={
-          reviewed
-            ? propertyId
-            : `${propertyId}:${library.voiceVersion.account}:${library.voiceVersion.property}`
-        }
+        key={propertyId}
         propertyId={propertyId}
         propertyName={propertyName}
         propertyNames={propertyNames}

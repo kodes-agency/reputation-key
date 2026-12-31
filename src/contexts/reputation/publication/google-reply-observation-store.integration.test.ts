@@ -3,6 +3,11 @@ import { hasCurrentReplyForAi } from '../reviews/unanswered-review.server'
 import { describe, expect, it } from 'vitest'
 import { getDb } from '#/shared/db'
 import { organizationId } from '#/shared/domain/ids'
+import {
+  reviewReplyPublicationRequested,
+  reviewReplyUpdated,
+} from '../domain/review-events'
+import { createTestReplyCommandStore } from '../replies/reply-publication.test-fixtures'
 import { createReviewRepository } from '../reviews/review-repository.server'
 import { createGoogleReplyObservationStore } from './google-reply-observation-store.server'
 import { eraseReviewSourceContent } from '#/contexts/reputation/content/store.server'
@@ -12,6 +17,7 @@ import {
   PROP_B,
   REPLY_A,
   REVIEW_A,
+  USER,
   advanceReviewMaterially,
   attemptOutcome,
   installObservationFixture,
@@ -95,6 +101,84 @@ describe.sequential('Google reply observation authority (real PostgreSQL)', () =
       [REVIEW_A],
     )
     expect(head.rows[0].observation_revision).toBe('1')
+  })
+
+  it.each([
+    ['Check Google again', targeted()],
+    ['a confirmation scan', {}],
+  ] as const)(
+    'keeps the confirmation when %s overtakes an absent read',
+    async (_, source) => {
+      const { review } = await seedReviewAndReply({})
+      const store = createGoogleReplyObservationStore(getDb())
+      const first = observe(review, 'first-confirmation')
+      const delayed = observe(review, 'delayed-removal', {
+        observedText: null,
+        providerUpdatedAt: null,
+      })
+      const latest = observe(review, 'confirmed-again', source)
+      const confirmed = await store.record(first)
+      // All reads have identical content clocks. Only the generation orders them.
+      expect(await store.record(latest)).toMatchObject({
+        duplicate: true,
+        observationRevision: confirmed.observationRevision,
+        matchedReplyId: REPLY_A,
+      })
+      expect(await store.record(delayed)).toMatchObject({
+        duplicate: true,
+        resolution: 'unchanged',
+      })
+      expect(await store.findCurrentByReviewId(REVIEW_A, ORG)).toMatchObject({
+        state: 'live',
+        matchedReplyId: REPLY_A,
+        observationRevision: confirmed.observationRevision,
+      })
+    },
+  )
+
+  it('accepts an edit after the same answer carries across a restored property epoch', async () => {
+    const { review } = await seedReviewAndReply({})
+    const db = getDb()
+    const store = createGoogleReplyObservationStore(db)
+    await store.record(observationInput(review))
+    const published = await storedReply()
+    if (published?.status !== 'published') throw Error('Missing confirmed reply')
+    await pool.query('UPDATE properties SET source_epoch = 2 WHERE id = $1', [PROP_A])
+    const restored = await createReviewRepository(
+      db,
+      () => NOW,
+      undefined,
+      replyScopeEffects,
+    ).upsert({
+      ...review,
+      sourceEpoch: 2,
+    })
+    const current = await store.record(observe(restored, 'same-answer-after-restore'))
+    expect(await store.findCurrentByReviewId(REVIEW_A, ORG)).toMatchObject({
+      matchedReplyId: null,
+      carriedReplyId: published.id,
+    })
+    const named = {
+      organizationId: ORG,
+      propertyId: PROP_A,
+      reviewId: REVIEW_A,
+      replyId: published.id,
+      userId: USER,
+      occurredAt: NOW,
+    }
+    const edited = await createTestReplyCommandStore().editPublishedReply(published, {
+      text: 'Thank you for taking the time to review your visit.',
+      lifecycleEvent: reviewReplyUpdated(named),
+      publicationIntent: reviewReplyPublicationRequested({
+        ...named,
+        sourceEpoch: 2,
+        materialReviewRevision: restored.sourceRevision,
+        baseObservationRevision: current.observationRevision,
+        publicationCycle: 2,
+      }),
+      now: NOW,
+    })
+    expect(edited).toMatchObject({ publicationState: 'authorized', publicationCycle: 2 })
   })
 
   it('accepts a same-key/same-evidence replay but refuses changed evidence', async () => {
@@ -247,6 +331,23 @@ describe.sequential('Google reply observation authority (real PostgreSQL)', () =
       matchedPublicationCycle: null,
       duplicate: true,
     })
+    // Only the pre-publish read needs to know that the answer it saw
+    // conflicts with the head. The current head stays untouched either way.
+    const preRead = (observedText: string | null) =>
+      store.record(
+        observe(review, 'superseded-pre-read', {
+          readGeneration: olderGeneration,
+          observedText,
+          forReplyPublication: true,
+        }),
+      )
+    await expect(preRead('Other owner reply')).resolves.toMatchObject({
+      replyConflict: true,
+    })
+    await expect(preRead(null)).resolves.toMatchObject({ replyConflict: true })
+    await expect(preRead('Newer provider reply')).resolves.not.toHaveProperty(
+      'replyConflict',
+    )
     const rows = await pool.query(
       `SELECT o.normalized_text, o.read_generation::text AS read_generation
        FROM google_reply_observation_heads h

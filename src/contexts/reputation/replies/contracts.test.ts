@@ -21,6 +21,25 @@ describe('draft revision fence', () => {
     expect(fence.beforeWrite(first)).toEqual(second)
   })
 
+  it('recognizes stale reads of an autosaved reply without confirming stale words', () => {
+    const fence = createDraftRevisionFence('review-a')
+    fence.beforeWrite(first)
+    fence.recordAutosave(second)
+    fence.didWrite(second)
+    expect(fence.compareAutosave(first)).toBe('earlier')
+    expect(fence.compareAutosave(second)).toBe('confirmed')
+    expect(fence.compareAutosave(null)).toBe('other')
+    expect(fence.compareAutosave({ ...first, id: 'reply-b' })).toBe('other')
+    const third = { ...second, stateRevision: 3 }
+    expect(fence.compareAutosave(third)).toBe('other')
+    // A later template load or deletion supersedes the last ordinary autosave.
+    fence.didWrite(third)
+    expect(fence.compareAutosave(first)).toBe('other')
+    expect(fence.compareAutosave(second)).toBe('other')
+    fence.didDelete()
+    expect(fence.compareAutosave(first)).toBe('other')
+  })
+
   it('binds an initially empty composer and does not adopt a reply another tab created', () => {
     const fence = createDraftRevisionFence('review-a')
     expect(fence.beforeWrite(undefined)).toBeUndefined()

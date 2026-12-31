@@ -19,6 +19,9 @@ import { alias } from 'drizzle-orm/pg-core'
 import { z } from 'zod/v4'
 import type { Database } from '#/shared/db'
 import { portals, portalTokens } from '#/shared/db/schema/portal.schema'
+import { properties } from '#/shared/db/schema/property.schema'
+import { verifiedPublicationDestination } from './portal-publication-readiness.server'
+import { destinationMatchesSnapshot } from './portal-working-copy-match.server'
 import {
   portalPublicationActivations,
   portalPublicationSnapshots,
@@ -38,7 +41,7 @@ import type {
   PortalPublicationSnapshot,
 } from '../domain/portal-publication-snapshot'
 import { canonicalizeRfc8785 } from '#/shared/json/canonical-json'
-import { portalId as toPortalId, unbrand } from '#/shared/domain/ids'
+import { type PortalId, portalId as toPortalId, unbrand } from '#/shared/domain/ids'
 import { trace } from '#/shared/observability/trace'
 import {
   isLocalizedConfiguration,
@@ -267,7 +270,7 @@ function activationRecordFromRows(
 
 /** The newest activation (or newest open one) in `scope`, with its snapshot row. */
 const selectNewestActivation = (
-  db: Database,
+  db: Pick<Database, 'select'>,
   scope: ReadonlyArray<SQL | undefined>,
   openOnly: boolean,
 ) =>
@@ -301,8 +304,8 @@ const selectNewestActivation = (
     .orderBy(desc(portalPublicationActivations.activationSequence))
     .limit(1)
 
-const readLiveRecord = async (
-  db: Database,
+export const readLiveRecord = async (
+  db: Pick<Database, 'select'>,
   organizationId: string,
   portalId: string,
 ): Promise<PortalPublicationActivationRecord | null> => {
@@ -577,6 +580,69 @@ export const createPortalPublicationRepository = (
         portalId: toPortalId(row.portalId),
         count: row.count,
       }))
+    }),
+
+  listPortalsWithChangedDestination: (organizationId, portalIds) =>
+    trace('portalPublication.listPortalsWithChangedDestination', async () => {
+      const changed = new Set<PortalId>()
+      if (portalIds.length === 0) return changed
+      // Only the two bindings are needed. Never load a working copy or
+      // an entire guest page per row of the overview.
+      const live = portalPublicationActivations
+      const snapshot = portalPublicationSnapshots
+      const rows = await db
+        .select({
+          portalId: live.portalId,
+          destinationUri: snapshot.destinationUri,
+          destinationRetrievedAt: snapshot.destinationRetrievedAt,
+          destinationSourceEpoch: snapshot.destinationSourceEpoch,
+          destinationProfileVersion: snapshot.destinationProfileVersion,
+          destination: {
+            uri: properties.googleReviewUri,
+            retrievedAt: properties.googleReviewDestinationRetrievedAt,
+            sourceEpoch: properties.googleReviewDestinationSourceEpoch,
+            profileVersion: properties.googleReviewDestinationProfileVersion,
+          },
+        })
+        .from(live)
+        .innerJoin(
+          snapshot,
+          and(
+            eq(snapshot.organizationId, live.organizationId),
+            eq(snapshot.propertyId, live.propertyId),
+            eq(snapshot.portalId, live.portalId),
+            eq(snapshot.id, live.snapshotId),
+          ),
+        )
+        .innerJoin(
+          properties,
+          and(
+            eq(properties.organizationId, live.organizationId),
+            eq(properties.id, live.propertyId),
+          ),
+        )
+        .where(
+          and(
+            eq(live.organizationId, unbrand(organizationId)),
+            inArray(
+              live.portalId,
+              portalIds.map((id) => unbrand(id)),
+            ),
+            isNull(live.deactivatedAt),
+            isNull(properties.deletedAt),
+            eq(properties.googleReviewDestinationState, 'verified'),
+          ),
+        )
+      for (const row of rows) {
+        const destination = verifiedPublicationDestination({
+          state: 'verified',
+          ...row.destination,
+        })
+        if (destination && !destinationMatchesSnapshot(destination, row)) {
+          changed.add(toPortalId(row.portalId))
+        }
+      }
+      return changed
     }),
 
   resolveActiveByTokenDigest: async (digest, asOf) =>

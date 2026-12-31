@@ -41,6 +41,7 @@ import { Route as AuthenticatedSettingsNotificationsRouteImport } from './routes
 import { Route as AuthenticatedSettingsOrganizationRouteImport } from './routes/_authenticated/settings/organization'
 import { Route as AuthenticatedSettingsPreferencesRouteImport } from './routes/_authenticated/settings/preferences'
 import { Route as AuthenticatedSettingsProfileRouteImport } from './routes/_authenticated/settings/profile'
+import { Route as AuthenticatedSettingsReplyVoiceRouteImport } from './routes/_authenticated/settings/reply-voice'
 import { Route as AuthenticatedSettingsSecurityRouteImport } from './routes/_authenticated/settings/security'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiHealthIndexRouteImport } from './routes/api/health/index'
@@ -58,6 +59,7 @@ import { Route as AuthenticatedPropertiesPropertyIdPeopleRouteImport } from './r
 import { Route as AuthenticatedPropertiesPropertyIdRatingsRouteImport } from './routes/_authenticated/properties/$propertyId/ratings'
 import { Route as AuthenticatedPropertiesPropertyIdReviewsRouteImport } from './routes/_authenticated/properties/$propertyId/reviews'
 import { Route as AuthenticatedPropertiesPropertyIdSettingsRouteImport } from './routes/_authenticated/properties/$propertyId/settings'
+import { Route as AuthenticatedPropertiesPropertyIdSetupRouteImport } from './routes/_authenticated/properties/$propertyId/setup'
 import { Route as AuthenticatedPropertiesImportGoogleIndexRouteImport } from './routes/_authenticated/properties/import-google/index'
 import { Route as AuthenticatedPropertiesImportGoogleImportIdRouteImport } from './routes/_authenticated/properties/import-google/$importId'
 import { Route as ApiAuthGoogleCallbackRouteImport } from './routes/api/auth/google/callback'
@@ -261,6 +263,12 @@ const AuthenticatedSettingsProfileRoute =
     path: '/profile',
     getParentRoute: () => AuthenticatedSettingsRoute,
   } as any)
+const AuthenticatedSettingsReplyVoiceRoute =
+  AuthenticatedSettingsReplyVoiceRouteImport.update({
+    id: '/reply-voice',
+    path: '/reply-voice',
+    getParentRoute: () => AuthenticatedSettingsRoute,
+  } as any)
 const AuthenticatedSettingsSecurityRoute =
   AuthenticatedSettingsSecurityRouteImport.update({
     id: '/security',
@@ -355,6 +363,12 @@ const AuthenticatedPropertiesPropertyIdSettingsRoute =
   AuthenticatedPropertiesPropertyIdSettingsRouteImport.update({
     id: '/settings',
     path: '/settings',
+    getParentRoute: () => AuthenticatedPropertiesPropertyIdRoute,
+  } as any)
+const AuthenticatedPropertiesPropertyIdSetupRoute =
+  AuthenticatedPropertiesPropertyIdSetupRouteImport.update({
+    id: '/setup',
+    path: '/setup',
     getParentRoute: () => AuthenticatedPropertiesPropertyIdRoute,
   } as any)
 const AuthenticatedPropertiesImportGoogleIndexRoute =
@@ -558,6 +572,7 @@ export interface FileRoutesByFullPath {
   '/settings/organization': typeof AuthenticatedSettingsOrganizationRoute
   '/settings/preferences': typeof AuthenticatedSettingsPreferencesRoute
   '/settings/profile': typeof AuthenticatedSettingsProfileRoute
+  '/settings/reply-voice': typeof AuthenticatedSettingsReplyVoiceRoute
   '/settings/security': typeof AuthenticatedSettingsSecurityRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/health/live': typeof ApiHealthLiveRoute
@@ -578,6 +593,7 @@ export interface FileRoutesByFullPath {
   '/properties/$propertyId/ratings': typeof AuthenticatedPropertiesPropertyIdRatingsRoute
   '/properties/$propertyId/reviews': typeof AuthenticatedPropertiesPropertyIdReviewsRoute
   '/properties/$propertyId/settings': typeof AuthenticatedPropertiesPropertyIdSettingsRouteWithChildren
+  '/properties/$propertyId/setup': typeof AuthenticatedPropertiesPropertyIdSetupRoute
   '/properties/import-google/$importId': typeof AuthenticatedPropertiesImportGoogleImportIdRoute
   '/api/auth/google/callback': typeof ApiAuthGoogleCallbackRoute
   '/api/public/identity-assets/$': typeof ApiPublicIdentityAssetsSplatRoute
@@ -635,6 +651,7 @@ export interface FileRoutesByTo {
   '/settings/organization': typeof AuthenticatedSettingsOrganizationRoute
   '/settings/preferences': typeof AuthenticatedSettingsPreferencesRoute
   '/settings/profile': typeof AuthenticatedSettingsProfileRoute
+  '/settings/reply-voice': typeof AuthenticatedSettingsReplyVoiceRoute
   '/settings/security': typeof AuthenticatedSettingsSecurityRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/health/live': typeof ApiHealthLiveRoute
@@ -653,6 +670,7 @@ export interface FileRoutesByTo {
   '/properties/$propertyId/people': typeof AuthenticatedPropertiesPropertyIdPeopleRoute
   '/properties/$propertyId/ratings': typeof AuthenticatedPropertiesPropertyIdRatingsRoute
   '/properties/$propertyId/reviews': typeof AuthenticatedPropertiesPropertyIdReviewsRoute
+  '/properties/$propertyId/setup': typeof AuthenticatedPropertiesPropertyIdSetupRoute
   '/properties/import-google/$importId': typeof AuthenticatedPropertiesImportGoogleImportIdRoute
   '/api/auth/google/callback': typeof ApiAuthGoogleCallbackRoute
   '/api/public/identity-assets/$': typeof ApiPublicIdentityAssetsSplatRoute
@@ -713,6 +731,7 @@ export interface FileRoutesById {
   '/_authenticated/settings/organization': typeof AuthenticatedSettingsOrganizationRoute
   '/_authenticated/settings/preferences': typeof AuthenticatedSettingsPreferencesRoute
   '/_authenticated/settings/profile': typeof AuthenticatedSettingsProfileRoute
+  '/_authenticated/settings/reply-voice': typeof AuthenticatedSettingsReplyVoiceRoute
   '/_authenticated/settings/security': typeof AuthenticatedSettingsSecurityRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/health/live': typeof ApiHealthLiveRoute
@@ -733,6 +752,7 @@ export interface FileRoutesById {
   '/_authenticated/properties/$propertyId/ratings': typeof AuthenticatedPropertiesPropertyIdRatingsRoute
   '/_authenticated/properties/$propertyId/reviews': typeof AuthenticatedPropertiesPropertyIdReviewsRoute
   '/_authenticated/properties/$propertyId/settings': typeof AuthenticatedPropertiesPropertyIdSettingsRouteWithChildren
+  '/_authenticated/properties/$propertyId/setup': typeof AuthenticatedPropertiesPropertyIdSetupRoute
   '/_authenticated/properties/import-google/$importId': typeof AuthenticatedPropertiesImportGoogleImportIdRoute
   '/api/auth/google/callback': typeof ApiAuthGoogleCallbackRoute
   '/api/public/identity-assets/$': typeof ApiPublicIdentityAssetsSplatRoute
@@ -794,6 +814,7 @@ export interface FileRouteTypes {
     | '/settings/organization'
     | '/settings/preferences'
     | '/settings/profile'
+    | '/settings/reply-voice'
     | '/settings/security'
     | '/api/auth/$'
     | '/api/health/live'
@@ -814,6 +835,7 @@ export interface FileRouteTypes {
     | '/properties/$propertyId/ratings'
     | '/properties/$propertyId/reviews'
     | '/properties/$propertyId/settings'
+    | '/properties/$propertyId/setup'
     | '/properties/import-google/$importId'
     | '/api/auth/google/callback'
     | '/api/public/identity-assets/$'
@@ -871,6 +893,7 @@ export interface FileRouteTypes {
     | '/settings/organization'
     | '/settings/preferences'
     | '/settings/profile'
+    | '/settings/reply-voice'
     | '/settings/security'
     | '/api/auth/$'
     | '/api/health/live'
@@ -889,6 +912,7 @@ export interface FileRouteTypes {
     | '/properties/$propertyId/people'
     | '/properties/$propertyId/ratings'
     | '/properties/$propertyId/reviews'
+    | '/properties/$propertyId/setup'
     | '/properties/import-google/$importId'
     | '/api/auth/google/callback'
     | '/api/public/identity-assets/$'
@@ -948,6 +972,7 @@ export interface FileRouteTypes {
     | '/_authenticated/settings/organization'
     | '/_authenticated/settings/preferences'
     | '/_authenticated/settings/profile'
+    | '/_authenticated/settings/reply-voice'
     | '/_authenticated/settings/security'
     | '/api/auth/$'
     | '/api/health/live'
@@ -968,6 +993,7 @@ export interface FileRouteTypes {
     | '/_authenticated/properties/$propertyId/ratings'
     | '/_authenticated/properties/$propertyId/reviews'
     | '/_authenticated/properties/$propertyId/settings'
+    | '/_authenticated/properties/$propertyId/setup'
     | '/_authenticated/properties/import-google/$importId'
     | '/api/auth/google/callback'
     | '/api/public/identity-assets/$'
@@ -1256,6 +1282,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSettingsProfileRouteImport
       parentRoute: typeof AuthenticatedSettingsRoute
     }
+    '/_authenticated/settings/reply-voice': {
+      id: '/_authenticated/settings/reply-voice'
+      path: '/reply-voice'
+      fullPath: '/settings/reply-voice'
+      preLoaderRoute: typeof AuthenticatedSettingsReplyVoiceRouteImport
+      parentRoute: typeof AuthenticatedSettingsRoute
+    }
     '/_authenticated/settings/security': {
       id: '/_authenticated/settings/security'
       path: '/security'
@@ -1373,6 +1406,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/properties/$propertyId/settings'
       preLoaderRoute: typeof AuthenticatedPropertiesPropertyIdSettingsRouteImport
+      parentRoute: typeof AuthenticatedPropertiesPropertyIdRoute
+    }
+    '/_authenticated/properties/$propertyId/setup': {
+      id: '/_authenticated/properties/$propertyId/setup'
+      path: '/setup'
+      fullPath: '/properties/$propertyId/setup'
+      preLoaderRoute: typeof AuthenticatedPropertiesPropertyIdSetupRouteImport
       parentRoute: typeof AuthenticatedPropertiesPropertyIdRoute
     }
     '/_authenticated/properties/import-google/': {
@@ -1589,6 +1629,7 @@ interface AuthenticatedSettingsRouteChildren {
   AuthenticatedSettingsOrganizationRoute: typeof AuthenticatedSettingsOrganizationRoute
   AuthenticatedSettingsPreferencesRoute: typeof AuthenticatedSettingsPreferencesRoute
   AuthenticatedSettingsProfileRoute: typeof AuthenticatedSettingsProfileRoute
+  AuthenticatedSettingsReplyVoiceRoute: typeof AuthenticatedSettingsReplyVoiceRoute
   AuthenticatedSettingsSecurityRoute: typeof AuthenticatedSettingsSecurityRoute
   AuthenticatedSettingsIndexRoute: typeof AuthenticatedSettingsIndexRoute
 }
@@ -1604,6 +1645,7 @@ const AuthenticatedSettingsRouteChildren: AuthenticatedSettingsRouteChildren = {
     AuthenticatedSettingsOrganizationRoute,
   AuthenticatedSettingsPreferencesRoute: AuthenticatedSettingsPreferencesRoute,
   AuthenticatedSettingsProfileRoute: AuthenticatedSettingsProfileRoute,
+  AuthenticatedSettingsReplyVoiceRoute: AuthenticatedSettingsReplyVoiceRoute,
   AuthenticatedSettingsSecurityRoute: AuthenticatedSettingsSecurityRoute,
   AuthenticatedSettingsIndexRoute: AuthenticatedSettingsIndexRoute,
 }
@@ -1706,6 +1748,7 @@ interface AuthenticatedPropertiesPropertyIdRouteChildren {
   AuthenticatedPropertiesPropertyIdRatingsRoute: typeof AuthenticatedPropertiesPropertyIdRatingsRoute
   AuthenticatedPropertiesPropertyIdReviewsRoute: typeof AuthenticatedPropertiesPropertyIdReviewsRoute
   AuthenticatedPropertiesPropertyIdSettingsRoute: typeof AuthenticatedPropertiesPropertyIdSettingsRouteWithChildren
+  AuthenticatedPropertiesPropertyIdSetupRoute: typeof AuthenticatedPropertiesPropertyIdSetupRoute
   AuthenticatedPropertiesPropertyIdIndexRoute: typeof AuthenticatedPropertiesPropertyIdIndexRoute
   AuthenticatedPropertiesPropertyIdPortalsPortalIdRoute: typeof AuthenticatedPropertiesPropertyIdPortalsPortalIdRouteWithChildren
   AuthenticatedPropertiesPropertyIdPortalsLookRoute: typeof AuthenticatedPropertiesPropertyIdPortalsLookRoute
@@ -1732,6 +1775,8 @@ const AuthenticatedPropertiesPropertyIdRouteChildren: AuthenticatedPropertiesPro
       AuthenticatedPropertiesPropertyIdReviewsRoute,
     AuthenticatedPropertiesPropertyIdSettingsRoute:
       AuthenticatedPropertiesPropertyIdSettingsRouteWithChildren,
+    AuthenticatedPropertiesPropertyIdSetupRoute:
+      AuthenticatedPropertiesPropertyIdSetupRoute,
     AuthenticatedPropertiesPropertyIdIndexRoute:
       AuthenticatedPropertiesPropertyIdIndexRoute,
     AuthenticatedPropertiesPropertyIdPortalsPortalIdRoute:

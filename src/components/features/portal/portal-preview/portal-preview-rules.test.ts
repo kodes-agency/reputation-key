@@ -7,6 +7,13 @@ import {
 } from './portal-preview-rules'
 
 describe('describeUnavailable', () => {
+  it('explains why Review cannot draw private wording', () => {
+    expect(describeUnavailable('private_wording')).toEqual({
+      title: 'Preview hidden to protect staff privacy',
+      body: 'Remove the staff name from the guest wording to see the saved draft.',
+    })
+  })
+
   it('tells a manager nothing is live when no version was published', () => {
     expect(describeUnavailable('not_published').title).toBe('Nothing is live yet')
   })

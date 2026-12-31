@@ -36,6 +36,7 @@ function stateFor(choice: Partial<PrintShareChoice>, read = view) {
       enabled: true,
       countryCode: 'US',
       qrAddress: null,
+      codeVersion: 1,
       downloadMutation: undefined,
       saveWordingMutation: undefined,
       onDownloaded: () => undefined,

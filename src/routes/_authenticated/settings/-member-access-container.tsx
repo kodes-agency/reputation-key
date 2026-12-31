@@ -6,7 +6,7 @@ import { useTenantScope } from '#/shared/hooks/useTenantScope'
 // its own baseline, so these reads moving under an open sheet change nothing
 // the person is editing.
 
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import type { Action } from '#/components/hooks/use-action'
@@ -28,8 +28,11 @@ import {
 } from '#/contexts/property/server/property-responsible-managers'
 import { setMemberPropertyAccess } from '#/contexts/identity/server/organizations.member-access'
 import { responsibleManagersQuery } from '#/routes/_authenticated/properties/$propertyId/-settings-queries'
+import { eligibleAssignments } from '#/contexts/property/responsibility/ui/selection'
 import { propertyKeys, createKeys } from '#/shared/queries/query-keys'
 import { invalidateShellContext } from '#/shared/queries/shell-context-cache'
+import { isUnavailableRead } from '#/shared/security/expected-refusal'
+import { useMemberEditorAction } from '#/contexts/identity/members/ui/use-member-editor-action'
 import {
   createSaveMemberAccess,
   responsibilityFailureReason,
@@ -90,6 +93,12 @@ export function MemberAccessContainer({
       enabled: member !== null,
     })),
   })
+  // The sheet keeps a snapshot through outages. A refusal on any property
+  // ends that edit, including when Team's own roster is still available.
+  const refused = responsibleReads.some((read) => isUnavailableRead(read.error))
+  useEffect(() => {
+    if (refused) onClose()
+  }, [refused, onClose])
   const responsibility: ResponsibilityState = responsibleReads.some(
     (read) => read.isError,
   )
@@ -98,17 +107,18 @@ export function MemberAccessContainer({
       ? { status: 'loading' }
       : {
           status: 'ready',
-          responsibleIds: readPropertyIds.filter((_, index) =>
-            responsibleReads[index]?.data?.assignments.some(
-              (assignment) => assignment.userId === member?.userId,
-            ),
-          ),
+          responsibleIds: readPropertyIds.filter((_, index) => {
+            const state = responsibleReads[index]?.data
+            return (
+              state &&
+              eligibleAssignments(state).some((row) => row.userId === member?.userId)
+            )
+          }),
         }
 
   const nameOf = (propertyId: string) =>
     properties.find((property) => property.id === propertyId)?.name ?? propertyId
 
-  // The sheet shows a refusal inline, so this mutation does not also toast it.
   const saveAction = useActionMutation<SaveMemberAccessInput, SaveMemberAccessResult>(
     saveMemberAccess,
     {
@@ -132,12 +142,12 @@ export function MemberAccessContainer({
         )
         if (result.responsibilityFailures.length > 0) {
           toast.warning(
-            `Access saved, but responsibility could not be updated for ${joinNames(
+            `Access saved, but review alerts could not be updated for ${joinNames(
               result.responsibilityFailures.map(
                 ({ propertyId, code }) =>
                   `${nameOf(propertyId)} (${responsibilityFailureReason(code)})`,
               ),
-            )}. Set it from each property's Responsible managers settings.`,
+            )}. Open Team for each property to change review alerts.`,
           )
         } else {
           toast.success('Access updated')
@@ -147,6 +157,16 @@ export function MemberAccessContainer({
     },
   )
 
+  // Both routes mount a fresh container per opening, including for the same
+  // member. A refusal hides the sheet before the parent clears its target.
+  const opening = refused ? null : (member?.id ?? null)
+  const save = useMemberEditorAction(saveAction, opening, 'access')
+  const remove = useMemberEditorAction(
+    removeMemberAction,
+    canRemove ? opening : null,
+    'remove',
+  )
+  if (refused) return null
   return (
     <MemberAccessSheet
       member={member}
@@ -155,8 +175,8 @@ export function MemberAccessContainer({
       currentPropertyIds={currentPropertyIds}
       responsibility={responsibility}
       canRemove={canRemove}
-      saveAction={saveAction}
-      removeMemberAction={removeMemberAction}
+      saveAction={save}
+      removeMemberAction={remove}
     />
   )
 }

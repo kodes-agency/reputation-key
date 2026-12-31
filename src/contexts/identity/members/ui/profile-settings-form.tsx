@@ -99,10 +99,12 @@ function ProfileDetailsCard({
     <Card>
       <CardHeader>
         <CardTitle as="h2">Your details</CardTitle>
-        <CardDescription>Update your name and view your email.</CardDescription>
+        <CardDescription>
+          Your team sees this name and avatar at every property.
+        </CardDescription>
       </CardHeader>
       <CardContent>
-        <form onSubmit={submitHandler(form)} className="space-y-6">
+        <form method="post" onSubmit={submitHandler(form)} className="space-y-6">
           <div className="space-y-6">
             <form.Field
               name="name"
@@ -116,7 +118,12 @@ function ProfileDetailsCard({
             </form.Field>
 
             <DescriptionList stacked aria-label="Sign-in email">
-              <DescriptionItem term="Email">{user.email}</DescriptionItem>
+              <DescriptionItem
+                term="Email"
+                note="You sign in with this address. It can’t be changed here."
+              >
+                {user.email}
+              </DescriptionItem>
             </DescriptionList>
           </div>
 

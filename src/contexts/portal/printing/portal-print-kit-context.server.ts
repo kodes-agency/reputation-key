@@ -104,6 +104,8 @@ export type PortalPrintKitLastPrint = Readonly<{
 
 /** What the browser is given: the same facts, with each image as a same-origin path. */
 export type PortalPrintKitView = Readonly<{
+  /** Present on the current reader. A previous client can still display a kit without it. */
+  liveVersion?: number
   personal?: boolean
   portalId: string
   /** The final kit's memory of the last print; null for a Portal never printed. */

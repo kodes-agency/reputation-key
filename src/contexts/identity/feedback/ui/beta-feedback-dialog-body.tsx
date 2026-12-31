@@ -54,6 +54,9 @@ function BetaFeedbackDialogBody({
   const { identityKeys } = createKeys(useTenantScope())
   const [reference, setReference] = useState<string | null>(null)
   const [panel, setPanel] = useState<Panel>(initialPanel)
+  // Keep the draft in this dialog while a reporter checks history. Opening
+  // a history notification alone should not start a report or capture a layout.
+  const [started, setStarted] = useState(initialPanel === 'report')
   const queryClient = useQueryClient()
 
   const onSubmitted = (submittedReference: string): void => {
@@ -65,10 +68,15 @@ function BetaFeedbackDialogBody({
   const reportPanel = reference ? (
     <BetaFeedbackReceipt
       reference={reference}
-      onTrackReports={() => {
-        setReference(null)
-        setPanel('reports')
-      }}
+      onTrackReports={
+        listFeedback
+          ? () => {
+              setStarted(false)
+              setReference(null)
+              setPanel('reports')
+            }
+          : undefined
+      }
       onReportAnother={() => setReference(null)}
     />
   ) : (
@@ -82,7 +90,13 @@ function BetaFeedbackDialogBody({
   if (!listFeedback) return reportPanel
 
   return (
-    <Tabs value={panel} onValueChange={(value) => setPanel(value as Panel)}>
+    <Tabs
+      value={panel}
+      onValueChange={(value) => {
+        if (value === 'report') setStarted(true)
+        if (value === 'reports' || value === 'report') setPanel(value)
+      }}
+    >
       <TabsList className="w-full">
         <TabsTrigger value="report" className="flex-1">
           Report
@@ -91,7 +105,12 @@ function BetaFeedbackDialogBody({
           Your reports
         </TabsTrigger>
       </TabsList>
-      <TabsContent value="report" className="mt-4 space-y-5">
+      <TabsContent
+        value="report"
+        forceMount={started || undefined}
+        hidden={panel !== 'report'}
+        className="mt-4 space-y-5"
+      >
         {reportPanel}
       </TabsContent>
       <TabsContent value="reports" className="mt-4">

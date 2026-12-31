@@ -8,12 +8,13 @@
 // they stand now. Those reads move under an open sheet (a focus refetch,
 // another admin's grant, a failed refetch), and none of that may discard the
 // draft or change what Save sends; the next open starts from the server again.
-// The sheet cannot be left while a save or a removal is in flight: its success
-// closes the route's one sheet, which by then could be another member's.
+// The user cannot dismiss a pending save or removal. If access is refused,
+// the route closes that opening and keeps later edits independent.
 
 import { useState } from 'react'
-import { FormErrorBanner } from '#/components/forms/form-error-banner'
+import { DialogErrorBanner } from '#/components/forms/dialog-error-banner'
 import { Button } from '#/components/ui/button'
+import { RegionError } from '#/components/ui/region-error'
 import { Skeleton } from '#/components/ui/skeleton'
 import { SectionTitle } from '#/components/ui/section-title'
 import { useDismissalGuard } from '#/components/ui/dialog-dismissal'
@@ -49,6 +50,34 @@ export type MemberAccessTarget = Readonly<{
 }>
 
 export type { ResponsibilityState }
+
+/** Recovery for the Team reads that supply the member actions. */
+export function MemberAccessReadError({
+  access,
+  invitations,
+  retrying,
+  onRetry,
+}: Readonly<{
+  access: boolean
+  invitations: boolean
+  retrying: boolean
+  onRetry: () => void
+}>) {
+  const subject =
+    access && invitations
+      ? 'Property access and invitations'
+      : access
+        ? 'Property access'
+        : 'Invitations'
+  return (
+    <RegionError
+      size="compact"
+      message={`${subject} couldn’t be loaded.`}
+      retrying={retrying}
+      onRetry={onRetry}
+    />
+  )
+}
 
 export type SaveMemberAccessInput = Readonly<{
   memberId: string
@@ -109,7 +138,7 @@ function AccessForm({
   const lines = summarizeAccessChange(change, nameOf, firstName(member))
 
   const save = () => {
-    if (change.isEmpty) return
+    if (change.isEmpty || !selectedIds.length) return
     void saveAction({
       memberId: member.id,
       userId: member.userId,
@@ -147,8 +176,8 @@ function AccessForm({
           />
           {!baseline.responsibilityKnown ? (
             <p className="text-xs text-muted-foreground">
-              Responsible managers could not be loaded. Set them from each property's
-              Responsible managers settings.
+              Review alert recipients could not be loaded. Open Team for each property to
+              change review alerts.
             </p>
           ) : null}
         </section>
@@ -157,14 +186,16 @@ function AccessForm({
           role="status"
           className="flex flex-col gap-1 rounded-md bg-muted/50 p-3 text-sm"
         >
-          {lines.length > 0 ? (
+          {!selectedIds.length ? (
+            <p>Choose at least one property for this manager.</p>
+          ) : lines.length > 0 ? (
             lines.map((line) => <p key={line}>{line}</p>)
           ) : (
             <p className="text-muted-foreground">No changes yet.</p>
           )}
         </div>
 
-        <FormErrorBanner error={saveAction.error} />
+        <DialogErrorBanner error={saveAction.error} />
 
         {canRemove ? (
           <section className="flex flex-col gap-2 border-t pt-4">
@@ -198,7 +229,7 @@ function AccessForm({
         <Button
           type="button"
           onClick={save}
-          disabled={change.isEmpty}
+          disabled={change.isEmpty || !selectedIds.length}
           pending={saveAction.isPending}
           pendingLabel="Saving…"
         >

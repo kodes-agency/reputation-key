@@ -69,11 +69,11 @@ describe('layout hooks on the server', () => {
     expect(serverRenderBesideSidebar(hint, true)).toBe('mobile=false compact=true')
   })
 
-  it('gives the open sidebar its three panes from 1278 px', () => {
-    expect(serverRenderBesideSidebar({ width: 1280, mobile: false }, true)).toBe(
+  it('gives the open sidebar its three panes from 1248 px', () => {
+    expect(serverRenderBesideSidebar({ width: 1248, mobile: false }, true)).toBe(
       'mobile=false compact=false',
     )
-    expect(serverRenderBesideSidebar({ width: 1277, mobile: false }, true)).toBe(
+    expect(serverRenderBesideSidebar({ width: 1247, mobile: false }, true)).toBe(
       'mobile=false compact=true',
     )
   })

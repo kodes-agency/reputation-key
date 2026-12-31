@@ -62,7 +62,6 @@ export function PropertyLookPhotoSection({ photo, onPreviewWithoutPhoto }: Props
 
   return (
     <PropertyLookSection
-      isFirst
       title="Photo"
       hint="Fills the top of every page and tints the colour field."
     >

@@ -1,6 +1,7 @@
 import { createElement, type ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createRouteQueryCache } from '#/components/layout/route-query-cache'
 import {
   createMemoryHistory,
   createRootRouteWithContext,
@@ -14,6 +15,7 @@ import { EMPTY_CAPABILITY_SET } from '#/shared/auth/capability-set'
 
 export const routeQueryClient = () =>
   new QueryClient({
+    queryCache: createRouteQueryCache(),
     defaultOptions: {
       queries: { retry: false, gcTime: Infinity },
       mutations: { retry: false, gcTime: Infinity },

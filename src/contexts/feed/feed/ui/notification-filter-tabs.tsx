@@ -18,25 +18,29 @@ type Props = Readonly<{
   /** The filter the page is on, which is the route's `filter`. */
   value: NotificationFilter
   /** The feed for `value`. */
+  actions?: ReactNode
   children: ReactNode
   className?: string
 }>
 
-export function NotificationFilterTabs({ value, children, className }: Props) {
+export function NotificationFilterTabs({ value, children, className, actions }: Props) {
   return (
     <div className={className}>
-      <LinkTabs aria-label="Filter notifications">
-        {NOTIFICATION_FILTERS.map((option) => (
-          <LinkTab
-            key={option.value}
-            to="/notifications"
-            search={(previous) => ({ ...previous, filter: option.value })}
-            current={option.value === value}
-          >
-            {option.label}
-          </LinkTab>
-        ))}
-      </LinkTabs>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <LinkTabs aria-label="Filter notifications" className="min-w-0 flex-[1_1_15rem]">
+          {NOTIFICATION_FILTERS.map((option) => (
+            <LinkTab
+              key={option.value}
+              to="/notifications"
+              search={(previous) => ({ ...previous, filter: option.value })}
+              current={option.value === value}
+            >
+              {option.label}
+            </LinkTab>
+          ))}
+        </LinkTabs>
+        {actions ? <div className="flex flex-wrap items-center">{actions}</div> : null}
+      </div>
       {children}
     </div>
   )

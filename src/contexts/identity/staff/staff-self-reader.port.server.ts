@@ -5,6 +5,7 @@ export type StaffSelfParticipation = Readonly<{
   propertyName: string
   propertyActive: boolean
   portalState: 'live' | 'paused'
+  codeVersion: number | null
   colleagueListEnabled: boolean
   timezone: string
   countryCode: string | null

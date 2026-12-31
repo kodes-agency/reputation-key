@@ -3,6 +3,7 @@
 // what the filmstrip draws; the machine moves between the same states when a
 // manager clicks through the page, and writes nothing anywhere.
 import type {
+  PortalPreview,
   PortalPreviewOrigin,
   PortalPreviewSource,
 } from '#/contexts/portal/application/portal-management-contracts'
@@ -54,6 +55,21 @@ export type PreviewStateOption = Readonly<{
 const LOW_RATING = 2
 const HIGH_RATING = 5
 
+export function previewGoesToGoogle(preview: PortalPreview | null): boolean {
+  return preview !== null && preview.skipPrivateRating && preview.googleReviewAvailable
+}
+
+export function initialPreviewOption(skipPrivateRating: boolean): PreviewStateOption {
+  if (skipPrivateRating)
+    return {
+      id: 'arrival',
+      label: 'Google review',
+      name: 'Google review',
+      state: { phase: 'direct' },
+    }
+  return { id: 'arrival', label: 'Arrival', name: 'Arrival', state: ARRIVAL_STATE }
+}
+
 /**
  * The filmstrip: arrival, after a low rating (the note is offered), after a high
  * one (it is not), and the note sent. A low rating is 2 stars as on the board,
@@ -64,21 +80,8 @@ export function previewStateOptions(
   threshold: number,
   skipPrivateRating = false,
 ): readonly PreviewStateOption[] {
-  if (skipPrivateRating)
-    return [
-      {
-        id: 'arrival',
-        label: 'Google review',
-        name: 'Google review',
-        state: { phase: 'direct' },
-      },
-    ]
-  const arrival: PreviewStateOption = {
-    id: 'arrival',
-    label: 'Arrival',
-    name: 'Arrival',
-    state: ARRIVAL_STATE,
-  }
+  const arrival = initialPreviewOption(skipPrivateRating)
+  if (skipPrivateRating) return [arrival]
   const high: PreviewStateOption = {
     id: 'high',
     label: `After ${HIGH_RATING}★`,

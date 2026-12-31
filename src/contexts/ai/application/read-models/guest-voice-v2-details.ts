@@ -39,6 +39,7 @@ import {
   GUEST_VOICE_EXAMPLE_LIMIT,
   planConcernExamples,
   planIssueExamples,
+  planRecentExamples,
   type ExamplePlan,
   type ExampleSource,
   type ResolvedExamples,
@@ -67,6 +68,7 @@ export type GuestVoiceDetailPeriod = Readonly<{
 export type GuestVoiceDetailBuildInput = Readonly<{
   period: GuestVoiceDetailPeriod
   target: GuestVoiceDetailTarget
+  openReports?: ReadonlySet<string>
   /** The reader's Inbox search decision when the read began. */
   inboxSearch: GuestVoiceInboxSearch
   /** Where the read's members were counted, for resolving their links. */
@@ -76,7 +78,9 @@ export type GuestVoiceDetailBuildInput = Readonly<{
 /** A ready detail without links yet, and the members to try for them. */
 export type GuestVoiceDetailDraft = Readonly<{
   read: ReadyDetail
-  /** Null for a topic, and when the reader may not search the Inbox. */
+  /** The complete, distinct members for an Inbox read. Null for a refused reader. */
+  members: ExamplePlan | null
+  /** Topics have no preview rows. */
   examples: ExamplePlan | null
   source: ExampleSource
 }>
@@ -176,10 +180,12 @@ function readyDraft(
   shared: Shared,
   drawer: ReadyDetail['drawer'],
   examples: ExamplePlan | null,
+  members = examples,
 ): GuestVoiceDetailDraft {
   return {
     read: { contract: GUEST_VOICE_CONTRACT, status: 'ready', drawer },
     examples: shared.searchPermitted ? examples : null,
+    members: shared.searchPermitted ? members : null,
     source: shared.input.source,
   }
 }
@@ -258,16 +264,21 @@ function buildConcernDetail(
   )
   const summary = concern === undefined ? null : summaryOf(context, concern)
   if (concern === undefined || summary === null) return null
+  const reviews = target.openOnly
+    ? concern.reviews.filter((r) => input.openReports?.has(r.reviewId))
+    : concern.reviews
+  if (reviews.length === 0) return null
   const drawer: GuestVoiceConcernDetail = {
     kind: 'concern',
-    target: { kind: 'concern', issueId: target.issueId, reason: target.reason },
+    target,
     title: summary.title,
     issueName: summary.issueName,
     topic: summary.topic,
-    reviewCount: summary.reviewCount,
-    lastReportedLocalDate: summary.lastReportedLocalDate,
+    reviewCount: reviews.length,
+    lastReportedLocalDate:
+      lastMentionedLocalDate(reviews) ?? summary.lastReportedLocalDate,
     coverage: input.period.coverage,
-    monthlySeries: supportMonths(input.period.selected, concern.reviews),
+    monthlySeries: supportMonths(input.period.selected, reviews),
     evidence: evidenceOf(
       shared,
       target.issueId,
@@ -275,7 +286,7 @@ function buildConcernDetail(
     ),
     liveEvidence: [],
   }
-  return readyDraft(shared, drawer, planConcernExamples(concern.reviews, target.issueId))
+  return readyDraft(shared, drawer, planConcernExamples(reviews, target.issueId))
 }
 
 function buildTopicDetail(
@@ -308,7 +319,7 @@ function buildTopicDetail(
     dislikedCauses: topicIssueRows(context, target.topic, 'complaint'),
     linkedConcerns: linkedConcerns(context, mentioning),
   }
-  return readyDraft(shared, drawer, null)
+  return readyDraft(shared, drawer, null, planRecentExamples(mentioning))
 }
 
 /**
