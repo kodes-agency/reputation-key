@@ -377,7 +377,7 @@ export const StaleGoogleNumbers: Story = {
           google: {
             shows: 4.3,
             reviewCount: 412,
-            asOf: '2026-10-12T08:00:00.000Z',
+            asOf: '2025-10-12T08:00:00.000Z',
             current: false,
           },
         },
@@ -390,7 +390,7 @@ export const StaleGoogleNumbers: Story = {
       within(row).queryByText('Harborline Suites'),
     )!
     expect(within(harborline).getByText('4.3')).toBeVisible()
-    expect(within(harborline).getByText('as of Oct 12')).toBeVisible()
+    expect(within(harborline).getByText('as of Oct 12, 2025')).toBeVisible()
     expect(within(harborline).getByText('412')).toBeVisible()
   },
 }

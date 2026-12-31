@@ -507,12 +507,12 @@ export const Compact390: Story = {
 
 /** Google's numbers are more than a day old: its last number, with its date, never RepKey's. */
 export const GoogleNumbersStale: Story = {
-  args: { google: { ...GOOGLE, asOf: '2026-10-12T08:00:00.000Z', current: false } },
+  args: { google: { ...GOOGLE, asOf: '2025-10-12T08:00:00.000Z', current: false } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     expect(canvas.getByText('4.3')).toBeVisible()
     expect(canvas.getByText('412 reviews on Google')).toBeVisible()
-    expect(canvas.getByText('as of Oct 12')).toBeVisible()
+    expect(canvas.getByText('as of Oct 12, 2025')).toBeVisible()
   },
 }
 
