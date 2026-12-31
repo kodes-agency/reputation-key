@@ -121,7 +121,7 @@ it('an enabled context offers Add staff and renders the access state and colleag
   )
   expect(html).toContain('Add staff')
   expect(html).toContain('Signed in')
-  expect(html).toContain('Show staff each other&#x27;s scans')
+  expect(html).toContain('Show staff at this property each other’s scan counts')
 })
 it('starts the Add form on one editable person with the source before the optional group', () => {
   const html = render(

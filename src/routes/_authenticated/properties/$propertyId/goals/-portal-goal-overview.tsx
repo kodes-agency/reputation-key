@@ -3,7 +3,6 @@
 // because the strip disappears.
 
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import type { PortalGoalCardView } from '#/contexts/reporting/monthly-goals/contracts'
 import { withGoalRefusals } from '#/contexts/reporting/monthly-goals/ui/goal-refusal'
 import {
   PORTAL_GOAL_OVERVIEW_TITLE_ID,
@@ -43,7 +42,7 @@ export function putOffPortalGoalPrompt(
   if (read === undefined || !('prompt' in read) || read.prompt.month !== month) {
     return undefined
   }
-  const putOffRead: PortalGoalCardView = {
+  const putOffRead = {
     ...read,
     prompt: { ...read.prompt, deferred: true },
   }

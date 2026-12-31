@@ -22,13 +22,19 @@ import { linkStaffInvitation } from '../staff/staff-invitation-link.server'
 //   actor is still an AccountAdmin and the last-owner invariant.
 
 import { isBetaInteractiveMemberRoleToken } from '#/shared/domain/beta-interactive-role'
-import { and, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { Database } from '#/shared/db/index'
 import { invitation, member, session, user as userTable } from '#/shared/db/schema/auth'
 import { eventConsumerReceipts, outboxEvents } from '#/shared/db/schema/outbox.schema'
 import { insertOutboxRow, type Tx } from '#/shared/outbox/commit'
 import { trace } from '#/shared/observability/trace'
-import { isOwnerToken } from '#/shared/domain/roles'
+import {
+  replaceOpenInvitation,
+  type ArchivePendingPass,
+} from './replace-invitation.server'
+import { lockManagerProperties, replaceRoleAccess } from './manager-properties.server'
+import { isOwnerToken, toBetterAuthRole } from '#/shared/domain/roles'
+import { previousRoleForChange } from '../domain/rules'
 import { decideUserOrganizationMembership } from '#/shared/auth/user-organization-membership'
 import { identityError } from '../domain/errors'
 import {
@@ -304,6 +310,7 @@ export const createAtomicIdentityCommandStore = (
   db: IdentityCommandStoreDatabase,
   idGen: () => string,
   admitStaffInvitation: (organizationId: string) => Promise<boolean> = async () => false,
+  archivePendingPass?: ArchivePendingPass,
 ): IdentityCommandStore => {
   return {
     validateInvitationRegistration: async (
@@ -346,12 +353,29 @@ export const createAtomicIdentityCommandStore = (
           // absent-row race across two Organizations.
           await lockInvitationEmail(tx, email)
           await checkAddressHasNoMembership(tx, email, command.organizationId as string)
+          if (command.replacement) {
+            await recheckActor(tx, command.organizationId, command.inviterId)
+            await replaceOpenInvitation(
+              tx,
+              command,
+              command.replacement,
+              archivePendingPass,
+            )
+          }
           await checkNoCompetingInvitation(tx, {
             email,
             organizationId: command.organizationId as string,
             now: command.now,
           })
 
+          const properties =
+            command.role === 'admin'
+              ? await lockManagerProperties(
+                  tx,
+                  command.organizationId,
+                  command.propertyIds,
+                )
+              : []
           await tx.insert(invitation).values({
             id: command.invitationId as string,
             status: 'pending',
@@ -359,7 +383,7 @@ export const createAtomicIdentityCommandStore = (
             email,
             role: command.role,
             expiresAt: command.expiresAt,
-            propertyIds: encodePropertyIds(command.propertyIds),
+            propertyIds: encodePropertyIds(properties),
             inviterId: command.inviterId as string,
             createdAt: command.now,
           })
@@ -492,6 +516,8 @@ export const createAtomicIdentityCommandStore = (
           const scope = and(
             eq(invitation.id, command.invitationId as string),
             eq(invitation.organizationId, command.organizationId as string),
+            // Only the staff workflow may resend a link attached to a staff code.
+            isNull(invitation.staffParticipationId),
           )
           // The address names the lock, so read it before taking it.
           const located = await tx
@@ -548,6 +574,8 @@ export const createAtomicIdentityCommandStore = (
               and(
                 eq(invitation.id, command.invitationId as string),
                 eq(invitation.organizationId, command.organizationId as string),
+                // Canceling the invitation alone would strand a live staff code.
+                isNull(invitation.staffParticipationId),
                 // An accepted, rejected or canceled invitation is history;
                 // only an open one can be withdrawn.
                 inArray(invitation.status, ['pending', 'expired']),
@@ -612,13 +640,22 @@ export const createAtomicIdentityCommandStore = (
 
     changeMemberRole: async (command: ChangeMemberRoleCommand) => {
       return trace('identity.commandStore.changeMemberRole', async () => {
-        if (!isBetaInteractiveMemberRoleToken(command.newRole)) {
-          throw identityError(
-            'forbidden',
-            'Only beta manager roles can be assigned to login accounts',
-          )
+        if (
+          command.newRole !== 'member' &&
+          !isBetaInteractiveMemberRoleToken(command.newRole)
+        ) {
+          throw identityError('forbidden', 'Choose a supported role')
         }
         await db.transaction(async (tx) => {
+          const propertyIds =
+            command.newRole === 'admin'
+              ? await lockManagerProperties(
+                  tx,
+                  command.organizationId,
+                  command.propertyIds ?? [],
+                  command.event.memberUserId,
+                )
+              : []
           const target = await lockMemberForRoleChange(
             tx,
             command.organizationId as string,
@@ -631,11 +668,24 @@ export const createAtomicIdentityCommandStore = (
               'Role change fact does not match the locked member',
             )
           }
-          // The fact names the role it replaces; a change committed since
-          // the request read it would make that a false record.
           if (target.role === command.newRole) {
             throw identityError('validation_error', 'The member already has this role')
           }
+          // A domain role can stand for several legacy sign-ins. Compare the
+          // exact value too, so no concurrent repair can be overwritten.
+          if (
+            target.userId === command.actorUserId ||
+            target.role !== command.expectedRawRole ||
+            previousRoleForChange(target.role, command.event.newRole) !==
+              command.event.previousRole ||
+            command.newRole !== toBetterAuthRole(command.event.newRole)
+          ) {
+            throw identityError(
+              'forbidden',
+              'This role changed. Refresh Team before trying again.',
+            )
+          }
+          await replaceRoleAccess(tx, command, propertyIds)
           await tx
             .update(member)
             .set({ role: command.newRole })

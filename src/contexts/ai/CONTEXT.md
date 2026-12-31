@@ -692,6 +692,13 @@ manager's correction beside it), which the pane draws as cause chips and underli
 own words (`src/contexts/reputation/CONTEXT.md`).
 
 The unused daily star-count projection remains declared only for schema contraction.
+The Customer voice page uses the server's supported comparison and likely issue
+changes. The topic list orders the existing complaint and praise counts without
+deriving a new trend or assessment. Local photos in `public/customer-voice/`
+load on demand. `guest-voice/ui/guest-voice-topic-photo.ts` picks only a fixed
+asset, using a topic, the browser's business family and the approved issue title.
+The Google category and private review text are never sent for photo selection.
+
 Guest voice counts from the live review population (`readTrendPopulation`). Legacy
 aspect children and their daily projections have no runtime readers or writers;
 ready v2 output is not delivered or aggregated without its retired evidence.
@@ -1012,7 +1019,22 @@ groups remain in topic totals.
 
 Issue and topic bookmarks pass the same annual test as the page. A concern
 needs its exact reason and nullable issue, including groups beyond ten.
-A changed window returns `refresh_required`. A missing target returns
+Overview links carry the exact local start and end dates as well as the
+selected window. The server verifies its length and rejects future dates.
+The drawer, Inbox and return link preserve this selection across midnight.
+The brief's Check report target restricts a concern to reviews open in
+the last fourteen Property days. The Inbox link pairs the membership digest
+with stable keys for up to 156 reports. Larger selections store only those
+keys for up to 23 hours in Redis. If that entry expires or Redis is unavailable,
+the live open set must still match the digest. Each Inbox page checks the original members,
+including reports answered since opening the drawer and excluding those already
+closed at that point. An unrelated report cannot shift a new link's selection.
+The keys never grant access or replace the live source checks. When no
+report is open, only gaps in those same fourteen days can leave the brief
+checking or unavailable. The ordinary concern target retains the selected
+period's history and coverage, including handled reports.
+
+A changed rolling window returns `refresh_required`. A missing target returns
 `not_found`. Issue bars compare assessed comments with the other assessed
 comments. Issue history covers the current and eleven preceding calendar
 months when available. Otherwise it covers the selected dates. Concern
@@ -1035,8 +1057,17 @@ through Inbox and then Review's text-free `readCurrentSourceMembers`. A
 current item supplies only the Inbox item ID, day and stars. A reply or Low
 priority alone leaves it accessible. A changed or expired source loses all
 three fields. A denied reader keeps authorised dashboard counts without
-item IDs or search destinations. A broader Inbox search can include other
-items or omit handled reviews. Inbox checks access again when opened.
+item IDs or search destinations.
+
+For a finding, `getGuestVoiceInboxFn` rebuilds all members of the selected
+issue and sense, topic or exact reason and nullable issue on each page. The
+drawer sends only the target, Property, local dates, range and a revision
+of membership. This revision conveys no access. Check every batch of up to
+100 through both readers. Compare the live snippet revisions to the counted
+versions and recheck the full set after the Inbox read. On mismatch reread
+once, then offer Retry. The
+Inbox reads the proved set across queues, including replied reviews, and
+the original reader is verified again before releasing the page.
 Issue rename, hide and merge commands remain unpublished.
 
 The page names the Property's Google rating goal beside the top problem, and AI knows nothing

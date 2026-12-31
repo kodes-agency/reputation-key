@@ -1,166 +1,481 @@
-// A tab left open across a deploy.
+// Stage a deploy in one tab. Its document names an older release until the
+// next load. After deployment every old read gets the recorded refusal.
+// Server-side release checks have their own tests.
 //
-// A deploy replaces the server under an open tab, and from then on the server refuses
-// every read the tab makes (src/shared/stale-tab/release-skew.ts). What a person met
-// after every deploy, each pinned here:
-//
-//   (a) Coming back to the tab turned what it showed into "couldn't be loaded". It
-//       now loads the current code at once, before any failure is drawn.
-//   (b) "Try again" asked for the same refused read again, however often it was
-//       pressed, and only a full refresh helped. It now loads the page afresh.
-//   (c) None of that may cost what the person typed: coming back leaves the page as
-//       it is (the tab reloads on their next navigation, which has unit tests).
-//   (d) A tagged Guest voice tab may reload safely on return. A tab with no release
-//       cannot use the reload guard. It hides the private data, stops checking and
-//       explains how to reload, whether the refusal came on return or on its timer.
-//
-// The stack serves one release, so the deploy is staged in this browser: until it
-// lands the page's head states an older release than the server's, and afterwards
-// every read from that release gets the refusal, as the server words it (the server's
-// half has its own tests). A page loaded after the deploy states the server's own
-// release and is left alone.
-//
-// Everything waits on a condition (a page load, a refusal, a text); nothing asserts
-// on a fixed sleep.
+// Returning to a safe tab loads current code before an error appears. Try
+// again loads a fresh page. Neither path may lose a draft or a pending
+// result. An untagged Guest voice tab must hide private data, stop checking
+// and explain how to reload on both return and timer refusals.
 
-import type { Page } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
+import { serverFnUrl } from '../helpers/server-fn'
 import { test, expect } from '../helpers/error-detection'
 import { signIn } from '../helpers/auth'
 import { waitForHydration } from '../helpers/interaction'
 import { requireE2eSeedState } from '../helpers/seed-state'
-import { FRESH_VIEW_MS } from '../../src/shared/stale-tab/stale-tab'
+import {
+  comeBack,
+  OLD_RELEASE_TAG,
+  openOnOlderRelease,
+  REFUSAL,
+  RELEASE_HEADER,
+} from '../helpers/stale-tab'
 import {
   seedImportInProgress,
   setUpV3Fixture,
   type V3Fixture,
 } from '../helpers/ai-v3-fixtures'
+import { dbQuery, e2eRunId } from '../helpers/fixture-db'
+import {
+  cleanupE2ePrivateFeedback,
+  seedPrivateFeedbackInboxItem,
+} from '../helpers/fixture-inbox-seeds'
 import { cleanupE2eData } from '../helpers/fixture-cleanup'
+import { settleGuestConsent } from '../helpers/guest-consent'
+import { resetGuestRateLimits } from '../helpers/fixture-reset'
 
 const seed = requireE2eSeedState()
 
-const OLD_RELEASE = 'a'.repeat(7)
-/** The head stating the older release. Hydration adds the server's own beside it, later. */
-const OLD_RELEASE_TAG = `meta[name="repkey-release"][content="${OLD_RELEASE}"]`
-const RELEASE_HEADER = 'x-repkey-release'
 const PORTAL_PAGE = `/properties/${seed.propertyId}/portals/${seed.portalId}`
-const PROFILE_PAGE = '/settings/profile'
+const PROFILE_PAGE = '/settings/profile?edit=details'
 const PREVIEW_FAILURE = 'The preview couldn’t be loaded.'
 /** Any "couldn't be loaded" answer Guest voice might draw for a refused read. */
 const READ_FAILURE = /(couldn.t|could not|can.t|cannot) (be )?(load|read)/iu
-const RELEASE_TAG = /<meta[^>]*name="repkey-release"[^>]*>/u
 const GUEST_VOICE_PREFIX = 'e2e-gvst-'
 const BASE_ORIGIN = process.env.E2E_BASE_URL ?? 'http://localhost:3000'
-
-/**
- * What the tab's page states about its release: an older one than the server's, or
- * none at all.
- */
-type TabRelease = 'older' | 'untagged'
-
-/**
- * What the server answers a read from an older release with: HTTP 200, the refusal
- * inside. Recorded from the beta. An upgrade of Start that changes this wire format
- * fails here: send a real read with an old `x-repkey-release` and record it again.
- */
-const REFUSAL = String.raw`{"t":10,"i":0,"p":{"k":["result","error","context"],"v":[{"t":2,"s":1},{"t":25,"i":1,"s":{"v":{"t":10,"i":2,"p":{"k":["name","message","code","status"],"v":[{"t":1,"s":"StaleClient"},{"t":1,"s":"Reputation Key was updated while this page was open. Reload to continue."},{"t":1,"s":"stale_client"},{"t":0,"s":409}]},"o":0}},"c":"$TSR/t/repkey:server-function-error"},{"t":10,"i":3,"p":{"k":[],"v":[]},"o":0}]},"o":0}`
-
-/**
- * Open a page as a tab on an older release, and hand back the deploy. Until it
- * lands the release header is taken off every call, so a stack that does have a
- * release of its own does not refuse the tab early.
- *
- * An untagged tab states no release, so the server cannot tell its reads by a
- * header: after the deploy every read it makes is refused, until the next page
- * load replaces it.
- */
-async function openOnOlderRelease(
-  page: Page,
-  path: string,
-  release: TabRelease = 'older',
-) {
-  let deployed = false
-  let reloaded = false
-  let refusals = 0
-  let guestVoiceRefusals = 0
-  await page.route('**/*', async (route) => {
-    if (route.request().resourceType() !== 'document') return route.fallback()
-    if (deployed) {
-      reloaded = true
-      return route.fallback()
-    }
-    const response = await route.fetch()
-    const html = await response.text()
-    const body =
-      release === 'older'
-        ? html.replace(/(name="repkey-release" content=")[^"]*/u, `$1${OLD_RELEASE}`)
-        : html.replace(RELEASE_TAG, '')
-    return route.fulfill({ response, body })
-  })
-  await page.route('**/_serverFn/**', async (route) => {
-    const request = route.request()
-    const headers = request.headers()
-    const fromTab =
-      release === 'older' ? headers[RELEASE_HEADER] === OLD_RELEASE : !reloaded
-    if (!fromTab) return route.fallback()
-    if (deployed && request.method() === 'GET') {
-      refusals += 1
-      if (request.url().includes('coverage-v1')) guestVoiceRefusals += 1
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        headers: { 'x-tss-serialized': 'true' },
-        body: REFUSAL,
-      })
-    }
-    return route.fallback({
-      headers: Object.fromEntries(
-        Object.entries(headers).filter(([name]) => name !== RELEASE_HEADER),
-      ),
-    })
-  })
-  await page.goto(path)
-  await waitForHydration(page)
-  // The tab starts watching the person once React has taken the page over.
-  await page.waitForFunction(() =>
-    Object.keys(document.querySelector('main') ?? {}).some((key) =>
-      key.startsWith('__reactFiber'),
-    ),
-  )
-  if (release === 'older') await expect(page.locator(OLD_RELEASE_TAG)).toHaveCount(1)
-  // The one wait that is not a condition: a read refused sooner after the page
-  // opened reloads it for that reason alone, and proves nothing about what comes next.
-  await page.waitForTimeout(FRESH_VIEW_MS)
-  return {
-    deploy: () => void (deployed = true),
-    refusals: () => refusals,
-    guestVoiceRefusals: () => guestVoiceRefusals,
-    reloaded: () => reloaded,
-  }
-}
-
-/**
- * Go to another tab and back: the browser says so, and the page's reads run again.
- * A read still inside its stale time does not, but the bell's always does (its
- * `staleTime` is 0), so there is a read to refuse however briefly the tab was away.
- */
-async function comeBack(page: Page) {
-  await page.evaluate(() => {
-    const becomes = (visibilityState: DocumentVisibilityState) => {
-      Object.defineProperty(document, 'visibilityState', {
-        configurable: true,
-        value: visibilityState,
-      })
-      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
-    }
-    becomes('hidden')
-    becomes('visible')
-  })
-}
 
 // The outgoing document can still report network idle when a request starts.
 const nextPageLoad = (page: Page) => page.waitForEvent('domcontentloaded')
 
 test.describe('a tab left open across a deploy', () => {
+  const actions = 'src/contexts/guest/server/public.ts'
+  const submit = serverFnUrl(actions, 'submitPrivateFeedbackFn')
+  const rating = serverFnUrl(actions, 'submitGuestResponseFn')
+  async function openGuestNote(page: Page) {
+    await resetGuestRateLimits()
+    const tab = await openOnOlderRelease(page, `/p/${seed.portalToken}`)
+    await settleGuestConsent(page, 'immersive')
+    await page.locator('label:has(input[aria-label="2 stars, Fair"])').click()
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    const receipt = page.getByText('Fair · sent')
+    await expect(receipt).toBeVisible()
+    await page.getByRole('button', { name: 'Report the issue' }).click()
+    const note = page.getByRole('textbox', { name: 'Your note (optional)' })
+    await note.fill('The lock stuck twice.')
+    return { tab, note, receipt }
+  }
+
+  type GuestSend = 'refused' | 'dropped' | 'rate limited'
+  async function holdGuestSubmit(page: Page, outcome: GuestSend = 'refused') {
+    await page.addInitScript(
+      ({ path, outcome }) => {
+        const fetchPage = window.fetch.bind(window)
+        let sends = 0
+        window.fetch = async (input, init) => {
+          const url = input instanceof Request ? input.url : String(input)
+          if (!url.includes(path)) return fetchPage(input, init)
+          document.body.dataset.noteRequests = String(++sends)
+          await new Promise<void>((resolve) =>
+            window.addEventListener('release-send', () => resolve(), { once: true }),
+          )
+          if (outcome === 'dropped')
+            return new Response('{', { headers: { 'Content-Type': 'application/json' } })
+          if (outcome === 'rate limited')
+            throw Object.assign(new Error('Too many requests'), {
+              _tag: 'GuestResponseError',
+              code: 'rate_limited',
+              status: 429,
+            })
+          return new Response('Unknown server function', {
+            status: 404,
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+          })
+        }
+      },
+      { path: submit, outcome },
+    )
+  }
+
+  async function startOver(page: Page) {
+    await page.getByRole('button', { name: /^Your response/ }).click()
+    await page.getByRole('button', { name: 'Start over on this device' }).click()
+    await expect(page.getByText(/Ready for the next guest/)).toBeVisible()
+  }
+
+  const read = serverFnUrl('src/contexts/guest/server/guest-scans.ts', 'getPublicPortal')
+
+  function countRatings(page: Page) {
+    let count = 0
+    page.on('request', (request) => {
+      if (request.url().includes(rating)) count++
+    })
+    return () => count
+  }
+
+  async function rateExcellent(page: Page) {
+    await page.locator('label:has(input[aria-label="5 stars, Excellent"])').click()
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    await expect(page.getByText('Excellent · sent')).toBeVisible()
+  }
+
+  async function holdNextReceipt(page: Page, other: Page, visit: 'rated' | 'empty') {
+    // Capture B's visit in the browser, then deliver the read after B leaves.
+    await page.evaluate((path) => {
+      const fetchPage = window.fetch.bind(window)
+      window.fetch = async (input, init) => {
+        const url = input instanceof Request ? input.url : String(input)
+        if (!url.includes(path)) return fetchPage(input, init)
+        window.fetch = fetchPage
+        document.body.dataset.checking = 'yes'
+        await new Promise<void>((resolve) =>
+          window.addEventListener('read-receipt', () => resolve(), { once: true }),
+        )
+        const response = await fetchPage(input, init)
+        const body = await response.text()
+        document.body.dataset.captured = String(response.status)
+        await new Promise<void>((resolve) =>
+          window.addEventListener('deliver-receipt', () => resolve(), { once: true }),
+        )
+        return new Response(body, { headers: response.headers, status: response.status })
+      }
+    }, read)
+    await startOver(other)
+    await expect(page.locator('body')).toHaveAttribute('data-checking', 'yes')
+    if (visit === 'rated') await rateExcellent(other)
+    await page.evaluate(() => window.dispatchEvent(new Event('read-receipt')))
+    await expect(page.locator('body')).toHaveAttribute('data-captured', '200')
+    return () => page.evaluate(() => window.dispatchEvent(new Event('deliver-receipt')))
+  }
+
+  async function sendBeforeRestart(page: Page, outcome: GuestSend) {
+    await holdGuestSubmit(page, outcome)
+    const { tab, note, receipt } = await openGuestNote(page)
+    const other = await page.context().newPage()
+    await other.goto(page.url())
+    await expect(other.getByText('Fair · sent')).toBeVisible()
+    await page.getByRole('button', { name: 'Send note' }).click()
+    await expect(page.locator('body')).toHaveAttribute('data-note-requests', '1')
+
+    async function rateNextVisit() {
+      const replacement = page.waitForResponse((response) =>
+        response.url().includes(read),
+      )
+      await startOver(other)
+      expect((await replacement).ok()).toBe(true)
+      await expect(note).toHaveCount(0)
+      await expect(receipt).toHaveCount(0)
+      await rateExcellent(other)
+    }
+
+    return {
+      tab,
+      note,
+      other,
+      rateNextVisit,
+      release: () => page.evaluate(() => window.dispatchEvent(new Event('release-send'))),
+      notice:
+        outcome === 'dropped'
+          ? 'Your visit ended. We couldn’t confirm whether your note was sent.'
+          : 'Your visit ended. Your note was not sent.',
+    }
+  }
+
+  for (const [restarts, outcome] of [
+    ['one restart', 'refused'],
+    ['one restart', 'dropped'],
+    ['two restarts', 'refused'],
+    ['two restarts', 'dropped'],
+    ['overlapping restarts', 'refused'],
+  ] as const) {
+    test(`a restarted guest sees the ${outcome} send result before reload (${restarts})`, async ({
+      page,
+    }) => {
+      const { tab, note, other, rateNextVisit, release, notice } =
+        await sendBeforeRestart(page, outcome)
+      const deliverReceipt =
+        restarts === 'overlapping restarts'
+          ? await holdNextReceipt(page, other, 'rated')
+          : undefined
+      if (restarts === 'two restarts') await rateNextVisit()
+
+      tab.deploy()
+      await startOver(other)
+      if (deliverReceipt) await deliverReceipt()
+      else await expect.poll(tab.refusals).toBeGreaterThanOrEqual(2)
+      await expect(note).toHaveCount(0)
+      const retry = page.getByRole('button', { name: 'Try again' })
+      await expect(retry).toBeHidden()
+
+      await release()
+      await expect(page.getByRole('alert')).toHaveText(notice)
+      await expect(note).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'Show note' })).toHaveCount(0)
+      await expect(page.getByText('· sent')).toHaveCount(0)
+      await page.getByRole('button', { name: 'Got it' }).click()
+      if (deliverReceipt) await expect.poll(tab.refusals).toBeGreaterThanOrEqual(2)
+      await expect(retry).toBeVisible()
+      await expect(page.getByText('· sent')).toHaveCount(0)
+      await expect(note).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'Show note' })).toHaveCount(0)
+      expect(tab.reloaded()).toBe(false)
+      await expect(page.locator('body')).toHaveAttribute('data-note-requests', '1')
+      await retry.click()
+      await expect.poll(tab.reloaded).toBe(true)
+      await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeVisible()
+      await expect(page.getByText('· sent')).toHaveCount(0)
+      await expect(note).toHaveCount(0)
+      if (deliverReceipt) {
+        await page.locator('label:has(input[aria-label="3 stars, Good"])').click()
+        await page.getByRole('button', { name: 'Send', exact: true }).click()
+        await expect(page.getByText('Good · sent')).toBeVisible()
+      }
+    })
+  }
+
+  test('an empty visit delivered after overlapping restarts lets the next guest rate on the first try', async ({
+    page,
+  }) => {
+    const { other, note, release, notice } = await sendBeforeRestart(page, 'rate limited')
+    const deliver = await holdNextReceipt(page, other, 'empty')
+    await rateExcellent(other)
+    await startOver(other)
+    await deliver()
+    await release()
+    await expect(page.getByRole('alert')).toHaveText(notice)
+    await page.getByRole('button', { name: 'Got it' }).click()
+    await expect(note).toHaveCount(0)
+    await expect(page.getByText('· sent')).toHaveCount(0)
+
+    // B's empty form looks the same as C's. Only C's visit can submit.
+    const attempts = countRatings(page)
+    await page.locator('label:has(input[aria-label="3 stars, Good"])').click()
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    await expect(page.getByText('Good · sent')).toBeVisible()
+    expect(attempts()).toBe(1)
+    await expect(page.locator('body')).toHaveAttribute('data-note-requests', '1')
+  })
+
+  test('a portal switch before a restart retry leaves the new portal ready for the first rating', async ({
+    page,
+  }) => {
+    const { other, release, notice } = await sendBeforeRestart(page, 'rate limited')
+    const directGoogle = (state: 'verified' | 'awaiting_refresh') =>
+      dbQuery(
+        `UPDATE properties SET google_review_destination_state = $1 WHERE id =
+       (SELECT property_id FROM portals WHERE id = $2)`,
+        [state, seed.directPortalId],
+      )
+    await page.evaluate((path) => {
+      const fetchPage = window.fetch.bind(window)
+      const ready = new Promise<void>((resolve) =>
+        window.addEventListener('portal-ready', () => resolve(), { once: true }),
+      )
+      window.fetch = async (input, init) => {
+        const url = input instanceof Request ? input.url : String(input)
+        if (!url.includes(path)) return fetchPage(input, init)
+        if (!document.body.dataset.failedRead) {
+          document.body.dataset.failedRead = 'yes'
+          return Response.json({ result: {} })
+        }
+        await ready
+        return fetchPage(input, init)
+      }
+    }, read)
+    await startOver(other)
+    await expect(page.locator('body')).toHaveAttribute('data-failed-read', 'yes')
+    await directGoogle('awaiting_refresh')
+    try {
+      await other.goto(`/p/${seed.directPortalToken}`)
+      await waitForHydration(other)
+      await expect(other.getByRole('button', { name: 'Send', exact: true })).toBeVisible()
+      await page.evaluate(() => window.dispatchEvent(new Event('portal-ready')))
+      await release()
+      await expect(page.getByRole('alert')).toHaveText(notice)
+      await page.getByRole('button', { name: 'Got it' }).click()
+      const retry = page.getByRole('button', { name: 'Try again' })
+      await expect(retry).toBeVisible()
+      const attempts = countRatings(other)
+      await rateExcellent(other)
+      expect(attempts()).toBe(1)
+      await expect(retry).toBeVisible()
+      await expect(page.locator('body')).toHaveAttribute('data-note-requests', '1')
+    } finally {
+      await directGoogle('verified')
+    }
+  })
+
+  for (const outcome of ['rate limited', 'dropped'] as const) {
+    for (const timing of ['before', 'during']) {
+      test(`a restarted guest keeps the notice when the send is ${outcome} ${timing} the second restart`, async ({
+        page,
+      }) => {
+        const { other, note, rateNextVisit, release, notice } = await sendBeforeRestart(
+          page,
+          outcome,
+        )
+        await rateNextVisit()
+        const alert = page.getByRole('alert')
+        if (timing === 'before') {
+          await release()
+          await expect(alert).toHaveText(notice)
+        }
+
+        const held = Promise.withResolvers<Route>()
+        await page.route(`**${read}*`, (route) => held.resolve(route), { times: 1 })
+        await startOver(other)
+        const route = await held.promise
+        if (timing === 'during') await release()
+        await expect(alert).toHaveText(notice)
+        const [response] = await Promise.all([
+          page.waitForResponse((result) => result.request() === route.request()),
+          route.fallback(),
+        ])
+        expect(response.ok()).toBe(true)
+        await response.finished()
+
+        // The alert can predate the read. Wait for the button to be stable
+        // across frames after the response, without dismissing the alert.
+        const acknowledge = page.getByRole('button', { name: 'Got it' })
+        await acknowledge.click({ trial: true, timeout: 5000 })
+        await expect(alert).toHaveText(notice)
+        await expect(page.getByText('· sent')).toHaveCount(0)
+        await acknowledge.click()
+        await expect(
+          page.getByRole('button', { name: 'Send', exact: true }),
+        ).toBeVisible()
+        await expect(page.getByText('· sent')).toHaveCount(0)
+        await expect(note).toHaveCount(0)
+        await expect(page.getByRole('button', { name: 'Show note' })).toHaveCount(0)
+        await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0)
+        await expect(page.locator('body')).toHaveAttribute('data-note-requests', '1')
+      })
+    }
+  }
+
+  for (const corrected of [false, true]) {
+    test(`a guest can copy a message when a missing submit handler is the first sign of an update (rating corrected ${corrected})`, async ({
+      page,
+      context,
+    }) => {
+      await holdGuestSubmit(page)
+      const { tab, note, receipt } = await openGuestNote(page)
+      await page.getByRole('button', { name: 'Send note' }).click()
+      await expect(page.locator('body')).toHaveAttribute('data-note-requests', '1')
+      if (corrected) {
+        const other = await context.newPage()
+        await other.goto(page.url())
+        await other.getByRole('button', { name: 'Change', exact: true }).click()
+        await other.locator('label:has(input[aria-label="5 stars, Excellent"])').click()
+        await other.getByRole('button', { name: 'Save new rating' }).click()
+        await expect(other.getByText('Your rating was updated.')).toBeVisible()
+        await page.clock.setFixedTime(new Date(Date.now() + 6 * 60_000))
+        await comeBack(page)
+        await expect(page.getByText('Excellent · sent')).toBeVisible()
+        await expect(note).toBeHidden()
+      }
+      tab.deploy()
+      await page.evaluate(() => window.dispatchEvent(new Event('release-send')))
+      const retry = page.getByRole('button', { name: 'Try again' })
+      await expect(retry).toBeVisible()
+      await retry.click()
+      expect(tab.refusals()).toBe(0)
+      expect(tab.reloaded()).toBe(false)
+      await expect(note).toHaveValue('The lock stuck twice.')
+      await expect(note).not.toBeEditable()
+      await expect(page.locator('body')).toHaveAttribute('data-note-requests', '1')
+      await page.getByRole('button', { name: 'Reload and discard note' }).click()
+      await expect.poll(tab.reloaded).toBe(true)
+      await expect(corrected ? page.getByText('Excellent · sent') : receipt).toBeVisible()
+    })
+  }
+
+  for (const send of ['unsent', 'accepted', 'refused', 'lost', 'dropped'] as const) {
+    test(`a guest can copy a draft before reload unless delivery is confirmed (${send})`, async ({
+      page,
+    }) => {
+      const { tab, note, receipt } = await openGuestNote(page)
+      const pending = Promise.withResolvers<Route>()
+      if (send !== 'unsent') {
+        await page.route(`**${submit}*`, (route) => pending.resolve(route), { times: 1 })
+        await page.getByRole('button', { name: 'Send note' }).click()
+        await pending.promise
+      }
+      tab.deploy()
+      await page.clock.setFixedTime(new Date(Date.now() + 6 * 60_000))
+      await comeBack(page)
+      await expect(page.getByRole('alert')).toHaveText(/Something went wrong/)
+      await expect(receipt).toBeHidden()
+      expect(tab.refusals()).toBeGreaterThan(0)
+      await expect(note).toBeHidden()
+      if (send !== 'unsent') {
+        const request = await pending.promise
+        try {
+          await expect(page.getByRole('button', { name: 'Loading…' })).toBeDisabled()
+        } finally {
+          if (send === 'accepted') await request.fallback()
+          else if (send === 'lost') {
+            // Let the server accept the note but lose its receipt on the way back.
+            const headers = await request.request().allHeaders()
+            delete headers[RELEASE_HEADER]
+            const receiptResponse = await request.fetch({ headers })
+            expect(receiptResponse.ok()).toBe(true)
+            await request.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              body: '{',
+            })
+          } else if (send === 'dropped') {
+            await request.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              body: '{',
+            })
+          } else
+            await request.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              headers: { 'x-tss-serialized': 'true' },
+              body: REFUSAL.replace('stale_client', 'unavailable').replace('409', '404'),
+            })
+        }
+      }
+      await page.getByRole('button', { name: 'Try again' }).click()
+      if (send === 'lost' || send === 'dropped') {
+        await expect(page.getByRole('alert')).toContainText('couldn’t confirm')
+        await expect(note).toHaveValue('The lock stuck twice.')
+        await expect(note).not.toBeEditable()
+        expect(tab.reloaded()).toBe(false)
+        await page.getByRole('button', { name: 'Reload and discard note' }).click()
+        await expect.poll(tab.reloaded).toBe(true)
+        if (send === 'dropped') {
+          await expect(receipt).toBeVisible()
+          await expect(
+            page.getByRole('button', { name: 'Report the issue' }),
+          ).toBeVisible()
+          return
+        }
+      }
+      if (send === 'accepted' || send === 'lost') {
+        await expect.poll(tab.reloaded).toBe(true)
+        await expect(
+          page.getByText('Your note was sent to E2E Guest Portal P1.'),
+        ).toBeVisible()
+        await expect(note).toBeHidden()
+        return
+      }
+      await expect(page.getByRole('alert')).toContainText('unsent note')
+      await expect(note).toHaveValue('The lock stuck twice.')
+      await expect(note).not.toBeEditable()
+      await expect(receipt).toBeHidden()
+      expect(tab.reloaded()).toBe(false)
+      await page.getByRole('button', { name: 'Reload and discard note' }).click()
+      await expect.poll(tab.reloaded).toBe(true)
+      await expect(receipt).toBeVisible()
+      await page.getByRole('button', { name: 'Report the issue' }).click()
+      await expect(note).toHaveValue('')
+    })
+  }
+
   test('coming back to it loads the current code, with no failure on the way', async ({
     page,
   }) => {
@@ -204,6 +519,76 @@ test.describe('a tab left open across a deploy', () => {
     await expect(preview).toBeVisible()
     await expect(preview.getByText(PREVIEW_FAILURE)).toHaveCount(0)
   })
+
+  for (const draft of ['dialog', 'pane'] as const) {
+    test(`Try again in an open feedback decision asks before reloading with a ${draft} draft`, async ({
+      page,
+    }) => {
+      const prefix = `e2e-stale-${draft}-${e2eRunId}`
+      const organizationId = seed.organizationId
+      await cleanupE2ePrivateFeedback({ organizationId, prefix })
+      try {
+        const { inboxItemId } = await seedPrivateFeedbackInboxItem({
+          organizationId,
+          propertyId: seed.propertyId,
+          slug: prefix,
+          body: 'Missing suitcase',
+          rating: 2,
+        })
+        await signIn(page)
+        const tab = await openOnOlderRelease(
+          page,
+          '/inbox?queue=feedback&itemId=' + inboxItemId,
+        )
+        const mark = page.getByRole('button', { name: 'Mark as handled', exact: true })
+        const pane = page.getByRole('textbox', { name: 'Add a note' })
+        if (draft === 'pane') await pane.fill('Check the luggage tag')
+        await mark.click()
+        const decision = page.getByRole('dialog', { name: 'Mark feedback as handled' })
+        const note = decision.getByPlaceholder(
+          'Add context that will help other managers',
+        )
+        if (draft === 'dialog') await note.fill('Called the driver')
+        tab.deploy()
+        await comeBack(page)
+        const retry = decision.getByRole('button', { name: 'Try again' })
+        await expect(retry).toBeVisible()
+        if (draft === 'dialog') await expect(note).toHaveValue('Called the driver')
+        else await expect(page.locator('#inbox-note-text')).toHaveCount(0)
+        expect(tab.reloaded()).toBe(false)
+        const warning = page
+          .waitForEvent('dialog', { timeout: 6000 })
+          .then(async (prompt) => {
+            if (draft === 'pane') await prompt.dismiss()
+            else await prompt.accept()
+            return prompt.type()
+          })
+        const [type] = await Promise.all([warning, retry.click()])
+        expect(type).toBe('beforeunload')
+        if (draft === 'pane') {
+          await expect(decision).toBeVisible()
+          await expect(page.locator(OLD_RELEASE_TAG)).toHaveCount(1)
+          expect(tab.reloaded()).toBe(false)
+          await decision.getByRole('button', { name: 'Cancel' }).click()
+          const saved = page.getByRole('textbox', { name: 'Unsaved internal note' })
+          await expect(saved).toHaveValue('Check the luggage tag')
+          await expect(saved).toHaveAttribute('readonly', '')
+          await saved.selectText()
+          await expect(page.getByRole('button', { name: 'Add note' })).toHaveCount(0)
+          // After cancelling the reload, the same retry becomes available again.
+          const again = page.getByRole('button', { name: 'Try again', exact: true })
+          await expect(again).toBeEnabled({ timeout: 20000 })
+          page.once('dialog', (prompt) => void prompt.accept())
+          await again.click()
+        }
+        await expect(page.locator(OLD_RELEASE_TAG)).toHaveCount(0)
+        await expect(mark).toBeVisible()
+        expect(tab.reloaded()).toBe(true)
+      } finally {
+        await cleanupE2ePrivateFeedback({ organizationId, prefix })
+      }
+    })
+  }
 
   test('what the person typed stays through coming back', async ({ page }) => {
     await signIn(page)

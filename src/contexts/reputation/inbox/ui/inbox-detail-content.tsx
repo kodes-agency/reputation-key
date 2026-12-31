@@ -1,8 +1,36 @@
-import { ReplyDraftSessionProvider } from '#/contexts/reputation/replies/ui/reply-draft-session-context'
-import { useState } from 'react'
+import {
+  matchesExpectedReply,
+  replyRevisionOnScreen,
+  type DraftEditBase,
+  type RecoveredReplyDraft,
+} from '#/contexts/reputation/replies/contracts'
+import {
+  ReplyDraftSessionProvider,
+  ReplyRecoveryContext,
+} from '#/contexts/reputation/replies/ui/reply-draft-session-context'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+  type ReactNode,
+} from 'react'
+import { Button } from '#/components/ui/button'
+import { staleTab } from '#/shared/stale-tab/stale-tab'
+import { Field, FieldLabel, FieldDescription } from '#/components/ui/field'
+import { Textarea } from '#/components/ui/textarea'
+import { RegionError } from '#/components/ui/region-error'
+import { InboxDetailPending } from './inbox-detail-pending'
 import { usePermissions } from '#/shared/hooks/usePermissions'
 import { InboxCaseToolbar } from './inbox-case-toolbar'
-import { buildInboxCaseToolbarProps, itemCommandFence } from './inbox-case-toolbar-props'
+import {
+  type InboxCaseToolbarInput,
+  buildInboxCaseToolbarProps,
+  itemCommandFence,
+  isCaseToolbarShown,
+} from './inbox-case-toolbar-props'
 import { InboxReopenDialog } from './inbox-reopen-dialog'
 import { offeredModes } from '#/contexts/reputation/replies/ui/composer/composer-policy'
 import { resolveReplyView } from '#/contexts/reputation/replies/ui/composer/reply-status-view'
@@ -17,7 +45,11 @@ import type { InboxDetailState } from './use-inbox-detail'
 import type { NoteDraft } from '#/contexts/reputation/replies/ui/composer/composer-policy'
 import { DetailComposerRegion, DetailThreadRegion } from './inbox-detail-regions'
 import { inboxDetailFeedbackPresentation } from './inbox-detail-feedback'
-import { useInboxDetailPane } from './inbox-detail-pane-context'
+import {
+  useFeedbackDecision,
+  type OpenFeedbackDecision,
+} from './feedback-handling-primary'
+import { useInboxDetailPane, useInboxNoteDraft } from './inbox-detail-pane-context'
 type InboxItem = NonNullable<InboxDetailState['currentItem']>
 
 // `ReplyEditTarget` and `ComposerMode` are this pane's state and reach their
@@ -46,6 +78,229 @@ export type DetailContentProps = Readonly<{
   detailState: InboxDetailState
 }>
 
+function UnavailableDetail({
+  state,
+  draft,
+  reply,
+}: {
+  state: InboxDetailState
+  reply?: string | undefined
+  draft?: string
+}) {
+  if (!state.error) return <InboxDetailPending />
+  return (
+    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+      {reply && <ReplyCopy text={reply} />}
+      {state.canCopyNote && draft && (
+        <Field>
+          <FieldLabel htmlFor="inbox-unsaved-note">Unsaved internal note</FieldLabel>
+          <FieldDescription id="inbox-unsaved-help">
+            Copy this note before reloading. If the app has been updated, trying again
+            will reload the page and clear the note.
+          </FieldDescription>
+          <Textarea
+            id="inbox-unsaved-note"
+            aria-describedby="inbox-unsaved-help"
+            value={draft}
+            readOnly
+          />
+        </Field>
+      )}
+      <RegionError
+        size="compact"
+        message={state.error}
+        onRetry={state.refetch}
+        retrying={state.retrying}
+      />
+    </div>
+  )
+}
+
+function ReplyCopy({ text }: { text: string }) {
+  return (
+    <Field>
+      <FieldLabel htmlFor="inbox-unsaved-reply">Unsaved public reply</FieldLabel>
+      <FieldDescription id="inbox-unsaved-reply-help">
+        We couldn’t confirm that these words were saved. Copy them before reloading or
+        leaving this review.
+      </FieldDescription>
+      <Textarea
+        id="inbox-unsaved-reply"
+        aria-describedby="inbox-unsaved-reply-help"
+        value={text}
+        readOnly
+        ref={(field) => {
+          if (field) staleTab.noteEdit(field)
+        }}
+      />
+    </Field>
+  )
+}
+
+// A read can precede or follow our own acknowledgement. Either revision
+// can resume the queue, but only the newer one can confirm the held words.
+function recoverySource(fresh: InboxDetailState['detail'], base?: DraftEditBase) {
+  if (!base || !fresh) return 'other'
+  const revision = replyRevisionOnScreen(fresh.reply) ?? null
+  if (matchesExpectedReply(revision, base.revision)) return 'original'
+  // A slow read may still describe our first save after the next one lands.
+  // Resume the same queue, but never let that read certify the newer words.
+  const match = base.fence.compareAutosave(revision)
+  return match === 'earlier' ? 'original' : match
+}
+
+type HeldReply = Readonly<{
+  draft: RecoveredReplyDraft
+  baseline: DraftEditBase | undefined
+  submitFailed?: boolean
+}>
+
+function compareHeldReply(fresh: InboxDetailState['detail'], held?: HeldReply) {
+  if (!held) return { restore: undefined, resumeBase: undefined }
+  const editable =
+    fresh && !fresh.replyEditor && resolveReplyView(fresh.reply).kind === 'compose'
+  const source = recoverySource(editable ? fresh : null, held.baseline)
+  // A refused Submit can leave even identical words bound to an old revision.
+  // An interrupted edit, including Undo, needs its own copy until confirmed.
+  const needsCopy = held.submitFailed
+    ? source === 'other' && editable
+    : source === 'original' || fresh?.reply?.text !== held.draft.text
+  return {
+    restore: needsCopy ? held.draft : undefined,
+    resumeBase: source === 'other' ? undefined : held.baseline,
+  }
+}
+
+// Restore unsaved words against the draft they came from. A matching editor
+// rejoins its pending writes, so even a late save advances the next edit.
+function ReplyRecovery({
+  state,
+  note,
+  children,
+}: {
+  state: InboxDetailState
+  note: string
+  children: ReactNode
+}) {
+  const [draft, setDraft] = useState<RecoveredReplyDraft>()
+  const [baseline, setBaseline] = useState<DraftEditBase>()
+  const [held, setHeld] = useState<HeldReply>()
+  const remember = useCallback((next: RecoveredReplyDraft | undefined) => {
+    setDraft(next)
+    setHeld(undefined)
+  }, [])
+  if (!isCaseToolbarShown(state)) {
+    if (state.pausedReply && draft && !held) setHeld({ draft, baseline })
+    return (
+      <UnavailableDetail
+        state={state}
+        draft={note}
+        reply={state.pausedReply ? draft?.text : undefined}
+      />
+    )
+  }
+  const { restore, resumeBase } = compareHeldReply(state.detail, held)
+  if (restore && state.detail && !resumeBase) {
+    return (
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+        <p role="status">
+          The reply changed. Copy your words before opening the latest reply.
+        </p>
+        <ReplyCopy text={restore.text} />
+        <Button variant="outline" type="button" onClick={() => remember(undefined)}>
+          Open latest reply
+        </Button>
+      </div>
+    )
+  }
+  return (
+    <ReplyRecoveryContext.Provider
+      value={{
+        restore,
+        remember,
+        resumeBase,
+        onDraftRevision: setBaseline,
+        onSubmitFailed: (submitted) =>
+          setHeld({ draft: submitted, baseline, submitFailed: true }),
+      }}
+    >
+      {children}
+    </ReplyRecoveryContext.Provider>
+  )
+}
+
+export function InboxDetailContent(props: DetailContentProps) {
+  const { detailState } = props
+  if (!isCaseToolbarShown(detailState) && !detailState.keepNoteOnRetry)
+    return <UnavailableDetail state={detailState} />
+  return <DetailWithNote {...props} />
+}
+
+// The page keeps drafts by item. Keep the decision only in this pane through
+// a recoverable read failure. A refused read unmounts the decision too.
+function DetailWithNote(props: DetailContentProps) {
+  const [noteDraft, setNoteDraft] = useInboxNoteDraft(props.currentItem)
+  const { dialog, onDecision } = useFeedbackDecision(props.currentItem, props.detailState)
+  // Ask the list to verify a departing item while either form has unsaved
+  // work. A reassignment can remove an open feedback decision from Mine.
+  const { setPendingNoteId } = useInboxDetailPane()
+  // Deleting the last letter to rewrite a note must not send the next
+  // keystroke to an Inbox shortcut. Keep the field until focus leaves it.
+  const [focusedNote, setFocusedNote] = useState<string>()
+  const id = props.currentItem.id
+  const pendingId =
+    dialog || focusedNote === id || (noteDraft.itemId === id && noteDraft.text.trim())
+      ? id
+      : undefined
+  useEffect(() => {
+    if (!pendingId || !setPendingNoteId) return
+    setPendingNoteId(pendingId)
+    return () => setPendingNoteId(undefined)
+  }, [pendingId, setPendingNoteId])
+  return (
+    <>
+      <ReplyRecovery key={id} state={props.detailState} note={noteDraft.text}>
+        <LoadedDetail
+          {...props}
+          noteDraft={noteDraft}
+          setNoteDraft={setNoteDraft}
+          setFocusedNote={setFocusedNote}
+          onDecision={onDecision}
+        />
+      </ReplyRecovery>
+      {dialog}
+    </>
+  )
+}
+
+// Back can switch between two cached items without remounting LoadedDetail.
+// Keep the decision, its command and its result together for one item.
+function ItemCaseToolbar(input: Omit<InboxCaseToolbarInput, 'onReopen'>) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <InboxCaseToolbar
+        {...buildInboxCaseToolbarProps({ ...input, onReopen: () => setOpen(true) })}
+      />
+      <InboxReopenDialog
+        open={open}
+        onOpenChange={setOpen}
+        pending={input.updateStatus.isPending}
+        onConfirm={({ reason, explanation }) =>
+          input.updateStatus({
+            data: {
+              ...itemCommandFence(input.item),
+              status: 'open',
+              reopenReason: reason,
+              reopenExplanation: explanation,
+            },
+          })
+        }
+      />
+    </>
+  )
+}
+
 /**
  * Regions 2, 3 and 4 of the pane: the case toolbar, the thread's scroller, and
  * the pinned composer as a sibling below it. The panel and the sheet supply
@@ -56,7 +311,20 @@ export type DetailContentProps = Readonly<{
  * inside that (`reply-composer.tsx`), so the column's own content never
  * exceeds it: nothing can scroll the header or the toolbar out of the pane.
  */
-export function InboxDetailContent({ currentItem, detailState }: DetailContentProps) {
+function LoadedDetail({
+  currentItem,
+  detailState,
+  noteDraft,
+  setNoteDraft,
+  setFocusedNote,
+  onDecision,
+}: DetailContentProps &
+  Readonly<{
+    onDecision: OpenFeedbackDecision
+    noteDraft: NoteDraft
+    setNoteDraft: Dispatch<SetStateAction<NoteDraft>>
+    setFocusedNote: (id: string | undefined) => void
+  }>) {
   const {
     detailFns,
     currentUser,
@@ -90,36 +358,24 @@ export function InboxDetailContent({ currentItem, detailState }: DetailContentPr
     detail: detailState.detail,
     request: detailFns.requestReviewAnalysisNow,
   })
-  const [reopenOpen, setReopenOpen] = useState(false)
-  /**
-   * The half-typed internal note, and the item it was typed about.
-   *
-   * It lives HERE, above the composer's mode switch. That switch does not
-   * destroy the form — both panels are force-mounted — but the form is keyed
-   * by item, so this is what carries a note across a change of selection and back. The form
-   * owns the live value while it is mounted; this is what it seeds from, so the
-   * cost is one pane render per keystroke and no more.
-   */
-  const [noteDraft, setNoteDraft] = useState<NoteDraft>({
-    itemId: currentItem.id,
-    text: '',
-  })
   const canManageReplies = can('reply.manage')
   const canAddNotes = can('inbox.write')
   const modes = offeredModes(
     currentItem.sourceType === 'review' && canManageReplies,
     canAddNotes,
   )
-  // The reopen dialog's fence. The toolbar's own commands are fenced, and
-  // locked on all six item commands, inside `buildInboxCaseToolbarProps` —
-  // the one spelling of both, unit-tested in `inbox-case-toolbar-props.test.ts`.
-  const expected = itemCommandFence(currentItem)
   // One reply command family for the whole pane — built HERE and passed to
   // both surfaces. The thread's message and the editor below it are co-mounted
   // whenever an editor is open, so a second `useReplyActions` would give them
   // two independent `isSaving` flags and let a write started in one surface
   // leave the other's buttons live on the same reply.
+  const recovery = useContext(ReplyRecoveryContext)
+  // This pane is keyed by item. Keep the recovered write queue for its
+  // lifetime, even after the composer consumes the initial words.
+  const [resumeBase] = useState(recovery?.resumeBase)
   const replyActions = useReplyActions({
+    resumeBase,
+    onDraftRevision: recovery?.onDraftRevision,
     reviewId: currentItem.sourceId,
     reply: detail?.reply,
     reviewed: detail?.replyEditor
@@ -140,6 +396,10 @@ export function InboxDetailContent({ currentItem, detailState }: DetailContentPr
     threadReplyActions,
   } = useInboxComposerController({
     itemId: currentItem.id,
+    initialMode:
+      !recovery?.restore && noteDraft.itemId === currentItem.id && noteDraft.text
+        ? 'note'
+        : 'reply',
     modes,
     reply,
     replyKind: replyView.kind,
@@ -189,8 +449,8 @@ export function InboxDetailContent({ currentItem, detailState }: DetailContentPr
     detail,
     canAddNotes,
     canHandleFeedback: can('feedback.handle'),
-    markFeedbackHandled,
-    correctFeedbackHandlingOutcome,
+    commands: detailState,
+    onDecision,
   })
 
   return (
@@ -198,22 +458,20 @@ export function InboxDetailContent({ currentItem, detailState }: DetailContentPr
       <ReplyConfirmationHold value={onConfirmationOpenChange}>
         {/* Region 2. The bag is built by a pure selector rather than inline;
           `escalate` / `resolveEscalation` are routed here from the header. */}
-        <InboxCaseToolbar
-          {...buildInboxCaseToolbarProps({
-            item: currentItem,
-            detail,
-            assignmentOptions,
-            currentUser,
-            onReopen: () => setReopenOpen(true),
-            updateStatus,
-            escalate,
-            resolveEscalation,
-            assign,
-            setPriority,
-            markFeedbackHandled,
-            correctFeedbackHandlingOutcome,
-            priorityMenu: detailState.priorityMenu,
-          })}
+        <ItemCaseToolbar
+          key={currentItem.id}
+          item={currentItem}
+          detail={detail}
+          assignmentOptions={assignmentOptions}
+          currentUser={currentUser}
+          updateStatus={updateStatus}
+          escalate={escalate}
+          resolveEscalation={resolveEscalation}
+          assign={assign}
+          setPriority={setPriority}
+          markFeedbackHandled={markFeedbackHandled}
+          correctFeedbackHandlingOutcome={correctFeedbackHandlingOutcome}
+          priorityMenu={detailState.priorityMenu}
         />
 
         <DetailThreadRegion
@@ -241,6 +499,7 @@ export function InboxDetailContent({ currentItem, detailState }: DetailContentPr
           replyActions={replyActions}
           noteDraft={noteDraft}
           setNoteDraft={setNoteDraft}
+          setFocusedNote={setFocusedNote}
           addInboxNote={detailFns.addInboxNote}
           canAddNotes={canAddNotes}
           handlingAction={feedback.action}
@@ -248,22 +507,6 @@ export function InboxDetailContent({ currentItem, detailState }: DetailContentPr
           focusComposer={focusComposer}
           caretFor={caretFor}
           onEditDone={() => setEdit(null)}
-        />
-
-        <InboxReopenDialog
-          open={reopenOpen}
-          onOpenChange={setReopenOpen}
-          pending={updateStatus.isPending}
-          onConfirm={({ reason, explanation }) =>
-            updateStatus({
-              data: {
-                ...expected,
-                status: 'open',
-                reopenReason: reason,
-                reopenExplanation: explanation,
-              },
-            })
-          }
         />
       </ReplyConfirmationHold>
     </ReplyDraftSessionProvider>

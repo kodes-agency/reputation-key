@@ -19,7 +19,10 @@ import {
   presentImmersiveBrand,
   type ServableMediaUrls,
 } from '../publication/public-portal-immersive.server'
-import type { ImmersiveBrandProfile } from '../domain/portal-publication-snapshot'
+import {
+  isImmersiveConfiguration,
+  type ImmersiveBrandProfile,
+} from '../domain/portal-publication-snapshot'
 import type { PublicImmersiveExperience } from '../public-api'
 
 export type PersonalPortalPresentationDeps = Readonly<{
@@ -45,7 +48,7 @@ export async function personalPortalLook(
       : null
   const configuration = live?.configuration
   const brand =
-    configuration?.schemaVersion === 3
+    configuration && isImmersiveConfiguration(configuration)
       ? configuration.brandProfile
       : await propertyPersonalBrand(deps, portal)
   const ids = [brand.logo?.assetId, brand.hero?.assetId].filter((id): id is string =>

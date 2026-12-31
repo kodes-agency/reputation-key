@@ -3,7 +3,6 @@
 // records, and says plainly where the records begin. While comparing, the
 // rating Google showed at the end of the compared dates is a grey dashed level,
 // named by those dates in the key and in the one sentence under the chart.
-import { Globe } from 'lucide-react'
 import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from 'recharts'
 import { CheckInSection } from '#/components/ui/check-in-section'
 import { CompareKey } from '#/components/ui/compare-key'
@@ -108,8 +107,8 @@ export function RatingsShownBand({ report }: Readonly<{ report: RatingsCheckIn }
     yearOf(current.startLocalDate) !== year || yearOf(current.endLocalDate) !== year
   return (
     <CheckInSection
-      title="What do people see on Google?"
-      icon={<Globe aria-hidden="true" className="size-4" />}
+      title="Public Google rating"
+      layout="report"
       answer={view.answer}
       hint={view.hint}
     >

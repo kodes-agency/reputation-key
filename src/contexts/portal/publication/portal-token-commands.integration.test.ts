@@ -13,6 +13,7 @@ import { buildTestAuthContext } from '#/shared/testing/fixtures'
 import { setupIntegrationDb } from '#/shared/testing/integration-helpers'
 import type { PortalAddressFormat } from '../addresses/portal-address-urls.server'
 import { issuePortalToken } from '../addresses/issue-portal-token.server'
+import { NO_ACTIVE_TOKEN } from '../addresses/portal-token-status.server'
 import { revokePortalTokens } from '../addresses/revoke-portal-tokens.server'
 import { rotatePortalToken } from '../addresses/rotate-portal-token.server'
 import { createPortalRepository } from './portal-repository.server'
@@ -63,7 +64,12 @@ async function seedPortal(org: string) {
              '{"primaryColor":"#6366F1"}'::jsonb, 'manager-token', $6, $6)`,
     [portal, org, property, property, slug, earlier],
   )
-  return { id: portalId(portal), propertyId: propertyId(property), org }
+  return {
+    id: portalId(portal),
+    propertyId: propertyId(property),
+    org,
+    updatedAt: earlier,
+  }
 }
 
 function wire() {
@@ -210,7 +216,11 @@ describe.sequential('Portal token commands (real PostgreSQL, two tenants)', () =
 
     await expect(
       revoke({ portalId: portal.id, reason: '  compromised print  ' }, ctxOf(ORG_A)),
-    ).resolves.toEqual({ revoked: 2 })
+    ).resolves.toEqual({
+      revoked: 2,
+      portalRevision: NOW.getTime() + 2,
+      tokenStatus: NO_ACTIVE_TOKEN,
+    })
 
     const rows = await tokensOf(portal)
     expect(rows.map((row) => row.status)).toEqual(['revoked', 'revoked'])
@@ -224,7 +234,11 @@ describe.sequential('Portal token commands (real PostgreSQL, two tenants)', () =
 
     await expect(
       revoke({ portalId: portal.id, reason: 'retired' }, ctxOf(ORG_A)),
-    ).resolves.toEqual({ revoked: 0 })
+    ).resolves.toEqual({
+      revoked: 0,
+      portalRevision: portal.updatedAt.getTime(),
+      tokenStatus: NO_ACTIVE_TOKEN,
+    })
     expect(await factsOf(ORG_A, 'portal.token.revoked')).toHaveLength(0)
   })
 

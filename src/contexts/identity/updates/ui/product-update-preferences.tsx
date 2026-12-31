@@ -1,3 +1,5 @@
+import { Sparkles } from 'lucide-react'
+import { InlineLink } from '#/components/ui/inline-link'
 import type { ProductUpdatesClientGetter } from '#/shared/whats-new/types'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
@@ -21,6 +23,7 @@ export function ProductUpdatePreferencesCard({
   autoShow,
   save,
 }: Readonly<{ autoShow: boolean; save: Action<boolean, void> }>) {
+  const propertyId = usePropertyId()
   return (
     <Card>
       <CardHeader>
@@ -36,6 +39,17 @@ export function ProductUpdatePreferencesCard({
           pending={save.isPending}
           onCheckedChange={save}
         />
+        <div className="mt-4 border-t pt-4 text-sm">
+          <InlineLink
+            standalone
+            to="/whats-new"
+            search={{ propertyId: propertyId ?? undefined }}
+          >
+            <span className="flex items-center gap-2">
+              <Sparkles aria-hidden className="size-4" /> View all updates
+            </span>
+          </InlineLink>
+        </div>
       </CardContent>
     </Card>
   )

@@ -1,7 +1,7 @@
-// Completeness of a schema version 3 (Immersive Hub) publication configuration.
+// Completeness of an immersive publication configuration.
 //
 // Pure and fail-closed: this is what `verifyPortalPublicationSnapshot` asks of
-// every v3 row it reads back, so a rule added here decides whether an
+// every immersive row it reads back, so a rule added here decides whether an
 // immutable snapshot stays servable forever. Keep the limits generous and the
 // rules structural; wording and design quality are the publisher's concern
 // (readiness blockers), not the reader's.
@@ -13,7 +13,7 @@ import {
   type ImmersiveBrandProfile,
   type ImmersiveLink,
   type ImmersiveLocalizedContent,
-  type ImmersivePortalPublicationConfiguration,
+  type ImmersiveSnapshotConfiguration,
   type PortalGuestLocale,
   type PortalSnapshotText,
 } from './portal-publication-snapshot'
@@ -121,7 +121,7 @@ function fallbacksHold(
   })
 }
 
-function hasValidLocaleSet(configuration: ImmersivePortalPublicationConfiguration) {
+function hasValidLocaleSet(configuration: ImmersiveSnapshotConfiguration) {
   const { localeSet, guestLocale } = configuration
   return (
     localeSet.length >= 1 &&
@@ -132,7 +132,7 @@ function hasValidLocaleSet(configuration: ImmersivePortalPublicationConfiguratio
 }
 
 /** Every locale of the set carries a generation 2 pack of its own language, and only those. */
-function hasGenerationTwoPacks(configuration: ImmersivePortalPublicationConfiguration) {
+function hasGenerationTwoPacks(configuration: ImmersiveSnapshotConfiguration) {
   const generation = languagePackGenerationOf(configuration.schemaVersion)
   const { localeSet, languagePackVersions } = configuration
   return (
@@ -166,7 +166,7 @@ function isCompleteLocaleContent(
 
 const TEXT_KEYS = ['title', 'shortDescription', 'heroAlt', 'linktreeTitle'] as const
 
-function hasCompleteContent(configuration: ImmersivePortalPublicationConfiguration) {
+function hasCompleteContent(configuration: ImmersiveSnapshotConfiguration) {
   const { localeSet, guestLocale, localizedContent, linktree, links } = configuration
   if (!sameMembers(Object.keys(localizedContent), localeSet)) return false
   const needsLinktreeTitle = linktree.enabled && links.length > 0
@@ -206,7 +206,7 @@ function isCompleteLink(link: ImmersiveLink, localeSet: readonly PortalGuestLoca
   )
 }
 
-function hasCompleteLinks(configuration: ImmersivePortalPublicationConfiguration) {
+function hasCompleteLinks(configuration: ImmersiveSnapshotConfiguration) {
   const { links, localeSet, guestLocale } = configuration
   return (
     links.length <= IMMERSIVE_SNAPSHOT_LIMITS.maxLinks &&
@@ -264,13 +264,13 @@ function isCompleteBrand(brand: ImmersiveBrandProfile): boolean {
 }
 
 /**
- * Whether a v3 configuration is complete: every locale of the set has its
+ * Whether an immersive configuration is complete: every locale of the set has its
  * language pack (generation 2 only) and all of its text, every link has text
  * for every locale, fallbacks are honest copies, and the look and time zone
  * are well formed.
  */
 export function isCompleteImmersiveConfiguration(
-  configuration: ImmersivePortalPublicationConfiguration,
+  configuration: ImmersiveSnapshotConfiguration,
 ): boolean {
   return (
     (configuration.reviewGateway.skipPrivateRating === undefined ||

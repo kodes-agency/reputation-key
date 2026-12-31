@@ -16,7 +16,10 @@ import { portalKeys } from '#/shared/queries/query-keys'
 import { GUEST_FONT_STYLESHEET } from '#/shared/fonts/font-sets'
 import type { PortalPreviewOutcome } from '#/contexts/portal/application/portal-management-contracts'
 import { PortalPreviewBody } from '#/components/features/portal/portal-preview/portal-preview-pane'
-import { usePreviewCopy } from '#/components/features/portal/portal-preview/use-preview-copy'
+import {
+  previewLocale,
+  usePreviewCopy,
+} from '#/components/features/portal/portal-preview/use-preview-copy'
 import { PHONE_SCALE } from '#/components/features/portal/portal-preview/portal-preview-stage'
 import type { PreviewStateId } from '#/components/features/portal/portal-preview/portal-preview-states'
 import { tilesLeftOutNote } from './portal-version-page-note'
@@ -55,11 +58,7 @@ export function PortalVersionPreview({
   })
   const { data, isPending, isError, refetch } = query
   const preview = data?.status === 'ready' ? data.preview : null
-  // The chosen language may not be one this version offers: fall back to its primary.
-  const locale =
-    chosenLocale !== null && preview?.locales.includes(chosenLocale)
-      ? chosenLocale
-      : (preview?.primaryLocale ?? 'en')
+  const locale = previewLocale(preview, chosenLocale)
   const copy = usePreviewCopy(locale)
   const { ref, scale } = useFittedPhoneScale(PHONE_SCALE)
   const leftOut = tilesLeftOutNote({

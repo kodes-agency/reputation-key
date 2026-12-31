@@ -24,14 +24,16 @@ export async function runLookSave(
     propertyId: string
     saved: LookDraft
     draft: LookDraft
+    unconfirmed?: ReturnType<typeof lookInputOf> | null
     save: (args: { data: ReturnType<typeof lookInputOf> }) => Promise<SavedProfile>
   }>,
 ): Promise<LookSaveResult> {
-  const { propertyId, saved, draft, save } = input
-  if (lookIsUnchanged(saved, draft)) return { outcome: 'unchanged', saved }
+  const { propertyId, saved, draft, save, unconfirmed } = input
+  if (!unconfirmed && lookIsUnchanged(saved, draft))
+    return { outcome: 'unchanged', saved }
   const reason = lookProblemOf(draft)
   if (reason !== null) return { outcome: 'invalid', reason, saved }
-  const profile = await save({ data: lookInputOf(propertyId, draft) })
+  const profile = await save({ data: lookInputOf(propertyId, draft, saved, unconfirmed) })
   return { outcome: 'saved', saved: lookDraftOf(profile) }
 }
 
@@ -46,7 +48,7 @@ const sameLocales = (first: readonly string[], second: readonly string[]) =>
 export async function runLocalesSave(
   input: Readonly<{
     propertyId: string
-    saved: readonly string[]
+    saved: readonly string[] | null
     draft: readonly OfferedGuestLocale[]
     save: (args: {
       data: { propertyId: string; locales: OfferedGuestLocale[] }
@@ -54,7 +56,7 @@ export async function runLocalesSave(
   }>,
 ): Promise<LocalesSaveResult> {
   const { propertyId, saved, draft, save } = input
-  if (sameLocales(saved, draft)) return { outcome: 'unchanged', saved }
+  if (saved && sameLocales(saved, draft)) return { outcome: 'unchanged', saved }
   const profile = await save({ data: { propertyId, locales: [...draft] } })
   return { outcome: 'saved', saved: profile.defaultGuestLocales }
 }

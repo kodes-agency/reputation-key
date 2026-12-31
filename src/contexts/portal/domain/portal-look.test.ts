@@ -117,6 +117,8 @@ describe('portalLookOverrideOf and portalLookColumnsOf', () => {
   it('round-trips an override that owns every group', () => {
     const columns = portalLookColumnsOf(ownEverything)
     expect(columns).toEqual({
+      guestLayout: null,
+      ratingQuestion: null,
       photoMode: 'own',
       heroAssetId: OWN_HERO,
       heroFocalX: 0.5,
@@ -258,6 +260,8 @@ describe('facets and groups', () => {
       'wordmark',
       'logo',
       'photo',
+      'layout',
+      'question',
     ])
   })
 })
@@ -628,5 +632,40 @@ describe('nextPortalLook', () => {
 describe('portalLookSourceVersion', () => {
   it('names the version the edit was written at', () => {
     expect(portalLookSourceVersion(7)).toBe('look:v7')
+  })
+})
+
+describe('layout and question drafts', () => {
+  it('pins equal choices independently, copies them, and releases only the requested override', () => {
+    const property = base({ guestLayout: 'heritage', ratingQuestion: 'stay' })
+    const layout = nextPortalLook(null, property, { group: 'layout', value: 'heritage' })
+    expect(layout.changedFacets).toEqual(['layout'])
+    const both = nextPortalLook(layout.override, property, {
+      group: 'question',
+      value: 'stay',
+    })
+    expect(both.changedFacets).toEqual(['question'])
+    const read = portalLookOverrideOf(portalLookColumnsOf(both.override))
+    const edited = base({ guestLayout: 'poster', ratingQuestion: 'visit' })
+    expect(applyPortalLook(edited.profile, read)).toMatchObject({
+      guestLayout: 'heritage',
+      ratingQuestion: 'stay',
+    })
+    const cleared = nextPortalLook(read, edited, { group: 'layout', value: null })
+    expect(portalLookColumnsOf(cleared.override)).toMatchObject({
+      guestLayout: null,
+      ratingQuestion: 'stay',
+    })
+    expect(applyPortalLook(edited.profile, cleared.override)).toMatchObject({
+      guestLayout: 'poster',
+      ratingQuestion: 'stay',
+    })
+    const sources = lookSourcesOf(cleared.override)
+    expect(facetReachesPortal('layout', sources)).toBe(true)
+    expect(facetReachesPortal('question', sources)).toBe(false)
+    expect(
+      nextPortalLook(cleared.override, edited, { group: 'question', value: 'stay' })
+        .changedFacets,
+    ).toEqual([])
   })
 })

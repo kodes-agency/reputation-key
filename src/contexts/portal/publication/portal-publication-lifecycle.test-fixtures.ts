@@ -31,6 +31,7 @@ import {
   republishFromSource,
 } from './portal-working-copy-publish.test-fixtures'
 import {
+  WORKING_COPY_DESTINATION as LIVE_DESTINATION,
   seedPortalLookOverride,
   seedPortalWorkingCopy,
   type PortalWorkingCopySeed,
@@ -43,13 +44,7 @@ export const ORG_B = organizationId('org-publication-lifecycle-000002')
 export const MANAGER = userId('manager-publication-lifecycle-001')
 export const NOW = new Date('2026-09-30T12:00:00.000Z')
 export const EDITED_AT = new Date('2026-09-01T09:00:00.000Z')
-export const LIVE_DESTINATION = {
-  state: 'verified',
-  uri: 'https://search.google.com/local/writereview?placeid=working-copy',
-  retrievedAt: new Date('2026-08-26T10:00:00.000Z'),
-  sourceEpoch: 1,
-  profileVersion: 1,
-} as const
+export { LIVE_DESTINATION }
 export const RELINKED_DESTINATION = {
   ...LIVE_DESTINATION,
   retrievedAt: new Date(NOW.getTime() + 1_000),

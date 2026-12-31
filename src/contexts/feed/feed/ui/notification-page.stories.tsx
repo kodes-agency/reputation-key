@@ -129,6 +129,11 @@ export const FiltersAreLinks: Story = {
   args: { filter: 'updates' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    expect(canvas.getByRole('link', { name: 'My notifications' })).toHaveAttribute(
+      'href',
+      '/settings/notifications',
+    )
+    expect(canvas.getByText('Reading a notification leaves the task open.')).toBeVisible()
     expect(canvas.queryByRole('tablist')).toBeNull()
     const filters = await filterLinks(canvas)
     expect(filters.getByRole('link', { name: 'Updates' })).toHaveAttribute(

@@ -143,8 +143,8 @@ test('a staff invitation, a guest scan, closed manager routes and removal', asyn
     await guest.goto(code.qr)
     await expect(guest.getByRole('radio').first()).toBeVisible()
     await staffPage.getByRole('tab', { name: 'My results', exact: true }).click()
-    await staffPage.getByRole('combobox', { name: 'Period' }).click()
-    await staffPage.getByRole('option', { name: 'Today', exact: true }).click()
+    const periods = staffPage.getByRole('radiogroup', { name: 'Period' })
+    await periods.getByRole('radio', { name: 'Today', exact: true }).click()
     await waitFor(
       async () =>
         (

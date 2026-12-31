@@ -94,6 +94,55 @@ Inbox imports Review's authority ports and its open-transaction handle from
 content choice, pagination and selectable rows. Its Storybook states live beside
 it in `inbox-list.stories.tsx`; their titles and state names remain stable.
 
+Customer voice links open this same list with a `voice` search key. Each
+page uses the AI finding read through the route's Inbox functions. Only
+the server supplies `matchingReviewIds`, restricted to reviews in the
+selected Property across all queues, including handled reviews. A failed
+verification withdraws cached rows. Refusal of a list page, detail, notes,
+history or queue counts clears affected lists, counts and cached item reads.
+A notification can recover its Property from another queue. Late list,
+item and count refusals apply to the original
+Property after switching queues or Properties. A pending queue shows its
+loading state without carrying over the previous queue’s rows. An unavailable
+notification drops the selected item, explains its absence and keeps any
+verified unrelated queue. The mounted queue automatically reloads once
+if it could include the refused item. Only loaded rows retain bulk selections
+and count towards the selection limit. The mounted
+all-properties count refreshes for the remaining Properties. Only the
+denied item loses its link, so a different notification can still open. A refused reply
+stage rechecks the count answer so the rail can switch to Open. Losing
+the session or access to the all-properties count or ordinary Property
+picker clears all Inbox reads and disables mounted queue reads.
+A retry cannot reuse those rows as placeholders. Expired and missing sources
+withdraw evidence and cached snippets. Ordinary queues keep the unavailable
+row, workflow and history. A page already loading can still deliver new work
+without restoring the snippet, even after switching queues. A verified
+finding discards an older cached detail for the same review. If the pane
+is open, it lets a pending read finish and rechecks a late older result
+once. Another older result leaves the pane ready for manual retry. A newer
+source revision, unavailable content or a different review or Property
+closes the finding to further reads until reopened.
+Neither an earlier refresh nor a late command can restore the rows.
+A reply alone keeps the originally verified reports and other drafts open.
+Answered reports show Replied. A newer detail can confirm a reply or
+reopen a report. On a single complete page the rows give the open count.
+Across pages the latest server count covers the whole finding. On a
+partial list a closure waits for a new count. An earlier page and a later
+one can count different open reports even when their totals agree.
+A newer detail can update a complete list's progress. An open row rules
+out completion even on a partial page.
+A change confirmed by detail or conflicting page counts
+triggers one refresh of the loaded pages. When all have answers the return
+link goes to Overview.
+A direct item link follows verified pages until the item is found.
+Exhaustion or a refusal removes the item from the URL. A transport failure
+preserves it for retry. The return link restores the original finding and
+time range. Overview links open the drawer with the window that produced
+the count, even if a new comment changes the automatic range.
+Choosing a queue clears the finding. Reading a
+finding is not an Inbox visit: it never moves the last-visit time behind the
+new-item marks and count.
+
 `replies/ui/` owns the browser reply composer: its controller, the autosave
 coordinator, the draft session and its context, edit measurement, composer
 transitions and the `use-reply-*` hooks, with their tests. The composer
@@ -115,7 +164,9 @@ The Inbox page, queue, filter, row, selection, shortcut and cache primitives are
 in `inbox/ui/page/`, with their tests and stories. The Response Target chip and
 the deadline refresh that reloads the detail are in `response-targets/ui/`. The
 panel receives commands as props, reads Inbox types through `public-api.ts` and
-runs the Inbox values from `inbox/contracts.ts`.
+runs the Inbox values from `inbox/contracts.ts`. Row spacing stays on the page
+as it moves between desktop and phone layouts. The open count summary requires
+both source permissions and excludes overlapping shared queues from its sum.
 
 `response-targets/` owns Response Targets end to end: the stores (`store`,
 `policy.store`, `analytics.store` and `reminder-release.store`, each
@@ -232,6 +283,20 @@ layer operations, the template picker and draft check
 the AI reply frames. Its browser contract is `library/contracts.ts`, and the
 resolver is `library/reply-library-resolver.contracts.ts`.
 
+The account page at `/settings/reply-voice` reads and confirms defaults without
+an anchor property. `library/account-reply-voice.server.ts` requires a current
+AccountAdmin with organization-wide library rights. Its snapshot in
+`library/account-voice-snapshot.server.ts` names active properties and their
+local style fields and languages. It excludes local wording, signer and contact
+details. The account page checks both the account version and the property
+summary revision. The pilot also offers a separately confirmed account edit.
+
+Setup and property edits save local voice fields even at the first property.
+This is the reply voice exception to the one-property rule in ADR 0073.
+A property can return to account defaults against both voice versions while
+keeping its business name, signer, contact and scenario choices. Voice saves
+recheck the actor through Identity under lock in the write transaction.
+
 Property choices use `library/scenario-voice.contracts.ts`. Settings and import
 share `library/ui/reply-scenario-editor.tsx`. Compare the effect at every use in
 `library/scenario-comparison.server.ts` before applying a signed change through
@@ -344,6 +409,7 @@ and `snapshot-failure-backoff` modules.
 | Draft, submit, confirm, edit     | `draftReplyFn`, `submitReplyFn`, `approveReplyFn`, `editPublishedReplyFn` (`reply-draft.ts`)                                            | `replies/reply-operations.server.ts`, `replies/reply-command-store.server.ts`, `replies/store.server.ts`                                    |
 | Reject, delete, try again        | `rejectReplyFn`, `deleteReplyFn`, `retryPublishFn` (`reply.ts`)                                                                         | `replies/reply-operations.server.ts`, `replies/reply-command-store.server.ts`                                                               |
 | Check Google again               | `checkReplyPublicationFn` (`reply.ts`)                                                                                                  | `publication/check-reply-publication.server.ts`, `publication/reconcile-reply-publication.server.ts`                                        |
+| Account reply voice              | `getAccountReplyVoiceFn`, `saveAccountReplyVoiceFn` (`reply-library.ts`)                                                                | `library/account-reply-voice.server.ts`, `library/account-voice-snapshot.server.ts`                                                         |
 | Reply library (voice, templates) | `getReplyLibraryFn`, `saveReplyVoiceFn`, `saveReplyTemplateFn`, `setReplyTemplateHiddenFn`, `resetReplyTemplateFn` (`reply-library.ts`) | `library/reply-library-layer-operations.server.ts`, `library/reply-library-resolver.contracts.ts`                                           |
 | Template picker and draft check  | `listReplyTemplatesFn`, `loadReplyTemplateFn`, `checkReplyDraftFn` (`reply-templates.ts`)                                               | `library/layered-reply-template-operations.server.ts`, `library/template-frame-choices.server.ts`, `replies/reply-content-policy.server.ts` |
 | Check a review on Google (Inbox) | none (public API `ReviewGoogleReviewCheck`)                                                                                             | `sync/check-review-on-google.server.ts`                                                                                                     |
@@ -465,7 +531,12 @@ source epoch and the latest three runs of each Property.
    permit is kept while its attempt may have dispatched, so the retention
    exclusion in the retention sweep must list every such state.
 10. A stale observation or event cannot confirm a newer Reply cycle; application
-    agreement alone is not closure authority.
+    agreement alone is not closure authority. When a targeted check repeats
+    the exact observation that just confirmed its attempt, it returns that
+    confirmation without replacing the match or writing a second fact.
+    Allocate the read generation when Google answers, before further binding
+    or key lookups. Even if the content clock stays the same, advance it
+    on the active observation so an older response cannot replace it.
 11. Count or average drift during a reputation scan terminally fails the run.
     Zero Reviews is count `0` with average `null`.
 12. Verified reputation facts contain no Review id, provider identifier,
@@ -483,16 +554,32 @@ source epoch and the latest three runs of each Property.
     an epoch or revision change, or source-content erasure, purges all AI
     drafts; the purge never deletes a Reply that publication evidence references.
 16. Unedited AI text leaves RepKey only while its binding is current, or, once a
-    worker has claimed it, after its adoption window alone has passed. A Reply
-    whose AI text was withdrawn is blank, and a blank Reply is only a draft.
+    worker has claimed it, after its adoption window alone has passed. Restoring
+    the same words after removal keeps the original authorship and requires
+    a current binding. Only the latest failed attempt for those words can
+    extend the window for a retry. Confirmation ends that exception. A
+    restored library reply does not consume its selection again.
+    Only a change of wording ends adoption. A Reply whose
+    AI text was withdrawn is blank, and a blank Reply is only a draft.
 17. A guest edit returns every Reply awaiting approval or with a failed
     publication to draft with its text and one `source_changed` fact, and closes
     an attempt of unknown outcome as superseded.
-18. A Reply is never written over a Google reply RepKey has not recorded: the
-    publish worker reads and records the review before it claims, and the claim
-    compares the observation head with the one the manager authorized against.
-    The cycle ends as `provider_truth` with nothing sent. Only a reply typed
-    between that read and Google's upsert can still be replaced.
+18. Approval, retry and edit can replace a live Google reply only when the
+    observation identifies the same internal Reply or the confirmed attempt
+    proves the answer carried over unchanged across a guest edit or source
+    epoch change. A recorded deletion, erasure or intervening change breaks
+    that proof. To restore a removed reply, the manager must confirm the
+    removal revision the editor shows. The locked observation must still
+    match that removal. A confirmation from before removal cannot restore
+    the reply. A matching live reply needs no new write.
+    A saved draft or an unchanged revision alone cannot authorize replacement.
+    The command checks ownership again under the Review lock. Before claiming
+    a send, the worker reads and records the review, then checks the observation
+    revision and ownership under lock. A competing live answer ends the cycle
+    as `provider_truth` with nothing sent, including for older queued approvals.
+    The worker also cancels if a newer read overtakes its pre-publish read
+    and disagrees about whether a reply exists or what it says.
+    A reply typed between that read and Google's upsert can still be replaced.
 
 ### Review verification
 
@@ -600,6 +687,11 @@ missing) the Reviews section is one `reply` row holding every open Review, and
 `approval`/`waiting` are refused. The server passes the reply policy's answer as
 `replyQueuesEnabled`; a policy that cannot answer (`policy_unavailable`) refuses
 the request. The counts carry it as `replyStages`.
+
+A published reply from an earlier handling cycle leaves a reopened Review in
+**Needs reply**. Only a new publication moves it to **Waiting for Google**.
+The list, counts and browser use the same rule. A draft replacement can appear
+alongside the confirmed live reply, including while the draft autosaves.
 
 ### Inbox invariants
 

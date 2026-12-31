@@ -183,7 +183,7 @@ function runningMonthOf(
 /** What a governed read of a month still running says, in the card's terms. */
 export function readingOf(
   version: Pick<GoalProgramVersion, 'metric' | 'metricMinimumSample'>,
-  result: GovernedGoalMetricResult,
+  result: Pick<GovernedGoalMetricResult, 'state' | 'exactValue' | 'sampleCount'>,
 ): Exclude<GoalProgressReading, Readonly<{ kind: 'not_started' }>> {
   if (result.state === 'unavailable' || result.state === 'quarantined') {
     return { kind: 'unavailable' }

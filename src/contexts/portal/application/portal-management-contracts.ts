@@ -2,6 +2,13 @@
 export { isValidLinkDestination } from '../domain/rules'
 /** Whether the Property wrote wording for a language: the base a Portal's own lines need. */
 export { hasPropertyWording } from '../domain/property-wording'
+export {
+  resolvedPresentation,
+  PORTAL_LAYOUTS,
+  PORTAL_RATING_QUESTIONS,
+  type PortalPresentation,
+  type PresentationDraft,
+} from '../domain/portal-publication-snapshot'
 export type { Portal } from '../domain/types'
 /** C2: portal token existence/metadata for management surfaces — never token material. */
 export type { PortalTokenStatus } from '../addresses/portal-token-status.server'

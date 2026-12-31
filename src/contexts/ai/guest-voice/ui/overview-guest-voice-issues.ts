@@ -6,6 +6,7 @@ import type {
   GuestVoiceDetailTarget,
   GuestVoicePeriodPageRead,
   GuestVoiceSeriousReports,
+  GuestVoiceWindow,
 } from '../contracts'
 import type { GuestVoiceRange } from '#/shared/dashboard/dashboard-range'
 import { detailTargetKey } from './guest-voice-detail-navigation'
@@ -37,6 +38,7 @@ export type OverviewIssue = Readonly<{
 }>
 
 export type OverviewGuestVoiceModel = Readonly<{
+  window: GuestVoiceWindow
   bounds: Readonly<{ startLocalDate: string; endLocalDate: string }>
   serious: OverviewSerious | null
   /** The first of "Fix first", never a serious report or the legacy urgent list. */
@@ -65,9 +67,17 @@ function overviewSerious(serious: GuestVoiceSeriousReports): OverviewSerious {
   }
 }
 
-/** The Guest voice page on the automatic window with this group's detail open. */
-export function overviewLeadSearch(target: OverviewConcernTarget) {
-  return { range: OVERVIEW_GUEST_VOICE_RANGE, detail: detailTargetKey(target) } as const
+/** A new comment can change the automatic period before the drawer opens. */
+export function overviewLeadSearch(
+  target: GuestVoiceDetailTarget,
+  { window: range, bounds }: Pick<OverviewGuestVoiceModel, 'window' | 'bounds'>,
+) {
+  const { startLocalDate, endLocalDate } = bounds
+  return {
+    range,
+    dates: { startLocalDate, endLocalDate },
+    detail: detailTargetKey(target),
+  } as const
 }
 
 /**
@@ -83,6 +93,7 @@ export function overviewGuestVoiceModel(
   const complaint = full?.fixFirst[0]
   const praise = full?.guestsLove[0]
   return {
+    window: read.window,
     bounds: { startLocalDate, endLocalDate },
     serious: seriousReports ? overviewSerious(seriousReports) : null,
     complaint: complaint

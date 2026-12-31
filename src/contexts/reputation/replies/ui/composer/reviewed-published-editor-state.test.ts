@@ -200,6 +200,13 @@ describe('reduceEditor', () => {
 })
 
 describe('commitInput', () => {
+  it('only confirms the removal returned by this comparison', () => {
+    const state = settled(edited(), ready([], EDITED, { removalRevision: 7 }))
+    expect(commitInput(state)).toMatchObject({ expectedRemovalRevision: 7 })
+    const next = settled(state, ready([], EDITED), 2)
+    expect(commitInput(next)).not.toHaveProperty('expectedRemovalRevision')
+  })
+
   it('needs an explicit decision for every group', () => {
     const state = settled(edited(), ready([SIGNER_GROUP, ABSENT_CONTACT]))
     const one = reduceEditor(state, { type: 'decided', group: 0, checked: true })

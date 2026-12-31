@@ -1318,6 +1318,48 @@
       "when": 1804779808000,
       "tag": "0187_validate_reply_v3_measurement",
       "breakpoints": true
+    },
+    {
+      "idx": 188,
+      "version": "7",
+      "when": 1804879808000,
+      "tag": "0188_portal_presentation",
+      "breakpoints": true
+    },
+    {
+      "idx": 189,
+      "version": "7",
+      "when": 1804979808000,
+      "tag": "0189_validate_portal_presentation",
+      "breakpoints": true
+    },
+    {
+      "idx": 190,
+      "version": "7",
+      "when": 1805079808000,
+      "tag": "0190_google_connector_owner_tokens",
+      "breakpoints": true
+    },
+    {
+      "idx": 191,
+      "version": "7",
+      "when": 1805179808000,
+      "tag": "0191_local_reply_details",
+      "breakpoints": true
+    },
+    {
+      "idx": 192,
+      "version": "7",
+      "when": 1805279808000,
+      "tag": "0192_google_connector_owner_whitespace",
+      "breakpoints": true
+    },
+    {
+      "idx": 193,
+      "version": "7",
+      "when": 1805279809000,
+      "tag": "0193_google_connector_cleanup_scope",
+      "breakpoints": true
     }
   ]
 }

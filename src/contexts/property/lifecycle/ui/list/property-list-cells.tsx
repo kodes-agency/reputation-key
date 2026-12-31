@@ -4,7 +4,7 @@
 // the property. The attention and setup cells are links too, but figures must
 // not turn purple (row 2 of the plan's findings), so those links name their ink.
 import { Link } from '@tanstack/react-router'
-import { Check, Link2Off } from 'lucide-react'
+import { Building2, Check, Link2Off } from 'lucide-react'
 import { RatingFigure } from '#/components/ui/rating-figure'
 import { StatusBadge } from '#/components/ui/status-badge'
 import { Skeleton } from '#/components/ui/skeleton'
@@ -42,40 +42,50 @@ function Pending({ className }: Readonly<{ className?: string }>) {
 export function PropertyNameCell({ row }: Readonly<{ row: PropertyListRow }>) {
   const { property } = row
   const notice = googleLinkNotice(property.googleBindingState)
+  const location = property.address?.trim() || row.country
   return (
-    <div className="flex min-w-0 flex-col gap-0.5">
-      <div className="flex min-w-0 items-center gap-2">
-        <Link
-          to="/properties/$propertyId"
-          params={{ propertyId: property.id }}
-          className={cn('truncate font-medium', PHONE_LINK_TOUCH, ROW_NAME_LINK)}
-        >
-          {property.name}
-        </Link>
-        {row.paused ? (
-          <StatusBadge status="suspended" map={PROPERTY_LIFECYCLE_STATUS} />
+    <div className="flex min-w-0 items-center gap-3">
+      <span className="hidden size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground @6xl:flex">
+        <Building2 className="size-4" aria-hidden="true" />
+      </span>
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <Link
+            to="/properties/$propertyId"
+            params={{ propertyId: property.id }}
+            className={cn('truncate font-medium', PHONE_LINK_TOUCH, ROW_NAME_LINK)}
+          >
+            {property.name}
+          </Link>
+          {row.paused ? (
+            <StatusBadge status="suspended" map={PROPERTY_LIFECYCLE_STATUS} />
+          ) : null}
+        </div>
+        {location || notice ? (
+          <p className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+            {location ? (
+              <span className="truncate" title={location}>
+                {location}
+              </span>
+            ) : null}
+            {notice ? (
+              <Link
+                to="/properties/$propertyId/settings/google"
+                params={{ propertyId: property.id }}
+                aria-label={`${notice} for ${property.name}`}
+                className={cn(
+                  'inline-flex items-center gap-1 font-medium text-warn',
+                  PHONE_TOUCH_BOX,
+                  ROW_NAME_LINK,
+                )}
+              >
+                <Link2Off className="size-3" aria-hidden="true" />
+                {notice}
+              </Link>
+            ) : null}
+          </p>
         ) : null}
       </div>
-      {row.country || notice ? (
-        <p className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-          {row.country ? <span className="truncate">{row.country}</span> : null}
-          {notice ? (
-            <Link
-              to="/properties/$propertyId/settings/google"
-              params={{ propertyId: property.id }}
-              aria-label={`${notice} for ${property.name}`}
-              className={cn(
-                'inline-flex items-center gap-1 font-medium text-warn',
-                PHONE_TOUCH_BOX,
-                ROW_NAME_LINK,
-              )}
-            >
-              <Link2Off className="size-3" aria-hidden="true" />
-              {notice}
-            </Link>
-          ) : null}
-        </p>
-      ) : null}
     </div>
   )
 }

@@ -78,11 +78,19 @@ function aiCell(
   return facts?.aiDecided ? 'Already decided' : SKIPPED
 }
 
+const styleLabels = { dear: 'Formal', hello: 'Neutral', hi: 'Conversational' }
 function replyVoiceCell(entry: PropertySetupPlan, facts: SetupPropertyFacts | undefined) {
   if (entry.replyVoice) {
-    return entry.replyVoice.emojiMode === 'positive'
-      ? 'Set · emoji in positive replies'
-      : 'Set · emoji off'
+    const voice = entry.replyVoice
+    return [
+      voice.greeting ? styleLabels[voice.greeting] : 'Set',
+      voice.emojiMode === 'positive' ? 'emoji in positive replies' : 'emoji off',
+      voice.signerName.trim(),
+      voice.signerTitle.trim(),
+      voice.contact.trim(),
+    ]
+      .filter(Boolean)
+      .join(' · ')
   }
   return facts?.replyVoiceConfigured ? NOT_ASKED : SKIPPED
 }
@@ -163,7 +171,7 @@ export function SetupReview({
           Review and save
         </h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          Skipped answers stay on each property&apos;s setup checklist.
+          Check the answers for each property. You can finish skipped steps later.
         </p>
       </div>
 
@@ -174,7 +182,7 @@ export function SetupReview({
               <TableHead scope="col">Property</TableHead>
               <TableHead scope="col">Public display name</TableHead>
               <TableHead scope="col">Reply language</TableHead>
-              <TableHead scope="col">Responsible manager</TableHead>
+              <TableHead scope="col">Review alerts</TableHead>
               <TableHead scope="col">AI features</TableHead>
               <TableHead scope="col">Reply voice</TableHead>
             </TableRow>

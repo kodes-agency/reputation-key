@@ -43,6 +43,7 @@ const item: InboxItem = {
 }
 
 const snippet: ReviewSnippet = {
+  sourceRevision: 7,
   reviewerName: 'Guest',
   text: 'Quiet room.',
   translatedText: null,
@@ -62,6 +63,7 @@ describe('reviewItemDetail', () => {
       googleReviewUrl: REVIEW_PAGE,
       reviewContentStatus: 'available',
       item: {
+        reviewSourceRevision: 7,
         reviewerName: 'Guest',
         reviewLanguageCode: 'en',
         propertyName: 'Seaside Rooms',
@@ -81,7 +83,11 @@ describe('reviewItemDetail', () => {
         googleReviewUrl: null,
         reviewRating: null,
         reviewContentStatus: status,
-        item: { reviewerName: null, reviewLanguageCode: null },
+        item: {
+          reviewerName: null,
+          reviewLanguageCode: null,
+          reviewSourceRevision: null,
+        },
       })
     },
   )

@@ -65,12 +65,12 @@ export const getPortalVersionPreview =
     )
     if (!snapshot) throw unavailable()
 
-    const { approvedUris, mediaUrls } = await readPublishedPreviewInputs(
+    const inputs = await readPublishedPreviewInputs(
       deps,
       { organizationId: ctx.organizationId, propertyId: portal.propertyId },
       snapshot,
     )
-    return buildVersionPortalPreview({ snapshot, approvedUris, mediaUrls })
+    return buildVersionPortalPreview({ snapshot, ...inputs })
   }
 
 export type GetPortalVersionPreview = ReturnType<typeof getPortalVersionPreview>

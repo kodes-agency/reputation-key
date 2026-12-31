@@ -1,4 +1,5 @@
 import { useForm } from '@tanstack/react-form'
+import { ControlSize } from '#/components/ui/control-size'
 import { FieldGroup } from '#/components/ui/field'
 import { FormActions } from '#/components/forms/form-actions'
 import { submitHandler } from '#/components/forms/form-submit'
@@ -11,7 +12,6 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
-  CardDescription,
 } from '#/components/ui/card'
 import { changePasswordSchema } from '#/contexts/identity/members/change-password.contracts'
 import type { ChangePasswordInput } from '#/contexts/identity/members/change-password.contracts'
@@ -42,17 +42,12 @@ export function SecuritySettingsForm({ changePassword, staff = false }: Props) {
   })
 
   return (
-    <div className="space-y-6">
-      <form method="post" onSubmit={submitHandler(form)} className="space-y-6">
+    <ControlSize value="touch">
+      <form method="post" onSubmit={submitHandler(form)} className="max-w-xl">
         <Card>
           {!staff && (
             <CardHeader>
               <CardTitle as="h2">Change password</CardTitle>
-              {!staff && (
-                <CardDescription>
-                  Update your password to keep your account secure.
-                </CardDescription>
-              )}
             </CardHeader>
           )}
           <CardContent className="space-y-6">
@@ -63,6 +58,7 @@ export function SecuritySettingsForm({ changePassword, staff = false }: Props) {
                     field={field}
                     label="Current password"
                     id="current-password"
+                    revealPassword="current password"
                     type="password"
                     autoComplete="current-password"
                   />
@@ -74,6 +70,8 @@ export function SecuritySettingsForm({ changePassword, staff = false }: Props) {
                     field={field}
                     label="New password"
                     id="new-password"
+                    revealPassword="new password"
+                    description="At least 8 characters."
                     type="password"
                     autoComplete="new-password"
                   />
@@ -85,6 +83,7 @@ export function SecuritySettingsForm({ changePassword, staff = false }: Props) {
                     field={field}
                     label="Confirm new password"
                     id="confirm-password"
+                    revealPassword="confirmation"
                     type="password"
                     autoComplete="new-password"
                   />
@@ -101,6 +100,6 @@ export function SecuritySettingsForm({ changePassword, staff = false }: Props) {
           </CardFooter>
         </Card>
       </form>
-    </div>
+    </ControlSize>
   )
 }

@@ -12,6 +12,7 @@ import type {
   PublishPortalsChangesResult,
   ReviewCheck,
 } from '#/contexts/portal/application/portal-management-contracts'
+import { presentationChanges } from './presentation-summary'
 import type { GuestLocale } from '#/shared/domain/guest-locale'
 import {
   joinPhrases,
@@ -40,6 +41,8 @@ export type BatchReviewFacts = Pick<
   | 'nothingToPublish'
   | 'canPublish'
   | 'reviewDigest'
+  | 'reviewedActivation'
+  | 'presentation'
   | 'publishesAsVersion'
   | 'changes'
   | 'changesMayBeIncomplete'
@@ -53,7 +56,9 @@ export type BatchEntry =
       version: number
       /** The version of the draft the review showed; the publish only goes through if the draft still says that. */
       reviewDigest: string
-      /** What the publish carries: this page's look edits, and everything else saved. */
+      reviewedActivation?: number
+      presentation?: PortalReview['presentation']
+      /** Which edits go live and which links are left out. */
       mix: ChangeMix
       changesMayBeIncomplete: boolean
     }>
@@ -110,6 +115,21 @@ export function blockedReasons(
   })
 }
 
+/** A link may be omitted without a recent edit. Only the warning carries safe labels. */
+function omissionWarningOf(review: BatchReviewFacts): string | undefined {
+  const check = review.checks.find(
+    (item) => item.code === 'omitted_links' && item.status === 'warning',
+  )
+  if (!check) return undefined
+  const line = describeReviewCheck(
+    check,
+    reviewCheckContext(review.languages, check.locale),
+  )
+  return [phraseText(line.title), line.detail && phraseText(line.detail), line.note]
+    .filter(Boolean)
+    .join(' · ')
+}
+
 /** What the batch can do with a portal whose review was read (`null`: it could not be). */
 export function batchEntryOf(review: BatchReviewFacts | null): BatchEntry {
   if (review === null) return { kind: 'unreadable' }
@@ -123,7 +143,11 @@ export function batchEntryOf(review: BatchReviewFacts | null): BatchEntry {
       kind: 'ready',
       version: review.publishesAsVersion,
       reviewDigest: review.reviewDigest,
-      mix: changeMixOf(review.changes),
+      ...(review.reviewedActivation !== undefined
+        ? { reviewedActivation: review.reviewedActivation }
+        : {}),
+      ...(review.presentation ? { presentation: review.presentation } : {}),
+      mix: changeMixOf(review.changes, omissionWarningOf(review)),
       changesMayBeIncomplete: review.changesMayBeIncomplete,
     }
   }
@@ -131,13 +155,31 @@ export function batchEntryOf(review: BatchReviewFacts | null): BatchEntry {
   return reasons.length > 0 ? { kind: 'blocked', reasons } : { kind: 'not_allowed' }
 }
 
+function presentationLines(presentation: PortalReview['presentation']) {
+  return presentationChanges(presentation).map(
+    (line) => line.field + ' · ' + line.live + ' → ' + line.draft,
+  )
+}
+
+function readyLine(
+  entry: Extract<BatchEntry, { kind: 'ready' }>,
+  head: string,
+  carries: string | null = describeMix(entry.mix, entry.changesMayBeIncomplete),
+): string {
+  return [
+    head,
+    ...presentationLines(entry.presentation),
+    carries,
+    entry.mix.omissionWarning,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
 export function describeEntry(entry: BatchEntry): string {
   switch (entry.kind) {
-    case 'ready': {
-      const head = `Publishes as version ${entry.version}`
-      const carries = describeMix(entry.mix, entry.changesMayBeIncomplete)
-      return carries === null ? head : `${head} · ${carries}`
-    }
+    case 'ready':
+      return readyLine(entry, `Publishes as version ${entry.version}`)
     case 'nothing':
       return 'Nothing new to publish'
     case 'blocked':
@@ -159,13 +201,19 @@ export function describeLeftOut(entry: BatchEntry): string {
   if (entry.kind !== 'ready' || !startsLeftOut(entry)) {
     return 'Left out · stays as it is for guests'
   }
+  if (entry.mix.leavesEarlierDesign) return readyLine(entry, 'Left out')
   const others = describeOthers(entry.mix, entry.changesMayBeIncomplete)
+  if (entry.mix.googleDestinationMoved || entry.mix.omissionWarning) {
+    return readyLine(entry, 'Left out', others && `ticking it also publishes ${others}`)
+  }
   return `Left out · also has ${others ?? 'other draft edits'} · ticking it publishes them too`
 }
 
 export type BatchTotals = Readonly<{
   ready: number
-  /** Of the ready ones, those that also carry other draft edits and start unticked. */
+  /** Ready portals with omissions are counted separately so no row counts twice. */
+  withOmittedLinks: number
+  withEarlierDesign: number
   withOtherEdits: number
   nothing: number
   blocked: number
@@ -179,9 +227,21 @@ export function totalsOf(entries: readonly BatchEntry[]): BatchTotals {
   const ready = count('ready')
   const nothing = count('nothing')
   const blocked = count('blocked')
+  // Count each unticked portal once, even when the row discloses several changes.
+  let withOmittedLinks = 0
+  let withEarlierDesign = 0
+  let withOtherEdits = 0
+  for (const entry of entries) {
+    if (entry.kind !== 'ready' || !startsLeftOut(entry)) continue
+    if (entry.mix.omissionWarning) withOmittedLinks++
+    else if (entry.mix.leavesEarlierDesign) withEarlierDesign++
+    else withOtherEdits++
+  }
   return {
     ready,
-    withOtherEdits: entries.filter(startsLeftOut).length,
+    withOmittedLinks,
+    withEarlierDesign,
+    withOtherEdits,
     nothing,
     blocked,
     other: entries.length - ready - nothing - blocked,
@@ -189,20 +249,42 @@ export function totalsOf(entries: readonly BatchEntry[]): BatchTotals {
 }
 
 /**
- * A ready portal that also carries other draft edits starts unticked: ticking it
- * is the manager saying those edits may go live too.
+ * A manager explicitly accepts omissions as well as any edits beyond the look.
  */
 export function startsLeftOut(entry: BatchEntry): boolean {
-  return entry.kind === 'ready' && hasOtherEdits(entry.mix)
+  return (
+    entry.kind === 'ready' &&
+    (entry.mix.omissionWarning !== undefined ||
+      entry.changesMayBeIncomplete ||
+      entry.mix.look === 0 ||
+      hasOtherEdits(entry.mix))
+  )
 }
 
-export function describeBatchSummary(totals: BatchTotals): string {
-  // The ready portals that start ticked; the others wait for the manager.
-  const ticked = totals.ready - totals.withOtherEdits
+export function describeBatchSummary(
+  totals: BatchTotals,
+  selectedCount?: number,
+): string {
+  // After a manual choice, the reasons for the default selection may no longer apply.
+  const ticked =
+    selectedCount ??
+    totals.ready -
+      totals.withOtherEdits -
+      totals.withOmittedLinks -
+      totals.withEarlierDesign
   const parts = [
     ticked > 0 ? `${ticked} to publish` : null,
-    totals.withOtherEdits > 0
+    selectedCount !== undefined && ticked < totals.ready
+      ? `${totals.ready - ticked} unticked`
+      : null,
+    selectedCount === undefined && totals.withOtherEdits > 0
       ? `${totals.withOtherEdits} with other draft edits, unticked`
+      : null,
+    selectedCount === undefined && totals.withEarlierDesign > 0
+      ? `${totals.withEarlierDesign} on the earlier page design, unticked`
+      : null,
+    selectedCount === undefined && totals.withOmittedLinks > 0
+      ? `${totals.withOmittedLinks} with guest links left out, unticked`
       : null,
     totals.nothing > 0 ? `${totals.nothing} with nothing new` : null,
     totals.blocked > 0 ? `${totals.blocked} cannot be published` : null,
@@ -258,7 +340,7 @@ export function describeUnanswered(kind: 'unconfirmed' | 'untried'): Readonly<{
 }> {
   return kind === 'unconfirmed'
     ? {
-        text: 'Not confirmed · may have been published; trying again is safe',
+        text: 'Not confirmed · recheck this portal before publishing again',
         tone: 'warn',
       }
     : { text: 'Not tried · stopped before it', tone: 'warn' }
@@ -275,5 +357,5 @@ export function describeStop(
 ): string {
   const sentence = /[.!?]$/u.test(reason) ? reason : `${reason}.`
   const rest = counts.untried > 0 ? ' The others were not sent.' : ''
-  return `Publishing stopped: ${sentence} The portals in that request may or may not have been published; trying again is safe.${rest}`
+  return `Publishing stopped: ${sentence} The portals in that request may already be live. Recheck them before publishing again.${rest}`
 }

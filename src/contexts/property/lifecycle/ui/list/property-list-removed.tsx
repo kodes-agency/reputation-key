@@ -1,6 +1,7 @@
 // Removed properties, on their own tab (docs/plan/property-list-table.md row 16).
 // A removed property keeps its page, so its name still opens it; restoring
 // happens in its danger zone, where the responsible-manager rule is checked.
+import { useServedNow } from '#/components/hooks/served-clock'
 import { Link } from '@tanstack/react-router'
 import { usePermissions } from '#/shared/hooks/usePermissions'
 import { StatusBadge } from '#/components/ui/status-badge'
@@ -31,7 +32,7 @@ function RestoreCell({ property }: Readonly<{ property: PropertyListProperty }>)
       lifecycleState: property.lifecycleState,
       purgeScheduledFor: property.purgeScheduledFor ?? null,
     },
-    new Date(),
+    useServedNow(),
   )
   if (restore.kind === 'none') return null
   if (restore.kind === 'support') {

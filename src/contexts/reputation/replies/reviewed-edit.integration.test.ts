@@ -166,11 +166,11 @@ describe('a manager reviews each retained attachment on a published reply', () =
     const { prior, preview } = await published()
     expect(await p.edit(prior, (await preview(prior.text)).commit)).toEqual(prior)
     expect(await p.cycles()).toHaveLength(0)
-    const { commit } = await preview(
-      prior.text.replace('Maya, General Manager', '').trim(),
-    )
+    const edited = prior.text.replace('Maya, General Manager', '')
+    const { commit } = await preview(edited)
     expect(commit.removals).toMatchObject([{ action: 'confirm_absent' }])
     expect(await p.edit(prior, commit)).toMatchObject({ text: commit.reviewedResult })
+    expect(commit.reviewedResult).toBe(edited.trim())
   })
   it('compares the same surviving signer at confirmation', async () => {
     const { prior, preview, retire } = await published()

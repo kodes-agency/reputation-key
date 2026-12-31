@@ -14,6 +14,7 @@ export const DIALOG_WIDTH_CAP = 'max-w-[min(var(--dialog-w),calc(100%-2rem))]'
  * form beside its preview (56rem).
  */
 export const DIALOG_SIZE = {
+  finder: '[--dialog-w:39.125rem]',
   sm: '[--dialog-w:24rem]',
   md: '[--dialog-w:32rem]',
   lg: '[--dialog-w:42rem]',

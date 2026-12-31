@@ -19,6 +19,7 @@ export function GuestVoiceConcernDetails({
   return (
     <>
       <p className="text-sm">
+        {drawer.target.openOnly ? 'Open in the last 14 days · ' : null}
         {drawer.title} · {reviewsPhrase(drawer.reviewCount)} ·{' '}
         {lastReportedText(drawer.lastReportedLocalDate)}
       </p>
@@ -33,10 +34,7 @@ export function GuestVoiceConcernDetails({
       ) : null}
       <GuestVoiceEvidence evidence={evidence} />
       <div className="hidden md:block">
-        <GuestVoiceIssueActions
-          search={evidence.access === 'permitted' ? evidence.search : null}
-          reviewCount={drawer.reviewCount}
-        />
+        <GuestVoiceIssueActions drawer={drawer} />
       </div>
       <GuestVoiceMonthBars series={drawer.monthlySeries} unit="reports" />
     </>

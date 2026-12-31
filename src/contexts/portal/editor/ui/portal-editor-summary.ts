@@ -1,6 +1,7 @@
 // The one quiet line under each section name in the editor's list — what a
 // manager needs to know about a section without opening it. Pure and separate
 // from the navigation so the words are pinned by a test, not by JSX.
+import { LAYOUT_NAMES } from '../../look/ui/presentation-summary'
 import { plural } from '#/shared/format/format'
 import {
   hasPropertyWording,
@@ -29,7 +30,8 @@ export type PortalEditorSummaryInput = Readonly<{
    * portal cannot be published). Absent while the wording is not known.
    */
   languagesWithoutWording?: number
-  /** Which of the three look groups the portal owns; absent: it follows the property look. */
+  layout?: keyof typeof LAYOUT_NAMES | null
+  /** Which of the look groups the portal owns; absent: it follows the property look. */
   lookSources?: PortalLookSources
   /** The group's name, or null for a portal outside any group; absent while the groups are not loaded. */
   groupName?: string | null
@@ -92,14 +94,19 @@ export function summarizePortalEditorSections(
   const open = (text: string): PortalEditorSectionSummary => ({ text, locked: false })
   const fixed = (text: string): PortalEditorSectionSummary => ({ text, locked: true })
   return {
-    look: open(lookSummaryOf(input.lookSources ?? PROPERTY_LOOK_SOURCES)),
+    look: open(
+      input.layout
+        ? LAYOUT_NAMES[input.layout] +
+            (input.lookSources?.layout === 'portal' ? ', own layout' : ', from property')
+        : lookSummaryOf(input.lookSources ?? PROPERTY_LOOK_SOURCES),
+    ),
     welcome: {
       ...open(input.portalName.trim() === '' ? 'Untitled portal' : input.portalName),
       ...((input.languagesWithoutWording ?? 0) > 0
         ? { attention: languagesWithoutWordingLine(input.languagesWithoutWording ?? 0) }
         : {}),
     },
-    rating: fixed(input.skipPrivateRating ? 'Google review' : 'Always included'),
+    rating: open(input.skipPrivateRating ? 'Google button only' : 'Rating, then Google'),
     'private-note': open(
       input.skipPrivateRating
         ? 'Skips rating'
@@ -176,6 +183,13 @@ export function portalEditorSummaryInput(
     languagesWithoutWording: portalExperience
       ? countLanguagesWithoutWording(locales, portalExperience.content)
       : undefined,
+    layout:
+      portalExperience?.portalLook?.guestLayout ??
+      portalExperience?.profile?.guestLayout ??
+      (portalExperience?.portalLook?.ratingQuestion ||
+      portalExperience?.profile?.ratingQuestion
+        ? 'heritage'
+        : null),
     lookSources: portalExperience?.portalLook?.sources,
     groupName,
     responsibleNames:

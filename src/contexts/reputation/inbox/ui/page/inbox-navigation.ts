@@ -34,6 +34,7 @@ export const moveToInboxQueue = (queue: InboxQueue): Parameters<InboxPageNav>[0]
       until: previous.until,
     }),
     queue,
+    voice: undefined,
     itemId: undefined,
   }),
 })

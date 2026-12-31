@@ -22,7 +22,7 @@ export function GuestVoiceIssueTitle({
   const { onOpenDetail } = useGuestVoice()
   const content = (
     <>
-      <GuestVoiceTopicIcon topic={topic} row />
+      <GuestVoiceTopicIcon topic={topic} title={title} row />
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span
           data-issue-title

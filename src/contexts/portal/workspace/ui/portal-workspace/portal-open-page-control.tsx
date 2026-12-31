@@ -1,16 +1,10 @@
-// The header's live-page slot ("Open live page" or "Get page link"): decides
-// what to offer (`deriveOpenPageMode`) and reads the address the manager
-// already holds from the workspace's issuance state, so a code made here opens
-// with no reveal. Rendered inside
-// `PortalLinkIssuanceProvider`, which is why the layout hands it over as an
-// element rather than reading the state itself.
+// The header supplies the same code it used for its status line.
 import type { PortalTokenStatus } from '#/contexts/portal/application/portal-management-contracts'
 import type { PortalDetailTab } from '#/contexts/portal/workspace/ui/portal-detail-rules'
 import type { PortalShareMutations } from '../../../printing/ui/portal-share/portal-share-types'
 import type { PortalPublicationState } from '../shared/types'
 import { PortalOpenPageButton } from './portal-open-page-button'
-import { deriveOpenPageMode } from './portal-open-page'
-import { usePortalLinkIssuance } from './portal-link-issuance'
+import { deriveOpenPageMode, type OpenableLink } from './portal-open-page'
 
 export type PortalOpenPageControlProps = Readonly<{
   propertyId: string
@@ -21,13 +15,13 @@ export type PortalOpenPageControlProps = Readonly<{
   portalWriteEnabled: boolean
   publicationState: PortalPublicationState
   tokenStatus: PortalTokenStatus
+  heldLink: OpenableLink | null
   activeTab: PortalDetailTab
   revealMutation: PortalShareMutations['revealMutation']
 }>
 
 export function PortalOpenPageControl(props: PortalOpenPageControlProps) {
-  const { issuedLink } = usePortalLinkIssuance()
-  const heldLink = issuedLink ?? null
+  const { heldLink } = props
   const mode = deriveOpenPageMode({
     canUpdate: props.canUpdate,
     portalWriteEnabled: props.portalWriteEnabled,

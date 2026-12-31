@@ -37,6 +37,7 @@ export const createAttentionSignalsAdapter = (
               SELECT ${inboxItems.sourceType}::text || ':' ||
                 ${inboxItems.sourceId}::text AS work_key,
                 ${inboxItems.status} AS status,
+                ${inboxItems.sourceType} AS source_type,
                 ${inboxItems.isEscalated} AS is_escalated,
                 ${inboxItems.escalationResolvedAt} AS escalation_resolved_at
               FROM ${inboxItems}
@@ -52,6 +53,8 @@ export const createAttentionSignalsAdapter = (
             SELECT
               (SELECT count(*) FROM inbox_work WHERE status = 'open')
                 AS items_to_triage,
+              (SELECT count(*) FROM inbox_work WHERE status = 'open' AND source_type = 'feedback')
+                AS private_feedback,
               (SELECT count(*) FROM inbox_work
                 WHERE is_escalated = true AND escalation_resolved_at IS NULL)
                 AS escalated,
@@ -67,6 +70,7 @@ export const createAttentionSignalsAdapter = (
       const row = result.rows[0] as
         | {
             items_to_triage?: string | number
+            private_feedback?: string | number
             escalated?: string | number
             inbox_attention_work?: string | number
           }
@@ -76,6 +80,7 @@ export const createAttentionSignalsAdapter = (
       return {
         // The use-case boundary replaces this neutral value from Inbox's target read.
         overdue: 0,
+        privateFeedback: Number(row?.private_feedback ?? 0),
         itemsToTriage: Number(row?.items_to_triage ?? 0),
         escalated: Number(row?.escalated ?? 0),
         goalsBehindPace,

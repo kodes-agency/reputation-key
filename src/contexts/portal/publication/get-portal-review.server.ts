@@ -28,7 +28,6 @@
 import type { AuthContext } from '#/shared/domain/auth-context'
 import { portalId as toPortalId } from '#/shared/domain/ids'
 import { canForContext } from '#/shared/domain/permissions'
-import type { GuestLocale } from '#/shared/domain/guest-locale'
 import type { StaffPublicApi } from '#/contexts/identity/public-api'
 import type {
   PropertyGoogleReviewDestinationPublicApi,
@@ -39,8 +38,6 @@ import {
   MAX_HISTORY_SOURCE_ROWS,
   type PortalHistoryRepository,
 } from '../workspace/portal-history-repository.port.server'
-import type { PortalLinkRepository } from '../links/portal-link-repository.port.server'
-import type { PortalExperienceRepository } from '../editor/portal-experience-repository.port.server'
 import type { PortalPublicationRepository } from './portal-publication-repository.port.server'
 import type { PortalTokenRepository } from '../addresses/portal-token-repository.port.server'
 import type { PortalActorDirectory } from '../workspace/portal-actor-directory.port.server'
@@ -51,23 +48,30 @@ import {
   portalHasResponsibleManager,
   propertyAllowsPublication,
 } from './portal-publication-readiness.server'
-import {
-  destinationMatchesSnapshot,
-  workingCopyMatchesSnapshot,
-} from './portal-working-copy-match.server'
+import { publicationDifferences } from './portal-working-copy-match.server'
 import {
   namedVersionActor,
   resolveVersionActors,
   versionActor,
   type PortalVersionActor,
 } from '../workspace/portal-version-actors.server'
-import { readPortalLanguageCoverage } from '../editor/get-portal-language-coverage.server'
 import { portalError } from '../domain/errors'
-import { IMMERSIVE_HUB_SCHEMA_VERSION } from '../domain/portal-publication-snapshot'
+import {
+  personalPortalNameField,
+  withoutInheritedBrand,
+} from '../domain/personal-portal-public-text'
+import {
+  isImmersiveConfiguration,
+  type PortalPresentation,
+  type PortalPublicationConfiguration,
+} from '../domain/portal-publication-snapshot'
 import { reviewedPublicationDigest } from './portal-publication-snapshot.server'
+import {
+  buildReviewPortalPreview,
+  type PortalPreviewOutcome,
+} from '../preview/portal-preview.server'
 import type { PortalLookSources } from '../domain/portal-look'
 import { resolvePortalPublication } from '../domain/portal-publication-source'
-import type { PortalPublicationSource } from '../domain/portal-publication-source'
 import type {
   PortalPageEditKind,
   PortalPageEditSubject,
@@ -76,7 +80,7 @@ import {
   buildReviewChanges,
   editReachesPortal,
   evaluateReviewChecks,
-  reviewLanguageRows,
+  publicationLanguageRows,
   type ReviewChange,
   type ReviewCheck,
   type ReviewLanguageRow,
@@ -101,6 +105,8 @@ export type PortalReviewChange =
       occurredAt: string
       previousText: string | null
       newText: string | null
+      /** Keep the edit for batch disclosure without promising a tile guests cannot see. */
+      omitted?: true
       /** How many saves this change stands for. */
       editCount: number
     }>
@@ -136,6 +142,15 @@ export type PortalReview = Readonly<{
   nothingToPublish: boolean
   /** Identifies the content this review describes; publishing hands it back. Null while nothing can be published. */
   reviewDigest: string | null
+  /** The single-portal review includes its own phones. Batch rows omit them. */
+  draftPreview?: PortalPreviewOutcome
+  /** Catches a new publication or a restore even if the draft digest is identical. */
+  reviewedActivation?: number
+  /** Resolved values for a side-by-side comparison. A null side uses the original page. */
+  presentation?: Readonly<{
+    live: PortalPresentation | null
+    draft: PortalPresentation | null
+  }>
   /**
    * No check is blocked, there is something to publish, and the viewer may
    * publish it (the button the page shows is one the server will accept).
@@ -153,11 +168,6 @@ export type PortalReview = Readonly<{
 
 export type GetPortalReviewDeps = Readonly<{
   portalRepo: PortalRepository
-  portalLinkRepo: PortalLinkRepository
-  experienceRepo: Pick<
-    PortalExperienceRepository,
-    'getPropertyExperience' | 'listPortalOverrides'
-  >
   publicationRepo: Pick<
     PortalPublicationRepository,
     | 'loadWorkingCopyWithLook'
@@ -179,31 +189,22 @@ function actionFor(state: Portal['publicationState']): PortalReview['action'] {
   return state === 'archived' ? 'none' : 'publish'
 }
 
-/** Texts per language that began as an AI draft and were not written over since. */
-function aiDraftCounts(
-  source: PortalPublicationSource,
-): Readonly<Partial<Record<GuestLocale, number>>> {
-  const counts: Partial<Record<GuestLocale, number>> = {}
-  for (const link of source.links) {
-    for (const [locale, text] of Object.entries(link.texts)) {
-      if (text?.provenance !== 'ai_draft') continue
-      const key = locale as GuestLocale
-      counts[key] = (counts[key] ?? 0) + 1
-    }
-  }
-  return counts
-}
-
 const actorIdsOf = (change: ReviewChange): readonly (string | null)[] =>
   change.type === 'edit' || change.type === 'unrecorded' ? [change.actorUserId] : []
 
 function viewOf(
   change: ReviewChange,
   names: ReadonlyMap<string, string>,
+  omittedIds: ReadonlySet<string>,
+  safeText: (text: string | null) => string | null,
 ): PortalReviewChange {
   const actor = (id: string | null) => versionActor(id, names)
   switch (change.type) {
-    case 'edit':
+    case 'edit': {
+      const { subject } = change
+      const omitted =
+        (subject.area === 'link' || subject.area === 'link_text') &&
+        omittedIds.has(subject.linkId)
       return {
         type: 'edit',
         kind: change.kind,
@@ -211,10 +212,12 @@ function viewOf(
         propertyWide: change.propertyWide,
         actor: actor(change.actorUserId),
         occurredAt: change.occurredAt.toISOString(),
-        previousText: change.previousText,
-        newText: change.newText,
+        previousText: safeText(change.previousText),
+        newText: safeText(change.newText),
+        ...(omitted ? { omitted: true } : {}),
         editCount: change.editCount,
       }
+    }
     case 'unrecorded':
       return {
         type: 'unrecorded',
@@ -228,11 +231,11 @@ function viewOf(
 }
 
 type ReviewAgainstLiveInput = Readonly<{
-  liveSnapshot: Parameters<typeof destinationMatchesSnapshot>[1] | null
-  workingCopy: Parameters<typeof workingCopyMatchesSnapshot>[0]
+  liveSnapshot: Parameters<typeof publicationDifferences>[1]
+  workingCopy: Parameters<typeof publicationDifferences>[0]
   /** Where the Portal's look groups come from; the Property's look rows that cannot reach it are left out. */
   lookSources: PortalLookSources
-  destination: Parameters<typeof destinationMatchesSnapshot>[0] | null
+  destination: Parameters<typeof publicationDifferences>[2]
   openChanges: Parameters<typeof buildReviewChanges>[0]['pending']
   ledger: Parameters<typeof buildReviewChanges>[0]['edits']
 }>
@@ -242,18 +245,9 @@ function reviewAgainstLive(input: ReviewAgainstLiveInput) {
   const { liveSnapshot, workingCopy, lookSources, destination, openChanges, ledger } =
     input
   // A Portal that is not live has no live version to differ from, so it has no change list.
-  const destinationMoved =
-    liveSnapshot !== null &&
-    destination !== null &&
-    !destinationMatchesSnapshot(destination, liveSnapshot)
-  const workingCopyDiffers =
-    liveSnapshot !== null && !workingCopyMatchesSnapshot(workingCopy, liveSnapshot)
-  // The same question `publishPortalChanges` asks before it publishes nothing.
-  const nothingToPublish =
-    liveSnapshot !== null &&
-    openChanges.length === 0 &&
-    !destinationMoved &&
-    !workingCopyDiffers
+  const { destinationMoved, workingCopyDiffers, hasPendingChanges } =
+    publicationDifferences(workingCopy, liveSnapshot, destination, openChanges.length)
+  const nothingToPublish = liveSnapshot !== null && !hasPendingChanges
 
   // Edits the live version already took are not changes: a publication takes
   // every edit made up to the instant it is committed. The baseline is the
@@ -270,8 +264,7 @@ function reviewAgainstLive(input: ReviewAgainstLiveInput) {
       : buildReviewChanges({
           edits: unpublished.filter((edit) => editReachesPortal(edit, lookSources)),
           pending: openChanges,
-          liveIsEarlierDesign:
-            liveSnapshot.configuration.schemaVersion !== IMMERSIVE_HUB_SCHEMA_VERSION,
+          liveIsEarlierDesign: !isImmersiveConfiguration(liveSnapshot.configuration),
           destinationMoved,
           workingCopyDiffers,
         })
@@ -280,11 +273,21 @@ function reviewAgainstLive(input: ReviewAgainstLiveInput) {
   return { changes, changesMayBeIncomplete, nothingToPublish }
 }
 
+function presentationComparison(
+  configuration: PortalPublicationConfiguration | undefined,
+  draft: PortalPresentation | null = null,
+): Pick<PortalReview, 'presentation'> {
+  const live =
+    configuration && 'presentation' in configuration ? configuration.presentation : null
+  return live || draft ? { presentation: { live, draft } } : {}
+}
+
 export const getPortalReview =
   (deps: GetPortalReviewDeps) =>
   async (
     input: Readonly<{
       portalId: string
+      includePreview?: boolean
       /**
        * Whether the publish capability is open for this Portal, as the server
        * function found it; the use case cannot see the capability gate. Defaults
@@ -312,7 +315,6 @@ export const getPortalReview =
       destination,
       propertyActive,
       hasPublicAddress,
-      coverage,
       ledger,
     ] = await Promise.all([
       deps.publicationRepo.loadWorkingCopyWithLook(organizationId, pid),
@@ -322,7 +324,6 @@ export const getPortalReview =
       findVerifiedGoogleReviewDestination(deps, organizationId, portal),
       propertyAllowsPublication(deps, organizationId, portal),
       portalHasPublicAddress(deps, ctx, portal, at),
-      readPortalLanguageCoverage(deps, organizationId, portal),
       isLive
         ? deps.historyRepo.listPageEdits(
             organizationId,
@@ -339,7 +340,7 @@ export const getPortalReview =
         'Portal publication content is unavailable',
       )
     }
-    const { source: workingCopy, lookSources } = workingCopyWithLook
+    const { source: workingCopy, lookSources, omittedLinks } = workingCopyWithLook
     if (isLive && !liveRecord) {
       throw portalError(
         'publication_snapshot_unavailable',
@@ -348,11 +349,22 @@ export const getPortalReview =
     }
 
     const resolution = resolvePortalPublication(workingCopy)
+    const privateField = personalPortalNameField(
+      portal,
+      withoutInheritedBrand(workingCopy, lookSources.identity),
+    )
+    const safeText = (text: string | null) =>
+      personalPortalNameField(portal, text) ? null : text
+    const omittedIds = new Set(omittedLinks.map((link) => link.id))
     const checks = evaluateReviewChecks({
       propertyActive,
       googleDestinationVerified: destination !== null,
       hasResponsibleManager: portalHasResponsibleManager(portal),
       hasPublicAddress,
+      privateField,
+      omittedLabels: workingCopy.linktreeEnabled
+        ? omittedLinks.map((link) => safeText(link.label))
+        : [],
       blockers: resolution.blockers,
       warnings: resolution.warnings,
     })
@@ -387,13 +399,31 @@ export const getPortalReview =
       publishesAsVersion: cursor.nextSnapshotVersion,
       nothingToPublish,
       reviewDigest: reviewedPublicationDigest(workingCopy, destination),
+      ...(input.includePreview
+        ? {
+            draftPreview: privateField
+              ? { status: 'unavailable', source: 'draft', reason: 'private_wording' }
+              : buildReviewPortalPreview(
+                  workingCopy,
+                  resolution.content,
+                  destination !== null,
+                ),
+          }
+        : {}),
+      ...(liveRecord
+        ? { reviewedActivation: liveRecord.activation.activationSequence }
+        : {}),
+      ...presentationComparison(
+        liveRecord?.snapshot.configuration,
+        workingCopy.presentation,
+      ),
       canPublish:
         checks.canPublish &&
         action !== 'none' &&
         !nothingToPublish &&
         (input.mayPublish ?? true) &&
         canForContext(ctx, 'portal.update'),
-      changes: changes.map((change) => viewOf(change, names)),
+      changes: changes.map((change) => viewOf(change, names, omittedIds, safeText)),
       changesMayBeIncomplete,
       checks: checks.checks,
       checkCounts: {
@@ -401,7 +431,13 @@ export const getPortalReview =
         warning: checks.warningCount,
         passed: checks.passedCount,
       },
-      languages: reviewLanguageRows(coverage, aiDraftCounts(workingCopy)),
+      languages: publicationLanguageRows(workingCopy).map((row) => ({
+        ...row,
+        missing: row.missing.map((gap) => ({
+          ...gap,
+          linkLabel: safeText(gap.linkLabel),
+        })),
+      })),
     }
   }
 

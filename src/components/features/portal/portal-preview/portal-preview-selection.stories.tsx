@@ -92,9 +92,9 @@ export const OutlineAndFlagOnTheActivePart: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await phone(canvas)
-    const linktree = await part(canvas, 'Linktree')
+    const linktree = await part(canvas, 'Guest links')
     await expect(linktree).toHaveAttribute('aria-current', 'true')
-    await expect(linktree).toHaveTextContent('Linktree')
+    await expect(linktree).toHaveTextContent('Guest links')
     await expect(canvas.getByText('Click any part of the page to edit it')).toBeVisible()
     // Only the active part carries a flag, and it sits on the Linktree block.
     const welcome = await part(canvas, 'Welcome')
@@ -114,7 +114,7 @@ export const EveryPartIsAButton: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await phone(canvas)
-    await part(canvas, 'Linktree')
+    await part(canvas, 'Guest links')
     const names = canvas
       .getAllByRole('button', { name: /^Edit / })
       .map((button) => button.getAttribute('aria-label'))
@@ -122,7 +122,7 @@ export const EveryPartIsAButton: Story = {
       'Edit Languages',
       'Edit Welcome',
       'Edit Rating & Google',
-      'Edit Linktree',
+      'Edit Guest links',
       'Edit Footer',
     ])
   },
@@ -142,7 +142,7 @@ export const ClickAPartToEditIt: Story = {
         'true',
       )
     }, WAIT)
-    await expect(await part(canvas, 'Linktree')).not.toHaveAttribute('aria-current')
+    await expect(await part(canvas, 'Guest links')).not.toHaveAttribute('aria-current')
   },
 }
 
@@ -154,7 +154,7 @@ export const ChooseAPartWithTheKeyboard: Story = {
     onSelect.mockClear()
     const button = (label: string) =>
       canvas.getByRole('button', { name: `Edit ${label}` })
-    await part(canvas, 'Linktree')
+    await part(canvas, 'Guest links')
     button('Languages').focus()
     await userEvent.tab()
     await expect(button('Welcome')).toHaveFocus()
@@ -163,7 +163,7 @@ export const ChooseAPartWithTheKeyboard: Story = {
     await userEvent.tab()
     await expect(button('Rating & Google')).toHaveFocus()
     await userEvent.tab()
-    await expect(button('Linktree')).toHaveFocus()
+    await expect(button('Guest links')).toHaveFocus()
     await userEvent.tab()
     await expect(button('Footer')).toHaveFocus()
     await userEvent.keyboard(' ')
@@ -273,7 +273,7 @@ export const FollowsTheSection: Story = {
       'true',
     )
     // The state the manager is in already draws the Linktree: nothing moves.
-    await userEvent.click(await part(canvas, 'Linktree'))
+    await userEvent.click(await part(canvas, 'Guest links'))
     await canvas.findByText('Draft · After 2★ · English', undefined, WAIT)
   },
 }
@@ -283,13 +283,13 @@ export const TryAsGuestTurnsSelectionOff: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await phone(canvas)
-    await part(canvas, 'Linktree')
+    await part(canvas, 'Guest links')
     await userEvent.click(canvas.getByRole('button', { name: 'Try as guest' }))
     await canvas.findByRole('region', { name: 'Guest page you can try' }, WAIT)
     await expect(canvas.queryByRole('button', { name: /^Edit / })).toBeNull()
     await expect(canvas.queryByText('Click any part of the page to edit it')).toBeNull()
     await userEvent.click(canvas.getByRole('button', { name: 'Stop trying' }))
-    await part(canvas, 'Linktree')
+    await part(canvas, 'Guest links')
     await expect(canvas.getByText('Click any part of the page to edit it')).toBeVisible()
   },
 }

@@ -35,6 +35,7 @@ const meta = {
     copy: pack,
     locale: 'en',
     hasLanguageChip: true,
+    googleReviewAvailable: true,
     state: ARRIVAL_STATE,
   },
 } satisfies Meta<typeof PreviewGuestPage>

@@ -112,6 +112,10 @@ async function importProperty(
 ): Promise<void> {
   now = IMPORTED_AT
   await property.googleBinding.createBoundProperty({
+    lockInitiator: async () => true,
+    lockPermissionVersion: async () => true,
+    expectedLifecycleVersion: 1,
+    expectedAccessVersion: 1,
     organizationId: ORG,
     idempotencyKey: `f8300000-0000-4000-8000-${id.slice(-12)}`,
     property: buildGoogleImportedProperty({
@@ -540,6 +544,10 @@ describe.sequential('Archive then Restore of a Property linked to Google', () =>
     expect(reconnectNeeded.property.googleReviewDestination).toEqual(none)
 
     await property.googleBinding.relink({
+      lockInitiator: async () => true,
+      lockPermissionVersion: async () => true,
+      expectedLifecycleVersion: 1,
+      expectedAccessVersion: 1,
       organizationId: ORG,
       propertyId: NO_REVIEW_LINK,
       idempotencyKey: 'f8300000-0000-4000-8000-0000000000aa',

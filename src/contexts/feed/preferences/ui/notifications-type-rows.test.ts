@@ -17,9 +17,9 @@ describe('notification category copy', () => {
 
   // v3 contract decision 11: the Monday email is its own opt-in row.
   it('names the Monday email’s row for what it sends and when', () => {
-    expect(CATEGORY_COPY.guest_voice.label).toBe('Guest voice summary')
+    expect(CATEGORY_COPY.guest_voice.label).toBe('Customer voice summary')
     expect(CATEGORY_COPY.guest_voice.description).toBe(
-      'Mondays at 8:00: what to fix first, what guests love and what changed. Nothing in a quiet week; a roundup on the first Monday of the month.',
+      'Weekly highlights and a monthly recap. Quiet weeks are skipped.',
     )
   })
 
@@ -33,7 +33,7 @@ describe('notification category copy', () => {
       'workflow and collaboration',
     )
     expect(categoryInSentence('arrivals')).toBe('new reviews and feedback')
-    expect(categoryInSentence('guest_voice')).toBe('guest voice summary')
+    expect(categoryInSentence('guest_voice')).toBe('customer voice summary')
   })
 
   it('keeps Google a name inside a sentence', () => {

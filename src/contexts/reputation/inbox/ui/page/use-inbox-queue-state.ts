@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { usePermissions } from '#/shared/hooks/usePermissions'
 import { useCapabilities } from '#/shared/hooks/useCapabilities'
+import { canReadInbox } from './inbox-access-policy'
 import { inboxKeys } from '#/shared/queries/query-keys'
 import { canUseReplyQueues, resolveReplyStages } from './inbox-queues'
 import { resolveInboxQueue, type InboxQueueViewer } from './inbox-queue-sections'
@@ -22,7 +23,7 @@ export function useInboxQueueState(
   const queueCounts = useQuery({
     queryKey: inboxKeys.countsFor(search.propertyId),
     queryFn: () => getInboxQueueCounts({ data: { propertyId: search.propertyId } }),
-    enabled: !!orgId,
+    enabled: (query) => !!orgId && canReadInbox(query),
     staleTime: 0,
   })
   const canManageReplies = resolveReplyStages(
@@ -39,6 +40,7 @@ export function useInboxQueueState(
   const filters: InboxFilterValues = useMemo(
     () => ({
       propertyId: search.propertyId ?? undefined,
+      voice: search.voice,
       ...offeredListFilters(queue, {
         sourceType: search.sourceType ?? undefined,
         ratingMin: search.ratingMin ?? undefined,
@@ -55,6 +57,7 @@ export function useInboxQueueState(
     }),
     [
       search.propertyId,
+      search.voice,
       search.sourceType,
       search.ratingMin,
       search.ratingMax,

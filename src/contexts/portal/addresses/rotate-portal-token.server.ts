@@ -48,6 +48,7 @@ export const rotatePortalToken =
       publicUrls: PortalPublicUrls
       tokenIdentifier: string
       version: number
+      portalRevision: number
       gracePeriodEnds: Date
       /** The new address was sealed, so a manager can download it again (ADR 0064). */
       addressRecoverable: boolean
@@ -129,6 +130,7 @@ export const rotatePortalToken =
       publicUrls,
       tokenIdentifier: result.newToken.tokenIdentifier,
       version: result.newToken.version,
+      portalRevision: revision.getTime(),
       gracePeriodEnds,
       addressRecoverable: minted.addressRecoverable,
     }

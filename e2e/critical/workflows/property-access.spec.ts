@@ -119,15 +119,37 @@ test.describe('Critical workflow: property access (operator allowlist)', () => {
     }
   })
 
-  test('admin control sees every org property', async ({ page }) => {
-    await seedProperty({
+  test('admin sees every property and returns to a filtered list', async ({ page }) => {
+    const { propertyId: propertyBId } = await seedProperty({
       organizationId: seed.organizationId,
       name: PROPERTY_B_NAME,
       slug: `${PREFIX}b-${e2eRunId}`,
     })
     await signIn(page)
-    await page.goto('/properties')
-    await expect(page.getByText(seed.propertyName).first()).toBeVisible()
-    await expect(page.getByText(PROPERTY_B_NAME).first()).toBeVisible()
+    await page.goto('/properties?sort=name&dir=desc')
+    const list = page.getByRole('region', { name: 'Property list' })
+    const granted = list.getByRole('link', { name: seed.propertyName, exact: true })
+    const second = list.getByRole('link', { name: PROPERTY_B_NAME, exact: true })
+    await expect(granted).toBeVisible()
+    await expect(second).toBeVisible()
+
+    const search = list.getByRole('searchbox', { name: 'Search properties' })
+    await search.fill('Access Denied')
+    await expect(granted).toHaveCount(0)
+    await expect(second).toBeVisible()
+    await second.click()
+    await expect(page).toHaveURL((url) => url.pathname === `/properties/${propertyBId}`)
+
+    await page.goBack()
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === '/properties' &&
+        url.searchParams.get('q') === 'Access Denied' &&
+        url.searchParams.get('sort') === 'name' &&
+        url.searchParams.get('dir') === 'desc',
+    )
+    await expect(search).toHaveValue('Access Denied')
+    await expect(second).toBeVisible()
+    await expect(granted).toHaveCount(0)
   })
 })

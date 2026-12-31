@@ -1,13 +1,8 @@
-// Inbox detail — the feedback item's primary, and the dialog behind it.
-//
-// The status badge is the case strip's status chip, the outcome record is a
-// `handling_outcome` thread event, and the action is region 4's
-// `singleModePrimarySlot`. This holds the wiring — which dialog is open, which
-// of the two commands a decision routes to, and the permission pair that
-// decides whether there is an action at all — so it lives here rather than in
-// `inbox-detail-content.tsx`, the pane's orchestrator.
-
-import { useState } from 'react'
+// The action belongs beside the composer. Its dialog belongs to the pane
+// so a temporary failure can replace the thread without losing the decision.
+import { useEffect, useState } from 'react'
+import { feedbackHandlingAction } from './feedback-handling-presentation'
+import { useInboxDecisionDraft } from './inbox-detail-pane-context'
 import { usePermissions } from '#/shared/hooks/usePermissions'
 import { FeedbackHandlingBody } from './feedback-handling-body'
 import {
@@ -20,92 +15,191 @@ import {
 } from './feedback-handling-submit'
 import type { FeedbackHandlingState, InboxItem } from '#/contexts/reputation/public-api'
 import type { InboxDetailState } from './use-inbox-detail'
-import type { ReactNode } from 'react'
 
-type Props = Readonly<{
+type OpenDecision = Readonly<{
+  mode: NonNullable<FeedbackHandlingDialogMode>
   item: InboxItem
   state: FeedbackHandlingState
-  markFeedbackHandled: InboxDetailState['markFeedbackHandled']
-  correctFeedbackHandlingOutcome: InboxDetailState['correctFeedbackHandlingOutcome']
+  knownNotes: ReadonlySet<string>
 }>
 
-/**
- * Region 4's primary for a private-feedback item: `Mark as handled` on an open
- * cycle, `Correct outcome` on a handled one, and the existing dialog for both.
- *
- * The composer is note-only for these items, and the note form's submit files a
- * NOTE — nothing in the region acts on the item. That is the whole reason the
- * region takes a primary from a slot at all, and why this component is mounted
- * inside it rather than in the thread: the action belongs where the manager is
- * already working, not in a section of its own halfway up the scroller.
- *
- * `submitFeedbackHandlingDecision` is used verbatim, so both carry the four revisions the caller
- * observed (and a correction the two that pin the fact it supersedes), and both
- * go to `useFeedbackHandlingMutations` WITHOUT
- * `withFreshCommandRevision`: a handling outcome is a decision about an exact
- * cycle, so a conflict is a visible refusal rather than a replay against a
- * newer state. Wrapping them to match the reply and status commands would be a
- * correctness bug, not a consistency fix.
- */
+export type OpenFeedbackDecision = (decision: OpenDecision) => void
+
 export function FeedbackHandlingPrimary({
   item,
   state,
-  markFeedbackHandled,
-  correctFeedbackHandlingOutcome,
-}: Props): ReactNode {
+  commandPending,
+  notes,
+  onDecision,
+}: Readonly<{
+  item: InboxItem
+  state: FeedbackHandlingState
+  commandPending: boolean
+  notes: InboxDetailState['notes']
+  onDecision: OpenFeedbackDecision
+}>) {
   const { can } = usePermissions()
-  const [dialogMode, setDialogMode] = useState<FeedbackHandlingDialogMode>(null)
-  const current = state.currentOutcome
-  // The client half of the pair the server enforces at four layers. It is
-  // redundant by construction — `detail.feedbackHandling` is null for anyone
-  // without both permissions on this property, so a read-only caller arrives
-  // with no state and this component is never rendered — but it is the local
-  // one, and a Storybook fixture or another caller that hands over state it
-  // was given for another purpose would otherwise paint an action the server
-  // refuses. Both permissions, not either: `canHandleInboxSource` is an AND.
-  const canHandle = can('inbox.write') && can('feedback.handle')
-  const isCorrection = dialogMode === 'correct'
-  const mutation = isCorrection ? correctFeedbackHandlingOutcome : markFeedbackHandled
+  function open(mode: OpenDecision['mode']) {
+    onDecision({ mode, item, state, knownNotes: new Set(notes.map((note) => note.id)) })
+  }
+  return (
+    <FeedbackHandlingBody
+      state={state}
+      canHandle={can('inbox.write') && can('feedback.handle')}
+      pending={commandPending}
+      onMark={() => open('mark')}
+      onCorrect={() => open('correct')}
+    />
+  )
+}
 
-  const confirm = (decision: FeedbackHandlingDecision) =>
-    submitFeedbackHandlingDecision({
-      mode: dialogMode,
-      item,
-      state,
+// Never transfer a decision to a different guest, a new cycle or a new
+// revision of the guest's words. Only a recoverable read interruption may
+// leave the dialog mounted without its detail, with submission paused.
+function matchesDecision(
+  opened: OpenDecision,
+  item: InboxItem,
+  state: FeedbackHandlingState | null | undefined,
+  interrupted: boolean,
+) {
+  if (opened.item.id !== item.id) return false
+  if (!state) return interrupted
+  return (
+    opened.state.sourceRevision === state.sourceRevision &&
+    opened.state.cycleNumber === state.cycleNumber
+  )
+}
+
+function outcomeChanged(
+  opened: OpenDecision,
+  state: FeedbackHandlingState | null | undefined,
+) {
+  if (!state) return false
+  const previous = opened.state.currentOutcome
+  return (
+    opened.state.stateRevision !== state.stateRevision ||
+    previous?.id !== state.currentOutcome?.id ||
+    previous?.outcomeRevision !== state.currentOutcome?.outcomeRevision
+  )
+}
+
+function decisionRevision({ mode, state }: Pick<OpenDecision, 'mode' | 'state'>) {
+  const { sourceRevision, cycleNumber, stateRevision, currentOutcome } = state
+  return [
+    mode,
+    sourceRevision,
+    cycleNumber,
+    stateRevision,
+    currentOutcome?.id,
+    currentOutcome?.outcomeRevision,
+  ].join(':')
+}
+
+export function useFeedbackDecision(item: InboxItem, commands: InboxDetailState) {
+  const [draft, save] = useInboxDecisionDraft(item)
+  const { can } = usePermissions()
+  const [opened, setOpened] = useState<OpenDecision | null>(null)
+  const state = commands.detail?.feedbackHandling
+  // A new feedback cycle invalidates this decision only. A lookup outage
+  // has no state to compare and must leave the saved choice intact.
+  useEffect(() => {
+    if (opened || !draft || !state || commands.detail?.item.id !== item.id) return
+    const mode = feedbackHandlingAction(state)
+    if (!mode || decisionRevision({ mode, state }) !== draft.revision)
+      save(() => undefined)
+  }, [opened, draft, state, commands.detail, item.id, save])
+
+  const onDecision: OpenFeedbackDecision = (decision) => {
+    // Restore what this manager actually saw. A newer note must surface in
+    // the dialog and a newer revision still requires explicit confirmation.
+    if (draft?.revision === decisionRevision(decision)) {
+      setOpened({
+        ...decision,
+        item: { ...decision.item, commandRevision: draft.commandRevision },
+        knownNotes: new Set(draft.knownNotes),
+      })
+    } else setOpened(decision)
+  }
+  if (!opened) return { onDecision, dialog: null }
+  if (
+    !can('inbox.write') ||
+    !can('feedback.handle') ||
+    !matchesDecision(opened, item, state, !!commands.keepNoteOnRetry)
+  ) {
+    setOpened(null)
+    return { onDecision, dialog: null }
+  }
+
+  const { markFeedbackHandled, correctFeedbackHandlingOutcome } = commands
+  const correction = opened.mode === 'correct'
+  const original = correction ? opened.state.currentOutcome : null
+  const revision = decisionRevision(opened)
+  const recovered = draft?.revision === revision ? draft : undefined
+  const confirm = (decision: FeedbackHandlingDecision, retryRevision?: number) => {
+    // A visible conflict allows one explicit retry of the SAME decision at
+    // the reported command revision. Keep that revision if the network fails
+    // next. Never replay automatically or adopt an unseen later revision.
+    const input =
+      retryRevision === undefined
+        ? opened
+        : {
+            ...opened,
+            item: { ...opened.item, commandRevision: retryRevision },
+          }
+    if (input !== opened) setOpened(input)
+    return submitFeedbackHandlingDecision({
+      ...input,
       decision,
       markFeedbackHandled,
       correctFeedbackHandlingOutcome,
+    }).catch((error: unknown) => {
+      // The manager already confirmed this revision. A later interruption
+      // must not roll that choice back or change a newer draft.
+      if (retryRevision !== undefined && recovered) {
+        save((current) =>
+          current === recovered
+            ? { ...recovered, commandRevision: retryRevision }
+            : current,
+        )
+      }
+      throw error
     })
-
-  return (
-    <>
-      <FeedbackHandlingBody
-        state={state}
-        canHandle={canHandle}
-        onMark={() => setDialogMode('mark')}
-        onCorrect={() => setDialogMode('correct')}
-      />
-
-      {dialogMode ? (
-        // The key is load-bearing: it remounts the
-        // dialog, which is what resets the TanStack Form defaults between a
-        // mark and a correction, and between two successive corrections.
-        // Without it the second correction opens with the first one's outcome
-        // selected. The dialog itself is portalled, so it is unaffected
-        // by the region's own scroller and clipping.
-        <FeedbackHandlingDialog
-          key={`${dialogMode}-${current?.id ?? 'open'}`}
-          mode={dialogMode}
-          open
-          onOpenChange={(open) => {
-            if (!open) setDialogMode(null)
-          }}
-          initialOutcome={isCorrection ? current?.outcome : undefined}
-          initialNote={isCorrection ? current?.internalNote : null}
-          mutation={mutation}
-          onConfirm={confirm}
-        />
-      ) : null}
-    </>
+  }
+  const dialog = (
+    <FeedbackHandlingDialog
+      mode={opened.mode}
+      open
+      onOpenChange={(open) => {
+        if (!open) {
+          save(() => undefined)
+          // Each opening snapshots the known notes once, even across retries.
+          setOpened((current) =>
+            current?.knownNotes === opened.knownNotes ? null : current,
+          )
+        }
+      }}
+      initialOutcome={recovered?.outcome ?? original?.outcome}
+      initialNote={recovered?.internalNote ?? original?.internalNote ?? null}
+      onDraftChange={(values) =>
+        save(() => ({
+          revision,
+          commandRevision: opened.item.commandRevision,
+          knownNotes: opened.knownNotes,
+          ...values,
+        }))
+      }
+      mutation={correction ? correctFeedbackHandlingOutcome : markFeedbackHandled}
+      commandRevision={item.commandRevision}
+      outcomeChanged={outcomeChanged(opened, state)}
+      refresh={{
+        unavailable: !state || commands.notesRefresh === 'failed',
+        retrying: commands.retrying,
+        readingNotes: commands.notesRefresh === 'reading',
+        retry: commands.refetch,
+      }}
+      newNotes={commands.notes.filter((note) => !opened.knownNotes.has(note.id))}
+      onConfirm={confirm}
+    />
   )
+  return { onDecision, dialog }
 }

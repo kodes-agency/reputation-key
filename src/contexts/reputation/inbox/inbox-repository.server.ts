@@ -64,6 +64,26 @@ import { trace } from '#/shared/observability/trace'
  */
 const hasActiveHandlingAuthority = isNotNull(inboxItems.currentCycleNumber)
 
+/** Only eligible live content can supply the words or rating shown in the list. */
+function listContent(
+  review: ReviewSnippet | undefined,
+  feedback: FeedbackSnippet | undefined,
+) {
+  const text = review?.text ?? feedback?.comment
+  const rating = review?.rating ?? feedback?.ratingValue ?? null
+  const snippet = typeof text === 'string' && text.trim().length > 0 ? text : null
+  const contentAvailability: InboxItem['contentAvailability'] =
+    snippet !== null ? 'text' : rating !== null ? 'rating_only' : 'unavailable'
+  return {
+    reviewSourceRevision: review?.sourceRevision ?? null,
+    rating,
+    snippet,
+    contentAvailability,
+    reviewerName: review?.reviewerName ?? null,
+    reviewLanguageCode: review?.languageCode ?? null,
+  }
+}
+
 /**
  * Count inbox items matching `conditions`, optionally narrowed to a property
  * set (single source for the count-with-optional-property-filter shape).
@@ -183,6 +203,7 @@ export const createInboxRepository = (
       orgId: OrganizationId,
       pid: PropertyId,
       reviewIds: ReadonlyArray<ReviewId>,
+      openOnly = false,
     ) => {
       return trace('inbox.findActiveReviewItemIds', async () => {
         if (reviewIds.length === 0) return new Map<ReviewId, InboxItemId>()
@@ -196,6 +217,7 @@ export const createInboxRepository = (
               eq(inboxItems.propertyId, pid),
               eq(inboxItems.sourceType, 'review'),
               inboxSourceIdMatchesAny(reviewIds),
+              openOnly ? eq(inboxItems.status, 'open') : undefined,
             ),
           )
         return new Map(rows.map((row) => [reviewId(row.sourceId), inboxItemId(row.id)]))
@@ -276,29 +298,14 @@ export const createInboxRepository = (
 
         const items = sliced.map((row) => {
           const item = inboxItemFromRow(row)
-          // Rating/snippet/reviewerName come only from the live
-          // eligible lookup — expired/missing content renders as nulls.
           const review =
             row.sourceType === 'review' ? reviewSnippets.get(row.sourceId) : undefined
           const feedback =
             row.sourceType === 'feedback' ? feedbackSnippets.get(row.sourceId) : undefined
-          const text = row.sourceType === 'review' ? review?.text : feedback?.comment
-          const rating =
-            row.sourceType === 'review' ? review?.rating : feedback?.ratingValue
-          const hasText = typeof text === 'string' && text.trim().length > 0
-          const contentAvailability = hasText
-            ? ('text' as const)
-            : rating !== null && rating !== undefined
-              ? ('rating_only' as const)
-              : ('unavailable' as const)
           return {
             ...item,
-            rating: rating ?? null,
-            snippet: hasText ? text! : null,
-            contentAvailability,
-            reviewerName: review?.reviewerName ?? null,
+            ...listContent(review, feedback),
             propertyName: propertyNames.get(row.propertyId) ?? null,
-            reviewLanguageCode: review?.languageCode ?? null,
             // The AI suggestion the row shows (ADR 0071): `urgent` or `high`,
             // only for a review with no level a person set.
             attention: suggestedLevels.get(row.sourceId) ?? null,
@@ -517,6 +524,12 @@ const buildFilterConditions = (
   // Simple equality / range filters
   if (filters.sourceType) conditions.push(eq(inboxItems.sourceType, filters.sourceType))
   if (filters.assignedTo) conditions.push(eq(inboxItems.assignedTo, filters.assignedTo))
+  if (filters.matchingReviewIds !== undefined) {
+    conditions.push(
+      eq(inboxItems.sourceType, 'review'),
+      inboxSourceIdMatchesAny(filters.matchingReviewIds),
+    )
+  }
   const replyStageConditions = replyStageFilterConditions(filters)
   if (replyStageConditions === null) return null
   conditions.push(...replyStageConditions)

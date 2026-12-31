@@ -1,10 +1,10 @@
 import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
 import type { PortalGoalCardView } from '#/contexts/reporting/monthly-goals/contracts'
-import { CARD_RUNNING } from '#/contexts/reporting/monthly-goals/ui/portal-goal-running.stories.fixtures'
+import { CARD_RUNNING as running } from '#/contexts/reporting/monthly-goals/ui/portal-goal-running.stories.fixtures'
 import {
-  CARD_READY,
-  CARD_SCANS_ONLY,
+  CARD_READY as ready,
+  CARD_SCANS_ONLY as scansOnly,
 } from '#/contexts/reporting/monthly-goals/ui/portal-goal.stories.fixtures'
 import { putOffPortalGoalPrompt } from './-portal-goal-overview'
 import { portalGoalCardQuery } from './-portal-goal-queries'
@@ -16,7 +16,14 @@ import { portalGoalCardQuery } from './-portal-goal-queries'
 const PROPERTY = 'property-1'
 const { queryKey } = portalGoalCardQuery(PROPERTY)
 
-function holding(card: PortalGoalCardView | undefined): QueryClient {
+const readStartedAt = Date.parse('2026-11-01T04:00:00Z')
+const CARD_RUNNING = { ...running, readStartedAt }
+const CARD_READY = { ...ready, readStartedAt }
+const CARD_SCANS_ONLY = { ...scansOnly, readStartedAt }
+
+function holding(
+  card: (PortalGoalCardView & { readStartedAt: number }) | undefined,
+): QueryClient {
   const queryClient = new QueryClient()
   if (card !== undefined) queryClient.setQueryData(queryKey, card)
   return queryClient

@@ -12,9 +12,14 @@ import { enCopy } from '../../language-packs/en'
 import { ImmersiveFooterView } from '../immersive-footer'
 import { immersiveFooterCopy, type ImmersiveFooterCopy } from '../immersive-footer-copy'
 import { ImmersiveLinktree, type ImmersiveLinktreeLink } from '../immersive-linktree'
+import { GuestPageCheck } from '../immersive-public-portal'
 import { immersiveResponseProps } from '../immersive-response-preview'
-import { ImmersiveResponseView } from '../immersive-response-view'
+import {
+  ImmersiveResponseView,
+  type ImmersiveResponseViewProps,
+} from '../immersive-response-view'
 import { ImmersiveShell } from '../immersive-shell'
+import type { GuestPresentation } from '../guest-presentation'
 import { AvelaChrome, type AvelaChromeProps } from './avela-chrome'
 import { LINKTREE_LINKS_EN } from './linktree-links'
 import { STORY_HERO_PHOTO } from '../../../../../../../components/features/guest/public-portal/immersive/__fixtures__/story-hero-photo'
@@ -32,10 +37,20 @@ const noop = () => undefined
  */
 export type FooterStart = 'acknowledged' | 'notice' | 'swaps-after-paint'
 
+type PageState =
+  | GuestPagePreviewState
+  | { kind: 'google-failed' }
+  | { kind: 'removed' }
+  | { kind: 'unavailable' }
+  | { kind: 'started-over' }
+
 export type GuestPageCompositionProps = Readonly<{
   withPhoto: boolean
+  presentation?: GuestPresentation
+  colours?: { accentColour: string; fieldColour: string }
   chrome?: AvelaChromeProps
-  state?: GuestPagePreviewState
+  state?: PageState
+  check?: 'loading' | 'retry'
   /** The pack the rating card and the footer speak. */
   pack?: GuestPortalCopy
   footerStart?: FooterStart
@@ -43,6 +58,36 @@ export type GuestPageCompositionProps = Readonly<{
   links?: readonly ImmersiveLinktreeLink[]
   linktreeTitle?: string
 }>
+
+function storyResponse(
+  state: PageState,
+  options: { pack: GuestPortalCopy; displayName: string },
+): ImmersiveResponseViewProps {
+  if (state.kind === 'google-failed') {
+    return {
+      ...immersiveResponseProps({ kind: 'rated', rating: 4 }, options),
+      failure: 'google',
+    }
+  }
+  if (state.kind === 'started-over') {
+    return {
+      ...immersiveResponseProps({ kind: 'arrival' }, options),
+      notice: 'started-over',
+    }
+  }
+  if (state.kind === 'unavailable') {
+    return {
+      ...immersiveResponseProps({ kind: 'arrival' }, options),
+      availability: 'unavailable',
+    }
+  }
+  if (state.kind !== 'removed') return immersiveResponseProps(state, options)
+  const props = immersiveResponseProps({ kind: 'rated', rating: 2 }, options)
+  return {
+    ...props,
+    response: props.response && { ...props.response, status: 'deleted', rating: null },
+  }
+}
 
 function FooterAfterPaint({ copy }: Readonly<{ copy: ImmersiveFooterCopy }>) {
   const [isNoticeVisible, setNoticeVisible] = useState(false)
@@ -67,7 +112,10 @@ function FooterAfterPaint({ copy }: Readonly<{ copy: ImmersiveFooterCopy }>) {
 
 export function GuestPageComposition({
   withPhoto,
+  presentation,
+  colours = CHAMPAGNE,
   chrome,
+  check,
   state = { kind: 'arrival' },
   pack = enCopy,
   footerStart = 'acknowledged',
@@ -75,18 +123,48 @@ export function GuestPageComposition({
   links = LINKTREE_LINKS_EN,
   linktreeTitle = 'Around the resort',
 }: GuestPageCompositionProps) {
-  const copy = { ...immersiveFooterCopy(pack, DISPLAY_NAME), ...footerCopy }
-  const props = immersiveResponseProps(state, { pack, displayName: DISPLAY_NAME })
+  const displayName = (presentation && chrome?.displayName) || DISPLAY_NAME
+  const brand = { ...colours, hero: withPhoto ? STORY_HERO_PHOTO : null }
+  if (check) {
+    const empty = { value: '', fallbackFrom: null }
+    return (
+      <GuestPageCheck
+        pack={pack}
+        onRetry={check === 'retry' ? noop : undefined}
+        immersive={{
+          presentation,
+          brand: {
+            ...brand,
+            displayName,
+            wordmark: chrome ? (chrome.wordmark ?? null) : 'Avela',
+            logo: null,
+          },
+          content: {
+            title: { value: chrome?.title ?? 'Pool & Terrace', fallbackFrom: null },
+            heroAlt: empty,
+            shortDescription: empty,
+            linktreeTitle: empty,
+          },
+          timeZone: 'Europe/Sofia',
+          linktree: { enabled: false },
+          links: [],
+        }}
+      />
+    )
+  }
+  const copy = { ...immersiveFooterCopy(pack, displayName), ...footerCopy }
+  const props = storyResponse(state, { pack, displayName })
   return (
     <ImmersiveShell
-      brand={{ ...CHAMPAGNE, hero: withPhoto ? STORY_HERO_PHOTO : null }}
+      presentation={presentation}
+      brand={brand}
       heroAlt={{
         value: withPhoto ? 'The colonnade pool at dusk, under an old olive tree' : '',
       }}
       lang={chrome?.locale ?? pack.locale}
       height="page"
     >
-      <AvelaChrome {...chrome} />
+      <AvelaChrome {...chrome} pack={pack} />
       <ImmersiveResponseView {...props} />
       <ImmersiveLinktree
         enabled

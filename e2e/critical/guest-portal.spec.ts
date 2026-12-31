@@ -1,7 +1,8 @@
-import type { Page } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
 import { test, expect } from '../helpers/error-detection'
 import { expectPhoneLayout } from '../helpers/phone-layout'
 import { waitForHydration } from '../helpers/interaction'
+import { setTabVisibility } from '../helpers/ai-v3-fixtures'
 import { signIn } from '../helpers/auth'
 import { requireE2eSeedState } from '../helpers/seed-state'
 import { attachRequestLog } from '../helpers/request-log'
@@ -9,6 +10,7 @@ import {
   callServerFn,
   callServerFnExpectError,
   callServerFnGet,
+  serverFnUrl,
 } from '../helpers/server-fn'
 import { dbQuery, e2eRunId } from '../helpers/fixture-db'
 import { getFeedbackHandlingOutcomes } from '../helpers/fixture-inbox-seeds'
@@ -196,6 +198,203 @@ test.describe('Critical: public Portal basics', () => {
     expect(await countFacts()).toBe(beforeFacts + 1)
     expect(await countTaps()).toBe(beforeReadings + 1)
   })
+
+  test('returning to an expired guest session retires its receipt and accepts a new rating', async ({
+    page,
+  }) => {
+    await page.goto(`/p/${seed.portalToken}`)
+    await settleGuestConsent(page, 'immersive')
+    await waitForHydration(page)
+    const refocus = async (afterMinutes: number) => {
+      await setTabVisibility(page, 'hidden')
+      await page.clock.setFixedTime(new Date(Date.now() + afterMinutes * 60_000))
+      const read = page.waitForResponse((response) =>
+        response.url().includes(serverFnUrl(guestQueryServerFile, 'getPublicPortal')),
+      )
+      await setTabVisibility(page, 'visible')
+      expect((await read).ok()).toBe(true)
+    }
+    await selectRating(page, 2)
+    await refocus(6)
+    await expect(page.getByRole('radio', { name: ratingName(2) })).toBeChecked()
+    const send = page.getByRole('button', { name: 'Send', exact: true })
+    await send.click()
+    await expect(receipt(page, 2)).toBeVisible()
+    await page.context().clearCookies({ name: 'rk_guest_session' })
+    await refocus(12)
+    await expect(receipt(page, 2)).toHaveCount(0)
+    await selectRating(page, 4)
+    await send.click()
+    await expect(receipt(page, 4)).toBeVisible()
+  })
+
+  for (const tab of ['same', 'second'] as const) {
+    test(`a late portal read in the ${tab} tab cannot restore the last guest after starting over`, async ({
+      page,
+      request,
+      context,
+    }) => {
+      await page.goto(`/p/${seed.portalToken}`)
+      await settleGuestConsent(page, 'immersive')
+      await waitForHydration(page)
+      const reader = tab === 'same' ? page : await context.newPage()
+      const rate = async (stars: number) => {
+        await selectRating(page, stars)
+        await page.getByRole('button', { name: 'Send', exact: true }).click()
+        await expect(receipt(page, stars)).toBeVisible()
+      }
+      const restart = async () => {
+        await openYourResponse(page)
+        await page.getByRole('button', { name: 'Start over on this device' }).click()
+        await expect(page.getByText(/Ready for the next guest/)).toBeVisible()
+      }
+      await rate(5)
+      if (reader !== page) {
+        await reader.goto(page.url())
+        await waitForHydration(reader)
+        await expect(receipt(reader, 5)).toBeVisible()
+      }
+      await restart()
+      await expect(receipt(reader, 5)).toHaveCount(0)
+      await rate(4)
+
+      // Keep the response (including Set-Cookie) out of the browser until the
+      // next guest has a new session.
+      const read = serverFnUrl(guestQueryServerFile, 'getPublicPortal')
+      const held = Promise.withResolvers<Route>()
+      await reader.route(`**${read}*`, (route) => held.resolve(route), { times: 1 })
+      await setTabVisibility(reader, 'hidden')
+      await reader.clock.setFixedTime(new Date(Date.now() + 6 * 60_000))
+      await setTabVisibility(reader, 'visible')
+      const route = await held.promise
+      const response = await request.fetch(route.request(), {
+        headers: {
+          ...(await route.request().allHeaders()),
+          origin: new URL(page.url()).origin,
+        },
+      })
+      expect(response.status()).toBe(200)
+      await restart()
+      await route.fulfill({ response })
+      await rate(3)
+      await page.reload()
+      await expect(receipt(page, 3)).toBeVisible()
+      await expect(receipt(reader, 4)).toHaveCount(0)
+    })
+  }
+
+  for (const pending of ['private note', 'language document', 'receipt check'] as const) {
+    test(`starting over retires a delayed ${pending} in another tab`, async ({
+      context,
+      page,
+      request,
+    }) => {
+      await page.goto(`/p/${seed.portalToken}`)
+      await settleGuestConsent(page, 'immersive')
+      await selectRating(page, 2)
+      await page.getByRole('button', { name: 'Send', exact: true }).click()
+      await expect(receipt(page, 2)).toBeVisible()
+
+      const other = await context.newPage()
+      const held = Promise.withResolvers<Route>()
+      const read = serverFnUrl(guestQueryServerFile, 'getPublicPortal')
+      const note = serverFnUrl(guestMutationServerFile, 'submitPrivateFeedbackFn')
+      const language = `${page.url()}?locale=en`
+      const writing = pending === 'private note'
+      await other.route(
+        pending === 'language document' ? language : `**${writing ? note : read}*`,
+        (route) => held.resolve(route),
+        {
+          times: 1,
+        },
+      )
+      if (writing) {
+        await other.goto(page.url())
+        await waitForHydration(other)
+        await other.getByRole('button', { name: 'Report the issue' }).click()
+        await other
+          .getByRole('textbox', { name: 'Your note (optional)' })
+          .fill('Late note.')
+        await other.getByRole('button', { name: 'Send note' }).click()
+      }
+      const navigation = writing ? undefined : other.goto(language)
+      const route = await held.promise
+      const response = await request.fetch(route.request(), {
+        headers: {
+          ...(await route.request().allHeaders()),
+          origin: new URL(page.url()).origin,
+        },
+      })
+      expect(response.status()).toBe(200)
+      await openYourResponse(page)
+      await page.getByRole('button', { name: 'Start over on this device' }).click()
+      await expect(page.getByText(/Ready for the next guest/)).toBeVisible()
+      await route.fulfill({ response })
+      await navigation
+      await waitForHydration(other)
+      await page.reload()
+      await expect(receipt(page, 2)).toHaveCount(0)
+      await expect(receipt(other, 2)).toHaveCount(0)
+      await expect(other.getByRole('button', { name: 'Send', exact: true })).toBeVisible()
+    })
+  }
+
+  test('a second tab receives the next guest’s receipt after a late restart check', async ({
+    context,
+    page,
+  }) => {
+    await page.goto(`/p/${seed.portalToken}`)
+    await settleGuestConsent(page, 'immersive')
+    const send = page.getByRole('button', { name: 'Send', exact: true })
+    await selectRating(page, 5)
+    await send.click()
+    await expect(receipt(page, 5)).toBeVisible()
+    const other = await context.newPage()
+    await other.goto(page.url())
+    await expect(receipt(other, 5)).toBeVisible()
+    const read = serverFnUrl(guestQueryServerFile, 'getPublicPortal')
+    const held = Promise.withResolvers<Route>()
+    await other.route(`**${read}*`, (route) => held.resolve(route), { times: 1 })
+    await openYourResponse(page)
+    await page.getByRole('button', { name: 'Start over on this device' }).click()
+    await selectRating(page, 3)
+    await send.click()
+    await expect(receipt(page, 3)).toBeVisible()
+    await (await held.promise).continue()
+    await expect(receipt(other, 3)).toBeVisible()
+  })
+
+  for (const visit of ['current', 'reloaded']) {
+    test(`a failed receipt refresh hides the ${visit} note draft and retry recovers it`, async ({
+      page,
+    }) => {
+      await page.goto(`/p/${seed.portalToken}`)
+      await settleGuestConsent(page, 'immersive')
+      await selectRating(page, 2)
+      await page.getByRole('button', { name: 'Send', exact: true }).click()
+      await expect(receipt(page, 2)).toBeVisible()
+      if (visit === 'reloaded') await page.reload()
+      await page.getByRole('button', { name: 'Report the issue' }).click()
+      const note = page.getByRole('textbox', { name: 'Your note (optional)' })
+      await note.fill('Unsent words.')
+
+      // Both attempts return an incomplete response. The next one reaches the server.
+      const read = serverFnUrl(guestQueryServerFile, 'getPublicPortal')
+      await page.route(`**${read}*`, (route) => route.fulfill({ json: { result: {} } }), {
+        times: 2,
+      })
+      await setTabVisibility(page, 'hidden')
+      await page.clock.setFixedTime(new Date(Date.now() + 6 * 60_000))
+      await setTabVisibility(page, 'visible')
+      await expect(page.getByRole('alert')).toHaveText(/Something went wrong/)
+      await expect(
+        page.getByRole('heading', { name: 'E2E Guest Portal P1' }),
+      ).toBeVisible()
+      await expect(note).toBeHidden()
+      await page.getByRole('button', { name: 'Try again' }).click()
+      await expect(note).toHaveValue('Unsent words.')
+    })
+  }
 
   test('rating, private note, one correction, and withdrawal survive reload', async ({
     page,

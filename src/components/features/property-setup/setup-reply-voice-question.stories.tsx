@@ -17,7 +17,6 @@ const property = {
   replyVoiceConfigured: false,
   replyVoice: resolveVoice(BUILTIN_REPLY_VOICE, null, null),
   replyVoiceVersion: { account: 0, property: 0 },
-  propertyCount: 1,
 } as const
 
 const meta = {
@@ -33,11 +32,13 @@ const meta = {
   args: {
     properties: [property],
     answer: {
-      useFirstName: true,
-      signerName: '',
-      signerTitle: '',
-      contact: '',
-      emojiMode: 'off',
+      [property.propertyId]: {
+        useFirstName: true,
+        signerName: '',
+        signerTitle: '',
+        contact: '',
+        emojiMode: 'off',
+      },
     },
     disabled: false,
     onAnswerChange: fn(),

@@ -9,7 +9,7 @@ export const SETUP_WIZARD_STEPS = Object.freeze([
   { id: 'locations', title: 'Choose locations', description: 'Pick what to import' },
   { id: 'confirm', title: 'Confirm details', description: 'Check each property' },
   { id: 'import', title: 'Import', description: 'Create the properties' },
-  { id: 'setup', title: 'Set up properties', description: 'Language, managers, AI' },
+  { id: 'setup', title: 'Set up properties', description: 'Replies, review alerts, AI' },
 ] as const)
 
 export type SetupWizardStepId = (typeof SETUP_WIZARD_STEPS)[number]['id']

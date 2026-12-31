@@ -1,4 +1,5 @@
 import { createFileRoute, Outlet, type SearchSchemaInput } from '@tanstack/react-router'
+import { useSuspenseQuery } from '@tanstack/react-query'
 import { roleUnavailable } from '#/shared/auth/route-notice'
 import { can } from '#/shared/domain/permissions'
 import { useCapabilities } from '#/shared/hooks/useCapabilities'
@@ -98,6 +99,7 @@ function PortalNoLongerAvailable() {
  */
 function PortalWorkspaceLayout() {
   const { propertyId, portalId } = Route.useParams()
+  const { data } = useSuspenseQuery(portalQuery(portalId))
   const { tab, section } = Route.useSearch()
   // The page on screen decides the header and tabs, so they do not change under
   // the old page while the next one loads (rendered-location).
@@ -129,7 +131,13 @@ function PortalWorkspaceLayout() {
     // different portal when the router reuses this layout for a new `portalId`.
     // The autosave coordinator is keyed the same way, so one portal's unsaved
     // edits can never be written into another.
-    <PortalLinkIssuanceProvider key={portalId}>
+    <PortalLinkIssuanceProvider
+      key={portalId}
+      tokenStatus={{
+        ...data.tokenStatus,
+        portalRevision: data.portal.updatedAt.getTime(),
+      }}
+    >
       <PortalDraftAutosaveProvider key={portalId}>
         <PortalWorkspaceShell
           header={header}

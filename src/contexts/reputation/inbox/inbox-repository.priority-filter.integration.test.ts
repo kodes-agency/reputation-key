@@ -19,6 +19,35 @@ useInboxRepositoryDb()
 describe('inbox repository — live content lookup (BQC-1.2)', () => {
   const repo = createInboxRepository(db, emptyLookupPorts)
 
+  it('paginates the counted reviews across open and replied queues, without adding other reviews or feedback', async () => {
+    const ids = Array.from({ length: 101 }, () => reviewId(crypto.randomUUID()))
+    for (const [i, sourceId] of ids.entries()) {
+      await repo.seedItem(
+        makeInboxItem({ sourceId, status: i % 2 === 0 ? 'closed' : 'open' }),
+      )
+    }
+    await repo.seedItem(makeInboxItem())
+    await repo.seedItem(
+      makeInboxItem({
+        sourceId: feedbackId(crypto.randomUUID()),
+        sourceType: 'feedback',
+      }),
+    )
+    const filters = { propertyId: PROP_A, matchingReviewIds: ids }
+    const first = await repo.findFilteredPaginated(filters, ORG_A, undefined, 50)
+    expect(first.totalCount).toBe(101)
+    if (!first.nextCursor) throw new Error('missing second page')
+    const next = await repo.findFilteredPaginated(filters, ORG_A, first.nextCursor, 50)
+    if (!next.nextCursor) throw new Error('missing third page')
+    const last = await repo.findFilteredPaginated(filters, ORG_A, next.nextCursor, 50)
+    expect(last.nextCursor).toBeNull()
+    const rows = [...first.items, ...next.items, ...last.items]
+    expect(rows).toHaveLength(101)
+    expect(new Set(rows.map((item) => item.sourceId))).toEqual(new Set(ids))
+    expect(rows.filter((item) => item.status === 'closed')).toHaveLength(51)
+    expect(await repo.countFiltered({ matchingReviewIds: [] }, ORG_A)).toBe(0)
+  })
+
   it('enriches the urgent and high suggestions from a page-bounded current analysis', async () => {
     const urgentSourceId = reviewId(crypto.randomUUID())
     const highSourceId = reviewId(crypto.randomUUID())

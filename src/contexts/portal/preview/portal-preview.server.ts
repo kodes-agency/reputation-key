@@ -1,5 +1,5 @@
 // Portal context — what the editor's live preview shows: the guest page of one
-// Portal, as a v3-shaped (Immersive Hub) description, from either the working
+// Portal, as an immersive description, from either the working
 // copy (the draft) or the verified version guests can open now (live).
 //
 // Pure. Two rules shape it:
@@ -19,14 +19,23 @@
 //    is one title per language with a "Use default" reset, so a language with
 //    none reads its language pack's default, never another language's title.
 
+import {
+  resolvedPresentation,
+  type PresentationDraft,
+} from '../domain/portal-publication-snapshot'
 import type { GuestLocale } from '#/shared/domain/guest-locale'
 import {
-  IMMERSIVE_HUB_SCHEMA_VERSION,
+  isImmersiveConfiguration,
   type PortalPublicationSnapshot,
 } from '../domain/portal-publication-snapshot'
 import { linktreeDefaultTitle } from '../domain/portal-linktree'
 import { hasPropertyWording } from '../domain/property-wording'
-import { DEFAULT_PORTAL_ACCENT, fieldColourOf } from '../domain/portal-publication-source'
+import {
+  DEFAULT_PORTAL_ACCENT,
+  fieldColourOf,
+  type ImmersivePublicationContent,
+  type PortalPublicationSource,
+} from '../domain/portal-publication-source'
 import type {
   PortalLinktreeDestinationState,
   PortalLinktreeView,
@@ -35,7 +44,9 @@ import type { Portal } from '../domain/types'
 import { portalMediaPublicPath } from '#/shared/domain/portal-media'
 import type { PropertyLookMedia } from '../look/property-look-media.server'
 import {
+  immersiveAssetIds,
   presentImmersivePortal,
+  type ImmersivePage,
   type ServableMediaUrls,
 } from '../publication/public-portal-immersive.server'
 import type { PublicImmersiveExperience, PublicPortalText } from '../public-api'
@@ -45,10 +56,10 @@ export type PortalPreviewSource = (typeof PORTAL_PREVIEW_SOURCES)[number]
 
 /**
  * `ready` is a tile guests would open. The other two are draft tiles whose
- * address is not approved: publishing leaves them out, so the preview draws a
- * placeholder. `awaiting_approval` is a request an account admin has yet to
- * answer; `not_approved` is an address an admin disabled, or a legacy one that
- * was never reviewed, which is not waiting for anything.
+ * address is not approved. Only the editor draws placeholders. Review warns
+ * separately and draws the same links publication keeps. `awaiting_approval`
+ * is a request an account admin has yet to answer. `not_approved` covers
+ * disabled, quarantined and unreviewed legacy addresses.
  */
 export type PortalPreviewLinkState = 'ready' | 'awaiting_approval' | 'not_approved'
 
@@ -89,6 +100,8 @@ export type PortalPreview = Readonly<{
   /** Ratings at or below this inclusive value are offered a private note. */
   privateFeedbackThreshold: number
   skipPrivateRating: boolean
+  /** The draft's verified destination, or a match to this version's pinned destination. */
+  googleReviewAvailable: boolean
   experiences: Readonly<Partial<Record<GuestLocale, PortalPreviewExperience>>>
 }>
 
@@ -99,6 +112,8 @@ export type PortalPreviewUnavailableReason =
   | 'earlier_design'
   /** The live version cannot be shown in every language it offers. */
   | 'incomplete'
+  /** A personal Portal's review must not repeat a staff name in the draft. */
+  | 'private_wording'
 
 export type PortalPreviewOutcome =
   | Readonly<{ status: 'ready'; preview: PortalPreview }>
@@ -110,13 +125,14 @@ export type PortalPreviewOutcome =
 
 // ── The draft ────────────────────────────────────────────────────────────────
 
-type PreviewProfile = Readonly<{
-  displayName: string
-  wordmark: string | null
-  primaryColor: string
-  backgroundColor: string
-  backgroundMode: 'auto' | 'manual'
-}>
+type PreviewProfile = PresentationDraft &
+  Readonly<{
+    displayName: string
+    wordmark: string | null
+    primaryColor: string
+    backgroundColor: string
+    backgroundMode: 'auto' | 'manual'
+  }>
 
 type PreviewContent = Readonly<{
   locale: GuestLocale
@@ -132,6 +148,7 @@ type PreviewOverride = Readonly<{
 }>
 
 export type DraftPortalPreviewInput = Readonly<{
+  googleReviewAvailable: boolean
   portal: Pick<
     Portal,
     | 'id'
@@ -294,10 +311,12 @@ export function buildDraftPortalPreview(input: DraftPortalPreviewInput): PortalP
   const primary = portal.primaryGuestLocale
   const locales = localeSetOf(portal)
   const brand = brandOf(input)
+  const presentation = resolvedPresentation(input.profile)
   const experiences = Object.fromEntries(
     locales.map((locale): [GuestLocale, PortalPreviewExperience] => [
       locale,
       {
+        ...(presentation ? { presentation } : {}),
         timeZone: input.timeZone,
         brand,
         content: contentOf(input, locale),
@@ -314,13 +333,40 @@ export function buildDraftPortalPreview(input: DraftPortalPreviewInput): PortalP
     locales,
     privateFeedbackThreshold: portal.privateFeedbackThreshold,
     skipPrivateRating: portal.skipPrivateRating,
+    googleReviewAvailable: input.googleReviewAvailable,
     experiences,
   }
+}
+
+/** The working-copy reader already limits draft links and media to approved,
+ * servable items. Use those exact rows, including the resolved look, for the
+ * review phones. A second read could show an edit outside the reviewed digest. */
+export function buildReviewPortalPreview(
+  draft: PortalPublicationSource,
+  content: ImmersivePublicationContent,
+  googleReviewAvailable: boolean,
+): PortalPreviewOutcome {
+  const mediaUrls = Object.fromEntries(
+    immersiveAssetIds(content).map((id) => [id, portalMediaPublicPath(id)]),
+  )
+  return resolvedPreview({
+    configuration: {
+      ...content,
+      ...(draft.presentation ? { presentation: draft.presentation } : {}),
+    },
+    source: 'draft',
+    version: null,
+    privateFeedbackThreshold: draft.privateFeedbackThreshold,
+    skipPrivateRating: draft.skipPrivateRating,
+    googleReviewAvailable,
+    mediaUrls,
+  })
 }
 
 // ── The live version ─────────────────────────────────────────────────────────
 
 export type LivePortalPreviewInput = Readonly<{
+  googleReviewAvailable: boolean
   /** A snapshot that already passed `verifyPortalPublicationSnapshot`. */
   snapshot: PortalPublicationSnapshot
   /** The addresses an account admin currently stands behind, as the guest edge reads them. */
@@ -352,16 +398,53 @@ export function buildVersionPortalPreview(
 }
 
 function buildPublishedPortalPreview(
-  { snapshot, approvedUris, mediaUrls = {} }: LivePortalPreviewInput,
+  {
+    snapshot,
+    approvedUris,
+    mediaUrls = {},
+    googleReviewAvailable,
+  }: LivePortalPreviewInput,
   source: Exclude<PortalPreviewOrigin, 'draft'>,
 ): PortalPreviewOutcome {
   const configuration = snapshot.configuration
-  if (configuration.schemaVersion !== IMMERSIVE_HUB_SCHEMA_VERSION) {
+  if (!isImmersiveConfiguration(configuration)) {
     return { status: 'unavailable', source, reason: 'earlier_design' }
   }
-  const published = configuration.linktree.enabled
-    ? configuration.links.filter((link) => approvedUris.has(link.url))
-    : []
+  return resolvedPreview({
+    configuration: {
+      ...configuration,
+      links: configuration.links.filter((link) => approvedUris.has(link.url)),
+    },
+    source,
+    version: snapshot.version,
+    privateFeedbackThreshold: configuration.reviewGateway.privateFeedbackThreshold,
+    skipPrivateRating: configuration.reviewGateway.skipPrivateRating === true,
+    googleReviewAvailable,
+    mediaUrls,
+  })
+}
+
+function resolvedPreview({
+  configuration,
+  source,
+  version,
+  privateFeedbackThreshold,
+  skipPrivateRating,
+  googleReviewAvailable,
+  mediaUrls,
+}: Pick<
+  PortalPreview,
+  | 'source'
+  | 'version'
+  | 'privateFeedbackThreshold'
+  | 'skipPrivateRating'
+  | 'googleReviewAvailable'
+> &
+  Readonly<{
+    configuration: ImmersivePage
+    mediaUrls: ServableMediaUrls
+  }>): PortalPreviewOutcome {
+  const published = configuration.linktree.enabled ? configuration.links : []
   const entries = configuration.localeSet.map((locale) => {
     const presented = presentImmersivePortal(configuration, locale, published, mediaUrls)
     return [locale, presented?.immersive] as const
@@ -381,11 +464,12 @@ function buildPublishedPortalPreview(
     preview: {
       portalId: configuration.portal.id,
       source,
-      version: snapshot.version,
+      version,
       primaryLocale: configuration.guestLocale,
       locales: configuration.localeSet,
-      privateFeedbackThreshold: configuration.reviewGateway.privateFeedbackThreshold,
-      skipPrivateRating: configuration.reviewGateway.skipPrivateRating === true,
+      privateFeedbackThreshold,
+      skipPrivateRating,
+      googleReviewAvailable,
       experiences,
     },
   }

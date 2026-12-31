@@ -19,14 +19,23 @@
 // accessible names, document order, behaviour, and `data-variant`, which is not
 // a style but the one record of the single-primary rule left in the DOM.
 import type { Meta, StoryObj } from '@storybook/react'
+import { useEffect, useState, type ComponentProps } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { feedbackId, userId } from '#/shared/domain/ids'
+import {
+  FeedbackDuringRetry,
+  checkFeedbackRetry,
+  checkAccessRetry,
+  FeedbackAccessChange,
+  fillMarkDialog,
+  openMarkDialog,
+} from './inbox-feedback-retry-story'
 import { FeedbackHandlingPrimary } from '#/contexts/reputation/inbox/ui/feedback-handling-primary'
 import { InboxDetailContent as BareInboxDetailContent } from '#/contexts/reputation/inbox/ui/inbox-detail-content'
 import { withInboxDetailPaneEnv } from '#/contexts/reputation/inbox/ui/inbox-detail-pane-story'
 import { playInThemes } from '../../../../../.storybook/play-in-themes'
 import { makeInboxItem } from '../../../../../.storybook/in-memory/inbox-container'
-import { mockServerFn } from '../../../../../.storybook/mocks/mock-action'
+import { mockAction, mockServerFn } from '../../../../../.storybook/mocks/mock-action'
 import {
   withRole,
   withPermissions,
@@ -354,40 +363,18 @@ function detailFns(entries: readonly InboxHistoryEntry[]): InboxDetailFns {
   }
 }
 
-/**
- * The strip locks on `isHeaderCommandPending`, which reads all six item
- * commands on first render, so every one is a required arg — a story that omits
- * one throws before any markup exists. None is ever driven: the stories open
- * the dialog and stop, because what the dialog does with a decision belongs to
- * `feedback-handling-submit.ts` and to `inbox-handling-cycle.spec.ts`.
- */
-function idleCommand<T>(result: T) {
-  return Object.assign(async (_input: unknown) => result, {
-    isPending: false,
-    error: null,
-    isSuccess: false,
-    data: null,
-  })
-}
-
-const refuses = Object.assign(
-  async (_input: unknown) => {
-    throw new Error('Story action only')
-  },
-  { isPending: false, error: null, isSuccess: false, data: null },
-)
-
+// The toolbar reads every command's pending state on first render.
+const refuses = mockAction(async () => {
+  throw new Error('Story action only')
+})
 const commands = {
-  updateStatus: idleCommand(openItem) as unknown as InboxDetailState['updateStatus'],
-  escalate: idleCommand(openItem) as unknown as InboxDetailState['escalate'],
-  resolveEscalation: idleCommand(
-    openItem,
-  ) as unknown as InboxDetailState['resolveEscalation'],
-  assign: idleCommand(openItem) as unknown as InboxDetailState['assign'],
-  setPriority: idleCommand(openItem) as unknown as InboxDetailState['setPriority'],
-  markFeedbackHandled: refuses as unknown as InboxDetailState['markFeedbackHandled'],
-  correctFeedbackHandlingOutcome:
-    refuses as unknown as InboxDetailState['correctFeedbackHandlingOutcome'],
+  updateStatus: mockAction(async () => openItem),
+  escalate: mockAction(async () => openItem),
+  resolveEscalation: mockAction(async () => openItem),
+  assign: mockAction(async () => openItem),
+  setPriority: mockAction(async () => openItem),
+  markFeedbackHandled: refuses,
+  correctFeedbackHandlingOutcome: refuses,
 } as const
 
 // ─── assertion helpers ───────────────────────────────────────────────────────
@@ -725,19 +712,72 @@ export const FeedbackOpen: Story = {
     expectCardChromeGone(canvasElement, canvas)
     expectNoRawIds(canvasElement)
 
-    // The dialog is still the card's, and it still opens from here.
-    await userEvent.click(mark)
-    const dialog = within(document.body)
-    // It fades and zooms in, so it is mounted and named a frame before it is
-    // painted — retry rather than sample once.
+    await openMarkDialog(canvas)
+  },
+}
+
+export const OpenDuringNoteRefresh: Story = {
+  args: { detailState: mkDetailState({ notesRefresh: 'reading' }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    for (let i = 0; i < 2; i++) {
+      await openMarkDialog(canvas)
+      const dialog = within(within(document.body).getByRole('dialog'))
+      await expect(
+        dialog.getByText('This item changed. Waiting for the latest details.'),
+      ).toBeVisible()
+      await expect(dialog.getByRole('button', { name: MARK })).toBeDisabled()
+      await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }))
+      await waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull())
+    }
+  },
+}
+
+export const FeedbackRetryKeepsDecision: Story = {
+  render: (args) => <FeedbackDuringRetry {...args} />,
+  play: async ({ canvasElement }) => checkFeedbackRetry(canvasElement),
+}
+
+export const FeedbackDecisionAfterLookupFailure: Story = {
+  render: (args) => <FeedbackAccessChange {...args} newNote={teamNote} />,
+  play: async ({ canvasElement }) =>
+    checkAccessRetry(canvasElement, FEEDBACK_COMMENT, 'Guest called.', TEAM_NOTE),
+}
+
+const NEXT_CYCLE = 'feedback-pane-story:next-cycle'
+const UPDATED_COMMENT = 'The shower is working again.'
+
+function FeedbackAcrossCycles(args: ComponentProps<typeof InboxDetailContent>) {
+  const [detail, setDetail] = useState(() => detailFor(openItem, OPEN_CYCLE))
+  useEffect(() => {
+    const refresh = () => {
+      const cycle = { ...OPEN_CYCLE, cycleNumber: 2, sourceRevision: 2 }
+      setDetail({ ...detailFor(openItem, cycle), feedbackComment: UPDATED_COMMENT })
+    }
+    window.addEventListener(NEXT_CYCLE, refresh)
+    return () => window.removeEventListener(NEXT_CYCLE, refresh)
+  }, [])
+  return <InboxDetailContent {...args} detailState={{ ...args.detailState, detail }} />
+}
+
+export const NewCycleRequiresANewDecision: Story = {
+  render: (args) => <FeedbackAcrossCycles {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const body = within(document.body)
+    await expect(canvas.getByText(FEEDBACK_COMMENT)).toBeVisible()
+    await fillMarkDialog(canvas, TEAM_NOTE)
+    window.dispatchEvent(new Event(NEXT_CYCLE))
+    await expect(canvas.findByText(UPDATED_COMMENT)).resolves.toBeVisible()
+    await waitFor(() => expect(body.queryByRole('dialog')).toBeNull())
     await waitFor(() =>
-      expect(
-        dialog.getByRole('heading', { name: 'Mark feedback as handled' }),
-      ).toBeVisible(),
+      expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(
+        true,
+      ),
     )
-    await waitFor(() =>
-      expect(dialog.getByText(/never shown to the guest/i)).toBeVisible(),
-    )
+    const next = await openMarkDialog(canvas)
+    await expect(next.note).toHaveValue('')
+    await expect(next.outcome).toHaveTextContent('Choose an outcome')
   },
 }
 
@@ -1341,8 +1381,9 @@ export const HandlingPrimaryAloneWithoutPermission: Story = {
     <FeedbackHandlingPrimary
       item={closedItem}
       state={HANDLED_CYCLE}
-      markFeedbackHandled={commands.markFeedbackHandled}
-      correctFeedbackHandlingOutcome={commands.correctFeedbackHandlingOutcome}
+      commandPending={false}
+      notes={[]}
+      onDecision={() => undefined}
     />
   ),
   play: async ({ canvasElement }) => {
@@ -1363,8 +1404,9 @@ export const HandlingPrimaryAloneWithPermission: Story = {
     <FeedbackHandlingPrimary
       item={closedItem}
       state={HANDLED_CYCLE}
-      markFeedbackHandled={commands.markFeedbackHandled}
-      correctFeedbackHandlingOutcome={commands.correctFeedbackHandlingOutcome}
+      commandPending={false}
+      notes={[]}
+      onDecision={() => undefined}
     />
   ),
   play: async ({ canvasElement }) => {

@@ -159,6 +159,20 @@ describe('presentReplyMessage', () => {
     })
   })
 
+  it('offers an edit without calling a removed reply live', () => {
+    const view = presentReplyMessage({
+      kind: 'published',
+      reply: reply({
+        status: 'published',
+        publishedAt: PUBLISHED_AT,
+        googleReplyAbsent: true,
+      }),
+    })
+    expect(view?.chip).toBe('Removed from Google')
+    expect(view?.meta).toEqual({ label: 'Previously published', at: PUBLISHED_AT })
+    expect(view?.actions).toEqual(['editPublished'])
+  })
+
   it('says where a Google-authored mirror came from, and offers nothing to do', () => {
     expect(
       presentReplyMessage({

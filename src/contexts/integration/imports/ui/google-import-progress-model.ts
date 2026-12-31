@@ -24,7 +24,8 @@ const OUTCOME_MESSAGES: Record<ImportOutcomeCode, string> = {
     'This Google location is linked elsewhere. Rediscover locations.',
   stale_binding: 'This location changed. Rediscover locations before importing.',
   reauthentication_required: 'Reconnect Google to continue.',
-  reconnect_required: 'The Google connection must be restored.',
+  reconnect_required:
+    'Google access was lost during import. Reconnect if needed, then import again.',
   authorization_changed: 'Import stopped because access changed.',
   user_cancelled: 'Import cancelled.',
   policy_disabled: 'Import stopped because this feature is unavailable.',

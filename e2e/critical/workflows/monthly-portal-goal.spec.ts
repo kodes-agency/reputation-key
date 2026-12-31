@@ -37,7 +37,7 @@
 //       toast; Stop asks first, stops, and the Goals page's card says the goal
 //       was stopped today, that this month still counts to its last day, and
 //       offers a goal from next month; the stopped goal is an ended one, so the
-//       section's foot leads to it as "Ended portal goals (1)" (PG-18). A goal
+//       page header leads to it as "Ended portal goals (1)" (PG-18). A goal
 //       is never stopped and set again in the same month here.
 //   J8. the month-start check-in: on a Property whose goal has run since last
 //       month (set from next month, then moved back, and this month opened by
@@ -46,7 +46,7 @@
 //       a reload; on any other day there is no such region. Both branches
 //       assert; the day is the database's, in the Property's zone.
 //   J9. the Overview slot and a Portal's Results line: with the number
-//       ready, the Overview's prompt (after "How you are doing", before "Guest
+//       ready, the Overview's prompt (after "Performance", before "Guest
 //       voice") names it, "See it" leads to the Portal goals, and "Not now"
 //       hides it, after a reload too; with a goal running this month, the slot
 //       draws the Goals page's card (the month, and each Portal's count in the
@@ -56,7 +56,7 @@
 //       (no line on the month's first day, when it has brought nothing in).
 //       Neither page shifts (CLS < 0.1).
 //   J11. all monthly results: once a Portal goal's month has closed and another
-//       has ended, the Portal goals section's foot opens `/goals/portal-results`:
+//       has ended, the Goals page header opens `/goals/portal-results`:
 //       a card for the goal, titled by its name and whom it counted, with the
 //       closed month as a row in plain words ("12 of 20", "Missed by 8") whose
 //       tap opens the number it was judged against, and the ended goal with the
@@ -71,7 +71,7 @@
 //   J13. a goal for one portal, one click deeper: "Add a portal goal" at the
 //       foot of the section opens the sheet in place; Reception's own number
 //       (the rule on its own rate, worked out with the pure rule) is set for
-//       the month offered and listed under "More portal goals"; the sheet
+//       the month offered and listed in the Portal goals table; the sheet
 //       passes axe; and the old `/goals/new` opens it on the goal page.
 //   J14. a goal for one portal has its own page: `/goals/<id>` is titled for
 //       Reception, counts from it and has no portals' rows; "Change number"
@@ -258,7 +258,7 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
     await expect(card.getByRole('link', { name: /goal/iu })).toHaveCount(0)
     // The way to other Portal goals stays, as one quiet door that opens in
     // place: three live Portals have something to add (PG-20).
-    await expect(section.getByRole('button', { name: 'Add a portal goal' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Add a portal goal' })).toBeVisible()
   })
 
   test('J2 manager-zero and the staff Member are refused the monthly portal goal', async ({
@@ -391,6 +391,7 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
     ).toBeVisible()
     // The card now shows the goal it set, and offers nothing more.
     if (current) {
+      await clickWhenReady(card.getByRole('button', { name: 'Progress and counts' }))
       await expect(
         card.getByRole('img', { name: monthRulerName(soFar, number) }),
       ).toBeVisible()
@@ -403,8 +404,12 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
       ).toBeVisible()
     }
     await expect(card.getByRole('button', { name: /^Use /u })).toHaveCount(0)
-    // It is listed once, as the card, and not again under "More portal goals".
-    await expect(page.getByRole('heading', { name: 'More portal goals' })).toHaveCount(0)
+    // The card and table refer to the same goal.
+    await expect(
+      page
+        .getByRole('table', { name: 'Portal goals' })
+        .getByRole('link', { name: 'Monthly portal goal · Private ratings' }),
+    ).toHaveCount(1)
 
     const listed = await callServerFnGet<{
       programs: ReadonlyArray<{
@@ -560,6 +565,11 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
     await page.goto(`/properties/${propertyId}/goals`)
     await waitForHydration(page)
     const card = page.locator('#portal-goals [data-slot="portal-goal-card"]')
+    await expect(card.getByRole('progressbar')).toHaveAttribute(
+      'aria-valuetext',
+      soFar + ' of ' + target,
+    )
+    await clickWhenReady(card.getByRole('button', { name: 'Progress and counts' }))
     // What is left, led by its figure, then the days left in the month and what a day takes.
     await expect(
       card.getByText(
@@ -677,7 +687,7 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
     await page.goto(`/properties/${propertyId}/goals`)
     await waitForHydration(page)
     const card = page.locator('#portal-goals [data-slot="portal-goal-card"]')
-    await clickWhenReady(card.getByRole('link', { name: 'View details' }))
+    await clickWhenReady(card.getByRole('link', { name: 'View goal' }))
     await expect(page).toHaveURL(
       new RegExp(`/properties/${propertyId}/goals/portals$`, 'u'),
     )
@@ -894,7 +904,7 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
     ).toBeVisible()
     // A stopped goal is an ended one: the section's foot leads to it (PG-18).
     await expect(
-      page.locator('#portal-goals').getByRole('link', { name: 'Ended portal goals (1)' }),
+      page.getByRole('link', { name: 'Ended portal goals (1)' }),
     ).toHaveAttribute('href', `/properties/${propertyId}/goals/portal-results#ended`)
   })
   test('J11 all monthly results: a closed month and an ended goal on their own page; both themes pass axe', async ({
@@ -936,11 +946,10 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
 
     await page.goto(`/properties/${propertyId}/goals`)
     await waitForHydration(page)
-    const section = page.locator('#portal-goals')
     await expect(
-      section.getByRole('link', { name: 'Ended portal goals (1)' }),
+      page.getByRole('link', { name: 'Ended portal goals (1)' }),
     ).toHaveAttribute('href', `/properties/${propertyId}/goals/portal-results#ended`)
-    await clickWhenReady(section.getByRole('link', { name: 'All monthly results' }))
+    await clickWhenReady(page.getByRole('link', { name: 'All monthly results' }))
     await expect(page).toHaveURL(
       new RegExp(`/properties/${propertyId}/goals/portal-results$`, 'u'),
     )
@@ -949,6 +958,8 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
     await expect(
       page.getByRole('heading', { level: 1, name: 'Portal goal results' }),
     ).toBeVisible()
+    const comparison = page.getByRole('table', { name: 'Actual and target by month' })
+    await clickWhenReady(comparison.getByRole('button', { name: /Reception.*12 of 20/u }))
     // The goal is a card titled by its name and whom it counted. The month that has
     // closed is one row of it, in plain words (a month the maintenance job opens since
     // is a row of its own).
@@ -965,11 +976,16 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
       formatMonthYear(closed.periodStart, closed.timezone) ?? '',
     )
     await expect(month).toContainText('Missed by 8')
-    // The audit fields are one tap away, on the row: the number the month was judged against.
-    await clickWhenReady(month.getByRole('button'))
+    // The chosen month opens its target history and final result together.
+    await expect(month.getByRole('button')).toHaveAttribute('aria-expanded', 'true')
     await expect(month.getByText(/^The number was 20/u)).toBeVisible()
 
-    // The ended goal, with the day it ended; the section's foot lands here.
+    await clickWhenReady(page.getByRole('button', { name: 'Monthly results' }))
+    await expect(
+      comparison.getByRole('button', { name: /Reception.*12 of 20/u }),
+    ).toBeFocused()
+    await clickWhenReady(page.getByRole('button', { name: 'Ended goals' }))
+    // The ended goal, with the day it ended.
     const ended = page
       .getByRole('list', { name: 'Ended portal goals' })
       .getByRole('listitem')
@@ -989,7 +1005,7 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
 
     await page.goto(`/properties/${propertyId}/goals`)
     await waitForHydration(page)
-    await clickWhenReady(section.getByRole('link', { name: 'Ended portal goals (1)' }))
+    await clickWhenReady(page.getByRole('link', { name: 'Ended portal goals (1)' }))
     await expect(page).toHaveURL(
       new RegExp(`/properties/${propertyId}/goals/portal-results#ended$`, 'u'),
     )
@@ -1027,10 +1043,7 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
     await create(reception.id, 'portal_rating_count', 20)
     const stopped = await create(spa.id, 'qualified_scans', 30)
     await stopPortalGoal(page, propertyId, stopped)
-    // Five more that have not ended, so six in all: the Goals page lists the
-    // first five by the Program's name (the Average, Reception's two,
-    // Restaurant's two), then the way to see them all; Spa's ratings goal is the
-    // sixth, behind it. Both tabs must show exactly that.
+    // Both views of the Google goal list all six Portal goals.
     await create(reception.id, 'qualified_scans', 30)
     await create(restaurant.id, 'portal_rating_count', 20)
     await create(restaurant.id, 'qualified_scans', 30)
@@ -1066,7 +1079,7 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
     await expect(google.getByText('No Google rating goal history')).toBeVisible()
 
     // The Portal goals, outside the Google section, the same on both tabs: the
-    // card, the first five goals not ended and the way to see them all, and the
+    // card, all current goals and the
     // way to the ended one, not listed here.
     const section = page.locator('#portal-goals')
     await expect(google.locator('#portal-goals')).toHaveCount(0)
@@ -1083,19 +1096,13 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
       await expect(
         page.getByRole('link', { name: 'Spa · Scans', exact: true }),
       ).toHaveCount(0)
-      // Six goals have not ended: five rows, by the Program's name, and the
-      // sixth (Spa's ratings) only behind "See all on the goal page".
+      const active = section.getByRole('table', { name: 'Portal goals' })
+      await expect(active.getByRole('link')).toHaveCount(6)
       await expect(
-        section.getByRole('list', { name: 'Active goals' }).getByRole('listitem'),
-      ).toHaveCount(5)
+        active.getByRole('link', { name: 'Spa · Private ratings', exact: true }),
+      ).toBeVisible()
       await expect(
-        page.getByRole('link', { name: 'Spa · Private ratings', exact: true }),
-      ).toHaveCount(0)
-      await expect(
-        section.getByRole('link', { name: 'See all on the goal page' }),
-      ).toHaveAttribute('href', `/properties/${propertyId}/goals/portals`)
-      await expect(
-        section.getByRole('link', { name: 'Ended portal goals (1)' }),
+        page.getByRole('link', { name: 'Ended portal goals (1)' }),
       ).toHaveAttribute('href', `/properties/${propertyId}/goals/portal-results#ended`)
     }
     await expectPortalGoals()
@@ -1180,7 +1187,7 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
     await page.goto(`/properties/${propertyId}/goals`)
     await waitForHydration(page)
     const section = page.locator('#portal-goals')
-    await clickWhenReady(section.getByRole('button', { name: 'Add a portal goal' }))
+    await clickWhenReady(page.getByRole('button', { name: 'Add a portal goal' }))
     const sheet = page.getByRole('dialog', { name: 'Add a portal goal' })
     await expect(sheet.getByText('What do you want to add?')).toBeVisible()
     await expect(
@@ -1205,7 +1212,7 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
       page.getByText(`Reception goal set: ${number} private ratings for ${monthName}`),
     ).toBeVisible()
     await expect(sheet).toHaveCount(0)
-    // Next to the Monthly portal goal's card, under "More portal goals".
+    // The newly added goal appears in the table.
     await expect(
       section.getByRole('link', { name: 'Reception · Private ratings', exact: true }),
     ).toBeVisible()
@@ -1328,6 +1335,10 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
       await expect(checkIn).toHaveCount(0)
       await expect(section.getByRole('button', { name: `Keep ${target}` })).toHaveCount(0)
     }
+    // A previous month's result keeps the full card open until the recap ends.
+    const expand = card.getByRole('button', { name: 'Progress and counts' })
+    await expect(expand.or(card.getByRole('img', { name: /^\d+ of /u }))).toBeVisible()
+    if (await expand.isVisible()) await clickWhenReady(expand)
     // Either way the card shows this month against the goal's own number, on its ruler.
     await expect(
       card.getByRole('img', { name: monthRulerName('\\d+', target) }),
@@ -1401,23 +1412,23 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
     await expect(await pathOf(slot.getByRole('link', { name: 'See it' }))).toBe(
       `/properties/${propertyId}/goals#portal-goals`,
     )
-    // Its own place: after "How you are doing" and before "Guest voice".
+    // Its own place: after "Performance" and "Customer voice".
     const placed = await slot.evaluate((element) => {
       const heading = (name: string) =>
         [...document.querySelectorAll('h2')].find((h2) => h2.textContent === name)
-      const scorecard = heading('How you are doing')
-      const voice = heading('Guest voice')
+      const scorecard = heading('Performance')
+      const voice = heading('Customer voice')
       if (!scorecard || !voice) return null
       return {
         afterScorecard: Boolean(
           scorecard.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING,
         ),
-        beforeVoice: Boolean(
-          element.compareDocumentPosition(voice) & Node.DOCUMENT_POSITION_FOLLOWING,
+        afterVoice: Boolean(
+          voice.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING,
         ),
       }
     })
-    expect(placed).toEqual({ afterScorecard: true, beforeVoice: true })
+    expect(placed).toEqual({ afterScorecard: true, afterVoice: true })
     expect(await shiftOf()).toBeLessThan(CLS_BUDGET)
 
     // The prompt goes before the command is even sent (the card's read is
@@ -1441,7 +1452,7 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
     await page.reload()
     await waitForHydration(page)
     await expect(
-      page.getByRole('heading', { level: 2, name: 'How you are doing' }),
+      page.getByRole('heading', { level: 2, name: 'Performance' }),
     ).toBeVisible()
     await expect(page.getByText(prompt)).toHaveCount(0)
     const [deferral] = await dbQuery<{ month: string }>(

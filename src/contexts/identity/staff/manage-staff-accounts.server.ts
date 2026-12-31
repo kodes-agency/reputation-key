@@ -149,9 +149,16 @@ export const listStaffMembers =
         ctx.organizationId,
         input.propertyId,
       ),
-      members: rows.map(({ email, ...row }) => ({
+      members: rows.map(({ email, managerUserId, staffMemberId, ...row }) => ({
         ...row,
         ...(canForContext(ctx, 'staff.invite') ? { email } : {}),
+        ...(managerUserId && canForContext(ctx, 'member.list') ? { managerUserId } : {}),
+        ...(staffMemberId &&
+        row.access === 'active' &&
+        canForContext(ctx, 'member.list') &&
+        canForContext(ctx, 'member.update')
+          ? { staffMemberId }
+          : {}),
       })),
     }
   }

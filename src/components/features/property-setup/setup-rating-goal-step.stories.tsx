@@ -53,7 +53,14 @@ type Story = StoryObj<typeof meta>
 /** The page and the step on it, once it has appeared. */
 async function offeredStep(canvasElement: HTMLElement) {
   const canvas = within(canvasElement)
-  const step = within(await canvas.findByRole('region', { name: 'Google rating goal' }))
+  // The wizard loads on demand and a cold Storybook run compiles its chunk here.
+  const step = within(
+    await canvas.findByRole(
+      'region',
+      { name: 'Google rating goal' },
+      { timeout: 10_000 },
+    ),
+  )
   return { canvas, step }
 }
 

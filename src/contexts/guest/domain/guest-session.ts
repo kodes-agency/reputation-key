@@ -23,6 +23,11 @@ export interface GuestSession {
   readonly portalId: PortalId
   readonly organizationId: OrganizationId
   readonly propertyId: PropertyId
+  /** First issue, unchanged when a language choice or response renews the cookie. */
+  readonly startedAt?: Date
+  readonly restarted?: true
+  /** A background renewal after expiry yields to a concurrent explicit visit. */
+  readonly automatic?: true
   readonly issuedAt: Date
   readonly expiresAt: Date
   /** Human-reviewed public copy selected for this signed Portal session. */
@@ -58,6 +63,7 @@ export function createSession(params: {
     portalId: params.portalId,
     organizationId: params.organizationId,
     propertyId: params.propertyId,
+    startedAt: now,
     issuedAt: now,
     expiresAt: new Date(now.getTime() + SESSION_DURATION_MS),
     guestLocale: params.guestLocale ?? null,

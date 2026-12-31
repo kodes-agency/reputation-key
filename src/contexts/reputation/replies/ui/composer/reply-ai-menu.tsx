@@ -16,7 +16,6 @@ import {
   selectedReplyLanguageName,
 } from './reply-assist-language'
 import {
-  ASSIST_LABEL_CLASS,
   AssistSectionLabel,
   LanguageRow,
   MENU_COLLISION_PADDING_PX,
@@ -26,7 +25,6 @@ import {
 import type { ReviewLanguageReadiness } from './reply-language-options'
 import type { ReplyLanguageChoices } from '#/contexts/reputation/replies/ui/use-reply-composer'
 import type { ReplyTone } from '#/contexts/reputation/replies/ui/use-reply-suggestion'
-import { IconButton } from '#/components/ui/icon-button'
 
 export type ReplyAiMenuProps = Readonly<{
   draftButtonRef?: React.Ref<HTMLButtonElement>
@@ -106,7 +104,6 @@ export function ReplyAiMenu({ draftButtonRef, ...props }: ReplyAiMenuProps) {
           type="button"
           size="sm"
           variant="outline"
-          iconBelow="md"
           // Blocked-with-a-reason is `aria-disabled`, not `disabled`: a natively
           // disabled button leaves the tab order and takes its
           // `aria-describedby` with it, so the one sentence saying why this
@@ -126,22 +123,27 @@ export function ReplyAiMenu({ draftButtonRef, ...props }: ReplyAiMenuProps) {
           }}
         >
           <Sparkles aria-hidden="true" />
-          <span className={ASSIST_LABEL_CLASS}>
-            {props.isGenerating ? 'Drafting…' : 'Draft with AI'}
-          </span>
+          <span>{props.isGenerating ? 'Drafting…' : 'Draft with AI'}</span>
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <IconButton
+            <Button
               type="button"
-              size="icon-sm"
+              size="sm"
               variant="outline"
+              className="min-w-(--control-touch)"
               disabled={props.disabled}
-              label={`AI tone and language: ${TONE_LABEL[props.tone]}${languageName ? `, ${languageName}` : ''}`}
+              aria-label={`AI tone and language: ${TONE_LABEL[props.tone]}${languageName ? `, ${languageName}` : ''}`}
               aria-describedby={describedBy}
             >
+              <span className="@max-xs/reply-workspace:sr-only">Tone</span>
+              {languageName && (
+                <span className="hidden @lg/reply-workspace:inline">
+                  · {languageName}
+                </span>
+              )}
               <ChevronDown aria-hidden="true" />
-            </IconButton>
+            </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent
             align="start"

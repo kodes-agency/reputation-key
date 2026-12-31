@@ -2,6 +2,9 @@
 // Per conventions: receives mutation as prop, uses TanStack Form + Zod schema from DTO.
 // Never imports server functions directly (dependency rules).
 
+import { AuthCard, AuthScreen } from '#/components/layout/auth-layout'
+import { Mail } from 'lucide-react'
+import { InlineLink } from '#/components/ui/inline-link'
 import { useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { FieldGroup } from '#/components/ui/field'
@@ -23,6 +26,25 @@ type Props = Readonly<{
   /** Mails a fresh verification link, for an address sign-in found unverified. */
   resendVerification: (input: { data: { email: string } }) => Promise<unknown>
 }>
+
+export function LoginScreen(props: Props) {
+  return (
+    <AuthScreen>
+      <AuthCard
+        title="Welcome back"
+        description="Sign in to your Reputation Key account."
+      >
+        <LoginForm {...props} />
+        <div className="mt-6 space-y-1 border-t pt-5 text-sm">
+          <p className="font-semibold">New to Reputation Key?</p>
+          <p className="text-muted-foreground">
+            Open the invitation email from your account admin to create your account.
+          </p>
+        </div>
+      </AuthCard>
+    </AuthScreen>
+  )
+}
 
 export function LoginForm({ mutation, resendVerification }: Props) {
   // The attempt that was just made: the field may be edited afterwards, but the
@@ -55,6 +77,7 @@ export function LoginForm({ mutation, resendVerification }: Props) {
               label="Email"
               id="login-email"
               type="email"
+              leadingIcon={<Mail aria-hidden />}
               placeholder="you@example.com"
               autoComplete="email"
             />
@@ -68,6 +91,8 @@ export function LoginForm({ mutation, resendVerification }: Props) {
               label="Password"
               id="login-password"
               type="password"
+              revealPassword="password"
+              description={<InlineLink to="/reset-password">Forgot password?</InlineLink>}
               placeholder="Enter your password"
               autoComplete="current-password"
             />

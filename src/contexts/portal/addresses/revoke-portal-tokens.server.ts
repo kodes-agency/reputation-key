@@ -7,6 +7,7 @@ import { loadPortalOrThrow } from '../publication/load-accessible-portal.server'
 import { portalTokenRevoked } from '../domain/events'
 import type { PortalCommandStore } from '../publication/portal-command-store-port.server'
 import { nextPortalCommandAt } from '../publication/portal-command-version.server'
+import { NO_ACTIVE_TOKEN, type PortalTokenStatus } from './portal-token-status.server'
 
 export type RevokePortalTokensDeps = Readonly<{
   portalRepo: PortalRepository
@@ -21,7 +22,9 @@ export const revokePortalTokens =
   async (
     input: Readonly<{ portalId: string; reason: string }>,
     ctx: AuthContext,
-  ): Promise<Readonly<{ revoked: number }>> => {
+  ): Promise<
+    Readonly<{ revoked: number; portalRevision: number; tokenStatus: PortalTokenStatus }>
+  > => {
     const portal = await loadPortalOrThrow(deps, ctx, portalId(input.portalId), {
       permission: 'portal.update',
       forbiddenMessage: 'Insufficient permissions to revoke portal tokens',
@@ -35,7 +38,7 @@ export const revokePortalTokens =
       sourceAggregateVersion: revision.toISOString(),
       occurredAt,
     })
-    return deps.commandStore.revokePortalTokens({
+    const { revoked } = await deps.commandStore.revokePortalTokens({
       organizationId: ctx.organizationId,
       propertyId: portal.propertyId,
       portalId: portal.id,
@@ -46,4 +49,9 @@ export const revokePortalTokens =
       occurredAt,
       event,
     })
+    return {
+      revoked,
+      portalRevision: (revoked > 0 ? revision : portal.updatedAt).getTime(),
+      tokenStatus: NO_ACTIVE_TOKEN,
+    }
   }

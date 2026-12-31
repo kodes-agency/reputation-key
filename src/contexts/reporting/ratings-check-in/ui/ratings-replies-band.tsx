@@ -1,8 +1,10 @@
+import { Button } from '#/components/ui/button'
 // "Are you keeping up with replies?": the share of reviews with a reply, the
 // typical time a reply took, and how many were on time against the
 // Organization's reply target. Replies written on Google count. Compare off
 // shows the three numbers on their own.
-import { Reply } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
+import { ProgressBar } from '#/components/ui/progress-bar'
 import { CheckInSection } from '#/components/ui/check-in-section'
 import { READOUT_GRID, ReadoutCell } from '#/components/ui/check-in-parts'
 import type { RatingsCheckIn } from '../contracts'
@@ -25,12 +27,16 @@ function Cell({ cell }: Readonly<{ cell: ReplyCellView }>) {
   )
 }
 
-export function RatingsRepliesBand({ report }: Readonly<{ report: RatingsCheckIn }>) {
+export function RatingsRepliesBand({
+  report,
+  propertyId,
+}: Readonly<{ report: RatingsCheckIn; propertyId: string }>) {
+  const figures = report.replies.status === 'ready' ? report.replies.current : null
   const view = replyBandView(report)
   return (
     <CheckInSection
-      title="Are you keeping up with replies?"
-      icon={<Reply aria-hidden="true" className="size-4" />}
+      title="Replies on Google"
+      layout="report"
       answer={view.answer}
       hint={view.hint}
     >
@@ -41,6 +47,31 @@ export function RatingsRepliesBand({ report }: Readonly<{ report: RatingsCheckIn
           </p>
         ) : (
           <>
+            {figures && figures.reviews > 0 && (
+              <>
+                <ProgressBar
+                  value={figures.replied}
+                  max={figures.reviews}
+                  label="Reviews with a reply"
+                />
+                <div>
+                  <Button variant="link" asChild>
+                    <Link
+                      to="/inbox"
+                      search={{
+                        propertyId,
+                        queue: 'open',
+                        sourceType: 'review',
+                        since: report.period.current.startLocalDate,
+                        until: report.period.current.endLocalDate,
+                      }}
+                    >
+                      Open reviews from this period
+                    </Link>
+                  </Button>
+                </div>
+              </>
+            )}
             <dl className={READOUT_GRID}>
               {view.cells.map((cell) => (
                 <Cell key={cell.label} cell={cell} />

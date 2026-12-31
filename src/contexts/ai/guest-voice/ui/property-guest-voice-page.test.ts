@@ -176,7 +176,7 @@ describe('the body of each state', () => {
     const markup = renderPage({ kind: 'failed', retry: RETRY })
     const { actions, body } = partsOf(markup)
     expect(body).toContain('role="alert"')
-    expect(textOf(body)).toContain('Guest voice couldn’t be loaded.')
+    expect(textOf(body)).toContain('Customer voice couldn’t be loaded.')
     expect(textOf(body)).toContain('Try again')
     expect(actions).toContain('role="combobox"')
     expect(actions).not.toMatch(/<button[^>]*\sdisabled=""/u)
@@ -211,7 +211,7 @@ describe('the body of each state', () => {
       'These figures or your access changed while we were checking them.',
     )
     expect(text).toContain(
-      'Guest voice couldn’t be loaded. These figures or your access changed while we were checking them. Try again, or choose another time range.',
+      'Customer voice couldn’t be loaded. These figures or your access changed while we were checking them. Try again, or choose another time range.',
     )
     expect(text).not.toMatch(/Access to this property changed/u)
     expect(body).toContain('role="alert"')

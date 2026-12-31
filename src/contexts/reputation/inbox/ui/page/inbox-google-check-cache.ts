@@ -1,16 +1,10 @@
-// What the Inbox cache does once "Check on Google" has found the reply.
-//
-// Apart from `inboxCachePolicy` because that file is at its size limit and this
-// is one thing: the close is not part of the check's own transaction, so the
-// item is re-read while it lands.
+// Both Google checks can find a reply before the Inbox worker closes the item.
 
-import type { QueryClient } from '@tanstack/react-query'
+import type { QueryClient, QueryFilters } from '@tanstack/react-query'
 import { inboxKeys } from '#/shared/queries/query-keys'
-import {
-  BULLMQ_ACTIVITY_LAG_MS,
-  invalidateFolderCaches,
-  invalidateHistory,
-} from './inbox-cache-policy'
+
+/** Delay before re-reading data a background job writes shortly after a command. */
+export const BULLMQ_ACTIVITY_LAG_MS = 2500
 
 /**
  * When the item is re-read after a check found the reply on Google. The reply
@@ -25,20 +19,59 @@ export const GOOGLE_REPLY_CLOSE_REREAD_DELAYS_MS: ReadonlyArray<number> = [
   8000,
 ]
 
+// A non-cancelling invalidation joins an existing Retry or Load more. Its
+// response can predate the closure, so give only that query one fresh read.
+// A removed or refused query must stay gone.
+export function refreshAfterPendingReads(qc: QueryClient, filters: QueryFilters) {
+  for (const read of qc.getQueryCache().findAll(filters)) {
+    // An offline append or retry still owns the request it will resume.
+    if (read.state.fetchStatus === 'idle') continue
+    void read.promise?.then(
+      () => {
+        // The immediate and final passes can join the same Load more.
+        if (read.state.status !== 'success' || read.state.fetchStatus !== 'idle') return
+        return qc.invalidateQueries(
+          { predicate: (query) => query === read },
+          { cancelRefetch: false },
+        )
+      },
+      () => undefined,
+    )
+  }
+  void qc.invalidateQueries(filters, { cancelRefetch: false })
+}
+
 /**
  * The item is closing through the event path: re-read it a few times while that
  * lands. The detail read that sees the status change also reaches
  * `inboxCachePolicy.onItemFolderChanged`; the last read's thread and folder
  * invalidation is for the pane that is no longer observing.
  */
-export function rereadAfterGoogleReplyFound(qc: QueryClient, itemId: string): void {
+export function rereadAfterGoogleReplyFound(
+  qc: QueryClient,
+  itemId: string,
+  immediateRead: 'schedule' | 'started' = 'schedule',
+): void {
+  // The publication check already started its own exact read. Later passes
+  // must not cancel that read or a manager's explicit retry.
   const lastDelay = GOOGLE_REPLY_CLOSE_REREAD_DELAYS_MS.at(-1)
   for (const delay of GOOGLE_REPLY_CLOSE_REREAD_DELAYS_MS) {
+    if (delay === 0 && immediateRead === 'started') continue
     setTimeout(() => {
-      qc.invalidateQueries({ queryKey: inboxKeys.detail(itemId), exact: true })
+      const refresh = (filters: QueryFilters) => {
+        if (immediateRead === 'schedule') {
+          void qc.invalidateQueries(filters)
+          return
+        }
+        if (delay === lastDelay) refreshAfterPendingReads(qc, filters)
+        else void qc.invalidateQueries(filters, { cancelRefetch: false })
+      }
+      refresh({ queryKey: inboxKeys.detail(itemId), exact: true })
       if (delay !== lastDelay) return
-      invalidateHistory(qc, itemId)
-      invalidateFolderCaches(qc)
+      refresh({ queryKey: inboxKeys.history(itemId) })
+      refreshAfterPendingReads(qc, { queryKey: inboxKeys.lists() })
+      refresh({ queryKey: inboxKeys.counts() })
+      refresh({ queryKey: inboxKeys.lastVisitCount() })
     }, delay)
   }
 }

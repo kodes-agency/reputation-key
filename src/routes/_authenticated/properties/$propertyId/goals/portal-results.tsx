@@ -1,3 +1,7 @@
+import { z } from 'zod/v4'
+import { goalsLiveQuery } from './-portal-goal-progress'
+import { withRunningFigures } from '#/contexts/reporting/monthly-goals/ui/portal-goal-results-grid-view'
+import { hasFailed, isRetrying } from '#/components/hooks/is-retrying'
 import { useServedNow } from '#/components/hooks/served-clock'
 import { useTenantScope } from '#/shared/hooks/useTenantScope'
 // Keep the results gate at goal.use and goal.update. Load shared reads on demand so no
@@ -25,6 +29,14 @@ const TITLE = 'Portal goal results'
 export const Route = createFileRoute(
   '/_authenticated/properties/$propertyId/goals/portal-results',
 )({
+  validateSearch: z.object({
+    monthResult: z.string().min(1).max(128).optional().catch(undefined),
+    through: z
+      .string()
+      .regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/)
+      .optional()
+      .catch(undefined),
+  }),
   staticData: { page: { title: TITLE, under: 'goals' } },
   // Of the built-in roles only the two interactive manager roles hold
   // `goal.update`, so the Member is answered here.
@@ -53,6 +65,11 @@ function PortalGoalResultsRoute() {
   const members = useQuery({
     ...membersQuery(useTenantScope()),
     enabled: canDo('member.list'),
+    retry: false,
+  })
+  const progress = useQuery({
+    ...goalsLiveQuery(propertyId),
+    enabled: data.programs.some(({ program }) => program.status === 'active'),
     retry: false,
   })
   const { name } = propData.property
@@ -85,7 +102,16 @@ function PortalGoalResultsRoute() {
     <PortalGoalResults
       propertyId={propertyId}
       propertyName={name}
-      matrix={matrix}
+      failure={
+        hasFailed(progress)
+          ? { onRetry: () => void progress.refetch(), retrying: isRetrying(progress) }
+          : undefined
+      }
+      matrix={withRunningFigures(
+        matrix,
+        hasFailed(progress) ? undefined : progress.data?.goals,
+        now,
+      )}
       ended={ended}
       now={now}
       personName={goalPersonNames(members.data?.members)}

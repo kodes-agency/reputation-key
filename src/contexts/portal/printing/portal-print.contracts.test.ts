@@ -21,6 +21,21 @@ describe('downloadPortalPrintInputSchema', () => {
     expect(parse({ languages: ['bg'] }).success).toBe(true)
   })
 
+  it('identifies both versions of a reviewed print, while accepting earlier clients', () => {
+    const reviewedPrint = { liveVersion: 4, codeVersion: 2 }
+    expect(parse({ reviewedPrint }).data?.reviewedPrint).toEqual(reviewedPrint)
+    expect(parse({}).data?.reviewedPrint).toBeUndefined()
+    for (const invalid of [
+      { liveVersion: 4 },
+      { codeVersion: 2 },
+      { ...reviewedPrint, liveVersion: 0 },
+      { ...reviewedPrint, codeVersion: 1.5 },
+      { ...reviewedPrint, address: 'injected' },
+    ]) {
+      expect(parse({ reviewedPrint: invalid }).success).toBe(false)
+    }
+  })
+
   it('takes every piece, orientation, look and printer the kit names', () => {
     for (const piece of ['counter', 'tent', 'small']) {
       expect(parse({ piece }).success).toBe(true)

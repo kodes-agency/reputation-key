@@ -1,4 +1,4 @@
-import { useMemo, useCallback, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useIsMobile } from '#/components/hooks/use-mobile'
 import { useInboxCompactLayout } from '#/contexts/reputation/inbox/ui/page/use-inbox-compact-layout'
 import { useInboxDetail } from '#/contexts/reputation/inbox/ui/use-inbox-detail'
@@ -15,13 +15,9 @@ import type { InboxServerFns } from './types'
 import type { InboxItem } from '#/contexts/reputation/public-api'
 import { mergeInboxCommandItem } from './inbox-cache-policy'
 import { useInboxQueueState } from './use-inbox-queue-state'
+import type { InboxNavigate } from './inbox-state-helpers'
 
-export type InboxPageNav = (o: {
-  to: '.'
-  search: (p: InboxSearchParams) => Partial<InboxSearchParams>
-  /** Replace transient typeahead state instead of growing browser history. */
-  replace?: boolean
-}) => void
+export type InboxPageNav = InboxNavigate
 
 export function useInboxPage(
   orgId: string | undefined,
@@ -40,14 +36,18 @@ export function useInboxPage(
     useInboxQueueState(orgId, search, inboxFns.getInboxQueueCounts)
 
   const {
+    selectedItem,
+    selectedItemId,
+    setPendingNoteId,
+    unavailableItem,
     items,
     nextCursor,
     hasLoadedSuccessfully,
     responseCutoff,
     viewedUpTo,
     totalCount,
+    openReportCount,
     isLoading,
-    isRefreshing,
     error,
     isRetrying,
     selectedIds,
@@ -68,23 +68,19 @@ export function useInboxPage(
     onNavigate,
     inboxFns.getInboxItems,
     canManageReplies,
+    inboxFns.getMatchingReviews,
   )
 
   useInboxVisitStamp({
     organizationId: orgId,
-    enabled: recordInboxVisit,
+    // The reviews behind a Customer voice finding are not the Inbox: reading them
+    // must not mark every new item in the organization as seen.
+    enabled: recordInboxVisit && !search.voice,
     hasLoadedSuccessfully,
     responseCutoff,
     stampLastInboxView: inboxFns.stampLastInboxView,
   })
 
-  // Resolve the selected row from the current query data so status and field
-  // changes cannot leave the detail controller holding a stale object.
-  const selectedItemId = search.itemId
-  const selectedItem = useMemo(
-    () => (selectedItemId ? (items.find((i) => i.id === selectedItemId) ?? null) : null),
-    [items, selectedItemId],
-  )
   // Optimistic list sync after a detail status change (mark-read / escalate /
   // archive): delegates to useInboxState.patchItem, which patches the cached
   // infinite-query pages (update status in-place, or drop if it leaves the filter).
@@ -100,6 +96,7 @@ export function useInboxPage(
 
   const detailState = useInboxDetail(selectedItem, !!selectedItemId, inboxFns, {
     selectedItemId,
+    finding: !!search.voice,
     onItemStatusChanged: handleItemStatusChanged,
   })
   const resolvedSelectedItem = detailState.currentItem ?? selectedItem
@@ -114,8 +111,10 @@ export function useInboxPage(
     setSelectedIds,
   )
 
-  useInboxKeyboardShortcuts({
+  const { dismissDetail, openDetail, listRef } = useInboxKeyboardShortcuts({
     items,
+    queue,
+    routeItemId: search.itemId,
     isMobile,
     selectedItem: resolvedSelectedItem,
     handleRowClick,
@@ -138,13 +137,14 @@ export function useInboxPage(
     shortcutsOpen,
     setShortcutsOpen,
     search,
+    unavailableItem,
     filters,
     items,
     nextCursor,
     totalCount,
+    openReportCount,
     viewedUpTo,
     isLoading,
-    isRefreshing,
     error,
     isRetrying,
     selectedIds,
@@ -152,11 +152,13 @@ export function useInboxPage(
     loadAction,
     loadMore,
     refetch,
-    handleRowClick,
-    closeDetail,
+    listRef,
+    handleRowClick: openDetail,
+    closeDetail: dismissDetail,
     handleBulkDone,
     selectedItem: resolvedSelectedItem,
     detailState,
+    setPendingNoteId,
     composerFocusRef,
     handleToggleSelect: selectionActions.toggleItem,
     handleSelectAll: selectionActions.selectAll,

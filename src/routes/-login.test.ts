@@ -1,13 +1,13 @@
-import { act, Children, createElement, type ComponentProps, type ReactNode } from 'react'
+import { act, createElement, type ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setupHookRoot } from '#/shared/testing/hook-root'
-import type { LoginForm } from '#/contexts/identity/members/ui/login/login-form'
+import type { LoginScreen } from '#/contexts/identity/members/ui/login/login-form'
 import { FormErrorBanner } from '#/components/forms/form-error-banner'
 
 const state = vi.hoisted(() => ({
-  form: undefined as ComponentProps<typeof LoginForm> | undefined,
+  form: undefined as ComponentProps<typeof LoginScreen> | undefined,
   signIn: vi.fn(),
   ensureActiveOrg: vi.fn(),
   destination: vi.fn(),
@@ -30,12 +30,8 @@ vi.mock('#/contexts/identity/server/organizations.registration', () => ({
   resendVerificationEmail: vi.fn(),
 }))
 vi.mock('./-sign-in-destination', () => ({ signInDestination: state.destination }))
-vi.mock('#/components/layout/auth-layout', () => ({
-  AuthCard: ({ children }: { children: ReactNode }) => Children.toArray(children)[0],
-}))
-vi.mock('#/components/ui/inline-link', () => ({ InlineLink: () => null }))
 vi.mock('#/contexts/identity/members/ui/login/login-form', () => ({
-  LoginForm: (props: ComponentProps<typeof LoginForm>) => {
+  LoginScreen: (props: ComponentProps<typeof LoginScreen>) => {
     state.form = props
     return null
   },
@@ -67,7 +63,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   state.signIn.mockResolvedValue({})
   state.ensureActiveOrg.mockResolvedValue(undefined)
-  state.destination.mockResolvedValue('/properties')
+  state.destination.mockResolvedValue({ to: '/properties' })
 })
 
 describe('login continuation', () => {
@@ -96,30 +92,38 @@ describe('login continuation', () => {
   })
 
   it.each([
-    { destination: '/properties', redirect: undefined, to: '/properties' },
-    { destination: '/my', redirect: '/properties', to: '/my' },
-  ])(
-    'enters $to after clearing the old tenant cache',
-    async ({ destination, redirect, to }) => {
-      state.destination.mockResolvedValue(destination)
-      const queryClient = await renderLogin(redirect)
-      queryClient.setQueryData(['previous-tenant'], 'cached')
-      state.navigate.mockImplementationOnce(async () => {
-        expect(queryClient.getQueryData(['previous-tenant'])).toBeUndefined()
-      })
+    { to: '/properties' },
+    { to: '/my' },
+    { to: '/properties/$propertyId', params: { propertyId: 'harbor' } },
+  ])('enters $to after clearing the old tenant cache', async (destination) => {
+    state.destination.mockResolvedValue(destination)
+    const queryClient = await renderLogin()
+    queryClient.setQueryData(['previous-tenant'], 'cached')
+    state.navigate.mockImplementationOnce(async () => {
+      expect(queryClient.getQueryData(['previous-tenant'])).toBeUndefined()
+    })
 
-      await act(async () => {
-        await mutation()(input)
-      })
-      await root.flush()
+    await act(async () => {
+      await mutation()(input)
+    })
+    await root.flush()
 
-      expect(state.signIn).toHaveBeenCalledExactlyOnceWith(input)
-      expect(state.ensureActiveOrg).toHaveBeenCalledOnce()
-      expect(state.invalidate).toHaveBeenCalledOnce()
-      expect(state.navigate).toHaveBeenCalledExactlyOnceWith({ to })
-      expect(state.push).not.toHaveBeenCalled()
-    },
-  )
+    expect(state.signIn).toHaveBeenCalledExactlyOnceWith(input)
+    expect(state.ensureActiveOrg).toHaveBeenCalledOnce()
+    expect(state.invalidate).not.toHaveBeenCalled()
+    expect(state.navigate).toHaveBeenCalledExactlyOnceWith(destination)
+    expect(state.push).not.toHaveBeenCalled()
+  })
+
+  it('preserves the staff results link before selecting a default home', async () => {
+    state.destination.mockResolvedValue('/my')
+    await renderLogin('/my?tab=results&p=staff-2')
+    await act(async () => {
+      await mutation()(input)
+    })
+    expect(state.push).toHaveBeenCalledExactlyOnceWith('/my?tab=results&p=staff-2')
+    expect(state.destination).not.toHaveBeenCalled()
+  })
 
   it('continues to the requested manager address', async () => {
     await renderLogin('/settings/profile')

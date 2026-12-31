@@ -89,7 +89,9 @@ export function PageHeader({
       >
         <div className={cn('space-y-1', titleAside && 'min-w-0 max-md:w-full')}>
           <div className="flex items-center justify-between gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+            <h1 className="font-display text-2xl font-bold tracking-tight md:text-[1.875rem] md:leading-10">
+              {title}
+            </h1>
             {titleAside}
           </div>
           {metaItems.length ? (

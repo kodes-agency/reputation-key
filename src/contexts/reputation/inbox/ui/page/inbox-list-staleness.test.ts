@@ -13,6 +13,7 @@
 // stale time. See `inbox-cache-test-harness.ts`.
 
 import { describe, expect, it, vi } from 'vitest'
+import { onlineManager } from '@tanstack/react-query'
 import {
   createInboxContainer,
   makeInboxItem,
@@ -27,6 +28,10 @@ import {
 import type { InboxServerFns } from './types'
 import { useAddInboxNote } from '../use-add-inbox-note'
 import { useInboxDetail } from '#/contexts/reputation/inbox/ui/use-inbox-detail'
+import { useInboxDetailQueries } from '../use-inbox-detail-queries'
+import { createInboxItemStatusObserver } from '../inbox-item-status-observer'
+import { inboxCachePolicy } from './inbox-cache-policy'
+import { watchInboxAccess } from './inbox-access-policy'
 
 vi.mock('@tanstack/react-router', () => ({
   useRouter: () => ({ navigate: vi.fn() }),
@@ -94,6 +99,231 @@ async function showAgain(fns: InboxServerFns, filters: ListFilters): Promise<num
   await pane.settle()
   return reads
 }
+
+describe('the detail read after a Google check finds a different answer', () => {
+  const id = 'item-x'
+  const key = inboxKeys.detail(id)
+
+  async function openReview() {
+    const fns = seededInboxServer()
+    const getDetail = fns.getInboxItemDetail
+    const read = vi.spyOn(fns, 'getInboxItemDetail')
+    const commands = await openItemX(fns)
+    read.mockClear()
+    const { item } = pane.detail(id)!
+    pane.client.setQueryData(inboxKeys.notes(id), [])
+    const check = () =>
+      inboxCachePolicy.onReplyChanged(pane.client, {
+        kind: 'state_changed',
+        googleCheckOutcome: 'different_reply_on_google',
+        reviewId: item.sourceId,
+        reply: null,
+      })
+    // The mounted observer owns fetching. Snapshot it without starting
+    // another read on every server render.
+    const snapshot = () =>
+      pane.renderHooks(() => useInboxDetailQueries(fns, id, false, item))
+    return { fns, commands, check, snapshot, read, getDetail }
+  }
+
+  it.each([{ code: 'stale_client', status: 409 }, new Error('Unknown server function')])(
+    'offers the retained note before reloading after %o',
+    async (error) => {
+      const { read, check, snapshot, commands } = await openReview()
+      read.mockRejectedValueOnce(error)
+      check()
+      await pane.settle()
+      const recovery = { keepNoteOnRetry: true, canCopyNote: true }
+      expect(snapshot()).toMatchObject(recovery)
+      await commands.assignToColleague()
+      await pane.settle()
+      expect(snapshot()).toMatchObject(recovery)
+      await commands.addNote('Past the desk')
+      await pane.settle()
+      expect(snapshot()).toMatchObject(recovery)
+      snapshot().refetch()
+      await pane.settle()
+      expect(snapshot().canCopyNote).toBe(false)
+    },
+  )
+
+  it('lets a manager copy their draft after a temporary failure even if another read discovers an update', async () => {
+    const { snapshot, read, check } = await openReview()
+    read.mockRejectedValueOnce({ status: 503 })
+    check()
+    await pane.settle()
+    expect(snapshot()).toMatchObject({ keepNoteOnRetry: true, canCopyNote: true })
+    snapshot().refetch()
+    await pane.settle()
+    expect(snapshot().canCopyNote).toBe(false)
+  })
+
+  it.each(['note', 'assignment'])(
+    'keeps Retry when a late %s advances the item after a 503',
+    async (command) => {
+      const { commands, check, snapshot, read, getDetail } = await openReview()
+      read.mockRejectedValueOnce({ status: 503 })
+      check()
+      await pane.settle()
+      expect(snapshot().error).toBeTruthy()
+      if (command === 'note') await commands.addNote('Spoke to the guest')
+      else await commands.assignToColleague()
+      await pane.settle()
+      expect(pane.detail(id)?.item.commandRevision).toBe(2)
+      expect(read).toHaveBeenCalledTimes(1)
+      const interrupted = snapshot()
+      expect(interrupted.error).toBeTruthy()
+      expect(interrupted).toMatchObject({
+        isLoading: false,
+        detail: null,
+        keepNoteOnRetry: true,
+      })
+      const retry = Promise.withResolvers<Awaited<ReturnType<typeof getDetail>>>()
+      read.mockReturnValueOnce(retry.promise)
+      interrupted.refetch()
+      await pane.settle()
+      expect(read).toHaveBeenCalledTimes(2)
+      expect(snapshot()).toMatchObject({
+        isLoading: false,
+        error: interrupted.error,
+        retrying: true,
+      })
+      retry.resolve(await getDetail({ data: { inboxItemId: id } }))
+      await pane.settle()
+      expect(snapshot().detail?.item.commandRevision).toBe(2)
+    },
+  )
+
+  it('keeps an ordinary editor paused only during a recoverable failure on this item', async () => {
+    const { snapshot, read, check } = await openReview()
+    read.mockRejectedValueOnce({ status: 503 })
+    await pane.client.invalidateQueries({ queryKey: key })
+    expect(snapshot()).toMatchObject({ detail: null, pausedReply: { item: { id } } })
+    read.mockRejectedValueOnce({ status: 403 })
+    await pane.client.invalidateQueries({ queryKey: key })
+    expect(snapshot().pausedReply).toBeNull()
+    await pane.client.invalidateQueries({ queryKey: key })
+    expect(snapshot().pausedReply).toBeNull()
+    check()
+    expect(snapshot().pausedReply).toBeNull()
+    await pane.settle()
+  })
+
+  it('does not show an earlier error during a new lookup', async () => {
+    const { check, snapshot, read } = await openReview()
+    read.mockRejectedValueOnce({ status: 503 })
+    await pane.client.invalidateQueries({ queryKey: key })
+    await pane.client.invalidateQueries({ queryKey: key })
+    check()
+    expect(snapshot()).toMatchObject({ isLoading: true, error: null, retrying: false })
+    await pane.settle()
+  })
+
+  it('drops the note and status after a refusal even if a note commit follows', async () => {
+    const { check, snapshot, read } = await openReview()
+    const stop = watchInboxAccess(
+      pane.client,
+      inboxKeys.list(ON_SCREEN),
+      undefined,
+      undefined,
+      id,
+    )
+    try {
+      read.mockRejectedValueOnce({ status: 403 })
+      check()
+      await pane.settle()
+      inboxCachePolicy.onNoteAdded(pane.client, id, 2)
+      expect(snapshot()).toMatchObject({
+        detail: null,
+        keepNoteOnRetry: false,
+        pausedReply: null,
+        polledStatus: undefined,
+      })
+    } finally {
+      stop()
+    }
+  })
+
+  it('keeps an open decision while a failed notes read retries offline', async () => {
+    const { snapshot } = await openReview()
+    const queryKey = inboxKeys.notes(id)
+    pane.client.removeQueries({ queryKey })
+    await pane.client.prefetchQuery({
+      queryKey,
+      queryFn: () => Promise.reject(new Error('Offline')),
+      retry: false,
+    })
+    expect(snapshot().notesRefresh).toBe('failed')
+    try {
+      onlineManager.setOnline(false)
+      snapshot().refetch()
+      await pane.settle()
+      expect(pane.client.getQueryState(queryKey)?.fetchStatus).toBe('paused')
+      expect(snapshot()).toMatchObject({
+        keepNoteOnRetry: true,
+        notesRefresh: 'reading',
+        isLoading: true,
+      })
+    } finally {
+      onlineManager.setOnline(true)
+      await pane.settle()
+    }
+    expect(snapshot().isLoading).toBe(false)
+  })
+
+  it('offers Retry while the detail read is paused offline', async () => {
+    const { check, snapshot } = await openReview()
+    try {
+      onlineManager.setOnline(false)
+      check()
+      await pane.settle()
+      expect(pane.client.getQueryState(key)?.fetchStatus).toBe('paused')
+      expect(snapshot().error).toBeTruthy()
+      expect(snapshot().canCopyNote).toBe(true)
+      expect(snapshot().isLoading).toBe(false)
+    } finally {
+      onlineManager.setOnline(true)
+      await pane.settle()
+    }
+  })
+
+  it('refreshes history and folders when the list response arrives before closure', async () => {
+    const { fns, check, snapshot, read } = await openReview()
+    const history = vi.spyOn(fns, 'getInboxItemHistory')
+    pane.mount({
+      queryKey: inboxKeys.history(id),
+      queryFn: () => fns.getInboxItemHistory({ data: { inboxItemId: id } }),
+    })
+    const observer = createInboxItemStatusObserver()
+    const observe = () => {
+      if (observer.observe({ itemId: id, status: snapshot().polledStatus }))
+        inboxCachePolicy.onItemFolderChanged(pane.client, id)
+    }
+    observe()
+    const release =
+      Promise.withResolvers<Awaited<ReturnType<typeof fns.getInboxItemDetail>>>()
+    read.mockReturnValueOnce(release.promise)
+    check()
+    await pane.settle()
+    expect(snapshot().detail).toBeNull()
+    expect(snapshot().isLoading).toBe(true)
+    expect(snapshot().polledStatus).toBe('open')
+    observe()
+    expect(pane.rows(ON_SCREEN).some((row) => row.id === id)).toBe(true)
+    expect(history).toHaveBeenCalledTimes(1)
+    const closed = createInboxContainer()
+    closed.seed([{ ...pane.detail(id)!.item, status: 'closed' }])
+    const after = makeInboxFns(closed)
+    vi.spyOn(fns, 'getInboxItems').mockImplementation(after.getInboxItems)
+    release.resolve(await after.getInboxItemDetail({ data: { inboxItemId: id } }))
+    await pane.settle()
+    expect(snapshot().polledStatus).toBe('closed')
+    observe()
+    await pane.settle()
+    expect(history).toHaveBeenCalledTimes(2)
+    expect(pane.rows(ON_SCREEN).some((row) => row.id === id)).toBe(false)
+  })
+})
 
 describe('a note on an item, and the queues that are cached but not on screen', () => {
   it('still re-reads a queue a status command had marked stale', async () => {

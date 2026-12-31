@@ -1,0 +1,23 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="390" height="250" viewBox="0 0 390 250" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Arches &#226;&#128;&#162; app motif" clip-path="url(#clip0_0_62)">
+<path id="Vector" d="M85 250V122C85 92.8262 96.5893 64.8473 117.218 44.2183C137.847 23.5893 165.826 12 195 12C224.174 12 252.153 23.5893 272.782 44.2183C293.411 64.8473 305 92.8262 305 122V250" stroke="url(#paint0_linear_0_62)"/>
+<path id="Vector_2" d="M101 250V126C101 101.07 110.904 77.1604 128.532 59.532C146.16 41.9035 170.07 32 195 32C219.93 32 243.84 41.9035 261.468 59.532C279.096 77.1604 289 101.07 289 126V250" stroke="url(#paint1_linear_0_62)"/>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_62" x1="195" y1="12" x2="195" y2="250" gradientUnits="userSpaceOnUse">
+<stop stop-color="#F2D299" stop-opacity="0.53"/>
+<stop offset="0.44" stop-color="#F2D299" stop-opacity="0.25"/>
+<stop offset="0.84" stop-color="#F2D299" stop-opacity="0"/>
+<stop offset="1" stop-color="#F2D299" stop-opacity="0"/>
+</linearGradient>
+<linearGradient id="paint1_linear_0_62" x1="195" y1="32" x2="195" y2="250" gradientUnits="userSpaceOnUse">
+<stop stop-color="#F2D299" stop-opacity="0.23"/>
+<stop offset="0.44" stop-color="#F2D299" stop-opacity="0.11"/>
+<stop offset="0.84" stop-color="#F2D299" stop-opacity="0"/>
+<stop offset="1" stop-color="#F2D299" stop-opacity="0"/>
+</linearGradient>
+<clipPath id="clip0_0_62">
+<rect width="390" height="250" fill="white"/>
+</clipPath>
+</defs>
+</svg>

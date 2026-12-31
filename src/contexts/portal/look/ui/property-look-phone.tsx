@@ -8,13 +8,16 @@ import { RegionError } from '#/components/ui/region-error'
 import { Skeleton } from '#/components/ui/skeleton'
 import { GUEST_LOCALE_METADATA } from '#/shared/domain/guest-locale'
 import { PHONE_SCALE } from '#/components/features/portal/portal-preview/portal-preview-stage'
-import { ARRIVAL_STATE } from '#/components/features/portal/portal-preview/portal-preview-states'
 import { PreviewGuestPage } from '#/components/features/portal/portal-preview/preview-guest-page'
 import {
   PreviewPhone,
   phoneFrameSize,
 } from '#/components/features/portal/portal-preview/preview-phone'
-import { previewBrandOf, type PreviewMedia } from './property-look-preview-brand'
+import {
+  previewBrandOf,
+  previewPresentationOf,
+  type PreviewMedia,
+} from './property-look-preview-brand'
 import type { LookDraft } from './property-look-rules'
 import type { PreviewPortal, PropertyLookPreviewData } from './use-property-look-preview'
 
@@ -65,16 +68,18 @@ export function PropertyLookPhone({
       </div>
     )
   }
+  const { initial } = data
   return (
     <div className="flex flex-col items-center gap-3">
       <PreviewPhone
         scale={scale}
-        label={`Preview of the guest page: ${portal.name}, arrival`}
+        label={`Preview of the guest page: ${portal.name}, ${initial.state.phase === 'arrival' ? 'arrival' : initial.name}`}
       >
         <div inert>
           <PreviewGuestPage
             experience={{
               ...experience,
+              presentation: previewPresentationOf(experience, draft, portal.sources),
               brand: previewBrandOf(
                 experience.brand,
                 draft,
@@ -86,12 +91,14 @@ export function PropertyLookPhone({
             copy={copy.data}
             locale={locale}
             hasLanguageChip={preview.locales.length > 1}
-            state={ARRIVAL_STATE}
+            state={initial.state}
+            googleReviewAvailable={preview.googleReviewAvailable}
           />
         </div>
       </PreviewPhone>
       <p className="text-center text-sm text-muted-foreground" aria-live="polite">
-        Draft look · {portal.name} · Arrival · {GUEST_LOCALE_METADATA[locale].englishName}
+        Draft look · {portal.name} · {initial.label} ·{' '}
+        {GUEST_LOCALE_METADATA[locale].englishName}
       </p>
     </div>
   )

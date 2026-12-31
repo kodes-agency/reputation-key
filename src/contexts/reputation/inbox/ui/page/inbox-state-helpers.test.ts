@@ -81,6 +81,49 @@ describe('selectedItemDeparture', () => {
     ).toBe('keep')
   })
 
+  it('keeps a reopened review selected when it moves from Waiting to Needs reply', () => {
+    const reopened = detailState({
+      reply: {
+        ...reply('published', 'published')!,
+        publishedBeforeReopen: true,
+      } as InboxItemDetailResult['reply'],
+    })
+    expect(selectedItemDeparture('waiting', reopened, LIST_READ_AT)).toBe('keep')
+    expect(selectedItemDeparture('reply', reopened, LIST_READ_AT)).toBe('close')
+  })
+
+  it('keeps Waiting open while a deleted edit is reloaded beside its old live reply', () => {
+    const live = detailState({
+      reply: {
+        kind: 'google_observation',
+        status: 'published',
+        source: 'google_sync',
+      } as InboxItemDetailResult['reply'],
+    })
+    expect(selectedItemDeparture('waiting', live, LIST_READ_AT)).toBe('keep')
+    expect(selectedItemDeparture('reply', live, LIST_READ_AT)).toBe('close')
+    const interrupted = { ...live, status: 'error' as const, error: { status: 503 } }
+    expect(selectedItemDeparture('waiting', interrupted, LIST_READ_AT)).toBe('keep')
+    const denied = { ...interrupted, error: { status: 403 } }
+    expect(selectedItemDeparture('waiting', denied, LIST_READ_AT)).toBe('close')
+  })
+
+  it('keeps a moved ambiguous reply through a temporary failure after a Google check', () => {
+    const interrupted = detailState({
+      reply: reply('publish_failed', 'ambiguous'),
+      status: 'error',
+      error: { status: 503 },
+    })
+    const departure = selectedItemDeparture('waiting', interrupted, LIST_READ_AT)
+    expect(departure).toBe('keep')
+    expect(selectedItemPresenceAction('item-1', 'item-1', false, [], departure)).toBe(
+      'keep',
+    )
+    expect(selectedItemDeparture('reply', interrupted, LIST_READ_AT)).toBe('close')
+    const denied = { ...interrupted, error: { status: 403 } }
+    expect(selectedItemDeparture('waiting', denied, LIST_READ_AT)).toBe('close')
+  })
+
   it('closes on a detail read that failed after a good read (access lost)', () => {
     const failed = detailState({ reply: reply('approved', 'requested'), status: 'error' })
 

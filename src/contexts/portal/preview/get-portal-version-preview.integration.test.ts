@@ -66,6 +66,7 @@ async function setup(options: Options = {}) {
   await world.seedMedia(options.assets ?? [])
   const mediaRepo = createPortalMediaAssetRepository(getDb())
   const useCase = getPortalVersionPreview({
+    propertyGoogleReviewDestinationApi: { getGoogleReviewDestination: async () => null },
     portalRepo,
     mediaRepo,
     staffPublicApi: staffApi(options.accessible ?? null),

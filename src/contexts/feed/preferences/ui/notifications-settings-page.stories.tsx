@@ -1,153 +1,34 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
-import { toast } from 'sonner'
 import type {
-  EffectiveNotificationSettings,
   NotificationPreference,
   NotificationPropertyDeliveryWindow,
 } from '#/contexts/feed/public-api'
-import type { Action } from '#/components/hooks/use-action'
-import { Toaster } from '#/components/ui/sonner'
+import { settingsStoryLayout } from './notification-settings.stories.layout'
 import { NotificationsSettingsPage } from './notifications-settings-page'
-
-const PROPERTY_ID = '10000000-0000-4000-8000-000000000001'
-const OTHER_PROPERTY_ID = '10000000-0000-4000-8000-000000000002'
-const THIRD_PROPERTY_ID = '10000000-0000-4000-8000-000000000003'
-
-const properties = [
-  { id: PROPERTY_ID, name: 'Harbor & Pine — a deliberately long name for narrow shells' },
-  { id: OTHER_PROPERTY_ID, name: 'Second Property' },
-]
-
-const preference = (
-  overrides: Partial<NotificationPreference> & Pick<NotificationPreference, 'category'>,
-): NotificationPreference =>
-  ({
-    id: `pref-${overrides.category}-${overrides.channel ?? 'email'}`,
-    userId: 'user-story',
-    organizationId: 'org-story',
-    propertyId: PROPERTY_ID,
-    channel: 'email',
-    enabled: true,
-    cadence: 'daily',
-    createdAt: new Date('2026-08-01T00:00:00.000Z'),
-    updatedAt: new Date('2026-08-01T00:00:00.000Z'),
-    ...overrides,
-  }) as unknown as NotificationPreference
-
-const preferences: readonly NotificationPreference[] = [
-  preference({ category: 'workflow_collaboration', channel: 'in_app', enabled: true }),
-  preference({ category: 'workflow_collaboration', channel: 'email', enabled: false }),
-  preference({ category: 'recognition', channel: 'email', cadence: 'daily' }),
-  preference({ category: 'portal_goals', channel: 'email', cadence: 'daily' }),
-]
-
-/** No quiet hours and no bypass: what a person who never chose either has. */
-const OPEN_WINDOW = {
-  quietHoursStart: null,
-  quietHoursEnd: null,
-  urgentBypassEnabled: false,
-} as const
-
-const userSettings: EffectiveNotificationSettings = {
-  locale: 'en-GB',
-  timezone: 'Europe/Sofia',
-  timezoneSource: 'user',
-  ...OPEN_WINDOW,
-}
-
-/** A user who never saved anything: delivery runs on the Organization's zone. */
-const organizationSettings: EffectiveNotificationSettings = {
-  locale: 'en',
-  timezone: 'Europe/Sofia',
-  timezoneSource: 'organization',
-  ...OPEN_WINDOW,
-}
-
-type PreferenceInput = Readonly<{
-  data: Readonly<{
-    propertyId: string
-    category: NotificationPreference['category']
-    channel: NotificationPreference['channel']
-    enabled: boolean
-    cadence: NotificationPreference['cadence']
-    applyToAllProperties?: boolean
-  }>
-}>
-
-/** One Property's own settings for a category, removed so it follows the default. */
-type ResetInput = Readonly<{
-  data: Readonly<{ propertyId: string; category: NotificationPreference['category'] }>
-}>
-
-type QuietHoursInput = Readonly<{
-  data: Readonly<{
-    propertyId?: string
-    follow?: boolean
-    quietHoursStart?: string | null
-    quietHoursEnd?: string | null
-    urgentBypassEnabled?: boolean
-  }>
-}>
-
-/** `Action` is a callable with mutation state attached; mirror that shape. */
-const asAction = <TInput, TOutput>(
-  implementation: (input: TInput) => Promise<TOutput>,
-): Action<TInput, TOutput> =>
-  Object.assign(implementation, {
-    isPending: false,
-    error: null,
-    isSuccess: false,
-    data: null,
-  }) as Action<TInput, TOutput>
-
-const updatePreferenceMock = fn(async (input: PreferenceInput) =>
-  preference({ category: input.data.category, channel: input.data.channel }),
-)
-const resetPropertyCategoryMock = fn(async (_input: ResetInput): Promise<void> => {})
-const updateQuietHoursMock = fn(async (_input: QuietHoursInput) => userSettings)
-const updatePreference = asAction(updatePreferenceMock)
-const resetPropertyCategory = asAction(resetPropertyCategoryMock)
-const updateQuietHours = asAction(updateQuietHoursMock)
-
-const setPropertyId = fn()
-const retryEmailAvailability = fn()
+import {
+  PROPERTY_ID,
+  OTHER_PROPERTY_ID,
+  properties,
+  preference,
+  preferences,
+  userSettings,
+  organizationSettings,
+  asAction,
+  updatePreferenceMock,
+  updateQuietHoursMock,
+  retryEmailAvailability,
+  override,
+  type PreferenceInput,
+  settingsArgs,
+} from './notification-settings.stories.fixtures'
 
 const meta = {
   title: 'Settings/NotificationsSettingsPage',
   component: NotificationsSettingsPage,
-  parameters: { layout: 'fullscreen' },
-  // Sonner's store outlives a story, and a Toaster that mounts replays every
-  // toast still showing, so one story's toast would reappear in the next.
-  beforeEach: () => {
-    toast.dismiss()
-  },
-  decorators: [
-    (Story) => (
-      <>
-        <div className="max-w-3xl p-4">
-          <Story />
-        </div>
-        {/* The app's toaster: what a default or a reset did must be seen. */}
-        <Toaster />
-      </>
-    ),
-  ],
-  args: {
-    properties,
-    preferences,
-    categoryDefaults: [],
-    propertyWindows: [],
-    userSettings,
-    propertyId: PROPERTY_ID,
-    emailAvailability: 'allowed',
-    retryEmailAvailability,
-    setPropertyId,
-    updatePreference,
-    resetPropertyCategory,
-    updateQuietHours,
-  },
+  ...settingsStoryLayout,
+  args: settingsArgs,
 } satisfies Meta<typeof NotificationsSettingsPage>
 
 export default meta
@@ -206,11 +87,12 @@ export const EachGoalHasItsOwnRow: Story = {
     // The Google rating goal's row comes first, the portal goals' right after.
     const headings = canvas
       .getAllByRole('heading', { level: 3 })
+      .filter((h) => h.closest('fieldset')?.getAttribute('aria-labelledby') === h.id)
       .map((h) => h.textContent)
     expect(headings.slice(-3)).toEqual([
       'Google rating goal',
       'Portal goals',
-      'Guest voice summary',
+      'Customer voice summary',
     ])
     expect(canvas.queryByText(/past awards/i)).toBeNull()
   },
@@ -319,16 +201,14 @@ export const GuestVoiceSummaryIsOptIn: Story = {
   play: async ({ canvasElement }) => {
     updatePreferenceMock.mockClear()
     const canvas = within(canvasElement)
-    const row = within(canvas.getByRole('group', { name: 'Guest voice summary' }))
+    const row = within(canvas.getByRole('group', { name: 'Customer voice summary' }))
 
+    expect(row.getByText(/Weekly highlights and a monthly recap/)).toBeVisible()
     expect(
-      row.getByText(/Mondays at 8:00: what to fix first, what guests love/),
-    ).toBeVisible()
-    expect(
-      canvas.getByRole('switch', { name: 'Guest voice summary: In-app' }),
+      canvas.getByRole('switch', { name: 'Customer voice summary: In-app' }),
     ).not.toBeChecked()
     expect(
-      canvas.getByRole('switch', { name: 'Guest voice summary: Email' }),
+      canvas.getByRole('switch', { name: 'Customer voice summary: Email' }),
     ).not.toBeChecked()
     // One message on its Monday morning: nothing to choose, and it says when.
     expect(
@@ -341,7 +221,7 @@ export const GuestVoiceSummaryIsOptIn: Story = {
     ).toBeVisible()
 
     await userEvent.click(
-      canvas.getByRole('switch', { name: 'Guest voice summary: Email' }),
+      canvas.getByRole('switch', { name: 'Customer voice summary: Email' }),
     )
 
     await waitFor(() => expect(updatePreferenceMock).toHaveBeenCalledOnce())
@@ -465,7 +345,7 @@ export const EveryControlNamesItsCategory: Story = {
     ).toBeInTheDocument()
     // Quiet hours are the person's one setting now, so they are named once,
     // not once per category (ADR 0046, amended 2026-09-23).
-    expect(canvas.getAllByLabelText(/Quiet from/)).toHaveLength(1)
+    expect(canvas.getByRole('button', { name: 'Use different hours here' })).toBeVisible()
     expect(canvas.queryByLabelText(/Action needed: Quiet from/)).toBeNull()
   },
 }
@@ -501,6 +381,15 @@ export const QuietHoursRunOnTheOrganizationClock: Story = {
   },
 }
 
+async function enterPersonalQuietHours(
+  canvas: ReturnType<typeof within>,
+  start: string,
+  end: string,
+) {
+  await userEvent.type(canvas.getByLabelText('Your quiet hours: Quiet from'), start)
+  await userEvent.type(canvas.getByLabelText('Your quiet hours: quiet hours until'), end)
+}
+
 /**
  * One window, saved once, for every property. It used to live on every
  * (property, category, channel) row: about sixty saves to stop 03:00 email for
@@ -508,14 +397,11 @@ export const QuietHoursRunOnTheOrganizationClock: Story = {
  * split the one daily digest in two.
  */
 export const PersonalQuietHoursCoverEveryProperty: Story = {
+  args: { propertyId: '' },
   play: async ({ canvasElement }) => {
     updateQuietHoursMock.mockClear()
     const canvas = within(canvasElement)
-    await userEvent.type(canvas.getByLabelText('Your quiet hours: Quiet from'), '22:00')
-    await userEvent.type(
-      canvas.getByLabelText('Your quiet hours: quiet hours until'),
-      '07:00',
-    )
+    await enterPersonalQuietHours(canvas, '22:00', '07:00')
     await userEvent.click(
       canvas.getByRole('button', { name: 'Save quiet hours for Your quiet hours' }),
     )
@@ -533,13 +419,10 @@ export const PersonalQuietHoursCoverEveryProperty: Story = {
 }
 
 export const QuietHoursNeedTwoDifferentTimes: Story = {
+  args: { propertyId: '' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.type(canvas.getByLabelText('Your quiet hours: Quiet from'), '22:00')
-    await userEvent.type(
-      canvas.getByLabelText('Your quiet hours: quiet hours until'),
-      '22:00',
-    )
+    await enterPersonalQuietHours(canvas, '22:00', '22:00')
     // Delivery reads equal times as no quiet hours at all.
     expect(
       canvas.getByRole('button', { name: 'Save quiet hours for Your quiet hours' }),
@@ -551,6 +434,7 @@ export const QuietHoursNeedTwoDifferentTimes: Story = {
 /** Reset puts the saved window back, and shows only once a time was edited. */
 export const QuietHoursResetPutsTheSavedWindowBack: Story = {
   args: {
+    propertyId: '',
     userSettings: { ...userSettings, quietHoursStart: '22:00', quietHoursEnd: '07:00' },
   },
   play: async ({ canvasElement }) => {
@@ -572,14 +456,13 @@ export const QuietHoursResetPutsTheSavedWindowBack: Story = {
  * actions and not also a toast.
  */
 export const QuietHoursRefusalIsABannerNotAToast: Story = {
-  args: { updateQuietHours: asAction(async () => Promise.reject(new Error('refused'))) },
+  args: {
+    propertyId: '',
+    updateQuietHours: asAction(async () => Promise.reject(new Error('refused'))),
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.type(canvas.getByLabelText('Your quiet hours: Quiet from'), '22:00')
-    await userEvent.type(
-      canvas.getByLabelText('Your quiet hours: quiet hours until'),
-      '07:00',
-    )
+    await enterPersonalQuietHours(canvas, '22:00', '07:00')
     await userEvent.click(
       canvas.getByRole('button', { name: 'Save quiet hours for Your quiet hours' }),
     )
@@ -589,16 +472,27 @@ export const QuietHoursRefusalIsABannerNotAToast: Story = {
   },
 }
 
-const override: NotificationPropertyDeliveryWindow = {
-  propertyId: PROPERTY_ID,
-  userId: 'user-story',
-  organizationId: 'org-story',
-  quietHoursStart: '00:00',
-  quietHoursEnd: '06:00',
-  urgentBypassEnabled: false,
-  createdAt: new Date('2026-08-01T00:00:00.000Z'),
-  updatedAt: new Date('2026-08-01T00:00:00.000Z'),
-} as unknown as NotificationPropertyDeliveryWindow
+export const ChangeOnlyUrgentEmail: Story = {
+  args: {
+    userSettings: {
+      ...userSettings,
+      quietHoursStart: '00:00',
+      quietHoursEnd: '06:00',
+      urgentBypassEnabled: true,
+    },
+    propertyWindows: [override],
+  },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      within(canvasElement).getByRole('button', { name: 'Follow my quiet hours here' }),
+    )
+    const review = await within(document.body).findByRole('alertdialog')
+    expect(review).toHaveTextContent('keep 00:00–06:00 and follow future changes')
+    expect(review).toHaveTextContent(
+      'Urgent email during quiet hours changes from held to allowed.',
+    )
+  },
+}
 
 export const OnePropertyCanOverrideTheWindow: Story = {
   args: {
@@ -617,9 +511,25 @@ export const OnePropertyCanOverrideTheWindow: Story = {
       canvas.getByRole('button', { name: 'Follow my quiet hours here' }),
     )
 
+    const review = await within(document.body).findByRole('alertdialog')
+    expect(review).toHaveTextContent('from 00:00–06:00 to 22:00–07:00')
+    expect(review).toHaveTextContent('Urgent email during quiet hours stays held.')
+    expect(updateQuietHoursMock).not.toHaveBeenCalled()
+    await userEvent.click(
+      within(review).getByRole('button', { name: 'Use my quiet hours' }),
+    )
     await waitFor(() => expect(updateQuietHoursMock).toHaveBeenCalledOnce())
     expect(updateQuietHoursMock).toHaveBeenCalledWith({
-      data: { propertyId: PROPERTY_ID, follow: true },
+      data: {
+        propertyId: PROPERTY_ID,
+        follow: true,
+        reviewed: {
+          updatedAt: override.updatedAt.toISOString(),
+          quietHoursStart: '22:00',
+          quietHoursEnd: '07:00',
+          urgentBypassEnabled: false,
+        },
+      },
     })
   },
 }
@@ -645,7 +555,11 @@ export const FollowingAgainIsKeptWhenTheSaveFails: Story = {
       canvas.getByRole('button', { name: 'Follow my quiet hours here' }),
     )
 
-    await expectToast("Couldn't update quiet hours. Try again.")
+    const dialog = within(await within(document.body).findByRole('alertdialog'))
+    await userEvent.click(dialog.getByRole('button', { name: 'Use my quiet hours' }))
+    expect(await dialog.findByText(/0 of 1 changes saved/)).toBeVisible()
+    await userEvent.click(dialog.getByRole('button', { name: 'Close' }))
+    await expectNoDialog()
     // Still the Property's own answer, with its own times.
     expect(canvas.getByLabelText(`${property}: Quiet from`)).toHaveValue('00:00')
     expect(
@@ -732,347 +646,6 @@ export const SwitchingPropertyShowsItsOwnOverride: Story = {
       ).toBeVisible(),
     )
     expect(canvas.queryByText(/Follows your quiet hours/)).toBeNull()
-  },
-}
-
-/** The toast carrying `message`, once it has entered (sonner animates it in). */
-async function expectToast(message: string): Promise<void> {
-  const text = await within(document.body).findByText(message)
-  await waitFor(() => expect(text).toBeVisible())
-}
-
-const expectNoDialog = () =>
-  waitFor(() => expect(within(document.body).queryByRole('alertdialog')).toBeNull())
-
-const MAKE_WORKFLOW_DEFAULT = 'Workflow and collaboration: Make this my default'
-const DEFAULT_SAVED = 'Now your default for every property without its own setting'
-
-/**
- * Both of Workflow's channels saved as the person's default, in-app first,
- * each with the answer this property shows: in-app on, email off.
- */
-function expectWorkflowSavedAsDefault() {
-  expect(updatePreferenceMock).toHaveBeenCalledTimes(2)
-  expect(updatePreferenceMock).toHaveBeenNthCalledWith(1, {
-    data: expect.objectContaining({
-      propertyId: PROPERTY_ID,
-      category: 'workflow_collaboration',
-      channel: 'in_app',
-      enabled: true,
-      applyToAllProperties: true,
-    }),
-  })
-  expect(updatePreferenceMock).toHaveBeenNthCalledWith(2, {
-    data: expect.objectContaining({
-      propertyId: PROPERTY_ID,
-      category: 'workflow_collaboration',
-      channel: 'email',
-      enabled: false,
-      applyToAllProperties: true,
-    }),
-  })
-}
-
-/**
- * The gap this closes: a Property added or reassigned after the person
- * configured everything else had no row at all and fell through to the
- * versioned defaults — urgent email, immediately, at 03:00. The answer here
- * becomes the person's default, both channels, and nothing is asked. No other
- * property has a setting of its own, so there is nothing to reset either.
- */
-export const MakesACategoryMyDefault: Story = {
-  play: async ({ canvasElement }) => {
-    updatePreferenceMock.mockClear()
-    resetPropertyCategoryMock.mockClear()
-    const canvas = within(canvasElement)
-    const button = canvas.getByRole('button', { name: MAKE_WORKFLOW_DEFAULT })
-    // It says what a property without its own setting gets, so it is not a leap.
-    expect(button).toHaveAccessibleDescription(
-      'A new property gets in-app on, email off.',
-    )
-    expect(
-      canvas.queryByRole('button', { name: /^Workflow and collaboration: Reset / }),
-    ).toBeNull()
-
-    await userEvent.click(button)
-    expect(within(document.body).queryByRole('alertdialog')).toBeNull()
-    await expectToast(DEFAULT_SAVED)
-    expectWorkflowSavedAsDefault()
-    expect(resetPropertyCategoryMock).not.toHaveBeenCalled()
-  },
-}
-
-/**
- * With one property there is nobody else to apply it to, but the default is
- * still what the next property gets. The button used to be dimmed here.
- */
-export const OnePropertyCanStillMakeADefault: Story = {
-  args: { properties: properties.slice(0, 1) },
-  play: async ({ canvasElement }) => {
-    updatePreferenceMock.mockClear()
-    const button = within(canvasElement).getByRole('button', {
-      name: MAKE_WORKFLOW_DEFAULT,
-    })
-    expect(button).toBeEnabled()
-
-    await userEvent.click(button)
-    await expectToast(DEFAULT_SAVED)
-    expectWorkflowSavedAsDefault()
-  },
-}
-
-/** A row `propertyId` has of its own, which a default leaves alone (D7). */
-const preferenceAt = (
-  propertyId: string,
-  overrides: Partial<NotificationPreference> & Pick<NotificationPreference, 'category'>,
-): NotificationPreference =>
-  ({
-    ...preference(overrides),
-    id: `pref-${propertyId}-${overrides.category}-${overrides.channel ?? 'email'}`,
-    propertyId,
-  }) as unknown as NotificationPreference
-
-/** Workflow in-app switched off at Second Property, as a mute from the bell leaves it. */
-const mutedAtSecondProperty: readonly NotificationPreference[] = [
-  ...preferences,
-  preferenceAt(OTHER_PROPERTY_ID, {
-    category: 'workflow_collaboration',
-    channel: 'in_app',
-    enabled: false,
-  }),
-]
-
-/**
- * D7: exceptions stay when a default changes. Making a default used to replace
- * every other property's own setting, a mute from the bell included; now it
- * leaves them as they are, says which, and asks nothing.
- */
-export const MakingADefaultKeepsAMute: Story = {
-  args: { preferences: mutedAtSecondProperty },
-  play: async ({ canvasElement }) => {
-    updatePreferenceMock.mockClear()
-    resetPropertyCategoryMock.mockClear()
-    const button = within(canvasElement).getByRole('button', {
-      name: MAKE_WORKFLOW_DEFAULT,
-    })
-    expect(button).toHaveAccessibleDescription(
-      'A new property gets in-app on, email off. Second Property keeps its own setting, including a mute from the notification bell.',
-    )
-
-    await userEvent.click(button)
-    expect(within(document.body).queryByRole('alertdialog')).toBeNull()
-    await expectToast(DEFAULT_SAVED)
-    expectWorkflowSavedAsDefault()
-    expect(resetPropertyCategoryMock).not.toHaveBeenCalled()
-  },
-}
-
-/**
- * Ending another property's own setting is a choice of its own, and it asks
- * first: the question names the property and the mute it would undo. Keeping
- * them changes nothing.
- */
-export const ResettingAMuteAsksFirst: Story = {
-  args: { preferences: mutedAtSecondProperty },
-  play: async ({ canvasElement }) => {
-    updatePreferenceMock.mockClear()
-    resetPropertyCategoryMock.mockClear()
-    const reset = within(canvasElement).getByRole('button', {
-      name: 'Workflow and collaboration: Reset it to my default',
-    })
-    expect(reset).toHaveTextContent('Reset it to my default')
-
-    await userEvent.click(reset)
-    const dialog = await within(document.body).findByRole('alertdialog', {
-      name: 'Reset 1 property to your default?',
-    })
-    expect(dialog).toHaveAccessibleDescription(
-      'Second Property loses its own workflow and collaboration settings, including a mute from the notification bell, and follows your default instead.',
-    )
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Keep them' }))
-    await expectNoDialog()
-    expect(resetPropertyCategoryMock).not.toHaveBeenCalled()
-    expect(updatePreferenceMock).not.toHaveBeenCalled()
-  },
-}
-
-const threeProperties = [...properties, { id: THIRD_PROPERTY_ID, name: 'Lakeside Lodge' }]
-
-/** Workflow email set differently at Second Property and Lakeside Lodge; neither is a mute. */
-const setAtTwoOtherProperties: readonly NotificationPreference[] = [
-  ...preferences,
-  preferenceAt(OTHER_PROPERTY_ID, {
-    category: 'workflow_collaboration',
-    channel: 'email',
-  }),
-  preferenceAt(THIRD_PROPERTY_ID, {
-    category: 'workflow_collaboration',
-    channel: 'email',
-    cadence: 'immediate',
-  }),
-]
-
-const RESET_BOTH_OTHERS = 'Workflow and collaboration: Reset them to my default'
-
-/** Presses Workflow's reset and returns the question it asks about both. */
-async function askToResetBothOthers(canvasElement: HTMLElement): Promise<HTMLElement> {
-  await userEvent.click(
-    within(canvasElement).getByRole('button', { name: RESET_BOTH_OTHERS }),
-  )
-  return within(document.body).findByRole('alertdialog', {
-    name: 'Reset 2 properties to your default?',
-  })
-}
-
-/** Confirmed, every listed property is reset, one request apiece, and nothing else. */
-export const ResetsEachListedPropertyOnceConfirmed: Story = {
-  args: { properties: threeProperties, preferences: setAtTwoOtherProperties },
-  play: async ({ canvasElement }) => {
-    updatePreferenceMock.mockClear()
-    resetPropertyCategoryMock.mockClear()
-    const canvas = within(canvasElement)
-    // Both are named beneath the default, which keeps them.
-    expect(
-      canvas.getByRole('button', { name: MAKE_WORKFLOW_DEFAULT }),
-    ).toHaveAccessibleDescription(
-      'A new property gets in-app on, email off. Second Property and Lakeside Lodge keep their own setting.',
-    )
-    expect(canvas.getByRole('button', { name: RESET_BOTH_OTHERS })).toHaveTextContent(
-      'Reset them to my default',
-    )
-
-    const dialog = await askToResetBothOthers(canvasElement)
-    expect(dialog).toHaveAccessibleDescription(
-      'Second Property and Lakeside Lodge lose their own workflow and collaboration settings and follow your default instead.',
-    )
-    expect(resetPropertyCategoryMock).not.toHaveBeenCalled()
-
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Reset' }))
-    await expectToast('2 properties now follow your default')
-    // One request per listed property; the property in view is not one of them.
-    expect(resetPropertyCategoryMock).toHaveBeenCalledTimes(2)
-    expect(resetPropertyCategoryMock).toHaveBeenNthCalledWith(1, {
-      data: { propertyId: OTHER_PROPERTY_ID, category: 'workflow_collaboration' },
-    })
-    expect(resetPropertyCategoryMock).toHaveBeenNthCalledWith(2, {
-      data: { propertyId: THIRD_PROPERTY_ID, category: 'workflow_collaboration' },
-    })
-    expect(updatePreferenceMock).not.toHaveBeenCalled()
-    await expectNoDialog()
-  },
-}
-
-/** Resets Second Property, then fails at Lakeside Lodge, as a dropped connection would. */
-const resetThenFailMock = fn(async (input: ResetInput): Promise<void> => {
-  if (input.data.propertyId === THIRD_PROPERTY_ID) throw new Error('Failed to fetch')
-})
-
-/**
- * A reset that fails part-way has already reset the properties before it, so
- * it has to say what happened rather than end in silence.
- */
-export const AFailedResetSaysSo: Story = {
-  args: {
-    properties: threeProperties,
-    preferences: setAtTwoOtherProperties,
-    resetPropertyCategory: asAction(resetThenFailMock),
-  },
-  play: async ({ canvasElement }) => {
-    resetThenFailMock.mockClear()
-    const dialog = await askToResetBothOthers(canvasElement)
-
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Reset' }))
-    await waitFor(() => expect(resetThenFailMock).toHaveBeenCalledTimes(2))
-    await waitFor(() =>
-      expect(
-        document.querySelector('[data-sonner-toast][data-type="error"]'),
-        'an error toast after a reset that failed part-way',
-      ).not.toBeNull(),
-    )
-    // It says what already happened, not only that something failed.
-    await expectToast(
-      "1 of 2 properties now follow your default; the rest couldn't be reset. Try again.",
-    )
-  },
-}
-
-/**
- * The property in view has a Workflow setting of its own, so it can follow the
- * default again — this property only: Second Property's mute stays, so there is
- * nothing to ask. A category with no setting of its own here offers nothing.
- */
-export const UseMyDefaultHereResetsOnlyThisProperty: Story = {
-  args: { preferences: mutedAtSecondProperty },
-  play: async ({ canvasElement }) => {
-    updatePreferenceMock.mockClear()
-    resetPropertyCategoryMock.mockClear()
-    const canvas = within(canvasElement)
-    expect(
-      canvas.queryByRole('button', { name: 'Action needed: Use my default here' }),
-    ).toBeNull()
-
-    await userEvent.click(
-      canvas.getByRole('button', {
-        name: 'Workflow and collaboration: Use my default here',
-      }),
-    )
-    expect(within(document.body).queryByRole('alertdialog')).toBeNull()
-    await expectToast('This property now follows your default')
-    expect(resetPropertyCategoryMock).toHaveBeenCalledOnce()
-    expect(resetPropertyCategoryMock).toHaveBeenCalledWith({
-      data: { propertyId: PROPERTY_ID, category: 'workflow_collaboration' },
-    })
-    expect(updatePreferenceMock).not.toHaveBeenCalled()
-  },
-}
-
-/**
- * Email the Property in view cannot send is not made the default. The email
- * save used to go out anyway, the server refused it for the missing
- * `notification.send_email` capability, and the page reported a failure
- * although in-app had already been saved.
- */
-export const MakingADefaultLeavesUnavailableEmailAlone: Story = {
-  args: { emailAvailability: 'unavailable' },
-  play: async ({ canvasElement }) => {
-    updatePreferenceMock.mockClear()
-
-    await userEvent.click(
-      within(canvasElement).getByRole('button', { name: MAKE_WORKFLOW_DEFAULT }),
-    )
-
-    await expectToast('In-app is now your default; email is not enabled here')
-    expect(updatePreferenceMock).toHaveBeenCalledOnce()
-    expect(updatePreferenceMock).toHaveBeenCalledWith({
-      data: expect.objectContaining({ channel: 'in_app', applyToAllProperties: true }),
-    })
-    expect(updatePreferenceMock).not.toHaveBeenCalledWith({
-      data: expect.objectContaining({ channel: 'email' }),
-    })
-  },
-}
-
-/** A property with no row of its own shows what it inherits, not a blank. */
-export const InheritedDefaultIsWhatANewPropertyGets: Story = {
-  args: {
-    categoryDefaults: [
-      {
-        userId: 'user-story',
-        organizationId: 'org-story',
-        category: 'workflow_collaboration',
-        channel: 'email',
-        enabled: true,
-        cadence: 'daily',
-        createdAt: new Date('2026-08-01T00:00:00.000Z'),
-        updatedAt: new Date('2026-08-01T00:00:00.000Z'),
-      },
-    ] as never,
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    expect(
-      canvas.getByRole('button', { name: MAKE_WORKFLOW_DEFAULT }),
-    ).toHaveAccessibleDescription('A new property gets in-app on, email daily at 08:00.')
   },
 }
 
@@ -1348,3 +921,35 @@ export const GoalRowsAtMobileStaff: Story = goalRowsAt('mobileStaff', 390)
 export const GoalRowsAtTablet: Story = goalRowsAt('tablet', 820)
 export const GoalRowsAtDesktopManager: Story = goalRowsAt('desktopManager', 1440)
 export const GoalRowsInLightTheme: Story = goalRowsAt('mobileNarrow', 320, 'light')
+
+const expectNoDialog = () =>
+  waitFor(() => expect(within(document.body).queryByRole('alertdialog')).toBeNull())
+
+export const UrgentOverrideKeepsInheritedTimes: Story = {
+  args: {
+    userSettings: { ...userSettings, quietHoursStart: '22:00', quietHoursEnd: '07:00' },
+  },
+  play: async ({ canvasElement }) => {
+    updateQuietHoursMock.mockClear()
+    const canvas = within(canvasElement)
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Use different hours here' }),
+    )
+    expect(canvas.getByLabelText(`${properties[0]!.name}: Quiet from`)).toHaveValue(
+      '22:00',
+    )
+    await userEvent.click(
+      canvas.getByRole('switch', { name: /Let urgent email through anyway at/ }),
+    )
+    await waitFor(() =>
+      expect(updateQuietHoursMock).toHaveBeenCalledWith({
+        data: {
+          propertyId: PROPERTY_ID,
+          quietHoursStart: '22:00',
+          quietHoursEnd: '07:00',
+          urgentBypassEnabled: true,
+        },
+      }),
+    )
+  },
+}

@@ -99,6 +99,11 @@ export function heldAfterSaveLanded(
   return at === -1 ? [landed] : held.slice(at)
 }
 
+export function heldLanguageFor(text: string, held: ReplyHeldDrafts) {
+  const words = text.trim()
+  return held.filter((candidate) => candidate.text.trim() === words).at(-1)?.languageTag
+}
+
 /**
  * The snapshot an ordinary save sends for the draft on screen.
  *
@@ -116,11 +121,10 @@ export function draftToSave(
   draft: ReplyDraftSnapshot,
   held: ReplyHeldDrafts,
 ): ReplyDraftSnapshot {
-  const words = draft.text.trim()
-  const copy = held.filter((candidate) => candidate.text.trim() === words).at(-1)
-  return copy === undefined || copy.languageTag === draft.languageTag
+  const languageTag = heldLanguageFor(draft.text, held)
+  return languageTag === undefined || languageTag === draft.languageTag
     ? draft
-    : { ...draft, languageTag: copy.languageTag }
+    : { ...draft, languageTag }
 }
 
 /**

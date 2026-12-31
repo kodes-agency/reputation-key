@@ -70,7 +70,13 @@ export function guestVoiceKeyParts(
     organizationId,
     range: range as GuestVoiceReadRange,
   }
-  if (kind === 'page' && queryKey.length === PAGE_KEY_LENGTH) {
+  if (
+    kind === 'page' &&
+    (queryKey.length === PAGE_KEY_LENGTH ||
+      (queryKey.length === PAGE_KEY_LENGTH + 1 &&
+        range !== 'auto' &&
+        isPlainRecord(queryKey[PAGE_KEY_LENGTH])))
+  ) {
     return { ...scope, kind, readNumber: null }
   }
   if (kind === 'detail' && queryKey.length === DETAIL_KEY_LENGTH) {

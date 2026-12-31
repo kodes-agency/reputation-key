@@ -26,6 +26,8 @@ import { NOTIFICATION_LIST_FILTERS } from '../feed/notification-list-filter.cont
 import { createNotificationPage } from '../feed/notification-page.contracts'
 import {
   notificationPreferenceCategory,
+  resetNotificationPropertyCategoryDto,
+  updateNotificationDefaultDto,
   notificationQuietHoursDto,
   notificationUserSettingsDto,
   updateNotificationPreferenceDto,
@@ -326,7 +328,7 @@ export const getNotificationPreferencesFn = createServerFn({ method: 'GET' }).ha
       await requireExecutionAllowed({ actor: ctx, action: 'notification.read' })
       try {
         const { feedPublicApi } = getContainer()
-        return await feedPublicApi.getPreferences(ctx.userId, ctx.organizationId)
+        return await feedPublicApi.getPreferences(ctx)
       } catch (e) {
         throw catchUntagged(e)
       }
@@ -389,16 +391,35 @@ export const updateNotificationPreferenceFn = createServerFn({ method: 'POST' })
     ),
   )
 
-const resetNotificationPropertyCategoryDto = z.object({
-  propertyId: z.uuid(),
-  category: notificationPreferenceCategory,
-})
+/** @public A personal default has no source property and clears no exceptions. */
+export const updateNotificationDefaultFn = createServerFn({ method: 'POST' })
+  .validator(updateNotificationDefaultDto)
+  .handler(
+    command(
+      {
+        method: 'POST',
+        name: 'notification.updateDefault',
+        action: 'notification.update',
+        errors: feedSettingErrors,
+      },
+      async ({ data, actor }) => {
+        const capability = requiredCapabilityForPreferenceChannel(data.channel)
+        if (capability)
+          await requireExecutionAllowed({
+            actor,
+            action: 'notification.update',
+            capability,
+          })
+        return getContainer().feedPublicApi.updateDefault(
+          actor.userId,
+          actor.organizationId,
+          data,
+        )
+      },
+    ),
+  )
 
-/**
- * @public One Property's own settings for a category removed, so it follows
- * the person's default again. The explicit reset an exception waits for:
- * changing a default never removes one (D7).
- */
+/** @public Reset exactly one reviewed exception to this user's current default. */
 export const resetNotificationPropertyCategoryFn = createServerFn({ method: 'POST' })
   .validator(resetNotificationPropertyCategoryDto)
   .handler(
@@ -411,11 +432,18 @@ export const resetNotificationPropertyCategoryFn = createServerFn({ method: 'POS
         errors: feedSettingErrors,
       },
       async ({ data, actor }) => {
+        const capability = requiredCapabilityForPreferenceChannel(data.channel)
+        if (capability)
+          await requireExecutionAllowed({
+            actor,
+            action: 'notification.update',
+            propertyId: data.propertyId,
+            capability,
+          })
         await getContainer().feedPublicApi.resetPropertyCategory(
           actor.userId,
           actor.organizationId,
-          data.propertyId,
-          data.category,
+          data,
         )
       },
     ),

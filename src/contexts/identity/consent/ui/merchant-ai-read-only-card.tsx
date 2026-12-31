@@ -1,12 +1,6 @@
-import { Lock } from 'lucide-react'
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '#/components/ui/card'
+import { LockKeyhole, ShieldCheck } from 'lucide-react'
+import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
+import { SectionTitle } from '#/components/ui/section-title'
 import { StatusBadge, type StatusMap } from '#/components/ui/status-badge'
 
 const AI_ON_OFF: StatusMap<'on' | 'off'> = {
@@ -51,22 +45,37 @@ function describe(state: MerchantAiReadOnlyState, propertyName: string): string 
  */
 export function MerchantAiReadOnlyCard({ propertyName, state }: Props) {
   return (
-    <Card className="min-w-0">
-      <CardHeader className="border-b">
-        <CardTitle as="h2">AI features</CardTitle>
-        <CardDescription>{describe(state, propertyName)}</CardDescription>
-        {state === 'on' || state === 'off' ? (
-          <CardAction>
+    <section className="min-w-0 space-y-5" aria-labelledby="merchant-ai-heading">
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <SectionTitle id="merchant-ai-heading">AI features</SectionTitle>
+          {state === 'on' || state === 'off' ? (
             <StatusBadge status={state} map={AI_ON_OFF} />
-          </CardAction>
-        ) : null}
-      </CardHeader>
-      <CardContent>
-        <p className="flex items-start gap-2 text-sm text-muted-foreground">
-          <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          An account admin decides whether AI is on.
+          ) : null}
+        </div>
+        <p className="text-sm wrap-anywhere text-muted-foreground">
+          {describe(state, propertyName)}
         </p>
-      </CardContent>
-    </Card>
+      </div>
+      <Alert>
+        <LockKeyhole aria-hidden="true" />
+        <AlertTitle>View only</AlertTitle>
+        <AlertDescription>An account admin decides whether AI is on.</AlertDescription>
+      </Alert>
+      {state === 'on' ? <HumanReviewNotice /> : null}
+    </section>
+  )
+}
+
+export function HumanReviewNotice() {
+  return (
+    <Alert>
+      <ShieldCheck aria-hidden="true" />
+      <AlertTitle wrap>People approve and publish replies</AlertTitle>
+      <AlertDescription>
+        AI can prepare text. A person reviews the reply and confirms publication on
+        Google.
+      </AlertDescription>
+    </Alert>
   )
 }

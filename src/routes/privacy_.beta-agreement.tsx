@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import agreement from '../../docs/legal/internal-beta-agreement.md?raw'
 import { LegalMarkdown, renderLegalMarkdown } from './-legal-markdown'
 
-const html = renderLegalMarkdown(agreement)
+const published = renderLegalMarkdown(agreement)
 
 export const Route = createFileRoute('/privacy_/beta-agreement')({
   head: () => ({
@@ -12,5 +12,5 @@ export const Route = createFileRoute('/privacy_/beta-agreement')({
 })
 
 function BetaAgreementPage() {
-  return <LegalMarkdown html={html} />
+  return <LegalMarkdown document={published} current="/privacy/beta-agreement" />
 }

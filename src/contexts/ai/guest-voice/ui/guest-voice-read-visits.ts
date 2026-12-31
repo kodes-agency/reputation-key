@@ -21,7 +21,8 @@ import {
   nextGuestVoiceReadDelayMillis,
   type GuestVoicePageEntry,
 } from '../guest-voice-reads.contracts'
-import { isGuestVoiceOldRelease, isGuestVoiceRefusal } from './guest-voice-read-errors'
+import { isReadAccessRefusal as isGuestVoiceRefusal } from '#/shared/security/expected-refusal'
+import { isGuestVoiceOldRelease } from './guest-voice-read-errors'
 
 /** Every Guest Voice entry, current or legacy, of any property. */
 const GUEST_VOICE_PREFIX = aiKeys.guestVoiceV2Property('').slice(0, 2)

@@ -1,16 +1,6 @@
 // E2E: Navigation between authenticated manager surfaces.
-// The beta-local seed exposes the promoted Staff, Portal, and Goal
-// surfaces only for P1 while preserving ordinary property navigation.
-//
-// The three-route hop this file used to open with was deleted: each of its
-// assertions is made — identically, and by name — in
-// critical/auth-and-shell.spec.ts ('properties list shows seeded property',
-// 'inbox triage surface loads for manager', 'settings members page loads').
-// It cost a fourth sign-in to re-assert three locators the critical project
-// already gates. What remains is the part nothing else covers: the promoted P1
-// Staff surface (the /people URL) rendering as one list, with no Directory tab.
-
 import { test, expect } from './helpers/error-detection'
+import { waitForHydration } from './helpers/interaction'
 import { signIn } from './helpers/auth'
 import { openSeededProperty, SEEDED_PROPERTY_NAME } from './helpers/property'
 import { requireE2eSeedState } from './helpers/seed-state'
@@ -20,22 +10,180 @@ test.describe('Navigation', () => {
     await signIn(page)
   })
 
-  test('property detail tabs navigate correctly', async ({ page }) => {
+  test('the full review row stays reachable on a narrow phone', async ({ page }) => {
+    const { propertyId } = requireE2eSeedState()
+    await page.setViewportSize({ width: 320, height: 700 })
+    await page.goto(`/properties/${propertyId}`)
+    await waitForHydration(page)
+    const recent = page.getByRole('region', { name: 'Latest reviews' })
+    const links = recent.getByRole('link').filter({ hasNotText: 'All reviews' })
+    await expect(links.first()).toBeVisible()
+    await links.first().scrollIntoViewIfNeeded()
+    const outside = await links.evaluateAll(
+      (rows) =>
+        rows.filter((row) => {
+          const { left, right, height } = row.getBoundingClientRect()
+          return left < 0 || right > window.innerWidth || height < 44
+        }).length,
+    )
+    expect(outside).toBe(0)
+  })
+
+  test('the phone bar keeps the property and More reaches Ratings and Portals', async ({
+    page,
+  }) => {
+    const { propertyId } = requireE2eSeedState()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(`/properties/${propertyId}`)
+    await waitForHydration(page)
+    const nav = page.getByRole('navigation', { name: 'Quick navigation' })
+    const menu = page.getByRole('navigation', { name: 'Primary navigation' })
+    await expect(nav.getByRole('link', { name: 'Overview' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    await nav.getByRole('link', { name: 'Voice' }).click()
+    await expect(page).toHaveURL(new RegExp(`/properties/${propertyId}/guests`))
+    await nav.getByRole('link', { name: 'Inbox' }).click()
+    await expect(nav.getByRole('link', { name: 'Inbox' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    await nav.getByRole('button', { name: 'More' }).click()
+    await menu.getByRole('link', { name: 'Ratings' }).click()
+    await expect(page).toHaveURL(new RegExp(`/properties/${propertyId}/ratings`))
+    await nav.getByRole('button', { name: 'More' }).click()
+    await menu.getByRole('link', { name: 'Portals' }).click()
+    await expect(page).toHaveURL(new RegExp(`/properties/${propertyId}/portals`))
+    await expect(nav).toHaveCount(0)
+  })
+
+  test('a manager can return to setup, read a guide and keep the selected property on reload', async ({
+    page,
+  }) => {
+    const { propertyId } = requireE2eSeedState()
+    await page.goto(`/properties/${propertyId}`)
+    await waitForHydration(page)
+    const nav = page.getByRole('navigation', { name: 'Primary navigation' })
+    const setup = nav.getByRole('link', { name: 'Setup & guides' })
+    await setup.click()
+    await expect(setup).toHaveAttribute('aria-current', 'page')
+    await expect(
+      page.getByRole('heading', { level: 1, name: `Set up ${SEEDED_PROPERTY_NAME}` }),
+    ).toBeVisible()
+    await page.getByText('Working through the Inbox', { exact: true }).click()
+    await expect(page.getByText(/Start with overdue reviews/)).toBeVisible()
+    await page.reload()
+    await waitForHydration(page)
+    await expect(page).toHaveURL(new RegExp(`/properties/${propertyId}/setup$`))
+    await expect(page.getByRole('heading', { name: 'Guides', exact: true })).toBeVisible()
+    await page.setViewportSize({ width: 390, height: 844 })
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(390)
+  })
+
+  test('a property survives Settings, personal Profile and a return to the original page', async ({
+    page,
+  }) => {
+    const { propertyId } = requireE2eSeedState()
+    const primary = page.getByRole('navigation', { name: 'Primary navigation' })
+    const menu = page.getByRole('navigation', { name: 'Settings navigation' })
+    await openSeededProperty(page)
+    await waitForHydration(page)
+    const finder = primary.getByRole('button', { name: 'Find a page or property' })
+    await finder.click()
+    const input = page.getByRole('dialog').getByRole('combobox')
+    await input.fill('Team')
+    await input.press('Escape')
+    await expect(finder).toBeFocused()
+    await finder.click()
+    await input.fill('Team')
+    await input.press('Enter')
+    await expect(page.getByRole('region', { name: 'Managers' })).toBeVisible()
+    await primary.getByRole('link', { name: 'Settings', exact: true }).click()
+    await expect(page).toHaveURL(
+      new RegExp(`/properties/${propertyId}/settings/profile$`),
+    )
+    await menu.getByRole('link', { name: 'Profile', exact: true }).click()
+    await expect(page).toHaveURL(/\/settings\/profile$/)
+    await expect(menu.getByRole('link', { name: 'Property details' })).toHaveAttribute(
+      'href',
+      `/properties/${propertyId}/settings/profile`,
+    )
+    await page.getByRole('link', { name: 'Back to app' }).click()
+    await expect(page).toHaveURL(new RegExp(`/properties/${propertyId}/people$`))
+
+    await page.goto('/properties')
+    await waitForHydration(page)
+    await primary.getByRole('link', { name: 'Settings', exact: true }).click()
+    await expect(menu.getByRole('link', { name: 'Profile', exact: true })).toBeVisible()
+    await expect(menu.getByRole('link', { name: 'Property details' })).toHaveCount(0)
+    await page.getByRole('link', { name: 'Back to app' }).click()
+    await expect(page).toHaveURL(/\/properties$/)
+  })
+
+  test('My default and returning to My notifications keep distinct workspaces', async ({
+    page,
+  }) => {
+    const { propertyId } = requireE2eSeedState()
+    const primary = page.getByRole('navigation', { name: 'Primary navigation' })
+    const menu = page.getByRole('navigation', { name: 'Settings navigation' })
+    const notifications = menu.getByRole('link', {
+      name: 'My notifications',
+      exact: true,
+    })
+    const details = menu.getByRole('link', { name: 'Property details' })
+    const picker = page.getByRole('combobox', { name: /^Property:/ })
+    const defaultLabel = 'My default, every property'
+    async function selectProperty() {
+      await picker.click()
+      await page.getByRole('option', { name: SEEDED_PROPERTY_NAME, exact: true }).click()
+      await expect(details).toHaveAttribute(
+        'href',
+        `/properties/${propertyId}/settings/profile`,
+      )
+    }
+
+    await page.goto('/properties')
+    await waitForHydration(page)
+    await primary.getByRole('link', { name: 'Settings', exact: true }).click()
+    await notifications.click()
+    await expect(picker).toHaveAccessibleName(`Property: ${defaultLabel}`)
+    await selectProperty()
+    await picker.click()
+    await page.getByRole('option', { name: defaultLabel, exact: true }).click()
+    await expect(picker).toHaveAccessibleName(`Property: ${defaultLabel}`)
+    await expect(details).toHaveCount(0)
+
+    await selectProperty()
+    await menu.getByRole('link', { name: 'Profile', exact: true }).click()
+    await expect(page).toHaveURL(/\/settings\/profile$/)
+    await notifications.click()
+    // The form shows personal defaults again. The shell still names the property.
+    await expect(picker).toHaveAccessibleName(`Property: ${defaultLabel}`)
+    await expect(details).toHaveAttribute(
+      'href',
+      `/properties/${propertyId}/settings/profile`,
+    )
+    await page.getByRole('link', { name: 'Back to app' }).click()
+    await expect(page).toHaveURL(/\/properties$/)
+  })
+
+  test('Team keeps access and staff separate for a property', async ({ page }) => {
     const seed = requireE2eSeedState()
     await openSeededProperty(page)
     await expect(page.getByText(SEEDED_PROPERTY_NAME).first()).toBeVisible()
 
-    // Manager property nav: Reviews + Staff (not legacy Teams top-level tabs).
+    // Manager property nav: Reviews Inbox and Team.
     await page.goto(`/properties/${seed.propertyId}/reviews`)
     await expect(page).toHaveURL(new RegExp(`/properties/${seed.propertyId}/reviews`))
 
     await page.goto(`/properties/${seed.propertyId}/people`)
     await expect(page).toHaveURL(new RegExp(`/properties/${seed.propertyId}/people`))
-    // Team is quarantined; the Staff surface is one list. The Directory of every
-    // member moved to Settings > Members, so there are no tabs here at all.
-    await expect(page.getByRole('heading', { name: 'Staff', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Team', level: 1 })).toBeVisible()
     await expect(
-      page.getByRole('link', { name: 'Staff', exact: true }).first(),
+      page.getByRole('link', { name: 'Team', exact: true }).first(),
     ).toBeVisible()
     await expect(page.getByRole('tab')).toHaveCount(0)
     await expect(page.getByRole('navigation', { name: 'People views' })).toHaveCount(0)

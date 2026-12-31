@@ -49,6 +49,7 @@ import {
   type PrintRenderInput,
 } from './pdfkit-print-renderer.port.server'
 import type { PortalPublicationRepository } from '../publication/portal-publication-repository.port.server'
+import type { PortalTokenRepository } from '../addresses/portal-token-repository.port.server'
 import type { PortalRepository } from '../publication/portal-repository.port.server'
 import type { StoragePort } from '../application/ports/storage.port'
 import { readPicturesThenReveal } from './print-download.server'
@@ -59,6 +60,7 @@ export type CreatePortalPrintDeps = RememberLastPrintDeps &
   RememberPrintWordingDeps &
   Readonly<{
     portalRepo: PortalRepository
+    portalTokenRepo: Pick<PortalTokenRepository, 'findResolvableSummaryForPortal'>
     staffPublicApi: StaffPublicApi
     publicationRepo: Pick<
       PortalPublicationRepository,
@@ -154,6 +156,12 @@ async function assertPersonalPrintWordmark(
   assertPersonalPortalPublicText(portal, { wordmark: context.look.wordmark })
 }
 
+const stalePrint = () =>
+  portalError(
+    'revision_conflict',
+    'The live page or code changed. Check the preview and download again.',
+  )
+
 export const createPortalPrint =
   (deps: CreatePortalPrintDeps) =>
   async (
@@ -169,6 +177,8 @@ export const createPortalPrint =
       organizationId: ctx.organizationId,
       portal,
     })
+    const reviewed = input.reviewedPrint
+    if (reviewed && reviewed.liveVersion !== context.liveVersion) throw stalePrint()
     if (portal.kind === 'personal')
       await assertPersonalPrintWordmark(deps, ctx, portal, context)
     if (!isPrintKitLanguageChoice(context.locales, input.languages)) {
@@ -228,6 +238,21 @@ export const createPortalPrint =
       },
       printOwnWordsToSend(words, input.languages) !== null,
     )
+    // Rendering a long run can outlast a replacement, revocation or publish.
+    // Re-read the live versions before returning the file or saving its settings.
+    const [active, token] = await Promise.all([
+      deps.publicationRepo.findActiveForPortal(ctx.organizationId, portal.id),
+      deps.portalTokenRepo.findResolvableSummaryForPortal(
+        ctx.organizationId,
+        portal.id,
+        deps.clock(),
+      ),
+    ])
+    if (
+      active?.version !== context.liveVersion ||
+      token?.version !== pictures.codeVersion
+    )
+      throw stalePrint()
     await rememberLastPrint(deps, {
       organizationId: ctx.organizationId,
       propertyId: portal.propertyId,

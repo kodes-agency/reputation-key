@@ -3,7 +3,6 @@
 // with in grey on its right, both counts printed. Counts only: the star mix is
 // the band above. Below 10 reviews the columns give way to a sentence that names
 // the days: a column of 0 or 1 says less than the dates do.
-import { MessageSquarePlus } from 'lucide-react'
 import { BandDisclosure } from '#/components/ui/check-in-parts'
 import { CheckInSection } from '#/components/ui/check-in-section'
 import { CompareKey } from '#/components/ui/compare-key'
@@ -39,6 +38,7 @@ function BarsChart({
   const total = bars.reduce((sum, bar) => sum + bar.count, 0)
   return (
     <PairedColumns
+      compact
       label={`New reviews each ${unit}; use left and right arrows to inspect each ${unit}.`}
       caption={`${newReviewsText(total)} in ${bars.length} ${unit === 'day' ? 'days' : 'weeks'}`}
       hint=""
@@ -47,6 +47,7 @@ function BarsChart({
         key: bar.startLocalDate,
         ...weekLabels(bar.label),
         shown: bar.count,
+        figure: bars.length <= 7 ? String(bar.count) : null,
         compared: bar.compared === null ? null : bar.compared.count,
         // A week the compared period does not have (March's fifth against February) draws alone.
         noComparedPair: bar.compared === null,
@@ -108,27 +109,24 @@ export function RatingsVolumeBand({ report }: Readonly<{ report: RatingsCheckIn 
   const comparing = report.stars.comparison !== null
   return (
     <CheckInSection
-      title={comparing ? 'Are more guests reviewing?' : 'How many new reviews came?'}
-      icon={<MessageSquarePlus aria-hidden="true" className="size-4" />}
-      answer={view.answer}
-      hint={view.hint}
+      title={
+        view.evidence.kind === 'dates'
+          ? 'New reviews'
+          : `New reviews each ${view.evidence.unit}`
+      }
+      layout="report"
+      answer={comparing || view.evidence.kind === 'dates' ? view.answer : undefined}
+      hint={comparing ? view.hint : undefined}
       tone={view.tone}
     >
-      <div className="flex flex-col gap-3 py-2">
+      <div className="flex flex-col gap-1">
         {view.evidence.kind === 'dates' ? (
           <p data-slot="ratings-days-list" className="text-sm">
             {view.evidence.sentence}
           </p>
         ) : (
           <>
-            <p className="text-sm font-medium">
-              New reviews each {view.evidence.unit}
-              {view.change === null ? null : (
-                <span className="ml-2 font-normal">
-                  <RatingsChange view={view.change} />
-                </span>
-              )}
-            </p>
+            {view.change === null ? null : <RatingsChange view={view.change} />}
             {view.key === null ? null : (
               <CompareKey
                 shown={view.key.shown}

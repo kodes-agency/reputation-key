@@ -32,13 +32,15 @@ import type {
 import { APPROVED_DESTINATION_MAX_VALIDATION_AGE_MS } from '../destinations/approved-destination-age.server'
 import type { PortalHealthRepository } from '../health/portal-health-repository.port.server'
 import {
-  IMMERSIVE_HUB_SCHEMA_VERSION,
+  isImmersiveConfiguration,
   languagePackGenerationOf,
-  type ImmersivePortalPublicationConfiguration,
+  type ImmersiveSnapshotConfiguration,
   type PortalGuestLocale,
   type PortalPublicationSnapshot,
 } from '../domain/portal-publication-snapshot'
 import { selectPortalGuestLocale } from '../domain/portal-experience'
+import { findVerifiedGoogleReviewDestination } from './portal-publication-readiness.server'
+import { destinationMatchesSnapshot } from './portal-working-copy-match.server'
 
 function configurationDigest(value: unknown): string {
   return createHash('sha256').update(canonicalizeRfc8785(value), 'utf8').digest('hex')
@@ -117,7 +119,7 @@ export type GuestLocalePreferenceFor = (
 type AdmittedPublication = Readonly<{
   token: ResolvedPortalPublication['token']
   snapshot: PortalPublicationSnapshot
-  configuration: ImmersivePortalPublicationConfiguration
+  configuration: ImmersiveSnapshotConfiguration
 }>
 
 /**
@@ -162,7 +164,7 @@ async function admitPublicPortalRequest(
   }
 
   // Earlier page designs stay stored as evidence and are never served.
-  if (configuration.schemaVersion !== IMMERSIVE_HUB_SCHEMA_VERSION) return null
+  if (!isImmersiveConfiguration(configuration)) return null
   const health = await deps.portalHealthRepo.getCurrent(
     organizationId(token.organizationId),
     propertyId(token.propertyId),
@@ -187,26 +189,21 @@ async function resolveGoogleReviewGateway(
   token: ResolvedPortalPublication['token'],
   snapshot: PortalPublicationSnapshot,
 ): Promise<PublicGoogleReviewDestination> {
-  let destination: Awaited<ReturnType<typeof deps.getGoogleReviewDestination>> = null
   try {
-    destination = await deps.getGoogleReviewDestination(
+    const destination = await findVerifiedGoogleReviewDestination(
+      { propertyGoogleReviewDestinationApi: deps },
       organizationId(token.organizationId),
-      propertyId(token.propertyId),
+      { propertyId: propertyId(token.propertyId) },
     )
+    if (destination !== null && destinationMatchesSnapshot(destination, snapshot)) {
+      return { status: 'available', uri: snapshot.destinationUri }
+    }
   } catch (error) {
     // Keep the private gateway available, but never fall back to a raw Portal
     // link or leak the last-known/stale Property destination.
     deps.reportGoogleDestinationFailure(error)
   }
-  const destinationMatchesSnapshot =
-    destination?.state === 'verified' &&
-    destination.uri === snapshot.destinationUri &&
-    destination.retrievedAt?.getTime() === snapshot.destinationRetrievedAt.getTime() &&
-    destination.sourceEpoch === snapshot.destinationSourceEpoch &&
-    destination.profileVersion === snapshot.destinationProfileVersion
-  return destinationMatchesSnapshot
-    ? { status: 'available', uri: snapshot.destinationUri }
-    : { status: 'unavailable' }
+  return { status: 'unavailable' }
 }
 
 /**
@@ -253,7 +250,7 @@ async function resolveApprovedLinks<L extends Readonly<{ url: string }>>(
 async function resolveMediaUrls(
   deps: ResolvePublicPortalTokenDeps,
   token: ResolvedPortalPublication['token'],
-  configuration: ImmersivePortalPublicationConfiguration,
+  configuration: ImmersiveSnapshotConfiguration,
 ): Promise<ServableMediaUrls> {
   const assetIds = immersiveAssetIds(configuration)
   if (assetIds.length === 0) return {}
@@ -280,7 +277,7 @@ type PortalPresentation = Readonly<{
  * snapshot cannot serve that locale, which fails the whole request closed.
  */
 function selectPresentation(
-  configuration: ImmersivePortalPublicationConfiguration,
+  configuration: ImmersiveSnapshotConfiguration,
   preference: GuestLocalePreference,
 ): PortalPresentation | null {
   const generation = languagePackGenerationOf(configuration.schemaVersion)
@@ -307,7 +304,7 @@ type ServedContent = Readonly<{
 async function resolveServedContent(
   deps: ResolvePublicPortalTokenDeps,
   token: ResolvedPortalPublication['token'],
-  configuration: ImmersivePortalPublicationConfiguration,
+  configuration: ImmersiveSnapshotConfiguration,
   selectedLocale: PortalGuestLocale,
   now: Date,
 ): Promise<ServedContent | null> {

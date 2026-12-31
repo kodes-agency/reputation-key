@@ -9,7 +9,12 @@ import {
   saveReplyTemplate,
   saveReplyVoice,
 } from './reply-library-layer-operations.server'
-import type { SaveReplyTemplateInput, SaveReplyVoiceInput } from './contracts'
+import { accountReplyVoice } from './account-reply-voice.server'
+import type {
+  SaveAccountReplyVoice,
+  SaveReplyTemplateInput,
+  SaveReplyVoiceInput,
+} from './contracts'
 import type { ScenarioPreview } from './scenario-voice.contracts'
 
 const ORGANIZATION = organizationId('org-1')
@@ -36,6 +41,7 @@ function deps() {
       propertyTemplates: [],
       visibility: [],
     })),
+    loadAccountVoice: vi.fn(),
     saveVoice: vi.fn(),
     saveTemplate: vi.fn(),
     setHidden: vi.fn(),
@@ -133,7 +139,7 @@ describe('reply library layer operations', () => {
     expect(dependencies.repository.scenarioCommand).not.toHaveBeenCalled()
   })
 
-  it('preserves legacy account defaults and rating-only template edits', async () => {
+  it('keeps the pilot account editor unavailable from an ordinary property', async () => {
     const dependencies = deps()
     const input: SaveReplyVoiceInput = {
       propertyId: PROPERTY,
@@ -143,15 +149,15 @@ describe('reply library layer operations', () => {
       expectedVersion: 0,
     }
     const save = saveReplyVoice(dependencies)
-    await expect(save(input, ADMIN)).resolves.not.toHaveProperty('scenarioState')
-    expect(dependencies.repository.saveVoice).toHaveBeenCalledWith(
-      expect.objectContaining({
-        scope: 'account',
-        expectedVersion: 0,
-        set: { useFirstName: false },
-      }),
-    )
+    await expect(save(input, ADMIN)).rejects.toMatchObject({ code: 'invalid_input' })
+    await expect(
+      save({ ...input, confirmAccountDefaults: true }, ADMIN),
+    ).rejects.toMatchObject({ code: 'invalid_input' })
+    expect(dependencies.repository.saveVoice).not.toHaveBeenCalled()
+  })
 
+  it('preserves ordinary rating-only template edits', async () => {
+    const dependencies = deps()
     const template: SaveReplyTemplateInput = {
       propertyId: PROPERTY,
       scope: 'property',
@@ -198,5 +204,91 @@ describe('reply library layer operations', () => {
       context: { findingCodes: expect.arrayContaining(['offer_or_solicitation']) },
     })
     expect(dependencies.repository.saveTemplate).not.toHaveBeenCalled()
+  })
+})
+
+describe('account-only reply voice boundary', () => {
+  const changes: SaveAccountReplyVoice = {
+    expectedVersion: 1,
+    expectedPropertiesRevision: 'a'.repeat(64),
+    confirmAccountDefaults: true,
+    set: { useFirstName: false },
+  }
+  const assigned: AuthContext = {
+    ...ADMIN,
+    scopeByPermission: new Map([['reply_library.manage', 'assigned-properties']]),
+  }
+  const revoked: AuthContext = { ...ADMIN, effectivePermissions: new Set() }
+  const forged: AuthContext = {
+    ...MANAGER,
+    effectivePermissions: new Set(['reply_library.manage']),
+    scopeByPermission: new Map([['reply_library.manage', 'organization']]),
+  }
+  it.each([assigned, revoked, forged])(
+    'requires an administrator with a current organization-wide grant for both entry points %#',
+    async (ctx) => {
+      const dependencies = deps()
+      const { repository } = dependencies
+      const api = accountReplyVoice(repository)
+      expect(() => api.getAccountVoice(ctx)).toThrow(/Only account administrators/u)
+      await expect(api.saveAccountVoice(changes, ctx)).rejects.toMatchObject({
+        code: 'forbidden',
+      })
+      await expect(
+        saveReplyVoice(dependencies)(
+          {
+            scope: 'account',
+            propertyId: PROPERTY,
+            expectedVersion: 1,
+            set: changes.set,
+            reset: [],
+          },
+          ctx,
+        ),
+      ).rejects.toThrow(
+        /Only account administrators|Only AccountAdmins|No access to this property/u,
+      )
+      expect(repository.loadAccountVoice).not.toHaveBeenCalled()
+      expect(repository.saveVoice).not.toHaveBeenCalled()
+    },
+  )
+  it.each([
+    { propertyId: PROPERTY },
+    { organizationId: ORGANIZATION },
+    { confirmAccountDefaults: false },
+    { set: { contact: 'hello@example.test' } },
+    { set: { signerName: 'Front desk' } },
+    { set: { businessNameShort: 'Harbor' } },
+    { set: {}, localized: { 'es-Latn': {} } },
+    { expectedPropertiesRevision: '' },
+  ])(
+    'refuses scope, local-only and incomplete input before writing %#',
+    async (patch) => {
+      const { repository } = deps()
+      await expect(
+        accountReplyVoice(repository).saveAccountVoice(
+          { ...changes, ...patch } as SaveAccountReplyVoice,
+          ADMIN,
+        ),
+      ).rejects.toMatchObject({ code: 'invalid_input' })
+      expect(repository.saveVoice).not.toHaveBeenCalled()
+    },
+  )
+  it('refuses to combine a property reset with another edit', async () => {
+    const dependencies = deps()
+    await expect(
+      saveReplyVoice(dependencies)(
+        {
+          scope: 'property',
+          propertyId: PROPERTY,
+          expectedVersion: 1,
+          inheritStyleFromVersion: 3,
+          set: changes.set,
+          reset: [],
+        },
+        ADMIN,
+      ),
+    ).rejects.toMatchObject({ code: 'invalid_input' })
+    expect(dependencies.repository.saveVoice).not.toHaveBeenCalled()
   })
 })

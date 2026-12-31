@@ -2,6 +2,7 @@
 // reply state from a reader who may not manage replies. The caller authorizes
 // the reader for the Property first.
 
+import { localDateOf } from '#/shared/domain/local-days'
 import type { DashboardRepository } from './dashboard-repository.port.server'
 import type { AuthContext } from '#/shared/domain/auth-context'
 import type { OrganizationId, PropertyId } from '#/shared/domain/ids'
@@ -37,6 +38,9 @@ export const readDashboard = async (
     propertyTimezone,
   )
 
+  // A rolling window can start mid-day. Read both halves with the same
+  // timestamps as their KPIs so a review on the boundary counts only once.
+  const prior = timeRange === '30d' ? comparisonPeriod : null
   // Fire all queries in parallel.
   const [
     kpis,
@@ -45,6 +49,7 @@ export const readDashboard = async (
     reviewVolume,
     replyPerformance,
     recentReviews,
+    priorVolume,
   ] = await Promise.all([
     repo.getKPIs({
       organizationId,
@@ -62,6 +67,14 @@ export const readDashboard = async (
       propertyId,
       limit: DEFAULT_RECENT_REVIEWS_LIMIT,
     }),
+    prior
+      ? repo.getReviewVolume({
+          organizationId,
+          propertyId,
+          startDate: prior.priorStartDate,
+          endDate: prior.priorEndDate,
+        })
+      : null,
   ])
 
   // §9: reply-derived fields (the reply aggregates and each review's reply
@@ -72,6 +85,16 @@ export const readDashboard = async (
     ratingDistribution,
     ratingTrend,
     reviewVolume,
+    ...(prior && priorVolume
+      ? {
+          volumeComparison: {
+            start: localDateOf(startDate, propertyTimezone),
+            end: localDateOf(endDate, propertyTimezone),
+            priorStart: localDateOf(prior.priorStartDate, propertyTimezone),
+            prior: priorVolume,
+          },
+        }
+      : {}),
     replyPerformance,
     recentReviews,
   })

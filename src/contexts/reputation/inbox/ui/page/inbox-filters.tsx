@@ -6,7 +6,10 @@ import type {
 } from '#/contexts/reputation/public-api'
 import type { InboxPriorityFilterValue } from './inbox-priority-filter'
 
+import type { InboxSearchParams } from './inbox-search-schema'
+
 export type InboxFilterValues = Readonly<{
+  voice?: InboxSearchParams['voice']
   propertyId: string | undefined
   sourceType: SourceType | undefined
   ratingMin: number | undefined

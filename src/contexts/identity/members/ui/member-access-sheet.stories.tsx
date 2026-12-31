@@ -7,6 +7,8 @@ import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { AuthedRouterDecorator } from '../../../../../.storybook/AuthedRouterDecorator'
 import { mockAction } from '../../../../../.storybook/mocks/mock-action'
 import { expectHeldOpen } from '../../../../../.storybook/play-helpers'
+import { useActionMutation } from '#/components/hooks/use-action-mutation'
+import { Button } from '#/components/ui/button'
 import { ServerFunctionError } from '#/shared/auth/server-function-error'
 import { MemberAccessSheet, type SaveMemberAccessInput } from './member-access-sheet'
 
@@ -96,7 +98,7 @@ export const Default: Story = {
     expect(body.getByRole('checkbox', { name: 'Meridian Sofia' })).toBeChecked()
     expect(body.getByRole('checkbox', { name: 'Harbour Cafe Burgas' })).not.toBeChecked()
     expect(
-      body.getByRole('switch', { name: 'Responsible for Meridian Sofia' }),
+      body.getByRole('switch', { name: 'Review alerts for Meridian Sofia' }),
     ).toBeChecked()
     expect(body.getByText('No changes yet.')).toBeInTheDocument()
     expect(body.getByRole('button', { name: 'Save access' })).toBeDisabled()
@@ -122,10 +124,10 @@ export const EditAndSave: Story = {
     await userEvent.click(body.getByRole('checkbox', { name: 'Harbour Cafe Burgas' }))
     await userEvent.click(body.getByRole('checkbox', { name: 'Varna Beach' }))
     await userEvent.click(
-      body.getByRole('switch', { name: 'Responsible for Meridian Sofia' }),
+      body.getByRole('switch', { name: 'Review alerts for Meridian Sofia' }),
     )
     await userEvent.click(
-      body.getByRole('switch', { name: 'Responsible for Harbour Cafe Burgas' }),
+      body.getByRole('switch', { name: 'Review alerts for Harbour Cafe Burgas' }),
     )
 
     expect(
@@ -135,10 +137,10 @@ export const EditAndSave: Story = {
       body.getByText(/Removes access to Varna Beach\. Maria loses its Inbox/),
     ).toBeInTheDocument()
     expect(
-      body.getByText(/Makes Maria responsible for Harbour Cafe Burgas/),
+      body.getByText('Adds Maria to review alerts for Harbour Cafe Burgas.'),
     ).toBeInTheDocument()
     expect(
-      body.getByText('Maria stops being responsible for Meridian Sofia.'),
+      body.getByText('Removes Maria from review alerts for Meridian Sofia.'),
     ).toBeInTheDocument()
     expect(body.getByText('We tell Maria in the app and by email.')).toBeInTheDocument()
 
@@ -240,7 +242,9 @@ export const ResponsibilityUnavailable: Story = {
   args: { responsibility: { status: 'unavailable' } },
   play: async () => {
     const body = within(await sheet())
-    expect(body.getByText(/Responsible managers could not be loaded/)).toBeInTheDocument()
+    expect(
+      body.getByText(/open Team for each property to change review alerts/i),
+    ).toBeInTheDocument()
     expect(body.queryByRole('switch')).toBeNull()
     expect(body.getByRole('checkbox', { name: 'Meridian Sofia' })).toBeEnabled()
   },
@@ -282,19 +286,48 @@ export const CannotBeLeftWhileRemoving: Story = {
 }
 
 export const SaveRefused: Story = {
-  args: {
-    saveAction: saveAction(async () => undefined, {
-      error: new ServerFunctionError(
+  render: function Directory(props) {
+    const [member, setMember] = useState(props.member)
+    const save = useActionMutation(async () => {
+      throw new ServerFunctionError(
         'IdentityError',
         'You cannot change your own property access.',
         'forbidden',
         403,
-      ),
-    }),
+      )
+    })
+    const alex = {
+      id: 'member-3',
+      userId: 'user-3',
+      name: 'Alex Lee',
+      email: 'alex@example.com',
+      role: 'PropertyManager' as const,
+    }
+    return (
+      <>
+        <Button onClick={() => setMember(alex)}>Edit Alex</Button>
+        <MemberAccessSheet
+          {...props}
+          member={member}
+          onClose={() => setMember(null)}
+          saveAction={save}
+        />
+      </>
+    )
   },
-  play: async () => {
+  play: async ({ canvas }) => {
     const body = within(await sheet())
-    expect(body.getByText(/cannot change your own property access/i)).toBeInTheDocument()
+    const refusal = /cannot change your own property access/i
+    await userEvent.click(body.getByRole('checkbox', { name: 'Harbour Cafe Burgas' }))
+    await userEvent.click(body.getByRole('button', { name: 'Save access' }))
+    expect(await body.findByText(refusal)).toBeVisible()
+    await userEvent.click(body.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull())
+    await userEvent.click(canvas.getByRole('button', { name: 'Edit Alex' }))
+    const next = within(await sheet())
+    expect(next.getByText('Edit access for Alex Lee')).toBeVisible()
+    expect(next.getByText('No changes yet.')).toBeVisible()
+    expect(next.queryByText(refusal)).toBeNull()
   },
 }
 
@@ -380,10 +413,10 @@ export const DraftSurvivesRefreshingReads: Story = {
     })
     await waitFor(() => expect(marker).toHaveTextContent('unavailable:p1,p2,p5'))
     expect(
-      body.getByRole('switch', { name: 'Responsible for Meridian Sofia' }),
+      body.getByRole('switch', { name: 'Review alerts for Meridian Sofia' }),
     ).toBeChecked()
     // No responsibility change is summarised (the switches' own names say it too).
-    expect(body.queryByText(/(?:makes \w+|being) responsible for/i)).toBeNull()
+    expect(body.queryByText(/(?:adds|removes) Maria .*review alerts/i)).toBeNull()
     expect(body.getByText('Gives Maria access to Harbour Cafe Burgas.')).toBeVisible()
 
     await userEvent.click(body.getByRole('button', { name: 'Save access' }))
@@ -413,5 +446,16 @@ export const FailedRefetchChangesNothing: Story = {
     await waitFor(() => expect(marker).toHaveTextContent('unavailable:p1,p2'))
     expect(body.getByText('No changes yet.')).toBeInTheDocument()
     expect(body.getByRole('button', { name: 'Save access' })).toBeDisabled()
+  },
+}
+
+export const KeepOneProperty: Story = {
+  args: { currentPropertyIds: ['p1'] },
+  play: async () => {
+    const body = within(await sheet())
+    await userEvent.click(body.getByRole('checkbox', { name: 'Meridian Sofia' }))
+    expect(body.getByRole('button', { name: 'Save access' })).toBeDisabled()
+    await userEvent.click(body.getByRole('checkbox', { name: 'Varna Beach' }))
+    expect(body.getByRole('button', { name: 'Save access' })).toBeEnabled()
   },
 }

@@ -43,6 +43,7 @@ export function useResponsibleManagerSelection(
 
   return {
     selected,
+    original: edit?.base.selection ?? server.selection,
     /** The revision a save of `selected` names. */
     expectedRevision,
     dirty,

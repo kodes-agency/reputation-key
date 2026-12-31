@@ -62,7 +62,7 @@ export function LowRatingSelect({
       disabled={disabled}
       onValueChange={(value) => onChange(patchOf(value))}
       className={className ?? 'w-auto'}
-      triggerClassName="w-40"
+      triggerClassName="w-full min-w-0"
     />
   )
 }

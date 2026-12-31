@@ -187,7 +187,7 @@ export function entryKey(entry: LedgerEntry, index: number): string {
     case 'note':
       return `note:${entry.note.id}`
     case 'reply':
-      return 'reply'
+      return entry.reply.kind === 'google_observation' ? 'google-observation' : 'reply'
     case 'guest':
       return 'guest'
     case 'fold':
@@ -360,6 +360,15 @@ function ThreadRow({
         <ReplyMessage
           reply={entry.reply}
           propertyName={item.propertyName}
+          review={
+            detail?.item.sourceType === 'review' &&
+            detail.reviewContentStatus === 'available'
+              ? {
+                  reviewerName: detail.item.reviewerName,
+                  sourceDate: detail.item.sourceDate,
+                }
+              : undefined
+          }
           googleLink={googleReviewLink(detail)}
           {...replyActions}
         />

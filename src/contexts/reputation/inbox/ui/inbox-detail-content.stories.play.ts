@@ -706,8 +706,17 @@ async function playStubMalformed(stream: StreamStub): Promise<void> {
 
 // ── The stories ─────────────────────────────────────────────────────
 
-const REGRESSION_TAGS = ['ai-language-regression']
-const LIGHT = { theme: 'light' } as const
+const languageRegression = <D>(decorators: D) => ({
+  tags: ['ai-language-regression'],
+  decorators,
+  parameters: { theme: 'light' },
+})
+
+/** Wait for the lazy editor module before looking for its toolbar controls. */
+async function reviewedCanvas(element: HTMLElement) {
+  await import('#/contexts/reputation/replies/ui/composer/reviewed-reply-view')
+  return within(element)
+}
 
 /** The Bulgarian review with the fence for `version`, no language known. */
 const bulgarianDetail = <A, D>(kit: StoryKit<A, D>, version: string) =>
@@ -727,14 +736,12 @@ const bulgarianDetail = <A, D>(kit: StoryKit<A, D>, version: string) =>
 export function bulgarianAdoptionStory<A, D>(kit: StoryKit<A, D>): KitStory<A, D> {
   const detail = bulgarianDetail(kit, V3_INPUT_VERSION)
   return {
-    tags: REGRESSION_TAGS,
-    decorators: kit.decorators,
-    parameters: LIGHT,
+    ...languageRegression(kit.decorators),
     // Every refresh reads the same words and the same current versions.
     args: kit.args(detail.item, detail, () => detail),
     beforeEach: () => installBulgarianOwner(kit, 'on_click'),
     play: async ({ canvasElement }) => {
-      const canvas = within(canvasElement)
+      const canvas = await reviewedCanvas(canvasElement)
       const owner = bulgarianOwner()
 
       await userEvent.click(await canvas.findByRole('button', { name: 'Draft with AI' }))
@@ -795,9 +802,7 @@ export function bulgarianDisagreementStory<A, D>(kit: StoryKit<A, D>): KitStory<
   }
   const source = { detail: first }
   return {
-    tags: REGRESSION_TAGS,
-    decorators: kit.decorators,
-    parameters: LIGHT,
+    ...languageRegression(kit.decorators),
     args: kit.args(first.item, null, () => source.detail),
     render: kit.acrossReads([firstRead, changedRead]),
     beforeEach: () => {
@@ -805,7 +810,7 @@ export function bulgarianDisagreementStory<A, D>(kit: StoryKit<A, D>): KitStory<
       return installBulgarianOwner(kit, 'held')
     },
     play: async ({ canvasElement }) => {
-      const canvas = within(canvasElement)
+      const canvas = await reviewedCanvas(canvasElement)
       const owner = bulgarianOwner()
       expect(canvas.getByText(firstRead.label)).toBeVisible()
 
@@ -849,12 +854,10 @@ export function languageMenuStory<A, D>(kit: StoryKit<A, D>): KitStory<A, D> {
     propertyDefault: 'bg-Cyrl',
   })
   return {
-    tags: REGRESSION_TAGS,
-    decorators: kit.decorators,
-    parameters: LIGHT,
+    ...languageRegression(kit.decorators),
     args: kit.args(detail.item, detail, () => detail),
     play: async ({ canvasElement }) => {
-      const canvas = within(canvasElement)
+      const canvas = await reviewedCanvas(canvasElement)
       await userEvent.click(
         await canvas.findByRole('button', {
           name: 'AI tone and language: Professional, Bulgarian',
@@ -887,9 +890,7 @@ export async function checkBulgarianLanguageMenu() {
 export function legacyV2BulgarianStory<A, D>(kit: StoryKit<A, D>): KitStory<A, D> {
   const { item, detail } = kit.base
   return {
-    tags: REGRESSION_TAGS,
-    decorators: kit.decorators,
-    parameters: LIGHT,
+    ...languageRegression(kit.decorators),
     args: kit.args(item, {
       ...detail,
       reviewText: 'Много уютно място, а закуската по време на престоя беше чудесна.',

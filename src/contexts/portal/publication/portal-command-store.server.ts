@@ -18,7 +18,7 @@ import {
   portalPublicationSnapshots,
 } from '#/shared/db/schema'
 import { insertOutboxRow } from '#/shared/outbox/commit'
-import { lockPortalPublicationProperty } from './portal-publication-serialization.server'
+import { lockPublicationRows } from './portal-publication-serialization.server'
 import {
   readPortalSettings,
   recordPortalSettingsChange,
@@ -425,11 +425,7 @@ export const createAtomicPortalCommandStore = (
           await lockStaffTargetProperty(tx, command.organizationId, command.propertyId)
           await assertStaffScanSwitch(tx, command)
           if (command.publication?.kind === 'publish') {
-            await lockPortalPublicationProperty(
-              tx,
-              unbrand(command.organizationId),
-              unbrand(command.propertyId),
-            )
+            await lockPublicationRows(tx, command, command.publication.sourcePortalId)
           }
           const settingsBefore = await readPortalSettings(tx, command)
           await assertPortalCollectorChange(tx, command, settingsBefore, ratingGoalGuard)

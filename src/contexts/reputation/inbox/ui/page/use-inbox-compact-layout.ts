@@ -1,15 +1,11 @@
 import { useViewportBelow } from '#/components/hooks/use-viewport-below'
-import { useSidebarIfPresent } from '#/components/ui/sidebar'
+import { SIDEBAR_DESKTOP_PX, useSidebarIfPresent } from '#/components/ui/sidebar'
 
 // 224 px queue rail + 320 px list + 6 px separator + 472 px detail. This is the
 // room the three panes need: the width of the page beside the app sidebar, not
 // of the window. Below it the strip/sheet composition is the only one that can
 // honor every panel's minimum width without horizontal overflow.
 const INBOX_INSET_MIN_WIDTH = 1022
-
-// The app sidebar's two desktop widths (ui/sidebar.tsx: 16rem and 3rem).
-const SIDEBAR_EXPANDED_WIDTH = 256
-const SIDEBAR_RAIL_WIDTH = 48
 
 type SidebarSpace = Readonly<{ isMobile: boolean; open: boolean }>
 
@@ -20,9 +16,9 @@ type SidebarSpace = Readonly<{ isMobile: boolean; open: boolean }>
  * had.
  */
 export function sidebarWidthPx(sidebar: SidebarSpace | null): number {
-  if (!sidebar) return SIDEBAR_RAIL_WIDTH
+  if (!sidebar) return SIDEBAR_DESKTOP_PX.rail
   if (sidebar.isMobile) return 0
-  return sidebar.open ? SIDEBAR_EXPANDED_WIDTH : SIDEBAR_RAIL_WIDTH
+  return sidebar.open ? SIDEBAR_DESKTOP_PX.expanded : SIDEBAR_DESKTOP_PX.rail
 }
 
 export function inboxUsesCompactLayout(

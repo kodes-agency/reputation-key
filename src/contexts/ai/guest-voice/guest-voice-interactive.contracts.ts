@@ -176,8 +176,8 @@ export function checkGuestVoiceQueryEntry(
   if (!isGuestVoiceQueryKey(queryKey)) return { ok: false, problem: 'mismatch' }
   const page = guestVoicePageKeySchema.safeParse(queryKey)
   if (page.success) {
-    const [, , propertyId, , , , range] = page.data
-    return checkGuestVoicePage(data, { propertyId, range })
+    const [, , propertyId, , , , range, , dates] = page.data
+    return checkGuestVoicePage(data, { propertyId, range, dates })
   }
   const detail = guestVoiceDetailKeySchema.safeParse(queryKey)
   if (!detail.success) return { ok: false, problem: 'mismatch' }
@@ -187,7 +187,9 @@ export function checkGuestVoiceQueryEntry(
 }
 
 // ─── Search refusal ──────────────────────────────────────────────────────────────────
-function pageWithoutSearch(read: GuestVoicePageRead): GuestVoicePageRead {
+function pageWithoutSearch(page: GuestVoicePageRead): GuestVoicePageRead {
+  const read = { ...page }
+  if ('dailyConcern' in read) delete read.dailyConcern
   switch (read.status) {
     case 'disabled':
     case 'failed':
@@ -209,7 +211,7 @@ type ReadyDetail = Extract<GuestVoiceDetailResult, { status: 'ready' }>
 
 /** A drawer says the refusal at its top, a topic's too; evidence below it is refused. */
 function detailWithoutSearch(read: ReadyDetail): ReadyDetail {
-  const { drawer } = read
+  const { reviewSet: _withdrawn, ...drawer } = read.drawer
   return {
     ...read,
     inboxSearch: 'denied',
@@ -218,25 +220,25 @@ function detailWithoutSearch(read: ReadyDetail): ReadyDetail {
   }
 }
 
-function searchWithdrawn(
+/**
+ * Keep authorised historical counts when the Inbox is withdrawn. An open-only
+ * report discloses Inbox state, so withdraw it together with the brief's lead.
+ */
+export function withoutInboxSearch(read: GuestVoicePageRead): GuestVoicePageRead
+export function withoutInboxSearch(read: GuestVoiceDetailResult): GuestVoiceDetailResult
+export function withoutInboxSearch(
+  read: GuestVoicePageRead | GuestVoiceDetailResult,
+): GuestVoicePageRead | GuestVoiceDetailResult
+export function withoutInboxSearch(
   read: GuestVoicePageRead | GuestVoiceDetailResult,
 ): GuestVoicePageRead | GuestVoiceDetailResult {
-  if ('drawer' in read) return detailWithoutSearch(read)
+  if ('drawer' in read) {
+    if (read.drawer.kind === 'concern' && read.drawer.target.openOnly)
+      return { contract: read.contract, status: 'not_found', inboxSearch: 'denied' }
+    return detailWithoutSearch(read)
+  }
   if ('coverage' in read) return pageWithoutSearch(read)
   return read
-}
-
-/**
- * The same answer for a reader who may not search the Inbox: no item id, search scope or
- * staff link; every count kept. For a refusal found after the answer was built. An
- * answer without a period or a drawer reads the same as a page or a detail, so it comes
- * back as it was given: a detail's caller adds `inboxSearch: 'denied'` to it.
- */
-export function withoutInboxSearch<T extends GuestVoicePageRead | GuestVoiceDetailResult>(
-  read: T,
-): T {
-  // Each branch keeps the variant it was given, so the caller's narrower type holds.
-  return searchWithdrawn(read) as T
 }
 
 /**
@@ -273,6 +275,13 @@ export function guestVoiceSchedule(
   const coverage =
     'coverage' in read ? read.coverage : 'drawer' in read ? read.drawer.coverage : null
   if (coverage !== null && hasPendingWork(coverage.selected)) return 'poll'
+  // A gap outside the daily window can hide known pending work in the total.
+  if (
+    'dailyConcern' in read &&
+    read.dailyConcern === 'checking' &&
+    read.status !== 'preparing'
+  )
+    return 'poll'
   return read.status === 'preparing' ? 'starting' : 'stop'
 }
 
@@ -421,8 +430,11 @@ function concernAgrees(
     group !== undefined &&
     group.title === drawer.title &&
     group.topic === drawer.topic &&
-    group.reviewCount === drawer.reviewCount &&
-    group.lastReportedLocalDate === drawer.lastReportedLocalDate &&
+    (drawer.target.openOnly
+      ? drawer.reviewCount <= group.reviewCount &&
+        drawer.lastReportedLocalDate <= group.lastReportedLocalDate
+      : group.reviewCount === drawer.reviewCount &&
+        group.lastReportedLocalDate === drawer.lastReportedLocalDate) &&
     sameValue(group.issueName, drawer.issueName)
   )
 }

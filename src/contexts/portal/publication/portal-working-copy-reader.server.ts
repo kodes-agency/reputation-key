@@ -49,6 +49,7 @@ import {
   propertyPortalBrandProfiles,
 } from '#/shared/db/schema/portal.schema'
 import { portalLinkTexts } from '#/shared/db/schema/portal-localization.schema'
+import { resolvedPresentation } from '../domain/portal-publication-snapshot'
 import { portalLookOverrides } from '#/shared/db/schema/portal-look.schema'
 import { portalMediaAssets } from '#/shared/db/schema/portal-assets.schema'
 import { properties } from '#/shared/db/schema/property.schema'
@@ -377,22 +378,10 @@ const provenanceOf = (value: string | null): PortalLinkTextProvenance | null =>
   value === 'ai_draft' ? 'ai_draft' : null
 
 /**
- * The links a guest can open, in order, each with its wording per language. A
- * link with no row for the primary language reads its own label there, the way
- * every other reader of link texts does.
+ * Link wording in guest order. Review can name an omitted link, but no address
+ * or other content from it enters the publication source.
  */
-function readLinks(
-  rows: WorkingRows,
-  primaryGuestLocale: GuestLocale,
-): readonly PublicationLink[] {
-  // Only an approved Property destination is publishable; a raw legacy
-  // address or a pending or disabled destination is left out.
-  const approved = rows.links.flatMap(
-    ({ link, destinationUri, destinationApprovalState }) =>
-      destinationApprovalState === 'approved' && destinationUri
-        ? [{ link, url: destinationUri }]
-        : [],
-  )
+function readLinks(rows: WorkingRows, primaryGuestLocale: GuestLocale) {
   const stored = rows.linkTexts.flatMap((row): StoredPortalLinkText[] => {
     const locale = parseGuestLocale(row.locale)
     return locale
@@ -411,25 +400,34 @@ function readLinks(
       : []
   })
   const texts = resolveLinkTexts({
-    links: approved.map(({ link }) => ({ id: link.id })),
+    links: rows.links.map(({ link }) => ({ id: link.id })),
     texts: stored,
     primaryLocale: primaryGuestLocale,
   })
-  return approved.map(({ link, url }) => ({
-    id: link.id,
-    url,
-    iconKey: link.iconKey,
-    imageAssetId:
-      link.imageAssetId && rows.media.has(link.imageAssetId) ? link.imageAssetId : null,
-    texts: Object.fromEntries(
-      texts
-        .filter((text) => text.linkId === link.id)
-        .map((text) => [
+  const links: PublicationLink[] = []
+  const omittedLinks: Array<{ id: string; label: string | null }> = []
+  for (const { link, destinationUri, destinationApprovalState } of rows.links) {
+    const wording = texts.filter((text) => text.linkId === link.id)
+    if (destinationApprovalState !== 'approved' || !destinationUri) {
+      const primary = wording.find((text) => text.locale === primaryGuestLocale)
+      omittedLinks.push({ id: link.id, label: primary?.label || null })
+      continue
+    }
+    links.push({
+      id: link.id,
+      url: destinationUri,
+      iconKey: link.iconKey,
+      imageAssetId:
+        link.imageAssetId && rows.media.has(link.imageAssetId) ? link.imageAssetId : null,
+      texts: Object.fromEntries(
+        wording.map((text) => [
           text.locale,
           { label: text.label, line: text.line, provenance: text.provenance },
         ]),
-    ),
-  }))
+      ),
+    })
+  }
+  return { links, omittedLinks }
 }
 
 /**
@@ -455,6 +453,8 @@ export async function readPortalWorkingCopyWithLook(
   if (!primaryGuestLocale || !additionalGuestLocales.success) return null
 
   const rows = await readWorkingRows(executor, portal)
+  const { links, omittedLinks } = readLinks(rows, primaryGuestLocale)
+  const presentation = resolvedPresentation(rows.brand)
   const localeSet: GuestLocale[] = [
     primaryGuestLocale,
     ...additionalGuestLocales.data,
@@ -474,11 +474,13 @@ export async function readPortalWorkingCopyWithLook(
       localeSet,
       linktreeEnabled: portal.linktreeEnabled,
       timeZone: rows.timeZone,
+      ...(presentation ? { presentation } : {}),
       look: readLook(rows.brand, rows.media),
       wording: resolveWording(localeSet, rows),
-      links: readLinks(rows, primaryGuestLocale),
+      links,
     },
     lookSources: lookSourcesOf(rows.lookOverride),
+    omittedLinks,
   }
 }
 

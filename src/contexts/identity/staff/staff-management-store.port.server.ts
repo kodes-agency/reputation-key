@@ -44,6 +44,8 @@ export type StaffManagementStore = Readonly<{
       participationId: string
       operationId: string | null
       joinedAt?: Date | null
+      managerUserId?: string | null
+      staffMemberId?: string | null
       displayName: string
       portalId: string | null
       email: string | null

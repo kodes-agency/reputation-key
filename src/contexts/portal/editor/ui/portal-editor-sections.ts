@@ -10,8 +10,8 @@ export const PORTAL_EDITOR_SECTIONS = [
   'rating',
   'private-note',
   'linktree',
-  'footer',
   'languages',
+  'footer',
   'group',
   'responsible',
 ] as const
@@ -20,15 +20,15 @@ export type PortalEditorSection = (typeof PORTAL_EDITOR_SECTIONS)[number]
 
 export const PORTAL_EDITOR_SECTION_LABELS: Readonly<Record<PortalEditorSection, string>> =
   {
-    look: 'Look',
+    look: 'Appearance',
     welcome: 'Welcome',
     rating: 'Rating & Google',
     'private-note': 'Private note',
-    linktree: 'Linktree',
+    linktree: 'Guest links',
     footer: 'Footer',
     languages: 'Languages',
-    group: 'Group',
-    responsible: 'Responsible',
+    group: 'Reporting group',
+    responsible: 'Managers',
   }
 
 export type PortalEditorSectionGroup = Readonly<{
@@ -38,10 +38,18 @@ export type PortalEditorSectionGroup = Readonly<{
 
 export const PORTAL_EDITOR_SECTION_GROUPS: ReadonlyArray<PortalEditorSectionGroup> = [
   {
-    heading: 'On the page',
-    sections: ['look', 'welcome', 'rating', 'private-note', 'linktree', 'footer'],
+    heading: 'Guest page',
+    sections: [
+      'look',
+      'welcome',
+      'rating',
+      'private-note',
+      'linktree',
+      'languages',
+      'footer',
+    ],
   },
-  { heading: 'Behind the page', sections: ['languages', 'group', 'responsible'] },
+  { heading: 'Management', sections: ['group', 'responsible'] },
 ]
 
 /**

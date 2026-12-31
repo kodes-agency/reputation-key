@@ -9,6 +9,7 @@ export const publishPortalChangesInputSchema = z
   .object({
     portalId: z.string().min(1, 'Portal ID is required'),
     reviewedDigest: z.string().min(1, 'The reviewed version is required'),
+    reviewedActivation: z.number().int().positive().optional(),
   })
   .strict()
 

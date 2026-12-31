@@ -5,9 +5,10 @@
 // source that was counted. No review text is read on this path, and a sample never
 // establishes a total: losing a link changes no count.
 //
-// Both calls happen after the facts lock is released, at most once each per plan, and
-// never for an empty batch.
+// Both calls happen after the facts lock is released. A drawer samples one
+// batch. The full Inbox link checks every source before and after the page read.
 import type { MAX_CURRENT_SOURCE_MEMBER_CANDIDATES } from '#/contexts/reputation/public-api'
+import { aiError } from '../domain/errors'
 import type { GuestVoiceExample } from './contracts'
 import type { StarValue } from './guest-voice-v2-facts.contracts'
 import {
@@ -69,7 +70,7 @@ function distinct(candidates: readonly ExampleCandidate[]): readonly ExampleCand
   })
 }
 
-function expectedSource(candidate: ExampleCandidate): ExpectedSource {
+export function expectedSource(candidate: ExpectedSource): ExpectedSource {
   return {
     reviewId: candidate.reviewId,
     sourceRevision: candidate.sourceRevision,
@@ -96,6 +97,54 @@ function openableMembers(
     openable.push({ candidate, inboxItemId })
   }
   return openable
+}
+
+export function sourceUnavailable() {
+  return aiError('source_unavailable', 'Matching reviews could not be verified')
+}
+
+/** A full finding must be proved before handing any page to the Inbox. */
+export async function confirmedReviewIds(
+  plan: ExamplePlan,
+  source: ExampleSource,
+  readers: ExampleReaders,
+): Promise<readonly string[] | null> {
+  const members = distinct(plan.candidates)
+  if (members.length === 0) return null
+  const items = new Set<string>()
+  const size = GUEST_VOICE_EXAMPLE_LOOKUP_LIMIT
+  for (let first = 0; first < members.length; first += size) {
+    const batch = members.slice(first, first + size)
+    const ids = await readers.inboxItemIds(batch.map((member) => member.reviewId))
+    const openable = openableMembers(batch, ids)
+    if (openable.length !== batch.length) return null
+    for (const { inboxItemId } of openable) items.add(inboxItemId)
+  }
+  if (
+    items.size !== members.length ||
+    !(await sourcesStillCurrent(plan, source, readers))
+  )
+    return null
+  return members.map((member) => member.reviewId)
+}
+
+export async function sourcesStillCurrent(
+  plan: ExamplePlan,
+  source: ExampleSource,
+  readers: ExampleReaders,
+): Promise<boolean> {
+  const size = GUEST_VOICE_EXAMPLE_LOOKUP_LIMIT
+  for (let first = 0; first < plan.candidates.length; first += size) {
+    const batch = plan.candidates.slice(first, first + size)
+    const checked = await readers.currentSourceMembers({
+      ...source,
+      candidates: batch.map(expectedSource),
+    })
+    // Only a completed read can establish that the finding changed.
+    if (checked.status !== 'checked') throw sourceUnavailable()
+    if (batch.some((member) => !checked.members.has(member.reviewId))) return false
+  }
+  return true
 }
 
 /**

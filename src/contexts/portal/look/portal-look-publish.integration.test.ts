@@ -19,7 +19,10 @@ import {
 } from '../publication/portal-publication-serialization.server'
 import { createPortalLookRepository } from './portal-look-repository.server'
 import { createPortalPublicationRepository } from '../publication/portal-publication-repository.server'
-import { seedPortalWorkingCopy } from '../publication/portal-working-copy-seed.test-fixtures'
+import {
+  WORKING_COPY_DESTINATION as DESTINATION,
+  seedPortalWorkingCopy,
+} from '../publication/portal-working-copy-seed.test-fixtures'
 import {
   COMPLETE_SCENARIO,
   WORKING_COPY_ORG,
@@ -32,13 +35,6 @@ const SEEDED_AT = new Date('2026-08-26T10:00:00.000Z')
 const PUBLISHED_AT = new Date('2026-08-26T11:00:00.000Z')
 const SAVED_AT = new Date('2026-08-26T12:00:00.000Z')
 const REPUBLISH_AT = new Date('2026-08-26T13:00:00.000Z')
-const DESTINATION = {
-  state: 'verified',
-  uri: 'https://search.google.com/local/writereview?placeid=look',
-  retrievedAt: SEEDED_AT,
-  sourceEpoch: 1,
-  profileVersion: 1,
-} as const
 /** How often, and how many times, the test looks for the save waiting on the lock. */
 const LOCK_WAIT_POLL_MS = 20
 const LOCK_WAIT_POLLS = 250

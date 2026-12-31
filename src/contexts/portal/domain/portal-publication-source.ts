@@ -31,6 +31,7 @@ import type {
   ImmersiveLinkText,
   ImmersiveLocalizedContent,
   ImmersivePortalPublicationConfiguration,
+  PortalPresentation,
   PortalSnapshotText,
 } from './portal-publication-snapshot'
 
@@ -99,6 +100,8 @@ export type PublicationLink = Readonly<{
 }>
 
 export type PortalPublicationSource = Readonly<{
+  /** Only a deliberate change selects a presentation. Existing drafts stay on v3. */
+  presentation?: PortalPresentation
   organizationId: string
   propertyId: string
   portal: Readonly<{ id: string; name: string; slug: string }>

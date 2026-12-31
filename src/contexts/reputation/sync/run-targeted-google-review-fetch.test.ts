@@ -192,6 +192,7 @@ describe('runTargetedGoogleReviewFetch', () => {
       vi.mocked(observationWriter.allocateReplyReadGeneration).mock
         .invocationCallOrder[0]!,
     )
+    expect(observationWriter.allocateReplyReadGeneration).toHaveBeenCalledOnce()
     expect(persist).toHaveBeenCalledWith(
       expect.objectContaining({
         organizationId,
@@ -239,11 +240,12 @@ describe('runTargetedGoogleReviewFetch', () => {
     expect(getReview).not.toHaveBeenCalled()
   })
 
-  it('rechecks the source epoch after provider I/O and before persistence', async () => {
-    const { useCase, persist } = setup({
+  it('allocates the push read generation before checking the source again', async () => {
+    const { useCase, persist, observationWriter } = setup({
       epochs: [{ sourceEpoch: 6 }, { sourceEpoch: 7 }],
     })
     await expect(useCase(request)).resolves.toEqual({ status: 'obsolete' })
+    expect(observationWriter.allocateReplyReadGeneration).toHaveBeenCalledOnce()
     expect(persist).not.toHaveBeenCalled()
   })
 

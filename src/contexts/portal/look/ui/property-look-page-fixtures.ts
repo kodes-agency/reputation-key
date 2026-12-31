@@ -90,23 +90,36 @@ export const AVELA_PORTALS: readonly AffectedPortalRow[] = [
 export function savingLook(
   profile: PropertyLookProfile = AVELA_PROFILE,
 ): PropertyLookSaves['saveLook'] {
+  let saved = profile
   return Object.assign(
-    fn(async (input: { data: Record<string, unknown> }) => ({
-      ...profile,
-      ...(typeof input.data.accentColour === 'string'
-        ? { primaryColor: input.data.accentColour }
-        : {}),
-      ...(input.data.backgroundMode === 'manual' || input.data.backgroundMode === 'auto'
-        ? { backgroundMode: input.data.backgroundMode }
-        : {}),
-      ...(typeof input.data.backgroundColour === 'string'
-        ? { backgroundColor: input.data.backgroundColour }
-        : {}),
-      wordmark:
-        input.data.wordmark === undefined
-          ? profile.wordmark
-          : (input.data.wordmark as string | null),
-    })),
+    fn(async (input: { data: Record<string, unknown> }) => {
+      saved = {
+        ...saved,
+        ...(input.data.guestLayout
+          ? { guestLayout: input.data.guestLayout as PropertyLookProfile['guestLayout'] }
+          : {}),
+        ...(input.data.ratingQuestion
+          ? {
+              ratingQuestion: input.data
+                .ratingQuestion as PropertyLookProfile['ratingQuestion'],
+            }
+          : {}),
+        ...(typeof input.data.accentColour === 'string'
+          ? { primaryColor: input.data.accentColour }
+          : {}),
+        ...(input.data.backgroundMode === 'manual' || input.data.backgroundMode === 'auto'
+          ? { backgroundMode: input.data.backgroundMode }
+          : {}),
+        ...(typeof input.data.backgroundColour === 'string'
+          ? { backgroundColor: input.data.backgroundColour }
+          : {}),
+        wordmark:
+          input.data.wordmark === undefined
+            ? saved.wordmark
+            : (input.data.wordmark as string | null),
+      }
+      return saved
+    }),
     { isPending: false, error: null, isSuccess: false, data: null },
   ) as unknown as PropertyLookSaves['saveLook']
 }

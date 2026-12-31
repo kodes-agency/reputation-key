@@ -14,6 +14,7 @@ import type { RatingGoalWizardIntent } from '#/contexts/reporting/rating-goals/u
 import { RatingGoalHistory } from '#/contexts/reporting/rating-goals/ui/rating-goal-history'
 import type { PortalNextStep } from '#/contexts/reporting/rating-goals/ui/rating-goal-portal-step'
 import { RatingGoalSection } from '#/contexts/reporting/rating-goals/ui/rating-goal-section'
+import { canSummarizeRatingGoal } from '#/contexts/reporting/rating-goals/ui/rating-goal-view'
 import { RatingGoalViews } from '#/contexts/reporting/rating-goals/ui/rating-goal-views'
 import { propertyQuery } from '#/routes/-queries/route-queries'
 import { usePermissions } from '#/shared/hooks/usePermissions'
@@ -118,9 +119,14 @@ export function RatingGoalPanel({
   }, [doorShown])
   return (
     <>
-      <RatingGoalViews propertyId={propertyId} view={view}>
+      <RatingGoalViews
+        propertyId={propertyId}
+        view={view}
+        compact={!hasFailed(card) && canSummarizeRatingGoal(card.data)}
+      >
         {view === 'active' ? (
           <RatingGoalSection
+            summary
             propertyId={propertyId}
             timezone={timezone}
             now={now}

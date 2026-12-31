@@ -286,6 +286,27 @@ the person's category default, then the versioned default — and hide a
 Property notice that resolves off. Mandatory, urgent_operational and
 Organization notices are never hidden.
 
+`/settings/notifications` opens the signed-in person's defaults. A
+`propertyId` in the URL selects a workspace Property. Team and My notifications
+show eligible review alert recipients and each Portal's private feedback
+recipients separately. The Portal overview supplies assignments in one read.
+Each list falls back to AccountAdmins independently. Names require `member.list`.
+Delivery still checks current policy and the person's own channel choices.
+
+`updateNotificationDefaultFn` saves one personal category and channel without
+choosing a Property or clearing any exception. `readNotificationPreferences` uses
+the feed's current `notification.read` access to return Property rows and quiet
+windows. A manager who loses a grant keeps personal defaults and no longer sees
+that Property's exceptions.
+
+“Use these there too” shows both channels for each exception, including mutes.
+`notification-reset-review.ts` captures the choice and its inherited default.
+`resetNotificationPropertyCategoryFn` removes one checked channel only after
+the current access, email capability where applicable, row identity and both
+versions pass. Quiet hours and the urgent bypass follow the personal window
+together in a separate confirmation. A failed reset keeps only the outstanding
+choices in the dialog for retry. In-app changes invalidate the feed and bell.
+
 The person's category default is a preference row with no Property. The earlier
 `notification_category_defaults` table is dropped (migration 0161); the preference
 row is the only home of the answer, and the rights export and erasure no longer

@@ -3,7 +3,10 @@ import type {
   ImportProfileField,
   ImportProgressDto,
 } from '../application/google-import-contract'
-import type { ImportDiscoveryAuthorization } from './durable-import-reference-store.port.server'
+import type {
+  ImportConnectionScope,
+  ImportDiscoveryAuthorization,
+} from './durable-import-reference-store.port.server'
 import type { GoogleImportReplayDigest } from './google-import-replay.server'
 
 export const GOOGLE_IMPORT_ITEM_MAX_ATTEMPTS = 5
@@ -182,7 +185,7 @@ export type GoogleImportPurgeCandidate = Readonly<{
 
 export type GoogleImportLifecycleScope =
   | Readonly<{ kind: 'user'; organizationId: string; userId: string }>
-  | Readonly<{ kind: 'connection'; organizationId: string; connectionId: string }>
+  | (Readonly<{ kind: 'connection' }> & ImportConnectionScope)
   | Readonly<{ kind: 'request'; organizationId: string; importJobId: string }>
 
 export type GoogleImportLifecycleParent = Readonly<{

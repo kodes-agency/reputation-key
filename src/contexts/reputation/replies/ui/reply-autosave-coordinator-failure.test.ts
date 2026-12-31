@@ -15,6 +15,50 @@ const changed: ReplyDraftSnapshot = { text: 'Changed', languageTag: 'en-Latn' }
 afterEach(() => vi.useRealTimers())
 
 describe('reply autosave coordinator — after a failed save', () => {
+  it('does not send a rejected suggestion on leaving after an earlier save fails', async () => {
+    const first = Promise.withResolvers<void>()
+    const save = vi
+      .fn<(draft: ReplyDraftSnapshot) => Promise<void>>()
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValue(undefined)
+    const coordinator = createReplyAutosaveCoordinator({
+      initial,
+      save,
+      onState: vi.fn(),
+    })
+    const writing = coordinator.flush(changed)
+    coordinator.schedule({ ...changed, text: '' }, false)
+    const adopting = coordinator.flush({ ...changed, text: 'Suggested words' })
+    first.reject(new Error('offline'))
+    await expect(writing).rejects.toThrow('Draft autosave failed')
+    await expect(adopting).rejects.toThrow('Draft autosave failed')
+    coordinator.flushOnTeardown()
+    await new Promise<void>((done) => setImmediate(done))
+    expect(save.mock.calls.map(([snapshot]) => snapshot.text)).toEqual([changed.text])
+  })
+
+  it.each(['saved', 'failed'])(
+    'does not report an older AI acceptance as %s over a newer unsavable draft',
+    async (outcome) => {
+      const acceptance = Promise.withResolvers<void>()
+      const save = vi.fn(() => acceptance.promise)
+      const onState = vi.fn()
+      const coordinator = createReplyAutosaveCoordinator({ initial, save, onState })
+      const accepting = coordinator.acceptAiDraft(changed, 'signed-provenance')
+      coordinator.schedule({ ...changed, text: '' }, false)
+      if (outcome === 'saved') {
+        acceptance.resolve()
+        await accepting
+      } else {
+        acceptance.reject(new Error('offline'))
+        await expect(accepting).rejects.toThrow('AI draft save failed')
+      }
+      expect(onState).toHaveBeenLastCalledWith({ status: 'unsaved', error: null })
+      await coordinator.retry()
+      expect(save).toHaveBeenCalledOnce()
+    },
+  )
+
   it('emits the error status and its retry copy to a subscriber when a save fails', async () => {
     vi.useFakeTimers()
     const save = vi

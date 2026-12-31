@@ -18,7 +18,7 @@ function readThemeMode(): ThemeMode {
   } catch {
     // Keep the theme usable when storage is blocked.
   }
-  return 'auto'
+  return 'light'
 }
 
 function subscribeToThemeMode(onStoreChange: () => void) {
@@ -71,7 +71,7 @@ export function useThemeMode() {
   const mode = useSyncExternalStore<ThemeMode>(
     subscribeToThemeMode,
     readThemeMode,
-    () => 'auto',
+    () => 'light',
   )
 
   useEffect(() => {

@@ -507,6 +507,9 @@ treat the static-rule total as the whole sweep.
 - **Release evidence**: the historical `cnv-01` pack is permanently retained at
   protected tag [docs-archive-2026-11-05](https://github.com/kodes-agency/reputation-key/tree/docs-archive-2026-11-05/docs/release-evidence/cnv-01).
   No scale or recovery packs are generated.
+- **Customer voice report selections** use Cache Redis for groups above 156 reports.
+  The finding-specific keys expire after 23 hours, within the AI deletion window.
+  A cache miss requires the live open set to match the digest.
 - **Operational Redis keys**: alert firing-state 24h TTL (re-notify window),
   one global content-free Guest observation-loss hash whose stale five-minute
   bucket fields are pruned on every access and whose key has a refreshed

@@ -11,7 +11,7 @@ import {
   printKitContextOfLive,
   type PortalPrintKitContext,
 } from './portal-print-kit-context.server'
-import { IMMERSIVE_HUB_SCHEMA_VERSION } from '../domain/portal-publication-snapshot'
+import { isImmersiveConfiguration } from '../domain/portal-publication-snapshot'
 
 export type PrintKitContextDeps = Readonly<{
   publicationRepo: Pick<PortalPublicationRepository, 'findActiveForPortal'>
@@ -20,7 +20,7 @@ export type PrintKitContextDeps = Readonly<{
 export async function loadPortalPrintKitContext(
   deps: PrintKitContextDeps,
   scope: Readonly<{ organizationId: OrganizationId; portal: Portal }>,
-): Promise<PortalPrintKitContext> {
+): Promise<PortalPrintKitContext & { liveVersion: number }> {
   const { organizationId, portal } = scope
   const live = await deps.publicationRepo.findActiveForPortal(organizationId, portal.id)
   if (!live) {
@@ -29,11 +29,14 @@ export async function loadPortalPrintKitContext(
       'Publish this Portal before printing it: a print carries the live code.',
     )
   }
-  if (live.configuration.schemaVersion !== IMMERSIVE_HUB_SCHEMA_VERSION) {
+  if (!isImmersiveConfiguration(live.configuration)) {
     throw portalError(
       'publication_snapshot_unavailable',
       'Publish this Portal again: its live version is from an earlier page design.',
     )
   }
-  return printKitContextOfLive(portal.publicName ?? portal.name, live.configuration)
+  return {
+    ...printKitContextOfLive(portal.publicName ?? portal.name, live.configuration),
+    liveVersion: live.version,
+  }
 }

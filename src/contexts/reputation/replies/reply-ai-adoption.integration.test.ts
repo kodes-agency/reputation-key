@@ -12,7 +12,7 @@
 // what that purge and the commands make of each other is in
 // reply-ai-withdrawal.integration.test.ts.
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Pool } from 'pg'
 import { GOOGLE_LOCATION_PRIMARY_RESOURCE } from '#/shared/testing/google-provider-identifiers-v1'
 import { getEnv } from '#/shared/config/env'
@@ -23,6 +23,7 @@ import {
   reviewReplyPublicationRequested,
   reviewReplyRejected,
   reviewReplySubmitted,
+  reviewReplyUpdated,
 } from '../domain/review-events'
 import {
   createReplyWorkflowHarness,
@@ -139,6 +140,47 @@ const fact = (reply: Reply) => ({
   userId: WORKFLOW_MANAGER,
   occurredAt: harness.clock(),
 })
+
+async function removedAiReply(retryBeforePublication = false) {
+  const adopted = await adoptSuggestion()
+  await harness.commands.submit()
+  await harness.commands.approve()
+  if (retryBeforePublication) await harness.runPublishJob(0, 'not_sent')
+  await harness.runPublishJob(0, 'accepted')
+  await harness.observeGoogle()
+  const published = await storedReply()
+  expect(published).toMatchObject({ status: 'published', aiGenerated: true })
+  expect(await harness.commands.editPublished(AI_TEXT)).toEqual(published)
+  expect(harness.jobs).toHaveLength(1)
+
+  harness.google.live = null
+  await harness.observeGoogle()
+  const [head] = await harness.replyRepo.findCurrentGoogleReplyHeadsByReviewIds(
+    [adopted.reviewId],
+    WORKFLOW_ORG,
+  )
+  if (head?.state !== 'absent') throw Error('Expected Google to report removal')
+  return head.observationRevision
+}
+
+/** The worker has recorded its Google read. Moving the fixture deadline
+ * advances the row revision, so reload that revision for the real claim. */
+async function expireBetweenReadAndClaim(jobIndex: number) {
+  const claim = harness.commandStore.markPublicationSending
+  const held = vi
+    .spyOn(harness.commandStore, 'markPublicationSending')
+    .mockImplementationOnce(async (reply, attempt, now) => {
+      expect(await harness.ai.bindingOf(reply.id)).toBe('current')
+      const expired = await afterTheWindow()
+      return claim({ ...reply, stateRevision: expired.stateRevision }, attempt, now)
+    })
+  try {
+    await harness.runPublishJob(jobIndex, 'accepted')
+    expect(held).toHaveBeenCalledOnce()
+  } finally {
+    held.mockRestore()
+  }
+}
 
 describe.sequential('AI-assisted reply after its adoption window (PostgreSQL)', () => {
   it('adopts a suggestion bound to its execution permit and holds it like any other', async () => {
@@ -264,6 +306,120 @@ describe.sequential('AI-assisted reply after its adoption window (PostgreSQL)', 
       expect(await storedReply()).toMatchObject({ ...WITHDRAWN, publicationCycle: 2 })
       expect((await harness.evidence()).attempts).toEqual([])
     })
+  })
+
+  describe('a published AI reply removed on Google', () => {
+    it('never borrows a claim from a completed publication when restoration expires after the Google read', async () => {
+      const revision = await removedAiReply(true)
+      const before = (await harness.evidence()).attempts
+      expect(before.map((attempt) => attempt.outcome)).toEqual([
+        'retryable_failure',
+        'confirmed',
+      ])
+      await harness.commands.editPublished(AI_TEXT, revision)
+
+      await expireBetweenReadAndClaim(1)
+
+      expect(harness.google.sent.map((send) => send.publicationCycle)).toEqual([1])
+      expect((await harness.evidence()).attempts).toEqual(before)
+      expect(await storedReply()).toMatchObject({ ...WITHDRAWN, publicationCycle: 2 })
+      expect(await cancellationCauses()).toEqual(['ai_draft_withdrawn'])
+    })
+
+    it.each(['queued', 'manager'] as const)(
+      'keeps the timely claim of a failed restoration for a %s retry',
+      async (retry) => {
+        const revision = await removedAiReply()
+        await harness.commands.editPublished(AI_TEXT, revision)
+        const newCycle = retry === 'manager'
+        await harness.runPublishJob(1, 'not_sent', newCycle)
+        if (newCycle) await harness.commands.retry()
+
+        await expireBetweenReadAndClaim(newCycle ? 2 : 1)
+
+        expect(harness.google.sent.map((send) => send.publicationCycle)).toEqual([
+          1,
+          newCycle ? 3 : 2,
+        ])
+        expect(await storedReply()).toMatchObject({
+          publicationState: 'pending_observation',
+          aiGenerated: true,
+        })
+      },
+    )
+
+    it('keeps the original adoption and expiry through a second confirmed publication', async () => {
+      const revision = await removedAiReply()
+      const published = await storedReply()
+      const original = await provenance(published.id)
+      expect(original).toMatchObject({
+        authorship: 'ai_assisted',
+        origin_operation_id: expect.any(String),
+        ai_draft_expires_at: expect.any(Date),
+      })
+      expect(
+        await harness.commands.editPublished(` ${AI_TEXT}\n`, revision),
+      ).toMatchObject({
+        status: 'approved',
+        publicationCycle: 2,
+        aiGenerated: true,
+        text: AI_TEXT,
+      })
+      expect(await provenance(published.id)).toEqual(original)
+      await harness.runPublishJob(1, 'accepted')
+      await harness.observeGoogle()
+      expect(await storedReply()).toMatchObject({
+        status: 'published',
+        aiGenerated: true,
+      })
+      expect(await provenance(published.id)).toEqual(original)
+      expect(harness.google.sent.map((send) => send.text)).toEqual([AI_TEXT, AI_TEXT])
+    })
+
+    it.each(['profile changed', 'window expired'])(
+      'refuses the same words after the %s and accepts a rewrite',
+      async (reason) => {
+        const revision = await removedAiReply()
+        if (reason === 'profile changed') await harness.ai.changeInput()
+        else await afterTheWindow()
+        const published = await storedReply()
+        const original = await provenance(published.id)
+        const before = await harness.evidence()
+        expect(await harness.ai.bindingOf(published.id)).toBe('stale')
+        await expect(
+          harness.commands.editPublished(AI_TEXT, revision),
+        ).rejects.toMatchObject(STALE)
+        expect(
+          await harness.commandStore.editPublishedReply(published, {
+            text: AI_TEXT,
+            expectedRemovalRevision: revision,
+            lifecycleEvent: reviewReplyUpdated(fact(published)),
+            publicationIntent: reviewReplyPublicationRequested({
+              ...fact(published),
+              publicationCycle: 2,
+              sourceEpoch: 0,
+              materialReviewRevision: 1,
+              baseObservationRevision: revision,
+            }),
+          }),
+        ).toBeNull()
+        expect(await harness.evidence()).toEqual(before)
+        expect(await provenance(published.id)).toEqual(original)
+        expect(harness.jobs).toHaveLength(1)
+
+        expect(await harness.commands.editPublished(TYPED_TEXT, revision)).toMatchObject({
+          publicationCycle: 2,
+          text: TYPED_TEXT,
+          aiGenerated: false,
+        })
+        expect(await provenance(published.id)).toEqual(HUMAN)
+        await harness.runPublishJob(1, 'accepted')
+        expect(harness.google.sent.map((send) => send.text)).toEqual([
+          AI_TEXT,
+          TYPED_TEXT,
+        ])
+      },
+    )
   })
 
   describe('what the window no longer blocks', () => {

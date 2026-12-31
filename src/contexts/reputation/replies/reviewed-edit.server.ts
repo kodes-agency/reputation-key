@@ -2,6 +2,13 @@ import { isDeepStrictEqual } from 'node:util'
 import type { AuthContext } from '#/shared/domain/auth-context'
 import type { Tx } from '#/shared/outbox/commit'
 import { replyCommandMayStart } from '../domain/reply-command-preconditions'
+import { reviewError, STALE_AI_RESTORE } from '../domain/review-errors'
+import { lockCurrentReplyTruthHead } from '../reviews/reply-truth-serialization.server'
+import {
+  permitsReplyPublication,
+  removalRevisionOf,
+} from '../publication/google-reply-observation-fence.server'
+import { publicationHead } from '../publication/google-reply-publication-candidate.server'
 import { replyFromRow } from './reply-mapper.server'
 import {
   previewPublishedDetailEdit,
@@ -20,7 +27,12 @@ import {
   changed,
   validateSourceDeadline,
 } from './reply-delivery-snapshot.server'
-import { type PublicationChecks, publicationTime } from './publication-proof.server'
+import {
+  canSubmit,
+  isAiWording,
+  type PublicationChecks,
+  publicationTime,
+} from './publication-proof.server'
 import { lockedAction } from './reviewed-action.server'
 
 type Current = { facts: DeliveryFacts; reply: InternalReply }
@@ -65,10 +77,32 @@ export async function inspectPublishedEdit(
   ctx: AuthContext,
 ) {
   const current = await lockedAction(tx, checks, screen, ctx)
-  const { preview } = comparison(current, screen)
-  validateSourceDeadline(current.facts, await publicationTime(tx, checks))
+  let { preview } = comparison(current, screen)
+  const { facts } = current
+  const [row] = await lockCurrentReplyTruthHead(tx, facts)
+  const head = await publicationHead(tx, facts, row)
+  if (
+    !permitsReplyPublication(head, current.reply.id) ||
+    (head &&
+      (head.sourceEpoch !== facts.sourceEpoch ||
+        head.materialReviewRevision !== facts.sourceRevision ||
+        head.contentState !== 'active'))
+  )
+    changed()
+  const removalRevision = removalRevisionOf(head)
+  if (preview.status === 'ready' && removalRevision !== undefined) {
+    if (
+      preview.unchanged &&
+      isAiWording(current.reply) &&
+      !(await canSubmit(tx, checks, current))
+    )
+      throw reviewError('ai_suggestion_stale', STALE_AI_RESTORE)
+    preview = { ...preview, unchanged: false }
+  }
+  validateSourceDeadline(facts, await publicationTime(tx, checks))
   return {
     kind: 'edit_preview',
+    ...(removalRevision === undefined ? {} : { removalRevision }),
     reviewId: screen.reviewId,
     expectedReply: screen.expectedReply,
     expectedInputVersion: screen.expectedInputVersion,

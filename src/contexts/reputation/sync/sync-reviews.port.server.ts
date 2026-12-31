@@ -37,9 +37,18 @@ export type ReviewProviderObservationWriter = Readonly<{
       /** Content-free idempotency digest for one logical provider observation. */
       observationKey: string
       replyReadGeneration: number
+      /** A contradictory newer reply must stop the pending Google upsert. */
+      forReplyPublication?: true
       /** As the provider adapter mapped it: `replyUnreadable` rides with it. */
       review: GoogleReviewRead
       subjects: ReviewProviderSubjectCandidates
     }>,
-  ): Promise<Readonly<{ reviewId: ReviewId; sourceRevision: number; isNew: boolean }>>
+  ): Promise<
+    Readonly<{
+      reviewId: ReviewId
+      sourceRevision: number
+      isNew: boolean
+      replyConflict?: true
+    }>
+  >
 }>

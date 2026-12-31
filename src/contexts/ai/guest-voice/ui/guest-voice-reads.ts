@@ -30,6 +30,7 @@ import {
   guestVoicePageKey,
   guestVoiceReadRange,
   type GuestVoiceContract,
+  type GuestVoiceDates,
   type GuestVoicePageRead,
   type GuestVoicePeriodPageRead,
   type GuestVoiceReaderScope,
@@ -37,12 +38,12 @@ import {
 } from '../contracts'
 import { checkGuestVoicePage } from '../guest-voice-interactive.contracts'
 import type { GuestVoicePageEntry } from '../guest-voice-reads.contracts'
+import { isReadAccessRefusal as isGuestVoiceRefusal } from '#/shared/security/expected-refusal'
 import {
   GuestVoiceReadRetired,
   guestVoiceRequestError,
   incompatibleGuestVoiceAnswer,
   isGuestVoiceOldRelease,
-  isGuestVoiceRefusal,
 } from './guest-voice-read-errors'
 import {
   allocateGuestVoiceReadNumber,
@@ -70,9 +71,9 @@ export {
   guestVoiceRequestError,
   incompatibleGuestVoiceAnswer,
   isGuestVoiceOldRelease,
-  isGuestVoiceRefusal,
-  isGuestVoiceSessionChange,
 } from './guest-voice-read-errors'
+export { isGuestVoiceRefusal }
+export { isOrganizationSessionChange as isGuestVoiceSessionChange } from '#/shared/security/expected-refusal'
 export { settleGuestVoiceDetail } from './guest-voice-read-withdrawals'
 export {
   currentGuestVoiceReadNumber,
@@ -89,6 +90,7 @@ export type GuestVoicePageFetcher = (
     data: Readonly<{
       propertyId: string
       range: GuestVoiceReadRange
+      dates?: GuestVoiceDates
       contract: GuestVoiceContract
     }>
     signal?: AbortSignal
@@ -100,6 +102,7 @@ export type GuestVoicePageReadInput = Readonly<{
   propertyId: string
   /** A historic `all` reads as `auto`. */
   range: GuestVoiceRange
+  dates?: GuestVoiceDates
   getPage: GuestVoicePageFetcher
 }>
 
@@ -172,7 +175,7 @@ async function readPage(
   signal: AbortSignal,
   input: GuestVoicePageReadInput,
 ): Promise<GuestVoicePageEntry> {
-  const { propertyId, getPage, scope } = input
+  const { propertyId, getPage, scope, dates } = input
   const range = guestVoiceReadRange(input.range)
   const current = guestVoiceReadFence(client, propertyId, scope)
   // What the answer becomes, fixed now: whatever the property withdraws while this
@@ -181,12 +184,17 @@ async function readPage(
     client,
     scope,
     propertyId,
-    hashKey(guestVoicePageKey({ ...scope, propertyId, range })),
+    hashKey(guestVoicePageKey({ ...scope, propertyId, range, dates })),
   )
   let answer: unknown
   try {
     answer = await getPage({
-      data: { propertyId, range, contract: GUEST_VOICE_CONTRACT },
+      data: {
+        propertyId,
+        range,
+        ...(dates ? { dates } : {}),
+        contract: GUEST_VOICE_CONTRACT,
+      },
       signal,
     })
   } catch (error) {
@@ -194,7 +202,7 @@ async function readPage(
     throw guestVoiceRequestError(error)
   }
   if (signal.aborted || !current()) throw new GuestVoiceReadRetired('Read retired')
-  const check = checkGuestVoicePage(answer, { propertyId, range })
+  const check = checkGuestVoicePage(answer, { propertyId, range, dates })
   if (!check.ok) throw incompatibleGuestVoiceAnswer()
   const page = settle(check.value)
   return { readNumber: allocateGuestVoiceReadNumber(client, scope), page }
@@ -215,6 +223,7 @@ export function guestVoicePageQuery(input: GuestVoicePageReadInput) {
       ...input.scope,
       propertyId: input.propertyId,
       range: input.range,
+      dates: input.dates,
     }),
     queryFn,
     staleTime: Infinity,
@@ -422,6 +431,7 @@ export function useGuestVoicePageRead(
     scope: TenantScope
     propertyId: string
     range: GuestVoiceRange
+    dates?: GuestVoiceDates
     getPage: GuestVoicePageFetcher
     /** `loader`: the route loader read for this visit. Default `mount`: read on entry. */
     entry?: GuestVoiceVisitEntry
@@ -431,7 +441,7 @@ export function useGuestVoicePageRead(
 ): GuestVoicePageReadState {
   const client = useQueryClient()
   const { userId, organizationId } = input.scope
-  const { propertyId, getPage } = input
+  const { propertyId, getPage, dates } = input
   const entry = input.entry ?? 'mount'
   const range = guestVoiceReadRange(input.range)
   const scope = useMemo(
@@ -444,9 +454,10 @@ export function useGuestVoicePageRead(
         scope: scope ?? { readerId: userId, organizationId: '' },
         propertyId,
         range,
+        dates,
         getPage,
       }),
-    [scope, userId, propertyId, range, getPage],
+    [scope, userId, propertyId, range, dates, getPage],
   )
   const queryHash = hashKey(options.queryKey)
   const result = useQuery({ ...options, enabled: scope !== null })
@@ -466,7 +477,7 @@ export function useGuestVoicePageRead(
   const { recheck } = visit
 
   const [shown, setShown] = useState<ShownRead | null>(null)
-  const scopeKey = `${userId}\n${organizationId ?? ''}\n${propertyId}`
+  const scopeKey = JSON.stringify([userId, organizationId, propertyId, dates])
   const accepted = acceptedEntry(
     client,
     result,

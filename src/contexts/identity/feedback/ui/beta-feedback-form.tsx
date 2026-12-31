@@ -72,6 +72,8 @@ export function BetaFeedbackForm({ submitFeedback, onSubmitted }: BetaFeedbackFo
     defaultValues: emptyBetaFeedbackForm,
     validators: { onSubmit: betaFeedbackFormSchema },
     onSubmit: async ({ value }) => {
+      // The keyboard shortcut can submit without pressing the disabled button.
+      if (screenshot.state.status === 'preparing') return
       const values = betaFeedbackFormSchema.parse(value)
       const data = betaFeedbackInputSchema.parse(
         toBetaFeedbackInput(
@@ -95,6 +97,8 @@ export function BetaFeedbackForm({ submitFeedback, onSubmitted }: BetaFeedbackFo
 
   const modifier = useShortcutModifier()
   const onKeyDown = (event: React.KeyboardEvent<HTMLFormElement>): void => {
+    // The attachment preview lives in a portal. Its keys are not form commands.
+    if (!event.currentTarget.contains(event.target as Node)) return
     if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
       event.preventDefault()
       void submitForm(form)
@@ -104,7 +108,7 @@ export function BetaFeedbackForm({ submitFeedback, onSubmitted }: BetaFeedbackFo
   // A screenshot pasted anywhere in the form attaches; pasted text still lands
   // in the field it was pasted into.
   const onPaste = (event: React.ClipboardEvent<HTMLFormElement>): void => {
-    if (submit.isPending) return
+    if (submit.isPending || !event.currentTarget.contains(event.target as Node)) return
     const image = firstImageFile(event.clipboardData.files)
     if (!image) return
     event.preventDefault()

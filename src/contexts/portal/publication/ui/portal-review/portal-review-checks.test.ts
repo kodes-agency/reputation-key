@@ -35,6 +35,42 @@ const described = (
 }
 
 describe('describeReviewCheck: warnings', () => {
+  it('names the links left out of this version and explains how to include them', () => {
+    const line = described(
+      check({ code: 'omitted_links', status: 'warning', omittedLabels: ['Spa', 'Menu'] }),
+    )
+    expect(line).toMatchObject({
+      title: '2 guest links will be left out',
+      detail: '‘Spa’ and ‘Menu’ need approved addresses.',
+      note: 'Change the addresses in Guest links, then publish to include these links.',
+      fix: { tab: 'page', section: 'linktree' },
+      fixer: 'portal_managers',
+    })
+  })
+
+  it('can warn about a link without showing a private label', () => {
+    const line = described(
+      check({ code: 'omitted_links', status: 'warning', omittedLabels: [null] }),
+    )
+    expect(line.title).toBe('1 guest link will be left out')
+    expect(line.detail).toBe('This link needs an approved address.')
+    expect(line.note).toBe(
+      'Change the address in Guest links, then publish to include this link.',
+    )
+    expect(line.fixer).toBe('portal_managers')
+  })
+
+  it('counts hidden labels alongside the links it can name', () => {
+    const line = described(
+      check({
+        code: 'omitted_links',
+        status: 'warning',
+        omittedLabels: [null, 'Spa', null],
+      }),
+    )
+    expect(line.detail).toBe('‘Spa’ and 2 other links need approved addresses.')
+  })
+
   it('says what one missing link label means for that language’s guests', () => {
     const line = described(
       check({ code: 'copied_text', status: 'warning', locale: 'de', keys: ['link:a1'] }),
@@ -101,6 +137,27 @@ describe('describeReviewCheck: warnings', () => {
 })
 
 describe('describeReviewCheck: blocked', () => {
+  it.each([
+    ['label', 'a link label', 'linktree', 'portal_managers'],
+    ['title', 'the welcome line', 'welcome', 'portal_managers'],
+    ['wordmark', 'the wordmark', 'look', 'account_admin'],
+    ['heroAlt', 'the photo description', 'look', 'account_admin'],
+  ] as const)(
+    'points a private %s at the right editor section',
+    (privateField, field, section, fixer) => {
+      const line = described(
+        check({ code: 'personal_portal_name_private', status: 'blocked', privateField }),
+      )
+      expect(line).toMatchObject({
+        title: 'A staff name appears in ' + field,
+        detail:
+          'Remove any word that matches part of the staff name, even if it is an ordinary word.',
+        fix: { tab: 'page', section },
+        fixer,
+      })
+    },
+  )
+
   it('says what publishing needs in the fallback language', () => {
     const line = described(
       check({
@@ -118,20 +175,6 @@ describe('describeReviewCheck: blocked', () => {
       detail: 'Publishing needs the welcome line and the label for ‘Spa’ in English.',
       note: null,
     })
-  })
-
-  it('points a missing title at the welcome section, and a missing link label at the Linktree', () => {
-    const title = describeReviewCheck(
-      check({ code: 'primary_text', status: 'blocked', locale: 'en', keys: ['title'] }),
-      { missing: [], fallbackLocale: 'en' },
-    )
-    const label = describeReviewCheck(
-      check({ code: 'primary_text', status: 'blocked', locale: 'en', keys: ['link:a1'] }),
-      { missing: [], fallbackLocale: 'en' },
-    )
-
-    expect(title.fix).toEqual({ tab: 'page', section: 'welcome' })
-    expect(label.fix).toEqual({ tab: 'page', section: 'linktree' })
   })
 
   it('names each gate and where it is fixed', () => {
@@ -231,22 +274,45 @@ describe('summarizePassedChecks', () => {
   })
 })
 
-describe('warnings point at the Languages section, where the gaps are listed', () => {
-  it('has a fix for a copied text', () => {
-    expect(
-      described(
-        check({ code: 'copied_text', status: 'warning', locale: 'de', keys: ['title'] }),
-      ).fix,
-    ).toEqual({ tab: 'page', section: 'languages' })
-  })
-})
-
 describe('who fixes a check', () => {
+  it.each([
+    ['primary_text', ['title'], 'account_admin', 'welcome'],
+    ['primary_text', ['shortDescription'], 'account_admin', 'welcome'],
+    ['primary_text', ['link:a1', 'title'], 'account_admin', 'welcome'],
+    ['primary_text', ['link:a1'], 'portal_managers', 'linktree'],
+    ['copied_text', ['title'], 'account_admin', 'languages'],
+    ['copied_text', ['shortDescription'], 'account_admin', 'languages'],
+    ['copied_text', ['heroAlt'], 'account_admin', 'look'],
+    ['copied_text', ['link:a1', 'shortDescription'], 'account_admin', 'languages'],
+    ['copied_text', ['link:a1', 'heroAlt'], 'account_admin', 'languages'],
+    ['copied_text', ['link:a1', 'link:a2'], 'portal_managers', 'languages'],
+  ] as const)('points %s for %j to %s in %s', (code, keys, fixer, section) => {
+    const status = code === 'primary_text' ? 'blocked' : 'warning'
+    expect(described(check({ code, status, locale: 'de', keys }))).toMatchObject({
+      fix: { tab: 'page', section },
+      fixer,
+    })
+  })
+
+  it.each([{ keys: ['heroAlt'] }, { keys: ['heroAlt', 'title'] }] as const)(
+    'explains where to add German to the shared photo when only English is offered by default ($keys)',
+    ({ keys }) => {
+      const line = described(
+        check({ code: 'copied_text', status: 'warning', locale: 'de', keys }),
+      )
+      expect(line.note).toContain('You can still publish')
+      expect(line.note).toContain('photo description is in Appearance')
+      expect(line.note).toContain('Property look')
+      expect(line.note).toContain('“Replace photo” has no field for German')
+      expect(line.note).toContain('“Languages offered by default”')
+    },
+  )
+
   const fixerOf = (
     code: ReviewCheck['code'],
     status: ReviewCheck['status'] = 'blocked',
   ) =>
-    describeReviewCheck(check({ code, status, locale: 'de', keys: ['title'] }), {
+    describeReviewCheck(check({ code, status, locale: 'de' }), {
       missing: [],
       fallbackLocale: 'en',
     }).fixer
@@ -255,12 +321,10 @@ describe('who fixes a check', () => {
     for (const code of [
       'responsible_manager',
       'public_address',
-      'primary_text',
       'language_packs',
     ] as const) {
       expect(fixerOf(code)).toBe('portal_managers')
     }
-    expect(fixerOf('copied_text', 'warning')).toBe('portal_managers')
   })
 
   it('leaves the property-level gates to an account admin, whoever manages the portal', () => {

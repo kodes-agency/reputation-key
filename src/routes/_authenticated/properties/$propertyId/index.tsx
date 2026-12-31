@@ -8,11 +8,14 @@ import {
 import { getGuestVoiceV2Fn } from '#/contexts/ai/server/guest-voice-v2'
 import { PropertyOverview } from '#/components/features/property/property-overview'
 import { dashboardKeys, goalKeys } from '#/shared/queries/query-keys'
+import { retainedAccess } from '#/components/layout/route-query-cache'
 import { primeWithinGrace } from '#/routes/-queries/prime-within-grace'
 import { propertyQuery, propertySetupQuery } from '#/routes/-queries/route-queries'
 import { PropertySetupStrip } from '#/components/features/property-setup/property-setup-strip'
 import { ratingGoalNotNowChosen } from '#/components/features/property-setup/property-setup-steps'
 import { countBlockedPortals } from '#/components/features/portal/portal-overview/portal-attention'
+import type { PortalCheck } from '#/contexts/reporting/property-overview/ui/daily-priority'
+import { briefRefreshFailed } from '#/contexts/reporting/property-overview/ui/brief-dashboard'
 import {
   portalNextStepOf,
   type PortalNextStep,
@@ -38,8 +41,18 @@ const PULSE: TimeRangePreset = '30d'
 
 const overviewQuery = (propertyId: string, timeRange: TimeRangePreset) =>
   queryOptions({
+    ...retainedAccess,
     queryKey: dashboardKeys.property({ propertyId, timeRange }),
-    queryFn: () => getPropertyOverviewFn({ data: { propertyId, timeRange } }),
+    queryFn: async ({ signal }) => {
+      // The loader may wait across a property midnight. Completion time
+      // alone would then make yesterday’s dashboard look fresh.
+      const startedAt = Date.now()
+      const overview = await getPropertyOverviewFn({
+        data: { propertyId, timeRange },
+        signal,
+      })
+      return { ...overview, startedAt }
+    },
     staleTime: 60_000,
   })
 
@@ -54,7 +67,9 @@ const overviewQuery = (propertyId: string, timeRange: TimeRangePreset) =>
 const RATING_GOAL_GRACE_MS = 300
 
 export const Route = createFileRoute('/_authenticated/properties/$propertyId/')({
-  staticData: { page: { title: 'Overview', tier: 'dashboard', under: 'property' } },
+  staticData: {
+    page: { title: 'Overview', tier: 'dashboard', under: 'property', headerLines: 0 },
+  },
   staleTime: 60_000,
   loader: async ({ params: { propertyId }, context }) => {
     const { role, capabilities } = context
@@ -103,8 +118,8 @@ export const Route = createFileRoute('/_authenticated/properties/$propertyId/')(
 function PropertyOverviewRoute() {
   const { propertyId } = Route.useParams()
   const { data: propData } = useSuspenseQuery(propertyQuery(propertyId))
-  const { data: lifetime } = useSuspenseQuery(overviewQuery(propertyId, LIFETIME))
-  const { data: pulse } = useSuspenseQuery(overviewQuery(propertyId, PULSE))
+  const lifetime = useSuspenseQuery(overviewQuery(propertyId, LIFETIME))
+  const pulse = useSuspenseQuery(overviewQuery(propertyId, PULSE))
   const { data: setup } = useQuery(propertySetupQuery(propertyId))
   const portals = usePortalSummary(propertyId)
   const goals = useGoalsShown()
@@ -112,17 +127,21 @@ function PropertyOverviewRoute() {
 
   return (
     <PropertyOverview
+      key={propertyId}
       property={propData.property}
       propertyId={propertyId}
-      lifetime={lifetime.dashboard}
-      pulse={pulse.dashboard}
-      google={lifetime.google}
+      readStartedAt={Math.min(lifetime.data.startedAt, pulse.data.startedAt)}
+      refreshFailed={briefRefreshFailed(lifetime, pulse)}
+      lifetime={lifetime.data.dashboard}
+      pulse={pulse.data.dashboard}
+      google={lifetime.data.google}
       // Attention is a standing count, not a windowed one — the all-time read
       // carries the same signals, so the pulse read's copy is redundant.
-      signals={lifetime.signals}
+      signals={lifetime.data.signals}
       blockedPortals={portals.blocked}
       setupStrip={
         <PropertySetupStrip
+          compact
           propertyId={propertyId}
           setup={setup}
           ratingGoalNotNow={notNow}
@@ -160,15 +179,18 @@ function PropertyOverviewRoute() {
  */
 function usePortalSummary(
   propertyId: string,
-): Readonly<{ blocked: number; nextStep: PortalNextStep }> {
+): Readonly<{ blocked: PortalCheck; nextStep: PortalNextStep }> {
   const { can } = usePermissions()
   const { has } = useCapabilities()
-  const { data } = useQuery({
+  const enabled = can('portal.read') && has('portal.read')
+  const { data, isError } = useQuery({
     ...portalOverviewQuery(propertyId),
-    enabled: can('portal.read') && has('portal.read'),
+    enabled,
     retry: false,
   })
-  if (!data) return { blocked: 0, nextStep: 'see' }
+  if (!enabled) return { blocked: 0, nextStep: 'see' }
+  if (isError) return { blocked: 'unavailable', nextStep: 'see' }
+  if (!data) return { blocked: 'checking', nextStep: 'see' }
   return {
     blocked: countBlockedPortals(data.portals),
     nextStep: portalNextStepOf(data.portals),

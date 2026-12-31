@@ -50,6 +50,7 @@ export type PublishedEditComparison =
 export type PublishedEditPreview = ReviewedCycle &
   Readonly<{
     kind: 'edit_preview'
+    removalRevision?: number
     publishedText: string
     editedText: string
     preview: PublishedEditComparison
@@ -175,10 +176,13 @@ export function reduceEditor(state: EditorState, event: EditorEvent): EditorStat
 export function commitInput(state: EditorState): CommitReplyEdit | null {
   const { review } = state
   if (review.status !== 'ready' || !review.decided.every(Boolean)) return null
-  const { preview, editedText } = review.result
+  const { preview, editedText, removalRevision } = review.result
   return {
     kind: 'edit_text',
     ...state.origin.screen,
+    ...(removalRevision === undefined
+      ? {}
+      : { expectedRemovalRevision: removalRevision }),
     text: editedText,
     removals: reviewedRemovals(preview.groups),
     reviewedResult: preview.resultText,

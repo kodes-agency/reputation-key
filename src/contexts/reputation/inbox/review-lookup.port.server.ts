@@ -10,6 +10,7 @@ import type { OrganizationId, ReviewId } from '#/shared/domain/ids'
 
 /** Lightweight DTO — does not expose review context's internal types. */
 export type ReviewSnippet = Readonly<{
+  sourceRevision: number
   reviewerName: string | null
   text: string | null
   /** Provider machine translation; `text` holds the guest's original words. */

@@ -19,7 +19,10 @@ import type { Meta, StoryObj } from '@storybook/react'
 import { expect, within } from 'storybook/test'
 import { withRole, withPermissions } from '../../../.storybook/AuthedRouterDecorator'
 import { SidebarStoryProvider } from '../../../.storybook/SidebarStoryProvider'
+import { SectionNavLayout } from '#/components/ui/section-nav-layout'
+import { PAGE_GUTTER, PageShell } from './page-shell'
 import { SettingsSidebar } from './settings-sidebar'
+import { WorkspaceSettingsNav } from './workspace-settings-nav'
 
 const meta: Meta<typeof SettingsSidebar> = {
   title: 'Layout/SettingsSidebar',
@@ -36,6 +39,47 @@ const meta: Meta<typeof SettingsSidebar> = {
 }
 export default meta
 type Story = StoryObj<typeof SettingsSidebar>
+
+// The inline navigation strip extends into the page gutter on phones.
+function WorkspaceMenu({ propertyCount }: { propertyCount: number }) {
+  return (
+    <main className={`min-w-0 flex-1 ${PAGE_GUTTER}`}>
+      <PageShell tier="dashboard">
+        <SectionNavLayout frame="inline">
+          <WorkspaceSettingsNav property={undefined} propertyCount={propertyCount} />
+        </SectionNavLayout>
+      </PageShell>
+    </main>
+  )
+}
+
+const workspaceAccounts = (propertyCount: number, label: string): Story => ({
+  decorators: [withRole('AccountAdmin')],
+  render: () => <WorkspaceMenu propertyCount={propertyCount} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByRole('link', { name: label })).toHaveAttribute(
+      'href',
+      '/settings/members',
+    )
+  },
+})
+
+export const WorkspaceWithoutProperties = workspaceAccounts(0, 'Members')
+export const WorkspaceWithOneProperty = workspaceAccounts(1, 'Members')
+export const WorkspaceWithSeveralProperties = workspaceAccounts(2, 'Team, all properties')
+
+export const WorkspaceWithoutMemberAccess: Story = {
+  decorators: [withPermissions(['organization.update'])],
+  render: () => <WorkspaceMenu propertyCount={1} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByRole('link', { name: 'Organization' })).toBeVisible()
+    expect(
+      canvas.queryByRole('link', { name: /Members|Team, all properties/ }),
+    ).toBeNull()
+  },
+}
 
 /** The four entries every role gets, waiting for the sidebar to render. */
 async function expectAlwaysOnEntries(canvasElement: HTMLElement) {
@@ -54,7 +98,7 @@ function expectManagerEntries(canvasElement: HTMLElement) {
 }
 
 // Owner role → every gated beta item (Organization, Members,
-// Integrations) renders alongside the four always-on entries.
+// Google accounts) renders alongside the four always-on entries.
 export const AsAccountAdmin: Story = {
   decorators: [withRole('AccountAdmin')],
   play: async ({ canvasElement }) => {
@@ -64,7 +108,10 @@ export const AsAccountAdmin: Story = {
     expectManagerEntries(canvasElement)
     // AI consent is an AccountAdmin's, so the overview that manages it is theirs too.
     expect(canvas.getByText(/^ai overview$/i)).toBeInTheDocument()
-    expect(canvas.getByText(/^integrations$/i)).toBeInTheDocument()
+    expect(canvas.getByRole('link', { name: /^Google accounts$/i })).toHaveAttribute(
+      'href',
+      '/settings/integrations',
+    )
     // Scope is labelled: account pages under You, shared pages under Organization.
     expect(canvas.getByText(/^you$/i)).toBeInTheDocument()
     expect(canvas.getAllByText(/^organization$/i)).toHaveLength(2)
@@ -81,7 +128,7 @@ export const AsPropertyManager: Story = {
     await expectAlwaysOnEntries(canvasElement)
     expectManagerEntries(canvasElement)
     expect(canvas.queryByRole('link', { name: /^organization$/i })).toBeNull()
-    expect(canvas.queryByText(/^integrations$/i)).toBeNull()
+    expect(canvas.queryByText(/^Google accounts$/i)).toBeNull()
     expect(canvas.queryByText(/^ai overview$/i)).toBeNull()
   },
 }
@@ -100,7 +147,7 @@ export const AsReader: Story = {
       /^members$/i,
       /^recognition$/i,
       /^ai overview$/i,
-      /^integrations$/i,
+      /^Google accounts$/i,
     ]) {
       expect(canvas.queryByText(gated)).toBeNull()
     }

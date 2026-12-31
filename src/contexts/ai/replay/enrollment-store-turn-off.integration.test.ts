@@ -520,7 +520,11 @@ describe('turning review analysis off (real PostgreSQL)', () => {
   it('keeps AI erasure on completed OAuth callback replay without re-reading Google', async () => {
     const subject = await reconnectRefresh()
     const refresh = vi.fn(async () => subject.refresh())
-    const fixture = await createGoogleConnectionCeremonyFixture(undefined, refresh)
+    const fixture = await createGoogleConnectionCeremonyFixture(
+      undefined,
+      refresh,
+      subject.actor,
+    )
     await db
       .update(googleConnections)
       .set({

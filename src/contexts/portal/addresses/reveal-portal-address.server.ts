@@ -61,7 +61,11 @@ const unavailable = () =>
 export const revealPortalAddress =
   (deps: RevealPortalAddressDeps) =>
   async (
-    input: Readonly<{ portalId: string; purpose: AddressDownloadPurpose }>,
+    input: Readonly<{
+      portalId: string
+      purpose: AddressDownloadPurpose
+      expectedVersion?: number
+    }>,
     ctx: AuthContext,
   ): Promise<RevealedPortalAddress> => {
     const portal = await loadPortalOrThrow(deps, ctx, portalId(input.portalId), {
@@ -74,7 +78,11 @@ export const revealPortalAddress =
 /** Shared disclosure mechanics; authorization belongs to the two named callers. */
 export async function revealLoadedPortalAddress(
   deps: RevealPortalAddressDeps,
-  input: Readonly<{ purpose: AddressDownloadPurpose; oncePerUserToken?: boolean }>,
+  input: Readonly<{
+    purpose: AddressDownloadPurpose
+    oncePerUserToken?: boolean
+    expectedVersion?: number
+  }>,
   portal: Portal,
   ctx: AuthContext,
 ): Promise<RevealedPortalAddress> {
@@ -84,6 +92,13 @@ export async function revealLoadedPortalAddress(
   const live = await deps.portalAddressRepo.findRevealable(ctx.organizationId, portal.id)
   if (live === null || !addressCipher.canOpen(live.sealed.keyVersion)) {
     throw unavailable()
+  }
+
+  if (input.expectedVersion !== undefined && live.version !== input.expectedVersion) {
+    throw portalError(
+      'revision_conflict',
+      'The code changed. Check the print preview and download again.',
+    )
   }
 
   const recorded = await deps.portalAddressRepo.recordDownload({

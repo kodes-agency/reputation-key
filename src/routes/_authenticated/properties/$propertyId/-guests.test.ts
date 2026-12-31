@@ -77,7 +77,7 @@ describe('Guest voice route', () => {
       // The denial is explained in the app shell, with the properties list (which
       // every role that reaches this route can read) as the way back.
       routeId: '/_authenticated',
-      data: { cause: 'role', title: 'Guest voice', back: 'properties' },
+      data: { cause: 'role', title: 'Customer voice', back: 'properties' },
     })
     expect(permissions.can).toHaveBeenCalledWith('PropertyManager', 'dashboard.read')
   })
@@ -103,6 +103,60 @@ describe('Guest voice route', () => {
 })
 
 describe('the Guest voice loader', () => {
+  it.each([undefined, 'auto', 'all', 'bad', '30d'])(
+    'uses the pinned dates for a %s range in both loader and page, including across daylight saving',
+    async (range) => {
+      const dates = { startLocalDate: '2026-03-10', endLocalDate: '2026-04-08' }
+      const search = { dates, range, detail: 'open:other:health' }
+      server.page.mockResolvedValue(DISABLED)
+      expect(propertyGuestsSearchSchema.parse(search)).toEqual({
+        ...search,
+        range: '30d',
+      })
+      await load(search)
+      expect(server.page).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ range: '30d', dates }),
+        }),
+      )
+      expect(
+        client.getQueryData(
+          guestVoicePageKey({
+            ...READER,
+            propertyId: PROPERTY_ID,
+            range: '30d',
+            dates,
+          }),
+        ),
+      ).toEqual({ readNumber: 1, page: DISABLED })
+    },
+  )
+
+  it.each([
+    {
+      range: 'auto',
+      dates: { startLocalDate: '2026-03-10', endLocalDate: '2026-04-07' },
+    },
+    { range: '90d', dates: { startLocalDate: '2026-03-10', endLocalDate: '2026-04-08' } },
+    { range: '30d', dates: { startLocalDate: '2026-02-29', endLocalDate: '2026-03-30' } },
+    { range: '30d', dates: 'malformed' },
+    { range: '30d', dates: null },
+  ])('allows recovery without fetching evidence for %o', async (input) => {
+    const search = { ...input, detail: 'open:other:health' }
+    expect(propertyGuestsSearchSchema.parse(search)).toEqual({
+      range: 'auto',
+      dates: null,
+    })
+    await load(search)
+    expect(server.page).not.toHaveBeenCalled()
+    await load({})
+    expect(server.page).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { propertyId: PROPERTY_ID, range: 'auto', contract: GUEST_VOICE_CONTRACT },
+      }),
+    )
+  })
+
   it('reads the range the URL names once, with the contract marker, and primes nothing else', async () => {
     server.page.mockResolvedValue(DISABLED)
     await load({ range: '180d' })
@@ -121,7 +175,7 @@ describe('the Guest voice loader', () => {
     expect(client.getQueryData(keys[0]!)).toEqual({ readNumber: 1, page: DISABLED })
   })
 
-  it.each([{}, { range: 'all' }])(
+  it.each([{}, { range: 'all' }, { range: 'weekly' }, { range: 90 }])(
     'reads the automatic window when the URL names %o',
     async (search) => {
       await load(search)

@@ -34,6 +34,18 @@ const STATEMENTS = MIGRATION.split('--> statement-breakpoint').map((part) =>
 )
 
 const config = getTableConfig(portalLookOverrides)
+// 0188 extends the same rows. Keep 0074 immutable and check each definition
+// against the migration that introduced it.
+const presentationChecks = new Set([
+  'portal_look_overrides_layout_valid',
+  'portal_look_overrides_question_valid',
+])
+const presentationColumns = new Set(['guest_layout', 'rating_question'])
+const added = readFileSync(join(ROOT, 'drizzle', '0188_portal_presentation.sql'), 'utf8')
+const validated = readFileSync(
+  join(ROOT, 'drizzle', '0189_validate_portal_presentation.sql'),
+  'utf8',
+)
 const dialect = new PgDialect()
 
 describe('migration 0074 portal look overrides', () => {
@@ -62,18 +74,26 @@ describe('migration 0074 portal look overrides', () => {
     expect(config.checks.length).toBeGreaterThan(0)
     for (const check of config.checks) {
       const rendered = dialect.sqlToQuery(check.value).sql
-      expect(STATEMENTS[0], check.name).toContain(
+      const source = presentationChecks.has(check.name) ? added : STATEMENTS[0]
+      expect(source, check.name).toContain(
         `CONSTRAINT "${check.name}" CHECK (${rendered})`,
       )
     }
-    expect(STATEMENTS[0]?.match(/CONSTRAINT "/gu)).toHaveLength(config.checks.length)
+    expect(STATEMENTS[0]?.match(/CONSTRAINT "/gu)).toHaveLength(
+      config.checks.length - presentationChecks.size,
+    )
   })
 
   it('declares every column of the model with its type, nullability and default', () => {
     for (const column of config.columns) {
-      const line = STATEMENTS[0]
+      const line = (presentationColumns.has(column.name) ? added : STATEMENTS[0])
         ?.split('\n')
-        .find((candidate) => candidate.trimStart().startsWith(`"${column.name}" `))
+        .find((candidate) =>
+          candidate
+            .trimStart()
+            .replace(/^ADD COLUMN /u, '')
+            .startsWith(`"${column.name}" `),
+        )
       expect(line, column.name).toBeDefined()
       expect(line).toContain(`"${column.name}" ${column.getSQLType()}`)
       expect(line?.includes('NOT NULL'), column.name).toBe(column.notNull)
@@ -139,5 +159,20 @@ describe('migration 0074 portal look overrides', () => {
     const previous = JOURNAL.entries.find((candidate) => candidate.idx === 73)
     expect(previous?.tag).toBe('0073_portal_contact_destinations')
     expect(entry && previous && entry.when > previous.when).toBe(true)
+  })
+})
+
+describe('0188 and 0189 expand presentation storage', () => {
+  it('leaves old rows untouched and validates only after the additive migration', () => {
+    expect(added).not.toMatch(/\b(?:UPDATE|DELETE|INSERT|DROP|DEFAULT|NOT NULL)\b/u)
+    expect(added.match(/ADD COLUMN/gu)).toHaveLength(4)
+    expect(added.match(/NOT VALID/gu)).toHaveLength(4)
+    for (const table of ['portal_look_overrides', 'property_portal_brand_profiles']) {
+      for (const field of ['layout', 'question']) {
+        const name = `${table}_${field}_valid`
+        expect(added).toContain(`ADD CONSTRAINT "${name}" CHECK`)
+        expect(validated).toContain(`VALIDATE CONSTRAINT "${name}"`)
+      }
+    }
   })
 })

@@ -7,24 +7,19 @@
 // resend's state.
 import type { Meta, StoryObj } from '@storybook/react'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
-import type { Action } from '#/components/hooks/use-action'
+import {
+  pendingSubmission,
+  resolveSubmission,
+  successfulSubmission,
+  expectEmailRequired,
+  expectNativePost,
+} from '../auth-action.stories.fixtures'
+import { mockAction } from '../../../../../../.storybook/mocks/mock-action'
 import { useActionMutation } from '#/components/hooks/use-action-mutation'
 import { ServerFunctionError } from '#/shared/auth/server-function-error'
-import { LoginForm } from './login-form'
+import { LoginForm, LoginScreen } from './login-form'
 
 type LoginInput = { data: { email: string; password: string } }
-
-function makeAction(
-  impl: (input: LoginInput) => Promise<unknown>,
-  overrides: { isPending?: boolean; error?: unknown; isSuccess?: boolean } = {},
-): Action<LoginInput, unknown> {
-  return Object.assign(impl, {
-    isPending: overrides.isPending ?? false,
-    error: overrides.error ?? null,
-    isSuccess: overrides.isSuccess ?? false,
-    data: null,
-  })
-}
 
 type ResendInput = { data: { email: string } }
 type ResendVerification = (input: ResendInput) => Promise<unknown>
@@ -38,6 +33,8 @@ const sendsALink: ResendVerification = async (input) => {
   return { sent: true }
 }
 
+const resolvingAction = mockAction(resolveSubmission)
+
 const meta: Meta<typeof LoginForm> = {
   title: 'Identity/LoginForm',
   component: LoginForm,
@@ -48,32 +45,78 @@ const meta: Meta<typeof LoginForm> = {
 export default meta
 type Story = StoryObj<typeof LoginForm>
 
-const resolvingAction = makeAction(async () => ({ ok: true }))
-
 export const Idle: Story = {
   args: { mutation: resolvingAction },
-  // Before hydration the browser submits this form natively; `method="post"`
-  // keeps the password out of the URL, history, and request logs.
+  play: expectNativePost,
+}
+
+export const SignInScreen: Story = {
+  args: { mutation: resolvingAction },
+  parameters: { layout: 'fullscreen' },
+  render: (args) => <LoginScreen {...args} />,
   play: async ({ canvasElement }) => {
-    await expect(canvasElement.querySelector('form')).toHaveAttribute('method', 'post')
+    const canvas = within(canvasElement)
+    expect(canvas.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
+    expect(canvas.getByRole('link', { name: 'Forgot password?' })).toHaveAttribute(
+      'href',
+      '/reset-password',
+    )
+    expect(canvas.getByRole('link', { name: 'Privacy notice' })).toHaveAttribute(
+      'href',
+      '/privacy',
+    )
+    const password = canvas.getByLabelText('Password')
+    expect(
+      password.closest('[data-slot="input-group"]')?.getBoundingClientRect().height,
+    ).toBeGreaterThanOrEqual(44)
+    const page = canvas.getByRole('main')
+    expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth)
+  },
+}
+
+export const SignInPhone: Story = {
+  ...SignInScreen,
+  parameters: { layout: 'fullscreen', viewport: { defaultViewport: 'mobileNarrow' } },
+}
+
+export const PasswordVisibilityWithKeyboard: Story = {
+  args: { mutation: mockAction(fn(async () => undefined)) },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    const password = canvas.getByLabelText('Password')
+    await userEvent.type(password, 'local-example')
+    expect(password).toHaveAttribute('type', 'password')
+    await userEvent.tab()
+    const toggle = canvas.getByRole('button', { name: 'Show password' })
+    expect(toggle).toHaveFocus()
+    expect(toggle).toHaveAttribute('aria-controls', password.id)
+    await userEvent.keyboard('{Enter}')
+    expect(password).toHaveAttribute('type', 'text')
+    expect(password).toHaveValue('local-example')
+    expect(canvas.getByRole('button', { name: 'Hide password' })).toHaveFocus()
+    await userEvent.keyboard(' ')
+    expect(password).toHaveAttribute('type', 'password')
+    expect(password).toHaveValue('local-example')
+    expect(args.mutation).not.toHaveBeenCalled()
   },
 }
 
 // Pending mutation: button shows the spinner + is disabled.
 export const Submitting: Story = {
   args: {
-    mutation: makeAction(() => new Promise<unknown>(() => {}), { isPending: true }),
+    mutation: mockAction(pendingSubmission, { isPending: true }),
   },
 }
 
 // Server-rejected sign-in — the banner above the button surfaces the message.
+const invalidCredentials = new Error('Invalid email or password')
 export const MutationError: Story = {
   args: {
-    mutation: makeAction(
+    mutation: mockAction(
       async () => {
-        throw new Error('Invalid email or password')
+        throw invalidCredentials
       },
-      { error: new Error('Invalid email or password') },
+      { error: invalidCredentials },
     ),
   },
 }
@@ -83,43 +126,25 @@ export const ValidationError: Story = {
   args: { mutation: resolvingAction },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole('button', { name: /sign in/i }))
-    expect(
-      await canvas.findByText(/a valid email address is required/i),
-    ).toBeInTheDocument()
+    await expectEmailRequired(canvas, /sign in/i)
     expect(await canvas.findByText(/password is required/i)).toBeInTheDocument()
   },
 }
 
-const submitSpy = fn()
+const success = successfulSubmission(
+  (canvas) => trySigningIn(canvas, 'user@example.com'),
+  { data: { email: 'user@example.com', password: 'correct-horse-battery' } },
+)
 export const Success: Story = {
-  args: {
-    mutation: makeAction(async (input) => {
-      submitSpy(input)
-      return { ok: true }
-    }),
-  },
-  play: async ({ canvasElement }) => {
-    submitSpy.mockClear()
-    const canvas = within(canvasElement)
-    await userEvent.type(canvas.getByLabelText(/email/i), 'user@example.com')
-    await userEvent.type(canvas.getByLabelText(/password/i), 'correct-horse-battery')
-    await userEvent.click(canvas.getByRole('button', { name: /sign in/i }))
-    await waitFor(() => {
-      expect(submitSpy).toHaveBeenCalledWith({
-        data: { email: 'user@example.com', password: 'correct-horse-battery' },
-      })
-    })
-    // No field-level validation alerts render once the form is valid.
-    expect(canvas.queryByRole('alert')).not.toBeInTheDocument()
-  },
+  args: { mutation: mockAction(success.submit) },
+  play: success.play,
 }
 
 async function trySigningIn(canvas: ReturnType<typeof within>, email: string) {
   const emailField = canvas.getByLabelText(/email/i)
   await userEvent.clear(emailField)
   await userEvent.type(emailField, email)
-  const password = canvas.getByLabelText(/password/i)
+  const password = canvas.getByLabelText(/^password$/i)
   await userEvent.clear(password)
   await userEvent.type(password, 'correct-horse-battery')
   await userEvent.click(canvas.getByRole('button', { name: /^sign in$/i }))
@@ -144,7 +169,7 @@ const unverifiedRefusal = new ServerFunctionError(
 
 export const UnverifiedEmail: Story = {
   args: {
-    mutation: makeAction(
+    mutation: mockAction(
       async () => {
         throw unverifiedRefusal
       },
@@ -170,7 +195,7 @@ export const UnverifiedEmail: Story = {
 
 export const UnverifiedEmailLinkSent: Story = {
   args: {
-    mutation: makeAction(async () => undefined, {
+    mutation: mockAction(async () => undefined, {
       error: unverifiedRefusal,
     }),
   },
@@ -191,7 +216,7 @@ export const UnverifiedEmailLinkSent: Story = {
 
 export const UnverifiedEmailResendRefused: Story = {
   args: {
-    mutation: makeAction(async () => undefined, { error: unverifiedRefusal }),
+    mutation: mockAction(async () => undefined, { error: unverifiedRefusal }),
     resendVerification: async () => {
       throw rateLimited
     },

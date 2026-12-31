@@ -36,6 +36,14 @@ describe('My results in plain words', () => {
     expect(staffRatingsHint(results({ ratingCount: 3 }), 'week')).toBe(
       'Average shows after 5 ratings. Up to last night',
     )
+    const early = results({ ratingCount: 4, averageRating: 4.9 })
+    expect(staffRatingsAnswer(early, 'month')).toBe('4 ratings so far')
+    expect(staffRatingsHint(early, 'month')).toBe(
+      'Average shows after 5 ratings. Up to last night',
+    )
+    expect(
+      staffRatingsAnswer(results({ ratingCount: 5, averageRating: 4.9 }), 'month'),
+    ).toBe('4.9★ from 5 ratings')
     expect(staffRatingsAnswer(results({ ratingCount: 0 }), 'week')).toBe('No ratings yet')
     expect(staffRatingsHint(results({ ratingCount: 0 }), 'last_month')).toBeUndefined()
     expect(

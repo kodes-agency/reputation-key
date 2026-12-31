@@ -45,7 +45,10 @@ import {
 } from './reply/generate-suggestion.server'
 import { createReadReviewAnalysis } from './analysis/read-review-analysis.server'
 import type { AiPropertyAccess } from './consent/ai-property-read-access.server'
-import { createReadGuestVoiceDetail } from './guest-voice/get-detail.server'
+import {
+  createReadGuestVoiceDetail,
+  createReadGuestVoiceMatches,
+} from './guest-voice/get-detail.server'
 import { createReadGuestVoiceV2 } from './guest-voice/get-guest-voice.server'
 import { createPlanGuestVoiceSummary } from './guest-voice/plan-summary.server'
 import { createRunGuestVoiceSummarySweep } from './guest-voice/run-guest-voice-summary-sweep.server'
@@ -367,6 +370,15 @@ export const buildAiContext = (input: AiContextBuildInput) => {
     })
   }
 
+  const guestVoice = {
+    ...readDependencies,
+    reportSelections: input.redis,
+    logger: input.logger,
+    facts: createAiGuestVoiceFactsAdapter(input.db),
+    calendar,
+    reviewSources: input.reviewSources,
+  }
+
   return Object.freeze({
     publicApi: Object.freeze({
       ...(draftSessions ? { draftSessions, usesReviewedDrafts } : {}),
@@ -418,20 +430,9 @@ export const buildAiContext = (input: AiContextBuildInput) => {
         corrections: createAiMentionCorrectionStoreAdapter(input.db),
         nowEpochMillis,
       }),
-      readGuestVoiceV2: createReadGuestVoiceV2({
-        ...readDependencies,
-        logger: input.logger,
-        facts: createAiGuestVoiceFactsAdapter(input.db),
-        calendar,
-        reviewSources: input.reviewSources,
-      }),
-      readGuestVoiceDetail: createReadGuestVoiceDetail({
-        ...readDependencies,
-        logger: input.logger,
-        facts: createAiGuestVoiceFactsAdapter(input.db),
-        calendar,
-        reviewSources: input.reviewSources,
-      }),
+      readGuestVoiceV2: createReadGuestVoiceV2(guestVoice),
+      readGuestVoiceDetail: createReadGuestVoiceDetail(guestVoice),
+      readGuestVoiceMatches: createReadGuestVoiceMatches(guestVoice),
     }),
     worker: Object.freeze({
       registerOutboxConsumers,

@@ -13,6 +13,7 @@ import {
   RowActionsSeparator,
 } from '#/components/ui/row-actions-menu'
 import { RemoveMemberDialog } from './remove-member-dialog'
+import { useMemberEditorFailure } from './use-member-editor-action'
 
 type Props = Readonly<{
   memberId: string
@@ -35,6 +36,10 @@ export function MemberRowActions({
   removeMemberAction,
 }: Props) {
   const [removing, setRemoving] = useState(false)
+  const onFailure = useMemberEditorFailure(
+    removing && removeMemberAction ? memberId : null,
+    'remove',
+  )
   const hasChanges = onChangeRole !== null || onEditAccess !== null
   return (
     <>
@@ -62,7 +67,7 @@ export function MemberRowActions({
           onOpenChange={setRemoving}
           memberName={name}
           memberEmail={email}
-          onRemove={() => removeMemberAction({ data: { memberId } })}
+          onRemove={() => removeMemberAction({ data: { memberId } }).catch(onFailure)}
         />
       ) : null}
     </>

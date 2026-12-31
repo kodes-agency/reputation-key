@@ -69,7 +69,7 @@ vi.mock(
   '@tanstack/react-start',
   async () => (await import('#/shared/testing/compiled-server-fns')).startServerBuild,
 )
-import { getGuestVoiceDetailFn } from './guest-voice-details'
+import { getGuestVoiceDetailFn, getGuestVoiceInboxFn } from './guest-voice-details'
 import { getGuestVoiceV2Fn } from './guest-voice-v2'
 
 const NOW = new Date('2026-10-30T10:00:00Z')
@@ -423,7 +423,48 @@ describe('getGuestVoiceDetailFn', () => {
     expect(leaks(result, seed)).toEqual([])
   })
 
-  it('opens a topic, with no link of its own and no refusal to say', async () => {
+  it('paginates the four counted reviews, including a handled review, and rejects stale links', async () => {
+    const { admin, property, seed, items } = await analysedHotel()
+    const bounds = boundsOf(await readPage(admin, property))
+    const target = await airConditioning(property)
+    const drawer = issueDrawer(await readDetail(admin, property, bounds, target))
+    if (!drawer.reviewSet) throw new Error('Missing matching review link')
+    const { revision, range } = drawer.reviewSet
+    await harness.seedReply(sourceOf(property, seed, 4), {
+      status: 'published',
+      authorUserId: admin.userId,
+    })
+    const page = (cursor?: { id: string; sourceDate: string }) =>
+      harness.callAs(admin, () =>
+        getGuestVoiceInboxFn({
+          data: {
+            contract: GUEST_VOICE_CONTRACT,
+            propertyId: property.id,
+            range,
+            ...bounds,
+            target,
+            revision,
+            limit: 2,
+            cursor,
+          },
+        }),
+      )
+    const first = await page()
+    expect(first?.totalCount).toBe(4)
+    if (!first?.nextCursor) throw new Error('Missing next page')
+    const second = await page({
+      id: first.nextCursor.id,
+      sourceDate: first.nextCursor.sourceDate.toISOString(),
+    })
+    expect(second?.nextCursor).toBeNull()
+    expect(
+      new Set([...first.items, ...(second?.items ?? [])].map((item) => item.id)),
+    ).toEqual(new Set([1, 2, 3, 4].map((index) => items.get(index))))
+    await expire(property, seed, 1)
+    expect(await page()).toBeNull()
+  })
+
+  it('opens a topic with an exact Inbox link', async () => {
     const { admin, property, seed } = await analysedHotel()
     const page = await readPage(admin, property)
 
@@ -435,7 +476,11 @@ describe('getGuestVoiceDetailFn', () => {
     expect(result).toMatchObject({
       contract: GUEST_VOICE_CONTRACT,
       status: 'ready',
-      drawer: { kind: 'topic', topic: 'facilities_equipment' },
+      drawer: {
+        kind: 'topic',
+        topic: 'facilities_equipment',
+        reviewSet: { range: RANGE, revision: expect.any(String) },
+      },
     })
     // Only a refused Inbox search is said; a reader who may search sees the shape unchanged.
     expect(result).not.toHaveProperty('inboxSearch')

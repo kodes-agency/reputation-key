@@ -276,14 +276,18 @@ describe('links follow the reader and the source, never the count', () => {
     expect(h.inboxItemIds).toHaveBeenCalledTimes(1)
   })
 
-  it('says a refusal at the top of a topic, which has no evidence to refuse', async () => {
+  it('withdraws the link from a refused topic while keeping its counts', async () => {
     const permitted = await harness(year(9)).detail(TOPIC, DATES, thirtyDays)
     const h = harness({ ...year(9), inboxSearch: 'denied' })
 
     const refused = await h.detail(TOPIC, DATES, thirtyDays)
 
     expect(permitted).not.toHaveProperty('inboxSearch')
-    expect(refused).toEqual({ ...permitted, inboxSearch: 'denied' })
+    if (permitted.status !== 'ready') throw new Error('Missing topic')
+    const { reviewSet, ...drawer } = permitted.drawer
+    expect(reviewSet).toBeDefined()
+    expect(refused).toEqual({ ...permitted, drawer, inboxSearch: 'denied' })
+    expect(refused).not.toHaveProperty('drawer.reviewSet')
     expect(h.inboxItemIds).not.toHaveBeenCalled()
   })
 

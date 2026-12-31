@@ -1,5 +1,11 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
+import { buildTestPortal } from '#/shared/testing/fixtures'
+import {
+  buildLivePortalPreview,
+  buildVersionPortalPreview,
+} from '../preview/portal-preview.server'
+import { loadPortalPrintKitContext } from '../printing/load-portal-print-kit-context.server'
 import { canonicalizeRfc8785 } from '#/shared/json/canonical-json'
 import {
   digestPortalPublicationConfiguration,
@@ -17,9 +23,28 @@ import {
 import { GOLDEN_V3_BG_PRIMARY_ROW } from './publication-snapshot-v3-golden.test-fixtures'
 import { snapshotFromRow } from './portal-publication-repository.server'
 
+// A new code uses the same translated content and look as the frozen v3
+// example. Its selected layout and question survive even in Google-first mode.
+const v4 = {
+  ...GOLDEN_V3_BG_PRIMARY_ROW,
+  id: 'a0000000-0000-4000-8000-000000000004',
+  version: 4,
+  configurationDigest: 'f15f783cb1eb1df0b6a9713d6a6d1b44df54f7851ce32f54b7ee67da6f1318f1',
+  configuration: {
+    ...GOLDEN_V3_BG_PRIMARY_ROW.configuration,
+    schemaVersion: 4,
+    presentation: { layout: 'poster', ratingQuestion: 'visit' },
+    reviewGateway: {
+      ...GOLDEN_V3_BG_PRIMARY_ROW.configuration.reviewGateway,
+      skipPrivateRating: true,
+    },
+  } as const,
+}
+
 const goldenRows = Object.entries({
   ...GOLDEN_SNAPSHOT_ROWS,
   v3BgPrimary: GOLDEN_V3_BG_PRIMARY_ROW,
+  v4,
 })
 
 function sha256OfCanonicalConfiguration(configuration: unknown): string {
@@ -93,7 +118,7 @@ describe('golden publication snapshots', () => {
   it('rejects a stored row whose schema version this build does not know', () => {
     const seeded = GOLDEN_SNAPSHOT_ROWS.v2Seeded
 
-    for (const schemaVersion of [0, 4, 99]) {
+    for (const schemaVersion of [0, 5, 99]) {
       const row = {
         ...seeded,
         configuration: { ...seeded.configuration, schemaVersion },
@@ -108,7 +133,7 @@ describe('golden publication snapshots', () => {
     expect(snapshot).not.toBeNull()
     if (!snapshot) return
 
-    for (const schemaVersion of [0, 4, 99]) {
+    for (const schemaVersion of [0, 5, 99]) {
       const configuration = { ...snapshot.configuration, schemaVersion }
       const redigested = {
         ...snapshot,
@@ -133,6 +158,86 @@ describe('golden publication snapshots', () => {
       snapshotFromRow({
         ...v3,
         configuration: { ...v3.configuration, schemaVersion: 2 },
+      }),
+    ).toBeNull()
+  })
+
+  it('previews the same v4 choices in every language and keeps direct Google enabled', () => {
+    const snapshot = snapshotFromRow(v4)
+    if (!snapshot) throw new Error('Expected the complete v4 snapshot')
+    for (const preview of [buildLivePortalPreview, buildVersionPortalPreview]) {
+      const result = preview({
+        snapshot,
+        approvedUris: new Set(),
+        googleReviewAvailable: true,
+      })
+      if (result.status !== 'ready') throw new Error('Expected a published preview')
+      expect(result.preview.skipPrivateRating).toBe(true)
+      expect(result.preview.googleReviewAvailable).toBe(true)
+      for (const locale of ['bg', 'en'] as const) {
+        const experience = result.preview.experiences[locale]
+        expect(experience?.presentation).toEqual({
+          layout: 'poster',
+          ratingQuestion: 'visit',
+        })
+        expect(experience?.links).toEqual([])
+        expect(experience).not.toHaveProperty('provenance')
+      }
+    }
+  })
+
+  it('prints from the approved look and wording of a v4 publication', async () => {
+    const portal = buildTestPortal({ id: v4.portalId })
+    const printed = await loadPortalPrintKitContext(
+      {
+        publicationRepo: { findActiveForPortal: async () => snapshotFromRow(v4) },
+      },
+      { organizationId: portal.organizationId, portal },
+    )
+    expect(printed).toMatchObject({
+      primaryLocale: 'bg',
+      titles: { en: 'Golden Portal', bg: 'Златен портал' },
+      look: { wordmark: 'GOLDEN' },
+    })
+  })
+
+  it('refuses a v3 page relabelled v4, unknown choices and unresolved suggestions even with a matching digest', () => {
+    const valid = snapshotFromRow(v4)
+    if (!valid) throw new Error('Expected the complete v4 snapshot')
+    const { presentation, ...base } = v4.configuration
+    for (const configuration of [
+      base,
+      { ...base, presentation: { ...presentation, layout: 'compact' } },
+      { ...base, presentation: { ...presentation, ratingQuestion: 'auto' } },
+      { ...base, presentation: { ...presentation, category: 'Hotel' } },
+      { ...base, presentation: { layout: 'studio' } },
+    ]) {
+      const row = {
+        ...v4,
+        configuration,
+        configurationDigest: sha256OfCanonicalConfiguration(configuration),
+      }
+      expect(snapshotFromRow(row)).toBeNull()
+      expect(
+        verifyPortalPublicationSnapshot({
+          ...valid,
+          configuration,
+          configurationDigest: row.configurationDigest,
+        } as typeof valid),
+      ).toBe(false)
+    }
+  })
+
+  it('checks the v4 look and language mirrors and refuses changes to a saved question', () => {
+    expect(snapshotFromRow({ ...v4, brandProfileVersion: 9 })).toBeNull()
+    expect(snapshotFromRow({ ...v4, localeSet: ['en'] })).toBeNull()
+    expect(
+      snapshotFromRow({
+        ...v4,
+        configuration: {
+          ...v4.configuration,
+          presentation: { layout: 'poster', ratingQuestion: 'stay' },
+        },
       }),
     ).toBeNull()
   })

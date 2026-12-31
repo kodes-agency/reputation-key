@@ -244,3 +244,58 @@ for (const [rating, text, template] of [
     ).toEqual([])
   })
 }
+
+test('account settings explain local voice choices and this property can follow the defaults again', async ({
+  page,
+}) => {
+  const { propertyId, name } = await unlistedProperty()
+  const scope = [organizationId, propertyId]
+  voiceFixture = { scope, createdAccountRow: false }
+  await dbQuery(
+    "INSERT INTO property_reply_voices (organization_id,property_id,version,updated_by,overridden_fields,use_first_name,signer_name) VALUES ($1,$2,3,$3,ARRAY['useFirstName','signerName'],false,'Local manager')",
+    [...scope, seed.managerUserId],
+  )
+  await signIn(page)
+  await page.goto('/settings/reply-voice')
+  await waitForHydration(page)
+  await page.getByRole('button', { name: /Review properties/u }).click()
+  const local = page.getByRole('link', { name, exact: true })
+  await expect(local.locator('..')).toContainText('First-name greeting')
+  await expect(page.getByText('Local manager')).toHaveCount(0)
+  await expectPhoneLayout(page)
+  await page.getByRole('switch', { name: /Greet by first name/u }).click()
+  await page.getByRole('button', { name: 'Check changes' }).click()
+  const confirmation = page.getByRole('alertdialog')
+  await expect(confirmation).toContainText('Save for all properties?')
+  await expect(confirmation).toContainText(name)
+  await expect(confirmation).toContainText('Greet by first name')
+  await confirmation.getByRole('button', { name: 'Back to editing' }).click()
+  await local.click()
+  await expect(confirmation).toContainText('Leave without saving?')
+  await confirmation.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(page.getByRole('button', { name: 'Check changes' })).toBeEnabled()
+  await page.getByRole('button', { name: 'Reset', exact: true }).click()
+  await local.click()
+  await expect(
+    page.getByRole('heading', { name: 'Reply voice', exact: true }),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Use account defaults' }).click()
+  await confirmation.getByRole('button', { name: 'Use account defaults' }).click()
+  await expect
+    .poll(() =>
+      dbQuery(
+        'SELECT overridden_fields,signer_name,version FROM property_reply_voices WHERE organization_id=$1 AND property_id=$2',
+        scope,
+      ),
+    )
+    .toEqual([
+      { overridden_fields: ['signerName'], signer_name: 'Local manager', version: 4 },
+    ])
+  await page.getByRole('link', { name: 'All properties', exact: true }).click()
+  await page.getByRole('button', { name: /Review properties/u }).click()
+  await expect(local.locator('..')).toContainText('Follows all defaults')
+  await page.getByRole('link', { name: 'This property', exact: true }).click()
+  await expect(
+    page.getByRole('textbox', { name: /^Who signs 1–3-star replies/u }),
+  ).toHaveValue('Local manager')
+})

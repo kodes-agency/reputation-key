@@ -1,5 +1,6 @@
 // My results' plain answers (pure): the check-in pattern's question, answer and
 // evidence, in a receptionist's words. Nothing here compares a person with anyone.
+import { MIN_EVENTS } from '#/shared/domain/period/period-change'
 import { formatNumber } from '#/shared/format/format'
 import type { StaffGoal, StaffPeriod, StaffResults } from './types'
 
@@ -27,7 +28,7 @@ export function staffRatingsAnswer(results: StaffResults, period: StaffPeriod) {
   const count = results.ratingCount ?? 0
   if (count === 0)
     return period === 'last_month' ? 'No ratings last month' : 'No ratings yet'
-  if (results.averageRating === undefined)
+  if (count < MIN_EVENTS || results.averageRating === undefined)
     return `${counted(count, 'rating', 'ratings')} so far`
   const average = formatNumber(results.averageRating, { maximumFractionDigits: 1 })
   return `${average}★ from ${counted(count, 'rating', 'ratings')}`
@@ -35,7 +36,7 @@ export function staffRatingsAnswer(results: StaffResults, period: StaffPeriod) {
 
 export function staffRatingsHint(results: StaffResults, period: StaffPeriod) {
   const lines = [
-    results.averageRating === undefined && (results.ratingCount ?? 0) > 0
+    (results.ratingCount ?? 0) > 0 && (results.ratingCount ?? 0) < MIN_EVENTS
       ? 'Average shows after 5 ratings'
       : null,
     period === 'last_month' ? null : 'Up to last night',

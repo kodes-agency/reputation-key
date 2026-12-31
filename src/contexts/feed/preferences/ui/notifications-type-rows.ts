@@ -17,8 +17,7 @@ export const CATEGORY_COPY: Readonly<
   },
   urgent_operational: {
     label: 'Action needed',
-    description:
-      'Urgent reviews, private feedback without a rating, escalations, and delivery issues that may need attention.',
+    description: 'Urgent reviews, unrated feedback and delivery issues.',
   },
   // ADR 0046, amended 2026-09-30: "how low" is the person's, per channel.
   low_ratings: {
@@ -29,12 +28,11 @@ export const CATEGORY_COPY: Readonly<
   // D4: off in the app by default.
   arrivals: {
     label: 'New reviews and feedback',
-    description:
-      'Every other new review and rated private feedback, above your Low ratings choice.',
+    description: 'Ratings above your low-rating limit.',
   },
   workflow_collaboration: {
     label: 'Workflow and collaboration',
-    description: 'Assignments, notes, reply updates and sites waiting for approval.',
+    description: 'Assignments, notes, replies and approvals.',
   },
   // One row per goal (ADR 0046, amended 2026-10-17). `recognition` keeps its
   // stored name and carries only the Google rating goal's changes.
@@ -48,9 +46,8 @@ export const CATEGORY_COPY: Readonly<
   },
   // Opt-in on both channels (v3 contract decision 11).
   guest_voice: {
-    label: 'Guest voice summary',
-    description:
-      'Mondays at 8:00: what to fix first, what guests love and what changed. Nothing in a quiet week; a roundup on the first Monday of the month.',
+    label: 'Customer voice summary',
+    description: 'Weekly highlights and a monthly recap. Quiet weeks are skipped.',
   },
 }
 

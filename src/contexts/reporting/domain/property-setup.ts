@@ -1,6 +1,6 @@
 // Per-Property setup — the setup steps derived from current facts.
 //
-// Pure and content-free: a Property's facts are booleans, one AI state and
+// Pure and content-free: a Property's facts are booleans, access states and
 // Google's review count, and every status reflects what is true now. Unlike the
 // Organization setup checklist there is no monotonic milestone history, so a
 // step that stops being true (a disconnected Google binding, an unpublished
@@ -36,7 +36,7 @@ export type PropertySetupStepKey = (typeof PROPERTY_SETUP_STEP_KEYS)[number]
  * - `needs_admin`: only an AccountAdmin can finish the step.
  * - `deferred`: the AI decision or the rating goal was consciously postponed
  *   ("Not now"); it counts as decided.
- * - `waiting`: nothing to do but wait for the system (the first review sync).
+ * - `waiting`: waiting for the first sync or for a suspended property to resume.
  */
 export type PropertySetupStepStatus =
   | 'complete'
@@ -59,9 +59,13 @@ export type PropertySetupSection =
   | 'portals'
   | 'goals'
 
+type GoogleIssue = 'paused' | 'reauth_required' | 'unavailable'
+
 export type PropertySetupStep = Readonly<{
   key: PropertySetupStepKey
   status: PropertySetupStepStatus
+  /** Why a linked property cannot sync. No account identifiers leave the read. */
+  googleIssue?: GoogleIssue
   /** Whether the setup questionnaire asks this step; the rest are facts or later nudges. */
   asked: boolean
   /** Where the step is finished; null when there is nothing to edit. */
@@ -75,6 +79,8 @@ export type PropertySetupFacts = Readonly<{
   propertyId: PropertyId
   /** `properties.google_binding_state` is `active`. */
   googleBindingActive: boolean
+  /** An active, bound Property cannot use the Google account behind its link. */
+  googleAccessIssue?: Exclude<GoogleIssue, 'paused'>
   /** A completed review sync exists for the Property's current source epoch. */
   reviewsSyncedForCurrentSource: boolean
   /** `properties.default_reply_language` is set. */
@@ -162,14 +168,22 @@ type StatusRule = (
   viewer: PropertySetupViewer,
 ) => PropertySetupStepStatus
 
+function googleIssueFor(facts: PropertySetupFacts): GoogleIssue | undefined {
+  if (!facts.googleBindingActive) return undefined
+  return facts.propertyActive ? facts.googleAccessIssue : 'paused'
+}
+
 /** Each step's status, from the facts and the viewer. */
 const STATUS_OF = {
-  google_linked: (facts, viewer) =>
-    doneOr(facts.googleBindingActive, accountAdminWork(viewer)),
+  google_linked: (facts, viewer) => {
+    const issue = googleIssueFor(facts)
+    if (issue === 'paused') return 'waiting'
+    return doneOr(facts.googleBindingActive && !issue, accountAdminWork(viewer))
+  },
   reviews_synced: (facts) =>
     doneOr(
       facts.reviewsSyncedForCurrentSource,
-      facts.googleBindingActive ? 'waiting' : 'pending',
+      facts.googleBindingActive && !googleIssueFor(facts) ? 'waiting' : 'pending',
     ),
   reply_language: (facts) => doneOr(facts.replyLanguageChosen, 'pending'),
   ai_decision: (facts, viewer) =>
@@ -209,10 +223,12 @@ export function derivePropertySetupSteps(
   viewer: PropertySetupViewer,
 ): readonly PropertySetupStep[] {
   const shown = PROPERTY_SETUP_STEP_KEYS.filter((key) => stepShown(key, facts, viewer))
+  const googleIssue = googleIssueFor(facts)
   return shown.map((key) =>
     Object.freeze({
       key,
       status: STATUS_OF[key](facts, viewer),
+      ...(key === 'google_linked' && googleIssue ? { googleIssue } : {}),
       asked: STEP_DEFINITIONS[key].asked,
       section: STEP_DEFINITIONS[key].section,
     }),

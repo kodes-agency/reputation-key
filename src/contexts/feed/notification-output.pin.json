@@ -2658,53 +2658,53 @@
     "email": {
       "default": {
         "urgent": {
-          "subject": "Riverside Hotel needs a responsible manager",
-          "text": "d285500ef3674690",
-          "html": "ef9d8be3f21de7fe"
+          "subject": "Choose who gets review alerts for Riverside Hotel",
+          "text": "9d6bbaf97f48cf15",
+          "html": "d4f885ab57991020"
         },
         "mandatory": {
-          "subject": "Riverside Hotel needs a responsible manager",
-          "text": "1b5ff84d91312dc4",
-          "html": "49f224605ca67716"
+          "subject": "Choose who gets review alerts for Riverside Hotel",
+          "text": "222899f3b46f07c5",
+          "html": "4165a8c7fbd9aabb"
         },
         "digest": {
           "subject": "1 update at Riverside Hotel — Tue 3 Mar",
-          "text": "d8a57990e072fafe",
-          "html": "99316f74f5977c98"
+          "text": "b0a9846e3069b45c",
+          "html": "70d4091808e01c8d"
         }
       },
       "Europe/Sofia": {
         "urgent": {
-          "subject": "Riverside Hotel needs a responsible manager",
-          "text": "d285500ef3674690",
-          "html": "ef9d8be3f21de7fe"
+          "subject": "Choose who gets review alerts for Riverside Hotel",
+          "text": "9d6bbaf97f48cf15",
+          "html": "d4f885ab57991020"
         },
         "mandatory": {
-          "subject": "Riverside Hotel needs a responsible manager",
-          "text": "1b5ff84d91312dc4",
-          "html": "49f224605ca67716"
+          "subject": "Choose who gets review alerts for Riverside Hotel",
+          "text": "222899f3b46f07c5",
+          "html": "4165a8c7fbd9aabb"
         },
         "digest": {
           "subject": "1 update at Riverside Hotel — Tue 3 Mar",
-          "text": "d8a57990e072fafe",
-          "html": "99316f74f5977c98"
+          "text": "b0a9846e3069b45c",
+          "html": "70d4091808e01c8d"
         }
       },
       "America/New_York": {
         "urgent": {
-          "subject": "Riverside Hotel needs a responsible manager",
-          "text": "d285500ef3674690",
-          "html": "ef9d8be3f21de7fe"
+          "subject": "Choose who gets review alerts for Riverside Hotel",
+          "text": "9d6bbaf97f48cf15",
+          "html": "d4f885ab57991020"
         },
         "mandatory": {
-          "subject": "Riverside Hotel needs a responsible manager",
-          "text": "1b5ff84d91312dc4",
-          "html": "49f224605ca67716"
+          "subject": "Choose who gets review alerts for Riverside Hotel",
+          "text": "222899f3b46f07c5",
+          "html": "4165a8c7fbd9aabb"
         },
         "digest": {
           "subject": "1 update at Riverside Hotel — Tue 3 Mar",
-          "text": "d8a57990e072fafe",
-          "html": "99316f74f5977c98"
+          "text": "b0a9846e3069b45c",
+          "html": "70d4091808e01c8d"
         }
       }
     },

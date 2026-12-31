@@ -22,6 +22,8 @@ export type UpdatePropertyCommand = Readonly<{
   propertyId: PropertyId
   expectedSourceEpoch: number
   expectedProfileVersion: number
+  /** Country changes alone do not increment the version used by reply drafts. */
+  expectedCountryCode?: string | null
   patch: Readonly<Partial<Property>>
   event: (committed: Property) => PropertyUpdated
 }>

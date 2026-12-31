@@ -3,8 +3,7 @@
 //
 // The History tab says what each version added and what "Make live again"
 // would change back for guests. Both come from one pure comparison of two
-// immutable snapshot configurations. A configuration is one of three shapes
-// (v1 legacy, v2 localized, v3 Immersive Hub) and snapshots of every shape
+// immutable snapshot configurations. Snapshots of every shape
 // stay readable forever, so this module first reads each into one neutral view
 // and then compares views. A part a shape does not carry is simply absent from
 // its view, never invented.
@@ -15,8 +14,10 @@
 
 import type { GuestLocale } from '#/shared/domain/guest-locale'
 import {
-  IMMERSIVE_HUB_SCHEMA_VERSION,
+  isImmersiveConfiguration,
   isLocalizedConfiguration,
+  type ImmersiveSnapshotConfiguration,
+  type PortalPresentation,
   type PortalPublicationConfiguration,
 } from './portal-publication-snapshot'
 
@@ -27,11 +28,11 @@ export type PublicationLinkView = Readonly<{
   address: string
   /** Whether the tile carries a photo (only the Immersive Hub has them). */
   hasPhoto: boolean
-  /** The photo's asset, so one photo swapped for another is seen. v3 only. */
+  /** The photo's asset, so one photo swapped for another is seen. v3 and v4 only. */
   photoId: string | null
-  /** The icon the tile names in the guest page's icon map. v3 only. */
+  /** The icon the tile names in the guest page's icon map. v3 and v4 only. */
   iconKey: string | null
-  /** Per language: the label and the line under it. Present for v3 only. */
+  /** Per language: the label and the line under it. Present for v3 and v4 only. */
   texts: Readonly<
     Partial<Record<GuestLocale, Readonly<{ label: string; line: string | null }>>>
   >
@@ -42,7 +43,7 @@ export type PublicationContentView = Readonly<{
   surface: 'legacy' | 'immersive'
   primaryLocale: GuestLocale
   locales: readonly GuestLocale[]
-  /** Guest order: category then link for the legacy page, array order for v3. */
+  /** Guest order: category then link for the legacy page, array order for v3 and v4. */
   links: readonly PublicationLinkView[]
   /** Null where the schema has no switch: the section shows whenever it has links. */
   linktreeEnabled: boolean | null
@@ -51,7 +52,7 @@ export type PublicationContentView = Readonly<{
     Partial<Record<GuestLocale, Readonly<{ title: string; description: string | null }>>>
   >
   /**
-   * v3 only: the line that describes the hero photo, and the section's title.
+   * v3 and v4 only: the line that describes the hero photo, and the section's title.
    * The short description is not wording on the page: it is the text a shared
    * link shows (`og:description`), so it lives apart as `previewTexts`.
    */
@@ -66,12 +67,14 @@ export type PublicationContentView = Readonly<{
   /** Legacy pages print each category's title as a heading. */
   headings: ReadonlyArray<Readonly<{ id: string; title: string }>>
   look: Readonly<{
+    layout?: PortalPresentation['layout']
+    ratingQuestion?: PortalPresentation['ratingQuestion']
     name: string | null
     colours: string
     wordmark: string | null
     logo: string | null
     photo: string | null
-    /** Where the hero photo is cropped around. v3 only. */
+    /** Where the hero photo is cropped around. v3 and v4 only. */
     photoFocus: string | null
   }>
   feedbackThreshold: number
@@ -109,7 +112,7 @@ const legacyLinks = (
 }
 
 function immersiveView(
-  configuration: Extract<PortalPublicationConfiguration, { schemaVersion: 3 }>,
+  configuration: ImmersiveSnapshotConfiguration,
 ): PublicationContentView {
   const { guestLocale, localizedContent, brandProfile } = configuration
   const entries = Object.entries(localizedContent) as ReadonlyArray<
@@ -152,6 +155,7 @@ function immersiveView(
       entries.map(([locale, content]) => [locale, content.linktreeTitle.value]),
     ),
     look: {
+      ...('presentation' in configuration ? configuration.presentation : {}),
       name: brandProfile.displayName,
       colours: `${brandProfile.accentColour}/${brandProfile.fieldColour}`,
       wordmark: brandProfile.wordmark,
@@ -238,11 +242,9 @@ function localizedView(
 export function publicationContentView(
   configuration: PortalPublicationConfiguration,
 ): PublicationContentView {
-  return configuration.schemaVersion >= IMMERSIVE_HUB_SCHEMA_VERSION
-    ? immersiveView(configuration as Extract<typeof configuration, { schemaVersion: 3 }>)
-    : localizedView(
-        configuration as Extract<typeof configuration, { schemaVersion: 1 | 2 }>,
-      )
+  return isImmersiveConfiguration(configuration)
+    ? immersiveView(configuration)
+    : localizedView(configuration)
 }
 
 // ── changes ───────────────────────────────────────────────────────────────
@@ -254,6 +256,8 @@ export type PublicationLookFacet =
   | 'logo'
   | 'photo'
   | 'photo_focus'
+  | 'layout'
+  | 'ratingQuestion'
 export type PublicationWordingField =
   | 'title'
   | 'description'
@@ -443,6 +447,8 @@ const LOOK_FACETS = [
   'logo',
   'photo',
   'photo_focus',
+  'layout',
+  'ratingQuestion',
 ] as const satisfies readonly PublicationLookFacet[]
 
 function changedLook(
@@ -452,9 +458,10 @@ function changedLook(
   if (before.surface !== after.surface) {
     return [{ kind: 'design_changed', to: after.surface }]
   }
-  // Each schema keeps its own look facts (a v1 has only a primary colour), so
-  // a look is compared only against a look of the same shape.
-  if (before.schemaVersion !== after.schemaVersion) return []
+  // Legacy schemas have different look facts. The immersive ones share
+  // their brand profile and v4 adds the explicit layout and question.
+  if (before.surface === 'legacy' && before.schemaVersion !== after.schemaVersion)
+    return []
   const facets = LOOK_FACETS.filter((facet) => {
     if (facet === 'photo_focus') {
       // The crop only matters for the same photo; a new photo is one change.

@@ -94,8 +94,9 @@ until a successful write, including when the person returns to the initial value
 A Portal is Property-owned and may contain ordered secondary-link categories. A
 Portal Publication Snapshot is the immutable, manager-approved guest
 experience. Editing the working copy never mutates an active snapshot.
-Publishing writes schema version 3 (the Immersive Hub) only, from a publication
-source that `resolvePortalPublication` turns into the snapshot's content: the
+Publishing writes an Immersive Hub snapshot, using schema version 3 for the
+original page and version 4 for explicit presentation choices. The function
+`resolvePortalPublication` turns the source into the snapshot's content. It is the
 one function that decides what a gap means (a primary-language gap blocks, any
 other language is copied from the primary and tagged `fallbackFrom`, the
 Linktree title falls back to its pack default and is never copied), shared by
@@ -199,7 +200,7 @@ cannot be turned off (`disablePortalApprovedDestination` refuses). `request` hol
 the `contact` source to a stored `tel:`/`mailto:` address both ways, and approves
 again a contact row a network check quarantined, which only a server from before
 contacts would do. A contact tile with no icon of its own gets `phone` or `mail`,
-and swaps it when its address moves to another kind. The click route, the guest page and the v3 snapshot verifier
+and swaps it when its address moves to another kind. The click route, the guest page and the immersive snapshot verifier
 take a `tel:` or `mailto:` address only in exactly that stored form.
 
 **Property look and a Portal's own look.** The **Property look** is the part of the
@@ -208,12 +209,13 @@ Property Brand Profile a guest sees: accent colour, background (`background_mode
 `src/shared/domain/portal-field-colour.ts`, `manual` uses `background_color`),
 wordmark, logo and photo (uploaded assets, see Media), plus the per-language hero alt
 text on the brand content. It is the look every Portal starts with: a Portal follows
-it until an Account Admin gives that Portal its own version of one of three groups
+it until an Account Admin gives that Portal its own version of one of five groups
 (below, ADR 0070). The profile keeps two versions on purpose. `version` moves only
 with the public display name, because AI reply drafts fence on it
 (`look/ai-reply-brand-profile-authority.server.ts`); `look_version` moves with the look. A look
 edit writes one `property_brand_profile` pending change per look facet (`look:accent`,
-`look:field`, `look:text`, `look:wordmark`, `look:logo`, `look:photo`; a row written
+`look:field`, `look:text`, `look:wordmark`, `look:logo`, `look:photo`, `look:layout`,
+`look:question`; a row written
 before the photo and logo were split reads `look:images` as both) for each Portal that
 has a snapshot and follows a group the facet belongs to, sourced at `look_version`; a
 name edit writes the `all` row sourced at `version`, for every Portal with a snapshot.
@@ -224,8 +226,10 @@ column decides whether the public display name counts as confirmed).
 
 The Property look is edited on one page, `/properties/:propertyId/portals/look` (board
 9 of the round-4 admin), by an Account Admin; everyone who may read portals can open
-it. `savePropertyLook` writes the accent, the background mode (and the colour when it
-is manual) and the wordmark through the repository's own look writer, which reads and
+it. `savePropertyLook` can set just a layout or rating question, preserving
+the other choice and any concurrent edits to colours or the wordmark. A full look
+save sets the accent, the background mode (and the colour when it is manual)
+and the wordmark. Both use the repository's own look writer, which reads and
 writes the profile inside the Property's publication lock and touches only those
 columns and the look version: the display name, the images, the text colour and
 `updated_by` stay as they are, so a look save never confirms an automatic public
@@ -240,23 +244,38 @@ set its public display name first. The page autosaves, so an edit is a draft unt
 live Portal that follows it is published again. The page describes itself as the look
 every Portal at the Property starts with. Its "Portals using this look" rail shows, for
 each Portal, text chips for the groups it owns ("Own photo", "Own colours", "Own name
-and logo"), groups the Portals that own all three under "With their own look", links
-each to its Look section, and counts only followers in its status line; the phone
+and logo", "Own layout", "Own question"), groups the Portals that own all five
+under "With their own look", links each to Appearance, and counts only followers
+in its status line. The phone
 preview defaults to a Portal that follows the look and lays the draft only over the
-groups that Portal follows. In the batch review a Portal that owns the edited group is
-"Already up to date", and a Portal with its own look draft starts unticked as "also
-publishes N other draft edits".
+groups that Portal follows. After an unconfirmed save, the next write includes
+the affected fields even when the editor has returned to the last confirmed
+values. A photo position stays unconfirmed until a save returns its coordinates.
+Layout and question saves leave unrelated settings alone.
+Opening the batch review flushes pending saves.
+Each tick publishes the reviewed changes eligible to go live. Only known Property
+look edits start ticked. A Portal on the earlier design starts unticked. Its row
+explains that publishing moves guests to the new design. The earlier design
+cannot be restored. A changed Google review link, omitted guest links, other
+edits, incomplete lists and ambiguous profile changes need an explicit choice.
+The batch names omitted links separately and keeps the warning visible after a
+tick. A changed warning invalidates the tick even when the digest stays the same.
+After a partial result or a lost response, recheck the
+Portals first. A retry requires another publish action. A changed digest or
+live activation invalidates an earlier tick.
 
-A **Portal's own look** (ADR 0070) is a sparse override of three groups, and each group
+A **Portal's own look** (ADR 0070) is a sparse override of five groups, and each group
 follows the Property or is the Portal's own independently of the others: the **photo** (the hero, its
 focal point and a description per language; `inherit`, `own` or `none`, "No photo on
 this portal"), the **colours** (the accent and the background together, because contrast
-is judged on the pair; `inherit` or `own`) and the **name and logo** (the wordmark and
-the logo; `inherit` or `own`). So a Portal with its own photo keeps following the
+is judged on the pair; `inherit` or `own`), the **name and logo** (the wordmark and
+the logo; `inherit` or `own`), the **layout** and the **rating question**.
+Each of the last two follows the Property when its value is null. A Portal with
+its own photo keeps following the
 Property's colours and logo, and a later Property edit to those still reaches it. The
 public display name, the default languages, the Property's wording and the text colour
 are never a Portal's: AI reply drafts keep fencing on `display_name` and `version`
-only, and a light page or other fonts would need a v4 snapshot. The override is one
+only. The override is one
 row of `portal_look_overrides` (migration 0074) per Portal, made by the first save of
 an own group and removed by nothing but an Organization purge; no row means the Portal
 follows everything and resolves to exactly the content, digest and look version it had
@@ -281,31 +300,33 @@ pending test and the completeness fact) and the draft
 preview both use it, and the preview's `brandOf` shares `fieldColourOf`, which is
 `brandProfileOf`'s expression extracted unchanged; a parity test holds the two on
 content (brand and `heroAlt`) with an explicit allow-list of the differences that
-already existed. The result is written into the unchanged v3 snapshot
-(`configuration.brandProfile`, `localizedContent[].heroAlt`; no v4), so the guest page,
-`og:image`, the print kit and the verifier read only the snapshot and need no change.
+already existed. The result goes into `configuration.brandProfile` and
+`localizedContent[].heroAlt` in both immersive schemas, with the layout and
+question in `configuration.presentation` for v4. The guest page,
+`og:image`, print kit and verifier read only the snapshot.
 Which groups a Portal owns (`lookSources`) comes back beside the working copy
 (`loadWorkingCopyWithLook`) and is not a field of the publication source, so it never
 reaches a snapshot or a digest. A Portal's effective `lookVersion` is its override's
 `look_version` when it has a row and the Property's otherwise. A first row starts at the
 Property's version when the save moved nothing visible (a prefilled "Set colours for
 this portal") and one above it when it did; after that the row moves by one on every
-Portal save that changes what the Portal shows, and by one on every Property save that
+Portal save that changes what the Portal shows or pins or clears a presentation
+choice, and by one on every Property save that
 changes a group the row follows (once per save, under the Property lock). It is only
 ever compared for equality.
 
-A Portal's look is saved by `savePortalLookColours`, `savePortalLookIdentity` and
-`savePortalLookPhoto`. Each use case loads the Portal under `portal.update`, refuses an
+A Portal's look is saved by `savePortalLookColours`, `savePortalLookIdentity`,
+`savePortalLookPhoto` and `savePortalPresentation`. Each use case loads the Portal under `portal.update`, refuses an
 archived one (`portal_inactive`), requires `PORTAL_LOOK_EDIT_PERMISSION` (`portal.admin`,
 one constant, so letting a Property Manager edit it later is a local change), checks
 Property access and that the Portal belongs to the Property in the request. Each server
 function also asks for the `portal.write` capability. The writer takes the Property's
 publication lock, then the Portal row `FOR UPDATE` (publish's order), diffs the
-**effective** look before and after, and only when something guests see moved raises
-the version and writes, per changed facet, one `portal_configuration` ledger row and
-fence (`look:accent`, `look:field`, `look:wordmark`, `look:logo`, `look:photo`, source
-version `look:v<n>`); a save that moves nothing stores the modes and values and
-records nothing. It checks colours on the merged pair (`#rrggbb`, a readable pair, AAA
+effective look before and after, and compares layout and question ownership
+even when the current values match. Each change raises the version and writes
+one `portal_configuration` ledger row and fence per facet (`look:accent`,
+`look:field`, `look:wordmark`, `look:logo`, `look:photo`, `look:layout`,
+`look:question`, source version `look:v<n>`). A repeated save records nothing. It checks colours on the merged pair (`#rrggbb`, a readable pair, AAA
 text on a manual field), the photo and the logo against `findReferencableMediaAsset`
 for this Property, the wordmark (24 characters) and each description (160 characters,
 for a language the Portal offers; blank means decorative). No outbox event is emitted.
@@ -337,7 +358,7 @@ Property's, or to those of the Portal being copied; only languages with a review
 pack may be chosen. A copy never takes codes and their artifacts, publication
 snapshots or activations, responsible managers, health or history, and leaves
 behind the legacy hero image columns (a hero image is a server-owned upload
-derivative that v3 ignores) and every link
+derivative that immersive pages ignore) and every link
 whose destination is not approved now (disabled, quarantined or pending
 approval, or a legacy URL with no destination), which take no slot of the
 four-link limit. A copy takes the source's own look (owner decision D5, ADR 0070): its
@@ -496,7 +517,7 @@ hidden in a segment do not survive, and the original is never stored.
   route's address, for an asset of this Property that may still be served; a
   taken-down image reads as none), which the experience read carries as `media`.
   The draft preview draws only those assets, so a photograph that is only an
-  address on the profile or in an override (which a v3 publication drops) is not
+  address on the profile or in an override (which an immersive publication drops) is not
   previewed; a tile's uploaded photo and the live version's photograph and logo
   are drawn too. The browser checks a chosen file against the same size rules as
   the policy (`PORTAL_MEDIA_SIZE_RULES` in `src/shared/domain/portal-media.ts`)
@@ -529,7 +550,7 @@ hidden in a segment do not survive, and the original is never stored.
   end of it. The editor shows the photo from the same-origin media route, and
   `getPortalLinktree` hands it only a photo that is still servable: a taken-down
   asset leaves `portal_links.image_asset_id` in place but reads as no photo.
-  A photo reaches guests only through a v3 publication (the working-copy reader
+  A photo reaches guests only through an immersive publication (the working-copy reader
   carries `links[].imageAssetId` into the snapshot and leaves out an id that is
   no longer servable, as the guest page's `mediaUrls` filter does); v1 and v2
   snapshots have no tile photos.
@@ -552,6 +573,10 @@ the PDF and preview use the same measures and planners, checked with real fonts.
 - Print languages, wording and look come from the live publication. Draft-only
   languages and Portals without a live version cannot print. The Property country
   sets the default paper; an explicit paper choice wins.
+- A download can carry a reviewed live version and code version together. The
+  server checks these before revealing the address and checks both versions
+  after rendering. A change discards the file and refreshes the preview. The
+  Share tab clears a revealed address if its code is replaced or stopped.
 - The shared planner checks every ink and code box against all four live-area
   edges, including unbreakable words at the smallest headline. Preview and PDF
   keep the same refusal, including the optional back when selected. Rendered PDFs
@@ -729,6 +754,14 @@ also carries `madeBy`, the display name of the person `issued_by` recorded for t
 live code (an operator reads as the fixed label; null when unknown), which Share
 words as "Made 12 Mar by …". Only `getPortal` resolves it.
 
+Issue, replace and stop return the committed Portal revision. Share and Open page
+keep the once-shown address through older reads and drop it when a current
+read shows no code, even if the manager never saw the intervening live version.
+The header and Share retain a confirmed stop in the detail cache even if the
+refresh fails and the manager leaves the workspace and comes back. The
+header says "no working code" and hides "Open live page" until a newer code is
+issued here or a read shows another manager's newer code.
+
 Print codes (ADR 0069) are minted by issue and replace and checked by the same reveal.
 Issue and replace derive both print codes from the new long address and the two new
 artifact ids and store the keyed hashes on the new `portal_tokens` row in the command's
@@ -768,6 +801,20 @@ and a snapshot that fails verification reads as `not_published`. A live version 
 page design is `unavailable` (`earlier_design`) until it is published again; the
 other reasons are `not_published` and `incomplete`.
 
+The server returns Google availability as a boolean. Draft, Review and the
+Property look use the destination that publishing would pin. Live and History
+require the current verified destination to match the version's URI, retrieval
+time, source epoch and profile version, just as the guest gateway does. A relink
+can therefore bring Google back to the draft while the published page still
+shows the rating form until it is published again. The workspace flags that
+verified change even when no content edits are pending. The Portals list
+counts it in one batch across the visible Portals. A refused publication
+refreshes the guest preview and the checks together. The phone resolves a
+selected thumbnail from the refreshed options, including the first guest step.
+First publish, republish and staff copies lock the Property row and recheck
+the verified destination before committing. A staff copy also compares the
+destination to the source publication before reserving a person.
+
 `getPortalHistory` is the one merged, read-only timeline for a Portal: its
 creation, each publish and restore, each change of health (from
 `portal_health_intervals`), each public-address event and each page edit,
@@ -789,12 +836,12 @@ last edited it (the newest page edit made after the newest version). `getPortalV
 reads one version: what it shows guests in plain words and what making it live would
 change, compared from the live version to that one. Both come from
 `diffPublicationContent`, a pure comparison of two immutable configurations that reads
-v1, v2 and v3 into one neutral view first, so a part a schema cannot tell (a v1 has no
+v1 through v4 into one neutral view first, so a part a schema cannot tell (a v1 has no
 brand name, a v2 no Linktree switch) is never reported as changed, and a move between the
 legacy page and the Immersive Hub is one `design_changed`, not a list of colours. The
 view carries what the guest renderer reads and nothing it does not: a tile's photo and icon,
 the hero's focal point, a v2 page's hero of each language (never the brand's default hero),
-the legacy category headings, and a v3 short description as link preview text only. The
+the legacy category headings, and a v3 or v4 short description as link preview text only. The
 changes name the manager's own words (a tile's label, a language) and are a read model for
 the people who manage the Portal: nothing here is published as a fact. A snapshot that no
 longer verifies is left out of the list, because it could not be served or made live again.
@@ -828,7 +875,7 @@ what was done to it, so the History can read "renamed the Dinner menu":
 `link:<id>:created|updated|deleted`, `links:<categoryId>:reordered`,
 `link:<id>:text:<locale>`, `linktree:title:<locale>`, `linktree:enabled`,
 `settings:<field>` (one row per page setting that actually changed), `look:<facet>`
-(under `portal_configuration` a Portal's own look, `look:accent|field|wordmark|logo|photo`,
+(under `portal_configuration` a Portal's own look, `look:accent|field|wordmark|logo|photo|layout|question`,
 which is also its fence key and has the source version `look:v<n>`; under
 `property_brand_profile` the Property's, with `look:text` and a legacy `look:images`),
 `all` for the display name, a locale for welcome text and a Portal's own text,
@@ -875,7 +922,22 @@ revision keeps its person (the row's unique key makes a second record a no-op). 
 publication history read returns only the live version, the open change count and
 whether the draft differs from what is live.
 
-Review & publish reads through `getPortalReview` (`portal.read`, writes nothing). It
+Review & publish reads through `getPortalReview` (`portal.read`, writes nothing).
+The single-Portal page requests `includePreview` so the phones, language counts
+and publication digest use the same saved working copy. Review and publication
+use the same verified Google destination. Links without approved addresses stay
+outside the snapshot and digest. When guest links are on, Review and batch
+publishing warn about those links. Portal managers can enter approved addresses
+in Guest links and publish to include them. For a personal Portal, Review applies
+publication's staff name check, including the inherited wordmark exemption. A
+match blocks publishing, names the affected field and hides the draft preview
+and matching wording.
+An account admin must fix a match in the wordmark or photo description.
+Account admins also write missing Property wording. Portal managers can supply
+missing link labels. A copied photo description points to Appearance because
+Languages lists only the wording and link labels.
+During a refresh or after a read failure, publishing waits for a complete review.
+Batch rows omit the phone data. The review
 asks the questions `publishPortalChanges` asks, in the same words: the Property is
 active, the Google destination is verified, someone is responsible, the address
 works (any code that resolves, an older code made before access artifacts included:
@@ -969,16 +1031,38 @@ public resolution, lifecycle contributors, and the POR-01 read-only reconciliati
 The build and architecture tests pin public surfaces, worker reachability, and the
 read-only repository boundary.
 
+## Published presentation
+
+Version 4 adds a required `presentation` to the immersive snapshot. It records
+the resolved `layout` and `ratingQuestion`. The source of a choice, including
+any category suggestion, stays outside the snapshot. Live and version previews,
+the guest page, print, staff and restore accept verified v3 and v4 pages.
+History identifies each changed choice. The original v3 shape has neither
+choice, so its digest and match against an untouched draft are unchanged.
+Migrations 0188–0189 add nullable `guest_layout` and `rating_question` on
+the Property profile and Portal overrides. No rows are backfilled. A draft
+that resolves neither choice writes v3. Choosing either one explicitly
+writes v4 on publication. `resolvedPresentation` fills an unset layout
+with Heritage and an unset question with the neutral experience question.
+A category hint can suggest wording in the editor and never writes a choice.
+Review compares live and draft values and supplies the current activation
+sequence beside the draft digest. Publishing checks both under the same
+lock. Earlier clients can still send the digest alone. Staff copies keep
+the source's overrides and continue to follow each inherited field.
+
 ## Skip the private rating (2026-11-02)
 
 A Portal's skipPrivateRating setting defaults to false, is copied with its
-content, and is saved under portal.update above the Private note threshold.
+content, and is saved under portal.update in Rating & Google. The private
+note threshold remains in Private note.
 It is a pending page-settings edit until Review & publish writes it into the
-schema-3 review gateway only when true. Absence means false, so switched-off
+immersive review gateway only when true. Absence means false, so switched-off
 publications keep their existing bytes and digest. Older schema-3 snapshots
 read a missing field as false without changing their digest; versions 1 and 2 ignore it. Guest owns the
 direct card and server admission, including the Google-unavailable fallback
-and earlier responses' correction and withdrawal.
+and earlier responses' correction and withdrawal. The Property look phone,
+layout thumbnails and editor use the Property's verified destination status
+to preview the same fallback without exposing a Google address.
 
 The overview says “Skips rating”, and Results keeps history with a quiet
 explanation that no new ratings or notes are collected once the setting is
@@ -994,7 +1078,35 @@ Portal kind is `place` or `personal`, set only at creation. A personal Portal ke
 
 `updatePersonalGuestPage` (R19) lets a person's page take over a published Portal's wording, links, look and opening print wording, keeping its code, results, Group, responsible managers and rating settings. `replacePersonalPortalContent` does that in one commit under the Property's publication fence and the same source fence as a copy at creation; going live is then the ordinary `publishPortalChanges`. Publishing's gates are asked before the replace; if publishing still refuses, the result is `not_live` and the new content waits as the draft. A link that keeps its destination keeps its id, so open pages and tap history survive. The replace is recorded through `recordPortalContentChange`. Rows the two paths share are written by `publication/portal-copied-content.server.ts`.
 
-Only Staff Remove archives a personal Portal, under `staff.remove`. The ordinary update refuses its rename, Archive and Restore; Disable remains available. The own-code read checks the session's personal assignment, uses the same sealed-address reader and ledger, and returns QR wording only. It records one `show` per user and token version and spends no Organization address budget. `Portal` and `PortalOverviewRow` carry kind; this foundation changes no list presentation.
+Staff replacement and publication lock the source and personal Portal in
+ascending ID order, as health reconciliation and manager release do.
+When a staff copy goes live, the publication transaction locks the source and
+checks that its working copy, including the inherited Property look, and the
+verified Google destination still match the source's live snapshot. Identity
+uses the source stored with the onboarding operation on every publication retry.
+Review and publish any source changes before retrying. On first publication,
+the new page must still match the approved guest content and rating settings
+apart from its own address, link IDs and look version. An edited copy needs
+its own review and publication before staff setup can resume.
+
+For staff pages created from Property wording, the creation transaction
+captures a publication digest under the Property lock. Only that setup run
+can publish the page automatically. If the draft changes or setup resumes
+without the digest, a manager must review and publish the page first.
+Retrying after publication continues setup without publishing again. Both
+staff setup paths can publish only drafts. If a manager disables the page,
+setup waits for a manager to review and publish it again.
+
+Replacing a live personal page requires its retained rating settings to match
+its live version. The replacement transaction resolves the page while locked
+and returns its publication digest. The following publication requires both
+that digest and the saved revision, since a look edit can leave the revision
+unchanged.
+
+Archiving a personal Portal requires `staff.remove`. Identity can retire the
+exact pending invitation's personal Portal in its own transaction through
+`archivePersonalPortalInTransaction`. A rollback retains the original Portal
+and code. The ordinary update refuses its rename, Archive and Restore; Disable remains available. The own-code read checks the session's personal assignment, uses the same sealed-address reader and ledger, and returns QR wording only. It records one `show` per user and token version and spends no Organization address budget. `Portal` and `PortalOverviewRow` carry kind; this foundation changes no list presentation.
 
 ## Manager staff presentation and scan-target fences
 

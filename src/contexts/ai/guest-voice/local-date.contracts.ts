@@ -17,3 +17,8 @@ export function addDays(localDate: string, delta: number): string {
   }
   return addLocalDays(localDate, delta)
 }
+
+/** A report can lead the brief on the review day and the following 13 local days. */
+export function dailyReportWindow(today: string) {
+  return { startLocalDate: addDays(today, -13), endLocalDate: today }
+}

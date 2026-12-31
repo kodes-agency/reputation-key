@@ -1,3 +1,5 @@
+import { Building2 } from 'lucide-react'
+import { InlineLink } from '#/components/ui/inline-link'
 import { useForm } from '@tanstack/react-form'
 import { CountryCombobox } from '#/components/forms/country-combobox'
 import { FormActions } from '#/components/forms/form-actions'
@@ -15,7 +17,6 @@ import {
   CardHeader,
   CardTitle,
 } from '#/components/ui/card'
-import { DescriptionItem, DescriptionList } from '#/components/ui/description-list'
 import { FieldGroup } from '#/components/ui/field'
 import { updatePropertyInputSchema } from '#/contexts/property/profile/contracts'
 import { PROPERTY_COUNTRY_OPTIONS } from './property-profile-options'
@@ -28,6 +29,11 @@ export type PropertyProfileUpdateAction = Action<
   Readonly<{
     data: Readonly<{
       propertyId: string
+      expectedProfile: Readonly<{
+        profileVersion: number
+        sourceEpoch: number
+        countryCode: string | null
+      }>
       name: string
       countryCode: string
       timezone: string
@@ -42,6 +48,8 @@ type Props = Readonly<{
     countryCode: string | null
     timezone: string
     address: string | null
+    profileVersion: number
+    sourceEpoch: number
   }>
   canEdit: boolean
   updateProperty: PropertyProfileUpdateAction
@@ -61,7 +69,18 @@ export function PropertyProfileCard({ property, canEdit, updateProperty }: Props
     },
     validators: { onSubmit: profileFormSchema },
     onSubmit: async ({ value }) => {
-      await updateProperty({ data: { propertyId: property.id, ...value } })
+      if (!canEdit || updateProperty.isPending) return
+      await updateProperty({
+        data: {
+          propertyId: property.id,
+          ...value,
+          expectedProfile: {
+            profileVersion: property.profileVersion,
+            sourceEpoch: property.sourceEpoch,
+            countryCode: property.countryCode,
+          },
+        },
+      })
     },
   })
   const disabled = !canEdit || updateProperty.isPending
@@ -69,21 +88,34 @@ export function PropertyProfileCard({ property, canEdit, updateProperty }: Props
   return (
     <form onSubmit={submitHandler(form)}>
       <Card>
-        <CardHeader className="border-b">
-          <CardTitle as="h2">Business profile</CardTitle>
+        <CardHeader>
+          <CardTitle as="h2">{property.name}</CardTitle>
           <CardDescription>
-            The name your team sees, and where the business is. Changing the country or
-            timezone moves no data.
+            Edit how this property appears in Reputation Key. The address comes from
+            Google.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-3 rounded-lg bg-muted/50 p-4 text-sm">
+            <Building2 aria-hidden className="size-5 shrink-0 text-primary" />
+            <span className="min-w-0 flex-1 basis-44 wrap-anywhere">
+              {property.address ?? 'No address on the Business Profile'}
+            </span>
+            <InlineLink
+              standalone
+              to="/properties/$propertyId/settings/google"
+              params={{ propertyId: property.id }}
+            >
+              Google connection
+            </InlineLink>
+          </div>
           <FieldGroup>
             <form.Field name="name">
               {(field: BaseFieldApi) => (
                 <FormTextField
                   field={field}
                   id="property-profile-name"
-                  label="Workspace name"
+                  label="Property name"
                   maxLength={100}
                   disabled={disabled}
                 />
@@ -142,11 +174,6 @@ export function PropertyProfileCard({ property, canEdit, updateProperty }: Props
               </form.Field>
             </div>
           </FieldGroup>
-          <DescriptionList stacked aria-label="From Google">
-            <DescriptionItem term="Address" note="From Google">
-              {property.address ?? 'No address on the Business Profile'}
-            </DescriptionItem>
-          </DescriptionList>
           {!canEdit ? (
             <p className="text-sm text-muted-foreground">
               Ask an account admin or a manager of this property to change these details.
@@ -156,9 +183,17 @@ export function PropertyProfileCard({ property, canEdit, updateProperty }: Props
         {canEdit ? (
           <CardFooter className="border-t">
             <FormActions form={form} error={updateProperty.error}>
-              <SubmitButton mutation={updateProperty} form={form}>
-                Save profile
-              </SubmitButton>
+              <form.Subscribe selector={(state) => state.isDefaultValue}>
+                {(unchanged) => (
+                  <SubmitButton
+                    disabled={unchanged}
+                    mutation={updateProperty}
+                    form={form}
+                  >
+                    Save changes
+                  </SubmitButton>
+                )}
+              </form.Subscribe>
             </FormActions>
           </CardFooter>
         ) : null}

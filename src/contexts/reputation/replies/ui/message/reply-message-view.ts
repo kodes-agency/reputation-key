@@ -175,6 +175,16 @@ export function presentReplyMessage(view: ResolvedReplyView): ReplyMessageView |
         actions: [],
       }
     case 'published':
+      if (view.reply.googleReplyAbsent) {
+        return {
+          chip: REPLY_CHIP_WORDS.removedFromGoogle,
+          tone: 'neutral',
+          meta: meta('Previously published', view.reply.publishedAt),
+          detail: 'Edit this reply to review and publish it again.',
+          reason: null,
+          actions: ['editPublished'],
+        }
+      }
       return {
         chip: REPLY_CHIP_WORDS.liveOnGoogle,
         tone: 'positive',

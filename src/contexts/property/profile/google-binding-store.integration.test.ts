@@ -25,6 +25,13 @@ const CONNECTION_ID_2 = googleConnectionId('00000000-0000-4000-8000-000000000102
 
 let pool: Pool
 const db = getDb()
+const store = createPropertyGoogleBindingStore(db, replyScopeEffects)
+const GRANT = {
+  lockInitiator: async () => true,
+  lockPermissionVersion: async () => true,
+  expectedLifecycleVersion: 1,
+  expectedAccessVersion: 1,
+}
 
 function makeProperty(idSuffix: string, overrides: Partial<Property> = {}): Property {
   const id = propertyId(`10000000-0000-4000-8000-${idSuffix.padStart(12, '0')}`)
@@ -132,20 +139,13 @@ function bindingError(code: PropertyGoogleBindingError['code']) {
 
 describe.sequential('Property Google binding store', () => {
   it('atomically creates and exactly replays a confirmed binding receipt', async () => {
-    const store = createPropertyGoogleBindingStore(db, replyScopeEffects)
     const property = makeActiveProperty('1', 'location-1')
     const idempotencyKey = '20000000-0000-4000-8000-000000000001'
 
-    const committed = await store.createBoundProperty({
-      organizationId: ORG_ID,
-      idempotencyKey,
-      property,
-      now: NOW,
-    })
+    const request = { ...GRANT, organizationId: ORG_ID, idempotencyKey, property }
+    const committed = await store.createBoundProperty({ ...request, now: NOW })
     const replayed = await store.createBoundProperty({
-      organizationId: ORG_ID,
-      idempotencyKey,
-      property,
+      ...request,
       now: new Date(NOW.getTime() + 1_000),
     })
 
@@ -221,8 +221,8 @@ describe.sequential('Property Google binding store', () => {
   })
 
   it('records no created fact when a create is refused', async () => {
-    const store = createPropertyGoogleBindingStore(db, replyScopeEffects)
     await store.createBoundProperty({
+      ...GRANT,
       organizationId: ORG_ID,
       idempotencyKey: '20000000-0000-4000-8000-000000000021',
       property: makeActiveProperty('21', 'contested-location'),
@@ -231,6 +231,7 @@ describe.sequential('Property Google binding store', () => {
 
     await expect(
       store.createBoundProperty({
+        ...GRANT,
         organizationId: ORG_ID,
         idempotencyKey: '20000000-0000-4000-8000-000000000022',
         property: makeActiveProperty('22', 'contested-location'),
@@ -246,9 +247,9 @@ describe.sequential('Property Google binding store', () => {
     expect(created.rows).toEqual([{ property_id: makeActiveProperty('21', 'x').id }])
   })
   it('reads a bounded tenant-scoped import discovery view by location suffix', async () => {
-    const store = createPropertyGoogleBindingStore(db, replyScopeEffects)
     const property = makeActiveProperty('11', 'location-discovery')
     await store.createBoundProperty({
+      ...GRANT,
       organizationId: ORG_ID,
       idempotencyKey: '20000000-0000-4000-8000-000000000011',
       property,
@@ -299,15 +300,16 @@ describe.sequential('Property Google binding store', () => {
   })
 
   it('serializes duplicate active locations across concurrent creates', async () => {
-    const store = createPropertyGoogleBindingStore(db, replyScopeEffects)
     const results = await Promise.allSettled([
       store.createBoundProperty({
+        ...GRANT,
         organizationId: ORG_ID,
         idempotencyKey: '20000000-0000-4000-8000-000000000002',
         property: makeActiveProperty('2', 'shared-location'),
         now: NOW,
       }),
       store.createBoundProperty({
+        ...GRANT,
         organizationId: ORG_ID,
         idempotencyKey: '20000000-0000-4000-8000-000000000003',
         property: makeActiveProperty('3', 'shared-location'),
@@ -324,10 +326,10 @@ describe.sequential('Property Google binding store', () => {
   })
 
   it("never reads, changes or replays another Organization's Property or receipt", async () => {
-    const store = createPropertyGoogleBindingStore(db, replyScopeEffects)
     const property = makeActiveProperty('9', 'location-9')
     const idempotencyKey = '20000000-0000-4000-8000-000000000009'
     await store.createBoundProperty({
+      ...GRANT,
       organizationId: ORG_ID,
       idempotencyKey,
       property,
@@ -351,6 +353,7 @@ describe.sequential('Property Google binding store', () => {
     ).rejects.toSatisfy(bindingError('property_not_found'))
     await expect(
       store.relink({
+        ...GRANT,
         organizationId: OTHER_ORG_ID,
         propertyId: property.id,
         idempotencyKey: '20000000-0000-4000-8000-000000000019',
@@ -374,7 +377,6 @@ describe.sequential('Property Google binding store', () => {
   })
 
   it('relinks with source/profile CAS, confirmed profile replacement, and exact replay', async () => {
-    const store = createPropertyGoogleBindingStore(db, replyScopeEffects)
     const property = makeActiveProperty('4', 'old-location')
     const disconnected = {
       ...property,
@@ -385,6 +387,7 @@ describe.sequential('Property Google binding store', () => {
     await seedTestProperty(db, disconnected)
 
     const input = {
+      ...GRANT,
       organizationId: ORG_ID,
       propertyId: property.id,
       idempotencyKey: '20000000-0000-4000-8000-000000000004',
@@ -468,7 +471,6 @@ describe.sequential('Property Google binding store', () => {
   })
 
   it('disconnects while preserving profile generations', async () => {
-    const store = createPropertyGoogleBindingStore(db, replyScopeEffects)
     const property = makeActiveProperty('5', 'location-5')
     await seedTestProperty(db, property)
 
@@ -512,7 +514,6 @@ describe.sequential('Property Google binding store', () => {
   })
 
   it('replays retained deletion tombstones and sweeps only released expiries', async () => {
-    const store = createPropertyGoogleBindingStore(db, replyScopeEffects)
     const deletedProperty = makeActiveProperty('6', 'location-6')
     const retainedProperty = makeActiveProperty('7', 'location-7')
     const deletedKey = '20000000-0000-4000-8000-000000000007'
@@ -536,6 +537,7 @@ describe.sequential('Property Google binding store', () => {
       recordedAt: NOW,
     })
     await store.createBoundProperty({
+      ...GRANT,
       organizationId: ORG_ID,
       idempotencyKey: retainedKey,
       property: retainedProperty,
@@ -551,6 +553,7 @@ describe.sequential('Property Google binding store', () => {
     })
     expect(
       await store.createBoundProperty({
+        ...GRANT,
         organizationId: ORG_ID,
         idempotencyKey: deletedKey,
         property: deletedProperty,
@@ -656,6 +659,7 @@ describe.sequential('Property Google binding store', () => {
       googlePrimaryCategory: string | null | undefined,
     ) =>
       ({
+        ...GRANT,
         organizationId: ORG_ID,
         propertyId: property.id,
         idempotencyKey,
@@ -675,7 +679,6 @@ describe.sequential('Property Google binding store', () => {
       }) as const
 
     it('is stored with the Property an import creates, beside the confirmed profile', async () => {
-      const store = createPropertyGoogleBindingStore(db, replyScopeEffects)
       const property = makeActiveProperty('8', 'location-8')
       const withCategory = {
         ...property,
@@ -684,6 +687,7 @@ describe.sequential('Property Google binding store', () => {
       }
 
       await store.createBoundProperty({
+        ...GRANT,
         organizationId: ORG_ID,
         idempotencyKey: '20000000-0000-4000-8000-000000000008',
         property: withCategory,
@@ -699,10 +703,10 @@ describe.sequential('Property Google binding store', () => {
     })
 
     it('is empty for a Property created with none, never an invented one', async () => {
-      const store = createPropertyGoogleBindingStore(db, replyScopeEffects)
       const property = makeActiveProperty('9', 'location-9')
 
       await store.createBoundProperty({
+        ...GRANT,
         organizationId: ORG_ID,
         idempotencyKey: '20000000-0000-4000-8000-000000000009',
         property,
@@ -716,7 +720,6 @@ describe.sequential('Property Google binding store', () => {
     })
 
     it('is cleared on disconnect and read afresh on reconnect without changing retained identity', async () => {
-      const store = createPropertyGoogleBindingStore(db, replyScopeEffects)
       const property = {
         ...makeActiveProperty('10', 'location-10'),
         googlePrimaryCategory: 'Hotel',
@@ -759,7 +762,6 @@ describe.sequential('Property Google binding store', () => {
     it.each([false, true])(
       'keeps only a hint that disconnect has not cleared (disconnect first: %s)',
       async (disconnectFirst) => {
-        const store = createPropertyGoogleBindingStore(db, replyScopeEffects)
         const held = {
           googlePrimaryCategory: 'Hotel',
           googlePrimaryCategoryUpdatedAt: CONFIRMED_AT,

@@ -1,3 +1,4 @@
+import type { BusinessFamily } from '#/shared/google-contracts/google-business-family'
 import type { GoogleNumbersView } from '#/contexts/reporting/public-api'
 import { RangeBusyRegion } from '#/components/features/dashboard/range-busy-region'
 import { PageHeader } from '#/components/layout/page-header'
@@ -40,6 +41,7 @@ export type GuestVoicePageView = GuestVoiceV2View & Readonly<{ retry: GuestVoice
 export type PropertyGuestVoicePageProps = Readonly<{
   propertyId: string
   propertyName: string
+  businessFamily?: BusinessFamily | null
   /** Already a read range: a historic `all` arrives as `auto`. */
   range: GuestVoiceRange
   onRangeChange: (range: GuestVoiceRange) => void
@@ -65,9 +67,15 @@ function GuestVoiceLoading() {
 
 function PageContent({
   propertyId,
+  businessFamily,
   content,
   busy,
-}: Readonly<{ propertyId: string; content: GuestVoicePageContent; busy: boolean }>) {
+}: Readonly<{
+  propertyId: string
+  businessFamily: BusinessFamily | null | undefined
+  content: GuestVoicePageContent
+  busy: boolean
+}>) {
   switch (content.kind) {
     case 'loading':
       return <GuestVoiceLoading />
@@ -84,7 +92,14 @@ function PageContent({
   if (read.status === 'unknown_total')
     return <GuestVoiceUnknownTotal retry={view.retry} />
   if (!hasPeriod(read)) return null
-  return <GuestVoiceV2Body propertyId={propertyId} view={{ ...view, read }} busy={busy} />
+  return (
+    <GuestVoiceV2Body
+      propertyId={propertyId}
+      businessFamily={businessFamily}
+      view={{ ...view, read }}
+      busy={busy}
+    />
+  )
 }
 
 /**
@@ -95,6 +110,7 @@ function PageContent({
 export function PropertyGuestVoicePage({
   propertyId,
   propertyName,
+  businessFamily,
   range,
   onRangeChange,
   pendingRange,
@@ -110,7 +126,7 @@ export function PropertyGuestVoicePage({
   return (
     <PageShell tier="dashboard">
       <PageHeader
-        title="Guest voice"
+        title={NAV_LABEL.guests}
         titleAside={
           view && hasPeriod(view.read) ? (
             <GuestVoiceHowWeCount read={view.read} range={range} />
@@ -146,7 +162,12 @@ export function PropertyGuestVoicePage({
         }
       />
       <RangeBusyRegion busy={busy}>
-        <PageContent propertyId={propertyId} content={content} busy={busy} />
+        <PageContent
+          propertyId={propertyId}
+          businessFamily={businessFamily}
+          content={content}
+          busy={busy}
+        />
       </RangeBusyRegion>
     </PageShell>
   )

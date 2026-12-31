@@ -16,7 +16,12 @@ import { createDatabase, type Database } from '#/shared/db'
 import { getEnv } from '#/shared/config/env'
 import { resetExecutionPolicy } from '#/shared/auth/execution-policy'
 import { resetCapabilityPolicyStore } from '#/shared/auth/beta-capabilities'
-import { googleConnectionId, organizationId, propertyId } from '#/shared/domain/ids'
+import {
+  googleConnectionId,
+  organizationId,
+  propertyId,
+  userId,
+} from '#/shared/domain/ids'
 import { acquireTestLease, type TestLease } from '#/shared/testing/test-environment-lease'
 import { capabilityExecutionControl } from '#/shared/db/schema/google-content-control.schema'
 import { createGoogleContentAuthorityRepository } from '#/contexts/identity/policy/google-content-authority-repository.server'
@@ -50,6 +55,12 @@ import { portalPageEdits } from '#/shared/db/schema/portal-publication.schema'
 import { deleteTestOrganizations } from '#/shared/testing/integration-helpers'
 import { googleImports } from '#/shared/db/schema/google-import.schema'
 import { workItems } from '#/shared/db/schema/work-items.schema'
+import { createGoogleImportLifecycle } from '#/contexts/integration/imports/google-import-lifecycle.server'
+import * as connectionModule from '#/contexts/integration/connections/google-connection-repository.server'
+import { createAtomicIntegrationCommandStore } from '#/contexts/integration/connections/integration-command-store.server'
+import { integrationGoogleAccountReauthorizationRequired } from '#/contexts/integration/domain/events'
+import { createGoogleConnectorDepartureStore } from '#/contexts/integration/connections/google-connector-departure-store.server'
+import { prepareGoogleConnectorDeparture } from '#/contexts/integration/connections/prepare-google-connector-departure.server'
 describe('public Google imports against the import store (PostgreSQL, fake transport)', () => {
   type Fixture = Awaited<ReturnType<typeof createFixture>>
 
@@ -225,7 +236,15 @@ describe('public Google imports against the import store (PostgreSQL, fake trans
     vi.spyOn(bindingModule, 'createPropertyGoogleBindingStore').mockImplementation(
       (...args) => {
         binding = originalBindingFactory(...args)
-        return { ...binding, createBoundProperty }
+        const store = binding
+        return {
+          ...binding,
+          createBoundProperty,
+          relink: async (input) => {
+            await beforeWrite()
+            return store.relink(input)
+          },
+        }
       },
     )
     vi.spyOn(importStoreModule, 'createImportStore').mockImplementation((...args) => {
@@ -371,7 +390,7 @@ describe('public Google imports against the import store (PostgreSQL, fake trans
         items: [
           {
             status: change === 'reauthentication' ? 'failed' : 'cancelled',
-            userAction: 'none',
+            userAction: change === 'reauthentication' ? 'reconnect' : 'none',
             outcomeCode:
               change === 'reauthentication'
                 ? 'reconnect_required'
@@ -402,6 +421,255 @@ describe('public Google imports against the import store (PostgreSQL, fake trans
     return { row, summary }
   }
 
+  const reconnectItem = {
+    status: 'failed',
+    outcomeCode: 'reconnect_required',
+    userAction: 'reconnect',
+  }
+
+  it('reports a competing refresh revocation between connection read and content authorization', async () => {
+    const f = current()
+    const { importJobId } = await start()
+    const create = connectionModule.createGoogleConnectionRepository
+    const revoke = vi.fn(revokeGrant)
+    vi.spyOn(connectionModule, 'createGoogleConnectionRepository').mockImplementation(
+      (...args) => {
+        const repo = create(...args)
+        return {
+          ...repo,
+          findById: async (org, id) => {
+            const row = await repo.findById(org, id)
+            if (!revoke.mock.calls.length) await revoke()
+            return row
+          },
+        }
+      },
+    )
+    await f.restart()
+    await finish()
+    expect(revoke).toHaveBeenCalledOnce()
+    expect(await f.commands().status(importJobId, f.actor)).toMatchObject({
+      items: [reconnectItem],
+    })
+  })
+
+  async function replaceGrant() {
+    await current().changeConnection({
+      status: 'active',
+      lifecycleVersion: 3,
+      accessVersion: 3,
+      credentialGeneration: 2,
+    })
+  }
+
+  async function revokeGrant() {
+    const f = current()
+    const scope = {
+      organizationId: organizationId(f.orgId),
+      connectionId: googleConnectionId(f.connectionId),
+    }
+    const refresh = createAtomicIntegrationCommandStore(db, f.clock)
+    await expect(
+      refresh.requireReauthorization({
+        ...scope,
+        expected: { lifecycleVersion: 1, credentialGeneration: 1 },
+        event: integrationGoogleAccountReauthorizationRequired({
+          ...scope,
+          cause: 'provider_revoked',
+          occurredAt: f.clock(),
+        }),
+      }),
+    ).resolves.toBe(true)
+  }
+
+  function importLifecycle(f: Fixture) {
+    return createGoogleImportLifecycle({
+      clock: f.clock,
+      store: f.store,
+      propertyBindingApi: f.binding,
+      newEventId: randomUUID,
+    })
+  }
+
+  async function importWithAnotherAdmin() {
+    const f = current()
+    await f.changeConnection({
+      connectedBy: f.otherActor.userId,
+      credentialAuthorizedBy: f.otherActor.userId,
+    })
+    return start()
+  }
+
+  it('lets the connector leave while another admin publishes on that grant', async () => {
+    const f = current()
+    await importWithAnotherAdmin()
+    const connection = await db.$client.connect()
+    let worker: Promise<unknown> | undefined
+    try {
+      await connection.query('BEGIN')
+      const { rows } = await connection.query('SELECT pg_backend_pid() AS pid')
+      f.beforeWrite.mockImplementationOnce(async () => {
+        await connection.query(
+          'SELECT id FROM google_connections WHERE id = $1 FOR UPDATE',
+          [f.connectionId],
+        )
+      })
+      worker = finish()
+      await vi.waitFor(
+        async () => {
+          const blocked = await db.$client.query(
+            "SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)) AND query ILIKE '%google_connections%' AND query ILIKE '%for share%'",
+            [rows[0].pid],
+          )
+          expect(blocked.rowCount).toBe(1)
+        },
+        { timeout: 5000 },
+      )
+      await connection.query("SET LOCAL lock_timeout = '500ms'")
+      await connection.query(
+        'DELETE FROM member WHERE "organizationId" = $1 AND "userId" = $2',
+        [f.orgId, f.otherActor.userId],
+      )
+      await connection.query('COMMIT')
+    } finally {
+      await connection.query('ROLLBACK')
+      connection.release()
+      await worker
+    }
+    expect(await f.propertyRows()).toEqual([])
+  })
+
+  it.each(['worker', 'cleanup'])(
+    'offers the remaining admin recovery after connector departure with %s first',
+    async (first) => {
+      const f = current()
+      const { importJobId } = await importWithAnotherAdmin()
+      const [delivery] = await dispatch()
+      await db
+        .delete(member)
+        .where(
+          and(eq(member.organizationId, f.orgId), eq(member.userId, f.otherActor.userId)),
+        )
+      const lifecycle = importLifecycle(f)
+      const prepare = prepareGoogleConnectorDeparture({
+        clock: f.clock,
+        store: createGoogleConnectorDepartureStore(db),
+        cancelGoogleImportsForConnection: lifecycle.cancelConnection,
+      })
+      if (first === 'worker') await f.process(delivery!)
+      await prepare({
+        organizationId: organizationId(f.orgId),
+        connectorUserId: userId(f.otherActor.userId),
+        cause: 'member_removed',
+      })
+      if (first === 'cleanup') await f.process(delivery!)
+      expect(await f.commands().status(importJobId, f.actor)).toMatchObject({
+        items: [reconnectItem],
+      })
+    },
+  )
+
+  it.each([
+    ['worker', true],
+    ['cleanup', true],
+    ['worker', false],
+    ['cleanup', false],
+  ] as const)(
+    'reports the current recovery action with %s first and reconnected=%s',
+    async (first, reconnected) => {
+      const f = current()
+      const { importJobId } = await start()
+      const [delivery] = await dispatch()
+      expect(delivery).toBeDefined()
+      await revokeGrant()
+      if (reconnected) await replaceGrant()
+      const replacement = reconnected ? await start() : null
+      const lifecycle = importLifecycle(f)
+      if (first === 'worker') await f.process(delivery!)
+      await lifecycle.cancelConnection(f.orgId, f.connectionId, 2, 'reconnect_required')
+      if (first === 'cleanup') await f.process(delivery!)
+      if (replacement) {
+        expect(await f.commands().status(replacement.importJobId, f.actor)).toMatchObject(
+          {
+            status: 'queued',
+            counts: { pending: 1 },
+          },
+        )
+      }
+      expect(await f.commands().status(importJobId, f.actor)).toMatchObject({
+        items: [
+          {
+            status: reconnected ? 'cancelled' : 'failed',
+            outcomeCode: reconnected ? 'authorization_changed' : 'reconnect_required',
+            userAction: reconnected ? 'none' : 'reconnect',
+          },
+        ],
+      })
+      expect(await f.propertyRows()).toEqual([])
+    },
+  )
+
+  it.each([
+    ['create', 'removed'],
+    ['relink', 'demoted'],
+    ['create', 'permission change'],
+    ['relink', 'permission change'],
+  ] as const)(
+    'blocks %s if the importer loses authority (%s) while using another admin’s grant',
+    async (action, change) => {
+      const f = current()
+      if (action === 'relink') await disconnectedProperty()
+      const before = await f.propertyRows()
+      const { importJobId } = await importWithAnotherAdmin()
+      f.beforeWrite.mockImplementationOnce(async () => {
+        const scope = and(
+          eq(member.organizationId, f.orgId),
+          eq(member.userId, f.actor.userId),
+        )
+        if (change === 'removed') await db.delete(member).where(scope)
+        else if (change === 'demoted')
+          await db.update(member).set({ role: 'admin' }).where(scope)
+        else
+          await db
+            .update(permissionVersion)
+            .set({ version: sql`${permissionVersion.version} + 1` })
+            .where(eq(permissionVersion.organizationId, f.orgId))
+      })
+      await finish()
+      expect(await f.propertyRows()).toEqual(before)
+      expect(
+        await f.store.getProgress(f.orgId, f.actor.userId, importJobId),
+      ).toMatchObject({
+        items: [{ status: 'cancelled', outcomeCode: 'authorization_changed' }],
+      })
+    },
+  )
+
+  it.each(['create', 'relink'])(
+    'blocks %s if another grant replaces the authorized grant before publication',
+    async (action) => {
+      const f = current()
+      if (action === 'relink') await disconnectedProperty()
+      const before = await f.propertyRows()
+      const { importJobId } = await start()
+      f.beforeWrite.mockImplementationOnce(async () => {
+        await revokeGrant()
+        await replaceGrant()
+      })
+      await finish()
+      expect(await f.propertyRows()).toEqual(before)
+      expect(await f.commands().status(importJobId, f.actor)).toMatchObject({
+        items: [
+          {
+            status: 'cancelled',
+            outcomeCode: 'authorization_changed',
+            userAction: 'none',
+          },
+        ],
+      })
+    },
+  )
+
   it('relinks a disconnected Property once without creating another Property', async () => {
     const f = current()
     await disconnectedProperty()
@@ -421,6 +689,10 @@ describe('public Google imports against the import store (PostgreSQL, fake trans
     const { row, summary } = await disconnectedProperty()
     const { input } = await f.selection()
     await f.binding.relink({
+      lockInitiator: async () => true,
+      lockPermissionVersion: async () => true,
+      expectedLifecycleVersion: 1,
+      expectedAccessVersion: 1,
       organizationId: organizationId(f.orgId),
       propertyId: propertyId(row.id),
       idempotencyKey: randomUUID(),

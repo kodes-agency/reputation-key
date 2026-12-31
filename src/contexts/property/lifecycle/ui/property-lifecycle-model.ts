@@ -180,3 +180,15 @@ export const getPropertyLifecycleActionStates = (
     },
   }
 }
+
+/** Restore needs somebody who is both explicitly assigned and still eligible.
+ * Automatic delivery to account admins is independent of this decision. */
+export function needsRestoreManager(
+  state: Readonly<{
+    assignments: readonly Readonly<{ userId: string }>[]
+    eligibleManagers: readonly Readonly<{ userId: string }>[]
+  }>,
+) {
+  const eligible = new Set(state.eligibleManagers.map((manager) => manager.userId))
+  return !state.assignments.some((manager) => eligible.has(manager.userId))
+}

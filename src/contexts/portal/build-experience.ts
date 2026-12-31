@@ -12,6 +12,7 @@ import {
   savePropertyPublicDisplayName,
 } from './editor/manage-portal-experience.server'
 import {
+  savePortalPresentation,
   savePortalLookColours,
   savePortalLookIdentity,
 } from './look/save-portal-look.server'
@@ -43,6 +44,7 @@ export const buildExperienceUseCases = (deps: ExperienceDeps) => ({
   savePropertyDefaultGuestLocales: savePropertyDefaultGuestLocales(deps),
   savePropertyPortalBrandContent: savePropertyPortalBrandContent(deps),
   savePortalLocalizedOverride: savePortalLocalizedOverride(deps),
+  savePortalPresentation: savePortalPresentation(deps),
   savePortalLookColours: savePortalLookColours(deps),
   savePortalLookIdentity: savePortalLookIdentity(deps),
   savePortalLookPhoto: savePortalLookPhoto(deps),

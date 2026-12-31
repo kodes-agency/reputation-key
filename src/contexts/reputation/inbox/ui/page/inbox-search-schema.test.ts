@@ -9,6 +9,26 @@ const ITEM_ID = '7f1c2c9e-6c7b-4a0e-9d0e-2f6a3b1c4d5e'
 const PROPERTY_ID = '0b9d7c1a-3e5f-4b2a-8c6d-1e2f3a4b5c6d'
 
 describe('inboxSearchSchema', () => {
+  it('keeps the original open report selection and rejects an unbounded one', () => {
+    const voice = {
+      detail: 'open:other:health',
+      range: '30d',
+      startLocalDate: '2026-07-22',
+      endLocalDate: '2026-08-20',
+      revision: 'a'.repeat(64) + '~AAAAAAAAAAA',
+    }
+    expect(inboxSearchSchema.parse({ voice })).toEqual({ voice })
+    expect(
+      inboxSearchSchema.safeParse({
+        voice: { ...voice, revision: 'a'.repeat(64) + '.BQ' },
+      }).success,
+    ).toBe(false)
+    expect(
+      inboxSearchSchema.safeParse({
+        voice: { ...voice, revision: voice.revision + 'x'.repeat(1667) },
+      }).success,
+    ).toBe(false)
+  })
   it('reads an address made of values it knows', () => {
     expect(
       inboxSearchSchema.parse({

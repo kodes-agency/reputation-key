@@ -9,7 +9,6 @@
 // staff-assignment and accessibility each failed that way, redirected to
 // /login mid-test, and which ones failed changed from run to run. The product
 // behaviour is correct and must not change; only the account under test moves.
-// AuthCard titles are divs — assert by text, not heading role.
 //
 // The fake outbox (e2e/fixtures/mail-stub.ts) proves the reset email: exactly
 // one reset-classified send to the requested address. The placeholder-error
@@ -80,14 +79,16 @@ test.describe('Password Reset', () => {
 
     await page.goto('/reset-password')
     await waitForHydration(page)
-    await expect(page.getByText(/reset your password/i)).toBeVisible()
+    await expect(
+      page.getByRole('heading', { name: 'Forgot your password?' }),
+    ).toBeVisible()
 
     await page.getByLabel('Email').fill(testEmail)
     await clickWhenReady(page.getByRole('button', { name: /send reset link/i }))
 
-    // Success card (AuthCard title is a div) — always renders now: the send
-    // cannot fail closed on a placeholder provider key.
-    await expect(page.getByText(/check your email/i)).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible({
+      timeout: 20_000,
+    })
     await expect(page.getByText(testEmail)).toBeVisible()
 
     // Fake outbox: exactly one send, reset classification (subject), correct
@@ -105,9 +106,11 @@ test.describe('Password Reset', () => {
     // them to empty and the save sends nothing.
     await waitForHydration(page)
     await expect(page).toHaveURL(/\/reset-password\?token=[^&]+$/)
-    await expect(page.getByText(/choose a new password/i)).toBeVisible()
+    await expect(
+      page.getByRole('heading', { name: 'Choose a new password' }),
+    ).toBeVisible()
 
-    await page.getByLabel('New password').fill(newPassword)
+    await page.getByLabel('New password', { exact: true }).fill(newPassword)
     await page.getByLabel('Confirm password').fill(newPassword)
     await clickWhenReady(page.getByRole('button', { name: /save new password/i }))
 
@@ -119,7 +122,7 @@ test.describe('Password Reset', () => {
       .click()
     await waitForHydration(page)
     await page.getByLabel('Email').fill(testEmail)
-    await page.getByLabel('Password').fill(newPassword)
+    await page.getByLabel('Password', { exact: true }).fill(newPassword)
     await clickWhenReady(page.getByRole('button', { name: /^sign in$/i }))
     // Sign-in lands on the properties list; `/dashboard` was deleted
     // (docs/plan/dashboard-redesign.md row 3). What this proves is unchanged:

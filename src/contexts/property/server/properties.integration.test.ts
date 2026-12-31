@@ -50,6 +50,39 @@ describe('updateProperty', () => {
     expect(after.profile_version).toBeGreaterThan(before.profile_version)
   })
 
+  it('refuses an older property details form after a name or country change', async () => {
+    const { admin, property } = await hotel()
+    const save = (data: Parameters<typeof updateProperty>[0]['data']) =>
+      harness.callAs(admin, () => updateProperty({ data }))
+    const current = (
+      await save({ propertyId: property.id, name: 'Current name', countryCode: 'BG' })
+    ).property
+    const expectedProfile = {
+      profileVersion: current.profileVersion,
+      sourceEpoch: current.sourceEpoch,
+      countryCode: current.countryCode,
+    }
+    const input = {
+      propertyId: property.id,
+      name: 'Stale editor',
+      countryCode: 'BG',
+      expectedProfile,
+    }
+    const changed = (
+      await save({ propertyId: property.id, countryCode: 'DE', expectedProfile })
+    ).property
+    expect(changed.profileVersion).toBe(expectedProfile.profileVersion)
+    await expect(save(input)).rejects.toMatchObject({
+      code: 'stale_property',
+      status: 409,
+    })
+    await save({ propertyId: property.id, name: 'New name' })
+    await expect(
+      save({ ...input, expectedProfile: { ...expectedProfile, countryCode: 'DE' } }),
+    ).rejects.toMatchObject({ code: 'stale_property', status: 409 })
+    expect((await storedRow(property.id)).name).toBe('New name')
+  })
+
   it('answers a Google-bound Property without its Google identity', async () => {
     const { organization, admin } = await hotel()
     const bound = await seedGoogleBoundProperty(harness, organization)

@@ -3,8 +3,37 @@
 // Production code writes these rows through the Portal command store.
 
 import type { Pool } from 'pg'
+import { PORTAL_DESTINATION_VALIDATION_VERSION } from '../domain/approved-destination'
+import { VERIFIED_GOOGLE_DESTINATION as WORKING_COPY_DESTINATION } from '../infrastructure/testing/portal-creation-world'
+import type {
+  PresentationDraft,
+  VerifiedPublicationDestination,
+} from '../domain/portal-publication-snapshot'
 
 const SEEDED_AT = new Date('2026-08-26T10:00:00.000Z')
+
+export { WORKING_COPY_DESTINATION }
+
+/** Match the Property row checked at commit to the destination the read supplied. */
+export async function seedVerifiedPortalDestination(
+  pool: Pool,
+  propertyId: string,
+  destination: VerifiedPublicationDestination = WORKING_COPY_DESTINATION,
+) {
+  await pool.query(
+    `UPDATE properties SET google_review_destination_state = 'verified',
+       google_review_uri = $1, google_review_destination_retrieved_at = $2,
+       google_review_destination_source_epoch = $3, google_review_destination_profile_version = $4
+     WHERE id = $5`,
+    [
+      destination.uri,
+      destination.retrievedAt,
+      destination.sourceEpoch,
+      destination.profileVersion,
+      propertyId,
+    ],
+  )
+}
 
 export type SeededBrandContent = Readonly<{
   locale: string
@@ -41,25 +70,26 @@ export type SeededBrand = Readonly<{
  * Property; a photo can be `none`. Written as the table's CHECKs require, so a
  * test cannot seed a row the writers could never make.
  */
-export type SeededLookOverride = Readonly<{
-  photo?:
-    | Readonly<{ mode: 'none' }>
-    | Readonly<{
-        mode: 'own'
-        assetId: string
-        focalX: number
-        focalY: number
-        /** The own photo's description per language. */
-        altTexts?: Readonly<Record<string, string>>
-      }>
-  colours?: Readonly<{
-    accent: string
-    backgroundMode: 'auto' | 'manual'
-    backgroundColour: string
+export type SeededLookOverride = PresentationDraft &
+  Readonly<{
+    photo?:
+      | Readonly<{ mode: 'none' }>
+      | Readonly<{
+          mode: 'own'
+          assetId: string
+          focalX: number
+          focalY: number
+          /** The own photo's description per language. */
+          altTexts?: Readonly<Record<string, string>>
+        }>
+    colours?: Readonly<{
+      accent: string
+      backgroundMode: 'auto' | 'manual'
+      backgroundColour: string
+    }>
+    identity?: Readonly<{ wordmark: string | null; logoAssetId: string | null }>
+    lookVersion: number
   }>
-  identity?: Readonly<{ wordmark: string | null; logoAssetId: string | null }>
-  lookVersion: number
-}>
 
 export type SeededLinkText = Readonly<{
   locale: string
@@ -246,9 +276,9 @@ export async function seedPortalLookOverride(
        (organization_id, property_id, portal_id, photo_mode, hero_asset_id,
         hero_focal_x, hero_focal_y, hero_alt_texts, colours_mode, primary_color,
         background_mode, background_color, identity_mode, wordmark,
-        logo_asset_id, look_version, updated_by, created_at, updated_at)
+        logo_asset_id, look_version, updated_by, created_at, updated_at, guest_layout, rating_question)
      VALUES ($1, $2, $3, $4, $5::uuid, $6, $7, $8::jsonb, $9, $10, $11, $12, $13,
-             $14, $15::uuid, $16, 'seed-manager', $17, $17)`,
+             $14, $15::uuid, $16, 'seed-manager', $17, $17, $18, $19)`,
     [
       scope.organizationId,
       scope.propertyId,
@@ -258,6 +288,8 @@ export async function seedPortalLookOverride(
       ...identityValues(look.identity),
       look.lookVersion,
       SEEDED_AT,
+      look.guestLayout ?? null,
+      look.ratingQuestion ?? null,
     ],
   )
 }
@@ -330,14 +362,15 @@ async function seedLink(
        (id, organization_id, property_id, normalized_uri, hostname, source_type,
         approval_state, validation_version, requested_by, approved_by,
         approved_at, last_validated_at, created_at, updated_at)
-     VALUES ($1, $2, $3, $4, 'example.com', 'custom', $5, 'seed-v1',
-             'seed-manager', $6, $7, $8, $8, $8)`,
+     VALUES ($1, $2, $3, $4, 'example.com', 'custom', $5, $6,
+             'seed-manager', $7, $8, $9, $9, $9)`,
     [
       destinationId,
       seed.organizationId,
       seed.propertyId,
       link.destination.uri,
       link.destination.state,
+      PORTAL_DESTINATION_VALIDATION_VERSION,
       approved ? 'seed-manager' : null,
       approved ? SEEDED_AT : null,
       SEEDED_AT,
@@ -411,6 +444,7 @@ export async function seedPortalWorkingCopy(
       seed.timeZone ?? 'UTC',
     ],
   )
+  await seedVerifiedPortalDestination(pool, seed.propertyId)
   await pool.query(
     `INSERT INTO portals
        (id, organization_id, property_id, entity_type, entity_id, name, slug,

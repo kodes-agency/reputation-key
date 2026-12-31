@@ -8,6 +8,7 @@ export function CheckInSection({
   title,
   icon,
   compact = false,
+  layout = 'band',
   hint,
   answer,
   aside,
@@ -18,6 +19,8 @@ export function CheckInSection({
   title: string
   icon?: ReactNode
   compact?: boolean
+  /** One column of a larger report, separated by the parent’s rules. */
+  layout?: 'band' | 'report'
   hint?: string
   answer?: string
   aside?: ReactNode
@@ -26,14 +29,21 @@ export function CheckInSection({
   children: ReactNode
 }>) {
   const headingId = useId()
-  if (answer === undefined)
+  if (answer === undefined || layout === 'report')
     return (
       <section aria-labelledby={headingId} className="flex flex-col gap-3">
         <SectionTitle id={headingId} tabIndex={-1}>
           {title}
         </SectionTitle>
+        {answer !== undefined && (
+          <p className={cn('text-base font-semibold tabular-nums', TONE_INK[tone])}>
+            {answer}
+          </p>
+        )}
         {hint ? <p className="text-sm text-muted-foreground">{hint}</p> : null}
+        {aside}
         {children}
+        {footer}
       </section>
     )
   return (

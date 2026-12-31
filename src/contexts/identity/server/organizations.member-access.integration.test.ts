@@ -87,8 +87,23 @@ describe('listMemberPropertyAccess', () => {
 })
 
 describe('setMemberPropertyAccess', () => {
-  it('grants and then revokes a Property and answers what changed', async () => {
+  it('refuses to take away a manager’s last working property', async () => {
     const { admin, manager, property } = await hotel()
+    await harness.grantProperty(manager, property)
+    await expect(
+      harness.callAs(admin, () =>
+        setMemberPropertyAccess({
+          data: { memberId: memberRowId(manager), revokePropertyIds: [property.id] },
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'validation_error', status: 400 })
+    expect(await activeGrants(manager, property)).toBe(1)
+  })
+
+  it('grants and then revokes a Property and answers what changed', async () => {
+    const { organization, admin, manager, property } = await hotel()
+    const other = await harness.seedProperty(organization)
+    await harness.grantProperty(manager, other)
 
     const granted = await harness.callAs(admin, () =>
       setMemberPropertyAccess({
@@ -116,7 +131,9 @@ describe('setMemberPropertyAccess', () => {
   })
 
   it('shows a PropertyManager the new scope on their next request, after a grant and after a revoke', async () => {
-    const { admin, manager, property } = await hotel()
+    const { organization, admin, manager, property } = await hotel()
+    const other = await harness.seedProperty(organization)
+    await harness.grantProperty(manager, other)
     // The manager's request before the grant is served and cached.
     await expect(managerReadsProperty(manager, property)).rejects.toMatchObject({
       code: 'scope_denied',

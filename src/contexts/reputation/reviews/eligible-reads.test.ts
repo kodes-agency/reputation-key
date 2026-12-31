@@ -9,7 +9,7 @@ import {
 } from './eligible-reads.server'
 import type { ReviewRepository } from './review-repository.port.server'
 import type { Review } from '../domain/review-types'
-import { organizationId, reviewId } from '#/shared/domain/ids'
+import { organizationId, replyId, reviewId } from '#/shared/domain/ids'
 import type { CurrentGoogleReplyObservation } from '../publication/google-reply-observation-store.port.server'
 
 const ORG = organizationId('org-1')
@@ -171,7 +171,7 @@ describe('eligible reads (BQC-1.4)', () => {
     ).toBeNull()
   })
 
-  it('serves only current live and unexpired Google reply observations', async () => {
+  it('serves eligible live content with its ownership proof and reports absence without content', async () => {
     const current: CurrentGoogleReplyObservation = {
       id: 'observation-1',
       reviewId: reviewId('rev-1'),
@@ -181,6 +181,7 @@ describe('eligible reads (BQC-1.4)', () => {
       provenance: 'external_or_unknown',
       normalizedText: 'Reply already on Google',
       matchedReplyId: null,
+      carriedReplyId: replyId('our-reply'),
       providerUpdatedAt: new Date('2026-07-16T10:00:00Z'),
       observedAt: new Date('2026-07-17T10:00:00Z'),
       contentExpiresAt: FRESH_EXPIRY,
@@ -193,6 +194,8 @@ describe('eligible reads (BQC-1.4)', () => {
       id: 'observation-1',
       text: 'Reply already on Google',
       observationRevision: 4,
+      matchedReplyId: null,
+      carriedReplyId: replyId('our-reply'),
     })
 
     await expect(
@@ -212,7 +215,10 @@ describe('eligible reads (BQC-1.4)', () => {
         {},
         { ...current, state: 'absent', provenance: 'none', normalizedText: null },
       ).reads.getCurrentGoogleReplyByReviewId(reviewId('rev-1'), ORG),
-    ).resolves.toBeNull()
+    ).resolves.toEqual({
+      state: 'absent',
+      observationRevision: current.observationRevision,
+    })
   })
 
   it('findEligibleReviewIds delegates to the repository eligible query with the clock', async () => {

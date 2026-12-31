@@ -15,11 +15,11 @@ import {
 } from '../../../../../../.storybook/in-memory/inbox-container'
 import { makeInboxFns } from '../../../../../../.storybook/in-memory/inbox-fns'
 import { SidebarStoryProvider } from '../../../../../../.storybook/SidebarStoryProvider'
-import { inboxPageFrame } from './inbox-page.stories.decorators'
+import { InboxPageHarness, inboxPageFrame } from './inbox-page.stories.decorators'
 import type { InboxCtx } from './inbox-types'
 import type { InboxPageNav } from './use-inbox-page'
 import type { InboxServerFns } from './types'
-import type { InboxSearchParams } from './inbox-search-schema'
+import { ReviewSetUnavailable, type InboxSearchParams } from './inbox-search-schema'
 import type { InboxItem, InboxItemDetailResult } from '#/contexts/reputation/public-api'
 import { propertyId, replyId, reviewId, userId } from '#/shared/domain/ids'
 
@@ -60,40 +60,6 @@ const loadingFns: InboxServerFns = {
     Promise.withResolvers<never>().promise) as unknown as typeof getInboxItemsFn,
 }
 
-/**
- * Story harness: holds the inbox `search` params in local state and feeds
- * row-click navigation back into them, mirroring how TanStack router owns
- * `search.itemId` in the real app. A no-op `onNavigate` (as a plain args story
- * would use) never updates `search.itemId`, so the detail pane could never
- * open — this harness makes interaction stories (row-click → detail open)
- * exercisable.
- */
-function InboxPageHarness({
-  ctx,
-  inboxFns,
-  initialSearch = {},
-  recordInboxVisit = true,
-}: {
-  ctx: InboxCtx
-  inboxFns: InboxServerFns
-  initialSearch?: InboxSearchParams
-  recordInboxVisit?: boolean
-}) {
-  const [search, setSearch] = useState<InboxSearchParams>(initialSearch)
-  const onNavigate: InboxPageNav = (o) =>
-    setSearch((prev) => ({ ...prev, ...o.search(prev) }))
-  return (
-    <InboxPageV2
-      ctx={ctx}
-      search={search}
-      onNavigate={onNavigate}
-      inboxFns={inboxFns}
-      recordInboxVisit={recordInboxVisit}
-      scopeLabel={initialSearch.propertyId ? 'Cedar Bay Lodge' : 'All properties'}
-    />
-  )
-}
-
 const meta: Meta<typeof InboxPageV2> = {
   title: 'Pages/Inbox',
   component: InboxPageV2,
@@ -114,8 +80,8 @@ export const Default: Story = {
     })
     await userEvent.click(rows[0])
     // Row click wired selectedItem into the detail pane → the empty
-    // placeholder ("No message selected") is replaced by the detail panel.
-    await expect(canvas.queryByText('No message selected')).not.toBeInTheDocument()
+    // placeholder ("Choose a review") is replaced by the detail panel.
+    await expect(canvas.queryByText('Choose a review')).not.toBeInTheDocument()
   },
 }
 
@@ -336,7 +302,7 @@ export const ApprovedPanels: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.findAllByText('Cedar Bay Lodge')).resolves.not.toHaveLength(0)
     await expect(
-      canvas.findByRole('textbox', { name: 'Public reply' }),
+      canvas.findByRole('textbox', { name: 'Public reply' }, { timeout: 10_000 }),
     ).resolves.toHaveValue(approvedDetail.reply!.text)
     // Plan v2.1 row 17: the language is a group inside `Draft with AI ▾`, not
     // a combobox. Opened, because the language moving is the thing to prove.
@@ -588,6 +554,49 @@ export const FailedLoadPreservesVisitWatermark: Story = {
   },
 }
 
+// A failed request can be retried. Once the server cannot confirm the exact set,
+// reopening the finding is the only way to get current figures.
+export const MatchingReviewsRetryThenUnavailable: Story = {
+  render: () => {
+    let requests = 0
+    const fns: InboxServerFns = {
+      ...makeInboxFns(container),
+      getMatchingReviews: async (id, { detail, range }) => {
+        if (++requests === 1) throw new Error('Connection interrupted')
+        throw new ReviewSetUnavailable(id, { detail, range })
+      },
+    }
+    return (
+      <InboxPageHarness
+        ctx={orgCtx}
+        inboxFns={fns}
+        initialSearch={{
+          propertyId: String(inboxTestIds.PROP),
+          voice: {
+            detail: 'topic:facilities_equipment',
+            range: '30d',
+            startLocalDate: '2026-07-22',
+            endLocalDate: '2026-08-20',
+            revision: 'a'.repeat(64),
+          },
+        }}
+      />
+    )
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Try again' }))
+    const link = await canvas.findByRole('link', { name: 'Reopen Customer voice' })
+    const url = new URL(link.getAttribute('href') ?? '', document.baseURI)
+    expect(url.pathname).toBe(`/properties/${inboxTestIds.PROP}/guests`)
+    expect(url.searchParams.get('range')).toBe('30d')
+    expect(url.searchParams.get('detail')).toBe('topic:facilities_equipment')
+    expect(url.searchParams.has('voice')).toBe(false)
+    expect(canvas.queryByRole('button', { name: 'Try again' })).toBeNull()
+    expect(canvas.queryByRole('list', { name: 'Inbox items' })).toBeNull()
+  },
+}
+
 const propertyVisitContainer = createInboxContainer()
 propertyVisitContainer.seed([
   makeInboxItem({ id: 'property-visit-1', sourceType: 'review', status: 'open' }),
@@ -606,6 +615,42 @@ export const PropertyScopedLoadPreservesOrganizationWatermark: Story = {
     const canvas = within(canvasElement)
     await canvas.findByRole('button', { name: /Open review from Jane Doe/i })
     await expect(propertyVisitContainer.readLastInboxView()).resolves.toBeNull()
+  },
+}
+
+const findingVisitContainer = createInboxContainer()
+findingVisitContainer.seed([
+  makeInboxItem({ id: 'finding-visit-1', sourceType: 'review', status: 'open' }),
+])
+const findingVisitFns = makeInboxFns(findingVisitContainer)
+
+// The reviews behind one Customer voice finding can be months old. Reading them says
+// nothing about the new items elsewhere, so those keep their "new" marks and count.
+export const FindingLoadPreservesVisitWatermark: Story = {
+  render: () => (
+    <InboxPageHarness
+      ctx={orgCtx}
+      inboxFns={{
+        ...findingVisitFns,
+        getMatchingReviews: () =>
+          findingVisitFns.getInboxItems({ data: { queue: 'reply', limit: 25 } }),
+      }}
+      initialSearch={{
+        propertyId: String(inboxTestIds.PROP),
+        voice: {
+          detail: 'concern:other:health',
+          range: '90d',
+          startLocalDate: '2026-01-01',
+          endLocalDate: '2026-03-31',
+          revision: 'a'.repeat(64),
+        },
+      }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await canvas.findByRole('button', { name: /Open review from Jane Doe/i })
+    await expect(findingVisitContainer.readLastInboxView()).resolves.toBeNull()
   },
 }
 

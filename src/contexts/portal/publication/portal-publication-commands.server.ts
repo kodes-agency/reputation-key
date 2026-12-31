@@ -11,6 +11,7 @@
 
 import { and, eq, isNull } from 'drizzle-orm'
 import type { Database } from '#/shared/db'
+import { properties } from '#/shared/db/schema/property.schema'
 import {
   portalPublicationActivations,
   portalPublicationSnapshots,
@@ -25,9 +26,15 @@ import type {
 import type {
   PortalPublicationActivation,
   PortalPublicationSnapshot,
+  VerifiedPublicationDestination,
 } from '../domain/portal-publication-snapshot'
 import { portalError } from '../domain/errors'
-import { workingCopyMatchesSnapshot } from './portal-working-copy-match.server'
+import {
+  destinationMatchesSnapshot,
+  staffCopyMatchesSource,
+  workingCopyMatchesSnapshot,
+} from './portal-working-copy-match.server'
+import { verifiedPublicationDestination } from './portal-publication-readiness.server'
 import { verifyPortalPublicationSnapshot } from './portal-publication-snapshot.server'
 import { snapshotMirrorColumns } from './portal-publication-snapshot-mapper.server'
 import {
@@ -36,9 +43,10 @@ import {
   isFactAt,
   sameInstant,
 } from './portal-command-guards.server'
-import { lockPortalPublicationProperty } from './portal-publication-serialization.server'
+import { lockPublicationRows } from './portal-publication-serialization.server'
 import { resolvePortalPendingContentChanges } from './portal-pending-content-changes.server'
 import { readPortalWorkingCopy } from './portal-working-copy-reader.server'
+import { readLiveRecord } from './portal-publication-repository.server'
 
 export type PortalPublicationCommandStore = Pick<PortalCommandStore, 'republishPortal'>
 
@@ -111,6 +119,64 @@ export async function closeActivePublication(
   return closed.length
 }
 
+// A staff copy can inherit a Property change made after copying. Hold its
+// source still alongside the Property until the copy's activation commits.
+async function assertReviewedStaffSource(
+  tx: Tx,
+  { organizationId, propertyId }: PublicationScope,
+  portalId: string,
+  destination: VerifiedPublicationDestination,
+  initialCopy: PortalPublicationSnapshot | undefined,
+) {
+  const source = await readLiveRecord(tx, organizationId, portalId)
+  const working =
+    source && (await readPortalWorkingCopy(tx, { organizationId, propertyId, portalId }))
+  if (
+    !source ||
+    !working ||
+    !destinationMatchesSnapshot(destination, source.snapshot) ||
+    !workingCopyMatchesSnapshot(working, source.snapshot)
+  ) {
+    throw portalError(
+      'source_has_unpublished_changes',
+      'Review and publish the source Portal before retrying staff setup',
+    )
+  }
+  if (initialCopy && !staffCopyMatchesSource(working, initialCopy)) {
+    throw portalError(
+      'personal_portal_review_required',
+      'Review and publish the personal portal before retrying staff setup',
+    )
+  }
+}
+
+export async function lockedPublicationDestination(
+  tx: Tx,
+  scope: Pick<PublicationScope, 'organizationId' | 'propertyId'>,
+) {
+  // Google binding writes lock the Property row, independent of the Portal
+  // publication lock. Hold it through activation or copying the reviewed source.
+  const [binding] = await tx
+    .select({
+      uri: properties.googleReviewUri,
+      retrievedAt: properties.googleReviewDestinationRetrievedAt,
+      sourceEpoch: properties.googleReviewDestinationSourceEpoch,
+      profileVersion: properties.googleReviewDestinationProfileVersion,
+    })
+    .from(properties)
+    .where(
+      and(
+        eq(properties.organizationId, unbrand(scope.organizationId)),
+        eq(properties.id, unbrand(scope.propertyId)),
+        isNull(properties.deletedAt),
+        eq(properties.lifecycleState, 'active'),
+        eq(properties.googleReviewDestinationState, 'verified'),
+      ),
+    )
+    .for('share')
+  return binding && verifiedPublicationDestination({ state: 'verified', ...binding })
+}
+
 /**
  * The snapshot about to be inserted must say exactly what the committed working
  * rows say. The rows are read by the same reader that built the snapshot, so a
@@ -120,7 +186,14 @@ export async function assertSnapshotMatchesCommittedWorkingCopy(
   tx: Tx,
   scope: PublicationScope,
   snapshot: PortalPublicationSnapshot,
-): Promise<void> {
+): Promise<VerifiedPublicationDestination> {
+  const destination = await lockedPublicationDestination(tx, scope)
+  if (!destination || !destinationMatchesSnapshot(destination, snapshot)) {
+    throw portalError(
+      'revision_conflict',
+      'The Google review destination changed during publication',
+    )
+  }
   const committed = await readPortalWorkingCopy(tx, {
     organizationId: unbrand(scope.organizationId),
     propertyId: unbrand(scope.propertyId),
@@ -138,6 +211,7 @@ export async function assertSnapshotMatchesCommittedWorkingCopy(
       'Portal content changed while the publication snapshot was being committed',
     )
   }
+  return destination
 }
 
 /**
@@ -151,11 +225,25 @@ export async function writeActivatedSnapshot(
   publication: Readonly<{
     snapshot: PortalPublicationSnapshot
     activation: PortalPublicationActivation
+    sourcePortalId?: string
   }>,
   expectation: Readonly<{ expectedClosed: 0 | 1; conflictMessage: string }>,
 ): Promise<void> {
   const { snapshot, activation } = publication
-  await assertSnapshotMatchesCommittedWorkingCopy(tx, command, snapshot)
+  const destination = await assertSnapshotMatchesCommittedWorkingCopy(
+    tx,
+    command,
+    snapshot,
+  )
+  if (publication.sourcePortalId !== undefined) {
+    await assertReviewedStaffSource(
+      tx,
+      command,
+      publication.sourcePortalId,
+      destination,
+      expectation.expectedClosed === 0 ? snapshot : undefined,
+    )
+  }
   const closed = await closeActivePublication(tx, command, 'replaced')
   if (closed !== expectation.expectedClosed) {
     throw portalError('revision_conflict', expectation.conflictMessage)
@@ -253,11 +341,7 @@ export const createPortalPublicationCommands = (
     trace('portal.commandStore.republishPortal', async () => {
       assertRepublishCommand(command)
       await db.transaction(async (tx) => {
-        await lockPortalPublicationProperty(
-          tx,
-          unbrand(command.organizationId),
-          unbrand(command.propertyId),
-        )
+        await lockPublicationRows(tx, command, command.sourcePortalId)
         // The Portal must be Published right now: this is a replacement, never
         // a way to take a Portal live.
         await casPortalRow(

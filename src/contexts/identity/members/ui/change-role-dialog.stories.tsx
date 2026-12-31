@@ -3,6 +3,7 @@
 // rejects the route's Action; the dialog says it in place and stays open for a retry.
 import type { Meta, StoryObj } from '@storybook/react'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
+import type { Role } from '#/shared/domain/roles'
 import type { BetaInteractiveRole } from '#/shared/domain/beta-interactive-role'
 import { AuthedRouterDecorator } from '../../../../../.storybook/AuthedRouterDecorator'
 import { mockAction } from '../../../../../.storybook/mocks/mock-action'
@@ -12,7 +13,7 @@ import {
 } from '../../../../../.storybook/play-helpers'
 import { ChangeRoleDialog } from './change-role-dialog'
 
-type UpdateInput = { data: { memberId: string; role: BetaInteractiveRole } }
+type UpdateInput = { data: { memberId: string; role: Role; propertyIds?: string[] } }
 const action = (impl: (input: UpdateInput) => Promise<unknown>) =>
   mockAction<UpdateInput>(impl)
 
@@ -32,7 +33,11 @@ const meta: Meta<typeof ChangeRoleDialog> = {
   component: ChangeRoleDialog,
   parameters: { layout: 'centered' },
   decorators: [AuthedRouterDecorator],
-  args: { allowedRoles, onClose: fn() },
+  args: {
+    allowedRoles,
+    onClose: fn(),
+    properties: [{ id: 'p1', name: 'Meridian Sofia' }],
+  },
 }
 export default meta
 type Story = StoryObj<typeof ChangeRoleDialog>
@@ -88,7 +93,11 @@ export const Demote: Story = {
     await userEvent.click(body.getByRole('radio', { name: /property manager/i }))
     expect(body.getByText(/only the properties you grant them/i)).toBeInTheDocument()
     expect(body.getByText(/last Account Admin/i)).toBeInTheDocument()
-    expect(body.getByRole('button', { name: 'Change role' })).toBeEnabled()
+    const save = body.getByRole('button', { name: 'Change role' })
+    expect(save).toBeDisabled()
+    await userEvent.click(body.getByRole('combobox', { name: 'Add a property' }))
+    await userEvent.click(await within(document.body).findByText('Meridian Sofia'))
+    expect(save).toBeEnabled()
   },
 }
 
@@ -136,6 +145,7 @@ const refusals: Error[] = []
 export const Refused: Story = {
   args: {
     member: admin,
+    initialPropertyId: 'p1',
     updateRoleAction: action(async () => {
       const refusal = new Error('The organization needs at least one Account Admin.')
       refusals.push(refusal)
@@ -154,5 +164,49 @@ export const Refused: Story = {
     const body = within(await dialog())
     // A plain Error is not a server refusal, so the banner says the generic sentence.
     expect(await body.findByText('Unable to complete this action')).toBeInTheDocument()
+  },
+}
+
+const staffChange = fn()
+export const AddAccessToJoinedStaff: Story = {
+  args: {
+    member: { id: 'staff-4', name: 'Ana Jones', role: 'Member', hasStaffCode: true },
+    initialPropertyId: 'p1',
+    updateRoleAction: action(async (input) => {
+      staffChange(input)
+    }),
+  },
+  play: async () => {
+    staffChange.mockClear()
+    const body = within(await dialog())
+    expect(body.getByRole('radio', { name: /property manager/i })).toBeChecked()
+    expect(body.queryByRole('radio', { name: /staff only/i })).toBeNull()
+    await userEvent.click(body.getByRole('button', { name: 'Give manager access' }))
+    await waitFor(() =>
+      expect(staffChange).toHaveBeenCalledWith({
+        data: { memberId: 'staff-4', role: 'PropertyManager', propertyIds: ['p1'] },
+      }),
+    )
+  },
+}
+
+export const KeepStaffAccess: Story = {
+  args: {
+    member: { ...manager, hasStaffCode: true },
+    updateRoleAction: action(async (input) => {
+      staffChange(input)
+    }),
+  },
+  play: async () => {
+    staffChange.mockClear()
+    const body = within(await dialog())
+    await userEvent.click(body.getByRole('radio', { name: /staff only/i }))
+    expect(body.getByRole('status')).toHaveTextContent(/keeps their QR code/i)
+    await userEvent.click(body.getByRole('button', { name: 'Change role' }))
+    await waitFor(() =>
+      expect(staffChange).toHaveBeenCalledWith({
+        data: { memberId: manager.id, role: 'Member' },
+      }),
+    )
   },
 }

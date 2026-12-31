@@ -8,38 +8,9 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { topLevelBlocks } from '../testing/oklch-contrast'
 
 const STYLES = readFileSync(join(process.cwd(), 'src', 'styles.css'), 'utf8')
-
-type Block = Readonly<{ prelude: string; body: string }>
-
-/** The blocks directly inside `css` (one level), with their braces matched. */
-function topLevelBlocks(css: string): ReadonlyArray<Block> {
-  const blocks: Block[] = []
-  let depth = 0
-  let preludeStart = 0
-  let bodyStart = 0
-  let prelude = ''
-  for (let index = 0; index < css.length; index += 1) {
-    const char = css[index]
-    if (char === '{') {
-      if (depth === 0) {
-        prelude = css.slice(preludeStart, index).trim()
-        bodyStart = index + 1
-      }
-      depth += 1
-    } else if (char === '}') {
-      depth -= 1
-      if (depth === 0) {
-        blocks.push({ prelude, body: css.slice(bodyStart, index) })
-        preludeStart = index + 1
-      }
-    } else if (char === ';' && depth === 0) {
-      preludeStart = index + 1
-    }
-  }
-  return blocks
-}
 
 /** The stylesheet without comments, so a rule named in prose cannot satisfy a check. */
 const SHEET = STYLES.replace(/\/\*[\s\S]*?\*\//gu, '')

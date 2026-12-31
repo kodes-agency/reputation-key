@@ -25,8 +25,9 @@ import {
 } from '../../../../../components/features/portal/portal-preview/portal-preview-rules'
 import {
   stateCaption,
+  previewGoesToGoogle,
   previewStateOptions,
-  type PreviewPageState,
+  initialPreviewOption,
   type PreviewStateId,
 } from '../../../../../components/features/portal/portal-preview/portal-preview-states'
 import { PreviewGuestPage } from '../../../../../components/features/portal/portal-preview/preview-guest-page'
@@ -49,12 +50,7 @@ const PAIR_SCALE = 0.6
 /** What the phones show. */
 export type ReviewPreviewView =
   | Readonly<{ kind: 'pair' }>
-  | Readonly<{
-      kind: 'state'
-      id: PreviewStateId
-      label: string
-      state: PreviewPageState
-    }>
+  | Readonly<{ kind: 'state'; id: PreviewStateId }>
   | Readonly<{ kind: 'try' }>
 
 /** "Show" on a change: bring this part into view. `nonce` makes a repeated request count. */
@@ -154,23 +150,30 @@ function PreviewBody({
     )
   }
   const { preview, experience, copy, locale } = data
+  const direct = previewGoesToGoogle(preview)
   const page: RenderPage = (state, onAction) => (
     <PreviewGuestPage
       experience={experience}
       copy={copy}
       locale={locale}
       hasLanguageChip={preview.locales.length > 1}
-      state={preview.skipPrivateRating ? { phase: 'direct' } : state}
+      state={direct ? { phase: 'direct' } : state}
+      googleReviewAvailable={preview.googleReviewAvailable}
       onAction={onAction}
     />
   )
-  const googleCard = preview.skipPrivateRating
+  const googleCard = !preview.googleReviewAvailable
     ? {
-        title: 'Guests go straight to Google',
-        body: 'Guests can open Google without a private rating or note.',
+        title: 'Google reviews are unavailable',
+        body: 'Guests can still rate their visit here.',
       }
-    : describeGoogleCard(preview.privateFeedbackThreshold)
-  const pairStates = preview.skipPrivateRating
+    : direct
+      ? {
+          title: 'Guests go straight to Google',
+          body: 'Guests can open Google without a private rating or note.',
+        }
+      : describeGoogleCard(preview.privateFeedbackThreshold)
+  const pairStates = direct
     ? previewStateOptions(preview.privateFeedbackThreshold, true)
     : reviewPairStates(preview.privateFeedbackThreshold)
   const isTrying = view.kind === 'try'
@@ -235,7 +238,9 @@ function PreviewBody({
           ))
         ) : (
           <SinglePhone
+            key={`${direct}-${preview.privateFeedbackThreshold}`}
             view={view}
+            direct={direct}
             page={page}
             locale={locale}
             threshold={preview.privateFeedbackThreshold}
@@ -248,11 +253,13 @@ function PreviewBody({
 
 function SinglePhone({
   view,
+  direct,
   page,
   locale,
   threshold,
 }: Readonly<{
   view: Exclude<ReviewPreviewView, { kind: 'pair' }>
+  direct: boolean
   page: RenderPage
   locale: GuestLocale
   threshold: number
@@ -267,9 +274,13 @@ function SinglePhone({
       </div>
     )
   }
+  // The same arrival thumbnail may now lead to a rating instead of Google.
+  const selected =
+    previewStateOptions(threshold, direct).find((option) => option.id === view.id) ??
+    initialPreviewOption(direct)
   const caption = stateCaption(
     'draft',
-    view.label,
+    selected.label,
     GUEST_LOCALE_METADATA[locale].englishName,
   )
   return (
@@ -278,7 +289,7 @@ function SinglePhone({
         {caption}
       </figcaption>
       <PreviewPhone scale={0.7} label={`Preview of the guest page: ${caption}`}>
-        <div inert>{page(view.state)}</div>
+        <div inert>{page(selected.state)}</div>
       </PreviewPhone>
     </figure>
   )

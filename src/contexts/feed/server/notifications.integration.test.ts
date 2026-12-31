@@ -25,10 +25,19 @@ import {
   restoreNotificationFn,
   undoNotificationCategoryMuteFn,
   updateNotificationPreferenceFn,
+  updateNotificationDefaultFn,
+  getNotificationPreferencesFn,
+  updateNotificationQuietHoursFn,
+  resetNotificationPropertyCategoryFn,
 } from './notifications'
 
 const harness = setupServerFunctionHarness({
-  cleanupTables: ['notification_preferences', 'notifications'],
+  env: { BETA_CAPABILITIES_OFF: 'optional_email' },
+  cleanupTables: [
+    'notification_preferences',
+    'notification_property_delivery_windows',
+    'notifications',
+  ],
 })
 
 async function notify(
@@ -317,6 +326,134 @@ describe('updateNotificationPreferenceFn', () => {
     enabled: true,
     cadence: 'daily',
   } as const
+
+  it('edits a personal default without selecting a property, moving a mute or affecting another member', async () => {
+    const { admin, manager, property } = await hotel()
+    const mute = await harness.callAs(manager, () =>
+      updateNotificationPreferenceFn({
+        data: { ...choice, enabled: false, propertyId: property.id },
+      }),
+    )
+    const saved = await harness.callAs(manager, () =>
+      updateNotificationDefaultFn({ data: choice }),
+    )
+    expect(saved).toMatchObject({
+      ...choice,
+      userId: manager.userId,
+      organizationId: manager.organizationId,
+    })
+    expect(await preferencesOf(manager, property.id)).toEqual([
+      { ...choice, enabled: false },
+    ])
+    const data = {
+      category: choice.category,
+      channel: choice.channel,
+      preferenceId: mute.id,
+      propertyId: property.id,
+      updatedAt: mute.updatedAt.toISOString(),
+      defaultUpdatedAt: saved.updatedAt.toISOString(),
+    }
+    await expect(
+      harness.callAs(admin, () => resetNotificationPropertyCategoryFn({ data })),
+    ).rejects.toMatchObject({ code: 'invalid_input' })
+    expect(await preferencesOf(manager, property.id)).toHaveLength(1)
+    await harness.callAs(manager, () => resetNotificationPropertyCategoryFn({ data }))
+    expect(await preferencesOf(manager, property.id)).toEqual([])
+    const defaults = await harness
+      .pool()
+      .query(
+        'SELECT user_id FROM notification_preferences WHERE organization_id = $1 AND property_id IS NULL',
+        [manager.organizationId],
+      )
+    expect(defaults.rows).toEqual([{ user_id: manager.userId }])
+  })
+
+  it('drops exceptions and windows after a grant ends without changing personal defaults', async () => {
+    const { manager, property } = await hotel()
+    await harness.callAs(manager, () => updateNotificationDefaultFn({ data: choice }))
+    await harness.callAs(manager, () =>
+      updateNotificationPreferenceFn({
+        data: { ...choice, enabled: false, propertyId: property.id },
+      }),
+    )
+    await harness.callAs(manager, () =>
+      updateNotificationQuietHoursFn({
+        data: {
+          propertyId: property.id,
+          quietHoursStart: '23:00',
+          quietHoursEnd: '06:00',
+        },
+      }),
+    )
+    const read = () => harness.callAs(manager, () => getNotificationPreferencesFn())
+    const before = await read()
+    expect(before.preferences).toHaveLength(1)
+    expect(before.propertyWindows).toHaveLength(1)
+    expect(before.categoryDefaults).toHaveLength(1)
+    await harness
+      .pool()
+      .query(
+        'DELETE FROM property_access_grant WHERE organization_id=$1 AND property_id=$2 AND user_id=$3',
+        [manager.organizationId, property.id, manager.userId],
+      )
+    expect(await read()).toEqual({
+      preferences: [],
+      propertyWindows: [],
+      categoryDefaults: before.categoryDefaults,
+    })
+    expect(await preferencesOf(manager, property.id)).toHaveLength(1)
+  })
+
+  it('refuses locked and forged defaults, missing access and email edits without capability', async () => {
+    const { manager, property, organization } = await hotel()
+    for (const forged of [
+      { propertyId: property.id },
+      { userId: 'other' },
+      { category: 'mandatory' },
+    ]) {
+      await expect(
+        harness.callAs(manager, () =>
+          updateNotificationDefaultFn({ data: { ...choice, ...forged } as never }),
+        ),
+      ).rejects.toThrow(/propertyId|userId|category/)
+    }
+    await expect(
+      harness.callAs(manager, () =>
+        updateNotificationDefaultFn({
+          data: { ...choice, category: 'urgent_operational', enabled: false },
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'invalid_input', status: 400 })
+    await expect(
+      harness.callAs(null, () => updateNotificationDefaultFn({ data: choice })),
+    ).rejects.toMatchObject({ code: 'unauthorized' })
+    await expect(
+      harness.callAs(manager, () =>
+        updateNotificationDefaultFn({ data: { ...choice, channel: 'email' } }),
+      ),
+    ).rejects.toMatchObject({ code: 'capability_disabled', status: 403 })
+    const outsider = await harness.seedMember(organization, 'PropertyManager')
+    await expect(
+      harness.callAs(outsider, () =>
+        resetNotificationPropertyCategoryFn({
+          data: {
+            propertyId: property.id,
+            channel: choice.channel,
+            category: choice.category,
+            preferenceId: STALE_ID,
+            updatedAt: new Date().toISOString(),
+            defaultUpdatedAt: null,
+          },
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'scope_denied' })
+    const defaults = await harness
+      .pool()
+      .query('SELECT 1 FROM notification_preferences WHERE organization_id = $1', [
+        manager.organizationId,
+      ])
+    expect(defaults.rows).toEqual([])
+  })
 
   it('writes the preference for a Property of the caller’s Organization', async () => {
     const { admin, property } = await hotel()

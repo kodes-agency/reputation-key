@@ -16,7 +16,7 @@ function StaffHomePage() {
       search={search}
       fns={staffHomeFns}
       embedded={false}
-      onSearch={(next) => void navigate({ search: next, replace: true })}
+      onSearch={(next) => navigate({ search: next, replace: true })}
     />
   )
 }

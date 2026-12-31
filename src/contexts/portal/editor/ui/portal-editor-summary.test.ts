@@ -27,7 +27,7 @@ describe('summarizePortalEditorSections', () => {
     expect(summarizePortalEditorSections(base)).toEqual({
       look: { text: 'The property look', locked: false },
       welcome: { text: 'Pool & Terrace', locked: false },
-      rating: { text: 'Always included', locked: true },
+      rating: { text: 'Rating, then Google', locked: false },
       'private-note': { text: '3★ or below', locked: false },
       linktree: { text: '4 links', locked: false },
       footer: { text: 'Privacy notice', locked: true },

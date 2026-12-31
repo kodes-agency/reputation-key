@@ -9,6 +9,7 @@ import {
   RouterContextProvider,
 } from '@tanstack/react-router'
 import { afterEach, expect, it, vi } from 'vitest'
+import { SidebarProvider } from '#/components/ui/sidebar'
 import { Header } from '#/components/layout/header'
 import { AppTopBar } from '#/components/layout/app-top-bar'
 import { createKeys } from '#/shared/queries/query-keys'
@@ -162,12 +163,16 @@ it('dismisses loaded older notifications from the manager bell on /my-code and k
       client,
       '/my-code',
       { ...managerContext, staffUserId: user.id },
-      createElement(AppTopBar, {
-        user,
-        organizationId: 'org',
-        notificationFns: fns,
-        hasSidebar: false,
-      }),
+      createElement(
+        SidebarProvider,
+        { open: false, onOpenChange: () => {} },
+        createElement(AppTopBar, {
+          user,
+          organizationId: 'org',
+          notificationFns: fns,
+          hasSidebar: false,
+        }),
+      ),
     )
     expect(actions).toBeDefined()
     actions!.onDismiss(target.id)

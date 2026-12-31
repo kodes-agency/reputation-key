@@ -15,7 +15,10 @@ describe('prepareGoogleConnectorDeparture', () => {
       fenceForDeparture: vi.fn(async () => {
         order.push('fence')
         return {
-          connectionIds: [CONNECTION_A, CONNECTION_B],
+          connections: [
+            { connectionId: CONNECTION_A, throughLifecycleVersion: 8 },
+            { connectionId: CONNECTION_B, throughLifecycleVersion: 14 },
+          ],
           transitionedConnectionIds: [CONNECTION_A, CONNECTION_B],
         }
       }),
@@ -41,6 +44,10 @@ describe('prepareGoogleConnectorDeparture', () => {
       cause: 'member_removed',
       occurredAt: NOW,
     })
+    expect(cancelGoogleImportsForConnection.mock.calls).toEqual([
+      [ORGANIZATION_ID, CONNECTION_A, 8, 'reconnect_required'],
+      [ORGANIZATION_ID, CONNECTION_B, 14, 'reconnect_required'],
+    ])
     expect(result.transitionedConnectionIds).toEqual([CONNECTION_A, CONNECTION_B])
   })
 
@@ -49,7 +56,7 @@ describe('prepareGoogleConnectorDeparture', () => {
     const useCase = prepareGoogleConnectorDeparture({
       store: {
         fenceForDeparture: async () => ({
-          connectionIds: [],
+          connections: [],
           transitionedConnectionIds: [],
         }),
       },
@@ -63,14 +70,14 @@ describe('prepareGoogleConnectorDeparture', () => {
         connectorUserId: CONNECTOR_USER_ID,
         cause: 'account_admin_role_lost',
       }),
-    ).resolves.toEqual({ connectionIds: [], transitionedConnectionIds: [] })
+    ).resolves.toEqual({ connections: [], transitionedConnectionIds: [] })
     expect(cancelGoogleImportsForConnection).not.toHaveBeenCalled()
   })
 
   it('keeps the landed fence when cancellation fails so a retry remains safe', async () => {
     const store = {
       fenceForDeparture: vi.fn(async () => ({
-        connectionIds: [CONNECTION_A],
+        connections: [{ connectionId: CONNECTION_A, throughLifecycleVersion: 8 }],
         transitionedConnectionIds: [CONNECTION_A],
       })),
     }

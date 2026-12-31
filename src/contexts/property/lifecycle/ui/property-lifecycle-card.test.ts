@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   formatPropertyRecoveryDeadline,
+  needsRestoreManager,
   getPropertyLifecycleActionStates,
   getPropertyLifecycleControls,
   propertyLifecycleLabel,
@@ -9,6 +10,23 @@ import {
 } from './property-lifecycle-model'
 
 describe('Property lifecycle card model', () => {
+  it('requires a current explicit alert recipient, independent of automatic admin coverage', () => {
+    const eligibleManagers = [{ userId: 'owner' }, { userId: 'manager' }]
+    expect(needsRestoreManager({ eligibleManagers, assignments: [] })).toBe(true)
+    expect(
+      needsRestoreManager({ eligibleManagers, assignments: [{ userId: 'old' }] }),
+    ).toBe(true)
+    expect(
+      needsRestoreManager({
+        eligibleManagers,
+        assignments: [{ userId: 'old' }, { userId: 'manager' }],
+      }),
+    ).toBe(false)
+    expect(
+      needsRestoreManager({ eligibleManagers, assignments: [{ userId: 'owner' }] }),
+    ).toBe(false)
+  })
+
   it('offers Archive and the recoverable Remove for active state, and nothing that deletes', () => {
     // Remove archives and disconnects — both recoverable. No control here reaches
     // permanent erasure, which stays support-mediated and off the tenant surface.

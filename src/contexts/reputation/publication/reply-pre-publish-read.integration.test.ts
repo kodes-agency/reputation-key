@@ -12,16 +12,23 @@
 // The stand-in Google is also the witness: a write that left while Google held
 // a reply RepKey had not recorded is a violation (`google.violations`).
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Pool } from 'pg'
 import { GOOGLE_LOCATION_PRIMARY_RESOURCE } from '#/shared/testing/google-provider-identifiers-v1'
 import { getEnv } from '#/shared/config/env'
 import { createMockLogger } from '#/shared/testing/mock-logger'
 import type { Reply } from '../domain/review-types'
+import { checkReviewOnGoogle } from '../sync/check-review-on-google.server'
+import {
+  reviewReplyPublicationRequested,
+  reviewReplyUpdated,
+} from '../domain/review-events'
 import {
   createReplyWorkflowHarness,
   WORKFLOW_HOOK_TIMEOUT_MS,
+  WORKFLOW_MANAGER,
   WORKFLOW_ORG,
+  WORKFLOW_PROPERTY,
   WORKFLOW_REVIEW,
   type ReplyWorkflowHarness,
 } from '../replies/reply-workflow-harness.test-fixtures'
@@ -98,7 +105,240 @@ async function googleReplyOnRecord() {
   return rows[0]
 }
 
+/** Hold the worker after it has Google's answer and a generation, before the
+ * sync writer persists the observation. No transaction or timer is held. */
+async function publishWhileLookupWaits(work: () => Promise<void>) {
+  const { reviewRepo } = harness.reads
+  const lookup = reviewRepo.findByExternalId
+  const held = vi
+    .spyOn(reviewRepo, 'findByExternalId')
+    .mockImplementationOnce(async (...args) => {
+      await work()
+      return lookup(...args)
+    })
+  try {
+    await harness.runPublishJob(0, 'accepted')
+    expect(held).toHaveBeenCalled()
+  } finally {
+    held.mockRestore()
+  }
+}
+
 describe.sequential('the worker reads Google before it claims (PostgreSQL)', () => {
+  it('keeps the reply the worker saw when an older Check on Google finishes first', async () => {
+    await confirmReply()
+    const review = await harness.reads.reviewRepo.findById(WORKFLOW_REVIEW, WORKFLOW_ORG)
+    if (!review?.googleConnectionId) throw Error('Missing workflow connection')
+    const binding = {
+      connectionId: review.googleConnectionId,
+      sourceEpoch: review.sourceEpoch,
+    }
+    const held = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const check = checkReviewOnGoogle({
+      ...harness.reads,
+      propertyBinding: {
+        getBinding: vi
+          .fn(async () => {
+            held.resolve()
+            await release.promise
+            return binding
+          })
+          .mockResolvedValueOnce(binding),
+      },
+      isGoogleReadEnabled: () => true,
+      newObservationNonce: () => 'held-check',
+    })
+    const checked = check({
+      organizationId: WORKFLOW_ORG,
+      propertyId: WORKFLOW_PROPERTY,
+      reviewId: WORKFLOW_REVIEW,
+    })
+    // The check has read absence, but is waiting to recheck the binding.
+    await Promise.race([held.promise, checked])
+    harness.writeOnGoogle(TYPED_ON_GOOGLE)
+    await publishWhileLookupWaits(async () => {
+      release.resolve()
+      expect(await checked).toEqual({ status: 'read' })
+    })
+    expect(harness.google.sent).toEqual([])
+    expect((await harness.evidence()).attempts).toEqual([])
+    expect(await googleReplyOnRecord()).toEqual({
+      text: TYPED_ON_GOOGLE,
+      provenance: 'external_or_unknown',
+    })
+    expect(await cancellationCauses()).toEqual(['provider_truth'])
+  })
+
+  it('stops if a later read restates absence while the worker is recording a live answer', async () => {
+    await confirmReply()
+    harness.writeOnGoogle(TYPED_ON_GOOGLE)
+    await publishWhileLookupWaits(async () => {
+      harness.google.live = null
+      await harness.observeGoogle()
+    })
+    expect(harness.google.sent).toEqual([])
+    expect((await harness.evidence()).attempts).toEqual([])
+    expect(await googleReplyOnRecord()).toEqual({ text: null, provenance: 'none' })
+    expect(await cancellationCauses()).toEqual(['provider_truth'])
+  })
+
+  it('allows the send if a later read agrees there is no reply', async () => {
+    await confirmReply()
+    await publishWhileLookupWaits(harness.observeGoogle)
+    expect(harness.google.sent.map((send) => send.text)).toEqual([APPROVED_TEXT])
+    expect(await cancellationCauses()).toEqual([])
+  })
+
+  it('only republishes the same text after a recorded deletion and a new confirmation', async () => {
+    await confirmReply()
+    await harness.runPublishJob(0, 'accepted')
+    await harness.observeGoogle()
+    const live = await storedReply()
+    expect(await harness.commands.editPublished(APPROVED_TEXT)).toEqual(live)
+    expect(harness.jobs).toHaveLength(1)
+
+    harness.google.live = null
+    await harness.observeGoogle()
+    expect(await googleReplyOnRecord()).toEqual({ text: null, provenance: 'none' })
+    expect(harness.jobs).toHaveLength(1)
+    const firstRemoval = await observationsOnRecord()
+    for (const text of [APPROVED_TEXT, EDITED_TEXT]) {
+      await expect(harness.commands.editPublished(text)).rejects.toMatchObject({
+        code: 'invalid_transition',
+      })
+    }
+    harness.writeOnGoogle(TYPED_ON_GOOGLE)
+    await harness.observeGoogle()
+    harness.google.live = null
+    await harness.observeGoogle()
+    await expect(
+      harness.commands.editPublished(APPROVED_TEXT, firstRemoval),
+    ).rejects.toMatchObject({ code: 'invalid_transition' })
+    expect(await storedReply()).toEqual(live)
+    expect(harness.jobs).toHaveLength(1)
+    const revision = await observationsOnRecord()
+    expect(await harness.commands.editPublished(APPROVED_TEXT, revision)).toMatchObject({
+      publicationCycle: 2,
+      publicationState: 'authorized',
+    })
+    expect(harness.jobs).toHaveLength(2)
+    expect(harness.jobs[1]?.data).toMatchObject({ baseObservationRevision: revision })
+    await harness.runPublishJob(1, 'accepted')
+    await harness.observeGoogle()
+    expect(await storedReply()).toMatchObject({
+      status: 'published',
+      publicationCycle: 2,
+    })
+    await expect(
+      harness.commands.editPublished(APPROVED_TEXT, revision),
+    ).rejects.toMatchObject({ code: 'invalid_transition' })
+    expect(harness.jobs).toHaveLength(2)
+    expect(harness.google.sent.map((send) => send.text)).toEqual([
+      APPROVED_TEXT,
+      APPROVED_TEXT,
+    ])
+  })
+
+  it('refuses a fresh publication intent without the removal confirmation under lock', async () => {
+    await confirmReply()
+    await harness.runPublishJob(0, 'accepted')
+    await harness.observeGoogle()
+    const live = await storedReply()
+    harness.google.live = null
+    await harness.observeGoogle()
+    const before = await harness.evidence()
+    const fact = {
+      replyId: live.id,
+      reviewId: live.reviewId,
+      propertyId: WORKFLOW_PROPERTY,
+      organizationId: WORKFLOW_ORG,
+      userId: WORKFLOW_MANAGER,
+      occurredAt: harness.clock(),
+    }
+    // Bypass command admission. A new read by the server cannot supply
+    // the missing confirmation from the manager's editor.
+    const result = await harness.commandStore.editPublishedReply(live, {
+      text: EDITED_TEXT,
+      lifecycleEvent: reviewReplyUpdated(fact),
+      publicationIntent: reviewReplyPublicationRequested({
+        ...fact,
+        publicationCycle: 2,
+        sourceEpoch: 0,
+        materialReviewRevision: 1,
+        baseObservationRevision: await observationsOnRecord(),
+      }),
+    })
+    expect(result).toBeNull()
+    expect(await harness.evidence()).toEqual(before)
+    expect(await storedReply()).toEqual(live)
+  })
+
+  it('retains the match when a snapshot confirms the reply during Check Google again', async () => {
+    await confirmReply()
+    await harness.runPublishJob(0, 'accepted')
+    const before = await observationsOnRecord()
+    // Let sync finish while the targeted GET is still waiting for its answer.
+    harness.google.beforeRead = harness.observeGoogle
+    const check = await harness.commands.checkGoogle()
+    harness.google.beforeRead = null
+
+    expect(check.outcome).toBe('live_on_google')
+    expect(await observationsOnRecord()).toBe(before + 1)
+    expect(await googleReplyOnRecord()).toEqual({
+      text: APPROVED_TEXT,
+      provenance: 'repkey_confirmed',
+    })
+    expect((await harness.evidence()).facts['review.reply.published']).toBe(1)
+    expect(await harness.commands.editPublished(EDITED_TEXT)).toMatchObject({
+      publicationCycle: 2,
+      publicationState: 'authorized',
+    })
+  })
+
+  it.each(['before', 'after'] as const)(
+    'refuses a stale confirmation when the draft was saved %s recording a Google reply',
+    async (when) => {
+      if (when === 'before') await harness.commands.draft(APPROVED_TEXT)
+      harness.writeOnGoogle(TYPED_ON_GOOGLE)
+      await harness.observeGoogle()
+      expect(await googleReplyOnRecord()).toEqual({
+        text: TYPED_ON_GOOGLE,
+        provenance: 'external_or_unknown',
+      })
+      if (when === 'after') await harness.commands.draft(APPROVED_TEXT)
+      const submitted = await harness.commands.submit()
+      await expect(harness.commands.approve(submitted)).rejects.toMatchObject({
+        code: 'invalid_transition',
+      })
+      expect(await harness.evidence()).toMatchObject({
+        reply: { status: 'pending_approval', text: APPROVED_TEXT },
+        authorizations: [],
+        attempts: [],
+      })
+      expect(harness.jobs).toHaveLength(0)
+      expect(harness.google.calls).toBe(0)
+      expect(harness.google.live?.text).toBe(TYPED_ON_GOOGLE)
+    },
+  )
+
+  it('refuses to retry a definite failure over a newly recorded external reply', async () => {
+    await confirmReply()
+    harness.google.readFailure = 'transient'
+    await harness.runPublishJob(0, 'accepted', true)
+    harness.google.readFailure = 'none'
+    harness.writeOnGoogle(TYPED_ON_GOOGLE)
+    await harness.observeGoogle()
+    expect(await storedReply()).toMatchObject({ status: 'publish_failed' })
+    await expect(harness.commands.retry()).rejects.toMatchObject({
+      code: 'invalid_transition',
+    })
+    expect((await harness.evidence()).authorizations).toHaveLength(1)
+    expect(harness.jobs).toHaveLength(1)
+    expect(harness.google.calls).toBe(0)
+    expect(harness.google.live?.text).toBe(TYPED_ON_GOOGLE)
+  })
+
   it('writes when Google still shows no reply, and the read leaves the record as it was', async () => {
     await confirmReply()
     const observationsBefore = await observationsOnRecord()

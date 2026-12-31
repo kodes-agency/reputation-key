@@ -16,12 +16,19 @@
 // photo, colours, or name and logo, so the rail, the status line and the preview
 // follow only the parts a portal still takes from here.
 import { useState } from 'react'
+import type { BusinessFamily } from '#/shared/google-contracts/google-business-family'
+import { GuestLayoutPicker } from './guest-layout-picker'
+import { RatingQuestionField } from './rating-question-field'
+import { previewBrandOf, type PreviewMedia } from './property-look-preview-brand'
 import { PageHeader } from '#/components/layout/page-header'
 import { trailCrumbs } from '#/components/layout/page-identity'
 import { PageShell } from '#/components/layout/page-shell'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import type { SavePublicDisplayNameAction } from '#/contexts/portal/look/ui/property-public-display-name-card'
-import type { PropertyLookMedia } from '#/contexts/portal/application/portal-management-contracts'
+import {
+  resolvedPresentation,
+  type PropertyLookMedia,
+} from '#/contexts/portal/application/portal-management-contracts'
 import type { PortalImageUploader } from '#/contexts/portal/look/ui/portal-media/upload-portal-image'
 import type { PortalPreviewReader } from '#/components/features/portal/portal-preview/portal-preview-pane'
 import { PortalUnsavedChangesPrompt } from '#/contexts/portal/workspace/ui/portal-unsaved-changes-prompt'
@@ -47,6 +54,7 @@ import {
   defaultPreviewPortal,
   describeLookStatus,
   type AffectedPortalRow,
+  type LookDraft,
 } from './property-look-rules'
 import { PropertyLookStatusBar } from './property-look-status-bar'
 import type { PropertyLookProfile } from './property-look-types'
@@ -58,13 +66,17 @@ import {
 } from './use-property-look-draft'
 import { usePropertyLookMediaControls } from './use-property-look-media-controls'
 import type { PropertyLookMediaSaves } from './use-property-look-media'
-import { usePropertyLookPreview } from './use-property-look-preview'
+import {
+  usePropertyLookPreview,
+  type PropertyLookPreviewData,
+} from './use-property-look-preview'
 
 export type PropertyLookPageProps = PropertyLookSaves &
   PropertyLookMediaSaves &
   Readonly<{
     propertyId: string
     propertyName: string
+    businessFamily?: BusinessFamily | null
     /** Null while the property has no public display name (nothing to look at yet). */
     profile: PropertyLookProfile | null
     /** An account admin, with portal writes switched on. */
@@ -101,9 +113,6 @@ const SIDE_COLUMN =
  * being clipped at the column's edge.
  */
 const PORTALS_COLUMN = `${SIDE_COLUMN} min-[90rem]:-mx-1 min-[90rem]:max-h-[calc(100dvh-var(--app-top-bar-height)-1.5rem)] min-[90rem]:overflow-y-auto min-[90rem]:px-1`
-
-/** While an edit is waiting, being saved or refused, what a review would read is not settled. */
-const SETTLING: ReadonlySet<string> = new Set(['pending', 'saving', 'invalid', 'error'])
 
 const LEAVE_COPY =
   'Some changes to the look have not been saved. If you go on, they are discarded.'
@@ -149,27 +158,57 @@ function useSelectedPortal(affected: ReturnType<typeof affectedPortals>) {
   return { selectedId: selected?.portalId ?? null, previewPortal, setChosenId }
 }
 
-function PropertyLookEditor({
-  propertyId,
-  propertyName,
-  profile,
-  canEdit,
-  rows,
-  getPortalPreview,
-  getPortalReview,
-  publishPortals,
-  canPublish,
-  saveLook,
-  saveLocales,
-  saveHero,
-  saveLogo,
-  media: savedMedia,
-  photoDescriptions,
-  uploadImage,
-  takeDownImage,
-}: PropertyLookPageProps & Readonly<{ profile: PropertyLookProfile }>) {
+function PropertyLayoutSection({
+  draft,
+  setDraft,
+  previewData,
+  media,
+  showPhoto,
+  disabled,
+}: Readonly<{
+  draft: LookDraft
+  setDraft: (patch: Partial<LookDraft>) => void
+  previewData: PropertyLookPreviewData
+  media: PreviewMedia
+  showPhoto: boolean
+  disabled: boolean
+}>) {
+  const presentation = resolvedPresentation(draft)
+  const layoutPreview = {
+    ...previewData,
+    experience: previewData.experience
+      ? {
+          ...previewData.experience,
+          brand: previewBrandOf(previewData.experience.brand, draft, showPhoto, media),
+        }
+      : undefined,
+  }
+  return (
+    <section aria-label="Page layout" className="space-y-3 pb-5">
+      <h2 className="text-sm font-semibold">Page layout</h2>
+      <GuestLayoutPicker
+        data={layoutPreview}
+        question={presentation?.ratingQuestion ?? 'experience'}
+        selected={presentation?.layout ?? null}
+        onChange={(guestLayout) => setDraft({ guestLayout })}
+        disabled={disabled}
+        showDetails
+      />
+      {!presentation ? (
+        <p className="text-sm text-muted-foreground">
+          Pages keep their current design until you choose a layout or question.
+        </p>
+      ) : null}
+    </section>
+  )
+}
+
+function PropertyLookEditor(
+  props: PropertyLookPageProps & Readonly<{ profile: PropertyLookProfile }>,
+) {
+  const { propertyId, propertyName, profile, canEdit, rows } = props
   const { draft, setDraft, locales, setLocales, problem, state, retry } =
-    usePropertyLookDraft(propertyId, profile, { saveLook, saveLocales })
+    usePropertyLookDraft(propertyId, profile, props)
   const affected = affectedPortals(rows)
   const lookEditViewer = {
     canEdit,
@@ -177,19 +216,20 @@ function PropertyLookEditor({
   }
   const [showPhoto, setShowPhoto] = useState(true)
   const { selectedId, previewPortal, setChosenId } = useSelectedPortal(affected)
-  const previewData = usePropertyLookPreview(previewPortal, getPortalPreview)
+  const previewData = usePropertyLookPreview(previewPortal, props.getPortalPreview)
   const { media, photo, logo } = usePropertyLookMediaControls({
     propertyId,
     propertyName,
     canEdit,
-    savedMedia,
-    saves: { saveHero, saveLogo },
-    descriptions: photoDescriptions,
+    savedMedia: props.media,
+    saves: props,
+    descriptions: props.photoDescriptions,
     locales,
-    uploadImage,
-    takeDownImage,
+    uploadImage: props.uploadImage,
+    takeDownImage: props.takeDownImage,
     preview: { portal: previewPortal, data: previewData, draft },
   })
+  const disabled = !canEdit
   const status = describeLookStatus(
     { status: state.status, ...(problem === null ? {} : { reason: problem }) },
     affected,
@@ -210,15 +250,23 @@ function PropertyLookEditor({
         className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_21rem] min-[90rem]:grid-cols-[minmax(0,1fr)_21rem_15rem]"
       >
         <div className="min-w-0 space-y-4 lg:row-span-2 min-[90rem]:row-span-1">
-          {canEdit ? null : (
+          {disabled ? (
             <Alert variant="info">
               <AlertDescription>
                 An account admin manages the look every portal of this property starts
                 with.
               </AlertDescription>
             </Alert>
-          )}
+          ) : null}
           <div>
+            <PropertyLayoutSection
+              draft={draft}
+              setDraft={setDraft}
+              previewData={previewData}
+              media={media}
+              showPhoto={showPhoto}
+              disabled={disabled}
+            />
             <PropertyLookPhotoSection
               onPreviewWithoutPhoto={() => setShowPhoto(false)}
               photo={photo}
@@ -226,20 +274,30 @@ function PropertyLookEditor({
             <PropertyLookColoursSection
               draft={draft}
               onChange={setDraft}
-              disabled={!canEdit}
+              disabled={disabled}
             />
             <PropertyLookIdentitySection
               propertyId={propertyId}
               displayName={profile.displayName}
               wordmark={draft.wordmark}
               onWordmarkChange={(wordmark) => setDraft({ wordmark })}
-              disabled={!canEdit}
+              disabled={disabled}
               logo={logo}
             />
+            <div className="border-t py-5">
+              <RatingQuestionField
+                scope="property"
+                hasLayout={!!draft.guestLayout}
+                businessFamily={props.businessFamily}
+                question={draft.ratingQuestion ?? null}
+                onChange={(ratingQuestion) => setDraft({ ratingQuestion })}
+                disabled={disabled}
+              />
+            </div>
             <PropertyLookLanguagesSection
               locales={locales}
               onChange={setLocales}
-              disabled={!canEdit}
+              disabled={disabled}
             />
           </div>
           <PropertyLookStatusBar
@@ -250,10 +308,10 @@ function PropertyLookEditor({
                 propertyId={propertyId}
                 live={affected.live}
                 waiting={affected.following.waiting}
-                canPublish={canPublish}
-                isSettling={SETTLING.has(state.status)}
-                getPortalReview={getPortalReview}
-                publishPortals={publishPortals}
+                canPublish={props.canPublish}
+                needsAttention={state.status === 'invalid' || state.status === 'error'}
+                getPortalReview={props.getPortalReview}
+                publishPortals={props.publishPortals}
               />
             }
           />

@@ -28,6 +28,7 @@ export type RecordGoogleReplyObservation = GoogleReplyObservationBase &
   (
     | Readonly<{
         source: 'provider_snapshot'
+        forReplyPublication?: true
         publicationTarget?: never
       }>
     | Readonly<{
@@ -55,12 +56,18 @@ export type GoogleReplyObservationResult = Readonly<{
   matchedReplyId: ReplyId | null
   matchedPublicationCycle: number | null
   duplicate: boolean
+  /** The pre-publish read disagreed with a newer observation under the lock. */
+  replyConflict?: true
 }>
 
 export type GoogleReplyObservationHeadFence = Readonly<{
   observationRevision: number
   sourceEpoch: number
   materialReviewRevision: number
+  state: string
+  matchedReplyId: string | null
+  /** A confirmed answer carried unchanged across a change of Review source. */
+  carriedReplyId?: string | null
 }>
 
 /**
@@ -77,6 +84,7 @@ export type CurrentGoogleReplyObservation = Readonly<{
   provenance: 'repkey_confirmed' | 'external_or_unknown' | 'none'
   normalizedText: string | null
   matchedReplyId: ReplyId | null
+  carriedReplyId?: ReplyId | null
   providerUpdatedAt: Date | null
   observedAt: Date
   contentExpiresAt: Date

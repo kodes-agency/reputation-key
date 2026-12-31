@@ -5,6 +5,7 @@ import {
   guestVoicePageKey,
   guestVoiceReadRange,
   type GuestVoiceDetailResult,
+  type GuestVoiceDates,
   type GuestVoiceDetailTarget,
   type GuestVoiceReaderScope,
 } from '#/contexts/ai/guest-voice/contracts'
@@ -29,7 +30,12 @@ import { guestVoiceFns } from './-guest-voice-fns'
  */
 export function loadPropertyGuestVoicePage(
   client: QueryClient,
-  input: Readonly<{ scope: TenantScope; propertyId: string; range: GuestVoiceRange }>,
+  input: Readonly<{
+    scope: TenantScope
+    propertyId: string
+    range: GuestVoiceRange
+    dates?: GuestVoiceDates
+  }>,
 ): Promise<void> {
   return loadGuestVoicePage(client, {
     ...input,
@@ -42,6 +48,7 @@ export type GuestVoiceDetailRequest = Readonly<{
   scope: GuestVoiceReaderScope
   propertyId: string
   range: GuestVoiceRange
+  dates?: GuestVoiceDates
   /** The accepted page read the detail belongs to. */
   readNumber: number
   startLocalDate: string
@@ -57,7 +64,7 @@ async function readDetail(
   const { scope, propertyId, readNumber, startLocalDate, endLocalDate, target } = request
   const range = guestVoiceReadRange(request.range)
   const current = guestVoiceReadFence(client, propertyId, scope)
-  const pageKey = guestVoicePageKey({ ...scope, propertyId, range })
+  const pageKey = guestVoicePageKey({ ...scope, propertyId, range, dates: request.dates })
   // Cancelled, or an older page read than the one shown: its answer is not drawn.
   const superseded = () =>
     signal.aborted || currentGuestVoiceReadNumber(client, pageKey) !== readNumber
@@ -67,6 +74,7 @@ async function readDetail(
       data: {
         propertyId,
         range,
+        ...(request.dates ? { pinned: true as const } : {}),
         startLocalDate,
         endLocalDate,
         target,

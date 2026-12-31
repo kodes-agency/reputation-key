@@ -1,3 +1,4 @@
+import type { DraftEditBase, RecoveredReplyDraft } from '../contracts'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import * as replyRules from '#/contexts/reputation/replies/contracts'
 import {
@@ -82,8 +83,14 @@ export type ReplyLanguageChoices = Readonly<{
 }>
 
 // fallow-ignore-next-line complexity -- the view of the composer controller wires the AI assist, the template library and the draft checks
-export function useReplyComposer(input: ReplyComposerInput) {
-  const [controller] = useState(() => createReplyComposerController(input))
+export function useReplyComposer(
+  input: ReplyComposerInput,
+  restored?: RecoveredReplyDraft,
+  resumeBase?: DraftEditBase,
+) {
+  const [controller] = useState(() =>
+    createReplyComposerController(input, restored, resumeBase),
+  )
   const state = useSyncExternalStore(
     controller.subscribe,
     controller.getSnapshot,
@@ -175,6 +182,7 @@ export function useReplyComposer(input: ReplyComposerInput) {
 
   return {
     draft,
+    sentLanguage: controller.sentLanguage(draft.text),
     languageChoices,
     draftOrigin: replyDraftOrigin({
       hasAiDraft,

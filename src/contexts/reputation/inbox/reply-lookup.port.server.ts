@@ -57,6 +57,12 @@ export type ReplyEntityView = Readonly<{
   submittedAt: Date | null
   approvedAt: Date | null
   publishedAt: Date | null
+  /** Google no longer shows this previously published internal reply. */
+  googleReplyAbsent?: boolean
+  googleReplyRemovalRevision?: number
+  publishedBeforeReopen?: boolean
+  /** An unpublished edit and the wording it would replace on Google. */
+  liveGoogleReply?: GoogleObservedReplyView
   // Publication state machine overlay (migration 0015).
   publicationState: ReplyPublicationState | null
   publicationAttempts: number
@@ -75,6 +81,7 @@ export type ReplyEntityView = Readonly<{
  */
 export type GoogleObservedReplyView = Readonly<{
   kind: 'google_observation'
+  publishedBeforeReopen?: boolean
   id: string
   reviewId: ReviewId
   organizationId: OrganizationId
@@ -117,7 +124,7 @@ export type ReplyView = ReplyEntityView | GoogleObservedReplyView
 
 export type ReplyLookupPort = Readonly<{
   /** Returns the EFFECTIVE reply for a review, in this order: the internal
-   *  reply when a live observation CONFIRMS it (`matchedReplyId`); the
+   *  reply when a live observation confirms it directly or by carry-over; the
    *  observation when one is live and matches nothing; otherwise the newest
    *  internal reply of ANY status — a `draft` included, which is what seeds the
    *  compose box.

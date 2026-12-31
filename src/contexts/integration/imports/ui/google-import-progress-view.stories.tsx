@@ -180,6 +180,55 @@ export const ImportedThenSetUp: Story = {
   },
 }
 
+export const ResumedWithMixedOutcomes: Story = {
+  render: () => (
+    <ProgressHarness
+      snapshot={{
+        ...completedWithIssues,
+        totalCount: 3,
+        processedCount: 3,
+        counts: { ...completedWithIssues.counts, imported: 1, failed: 2 },
+        items: [
+          ...items,
+          {
+            ...items[1]!,
+            itemId: '10000000-0000-4000-8000-000000000030',
+            propertyName: 'Birch Inn',
+            outcomeCode: 'reconnect_required',
+            messageKey: 'property_import.reconnect_required',
+            retryable: false,
+            userAction: 'reconnect',
+          },
+        ],
+      }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const links = canvas.getAllByRole('link', {
+      name: /check google connection for birch inn/i,
+    })
+    await expect(
+      canvas.getByRole('link', { name: /import birch inn again/i }),
+    ).toHaveAttribute('href', '/properties/import-google')
+    await expect(
+      canvas
+        .getAllByText(/if needed, then import again/i)
+        .some((row) => row.checkVisibility()),
+    ).toBe(true)
+    await expect(links.find((link) => link.checkVisibility())).toHaveAttribute(
+      'href',
+      '/settings/integrations',
+    )
+    await expect(
+      canvas.getByRole('link', { name: /view property the meridian grand resort/i }),
+    ).toBeVisible()
+    await expect(
+      canvas.getByRole('button', { name: /^try (this property )?again$/i }),
+    ).toBeVisible()
+  },
+}
+
 /** Without issues the finished rows fold away behind "Import details". */
 export const ImportDetailsFolded: Story = {
   render: () => (

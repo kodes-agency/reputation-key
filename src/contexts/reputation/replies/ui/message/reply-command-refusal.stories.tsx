@@ -23,7 +23,7 @@ import type { Meta, StoryObj } from '@storybook/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { makeInboxItem } from '../../../../../../.storybook/in-memory/inbox-container'
 import { scriptReplyCommand } from '../../../../../../.storybook/stubs/review-reply-server'
 import { Toaster } from '#/components/ui/sonner'
@@ -187,8 +187,8 @@ function ReplyPane(): ReactNode {
         <ReviewReplyPublishedEditor
           reply={reply}
           isSaving={actions.isSaving}
-          onSave={async (text) => {
-            await actions.saveEdit(text)
+          onSave={async (...args) => {
+            await actions.saveEdit(...args)
             setEditRequested(false)
           }}
           onCancel={() => setEditRequested(false)}
@@ -260,6 +260,35 @@ async function confirmIn(
 const confirmAndPublish = (canvasElement: HTMLElement): Promise<HTMLElement> =>
   confirmIn(canvasElement, 'Confirm & publish', 'Confirm & publish')
 
+export const ReviewTheReplacementBeforePublishing: Story = {
+  beforeEach: () => {
+    serverReply = {
+      ...AWAITING_APPROVAL,
+      liveGoogleReply: {
+        kind: 'google_observation',
+        source: 'google_sync',
+        status: 'published',
+        id: 'public-answer',
+        reviewId: AWAITING_APPROVAL.reviewId,
+        organizationId: AWAITING_APPROVAL.organizationId,
+        text: 'Thank you for visiting.',
+        publishedAt: PUBLISHED_AT,
+        updatedAt: PUBLISHED_AT,
+      },
+    }
+  },
+  play: async ({ canvasElement }) => {
+    await findReplyMessage(canvasElement)
+    const dialog = await openConfirmation(
+      canvasElement,
+      'Confirm & publish',
+      /replace the live reply on Google/i,
+    )
+    expect(within(dialog).getByText(AWAITING_APPROVAL.text)).toBeVisible()
+    await dismiss(dialog, 'Keep reviewing')
+  },
+}
+
 /**
  * A colleague rejected the reply from another browser; nothing polls a reply
  * that waits for a person, so this pane still offers Confirm & publish. The
@@ -304,6 +333,14 @@ export const ARefusedConfirmationIsStillSaidAfterTheReRead: Story = {
   },
 }
 
+async function editLiveReply(canvasElement: HTMLElement) {
+  const { canvas, message } = await findReplyMessage(canvasElement)
+  await userEvent.click(message.getByRole('button', { name: 'Edit reply' }))
+  const field = await canvas.findByRole('textbox', { name: 'Edit published reply' })
+  await userEvent.type(field, ADDED_TEXT)
+  return { canvas, message, field, text: LIVE_ON_GOOGLE.text + ADDED_TEXT }
+}
+
 /**
  * The same for Confirm & update. A colleague's update already put the reply
  * back into publication, so this one is refused. The dialog says so over the
@@ -318,10 +355,7 @@ export const ARefusedUpdateIsStillSaidAfterTheReRead: Story = {
     })
   },
   play: async ({ canvasElement }) => {
-    const { canvas, message } = await findReplyMessage(canvasElement)
-    await userEvent.click(message.getByRole('button', { name: 'Edit reply' }))
-    const field = await canvas.findByRole('textbox', { name: 'Edit published reply' })
-    await userEvent.type(field, ADDED_TEXT)
+    const { canvas, message, field, text } = await editLiveReply(canvasElement)
     serverReply = {
       ...LIVE_ON_GOOGLE,
       status: 'approved',
@@ -336,7 +370,7 @@ export const ARefusedUpdateIsStillSaidAfterTheReRead: Story = {
     expect(dialog).toBeVisible()
     await expectRefusalInTheDialog(dialog, NOT_PUBLISHED)
     // The editor the dialog was opened from is still there, with what was typed.
-    expect(field).toHaveValue(`${LIVE_ON_GOOGLE.text}${ADDED_TEXT}`)
+    expect(field).toHaveValue(text)
     expect(message.getByText(REPLY_CHIP_WORDS.liveOnGoogle)).toBeVisible()
 
     await dismiss(dialog, 'Keep editing')
@@ -344,6 +378,65 @@ export const ARefusedUpdateIsStillSaidAfterTheReRead: Story = {
     await waitFor(() =>
       expect(canvas.queryByRole('textbox', { name: 'Edit published reply' })).toBeNull(),
     )
+  },
+}
+
+const restore = fn(async (_input: unknown) => {
+  serverReply = {
+    ...LIVE_ON_GOOGLE,
+    status: 'approved',
+    publicationState: 'requested',
+    text: LIVE_ON_GOOGLE.text + ADDED_TEXT,
+    publishedAt: null,
+    stateRevision: 4,
+    publicationCycle: 2,
+  }
+  return serverReply
+})
+
+export const RemovedWhileEditingNeedsAnotherConfirmation: Story = {
+  beforeEach: () => {
+    serverReply = LIVE_ON_GOOGLE
+    restore
+      .mockClear()
+      .mockRejectedValueOnce(refusal('Reply status changed concurrently'))
+    return scriptReplyCommand('editPublishedReplyFn', restore)
+  },
+  play: async ({ canvasElement }) => {
+    const { message, field, text } = await editLiveReply(canvasElement)
+    const first = await openConfirmation(
+      canvasElement,
+      'Review update',
+      /until google confirms/i,
+    )
+    serverReply = {
+      ...LIVE_ON_GOOGLE,
+      googleReplyAbsent: true,
+      googleReplyRemovalRevision: 7,
+    }
+    await userEvent.click(within(first).getByRole('button', { name: 'Confirm & update' }))
+    await expectRefusalInTheDialog(first, 'Reply status changed concurrently')
+    expect(restore).toHaveBeenCalledWith({ data: { reviewId: ITEM.sourceId, text } })
+    await dismiss(first, 'Keep editing')
+    expect(await message.findByText(REPLY_CHIP_WORDS.removedFromGoogle)).toBeVisible()
+    expect(field).toHaveValue(text)
+    const second = await openConfirmation(
+      canvasElement,
+      'Review update',
+      /publish this reply again on google/i,
+    )
+    expect(within(second).getByText(text)).toBeVisible()
+    expect(restore).toHaveBeenCalledTimes(1)
+    await userEvent.click(
+      within(second).getByRole('button', { name: 'Confirm & publish' }),
+    )
+    await waitFor(() =>
+      expect(restore).toHaveBeenCalledWith({
+        data: { reviewId: ITEM.sourceId, text, expectedRemovalRevision: 7 },
+      }),
+    )
+    await expectNoDialog()
+    expect(await message.findByText(REPLY_CHIP_WORDS.waitingForGoogle)).toBeVisible()
   },
 }
 

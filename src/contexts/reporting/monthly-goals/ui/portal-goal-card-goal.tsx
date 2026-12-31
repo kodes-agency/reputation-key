@@ -7,6 +7,9 @@ import type {
   PortalGoalOfCard,
   PortalGoalRunningMonth,
 } from '#/contexts/reporting/monthly-goals/contracts'
+import { ProgressBar } from '#/components/ui/progress-bar'
+import { TouchInlineLink } from '#/components/ui/inline-touch-link'
+import { portalGoalRuler } from './portal-goal-ruler-view'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { CardContent } from '#/components/ui/card'
 import { usePermissions } from '#/shared/hooks/usePermissions'
@@ -34,6 +37,7 @@ import { goalLines, monthName, shownMeasure } from './portal-goal-words'
 type OpenSheet = (intent: PortalGoalSheetIntent) => void
 
 type Props = Readonly<{
+  summary?: boolean
   goal: PortalGoalOfCard
   /** The Property's local day today. */
   today: string
@@ -258,6 +262,7 @@ export function PortalGoalCardGoal({
   titleAs,
   openSheet,
   checkIn,
+  summary,
 }: Props) {
   const { can } = usePermissions()
   // Only someone who may change the goal is asked, on a page that can answer.
@@ -266,9 +271,14 @@ export function PortalGoalCardGoal({
   const question = asked !== null && asked.kind !== 'same' ? asked : null
   const sameNumber = asked !== null
   const asking = question !== null
+  const brief =
+    summary && goal.status === 'active' && !asked && !goal.lastMonth && goal.month
+      ? summaryOf(goal.month, propertyId)
+      : undefined
   const card = (
     <GoalCardFrame
       slot={slot}
+      summary={brief}
       title={titleAs === null ? null : PORTAL_GOAL_NAME}
       titleAs={titleAs ?? 'h3'}
       titleId={titleId}
@@ -316,4 +326,39 @@ export function PortalGoalCardGoal({
       {card}
     </GoalWithCheckIn>
   )
+}
+
+function summaryOf(month: PortalGoalRunningMonth, propertyId: string) {
+  const ruler = portalGoalRuler(month)
+  const words = runningWords(month)
+  if (!ruler || month.value === null || words.kind !== 'figure') return undefined
+  const expected = ruler.stops.find((stop) => stop.key === 'steady')
+  return {
+    figures: (
+      <>
+        <ProgressBar
+          value={month.value}
+          max={month.target}
+          valueText={words.figure}
+          label={ruler.label}
+          marker={expected?.at}
+          tone="info"
+        />
+        <p className="text-sm text-muted-foreground tabular-nums">
+          <span className="font-medium text-foreground">{words.figure}</span>
+          {expected?.value ? ' · ' + expected.value + ' expected by today' : null}
+          {' · ' +
+            (words.headline.kind === 'left'
+              ? words.headline.count + ' more needed'
+              : 'Goal passed')}
+        </p>
+      </>
+    ),
+    label: 'Progress and counts',
+    action: (
+      <TouchInlineLink to="/properties/$propertyId/goals/portals" params={{ propertyId }}>
+        View goal
+      </TouchInlineLink>
+    ),
+  }
 }

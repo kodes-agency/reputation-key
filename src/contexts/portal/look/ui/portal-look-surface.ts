@@ -10,9 +10,11 @@ export type PortalLookSurface = 'editor' | 'facts' | 'summary'
 /** A property with fewer portals than this has no use for a look of a portal's own. */
 const PORTALS_FOR_OWN_LOOK = 2
 
-/** Whether the portal owns any of the three groups (a photo taken away counts). */
+/** Whether the portal owns any of the groups (a photo taken away counts). */
 export function hasOwnLook(sources: PortalLookSources): boolean {
   return (
+    sources.layout === 'portal' ||
+    sources.question === 'portal' ||
     sources.photo !== 'property' ||
     sources.colours !== 'property' ||
     sources.identity !== 'property'
@@ -46,7 +48,7 @@ export function portalLookSurfaceOf(input: PortalLookSurfaceInput): PortalLookSu
 // ── The words ────────────────────────────────────────────────────────────────
 
 export const SUMMARY_DESCRIPTION =
-  'The photo, colours and name guests see on this portal.'
+  'The layout, photo, colours and name guests see on this portal.'
 
 export const FACTS_NOTE = 'An account admin changes this portal’s look.'
 
@@ -81,9 +83,11 @@ export function lookFactsOf(sources: PortalLookSources): readonly LookFact[] {
         ? 'None on this portal'
         : PROPERTY
   return [
+    { term: 'Layout', value: sources.layout === 'portal' ? OWN : PROPERTY },
     { term: 'Photo', value: photo },
     { term: 'Colours', value: sources.colours === 'portal' ? OWN : PROPERTY },
     { term: 'Name and logo', value: sources.identity === 'portal' ? OWN : PROPERTY },
+    { term: 'Rating question', value: sources.question === 'portal' ? OWN : PROPERTY },
   ]
 }
 
@@ -103,6 +107,6 @@ export function lookIntroOf(
       }
     : {
         before: `${portalName} uses `,
-        after: `. Give it its own photo, colours, or name and logo. ${drafts}`,
+        after: `. Give it its own layout, photo, colours or branding. ${drafts}`,
       }
 }

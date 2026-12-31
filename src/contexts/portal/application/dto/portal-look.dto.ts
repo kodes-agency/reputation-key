@@ -6,6 +6,7 @@
 // for this portal" sends the mode alone and changes nothing guests see, and the
 // focal-point autosave and the photo dialog never overwrite each other.
 
+import type { PresentationDraft } from '../../domain/portal-publication-snapshot'
 import { z } from 'zod/v4'
 import type { GuestLocale } from '#/shared/domain/guest-locale'
 import { MAX_ADDITIONAL_GUEST_LOCALES } from '#/shared/domain/guest-locale'
@@ -143,14 +144,15 @@ export type PortalLookIdentityView =
     }>
 
 /** One Portal's own look as its editor shows it. */
-export type PortalLookView = Readonly<{
-  sources: PortalLookSources
-  /** The Portal's effective look version. */
-  lookVersion: number
-  photo: PortalLookPhotoView
-  colours: PortalLookColoursView
-  identity: PortalLookIdentityView
-}>
+export type PortalLookView = PresentationDraft &
+  Readonly<{
+    sources: PortalLookSources
+    /** The Portal's effective look version. */
+    lookVersion: number
+    photo: PortalLookPhotoView
+    colours: PortalLookColoursView
+    identity: PortalLookIdentityView
+  }>
 
 /**
  * What the Portal settings read (`getPropertyPortalExperience`) adds for a

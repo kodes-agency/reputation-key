@@ -43,6 +43,7 @@ type Props = Readonly<{
   canCreatePortal: boolean
   /** What the card sends (Use), handed down by the page. */
   commands: PortalGoalCommands
+  overview?: Readonly<{ rating: ReactNode; propertyName: string }>
   extras?: ReactNode
   footer?: ReactNode
   /** The way to each month's result and the ended goals, at the very foot. */
@@ -80,6 +81,7 @@ function SectionCard({
   card,
   ...props
 }: Readonly<{
+  summary?: boolean
   card: PortalGoalRead
   propertyId: string
   canCreatePortal: boolean
@@ -118,12 +120,23 @@ export function PortalGoalSection({
   card,
   canCreatePortal,
   commands,
+  overview,
   extras,
   footer,
   results,
 }: Props) {
   useFocusOnArrival()
   const line = card?.data === undefined ? null : portalGoalSectionLine(card.data)
+  const portal =
+    card === null ? null : (
+      <SectionCard
+        summary={overview !== undefined}
+        card={card}
+        propertyId={propertyId}
+        canCreatePortal={canCreatePortal}
+        commands={commands}
+      />
+    )
   return (
     <section
       id={PORTAL_GOALS_SECTION_ID}
@@ -131,21 +144,36 @@ export function PortalGoalSection({
       className="flex flex-col gap-4"
       style={{ scrollMarginTop: ANCHOR_MARGIN }}
     >
-      <div className="flex flex-col gap-1">
+      {overview ? (
+        <div className="@container">
+          <div className="grid items-start gap-5 border-y py-5 @4xl:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
+            <div className="min-w-0 @4xl:order-last @4xl:border-l @4xl:pl-5">
+              {overview.rating}
+            </div>
+            <div className="min-w-0">{portal}</div>
+          </div>
+        </div>
+      ) : null}
+      <div
+        className={
+          overview && card?.data?.state === 'goal'
+            ? 'flex flex-wrap items-baseline justify-between gap-2'
+            : 'flex flex-col gap-1'
+        }
+      >
         {/* Focusable, so a link that leads here (`#portal-goals`) can hand it the focus. */}
         <SectionTitle id={PORTAL_GOALS_TITLE_ID} tabIndex={-1} className="outline-none">
           Portal goals
         </SectionTitle>
-        {line === null ? null : <p className="text-sm text-muted-foreground">{line}</p>}
+        {overview && card?.data?.state === 'goal' ? (
+          <p className="hidden text-sm text-muted-foreground md:block">
+            {overview.propertyName}
+          </p>
+        ) : line === null ? null : (
+          <p className="text-sm text-muted-foreground">{line}</p>
+        )}
       </div>
-      {card === null ? null : (
-        <SectionCard
-          card={card}
-          propertyId={propertyId}
-          canCreatePortal={canCreatePortal}
-          commands={commands}
-        />
-      )}
+      {overview ? null : portal}
       {extras}
       {footer}
       {results}

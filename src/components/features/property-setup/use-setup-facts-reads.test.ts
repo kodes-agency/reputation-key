@@ -93,8 +93,11 @@ async function seed(options: { skip?: string; fail?: string } = {}) {
     [portalKeys.propertyExperience('p2'), experience(null)],
     [propertyKeys.setup('p1'), setup(true)],
     [propertyKeys.setup('p2'), setup(false)],
-    [reviewKeys.replyLibrary('p1'), { voice: 'warm', voiceVersion: 2 }],
-    [reviewKeys.replyLibrary('p2'), { voice: null, voiceVersion: 0 }],
+    [
+      reviewKeys.replyLibrary('p1'),
+      replyLibraryFixture({ voiceVersion: { account: 0, property: 2 } }),
+    ],
+    [reviewKeys.replyLibrary('p2'), replyLibraryFixture()],
   ]
   for (const [key, data] of entries) {
     const id = JSON.stringify(key)
@@ -138,11 +141,12 @@ describe('useSetupFacts', () => {
     })
   })
 
-  it('keeps the existing pilot out of the legacy voice write when its property is relinked', async () => {
+  it('preserves reviewed settings when a property is relinked', async () => {
     await seed()
     client.setQueryData(
       reviewKeys.replyLibrary('p2'),
       replyLibraryFixture({
+        voiceVersion: { account: 0, property: 3 },
         scenarioState: EMPTY_SCENARIO_STATE,
         scenarioFacts: { propertyName: 'Second', languageTag: null },
       }),
@@ -157,15 +161,61 @@ describe('useSetupFacts', () => {
     const second = buildSetupPlan(state.facts, {
       ...initialSetupAnswers(state.facts, scope.userId),
       replyVoice: {
-        useFirstName: true,
-        signerName: 'Manager',
-        signerTitle: '',
-        contact: '',
-        emojiMode: 'off',
+        p2: {
+          useFirstName: true,
+          signerName: 'Manager',
+          signerTitle: '',
+          contact: '',
+          emojiMode: 'off',
+        },
       },
     }).properties.find(({ propertyId }) => propertyId === 'p2')
     expect(second).toBeDefined()
     expect(second?.replyVoice).toBeUndefined()
+  })
+
+  it('asks a newly imported pilot and keeps its first save property-scoped', async () => {
+    await seed()
+    client.setQueryData(propertyKeys.list(), { properties: [{ id: 'p2', name: 'New' }] })
+    const state = render(asFns({}))
+    if (state.status !== 'ready') throw new Error('expected ready')
+    const answers = initialSetupAnswers(state.facts, scope.userId)
+    expect(buildSetupPlan(state.facts, answers).properties[0]).toMatchObject({
+      propertyId: 'p2',
+      replyVoiceScope: 'property',
+      replyVoiceExpectedVersion: 0,
+    })
+  })
+
+  it.each([
+    replyLibraryFixture({ canManage: false }),
+    replyLibraryFixture({ voiceVersion: { account: 5, property: 0 } }),
+  ])(
+    'does not replace an inherited voice or write without management access',
+    async (library) => {
+      await seed()
+      client.setQueryData(reviewKeys.replyLibrary('p2'), library)
+      const state = render(asFns({}))
+      if (state.status !== 'ready') throw new Error('expected ready')
+      expect(propertiesAskedReplyVoice(state.facts)).toEqual([])
+      expect(
+        buildSetupPlan(state.facts, initialSetupAnswers(state.facts, scope.userId))
+          .properties[1]?.replyVoice,
+      ).toBeUndefined()
+    },
+  )
+
+  it('asks the next property when only an empty account revision remains', async () => {
+    await seed()
+    client.setQueryData(reviewKeys.replyLibrary('p2'), {
+      ...replyLibraryFixture({ voiceVersion: { account: 2, property: 0 } }),
+      hasAccountDefaults: false,
+    })
+    const state = render(asFns({}))
+    if (state.status !== 'ready') throw new Error('expected ready')
+    expect(propertiesAskedReplyVoice(state.facts).map((fact) => fact.propertyId)).toEqual(
+      ['p2'],
+    )
   })
 
   it('reads each fact from its own property, by position', async () => {
@@ -181,8 +231,7 @@ describe('useSetupFacts', () => {
       countryCode: 'US',
       managerIds: ['m1'],
       replyVoiceConfigured: true,
-      replyVoiceVersion: 2,
-      propertyCount: 2,
+      replyVoiceVersion: { account: 0, property: 2 },
     })
     expect(state.facts[1]).toMatchObject({
       publicDisplayName: null,
@@ -221,6 +270,6 @@ describe('useSetupFacts', () => {
 
     if (state.status !== 'ready') throw new Error('expected ready')
     expect(state.facts.map((fact) => fact.propertyId)).toEqual(['p1'])
-    expect(state.facts[0]?.propertyCount).toBe(1)
+    expect(propertiesAskedReplyVoice(state.facts)).toEqual([])
   })
 })

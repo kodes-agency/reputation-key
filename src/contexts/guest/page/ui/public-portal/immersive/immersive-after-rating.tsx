@@ -42,6 +42,7 @@ export function ImmersiveAfterRating({
   receiptHeading: RefObject<HTMLHeadingElement | null>
 }) {
   const [open, setOpen] = useState(yourResponse?.initialOpen === true)
+  const direct = skipPrivateRating && googleReviewAvailable
   // The `correctedAt` the response had when the form was opened, or null when closed.
   const [changeOpenedAt, setChangeOpenedAt] = useState<Readonly<{
     correctedAt: string | null
@@ -70,23 +71,21 @@ export function ImmersiveAfterRating({
         pack={pack}
         displayName={displayName}
         available={googleReviewAvailable}
-        direct={skipPrivateRating}
+        direct={direct}
         pending={pending}
         openFailed={failure === 'google'}
         onOpen={onGoogleReview}
       />
-      {(response.hasPrivateFeedback ||
-        (response.privateFeedbackEligible && !skipPrivateRating)) && (
-        <ImmersiveNoteCard
-          pack={pack}
-          displayName={displayName}
-          sent={response.hasPrivateFeedback}
-          pending={pending}
-          sendFailed={failure === 'note'}
-          initial={noteDraft}
-          onSubmit={onSubmitNote}
-        />
-      )}
+      <ImmersiveNoteCard
+        response={response}
+        direct={direct}
+        pack={pack}
+        displayName={displayName}
+        pending={pending}
+        sendFailed={failure === 'note'}
+        initial={noteDraft}
+        onSubmit={onSubmitNote}
+      />
       {yourResponse && (
         <ImmersiveResponseSection
           pack={pack}

@@ -1,6 +1,5 @@
 import { FormActions } from '#/components/forms/form-actions'
 import { Button } from '#/components/ui/button'
-import { CardFooter } from '#/components/ui/card'
 import {
   ConfirmationDialog,
   ConfirmationTrigger,
@@ -38,7 +37,7 @@ export function MerchantAiSettingsActions({
   onResetSelection: () => void
 }>) {
   return (
-    <CardFooter className="border-t">
+    <div className="border-t pt-5">
       {canRevoke ? (
         <FormActions
           dirty={isEnabled && selectionChanged}
@@ -84,6 +83,6 @@ export function MerchantAiSettingsActions({
           />
         </FormActions>
       )}
-    </CardFooter>
+    </div>
   )
 }

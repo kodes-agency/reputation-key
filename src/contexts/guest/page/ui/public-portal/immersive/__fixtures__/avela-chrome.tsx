@@ -3,7 +3,7 @@
 // Bulgarian and German use the shipped v2 packs.
 
 import type { ReactNode } from 'react'
-import type { GuestLocale } from '#/shared/domain/guest-locale'
+import { GUEST_LOCALES, type GuestLocale } from '#/shared/domain/guest-locale'
 import { GuestHeader } from '../guest-header'
 import { GuestLanguageSwitcher } from '../guest-language-switcher'
 import { GuestTitleBlock } from '../guest-title-block'
@@ -11,6 +11,7 @@ import type { LanguageSwitcherCopy } from '../language-options'
 import { bgCopy } from '../../language-packs/bg'
 import { deCopy } from '../../language-packs/de'
 import { enCopy } from '../../language-packs/en'
+import type { GuestPortalCopy } from '../../language-packs/guest-copy'
 import { STORY_LOGO } from '../../../../../../../components/features/guest/public-portal/immersive/__fixtures__/story-logo'
 
 export type AvelaLocale = 'en' | 'bg' | 'de'
@@ -49,12 +50,17 @@ export type AvelaChromeProps = Readonly<{
 export function AvelaChrome({
   displayName = 'Avela Resort',
   locale = 'en',
-  locales = AVELA_LOCALES,
+  locales,
+  pack,
   withLogo = false,
   title,
   wordmark = 'Avela',
-}: AvelaChromeProps): ReactNode {
+}: AvelaChromeProps & { pack?: GuestPortalCopy }): ReactNode {
   const page = PAGE[locale]
+  const selectedLocale = pack?.locale ?? locale
+  const defaultLocales = AVELA_LOCALES.some((code) => code === selectedLocale)
+    ? AVELA_LOCALES
+    : GUEST_LOCALES
   return (
     <>
       <GuestHeader
@@ -64,11 +70,11 @@ export function AvelaChrome({
         logoAlt={page.logoAlt}
       >
         <GuestLanguageSwitcher
-          locales={locales}
-          selectedLocale={locale}
+          locales={locales ?? defaultLocales}
+          selectedLocale={selectedLocale}
           token="story-token"
           accessArtifactId={undefined}
-          copy={page.copy}
+          copy={pack?.copy ?? page.copy}
         />
       </GuestHeader>
       <GuestTitleBlock title={{ value: title ?? page.title }} displayName={displayName} />

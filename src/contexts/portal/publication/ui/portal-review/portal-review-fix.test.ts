@@ -56,7 +56,7 @@ describe('describeFixLink', () => {
       search: { tab: 'page', section: 'languages' },
     })
     expect(describeFixLink({ tab: 'page', section: 'responsible' })).toEqual({
-      label: 'Open Responsible',
+      label: 'Open Managers',
       search: { tab: 'page', section: 'responsible' },
     })
   })

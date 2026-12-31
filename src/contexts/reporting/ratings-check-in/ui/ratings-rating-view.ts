@@ -49,6 +49,7 @@ export type RatingBandView = Readonly<{
   hint: string
   rows: readonly StarRowView[]
   total: number
+  average: string | null
   /** The earlier period's total, while comparing and it had reviews. */
   beforeTotal: number | null
 }>
@@ -138,7 +139,7 @@ function earlierHint(report: RatingsCheckIn, current: StarMix, earlier: StarMix)
 
 function plainHint(current: StarMix): string {
   return total(current) >= MIN_EVENTS
-    ? 'The average of the stars guests gave in these days. Google’s own figure is further down.'
+    ? 'The average of the stars guests gave in these days. The public rating covers the whole listing.'
     : `An average shows from ${MIN_EVENTS} reviews. The stars are below.`
 }
 
@@ -163,6 +164,7 @@ export function ratingBandView(report: RatingsCheckIn): RatingBandView {
         : plainHint(current),
     rows: rowsOf(current, earlier, words?.noun ?? 'the compared period'),
     total: total(current),
+    average: total(current) >= MIN_EVENTS ? mean(current).toFixed(1) : null,
     beforeTotal: earlier && total(earlier) > 0 ? total(earlier) : null,
   }
 }

@@ -34,9 +34,8 @@ import {
   pageOf,
   type UnassessedRow,
 } from './guest-voice-fixtures-check-in'
-import { OverviewGuestVoiceAnswer } from './overview-guest-voice'
+import { OverviewGuestVoiceAnswer, overviewReport } from './overview-guest-voice'
 import {
-  OVERVIEW_GUEST_VOICE_RANGE,
   overviewGuestVoiceModel,
   overviewIssueCountText,
   overviewLeadSearch,
@@ -122,8 +121,9 @@ describe('Overview’s serious reports', () => {
       target: { kind: 'concern', issueId: ISSUE.breakIn, reason: 'safety' },
     })
     expect(lead.title).toMatch(/safety/iu)
-    expect(overviewLeadSearch(lead.target)).toEqual({
-      range: OVERVIEW_GUEST_VOICE_RANGE,
+    expect(overviewLeadSearch(lead.target, model)).toEqual({
+      range: SAFETY_FOUR.window,
+      dates: model.bounds,
       detail: `concern:${ISSUE.breakIn}:safety`,
     })
   })
@@ -137,7 +137,7 @@ describe('Overview’s serious reports', () => {
       reviewCount: 1,
       target: { kind: 'concern', issueId: null, reason: 'health' },
     })
-    expect(overviewLeadSearch(lead.target).detail).toBe('concern:other:health')
+    expect(overviewLeadSearch(lead.target, model).detail).toBe('concern:other:health')
     // A low-volume year names no recurring claim.
     expect(model).toMatchObject({ complaint: null, praise: null, sentence: null })
   })
@@ -159,14 +159,16 @@ describe('Overview’s serious reports', () => {
       reason: 'safety',
     })
     expect(other).toMatchObject({ issueId: ISSUE.breakIn, urgentReason: 'health' })
-    expect(overviewLeadSearch(lead.target).detail).toBe(`concern:${ISSUE.breakIn}:safety`)
+    expect(overviewLeadSearch(lead.target, overviewGuestVoiceModel(read)).detail).toBe(
+      `concern:${ISSUE.breakIn}:safety`,
+    )
   })
 
   it('counts every report, a handled one included, and opens the detail, not a search', () => {
     // An Inbox search can omit a handled report; the read and its detail never do.
     const model = overviewGuestVoiceModel(SAFETY_FOUR)
-    const search = overviewLeadSearch(leadOf(model).target)
-    expect(Object.keys(search).sort()).toEqual(['detail', 'range'])
+    const search = overviewLeadSearch(leadOf(model).target, model)
+    expect(Object.keys(search).sort()).toEqual(['dates', 'detail', 'range'])
     // A reader without Inbox search keeps the same counts and the same detail.
     const denied = periodOf(
       pageOf({
@@ -388,7 +390,7 @@ describe('Overview’s row while comments are still being assessed', () => {
       status: 'failed',
       reason: 'scope_changed',
     })
-    expect(text).toContain('Guest voice couldn’t be loaded.')
+    expect(text).toContain('Customer voice couldn’t be loaded.')
     expect(text).toContain(
       'These figures or your access changed while we were checking them. Everything else on this page still works.',
     )
@@ -420,7 +422,7 @@ describe('Overview’s counts-only answers', () => {
       expect(text).toContain(counts.answer)
       expect(text).toContain(counts.hint)
       expect(text).toContain('Try again')
-      expect(text).toContain('Open Guest voice')
+      expect(text).toContain('Open Customer voice')
     }
   })
 
@@ -446,7 +448,7 @@ describe('Overview’s counts-only answers', () => {
       expect(text).toContain(counts.answer)
       if (counts.hint !== undefined) expect(text).not.toContain(counts.hint)
       expect(text).not.toContain('Try again')
-      expect(text).toContain('Open Guest voice')
+      expect(text).toContain('Open Customer voice')
     }
   })
 
@@ -467,5 +469,44 @@ describe('Overview’s counts-only answers', () => {
     } finally {
       reader.canManageAi = true
     }
+  })
+})
+
+describe('the daily brief’s report status', () => {
+  const statusOf = (page: GuestVoicePageRead) =>
+    overviewReport({
+      status: 'ready',
+      page,
+      answer: page,
+      readNumber: 1,
+      busy: false,
+      shownRange: 'auto',
+      fetching: false,
+      retry: { onRetry: () => undefined, retrying: false },
+      recheck: () => undefined,
+    })
+
+  it('has no report to look for when nobody left a comment', () => {
+    const page = pageOf({ reviews: [] })
+    expect(page).toMatchObject({ status: 'coverage_only', seriousConcerns: null })
+    expect(statusOf(page)).toBe('none')
+  })
+
+  it('is still checking while every comment waits for its assessment', () => {
+    expect(CHECK_IN_WAITING).toMatchObject({ seriousConcerns: null })
+    expect(statusOf(CHECK_IN_WAITING)).toBe('checking')
+  })
+
+  it('never reads an unknown count of comments as no reports', () => {
+    expect(statusOf(CHECK_IN_UNKNOWN_BREAKDOWN)).toBe('unavailable')
+  })
+
+  it('uses the daily check even when the longer period has unavailable or pending comments', () => {
+    const page = periodOf(CHECK_IN_UNKNOWN_BREAKDOWN)
+    expect(statusOf({ ...page, dailyConcern: null })).toBe('none')
+    expect(statusOf({ ...page, dailyConcern: 'checking' })).toBe('checking')
+    expect(statusOf({ ...periodOf(CHECK_IN_WAITING), dailyConcern: 'unavailable' })).toBe(
+      'unavailable',
+    )
   })
 })

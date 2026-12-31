@@ -9,6 +9,8 @@ import { getDb } from '#/shared/db'
 import { setupIntegrationDb } from '#/shared/testing/integration-helpers'
 import { buildTestAuthContext } from '#/shared/testing/fixtures'
 import { userId } from '#/shared/domain/ids'
+import { approvePortalApprovedDestination } from '../destinations/manage-portal-approved-destinations.server'
+import { createPortalApprovedDestinationRepository } from '../destinations/portal-approved-destination-repository.server'
 import { portalPublicationPublished, portalUpdated } from '../domain/events'
 import { buildPortalPublicationSnapshot } from './portal-publication-snapshot.server'
 import { getPortalReview } from './get-portal-review.server'
@@ -17,11 +19,10 @@ import { createAtomicPortalCommandStore } from './portal-command-store.server'
 import { publishPortal } from './portal-intents.server'
 import { recordPortalContentChange } from './portal-page-edits.server'
 import { createPortalRepository } from './portal-repository.server'
-import { createPortalLinkRepository } from '../links/portal-link-repository.server'
-import { createPortalExperienceRepository } from '../editor/portal-experience-repository.server'
 import { createPortalHistoryRepository } from '../workspace/portal-history-repository.server'
 import { createPortalPublicationRepository } from './portal-publication-repository.server'
 import {
+  WORKING_COPY_DESTINATION as DESTINATION,
   seedPortalLookOverride,
   seedPortalWorkingCopy,
 } from './portal-working-copy-seed.test-fixtures'
@@ -39,13 +40,6 @@ const PUBLISHED_AT = new Date('2026-08-26T11:00:00.000Z')
 const EDITED_AT = new Date('2026-08-26T12:00:00.000Z')
 const REPUBLISH_AT = new Date('2026-08-26T13:00:00.000Z')
 const NOW = new Date('2026-08-26T14:00:00.000Z')
-const DESTINATION = {
-  state: 'verified',
-  uri: 'https://search.google.com/local/writereview?placeid=review',
-  retrievedAt: SEEDED_AT,
-  sourceEpoch: 1,
-  profileVersion: 1,
-} as const
 
 const { getPool } = setupIntegrationDb({
   orgA: WORKING_COPY_ORG,
@@ -262,11 +256,9 @@ const goLive = (reviewedDigest: string) =>
     ratingGoalGuard: { findRunningRatingGoalBlock: async () => null },
   })({ portalId: SCENARIO.portalId, reviewedDigest }, MANAGER_CONTEXT)
 
-const review = () =>
+const review = (includePreview = false) =>
   getPortalReview({
     portalRepo: createPortalRepository(getDb()),
-    portalLinkRepo: createPortalLinkRepository(getDb()),
-    experienceRepo: createPortalExperienceRepository(getDb()),
     publicationRepo: publicationRepo(),
     historyRepo: createPortalHistoryRepository(getDb()),
     actorDirectory: {
@@ -292,12 +284,186 @@ const review = () =>
     },
     clock: () => NOW,
   })(
-    { portalId: SCENARIO.portalId },
+    { portalId: SCENARIO.portalId, includePreview },
     buildTestAuthContext({
       organizationId: SCENARIO.organizationId,
       role: 'AccountAdmin',
     }),
   )
+
+describe.sequential('Review and publication use the same guest wording', () => {
+  const spaId = 'c4000000-0000-4000-8000-000000000002'
+  beforeEach(async () => {
+    await seedPortalWorkingCopy(getPool(), {
+      ...SCENARIO,
+      links: SCENARIO.links.slice(0, 2),
+    })
+  })
+
+  async function disableSpa() {
+    const { rows } = await getPool().query<{ id: string }>(
+      `UPDATE portal_approved_destinations SET approval_state = 'disabled', disabled_at = $2
+       WHERE id = (SELECT destination_id FROM portal_links WHERE id = $1) RETURNING id`,
+      [spaId, EDITED_AT],
+    )
+    return rows[0]!.id
+  }
+
+  it('cannot reapprove a disabled site and skips the warning when guest links are off', async () => {
+    const destinationId = await disableSpa()
+    const approve = approvePortalApprovedDestination({
+      ...publicationDeps(),
+      destinationRepo: createPortalApprovedDestinationRepository(getDb()),
+      destinationNetworkValidator: {
+        validate: async () => {
+          throw new Error('A disabled site cannot be rechecked for approval')
+        },
+      },
+    })
+    await expect(
+      approve({ portalId: SCENARIO.portalId, destinationId }, MANAGER_CONTEXT),
+    ).rejects.toMatchObject({ code: 'destination_not_approved' })
+    await getPool().query('UPDATE portals SET linktree_enabled = false WHERE id = $1', [
+      SCENARIO.portalId,
+    ])
+    const result = await review(true)
+    expect(result.checks.some((check) => check.code === 'omitted_links')).toBe(false)
+    expect(result.draftPreview).toMatchObject({
+      status: 'ready',
+      preview: { experiences: { en: { links: [] } } },
+    })
+  })
+
+  it.each(['draft', 'published'])(
+    'names a disabled link outside the %s preview and digest',
+    async (state) => {
+      if (state === 'published') {
+        await publishFirstVersion()
+        const key = `link:${spaId}:updated`
+        await getDb().transaction((tx) =>
+          recordPortalContentChange(tx, {
+            ...scope,
+            kind: 'portal_links',
+            key,
+            ledger: [{ key }],
+            sourceVersion: 'spa-edited',
+            changedAt: EDITED_AT,
+            actorUserId: EDITOR,
+          }),
+        )
+      }
+      await disableSpa()
+      const result = await review(true)
+      expect(result.canPublish).toBe(true)
+      if (state === 'published') {
+        expect(result.changes).toContainEqual(
+          expect.objectContaining({ type: 'edit', omitted: true }),
+        )
+      }
+      expect(result.checks).toContainEqual(
+        expect.objectContaining({
+          code: 'omitted_links',
+          status: 'warning',
+          omittedLabels: ['Spa'],
+        }),
+      )
+      expect(result.draftPreview).toMatchObject({
+        status: 'ready',
+        preview: { experiences: { en: { links: [{ label: 'Menu' }] } } },
+      })
+      expect(result.languages.find((row) => row.locale === 'en')).toMatchObject({
+        total: 3,
+        present: 3,
+        missing: [],
+      })
+      expect(JSON.stringify(result)).not.toContain('https://example.com/')
+      expect(result.reviewDigest).not.toBeNull()
+      await getPool().query('DELETE FROM portal_links WHERE id = $1', [spaId])
+      const without = await review()
+      expect(without.reviewDigest).toBe(result.reviewDigest)
+      expect(without.languages).toEqual(result.languages)
+      expect(without.checks.some((check) => check.code === 'omitted_links')).toBe(false)
+    },
+  )
+
+  it.each(['draft', 'published'])(
+    'blocks private link wording before publishing a %s portal',
+    async (state) => {
+      await getPool().query(
+        `UPDATE portals SET kind = 'personal', name = 'Staffmatch', public_name = 'Guest page' WHERE id = $1`,
+        [SCENARIO.portalId],
+      )
+      if (state === 'published') await publishFirstVersion()
+      await getPool().query(
+        `UPDATE portal_link_texts SET label = 'Ask Staffmatch' WHERE link_id = $1`,
+        [spaId],
+      )
+      const key = `link:${spaId}:text:bg`
+      await getDb().transaction((tx) =>
+        recordPortalContentChange(tx, {
+          ...scope,
+          kind: 'portal_links',
+          key,
+          ledger: [{ key, previousText: 'Spa', newText: 'Ask Staffmatch' }],
+          sourceVersion: 'label-edited',
+          changedAt: EDITED_AT,
+          actorUserId: EDITOR,
+        }),
+      )
+      const result = await review(true)
+      expect(result.canPublish).toBe(false)
+      expect(result.checks).toContainEqual(
+        expect.objectContaining({
+          code: 'personal_portal_name_private',
+          status: 'blocked',
+          privateField: 'label',
+        }),
+      )
+      expect(result.draftPreview).toMatchObject({
+        status: 'unavailable',
+        reason: 'private_wording',
+      })
+      expect(JSON.stringify(result)).not.toContain('Staffmatch')
+      const digest = result.reviewDigest
+      if (!digest) throw new Error('Expected the saved draft digest')
+      await expect(
+        state === 'published' ? publishChanges(digest) : goLive(digest),
+      ).rejects.toMatchObject({ code: 'personal_portal_name_private' })
+    },
+  )
+
+  it('allows the inherited Property wordmark and hides private labels on omitted tiles', async () => {
+    await getPool().query(
+      `UPDATE portals SET kind = 'personal', name = 'Staffmatch', public_name = 'Guest page' WHERE id = $1`,
+      [SCENARIO.portalId],
+    )
+    await getPool().query(
+      `UPDATE property_portal_brand_profiles SET wordmark = 'Staffmatch' WHERE property_id = $1`,
+      [SCENARIO.propertyId],
+    )
+    await getPool().query(
+      `UPDATE portal_link_texts SET label = 'Ask Staffmatch' WHERE link_id = $1`,
+      [spaId],
+    )
+    await getPool().query(
+      `UPDATE portal_approved_destinations SET approval_state = 'quarantined'
+        WHERE id = (SELECT destination_id FROM portal_links WHERE id = $1)`,
+      [spaId],
+    )
+    const result = await review(true)
+    expect(result.canPublish).toBe(true)
+    expect(result.checks).toContainEqual(
+      expect.objectContaining({
+        code: 'omitted_links',
+        omittedLabels: [null],
+      }),
+    )
+    expect(JSON.stringify(result)).not.toContain('Ask Staffmatch')
+    await expect(goLive(result.reviewDigest ?? '')).resolves.toMatchObject({
+      publicationState: 'published',
+    })
+  })
+})
 
 describe.sequential('first go-live after review (real PostgreSQL)', () => {
   beforeEach(async () => {

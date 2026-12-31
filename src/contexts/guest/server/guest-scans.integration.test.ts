@@ -16,6 +16,7 @@ import { guestRateLimitKeys } from './guest-session'
 import {
   guestRequest,
   openVisit,
+  visitAfter,
   venueAddress,
   type GuestVisit,
 } from '#/shared/testing/server-function-guest-visitor'
@@ -361,6 +362,82 @@ describe('a print code on the guest routes', () => {
       expect(loaded).not.toHaveProperty('addressShape')
       expect(JSON.stringify(loaded)).not.toContain(token)
     }
+  })
+
+  it('checks a replacement visit across printed addresses without issuing a new visit', async () => {
+    const { portal } = await venue()
+    const other = await venue()
+    const visit = await openPortal(harness, portal, {}, addressOf(portal))
+    const check = (token: string) =>
+      harness.respondAs(
+        null,
+        () => getPublicPortal({ data: { token, locale: 'bg', readMode: 'verify' } }),
+        guestRequest(visit),
+      )
+
+    const token = portal.printCodes?.nfc ?? ''
+    const same = await check(token)
+    expect(same.ok && same.value.guestSession.csrfNonce).toBe(visit.csrfNonce)
+    expect(same.ok && same.value.localization.selectedLocale).toBe('bg')
+    expect(same.headers.getSetCookie()).toEqual([])
+
+    const explicit = await harness.respondAs(
+      null,
+      () => getPublicPortal({ data: { token, locale: 'bg' } }),
+      guestRequest(visit),
+    )
+    expect(explicit.ok && explicit.value.localization.selectedLocale).toBe('bg')
+    expect(explicit.headers.getSetCookie().length).toBeGreaterThan(0)
+
+    const different = await check(addressOf(other.portal))
+    expect(different.ok === false && wire(different.error)).toMatchObject({
+      code: 'invalid_session',
+      status: 400,
+    })
+    expect(different.headers.getSetCookie()).toEqual([])
+  })
+
+  it('renews a missing visit on refresh without replacing a visit on another Portal', async () => {
+    const { portal } = await venue()
+    const other = await venue()
+    const token = addressOf(portal)
+    const refresh = () => getPublicPortal({ data: { token, readMode: 'refresh' } })
+    const fresh = await harness.respondAs(null, refresh)
+    expect(fresh.ok).toBe(true)
+    expect(fresh.headers.getSetCookie().length).toBeGreaterThan(0)
+
+    const current = await openPortal(harness, other.portal)
+    const changed = await harness.respondAs(null, refresh, guestRequest(current))
+    expect(changed.ok === false && wire(changed.error)).toMatchObject({
+      code: 'invalid_session',
+      status: 400,
+    })
+    expect(changed.headers.getSetCookie()).toEqual([])
+
+    const verify = await harness.respondAs(null, () =>
+      getPublicPortal({ data: { token, readMode: 'verify' } }),
+    )
+    expect(verify.ok).toBe(false)
+    expect(verify.headers.getSetCookie()).toEqual([])
+  })
+
+  it('keeps the explicit visit when an earlier automatic renewal arrives last', async () => {
+    const { portal } = await venue()
+    const other = await venue()
+    // Both requests leave the browser after the previous visit expired.
+    const renewal = await harness.respondAs(null, () =>
+      getPublicPortal({ data: { token: addressOf(portal), readMode: 'refresh' } }),
+    )
+    expect(renewal.ok).toBe(true)
+    const current = await openPortal(harness, other.portal)
+    const after = visitAfter(current, renewal.headers)
+    const result = await harness.respondAs(
+      null,
+      () =>
+        getPublicPortal({ data: { token: addressOf(other.portal), readMode: 'verify' } }),
+      guestRequest(after),
+    )
+    expect(result.ok && result.value.guestSession.csrfNonce).toBe(current.csrfNonce)
   })
 
   it('resolves a link by the print code', async () => {

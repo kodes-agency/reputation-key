@@ -323,6 +323,37 @@ describe('Google reply observation decision', () => {
     },
   )
 
+  it('preserves a deletion only for fresh absence on the same restored review revision', () => {
+    const previous = {
+      ...scope,
+      state: 'absent' as const,
+      normalizedDigest: null,
+      erasedDeletion: true,
+    }
+    const input = { ...scope, previous, observedText: null, candidate: null }
+    expect(decideGoogleReplyObservation(input)).toMatchObject({
+      change: 'deleted',
+      resolution: 'absent',
+      matchedReplyId: null,
+    })
+    for (const other of [
+      { ...input, previous: { ...previous, erasedDeletion: false } },
+      { ...input, sourceEpoch: scope.sourceEpoch + 1 },
+      { ...input, materialReviewRevision: scope.materialReviewRevision + 1 },
+    ]) {
+      expect(decideGoogleReplyObservation(other)).toMatchObject({
+        change: 'unchanged',
+        resolution: 'unchanged',
+      })
+    }
+    expect(
+      decideGoogleReplyObservation({ ...input, observedText: 'A new reply' }),
+    ).toMatchObject({
+      change: 'added',
+      resolution: 'external_current_live',
+    })
+  })
+
   it('classifies live edit and deletion against the current observation head', () => {
     const previous = {
       state: 'live' as const,

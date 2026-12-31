@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import disclosure from '../../docs/legal/google-access-disclosure.md?raw'
 import { LegalMarkdown, renderLegalMarkdown } from './-legal-markdown'
 
-const html = renderLegalMarkdown(disclosure)
+const published = renderLegalMarkdown(disclosure)
 
 export const Route = createFileRoute('/privacy_/google-access-disclosure')({
   head: () => ({
@@ -12,5 +12,7 @@ export const Route = createFileRoute('/privacy_/google-access-disclosure')({
 })
 
 function GoogleAccessDisclosurePage() {
-  return <LegalMarkdown html={html} />
+  return (
+    <LegalMarkdown document={published} current="/privacy/google-access-disclosure" />
+  )
 }

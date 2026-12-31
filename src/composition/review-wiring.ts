@@ -35,6 +35,11 @@ export function wireReview(
     snapshotRunIdGen: randomUUID,
     staffPublicApi: identity.publicApi.people,
     scenarioVoiceAuthority: {
+      authorizeAccount: (tx, { organizationId, actorId }) =>
+        identity.publicApi.accountAdminAuthority.isCurrentAccountAdmin(
+          { organizationId, userId: actorId },
+          tx,
+        ),
       readBrand: portal.publicApi.portal.readCurrentAiReplyBrandProfile,
       appliesTo: aiRuntime.delivery?.review.appliesTo ?? (() => false),
       ...(aiRuntime.delivery

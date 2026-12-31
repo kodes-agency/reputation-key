@@ -3,6 +3,7 @@
 // QueryClient. Only the HTTP edge and the AI assist are faked, and the timers.
 
 import { describe, expect, it, vi } from 'vitest'
+import { createDraftRevisionFence, type DraftEditBase } from '../contracts'
 import type { InboxItemDetailResult } from '#/contexts/reputation/public-api'
 import { installInboxCacheHarness } from '#/contexts/reputation/inbox/ui/page/inbox-cache-test-harness'
 import {
@@ -87,7 +88,11 @@ function serverDraft(initial: Readonly<{ text: string; tag: string | null }>) {
 }
 
 /** A controller wired as the composer is: real commands, a recording AI port. */
-function openComposer(overrides: Partial<ReplyComposerInput> = {}) {
+function openComposer(
+  overrides: Partial<ReplyComposerInput> = {},
+  restoredText?: string,
+  resumeBase?: DraftEditBase,
+) {
   const server = serverDraft({
     text: overrides.initialText ?? SAVED_TEXT,
     tag:
@@ -98,7 +103,12 @@ function openComposer(overrides: Partial<ReplyComposerInput> = {}) {
   replyServer.submitReplyFn.mockResolvedValue({ ...savedReply, status: 'pending' })
   replyServer.deleteReplyFn.mockResolvedValue(DELETED)
   const actions = pane.renderHooks(() =>
-    useReplyActions({ reviewId: REVIEW_ID, reply: savedReply, onReplyChanged: () => {} }),
+    useReplyActions({
+      reviewId: REVIEW_ID,
+      reply: savedReply,
+      resumeBase,
+      onReplyChanged: () => {},
+    }),
   )
   const input: ReplyComposerInput = {
     initialText: SAVED_TEXT,
@@ -111,7 +121,13 @@ function openComposer(overrides: Partial<ReplyComposerInput> = {}) {
     onSubmit: actions.submitReply,
     ...overrides,
   }
-  const controller = createReplyComposerController(input)
+  const controller = createReplyComposerController(
+    input,
+    restoredText
+      ? { text: restoredText, selectedLanguage: input.initialLanguageTag }
+      : undefined,
+    resumeBase,
+  )
   const calls: string[] = []
   const request = vi.fn<ReplyAiPort['request']>(async () => undefined)
   controller.bind({
@@ -132,6 +148,75 @@ const draftCalls = () =>
     ([call]) => call.data,
   )
 const savedTexts = () => draftCalls().map((call) => call.text)
+
+describe('recovery after a detail refresh failed', () => {
+  it('adopts a saved template and can undo back to the recovered words', async () => {
+    const { controller } = openComposer({}, 'Restored words')
+    const template = { text: 'Template words', languageTag: 'en-Latn' }
+    controller.serverDraftUnknown()
+    controller.acceptTemplateDraft(template)
+    controller.adopt(template, 'library_template', {
+      templateId: 'builtin:thanks',
+      title: 'Thanks',
+    })
+    expect(controller.getSnapshot().autosave.status).toBe('saved')
+    expect(controller.getSnapshot().draft.text).toBe(template.text)
+    await controller.retrySave()
+    expect(savedTexts()).toEqual([])
+    controller.undo()
+    expect(controller.getSnapshot().draft.text).toBe('Restored words')
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+    expect(savedTexts()).toEqual(['Restored words'])
+  })
+
+  it('offers an explicit retry of valid restored words, without submitting or writing automatically', async () => {
+    const text = 'Thanks for your feedback. We will follow up.'
+    const { controller } = openComposer({}, text)
+    expect(controller.getSnapshot().autosave.status).toBe('error')
+    expect(savedTexts()).toEqual([])
+    await controller.retrySave()
+    expect(savedTexts()).toEqual([text])
+    expect(controller.getSnapshot().autosave.status).toBe('saved')
+    expect(replyServer.submitReplyFn).not.toHaveBeenCalled()
+  })
+
+  it.each(['Restored words', 'x'.repeat(5000)])(
+    'saves the original wording again before submitting after a recovery (%#)',
+    async (recovered) => {
+      const { controller } = openComposer({}, recovered)
+      controller.typeText(SAVED_TEXT)
+      await controller.submit()
+      expect(savedTexts()).toEqual([SAVED_TEXT])
+      expect(replyServer.submitReplyFn).toHaveBeenCalledOnce()
+    },
+  )
+
+  it.each(['token-1', null])(
+    'retries only the visible text after a failed suggestion with token %s',
+    async (token) => {
+      const { controller } = openComposer()
+      const suggestion = { text: 'Suggested reply', languageTag: 'en-Latn' }
+      replyServer.draftReplyFn.mockRejectedValueOnce(new TypeError('offline'))
+      await expect(controller.acceptAiDraft(suggestion, token)).rejects.toThrow(
+        token ? 'AI draft save failed' : 'Draft autosave failed',
+      )
+      controller.dismissSuggestion()
+      expect(controller.getSnapshot().draft.text).toBe(SAVED_TEXT)
+      await controller.retrySave()
+      expect(savedTexts()).toEqual([suggestion.text, SAVED_TEXT])
+      expect(controller.getSnapshot().autosave.status).toBe('saved')
+    },
+  )
+
+  it('keeps restored words unsaved until the draft is eligible', async () => {
+    const text = 'x'.repeat(5000)
+    const { controller } = openComposer({}, text)
+    expect(controller.getSnapshot().draft.text).toBe(text)
+    expect(controller.getSnapshot().autosave.status).toBe('unsaved')
+    await controller.retrySave()
+    expect(savedTexts()).toEqual([])
+  })
+})
 
 describe('typing', () => {
   it('retires the preview, tells the stream, then moves the revision, once per edit', () => {
@@ -248,6 +333,95 @@ describe('adopting', () => {
 })
 
 describe('submit', () => {
+  it.each(['same', 'recovered'])(
+    'cancels Submit when typing continues in the %s editor during its save',
+    async (editor) => {
+      const base = {
+        revision: { id: savedReply.id, stateRevision: 1 },
+        fence: createDraftRevisionFence(REVIEW_ID),
+        editor: 0,
+      }
+      const original = openComposer({}, undefined, base)
+      const first = Promise.withResolvers<unknown>()
+      replyServer.draftReplyFn.mockReturnValueOnce(first.promise)
+      original.controller.typeText('Earlier wording.')
+      const submitting = original.controller.submit()
+      await pane.settle()
+      expect(savedTexts()).toEqual(['Earlier wording.'])
+      let { controller } = original
+      if (editor === 'recovered') {
+        original.disconnect()
+        controller = openComposer({}, 'Earlier wording.', {
+          ...base,
+          editor: 1,
+        }).controller
+      }
+      controller.typeText('Updated during save.')
+      first.resolve({ ...savedReply, text: 'Earlier wording.', stateRevision: 2 })
+      await submitting
+      expect(replyServer.submitReplyFn).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+      expect(savedTexts()).toEqual(['Earlier wording.', 'Updated during save.'])
+      expect(draftCalls()[1]).toMatchObject({
+        expectedReply: { id: savedReply.id, stateRevision: 2 },
+      })
+    },
+  )
+  it('identifies the draft on screen even when submitting without editing', async () => {
+    const { controller } = openComposer()
+    await controller.submit()
+    expect(savedTexts()).toEqual([])
+    expect(replyServer.submitReplyFn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          expectedReply: { id: savedReply.id, stateRevision: 1 },
+        }),
+      }),
+    )
+  })
+
+  it.each(['typing', 'failed exit save', 'successful exit save'])(
+    'submits only the requested words after an interrupted save (%s)',
+    async (interruption) => {
+      const { controller, disconnect } = openComposer()
+      const first = Promise.withResolvers<unknown>()
+      replyServer.draftReplyFn.mockReturnValueOnce(first.promise)
+      controller.typeText('Earlier wording.')
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+      const requested = 'The wording I want to submit.'
+      controller.typeText(requested)
+      const submitted = controller.submit()
+      const exit = Promise.withResolvers<unknown>()
+      if (interruption === 'typing') controller.typeText('My latest edit.')
+      else {
+        if (interruption === 'failed exit save')
+          replyServer.draftReplyFn.mockRejectedValueOnce(new TypeError('offline'))
+        else replyServer.draftReplyFn.mockReturnValueOnce(exit.promise)
+        disconnect()
+      }
+      first.resolve({ ...savedReply, text: 'Earlier wording.', stateRevision: 2 })
+      if (interruption === 'successful exit save') {
+        await pane.settle()
+        expect(replyServer.submitReplyFn).not.toHaveBeenCalled()
+        exit.resolve({ ...savedReply, text: requested, stateRevision: 3 })
+      }
+      await submitted
+      if (interruption === 'successful exit save') {
+        expect(savedTexts()).toEqual(['Earlier wording.', requested])
+        expect(replyServer.submitReplyFn).toHaveBeenCalledOnce()
+        expect(replyServer.submitReplyFn.mock.calls[0]?.[0]).toMatchObject({
+          data: { expectedReply: { id: savedReply.id, stateRevision: 3 } },
+        })
+      } else {
+        expect(replyServer.submitReplyFn).not.toHaveBeenCalled()
+      }
+      if (interruption === 'typing') {
+        await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+        expect(savedTexts()).toEqual(['Earlier wording.', 'My latest edit.'])
+      }
+    },
+  )
+
   it('saves the typed text first and submits once, with that draft', async () => {
     const { controller } = openComposer()
 
@@ -256,6 +430,9 @@ describe('submit', () => {
 
     expect(savedTexts()).toEqual(['Thanks for the kind words.'])
     expect(replyServer.submitReplyFn).toHaveBeenCalledTimes(1)
+    expect(replyServer.submitReplyFn.mock.calls[0]?.[0]).toMatchObject({
+      data: { expectedReply: { id: savedReply.id, stateRevision: 2 } },
+    })
   })
 
   it('waits for a save in flight and does not save the same text twice', async () => {

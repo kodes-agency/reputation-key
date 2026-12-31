@@ -17,7 +17,7 @@ import type { PrintSavedWording } from '#/shared/domain/portal-print-wording'
 import type {
   ImmersiveBrandProfile,
   ImmersiveHeroReference,
-  ImmersivePortalPublicationConfiguration,
+  ImmersiveSnapshotConfiguration,
 } from '../domain/portal-publication-snapshot'
 
 export type PortalPrintKitLook = Readonly<{
@@ -77,7 +77,7 @@ const lookOf = (brand: ImmersiveBrandProfile): PortalPrintKitLook => ({
 /** The print from what the live Immersive Hub version published. */
 export function printKitContextOfLive(
   portalName: string,
-  configuration: ImmersivePortalPublicationConfiguration,
+  configuration: ImmersiveSnapshotConfiguration,
 ): PortalPrintKitContext {
   return {
     portalName,
@@ -104,6 +104,8 @@ export type PortalPrintKitLastPrint = Readonly<{
 
 /** What the browser is given: the same facts, with each image as a same-origin path. */
 export type PortalPrintKitView = Readonly<{
+  /** Present on the current reader. A previous client can still display a kit without it. */
+  liveVersion?: number
   personal?: boolean
   portalId: string
   /** The final kit's memory of the last print; null for a Portal never printed. */

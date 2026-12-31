@@ -6,6 +6,8 @@ import type { OrganizationId, PropertyId } from '#/shared/domain/ids'
 export type AttentionCounts = Readonly<{
   overdue: number
   itemsToTriage: number
+  /** Included in itemsToTriage. Only exposed to readers of private feedback. */
+  privateFeedback?: number
   escalated: number
   goalsBehindPace: number
   /** Distinct Inbox-source anchors plus goals behind pace. */

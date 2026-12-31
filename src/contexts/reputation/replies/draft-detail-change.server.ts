@@ -607,13 +607,11 @@ function planPublishedEdit(input: PublishedDetailEditInput): Readonly<{
   const removed = mergeRanges(
     remapped.filter((block) => affected.has(block.id)).flatMap((block) => block.ranges),
   )
-  const applied =
-    removed.length === 0
-      ? unchangedText(edited)
-      : applyTextEdits(
-          edited,
-          removed.map((range) => ({ ...range, insert: [] })),
-        )
+  // The publish command trims even when the editor removed no detail ranges.
+  const applied = applyTextEdits(
+    edited,
+    removed.map((range) => ({ ...range, insert: [] })),
+  )
   const resultText = applied.text.join('')
   if (resultText === '') return blocked('empty_result')
   if (replyCommentProblem(resultText) !== null) return blocked('unsendable')
@@ -626,7 +624,7 @@ function planPublishedEdit(input: PublishedDetailEditInput): Readonly<{
     preview: {
       status: 'ready',
       resultText,
-      unchanged: resultText === input.publishedText,
+      unchanged: resultText === input.publishedText.trim(),
       groups,
       removalBlockIds: [...affected],
       removed,
@@ -681,6 +679,7 @@ export function commitPublishedDetailEdit(
     text: preview.resultText,
     unchanged: preview.unchanged,
     manual: !preview.unchanged,
-    blocks: preview.unchanged ? [...input.blocks] : survivors,
+    // Restoring older padded text shifts the ranges even for the same words.
+    blocks: preview.resultText === input.publishedText ? [...input.blocks] : survivors,
   }
 }

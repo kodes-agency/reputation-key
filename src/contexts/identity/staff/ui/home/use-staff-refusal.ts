@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import { invalidateShellContext } from '#/shared/queries/shell-context-cache'
@@ -20,9 +20,11 @@ export function watchStaffRefusals(client: QueryClient, leave: () => void) {
 export function useStaffRefusal() {
   const client = useQueryClient()
   const router = useRouter()
+  const [refused, setRefused] = useState(false)
   useEffect(
     () =>
       watchStaffRefusals(client, () => {
+        setRefused(true)
         void router.invalidate({
           filter: (match) =>
             match.routeId === '/my' || match.routeId === '/_authenticated/my-code',
@@ -30,4 +32,5 @@ export function useStaffRefusal() {
       }),
     [client, router],
   )
+  return refused
 }

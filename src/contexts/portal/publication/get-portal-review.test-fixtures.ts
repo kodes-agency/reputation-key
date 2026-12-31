@@ -17,8 +17,6 @@ import type {
   PortalHistoryRepository,
   PortalPageEditRow,
 } from '../workspace/portal-history-repository.port.server'
-import type { PortalExperienceRepository } from '../editor/portal-experience-repository.port.server'
-import type { PortalLinkRepository } from '../links/portal-link-repository.port.server'
 import type {
   PortalPendingContentChange,
   PortalPublicationRepository,
@@ -172,6 +170,7 @@ export async function setup(options: Options = {}) {
     loadWorkingCopyWithLook: vi.fn(async () => ({
       source: source(options.workingCopy),
       lookSources: options.lookSources ?? PROPERTY_LOOK_SOURCES,
+      omittedLinks: [],
     })),
     getCursor: vi.fn(async () => ({
       nextSnapshotVersion: options.nextVersion ?? 5,
@@ -195,34 +194,8 @@ export async function setup(options: Options = {}) {
       return found
     }),
   }
-  const portalLinkRepo = {
-    listAllLinks: async () => [],
-    listLinkTexts: async () => [],
-  } as unknown as PortalLinkRepository
-  const experienceRepo = {
-    getPropertyExperience: async () => ({
-      profile: null,
-      content: [
-        {
-          id: 'content-en',
-          organizationId: portal.organizationId,
-          propertyId: portal.propertyId,
-          locale: 'en',
-          title: 'Avela',
-          shortDescription: 'Avela description',
-          version: 1,
-          updatedBy: userId('georgi'),
-          createdAt: NOW,
-          updatedAt: NOW,
-        },
-      ],
-    }),
-    listPortalOverrides: async () => [],
-  } as unknown as PortalExperienceRepository
   const deps = {
     portalRepo,
-    portalLinkRepo,
-    experienceRepo,
     publicationRepo,
     historyRepo,
     actorDirectory,

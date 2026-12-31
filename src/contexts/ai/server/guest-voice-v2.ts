@@ -29,6 +29,9 @@ import { requireSameGuestVoiceReader } from './guest-voice-reader.server'
 const getGuestVoiceV2Dto = z.strictObject({
   propertyId: z.uuid(),
   range: z.enum(GUEST_VOICE_RANGES),
+  dates: z
+    .strictObject({ startLocalDate: z.iso.date(), endLocalDate: z.iso.date() })
+    .optional(),
   contract: z.literal(GUEST_VOICE_CONTRACT).optional(),
 })
 
@@ -62,6 +65,7 @@ export const getGuestVoiceV2Fn = createServerFn({ method: 'GET' })
             propertyId: id,
             actor: context,
             range: guestVoiceReadRange(data.range),
+            dates: data.dates,
             links,
           })
           const releasable = await releasableGuestVoicePage(page, links)
@@ -71,6 +75,7 @@ export const getGuestVoiceV2Fn = createServerFn({ method: 'GET' })
           return assertGuestVoicePage(releasable, {
             propertyId: data.propertyId,
             range: data.range,
+            dates: data.dates,
           })
         } catch (error) {
           // The use case authorizes the reader for the Property itself.

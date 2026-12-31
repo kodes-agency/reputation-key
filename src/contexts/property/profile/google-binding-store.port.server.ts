@@ -1,4 +1,5 @@
 import type { Tx } from '#/shared/outbox/commit'
+import type { GoogleImportInitiatorLocks } from '#/shared/db/google-connection-binding-authority'
 import type { GoogleConnectionId, OrganizationId, PropertyId } from '#/shared/domain/ids'
 import type { Property } from '../domain/types'
 import type { GoogleBindingState } from '../domain/google-binding-contract'
@@ -56,6 +57,7 @@ export type PropertyGoogleBindingErrorCode =
   | 'property_deleted'
   | 'invalid_binding'
   | 'connection_unavailable'
+  | 'authorization_changed'
   | 'location_already_bound'
   | 'active_binding_conflict'
   | 'stale_binding'
@@ -82,6 +84,13 @@ export type PropertyOperationCommit = Readonly<{
   replayed: boolean
   tombstone: boolean
 }>
+
+export type ImportGrant = GoogleImportInitiatorLocks &
+  Readonly<{
+    organizationId: OrganizationId
+    expectedLifecycleVersion: number
+    expectedAccessVersion: number
+  }>
 
 export type PropertyGoogleBindingStore = Readonly<{
   refreshPrimaryCategory: (
@@ -126,34 +135,34 @@ export type PropertyGoogleBindingStore = Readonly<{
     now: Date,
   ) => Promise<void>
   createBoundProperty: (
-    input: Readonly<{
-      organizationId: OrganizationId
-      idempotencyKey: string
-      property: Property
-      now: Date
-    }>,
+    input: ImportGrant &
+      Readonly<{
+        idempotencyKey: string
+        property: Property
+        now: Date
+      }>,
   ) => Promise<PropertyOperationCommit>
   relink: (
-    input: Readonly<{
-      organizationId: OrganizationId
-      propertyId: PropertyId
-      idempotencyKey: string
-      connectionId: GoogleConnectionId
-      accountId: string
-      locationId: string
-      profile: Readonly<{
-        name: string
-        address: string | null
-        timezone: string
-        confirmedBy: string
-        googleReviewUri?: string | null
-        /** Google's display name for the location's primary category, as discovery read it. */
-        googlePrimaryCategory?: string | null
-      }>
-      expectedSourceEpoch: number
-      expectedProfileVersion: number
-      now: Date
-    }>,
+    input: ImportGrant &
+      Readonly<{
+        propertyId: PropertyId
+        idempotencyKey: string
+        connectionId: GoogleConnectionId
+        accountId: string
+        locationId: string
+        profile: Readonly<{
+          name: string
+          address: string | null
+          timezone: string
+          confirmedBy: string
+          googleReviewUri?: string | null
+          /** Google's display name for the location's primary category, as discovery read it. */
+          googlePrimaryCategory?: string | null
+        }>
+        expectedSourceEpoch: number
+        expectedProfileVersion: number
+        now: Date
+      }>,
   ) => Promise<PropertyOperationCommit>
   disconnect: (
     input: Readonly<{

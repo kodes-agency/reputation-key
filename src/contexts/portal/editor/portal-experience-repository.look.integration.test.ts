@@ -127,7 +127,7 @@ async function pendingRows() {
   const { rows } = await query(
     `SELECT portal_id::text AS portal_id, change_kind, change_key, source_version
      FROM portal_pending_content_changes WHERE organization_id = $1
-     ORDER BY portal_id, change_kind, change_key`,
+     ORDER BY portal_id, change_kind, change_key, changed_at, source_version`,
     [ORG_A],
   )
   return rows as ReadonlyArray<{

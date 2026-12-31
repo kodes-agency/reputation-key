@@ -79,8 +79,13 @@ test.describe('Critical workflow: Members access', () => {
     // Notices the manager already holds, so the wait below can only be met by this grant's.
     const priorManager = await getUserByEmail(seed.zeroPropertyManagerEmail)
     if (!priorManager) throw new Error('the seeded zero-property manager is missing')
-    const noticesBefore = new Set(
-      (await getNotificationsForUser(priorManager.id)).map((row) => String(row.id)),
+    // A repeat grant may add to an existing unread notice instead of inserting
+    // another row. An unchanged notice must never satisfy this wait.
+    const noticesBefore = new Map(
+      (await getNotificationsForUser(priorManager.id)).map((row) => [
+        String(row.id),
+        Number(row.coalesced_count),
+      ]),
     )
 
     // Grant the seeded Property through the sheet.
@@ -124,7 +129,8 @@ test.describe('Critical workflow: Members access', () => {
           (await getNotificationsForUser(zero.id)).find(
             (row) =>
               row.type === 'account.organization_property_access_changed' &&
-              !noticesBefore.has(String(row.id)),
+              (!noticesBefore.has(String(row.id)) ||
+                Number(row.coalesced_count) > (noticesBefore.get(String(row.id)) ?? 0)),
           ) ?? null,
         {
           timeoutMs: 30_000,
@@ -145,7 +151,7 @@ test.describe('Critical workflow: Members access', () => {
         },
       )
 
-      // Revoke it again through the same sheet.
+      // A manager must retain one property. Move them to a different one.
       await page.reload()
       await waitForHydration(page)
       await openEditAccess(page, managerRow)
@@ -156,14 +162,21 @@ test.describe('Critical workflow: Members access', () => {
       })
       await expect(propertyBox).toBeChecked()
       await propertyBox.click()
+      await expect(sheet.getByRole('button', { name: 'Save access' })).toBeDisabled()
+      const [other] = await dbQuery<{ name: string }>(
+        'SELECT name FROM properties WHERE organization_id = $1 AND id <> $2 AND deleted_at IS NULL ORDER BY id LIMIT 1',
+        [seed.organizationId, seed.propertyId],
+      )
+      if (!other) throw new Error('A second workspace property is required')
+      await sheet.getByRole('checkbox', { name: other.name, exact: true }).click()
       await expect(sheet.getByText(/^Removes access to .+ loses its Inbox/)).toBeVisible()
       await clickWhenReady(sheet.getByRole('button', { name: 'Save access' }))
       await expect(page.getByText('Access updated')).toBeVisible()
-      await expect(managerRow.getByText('No properties')).toBeVisible()
+      await expect(managerRow.getByText(other.name)).toBeVisible()
 
       // The manager no longer works it.
       await managerPage.goto('/dashboard')
-      await expect(managerPage.getByText('No properties yet')).toBeVisible({
+      await expect(managerPage.getByText(other.name).first()).toBeVisible({
         timeout: 15_000,
       })
       await expect(managerPage.getByText(seed.propertyName, { exact: true })).toHaveCount(

@@ -200,7 +200,7 @@ export type {
 } from './response-targets/policy.store.port.server'
 export type { PrivateFeedbackHandlingOutcome } from './domain/feedback-handling'
 export type { InboxPriority } from './domain/inbox-priority'
-export type { InboxRevisionConflictResult } from './domain/inbox-errors'
+export { isInboxError, type InboxRevisionConflictResult } from './domain/inbox-errors'
 
 // The detail result (includes the review reply) — used by the client detail
 // state. See the get-inbox-item-detail use case.

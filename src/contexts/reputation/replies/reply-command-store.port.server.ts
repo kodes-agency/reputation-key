@@ -21,8 +21,8 @@
 // approval return null while the reply's AI draft binding is stale. So does
 // the claim (once the text has been claimed, a closed adoption window alone
 // no longer counts), and it withdraws the reply it refuses. A rejection and a
-// retry never read the binding and change no authorship; an edit records the
-// reply as human-authored. A write that puts the text forward (submit, and an
+// retry never read the binding and change no authorship. Only changed wording
+// ends adoption. A write that puts the text forward (submit, and an
 // authorization: approval, retry, edit) also compares the reply's state
 // revision, so the text it submits or authorizes is the text of the reply it
 // was given, and not what the AI draft purge has left of it since.
@@ -54,6 +54,7 @@ export type ReviewedInput = Readonly<{
 /** The edit-and-republish write: new text + re-authorization in one command. */
 export type EditPublishedReplyCommand = Readonly<{
   reviewed?: ReviewedInput & CommitReplyEdit
+  expectedRemovalRevision?: number
   text: string
   lifecycleEvent: ReviewReplyUpdated
   publicationIntent: ReviewReplyPublicationRequested

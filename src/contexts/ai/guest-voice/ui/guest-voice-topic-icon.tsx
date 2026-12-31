@@ -1,43 +1,27 @@
-import {
-  Users,
-  Clock,
-  CalendarCheck,
-  Sparkles,
-  Utensils,
-  Brush,
-  Wrench,
-  Receipt,
-  Volume2,
-  MapPin,
-  Shield,
-  MessageCircle,
-  type LucideIcon,
-} from 'lucide-react'
 import type { ReviewTopicV3 } from '../contracts'
-const ICONS: Readonly<Record<ReviewTopicV3, LucideIcon>> = {
-  staff_service: Users,
-  speed_waiting: Clock,
-  booking_arrival: CalendarCheck,
-  main_service: Sparkles,
-  food_drink: Utensils,
-  cleanliness: Brush,
-  facilities_equipment: Wrench,
-  price_billing: Receipt,
-  atmosphere_noise: Volume2,
-  location_access: MapPin,
-  safety: Shield,
-  communication: MessageCircle,
-}
+import { useGuestVoice } from './guest-voice-context'
+import { topicPhoto } from './guest-voice-topic-photo'
+
 export function GuestVoiceTopicIcon({
   topic,
+  title,
   row = false,
-}: Readonly<{ topic: ReviewTopicV3; row?: boolean }>) {
-  const Icon = ICONS[topic]
+}: Readonly<{ topic: ReviewTopicV3; title?: string; row?: boolean }>) {
+  const { businessFamily } = useGuestVoice()
+  const photo = topicPhoto(topic, businessFamily, title)
   return (
-    <Icon
+    <img
+      alt=""
       aria-hidden="true"
+      loading="lazy"
+      decoding="async"
+      width={row ? 40 : 24}
+      height={row ? 40 : 24}
+      src={'/customer-voice/' + photo + '.webp'}
       className={
-        row ? 'hidden size-5 shrink-0 text-muted-foreground md:block' : 'size-4 shrink-0'
+        row
+          ? 'size-8 shrink-0 object-contain md:size-10'
+          : 'size-6 shrink-0 object-contain'
       }
     />
   )

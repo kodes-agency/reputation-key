@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { DialogCancel, DialogFooter } from '#/components/ui/dialog'
 import { Field, FieldError, FieldLabel } from '#/components/ui/field'
@@ -8,7 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '#/components/ui/select'
-import { DialogErrorBanner } from '#/components/forms/dialog-error-banner'
+import { FormErrorBanner } from '#/components/forms/form-error-banner'
 import { submitHandler } from '#/components/forms/form-submit'
 import { FormTextarea } from '#/components/forms/form-textarea'
 import { SubmitButton } from '#/components/forms/submit-button'
@@ -22,11 +23,18 @@ export type FeedbackHandlingDecision = Readonly<{
   internalNote: string | null
 }>
 
+export type FeedbackDraftChange = (
+  values: Readonly<{ outcome?: PrivateFeedbackHandlingOutcome; internalNote: string }>,
+) => void
+
 type Props = Readonly<{
   mode: 'mark' | 'correct'
   initialOutcome?: PrivateFeedbackHandlingOutcome
   initialNote?: string | null
+  onDraftChange?: FeedbackDraftChange
   mutation: Readonly<{ isPending: boolean; error: unknown }>
+  blockedReason?: string
+  retryRead?: ReactNode
   onConfirm: (decision: FeedbackHandlingDecision) => Promise<unknown>
 }>
 
@@ -36,8 +44,18 @@ export function FeedbackHandlingForm(props: Props) {
       outcome: props.initialOutcome ?? '',
       internalNote: props.initialNote ?? '',
     },
+    listeners: {
+      onChange: ({ formApi }) => {
+        const { outcome, internalNote } = formApi.state.values
+        props.onDraftChange?.({
+          outcome: outcome ? (outcome as PrivateFeedbackHandlingOutcome) : undefined,
+          internalNote,
+        })
+      },
+    },
     validators: { onSubmit: feedbackHandlingDecisionDto },
     onSubmit: async ({ value }) => {
+      if (props.blockedReason) return
       const parsed = feedbackHandlingDecisionDto.parse(value)
       await props.onConfirm({
         outcome: parsed.outcome,
@@ -104,10 +122,17 @@ export function FeedbackHandlingForm(props: Props) {
           />
         )}
       </form.Field>
-      <DialogErrorBanner error={props.mutation.error} />
+      {/* A read can already be in progress at mount. The dialog owns its own
+          refusal, so every message passed here belongs to this opening. */}
+      <FormErrorBanner error={props.blockedReason ?? props.mutation.error} />
+      {props.retryRead}
       <DialogFooter>
         <DialogCancel />
-        <SubmitButton mutation={props.mutation} form={form}>
+        <SubmitButton
+          mutation={props.mutation}
+          form={form}
+          disabled={!!props.blockedReason}
+        >
           {props.mode === 'mark' ? 'Mark as handled' : 'Save correction'}
         </SubmitButton>
       </DialogFooter>

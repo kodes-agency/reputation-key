@@ -13,14 +13,16 @@ import { propertyIdFromLocation } from '#/components/hooks/use-property-id'
 import { useRenderedLocation } from '#/components/layout/rendered-location'
 
 /**
- * Search carried across a scope change: the queue, filters and sort stay; an
- * item opened under the old scope, and the old scope itself, do not.
+ * Keep the queue, filters and sort. The open item and Customer voice finding
+ * belong to the previous property and must leave with it.
  */
 export function searchAfterInboxScopeChange(search: unknown): Record<string, unknown> {
   if (search === null || typeof search !== 'object') return {}
 
   return Object.fromEntries(
-    Object.entries(search).filter(([key]) => key !== 'itemId' && key !== 'propertyId'),
+    Object.entries(search).filter(
+      ([key]) => key !== 'itemId' && key !== 'propertyId' && key !== 'voice',
+    ),
   )
 }
 

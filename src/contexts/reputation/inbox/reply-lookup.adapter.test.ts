@@ -47,10 +47,14 @@ function makeReply(overrides: Partial<ReplyEntityView> = {}): ReplyEntityView {
   }
 }
 
-const setup = (replies: ReadonlyArray<ReplyEntityView>) =>
+const setup = (
+  replies: ReadonlyArray<ReplyEntityView>,
+  getCurrentGoogleReplyByReviewId: ReplyLookupSource['getCurrentGoogleReplyByReviewId'] = async () =>
+    null,
+) =>
   createReplyLookupAdapter({
     findByReviewId: async () => replies,
-    getCurrentGoogleReplyByReviewId: async () => null,
+    getCurrentGoogleReplyByReviewId,
     findMilestonesByReviewIds: async () => [],
     findCurrentGoogleReplyHeadsByReviewIds: async () => [],
     findStatesByReviewIds: async () => [],
@@ -88,6 +92,7 @@ describe('getEffectiveReplyByReviewId', () => {
     const adapter = createReplyLookupAdapter({
       findByReviewId: async () => [],
       getCurrentGoogleReplyByReviewId: async () => ({
+        state: 'live',
         id: 'observation-1',
         reviewId: REVIEW,
         organizationId: ORG,
@@ -117,30 +122,81 @@ describe('getEffectiveReplyByReviewId', () => {
     })
   })
 
-  it('keeps the internal reply when the current Google observation confirms it', async () => {
-    const internal = makeReply({ id: replyId('internal-1') })
-    const adapter = createReplyLookupAdapter({
-      findByReviewId: async () => [internal],
-      getCurrentGoogleReplyByReviewId: async () => ({
+  it.each(['direct', 'carried', 'replacement'])(
+    'recognises ownership of a %s Google reply',
+    async (kind) => {
+      const internal = makeReply({ id: replyId('internal-1') })
+      const adapter = setup([internal], async () => ({
+        state: 'live',
         id: 'observation-1',
         reviewId: REVIEW,
         organizationId: ORG,
         text: internal.text,
         observationRevision: 2,
-        provenance: 'repkey_confirmed',
-        matchedReplyId: internal.id,
+        provenance: kind === 'direct' ? 'repkey_confirmed' : 'external_or_unknown',
+        matchedReplyId: kind === 'direct' ? internal.id : null,
+        carriedReplyId: kind === 'carried' ? internal.id : null,
         providerUpdatedAt: NOW,
         observedAt: NOW,
-      }),
-      findMilestonesByReviewIds: async () => [],
-      findCurrentGoogleReplyHeadsByReviewIds: async () => [],
-      findStatesByReviewIds: async () => [],
-      findReviewIdsByReplyStage: async () => [],
-    })
+      }))
 
+      const result = await adapter.getEffectiveReplyByReviewId(REVIEW, ORG)
+      if (kind === 'replacement') {
+        expect(result).toMatchObject({
+          kind: 'google_observation',
+          source: 'google_sync',
+        })
+      } else {
+        expect(result).toEqual({ kind: 'reply', ...internal })
+      }
+    },
+  )
+
+  it.each(['direct', 'carried'])(
+    'returns the %s live wording alongside a replacement draft',
+    async (kind) => {
+      const draft = makeReply({
+        status: 'draft',
+        text: 'Replacement',
+        publishedAt: null,
+        publicationState: null,
+      })
+      const adapter = setup([draft], async () => ({
+        state: 'live',
+        id: 'public-answer',
+        reviewId: REVIEW,
+        organizationId: ORG,
+        text: 'Still live',
+        observationRevision: 3,
+        provenance: kind === 'direct' ? 'repkey_confirmed' : 'external_or_unknown',
+        matchedReplyId: kind === 'direct' ? draft.id : null,
+        carriedReplyId: kind === 'carried' ? draft.id : null,
+        providerUpdatedAt: NOW,
+        observedAt: NOW,
+      }))
+
+      await expect(
+        adapter.getEffectiveReplyByReviewId(REVIEW, ORG),
+      ).resolves.toMatchObject({
+        kind: 'reply',
+        status: 'draft',
+        text: 'Replacement',
+        liveGoogleReply: { kind: 'google_observation', text: 'Still live' },
+      })
+    },
+  )
+
+  it('keeps the editable internal reply and tells the pane Google no longer shows it', async () => {
+    const internal = makeReply()
+    const adapter = setup([internal], async () => ({
+      state: 'absent',
+      observationRevision: 7,
+    }))
     await expect(adapter.getEffectiveReplyByReviewId(REVIEW, ORG)).resolves.toEqual({
       kind: 'reply',
       ...internal,
+      googleReplyAbsent: true,
+      googleReplyRemovalRevision: 7,
     })
   })
 })

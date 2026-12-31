@@ -6,17 +6,21 @@ import { cn } from '#/shared/class-names/utils'
 type InlineLinkOptions = Readonly<{
   /** Underlined on hover (the default), or always, for a link inside a sentence. */
   underline?: 'hover' | 'always'
+  /** An independent action gets its own full-height phone target. */
+  standalone?: boolean
   className?: string
 }>
 
 /** The class list of a link set in a sentence, for an anchor that is not a router link. */
 function inlineLinkClass({
   underline = 'hover',
+  standalone = false,
   className,
 }: InlineLinkOptions = {}): string {
   return cn(
     'font-medium text-link underline-offset-4 focus-ring',
     underline === 'always' ? 'underline' : 'hover:underline',
+    standalone && 'inline-block wrap-anywhere max-md:min-h-(--control-touch) max-md:py-3',
     className,
   )
 }
@@ -24,12 +28,13 @@ function inlineLinkClass({
 function InlineAnchor({
   className,
   underline,
+  standalone,
   ...props
-}: React.ComponentProps<'a'> & Pick<InlineLinkOptions, 'underline'>) {
+}: React.ComponentProps<'a'> & Pick<InlineLinkOptions, 'underline' | 'standalone'>) {
   return (
     <a
       data-slot="inline-link"
-      className={inlineLinkClass({ underline, className })}
+      className={inlineLinkClass({ underline, standalone, className })}
       {...props}
     />
   )

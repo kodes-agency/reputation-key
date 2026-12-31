@@ -4,6 +4,7 @@
 // fetches the URL from the server (state signed server-side) and redirects to Google;
 // disconnect revokes the connection for this org.
 
+import type { ConnectionUsage } from '../contracts'
 import { Plug } from 'lucide-react'
 import {
   Card,
@@ -26,21 +27,28 @@ type DisconnectInput = Readonly<{ data: Readonly<{ connectionId: string }> }>
 
 type Props = Readonly<{
   connections: readonly GoogleConnectionDto[]
+  usage?: readonly ConnectionUsage[] | null | undefined
   connectGoogle: Action<ConnectInput, { url: string }>
   disconnectGoogle: Action<DisconnectInput, { connection: GoogleConnectionDto }>
 }>
 
 export function IntegrationsSettingsPage({
   connections,
+  usage,
   connectGoogle,
   disconnectGoogle,
 }: Props) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle as="h2">Google Business Profile</CardTitle>
+        <CardTitle as="h2">
+          {connections.length
+            ? `${connections.filter((account) => account.status === 'active').length} connected`
+            : 'Google Business Profile'}
+        </CardTitle>
         <CardDescription>
-          Connect Google accounts to import reviews and business locations.
+          Disconnecting an account affects every property that uses it. To remove one
+          property, archive it first in its own settings.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -58,6 +66,11 @@ export function IntegrationsSettingsPage({
                 <GoogleConnectionSettingsRow
                   key={connection.id}
                   connection={connection}
+                  usage={
+                    usage === null
+                      ? null
+                      : usage?.filter((row) => row.account === connection.id)
+                  }
                   getAuthUrl={connectGoogle}
                   authorizationPending={connectGoogle.isPending}
                   disconnectPending={disconnectGoogle.isPending}

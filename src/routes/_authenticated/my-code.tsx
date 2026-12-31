@@ -8,6 +8,6 @@ export const Route = createFileRoute('/_authenticated/my-code')({
   staticData: { page: { title: 'My code', tier: 'narrow' } },
   beforeLoad: async ({ location, context }) => {
     const { staffHomeEntry } = await import('../-staff-home-entry')
-    return staffHomeEntry(location.href, context?.queryClient)
+    return staffHomeEntry(location.href, context?.queryClient, 'embedded')
   },
 })

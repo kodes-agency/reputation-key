@@ -348,9 +348,9 @@ export function watchBrowserFailures(tab: StaleTab, target: FailureTarget): () =
  * person came back (or the network did, which reads everything again too), and
  * which form controls they changed. A search is left out: the address keeps it.
  * Captured, so a control that stops its event's propagation is still counted. The
- * signed-in app's layout calls this: a guest's page holds what they did in the
- * page, and its failures draw no panel to get stuck on, so it waits for its next
- * navigation. Returns the undo.
+ * signed-in app's layout calls this. A guest may have an unsent note, so the
+ * guest page waits for a navigation or an explicit retry of a failed read.
+ * Returns the undo.
  */
 export function watchPerson(tab: StaleTab, target: PersonTarget): () => void {
   const onVisibility = (): void => {
@@ -391,10 +391,15 @@ export const staleTab: StaleTab = createStaleTab({
   later: (run, ms) => void setTimeout(run, ms),
   dialogOpen: () =>
     document.querySelector('[role="dialog"], [role="alertdialog"]') !== null,
-  askBeforeLeaving: () =>
-    window.addEventListener('beforeunload', (event) => event.preventDefault(), {
-      once: true,
-    }),
+  askBeforeLeaving: () => {
+    // Chromium checks for a listener after dispatch. A once listener has
+    // already gone by then. Retire this one after the browser has asked.
+    function ask(event: BeforeUnloadEvent) {
+      event.preventDefault()
+      setTimeout(() => window.removeEventListener('beforeunload', ask), 0)
+    }
+    window.addEventListener('beforeunload', ask)
+  },
 })
 
 /** Called once by the browser entry, before the page hydrates. */

@@ -1,3 +1,4 @@
+import { detailTargetKey } from '#/contexts/ai/guest-voice/ui/guest-voice-detail-navigation'
 import { isReviewTopicV3 } from '#/shared/analysis/review-topic-taxonomy'
 import type { GuestVoiceDetailTarget } from '#/contexts/ai/public-api'
 import type { GuestVoiceDetailSearch as Search } from './-guest-voice-search'
@@ -17,9 +18,14 @@ const reason = (
 export function guestVoiceDetailTarget(search: Search): GuestVoiceDetailTarget | null {
   const [kind, value, qualifier, extra] = search.detail?.split(':') ?? []
   if (extra !== undefined) return null
-  if (kind === 'concern' && (value === 'other' || uuid(value)) && reason(qualifier))
+  if (
+    (kind === 'concern' || kind === 'open') &&
+    (value === 'other' || uuid(value)) &&
+    reason(qualifier)
+  )
     return {
       kind: 'concern',
+      ...(kind === 'open' ? { openOnly: true as const } : {}),
       issueId: value === 'other' ? null : value,
       reason: qualifier,
     }
@@ -34,9 +40,5 @@ export function guestVoiceDetailTarget(search: Search): GuestVoiceDetailTarget |
   return null
 }
 export function guestVoiceDetailParams(target: GuestVoiceDetailTarget | null): Search {
-  if (!target) return { detail: undefined }
-  if (target.kind === 'topic') return { detail: `topic:${target.topic}` }
-  if (target.kind === 'issue')
-    return { detail: `issue:${target.issueId}:${target.sense}` }
-  return { detail: `concern:${target.issueId ?? 'other'}:${target.reason}` }
+  return { detail: target ? detailTargetKey(target) : undefined }
 }

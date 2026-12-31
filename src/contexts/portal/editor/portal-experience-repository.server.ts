@@ -99,6 +99,8 @@ function displayNameOnlyProfile(displayName: string): BrandProfileFields {
 function lookOfRow(row: typeof propertyPortalBrandProfiles.$inferSelect): PropertyLook {
   const profile = profileFromRow(row)
   return {
+    guestLayout: row.guestLayout,
+    ratingQuestion: row.ratingQuestion,
     primaryColor: profile.primaryColor,
     backgroundColor: profile.backgroundColor,
     textColor: profile.textColor,
@@ -143,6 +145,8 @@ function withLockedProfile<T>(
 type LookColumns = Partial<
   Pick<
     ProfileRow,
+    | 'guestLayout'
+    | 'ratingQuestion'
     | 'primaryColor'
     | 'backgroundMode'
     | 'backgroundColor'
@@ -419,8 +423,10 @@ export const createPortalExperienceRepository = (
         const before = lookOfRow(current)
         const after: PropertyLook = {
           ...before,
-          primaryColor: look.primaryColor,
-          backgroundMode: look.backgroundMode,
+          guestLayout: look.guestLayout ?? current.guestLayout,
+          ratingQuestion: look.ratingQuestion ?? current.ratingQuestion,
+          primaryColor: look.primaryColor ?? before.primaryColor,
+          backgroundMode: look.backgroundMode ?? before.backgroundMode,
           backgroundColor: look.backgroundColor ?? before.backgroundColor,
           wordmark: look.wordmark === undefined ? before.wordmark : look.wordmark,
         }
@@ -429,6 +435,8 @@ export const createPortalExperienceRepository = (
           input,
           current,
           {
+            guestLayout: after.guestLayout,
+            ratingQuestion: after.ratingQuestion,
             primaryColor: after.primaryColor,
             backgroundMode: after.backgroundMode,
             backgroundColor: after.backgroundColor,

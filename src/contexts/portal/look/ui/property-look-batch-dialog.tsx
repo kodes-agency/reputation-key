@@ -56,6 +56,7 @@ export function PropertyLookBatchDialog({
   })
   const { run } = batch
   const isPublishing = run.status === 'publishing'
+  const rechecking = run.status === 'done' && batch.checking
   // What a run left stays on screen while a retry is in flight.
   const shown =
     run.status === 'done' ? run : run.status === 'publishing' ? run.previous : null
@@ -65,16 +66,19 @@ export function PropertyLookBatchDialog({
     <Dialog
       open
       // Closing in the middle of a publish would hide what it did.
-      busy={isPublishing}
+      busy={isPublishing || rechecking}
       onOpenChange={(open) => (open ? undefined : onClose())}
     >
-      <DialogContent size="lg" aria-busy={batch.rows === null || isPublishing}>
+      <DialogContent
+        size="lg"
+        aria-busy={batch.rows === null || isPublishing || rechecking}
+      >
         <DialogHeader>
           <DialogTitle>Review &amp; publish {portalsOf(live.length)}</DialogTitle>
           <DialogDescription>
             {shown !== null
               ? 'Here is what happened to each portal.'
-              : 'Publishing sends a portal’s whole saved draft live as a new version: the new look, and anything else saved on it. Portals with other draft edits start unticked. Printed codes keep working.'}
+              : 'Publishing includes saved edits beyond the look. Only portals with look changes alone start ticked. Printed codes keep working.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -109,7 +113,12 @@ export function PropertyLookBatchDialog({
         ) : (
           <>
             <p className="text-sm text-muted-foreground">
-              {describeBatchSummary(totalsOf(batch.rows.map((item) => item.entry)))}
+              {run.status === 'reviewing' && run.previous
+                ? 'Checked again. Only unchanged drafts still waiting to go live are selected. Review the list before publishing.'
+                : describeBatchSummary(
+                    totalsOf(batch.rows.map((item) => item.entry)),
+                    batch.hasChoices ? batch.publishable.length : undefined,
+                  )}
             </p>
             <BatchReviewRows
               propertyId={propertyId}
@@ -128,14 +137,18 @@ export function PropertyLookBatchDialog({
                 <Button
                   type="button"
                   variant="outline"
-                  pending={isPublishing}
-                  pendingLabel="Publishing…"
-                  onClick={() => void batch.retry()}
+                  pending={isPublishing || rechecking}
+                  pendingLabel={rechecking ? 'Checking…' : 'Publishing…'}
+                  onClick={() => void batch.recheck()}
                 >
-                  {`Try ${batch.retryable.length === 1 ? 'it' : 'them'} again`}
+                  Recheck portals
                 </Button>
               ) : null}
-              <Button type="button" disabled={isPublishing} onClick={onClose}>
+              <Button
+                type="button"
+                disabled={isPublishing || rechecking}
+                onClick={onClose}
+              >
                 Done
               </Button>
             </>
@@ -146,7 +159,7 @@ export function PropertyLookBatchDialog({
                 type="button"
                 pending={isPublishing}
                 pendingLabel="Publishing…"
-                disabled={batch.publishable.length === 0}
+                disabled={batch.publishable.length === 0 || batch.checking}
                 onClick={() => void batch.publish()}
               >
                 {batch.publishable.length === 0

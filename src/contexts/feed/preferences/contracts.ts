@@ -96,35 +96,50 @@ export const notificationPreferenceCategory = z.enum([
 
 const notificationChannel = z.enum(['in_app', 'email'])
 
-/**
- * One (Property, category, channel) row: whether it is delivered, and how
- * often. Quiet hours and the urgent bypass are no longer here — they are the
- * person's, saved through `notificationQuietHoursDto` (ADR 0046, amended
- * 2026-09-23).
- *
- * `applyToAllProperties` makes the same answer the person's default for every
- * Property they have and every Property they are given next.
- */
+// A personal default names no Property. A Property edit can also promote
+// that one answer to a default, leaving all other overrides alone.
+const preferenceFields = {
+  category: notificationPreferenceCategory,
+  channel: notificationChannel,
+  enabled: z.boolean(),
+  cadence: z.enum(['immediate', 'daily']),
+  /**
+   * Low ratings only, and required there: the highest rating this channel
+   * is on for ("N★ or lower"). Refused for every other category.
+   */
+  maxRating: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).optional(),
+}
+
+const validThreshold = (value: { category: string; maxRating?: number }) =>
+  (value.category === 'low_ratings') === (value.maxRating !== undefined)
+const thresholdMessage = 'Choose how low a rating to be told about, for Low ratings only'
+
 export const updateNotificationPreferenceDto = z
   .object({
     propertyId: z.uuid(),
-    category: notificationPreferenceCategory,
-    channel: notificationChannel,
-    enabled: z.boolean(),
-    cadence: z.enum(['immediate', 'daily']),
-    /**
-     * Low ratings only, and required there: the highest rating this channel
-     * is on for ("N★ or lower"). Refused for every other category.
-     */
-    maxRating: z
-      .union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)])
-      .optional(),
+    ...preferenceFields,
     applyToAllProperties: z.boolean().optional(),
   })
-  .refine(
-    (value) => (value.category === 'low_ratings') === (value.maxRating !== undefined),
-    'Choose how low a rating to be told about, for Low ratings only',
-  )
+  .refine(validThreshold, thresholdMessage)
+
+export const updateNotificationDefaultDto = z
+  .strictObject(preferenceFields)
+  .refine(validThreshold, thresholdMessage)
+
+export type NotificationDefaultInput = z.infer<typeof updateNotificationDefaultDto>
+
+// A reset removes only the reviewed channel. A later mute, unsubscribe or
+// change of default makes the confirmation stale.
+export const resetNotificationPropertyCategoryDto = z.strictObject({
+  propertyId: z.uuid(),
+  category: notificationPreferenceCategory,
+  channel: notificationChannel,
+  preferenceId: z.uuid(),
+  updatedAt: z.iso.datetime(),
+  defaultUpdatedAt: z.iso.datetime().nullable(),
+})
+
+export type NotificationResetInput = z.infer<typeof resetNotificationPropertyCategoryDto>
 
 /**
  * The person's quiet hours and urgent bypass, or one Property's override of
@@ -139,6 +154,14 @@ export const notificationQuietHoursDto = z
   .object({
     propertyId: z.uuid().optional(),
     follow: z.boolean().optional(),
+    reviewed: z
+      .object({
+        updatedAt: z.iso.datetime(),
+        quietHoursStart: quietTime,
+        quietHoursEnd: quietTime,
+        urgentBypassEnabled: z.boolean(),
+      })
+      .optional(),
     quietHoursStart: quietTime.optional(),
     quietHoursEnd: quietTime.optional(),
     urgentBypassEnabled: z.boolean().optional(),
@@ -146,6 +169,10 @@ export const notificationQuietHoursDto = z
   .refine(
     (value) => value.follow !== true || value.propertyId !== undefined,
     'Only a property can follow your quiet hours',
+  )
+  .refine(
+    (value) => (value.follow === true) === (value.reviewed !== undefined),
+    'Review quiet hours and urgent email before following your default',
   )
   // Delivery reads equal times as no quiet hours at all.
   .refine(

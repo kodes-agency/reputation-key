@@ -2,7 +2,6 @@
 // reviews) and the star mix as paired rows. The period you picked is the thick
 // bar on top in one ink, the compared period the thin grey bar below it, each
 // with its count and share printed at its end (VISUAL-SYSTEM §7).
-import { Star } from 'lucide-react'
 import { CheckInSection } from '#/components/ui/check-in-section'
 import { CompareKey } from '#/components/ui/compare-key'
 import { PairedBars } from '#/components/ui/paired-bars'
@@ -25,13 +24,14 @@ export function RatingsRatingBand({ report }: Readonly<{ report: RatingsCheckIn 
     : null
   return (
     <CheckInSection
-      title="How did guests rate you?"
-      icon={<Star aria-hidden="true" className="size-4" />}
-      answer={view.answer}
-      hint={view.hint}
+      title="Reviews by stars"
+      layout="report"
+      answer={view.average === null || comparing ? view.answer : undefined}
+      hint={
+        report.stars.comparison !== null || view.average === null ? view.hint : undefined
+      }
     >
-      <div className="flex flex-col gap-3 py-2">
-        <p className="text-sm font-medium">Reviews by stars</p>
+      <div className="flex flex-col gap-2">
         {key === null ? null : (
           <CompareKey shown={key.shown} compared={key.compared} shape="bar" />
         )}

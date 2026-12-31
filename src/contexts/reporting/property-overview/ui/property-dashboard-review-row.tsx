@@ -49,7 +49,7 @@ export function ReviewRow({
       to="/inbox"
       search={reviewRowSearch(review, propertyId)}
       className={cn(
-        'flex min-h-11 items-center gap-4 rounded-lg border p-3',
+        'flex min-h-11 min-w-0 items-center gap-2 rounded-lg border p-3 sm:gap-4',
         ROW_LINK_SURFACE,
       )}
     >
@@ -58,7 +58,7 @@ export function ReviewRow({
         <Stars rating={review.rating} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm">{review.snippet}</span>
+        <span className="line-clamp-2 text-sm wrap-anywhere">{review.snippet}</span>
         {formatReviewedAt(review.reviewedAt) !== null && (
           <span className="mt-1 block text-xs text-muted-foreground">
             {formatReviewedAt(review.reviewedAt)}

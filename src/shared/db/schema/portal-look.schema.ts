@@ -74,6 +74,15 @@ export const portalLookOverrides = pgTable(
     identityMode: varchar('identity_mode', { length: 8 }).notNull().default('inherit'),
     wordmark: varchar('wordmark', { length: 24 }),
     logoAssetId: uuid('logo_asset_id'),
+    // Each null independently follows the Property's current value.
+    guestLayout: varchar('guest_layout', {
+      length: 16,
+      enum: ['heritage', 'poster', 'studio'],
+    }),
+    ratingQuestion: varchar('rating_question', {
+      length: 16,
+      enum: ['stay', 'visit', 'appointment', 'experience'],
+    }),
     // The Portal's effective look version: what its working copy publishes as
     // `lookVersion`. Moves with every change of what this Portal shows of the look.
     lookVersion: integer('look_version').notNull(),
@@ -148,6 +157,14 @@ export const portalLookOverrides = pgTable(
     check(
       'portal_look_overrides_wordmark_present',
       sql`${t.wordmark} IS NULL OR length(btrim(${t.wordmark})) > 0`,
+    ),
+    check(
+      'portal_look_overrides_layout_valid',
+      sql`${t.guestLayout} IN ('heritage', 'poster', 'studio')`,
+    ),
+    check(
+      'portal_look_overrides_question_valid',
+      sql`${t.ratingQuestion} IN ('stay', 'visit', 'appointment', 'experience')`,
     ),
     check('portal_look_overrides_look_version_positive', sql`${t.lookVersion} >= 1`),
   ],

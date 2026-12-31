@@ -20,6 +20,7 @@ import type {
 import type { GuestPortalCopy } from '#/contexts/guest/page/ui/public-portal/language-packs/guest-copy'
 import {
   ARRIVAL_STATE,
+  previewGoesToGoogle,
   previewStateOptions,
   stateCaption,
   tryAsGuestReducer,
@@ -72,10 +73,8 @@ export function PortalPreviewStage({
   selection,
   phoneScale = PHONE_SCALE,
 }: Props) {
-  const options = previewStateOptions(
-    preview.privateFeedbackThreshold,
-    preview.skipPrivateRating,
-  )
+  const direct = previewGoesToGoogle(preview)
+  const options = previewStateOptions(preview.privateFeedbackThreshold, direct)
   // A threshold change can drop the chosen state; fall back to arrival.
   const chosen = options.find((option) => option.id === stateId) ?? options[0]
   if (chosen === undefined) return null
@@ -96,7 +95,8 @@ export function PortalPreviewStage({
       copy={copy}
       locale={locale}
       hasLanguageChip={hasLanguageChip}
-      state={preview.skipPrivateRating ? { phase: 'direct' } : state}
+      state={direct ? { phase: 'direct' } : state}
+      googleReviewAvailable={preview.googleReviewAvailable}
       onAction={onAction}
       languageSheet={languageSheet}
     />

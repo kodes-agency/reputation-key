@@ -39,6 +39,7 @@ export type PreviewGuestPageProps = Readonly<{
   /** Whether the Portal offers more than one language (one shows no chip). */
   hasLanguageChip: boolean
   state: PreviewPageState
+  googleReviewAvailable: boolean
   onAction?: (action: TryAsGuestAction) => void
   /**
    * The languages to list when the language sheet is drawn open over the page
@@ -53,6 +54,7 @@ export function PreviewGuestPage({
   locale,
   hasLanguageChip,
   state,
+  googleReviewAvailable,
   onAction,
   languageSheet,
 }: PreviewGuestPageProps) {
@@ -60,6 +62,7 @@ export function PreviewGuestPage({
   const hasLinktree = linktree.enabled && links.length > 0
   return (
     <ImmersiveShell
+      presentation={experience.presentation}
       brand={brand}
       heroAlt={{
         value: content.heroAlt.value,
@@ -89,6 +92,7 @@ export function PreviewGuestPage({
       </div>
       <ImmersiveResponseView
         {...responseProps(state, copy, brand.displayName, onAction)}
+        googleReviewAvailable={googleReviewAvailable}
       />
       {hasLinktree ? (
         <div data-preview-part="linktree">

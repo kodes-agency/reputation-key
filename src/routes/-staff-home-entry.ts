@@ -3,11 +3,26 @@ import { createKeys } from '#/shared/queries/query-keys'
 import { shellCheckSide, shellContextKeys } from '#/shared/queries/shell-context-cache'
 import { fetchRemembered } from '#/shared/shell-context/fetch-remembered'
 import { redirect, isRedirect } from '@tanstack/react-router'
+import { roleUnavailable } from '#/shared/auth/route-notice'
 import { getSession } from '#/shared/auth/auth.functions'
 import { getMyStaffHome } from '#/contexts/identity/server/staff-self'
 import { httpStatus } from '#/shared/security/expected-refusal'
 
-export async function staffHomeEntry(href: string, client?: QueryClient) {
+export async function staffHomeEntry(
+  href: string,
+  client?: QueryClient,
+  surface: 'standalone' | 'embedded' = 'standalone',
+) {
+  function missingAccess() {
+    // Manager access survives losing a staff assignment. The manager layout
+    // has already admitted this session and can show a way back.
+    if (surface === 'embedded')
+      return roleUnavailable('My code', 'properties', 'a personal code')
+    // Staff have no manager shell to return to.
+    // eslint-disable-next-line ui-pattern/unavailable-redirect
+    return redirect({ to: '/unavailable', search: { reason: 'workspace_access' } })
+  }
+
   try {
     const remembered = client && shellCheckSide() === 'browser' ? client : undefined
     const session = remembered
@@ -28,9 +43,7 @@ export async function staffHomeEntry(href: string, client?: QueryClient) {
         )
       : await getMyStaffHome()
     if (home.participations.length === 0) {
-      // Staff have no manager shell; this is their no-access boundary.
-      // eslint-disable-next-line ui-pattern/unavailable-redirect
-      throw redirect({ to: '/unavailable', search: { reason: 'workspace_access' } })
+      throw missingAccess()
     }
     return { staffHome: home, staffUserId: session.user.id }
   } catch (error) {
@@ -40,9 +53,7 @@ export async function staffHomeEntry(href: string, client?: QueryClient) {
     }
     const status = httpStatus(error)
     if (status === 400 || status === 403 || status === 404) {
-      // Staff have no manager shell; this is their no-access boundary.
-      // eslint-disable-next-line ui-pattern/unavailable-redirect
-      throw redirect({ to: '/unavailable', search: { reason: 'workspace_access' } })
+      throw missingAccess()
     }
     throw error
   }

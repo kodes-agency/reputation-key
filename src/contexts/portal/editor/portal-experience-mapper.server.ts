@@ -43,6 +43,8 @@ export const profileFromRow = (
   heroAssetId: row.heroAssetId,
   heroFocalX: row.heroFocalX,
   heroFocalY: row.heroFocalY,
+  ...(row.guestLayout ? { guestLayout: row.guestLayout } : {}),
+  ...(row.ratingQuestion ? { ratingQuestion: row.ratingQuestion } : {}),
   primaryColor: row.primaryColor,
   backgroundColor: row.backgroundColor,
   textColor: row.textColor,

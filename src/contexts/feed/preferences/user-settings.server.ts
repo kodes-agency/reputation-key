@@ -18,7 +18,7 @@ import { DEFAULT_NOTIFICATION_LOCALE } from '../domain/notification-policy'
 import { NO_QUIET_HOURS } from '../domain/notification-preference-resolution'
 import type { Database } from '#/shared/db'
 import {
-  clearPropertyDeliveryWindow,
+  followPersonalWindow,
   getUserSettings,
   upsertPropertyDeliveryWindow,
   upsertUserSettings,
@@ -131,7 +131,13 @@ export const createNotificationUserSettings = (deps: Deps) => {
     if (change.propertyId !== undefined) {
       const property = propertyId(change.propertyId)
       if (change.follow === true) {
-        await clearPropertyDeliveryWindow(deps.db, userId, organizationId, property)
+        await followPersonalWindow(
+          deps.db,
+          userId,
+          organizationId,
+          property,
+          change.reviewed,
+        )
         return read(userId, organizationId)
       }
       const validated = createPersonalDeliveryWindow(windowFrom(change))

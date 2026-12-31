@@ -81,7 +81,7 @@ export function InboxQueueList({
   onSelect,
 }: Readonly<{
   sections: ReadonlyArray<InboxQueueSection>
-  queue: InboxQueue
+  queue: InboxQueue | undefined
   counts: InboxQueueCounts | undefined
   density: InboxQueueListDensity
   onSelect: (queue: InboxQueue) => void

@@ -22,7 +22,7 @@ describe('ratingBandView', () => {
   it('gives the plain average and the mix, with no change, while comparing is off', () => {
     const view = ratingBandView(BUSY)
     expect(view.answer).toBe('4.1★ from 27 reviews')
-    expect(view.hint).toContain('Google’s own figure is further down')
+    expect(view.hint).toContain('The public rating covers the whole listing')
     expect(view.rows.map((row) => [row.stars, row.count, row.share])).toEqual([
       [5, 12, '44%'],
       [4, 9, '33%'],

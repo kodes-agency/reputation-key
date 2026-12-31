@@ -36,10 +36,7 @@ import {
   newActivation,
 } from './portal-publication-snapshot.server'
 import { nextPortalCommandAt } from './portal-command-version.server'
-import {
-  destinationMatchesSnapshot,
-  workingCopyMatchesSnapshot,
-} from './portal-working-copy-match.server'
+import { publicationDifferences } from './portal-working-copy-match.server'
 import { portalError, isPortalError, type PortalErrorCode } from '../domain/errors'
 import { portalPublicationPublished, portalUpdated } from '../domain/events'
 
@@ -83,7 +80,14 @@ export type PublishPortalsChangesResult = ReadonlyArray<
 export const publishPortalChanges =
   (deps: PublishPortalChangesDeps) =>
   async (
-    input: Readonly<{ portalId: string; reviewedDigest?: string }>,
+    input: Readonly<{
+      portalId: string
+      sourcePortalId?: string
+      /** The exact revision the staff content replacement just saved. */
+      expectedUpdatedAt?: Date
+      reviewedDigest?: string
+      reviewedActivation?: number
+    }>,
     ctx: AuthContext,
   ): Promise<PublishPortalChangesResult> => {
     const pid = toPortalId(input.portalId)
@@ -95,6 +99,16 @@ export const publishPortalChanges =
       throw portalError(
         'invalid_publication_transition',
         'Only a Portal that is live can publish its changes; publish it first',
+      )
+    }
+
+    if (
+      input.expectedUpdatedAt &&
+      input.expectedUpdatedAt.getTime() !== portal.updatedAt.getTime()
+    ) {
+      throw portalError(
+        'revision_conflict',
+        'This page changed after the replacement. Review its changes before publishing',
       )
     }
 
@@ -137,14 +151,13 @@ export const publishPortalChanges =
       ctx.organizationId,
       portal,
     )
-    const destinationMoved =
-      verifiedDestination !== null &&
-      !destinationMatchesSnapshot(verifiedDestination, live)
-    if (
-      openChanges.length === 0 &&
-      !destinationMoved &&
-      workingCopyMatchesSnapshot(workingCopy, live)
-    ) {
+    const { hasPendingChanges } = publicationDifferences(
+      workingCopy,
+      live,
+      verifiedDestination,
+      openChanges.length,
+    )
+    if (!hasPendingChanges) {
       return { outcome: 'unchanged', version: live.version }
     }
 
@@ -169,6 +182,7 @@ export const publishPortalChanges =
       organizationId: ctx.organizationId,
       propertyId: portal.propertyId,
       portalId: pid,
+      sourcePortalId: input.sourcePortalId,
       actorUserId: ctx.userId,
       expectedUpdatedAt: portal.updatedAt,
       revision,
@@ -207,8 +221,10 @@ export const publishPortalChanges =
       }),
     }
     if (
-      input.reviewedDigest !== undefined &&
-      input.reviewedDigest !== snapshot.configurationDigest
+      (input.reviewedDigest !== undefined &&
+        input.reviewedDigest !== snapshot.configurationDigest) ||
+      (input.reviewedActivation !== undefined &&
+        input.reviewedActivation !== cursor.nextActivationSequence - 1)
     ) {
       throw portalError(
         'revision_conflict',
@@ -246,7 +262,13 @@ export const publishPortalsChanges =
   (deps: PublishPortalChangesDeps) =>
   async (
     input: Readonly<{
-      portals: ReadonlyArray<Readonly<{ portalId: string; reviewedDigest?: string }>>
+      portals: ReadonlyArray<
+        Readonly<{
+          portalId: string
+          reviewedDigest?: string
+          reviewedActivation?: number
+        }>
+      >
     }>,
     ctx: AuthContext,
   ): Promise<PublishPortalsChangesResult> => {
@@ -255,11 +277,11 @@ export const publishPortalsChanges =
     ]
     const publishOne = publishPortalChanges(deps)
     const results: Array<PublishPortalsChangesResult[number]> = []
-    for (const { portalId, reviewedDigest } of portals) {
+    for (const { portalId, reviewedDigest, reviewedActivation } of portals) {
       try {
         results.push({
           portalId,
-          ...(await publishOne({ portalId, reviewedDigest }, ctx)),
+          ...(await publishOne({ portalId, reviewedDigest, reviewedActivation }, ctx)),
         })
       } catch (error) {
         if (!isPortalError(error)) throw error

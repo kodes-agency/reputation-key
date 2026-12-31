@@ -1,5 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import type { RatingGoalCardView } from '#/contexts/reporting/rating-goals/contracts'
+import { TouchInlineLink } from '#/components/ui/inline-touch-link'
+import { Star } from 'lucide-react'
 import { Button } from '#/components/ui/button'
 import { arrivalSentence } from './rating-goal-arrival-words'
 import {
@@ -13,16 +15,19 @@ import { RatingGoalClimbHeadline } from './rating-goal-climb-headline'
 import { PLAN_POLICY_LINE } from './rating-goal-copy'
 import { ratingGoalRuler } from './rating-goal-ruler-view'
 import { RatingGoalThisWeek } from './rating-goal-this-week'
-import { goalLineText, soonText } from './rating-goal-tracking-words'
+import { goalLineText, soonText, reviewCountText } from './rating-goal-tracking-words'
 import {
   assumedAverageWords,
+  canSummarizeRatingGoal,
   googleShows,
+  ratingText,
   ratingGoalStatusBadge,
   reviewsTooLowSentence,
   waitingSentence,
 } from './rating-goal-view'
 
 type Props = Readonly<{
+  summary?: boolean
   card: RatingGoalCardView
   propertyId: string
   /** The Property's zone: a stale number's date and the waiting sentence are on its clock. */
@@ -75,11 +80,52 @@ function Story(props: Omit<Props, 'propertyId'>) {
   return <Climb card={card} />
 }
 
-export function RatingGoalClimbCard({ card, propertyId, timezone, now }: Props) {
+function summaryOf({ card, propertyId, timezone, now }: Props) {
+  if (!canSummarizeRatingGoal(card)) return undefined
+  const { figure } = googleShows(card.google, timezone, now)
+  return {
+    figures: (
+      <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-muted-foreground tabular-nums">
+        <span className="text-xl font-semibold text-foreground">{figure}</span>
+        <Star aria-hidden="true" className="size-4" />
+        <span>of {ratingText(card.target)}</span>
+        {card.googleShowsSoon ? (
+          <span>Waiting for Google</span>
+        ) : card.stillNeeded !== null ? (
+          <span>
+            · {reviewCountText(card.stillNeeded, card.exactAverageSource === 'google')} to
+            go
+          </span>
+        ) : null}
+      </p>
+    ),
+    label: 'Review plan',
+    action: (
+      <span className="flex items-center gap-3 text-sm">
+        <TouchInlineLink
+          to="/properties/$propertyId/goals"
+          params={{ propertyId }}
+          search={{ view: 'history' }}
+        >
+          History
+        </TouchInlineLink>
+        <TouchInlineLink
+          to="/properties/$propertyId/goals/google-rating"
+          params={{ propertyId }}
+        >
+          View goal
+        </TouchInlineLink>
+      </span>
+    ),
+  }
+}
+
+export function RatingGoalClimbCard({ card, propertyId, timezone, now, summary }: Props) {
   const ruler = ratingGoalRuler(card)
   return (
     <GoalCardFrame
       slot="rating-goal-card"
+      summary={summary ? summaryOf({ card, propertyId, timezone, now }) : undefined}
       title={RATING_GOAL_TITLE}
       titleId={RATING_GOAL_HEADING_ID}
       status={ratingGoalStatusBadge(card)}

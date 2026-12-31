@@ -1,10 +1,12 @@
+import { ArrowRight } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '#/components/ui/button'
 import { Popover, PopoverContent } from '#/components/ui/popover'
 import { ExplainTrigger } from '#/components/ui/explain-trigger'
 import { InlineLink } from '#/components/ui/inline-link'
 import { usePermissions } from '#/shared/hooks/usePermissions'
-import type { GuestVoiceMatchingReviewScope } from '../contracts'
+import { detailTargetKey } from './guest-voice-detail-navigation'
+import type { GuestVoiceDrawer, GuestVoiceMatchingReviewScope } from '../contracts'
 import { useGuestVoice } from './guest-voice-context'
 import { reviewsPhrase } from './guest-voice-words'
 import { issueReviewsSearch, urgentReviewsSearch } from './guest-voice-links'
@@ -25,29 +27,71 @@ function inboxSearch(propertyId: string, scope: GuestVoiceMatchingReviewScope) {
       })
 }
 
+function findingSearch(
+  drawer: GuestVoiceDrawer,
+  propertyId: string,
+  startLocalDate: string,
+  endLocalDate: string,
+) {
+  const evidence = drawer.kind === 'topic' ? null : drawer.evidence
+  if (evidence?.access === 'refused') return null
+  const target = drawer.kind === 'concern' ? drawer.target : drawer
+  if (drawer.reviewSet)
+    return {
+      propertyId,
+      voice: {
+        ...drawer.reviewSet,
+        startLocalDate,
+        endLocalDate,
+        detail: detailTargetKey(target),
+      },
+    }
+  // An older drawer may offer a broader search. An open-only report never does.
+  if (!evidence || (target.kind === 'concern' && target.openOnly)) return null
+  return inboxSearch(propertyId, evidence.search)
+}
+
 /**
- * A broader Inbox search for a detail, named as one. It is not the list of reviews
- * counted here: a search can miss a handled report and include other reviews, so the
- * exact reviews are the examples above it. `search` is null whenever the server or a
- * newer page read refused this reader the Inbox; then nothing is drawn.
+ * Open the complete set from this drawer. A pre-redesign detail can only
+ * supply the legacy, explicitly broader issue search.
  */
 export function GuestVoiceIssueActions({
-  search,
-  reviewCount,
-}: Readonly<{ search: GuestVoiceMatchingReviewScope | null; reviewCount: number }>) {
-  const { propertyId } = useGuestVoice()
+  drawer,
+}: Readonly<{ drawer: GuestVoiceDrawer }>) {
+  const { propertyId, startLocalDate, endLocalDate, inboxSearchPermitted } =
+    useGuestVoice()
   const { can } = usePermissions()
-  if (search === null || !can('inbox.read')) return null
-  const to = inboxSearch(propertyId, search)
+  if (!inboxSearchPermitted || !can('inbox.read')) return null
+  const to = findingSearch(drawer, propertyId, startLocalDate, endLocalDate)
+  const exact = drawer.reviewSet
+  const reviewCount =
+    drawer.kind === 'topic'
+      ? drawer.assessment.mentionedReviewCount
+      : drawer.kind === 'concern'
+        ? drawer.reviewCount
+        : drawer.statistics.reviewCount
+  if (!reviewCount) return null
+  if (!to) return null
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button asChild size="sm" className="flex-1 whitespace-normal">
+      <Button asChild wrap>
         <Link
           to="/inbox"
           search={to}
-          aria-label={`Search the Inbox for this period · a broader search, not only the ${reviewsPhrase(reviewCount)} counted here`}
+          aria-label={
+            exact
+              ? `Open in Reviews Inbox · all ${reviewsPhrase(reviewCount)}`
+              : `Search the Inbox for this period · a broader search, not only the ${reviewsPhrase(reviewCount)} counted here`
+          }
         >
-          Search the Inbox
+          {exact ? (
+            <>
+              Open in Reviews Inbox
+              <ArrowRight aria-hidden="true" className="size-4" />
+            </>
+          ) : (
+            'Search the Inbox'
+          )}
         </Link>
       </Button>
       <Popover>
@@ -58,10 +102,10 @@ export function GuestVoiceIssueActions({
         </ExplainTrigger>
         <PopoverContent>
           <p className="text-sm">
-            Open one of the example reviews, or find the review in the Inbox, then correct
-            its reading. Corrections change these counts.{' '}
+            Open the review in the Inbox to correct its reading. Corrections change these
+            counts.{' '}
             <InlineLink underline="always" to="/inbox" search={to}>
-              Search the Inbox
+              {exact ? 'Open in Reviews Inbox' : 'Search the Inbox'}
             </InlineLink>
           </p>
         </PopoverContent>

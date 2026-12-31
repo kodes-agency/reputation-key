@@ -12,6 +12,8 @@
 // - `deferred`: the buttons only change what the group will save; its Save and Reset
 //   carry the rest, so the row has no pending state.
 import type { ReactNode } from 'react'
+import { ControlSize } from '#/components/ui/control-size'
+import { SegmentedControl } from '#/components/ui/segmented-control'
 import { Button } from '#/components/ui/button'
 import { cn } from '#/shared/class-names/utils'
 
@@ -25,8 +27,6 @@ type Props = Readonly<{
   commit: 'immediate' | 'deferred'
   /** Put the inherited value back. */
   onInherit: () => void
-  /** Start a value of its own. Left out where editing the value is what overrides it. */
-  onOverride?: () => void
   /** The button that puts the inherited value back; "Use inherited value" unless the place has better words. */
   inheritLabel?: string
   inheritAccessibleName?: string
@@ -42,7 +42,19 @@ type Props = Readonly<{
   /** The other commands of the row ("Make this my default"), before the one that undoes the override. */
   children?: ReactNode
   className?: string
-}>
+}> &
+  (
+    | Readonly<{
+        variant?: 'row'
+        /** Left out where editing the value is what overrides it. */
+        onOverride?: () => void
+      }>
+    | Readonly<{
+        variant: 'segmented'
+        groupLabel: string
+        onOverride: () => void
+      }>
+  )
 
 /** What the place does with the inherited value: follows it, or has set its own. */
 function InheritedStatus({
@@ -145,29 +157,67 @@ export function InheritedSetting({
   className,
   ...toggleProps
 }: Props) {
+  const saving = commit === 'immediate' && pending
+  const showStatus = toggleProps.variant !== 'segmented' || !overridden
   return (
     <div
       data-slot="inherited-setting"
       data-state={overridden ? 'overridden' : 'inherited'}
       data-commit={commit}
-      className={cn('flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2', className)}
+      className={cn(
+        toggleProps.variant === 'segmented'
+          ? 'grid min-w-0 gap-2'
+          : 'flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2',
+        className,
+      )}
     >
-      <p className="basis-full text-sm text-muted-foreground">
-        <InheritedStatus source={source} value={value} overridden={overridden} />
-      </p>
+      {showStatus ? (
+        <p className="basis-full text-sm text-muted-foreground">
+          <InheritedStatus source={source} value={value} overridden={overridden} />
+        </p>
+      ) : null}
       {note ? (
         <p id={noteId} className="basis-full text-sm text-muted-foreground">
           {note}
         </p>
       ) : null}
-      <InheritedActions
-        toggle={toggleOf({ overridden, ...toggleProps })}
-        overridden={overridden}
-        saving={commit === 'immediate' && pending}
-        disabled={disabled}
-      >
-        {children}
-      </InheritedActions>
+      {toggleProps.variant === 'segmented' ? (
+        <>
+          <ControlSize value="touch">
+            <SegmentedControl
+              aria-label={toggleProps.groupLabel}
+              aria-describedby={note ? noteId : undefined}
+              disabled={disabled || saving}
+              value={overridden ? 'own' : 'inherit'}
+              options={[
+                {
+                  value: 'inherit',
+                  label: toggleProps.inheritLabel ?? 'Use inherited value',
+                  accessibleLabel: toggleProps.inheritAccessibleName,
+                },
+                {
+                  value: 'own',
+                  label: toggleProps.overrideLabel ?? 'Override',
+                  accessibleLabel: toggleProps.overrideAccessibleName,
+                },
+              ]}
+              onValueChange={(value) =>
+                value === 'own' ? toggleProps.onOverride() : toggleProps.onInherit()
+              }
+            />
+          </ControlSize>
+          {children}
+        </>
+      ) : (
+        <InheritedActions
+          toggle={toggleOf({ overridden, ...toggleProps })}
+          overridden={overridden}
+          saving={saving}
+          disabled={disabled}
+        >
+          {children}
+        </InheritedActions>
+      )}
     </div>
   )
 }

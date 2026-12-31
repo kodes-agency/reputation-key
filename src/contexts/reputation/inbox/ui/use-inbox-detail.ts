@@ -10,6 +10,7 @@ import { isServerFunctionError } from '#/shared/auth/server-function-error'
 import { inboxKeys } from '#/shared/queries/query-keys'
 import {
   inboxCachePolicy,
+  patchCachedDetail,
   type InboxReplyCacheChange,
 } from '#/contexts/reputation/inbox/ui/page/inbox-cache-policy'
 import { useReplyPublicationChangeDetection } from '#/contexts/reputation/replies/ui/use-reply-publication-change'
@@ -45,7 +46,7 @@ function applyRevisionConflict(
   id: string,
   conflict: InboxRevisionConflictResult,
 ): void {
-  qc.setQueryData<InboxItemDetailResult>(inboxKeys.detail(id), (current) =>
+  patchCachedDetail(qc, id, (current) =>
     current
       ? {
           ...current,
@@ -105,6 +106,7 @@ export function withFreshCommandRevision<TInput extends RevisionedCommandInput, 
 }
 
 export type UseInboxDetailOptions = Readonly<{
+  finding?: boolean
   autoMarkRead?: boolean
   selectedItemId?: string
   onItemStatusChanged?: (updated: InboxItem) => void
@@ -115,6 +117,9 @@ export type InboxDetailState = Readonly<{
   refetch: () => void
   /** `refetch` is reading after a failure; the error block stays, its button busy. */
   retrying: boolean
+  pausedReply?: InboxItemDetailResult | null
+  keepNoteOnRetry?: boolean
+  canCopyNote?: boolean
   notes: ReadonlyArray<InboxNoteView>
   /**
    * The notes read failed, as opposed to returning none.
@@ -126,6 +131,7 @@ export type InboxDetailState = Readonly<{
    * Handling History (`inbox-thread.tsx`); notes are held to the same standard.
    */
   notesUnavailable: boolean
+  notesRefresh?: 'failed' | 'reading'
   isLoading: boolean
   currentItem: InboxItem | null
   updateStatus: Action<Parameters<InboxServerFns['updateInboxStatus']>[0], InboxItem>
@@ -286,7 +292,7 @@ export function useInboxDetail(
   const [statusObserver] = useState(createInboxItemStatusObserver)
   const priorityMenu = useRef<(() => void) | null>(null)
 
-  const queries = useInboxDetailQueries(inboxFns, id, enabled, item)
+  const queries = useInboxDetailQueries(inboxFns, id, enabled, item, options?.finding)
   useInboxAutoCloseDetection(qc, id, queries.polledStatus, statusObserver)
   const acceptReplyMutation = useReplyPublicationChangeDetection(
     qc,
@@ -331,6 +337,7 @@ export function useInboxDetail(
     detail: queries.detail,
     notes: queries.notes,
     notesUnavailable: queries.notesUnavailable,
+    notesRefresh: queries.notesRefresh,
     isLoading: queries.isLoading,
     currentItem: queries.currentItem,
     updateStatus: mutations.updateStatus,
@@ -343,6 +350,9 @@ export function useInboxDetail(
     correctFeedbackHandlingOutcome: feedbackMutations.correctFeedbackHandlingOutcome,
     refetch: queries.refetch,
     retrying: queries.retrying,
+    pausedReply: queries.pausedReply,
+    keepNoteOnRetry: queries.keepNoteOnRetry,
+    canCopyNote: queries.canCopyNote,
     onReplyMutated,
     googleCheck,
     error: queries.error,

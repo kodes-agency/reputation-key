@@ -1,9 +1,29 @@
-// The payload fence a Google reply observation must pass before the store
-// takes any lock. It checks the command alone, never stored state, so it
-// lives apart from the transaction that records the observation.
+// Pure checks on the observation a publication would replace and on the
+// incoming observation payload before the store takes a lock.
 
-import type { RecordGoogleReplyObservation } from './google-reply-observation-store.port.server'
+import type {
+  GoogleReplyObservationHeadFence,
+  RecordGoogleReplyObservation,
+} from './google-reply-observation-store.port.server'
 import { reviewError } from '../domain/review-errors'
+
+/** An edit may restore a removed reply only for the removal the manager saw. */
+export function removalRevisionOf(head: GoogleReplyObservationHeadFence | null) {
+  return head?.state === 'absent' ? head.observationRevision : undefined
+}
+
+/** The live answer must be this exact Reply, directly confirmed or carried
+ * unchanged from its confirmed publication on an earlier Review revision. */
+export function permitsReplyPublication(
+  head: GoogleReplyObservationHeadFence | null,
+  replyId: string,
+): boolean {
+  return (
+    head === null ||
+    head.state === 'absent' ||
+    (head.state === 'live' && (head.matchedReplyId ?? head.carriedReplyId) === replyId)
+  )
+}
 
 /** Payload fence for one observation command: a well-formed idempotency key,
  * usable clocks, an expiry after the observation, in-range source counters, and

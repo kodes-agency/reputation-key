@@ -2,6 +2,7 @@
 // read, what a draft would write, what is wrong with it, the contrast rows the
 // board prints, which portals the look reaches, and what the status line says.
 // Pure, so the wording and the rules are pinned by tests.
+import type { PresentationDraft } from '#/contexts/portal/application/portal-management-contracts'
 import type { PortalLookSources } from '#/contexts/portal/application/portal-management-contracts'
 import { isServerFunctionError } from '#/shared/auth/server-function-error'
 import { isFieldForLightText } from '#/shared/domain/portal-field-colour'
@@ -15,25 +16,28 @@ import {
 import type { GuestLocale } from '#/shared/domain/guest-locale'
 import type { PortalLanguageSet } from '#/contexts/portal/editor/ui/portal-languages/portal-languages-rules'
 import { describeOwnLooks, followsAnyPart, sourcesOf } from './property-look-reach'
+import type { SavePropertyLookInput } from '../property-look.contracts'
 
 export const WORDMARK_MAX = 24
 
 /** The Property look as the page edits it. */
-export type LookDraft = Readonly<{
-  accent: string
-  backgroundMode: LookBackgroundMode
-  /** The manual background; kept while the background is automatic, but unused. */
-  field: string
-  /** Empty means none. */
-  wordmark: string
-}>
+export type LookDraft = PresentationDraft &
+  Readonly<{
+    accent: string
+    backgroundMode: LookBackgroundMode
+    /** The manual background; kept while the background is automatic, but unused. */
+    field: string
+    /** Empty means none. */
+    wordmark: string
+  }>
 
-type LookProfile = Readonly<{
-  primaryColor: string
-  backgroundColor: string
-  backgroundMode: LookBackgroundMode
-  wordmark: string | null
-}>
+type LookProfile = PresentationDraft &
+  Readonly<{
+    primaryColor: string
+    backgroundColor: string
+    backgroundMode: LookBackgroundMode
+    wordmark: string | null
+  }>
 
 /** A colour typed or pasted: `#rrggbb`, `rrggbb` or the short `#rgb`, as `#RRGGBB`; else null. */
 export function parseColourInput(text: string): string | null {
@@ -46,6 +50,8 @@ export function parseColourInput(text: string): string | null {
 
 export function lookDraftOf(profile: LookProfile): LookDraft {
   return {
+    ...(profile.guestLayout ? { guestLayout: profile.guestLayout } : {}),
+    ...(profile.ratingQuestion ? { ratingQuestion: profile.ratingQuestion } : {}),
     accent: profile.primaryColor.toUpperCase(),
     backgroundMode: profile.backgroundMode,
     field: profile.backgroundColor.toUpperCase(),
@@ -53,11 +59,34 @@ export function lookDraftOf(profile: LookProfile): LookDraft {
   }
 }
 
-/** The input of `savePropertyLook` for a draft. */
-export function lookInputOf(propertyId: string, draft: LookDraft) {
+/** Only fields sent in an unconfirmed write need repeating after a revert. */
+export function lookInputOf(
+  propertyId: string,
+  draft: LookDraft,
+  saved?: LookDraft,
+  unconfirmed?: SavePropertyLookInput | null,
+) {
   const wordmark = draft.wordmark.trim()
-  return {
+  const presentation = {
     propertyId,
+    ...(draft.guestLayout &&
+    (unconfirmed?.guestLayout || draft.guestLayout !== saved?.guestLayout)
+      ? { guestLayout: draft.guestLayout }
+      : {}),
+    ...(draft.ratingQuestion &&
+    (unconfirmed?.ratingQuestion || draft.ratingQuestion !== saved?.ratingQuestion)
+      ? { ratingQuestion: draft.ratingQuestion }
+      : {}),
+  }
+  if (
+    saved &&
+    !(unconfirmed && 'accentColour' in unconfirmed) &&
+    sameColoursAndName(saved, draft) &&
+    ('guestLayout' in presentation || 'ratingQuestion' in presentation)
+  )
+    return presentation
+  return {
+    ...presentation,
     accentColour: draft.accent,
     backgroundMode: draft.backgroundMode,
     ...(draft.backgroundMode === 'manual' ? { backgroundColour: draft.field } : {}),
@@ -67,6 +96,14 @@ export function lookInputOf(propertyId: string, draft: LookDraft) {
 
 /** Whether two drafts would write the same thing. */
 export function lookIsUnchanged(saved: LookDraft, draft: LookDraft): boolean {
+  return (
+    saved.guestLayout === draft.guestLayout &&
+    saved.ratingQuestion === draft.ratingQuestion &&
+    sameColoursAndName(saved, draft)
+  )
+}
+
+function sameColoursAndName(saved: LookDraft, draft: LookDraft) {
   return (
     saved.accent === draft.accent &&
     saved.backgroundMode === draft.backgroundMode &&

@@ -62,6 +62,7 @@ type Input = Readonly<{
   countryCode: string | null
   /** The live code's QR address, when it is in memory; the preview draws a sample otherwise. */
   qrAddress: string | null
+  codeVersion: number | null
   /** Absent while the tab has no print kit. */
   downloadMutation: PortalPrintKitResources['downloadPrintMutation'] | undefined
   saveWordingMutation: PortalPrintKitResources['saveWordingMutation'] | undefined
@@ -157,7 +158,7 @@ function useChoice() {
 }
 
 export function usePrint(input: Input) {
-  const { view, portalId, downloadMutation, onDownloaded } = input
+  const { view, portalId, downloadMutation, onDownloaded, codeVersion } = input
   const {
     choice,
     change,
@@ -240,7 +241,14 @@ export function usePrint(input: Input) {
   const download = useCallback(async () => {
     if (print === null || view === null || downloadMutation === undefined) return
     try {
-      const file = await downloadMutation({ data: requestOf(portalId, print) })
+      const file = await downloadMutation({
+        data: {
+          ...requestOf(portalId, print),
+          ...(view.liveVersion !== undefined && codeVersion !== null
+            ? { reviewedPrint: { liveVersion: view.liveVersion, codeVersion } }
+            : {}),
+        },
+      })
       saveBlob(
         new Blob([decodeBase64(file.pdfBase64)], { type: file.contentType }),
         file.fileName,
@@ -253,7 +261,15 @@ export function usePrint(input: Input) {
     } catch {
       // The mutation has already toasted the refusal.
     }
-  }, [print, view, portalId, downloadMutation, onDownloaded, savedByDownload])
+  }, [
+    print,
+    view,
+    portalId,
+    codeVersion,
+    downloadMutation,
+    onDownloaded,
+    savedByDownload,
+  ])
   return {
     choice,
     change,
@@ -267,6 +283,7 @@ export function usePrint(input: Input) {
     print,
     count: print === null ? null : printShareCount(print),
     code,
+    symbolModules,
     /** Whether the code drawn is a sample, the live address not being in memory. */
     sample: input.qrAddress === null,
     tile: check?.tile ?? null,

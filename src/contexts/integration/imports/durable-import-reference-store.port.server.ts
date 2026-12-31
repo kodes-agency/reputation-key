@@ -78,6 +78,13 @@ export type ClaimedImportCandidate = Readonly<{
   candidate: ResolvedImportCandidate
 }>
 
+/** Departure stops at its committed fence. Disconnect invalidates every version. */
+export type ImportConnectionScope = Readonly<{
+  organizationId: string
+  connectionId: string
+  throughLifecycleVersion?: number
+}>
+
 export type GoogleImportReferenceStore = Readonly<{
   publishAccountPage(
     input: Readonly<{
@@ -175,12 +182,7 @@ export type GoogleImportReferenceStore = Readonly<{
       userId: string
     }>,
   ): Promise<boolean>
-  invalidateConnection(
-    input: Readonly<{
-      organizationId: string
-      connectionId: string
-    }>,
-  ): Promise<boolean>
+  invalidateConnection(input: ImportConnectionScope): Promise<boolean>
   invalidateProperty(
     input: Readonly<{
       organizationId: string

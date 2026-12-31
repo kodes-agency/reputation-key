@@ -102,12 +102,9 @@ export type ComposerPendingWorkInput = Readonly<{
  * sees two opaque slots and all three of these live above it in the pane.
  *
  * The scope is deliberately narrow: the item's state ON ARRIVAL, and nothing
- * after it. Anything typed has to be typed into an already expanded composer,
- * and the region latches itself open on the first focus that lands inside it
- * (`reply-composer.tsx`), so a half-written reply cannot be behind the bar in
- * the first place. That is also why a live AI suggestion needs no signal here:
- * `Draft with AI` sits inside the reply panel, which cannot be reached without
- * focusing the composer first.
+ * after it. The composer latches open on focus and also stays open for
+ * unsaved reply text restored after a failed read, before focus returns.
+ * A live suggestion needs no signal here because drafting requires focus.
  *
  * A fourth kind of pending work — an open edit — is deliberately absent from
  * this predicate. The region ORs `editTarget` in itself, because that one it

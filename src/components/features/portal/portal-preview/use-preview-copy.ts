@@ -3,6 +3,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 import type { GuestLocale } from '#/shared/domain/guest-locale'
+import type { PortalPreview } from '#/contexts/portal/application/portal-management-contracts'
 import { portalKeys } from '#/shared/queries/query-keys'
 import { loadGuestPortalCopy } from '#/contexts/guest/page/ui/public-portal/language-packs/load-guest-copy'
 
@@ -13,6 +14,14 @@ import { loadGuestPortalCopy } from '#/contexts/guest/page/ui/public-portal/lang
  * stage says so.
  */
 const FALLBACK_COPY_LOCALE: GuestLocale = 'en'
+
+/** A selected language may be absent from another version of this portal. */
+export function previewLocale(preview: PortalPreview | null, chosen: GuestLocale | null) {
+  if (!preview) return FALLBACK_COPY_LOCALE
+  return chosen !== null && preview.locales.includes(chosen)
+    ? chosen
+    : preview.primaryLocale
+}
 
 async function loadCopy(locale: GuestLocale) {
   try {

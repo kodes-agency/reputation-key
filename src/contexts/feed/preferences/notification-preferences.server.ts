@@ -2,7 +2,12 @@ import {
   isLowRatingThreshold,
   type LowRatingThreshold,
 } from '../domain/notification-low-ratings'
-import { and, eq, isNotNull, isNull } from 'drizzle-orm'
+import { and, eq, isNotNull, isNull, inArray } from 'drizzle-orm'
+import type { AuthContext } from '#/shared/domain/auth-context'
+import {
+  getAccessiblePropertyIdsForPermission,
+  type PropertyAccessLookup,
+} from '#/shared/domain/property-access'
 import type { Database } from '#/shared/db'
 import {
   notificationPreferences,
@@ -31,6 +36,7 @@ import {
   resolveDeliveryWindow as applyPropertyWindowOverride,
   type CategoryPreferenceValues,
 } from '../domain/notification-preference-resolution'
+import type { NotificationQuietHoursInput, NotificationResetInput } from './contracts'
 import { notificationError } from '../domain/notification-errors'
 
 type StoredPreferenceRow = typeof notificationPreferences.$inferSelect
@@ -389,28 +395,47 @@ export const upsertEnabled = (db: Database, preference: NotificationPreference) 
     updatedAt: preference.updatedAt,
   })
 
-/**
- * One Property's own settings for a category, both channels, removed: it
- * follows the person's default again. The explicit reset an exception
- * waits for (D7).
- */
+/** A confirmation authorizes one channel at the versions the person saw. */
 export const resetPropertyCategory = async (
   db: Database,
   userId: string,
   orgId: string,
-  propertyId: string,
-  category: NotificationCategory,
+  reviewed: NotificationResetInput,
 ): Promise<void> => {
+  const { propertyId, category } = reviewed
   refuseMandatory(category)
-  await db
-    .delete(notificationPreferences)
-    .where(preferenceScope(userId, orgId, propertyId, category))
+  const scope = preferenceScope(userId, orgId, propertyId, category, reviewed.channel)
+  await db.transaction(async (tx) => {
+    // Match saveCategoryDefault's lock order. A stale page must not remove
+    // an override created or changed from the bell or an unsubscribe link.
+    const [personal] = await tx
+      .select()
+      .from(notificationPreferences)
+      .where(defaultScope(userId, orgId, category, reviewed.channel))
+      .for('update')
+    const [property] = await tx
+      .select()
+      .from(notificationPreferences)
+      .where(scope)
+      .for('update')
+    if (
+      property?.id !== reviewed.preferenceId ||
+      property.updatedAt.toISOString() !== reviewed.updatedAt ||
+      (personal?.updatedAt.toISOString() ?? null) !== reviewed.defaultUpdatedAt
+    ) {
+      throw notificationError(
+        'invalid_input',
+        'Your choices changed. Refresh and review them again.',
+      )
+    }
+    await tx.delete(notificationPreferences).where(scope)
+  })
 }
 
 export const saveCategoryDefault = async (
   db: Database,
   categoryDefaultRow: NotificationCategoryDefault,
-  followingPropertyId: string,
+  followingPropertyId: string | null,
 ): Promise<NotificationCategoryDefault> => {
   refuseMandatory(categoryDefaultRow.category)
   return db.transaction(async (tx) => {
@@ -445,19 +470,19 @@ export const saveCategoryDefault = async (
         },
       })
       .returning()
-    // The Property the answer was given at follows it now, so its own row
-    // goes. Every other Property's own row stays until explicitly reset.
-    await tx
-      .delete(notificationPreferences)
-      .where(
-        preferenceScope(
-          categoryDefaultRow.userId,
-          categoryDefaultRow.organizationId,
-          followingPropertyId,
-          categoryDefaultRow.category,
-          categoryDefaultRow.channel,
-        ),
-      )
+    // Editing the default directly never deletes a property exception.
+    if (followingPropertyId !== null)
+      await tx
+        .delete(notificationPreferences)
+        .where(
+          preferenceScope(
+            categoryDefaultRow.userId,
+            categoryDefaultRow.organizationId,
+            followingPropertyId,
+            categoryDefaultRow.category,
+            categoryDefaultRow.channel,
+          ),
+        )
     if (!rows[0]) {
       throw notificationError('insert_failed', 'Category default UPSERT returned no row')
     }
@@ -465,10 +490,29 @@ export const saveCategoryDefault = async (
   })
 }
 
+/** Apply the feed's current read scope before naming exceptions. Defaults
+ * are personal and survive even when no property is currently accessible. */
+export const readNotificationPreferences =
+  (db: Database, propertyAccess: PropertyAccessLookup) => async (ctx: AuthContext) => {
+    const { userId, organizationId } = ctx
+    const visible = await getAccessiblePropertyIdsForPermission(
+      propertyAccess,
+      ctx,
+      'notification.read',
+    )
+    const [preferences, categoryDefaults, propertyWindows] = await Promise.all([
+      findByUser(db, userId, organizationId, visible),
+      findCategoryDefaults(db, userId, organizationId),
+      findPropertyDeliveryWindows(db, userId, organizationId, visible),
+    ])
+    return { preferences, categoryDefaults, propertyWindows }
+  }
+
 export const findByUser = async (
   db: Database,
   userId: string,
   orgId: string,
+  visible: readonly string[] | null = null,
 ): Promise<NotificationPreference[]> => {
   const rows = await db
     .select()
@@ -477,7 +521,9 @@ export const findByUser = async (
       and(
         eq(notificationPreferences.userId, userId),
         eq(notificationPreferences.organizationId, orgId),
-        isNotNull(notificationPreferences.propertyId),
+        visible
+          ? inArray(notificationPreferences.propertyId, [...visible])
+          : isNotNull(notificationPreferences.propertyId),
       ),
     )
   return rows.filter(isPropertyRow).map(preferenceFromRow)
@@ -499,11 +545,19 @@ export const findPropertyDeliveryWindows = async (
   db: Database,
   userId: string,
   orgId: string,
+  visible: readonly string[] | null = null,
 ): Promise<NotificationPropertyDeliveryWindow[]> => {
   const rows = await db
     .select()
     .from(notificationPropertyDeliveryWindows)
-    .where(propertyWindowScope(userId, orgId))
+    .where(
+      and(
+        propertyWindowScope(userId, orgId),
+        visible
+          ? inArray(notificationPropertyDeliveryWindows.propertyId, [...visible])
+          : undefined,
+      ),
+    )
   return rows.map(propertyWindowFromRow)
 }
 
@@ -547,15 +601,50 @@ export const upsertPropertyDeliveryWindow = async (
   return propertyWindowFromRow(row)
 }
 
-export const clearPropertyDeliveryWindow = async (
+/** The override and urgent bypass are one window (ADR 0046). Never clear
+ * a different window from the one reviewed, even if a retry arrives late. */
+export const followPersonalWindow = async (
   db: Database,
   userId: string,
   orgId: string,
   propertyId: string,
+  reviewed: NotificationQuietHoursInput['reviewed'],
 ): Promise<void> => {
-  await db
-    .delete(notificationPropertyDeliveryWindows)
-    .where(propertyWindowScope(userId, orgId, propertyId))
+  await db.transaction(async (tx) => {
+    const [personal] = await tx
+      .select()
+      .from(notificationUserSettings)
+      .where(
+        and(
+          eq(notificationUserSettings.userId, userId),
+          eq(notificationUserSettings.organizationId, orgId),
+        ),
+      )
+      .for('update')
+    const scope = propertyWindowScope(userId, orgId, propertyId)
+    const [current] = await tx
+      .select()
+      .from(notificationPropertyDeliveryWindows)
+      .where(scope)
+      .for('update')
+    const next = applyPropertyWindowOverride(
+      personal ? windowFromRow(personal) : null,
+      null,
+    )
+    if (
+      !reviewed ||
+      current?.updatedAt.toISOString() !== reviewed.updatedAt ||
+      next.quietHoursStart !== reviewed.quietHoursStart ||
+      next.quietHoursEnd !== reviewed.quietHoursEnd ||
+      next.urgentBypassEnabled !== reviewed.urgentBypassEnabled
+    ) {
+      throw notificationError(
+        'invalid_input',
+        'Your quiet hours changed. Refresh and review them again.',
+      )
+    }
+    await tx.delete(notificationPropertyDeliveryWindows).where(scope)
+  })
 }
 
 export const getUserSettings = async (

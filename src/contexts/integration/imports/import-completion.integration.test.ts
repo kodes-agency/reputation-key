@@ -4,12 +4,16 @@ import { durableConsumersFor } from '#/shared/governance/event-job-catalogue'
 import { createOutboxRepository } from '#/shared/outbox/infrastructure/outbox-repository'
 import { createOutboxRelay } from '#/shared/outbox/relay'
 import { googleImports } from '#/shared/db/schema/google-import.schema'
+import { fetchPermissionVersion } from '#/shared/db/role-definitions'
+import { googleConnections } from '#/shared/db/schema/google-connection.schema'
 import { organizationId, propertyId } from '#/shared/domain/ids'
 import { randomUUID } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import { sql, eq } from 'drizzle-orm'
 import { completeImportsForRestore } from './import-completion.server'
+import { createGoogleImportLifecycle } from './google-import-lifecycle.server'
 import { useImportStoreFixtures } from './import-store.test-fixtures'
+import { seedConnectionOwner } from '../connections/google-connection.test-fixtures'
 
 const minuteAfter = (at: Date) => new Date(at.getTime() + 60_000)
 
@@ -17,6 +21,53 @@ describe('Google import completion and follow-up crash recovery (real PostgreSQL
   const fx = useImportStoreFixtures({ orgPrefix: 'google-import-completion' })
   const { NOW, ORG_A, USER_ID, commit, readItem, createProperty } = fx
   const { committedProperty, markPublished, restoreDeps, lifecycle, snapshots } = fx
+
+  it.each(['worker', 'cleanup'])(
+    'preserves reconnect guidance when %s handles a revoked grant first',
+    async (first) => {
+      const work = await commit()
+      const item = work.items[0]!
+      if (first === 'worker') {
+        await fx.store.terminalizeItem({
+          organizationId: ORG_A,
+          itemId: item.id,
+          retryRevision: 0,
+          authority: { kind: 'lifecycle' },
+          now: NOW,
+          outcomeCode: 'reconnect_required',
+          retainRetryState: false,
+        })
+      }
+      await lifecycle(NOW).cancelConnection(
+        ORG_A,
+        item.connectionId,
+        item.expectedConnectionLifecycleVersion,
+        'reconnect_required',
+      )
+      expect(await readItem(item.id)).toMatchObject({
+        status: 'failed',
+        outcomeCode: 'reconnect_required',
+        connectionId: null,
+      })
+    },
+  )
+
+  it('keeps the Property link when departure cleanup reconciles a committed receipt', async () => {
+    const work = await commit()
+    const item = work.items[0]!
+    await createProperty(work)
+    await lifecycle(NOW).cancelConnection(
+      ORG_A,
+      item.connectionId,
+      item.expectedConnectionLifecycleVersion,
+    )
+    expect(await readItem(item.id)).toMatchObject({
+      status: 'imported',
+      destinationPropertyId: item.destinationPropertyId,
+      connectionId: null,
+      providerLocationSuffix: null,
+    })
+  })
 
   it('waits behind the item effect, then adopts the Property commit after the worker dies', async () => {
     const work = await commit()
@@ -139,6 +190,25 @@ describe('Google import completion and follow-up crash recovery (real PostgreSQL
       }),
     ).not.toBeNull()
   })
+
+  it('preserves explicit cancellation and restore outcomes on a revoked grant', async () => {
+    const cancelled = await commit(fx.ORG_B)
+    const restored = await commit(fx.ORG_B)
+    await fx.db
+      .update(googleConnections)
+      .set({ status: 'reauth_required', lifecycleVersion: 2, accessVersion: 2 })
+      .where(eq(googleConnections.organizationId, fx.ORG_B))
+    await lifecycle(NOW).cancelRequest(fx.ORG_B, cancelled.id)
+    await fx.db.transaction((tx) => completeImportsForRestore(tx, restoreDeps(), NOW))
+    expect(await readItem(cancelled.items[0]!.id)).toMatchObject({
+      status: 'cancelled',
+      outcomeCode: 'user_cancelled',
+    })
+    expect(await readItem(restored.items[0]!.id)).toMatchObject({
+      status: 'cancelled',
+      outcomeCode: 'authorization_changed',
+    })
+  })
   it('retains an overdue binding fact until every durable consumer acknowledges it', async () => {
     const { event } = await committedProperty()
     await markPublished(event.eventId)
@@ -189,5 +259,109 @@ describe('Google import completion and follow-up crash recovery (real PostgreSQL
       .from(googleImports)
       .where(eq(googleImports.id, work.id))
     expect(parent?.purgeAt).toEqual(parent?.expectedPurgeAt)
+  })
+})
+
+describe.each([
+  ['owner', 'before'],
+  ['owner', 'during'],
+  ['member', 'before'],
+  ['member', 'during'],
+] as const)('importer rejoins as %s %s cleanup', (role, timing) => {
+  const fx = useImportStoreFixtures({
+    orgPrefix: `google-import-rejoin-${role}-${timing}`,
+  })
+  const { ORG_A, NOW, USER_ID, readItem } = fx
+  const actor = `${ORG_A}-importer`
+  async function start(count: number) {
+    const work = fx.intent(ORG_A, count, NOW, {
+      actor,
+      lifecycleVersion: 1,
+      accessVersion: 1,
+      credentialGeneration: 1,
+      permissionVersion: await fetchPermissionVersion(fx.db, ORG_A),
+    })
+    await fx.store.commitImport(work)
+    return work
+  }
+
+  it('clears prior retry state on another admin’s active grant while keeping new authorized work', async () => {
+    await seedConnectionOwner(fx.db, ORG_A, USER_ID)
+    await seedConnectionOwner(fx.db, ORG_A, actor)
+    const previous = await start(1)
+    const item = previous.items[0]!
+    await fx.store.terminalizeItem({
+      organizationId: ORG_A,
+      itemId: item.id,
+      retryRevision: 0,
+      authority: { kind: 'lifecycle' },
+      now: NOW,
+      outcomeCode: 'temporarily_unavailable',
+      retainRetryState: true,
+    })
+    const progress = () => fx.store.getProgress(ORG_A, actor, previous.id)
+    expect(await progress()).toMatchObject({ canRetry: true })
+    await fx.db.execute(
+      sql`DELETE FROM member WHERE "organizationId" = ${ORG_A} AND "userId" = ${actor}`,
+    )
+    let fresh: typeof previous | undefined
+    const rejoin = async () => {
+      await fx.db
+        .execute(sql`INSERT INTO member (id,"organizationId","userId",role,"createdAt")
+        VALUES (${`${ORG_A}:${actor}`},${ORG_A},${actor},${role},${NOW})`)
+      if (role === 'member') return
+      fresh = await start(2)
+      // A completed sibling has already scrubbed its permission version.
+      await fx.store.terminalizeItem({
+        organizationId: ORG_A,
+        itemId: fresh.items[0]!.id,
+        retryRevision: 0,
+        authority: { kind: 'lifecycle' },
+        now: NOW,
+        outcomeCode: 'user_cancelled',
+        retainRetryState: false,
+      })
+    }
+    if (timing === 'before') await rejoin()
+    let started = false
+    const cleanup = createGoogleImportLifecycle({
+      store: {
+        ...fx.store,
+        listLifecycleScopeItems: async (...args) => {
+          if (!started && timing === 'during') await rejoin()
+          started = true
+          return fx.store.listLifecycleScopeItems(...args)
+        },
+      },
+      propertyBindingApi: fx.propertyApi(),
+      clock: () => NOW,
+      newEventId: randomUUID,
+    })
+    await cleanup.cancelUser(ORG_A, actor)
+    expect(await readItem(item.id)).toMatchObject({
+      status: 'cancelled',
+      outcomeCode: 'authorization_changed',
+      connectionId: null,
+      providerAccountSuffix: null,
+      providerLocationSuffix: null,
+      expectedPermissionVersion: null,
+    })
+    expect(await progress()).toMatchObject({ canRetry: false })
+    const [connection] = await fx.db
+      .select()
+      .from(googleConnections)
+      .where(eq(googleConnections.id, item.connectionId))
+    expect(connection).toMatchObject({ status: 'active', connectedBy: USER_ID })
+    if (role === 'owner') {
+      expect(await readItem(fresh!.items[1]!.id)).toMatchObject({
+        status: 'pending',
+        connectionId: item.connectionId,
+      })
+      const [parent] = await fx.db
+        .select()
+        .from(googleImports)
+        .where(eq(googleImports.id, fresh!.id))
+      expect(parent?.deletionFence).toBe(0)
+    }
   })
 })

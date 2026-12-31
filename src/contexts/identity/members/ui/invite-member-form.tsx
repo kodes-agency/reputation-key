@@ -7,14 +7,26 @@
 // The server still validates — this is UI-level gating for UX, not security.
 
 import { useForm } from '@tanstack/react-form'
-import { DialogCancel, DialogFooter } from '#/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogDescription,
+  DialogTitle,
+  DialogCancel,
+  DialogFooter,
+} from '#/components/ui/dialog'
 import { FieldGroup } from '#/components/ui/field'
 import { FormTextField } from '#/components/forms/form-text-field'
 import type { BaseFieldApi } from '#/components/forms/form-text-field'
 import { SubmitButton } from '#/components/forms/submit-button'
 import { DialogErrorBanner } from '#/components/forms/dialog-error-banner'
 import { submitHandler } from '#/components/forms/form-submit'
-import { inviteMemberInputSchema } from '#/contexts/identity/members/invitation.contracts'
+import {
+  inviteMemberInputSchema,
+  type InvitationReplacement,
+  type OrganizationInvitation,
+} from '#/contexts/identity/members/invitation.contracts'
 import type { BetaInteractiveRole } from '#/shared/domain/beta-interactive-role'
 import { isGrantScopedRole } from '#/shared/domain/beta-interactive-role'
 import { z } from 'zod/v4'
@@ -40,8 +52,28 @@ type InviteVariables = {
 
 import type { AnyAction } from '#/components/hooks/use-action'
 
+export type ReplaceInviteTarget = Readonly<{
+  email: string
+  role: BetaInteractiveRole
+  propertyIds: readonly string[]
+  target: InvitationReplacement
+}>
+
+export function managerReplacement(
+  invitation: OrganizationInvitation,
+): ReplaceInviteTarget {
+  return {
+    email: invitation.email,
+    role: invitation.role === 'AccountAdmin' ? 'AccountAdmin' : 'PropertyManager',
+    propertyIds: invitation.properties.map((p) => p.id),
+    target: { kind: 'manager', invitationId: invitation.id },
+  }
+}
+
 type Props = Readonly<{
+  replacement?: ReplaceInviteTarget
   mutation: AnyAction
+  initialPropertyId?: string
   allowedRoles: ReadonlyArray<BetaInteractiveRole>
   properties: ReadonlyArray<PropertyOption>
 }>
@@ -55,20 +87,37 @@ function defaultRole(
     : (allowedRoles[0] ?? 'PropertyManager')
 }
 
-export function InviteMemberForm({ mutation, allowedRoles, properties }: Props) {
+export function InviteMemberForm({
+  mutation,
+  allowedRoles,
+  properties,
+  initialPropertyId,
+  replacement,
+}: Props) {
   const form = useForm({
     defaultValues: {
-      email: '',
-      role: defaultRole(allowedRoles),
-      propertyIds: [] as string[],
+      email: replacement?.email ?? '',
+      role: replacement?.role ?? defaultRole(allowedRoles),
+      propertyIds: replacement
+        ? replacement.propertyIds.filter((id) =>
+            properties.some((property) => property.id === id),
+          )
+        : initialPropertyId
+          ? [initialPropertyId]
+          : ([] as string[]),
     } satisfies InviteVariables,
     validators: {
       onSubmit: inviteFormSchema,
     },
     onSubmit: async ({ value }) => {
       // An Account Admin reaches every property, so no grants are sent for one.
+      if (isGrantScopedRole(value.role) && !value.propertyIds.length) return
       await mutation({
-        data: isGrantScopedRole(value.role) ? value : { ...value, propertyIds: [] },
+        data: {
+          ...value,
+          propertyIds: isGrantScopedRole(value.role) ? value.propertyIds : [],
+          ...(replacement ? { replace: replacement.target } : {}),
+        },
       })
     },
   })
@@ -98,18 +147,29 @@ export function InviteMemberForm({ mutation, allowedRoles, properties }: Props) 
   return (
     <form onSubmit={submitHandler(form)} className="flex flex-col gap-4">
       <FieldGroup>
-        <form.Field name="email">
-          {(field: BaseFieldApi) => (
-            <FormTextField
-              field={field}
-              label="Email address"
-              id="invite-email"
-              type="email"
-              placeholder="colleague@example.com"
-              autoComplete="email"
-            />
-          )}
-        </form.Field>
+        {replacement ? (
+          <div className="space-y-2 text-sm">
+            <p className="font-medium wrap-anywhere">{replacement.email}</p>
+            <p>
+              {replacement.target.kind === 'staff'
+                ? 'Their staff invitation and QR code will stop working. They’ll get a new link to join as a manager.'
+                : 'Their original link will stop working. They’ll get a new invitation with the access you choose.'}
+            </p>
+          </div>
+        ) : (
+          <form.Field name="email">
+            {(field: BaseFieldApi) => (
+              <FormTextField
+                field={field}
+                label="Email address"
+                id="invite-email"
+                type="email"
+                placeholder="colleague@example.com"
+                autoComplete="email"
+              />
+            )}
+          </form.Field>
+        )}
 
         <form.Field name="role">
           {(field) => <RoleSelector field={field} allowedRoles={allowedRoles} />}
@@ -140,10 +200,50 @@ export function InviteMemberForm({ mutation, allowedRoles, properties }: Props) 
       <DialogErrorBanner error={mutation.error} />
       <DialogFooter>
         <DialogCancel />
-        <SubmitButton mutation={mutation} form={form}>
-          Send invitation
-        </SubmitButton>
+        <form.Subscribe
+          selector={({ values }) =>
+            isGrantScopedRole(values.role) && values.propertyIds.length === 0
+          }
+        >
+          {(missingProperty) => (
+            <SubmitButton disabled={missingProperty} mutation={mutation} form={form}>
+              {replacement ? 'Replace invitation' : 'Send invitation'}
+            </SubmitButton>
+          )}
+        </form.Subscribe>
       </DialogFooter>
     </form>
+  )
+}
+
+export function ReplaceInvitationDialog({
+  replacement,
+  onClose,
+  ...form
+}: Omit<Props, 'replacement' | 'initialPropertyId'> &
+  Readonly<{ replacement: ReplaceInviteTarget | null; onClose: () => void }>) {
+  if (!replacement) return null
+  return (
+    <Dialog
+      open
+      busy={form.mutation.isPending}
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>
+            {replacement.target.kind === 'staff'
+              ? 'Give manager access'
+              : 'Change invitation'}
+          </DialogTitle>
+          <DialogDescription>
+            Review the role and properties before sending the new link.
+          </DialogDescription>
+        </DialogHeader>
+        <InviteMemberForm {...form} replacement={replacement} />
+      </DialogContent>
+    </Dialog>
   )
 }

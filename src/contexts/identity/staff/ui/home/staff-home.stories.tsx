@@ -28,6 +28,10 @@ export const Code: Story = {
       await canvas.findByRole('img', { name: 'Code for guests to scan' }),
     ).toBeVisible()
     await expect(canvas.queryByText('scans')).not.toBeInTheDocument()
+    await expect(canvas.getByRole('button', { name: 'Account menu' })).toBeVisible()
+    await expect(canvas.getByRole('region', { name: 'Property' })).toHaveTextContent(
+      'Harbor Hotel',
+    )
     await expect(document.head.querySelector('meta[name="theme-color"]')).not.toBeNull()
     await expect(canvasElement.querySelector('main.staff-phone')).not.toBeNull()
   },
@@ -217,6 +221,48 @@ export const TwoProperties: Story = {
     })
   },
 }
+export const SwitchToPaused: Story = {
+  ...TwoProperties,
+  args: {
+    ...TwoProperties.args,
+    home: {
+      participations: TwoProperties.args!.home!.participations.map((row, index) =>
+        index === 1 ? { ...row, portalState: 'paused' as const } : row,
+      ),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      await canvas.findByRole('img', { name: 'Code for guests to scan' }),
+    ).toBeVisible()
+    await userEvent.click(canvas.getByRole('combobox', { name: 'Property' }))
+    await userEvent.click(
+      within(document.body).getByRole('option', { name: 'Harbor Spa' }),
+    )
+    await expect(canvas.getByText('Your code is paused. Ask your manager.')).toBeVisible()
+    await expect(
+      canvas.queryByRole('img', { name: 'Code for guests to scan' }),
+    ).toBeNull()
+  },
+}
+
+export const AccountBesidePass: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const page = within(canvasElement.ownerDocument.body)
+    await expect(
+      await canvas.findByRole('img', { name: 'Code for guests to scan' }),
+    ).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Account menu' }))
+    await userEvent.click(page.getByRole('menuitem', { name: 'Change password' }))
+    await expect(
+      await page.findByRole('dialog', { name: 'Change password' }),
+    ).toBeVisible()
+    expect(canvas.queryByAltText('Code for guests to scan')).toBeNull()
+  },
+}
+
 export const TwoProperties320: Story = {
   ...TwoProperties,
   args: { ...TwoProperties.args, width: 320 },
@@ -251,10 +297,11 @@ export const PeriodChanges: Story = {
   args: { tab: 'results' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const page = within(canvasElement.ownerDocument.body)
+    const periods = within(canvas.getByRole('radiogroup', { name: 'Period' }))
+    expect(periods.getAllByRole('radio')).toHaveLength(4)
+    expect(periods.getByRole('radio', { name: 'This month' })).toBeChecked()
     const choose = async (name: string) => {
-      await userEvent.click(canvas.getByRole('combobox', { name: 'Period' }))
-      await userEvent.click(await page.findByRole('option', { name }))
+      await userEvent.click(periods.getByRole('radio', { name }))
     }
     await expect(await canvas.findByText('4.6★ from 12 ratings')).toBeVisible()
     await choose('Today')

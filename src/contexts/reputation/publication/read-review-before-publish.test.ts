@@ -78,6 +78,7 @@ function setup(
     getResult?: Awaited<ReturnType<GoogleReviewApiPort['getReview']>>
     getError?: Error
     persistError?: Error
+    replyConflict?: true
     connectionStatus?: string | null
     statusError?: Error
     epochs?: readonly (Readonly<{ sourceEpoch: number }> | null)[]
@@ -100,7 +101,12 @@ function setup(
   }
   const persist = vi.fn(async () => {
     if (input.persistError) throw input.persistError
-    return { reviewId, sourceRevision: 3, isNew: false }
+    return {
+      reviewId,
+      sourceRevision: 3,
+      isNew: false,
+      replyConflict: input.replyConflict,
+    }
   })
   const observationWriter: ReviewProviderObservationWriter = {
     allocateReplyReadGeneration: vi.fn(async () => 23),
@@ -129,6 +135,7 @@ function setup(
   const findStatus = vi.fn(
     async () => input.connectionStatus ?? ('active' as string | null),
   )
+  const getSourceEpoch = vi.fn(async () => epochs.shift() ?? null)
   const useCase = readReviewBeforePublish({
     googleReviewApi,
     connectionStatus: {
@@ -139,15 +146,14 @@ function setup(
         : findStatus,
     },
     logger,
-    propertySourceEpoch: {
-      getSourceEpoch: vi.fn(async () => epochs.shift() ?? null),
-    },
+    propertySourceEpoch: { getSourceEpoch },
     observationWriter,
     subjectKeyService,
     subjectSightings: { record: vi.fn(async () => 'linked' as const) },
   })
   return {
     useCase,
+    getSourceEpoch,
     getReview,
     persist,
     observationWriter,
@@ -169,7 +175,14 @@ const request = {
 
 describe('readReviewBeforePublish', () => {
   it('reads the review as a publication read, then records it through the shared writer', async () => {
-    const { useCase, getReview, persist, observationWriter } = setup()
+    const {
+      useCase,
+      getReview,
+      getSourceEpoch,
+      persist,
+      observationWriter,
+      subjectKeyService,
+    } = setup()
 
     await expect(useCase(request)).resolves.toEqual({ status: 'recorded' })
 
@@ -195,9 +208,21 @@ describe('readReviewBeforePublish', () => {
         review,
       }),
     )
-    expect(getReview.mock.invocationCallOrder[0]).toBeLessThan(
-      vi.mocked(observationWriter.allocateReplyReadGeneration).mock
-        .invocationCallOrder[0]!,
+    const [generation] = vi.mocked(observationWriter.allocateReplyReadGeneration).mock
+      .invocationCallOrder
+    expect(getReview.mock.invocationCallOrder[0]).toBeLessThan(generation!)
+    expect(generation).toBeLessThan(getSourceEpoch.mock.invocationCallOrder[1]!)
+    expect(generation).toBeLessThan(
+      vi.mocked(subjectKeyService.acquireDeriver).mock.invocationCallOrder[0]!,
+    )
+    expect(observationWriter.allocateReplyReadGeneration).toHaveBeenCalledOnce()
+  })
+
+  it('distinguishes a superseded conflicting answer from a recorded pre-read', async () => {
+    const { useCase, persist } = setup({ replyConflict: true })
+    await expect(useCase(request)).resolves.toEqual({ status: 'reply_conflict' })
+    expect(persist).toHaveBeenCalledWith(
+      expect.objectContaining({ forReplyPublication: true }),
     )
   })
 

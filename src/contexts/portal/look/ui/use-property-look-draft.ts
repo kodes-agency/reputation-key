@@ -58,9 +58,11 @@ export function usePropertyLookDraft(
     offeredOnly(profile.defaultGuestLocales),
   )
   const draftRef = useRef(draft)
+  const editsSinceWrite = useRef<Partial<LookDraft>>({})
   const localesRef = useRef(locales)
   const savedLookRef = useRef(draft)
-  const savedLocalesRef = useRef(locales)
+  const unconfirmedLook = useRef<ReturnType<typeof lookInputOf> | null>(null)
+  const savedLocalesRef = useRef<readonly OfferedGuestLocale[] | null>(locales)
   const savesRef = useRef(saves)
   useEffect(() => {
     savesRef.current = saves
@@ -69,15 +71,37 @@ export function usePropertyLookDraft(
   const setDraft = useCallback(
     (patch: Partial<LookDraft>) => {
       draftRef.current = { ...draftRef.current, ...patch }
+      editsSinceWrite.current = { ...editsSinceWrite.current, ...patch }
       setLookState(draftRef.current)
       autosave.schedule(LOOK_KEY, async () => {
+        // Writes are serial. Only edits made after this write starts may
+        // override the server's answer, including another manager's changes.
+        editsSinceWrite.current = {}
         const result = await runLookSave({
           propertyId,
           saved: savedLookRef.current,
           draft: draftRef.current,
-          save: (args) => savesRef.current.saveLook(args),
+          unconfirmed: unconfirmedLook.current,
+          save: (args) => {
+            // A lost response can follow a committed write. Keep the affected
+            // fields even if a newer edit supersedes this save in the queue.
+            unconfirmedLook.current = args.data
+            return savesRef.current.saveLook(args)
+          },
         })
-        savedLookRef.current = result.saved
+        if (result.outcome === 'saved') {
+          unconfirmedLook.current = null
+          savedLookRef.current = result.saved
+          // A pause between words can save "Sea " as "Sea". Keep the
+          // separator in the input while accepting a genuinely different name.
+          const { wordmark } = draftRef.current
+          draftRef.current = {
+            ...result.saved,
+            ...(wordmark.trim() === result.saved.wordmark ? { wordmark } : {}),
+            ...editsSinceWrite.current,
+          }
+          setLookState(draftRef.current)
+        }
         return result.outcome
       })
     },
@@ -93,7 +117,10 @@ export function usePropertyLookDraft(
           propertyId,
           saved: savedLocalesRef.current,
           draft: localesRef.current,
-          save: (args) => savesRef.current.saveLocales(args),
+          save: (args) => {
+            savedLocalesRef.current = null
+            return savesRef.current.saveLocales(args)
+          },
         })
         savedLocalesRef.current = offeredOnly(result.saved)
         return result.outcome

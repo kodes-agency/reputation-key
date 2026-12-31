@@ -1,4 +1,7 @@
-import type { ReactNode } from 'react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
+import { Eye, EyeOff } from 'lucide-react'
+import { IconButton } from '#/components/ui/icon-button'
+import { InputGroup, InputGroupAddon, InputGroupInput } from '#/components/ui/input-group'
 import { Input } from '#/components/ui/input'
 import { describedByOf, FormFieldFrame } from './form-field-frame'
 
@@ -21,6 +24,9 @@ type Props = Readonly<{
   label: string
   id: string
   type?: string
+  /** Name after Show / Hide. Only password fields can opt in. */
+  revealPassword?: string
+  leadingIcon?: ReactNode
   placeholder?: string
   autoComplete?: string
   disabled?: boolean
@@ -34,11 +40,38 @@ type Props = Readonly<{
   description?: ReactNode
 }>
 
+function usePasswordVisibility({
+  id,
+  type,
+  revealPassword,
+  disabled,
+}: Pick<Props, 'id' | 'type' | 'revealPassword' | 'disabled'>) {
+  const canReveal = type === 'password' && Boolean(revealPassword)
+  const [visible, setVisible] = useState(false)
+  const toggle = canReveal ? (
+    <InputGroupAddon align="inline-end">
+      <IconButton
+        label={`${visible ? 'Hide' : 'Show'} ${revealPassword}`}
+        aria-controls={id}
+        disabled={disabled}
+        tooltip={false}
+        onClick={() => setVisible((previous) => !previous)}
+      >
+        {visible ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+      </IconButton>
+    </InputGroupAddon>
+  ) : null
+
+  return { type: canReveal && visible ? 'text' : type, toggle }
+}
+
 export function FormTextField({
   field,
   label,
   id,
   type = 'text',
+  revealPassword,
+  leadingIcon,
   placeholder,
   autoComplete,
   disabled,
@@ -49,6 +82,23 @@ export function FormTextField({
   description,
 }: Props) {
   const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+  const password = usePasswordVisibility({ id, type, revealPassword, disabled })
+  const control: ComponentProps<typeof Input> = {
+    id,
+    name: field.name,
+    type: password.type,
+    value: field.state.value,
+    onBlur: field.handleBlur,
+    onChange: (event) => field.handleChange(event.target.value),
+    'aria-invalid': isInvalid,
+    'aria-describedby': describedByOf(id, description, isInvalid),
+    placeholder,
+    autoComplete,
+    disabled,
+    readOnly,
+    maxLength,
+    className,
+  }
 
   return (
     <FormFieldFrame
@@ -59,22 +109,17 @@ export function FormTextField({
       invalid={isInvalid}
       errors={isInvalid ? field.state.meta.errors : undefined}
     >
-      <Input
-        id={id}
-        name={field.name}
-        type={type}
-        value={field.state.value}
-        onBlur={field.handleBlur}
-        onChange={(e) => field.handleChange(e.target.value)}
-        aria-invalid={isInvalid}
-        aria-describedby={describedByOf(id, description, isInvalid)}
-        placeholder={placeholder}
-        autoComplete={autoComplete}
-        disabled={disabled}
-        readOnly={readOnly}
-        maxLength={maxLength}
-        className={className}
-      />
+      {password.toggle || leadingIcon ? (
+        <InputGroup>
+          {leadingIcon ? (
+            <InputGroupAddon aria-hidden>{leadingIcon}</InputGroupAddon>
+          ) : null}
+          <InputGroupInput {...control} />
+          {password.toggle}
+        </InputGroup>
+      ) : (
+        <Input {...control} />
+      )}
     </FormFieldFrame>
   )
 }

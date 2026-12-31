@@ -117,15 +117,15 @@ export const SectionList: Story = {
     const nav = within(canvas.getByRole('navigation', { name: 'Editor sections' }))
     // Guest order first, then what only managers see.
     await expect(nav.getAllByRole('link').map((link) => link.textContent)).toEqual([
-      'LookThe property look',
+      'AppearanceThe property look',
       'WelcomePool & Terrace',
-      'Rating & GoogleAlways included',
+      'Rating & GoogleRating, then Google',
       'Private note3★ or below',
-      'Linktree4 links · 1 hidden from guests',
-      'FooterPrivacy notice',
+      'Guest links4 links · 1 hidden from guests',
       'Languages2 languages',
-      'GroupPool side',
-      'ResponsibleGeorgi, Elena',
+      'FooterPrivacy notice',
+      'Reporting groupPool side',
+      'ManagersGeorgi, Elena',
     ])
     await expect(nav.getByRole('link', { name: /^Welcome/ })).toHaveAttribute(
       'aria-current',
@@ -154,7 +154,7 @@ function sectionStory(section: PortalEditorSection, heading: string): Story {
 }
 
 // Every section opens from `?section=` and is the one the list marks current.
-export const LookSection: Story = sectionStory('look', 'Look')
+export const LookSection: Story = sectionStory('look', 'Appearance')
 export const RatingSection: Story = sectionStory('rating', 'Rating & Google')
 
 // The link check names the page it covers, says changes waiting to go live are
@@ -183,7 +183,7 @@ export const LinkCheckNamesTheLiveVersion: Story = {
     await expect(canvas.queryByText(/content review/i)).toBeNull()
   },
 }
-export const LinktreeSection: Story = sectionStory('linktree', 'Linktree')
+export const LinktreeSection: Story = sectionStory('linktree', 'Guest links')
 
 async function openTileMenu(canvasElement: HTMLElement) {
   await userEvent.click(
@@ -223,7 +223,7 @@ export const PropertyManagerCanEditButNotDeleteALink: Story = {
 }
 
 export const LanguagesSection: Story = sectionStory('languages', 'Languages')
-export const ResponsibleSection: Story = sectionStory('responsible', 'Responsible')
+export const ResponsibleSection: Story = sectionStory('responsible', 'Managers')
 
 // The section list flags what the coverage read says is missing, beside the count.
 export const LanguagesFlagMissingText: Story = {
@@ -500,7 +500,6 @@ export const PrivateNoteThreshold: Story = {
           data: {
             portalId: 'p-1',
             privateFeedbackThreshold: 2,
-            skipPrivateRating: false,
           },
         }),
       AUTOSAVE_WAIT,
@@ -522,7 +521,7 @@ export const LookOpensThePropertyLook: Story = {
       canvas.getByRole('img', { name: /accent colour #2563EB/i }),
     ).toBeVisible()
     await expect(
-      canvas.getByText('The photo, colours and name guests see on this portal.'),
+      canvas.getByText('The layout, photo, colours and name guests see on this portal.'),
     ).toBeVisible()
     await expect(
       canvas.getByRole('link', { name: /edit the property look/i }),
@@ -553,7 +552,9 @@ export const GroupSectionNamesTheGroup: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
-      within(canvas.getByRole('region', { name: 'Group' })).getByText('Pool side'),
+      within(canvas.getByRole('region', { name: 'Reporting group' })).getByText(
+        'Pool side',
+      ),
     ).toBeVisible()
     await expect(
       canvas.getByRole('link', { name: /manage groups on the portals list/i }),
@@ -649,7 +650,7 @@ export const PreviewOutlinesTheActiveSection: Story = {
     )
     const linktree = await preview.findByRole(
       'button',
-      { name: 'Edit Linktree' },
+      { name: 'Edit Guest links' },
       { timeout: 5000 },
     )
     await expect(linktree).toHaveAttribute('aria-current', 'true')
@@ -741,7 +742,7 @@ export const UnsavedResponsibleTicksAskBeforeLeaving: Story = {
 
 export const SkipsPrivateRating: Story = {
   args: {
-    ...PrivateNoteThreshold.args,
+    requestedSection: 'rating',
     resources: {
       ...makeResources(action(async () => undefined)),
       portal: { ...portal, skipPrivateRating: true },
@@ -750,8 +751,29 @@ export const SkipsPrivateRating: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
-      canvas.getByRole('switch', { name: 'Skip the private rating' }),
+      canvas.getByRole('radio', { name: 'Go straight to the Google button' }),
     ).toBeChecked()
     expect(canvas.queryByRole('combobox', { name: 'Offer a private note at' })).toBeNull()
+  },
+}
+
+export const ChooseDirectGoogle: Story = {
+  args: {
+    requestedSection: 'rating',
+    resources: makeResources(action(async () => undefined)),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(
+      canvas.getByRole('radio', { name: 'Go straight to the Google button' }),
+    )
+    await expect(canvas.getByText('Private feedback will be unavailable.')).toBeVisible()
+    await waitFor(
+      () =>
+        expect(args.resources.autosaveUpdateMutation).toHaveBeenCalledWith({
+          data: { portalId: 'p-1', skipPrivateRating: true },
+        }),
+      AUTOSAVE_WAIT,
+    )
   },
 }

@@ -28,11 +28,15 @@ import type {
   StoryReplySourceRead,
 } from '../../../../../../.storybook/in-memory/story-only-reply-sources'
 import { SidebarStoryProvider } from '../../../../../../.storybook/SidebarStoryProvider'
-import { inboxPageFrame } from './inbox-page.stories.decorators'
+import { inboxPageFrame, InboxPageHarness } from './inbox-page.stories.decorators'
 import type { InboxCtx } from './inbox-types'
 import type { InboxPageNav } from './use-inbox-page'
 import type { InboxServerFns } from './types'
-import type { InboxSearchParams } from './inbox-search-schema'
+import {
+  INBOX_PAGE_SIZE,
+  inboxSearchObjectSchema,
+  type InboxSearchParams,
+} from './inbox-search-schema'
 import type { InboxItem, InboxItemDetailResult } from '#/contexts/reputation/public-api'
 import type {
   ReadReplyEditor,
@@ -109,6 +113,8 @@ type Scenario = Readonly<{
   calls: DetailCall[]
   editorReads: ReplyEditorRequest[]
   providerCalls: unknown[]
+  closeReview: () => Promise<void>
+  holdDetail: () => Promise<() => void>
   revoke: () => void
   /** Run `change` once, right after the next source read of `kind`. */
   changeAfter: (kind: StoryReplySourceRead, change: () => void) => void
@@ -126,6 +132,7 @@ const errorCodeOf = (error: unknown): string =>
 function createScenario(sources: readonly StoryReplySource[]): Scenario {
   const editorReads: ReplyEditorRequest[] = []
   let revoked = false
+  let hold: (() => Promise<void>) | undefined
   const readReplyEditor: ReadReplyEditor = async (request) => {
     editorReads.push(request)
     return {
@@ -144,8 +151,12 @@ function createScenario(sources: readonly StoryReplySource[]): Scenario {
     }
   }
   const container = createInboxContainer({ readReplyEditor })
+  const praised = {
+    ...row(PRAISED, 'Praise Guest', 'review'),
+    reviewSourceRevision: praise.sourceRevision,
+  }
   container.seed([
-    row(PRAISED, 'Praise Guest', 'review'),
+    praised,
     row(UNSEEDED, 'Unseeded Guest', 'review'),
     row(EXPIRING, 'Expiring Guest', 'review'),
     row(FOREIGN, 'Foreign Guest', 'review'),
@@ -184,8 +195,9 @@ function createScenario(sources: readonly StoryReplySource[]): Scenario {
       try {
         if (revoked)
           throw new ServerFunctionError('InboxError', 'Access changed', 'forbidden', 403)
-        const result = await readDetail(input)
+        const result = structuredClone(await readDetail(input))
         record(result, null)
+        if (hold) await hold()
         return result
       } catch (error) {
         record(null, errorCodeOf(error))
@@ -206,6 +218,22 @@ function createScenario(sources: readonly StoryReplySource[]): Scenario {
     calls,
     editorReads,
     providerCalls,
+    closeReview: async () => {
+      Object.assign(praised, { status: 'closed', commandRevision: 2 })
+      await queryClient!.invalidateQueries({ queryKey: inboxKeys.lists() })
+    },
+    holdDetail: async () => {
+      const ready = Promise.withResolvers<void>()
+      const resume = Promise.withResolvers<void>()
+      hold = () => {
+        hold = undefined
+        ready.resolve()
+        return resume.promise
+      }
+      void queryClient!.invalidateQueries({ queryKey: inboxKeys.detail(PRAISED) })
+      await ready.promise
+      return resume.resolve
+    },
     revoke: () => {
       revoked = true
     },
@@ -224,8 +252,14 @@ function createScenario(sources: readonly StoryReplySource[]): Scenario {
 
 const orgCtx: InboxCtx = { activeOrganization: { id: String(inboxTestIds.ORG) } }
 
-function ReplyInputHarness({ scenario }: { scenario: Scenario }) {
-  const [search, setSearch] = useState<InboxSearchParams>({})
+function ReplyInputHarness({
+  scenario,
+  initialSearch = {},
+}: {
+  scenario: Scenario
+  initialSearch?: InboxSearchParams
+}) {
+  const [search, setSearch] = useState<InboxSearchParams>(initialSearch)
   const queryClient = useQueryClient()
   const { bindQueryClient } = scenario
   useEffect(() => {
@@ -255,19 +289,317 @@ export default meta
 type Story = StoryObj<typeof InboxPageV2>
 type Canvas = ReturnType<typeof within>
 
+const reportsSearch = inboxSearchObjectSchema.parse({
+  propertyId: PROPERTY,
+  voice: {
+    detail: 'open:other:health',
+    range: '30d',
+    startLocalDate: '2026-07-22',
+    endLocalDate: '2026-08-20',
+    pinned: true,
+    revision: 'a'.repeat(64) + '~AAAAAAAAAAA',
+  },
+})
+
+function reportScenario(totalCount = 3, readOpen?: () => Promise<ReadonlySet<number>>) {
+  const scenario = createScenario([praise])
+  const reports = [
+    row(UNSEEDED, 'First Guest', 'review'),
+    row(PRAISED, 'Praise Guest', 'review'),
+    row(EXPIRING, 'Third Guest', 'review'),
+  ]
+  for (let i = 4; i <= totalCount; i++) {
+    reports.push(
+      row(
+        `21000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+        `Guest ${i}`,
+        'review',
+      ),
+    )
+  }
+  let answered = 0
+  let failure: Error | undefined
+  let client: QueryClient | undefined
+  const getDetail = scenario.inboxFns.getInboxItemDetail
+  const fns: InboxServerFns = {
+    ...scenario.inboxFns,
+    getInboxItemDetail: (async (input: Parameters<typeof getDetail>[0]) => {
+      const detail = await getDetail(input)
+      if (!reports.slice(0, answered).some((item) => item.id === detail.item.id))
+        return detail
+      return { ...detail, item: { ...detail.item, status: 'closed', commandRevision: 2 } }
+    }) as typeof getDetail,
+    getMatchingReviews: async (_id, _voice, cursor) => {
+      if (failure) throw failure
+      const start = cursor ? reports.findIndex((item) => item.id === cursor.id) + 1 : 0
+      const open = await readOpen?.()
+      const items = reports.slice(start, start + INBOX_PAGE_SIZE).map((item, index) => {
+        const closed = open ? !open.has(start + index + 1) : start + index < answered
+        return {
+          ...item,
+          status: closed ? ('closed' as const) : ('open' as const),
+          commandRevision: closed ? 2 : 1,
+          reviewSourceRevision: praise.sourceRevision,
+        }
+      })
+      const last = items.at(-1)!
+      return {
+        items,
+        totalCount: cursor ? null : totalCount,
+        openReportCount: open?.size ?? totalCount - answered,
+        nextCursor:
+          start + items.length < totalCount
+            ? { id: last.id, sourceDate: last.sourceDate }
+            : null,
+        responseCutoff: new Date(),
+        viewedUpTo: null,
+      }
+    },
+  }
+  function Reports() {
+    const qc = useQueryClient()
+    useEffect(() => {
+      client = qc
+    }, [qc])
+    return <InboxPageHarness ctx={orgCtx} inboxFns={fns} initialSearch={reportsSearch} />
+  }
+  return {
+    Reports,
+    scenario,
+    answerAll() {
+      answered = totalCount
+    },
+    confirmFirstAnswer() {
+      const first = reports[0]!
+      client!.setQueryData(inboxKeys.detail(first.id), {
+        item: {
+          ...first,
+          reviewSourceRevision: praise.sourceRevision,
+          status: 'closed',
+          commandRevision: 2,
+        },
+        reviewContentStatus: 'available',
+      })
+    },
+    async settle(count: number) {
+      answered = count
+      await client!.invalidateQueries({ queryKey: inboxKeys.lists() })
+    },
+    async failRefresh(error: Error) {
+      failure = error
+      await client!.invalidateQueries({ queryKey: inboxKeys.lists() })
+      failure = undefined
+    },
+  }
+}
+
+let reports: ReturnType<typeof reportScenario>
+export const InterruptedRefreshKeepsTheNoteUntilAccessIsLost: Story = {
+  beforeEach: () => {
+    reports = reportScenario()
+  },
+  render: () => <reports.Reports />,
+  play: async ({ canvas }) => {
+    await open(canvas, 'Praise Guest')
+    await canvas.findByText(PRAISE_WORDS)
+    await userEvent.click(await canvas.findByRole('tab', { name: 'Internal note' }))
+    const field = () => canvas.getByRole('textbox', { name: 'Add a note' })
+    const draft = 'Check with the front desk'
+    await userEvent.type(field(), draft)
+    await reports.failRefresh(
+      new ServerFunctionError('AuthError', 'Lookup failed', 'policy_unavailable', 403),
+    )
+    const retry = await canvas.findByRole('button', { name: 'Try again' })
+    expect(canvas.queryByText(PRAISE_WORDS)).toBeNull()
+    expect(canvas.queryByRole('textbox', { name: 'Add a note' })).toBeNull()
+    await userEvent.click(retry)
+    await open(canvas, 'Praise Guest')
+    await canvas.findByText(PRAISE_WORDS)
+    const note = field()
+    expect(note).toHaveValue(draft)
+    await reports.settle(3)
+    const completed = 'All reports have been answered.'
+    await canvas.findByText(completed)
+    await reports.failRefresh(
+      new ServerFunctionError('AiError', 'Offline', 'offline', 503),
+    )
+    await canvas.findByText('These reviews couldn’t be loaded.')
+    expect(canvas.queryByText(completed)).toBeNull()
+    expect(canvas.getByRole('heading', { name: 'Matching reviews' })).toBeVisible()
+    expect(note).toBeInTheDocument()
+    expect(note).toHaveValue(draft)
+    await userEvent.click(canvas.getByRole('button', { name: 'Try again' }))
+    await canvas.findByText(completed)
+    expect(canvas.getByRole('textbox', { name: 'Add a note' })).toHaveValue(draft)
+    await reports.failRefresh(
+      new ServerFunctionError('AiError', 'Denied', 'forbidden', 403),
+    )
+    await canvas.findByRole('link', { name: 'Reopen Customer voice' })
+    expect(canvas.queryByText(PRAISE_WORDS)).toBeNull()
+    expect(note).not.toBeInTheDocument()
+  },
+}
+
+export const AnswerWhileDraftingAnotherReport: Story = {
+  beforeEach: () => {
+    reports = reportScenario()
+  },
+  render: () => <reports.Reports />,
+  play: async ({ canvas }) => {
+    await open(canvas, 'Praise Guest')
+    const first = await nextCall(reports.scenario, PRAISED, 0)
+    expectVerified(first, PRAISE_VERSION)
+    expect(first.result?.item.reviewSourceRevision).toBe(praise.sourceRevision)
+    await canvas.findByText(PRAISE_WORDS)
+    const editor = await canvas.findByRole('textbox', { name: 'Public reply' })
+    const draft = 'We are checking your report.'
+    await userEvent.type(editor, draft)
+    await reports.settle(1)
+    await canvas.findByText('1 of 3 reports answered. 2 still open.')
+    await canvas.findByRole('button', { name: /Open review from First Guest, Replied/ })
+    const list = canvas.getByRole('list', { name: 'Inbox items' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(3)
+    expect(editor).toBeInTheDocument()
+    expect(editor).toHaveValue(draft)
+    await reports.settle(3)
+    await canvas.findByText('All reports have been answered.')
+    await canvas.findByText('Closed')
+    expect(canvas.getByRole('textbox', { name: 'Public reply' })).toHaveValue(draft)
+    expect(canvas.getByRole('link', { name: 'Back to Overview' })).toHaveAttribute(
+      'href',
+      `/properties/${PROPERTY}`,
+    )
+  },
+}
+
+export const AnsweredReportsBeyondFirstPage: Story = {
+  beforeEach: () => {
+    reports = reportScenario(101)
+  },
+  render: () => <reports.Reports />,
+  play: async ({ canvas }) => {
+    await canvas.findByText('50 of 101')
+    reports.answerAll()
+    await userEvent.click(canvas.getByRole('button', { name: 'Load more' }))
+    await canvas.findByText('100 of 101')
+    await canvas.findByText('All reports have been answered.')
+    await canvas.findByRole('link', { name: 'Back to Overview' })
+    await canvas.findByRole('button', { name: /Open review from First Guest, Replied/ })
+    await userEvent.click(canvas.getByRole('button', { name: 'Load more' }))
+    await canvas.findByText('Guest 101')
+    expect(
+      canvas.getAllByRole('button', { name: /Open review from .+, Replied/ }),
+    ).toHaveLength(101)
+    expect(canvas.getByText('All reports have been answered.')).toBeInTheDocument()
+    expect(canvas.getByRole('link', { name: 'Back to Overview' })).toBeInTheDocument()
+    await reports.settle(3)
+    await canvas.findByText('3 of 101 reports answered. 98 still open.')
+    await canvas.findByRole('link', { name: 'Back to Customer voice' })
+  },
+}
+
+let recheck: ReturnType<typeof Promise.withResolvers<void>>
+let reportReads: number
+export const LastOpenReportMovesToPageThree: Story = {
+  beforeEach: () => {
+    reportReads = 0
+    recheck = Promise.withResolvers<void>()
+    reports = reportScenario(101, async () => {
+      if (++reportReads === 1) return new Set([1, 2])
+      if (reportReads < 4) return new Set([1])
+      await recheck.promise
+      return new Set([101])
+    })
+  },
+  render: () => <reports.Reports />,
+  play: async ({ canvas }) => {
+    await canvas.findByText('99 of 101 reports answered. 2 still open.')
+    await userEvent.click(canvas.getByRole('button', { name: 'Load more' }))
+    await waitFor(() => expect(reportReads).toBe(4))
+    await canvas.findByText('100 of 101')
+    const busy = await canvas.findByRole('button', { name: 'Loading…' })
+    expect(busy).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(busy)
+    expect(reportReads).toBe(4)
+    reports.confirmFirstAnswer()
+    recheck.resolve()
+    // The second row becomes Replied only once the rechecked pages arrive.
+    await canvas.findByRole('button', { name: /Open review from Praise Guest, Replied/ })
+    await canvas.findByRole('button', { name: /Open review from First Guest, Replied/ })
+    expect(
+      canvas.getByText('100 of 101 reports answered. 1 still open.'),
+    ).toBeInTheDocument()
+    expect(
+      canvas.getByRole('link', { name: 'Back to Customer voice' }),
+    ).toBeInTheDocument()
+    expect(reportReads).toBe(4)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Load more' }))
+    await canvas.findByText('Guest 101')
+    expect(reportReads).toBe(5)
+  },
+}
+
+function oldNotification() {
+  const container = createInboxContainer()
+  container.seed([
+    row(UNSEEDED, 'First Guest', 'review'),
+    row(EXPIRING, 'Third Guest', 'review'),
+  ])
+  const base = makeInboxFns(container)
+  let attempts = 0
+  const fns: InboxServerFns = {
+    ...base,
+    getInboxItemDetail: (async () => {
+      attempts++
+      throw new ServerFunctionError('InboxError', 'No access', 'forbidden', 403)
+    }) as unknown as InboxServerFns['getInboxItemDetail'],
+    getInboxNotes: (async () => []) as unknown as InboxServerFns['getInboxNotes'],
+    getInboxItemHistory: (async () => ({
+      entries: [],
+      truncated: false,
+      inboxItemId: FOREIGN,
+    })) as unknown as InboxServerFns['getInboxItemHistory'],
+  }
+  return { fns, attempts: () => attempts }
+}
+
+let notification: ReturnType<typeof oldNotification>
+export const UnavailableNotificationKeepsQueue: Story = {
+  beforeEach: () => {
+    notification = oldNotification()
+  },
+  render: () => (
+    <InboxPageHarness
+      ctx={orgCtx}
+      inboxFns={notification.fns}
+      initialSearch={{ itemId: FOREIGN }}
+    />
+  ),
+  play: async ({ canvas }) => {
+    await canvas.findByText('This review is no longer available to you.')
+    await canvas.findByRole('button', { name: /Open review from First Guest/ })
+    await canvas.findByRole('button', { name: /Open review from Third Guest/ })
+    expect(canvas.queryByRole('button', { name: 'Try again' })).toBeNull()
+    expect(notification.attempts()).toBe(1)
+  },
+}
+
 const PERMITTED_READS: readonly StoryReplySourceRead[] = ['inputs', 'snippet', 'inputs']
 
 /** A fresh scenario per mount: revisiting a story never sees an earlier run's swaps. */
 function scenarioStory(
   sources: readonly StoryReplySource[],
   play: (canvas: Canvas, scenario: Scenario) => Promise<void>,
+  initialSearch?: InboxSearchParams,
 ): Story {
   let scenario: Scenario | null = null
   return {
     beforeEach: () => {
       scenario = createScenario(sources)
     },
-    render: () => <ReplyInputHarness scenario={scenario!} />,
+    render: () => (
+      <ReplyInputHarness scenario={scenario!} initialSearch={initialSearch} />
+    ),
     play: async ({ canvasElement }) => {
       const current = scenario!
       await play(within(canvasElement), current)
@@ -276,6 +608,65 @@ function scenarioStory(
     },
   }
 }
+
+function noteDuringClosure(end: 'save' | 'clear' | 'revoke') {
+  return scenarioStory(
+    [praise],
+    async (canvas, scenario) => {
+      await open(canvas, 'Praise Guest')
+      await userEvent.click(await canvas.findByRole('tab', { name: 'Internal note' }))
+      const field = canvas.getByRole('textbox', { name: 'Add a note' })
+      const text = 'Follow up with the night desk'
+      await userEvent.type(field, text)
+      // Only the list sees the departure. A prior detail request still
+      // returns the open row even after the list has dropped it.
+      const resume = end === 'clear' ? undefined : await scenario.holdDetail()
+      if (end === 'revoke') scenario.revoke()
+      await scenario.closeReview()
+      await waitFor(() => {
+        expect(
+          canvas.queryByRole('button', { name: /Open review from Praise Guest/ }),
+        ).toBeNull()
+      })
+      resume?.()
+      if (end === 'revoke') {
+        await canvas.findByText('This review is no longer available to you.')
+      } else {
+        await waitFor(() =>
+          expect(scenario.calls.at(-1)?.result?.item.status).toBe('closed'),
+        )
+        expect(canvas.getByRole('textbox', { name: 'Add a note' })).toHaveValue(text)
+      }
+      if (end === 'save') {
+        await userEvent.click(canvas.getByRole('button', { name: 'Add note' }))
+        await waitFor(async () => {
+          const notes = await scenario.inboxFns.getInboxNotes({
+            data: { inboxItemId: PRAISED },
+          })
+          expect(notes.map((note) => note.text)).toContain(text)
+        })
+      } else if (end === 'clear') {
+        await userEvent.clear(field)
+        expect(field).toHaveFocus()
+        // A window switch sends focusout while the textarea is still active.
+        field.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+        await userEvent.keyboard('jen will call')
+        expect(field).toHaveValue('jen will call')
+        await userEvent.clear(field)
+        await userEvent.keyboard(' ')
+        await userEvent.tab()
+      }
+      await waitFor(() =>
+        expect(canvas.queryByRole('textbox', { name: 'Add a note' })).toBeNull(),
+      )
+    },
+    { queue: 'open' },
+  )
+}
+
+export const AutomaticClosureAllowsSavingTheNote = noteDuringClosure('save')
+export const AutomaticClosureKeepsNoteUntilCleared = noteDuringClosure('clear')
+export const AutomaticClosureStillClearsNoteOnRefusal = noteDuringClosure('revoke')
 
 async function open(canvas: Canvas, name: string, sourceType = 'review') {
   const target = await canvas.findByRole('button', {

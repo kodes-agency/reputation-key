@@ -15,6 +15,7 @@ import { replyId } from '#/shared/domain/ids'
 import { trace } from '#/shared/observability/trace'
 import type {
   CurrentGoogleReplyObservation,
+  GoogleReplyObservationHeadFence,
   GoogleReplyObservationLookup,
   GoogleReplyObservationStore,
   GoogleReplyPublicationTarget,
@@ -48,7 +49,10 @@ import {
 import { assertObservationFence } from './google-reply-observation-fence.server'
 import { renewHeadContentClock } from './google-reply-observation-clock.server'
 import { resolveSupersededReplyRead } from './google-reply-superseded-read.server'
-import { readPublicationCandidate } from './google-reply-publication-candidate.server'
+import {
+  publicationHead,
+  readPublicationCandidate,
+} from './google-reply-publication-candidate.server'
 import { deliveryForProperty } from '../replies/reply-access.server'
 import type { ReplyChecks } from '../replies/reply-delivery-snapshot.server'
 import {
@@ -77,7 +81,7 @@ async function findReplayedObservation(
   input: RecordGoogleReplyObservation,
   inputDigest: string,
 ): Promise<ObservationRow | null> {
-  const duplicates = await tx
+  const [replayed] = await tx
     .select()
     .from(googleReplyObservations)
     .where(
@@ -88,7 +92,6 @@ async function findReplayedObservation(
       ),
     )
     .limit(1)
-  const replayed = duplicates[0]
   if (!replayed) return null
   if (replayed.propertyId !== input.propertyId || replayed.inputDigest !== inputDigest) {
     throw reviewError(
@@ -198,7 +201,7 @@ async function loadPublicationEvidence(
   tx: Tx,
   input: RecordGoogleReplyObservation,
 ): Promise<PublicationEvidence> {
-  const internalRows = await tx
+  const [internal] = await tx
     .select()
     .from(replies)
     .where(
@@ -210,7 +213,6 @@ async function loadPublicationEvidence(
     )
     .for('update')
     .limit(1)
-  const internal = internalRows[0]
   const publicationTarget =
     input.source === 'targeted_reconciliation' ? input.publicationTarget : null
   if (
@@ -434,9 +436,7 @@ async function confirmReplyOnGoogle(
 
 type ObservationDecision = RecordedGoogleReplyObservationDecision
 
-/** A `diverged` echo whose text is the unchanged head acts on nothing (no
- * confirmation, no supersede, no Inbox close), so re-reading it is as silent as
- * an `unchanged` read; otherwise every snapshot run would append it again. */
+/** A repeated whitespace-only divergence also leaves the attempt untouched. */
 function isRestatingResolution(decision: ObservationDecision): boolean {
   return (
     decision.resolution === 'unchanged' ||
@@ -444,22 +444,31 @@ function isRestatingResolution(decision: ObservationDecision): boolean {
   )
 }
 
-/** Restating the head renews its content clock without revoking downstream
- * permits bound to that exact observation. Targeted reads remain distinct,
- * attempt-scoped evidence, even when they restate the head. An absent echo
- * never authorizes another provider write. */
+/** A returning Review can keep its revision. Even another absence
+ * needs fresh evidence, leaving the erased observation untouched. */
+function replacesErasedHead(head: ObservationHeadRow | undefined, reviewState: string) {
+  return reviewState === 'active' && head !== undefined && head.contentState !== 'active'
+}
+
+/** A targeted read remains separate evidence unless another read already
+ * confirmed this exact attempt at the current head. */
 function restatesCurrentHead(
   args: Readonly<{
     input: RecordGoogleReplyObservation
     decision: ObservationDecision
     head: ObservationHeadRow | undefined
+    replacesErased: boolean
     supersedes: boolean
     evidence: PublicationEvidence
   }>,
 ): boolean {
   const { input, decision, head, supersedes, evidence } = args
-  if (head === undefined) return false
-  if (input.source !== 'provider_snapshot') return false
+  if (head === undefined || args.replacesErased) return false
+  if (
+    input.source === 'targeted_reconciliation' &&
+    evidence.attempt?.confirmedObservationRevision !== head.observationRevision
+  )
+    return false
   if (!isRestatingResolution(decision)) return false
   if (supersedes || settlesLegacyUnattributedAttempt(evidence)) return false
   return (
@@ -574,32 +583,31 @@ async function settleSupersededPublication(
   return fact
 }
 
-/** PostgreSQL observation authority. One review-scoped advisory lock serializes
- * history revision allocation, head replacement, reply confirmation, and
- * both durable facts. */
+/** One Review lock serializes history, head, confirmation and both durable facts. */
 export const createGoogleReplyObservationStore = (
   db: Database,
   delivery?: ReplyChecks,
 ): GoogleReplyObservationStore & GoogleReplyObservationLookup => {
+  const heads = googleReplyObservationHeads
+  const currentObservation = eq(googleReplyObservations.id, heads.observationId)
   return {
     findCurrentByReviewId: (reviewId, organizationId) =>
       trace('review.googleReplyObservation.findCurrentByReviewId', async () => {
         const rows = await db
           .select({ observation: googleReplyObservations })
-          .from(googleReplyObservationHeads)
-          .innerJoin(
-            googleReplyObservations,
-            eq(googleReplyObservations.id, googleReplyObservationHeads.observationId),
-          )
+          .from(heads)
+          .innerJoin(googleReplyObservations, currentObservation)
           .where(
-            and(
-              eq(googleReplyObservationHeads.organizationId, organizationId),
-              eq(googleReplyObservationHeads.reviewId, reviewId),
-            ),
+            and(eq(heads.organizationId, organizationId), eq(heads.reviewId, reviewId)),
           )
           .limit(1)
         const row = rows[0]?.observation
         if (!row) return null
+        const head: GoogleReplyObservationHeadFence | null = await publicationHead(
+          db,
+          row,
+          row,
+        )
         return {
           id: row.id,
           organizationId,
@@ -609,6 +617,7 @@ export const createGoogleReplyObservationStore = (
           provenance: row.provenance as CurrentGoogleReplyObservation['provenance'],
           normalizedText: row.normalizedText,
           matchedReplyId: row.matchedReplyId ? replyId(row.matchedReplyId) : null,
+          carriedReplyId: head?.carriedReplyId ? replyId(head.carriedReplyId) : null,
           providerUpdatedAt: row.providerUpdatedAt,
           observedAt: row.observedAt,
           contentExpiresAt: row.contentExpiresAt,
@@ -631,22 +640,26 @@ export const createGoogleReplyObservationStore = (
       }),
     findCurrentHead: (input) =>
       trace('review.googleReplyObservation.findCurrentHead', async () => {
-        const rows = await db
+        const [head] = await db
           .select({
-            observationRevision: googleReplyObservationHeads.observationRevision,
-            sourceEpoch: googleReplyObservationHeads.sourceEpoch,
-            materialReviewRevision: googleReplyObservationHeads.materialReviewRevision,
+            observationRevision: heads.observationRevision,
+            sourceEpoch: heads.sourceEpoch,
+            materialReviewRevision: heads.materialReviewRevision,
+            state: heads.state,
+            matchedReplyId: googleReplyObservations.matchedReplyId,
+            normalizedDigest: googleReplyObservations.normalizedDigest,
           })
-          .from(googleReplyObservationHeads)
+          .from(heads)
+          .innerJoin(googleReplyObservations, currentObservation)
           .where(
             and(
-              eq(googleReplyObservationHeads.organizationId, input.organizationId),
-              eq(googleReplyObservationHeads.propertyId, input.propertyId),
-              eq(googleReplyObservationHeads.reviewId, input.reviewId),
+              eq(heads.organizationId, input.organizationId),
+              eq(heads.propertyId, input.propertyId),
+              eq(heads.reviewId, input.reviewId),
             ),
           )
           .limit(1)
-        return rows[0] ?? null
+        return publicationHead(db, input, head)
       }),
     record: (input) =>
       trace('review.googleReplyObservation.record', async () => {
@@ -677,8 +690,7 @@ export const createGoogleReplyObservationStore = (
             )
           }
 
-          const headRows = await lockCurrentReplyTruthHead(tx, input)
-          const head = headRows[0]
+          const [head] = await lockCurrentReplyTruthHead(tx, input)
           if (head && input.readGeneration <= head.readGeneration) {
             return resolveSupersededReplyRead(input, head)
           }
@@ -686,6 +698,7 @@ export const createGoogleReplyObservationStore = (
           const evidence = await loadPublicationEvidence(tx, input)
           const { internal, attempt } = evidence
           const candidate = await readPublicationCandidate(tx, internal, attempt)
+          const replacesErased = replacesErasedHead(head, review.sourceContentState)
           const decision = decideGoogleReplyObservation({
             sourceEpoch: input.sourceEpoch,
             materialReviewRevision: input.materialReviewRevision,
@@ -693,6 +706,7 @@ export const createGoogleReplyObservationStore = (
             previous: head
               ? {
                   state: head.state as 'live' | 'absent',
+                  erasedDeletion: replacesErased && head.change === 'deleted',
                   normalizedDigest: head.normalizedDigest,
                   sourceEpoch: head.sourceEpoch,
                   materialReviewRevision: head.materialReviewRevision,
@@ -700,11 +714,8 @@ export const createGoogleReplyObservationStore = (
               : null,
             candidate,
           })
-          // The Reply's own earlier publication, still shown while its edit
-          // is in flight. Whichever reader made it, the read restates the
-          // head and decides nothing about the attempt: no row, no fact, and
-          // the head stays as it was. It is still a fetch of that reply, so
-          // its content clock moves.
+          // Google still shows the answer this edit would replace. Renew
+          // its content clock without deciding the in-flight attempt.
           if (decision.resolution === 'earlier_publication_live') {
             await renewHeadContentClock(tx, input)
             return {
@@ -722,11 +733,18 @@ export const createGoogleReplyObservationStore = (
             input,
           )
 
-          if (restatesCurrentHead({ input, decision, head, supersedes, evidence })) {
+          if (
+            restatesCurrentHead({
+              input,
+              decision,
+              head,
+              replacesErased,
+              supersedes,
+              evidence,
+            })
+          ) {
             const current = await renewHeadContentClock(tx, input)
-            if (current) {
-              return resultFromRow(current, true)
-            }
+            if (current) return resultFromRow(current, true)
           }
 
           const observationRevision = nextObservationRevision(head)

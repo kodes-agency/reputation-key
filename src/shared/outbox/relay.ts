@@ -1,7 +1,7 @@
 // Admit facts into PostgreSQL work before touching Redis. Lost queue jobs are
 // recovered by the independent work reconciler; enqueueing spends no attempt.
-// The poll admits new facts; the receipt sweep re-admits published facts that
-// still miss an expected receipt and never got delivery work.
+// The poll admits new facts. The receipt sweep recovers missing delivery
+// work and connector cleanup missed during a worker upgrade.
 import type { Queue } from 'bullmq'
 import type {
   DurableConsumerExpectation,

@@ -169,6 +169,10 @@ export function useImportStoreItemsSuite() {
   }
   const recordReceipt = async (destination = PROPERTY_ID) => {
     await binding.createBoundProperty({
+      lockInitiator: async () => true,
+      lockPermissionVersion: async () => true,
+      expectedLifecycleVersion: 1,
+      expectedAccessVersion: 1,
       organizationId: organizationId(ORG_ID),
       idempotencyKey: ITEM_ID,
       now: NOW,
@@ -242,7 +246,11 @@ export function useImportStoreItemsSuite() {
       ...input,
     })
   const scrub = () =>
-    store.scrubLifecycleItems({ organizationId: ORG_ID, itemIds: [ITEM_ID], now: NOW })
+    store.scrubLifecycleItems({
+      organizationId: ORG_ID,
+      itemIds: [ITEM_ID],
+      now: NOW,
+    })
   const expectStaleEffectLost = async (claimFence: string, now: Date) => {
     const effect = vi.fn(async () => 'must-not-run')
     await expect(

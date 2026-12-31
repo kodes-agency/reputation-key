@@ -54,6 +54,8 @@ const LOOK_ACTION: Readonly<Record<string, string>> = {
   logo: 'changed the logo',
   photo: 'changed the photo',
   images: 'changed the logo or photo',
+  layout: 'changed the page layout',
+  question: 'changed the rating question',
 }
 
 /**
@@ -66,6 +68,8 @@ const PORTAL_LOOK_ACTION: Readonly<Record<string, string>> = {
   wordmark: 'changed this portal’s name',
   logo: 'changed this portal’s logo',
   photo: 'changed this portal’s photo',
+  layout: 'changed this portal’s layout',
+  question: 'changed this portal’s rating question',
 }
 
 type LookSubject = Extract<PortalPageEditSubject, { area: 'look' | 'portal_look' }>

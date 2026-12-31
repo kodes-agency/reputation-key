@@ -20,6 +20,7 @@ import {
   listPropertySetupSummariesFn,
 } from '#/contexts/reporting/server/property-setup'
 import { queryOptions } from '@tanstack/react-query'
+import { retainedAccess } from '#/components/layout/route-query-cache'
 import { listProperties, getProperty } from '#/contexts/property/server/properties'
 import { listMembers } from '#/contexts/identity/server/organizations.query'
 import { listGoogleConnections } from '#/contexts/integration/server/google-connections'
@@ -30,6 +31,7 @@ import { reviewAnalysisProgressRefetchInterval } from '#/shared/queries/review-a
 // Rarely changes; 5-min staleTime.
 
 export const propertiesQuery = queryOptions({
+  ...retainedAccess,
   queryKey: propertyKeys.list(),
   queryFn: () => listProperties(),
   staleTime: 5 * 60 * 1000,
@@ -49,6 +51,7 @@ export const notificationUserSettingsQuery = (scope: TenantScope) =>
 
 export const membersQuery = (scope: TenantScope) =>
   queryOptions({
+    ...retainedAccess,
     queryKey: createKeys(scope).identityKeys.members(),
     queryFn: () => listMembers(),
     staleTime: 30_000,
@@ -66,6 +69,7 @@ export const googleConnectionsQuery = (scope: TenantScope) =>
 // A single property — consumed by the property layout + 9 property-scoped routes.
 export function propertyQuery(propertyId: string) {
   return queryOptions({
+    ...retainedAccess,
     queryKey: propertyKeys.detail(propertyId),
     queryFn: () => getProperty({ data: { propertyId } }),
     staleTime: 60_000,
@@ -104,6 +108,7 @@ export const merchantAiOverviewQuery = (scope: TenantScope) =>
   })
 
 export const organizationAiSpendQuery = queryOptions({
+  ...retainedAccess,
   queryKey: aiKeys.organizationSpend(),
   queryFn: () => getOrganizationAiSpendFn(),
   staleTime: 60_000,

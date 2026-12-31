@@ -65,12 +65,12 @@ export function SetupManagerQuestion({
     >
       <QuestionnaireTitle>
         {many || !only
-          ? 'Who is responsible for these properties?'
-          : `Who is responsible for ${only.propertyName}?`}
+          ? 'Who should get review alerts for these properties?'
+          : `Who should get review alerts for ${only.propertyName}?`}
       </QuestionnaireTitle>
       <QuestionnaireDescription>
-        Responsible managers receive property-wide operational updates. Responsibility
-        does not change anyone&apos;s access.
+        Choose managers who already have access. They’ll also get Google sync updates.
+        This leaves team access and portal alerts unchanged.
       </QuestionnaireDescription>
       <QuestionnaireChoices>
         {choices.map((choice) => (
@@ -84,7 +84,7 @@ export function SetupManagerQuestion({
             {choice.label}
             {many && choice.eligibleCount < properties.length ? (
               <QuestionnaireChoiceDescription>
-                Can take {choice.eligibleCount} of {properties.length} properties
+                Eligible for {choice.eligibleCount} of {properties.length} properties
               </QuestionnaireChoiceDescription>
             ) : null}
           </QuestionnaireChoice>
@@ -123,7 +123,7 @@ export function SetupManagerQuestion({
                   }}
                 >
                   <SelectTrigger
-                    aria-label={`Responsible manager for ${property.propertyName}`}
+                    aria-label={`Review alerts for ${property.propertyName}`}
                     className="w-full"
                   >
                     <SelectValue />

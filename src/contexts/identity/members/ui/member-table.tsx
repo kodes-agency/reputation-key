@@ -5,7 +5,7 @@
  * mutations stay out of the rows. Removing is confirmed from the row's menu.
  */
 
-import { Contact } from 'lucide-react'
+import { Bell, Contact } from 'lucide-react'
 import { usePermissions } from '#/shared/hooks/usePermissions'
 import { RoleBadge } from '#/contexts/identity/members/ui/role-badge'
 import {
@@ -19,6 +19,7 @@ import {
 import { TONE_ICON } from '#/components/ui/tone'
 import type { Action } from '#/components/hooks/use-action'
 import { EmptyState } from '#/components/ui/empty-state'
+import { SectionTitle } from '#/components/ui/section-title'
 import type { Role } from '#/shared/domain/roles'
 import { MemberRowActions } from './member-row-actions'
 import { PropertyNames } from './property-names'
@@ -35,6 +36,8 @@ export interface MemberRow {
   email: string
   role: Role | null
   rawRole: string
+  hasStaffCode?: boolean
+  reviewAlerts?: readonly string[]
   /**
    * The properties a Property Manager can work. Left out for a viewer who may
    * not see Property access, who then gets no Properties column.
@@ -99,18 +102,30 @@ function PersonCell({
         ) : null}
       </span>
       <span className="text-muted-foreground">{member.email}</span>
+      {member.hasStaffCode ? (
+        <span className="text-xs text-muted-foreground">Also has a QR code</span>
+      ) : null}
+      {member.reviewAlerts?.length ? (
+        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+          <Bell aria-hidden className="size-3.5" /> Gets review alerts ·{' '}
+          {member.reviewAlerts.length === 1
+            ? member.reviewAlerts[0]
+            : `${member.reviewAlerts.length} properties`}
+        </span>
+      ) : null}
     </div>
   )
 }
 
 export function MemberTable({
+  label = 'Members',
   members,
   currentUserId,
   showProperties,
   onChangeRole,
   onEditAccess,
   removeMemberAction,
-}: Props) {
+}: Props & Readonly<{ label?: string }>) {
   const { can } = usePermissions()
   const canChangeRoles = can('member.update')
   const canEditAccess = can('member.update') && showProperties
@@ -128,7 +143,7 @@ export function MemberTable({
   }
 
   return (
-    <DataTable label="Members" from="3xl">
+    <DataTable label={label} from="3xl">
       <DataTableHeader>
         <DataTableHead>Person</DataTableHead>
         <DataTableHead>Role</DataTableHead>
@@ -174,5 +189,28 @@ export function MemberTable({
         })}
       </DataTableBody>
     </DataTable>
+  )
+}
+
+// The authorized member directory omits staff-only logins. A null role is
+// a custom or combined role, independent of which staff rosters loaded.
+export function OtherSignIns({ members, ...actions }: Omit<Props, 'showProperties'>) {
+  const unsupported = members.filter((member) => member.role === null)
+  if (!unsupported.length) return null
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <SectionTitle>Other sign-ins</SectionTitle>
+        <p className="text-sm text-muted-foreground">
+          These accounts have unsupported roles.
+        </p>
+      </div>
+      <MemberTable
+        {...actions}
+        label="Other sign-ins"
+        members={unsupported}
+        showProperties={false}
+      />
+    </section>
   )
 }

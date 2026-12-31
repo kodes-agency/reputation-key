@@ -4,11 +4,12 @@ import { GUEST_LOCALE_METADATA } from '#/shared/domain/guest-locale'
 import { portalError } from '../domain/errors'
 import {
   IMMERSIVE_HUB_SCHEMA_VERSION,
+  PRESENTATION_SCHEMA_VERSION,
   LEGACY_PORTAL_PUBLICATION_SCHEMA_VERSION,
   PORTAL_PUBLICATION_SCHEMA_VERSION,
   LEGACY_V1_GUEST_LOCALE,
   LEGACY_V1_LANGUAGE_PACK,
-  type ImmersivePortalPublicationConfiguration,
+  type ImmersiveSnapshotConfiguration,
   type LocalizedPortalPublicationConfiguration,
   type PortalPublicationActivation,
   type PortalPublicationConfiguration,
@@ -22,6 +23,7 @@ import {
   type PublicationTextKey,
 } from '../domain/portal-publication-source'
 import { assertCompletePortalPublicationExperience } from '../domain/portal-experience'
+import { portalPresentationSchema } from './portal-immersive-configuration-schema.server'
 import { isCompleteImmersiveConfiguration } from '../domain/portal-immersive-snapshot'
 
 /** SHA-256 over the RFC 8785 canonical form: the digest every snapshot row stores. */
@@ -149,14 +151,25 @@ function describeBlocker(blocker: PublicationBlocker): string {
 function buildPublicationConfiguration(
   source: PortalPublicationSource,
   destination: VerifiedPublicationDestination,
-): ImmersivePortalPublicationConfiguration {
+): ImmersiveSnapshotConfiguration {
+  if (
+    source.presentation &&
+    !portalPresentationSchema.safeParse(source.presentation).success
+  ) {
+    throw portalError(
+      'publication_snapshot_unavailable',
+      'Choose a supported layout and question',
+    )
+  }
   const { blockers, content } = resolvePortalPublication(source)
   const [first] = blockers
   if (first) {
     throw portalError('publication_snapshot_unavailable', describeBlocker(first))
   }
   return {
-    schemaVersion: IMMERSIVE_HUB_SCHEMA_VERSION,
+    ...(source.presentation
+      ? { schemaVersion: PRESENTATION_SCHEMA_VERSION, presentation: source.presentation }
+      : { schemaVersion: IMMERSIVE_HUB_SCHEMA_VERSION }),
     ...content,
     reviewGateway: {
       privateFeedbackThreshold: source.privateFeedbackThreshold,
@@ -180,7 +193,12 @@ export function reviewedPublicationDigest(
   source: PortalPublicationSource,
   destination: VerifiedPublicationDestination | null,
 ): string | null {
-  if (destination === null || resolvePortalPublication(source).blockers.length > 0) {
+  if (
+    destination === null ||
+    (source.presentation &&
+      !portalPresentationSchema.safeParse(source.presentation).success) ||
+    resolvePortalPublication(source).blockers.length > 0
+  ) {
     return null
   }
   return digestPortalPublicationConfiguration(
@@ -206,8 +224,8 @@ export function newActivation<Kind extends PortalPublicationActivation['kind']>(
 }
 
 /**
- * The schema version 3 snapshot publishing `input.source` would store. Nothing
- * else is written any more: a source with a gap in its primary language, a
+ * A draft with a resolved presentation publishes v4. Untouched drafts
+ * retain v3 and its digest. Both use the same publication checks: a source with a gap in its primary language, a
  * language without a pack or a Property without a usable time zone is refused
  * with the first thing to fix, never published as an earlier design.
  */
@@ -285,6 +303,11 @@ function hasCompleteSchemaVersionedContent(
       )
     case PORTAL_PUBLICATION_SCHEMA_VERSION:
       return hasCompleteLocalizedExperience(configuration)
+    case PRESENTATION_SCHEMA_VERSION:
+      return (
+        portalPresentationSchema.safeParse(configuration.presentation).success &&
+        isCompleteImmersiveConfiguration(configuration)
+      )
     case IMMERSIVE_HUB_SCHEMA_VERSION:
       return isCompleteImmersiveConfiguration(configuration)
     default: {

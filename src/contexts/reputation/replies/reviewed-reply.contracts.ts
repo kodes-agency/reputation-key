@@ -27,10 +27,13 @@ const removal = z.strictObject({
   action: z.enum(['remove', 'confirm_absent']),
 })
 const proposed = reviewedCycleSchema.extend({ text })
+/** Only a confirmation to publish again names the observed removal. */
+export const expectedRemovalRevision = z.int().positive().optional()
 export const publishedEditSchema = z.discriminatedUnion('kind', [
   proposed.extend({ kind: z.literal('preview_edit') }),
   proposed.extend({
     kind: z.literal('edit_text'),
+    expectedRemovalRevision,
     removals: z.array(removal).max(MAX_REPLY_DETAIL_BLOCKS),
     reviewedResult: text.min(1),
   }),

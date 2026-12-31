@@ -25,6 +25,7 @@ import {
   identityMemberInvited,
 } from '../domain/events'
 import { isIdentityError, type IdentityErrorCode } from '../domain/errors'
+import { createInvitationReadModel } from './invitation-read-model.server'
 import { createAtomicIdentityCommandStore } from './identity-command-store.server'
 
 const ORG_ID = organizationId('org-idlife-0000-0000-0000-000000000001')
@@ -32,6 +33,7 @@ const OTHER_ORG_ID = organizationId('org-idlife-0000-0000-0000-000000000002')
 const INVITER_ID = userId('user-idlife-inviter-000000000001')
 const ACCEPTOR_ID = userId('user-idlife-acceptor-00000000001')
 const ACCEPTOR_EMAIL = 'idlife-acceptor@test.com'
+const PROPERTY = 'a001face-0000-4000-8000-000000000033'
 const NOW = new Date('2026-06-01T12:00:00.000Z')
 const LIVE_EXPIRY = new Date('2026-06-08T12:00:00.000Z')
 const LAPSED_EXPIRY = new Date('2026-05-30T12:00:00.000Z')
@@ -55,6 +57,11 @@ async function seed(p: Pool): Promise<void> {
             ($2, 'Other Lifecycle Org', 'idlife-other-org', NOW())
      ON CONFLICT (id) DO NOTHING`,
     [ORG_ID, OTHER_ORG_ID],
+  )
+  await p.query(
+    `INSERT INTO properties (id, organization_id, name, slug, timezone)
+     VALUES ($1, $2, 'Hotel', 'idlife-hotel', 'UTC') ON CONFLICT (id) DO NOTHING`,
+    [PROPERTY, ORG_ID],
   )
   await p.query(
     `INSERT INTO "user" (id, name, email, "emailVerified", "createdAt", "updatedAt")
@@ -154,7 +161,7 @@ const invite = (id: string, targetOrganizationId: OrganizationId = ORG_ID) =>
     email: ACCEPTOR_EMAIL,
     role: 'admin',
     inviterId: INVITER_ID,
-    propertyIds: [],
+    propertyIds: [PROPERTY],
     now: NOW,
     expiresAt: LIVE_EXPIRY,
     event: identityMemberInvited({
@@ -192,6 +199,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await cleanup(pool)
   await withLastOwnerGuardDisabled(pool, async (client) => {
+    await client.query('DELETE FROM properties WHERE id = $1', [PROPERTY])
     await deleteTestOrganizations(client, [ORG_ID, OTHER_ORG_ID])
     await client.query('DELETE FROM "user" WHERE id IN ($1, $2)', [
       INVITER_ID,
@@ -352,6 +360,23 @@ describe.sequential('inviteMember (lapsed invitations)', () => {
     await expect(invite('inv-idlife-blocked')).rejects.toSatisfy(
       hasCode('organization_conflict'),
     )
+  })
+})
+
+describe.sequential('Team invitation groups', () => {
+  it('only lets the staff workflow manage an invitation linked to a staff code', async () => {
+    const id = 'inv-idlife-staff'
+    await insertInvitation({ id, role: 'member' })
+    await pool.query('UPDATE invitation SET "staffParticipationId" = $1 WHERE id = $2', [
+      'staff-idlife',
+      id,
+    ])
+
+    const managers = createInvitationReadModel(db)
+    await expect(managers.listOpenForOrganization(ORG_ID)).resolves.toEqual([])
+    await expect(renew(id)).rejects.toSatisfy(hasCode('invitation_not_found'))
+    await expect(cancel(id)).rejects.toSatisfy(hasCode('invitation_not_found'))
+    expect(await invitationRow(id)).toEqual({ status: 'pending', expiresAt: LIVE_EXPIRY })
   })
 })
 

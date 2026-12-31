@@ -122,13 +122,15 @@ function applyPatchToPublicationSource(
 export type GoLive = Readonly<{
   destination: VerifiedPublicationDestination
   reviewedDigest?: string
+  sourcePortalId?: string
+  creationDigest?: string
 }>
 
 async function buildGoLive(
   deps: PortalIntentDeps,
   existing: Portal,
   patch: PortalPatch,
-  { destination, reviewedDigest }: GoLive,
+  { destination, reviewedDigest, sourcePortalId, creationDigest }: GoLive,
   ctx: AuthContext,
   at: Date,
 ): Promise<PortalPublicationMutation> {
@@ -144,6 +146,21 @@ async function buildGoLive(
     )
   }
   const workingCopy = workingCopyWithLook.source
+  if (existing.kind === 'personal' && reviewedDigest === undefined) {
+    // Staff setup can publish a draft once. Only a manager's review can
+    // reactivate a page that someone deliberately disabled.
+    const approvedDraft =
+      existing.publicationState === 'draft' &&
+      (sourcePortalId ||
+        (creationDigest &&
+          creationDigest === reviewedPublicationDigest(workingCopy, destination)))
+    if (!approvedDraft) {
+      throw portalError(
+        'personal_portal_review_required',
+        'Review and publish the personal portal before retrying staff setup',
+      )
+    }
+  }
   if (
     reviewedDigest !== undefined &&
     reviewedDigest !== reviewedPublicationDigest(workingCopy, destination)
@@ -174,6 +191,7 @@ async function buildGoLive(
   })
   return {
     kind: 'publish',
+    sourcePortalId,
     snapshot,
     activation: newActivation({
       id: deps.idGen(),

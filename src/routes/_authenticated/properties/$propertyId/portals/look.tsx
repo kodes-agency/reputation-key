@@ -125,6 +125,7 @@ function PropertyLookRoute() {
     <PropertyLookPage
       propertyId={propertyId}
       propertyName={property.property.name}
+      businessFamily={property.property.businessFamily}
       profile={experience.profile}
       canEdit={experience.canManagePropertyBrand && has('portal.write')}
       rows={overview.portals}

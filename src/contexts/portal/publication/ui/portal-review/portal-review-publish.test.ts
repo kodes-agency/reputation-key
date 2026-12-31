@@ -13,6 +13,7 @@ const setup = (over: Partial<ReviewPublishDeps> = {}) => {
       action: 'publish_changes',
       publishesAsVersion: 6,
       reviewDigest: 'digest-6',
+      reviewedActivation: 9,
     },
     portalId: PORTAL_ID,
     publishChanges: vi.fn(async () => ({ outcome: 'published' as const, version: 6 })),
@@ -44,7 +45,7 @@ describe('publishReview', () => {
     await publishReview(deps)
 
     expect(deps.publishChanges).toHaveBeenCalledWith({
-      data: { portalId: PORTAL_ID, reviewedDigest: 'digest-6' },
+      data: { portalId: PORTAL_ID, reviewedDigest: 'digest-6', reviewedActivation: 9 },
     })
     expect(deps.goLive).not.toHaveBeenCalled()
     expect(deps.notify.success).toHaveBeenCalledWith('Version 6 is live')

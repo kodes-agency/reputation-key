@@ -240,9 +240,13 @@ published fact from the oldest, keyed on publication time truncated to the
 millisecond and then ID, and admits a fact that still misses an expected
 catalogued receipt and has no delivery work. It is the only path that
 re-admits a published fact. A pass keeps no cursor after it ends, because the
-worker restarts often. A fact that already has delivery work is never
-back-filled to a consumer added to the catalogue later; the ledger owns its
-retries. Both loops skip recovery-fenced facts and active legacy leases. The
+worker restarts often. Later consumers do not receive completed deliveries
+except for Google connector cleanup. A worker upgrade can leave just the
+notification receipt. The sweep reopens a successful delivery only if its
+cleanup receipt is missing. The worker uses the recorded connection version
+or marks a legacy event obsolete. Other receipts, live work, quarantine and
+operator decisions stay intact. Both loops skip recovery-fenced facts and
+active legacy leases. The
 relay sends only the work ID; the independent minute reconciler restores lost or failed
 transport in bounded batches, up to 20,000 deliveries per pass, without an age
 window or an attempt charge. The dispatcher resolves the tenant and fact from

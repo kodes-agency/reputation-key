@@ -21,6 +21,8 @@ import type { Action } from '#/components/hooks/use-action'
 type Account = { id: string; name: string; email: string; image: string | null }
 
 type CapturedPage = Readonly<{
+  edit?: 'details' | 'format'
+  role: string
   user: Pick<Account, 'name' | 'email' | 'image'>
   updateProfile: Action<{ data: { name: string } }>
   updateUserImage: Action<{ data: { imageUrl: string } }>
@@ -152,7 +154,9 @@ const routeTree = rootRoute.addChildren([
   ]),
 ])
 
-async function openSettings(at: '/settings/profile' | '/settings/organization') {
+async function openSettings(
+  at: '/settings/profile' | '/settings/organization' | `/settings/profile?edit=${string}`,
+) {
   const queryClient = new QueryClient({
     defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
   })
@@ -201,6 +205,21 @@ describe('saving the profile', () => {
     }
     server.page.current = null
   })
+
+  it.each([
+    ['details', 'details'],
+    ['format', 'format'],
+    ['unknown', undefined],
+  ] as const)(
+    'opens edit=%s on a direct visit without changing the user or role',
+    async (value, expected) => {
+      const { page } = await openSettings(`/settings/profile?edit=${value}`)
+      const current = page()
+      expect(current.user.email).toBe('ana@example.com')
+      expect(current.role).toBe('AccountAdmin')
+      expect(current.edit).toBe(expected)
+    },
+  )
 
   it('makes the saved name the one the form and the shell hold, without a navigation', async () => {
     const { page, shellUser } = await openProfile()

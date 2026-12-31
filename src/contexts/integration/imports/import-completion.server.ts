@@ -1,5 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm'
 import { googleImportItems, googleImports } from '#/shared/db/schema/google-import.schema'
+import { googleConnections } from '#/shared/db/schema/google-connection.schema'
 import { organizationId } from '#/shared/domain/ids'
 import type { Tx } from '#/shared/outbox/commit'
 import type { PropertyGoogleBindingPublicApi } from '#/contexts/property/public-api'
@@ -32,7 +33,7 @@ export type GoogleImportCompletionInput = Readonly<{
   (
     | Readonly<{ authority: { kind: 'receipt' } }>
     | Readonly<{
-        authority: GoogleImportTerminalAuthority
+        authority: GoogleImportTerminalAuthority | Readonly<{ kind: 'restore' }>
         retryRevision: number
         outcomeCode: ImportOutcomeCode
         retainRetryState: boolean
@@ -151,7 +152,12 @@ function completionAuthorityMatches(
     item.outcomeCode !== 'temporarily_unavailable'
   )
     return false
-  if (authority.kind === 'lifecycle' || authority.kind === 'receipt') return true
+  if (
+    authority.kind === 'lifecycle' ||
+    authority.kind === 'receipt' ||
+    authority.kind === 'restore'
+  )
+    return true
   if (item.dispatchEpoch !== authority.dispatchEpoch) return false
   if (authority.kind === 'pending') return item.status === 'pending'
   if (item.status !== 'processing' || item.claimFence !== authority.claimFence)
@@ -186,13 +192,49 @@ function receiptMatchesItem(
 const isSuccessfulBinding = (outcomeCode: ImportOutcomeCode) =>
   outcomeCode === 'imported' || outcomeCode === 'relinked'
 
-function completionOutcome(
+async function completionOutcome(
+  tx: Tx,
+  item: ImportItemRow,
   receipt: PropertyReceipt | null,
   input: GoogleImportCompletionInput,
-): ImportOutcomeCode | undefined {
+): Promise<ImportOutcomeCode | undefined> {
   if (receipt) return reconciledOutcomeCode(receipt)
   if (!('outcomeCode' in input) || isSuccessfulBinding(input.outcomeCode))
     return undefined
+  // Restore invalidates the historical authorization independently of the
+  // restored connection. Live workers and departure handlers must agree on
+  // the current grant before scrubbing the connection ID.
+  if (input.authority.kind === 'restore') return input.outcomeCode
+  if (
+    (input.outcomeCode === 'reconnect_required' ||
+      input.outcomeCode === 'authorization_changed' ||
+      input.outcomeCode === 'policy_disabled') &&
+    item.connectionId
+  ) {
+    const [grant] = await tx
+      .select({
+        status: googleConnections.status,
+        lifecycleVersion: googleConnections.lifecycleVersion,
+        accessVersion: googleConnections.accessVersion,
+      })
+      .from(googleConnections)
+      .where(
+        and(
+          eq(googleConnections.organizationId, item.organizationId),
+          eq(googleConnections.id, item.connectionId),
+          eq(googleConnections.credentialUseState, 'active'),
+        ),
+      )
+      .for('share')
+      .limit(1)
+    if (grant?.status === 'reauth_required') return 'reconnect_required'
+    if (
+      grant?.status === 'active' &&
+      (grant.lifecycleVersion !== item.expectedConnectionLifecycleVersion ||
+        grant.accessVersion !== item.expectedConnectionAccessVersion)
+    )
+      return 'authorization_changed'
+  }
   return input.outcomeCode
 }
 
@@ -246,7 +288,7 @@ export async function completeImportItem(
     input.now,
     tx,
   )
-  const outcomeCode = completionOutcome(receipt, input)
+  const outcomeCode = await completionOutcome(tx, item, receipt, input)
   if (!outcomeCode) return 'lost'
   if (receipt) {
     if (!receiptMatchesItem(item, receipt, outcomeCode)) return 'lost'
@@ -308,7 +350,7 @@ export async function completeImportsForRestore(
       (await completeImportItem(tx, deps, {
         ...item,
         now,
-        authority: { kind: 'lifecycle' },
+        authority: { kind: 'restore' },
         outcomeCode: 'authorization_changed',
         retainRetryState: false,
       })) === 'completed'

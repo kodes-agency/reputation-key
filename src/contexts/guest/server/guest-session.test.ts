@@ -102,6 +102,117 @@ describe('signed guest session', () => {
     expect(codec.verify(selected.cookies[0].split(';')[0], scope)?.guestLocale).toBe('bg')
   })
 
+  it('keeps the restarted identity across late responses, including after a renewal', () => {
+    const codec = manager()
+    const first = codec.issue(scope)
+    const next = codec.restart(first.session)
+    const restart = next.cookies
+      .find((cookie) => cookie.startsWith('rk_guest_restart_'))
+      ?.split(';')[0]
+    if (!restart) throw new Error('Expected the signed restart cookie')
+    const after = (cookie: string) =>
+      codec.verify([cookie.split(';')[0], restart].join('; '), scope)
+    const deadline = new Date('2026-08-10T12:00:00Z')
+    for (const late of [
+      codec.selectLocale(first.session, 'bg'),
+      codec.renewUntil(first.session, deadline)!,
+      codec.rememberDroppedResponse(first.session, 2, first.session.issuedAt),
+    ]) {
+      expect(after(late.cookies[0])).toEqual(next.session)
+    }
+    const selected = codec.selectLocale(next.session, 'bg')
+    expect(after(selected.cookies[0])).toEqual(selected.session)
+    expect(codec.verify(restart, scope)).toEqual(next.session)
+    expect(next.cookies.filter((cookie) => cookie.includes('Max-Age=0;'))).toHaveLength(3)
+    const other = { ...scope, portalId: '00000000-0000-4000-8000-000000000003' }
+    expect(codec.verify(restart, other)).toBeNull()
+    const moved = codec.issue(other, 'en', restart)
+    expect(moved.cookies.filter((cookie) => cookie.includes('Max-Age=0;'))).toHaveLength(
+      3,
+    )
+  })
+
+  for (const renewalFirst of [true, false]) {
+    it(`keeps an explicit visit over a concurrent renewal after expiry (renewal first: ${renewalFirst})`, () => {
+      const now = new Date('2026-08-09T12:00:00Z')
+      const codec = manager(now)
+      const other = { ...scope, portalId: '00000000-0000-4000-8000-000000000003' }
+      const expired = codec.issue(scope).cookies[0]
+      now.setTime(now.getTime() + 25 * 60 * 60_000)
+      const renew = () => codec.issue(scope, 'en', expired, 'refresh')
+      const open = () => codec.issue(other, 'bg', expired)
+      const first = renewalFirst ? renew() : open()
+      now.setTime(now.getTime() + 1000)
+      const last = renewalFirst ? open() : renew()
+      const current = renewalFirst ? last : first
+      for (const delivery of [
+        [first, last],
+        [last, first],
+      ]) {
+        const cookies = delivery.map((visit) => visit.cookies[0].split(';')[0]).join('; ')
+        expect(codec.verify(cookies, other)?.sessionId).toBe(current.session.sessionId)
+        expect(codec.verify(cookies, scope)).toBeNull()
+      }
+    })
+  }
+
+  it('keeps the newest visit and its language when changing portals in the same clock tick', () => {
+    const codec = manager()
+    const initial = codec.issue(scope)
+    const restarted = codec.restart(initial.session)
+    const other = { ...scope, portalId: '00000000-0000-4000-8000-000000000003' }
+    const [active] = restarted.cookies
+    const visit = codec.issue(other, 'bg', active)
+    expect(visit.session.guestLocale).toBe('bg')
+    expect(visit.session.startedAt!.getTime()).toBeGreaterThan(
+      restarted.session.startedAt!.getTime(),
+    )
+    for (const index of [0, 1, 2] as const) {
+      const current = visit.cookies[index].split(';')[0]
+      const previous = initial.cookies[index].split(';')[0]
+      expect(current?.split('=')[0]).not.toBe(previous?.split('=')[0])
+      expect(codec.verify([previous, current].join('; '), other)).toEqual(visit.session)
+      expect(codec.verify([current, previous].join('; '), scope)).toBeNull()
+    }
+    const returned = codec.issue(scope, 'en', visit.cookies[0])
+    expect(codec.verify(returned.cookies[0], scope)).toEqual(returned.session)
+    expect(returned.session.sessionId).not.toBe(initial.session.sessionId)
+  })
+
+  it('keeps the next guest’s recovery deadline when a late language choice expires', () => {
+    let now = new Date('2026-08-09T12:00:00Z')
+    const codec = createGuestSessionManager({
+      secret: '0123456789abcdef0123456789abcdef',
+      secureCookies: true,
+      clock: () => now,
+      randomId: () => crypto.randomUUID(),
+    })
+    const first = codec.issue(scope)
+    now = new Date('2026-08-10T11:58:00Z')
+    const late = codec.selectLocale(first.session, 'bg')
+    const next = codec.restart(first.session)
+    const jar = new Map<string, string>()
+    function accept(cookies: readonly string[]) {
+      for (const header of cookies) {
+        const pair = header.split(';')[0] ?? ''
+        jar.set(pair.slice(0, pair.indexOf('=')), pair)
+      }
+    }
+    accept(next.cookies)
+    now = new Date('2026-08-10T11:59:00Z')
+    const deadline = new Date('2026-08-11T11:59:00Z')
+    accept(codec.renewUntil(next.session, deadline)!.cookies)
+    accept(late.cookies)
+    const read = () => codec.verify([...jar.values()].join('; '), scope)
+    expect(read()?.sessionId).toBe(next.session.sessionId)
+    now = new Date('2026-08-10T12:01:00Z')
+    expect(read()?.sessionId).toBe(next.session.sessionId)
+    now = new Date('2026-08-11T11:58:30Z')
+    expect(read()?.expiresAt).toEqual(deadline)
+    now = deadline
+    expect(read()).toBeNull()
+  })
+
   it('does not authenticate an expired cookie', () => {
     let now = new Date('2026-08-09T12:00:00Z')
     const codec = createGuestSessionManager({

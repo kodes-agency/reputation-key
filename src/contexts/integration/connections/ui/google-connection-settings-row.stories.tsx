@@ -4,6 +4,7 @@
 // account imported stays until Google's 30-day limit.
 import type { Meta, StoryObj } from '@storybook/react'
 import { expect, fn, userEvent, waitFor } from 'storybook/test'
+import { AuthedRouterDecorator } from '../../../../../.storybook/AuthedRouterDecorator'
 import type { GoogleConnectionDto } from '#/contexts/integration/public-api'
 import { openAlertDialog } from '#/components/ui/confirmation-dialog.stories.open'
 import { GoogleConnectionSettingsRow } from './google-connection-settings-row'
@@ -66,5 +67,35 @@ export const AsksBeforeDisconnectingLight: Story = {
   play: async ({ canvasElement, args }) => {
     await openDisconnect(canvasElement)
     expect(args.onDisconnect).not.toHaveBeenCalled()
+  },
+}
+export const OneLocationNeedsAttention: Story = {
+  decorators: [AuthedRouterDecorator],
+  args: {
+    usage: [
+      {
+        account: connection.id,
+        propertyId: '10000000-0000-4000-8000-000000000101',
+        name: 'Harbor Inn',
+        state: 'active',
+      },
+      {
+        account: connection.id,
+        propertyId: '10000000-0000-4000-8000-000000000102',
+        name: 'Bay Cafe',
+        state: 'account_confirmation_required',
+      },
+    ],
+  },
+  play: async ({ canvas }) => {
+    expect(canvas.getByText('Connected')).toBeVisible()
+    expect(canvas.getByText('2 properties on this account')).toBeVisible()
+    expect(
+      canvas.getByRole('link', { name: /Bay Cafe.*Confirm account/ }),
+    ).toHaveAttribute(
+      'href',
+      '/properties/10000000-0000-4000-8000-000000000102/settings/google',
+    )
+    expect(canvas.getByRole('link', { name: 'Harbor Inn' })).toBeVisible()
   },
 }

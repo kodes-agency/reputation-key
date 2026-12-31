@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { Action } from '#/components/hooks/use-action'
 import type {
   EffectiveNotificationSettings,
@@ -14,9 +15,10 @@ import {
   useNotificationPreferenceSaves,
   type PreferenceUpdate,
 } from './use-notification-preference-saves'
-import type { PreferenceReset } from './notification-preference-writes'
+import type { DefaultUpdate, PreferenceReset } from './notification-preference-writes'
 
 type Props = Readonly<{
+  recipients?: ReactNode
   properties: readonly Readonly<{ id: string; name: string }>[]
   preferences: readonly NotificationPreference[]
   /** What a property with no row of its own inherits, per (category, channel). */
@@ -30,7 +32,8 @@ type Props = Readonly<{
   retryEmailAvailability: () => void
   /** The check is running again after a failure; the notice stays, its button busy. */
   emailAvailabilityRetrying?: boolean
-  setPropertyId: (value: string) => void
+  setPropertyId: (value: string) => void | Promise<void>
+  updateDefault: Action<DefaultUpdate, NotificationCategoryDefault>
   updatePreference: Action<PreferenceUpdate, NotificationPreference>
   resetPropertyCategory: Action<PreferenceReset, void>
   updateQuietHours: Action<QuietHoursUpdate, EffectiveNotificationSettings>
@@ -48,6 +51,7 @@ const NO_ORGANIZATION_SETTINGS: EffectiveNotificationSettings = {
 
 export function NotificationsSettingsPage({
   properties,
+  recipients,
   preferences,
   categoryDefaults,
   propertyWindows,
@@ -57,6 +61,7 @@ export function NotificationsSettingsPage({
   retryEmailAvailability,
   emailAvailabilityRetrying,
   setPropertyId,
+  updateDefault,
   updatePreference,
   resetPropertyCategory,
   updateQuietHours,
@@ -65,12 +70,13 @@ export function NotificationsSettingsPage({
   // a timezone is on their Organization's (ADR 0046 r.3).
   const settings = userSettings ?? NO_ORGANIZATION_SETTINGS
   // Pending edits overlay the query result until the category's writes settle.
-  const { preferenceFor, savePreference, applyToAll, resetToDefault } =
+  const { preferenceFor, savePreference, applyToAll, resetToDefault, saving } =
     useNotificationPreferenceSaves({
       propertyId,
       preferences,
       categoryDefaults,
       emailAllowed: emailAvailability === 'allowed',
+      updateDefault,
       updatePreference,
       resetPropertyCategory,
     })
@@ -79,6 +85,16 @@ export function NotificationsSettingsPage({
   return (
     <NotificationsSettingsView
       properties={properties}
+      recipients={recipients}
+      preferences={preferences}
+      categoryDefaults={categoryDefaults}
+      propertyWindows={propertyWindows}
+      saving={
+        saving ||
+        updateDefault.isPending ||
+        updatePreference.isPending ||
+        updateQuietHours.isPending
+      }
       propertyId={propertyId}
       settings={settings}
       quietHoursOverride={override}

@@ -17,6 +17,34 @@ export async function lockPortalPublicationProperty(
   `)
 }
 
+/**
+ * Health reconciliation and manager release lock Portals by ascending ID.
+ * Take both sides of a staff copy in that order before either row is written.
+ * New copies have only a source. Ordinary publication locks its own row at CAS.
+ */
+export async function lockPublicationRows(
+  tx: Tx,
+  {
+    organizationId,
+    propertyId,
+    portalId,
+  }: Readonly<{
+    organizationId: string
+    propertyId: string
+    portalId?: string
+  }>,
+  sourcePortalId?: string,
+) {
+  await lockPortalPublicationProperty(tx, organizationId, propertyId)
+  if (sourcePortalId === undefined) return
+  await tx.execute(sql`
+    SELECT id FROM portals
+    WHERE organization_id = ${organizationId} AND property_id = ${propertyId}
+      AND id IN (${sourcePortalId}, ${portalId ?? sourcePortalId}) AND deleted_at IS NULL
+    ORDER BY id FOR UPDATE
+  `)
+}
+
 /** Exact aggregate fence for Portal-owned localized working-copy changes. */
 export async function lockPortalPublicationWorkingCopy(
   tx: Tx,

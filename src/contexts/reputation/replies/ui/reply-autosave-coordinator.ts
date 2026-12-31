@@ -103,6 +103,7 @@ export function createReplyAutosaveCoordinator(
    */
   let scheduled: ReplyDraftSnapshot | null = null
   let draining: Promise<void> | null = null
+  let teardownSave: Promise<void> | null = null
   let accepting: Promise<void> | null = null
   let save = input.save
   // The status channel is a replaceable slot, not a one-way latch. React
@@ -112,8 +113,19 @@ export function createReplyAutosaveCoordinator(
   // and `error` included. `dispose()` detaches the listener; `subscribe()`
   // re-attaches it.
   let listener: ((state: ReplyAutosaveState) => void) | null = input.onState
+  let reported: ReplyAutosaveStatus = 'idle'
   const emit = (status: ReplyAutosaveStatus, error: string | null = null) => {
+    reported = status
     listener?.({ status, error })
+  }
+  // A newer edit may still be debouncing or ineligible for saving. Neither
+  // a success nor a retry for an older write belongs to those words. Undoing
+  // back to the same eligible snapshot can join the original request.
+  const hasNewerEdit = (snapshot: ReplyDraftSnapshot) =>
+    reported === 'unsaved' || (scheduled !== null && !same(snapshot, scheduled))
+  const reportSaved = (snapshot: ReplyDraftSnapshot) => {
+    if (pending) emit('pending')
+    else if (!hasNewerEdit(snapshot)) emit('saved')
   }
   const cancelTimer = () => {
     if (timer !== null) clearTimeout(timer)
@@ -142,12 +154,17 @@ export function createReplyAutosaveCoordinator(
             await save(snapshot)
             if (startedIn === generation) lastSaved = snapshot
             failed = null
-            emit(pending ? 'pending' : 'saved')
+            reportSaved(snapshot)
           } catch {
-            failed = pending ?? snapshot
+            // A failed adoption must leave no queued suggestion for teardown
+            // to send after the manager dismisses it.
+            const latest = pending ?? snapshot
             pending = null
             lastSaved = null
-            emit('error', 'Draft could not be saved. Retry before submitting.')
+            if (!hasNewerEdit(snapshot)) {
+              failed = latest
+              emit('error', 'Draft could not be saved. Retry before submitting.')
+            }
             throw new Error('Draft autosave failed')
           } finally {
             active = null
@@ -223,12 +240,18 @@ export function createReplyAutosaveCoordinator(
           .finally(saved)
       }, input.delayMs ?? 700)
     },
-    async flush(snapshot: ReplyDraftSnapshot) {
+    async flush(snapshot: ReplyDraftSnapshot, purpose?: 'submit') {
       const saved = holdReplyReload()
       try {
         cancelTimer()
         if (!same(snapshot, lastSaved)) await enqueue(snapshot)
         else if (draining) await draining
+        // A keystroke can replace pending text while an earlier save drains.
+        // On unmount the teardown write takes that text out of the queue.
+        if (purpose === 'submit') {
+          if (teardownSave) await teardownSave
+          if (!same(snapshot, lastSaved)) throw new Error('Submitted draft changed')
+        }
         if (failed) throw new Error('Draft autosave failed')
       } finally {
         saved()
@@ -237,9 +260,10 @@ export function createReplyAutosaveCoordinator(
     // The server already saved this exact revision through the template command.
     // The preview may never supersede typed or queued work.
     acknowledgeTemplate(snapshot: ReplyDraftSnapshot) {
-      if (active || pending || scheduled || failed || draining)
+      if (active || pending || scheduled || draining)
         throw new Error('Resolve the earlier draft before loading a template.')
       generation += 1
+      failed = null
       lastSaved = snapshot
       emit('saved')
     },
@@ -254,11 +278,16 @@ export function createReplyAutosaveCoordinator(
           await save(snapshot, provenanceToken)
           if (startedIn === generation) lastSaved = snapshot
           failed = null
-          emit('saved')
+          reportSaved(snapshot)
         } catch {
-          failed = snapshot
           lastSaved = null
-          emit('error', 'AI draft could not be saved. Your previous draft is unchanged.')
+          if (!hasNewerEdit(snapshot)) {
+            failed = snapshot
+            emit(
+              'error',
+              'AI draft could not be saved. Your previous draft is unchanged.',
+            )
+          }
           throw new Error('AI draft save failed')
         }
       })()
@@ -269,8 +298,21 @@ export function createReplyAutosaveCoordinator(
         accepting = null
       }
     },
-    async retry() {
-      if (failed) await enqueue(failed)
+    // A previous editor may still write after the recovery read, even if the
+    // recovered words are now ineligible. Only a new save confirms the text.
+    restoreDraft(eligible: ReplyDraftSnapshot | null) {
+      lastSaved = null
+      failed = eligible
+      if (eligible) emit('error', 'Draft could not be saved. Retry before submitting.')
+      else emit('unsaved')
+    },
+    async retry(visible: ReplyDraftSnapshot | null = failed) {
+      if (!failed) return
+      if (visible) await enqueue(visible)
+      else {
+        failed = null
+        emit('unsaved')
+      }
     },
     /**
      * Forget which copy the server holds, because something outside this
@@ -354,10 +396,19 @@ export function createReplyAutosaveCoordinator(
       pending = null
       if (!latest) return
       const saved = holdReplyReload()
-      void Promise.allSettled([draining, accepting])
-        .then(() => (same(latest, lastSaved) ? undefined : save(latest)))
+      const startedIn = generation
+      teardownSave = Promise.allSettled([draining, accepting])
+        .then(async () => {
+          if (same(latest, lastSaved)) return
+          lastSaved = null
+          await save(latest)
+          if (generation === startedIn) lastSaved = latest
+        })
         .catch(() => undefined)
-        .finally(saved)
+        .finally(() => {
+          teardownSave = null
+          saved()
+        })
     },
     /**
      * Detach the status channel and stand everything down: the timer, and any

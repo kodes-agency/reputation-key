@@ -9,13 +9,13 @@ import type { OrganizationId, PortalId, PropertyId } from '#/shared/domain/ids'
 import type { PresentedAddressDigest } from '../addresses/portal-token-codec.port.server'
 
 /**
- * A Portal's working copy and, beside it, where its look groups come from (ADR
- * 0070). The sources are not part of the source: publishing never reads them,
- * so they reach no snapshot and no digest.
+ * The publishable copy, with look ownership (ADR 0070) and the links left out
+ * of the version alongside it. Only `source` reaches the snapshot and digest.
  */
 export type PortalWorkingCopyWithLook = Readonly<{
   source: PortalPublicationSource
   lookSources: PortalLookSources
+  omittedLinks: ReadonlyArray<Readonly<{ id: string; label: string | null }>>
 }>
 
 export type PortalPublicationCursor = Readonly<{
@@ -127,6 +127,11 @@ export type PortalPublicationRepository = Readonly<{
     organizationId: OrganizationId,
     portalIds: readonly PortalId[],
   ) => Promise<readonly Readonly<{ portalId: PortalId; count: number }>[]>
+  /** Live Portals whose next publication would pin a different verified Google destination. */
+  listPortalsWithChangedDestination: (
+    organizationId: OrganizationId,
+    portalIds: readonly PortalId[],
+  ) => Promise<ReadonlySet<PortalId>>
   /**
    * The live publication a presented address opens, by its long address digest or
    * its print code digest (ADR 0069): the same statement for both, the address

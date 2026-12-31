@@ -5,6 +5,7 @@
 // request. The caller owns the pool from `setupIntegrationDb`.
 
 import type { Pool } from 'pg'
+import type { PortalPresentation } from '../domain/portal-publication-snapshot'
 import type { StaffPublicApi } from '#/contexts/identity/public-api'
 import { getDb } from '#/shared/db'
 import { buildTestAuthContext } from '#/shared/testing/fixtures'
@@ -22,6 +23,7 @@ import { createPortalPrint } from './create-portal-print.server'
 import { getPortalPrintKit } from './get-portal-print-kit.server'
 import { createPdfKitPrintRenderer } from './pdfkit-print-renderer.server'
 import { revealPortalAddress } from '../addresses/reveal-portal-address.server'
+import { createPortalTokenRepository } from '../addresses/portal-token-repository.server'
 import { createPortalAddressRepository } from '../addresses/portal-address-repository.server'
 import { createPortalLastPrintRepository } from './portal-last-print-repository.server'
 import { createPortalMediaAssetRepository } from '../media/portal-media-asset-repository.server'
@@ -63,6 +65,7 @@ export type PrintKitWorldOptions = Readonly<{
   ownWordmark?: boolean
   accessible?: readonly string[] | null
   live?: boolean
+  presentation?: PortalPresentation
   /** The code is not kept sealed, so the address cannot be revealed again. */
   codeSealed?: boolean
   country?: string | null
@@ -73,6 +76,7 @@ export type PrintKitWorldOptions = Readonly<{
   failWording?: boolean
   /** `pdfkit` draws the real file (uncompressed, dated at the world's instant); the default returns a fixed PDF. */
   renderer?: 'stub' | 'pdfkit'
+  duringRender?: (pool: Pool) => Promise<void>
   /** More of the world to seed once its own pictures are stored. */
   extraSeed?: (pool: Pool, objectStore: InMemoryObjectStore) => Promise<void>
 }>
@@ -137,7 +141,13 @@ export async function createPrintKitWorld(
       organizationId: COMPLETE_SCENARIO.organizationId,
       propertyId: COMPLETE_SCENARIO.propertyId,
       portalId: PORTAL,
-      configuration: printKitWorldConfiguration(options),
+      configuration: options.presentation
+        ? {
+            ...printKitWorldConfiguration(options),
+            schemaVersion: 4,
+            presentation: options.presentation,
+          }
+        : printKitWorldConfiguration(options),
     })
   }
   await seedPrintKitCode(pool, options.codeSealed ?? true)
@@ -176,6 +186,7 @@ export async function createPrintKitWorld(
   const renderer: PortalPrintRenderer = {
     render: async (input) => {
       rendered.push(input)
+      await options.duringRender?.(pool)
       if (options.refuse) throw options.refuse
       return real ? real.render(input) : PDF
     },
@@ -186,6 +197,7 @@ export async function createPrintKitWorld(
   const publicationRepo = createPortalPublicationRepository(db)
   const mediaRepo = createPortalMediaAssetRepository(db)
   const make = createPortalPrint({
+    portalTokenRepo: createPortalTokenRepository(db),
     portalRepo,
     staffPublicApi,
     publicationRepo,

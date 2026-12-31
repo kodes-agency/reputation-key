@@ -15,6 +15,7 @@ import {
   portalLookIdentityInputSchema,
   portalLookPhotoInputSchema,
 } from '../application/dto/portal-look.dto'
+import { portalPresentationInputSchema } from '../look/property-look.contracts'
 import { portalCommandErrors } from './portal-command-errors'
 
 async function runPortalLookCommand<T>(
@@ -45,6 +46,22 @@ export const savePortalLookColours = createServerFn({ method: 'POST' })
       async ({ data, headers }) =>
         runPortalLookCommand(data.propertyId, headers, (ctx) =>
           getContainer().portalPublicApi.management.savePortalLookColours(data, ctx),
+        ),
+    ),
+  )
+
+export const savePortalPresentation = createServerFn({ method: 'POST' })
+  .validator(portalPresentationInputSchema)
+  .handler(
+    commandHandler(
+      {
+        method: 'POST',
+        name: 'portal.savePortalPresentation',
+        errors: portalCommandErrors,
+      },
+      async ({ data, headers }) =>
+        runPortalLookCommand(data.propertyId, headers, (ctx) =>
+          getContainer().portalPublicApi.management.savePortalPresentation(data, ctx),
         ),
     ),
   )

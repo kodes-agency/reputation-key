@@ -33,7 +33,11 @@ const RATING_GOAL_STALE_MS = 30_000
 export const ratingGoalCardQuery = (propertyId: string) =>
   queryOptions({
     queryKey: goalKeys.ratingGoalRead(propertyId, 'card'),
-    queryFn: () => getRatingGoalCard({ data: { propertyId } }),
+    queryFn: async () => {
+      const readStartedAt = Date.now()
+      const card = await getRatingGoalCard({ data: { propertyId } })
+      return card === null ? null : { ...card, readStartedAt }
+    },
     staleTime: RATING_GOAL_STALE_MS,
   })
 

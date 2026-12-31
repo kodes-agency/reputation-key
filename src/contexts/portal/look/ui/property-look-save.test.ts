@@ -17,6 +17,29 @@ const profileOf = (accent: string) => ({
 })
 
 describe('runLookSave', () => {
+  it('pins the suggested question without writing colours, a name or an unchanged layout', async () => {
+    const saved = { ...SAVED, guestLayout: 'studio' as const }
+    const save = vi.fn(async () => ({
+      ...profileOf('#123456'),
+      guestLayout: 'studio' as const,
+      ratingQuestion: 'experience' as const,
+    }))
+    const result = await runLookSave({
+      propertyId: 'p-1',
+      saved,
+      draft: { ...saved, ratingQuestion: 'experience' },
+      save,
+    })
+    expect(save).toHaveBeenCalledWith({
+      data: { propertyId: 'p-1', ratingQuestion: 'experience' },
+    })
+    expect(result.saved).toMatchObject({
+      guestLayout: 'studio',
+      ratingQuestion: 'experience',
+      accent: '#123456',
+    })
+  })
+
   it('writes an edited look and answers the look the server now holds', async () => {
     const save = vi.fn(async () => profileOf('#C8A45A'))
 

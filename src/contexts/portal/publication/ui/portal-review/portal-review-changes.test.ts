@@ -23,6 +23,19 @@ const text = (line: ReviewChangeLine) => ({
 })
 
 describe('describeReviewChange: edits', () => {
+  it('does not offer to show a newly added tile that publishing leaves out', () => {
+    const line = describeReviewChange(
+      edit({
+        subject: { area: 'link', linkId: 'l1', change: 'created' },
+        newText: 'Spa',
+        omitted: true,
+      }),
+      0,
+    )
+    expect(text(line).headline).toBe('Linktree · link left out of this version')
+    expect(line.part).toBeNull()
+  })
+
   it('names the part of the page, then what was done to the tile', () => {
     const line = describeReviewChange(
       edit({
@@ -188,12 +201,13 @@ describe('describeReviewChange: changes the ledger has no row for', () => {
 })
 
 describe('describeReviewChange: reasons the live page differs', () => {
-  it('explains that publishing moves guests off the earlier design', () => {
+  it('warns that the earlier design cannot be restored after publishing', () => {
     const line = describeReviewChange({ type: 'earlier_design' }, 0)
 
     expect(text(line)).toEqual({
       headline: 'The live page is the earlier design',
-      detail: 'Publishing moves guests to the new design.',
+      detail:
+        'Publishing moves guests to the new design. You cannot restore the earlier design.',
     })
     expect(line).toMatchObject({ glyph: 'page', actor: null, at: null, part: null })
   })

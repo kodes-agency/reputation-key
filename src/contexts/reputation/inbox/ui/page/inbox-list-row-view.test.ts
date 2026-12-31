@@ -23,6 +23,18 @@ const item = {
 } as unknown as InboxItem
 
 describe('inboxRowView', () => {
+  it('marks a completed report Replied even without a visible internal reply', () => {
+    const view = inboxRowView(
+      { ...item, status: 'closed', replyState: null },
+      {
+        assignmentOptions: [],
+        viewedUpTo: null,
+        finding: true,
+      },
+    )
+    expect(view.signals).toContain('Replied')
+    expect(view.accessibleName).toContain('Replied')
+  })
   it('orders accessible signals and resolves the owner without ids', () => {
     const view = inboxRowView(item, {
       currentUser: { id: 'viewer', name: 'Grace Hopper' },

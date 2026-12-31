@@ -21,9 +21,15 @@ vi.mock('#/contexts/identity/server/merchant-ai-notice-updates', () => ({
   getMerchantAiNoticeUpdateFn: server.get,
   markMerchantAiNoticeUpdateSeenFn: server.markSeen,
 }))
-vi.mock('#/components/layout/manager-sidebar', () => ({ ManagerSidebar: () => null }))
+vi.mock('#/components/layout/manager-sidebar', () => ({
+  ManagerSidebar: () => null,
+  ManagerPhoneNav: () => null,
+}))
 vi.mock('#/components/layout/settings-sidebar', () => ({ SettingsSidebar: () => null }))
-vi.mock('#/components/layout/app-top-bar', () => ({ AppTopBar: () => null }))
+vi.mock('#/components/layout/app-top-bar', () => ({
+  AppTopBar: () => null,
+  AccountMenu: () => null,
+}))
 let banner: ComponentProps<typeof MerchantAiNoticeUpdateBanner> | undefined
 vi.mock('#/contexts/identity/consent/ui/merchant-ai-notice-update-banner', () => ({
   MerchantAiNoticeUpdateBanner: (

@@ -2,6 +2,7 @@
 // Other contexts consume only what is exported here. Per ADR-0001.
 
 import type { ManagerMembership } from './members/auth-identity.port.server'
+import type { Tx } from '#/shared/outbox/commit'
 
 export { STAFF_NOTICE_VERSION } from './domain/staff-account'
 
@@ -30,5 +31,7 @@ export type IdentityAccountAdminAuthorityPublicApi = Readonly<{
       organizationId: string
       userId: string
     }>,
+    /** A writer supplies its transaction to hold membership through commit. */
+    tx?: Tx,
   ) => Promise<boolean>
 }>

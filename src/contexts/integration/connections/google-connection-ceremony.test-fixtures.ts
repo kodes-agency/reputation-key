@@ -9,10 +9,12 @@ import { createGoogleOAuthExchangeRecoveryRepository } from '#/contexts/integrat
 import {
   createGoogleConnectionTestStore,
   createOutboxReader,
+  seedConnectionOwner,
 } from '#/contexts/integration/connections/google-connection.test-fixtures'
 import { connectGoogleAccount } from '#/contexts/integration/connections/connect-google-account.server'
 import type { GoogleConnection } from '#/contexts/integration/domain/types'
 import type { AuthContext } from '#/shared/domain/auth-context'
+import { buildTestAuthContext } from '#/shared/testing/fixtures'
 import { createInMemoryGoogleOAuthPort } from '#/shared/testing/in-memory-google-oauth-port'
 import { createTestTokenEncryption } from '#/contexts/integration/connections/token-encryption.test-fixtures'
 import type { GoogleOAuthProviderCallAuthorizer } from '#/contexts/integration/connections/google-oauth.port.server'
@@ -39,8 +41,10 @@ export const createGoogleConnectionCeremonyFixture = async (
     connection: GoogleConnection,
     actor: AuthContext,
   ) => Promise<void>,
+  actor = buildTestAuthContext({ role: 'AccountAdmin' }),
 ) => {
   const db = getDb()
+  await seedConnectionOwner(db, actor.organizationId, actor.userId)
   await db
     .delete(idempotencyReceipts)
     .where(eq(idempotencyReceipts.scope, EXCHANGE_RECEIPT_SCOPE))

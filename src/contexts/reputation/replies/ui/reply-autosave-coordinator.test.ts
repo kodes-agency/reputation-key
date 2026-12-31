@@ -31,6 +31,71 @@ describe('reply autosave coordinator', () => {
     expect(save).toHaveBeenCalledWith(changed)
   })
 
+  it.each([
+    [true, 'pending'],
+    [false, 'unsaved'],
+  ] as const)(
+    'leaves a later edit eligible=%s in its own state when the first save lands',
+    async (eligible, status) => {
+      vi.useFakeTimers()
+      const first = Promise.withResolvers<void>()
+      const onState = vi.fn()
+      const coordinator = createReplyAutosaveCoordinator({
+        initial,
+        save: () => first.promise,
+        onState,
+      })
+      const saving = coordinator.flush(changed)
+      coordinator.schedule({ ...changed, text: 'Still working' }, eligible)
+      first.resolve()
+      await saving
+      expect(onState).toHaveBeenLastCalledWith({ status, error: null })
+      coordinator.dispose()
+    },
+  )
+
+  it.each([true, false])(
+    'does not offer an older failed save while the newer text is eligible=%s',
+    async (eligible) => {
+      vi.useFakeTimers()
+      const first = Promise.withResolvers<void>()
+      const save = vi.fn(() => first.promise)
+      const onState = vi.fn()
+      const coordinator = createReplyAutosaveCoordinator({ initial, save, onState })
+      const saving = coordinator.flush(changed)
+      coordinator.schedule({ ...changed, text: 'Newer edit' }, eligible)
+      first.reject(new Error('offline'))
+      await expect(saving).rejects.toThrow('Draft autosave failed')
+      expect(onState).toHaveBeenLastCalledWith({
+        status: eligible ? 'pending' : 'unsaved',
+        error: null,
+      })
+      await coordinator.retry()
+      expect(save).toHaveBeenCalledOnce()
+      coordinator.dispose()
+    },
+  )
+
+  it.each([100, 800])(
+    'confirms an undo to the saving text after %i ms',
+    async (delay) => {
+      vi.useFakeTimers()
+      const first = Promise.withResolvers<void>()
+      const save = vi.fn(() => first.promise)
+      const onState = vi.fn()
+      const coordinator = createReplyAutosaveCoordinator({ initial, save, onState })
+      const saving = coordinator.flush(changed)
+      coordinator.schedule({ ...changed, text: 'Newer edit' })
+      coordinator.schedule(changed)
+      await vi.advanceTimersByTimeAsync(delay)
+      first.resolve()
+      await saving
+      await vi.runAllTimersAsync()
+      expect(save).toHaveBeenCalledOnce()
+      expect(onState).toHaveBeenLastCalledWith({ status: 'saved', error: null })
+    },
+  )
+
   it('flushes the current snapshot before submit can continue', async () => {
     vi.useFakeTimers()
     const order: string[] = []

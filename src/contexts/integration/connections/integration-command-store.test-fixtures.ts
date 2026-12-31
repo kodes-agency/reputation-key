@@ -2,6 +2,7 @@
 
 import { afterAll, beforeAll, beforeEach, expect } from 'vitest'
 import type { Pool } from 'pg'
+import { seedConnectionOwner } from './google-connection.test-fixtures'
 import { getDb } from '#/shared/db'
 import { getEnv } from '#/shared/config/env'
 import { googleConnectionId, organizationId, userId } from '#/shared/domain/ids'
@@ -241,5 +242,7 @@ export function useCommandStoreDatabase() {
   })
   beforeEach(async () => {
     await truncateAll(pool)
+    await seedConnectionOwner(db, ORG_ID, INITIATOR_ID)
+    await seedConnectionOwner(db, OTHER_ORG_ID, INITIATOR_ID)
   })
 }

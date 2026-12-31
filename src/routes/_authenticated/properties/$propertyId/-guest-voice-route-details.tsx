@@ -7,6 +7,7 @@ import {
   type GuestVoiceDetailTarget,
   type GuestVoicePageRead,
   type GuestVoiceReaderScope,
+  type GuestVoiceDates,
   type GuestVoiceReadRange,
 } from '#/contexts/ai/guest-voice/contracts'
 import { detailAgreesWithPage } from '#/contexts/ai/guest-voice/guest-voice-interactive.contracts'
@@ -128,6 +129,7 @@ function openIdentity(
   scope: GuestVoiceReaderScope,
   propertyId: string,
   range: GuestVoiceReadRange,
+  dates: GuestVoiceDates | undefined,
   target: GuestVoiceDetailTarget | null,
 ): string {
   if (target === null) return ''
@@ -136,6 +138,7 @@ function openIdentity(
     scope.organizationId,
     propertyId,
     range,
+    dates,
     detailTargetKey(target),
   ])
 }
@@ -276,6 +279,7 @@ export function GuestVoiceRouteDetails({
   scope,
   propertyId,
   range,
+  dates,
   page,
   readNumber,
   pageFetching,
@@ -288,6 +292,7 @@ export function GuestVoiceRouteDetails({
   scope: GuestVoiceReaderScope
   propertyId: string
   range: GuestVoiceReadRange
+  dates?: GuestVoiceDates
   /** The accepted page read exactly as read (never its display form), and its number. */
   page: GuestVoicePageRead
   readNumber: number
@@ -308,7 +313,7 @@ export function GuestVoiceRouteDetails({
   // The open target and the dates its detail is read for; none while closed or busy.
   const opened = target !== null && bounds !== null && !busy ? { target, bounds } : null
   const open = opened !== null
-  const identity = openIdentity(scope, propertyId, range, target)
+  const identity = openIdentity(scope, propertyId, range, dates, target)
 
   const [repairState, setRepair] = useState<Repair>(NO_REPAIR)
   const repair = repairState.identity === identity ? repairState : NO_REPAIR
@@ -325,6 +330,7 @@ export function GuestVoiceRouteDetails({
     scope,
     propertyId,
     range,
+    dates,
     readNumber,
     ...detailReadOf(opened),
   })
@@ -340,7 +346,13 @@ export function GuestVoiceRouteDetails({
   const checking = useChecking(open, outcome, identity, awaitingRepair)
 
   const navigation = useGuestVoiceDetailNavigation(target, onTargetChange, {
-    scope: JSON.stringify([scope.readerId, scope.organizationId, propertyId, range]),
+    scope: JSON.stringify([
+      scope.readerId,
+      scope.organizationId,
+      propertyId,
+      range,
+      dates,
+    ]),
     revalidating: checking,
   })
   const detailRetry = useReadRetry(() => {

@@ -17,6 +17,10 @@ import { Skeleton } from '#/components/ui/skeleton'
 import type { GuestLocale } from '#/shared/domain/guest-locale'
 import { portalKeys } from '#/shared/queries/query-keys'
 import {
+  resolvedPresentation,
+  type PresentationDraft,
+} from '#/contexts/portal/application/portal-management-contracts'
+import {
   patchedBrand,
   type BrandPatches,
 } from '#/contexts/portal/look/ui/portal-look-preview-patch'
@@ -27,13 +31,17 @@ import type {
   PortalPreviewOutcome,
   PortalPreviewSource,
 } from '#/contexts/portal/application/portal-management-contracts'
-import { previewStateOptions, type PreviewStateId } from './portal-preview-states'
+import {
+  previewGoesToGoogle,
+  previewStateOptions,
+  type PreviewStateId,
+} from './portal-preview-states'
 import { previewPartOf, stateIdForPart, type PreviewSelection } from './preview-parts'
 import { describeUnavailable, type PublishedPreviewSource } from './portal-preview-rules'
 import { PHONE_SCALE, PortalPreviewStage } from './portal-preview-stage'
 import { phoneFrameSize } from './preview-phone'
 import { PortalPreviewToolbar } from './portal-preview-toolbar'
-import { usePreviewCopy } from './use-preview-copy'
+import { previewLocale, usePreviewCopy } from './use-preview-copy'
 import { hasFailed, isRetrying } from '#/components/hooks/is-retrying'
 
 /** The highest private-feedback threshold a portal can have. */
@@ -58,6 +66,8 @@ type Props = Readonly<{
    * picked), laid over the draft's brand so the phone follows them at once.
    */
   brandPatches?: BrandPatches
+  presentationDraft?: PresentationDraft
+  draftSkipPrivateRating?: boolean
 }>
 
 // The server drew the pane unloaded; so does the first browser render.
@@ -69,12 +79,42 @@ function useFirstRenderRead<T>(query: { data: T | undefined; isPending: boolean 
   }
 }
 
-export function PortalPreviewPane({
-  portalId,
-  getPortalPreview,
-  selection,
-  brandPatches,
-}: Props) {
+// Live previews use the published copy. Only a draft can include edits still
+// waiting for the server read to catch up with the editor.
+function previewFor(
+  saved: PortalPreviewOutcome | undefined,
+  source: PortalPreviewSource,
+  chosenLocale: GuestLocale | null,
+  { draftSkipPrivateRating, brandPatches, presentationDraft }: Props,
+) {
+  const data =
+    source === 'draft' &&
+    saved?.status === 'ready' &&
+    draftSkipPrivateRating !== undefined
+      ? {
+          ...saved,
+          preview: { ...saved.preview, skipPrivateRating: draftSkipPrivateRating },
+        }
+      : saved
+  const preview = data?.status === 'ready' ? data.preview : null
+  const locale = previewLocale(preview, chosenLocale)
+  const read = preview?.experiences[locale]
+  // An edit is of the draft: the live version is shown as guests have it.
+  const experience =
+    read && source === 'draft'
+      ? {
+          ...read,
+          ...(brandPatches ? { brand: patchedBrand(read.brand, brandPatches) } : {}),
+          ...(presentationDraft
+            ? { presentation: resolvedPresentation(presentationDraft) }
+            : {}),
+        }
+      : read
+  return { data, preview, locale, experience }
+}
+
+export function PortalPreviewPane(props: Props) {
+  const { portalId, getPortalPreview, selection } = props
   const [source, setSource] = useState<PortalPreviewSource>('draft')
   const [chosenLocale, setChosenLocale] = useState<GuestLocale | null>(null)
   // Before the preview has loaded its threshold is not known: every valid one
@@ -94,13 +134,19 @@ export function PortalPreviewPane({
   const query = useQuery({
     queryKey: portalKeys.preview(portalId, source),
     queryFn: () => getPortalPreview({ data: { portalId, source } }),
-    staleTime: 30_000,
+    // A Google relink can change what a saved version serves without a Portal edit.
+    staleTime: 0,
     // Switching the version keeps the last page up while the other one loads.
     placeholderData: keepPreviousData,
   })
-  const { data, isPending } = useFirstRenderRead(query)
+  const { data: saved, isPending } = useFirstRenderRead(query)
   const { isError, refetch } = query
-  const preview = data?.status === 'ready' ? data.preview : null
+  const { data, preview, locale, experience } = previewFor(
+    saved,
+    source,
+    chosenLocale,
+    props,
+  )
   if (shownFor !== selection?.active) {
     setShownFor(selection?.active)
     setStateId(
@@ -109,22 +155,11 @@ export function PortalPreviewPane({
         stateId,
         previewStateOptions(
           preview?.privateFeedbackThreshold ?? MAX_THRESHOLD,
-          preview?.skipPrivateRating,
+          previewGoesToGoogle(preview),
         ),
       ),
     )
   }
-  // The chosen language may not exist in the other version: fall back to its primary.
-  const locale =
-    chosenLocale !== null && preview?.locales.includes(chosenLocale)
-      ? chosenLocale
-      : (preview?.primaryLocale ?? 'en')
-  const read = preview?.experiences[locale]
-  // An edit is of the draft: the live version is shown as guests have it.
-  const experience =
-    read && brandPatches && source === 'draft'
-      ? { ...read, brand: patchedBrand(read.brand, brandPatches) }
-      : read
   const copy = usePreviewCopy(locale)
 
   return (

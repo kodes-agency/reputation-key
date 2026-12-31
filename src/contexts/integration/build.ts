@@ -329,6 +329,7 @@ export const buildIntegrationContext = (deps: IntegrationContextDeps) => {
     })
     registerMemberDepartureConsumers(consumerRegistry, {
       prepareDeparture: connectionCommands.prepareDeparture,
+      cancelImportsForConnection: googleImportLifecycle.cancelConnection,
       cancelImportsForUser: googleImportLifecycle.cancelUser,
       resolveActiveMember,
       receipts: deps.outboxRepo,

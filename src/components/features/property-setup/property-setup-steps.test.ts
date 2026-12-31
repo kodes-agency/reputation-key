@@ -42,18 +42,25 @@ const setup = (
 }
 
 describe('property setup steps', () => {
-  it('opens the hub on the first step the viewer can finish', () => {
+  it('opens the hub on the first step the viewer can finish inside settings', () => {
     expect(
       firstPropertySetupSection(
-        setup({ ai_decision: 'needs_admin', responsible_manager: 'pending' }),
+        setup({
+          ai_decision: 'needs_admin',
+          responsible_manager: 'pending',
+          reply_voice: 'pending',
+        }),
       ),
-    ).toBe('people')
+    ).toBe('replies')
     expect(firstPropertySetupSection(setup({ reply_language: 'pending' }))).toBe(
       'replies',
     )
   })
 
-  it('does not open the hub on a portal-only gap', () => {
+  it('falls back to Profile when only Team or Portals is left', () => {
+    expect(
+      firstPropertySetupSection(setup({ responsible_manager: 'pending' })),
+    ).toBeNull()
     expect(firstPropertySetupSection(setup({ portal_published: 'pending' }))).toBeNull()
   })
 
@@ -70,9 +77,8 @@ describe('property setup steps', () => {
     expect(propertySetupStepTarget(google!)).toBe(
       '/properties/$propertyId/settings/google',
     )
-    expect(propertySetupStepTarget(manager!)).toBe(
-      '/properties/$propertyId/settings/people',
-    )
+    expect(propertySetupStepTarget(manager!)).toBe('/properties/$propertyId/people')
+    expect(propertySetupStepLabel(manager!)).toMatch(/review alerts/i)
     expect(propertySetupStepTarget(portal!)).toBe('/properties/$propertyId/portals')
     // The first sync has nothing to edit.
     expect(propertySetupStepTarget(sync!)).toBeNull()

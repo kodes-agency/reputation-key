@@ -27,6 +27,7 @@ import {
   integrationGoogleAccountReauthorizationRequired,
 } from '../domain/events'
 import { createAtomicIntegrationCommandStore } from './integration-command-store.server'
+import { seedConnectionOwner } from './google-connection.test-fixtures'
 import { createGoogleDisconnectRevokeRepository } from './google-disconnect-revoke-repository.server'
 import { createConsumerRegistry } from '#/shared/outbox'
 import { buildConsumerEvent } from '#/shared/outbox/envelope'
@@ -281,6 +282,7 @@ const providerCategory = (category: string | null) => ({
 
 beforeEach(async () => {
   await cleanup()
+  await seedConnectionOwner(db, ORG, ACTOR)
   for (const [index, connectionId] of [
     CONNECTION,
     SIBLING_CONNECTION,

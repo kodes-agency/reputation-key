@@ -29,25 +29,16 @@
 // left is an empty draft a manager writes a new reply into
 // (publication/unclaimable-publication.server.ts).
 //
-// Each command therefore states which of three things it does with AI text:
+// A draft save compares trimmed words with the locked predecessor. Saving
+// the same words leaves a draft alone or reopens a rejected reply once,
+// preserving its language, attachments, binding, authorship and original
+// expiry. The save refuses metadata changes on the same words. A deliberate
+// selection (an accepted suggestion or a guarded library template) has its
+// own checks even when the words are equal.
 //
-//   - it moves the unedited text toward Google, so the binding must be current
-//     (submit, Confirm & Publish);
-//   - it is a manager writing the text, which ends the adoption: the Reply is
-//     recorded as human-authored and its AI provenance is cleared
-//     (edit-and-republish);
-//   - it compares, under the lock, what a manager saves with the locked
-//     predecessor (a draft save). Other words are the manager writing the text
-//     and end the adoption as above. The same words (the existing canonical
-//     rule, the trimmed text) are not: on a draft nothing is written; on a
-//     rejected reply the save reopens it as a draft once, keeping its text,
-//     language, attachments, binding, authorship, original expiry and stale
-//     state. A changed language or other metadata on the same words is
-//     refused. A deliberate selection (an accepted suggestion, a guarded
-//     library template) is its own path, even when the words are equal;
-//   - it does neither, and never reads the binding (reject, delete, recording
-//     a provider confirmation, and Try publishing again, which changes no text
-//     and leaves the decision to the claim of the cycle it authorizes).
+// After Google removal, confirming unchanged wording starts a fresh cycle
+// and requires the same current binding as Confirm & Publish. A matching
+// live reply needs no new cycle. Only new wording ends the adoption.
 //
 // The purge is not a command and is not in this table. It is the other writer
 // of AI-assisted Replies: it deletes one nobody confirmed and empties one that
@@ -65,8 +56,8 @@ import type { ReplyCommand } from './reply-command-preconditions'
 export type AiTextRule =
   /** Moves unedited AI text toward Google: refused while its binding is stale. */
   | 'needs_current_binding'
-  /** A manager writes the text: the Reply becomes human-authored. */
-  | 'ends_adoption'
+  /** A new confirmation after publication may reuse the adopted words. */
+  | 'compare_published'
   /** A draft save: other words end the adoption; the same words keep the
    * Reply's authorship, binding and expiry (a no-op on a draft, an unchanged
    * reopen of a rejected reply). */
@@ -88,10 +79,14 @@ const REPLY_COMMAND_AI_TEXT_RULES: Readonly<Record<ReplyCommand, AiTextRule>> = 
   // binding of text that was never claimed, and everything but the window of
   // text that was.
   retry_publication: 'unaffected',
-  // The manager typed the new text.
-  edit_published: 'ends_adoption',
+  edit_published: 'compare_published',
   delete: 'unaffected',
 }
 
 export const aiTextRuleOf = (command: ReplyCommand): AiTextRule =>
   REPLY_COMMAND_AI_TEXT_RULES[command]
+
+export function publishedTextRule(saved: string, proposed: string | undefined) {
+  if (proposed === undefined) return null
+  return saved.trim() === proposed.trim() ? 'needs_current_binding' : 'ends_adoption'
+}

@@ -42,11 +42,22 @@
 // slice 19. Chromium only. A layer the harness does not open (the sheet is
 // opened by its own stories' plays, so those are measured open).
 
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import type { Channel } from 'storybook/internal/channels'
+import { formatGuestPlural } from '../../src/contexts/guest/page/ui/public-portal/guest-copy-format'
+import type { GuestPageCompositionProps } from '../../src/contexts/guest/page/ui/public-portal/immersive/__fixtures__/guest-page-composition'
+import type { GuestPortalCopy } from '../../src/contexts/guest/page/ui/public-portal/language-packs/guest-copy'
+import { loadGuestPortalCopy } from '../../src/contexts/guest/page/ui/public-portal/language-packs/load-guest-copy'
+import { GUEST_LOCALES } from '../../src/shared/domain/guest-locale'
+import {
+  contrastRatio,
+  MIN_TEXT_CONTRAST,
+} from '../../src/shared/domain/portal-field-colour'
 import { accountForStories, type StoryIndexEntry } from '../helpers/story-accounting'
 import {
   EXCLUDED_GUEST_STORIES,
   EXCLUDED_GUEST_TITLES,
+  GUEST_CHECK_PAGES,
   GUEST_PANE_SELECTOR,
   GUEST_STORY_IMPORT_PREFIXES,
   GUEST_STORY_FIXED_WIDTHS,
@@ -90,6 +101,12 @@ async function showAtWidth(page: Page, storyId: string, width: number): Promise<
       for (const element of Array.from(root?.querySelectorAll<HTMLElement>('*') ?? [])) {
         const inline = /^(\d+(?:\.\d+)?)px$/.exec(element.style.width)
         if (inline !== null && Number(inline[1]) >= minimum) {
+          // Resizing the Storybook frame can start a width transition even
+          // at the 0.01ms reduced-motion duration. The frame is test equipment.
+          // Keep the guest page and every animation check inside it untouched.
+          if (element.matches('[data-testid="phone-frame"]')) {
+            element.style.transitionProperty = 'none'
+          }
           element.style.width = `${frameWidth}px`
         }
       }
@@ -178,6 +195,381 @@ for (const storyId of MEASURED_GUEST_STORIES) {
         )
         expect(lines, lines.join('\n')).toEqual([])
       })
+    })
+  }
+}
+
+for (const { story, name } of GUEST_CHECK_PAGES) {
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1440, height: 900 },
+  ]) {
+    test(`guest check keeps ${name} in place at ${viewport.width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport)
+      const property = page.getByText(name, { exact: true })
+      await openStory(page, story)
+      await expect(property).toBeVisible()
+      const position = await property.boundingBox()
+      await openStory(page, `${story}-loading`)
+      await expect(page.getByRole('status')).toHaveText('Loading…')
+      expect(await property.boundingBox()).toEqual(position)
+      await openStory(page, `${story}-retry`)
+      expect(await property.boundingBox()).toEqual(position)
+      const message = await page.getByRole('alert').boundingBox()
+      const retry = page.getByRole('button', { name: 'Try again' })
+      const button = await retry.boundingBox()
+      if (!message || !button) throw new Error('Missing retry message or button')
+      expect(button.y - message.y - message.height).toBeGreaterThanOrEqual(18)
+      const bottomSpace = await retry.evaluate((action) => {
+        const card = action.parentElement
+        if (!card) throw new Error('Missing retry card')
+        return card.getBoundingClientRect().bottom - action.getBoundingClientRect().bottom
+      })
+      expect(bottomSpace).toBeLessThan(button.height)
+    })
+  }
+}
+
+for (const { story, width, height } of [
+  { story: 'features-guest-immersivepage--poster', width: 1280, height: 720 },
+  {
+    story: 'features-guest-immersivepage--poster-after-rating',
+    width: 1440,
+    height: 900,
+  },
+]) {
+  test(`Poster shows accented capitals at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await openStory(page, story)
+    const name = page.getByText('Hôtel Étoile', { exact: true })
+    const top = await name.evaluate((element) => {
+      // Accents can extend above the line box. Measure the painted top from
+      // a zero-height inline element on the first line's baseline.
+      const probe = document.createElement('span')
+      probe.style.display = 'inline-block'
+      element.prepend(probe)
+      const baseline = probe.getBoundingClientRect().bottom
+      probe.remove()
+      const { fontSize, fontFamily, fontWeight } = getComputedStyle(element)
+      const context = document.createElement('canvas').getContext('2d')
+      if (!context) throw new Error('Missing text metrics')
+      context.font = `${fontWeight} ${fontSize} ${fontFamily}`
+      return baseline - context.measureText('HÔTEL ÉTOILE').actualBoundingBoxAscent
+    })
+    expect(top).toBeGreaterThanOrEqual(0)
+  })
+}
+
+// Read the actual backdrop, including the photo and any paper behind the label.
+// Shift only the logo artwork out of its box so its backing stays in the sample.
+async function paintedContrast(label: Locator) {
+  const background = await label.screenshot({
+    style: `
+      * { -webkit-text-fill-color: transparent !important; text-shadow: none !important; }
+      .ih-logo { object-position: -100vw 0 !important; }
+    `,
+  })
+  const samples = await label.evaluate(async (element, png) => {
+    const image = new Image()
+    image.src = `data:image/png;base64,${png}`
+    await image.decode()
+    const canvas = document.createElement('canvas').getContext('2d')
+    if (!canvas) throw new Error('Missing canvas for contrast check')
+    const colour = () =>
+      '#' +
+      Array.from(canvas.getImageData(0, 0, 1, 1).data.slice(0, 3), (channel) =>
+        channel.toString(16).padStart(2, '0'),
+      ).join('')
+    // A wrapping label can cross a gradient. Sample both ends and the centre
+    // of each line of text, excluding icons and screen-reader-only hints.
+    const range = document.createRange()
+    const box = element.getBoundingClientRect()
+    if (element instanceof HTMLImageElement) {
+      range.selectNode(element)
+      canvas.fillStyle = 'white'
+    } else {
+      const text = Array.from(element.childNodes).find(
+        (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+      )
+      if (!text) throw new Error('Missing label text')
+      range.selectNodeContents(text)
+      canvas.fillStyle = getComputedStyle(element).color
+    }
+    return Array.from(range.getClientRects()).flatMap((line) =>
+      [0.05, 0.5, 0.95].map((fraction) => {
+        const x = (line.left - box.left + line.width * fraction) / box.width
+        const y = (line.top - box.top + line.height / 2) / box.height
+        canvas.drawImage(
+          image,
+          -Math.floor(image.width * x),
+          -Math.floor(image.height * y),
+        )
+        const paper = colour()
+        canvas.fillRect(0, 0, 1, 1)
+        return { ink: colour(), paper }
+      }),
+    )
+  }, background.toString('base64'))
+  if (!samples.length) throw new Error('No visible label')
+  return Math.min(...samples.map(({ ink, paper }) => contrastRatio(ink, paper) ?? 0))
+}
+
+async function openOnWhiteCover(page: Page, story: string) {
+  await openStory(page, `features-guest-immersivepage--${story}`)
+  await page.locator('img.ih-hero__image').evaluate(async (image: HTMLImageElement) => {
+    const white =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><rect width="1" height="1" fill="white"/></svg>'
+    image.src = `data:image/svg+xml,${encodeURIComponent(white)}`
+    await image.decode()
+  })
+}
+
+for (const layout of ['heritage', 'poster']) {
+  test(`${layout} keeps a light logo and welcome line readable on a white cover`, async ({
+    page,
+  }) => {
+    await openOnWhiteCover(page, `${layout}-with-logo`)
+    for (const width of [390, 840, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 844 })
+      const logo = page.locator('img.ih-logo')
+      await expect(logo).toBeVisible()
+      expect
+        .soft(await paintedContrast(logo), `logo at ${width}px`)
+        .toBeGreaterThanOrEqual(3)
+      const welcome = page.locator('.ih-title__kicker')
+      expect
+        .soft(await paintedContrast(welcome), `welcome at ${width}px`)
+        .toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST)
+    }
+  })
+}
+
+for (const state of ['direct-google', 'after-rating', 'google-unavailable']) {
+  test(`Heritage keeps the ${state} Google card readable on a white cover`, async ({
+    page,
+  }) => {
+    await openOnWhiteCover(page, `heritage-${state}`)
+    for (const width of [840, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 768 })
+      const body = page.locator('.ih-google-card .ih-card-body')
+      expect
+        .soft(await paintedContrast(body), `Google card at ${width}px`)
+        .toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST)
+      if (state !== 'google-unavailable') {
+        const hint = page.locator('.ih-google-card .ih-hint')
+        expect
+          .soft(await paintedContrast(hint), `Google hint at ${width}px`)
+          .toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST)
+      }
+    }
+  })
+}
+
+test('Studio keeps Change readable on a dark field and white cover on phones', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openOnWhiteCover(page, 'studio-dark-field-after-rating')
+  const change = page.locator('.ih-receipt .ih-text-button')
+  expect(await paintedContrast(change)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST)
+})
+
+for (const layout of ['heritage', 'poster', 'studio']) {
+  test(`${layout} keeps the Google error readable on a white cover`, async ({ page }) => {
+    await openOnWhiteCover(page, `${layout}-google-failed`)
+    for (const width of [390, 840, 1440]) {
+      await page.setViewportSize({ width, height: 844 })
+      const message = page.locator('.ih-google-card .ih-banner span')
+      expect
+        .soft(await paintedContrast(message), `Google error at ${width}px`)
+        .toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST)
+    }
+  })
+}
+
+// The photo shade depends on the chosen page colour. At 932px the wrapping
+// Heritage welcome line reaches farther into the fade than at 840 or 1024px.
+for (const layout of ['heritage', 'poster', 'studio']) {
+  for (const state of ['after-rating', 'after-start-over']) {
+    test(`${layout} keeps ${state} text readable on a light field and white cover`, async ({
+      page,
+    }) => {
+      await openOnWhiteCover(page, `${layout}-light-field-${state}`)
+      const labels =
+        state === 'after-rating'
+          ? [
+              '.ih-receipt .ih-text-button',
+              '.ih-google-card .ih-card-body',
+              '.ih-google-card .ih-hint',
+            ]
+          : ['.ih-title__kicker', '.ih-yr__ready']
+      for (const width of [390, 840, 932, 1024, 1440]) {
+        await page.setViewportSize({ width, height: 844 })
+        for (const selector of labels) {
+          expect
+            .soft(
+              await paintedContrast(page.locator(selector)),
+              `${selector} at ${width}px`,
+            )
+            .toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST)
+        }
+      }
+    })
+  }
+}
+
+for (const layout of ['poster', 'studio', 'heritage']) {
+  for (const state of ['loading', 'retry', 'ratings-unavailable']) {
+    test(`${layout} keeps the ${state} message readable on a white cover`, async ({
+      page,
+    }) => {
+      await openOnWhiteCover(page, `${layout}-${state}`)
+      for (const viewport of [
+        { width: 390, height: 844 },
+        { width: 1024, height: 768 },
+      ]) {
+        await page.setViewportSize(viewport)
+        const check = async (selector: string, minimum = MIN_TEXT_CONTRAST) => {
+          const ratio = await paintedContrast(page.locator(selector))
+          expect
+            .soft(ratio, `${selector} at ${viewport.width}px`)
+            .toBeGreaterThanOrEqual(minimum)
+        }
+        await check('.ih-notice .ih-card-body')
+        await check('.ih-title__name', 3)
+        await check('.ih-title__kicker')
+        if (state === 'ratings-unavailable' && layout !== 'poster')
+          await check('.ih-wordmark')
+      }
+    })
+  }
+}
+
+for (const state of ['after-removal', 'ratings-unavailable']) {
+  test(`Poster keeps privacy readable with an empty header (${state})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await openStory(page, `features-guest-immersivepage--poster-${state}`)
+    await expect(page.getByRole('status')).toBeVisible()
+    const privacy = page.getByRole('link', { name: /^Privacy notice/ })
+    expect(await paintedContrast(privacy)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST)
+  })
+}
+
+for (const viewport of [
+  { width: 1024, height: 768 },
+  { width: 1440, height: 900 },
+]) {
+  test(`Studio keeps start over readable after removal at ${viewport.width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport)
+    await openStory(page, 'features-guest-immersivepage--studio-after-removal')
+    const action = page.getByRole('button', { name: 'Start over on this device' })
+    expect(await paintedContrast(action)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST)
+    expect(
+      await paintedContrast(page.getByText('Shared phone or tablet?')),
+    ).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST)
+  })
+}
+
+// Use Storybook's controls to render all the receipts in one visit to each
+// layout. The router decorator can keep the previous page after an args
+// update. Remount so each measurement starts with a fresh guest page.
+async function showGuestReceipt(
+  page: Page,
+  storyId: string,
+  updatedArgs: GuestPageCompositionProps,
+) {
+  await page.evaluate(
+    async ({ storyId, updatedArgs }) => {
+      const channel = (window as Window & { __STORYBOOK_ADDONS_CHANNEL__?: Channel })
+        .__STORYBOOK_ADDONS_CHANNEL__
+      if (!channel) throw new Error('Missing Storybook controls channel')
+      await new Promise<void>((done) => {
+        channel.once('storyArgsUpdated', () => done())
+        channel.emit('updateStoryArgs', { storyId, updatedArgs })
+      })
+      await new Promise<void>((done, fail) => {
+        channel.once('storyFinished', ({ status }) => {
+          if (status === 'success') done()
+          else fail(new Error(`${storyId} could not render the receipt`))
+        })
+        channel.emit('forceRemount', { storyId })
+      })
+      await document.fonts.ready
+      // Playwright's trial click may have scrolled the previous receipt.
+      window.scrollTo({ top: 0, behavior: 'instant' })
+    },
+    { storyId, updatedArgs },
+  )
+}
+
+async function checkGooglePositions(
+  page: Page,
+  storyId: string,
+  pack: GuestPortalCopy,
+  withPhoto: boolean,
+) {
+  const main = page.getByRole('main')
+  const { locale } = pack
+  const surface = withPhoto ? 'photo' : 'field'
+  const action = main.getByRole('button', {
+    name: `${pack.copy.googleAction} ${pack.copy.googleOpensLabel}`,
+    exact: true,
+  })
+  const position = async (rating: 1 | 2 | 3 | 4 | 5) => {
+    await showGuestReceipt(page, storyId, {
+      pack,
+      withPhoto,
+      state: { kind: 'rated', rating },
+    })
+    await expect(main).toHaveAttribute('lang', locale)
+    await expect(main).toHaveAttribute('data-ih-surface', surface)
+    const name = formatGuestPlural(pack.plurals.ratingStars, rating, locale)
+    await expect(main.getByRole('img', { name, exact: true })).toBeVisible()
+    await expect(action).toBeVisible()
+    await expect(action).toBeEnabled()
+    const box = await action.boundingBox()
+    if (!box) throw new Error('Missing Google button')
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(GUEST_TARGET_MIN_PX)
+    await action.click({ trial: true })
+    return box
+  }
+  const first = await position(1)
+  for (const rating of [2, 3, 4, 5] as const) {
+    expect(await position(rating), `${rating} stars vs 1 star`).toEqual(first)
+  }
+}
+
+// Neither a wrapping receipt nor private note eligibility may move the
+// Google action between ratings (ADR 0044).
+for (const layout of ['heritage', 'poster', 'studio']) {
+  for (const viewport of [
+    { width: 320, height: 640 },
+    { width: 1440, height: 1280 },
+  ]) {
+    test(`Google stays in place across ratings for ${layout} at ${viewport.width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport)
+      const storyId = `features-guest-immersivepage--${layout}`
+      await openStory(page, storyId)
+      const main = page.getByRole('main')
+      await expect(main).toHaveAttribute('data-ih-layout', layout)
+
+      for (const locale of GUEST_LOCALES) {
+        const pack = await loadGuestPortalCopy(locale)
+        for (const withPhoto of [true, false]) {
+          const surface = withPhoto ? 'photo' : 'field'
+          await test.step(`${locale} on ${surface}`, async () => {
+            await checkGooglePositions(page, storyId, pack, withPhoto)
+          })
+        }
+      }
     })
   }
 }

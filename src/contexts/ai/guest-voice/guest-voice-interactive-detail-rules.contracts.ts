@@ -57,7 +57,8 @@ function sameTarget(drawer: GuestVoiceDrawer, target: GuestVoiceDetailTarget): b
       return (
         target.kind === 'concern' &&
         drawer.target.issueId === target.issueId &&
-        drawer.target.reason === target.reason
+        drawer.target.reason === target.reason &&
+        drawer.target.openOnly === target.openOnly
       )
     case 'topic':
       return target.kind === 'topic' && drawer.topic === target.topic
@@ -195,6 +196,12 @@ export function detailRefusal(
   )
     return mismatch('dates')
   if (!sameTarget(drawer, expected.target)) return mismatch('target')
+  if (
+    drawer.reviewSet &&
+    (read.inboxSearch === 'denied' ||
+      (drawer.kind !== 'topic' && drawer.evidence.access === 'refused'))
+  )
+    return malformed('search refused')
   // A refusal said at the top holds for the drawer's own evidence too.
   if (
     read.inboxSearch === 'denied' &&

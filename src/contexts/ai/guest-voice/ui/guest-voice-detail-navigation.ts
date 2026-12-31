@@ -6,7 +6,7 @@ export function detailTargetKey(target: GuestVoiceDetailTarget | null): string {
   if (target.kind === 'topic') return `topic:${target.topic}`
   return target.kind === 'issue'
     ? `issue:${target.issueId}:${target.sense}`
-    : `concern:${target.issueId ?? 'other'}:${target.reason}`
+    : `${target.openOnly ? 'open' : 'concern'}:${target.issueId ?? 'other'}:${target.reason}`
 }
 export type DetailStep = Readonly<{
   target: GuestVoiceDetailTarget

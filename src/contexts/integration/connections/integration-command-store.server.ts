@@ -10,6 +10,8 @@ import { clearGooglePrimaryCategoryForConnection } from '#/shared/db/google-prim
 import { requestGooglePrimaryCategoryRefresh } from '#/shared/db/google-primary-category-refresh'
 import type { Clock } from '#/shared/domain/clock'
 import { googleConnections } from '#/shared/db/schema/google-connection.schema'
+import { member } from '#/shared/db/schema/auth'
+import { ADMIN_ROLE, toDomainRole } from '#/shared/domain/roles'
 import { idempotencyReceipts } from '#/shared/db/schema/outbox.schema'
 import { insertOutboxRow, type Tx } from '#/shared/outbox/commit'
 import { trace } from '#/shared/observability/trace'
@@ -77,6 +79,23 @@ function updateConnectionRow(
     )
 }
 
+// A callback can outlive the session's authority. Lock membership before
+// the connection, in the same order as the member departure trigger.
+async function lockConnector(tx: Tx, organizationId: string, userId: string) {
+  const rows = await tx
+    .select({ role: member.role })
+    .from(member)
+    .where(and(eq(member.organizationId, organizationId), eq(member.userId, userId)))
+    .for('share')
+    .limit(2)
+  if (rows.length !== 1 || !rows[0] || toDomainRole(rows[0].role) !== ADMIN_ROLE) {
+    throw integrationError(
+      'forbidden',
+      'Only a current account administrator can connect Google',
+    )
+  }
+}
+
 async function completeOAuthExchangeAttempt(
   tx: Tx,
   input: Readonly<{
@@ -126,6 +145,11 @@ export const createAtomicIntegrationCommandStore = (
       return trace('integration.commandStore.connectGoogleAccount', async () => {
         try {
           await db.transaction(async (tx) => {
+            await lockConnector(
+              tx,
+              command.connection.organizationId,
+              command.event.userId,
+            )
             await tx
               .insert(googleConnections)
               .values(googleConnectionToInsert(command.connection))
@@ -153,6 +177,7 @@ export const createAtomicIntegrationCommandStore = (
         let updated: typeof googleConnections.$inferSelect
         try {
           updated = await db.transaction(async (tx) => {
+            await lockConnector(tx, command.organizationId, command.event.userId)
             const now = clock()
             const rows = await updateConnectionRow(
               tx,
@@ -315,9 +340,12 @@ export const createAtomicIntegrationCommandStore = (
                 ),
               ),
             )
-            .returning({ id: googleConnections.id })
+            .returning({ throughLifecycleVersion: googleConnections.lifecycleVersion })
           if (!rows[0]) return false
-          await insertOutboxRow(tx, command.event)
+          await insertOutboxRow(tx, {
+            ...command.event,
+            throughLifecycleVersion: rows[0].throughLifecycleVersion,
+          })
           return true
         })
       })

@@ -173,6 +173,31 @@ export const SuggestionReceipt: Story = {
     })
     expect(await view.findByText(/thanks — we received it/i)).toBeInTheDocument()
     expect(view.getByText('fedcba9876543210fedcba9876543210')).toBeInTheDocument()
+    expect(view.queryByRole('button', { name: 'Track it' })).toBeNull()
+  },
+}
+
+export const TrackReport: Story = {
+  args: {
+    submitFeedback: async () => ({ reference: reports[0]!.reference }),
+    listFeedback,
+  },
+  play: async ({ canvasElement }) => {
+    const view = await openFeedbackDialog(canvasElement, '/inbox')
+    await userEvent.click(view.getByRole('radio', { name: /i have an idea/i }))
+    await userEvent.type(
+      view.getByLabelText(/what would make your work easier/i),
+      'Add a saved filter',
+    )
+    await userEvent.click(view.getByRole('button', { name: /send report/i }))
+    await userEvent.click(await view.findByRole('button', { name: 'Track it' }))
+    expect(view.getByRole('tab', { name: 'Your reports' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(await view.findByText(reports[0]!.reference)).toBeVisible()
+    await userEvent.click(view.getByRole('tab', { name: 'Report' }))
+    expect(await view.findByLabelText(/what happened/i)).toHaveValue('')
   },
 }
 
@@ -263,6 +288,19 @@ export const SuggestionWithPastedScreenshot: Story = {
     expect(preview).toBeVisible()
     expect(view.getByText(/2560 × 1663/)).toBeInTheDocument()
 
+    const inspect = view.getByRole('button', { name: 'Preview screenshot' })
+    await userEvent.click(inspect)
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', {
+      name: 'Screenshot preview',
+    })
+    expect(within(dialog).getByRole('img')).toHaveAttribute(
+      'src',
+      preview.getAttribute('src'),
+    )
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(inspect).toHaveFocus())
+    expect(feedbackSpy).not.toHaveBeenCalled()
+
     // Remove drops it; pasting again attaches it again.
     await userEvent.click(view.getByRole('button', { name: /remove screenshot/i }))
     expect(view.queryByRole('img', { name: /screenshot to send/i })).toBeNull()
@@ -285,6 +323,24 @@ export const SuggestionWithPastedScreenshot: Story = {
   },
 }
 
+export const ReturnToDraft: Story = {
+  args: { submitFeedback, listFeedback },
+  play: async ({ canvasElement }) => {
+    const view = await openFeedbackDialog(canvasElement, '/inbox')
+    await userEvent.click(view.getByRole('radio', { name: /i have an idea/i }))
+    const field = /what would make your work easier/i
+    await userEvent.type(view.getByLabelText(field), 'Remember the saved filter')
+    await userEvent.click(view.getByRole('tab', { name: 'Your reports' }))
+    expect(await view.findByText(/accepted/i)).toBeVisible()
+    expect(view.queryByRole('textbox', { name: field })).toBeNull()
+    await userEvent.click(view.getByRole('tab', { name: 'Report' }))
+    expect(view.getByRole('textbox', { name: field })).toHaveValue(
+      'Remember the saved filter',
+    )
+    expect(feedbackSpy).not.toHaveBeenCalled()
+  },
+}
+
 export const YourReports: Story = {
   args: { submitFeedback: successfulSubmission, listFeedback },
   play: async ({ canvasElement }) => {
@@ -301,6 +357,7 @@ export const YourReports: Story = {
     expect(issue).toHaveAttribute('rel', 'noopener noreferrer')
     expect(view.getByText(/not sent/i)).toBeInTheDocument()
     expect(view.getByText('Properties · Property · Reviews')).toBeInTheDocument()
+    expect(view.getByText(reports[0]!.reference)).toBeVisible()
     // Internal triage vocabulary must never reach the reporter.
     expect(view.queryByText(/severity/i)).toBeNull()
     expect(view.queryByText(/security/i)).toBeNull()

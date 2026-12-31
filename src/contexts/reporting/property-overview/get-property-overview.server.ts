@@ -4,6 +4,7 @@ import { readDashboard, type ReadDashboardInput } from './read-dashboard.server'
 import type { DashboardRepository } from './dashboard-repository.port.server'
 import { attentionSignalsFrom } from './attention-signals.server'
 import type { InboxPublicApi } from '#/contexts/reputation/public-api'
+import { mayUsePermissionsOnProperties } from '#/shared/domain/property-access'
 import type { AuthContext } from '#/shared/domain/auth-context'
 import {
   requirePropertyOverviewAccess,
@@ -90,12 +91,23 @@ export const getPropertyOverview =
         : null,
     ])
 
+    const { privateFeedback, ...generalCounts } = counts
+    const mayShowFeedback =
+      privateFeedback !== undefined &&
+      input.timeRange === GOOGLE_NUMBERS_RANGE &&
+      (await mayUsePermissionsOnProperties(
+        deps.propertyAccess,
+        ctx,
+        ['inbox.read', 'feedback.read'],
+        { organizationId: input.organizationId, propertyIds: [input.propertyId] },
+      ))
     return {
       dashboard,
       google,
       signals: attentionSignalsFrom(
         {
-          ...counts,
+          ...generalCounts,
+          ...(mayShowFeedback && { privateFeedback }),
           overdue: targetCounts.get(input.propertyId)?.overdueCount ?? 0,
         },
         {

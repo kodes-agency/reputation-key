@@ -51,11 +51,11 @@ describe('ThemeModeControl', () => {
     expect(labels).toEqual(['Light', 'Dark', 'System'])
   })
 
-  it('checks exactly one mode: System before the stored choice is read', () => {
+  it('checks exactly one mode: Light before the stored choice is read', () => {
     const html = renderToStaticMarkup(createElement(ThemeModeControl))
 
     expect(html.match(/aria-checked="true"/gu)).toHaveLength(1)
-    expect(html).toMatch(/aria-checked="true"[^>]*value="auto"/u)
+    expect(html).toMatch(/aria-checked="true"[^>]*value="light"/u)
   })
 
   it('takes its name from a visible label when the page draws one', () => {
@@ -70,9 +70,9 @@ describe('ThemeModeControl', () => {
 
 describe('ThemeToggle', () => {
   it('names the current mode and the one a click switches to, in list order', () => {
-    // Before the stored choice is read the mode is System, and System wraps to Light.
+    // Before the stored choice is read the initial mode is Light.
     const html = renderToStaticMarkup(createElement(ThemeToggle))
 
-    expect(html).toContain('aria-label="Theme: System. Switch to Light."')
+    expect(html).toContain('aria-label="Theme: Light. Switch to Dark."')
   })
 })

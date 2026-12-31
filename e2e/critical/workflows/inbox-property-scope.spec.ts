@@ -67,6 +67,14 @@ test.describe('Critical workflow: inbox property scope', () => {
     await expectPhoneLayout(page)
     await expect(page.getByText(annexReviewer).first()).toBeVisible()
 
+    const row = page.locator('[data-inbox-list-row]').filter({ hasText: annexReviewer })
+    await page.getByRole('radio', { name: 'Compact rows' }).click()
+    await expect(row).toHaveAttribute('data-density', 'compact')
+    await expect(row).toContainText(annexName)
+    await expectPhoneLayout(page)
+    await page.getByRole('radio', { name: 'Roomy rows' }).click()
+    await expect(row).toHaveAttribute('data-density', 'roomy')
+
     // The seed organization already has eight properties, so with the annex the
     // list is long enough to search. Choosing narrows to the property's own
     // Reviews page and only its work.

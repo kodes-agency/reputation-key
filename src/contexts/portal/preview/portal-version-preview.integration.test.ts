@@ -57,6 +57,7 @@ const staffPublicApi: StaffPublicApi = {
 function versionPreview() {
   const db = getDb()
   return getPortalVersionPreview({
+    propertyGoogleReviewDestinationApi: { getGoogleReviewDestination: async () => null },
     portalRepo: createPortalRepository(db),
     publicationRepo: createPortalPublicationRepository(db),
     destinationRepo: createPortalApprovedDestinationRepository(db),

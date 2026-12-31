@@ -20,7 +20,10 @@ import { buildPortalPublicationSnapshot } from './portal-publication-snapshot.se
 import type { RepublishPortalCommand } from './portal-command-store-port.server'
 import { createAtomicPortalCommandStore } from './portal-command-store.server'
 import { createPortalPublicationRepository } from './portal-publication-repository.server'
-import { seedPortalWorkingCopy } from './portal-working-copy-seed.test-fixtures'
+import {
+  WORKING_COPY_DESTINATION as DESTINATION,
+  seedPortalWorkingCopy,
+} from './portal-working-copy-seed.test-fixtures'
 import {
   COMPLETE_SCENARIO,
   WORKING_COPY_ORG,
@@ -35,13 +38,6 @@ const EDITED_AT = new Date('2026-08-26T12:00:00.000Z')
 const REPUBLISH_AT = new Date('2026-08-26T13:00:00.000Z')
 const FIRST_SNAPSHOT = '6d000000-0000-4000-8000-000000000001'
 const FIRST_ACTIVATION = '6e000000-0000-4000-8000-000000000001'
-const DESTINATION = {
-  state: 'verified',
-  uri: 'https://search.google.com/local/writereview?placeid=republish',
-  retrievedAt: SEEDED_AT,
-  sourceEpoch: 1,
-  profileVersion: 1,
-} as const
 
 const { getPool } = setupIntegrationDb({
   orgA: WORKING_COPY_ORG,

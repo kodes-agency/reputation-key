@@ -137,6 +137,10 @@ describe('stored Google category lifecycle', () => {
     })
     await expect(
       store.createBoundProperty({
+        lockInitiator: async () => true,
+        lockPermissionVersion: async () => true,
+        expectedLifecycleVersion: 1,
+        expectedAccessVersion: 1,
         organizationId: ORG,
         idempotencyKey: '20000000-0000-4000-8000-000000000001',
         property,
@@ -151,6 +155,10 @@ describe('stored Google category lifecycle', () => {
     const before = { ...row() }
     await expect(
       store.relink({
+        lockInitiator: async () => true,
+        lockPermissionVersion: async () => true,
+        expectedLifecycleVersion: 1,
+        expectedAccessVersion: 1,
         ...disconnect,
         connectionId: CONNECTION,
         accountId: 'account-1',
@@ -221,6 +229,10 @@ describe('stored Google category lifecycle', () => {
       await store.disconnect(disconnect)
       const reconnectedAt = new Date(NOW.getTime() + 1000)
       await store.relink({
+        lockInitiator: async () => true,
+        lockPermissionVersion: async () => true,
+        expectedLifecycleVersion: 1,
+        expectedAccessVersion: 1,
         ...disconnect,
         expectedSourceEpoch: 2,
         connectionId: CONNECTION,

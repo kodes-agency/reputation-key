@@ -46,6 +46,26 @@ const dinner: ImmersiveLink = {
 }
 
 describe('publicationContentView', () => {
+  it('shows an explicit upgrade and distinguishes layout and question changes in history', () => {
+    const presentation = { layout: 'heritage', ratingQuestion: 'stay' } as const
+    const v4 = { ...v3, schemaVersion: 4, presentation } as const
+    expect(diffPublicationContent(v3, v4)).toEqual([
+      { kind: 'look_changed', facets: ['layout', 'ratingQuestion'] },
+    ])
+    expect(
+      diffPublicationContent(v4, {
+        ...v4,
+        presentation: { ...presentation, layout: 'studio' },
+      }),
+    ).toEqual([{ kind: 'look_changed', facets: ['layout'] }])
+    expect(
+      diffPublicationContent(v4, {
+        ...v4,
+        presentation: { ...presentation, ratingQuestion: 'visit' },
+      }),
+    ).toEqual([{ kind: 'look_changed', facets: ['ratingQuestion'] }])
+    expect(diffPublicationContent(v4, v4)).toEqual([])
+  })
   it('reads a v1 snapshot as a single-language legacy page', () => {
     const view = publicationContentView(v1)
 

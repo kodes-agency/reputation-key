@@ -26,6 +26,7 @@ function render(
       copy: pack,
       locale: 'en',
       hasLanguageChip: true,
+      googleReviewAvailable: true,
       state,
       ...extra,
     }),
@@ -110,6 +111,7 @@ describe('PreviewGuestPage draws the real guest page', () => {
         copy: pack,
         locale: 'en',
         hasLanguageChip: false,
+        googleReviewAvailable: true,
         state: ARRIVAL_STATE,
       }),
     )
@@ -134,6 +136,7 @@ describe('PreviewGuestPage draws the real guest page', () => {
         copy: pack,
         locale: 'en',
         hasLanguageChip: true,
+        googleReviewAvailable: true,
         state: ARRIVAL_STATE,
       }),
     )
@@ -185,4 +188,24 @@ describe('PreviewGuestPage parts a manager can select', () => {
   it('draws no private note after a high rating, so that part is not there to select', () => {
     expect(markup(ratedState(5, 3))).not.toContain('ih-note')
   })
+})
+
+describe('PreviewGuestPage for a v4 publication', () => {
+  it.each(['heritage', 'poster', 'studio'] as const)(
+    'uses the %s presentation without any live destination',
+    (layout) => {
+      const experience = {
+        ...englishExperience(),
+        presentation: { layout, ratingQuestion: 'appointment' as const },
+      }
+      const markup = withoutStyle(render(ARRIVAL_STATE, { experience }))
+      expect(markup).toContain(`data-ih-layout="${layout}"`)
+      expect(markup).toContain('How was your appointment?')
+      expect(markup).toContain('ih-tile--inert')
+      expect(markup).toContain('ih-footer__ack--inert')
+      expect(markup).not.toMatch(/<a\b[^>]*href=|\/api\/public\//u)
+      expect(markup).toContain(pack.copy.footerMadeWith)
+      expect(markup).toContain(pack.copy.visitNoticeAcknowledge)
+    },
+  )
 })

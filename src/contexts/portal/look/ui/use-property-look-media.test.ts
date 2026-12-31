@@ -4,7 +4,10 @@
 import { act, createElement } from 'react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { PropertyLookMedia } from '#/contexts/portal/application/portal-management-contracts'
-import { PortalDraftAutosaveProvider } from '#/contexts/portal/editor/ui/portal-draft-autosave-context'
+import {
+  PortalDraftAutosaveProvider,
+  usePortalDraftAutosave,
+} from '#/contexts/portal/editor/ui/portal-draft-autosave-context'
 import { setupHookRoot } from '#/shared/testing/hook-root'
 import type { usePropertyLookMedia as UsePropertyLookMedia } from './use-property-look-media'
 
@@ -31,6 +34,43 @@ describe('usePropertyLookMedia', () => {
   })
   afterEach(async () => {
     latest = undefined
+  })
+
+  it('saves a move back to the original point when the first response was lost', async () => {
+    let autosave!: ReturnType<typeof usePortalDraftAutosave>
+    let stored = INITIAL
+    const saveHero = vi.fn(
+      async ({ data }: { data: { focalX: number; focalY: number } }) => {
+        stored = { ...stored, hero: hero(data.focalX, data.focalY) }
+        if (data.focalX === 0.6) throw new Error('response lost')
+        return { media: stored }
+      },
+    )
+    function Probe() {
+      autosave = usePortalDraftAutosave()
+      latest = useMedia('property-1', INITIAL, { saveHero, saveLogo: vi.fn() } as never)
+      return null
+    }
+    await root.render(
+      createElement(PortalDraftAutosaveProvider, {
+        delayMs: 60_000,
+        children: createElement(Probe),
+      }),
+    )
+
+    await act(async () => {
+      latest!.moveFocal({ x: 0.6, y: 0.5 })
+      await autosave.flush()
+    })
+    expect(stored.hero?.focalX).toBe(0.6)
+    expect(autosave.hasUnsaved()).toBe(true)
+    await act(async () => {
+      latest!.moveFocal({ x: 0.5, y: 0.5 })
+      await autosave.flush()
+    })
+    expect(saveHero).toHaveBeenCalledTimes(2)
+    expect(stored).toEqual(INITIAL)
+    expect(autosave.hasUnsaved()).toBe(false)
   })
 
   it('keeps a focal point moved while the logo was being saved', async () => {

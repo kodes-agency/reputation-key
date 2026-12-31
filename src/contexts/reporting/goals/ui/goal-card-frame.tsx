@@ -1,4 +1,11 @@
 import type { ReactNode } from 'react'
+import { ChevronDown } from 'lucide-react'
+import { Button } from '#/components/ui/button'
+import {
+  Collapsible,
+  CollapsibleTrigger,
+  CollapsibleContent,
+} from '#/components/ui/collapsible'
 import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
 import { StatusBadge, type StatusPresentation } from '#/components/ui/status-badge'
 import { cn } from '#/shared/class-names/utils'
@@ -18,6 +25,7 @@ type FrameProps = Readonly<{
   container?: boolean
   /** The goal's state as `data-state`, for a story or a journey that waits for one arm. */
   dataState?: string
+  summary?: Readonly<{ figures: ReactNode; label: string; action: ReactNode }>
   children: ReactNode
 }>
 
@@ -33,8 +41,37 @@ export function GoalCardFrame({
   status = null,
   container = false,
   dataState,
+  summary,
   children,
 }: FrameProps) {
+  if (summary) {
+    const Title = titleAs
+    return (
+      <Collapsible
+        data-slot={slot}
+        data-state={dataState}
+        className="@container flex min-w-0 flex-col gap-2"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Title id={titleId} tabIndex={-1} className="font-semibold outline-none">
+            {title}
+          </Title>
+          {status ? <StatusBadge {...status} /> : null}
+        </div>
+        {summary.figures}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <CollapsibleTrigger asChild>
+            <Button type="button" size="inline" variant="link" touch>
+              {summary.label}
+              <ChevronDown aria-hidden="true" />
+            </Button>
+          </CollapsibleTrigger>
+          {summary.action}
+        </div>
+        <CollapsibleContent>{children}</CollapsibleContent>
+      </Collapsible>
+    )
+  }
   return (
     <Card
       data-slot={slot}

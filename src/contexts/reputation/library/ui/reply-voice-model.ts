@@ -1,4 +1,6 @@
 import type {
+  AccountReplyVoice,
+  SaveAccountReplyVoice,
   ReplyLibraryDto,
   SaveReplyVoiceInput,
 } from '#/contexts/reputation/library/contracts'
@@ -276,20 +278,27 @@ function voiceChanges(draft: VoiceDraft, saved: VoiceDraft): VoiceChanges {
   return { set, reset: [], ...(localized ? { localized } : {}) }
 }
 
-/** The original editor uses account defaults for the only property. */
-export function legacyVoiceSaveInput(
-  propertyId: string,
-  propertyCount: number,
+// The account page edits style only. Keep property details out of its request
+// even if a future editor accidentally populates those inputs.
+export function accountStyleChanges(
+  account: Pick<AccountReplyVoice, 'version' | 'propertiesRevision'>,
   draft: VoiceDraft,
   saved: VoiceDraft,
-  library: ReplyLibraryDto,
-): SaveReplyVoiceInput {
-  const scope = propertyCount > 1 ? 'property' : 'account'
+): SaveAccountReplyVoice {
+  const { set, localized } = voiceChanges(draft, saved)
+  const {
+    businessNameShort: _name,
+    contact: _contact,
+    signerName: _signer,
+    signerTitle: _title,
+    ...style
+  } = set
   return {
-    propertyId,
-    scope,
-    ...voiceChanges(draft, saved),
-    expectedVersion: library.voiceVersion[scope],
+    set: style,
+    ...(localized ? { localized } : {}),
+    expectedVersion: account.version,
+    expectedPropertiesRevision: account.propertiesRevision,
+    confirmAccountDefaults: true,
   }
 }
 
@@ -372,7 +381,7 @@ export function rebaseVoiceDraft(
   return { saved: next, draft: { ...scalars, language: draft.language, lists } }
 }
 
-const OWNED_FIELD_LABEL: Readonly<Record<ReplyVoiceField, string>> = {
+export const OWNED_FIELD_LABEL: Readonly<Record<ReplyVoiceField, string>> = {
   useFirstName: 'First-name greeting',
   privacyMode: 'Health privacy mode',
   greetingStyle: 'Greetings',
@@ -386,9 +395,17 @@ const OWNED_FIELD_LABEL: Readonly<Record<ReplyVoiceField, string>> = {
 }
 
 /** The values this property sets itself, which account defaults do not reach. */
-export function propertyOwnedVoiceFields(voice: ResolvedReplyVoice): readonly string[] {
+export function propertyOwnedVoiceFields(
+  voice: ResolvedReplyVoice,
+  styleOnly = false,
+): readonly string[] {
   const fields = (Object.keys(OWNED_FIELD_LABEL) as ReplyVoiceField[])
-    .filter((field) => voice[field].source === 'property')
+    .filter(
+      (field) =>
+        voice[field].source === 'property' &&
+        (!styleOnly ||
+          !['businessNameShort', 'signerName', 'signerTitle', 'contact'].includes(field)),
+    )
     .map((field) => OWNED_FIELD_LABEL[field])
   const languages = BUILTIN_REPLY_VOICE_LANGUAGE_GROUPS.filter((language) => {
     const locale = voice.localized[language]
@@ -403,7 +420,9 @@ export function propertyOwnedVoiceFields(voice: ResolvedReplyVoice): readonly st
 }
 
 /** Plain names of what a save changes, for the account confirmation. */
-export function changedVoiceLabels(input: SaveReplyVoiceInput): readonly string[] {
+export function changedVoiceLabels(
+  input: Pick<SaveReplyVoiceInput, 'set' | 'localized'>,
+): readonly string[] {
   const fields = (Object.keys(OWNED_FIELD_LABEL) as ReplyVoiceField[])
     .filter((field) => Object.hasOwn(input.set, field))
     .map((field) => OWNED_FIELD_LABEL[field])
@@ -411,4 +430,40 @@ export function changedVoiceLabels(input: SaveReplyVoiceInput): readonly string[
     (language) => input.localized?.[language] !== undefined,
   ).map((language) => `${voiceLanguageLabel(language)} wording`)
   return [...fields, ...languages]
+}
+
+/** Show the submitted fields only. A greeting is stored as a pair but reviewed per rating. */
+export function accountVoiceDiff(
+  { set, localized }: SaveAccountReplyVoice,
+  draft: VoiceDraft,
+  saved: VoiceDraft,
+) {
+  const changes: { label: string; from: string; to: string }[] = []
+  const add = (label: string, value: (current: VoiceDraft) => string) => {
+    const from = value(saved).trim()
+    const to = value(draft).trim()
+    if (from !== to) changes.push({ label, from: from || 'None', to: to || 'None' })
+  }
+  if (set.useFirstName !== undefined)
+    add('Greet by first name', (voice) => (voice.useFirstName ? 'On' : 'Off'))
+  if (set.privacyMode !== undefined)
+    add('Health business privacy mode', (voice) => (voice.privacyMode ? 'On' : 'Off'))
+  if (set.greetingStyle) {
+    const greeting = (value: string) =>
+      GREETINGS.find((item) => item.value === value)?.label ?? value
+    add('Greeting for 4–5 stars', (voice) => greeting(voice.positiveGreeting))
+    add('Greeting for 1–3 stars', (voice) => greeting(voice.negativeGreeting))
+  }
+  if (set.emojiMode)
+    add('Emoji', (voice) => (voice.emojiMode === 'off' ? 'Off' : 'In positive replies'))
+  if (set.emojiSet) add('Emoji choices', (voice) => voice.emojiSet)
+  if (set.visitWordKey) add('Word for a visit', (voice) => voice.visitWordKey)
+  for (const { value: language, label } of VOICE_LANGUAGES) {
+    if (!localized?.[language]) continue
+    for (const item of WORDING_LISTS)
+      add(label + ' · ' + item.label, (voice) =>
+        parsedVoiceLines(voice.lists[language][item.key]).join('\n'),
+      )
+  }
+  return changes
 }

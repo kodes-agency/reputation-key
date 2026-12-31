@@ -131,7 +131,7 @@ export type GuestVoiceCountsRead =
 /** Why the breakdown is unknown, in the manager's terms; never a promise of when. */
 const UNKNOWN_WORDS: Readonly<Record<CoverageUnknownReason, string>> = {
   starting:
-    'You can see the totals while Guest voice checks which comments have been assessed.',
+    'You can see the totals while Customer voice checks which comments have been assessed.',
   check_failed:
     'We couldn’t check how many comments have been assessed. The review totals are still available.',
   contradiction: 'The records for some of these comments disagree.',
@@ -284,7 +284,7 @@ export function nextAnnouncement(
   return {
     keys,
     sequence: previous.sequence + 1,
-    text: ['Guest voice updated.', ...changed.map((part) => part.text)].join(' '),
+    text: ['Customer voice updated.', ...changed.map((part) => part.text)].join(' '),
   }
 }
 

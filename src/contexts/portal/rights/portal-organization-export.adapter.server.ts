@@ -199,7 +199,7 @@ const COLLECTIONS = [
                    hero_asset_id::text AS hero_asset_id, hero_focal_x, hero_focal_y,
                    primary_color, background_color, text_color, wordmark, background_mode,
                    default_guest_locales::text AS default_guest_locales,
-                   look_version, version, updated_by,
+                   guest_layout, rating_question, look_version, version, updated_by,
                    ${utc('created_at')} AS created_at,
                    ${utc('updated_at')} AS updated_at
             FROM property_portal_brand_profiles
@@ -237,7 +237,7 @@ const COLLECTIONS = [
                    hero_asset_id::text AS hero_asset_id, hero_focal_x, hero_focal_y,
                    hero_alt_texts::text AS hero_alt_texts, colours_mode,
                    primary_color, background_mode, background_color, identity_mode,
-                   wordmark, logo_asset_id::text AS logo_asset_id, look_version,
+                   wordmark, logo_asset_id::text AS logo_asset_id, guest_layout, rating_question, look_version,
                    updated_by,
                    ${utc('created_at')} AS created_at,
                    ${utc('updated_at')} AS updated_at

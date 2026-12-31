@@ -31,6 +31,16 @@ const OTHER = '10000000-0000-4000-8000-000000000002'
 const CATEGORY = 'workflow_collaboration'
 type Props = ComponentProps<typeof NotificationsSettingsPage>
 
+const reviewed = (propertyId = PROPERTY) =>
+  ({
+    propertyId,
+    category: CATEGORY,
+    channel: 'email',
+    preferenceId: '10000000-0000-4000-8000-000000000003',
+    updatedAt: '2026-09-23T10:00:00.000Z',
+    defaultUpdatedAt: null,
+  }) as const
+
 function action<I, O>(fn: (input: I) => Promise<O>): Action<I, O> {
   return Object.assign(fn, {
     isPending: false,
@@ -91,6 +101,9 @@ function settings(overrides: Partial<Props> = {}) {
       emailAvailability: 'allowed',
       retryEmailAvailability: () => {},
       setPropertyId: () => {},
+      updateDefault: action(async () => {
+        throw new Error('Unexpected default write')
+      }),
       updatePreference: action(update),
       resetPropertyCategory: action(reset),
       updateQuietHours: action(async () => {
@@ -108,7 +121,7 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
-it('finishes an earlier save before resetting both channels to the default', async () => {
+it('finishes an earlier save before resetting the reviewed channel to the default', async () => {
   const held = deferred()
   const events: string[] = []
   const { view } = settings({
@@ -123,7 +136,7 @@ it('finishes an earlier save before resetting both channels to the default', asy
     }),
   })
   const save = view.savePreference(CATEGORY, 'email', { enabled: false })
-  const reset = view.resetToDefault(CATEGORY, [PROPERTY])
+  const reset = view.resetToDefault(reviewed())
   await vi.waitFor(() => expect(events).toContain('save started'))
   expect(events).toEqual(['save started'])
   held.resolve()
@@ -134,7 +147,7 @@ it('finishes an earlier save before resetting both channels to the default', asy
 it('builds a save queued after a reset from inherited values, not the removed row', async () => {
   const held = deferred()
   const { view, update } = settings({ resetPropertyCategory: action(() => held.promise) })
-  const reset = view.resetToDefault(CATEGORY, [PROPERTY])
+  const reset = view.resetToDefault(reviewed())
   const save = view.savePreference(CATEGORY, 'email', { enabled: true })
   await Promise.resolve()
   expect(update).not.toHaveBeenCalled()
@@ -165,7 +178,7 @@ it('keeps both channels of Make this my default ahead of a subsequent reset', as
     }),
   })
   const apply = view.applyToAll(CATEGORY)
-  const reset = view.resetToDefault(CATEGORY, [OTHER])
+  const reset = view.resetToDefault(reviewed(OTHER))
   await vi.waitFor(() => expect(events).toContain('in_app'))
   expect(events).toEqual(['in_app'])
   held.resolve()
@@ -211,17 +224,16 @@ it('continues to a reset after a failed save without retrying the failed write',
   })
   const { view, reset } = settings({ updatePreference: action(update) })
   const save = view.savePreference(CATEGORY, 'email', { enabled: false })
-  const resetting = view.resetToDefault(CATEGORY, [PROPERTY])
+  const resetting = view.resetToDefault(reviewed())
   await expect(save).resolves.toBe(false)
   await resetting
   expect(update).toHaveBeenCalledOnce()
   expect(reset).toHaveBeenCalledExactlyOnceWith({
-    data: { propertyId: PROPERTY, category: CATEGORY },
+    data: reviewed(),
   })
   expect(toast.error).toHaveBeenCalledWith(
     "Couldn't update that notification preference. Try again.",
   )
-  expect(toast.success).toHaveBeenCalledWith('This property now follows your default')
 })
 
 it('keeps the own setting after a failed reset when a later save changes only its switch', async () => {
@@ -230,9 +242,10 @@ it('keeps the own setting after a failed reset when a later save changes only it
       throw new Error('Offline')
     }),
   })
-  const reset = view.resetToDefault(CATEGORY, [PROPERTY])
+  const reset = view.resetToDefault(reviewed())
   const save = view.savePreference(CATEGORY, 'email', { enabled: false })
-  await Promise.all([reset, save])
+  await expect(reset).rejects.toThrow('Offline')
+  await save
   expect(update).toHaveBeenCalledExactlyOnceWith({
     data: {
       propertyId: PROPERTY,
@@ -242,21 +255,24 @@ it('keeps the own setting after a failed reset when a later save changes only it
       cadence: 'immediate',
     },
   })
-  expect(toast.error).toHaveBeenCalledWith("Couldn't reset to your default. Try again.")
+  expect(toast.error).not.toHaveBeenCalled()
 })
 
-it('reports partial resets, skips later properties and rebases edits on the successful reset', async () => {
+it('reports partial resets, continues with later properties and rebases edits on the successful reset', async () => {
   const third = '10000000-0000-4000-8000-000000000004'
   const reset = vi.fn(async (input: Parameters<Props['resetPropertyCategory']>[0]) => {
     if (input.data.propertyId === OTHER) throw new Error('Access lost')
   })
   const { view, update } = settings({ resetPropertyCategory: action(reset) })
-  const resetting = view.resetToDefault(CATEGORY, [PROPERTY, OTHER, third])
+  const resetting = Promise.allSettled(
+    [PROPERTY, OTHER, third].map((id) => view.resetToDefault(reviewed(id))),
+  )
   const save = view.savePreference(CATEGORY, 'email', { enabled: true })
   await Promise.all([resetting, save])
   expect(reset.mock.calls.map(([input]) => input.data.propertyId)).toEqual([
     PROPERTY,
     OTHER,
+    third,
   ])
   expect(update).toHaveBeenCalledExactlyOnceWith({
     data: {
@@ -267,15 +283,17 @@ it('reports partial resets, skips later properties and rebases edits on the succ
       cadence: 'daily',
     },
   })
-  expect(toast.error).toHaveBeenCalledWith(
-    "1 of 3 properties now follow your default; the rest couldn't be reset. Try again.",
-  )
+  expect((await resetting).map((row) => row.status)).toEqual([
+    'fulfilled',
+    'rejected',
+    'fulfilled',
+  ])
 })
 
 it('allows another category to save while a reset is waiting', async () => {
   const held = deferred()
   const { view, update } = settings({ resetPropertyCategory: action(() => held.promise) })
-  const reset = view.resetToDefault(CATEGORY, [PROPERTY])
+  const reset = view.resetToDefault(reviewed())
   await expect(
     view.savePreference('arrivals', 'in_app', { enabled: true }),
   ).resolves.toBe(true)
@@ -321,7 +339,7 @@ it('retains a newly saved default through a queued reset and subsequent edit', a
     }),
   })
   const apply = view.applyToAll(CATEGORY)
-  const reset = view.resetToDefault(CATEGORY, [PROPERTY])
+  const reset = view.resetToDefault(reviewed())
   const save = view.savePreference(CATEGORY, 'email', { enabled: false })
   held.resolve()
   await Promise.all([apply, reset, save])
@@ -364,7 +382,7 @@ it('reports a partial default save and still runs the queued reset', async () =>
       events.push('reset')
     }),
   })
-  await Promise.all([view.applyToAll(CATEGORY), view.resetToDefault(CATEGORY, [OTHER])])
+  await Promise.all([view.applyToAll(CATEGORY), view.resetToDefault(reviewed(OTHER))])
   expect(events).toEqual(['in_app', 'email', 'reset'])
   expect(toast.error).toHaveBeenCalledWith(
     'In-app is now your default; email could not be saved',
@@ -401,7 +419,7 @@ it('keeps an inherited low-rating threshold when editing after a reset', async (
     categoryDefaults: [categoryDefault],
     resetPropertyCategory: action(() => held.promise),
   })
-  const reset = view.resetToDefault('low_ratings', [PROPERTY])
+  const reset = view.resetToDefault({ ...reviewed(), category: 'low_ratings' })
   const save = view.savePreference('low_ratings', 'email', { enabled: true })
   held.resolve()
   await Promise.all([reset, save])
@@ -437,4 +455,35 @@ it('keeps earlier requested values in a queued edit even when the first save fai
     enabled: false,
     cadence: 'daily',
   })
+})
+
+it('serializes personal changes without selecting a property or reading its exception', async () => {
+  const requests = vi.fn(async ({ data }: Parameters<Props['updateDefault']>[0]) =>
+    createNotificationCategoryDefault(
+      {
+        ...data,
+        userId: userId('person'),
+        organizationId: organizationId('organization'),
+      },
+      () => new Date(),
+    )._unsafeUnwrap(),
+  )
+  const { view, update, reset } = settings({
+    propertyId: '',
+    updateDefault: action(requests),
+  })
+  expect(view.preferenceFor(CATEGORY, 'email')).toBeUndefined()
+  await Promise.all([
+    view.savePreference(CATEGORY, 'email', { enabled: true }),
+    view.savePreference(CATEGORY, 'email', { cadence: 'immediate' }),
+  ])
+  expect(requests).toHaveBeenCalledTimes(2)
+  expect(requests).toHaveBeenNthCalledWith(1, {
+    data: { category: CATEGORY, channel: 'email', enabled: true, cadence: 'daily' },
+  })
+  expect(requests).toHaveBeenNthCalledWith(2, {
+    data: { category: CATEGORY, channel: 'email', enabled: true, cadence: 'immediate' },
+  })
+  expect(update).not.toHaveBeenCalled()
+  expect(reset).not.toHaveBeenCalled()
 })

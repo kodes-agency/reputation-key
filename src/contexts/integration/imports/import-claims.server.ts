@@ -1,5 +1,10 @@
 import { and, eq, lte, sql } from 'drizzle-orm'
 import type { Database } from '#/shared/db'
+import { member } from '#/shared/db/schema/auth'
+import { permissionVersion } from '#/shared/db/schema/dac.schema'
+import { ADMIN_ROLE, toDomainRole } from '#/shared/domain/roles'
+import type { GoogleImportInitiatorLocks } from '#/shared/db/google-connection-binding-authority'
+import type { ImportDiscoveryAuthorization } from './durable-import-reference-store.port.server'
 import { googleImportItems, googleImports } from '#/shared/db/schema/google-import.schema'
 import type {
   GoogleImportClaimedItem,
@@ -27,6 +32,47 @@ export const AUTHORIZATION_SNAPSHOT_COLUMNS = {
   expectedSourceEpoch: googleImportItems.expectedSourceEpoch,
   expectedProfileVersion: googleImportItems.expectedProfileVersion,
 } as const
+
+export function importInitiatorLocks(
+  auth: Pick<
+    ImportDiscoveryAuthorization,
+    'organizationId' | 'userId' | 'authorizationVector'
+  >,
+): GoogleImportInitiatorLocks {
+  return {
+    lockInitiator: async (tx) => {
+      const memberships = await tx
+        .select({ role: member.role })
+        .from(member)
+        .where(
+          and(
+            eq(member.organizationId, auth.organizationId),
+            eq(member.userId, auth.userId),
+          ),
+        )
+        .for('share')
+        .limit(2)
+      return (
+        memberships.length === 1 &&
+        !!memberships[0] &&
+        toDomainRole(memberships[0].role) === ADMIN_ROLE
+      )
+    },
+    lockPermissionVersion: async (tx) => {
+      // Grant changes can already hold this row while waiting for our
+      // connection lock. NOWAIT releases our transaction for a safe retry.
+      const [generation] = await tx
+        .select({ version: permissionVersion.version })
+        .from(permissionVersion)
+        .where(eq(permissionVersion.organizationId, auth.organizationId))
+        .for('share', { noWait: true })
+        .limit(1)
+      return (
+        !!generation && generation.version === auth.authorizationVector.permissionVersion
+      )
+    },
+  }
+}
 
 export function createImportClaims(
   db: Database,

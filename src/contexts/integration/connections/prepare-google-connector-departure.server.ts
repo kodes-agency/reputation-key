@@ -15,6 +15,8 @@ export type PrepareGoogleConnectorDepartureDeps = Readonly<{
   cancelGoogleImportsForConnection: (
     organizationId: OrganizationId,
     connectionId: GoogleConnectionId,
+    throughLifecycleVersion: number,
+    outcome: 'reconnect_required',
   ) => Promise<unknown>
   clock: () => Date
 }>
@@ -34,8 +36,13 @@ export const prepareGoogleConnectorDeparture = (
       occurredAt: deps.clock(),
     })
 
-    for (const connectionId of result.connectionIds) {
-      await deps.cancelGoogleImportsForConnection(input.organizationId, connectionId)
+    for (const { connectionId, throughLifecycleVersion } of result.connections) {
+      await deps.cancelGoogleImportsForConnection(
+        input.organizationId,
+        connectionId,
+        throughLifecycleVersion,
+        'reconnect_required',
+      )
     }
 
     return result

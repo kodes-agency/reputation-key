@@ -1,4 +1,5 @@
 import { useTenantScope } from '#/shared/hooks/useTenantScope'
+import { tenantScope } from '#/shared/queries/tenant-scope'
 // The workspace's review page: where a manager checks what guests will see
 // before publishing. Publishing is a write, so it is gated like one; a viewer
 // who cannot update the portal is told so, with a way back to the portal, rather
@@ -7,11 +8,9 @@ import { createFileRoute, notFound, useNavigate } from '@tanstack/react-router'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { can } from '#/shared/domain/permissions'
-import { portalKeys } from '#/shared/queries/query-keys'
 import { gateControlledRoute } from '#/shared/shell-context/remembered-route-gate'
 import { roleUnavailable } from '#/shared/auth/route-notice'
 import { actionErrorMessage } from '#/components/hooks/use-action-mutation'
-import { getPortalPreview } from '#/contexts/portal/server/portal-preview'
 import { PortalReviewPage } from '#/contexts/portal/publication/ui/portal-review/portal-review-page'
 import { publishReview } from '#/contexts/portal/publication/ui/portal-review/portal-review-publish'
 import { resolveFixPeople } from '#/contexts/portal/publication/ui/portal-review/portal-review-checks'
@@ -19,6 +18,8 @@ import { membersQuery, propertyQuery } from '#/routes/-queries/route-queries'
 import {
   portalQuery,
   portalReviewQuery,
+  portalShareQueries,
+  refreshPortalReview,
   responsibleManagersQuery,
 } from '../-portal-detail-data'
 import { usePortalDetailActions } from '../-portal-detail-actions'
@@ -44,11 +45,16 @@ export const Route = createFileRoute(
   // A link preloaded on hover is not reused (`preloadStaleTime: 0`), or a click
   // within the router's 30 s preload window would skip this loader.
   preloadStaleTime: 0,
-  loader: async ({ params, context }) => {
-    await context.queryClient.fetchQuery({
-      ...portalReviewQuery(params.portalId),
-      staleTime: 0,
-    })
+  loader: async ({ params, context, parentMatchPromise }) => {
+    if ((await parentMatchPromise).status !== 'success') return
+    // Try again runs the loader. Retry all reads required to show the review.
+    const [managers, members] = portalShareQueries(tenantScope(context), params.portalId)
+    const { queryClient } = context
+    await Promise.all([
+      queryClient.fetchQuery({ ...portalReviewQuery(params.portalId), staleTime: 0 }),
+      queryClient.ensureQueryData(managers),
+      queryClient.ensureQueryData(members),
+    ])
   },
   component: PortalWorkspaceReview,
 })
@@ -60,7 +66,7 @@ function PortalWorkspaceReview() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { data: portalData } = useSuspenseQuery(portalQuery(portalId))
-  const { data: review } = useSuspenseQuery(portalReviewQuery(portalId))
+  const read = useSuspenseQuery(portalReviewQuery(portalId))
   const { data: propData } = useSuspenseQuery(propertyQuery(propertyId))
   const { data: managers } = useSuspenseQuery(responsibleManagersQuery(portalId))
   const { data: membersData } = useSuspenseQuery(membersQuery(useTenantScope()))
@@ -75,7 +81,7 @@ function PortalWorkspaceReview() {
   // The write and what it says live in publishReview; this only wires it up.
   const publish = () =>
     publishReview({
-      review,
+      review: read.data,
       portalId,
       publishChanges: actions.publishChanges,
       goLive,
@@ -86,8 +92,7 @@ function PortalWorkspaceReview() {
           params: { propertyId, portalId },
           search: { tab, section },
         }),
-      refreshReview: () =>
-        queryClient.invalidateQueries({ queryKey: portalKeys.review(portalId) }),
+      refreshReview: () => refreshPortalReview(queryClient, portalId),
       errorMessage: actionErrorMessage,
     })
 
@@ -95,13 +100,12 @@ function PortalWorkspaceReview() {
     <PortalReviewPage
       propertyId={propertyId}
       portal={portal}
-      review={review}
+      read={read}
       timeZone={propData.property.timezone}
       viewerId={user.id}
       fixPeople={resolveFixPeople(managers, membersData.members)}
       tab={tab}
       section={section}
-      getPortalPreview={getPortalPreview}
       onPublish={() => void publish()}
       isPublishing={isPublishing}
     />

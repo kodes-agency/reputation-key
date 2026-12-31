@@ -58,6 +58,15 @@ export function wireIdentity(
           action,
           capability: 'staff.accounts',
         }),
+      requirePublishedPersonalPortal: (tx, scope) =>
+        getPortal().publicApi.management.requirePublishedPersonalPortal(tx, scope),
+      archivePendingPass: async (tx, portalId, ctx) => {
+        await getPortal().publicApi.management.archivePersonalPortalInTransaction(
+          tx,
+          { portalId },
+          ctx,
+        )
+      },
       portals: {
         archiveForMemberDeparture: async (portalIdValue, ctx) => {
           await getPortal().publicApi.management.archivePersonalPortalForMemberDeparture(
@@ -77,16 +86,22 @@ export function wireIdentity(
               ?.omittedLinks ?? [],
         }),
         create: async (input, ctx) => {
-          await getPortal().publicApi.management.createPersonalPortal(input, ctx)
+          const { creationDigest } =
+            await getPortal().publicApi.management.createPersonalPortal(input, ctx)
+          return { creationDigest }
         },
         issueCode: (portalIdValue, ctx) =>
           getPortal().publicApi.management.ensurePersonalPortalToken(
             { portalId: portalIdValue },
             ctx,
           ),
-        publish: async (portalIdValue, ctx) => {
+        publish: async (portalIdValue, ctx, sourcePortalId, creationDigest) => {
           await getPortal().publicApi.management.publishPortal(
-            { portalId: portalIdValue },
+            {
+              portalId: portalIdValue,
+              sourcePortalId: sourcePortalId ?? undefined,
+              creationDigest,
+            },
             ctx,
           )
         },

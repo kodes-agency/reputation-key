@@ -3,20 +3,18 @@
 // language stands, and the page after a 1 star and a 5 star rating. The footer
 // publishes, as the one button the review read says the server will accept.
 //
-// Everything is a read (`getPortalReview`, the draft preview); the only write is
+// The review and phones come from one read. The only write is
 // the publish the route hands in. Taking a live page down is not a step of
 // publishing, so it lives in the portal's "more actions" menu on the Portals
 // list, not here.
 
 import { useRef, useState } from 'react'
 import { PAGE_GUTTER_X } from '#/components/layout/page-shell'
-import type { PortalReview } from '#/contexts/portal/application/portal-management-contracts'
 import { cn } from '#/shared/class-names/utils'
 import type { GuestLocale } from '#/shared/domain/guest-locale'
 import type { PortalDetailTab } from '#/contexts/portal/workspace/ui/portal-detail-rules'
 import type { PortalEditorSection } from '#/contexts/portal/editor/ui/portal-editor-sections'
 import { useNow } from '#/contexts/portal/workspace/ui/shared/use-now'
-import type { PortalPreviewReader } from '../../../../../components/features/portal/portal-preview/portal-preview-pane'
 import type { PortalData } from '../../../workspace/ui/shared/types'
 import { describeReviewFooter } from './portal-review-footer'
 import { describeWhoCanFix, type FixPerson } from './portal-review-checks'
@@ -27,12 +25,15 @@ import { ReviewFooter } from './review-footer'
 import { ReviewLanguages } from './review-languages'
 import { ReviewPreview, type ReviewPreviewView, type ShowRequest } from './review-preview'
 import { ReviewStates } from './review-states'
-import { useReviewPreview } from '../../../../../components/features/portal/portal-review/use-review-preview'
+import {
+  useReviewPreview,
+  type ReviewRead,
+} from '../../../../../components/features/portal/portal-review/use-review-preview'
 
 type Props = Readonly<{
   propertyId: string
   portal: PortalData
-  review: PortalReview
+  read: ReviewRead
   /** The property's zone: a change made late in the evening reads as that day's. */
   timeZone: string
   viewerId: string
@@ -41,7 +42,6 @@ type Props = Readonly<{
   /** The tab and section the manager came from; "Back to editing" returns to them. */
   tab: PortalDetailTab
   section?: PortalEditorSection
-  getPortalPreview: PortalPreviewReader
   onPublish: () => void
   isPublishing: boolean
 }>
@@ -49,13 +49,12 @@ type Props = Readonly<{
 export function PortalReviewPage({
   propertyId,
   portal,
-  review,
+  read,
   timeZone,
   viewerId,
   fixPeople,
   tab,
   section,
-  getPortalPreview,
   onPublish,
   isPublishing,
 }: Props) {
@@ -63,7 +62,8 @@ export function PortalReviewPage({
   const [chosenLocale, setChosenLocale] = useState<GuestLocale | null>(null)
   const [view, setView] = useState<ReviewPreviewView>({ kind: 'pair' })
   const [shown, setShown] = useState<ShowRequest & { id: string }>()
-  const preview = useReviewPreview(portal.id, getPortalPreview, chosenLocale)
+  const review = read.data
+  const preview = useReviewPreview(portal.id, read, chosenLocale)
   const guestPage = useRef<HTMLElement>(null)
 
   const show = (line: ReviewChangeLine) => {
@@ -137,7 +137,7 @@ export function PortalReviewPage({
           />
         </aside>
         <ReviewFooter
-          view={describeReviewFooter(review)}
+          view={describeReviewFooter({ ...review, previewStatus: preview.status })}
           propertyId={propertyId}
           portalId={portal.id}
           tab={tab}

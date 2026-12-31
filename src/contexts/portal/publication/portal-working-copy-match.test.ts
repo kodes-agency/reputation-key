@@ -1,9 +1,26 @@
 import { describe, expect, it } from 'vitest'
-import type { PortalPublicationSource } from '../domain/portal-publication-source'
-import { publicationSource } from '../domain/__fixtures__/publication-source'
+import { portalMediaPublicPath } from '#/shared/domain/portal-media'
+import {
+  buildReviewPortalPreview,
+  buildVersionPortalPreview,
+} from '../preview/portal-preview.server'
+import {
+  resolvePortalPublication,
+  type PortalPublicationSource,
+} from '../domain/portal-publication-source'
+import {
+  publicationSource,
+  SOURCE_HERO_ASSET_ID,
+  SOURCE_LOGO_ASSET_ID,
+  SOURCE_TILE_ASSET_ID,
+} from '../domain/__fixtures__/publication-source'
 import { immersiveSnapshot } from '../application/__fixtures__/immersive-snapshot'
 import { buildLegacyPortalPublicationSnapshot } from './legacy-snapshot-builder.test-fixtures'
-import { buildPortalPublicationSnapshot } from './portal-publication-snapshot.server'
+import {
+  buildPortalPublicationSnapshot,
+  reviewedPublicationDigest,
+  digestPortalPublicationConfiguration,
+} from './portal-publication-snapshot.server'
 import {
   destinationMatchesSnapshot,
   publishedContent,
@@ -142,7 +159,143 @@ const MOVES: ReadonlyArray<readonly [string, PortalPublicationSource]> = [
   ],
 ]
 
+describe('buildReviewPortalPreview', () => {
+  it.each([
+    { schema: 3, source: SOURCE },
+    {
+      schema: 4,
+      source: publicationSource({
+        presentation: { layout: 'poster', ratingQuestion: 'appointment' },
+        skipPrivateRating: true,
+        privateFeedbackThreshold: 4,
+      }),
+    },
+  ])(
+    'matches the entire published v$schema preview apart from its origin',
+    ({ schema, source }) => {
+      const snapshot = snapshotOf(source)
+      expect(snapshot.configuration.schemaVersion).toBe(schema)
+      const review = buildReviewPortalPreview(
+        source,
+        resolvePortalPublication(source).content,
+        true,
+      )
+      const version = buildVersionPortalPreview({
+        snapshot,
+        approvedUris: new Set(source.links.map((link) => link.url)),
+        googleReviewAvailable: true,
+        mediaUrls: Object.fromEntries(
+          [SOURCE_HERO_ASSET_ID, SOURCE_LOGO_ASSET_ID, SOURCE_TILE_ASSET_ID].map((id) => [
+            id,
+            portalMediaPublicPath(id),
+          ]),
+        ),
+      })
+      if (version.status !== 'ready') throw new Error('Expected the published preview')
+      expect(review).toEqual({
+        status: 'ready',
+        preview: { ...version.preview, source: 'draft', version: null },
+      })
+    },
+  )
+
+  it('shows the resolved question, layout, images and language of the working copy without exposing addresses', () => {
+    const source = publicationSource({
+      presentation: { layout: 'poster', ratingQuestion: 'appointment' },
+      privateFeedbackThreshold: 4,
+      skipPrivateRating: true,
+    })
+    const outcome = buildReviewPortalPreview(
+      source,
+      resolvePortalPublication(source).content,
+      true,
+    )
+    expect(outcome).toMatchObject({
+      status: 'ready',
+      preview: {
+        portalId: source.portal.id,
+        source: 'draft',
+        version: null,
+        privateFeedbackThreshold: 4,
+        skipPrivateRating: true,
+        googleReviewAvailable: true,
+        experiences: {
+          en: {
+            presentation: source.presentation,
+            brand: { hero: { url: `/api/public/portal-media/${SOURCE_HERO_ASSET_ID}` } },
+          },
+          bg: {
+            presentation: source.presentation,
+            content: { title: { value: source.wording.bg?.title } },
+          },
+        },
+      },
+    })
+    for (const link of source.links)
+      expect(JSON.stringify(outcome)).not.toContain(link.url)
+  })
+
+  it('preserves the fallback rating journey and hides switched-off tiles in a blocked review', () => {
+    const source = publicationSource({ skipPrivateRating: true, linktreeEnabled: false })
+    const outcome = buildReviewPortalPreview(
+      source,
+      resolvePortalPublication(source).content,
+      false,
+    )
+    expect(outcome).toMatchObject({
+      status: 'ready',
+      preview: { googleReviewAvailable: false, experiences: { en: { links: [] } } },
+    })
+  })
+})
+
 describe('workingCopyMatchesSnapshot', () => {
+  it('keeps an untouched v3 copy eligible while an explicit layout and question need review', () => {
+    const snapshot = snapshotOf(SOURCE)
+    expect(snapshot.configuration.schemaVersion).toBe(3)
+    const presentation = { layout: 'heritage', ratingQuestion: 'experience' } as const
+    const draft = { ...SOURCE, presentation }
+    expect(workingCopyMatchesSnapshot(SOURCE, snapshot)).toBe(true)
+    expect(workingCopyMatchesSnapshot(draft, snapshot)).toBe(false)
+    const reviewed = reviewedPublicationDigest(draft, DESTINATION)
+    const actual = snapshotOf(draft)
+    expect(actual.configuration).toMatchObject({ schemaVersion: 4, presentation })
+    expect(actual.configurationDigest).toBe(reviewed)
+    expect(actual.configurationDigest).not.toBe(snapshot.configurationDigest)
+    if (snapshot.configuration.schemaVersion !== 3)
+      throw new Error('Expected a v3 snapshot')
+    const configuration = {
+      ...snapshot.configuration,
+      schemaVersion: 4,
+      presentation,
+    } as const
+    const published = {
+      ...snapshot,
+      configuration,
+      configurationDigest: digestPortalPublicationConfiguration(configuration),
+    }
+    expect(actual).toEqual(published)
+    expect(workingCopyMatchesSnapshot(draft, published)).toBe(true)
+    expect(
+      workingCopyMatchesSnapshot(
+        { ...draft, presentation: { ...presentation, layout: 'studio' } },
+        published,
+      ),
+    ).toBe(false)
+    expect(
+      workingCopyMatchesSnapshot(
+        { ...draft, presentation: { ...presentation, ratingQuestion: 'appointment' } },
+        published,
+      ),
+    ).toBe(false)
+    expect(
+      workingCopyMatchesSnapshot(
+        { ...draft, linktreeEnabled: !draft.linktreeEnabled },
+        published,
+      ),
+    ).toBe(false)
+  })
+
   it('matches the snapshot built from the same working copy', () => {
     expect(workingCopyMatchesSnapshot(SOURCE, snapshotOf(SOURCE))).toBe(true)
   })

@@ -1,26 +1,20 @@
-// The small pictures on the Print cards section's radio cards (the boards
-// share-desktop-light and share-desktop-dark): each piece drawn in its current
-// orientation at one scale, the chosen one in the chosen look; and each look as
-// a little wide card. They are decorative: each card's title and line name it.
-// Inline styles on purpose, as the preview's: a colour or size this specific
-// would otherwise reach the first-paint stylesheet.
+// Decorative previews for the three printed pieces and the two print styles.
 import type { PortalPrintKitView } from '#/contexts/portal/application/portal-management-contracts'
-import type {
-  PrintLook,
-  PrintOrientation,
-  PrintPiece,
-} from '#/shared/domain/portal-print'
-import { PRINT_MEASURES } from '#/shared/domain/portal-print-measures'
+import type { PrintLook, PrintPiece } from '#/shared/domain/portal-print'
+import { useMemo } from 'react'
+import { printLiveArea } from '#/shared/domain/portal-print-measures'
+import { printAddressShape } from '#/shared/domain/portal-print-address'
+import { printShareCheck, type PrintSharePrint } from './print-state'
+import type { PrintState } from './use-print'
+import { ptToContainerWidth } from './print-kit-paper-art-layout'
+import { PrintDrawnFaceArt } from './print-face-art'
+import { usePrintDrawnFace, type PrintDrawnFaceInput } from './use-print-drawn-face'
 import {
   PRINT_KIT_INK,
   PRINT_KIT_PAPER,
   PRINT_KIT_TILE,
   immersivePrintKitPalette,
 } from '#/shared/domain/portal-print-kit-palette'
-
-/** Pixels to the inch on the piece cards; the Counter card is drawn at 0.8 of it, as the board does, so all three fit one row. */
-const PX_PER_INCH = 9
-const COUNTER_SCALE = 0.8
 
 /** The look's ground on a thumbnail: unprinted paper, or the property's field fading from its accent. */
 function groundOf(look: PrintLook, colours: PortalPrintKitView['look']): string {
@@ -31,55 +25,100 @@ function groundOf(look: PrintLook, colours: PortalPrintKitView['look']): string 
 
 type PieceProps = Readonly<{
   piece: PrintPiece
-  orientation: PrintOrientation
-  look: PrintLook
-  selected: boolean
-  colours: PortalPrintKitView['look']
+  state: PrintState
+  print: PrintSharePrint
+  view: PortalPrintKitView
 }>
 
-/** A piece at the cards' shared scale, its code where it prints: at the foot upright, at the right wide. */
-export function PrintPieceThumbnail({
-  piece,
-  orientation,
-  look,
-  selected,
-  colours,
-}: PieceProps) {
-  const { shortPt, longPt } = PRINT_MEASURES.us[piece]
-  const scale = (PX_PER_INCH * (piece === 'counter' ? COUNTER_SCALE : 1)) / 72
-  const [width, height] =
-    orientation === 'upright'
-      ? [shortPt * scale, longPt * scale]
-      : [longPt * scale, shortPt * scale]
-  const code = Math.round(Math.min(width, height) * 0.42)
-  const upright = orientation === 'upright'
+/** Use the same layout, media cache and quiet zone as the full preview.
+ * Each piece has its own trim, orientation and maximum code size. */
+export function PrintPieceThumbnail({ piece, state, print, view }: PieceProps) {
+  const orientation = state.choice.orientations[piece]
+  const face = useMemo(
+    () => ({ ...state.face, piece, orientation }),
+    [state.face, piece, orientation],
+  )
+  const tile = useMemo(
+    () =>
+      printShareCheck(
+        {
+          ...print,
+          piece,
+          orientation,
+          chosenPerSheet: undefined,
+          backPage: piece === 'tent' ? false : print.backPage,
+        },
+        {
+          address: printAddressShape(state.code.address),
+          symbolModules: state.symbolModules,
+        },
+      ).tile,
+    [print, piece, orientation, state.code.address, state.symbolModules],
+  )
   return (
-    <span
+    <div
       aria-hidden
+      inert
+      className="pointer-events-none flex h-24 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted/50 sm:h-36 sm:w-full"
+    >
+      {tile === null ? (
+        <PrintLookThumbnail look={face.look} colours={view.look} />
+      ) : (
+        <PieceArt
+          face={face}
+          tile={tile}
+          look={view.look}
+          blocks={state.blocks}
+          codeUrl={state.code.url}
+        />
+      )}
+    </div>
+  )
+}
+
+function PieceArt({
+  codeUrl,
+  ...input
+}: PrintDrawnFaceInput & Readonly<{ codeUrl: string | null }>) {
+  const drawn = usePrintDrawnFace(input)
+  const { face, look } = input
+  const { widthPt, heightPt } = printLiveArea(face)
+  const tint = groundOf('immersive', look)
+  return (
+    <div
+      className="relative"
       style={{
-        position: 'relative',
-        display: 'block',
-        width,
-        height,
-        borderRadius: 1.5,
-        background: selected ? groundOf(look, colours) : 'var(--muted)',
-        boxShadow:
-          selected && look === 'immersive' ? undefined : 'inset 0 0 0 1px var(--border)',
+        width: face.orientation === 'upright' ? '44%' : '74%',
+        maxWidth: (112 * widthPt) / heightPt,
+        aspectRatio: widthPt + ' / ' + heightPt,
+        containerType: 'inline-size',
+        transform: face.piece === 'small' ? 'rotate(-6deg)' : undefined,
       }}
     >
-      <span
-        style={{
-          position: 'absolute',
-          width: code,
-          height: code,
-          borderRadius: 1,
-          background: selected && look === 'paper' ? PRINT_KIT_INK : PRINT_KIT_TILE,
-          ...(upright
-            ? { left: '50%', bottom: 3, transform: 'translateX(-50%)' }
-            : { right: 3, top: '50%', transform: 'translateY(-50%)' }),
-        }}
-      />
-    </span>
+      {face.piece === 'small' ? (
+        <div
+          className="absolute inset-0 rotate-[14deg] rounded-sm shadow-md"
+          style={{ background: tint }}
+        />
+      ) : null}
+      {face.piece === 'tent' ? (
+        <div
+          className="absolute inset-0 origin-top -skew-x-12 opacity-55 shadow-sm"
+          style={{ background: tint }}
+        />
+      ) : null}
+      <div className="absolute inset-0 overflow-hidden rounded-[1px] shadow-lg ring-1 ring-border/40">
+        <PrintDrawnFaceArt
+          drawn={drawn}
+          look={look}
+          codeUrl={codeUrl}
+          pt={(points) => ptToContainerWidth(points, widthPt)}
+        />
+      </div>
+      {face.piece === 'counter' ? (
+        <div className="absolute -inset-x-1.5 -bottom-0.5 h-1 rounded-full bg-white/80 shadow-sm" />
+      ) : null}
+    </div>
   )
 }
 

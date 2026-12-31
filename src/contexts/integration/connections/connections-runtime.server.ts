@@ -57,6 +57,8 @@ export type GoogleConnectionCommandHooks = Readonly<{
   cancelImportsForConnection: (
     organizationId: string,
     connectionId: string,
+    throughLifecycleVersion?: number,
+    outcome?: 'reconnect_required',
   ) => Promise<unknown>
 }>
 

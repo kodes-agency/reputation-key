@@ -25,6 +25,12 @@ describe('inlineLinkClass', () => {
     expect(classes).not.toContain('hover:underline')
   })
 
+  it('reserves the phone target only for a standalone action', () => {
+    const target = 'max-md:min-h-(--control-touch)'
+    expect(inlineLinkClass({ standalone: true }).split(' ')).toContain(target)
+    expect(inlineLinkClass().split(' ')).not.toContain(target)
+  })
+
   it('takes the caller size and spacing, and lets it win a conflict', () => {
     const classes = inlineLinkClass({ className: 'text-sm font-semibold' }).split(' ')
 

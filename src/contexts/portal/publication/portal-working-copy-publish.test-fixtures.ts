@@ -1,3 +1,4 @@
+import { WORKING_COPY_DESTINATION as DESTINATION } from './portal-working-copy-seed.test-fixtures'
 import type { PortalRatingGoalReadApi } from '#/contexts/reporting/public-api'
 // Test-only: publish a Portal from a working-copy source through the real
 // command store. Used by the suites that prove what the working-copy reader, the
@@ -15,6 +16,7 @@ import {
 import { buildPortalPublicationSnapshot } from './portal-publication-snapshot.server'
 import { workingCopyMatchesSnapshot } from './portal-working-copy-match.server'
 import type { PortalPublicationSource } from '../domain/portal-publication-source'
+import type { VerifiedPublicationDestination } from '../domain/portal-publication-snapshot'
 import { portalPublicationPublished, portalUpdated } from '../domain/events'
 import { createAtomicPortalCommandStore } from './portal-command-store.server'
 import { createPortalPublicationRepository } from './portal-publication-repository.server'
@@ -23,14 +25,6 @@ const PUBLISHING_MANAGER = userId('manager-workingcopy-0000000000001')
 /** When the seeds were written, which is the Portal's `updated_at` a publish expects. */
 const WORKING_COPY_SEEDED_AT = new Date('2026-08-26T10:00:00.000Z')
 const WORKING_COPY_PUBLISHED_AT = new Date('2026-08-26T11:00:00.000Z')
-
-const DESTINATION = {
-  state: 'verified',
-  uri: 'https://search.google.com/local/writereview?placeid=working-copy',
-  retrievedAt: WORKING_COPY_SEEDED_AT,
-  sourceEpoch: 1,
-  profileVersion: 1,
-} as const
 
 type PublishedPortal = Readonly<{
   organizationId: OrganizationId
@@ -128,6 +122,7 @@ export async function republishFromSource(
     PortalRatingGoalReadApi,
     'findPortalRatingGoalBlockInTransaction'
   >,
+  destination: VerifiedPublicationDestination = DESTINATION,
 ): Promise<void> {
   const snapshot = buildPortalPublicationSnapshot({
     id: `6d100000-0000-4000-8000-${idTail(portal.portalId)}`,
@@ -136,7 +131,7 @@ export async function republishFromSource(
     propertyId: portal.propertyId,
     version: 2,
     source,
-    destination: DESTINATION,
+    destination,
     createdBy: PUBLISHING_MANAGER,
     createdAt: WORKING_COPY_REPUBLISHED_AT,
   })

@@ -24,6 +24,7 @@ import {
 import { describeUnpublishedCode, describeWhoToAsk } from './portal-share-guidance'
 import {
   derivePortalShareViewFromProps,
+  currentIssuedLink,
   liveStatusMessage,
   resolveMutationState,
   showScanGoalReadiness,
@@ -47,7 +48,11 @@ function unpublishedNoticeProps(props: PortalShareProps, canManage: boolean) {
   }
 }
 
-export function PortalShare(props: PortalShareProps) {
+export function PortalShare(input: PortalShareProps) {
+  const props = {
+    ...input,
+    issuedLink: currentIssuedLink(input.issuedLink, input.tokenStatus, input.revoked),
+  }
   const { can } = usePermissions()
   // The same two questions the server asks before it makes, replaces or stops
   // a code: the role's permission and the portal.write capability (the
