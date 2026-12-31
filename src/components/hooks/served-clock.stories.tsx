@@ -5,10 +5,17 @@
 import type { ReactElement } from 'react'
 import { createRoot, hydrateRoot } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterContextProvider,
+} from '@tanstack/react-router'
 import type { Meta, StoryObj } from '@storybook/react'
 import { expect } from 'storybook/test'
 import { SERVED_AT_ATTRIBUTE } from './served-clock'
 import { EditedAt, ReplyDue, ServedPage, ShareGraceCutoff } from './served-clock-fixtures'
+import { Footer } from '#/components/layout/footer'
 
 const meta = {
   title: 'Hooks/Served clock',
@@ -88,6 +95,33 @@ async function hydrateAt(
 const SERVER_AT = RealDate.parse('2026-11-12T07:59:59.900Z')
 const BROWSER_AT = SERVER_AT + 400
 const iso = (offsetMs: number) => new RealDate(SERVER_AT + offsetMs).toISOString()
+
+export const FooterAcrossNewYear: Story = {
+  render: () => <p>The privacy page keeps the year served at midnight.</p>,
+  play: async () => {
+    const router = createRouter({
+      routeTree: createRootRoute(),
+      history: createMemoryHistory({ initialEntries: ['/privacy'] }),
+    })
+    const footer = (
+      <RouterContextProvider router={router}>
+        <ServedPage>
+          <Footer />
+        </ServedPage>
+      </RouterContextProvider>
+    )
+    const beforeMidnight = RealDate.parse('2026-12-31T23:59:59.900Z')
+    const server = serverRender(beforeMidnight, footer)
+    expect(server.texts[0]).toContain('2026')
+    const hydrated = await hydrateAt(beforeMidnight + 200, server, footer)
+    try {
+      expect(hydrated.errors).toEqual([])
+      expect(hydrated.texts).toEqual(server.texts)
+    } finally {
+      hydrated.unmount()
+    }
+  },
+}
 const MIN = 60_000
 const HOUR = 60 * MIN
 const DAY = 24 * HOUR
