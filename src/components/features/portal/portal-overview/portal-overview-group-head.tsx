@@ -74,7 +74,7 @@ export function PortalOverviewGroupHead({
           <Link
             to="/properties/$propertyId/portals/groups/$groupId"
             params={{ propertyId, groupId: section.group.id }}
-            className="rounded-sm font-medium underline-offset-4 hover:underline focus-ring max-md:inline-block max-md:min-h-(--control-touch) max-md:max-w-full max-md:py-3 max-md:wrap-anywhere"
+            className="rounded-sm font-medium underline-offset-4 hover:underline focus-ring max-md:inline-block max-md:min-h-(--control-touch) max-md:min-w-(--control-touch) max-md:max-w-full max-md:py-3 max-md:wrap-anywhere"
           >
             {name}
           </Link>

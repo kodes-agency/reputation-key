@@ -3,6 +3,8 @@ import type { Meta, StoryObj } from '@storybook/react'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { withRole } from '../../../../.storybook/AuthedRouterDecorator'
 import { PageHeader } from '#/components/layout/page-header'
+import { PAGE_GUTTER, PageShell } from '#/components/layout/page-shell'
+import { SectionNavLayout } from '#/components/ui/section-nav-layout'
 import { PropertyGoogleSection } from '../../../contexts/property/profile/ui/settings/property-google-section'
 import { PropertyProfileCard } from '#/contexts/property/profile/ui/property-profile-card'
 import { WorkspaceSettingsNav } from '#/components/layout/workspace-settings-nav'
@@ -47,10 +49,19 @@ type Story = StoryObj<typeof meta>
  * the one `aria-current` row is the current section and wears the accent-muted fill.
  */
 export const SectionNavigation: Story = {
+  parameters: { layout: 'fullscreen' },
   decorators: [
     withRole('AccountAdmin', { at: `/properties/${PROPERTY_ID}/settings/google` }),
   ],
-  render: () => <WorkspaceSettingsNav property={property} propertyCount={2} />,
+  render: () => (
+    <main className={PAGE_GUTTER}>
+      <PageShell tier="dashboard">
+        <SectionNavLayout frame="inline">
+          <WorkspaceSettingsNav property={property} propertyCount={2} />
+        </SectionNavLayout>
+      </PageShell>
+    </main>
+  ),
   play: async ({ canvasElement }) => {
     const nav = within(canvasElement).getByRole('navigation', {
       name: 'Settings navigation',

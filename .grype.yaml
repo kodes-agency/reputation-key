@@ -30,6 +30,47 @@
 # grype's own identity line).
 
 ignore:
+  # owner: platform — reason: Debian postponed both OpenSSL fixes until the
+  # next trixie security update (checked 2026-12-31). The application does
+  # not install a permissive certificate verification callback or configure
+  # CCM directly. Remove each rule as soon as trixie ships a fix.
+  # https://security-tracker.debian.org/tracker/CVE-2026-120664
+  # https://security-tracker.debian.org/tracker/CVE-2026-72896
+  # Grype: libssl3t64 and openssl-provider-legacy 3.5.10-1~deb13u1 deb,
+  # both findings High, won't fix. expiresAt: 2027-01-21
+  - vulnerability: CVE-2026-120664
+    package:
+      name: libssl3t64
+      version: 3.5.10-1~deb13u1
+      type: deb
+  - vulnerability: CVE-2026-120664
+    package:
+      name: openssl-provider-legacy
+      version: 3.5.10-1~deb13u1
+      type: deb
+  - vulnerability: CVE-2026-72896
+    package:
+      name: libssl3t64
+      version: 3.5.10-1~deb13u1
+      type: deb
+  - vulnerability: CVE-2026-72896
+    package:
+      name: openssl-provider-legacy
+      version: 3.5.10-1~deb13u1
+      type: deb
+
+  # owner: platform — reason: Debian lists no trixie fix (no-dsa, minor,
+  # checked 2026-12-31). The application uses PostgreSQL and does not
+  # query SQLite FTS5 indexes. Remove when the trixie fix ships.
+  # https://security-tracker.debian.org/tracker/CVE-2026-159452
+  # Grype: libsqlite3-0 3.46.1-7+deb13u2 deb CVE-2026-159452 High,
+  # won't fix. expiresAt: 2027-01-21
+  - vulnerability: CVE-2026-159452
+    package:
+      name: libsqlite3-0
+      version: 3.46.1-7+deb13u2
+      type: deb
+
   # ── Debian trixie base packages, perl-base 5.40.1-6+deb13u1 (2 CVEs) ──
   # owner: platform — reason: Debian leaves these two unfixed for trixie
   # (tracker read 2026-12-18: CVE-2026-9538 `postponed`, minor issue, fixed

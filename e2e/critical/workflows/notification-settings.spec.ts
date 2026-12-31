@@ -59,8 +59,13 @@ test('personal defaults preserve a bell mute until the manager confirms it, sepa
     for (const width of [1440, 390, 320]) {
       await page.setViewportSize({ width, height: 900 })
       await expect
-        .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
-        .toBe(width)
+        .poll(() =>
+          page.evaluate(() => {
+            const root = document.documentElement
+            return root.scrollWidth - root.clientWidth
+          }),
+        )
+        .toBe(0)
     }
     await page.setViewportSize({ width: 1440, height: 990 })
     await expect(

@@ -31,8 +31,7 @@ const inputGroupAddonVariants = cva(
       align: {
         'inline-start':
           'order-first pl-3 has-[>button]:ml-[-0.45rem] has-[>kbd]:ml-[-0.35rem]',
-        'inline-end':
-          'order-last pr-3 has-[>button]:mr-[-0.45rem] has-[>kbd]:mr-[-0.35rem]',
+        'inline-end': 'order-last pr-3 has-[>button]:pr-1 has-[>kbd]:mr-[-0.35rem]',
       },
     },
     defaultVariants: { align: 'inline-start' },
