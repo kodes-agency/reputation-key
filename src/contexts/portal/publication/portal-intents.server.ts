@@ -171,11 +171,16 @@ export const changePortalLanguages =
     })
   }
 
-/** Staff provisioning publishes the content it just created without a review digest. */
+/** Staff provisioning names either a reviewed source or the digest returned by creation. */
 export const publishPortal =
   (deps: PortalIntentDeps) =>
   async (
-    input: Readonly<{ portalId: string; reviewedDigest?: string }>,
+    input: Readonly<{
+      portalId: string
+      reviewedDigest?: string
+      sourcePortalId?: string
+      creationDigest?: string
+    }>,
     ctx: AuthContext,
   ): Promise<Portal> => {
     const existing = await loadPortal(deps, ctx, input, UPDATE)
@@ -193,7 +198,12 @@ export const publishPortal =
       ctx,
       existing,
       { publicationState },
-      { destination, reviewedDigest: input.reviewedDigest },
+      {
+        destination,
+        reviewedDigest: input.reviewedDigest,
+        sourcePortalId: input.sourcePortalId,
+        creationDigest: input.creationDigest,
+      },
     )
   }
 

@@ -2,6 +2,7 @@
 // The route owns the three server functions (loaded when first used) and hands
 // them to the editor as actions; the editor's blocks only call them.
 
+import type { PortalPresentationInput } from '../property-look.contracts'
 import type { Action } from '#/components/hooks/use-action'
 import type {
   PortalLookColoursInput,
@@ -15,6 +16,7 @@ import type { PortalImageUploader } from '#/contexts/portal/look/ui/portal-media
 export type PortalLookTarget = Readonly<{ propertyId: string; portalId: string }>
 
 export type PortalLookActions = Readonly<{
+  savePresentation: Action<{ data: PortalPresentationInput }, PortalLookSaved>
   saveColours: Action<{ data: PortalLookColoursInput }, PortalLookSaved>
   saveIdentity: Action<{ data: PortalLookIdentityInput }, PortalLookSaved>
   savePhoto: Action<{ data: PortalLookPhotoInput }, PortalLookSaved>

@@ -142,6 +142,7 @@ function RatingGoalRecap(props: Props) {
 }
 
 type CardProps = Readonly<{
+  summary?: boolean
   card: RatingGoalCardView
   propertyId: string
   timezone: string

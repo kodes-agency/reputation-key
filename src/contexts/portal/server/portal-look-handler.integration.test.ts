@@ -23,6 +23,7 @@ vi.mock(
 )
 
 import {
+  savePortalPresentation,
   savePortalLookColours,
   savePortalLookIdentity,
   savePortalLookPhoto,
@@ -73,7 +74,7 @@ const overrideRow = async (organization: string, portal: string) =>
   (
     await harness.pool().query(
       `SELECT photo_mode, hero_asset_id::text AS hero_asset_id, colours_mode,
-              primary_color, identity_mode, wordmark
+              primary_color, identity_mode, wordmark,guest_layout,rating_question
          FROM portal_look_overrides WHERE organization_id = $1 AND portal_id = $2`,
       [organization, portal],
     )
@@ -102,6 +103,46 @@ const switchOff = (capability: string) =>
   })
 
 describe('a Portal’s own look server functions', () => {
+  it('pins two groups and clears just the one returned to the property', async () => {
+    const { organization, admin, portalId, target } = await hotel()
+    await harness.callAs(admin, () =>
+      savePortalPresentation({
+        data: { ...target, change: { group: 'layout', value: 'poster' } },
+      }),
+    )
+    await harness.callAs(admin, () =>
+      savePortalPresentation({
+        data: { ...target, change: { group: 'question', value: 'visit' } },
+      }),
+    )
+    expect(await overrideRow(organization.id, portalId)).toMatchObject({
+      guest_layout: 'poster',
+      rating_question: 'visit',
+    })
+    await harness.callAs(admin, () =>
+      savePortalPresentation({
+        data: { ...target, change: { group: 'layout', value: null } },
+      }),
+    )
+    expect(await overrideRow(organization.id, portalId)).toMatchObject({
+      guest_layout: null,
+      rating_question: 'visit',
+    })
+    expect(await pageEditCount(organization.id, portalId)).toBeGreaterThan(0)
+  })
+
+  it('keeps the admin permission on presentation choices', async () => {
+    const { organization, manager, portalId, target } = await hotel()
+    await expect(
+      harness.callAs(manager, () =>
+        savePortalPresentation({
+          data: { ...target, change: { group: 'question', value: 'visit' } },
+        }),
+      ),
+    ).rejects.toMatchObject({ _tag: 'PortalError', code: 'forbidden', status: 403 })
+    expect(await overrideRow(organization.id, portalId)).toBeUndefined()
+  })
+
   it('saves the colours for an AccountAdmin and records the edit on the live Portal', async () => {
     const { organization, admin, portalId, target } = await hotel()
 
@@ -177,11 +218,15 @@ describe('a Portal’s own look server functions', () => {
     expect(await overrideRow(organization.id, portalId)).toBeUndefined()
   })
 
-  it.each(['colours', 'identity', 'photo'] as const)(
+  it.each(['colours', 'identity', 'photo', 'presentation'] as const)(
     'refuses the %s save when Portal writes are switched off and stores nothing',
     async (which) => {
       const { organization, admin, portalId, target } = await hotel()
       const saves = {
+        presentation: () =>
+          savePortalPresentation({
+            data: { ...target, change: { group: 'layout', value: 'heritage' } },
+          }),
         colours: () => savePortalLookColours({ data: { ...target, colours } }),
         identity: () =>
           savePortalLookIdentity({

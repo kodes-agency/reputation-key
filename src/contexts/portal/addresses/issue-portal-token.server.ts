@@ -36,6 +36,7 @@ export type IssuedPortalTokenResult = Readonly<{
   publicUrls: PortalPublicUrls
   tokenIdentifier: string
   version: number
+  portalRevision: number
   issuedAt: Date
   /** The address was sealed, so a manager can download it again (ADR 0064). */
   addressRecoverable: boolean
@@ -114,6 +115,7 @@ export const issuePortalToken =
       publicUrls,
       tokenIdentifier: token.tokenIdentifier,
       version: token.version,
+      portalRevision: revision.getTime(),
       issuedAt: token.issuedAt,
       addressRecoverable: minted.addressRecoverable,
     }

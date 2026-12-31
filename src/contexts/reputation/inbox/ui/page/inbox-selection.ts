@@ -1,6 +1,14 @@
 import { INBOX_BULK_LIMIT } from '#/contexts/reputation/inbox/contracts'
 import type { InboxItem } from '#/contexts/reputation/public-api'
 
+export function visibleInboxSelection(
+  ids: readonly string[],
+  visible: ReadonlySet<string>,
+) {
+  const kept = ids.filter((id) => visible.has(id))
+  return kept.length === ids.length ? ids : kept
+}
+
 export function toggleInboxSelection(
   previous: ReadonlyArray<string>,
   id: string,

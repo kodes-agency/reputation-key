@@ -1,4 +1,7 @@
-import { QueryClient } from '@tanstack/react-query'
+import { QueryClient, QueryObserver } from '@tanstack/react-query'
+import { routeQueryClient, runRouteHook } from '#/routes/route-harness'
+import { ServerFunctionError } from '#/shared/auth/server-function-error'
+import { portalKeys } from '#/shared/queries/query-keys'
 import { isNotFound } from '@tanstack/react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -52,10 +55,102 @@ vi.mock('#/routes/-queries/route-queries', () => ({
   }),
 }))
 
-import { loadPortalWorkspace, portalQuery } from './-portal-detail-data'
+import {
+  loadPortalWorkspace,
+  portalQuery,
+  portalReviewQuery,
+  refreshPortalReview,
+} from './-portal-detail-data'
+import { Route as Review } from './$portalId/review'
 
 const PROPERTY = 'property-1'
 const PORTAL = 'portal-1'
+
+function loadReview(
+  queryClient: QueryClient,
+  status: 'success' | 'notFound' = 'success',
+) {
+  const loader = Review.options.loader
+  if (typeof loader !== 'function') throw new Error('Review loader missing')
+  return runRouteHook(loader, {
+    context: {
+      queryClient,
+      user: { id: 'm1', name: 'Ana', email: 'ana@example.test', image: null },
+      activeOrganization: {
+        id: 'o1',
+        name: 'Harbor',
+        slug: 'harbor',
+        contactEmail: null,
+      },
+    },
+    params: { propertyId: PROPERTY, portalId: PORTAL },
+    parentMatchPromise: Promise.resolve({ status }) as never,
+  })
+}
+
+it('waits for the Portal workspace before loading Review or its people', async () => {
+  await loadReview(routeQueryClient(), 'notFound')
+  expect(reads.getPortalReview).not.toHaveBeenCalled()
+  expect(reads.listMembers).not.toHaveBeenCalled()
+  expect(reads.listPortalResponsibleManagers).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['listMembers', 403],
+  ['listMembers', 503],
+  ['listPortalResponsibleManagers', 503],
+] as const)('retries the required %s read after a %i on Review', async (name, status) => {
+  const queryClient = routeQueryClient()
+  reads.getPortalReview.mockResolvedValue({ reviewDigest: 'now' })
+  reads.listMembers.mockResolvedValue({ members: [] })
+  reads.listPortalResponsibleManagers.mockResolvedValue({ managers: [] })
+  const failed = reads[name].mockClear()
+  const error = new ServerFunctionError(
+    'MemberError',
+    'Unavailable',
+    'read_failed',
+    status,
+  )
+  failed.mockRejectedValueOnce(error)
+  await expect(loadReview(queryClient)).rejects.toBe(error)
+  await loadReview(queryClient)
+  expect(failed).toHaveBeenCalledTimes(2)
+  queryClient.clear()
+})
+
+it('requests the draft preview as part of the publish review even with an editor preview in cache', async () => {
+  const client = new QueryClient()
+  client.setQueryData(portalKeys.preview(PORTAL, 'draft'), 'earlier save')
+  reads.getPortalReview.mockImplementationOnce(async ({ data }) => ({
+    reviewDigest: 'later',
+    draftPreview: data.includePreview ? 'later save' : undefined,
+  }))
+  const review = await client.fetchQuery(portalReviewQuery(PORTAL))
+  expect(review).toEqual({ reviewDigest: 'later', draftPreview: 'later save' })
+  client.clear()
+})
+
+it('refreshes checks and the guest preview together after a refused publication', async () => {
+  const client = new QueryClient()
+  const keys = [portalKeys.review(PORTAL), portalKeys.preview(PORTAL, 'draft')]
+  const other = portalKeys.preview('other', 'draft')
+  client.setQueryData(other, 'unchanged')
+  const unsubscribe = keys.map((queryKey) => {
+    client.setQueryData(queryKey, 'Google')
+    return new QueryObserver(client, {
+      queryKey,
+      queryFn: async () => 'Rating',
+      staleTime: Infinity,
+    }).subscribe(() => {})
+  })
+
+  await refreshPortalReview(client, PORTAL)
+
+  for (const key of keys) expect(client.getQueryData(key)).toBe('Rating')
+  expect(client.getQueryState(other)?.isInvalidated).toBe(false)
+  for (const stop of unsubscribe) stop()
+  client.clear()
+})
 
 const DETAIL_READS = [
   reads.getPortal,

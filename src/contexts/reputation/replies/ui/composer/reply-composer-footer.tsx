@@ -1,9 +1,79 @@
-import { useId } from 'react'
+import { useId, useRef, useState, type RefObject } from 'react'
+import { putCaretIn } from './composer-caret'
+import { Eye, Globe2, Trash2, Undo2 } from 'lucide-react'
+import { Badge } from '#/components/ui/badge'
+import { IconButton } from '#/components/ui/icon-button'
+import {
+  GOOGLE_REPLY_COMMENT_MAX_BYTES,
+  replyCommentByteLength,
+} from '#/shared/google-provider-control/reply-comment'
 import { Button } from '#/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '#/components/ui/tooltip'
 import type { ReplyAutosaveStatus } from '#/contexts/reputation/replies/ui/use-reply-autosave'
 
+// Preview is local to this draft. The same Submit control, checks and
+// autosave coordinator stay mounted throughout the preview.
+export function useReplyPreview({
+  text,
+  propertyName,
+  field,
+  caretRequest = 0,
+  suggestionVisible,
+}: {
+  text: string
+  propertyName?: string | null
+  field: RefObject<HTMLTextAreaElement | null>
+  caretRequest?: number
+  suggestionVisible: boolean
+}) {
+  const panel = useRef<HTMLDivElement>(null)
+  const id = useId()
+  // An explicit request to write (including R) restores the textarea before
+  // the existing caret effect runs. Keep alternative suggestions separate.
+  const [shownFor, setShownFor] = useState<number | null>(null)
+  const available = !suggestionVisible && text.trim().length > 0
+  const open = available && shownFor === caretRequest
+  return {
+    id,
+    text,
+    open,
+    available,
+    toggle: () => {
+      setShownFor(open ? null : caretRequest)
+      requestAnimationFrame(() => {
+        if (!open) panel.current?.focus()
+        else if (field.current) putCaretIn(field.current)
+      })
+    },
+    body: open ? (
+      <div
+        id={id}
+        ref={panel}
+        tabIndex={-1}
+        role="region"
+        aria-label="Draft preview"
+        className="space-y-3 p-4 text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-semibold wrap-anywhere">
+            {propertyName ?? 'Google reply'}
+          </span>
+          <Badge variant="neutral">Draft preview</Badge>
+        </div>
+        <p dir="auto" className="leading-relaxed wrap-anywhere whitespace-pre-wrap">
+          {text}
+        </p>
+        <p className="flex items-start gap-2 text-xs text-muted-foreground">
+          <Globe2 aria-hidden="true" className="size-3.5 shrink-0 text-link" />
+          This reply needs approval before it goes to Google.
+        </p>
+      </div>
+    ) : null,
+  }
+}
+
 type Props = Readonly<{
+  preview?: ReturnType<typeof useReplyPreview>
   /** Read for `Try saving again` only; the status itself is printed in the dock's head. */
   status: ReplyAutosaveStatus
   error: string | null
@@ -15,6 +85,48 @@ type Props = Readonly<{
   onSubmit: () => Promise<void>
   onDelete?: () => Promise<unknown>
 }>
+
+function DraftPreviewControls({
+  preview,
+  disabled,
+}: Readonly<{ preview: ReturnType<typeof useReplyPreview>; disabled: boolean }>) {
+  const bytes = replyCommentByteLength(preview.text)
+  return (
+    <>
+      {!preview.open && (
+        <span
+          className={
+            bytes > GOOGLE_REPLY_COMMENT_MAX_BYTES
+              ? 'mr-auto text-xs text-negative tabular-nums'
+              : 'mr-auto text-xs text-muted-foreground tabular-nums'
+          }
+        >
+          {bytes}/{GOOGLE_REPLY_COMMENT_MAX_BYTES}
+        </span>
+      )}
+      {preview.available && (
+        <Button
+          type="button"
+          variant="ghost"
+          size={preview.open ? 'sm' : 'xs'}
+          touch
+          disabled={disabled}
+          aria-expanded={preview.open}
+          aria-controls={preview.open ? preview.id : undefined}
+          onClick={preview.toggle}
+          className={preview.open ? 'mr-auto' : undefined}
+        >
+          {preview.open ? (
+            <Undo2 aria-hidden="true" className="max-md:hidden" />
+          ) : (
+            <Eye aria-hidden="true" className="max-md:hidden" />
+          )}
+          {preview.open ? 'Back to draft' : 'Preview'}
+        </Button>
+      )}
+    </>
+  )
+}
 
 /**
  * The publication guarantee, where it matters (plan v2.1 row 14).
@@ -31,6 +143,7 @@ type Props = Readonly<{
 const PUBLICATION_GUARANTEE = 'Nothing publishes until a manager approves it'
 
 export function ReplyComposerFooter({
+  preview,
   status,
   error,
   canSubmit,
@@ -53,13 +166,7 @@ export function ReplyComposerFooter({
     // positioned child outright, which is what the two sibling regions
     // (`inbox-thread.tsx`, `reply-suggestion-controls.tsx`) already rely on.
     <div className="flex flex-col gap-3">
-      {/* `justify-end`: the save state that used to hold the left of this row
-          with `mr-auto` is in the dock's head now, and the actions keep their
-          place against the trailing edge rather than sliding left into the
-          space it left. */}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {/* 44 px on mobile, from the Button's density; the desktop pane is dense
-            on purpose. */}
+      <div className="flex flex-wrap items-center justify-end gap-1 @md/reply-workspace:gap-2">
         {status === 'error' && (
           <Button
             size="sm"
@@ -73,19 +180,16 @@ export function ReplyComposerFooter({
             Try saving again
           </Button>
         )}
-        {onDelete && (
-          <Button
-            size="sm"
-            variant="ghost"
+        {onDelete && !preview?.open && (
+          <IconButton
+            label="Delete draft"
             disabled={disabled}
-            // Settled only so a refused delete is not an unhandled rejection:
-            // the delete mutation's `errorMessage` (use-reply-actions.ts)
-            // toasts the server's sentence.
             onClick={() => void onDelete().catch(() => undefined)}
           >
-            Delete draft
-          </Button>
+            <Trash2 aria-hidden="true" />
+          </IconButton>
         )}
+        {preview && <DraftPreviewControls preview={preview} disabled={disabled} />}
         {/* Its own provider: nothing above this footer is guaranteed to mount
             one (the app shell's lives in `ui/sidebar.tsx`, and no story or
             standalone render has it), and Radix's `Tooltip` throws without.

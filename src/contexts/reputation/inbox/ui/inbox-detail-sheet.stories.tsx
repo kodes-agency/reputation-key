@@ -194,8 +194,7 @@ export const Open: Story = {
 
 // The phone grid's 16 px gutter on every surface of the sheet, a 44 px header
 // bar, and no 1 px border-l at x=0 (the sheet is full width below `sm`).
-// Tailwind is not compiled in this runner, so this pins the classes that
-// produce the geometry, on the real tree.
+// The composer keeps its horizontal gutter even when its vertical padding shrinks.
 export const PhoneGutters: Story = {
   ...Open,
   play: async () => {
@@ -209,7 +208,8 @@ export const PhoneGutters: Story = {
       body.getByRole('region', { name: 'Conversation' }).firstElementChild,
     ).toHaveClass('max-md:px-4')
     const composer = document.body.querySelector('[class*="@container/reply-workspace"]')
-    expect(composer).toHaveClass('max-md:px-4')
+    expect(composer).toHaveClass('px-4', 'max-md:py-2.5')
+    expect(composer).toHaveStyle({ paddingLeft: '16px', paddingRight: '16px' })
   },
 }
 

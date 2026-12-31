@@ -100,7 +100,13 @@ export function useStaffAccountEnv() {
         })
       }
     }
-    const base = createStaffAccountStore(db, () => NOW, freshUuid, 7 * 86_400_000)
+    const base = createStaffAccountStore(
+      db,
+      () => NOW,
+      freshUuid,
+      7 * 86_400_000,
+      async () => undefined,
+    )
     const decorate = (store: typeof base): typeof base => ({
       ...store,
       withAddressLock: (email, run) =>

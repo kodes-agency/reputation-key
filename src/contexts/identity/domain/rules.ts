@@ -3,7 +3,7 @@
 // Per architecture: "Pure business rules. No async, no I/O, no throws."
 
 import type { Role } from '#/shared/domain/roles'
-import { hasRole } from '#/shared/domain/roles'
+import { ADMIN_ROLE, hasRole, isOwnerToken, toDomainRole } from '#/shared/domain/roles'
 import { ok, err } from '#/shared/domain'
 import type { Result } from '#/shared/domain'
 import type { IdentityError } from './errors'
@@ -81,6 +81,14 @@ export function canInviteWithRole(
 // Re-export shared slug utility for backward compatibility.
 // Consumers in this context should migrate to importing from '#/shared/domain'.
 export { normalizeSlug } from '#/shared/domain/slug'
+
+// A legacy multi-role sign-in has no built-in role. Its owner token still
+// authorizes Google, so losing that token must reach connector cleanup.
+// Normalizing it to an owner keeps that authority and is a repair, not a loss.
+export function previousRoleForChange(rawRole: string, next: Role): Role {
+  if (next !== ADMIN_ROLE && isOwnerToken(rawRole)) return ADMIN_ROLE
+  return toDomainRole(rawRole) ?? 'Member'
+}
 
 /**
  * Check if a user can change a member's role.

@@ -136,6 +136,7 @@ export const FORWARD_ONLY_CONSTRUCT_DEFINITIONS = [
   'apply_merchant_ai_transition_v1',
   'merchant_ai_notice_material_changes_v1',
   'start_google_execution_permit',
+  'fence_google_connector_departure_v1',
 ] as const
 
 export type MigrationCreatedConstruct = Readonly<{

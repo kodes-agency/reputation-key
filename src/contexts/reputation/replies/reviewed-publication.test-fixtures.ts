@@ -64,10 +64,11 @@ export async function publicationFixture(
     replyId: reply.id,
     occurredAt: checks.clock(),
   })
-  const intent = (reply: Reply) =>
+  const intent = (reply: Reply, baseObservationRevision = 0) =>
     reviewReplyPublicationRequested({
       ...named(reply),
       ...fence,
+      baseObservationRevision,
       publicationCycle: reply.publicationCycle + 1,
     })
   const proof = (reply: Reply, expectedInputVersion: string) => ({
@@ -111,18 +112,22 @@ export async function publicationFixture(
       checks.clock(),
       proof(reply, uuid),
     )
-  const edit = (reply: Reply, approved: CommitReplyEdit) =>
+  const edit = (
+    reply: Reply,
+    approved: CommitReplyEdit,
+    baseObservationRevision = approved.expectedRemovalRevision,
+  ) =>
     store.editPublishedReply(reply, {
       text: approved.reviewedResult,
       lifecycleEvent: reviewReplyUpdated(named(reply)),
-      publicationIntent: intent(reply),
+      publicationIntent: intent(reply, baseObservationRevision),
       reviewed: { actor: ctx, ...approved },
       now: checks.clock(),
     })
-  const claim = (reply: Reply) =>
+  const claim = (reply: Reply, baseObservationRevision = 0) =>
     store.markPublicationSending(
       reply,
-      { ...fence, providerOperationKey: randomUUID() },
+      { ...fence, baseObservationRevision, providerOperationKey: randomUUID() },
       checks.clock(),
     )
   const fail = (reply: Reply, ambiguous = false) =>
@@ -151,5 +156,9 @@ export async function publicationFixture(
       .select()
       .from(replyPublicationAttempts)
       .where(eq(replyPublicationAttempts.reviewId, reviewId))
+      .orderBy(
+        replyPublicationAttempts.publicationCycle,
+        replyPublicationAttempts.attemptNumber,
+      )
   return { submit, approve, retry, claim, fail, cycles, attempts, edit, store }
 }

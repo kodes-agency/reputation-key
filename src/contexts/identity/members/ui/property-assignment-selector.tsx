@@ -80,8 +80,7 @@ export function PropertyAssignmentSelector({
     <Field aria-labelledby={labelId}>
       <FieldLabel id={labelId}>Properties they can work</FieldLabel>
       <FieldDescription>
-        Choose the properties this manager can work. You can change this later from
-        Members.
+        Choose the properties this manager can work. You can change this later from Team.
       </FieldDescription>
 
       {selectedIds.length > 0 && (
@@ -128,14 +127,13 @@ export function PropertyAssignmentSelector({
 
       {properties.length === 0 && (
         <p className="text-sm text-muted-foreground">
-          No properties yet. Import one first, then give this manager access from Members.
+          No properties yet. Import one before adding a property manager.
         </p>
       )}
 
       {properties.length > 0 && selectedIds.length === 0 && (
         <p className="text-sm text-warn">
-          With no properties chosen, they will sign in to an empty app until you give them
-          access.
+          Choose at least one property for this manager.
         </p>
       )}
     </Field>

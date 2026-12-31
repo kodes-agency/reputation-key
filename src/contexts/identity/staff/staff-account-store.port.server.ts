@@ -1,5 +1,11 @@
 import type { AuthContext } from '#/shared/domain/auth-context'
+import type { Tx } from '#/shared/outbox/commit'
 import type { StaffOnboarding, StaffOnboardingStep } from '../domain/staff-account'
+
+export type RequirePublishedPersonalPortal = (
+  tx: Tx,
+  scope: Pick<StaffOnboarding, 'organizationId' | 'propertyId' | 'portalId'>,
+) => Promise<void>
 
 export type StaffAddressFacts = Readonly<{
   userId: string | null

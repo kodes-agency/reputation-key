@@ -2,12 +2,21 @@
 // review read already settled (`canPublish` is the same question the server
 // asks before it publishes), so the button is never one the server refuses.
 import type { PortalReview } from '#/contexts/portal/application/portal-management-contracts'
+import type { ReviewPreviewData } from '#/components/features/portal/portal-review/use-review-preview'
 
 export type ReviewFooterFacts = Pick<
   PortalReview,
-  'action' | 'canPublish' | 'nothingToPublish' | 'publishesAsVersion' | 'checkCounts'
+  | 'action'
+  | 'canPublish'
+  | 'nothingToPublish'
+  | 'publishesAsVersion'
+  | 'checkCounts'
+  | 'reviewDigest'
 > &
-  Readonly<{ live: Readonly<{ version: number }> | null }>
+  Readonly<{
+    live: Readonly<{ version: number }> | null
+    previewStatus: ReviewPreviewData['status']
+  }>
 
 export type ReviewFooterView = Readonly<{
   /**
@@ -77,7 +86,18 @@ export function describeReviewFooter(facts: ReviewFooterFacts): ReviewFooterView
     pendingLabel: PENDING_LABEL,
     disabled,
   })
-  if (canPublish) return { ...shared, primary: primary(false), hint: null }
+  if (canPublish) {
+    const ready = facts.previewStatus === 'ready' && facts.reviewDigest !== null
+    return {
+      ...shared,
+      primary: primary(!ready),
+      hint: ready
+        ? null
+        : facts.previewStatus === 'loading'
+          ? 'Loading the saved draft…'
+          : 'Check the saved draft before publishing.',
+    }
+  }
   if (checkCounts.blocked > 0) {
     return { ...shared, primary: primary(true), hint: blockedHint(checkCounts.blocked) }
   }

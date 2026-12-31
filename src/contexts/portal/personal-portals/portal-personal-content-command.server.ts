@@ -30,6 +30,8 @@ import {
 } from '../publication/portal-copied-content.server'
 import { recordPortalContentChange } from '../publication/portal-page-edits.server'
 import { lockPortalPublicationWorkingCopy } from '../publication/portal-publication-serialization.server'
+import { reviewedPublicationDigest } from '../publication/portal-publication-snapshot.server'
+import { readPortalWorkingCopy } from '../publication/portal-working-copy-reader.server'
 
 const CHANGED = 'This guest page changed. Refresh Staff and try again.'
 
@@ -141,17 +143,13 @@ async function recordReplacement(
 async function commit(
   db: Database,
   command: ReplacePersonalPortalContentCommand,
-): Promise<void> {
+): Promise<string | null> {
   const organizationId = unbrand(command.organizationId)
   const propertyId = unbrand(command.propertyId)
   const portalId = unbrand(command.portalId)
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     // Takes the Property's publication lock, so two batches can't cross.
-    await assertPersonalSourceFence(
-      tx,
-      { organizationId: command.organizationId, propertyId: command.propertyId },
-      command.sourceFence,
-    )
+    const destination = await assertPersonalSourceFence(tx, command, command.sourceFence)
     const found = await lockPortalPublicationWorkingCopy(
       tx,
       organizationId,
@@ -201,6 +199,15 @@ async function commit(
     await writePrintWording(tx, command)
     await recordReplacement(tx, command)
     await insertOutboxRow(tx, command.event, { recordedAt: command.revision })
+    // Look edits do not advance the Portal revision. Capture the exact page
+    // while the copy still holds the Property and Portal locks.
+    if (!destination || command.event.publicationState !== 'published') return null
+    const saved = await readPortalWorkingCopy(tx, {
+      organizationId,
+      propertyId,
+      portalId,
+    })
+    return saved && reviewedPublicationDigest(saved, destination)
   })
 }
 

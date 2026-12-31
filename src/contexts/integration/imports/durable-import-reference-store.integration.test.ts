@@ -1,6 +1,16 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest'
 import { getEnv } from '#/shared/config/env'
 import { getDb } from '#/shared/db'
+import { fetchPermissionVersion } from '#/shared/db/role-definitions'
 import type { ProviderAuthorizationLeaseService } from '#/shared/provider-ephemeral/authorization-lease'
 import { createVersionedHmacKeyring } from '#/shared/security/versioned-hmac-keyring'
 import { acquireTestLease, type TestLease } from '#/shared/testing/test-environment-lease'
@@ -14,6 +24,7 @@ import {
 } from './durable-import-reference-keys.server'
 import { createDurableGoogleImportReferenceStore } from './durable-import-reference-store.server'
 import { seedGoogleConnection } from '#/shared/testing/google-connection-seed'
+import { seedConnectionOwner } from '../connections/google-connection.test-fixtures'
 
 const ORGANIZATION_ID = 'org-durable-google-import-discovery'
 const USER_ID = 'user-durable-google-import-discovery'
@@ -27,6 +38,7 @@ const leasePrincipalKeys = createVersionedHmacKeyring(`v1:${'32'.repeat(32)}`)
 let randomCounter = 0
 let leaseCounter = 0
 let nowMs = START_MS
+let generation: number
 
 const random = (bytes: number): Buffer => {
   const result = Buffer.alloc(bytes)
@@ -67,7 +79,10 @@ const authorization = (
   connectionLifecycleVersion: 3,
   connectionAccessVersion: 5,
   credentialGeneration: 7,
-  authorizationVector: Object.freeze({ policyVersion: 11, permissionVersion: 13 }),
+  authorizationVector: Object.freeze({
+    policyVersion: 11,
+    permissionVersion: generation,
+  }),
   ...overrides,
 })
 
@@ -101,6 +116,7 @@ const candidates = (start: number, count: number): ImportDiscoveryCandidate[] =>
 describe('durable Google import discovery checkpoint', () => {
   let lease: TestLease
   const invalidationKeys = [
+    invalidationDigest(invalidationScopeFor('user', [ORGANIZATION_ID, 'returning-user'])),
     invalidationDigest(
       invalidationScopeFor('connection', [ORGANIZATION_ID, CONNECTION_ID]),
     ),
@@ -108,6 +124,11 @@ describe('durable Google import discovery checkpoint', () => {
 
   beforeAll(async () => {
     lease = await acquireTestLease(getEnv().DATABASE_URL)
+  })
+
+  beforeEach(async () => {
+    await seedConnectionOwner(getDb(), ORGANIZATION_ID, USER_ID)
+    generation = await fetchPermissionVersion(getDb(), ORGANIZATION_ID)
     await lease.pool.query('DELETE FROM google_connections WHERE organization_id = $1', [
       ORGANIZATION_ID,
     ])
@@ -125,9 +146,6 @@ describe('durable Google import discovery checkpoint', () => {
       accessVersion: 5,
       credentialGeneration: 7,
     })
-  })
-
-  beforeEach(async () => {
     nowMs = START_MS
     await lease.pool.query(
       'DELETE FROM google_import_discovery_records WHERE organization_id = $1',
@@ -140,10 +158,13 @@ describe('durable Google import discovery checkpoint', () => {
     )
   })
 
-  afterAll(async () => {
+  afterEach(async () => {
     await lease?.pool.query('DELETE FROM google_connections WHERE organization_id = $1', [
       ORGANIZATION_ID,
     ])
+  })
+
+  afterAll(async () => {
     await lease?.pool.query(
       `DELETE FROM idempotency_receipts
        WHERE scope = 'google_import_discovery' AND key = ANY($1::text[])`,
@@ -151,6 +172,88 @@ describe('durable Google import discovery checkpoint', () => {
     )
     await lease?.release()
     leasePrincipalKeys.dispose()
+  })
+
+  it.each([
+    ['member', false],
+    ['owner', false],
+    ['owner', true],
+  ] as const)(
+    'refuses pre-removal discovery after an importer rejoins as %s (early cleanup=%s)',
+    async (role, early) => {
+      const userId = 'returning-user'
+      await seedConnectionOwner(getDb(), ORGANIZATION_ID, userId)
+      generation = await fetchPermissionVersion(getDb(), ORGANIZATION_ID)
+      const store = createStore()
+      const publish = () =>
+        store.publishAccountPage({
+          authorization: authorization({ userId }),
+          accounts: [account],
+          nextPageToken: null,
+          contentDeadlineMs: nowMs + DAY_MS,
+        })
+      const old = authorization({ userId })
+      const page = await publish()
+      if (!page.ok) throw new Error('Expected initial reference')
+      const invalidate = () =>
+        expect(
+          store.invalidateUser({ organizationId: ORGANIZATION_ID, userId }),
+        ).resolves.toBe(true)
+      const issue = leases.issue
+      const pending = vi.spyOn(leases, 'issue').mockImplementationOnce(async (input) => {
+        await lease.pool.query(
+          'DELETE FROM member WHERE "organizationId" = $1 AND "userId" = $2',
+          [ORGANIZATION_ID, userId],
+        )
+        if (early) await invalidate()
+        await lease.pool.query(
+          'INSERT INTO member (id, "organizationId", "userId", role, "createdAt") VALUES ($1,$2,$3,$4,now())',
+          [`${ORGANIZATION_ID}:${userId}`, ORGANIZATION_ID, userId, role],
+        )
+        if (!early) await invalidate()
+        return issue(input)
+      })
+      try {
+        await expect(publish()).resolves.toEqual({ ok: false, code: 'binding_mismatch' })
+      } finally {
+        pending.mockRestore()
+      }
+      await expect(
+        store.resolveAccount({
+          accountRef: page.value.items[0]!.accountRef,
+          authorization: old,
+        }),
+      ).resolves.toEqual({ ok: false, code: 'not_found' })
+      generation = await fetchPermissionVersion(getDb(), ORGANIZATION_ID)
+      await expect(publish()).resolves.toMatchObject({ ok: role === 'owner' })
+    },
+  )
+
+  it('keeps new discovery records and allows fresh discovery after a removed user rejoins', async () => {
+    const userId = 'returning-user'
+    await seedConnectionOwner(getDb(), ORGANIZATION_ID, userId)
+    generation = await fetchPermissionVersion(getDb(), ORGANIZATION_ID)
+    const auth = authorization({ userId })
+    const store = createStore()
+    const publish = () =>
+      store.publishAccountPage({
+        authorization: auth,
+        accounts: [account],
+        nextPageToken: null,
+        contentDeadlineMs: nowMs + DAY_MS,
+      })
+    const page = await publish()
+    if (!page.ok) throw new Error('Expected returning member to discover accounts')
+    await expect(
+      store.invalidateUser({ organizationId: ORGANIZATION_ID, userId }),
+    ).resolves.toBe(true)
+    await expect(
+      store.resolveAccount({
+        accountRef: page.value.items[0]!.accountRef,
+        authorization: auth,
+      }),
+    ).resolves.toMatchObject({ ok: true })
+    await expect(publish()).resolves.toMatchObject({ ok: true })
   })
 
   it('resumes account references and bounded cursors after store recreation', async () => {
@@ -212,7 +315,7 @@ describe('durable Google import discovery checkpoint', () => {
         credentialGeneration,
         authorizationVector: Object.freeze({
           policyVersion: 11,
-          permissionVersion: 13,
+          permissionVersion: generation,
           credentialGeneration,
         }),
       })
@@ -420,6 +523,125 @@ describe('durable Google import discovery checkpoint', () => {
       store.claimCandidates({ ...claim, userId: 'user-durable-google-import-foreign' }),
     ).resolves.toEqual({ ok: false, code: 'binding_mismatch' })
     await expect(store.claimCandidates(claim)).resolves.toMatchObject({ ok: true })
+  })
+
+  const publishPage = () =>
+    createStore().publishAccountPage({
+      authorization: authorization(),
+      accounts: [account],
+      nextPageToken: null,
+      contentDeadlineMs: nowMs + DAY_MS,
+    })
+
+  it('holds authority until the last discovery checkpoint commits', async () => {
+    const db = getDb()
+    const run = db.transaction.bind(db)
+    const publish = vi.spyOn(db, 'transaction').mockImplementationOnce((operation) =>
+      run(async (tx) => {
+        const page = await operation(tx)
+        // A second transaction cannot take the lock a concurrent demotion needs.
+        await expect(
+          lease.pool.query(
+            'SELECT id FROM google_connections WHERE id = $1 FOR NO KEY UPDATE NOWAIT',
+            [CONNECTION_ID],
+          ),
+        ).rejects.toMatchObject({ code: '55P03' })
+        return page
+      }),
+    )
+    try {
+      await expect(publishPage()).resolves.toMatchObject({ ok: true })
+    } finally {
+      publish.mockRestore()
+    }
+  })
+
+  it('refuses discovery that starts while departure is committing', async () => {
+    const conn = await lease.pool.connect()
+    try {
+      await conn.query('BEGIN')
+      await conn.query(
+        'UPDATE google_connections SET lifecycle_version = 4 WHERE id = $1',
+        [CONNECTION_ID],
+      )
+      const { rows } = await conn.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')
+      let completed = false
+      const pending = publishPage().finally(() => {
+        completed = true
+      })
+      await vi.waitFor(async () => {
+        const waiting = await conn.query(
+          'SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))',
+          [rows[0]!.pid],
+        )
+        expect(completed || waiting.rowCount === 1).toBe(true)
+      })
+      await conn.query('COMMIT')
+      await expect(pending).resolves.toEqual({ ok: false, code: 'binding_mismatch' })
+    } finally {
+      await conn.query('ROLLBACK')
+      await conn.query(
+        'UPDATE google_connections SET lifecycle_version = 3 WHERE id = $1',
+        [CONNECTION_ID],
+      )
+      conn.release()
+    }
+  })
+
+  it('invalidates departed grants while the replacement can keep and publish references', async () => {
+    await seedConnectionOwner(getDb(), ORGANIZATION_ID, 'replacement-admin')
+    generation = await fetchPermissionVersion(getDb(), ORGANIZATION_ID)
+    const store = createStore()
+    const old = authorization()
+    const current = authorization({
+      userId: 'replacement-admin',
+      connectionLifecycleVersion: 5,
+      connectionAccessVersion: 7,
+      credentialGeneration: 8,
+    })
+    const publish = (grant: ImportDiscoveryAuthorization) =>
+      store.publishAccountPage({
+        authorization: grant,
+        accounts: [account],
+        nextPageToken: null,
+        contentDeadlineMs: nowMs + DAY_MS,
+      })
+    const expired = await publish(old)
+    if (!expired.ok) throw new Error('missing original reference')
+    await lease.pool.query(
+      'UPDATE google_connections SET lifecycle_version = 5, access_version = 7, credential_generation = 8, credential_authorized_by = $2 WHERE id = $1',
+      [CONNECTION_ID, current.userId],
+    )
+    try {
+      const kept = await publish(current)
+      if (!kept.ok) throw new Error('missing replacement reference')
+      await expect(
+        store.invalidateConnection({
+          organizationId: ORGANIZATION_ID,
+          connectionId: CONNECTION_ID,
+          throughLifecycleVersion: 4,
+        }),
+      ).resolves.toBe(true)
+      await expect(
+        store.resolveAccount({
+          accountRef: expired.value.items[0]!.accountRef,
+          authorization: old,
+        }),
+      ).resolves.toEqual({ ok: false, code: 'not_found' })
+      await expect(publish(old)).resolves.toEqual({ ok: false, code: 'binding_mismatch' })
+      await expect(
+        store.resolveAccount({
+          accountRef: kept.value.items[0]!.accountRef,
+          authorization: current,
+        }),
+      ).resolves.toMatchObject({ ok: true })
+      await expect(publish(current)).resolves.toMatchObject({ ok: true })
+    } finally {
+      await lease.pool.query(
+        'UPDATE google_connections SET lifecycle_version = 3, access_version = 5, credential_generation = 7, credential_authorized_by = $2 WHERE id = $1',
+        [CONNECTION_ID, USER_ID],
+      )
+    }
   })
 
   it('drops pending references when the connection is relinked', async () => {

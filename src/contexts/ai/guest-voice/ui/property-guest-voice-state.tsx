@@ -17,7 +17,7 @@ export function GuestVoiceDisabled({ propertyId }: Readonly<{ propertyId: string
       <AlertTitle>AI analysis is off for this property</AlertTitle>
       <AlertDescription className="flex flex-col gap-3">
         <p>
-          Guest voice needs AI analysis. Nothing is sent to the AI provider until it is
+          Customer voice needs AI analysis. Nothing is sent to the AI provider until it is
           enabled.
         </p>
         {can('ai.manage') ? (
@@ -77,7 +77,7 @@ export function GuestVoiceReadFailed({
     : reason
       ? FAILURE_WORDS[reason]
       : null
-  const message = 'Guest voice couldn’t be loaded.'
+  const message = 'Customer voice couldn’t be loaded.'
   return (
     <RegionError
       message={message}
@@ -93,13 +93,13 @@ function UnknownTotalRetry({ retry }: Readonly<{ retry: GuestVoiceRetry }>) {
   return <RetryButton onRetry={tryAgain} retrying={retry.retrying || reloading} />
 }
 
-/** Every period Guest voice may read held more reviews than one read counts: a bounded unknown, not a failure. */
+/** Every period Customer voice may read held more reviews than one read counts: a bounded unknown, not a failure. */
 export function GuestVoiceUnknownTotal({ retry }: Readonly<{ retry?: GuestVoiceRetry }>) {
   return (
     <EmptyState
       icon={CalendarSearch}
       title="Too many reviews to count in one read"
-      description="These dates hold more reviews than Guest voice counts at once, so no total is shown. Choose a shorter time range."
+      description="These dates hold more reviews than Customer voice counts at once, so no total is shown. Choose a shorter time range."
       action={retry ? <UnknownTotalRetry retry={retry} /> : undefined}
     />
   )

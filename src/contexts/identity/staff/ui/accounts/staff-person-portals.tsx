@@ -5,6 +5,7 @@ import { QrCode } from 'lucide-react'
 import { Button } from '#/components/ui/button'
 import { DescriptionList, DescriptionItem } from '#/components/ui/description-list'
 import { FormErrorBanner } from '#/components/forms/form-error-banner'
+import { retainedAccess } from '#/components/layout/route-query-cache'
 import { usePermissions } from '#/shared/hooks/usePermissions'
 import { useCapabilities } from '#/shared/hooks/useCapabilities'
 import { portalKeys, createKeys } from '#/shared/queries/query-keys'
@@ -62,6 +63,7 @@ function StaffPersonManagers({ member }: Readonly<{ member: StaffMember }>) {
       functions.listPortalResponsibleManagers({ data: { portalId: member.portalId! } }),
   })
   const members = useQuery({
+    ...retainedAccess,
     queryKey: identityKeys.members(),
     queryFn: () => functions.listMembers(),
   })

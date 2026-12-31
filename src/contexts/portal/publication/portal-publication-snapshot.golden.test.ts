@@ -166,9 +166,14 @@ describe('golden publication snapshots', () => {
     const snapshot = snapshotFromRow(v4)
     if (!snapshot) throw new Error('Expected the complete v4 snapshot')
     for (const preview of [buildLivePortalPreview, buildVersionPortalPreview]) {
-      const result = preview({ snapshot, approvedUris: new Set() })
+      const result = preview({
+        snapshot,
+        approvedUris: new Set(),
+        googleReviewAvailable: true,
+      })
       if (result.status !== 'ready') throw new Error('Expected a published preview')
       expect(result.preview.skipPrivateRating).toBe(true)
+      expect(result.preview.googleReviewAvailable).toBe(true)
       for (const locale of ['bg', 'en'] as const) {
         const experience = result.preview.experiences[locale]
         expect(experience?.presentation).toEqual({

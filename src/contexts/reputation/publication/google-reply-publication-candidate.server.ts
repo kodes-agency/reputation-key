@@ -1,9 +1,15 @@
-// The publication attempt a Google reply observation may attribute, as the
-// observation decision reads it (reputation/domain/google-reply-observation.ts). Read
-// inside the observation store's transaction, under its Review-scoped lock.
+// Publication evidence for both directions of the Google reply check.
+// Authorization identifies the existing live answer. Recording an observation
+// identifies the attempt it can confirm under the Review lock.
 
-import { and, desc, eq, lt } from 'drizzle-orm'
-import { replyPublicationAttempts, type replies } from '#/shared/db/schema/review.schema'
+import { and, desc, eq, gte, lt, ne, notExists, or, sql } from 'drizzle-orm'
+import {
+  googleReplyObservations,
+  replyPublicationAttempts,
+  type replies,
+} from '#/shared/db/schema/review.schema'
+import type { Database } from '#/shared/db'
+import type { GoogleReplyObservationHeadFence } from './google-reply-observation-store.port.server'
 import { replyId } from '#/shared/domain/ids'
 import type { Tx } from '#/shared/outbox/commit'
 import {
@@ -13,6 +19,60 @@ import {
 
 type InternalReplyRow = typeof replies.$inferSelect
 type PublicationAttemptRow = typeof replyPublicationAttempts.$inferSelect
+
+/** A guest edit or a source-epoch change records the existing answer again
+ * without attributing it to the old attempt. Follow only an unbroken run of
+ * that confirmed reply. If it disappeared, changed or was erased in between,
+ * identical words today cannot restore ownership. */
+export async function publicationHead<
+  T extends GoogleReplyObservationHeadFence & { normalizedDigest: string | null },
+>(
+  db: Pick<Database, 'select'>,
+  scope: Readonly<{ organizationId: string; propertyId: string; reviewId: string }>,
+  current: T | undefined,
+) {
+  if (!current) return null
+  const { normalizedDigest, ...head } = current
+  if (head.state !== 'live' || head.matchedReplyId !== null || !normalizedDigest)
+    return head
+  const attempts = replyPublicationAttempts
+  const observations = googleReplyObservations
+  const interrupted = db
+    .select({ id: observations.id })
+    .from(observations)
+    .where(
+      and(
+        eq(observations.organizationId, scope.organizationId),
+        eq(observations.reviewId, scope.reviewId),
+        // Expiry can erase the confirming observation's digest while the
+        // attempt keeps its expected digest.
+        gte(observations.observationRevision, attempts.confirmedObservationRevision),
+        lt(observations.observationRevision, head.observationRevision),
+        sql`${observations.normalizedDigest} IS DISTINCT FROM ${normalizedDigest}`,
+      ),
+    )
+  const [confirmed] = await db
+    .select({ id: attempts.replyId })
+    .from(attempts)
+    .where(
+      and(
+        eq(attempts.organizationId, scope.organizationId),
+        eq(attempts.propertyId, scope.propertyId),
+        eq(attempts.reviewId, scope.reviewId),
+        eq(attempts.outcome, 'confirmed'),
+        eq(attempts.expectedReplyDigest, normalizedDigest),
+        lt(attempts.confirmedObservationRevision, head.observationRevision),
+        or(
+          ne(attempts.sourceEpoch, head.sourceEpoch),
+          ne(attempts.materialReviewRevision, head.materialReviewRevision),
+        ),
+        notExists(interrupted),
+      ),
+    )
+    .orderBy(desc(attempts.confirmedObservationRevision))
+    .limit(1)
+  return { ...head, carriedReplyId: confirmed?.id ?? null }
+}
 
 /**
  * The digest of the text RepKey last confirmed on Google for the Reply, in a

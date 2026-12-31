@@ -1,4 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
+import { z } from 'zod/v4'
 import { getContainer } from '#/composition'
 import { requireExecutionAllowed } from '#/shared/auth/execution-policy'
 import { headersFromContext } from '#/shared/auth/headers'
@@ -8,12 +9,13 @@ import type { AuthContext } from '#/shared/domain/auth-context'
 import { tracedHandler } from '#/shared/observability/traced-server-fn'
 import {
   getReplyLibraryInputSchema,
+  saveAccountReplyVoiceSchema,
   resetReplyTemplateInputSchema,
   saveReplyTemplateInputSchema,
   saveReplyVoiceCommandSchema,
   setReplyTemplateHiddenInputSchema,
 } from '../library/contracts'
-import { isReviewError } from '../domain/review-errors'
+import { isReviewError, reviewError } from '../domain/review-errors'
 import { reviewErrorStatus } from './reply-read'
 
 async function authorizeReplyLibrary(
@@ -51,6 +53,57 @@ async function runReplyLibraryCommand<T>(command: () => Promise<T>): Promise<T> 
   }
 }
 
+// The account has its own authority. It can have zero properties and the
+// permission on one property cannot authorize changes across the account.
+async function authorizeAccountVoice(actor: AuthContext) {
+  await requireExecutionAllowed({
+    actor,
+    action: 'reply_library.manage',
+    capability: 'property.publish_reply',
+  })
+}
+
+export const getAccountReplyVoiceFn = createServerFn({ method: 'GET' })
+  .validator(z.strictObject({}))
+  .handler(
+    tracedHandler(
+      async () => {
+        const actor = await resolveTenantContext(await headersFromContext())
+        return runReplyLibraryCommand(async () => {
+          await authorizeAccountVoice(actor)
+          // Writes check this membership under lock in the save transaction.
+          const { identityPublicApi, reviewPublicApi } = getContainer()
+          if (
+            !(await identityPublicApi.accountAdminAuthority.isCurrentAccountAdmin({
+              organizationId: actor.organizationId,
+              userId: actor.userId,
+            }))
+          )
+            throw reviewError('forbidden', 'Your access to reply settings changed.')
+          return reviewPublicApi.reply.getAccountVoice(actor)
+        })
+      },
+      'GET',
+      'review.getAccountReplyVoice',
+    ),
+  )
+
+export const saveAccountReplyVoiceFn = createServerFn({ method: 'POST' })
+  .validator(saveAccountReplyVoiceSchema)
+  .handler(
+    tracedHandler(
+      async ({ data }) => {
+        const actor = await resolveTenantContext(await headersFromContext())
+        return runReplyLibraryCommand(async () => {
+          await authorizeAccountVoice(actor)
+          return getContainer().reviewPublicApi.reply.saveAccountVoice(data, actor)
+        })
+      },
+      'POST',
+      'review.saveAccountReplyVoice',
+    ),
+  )
+
 export const getReplyLibraryFn = createServerFn({ method: 'GET' })
   .validator(getReplyLibraryInputSchema)
   .handler(
@@ -74,9 +127,11 @@ export const saveReplyVoiceFn = createServerFn({ method: 'POST' })
       async ({ data }) => {
         const actor = await resolveTenantContext(await headersFromContext())
         await authorizeLayeredReplyLibrary(actor, data.propertyId)
-        return runReplyLibraryCommand(() =>
-          getContainer().reviewPublicApi.reply.saveVoice(data, actor),
-        )
+        return runReplyLibraryCommand(async () => {
+          if ('scope' in data && data.scope === 'account')
+            await authorizeAccountVoice(actor)
+          return getContainer().reviewPublicApi.reply.saveVoice(data, actor)
+        })
       },
       'POST',
       'review.saveReplyVoice',

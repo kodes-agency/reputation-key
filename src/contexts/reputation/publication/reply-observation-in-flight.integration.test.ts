@@ -21,8 +21,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Pool } from 'pg'
 import { GOOGLE_LOCATION_PRIMARY_RESOURCE } from '#/shared/testing/google-provider-identifiers-v1'
 import { getEnv } from '#/shared/config/env'
+import { getDb } from '#/shared/db'
+import { contentExpiresAtFromFetch } from '#/shared/domain/source-content-policy'
 import { createMockLogger } from '#/shared/testing/mock-logger'
+import { replyScopeEffects } from '#/contexts/reputation/public-api'
+import { eraseReviewSourceContent } from '../content/store.server'
 import type { Reply } from '../domain/review-types'
+import { createReviewRepository } from '../reviews/review-repository.server'
+import { createGoogleReplyObservationStore } from './google-reply-observation-store.server'
 import {
   createReplyWorkflowHarness,
   WORKFLOW_HOOK_TIMEOUT_MS,
@@ -379,6 +385,57 @@ describe.sequential('a read of Google while an edit is in flight (PostgreSQL)', 
   })
 
   describe('a reply the observation head no longer attributes to RepKey', () => {
+    it('does not reclaim words deleted then retyped on Google before a guest edit', async () => {
+      await harness.commands.draft(FIRST_TEXT)
+      await harness.commands.submit()
+      await harness.commands.approve()
+      await harness.runPublishJob(0, 'accepted')
+      await harness.observeGoogle()
+      harness.google.live = null
+      await harness.observeGoogle()
+      expect(await googleReplyOnRecord()).toMatchObject({ provenance: 'none' })
+      harness.writeOnGoogle(FIRST_TEXT)
+      await harness.observeGoogle()
+      await harness.observeGuestEdit({ rating: 4, text: 'They resolved our issue.' })
+      await harness.observeGoogle()
+
+      const lookup = createGoogleReplyObservationStore(getDb())
+      expect(
+        await lookup.findCurrentByReviewId(WORKFLOW_REVIEW, WORKFLOW_ORG),
+      ).toMatchObject({
+        matchedReplyId: null,
+        carriedReplyId: null,
+        normalizedText: FIRST_TEXT,
+      })
+      await expect(harness.commands.editPublished(EDITED_TEXT)).rejects.toMatchObject({
+        code: 'invalid_transition',
+      })
+      expect(harness.jobs).toHaveLength(1)
+    })
+
+    it('does not reclaim earlier words after a recorded replacement on Google', async () => {
+      await harness.commands.draft(FIRST_TEXT)
+      await harness.commands.submit()
+      await harness.commands.approve()
+      await harness.runPublishJob(0, 'accepted')
+      await harness.observeGoogle()
+      harness.writeOnGoogle(OTHER_TEXT)
+      await harness.observeGoogle()
+      harness.writeOnGoogle(FIRST_TEXT)
+      await harness.observeGoogle()
+      await harness.observeGuestEdit({
+        rating: 2,
+        text: 'The service charge was a surprise.',
+      })
+      await harness.observeGoogle()
+
+      await expect(harness.commands.editPublished(EDITED_TEXT)).rejects.toMatchObject({
+        code: 'invalid_transition',
+      })
+      expect(harness.jobs).toHaveLength(1)
+      expect(harness.google.live?.text).toBe(FIRST_TEXT)
+    })
+
     it('is still known as RepKey’s own by its confirmed attempt: an edit after a guest edit is not cancelled by it', async () => {
       await harness.commands.draft(FIRST_TEXT)
       await harness.commands.submit()
@@ -390,6 +447,13 @@ describe.sequential('a read of Google while an edit is in flight (PostgreSQL)', 
       // Google shows, no longer as the one RepKey confirmed.
       await harness.observeGuestEdit({ rating: 3, text: 'On second thought, average.' })
       await harness.observeGoogle()
+      const lookup = createGoogleReplyObservationStore(getDb())
+      expect(
+        await lookup.findCurrentByReviewId(WORKFLOW_REVIEW, WORKFLOW_ORG),
+      ).toMatchObject({
+        matchedReplyId: null,
+        carriedReplyId: (await storedReply()).id,
+      })
       expect(await googleReplyOnRecord()).toEqual({
         text: FIRST_TEXT,
         provenance: 'external_or_unknown',
@@ -420,6 +484,72 @@ describe.sequential('a read of Google while an edit is in flight (PostgreSQL)', 
         provenance: 'repkey_confirmed',
         matched_reply_id: published.id,
       })
+    })
+
+    it('does not reclaim identical words after expiry erased the confirming observation', async () => {
+      await harness.commands.draft(FIRST_TEXT)
+      await harness.commands.submit()
+      await harness.commands.approve()
+      await harness.runPublishJob(0, 'accepted')
+      await harness.observeGoogle()
+      expect(await googleReplyOnRecord()).toMatchObject({
+        provenance: 'repkey_confirmed',
+        matched_reply_id: (await storedReply()).id,
+      })
+
+      const db = getDb()
+      const reviews = createReviewRepository(
+        db,
+        harness.clock,
+        undefined,
+        replyScopeEffects,
+      )
+      const review = await reviews.findById(WORKFLOW_REVIEW, WORKFLOW_ORG)
+      if (!review) throw new Error('The review is missing')
+      harness.advance(31 * DAY_MS)
+      // The workflow clock runs ahead of PostgreSQL. Apply the same erasure
+      // as the expiry batch without asking it to scan a future window.
+      const expired = await db.transaction((tx) =>
+        eraseReviewSourceContent(
+          tx,
+          {
+            reviewId: review.id,
+            organizationId: review.organizationId,
+            propertyId: review.propertyId,
+            sourceEpoch: review.sourceEpoch,
+            expectedSourceRevision: review.sourceRevision,
+            state: 'source_expired',
+          },
+          replyScopeEffects,
+        ),
+      )
+      expect(expired).toBe(true)
+      expect(await googleReplyOnRecord()).toMatchObject({ text: null })
+
+      // The next fetch restores changed review material and the same answer.
+      // No intervening reply observation can witness the gap in ownership.
+      const restored = await reviews.upsert({
+        ...review,
+        rating: 4,
+        text: 'The service improved on our return visit.',
+        sourceUpdatedAt: harness.clock(),
+        lastFetchedAt: harness.clock(),
+        contentExpiresAt: contentExpiresAtFromFetch(harness.clock()),
+      })
+      expect(restored.sourceRevision).toBeGreaterThan(review.sourceRevision)
+      await harness.observeGoogle()
+      expect(await observationsOnRecord()).toBe(FIRST_SYNC_OBSERVATIONS + 2)
+      expect(await googleReplyOnRecord()).toEqual({
+        text: FIRST_TEXT,
+        provenance: 'external_or_unknown',
+        matched_reply_id: null,
+      })
+
+      await expect(harness.commands.editPublished(EDITED_TEXT)).rejects.toMatchObject({
+        code: 'invalid_transition',
+      })
+      expect(harness.jobs).toHaveLength(1)
+      expect(harness.google.live?.text).toBe(FIRST_TEXT)
     })
   })
 

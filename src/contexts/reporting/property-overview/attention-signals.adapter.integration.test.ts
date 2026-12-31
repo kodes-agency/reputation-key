@@ -193,6 +193,7 @@ describe('attention signal work-set union', () => {
     await expect(adapter.getAttentionCounts(ORGANIZATION, PROPERTY)).resolves.toEqual({
       overdue: 0,
       itemsToTriage: 2,
+      privateFeedback: 1,
       escalated: 3,
       goalsBehindPace: 1,
       attentionWork: 4,

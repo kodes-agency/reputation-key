@@ -244,8 +244,54 @@ export const saveReplyVoiceInputSchema = z
       .optional(),
     expectedVersion: z.number().int().min(0),
     confirmAccountDefaults: z.literal(true).optional(),
+    inheritStyleFromVersion: z.number().int().min(0).optional(),
   })
   .strict()
+
+// Account editing never needs an anchor property. Public names, contacts and
+// signatures belong to each property, including when there are no properties yet.
+const accountVoiceSet = replyVoiceSetSchema.pick({
+  useFirstName: true,
+  privacyMode: true,
+  greetingStyle: true,
+  emojiMode: true,
+  emojiSet: true,
+  visitWordKey: true,
+})
+export const accountVoiceFields = accountVoiceSet.keyof().options
+export type AccountVoiceField = (typeof accountVoiceFields)[number]
+export const saveAccountReplyVoiceSchema = z
+  .strictObject({
+    expectedVersion: saveReplyVoiceInputSchema.shape.expectedVersion,
+    expectedPropertiesRevision: z.string().regex(/^[a-f0-9]{64}$/u),
+    confirmAccountDefaults: z.literal(true),
+    set: accountVoiceSet,
+    localized: saveReplyVoiceInputSchema.shape.localized,
+  })
+  .refine(
+    (value) =>
+      Object.keys(value.set).length > 0 ||
+      Object.values(value.localized ?? {}).some(
+        (locale) =>
+          locale?.contactSentences !== undefined ||
+          Object.keys(locale?.closings ?? {}).length > 0 ||
+          Object.keys(locale?.signOffWords ?? {}).length > 0,
+      ),
+    'Choose at least one change.',
+  )
+export type SaveAccountReplyVoice = z.infer<typeof saveAccountReplyVoiceSchema>
+export type VoicePropertySummary = Readonly<{
+  id: string
+  name: string
+  fields: readonly AccountVoiceField[]
+  languages: readonly string[]
+}>
+export type AccountReplyVoice = Readonly<{
+  voice: ResolvedReplyVoice
+  version: number
+  propertiesRevision: string
+  properties: readonly VoicePropertySummary[]
+}>
 
 export const saveReplyVoiceCommandSchema = z.union([
   saveReplyVoiceInputSchema,
@@ -510,6 +556,8 @@ export type ReplyLibraryTemplateDto = Readonly<{
 export type ReplyLibraryDto = Readonly<{
   voice: ResolvedReplyVoice
   voiceVersion: Readonly<{ account: number; property: number }>
+  /** Existing revisions may have no remaining defaults after public details moved. */
+  hasAccountDefaults?: boolean
   templates: readonly ReplyLibraryTemplateDto[]
   supportedLanguages: readonly ReplyTemplateLanguageGroup[]
   /** Management state is returned only to an administrator of this property. */

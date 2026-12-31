@@ -25,6 +25,24 @@ type View = Readonly<{
   canDownloadAgain: boolean
 }>
 
+/** The address and version must refer to the same issued code. */
+function printSource({
+  portalId,
+  countryCode,
+  issuedLink,
+  tokenStatus,
+  printKit,
+}: PortalShareProps) {
+  return {
+    portalId,
+    countryCode: countryCode ?? null,
+    qrAddress: issuedLink?.publicUrl ?? null,
+    codeVersion: issuedLink?.version ?? tokenStatus.version,
+    downloadMutation: printKit?.downloadPrintMutation,
+    saveWordingMutation: printKit?.saveWordingMutation,
+  }
+}
+
 export function usePortalPrintKit(props: PortalShareProps, view: View) {
   // The print kit carries the preview beside the tab, so the tab is two
   // columns when it is on.
@@ -47,13 +65,9 @@ export function usePortalPrintKit(props: PortalShareProps, view: View) {
     notLive?.body ??
     printKitAvailability({ canDownloadAgain: view.canDownloadAgain }).reason
   const printState = usePrint({
-    portalId: props.portalId,
+    ...printSource(props),
     view: show ? printKit.view : null,
     enabled: show && printKit.view !== null,
-    countryCode: props.countryCode ?? null,
-    qrAddress: props.issuedLink?.publicUrl ?? null,
-    downloadMutation: props.printKit?.downloadPrintMutation,
-    saveWordingMutation: props.printKit?.saveWordingMutation,
     onDownloaded: printKit.refetch,
     onWordingSaved: printKit.refetch,
   })

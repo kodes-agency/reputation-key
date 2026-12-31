@@ -14,8 +14,15 @@ import type {
 } from '#/contexts/reputation/public-api'
 import type { AuthContext } from '#/shared/domain/auth-context'
 import type { OrganizationId, PropertyId } from '#/shared/domain/ids'
-import { localDateOf } from '#/shared/domain/local-days'
+import { METRIC_VERSION_IDS } from '../readings/contracts'
+import type {
+  GovernedGoalMetricQuery,
+  GovernedGoalMetricResult,
+} from '../readings/query-goal-metric.server'
+import { readingOf } from '../monthly-goals/goal-progress.server'
+import { localDateOf, localMidnight } from '#/shared/domain/local-days'
 import { canForContext } from '#/shared/domain/permissions'
+import { mayUsePermissionOnProperties } from '#/shared/domain/property-access'
 import {
   periodThroughLocalDate,
   planPeriod,
@@ -52,11 +59,13 @@ import {
   type RatingsReplies,
   type RatingsReplyFigures,
 } from './contracts'
+import type { LoggerPort } from '#/shared/domain/logger.port'
 import type { ReadRatingsPropertyFacts } from './property-facts.server'
 
 export type GetRatingsCheckInInput = Readonly<{
   organizationId: OrganizationId
   propertyId: PropertyId
+  goalReadEnabled: boolean
   period: Period
   compare: PeriodCompareChoice
 }>
@@ -67,6 +76,10 @@ export type GetRatingsCheckIn = (
 ) => Promise<RatingsCheckInResult>
 
 type Deps = Readonly<{
+  logger: Pick<LoggerPort, 'warn'>
+  queryGoalMetric: (
+    query: GovernedGoalMetricQuery,
+  ) => Promise<Pick<GovernedGoalMetricResult, 'state' | 'exactValue' | 'sampleCount'>>
   serving: Pick<
     ReviewServingStats,
     'getStarCountsByDay' | 'getReplyFigures' | 'getFirstReviewLocalDate'
@@ -83,6 +96,53 @@ type Scope = Readonly<{
   propertyId: PropertyId
   timezone: string
 }>
+
+// Read the same governed count as Goals. A historical Google period never
+// moves the private total away from the property’s current month.
+async function privateRatingsThisMonth(
+  deps: Deps,
+  ctx: AuthContext,
+  scope: Scope,
+  today: string,
+  now: Date,
+) {
+  const allowed = await mayUsePermissionOnProperties(
+    deps.propertyAccess,
+    ctx,
+    'goal.read',
+    {
+      organizationId: scope.organizationId,
+      propertyIds: [scope.propertyId],
+    },
+  )
+  if (!allowed) return undefined
+  const periodStart = localMidnight(
+    Number(today.slice(0, 4)),
+    Number(today.slice(5, 7)),
+    1,
+    scope.timezone,
+  )
+  if (now <= periodStart) return null
+  // A failure of this companion count can leave the Google figures intact.
+  try {
+    const result = await deps.queryGoalMetric({
+      organizationId: scope.organizationId,
+      propertyId: scope.propertyId,
+      subject: { kind: 'property', propertyId: scope.propertyId },
+      definitionVersionId: METRIC_VERSION_IDS.portalRatingCountGoal,
+      periodStart,
+      periodEnd: now,
+    })
+    const reading = readingOf(
+      { metric: 'portal_rating_count', metricMinimumSample: 1 },
+      result,
+    )
+    return reading.kind === 'live' ? reading.value : null
+  } catch (error) {
+    deps.logger.warn({ error }, 'Private rating count unavailable for the Ratings report')
+    return null
+  }
+}
 
 const isForbidden = (error: unknown): boolean =>
   typeof error === 'object' &&
@@ -266,7 +326,7 @@ export const getRatingsCheckIn =
     const weekStartsOn = weekStartsOnOf(facts.countryCode)
     const todayLocalDate = localDateOf(now, facts.timezone)
 
-    const [starRows, replies, shown] = await Promise.all([
+    const [starRows, replies, shown, privateRatings] = await Promise.all([
       starRowsOf(
         deps,
         scope,
@@ -275,6 +335,9 @@ export const getRatingsCheckIn =
       ),
       repliesOf(deps, scope, ctx, plan.current, comparison),
       shownOf(deps, scope, plan, comparison),
+      input.goalReadEnabled
+        ? privateRatingsThisMonth(deps, ctx, scope, todayLocalDate, now)
+        : undefined,
     ])
     const currentRows = rowsWithin(starRows, plan.current)
     const comparisonRows = comparison ? rowsWithin(starRows, comparison) : null
@@ -306,6 +369,8 @@ export const getRatingsCheckIn =
       comparisonBars: comparison ? buckets(comparison) : null,
       dataStartLocalDate,
       reviewDays: reviewDaysOf(currentRows),
+      written: currentRows.reduce((sum, row) => sum + row.written, 0),
+      ...(privateRatings === undefined ? {} : { privateRatings }),
       replies,
       shown,
     }

@@ -7,6 +7,7 @@ import type {
 import {
   canSubmit,
   deliveryForPublication,
+  isAiWording,
   publicationTime,
   reviewedDecision,
   type LockedPublication,
@@ -47,6 +48,24 @@ export type ReviewedAuthorization = Readonly<{
   unchanged: boolean
 }>
 
+// Keep the original writer and deadline for an unchanged AI reply.
+async function unchangedAiEdit(
+  tx: Tx,
+  checks: PublicationChecks,
+  current: LockedPublication,
+  restoring: boolean,
+): Promise<ReviewedAuthorization | null> {
+  if (restoring && !(await canSubmit(tx, checks, current))) return null
+  const { facts, reply } = current
+  return {
+    reviewedInputVersion: facts.replyInputVersion,
+    adoptionId: reply.adoptionId,
+    adoptionExpiresAt: reply.adoptionId ? reply.aiDraftExpiresAt : null,
+    unchanged: true,
+    updates: { status: 'approved', text: reply.text },
+  }
+}
+
 export async function publicationApproval(
   tx: Tx,
   checks: PublicationChecks,
@@ -71,6 +90,15 @@ export async function publicationApproval(
       return null
     const result = checkedPublishedEdit(current, edit.data)
     if (facts.contentExpiresAt <= (await publicationTime(tx, checks))) return null
+    if (result.unchanged && isAiWording(row))
+      return unchangedAiEdit(
+        tx,
+        checks,
+        current,
+        edit.data.expectedRemovalRevision !== undefined,
+      )
+    // The original publication retired any library selection. Confirmation
+    // uses the manager's reviewed text and checked attachments directly.
     return {
       ...base,
       unchanged: result.unchanged,

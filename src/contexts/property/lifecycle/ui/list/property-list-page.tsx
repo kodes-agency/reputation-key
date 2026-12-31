@@ -3,7 +3,7 @@
 //
 // The list is a management surface first: it renders for a manager whose fleet
 // or setup read is slow or denied, and a column whose read is unavailable is
-// left out rather than shown as zeros. The figures, the summary strip and the
+// left out rather than shown as zeros. The figures, the view counts and the
 // order they allow are enrichments on top of the list.
 //
 // Presentational: the route owns the reads and the URL; this page receives the
@@ -15,15 +15,14 @@ import { AddActionLink } from '#/components/ui/add-action'
 import { Button } from '#/components/ui/button'
 import { ClearFiltersButton } from '#/components/ui/clear-filters-button'
 import { EmptyState } from '#/components/ui/empty-state'
-import { LinkTab, LinkTabs } from '#/components/ui/link-tabs'
-import { TabCount } from '#/components/ui/tabs'
+import { formatNumber } from '#/shared/format/format'
 import { PageShell } from '#/components/layout/page-shell'
 import { PageHeader } from '#/components/layout/page-header'
 import { GlossaryTerm } from '#/components/ui/glossary-term'
 import { partitionWorkspaceProperties } from '../property-workspace'
 import type { PropertyListSearch, PropertyListSort } from './property-list-search-schema'
 import { PropertyListRemoved } from './property-list-removed'
-import { PropertyListSummaryStrip } from './property-list-summary'
+import { PropertyListTabs } from './property-list-summary'
 import { PropertyListTable } from './property-list-table'
 import { PropertyListToolbar } from './property-list-toolbar'
 import {
@@ -36,6 +35,7 @@ import {
   type DataState,
   type PropertyComparison,
   type PropertyListProperty,
+  type PropertyListSummary,
   type PropertySetupProgress,
 } from './property-list-view'
 
@@ -95,26 +95,36 @@ function EmptyPropertyList({
   )
 }
 
-/** The meta line under the title: how many properties, and how many of them are paused. */
 function describe(
   workspace: ReadonlyArray<PropertyListProperty>,
+  summary: PropertyListSummary,
+  fleet: DataState | 'partial',
+  setup: DataState | 'partial',
 ): readonly string[] | undefined {
   if (workspace.length === 0) return undefined
-  const count = workspace.length === 1 ? '1 property' : `${workspace.length} properties`
+  const facts = [workspace.length === 1 ? '1 property' : `${workspace.length} properties`]
   const paused = workspace.filter((property) => property.lifecycleState === 'suspended')
-  return paused.length > 0 ? [count, `${paused.length} paused`] : [count]
+  if (paused.length > 0) facts.push(`${paused.length} paused`)
+  if (workspace.length > 1 && fleet === 'ready' && summary.averageRating !== null) {
+    const reviews =
+      summary.ratedReviews === 1
+        ? '1 Google review'
+        : `${formatNumber(summary.ratedReviews)} Google reviews`
+    facts.push(`Average rating ${summary.averageRating.toFixed(1)} from ${reviews}`)
+  }
+  if (fleet === 'partial' || setup === 'partial')
+    facts.push('Some figures are unavailable')
+  return facts
 }
 
-export function PropertyListPage({
+function propertyListModel({
   properties,
   comparison,
   fleet,
   setup,
   setupState,
   search,
-  onSearchChange,
 }: PropertyListPageProps) {
-  const { can } = usePermissions()
   const { workspace, removed } = partitionWorkspaceProperties(properties)
   const view = resolvePropertyListView(search, { fleet, setup: setupState })
   const rows = buildPropertyListRows(workspace, comparison, setup)
@@ -123,6 +133,44 @@ export function PropertyListPage({
     view.appliedSort,
     view.appliedDir,
   )
+  const several = workspace.length > 1
+  const controls = several || view.show !== null || view.q.trim() !== ''
+  const showRemoved = removed.length > 0 && search.tab === 'removed'
+  const summary = summarizePropertyList(rows)
+  // Use any figures that have arrived in the rows. A missing row prevents
+  // totals for that read, including misleading zero counts in filter tabs.
+  const fleetSummary =
+    fleet === 'ready' && rows.some((row) => row.comparison === undefined)
+      ? 'partial'
+      : fleet
+  const setupSummary =
+    setupState === 'ready' && rows.some((row) => row.setup === undefined)
+      ? 'partial'
+      : setupState
+
+  return {
+    removed,
+    view,
+    visible,
+    total: rows.length,
+    title: several ? 'All properties' : 'Properties',
+    meta: describe(workspace, summary, fleetSummary, setupSummary),
+    controls,
+    showRemoved,
+    tabs: {
+      current: showRemoved ? 'removed' : workspace.length ? view.show : null,
+      summary,
+      fleet: fleetSummary,
+      setup: setupSummary,
+    } as const,
+  }
+}
+
+export function PropertyListPage(props: PropertyListPageProps) {
+  const { fleet, setupState, search, onSearchChange } = props
+  const canImport = usePermissions().can('property.import_gbp_v2')
+  const { removed, view, visible, total, title, meta, controls, showRemoved, tabs } =
+    propertyListModel(props)
   const update = (patch: Partial<PropertyListSearch>) =>
     onSearchChange(propertyListSearchPatch(search, patch))
   const onSort = (sort: PropertyListSort) =>
@@ -131,37 +179,39 @@ export function PropertyListPage({
         ? { sort, dir: view.dir === 'asc' ? 'desc' : 'asc' }
         : { sort, dir: undefined },
     )
-  const several = workspace.length > 1
 
-  // Only the chosen view is rendered, so each property name still renders once.
-  const tab = removed.length > 0 && search.tab === 'removed' ? 'removed' : 'workspace'
-  const workspaceContent = (
-    <>
-      {workspace.length === 0 ? (
-        <EmptyPropertyList
-          allRemoved={removed.length > 0}
-          canImport={can('property.import_gbp_v2')}
-        />
+  return (
+    <PageShell tier="dashboard">
+      <PageHeader
+        title={title}
+        meta={meta}
+        actions={
+          canImport ? (
+            <AddActionLink to="/properties/import-google">
+              Import from Google
+            </AddActionLink>
+          ) : undefined
+        }
+      />
+
+      {controls || removed.length > 0 ? (
+        <PropertyListTabs search={search} {...tabs} removed={removed.length} />
+      ) : null}
+      {showRemoved ? (
+        <PropertyListRemoved properties={removed} />
+      ) : total === 0 ? (
+        <EmptyPropertyList allRemoved={removed.length > 0} canImport={canImport} />
       ) : (
         <section aria-label="Property list" className="flex flex-col gap-4">
-          {several ? (
-            <>
-              <PropertyListSummaryStrip
-                summary={summarizePropertyList(rows)}
-                fleet={fleet}
-                setup={setupState}
-                show={view.show}
-                onShow={(show) => update({ show })}
-              />
-              <PropertyListToolbar
-                view={view}
-                fleet={fleet}
-                setup={setupState}
-                shown={visible.length}
-                total={rows.length}
-                onChange={update}
-              />
-            </>
+          {controls ? (
+            <PropertyListToolbar
+              view={view}
+              fleet={fleet}
+              setup={setupState}
+              shown={visible.length}
+              total={total}
+              onChange={update}
+            />
           ) : null}
           {visible.length === 0 ? (
             <EmptyState
@@ -192,52 +242,6 @@ export function PropertyListPage({
             </p>
           ) : null}
         </section>
-      )}
-    </>
-  )
-
-  return (
-    <PageShell tier="dashboard">
-      <PageHeader
-        title="Properties"
-        meta={describe(workspace)}
-        actions={
-          can('property.import_gbp_v2') ? (
-            <AddActionLink to="/properties/import-google">
-              Import from Google
-            </AddActionLink>
-          ) : undefined
-        }
-      />
-
-      {removed.length > 0 ? (
-        <div className="flex flex-col gap-4">
-          <LinkTabs aria-label="Which properties">
-            <LinkTab
-              to="/properties"
-              search={propertyListSearchPatch(search, { tab: undefined })}
-              current={tab === 'workspace'}
-            >
-              Workspace
-              <TabCount>{workspace.length}</TabCount>
-            </LinkTab>
-            <LinkTab
-              to="/properties"
-              search={propertyListSearchPatch(search, { tab: 'removed' })}
-              current={tab === 'removed'}
-            >
-              Removed
-              <TabCount>{removed.length}</TabCount>
-            </LinkTab>
-          </LinkTabs>
-          {tab === 'removed' ? (
-            <PropertyListRemoved properties={removed} />
-          ) : (
-            workspaceContent
-          )}
-        </div>
-      ) : (
-        workspaceContent
       )}
     </PageShell>
   )

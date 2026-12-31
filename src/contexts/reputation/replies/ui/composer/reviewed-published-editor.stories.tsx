@@ -184,6 +184,41 @@ export const OrdinaryEditConfirms: Story = story(ordinary, async ({ canvasElemen
   })
 })
 
+// The editor opened on a live reply. The preview saw a later Google removal.
+const republish = mocks((input) => ({
+  ...answer(input, {
+    status: 'ready',
+    resultText: PUBLISHED,
+    unchanged: false,
+    groups: [],
+    removalBlockIds: [],
+    removed: [],
+  }),
+  removalRevision: 9,
+}))
+
+export const RemovedReplyRequiresConfirmation: Story = story(
+  republish,
+  async ({ canvasElement }) => {
+    republish.onCommit.mockClear()
+    await userEvent.click(reviewButton(canvasElement))
+    const dialog = within(await reviewDialog())
+    expect(dialog.getByText('Publish this reply again on Google?')).toBeInTheDocument()
+    expect(dialog.queryByText('On Google now')).toBeNull()
+    expect(dialog.getByText('Previously published')).toBeInTheDocument()
+    expect(republish.onCommit).not.toHaveBeenCalled()
+    await userEvent.click(dialog.getByRole('button', { name: 'Confirm & publish' }))
+    expect(republish.onCommit).toHaveBeenCalledWith({
+      kind: 'edit_text',
+      ...SCREEN,
+      text: PUBLISHED,
+      removals: [],
+      reviewedResult: PUBLISHED,
+      expectedRemovalRevision: 9,
+    })
+  },
+)
+
 // --- Partial signature ----------------------------------------------------------
 
 const partial = mocks(ready([SIGNER_GROUP], RESULT))

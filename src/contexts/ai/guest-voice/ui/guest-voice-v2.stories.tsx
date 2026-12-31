@@ -347,27 +347,32 @@ export const CollidingTitles: Story = {
   },
 }
 
-/** Six neutral-only reviews beside a negative topic: no warning, server order kept. */
+/** Six neutral-only reviews beside a negative topic. Sorting never changes the assessment. */
 export const NeutralTopic: Story = {
   args: { read: CHECK_IN_NEUTRAL_TOPIC },
   play: async ({ canvas }) => {
-    const trigger = canvas.getByRole('button', { name: /Every part of your property/u })
-    await userEvent.click(trigger)
-    // Three parts show; the rest, Communication among them, wait behind "Show N more".
-    const section = trigger.closest<HTMLElement>('[data-slot="collapsible"]')
-    if (!section) throw new Error('Every part of your property is a collapsible')
-    const topics = within(section)
-    await userEvent.click(topics.getByRole('button', { name: /^Show \d+ more parts$/u }))
+    const topics = within(canvas.getByRole('region', { name: 'Explore topics' }))
+    const labels = CHECK_IN_NEUTRAL_TOPIC.everyTopic.map((r) => topicLabel(r.topic))
+    const shown = () =>
+      topics
+        .getAllByRole('button')
+        .map((button) => labels.find((label) => button.textContent?.startsWith(label)))
+        .filter((label) => label !== undefined)
+    const expected = [...CHECK_IN_NEUTRAL_TOPIC.everyTopic]
+      .sort((a, b) => b.complaintReviews - a.complaintReviews)
+      .map((row) => topicLabel(row.topic))
+    const seen = shown()
+    if (!seen.includes('Communication'))
+      await userEvent.click(topics.getByRole('button', { name: 'Next topics' }))
     const row = topics.getByRole('button', { name: /^Communication/u })
     expect(row).toHaveTextContent('Neutral feedback')
     expect(row).not.toHaveTextContent(/Needs attention|%/u)
-    // Every row, in the server's order: no second sort in the browser.
-    const labels = CHECK_IN_NEUTRAL_TOPIC.everyTopic.map((r) => topicLabel(r.topic))
-    const shown = topics
-      .getAllByRole('button')
-      .map((button) => labels.find((label) => button.textContent?.startsWith(label)))
-      .filter((label) => label !== undefined)
-    expect(shown).toEqual(labels)
+    expect(seen).toEqual(expected.slice(0, 6))
+    await userEvent.click(topics.getByRole('radio', { name: 'Praise' }))
+    const praise = [...CHECK_IN_NEUTRAL_TOPIC.everyTopic].sort(
+      (a, b) => b.praiseReviews - a.praiseReviews,
+    )
+    expect(shown()).toEqual(praise.slice(0, 6).map((item) => topicLabel(item.topic)))
   },
 }
 

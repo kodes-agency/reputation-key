@@ -18,6 +18,7 @@ import { createReplyWebCredentials } from '#/shared/reply/reply-web-credential.s
 import type { StaffPublicApi } from '#/contexts/identity/public-api'
 import { testReviewRepository } from '../reviews/review-stores.test-fixtures'
 import { publicationFixture } from '../replies/reviewed-publication.test-fixtures'
+import { replyFromRow } from '../replies/reply-mapper.server'
 import type { Reply } from '../domain/review-types'
 import { createReplyLibraryRepository } from '../library/reply-library-repository.server'
 import {
@@ -197,6 +198,8 @@ async function setup() {
     return {
       ...held,
       checks,
+      workflow,
+      replyInputVersion,
       loadLibrary,
       publish,
       observation,
@@ -251,6 +254,41 @@ describe.sequential('an exact Google confirmation counts a library load once and
     expect(
       await store.record(f.observation(published, 'confirmation-scan')),
     ).toMatchObject({ duplicate: true })
+    expect(await f.order()).toEqual(counted)
+  })
+
+  it('can restore the same reviewed words without reviving or counting the retired selection', async () => {
+    await f.loadLibrary()
+    const published = await f.publish()
+    const store = createGoogleReplyObservationStore(f.db, f.checks)
+    await store.record(f.observation(published))
+    const counted = await f.order()
+    expect(counted).toHaveLength(1)
+    expect(await f.choices()).toEqual([])
+    const absent = await store.record({
+      ...f.observation(published, 'removed'),
+      observedText: null,
+      providerUpdatedAt: null,
+    })
+    const reply = replyFromRow(await f.current())
+    const restored = await f.workflow.edit(reply, {
+      kind: 'edit_text',
+      reviewId: reply.reviewId,
+      expectedInputVersion: f.replyInputVersion,
+      expectedReply: { id: reply.id, stateRevision: reply.stateRevision },
+      observedCycle: reply.publicationCycle,
+      expectedRemovalRevision: absent.observationRevision,
+      text: reply.text,
+      reviewedResult: reply.text,
+      removals: [],
+    })
+    expect(restored).toMatchObject({ status: 'approved', publicationCycle: 2 })
+    const claimed = await f.workflow.claim(restored!, absent.observationRevision)
+    expect(claimed).toMatchObject({ text: reply.text, publicationCycle: 2 })
+    expect(await store.record(f.observation(published, 'restored'))).toMatchObject({
+      resolution: 'confirmed_on_google',
+    })
+    expect(await f.choices()).toEqual([])
     expect(await f.order()).toEqual(counted)
   })
 

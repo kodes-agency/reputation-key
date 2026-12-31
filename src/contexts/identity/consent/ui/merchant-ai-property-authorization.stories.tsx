@@ -226,7 +226,11 @@ export const EnabledSelectiveControls: Story = {
   play: async ({ canvasElement }) => {
     changeAction.mockClear()
     const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('checkbox', { name: AI_CONSENT_ACKNOWLEDGEMENT }),
+    ).toBeDisabled()
     await userEvent.click(canvas.getByRole('checkbox', { name: /^reply drafting/i }))
+    await expect(canvas.getByText(MERCHANT_AI_NOTICE.payload.title)).toBeVisible()
     const save = canvas.getByRole('button', { name: /save feature access/i })
     await expect(save).toBeDisabled()
     await userEvent.click(
@@ -338,6 +342,13 @@ export const ReconsentForDraftingV2: Story = {
       name: AI_CONSENT_ACKNOWLEDGEMENT,
     })
 
+    await userEvent.click(acknowledgement)
+    await expect(save).toBeEnabled()
+
+    // Both selections need consent, even with the same notice still in view.
+    await userEvent.click(canvas.getByRole('checkbox', { name: /^review analysis/i }))
+    await expect(acknowledgement).not.toBeChecked()
+    await expect(save).toBeDisabled()
     await userEvent.click(acknowledgement)
     await expect(save).toBeEnabled()
   },

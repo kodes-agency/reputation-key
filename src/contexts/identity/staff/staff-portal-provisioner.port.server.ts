@@ -24,8 +24,13 @@ export type StaffPortalProvisioner = Readonly<{
   create(
     input: StaffPortalPlan & Readonly<{ portalId: string; displayName: string }>,
     ctx: AuthContext,
-  ): Promise<void>
+  ): Promise<Readonly<{ creationDigest?: string }> | void>
   issueCode(portalId: string, ctx: AuthContext): Promise<void>
-  publish(portalId: string, ctx: AuthContext): Promise<void>
+  publish(
+    portalId: string,
+    ctx: AuthContext,
+    sourcePortalId: string | null,
+    creationDigest?: string,
+  ): Promise<void>
   archive(portalId: string, ctx: AuthContext): Promise<void>
 }>

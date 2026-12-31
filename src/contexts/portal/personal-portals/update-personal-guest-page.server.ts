@@ -14,6 +14,7 @@ import { portalUpdated } from '../domain/events'
 import { resolveNewPortalLocales } from '../domain/portal-new-locales'
 import { loadPortalOrThrow } from '../publication/load-accessible-portal.server'
 import { nextPortalCommandAt } from '../publication/portal-command-version.server'
+import { publishedContent } from '../publication/portal-working-copy-match.server'
 import { planPortalContentCopy } from '../publication/portal-content-copy.server'
 import {
   assertPortalHasOwnerAndAddress,
@@ -89,16 +90,38 @@ export const updatePersonalGuestPage =
     const occurredAt = deps.clock()
     // Asked first: a publish that refuses after the replace would leave the page's
     // new content waiting and its guests on the old.
+    if (live) await assertPropertyAllowsPublication(deps, ctx.organizationId, page)
+    const destination = await loadVerifiedGoogleReviewDestination(
+      deps,
+      ctx.organizationId,
+      page,
+    )
     if (live) {
-      await assertPropertyAllowsPublication(deps, ctx.organizationId, page)
-      await loadVerifiedGoogleReviewDestination(deps, ctx.organizationId, page)
       await assertPortalHasOwnerAndAddress(deps, ctx, page, occurredAt)
+      // Replacement keeps the person's rating settings. It cannot approve a
+      // pending switch or threshold change just by copying another page.
+      const active = await deps.publicationRepo.findActiveForPortal(
+        ctx.organizationId,
+        pid,
+      )
+      const reviewed = active && publishedContent(active)
+      if (
+        !reviewed ||
+        reviewed.skipPrivateRating !== page.skipPrivateRating ||
+        reviewed.privateFeedbackThreshold !== page.privateFeedbackThreshold
+      ) {
+        throw portalError(
+          'revision_conflict',
+          'Review and publish this page’s rating settings before replacing its content',
+        )
+      }
     }
     const source = await readPersonalCopySource(
       deps,
       ctx,
       page.propertyId,
       input.sourcePortalId,
+      destination,
       [page.name],
     )
     const [printWording, currentLinks] = await Promise.all([
@@ -119,7 +142,7 @@ export const updatePersonalGuestPage =
       idGen: deps.entityIdGen,
       now: revision,
     })
-    await deps.commandStore.replacePersonalPortalContent({
+    const reviewedDigest = await deps.commandStore.replacePersonalPortalContent({
       organizationId: ctx.organizationId,
       propertyId: page.propertyId,
       portalId: pid,
@@ -145,8 +168,17 @@ export const updatePersonalGuestPage =
       }),
     })
     if (!live) return { outcome: 'saved' }
+    if (!reviewedDigest) {
+      return {
+        outcome: 'not_live',
+        message: 'Review the saved guest page before publishing',
+      }
+    }
     try {
-      await deps.publishChanges({ portalId: input.portalId }, ctx)
+      await deps.publishChanges(
+        { ...input, expectedUpdatedAt: revision, reviewedDigest },
+        ctx,
+      )
     } catch (error) {
       if (isPortalError(error)) return { outcome: 'not_live', message: error.message }
       throw error

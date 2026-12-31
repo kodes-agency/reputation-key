@@ -7,6 +7,10 @@ import type { ReviewRepository } from '../reviews/review-repository.port.server'
 import type { ReplyQueuePort } from '../publication/reply-queue.port.server'
 import type { ReplyCommandStore } from './reply-command-store.port.server'
 import type { GoogleReplyObservationStore } from '../publication/google-reply-observation-store.port.server'
+import {
+  permitsReplyPublication,
+  removalRevisionOf,
+} from '../publication/google-reply-observation-fence.server'
 import type { ReplyPublicationDispatchEvidencePort } from '../publication/reply-publication-dispatch-evidence.port.server'
 import type { AiSuggestedDraftStore } from './ai-suggested-draft-store.port.server'
 import type { ReplyLibraryRepository } from '../library/reply-library-repository.port.server'
@@ -30,7 +34,7 @@ import {
   isTerminalAmbiguity,
 } from '../domain/reply-command-preconditions'
 import { nextPublicationCycle } from '../domain/reply-publication-workflow'
-import { reviewError, type ReviewError } from '../domain/review-errors'
+import { reviewError, STALE_AI_RESTORE, type ReviewError } from '../domain/review-errors'
 import { replyAuthor } from '../domain/reply-author'
 import { settleIfNeverDispatched } from '../publication/settle-never-dispatched-attempt.server'
 import {
@@ -99,13 +103,8 @@ export function isSettledPublishedReply(
 async function resolvePublicationAuthorizationFence(
   deps: ReplyDeps,
   review: Review,
-): Promise<
-  Readonly<{
-    sourceEpoch: number
-    materialReviewRevision: number
-    baseObservationRevision: number
-  }>
-> {
+  replyId: ReplyId,
+) {
   const head = await deps.googleReplyObservationStore.findCurrentHead({
     organizationId: review.organizationId,
     propertyId: review.propertyId,
@@ -121,7 +120,14 @@ async function resolvePublicationAuthorizationFence(
       'Google reply truth must be refreshed before this reply can be authorized',
     )
   }
+  if (!permitsReplyPublication(head, replyId)) {
+    throw reviewError(
+      'invalid_transition',
+      'A different reply is already on Google. Refresh the review to see it.',
+    )
+  }
   return {
+    removalRevision: removalRevisionOf(head),
     sourceEpoch: review.sourceEpoch,
     materialReviewRevision: review.sourceRevision,
     baseObservationRevision: head?.observationRevision ?? 0,
@@ -141,16 +147,8 @@ const PROPERTY_DELETING =
 const REVIEW_NOT_RECHECKED =
   "RepKey hasn't checked this review on Google since its property was restored or reconnected. Try again after the next sync."
 
-/**
- * Refuse, before any write, a publication Google would never be asked to make.
- * The provider authorizer admits a reply only for an active Property at the
- * source epoch its Review was observed at, and the worker reports its refusal
- * as "Google rejected the reply" (urgent, to the author). A Property outside
- * the workspace, or one restored or relinked since the Review was last
- * observed, gets the real reason here instead, and no publication cycle is
- * reserved. Only an archived Property points at the Removed list; suspension
- * by Organization closing and deletion have no self-service remedy.
- */
+/** Explain a Property or source-epoch refusal before reserving a cycle.
+ * The worker would otherwise report it as a rejection by Google. */
 async function assertPropertyAcceptsPublication(
   deps: Pick<ReplyDeps, 'propertyPublicationScope'>,
   review: Review,
@@ -185,6 +183,7 @@ const STALE_AI_DRAFT = {
     'This AI draft is no longer current, so RepKey will not submit it as it is. Edit it, then submit it again.',
   approve:
     'This AI draft is no longer current, so RepKey will not publish it as it is. Reject it so it can be edited and submitted again.',
+  restore: STALE_AI_RESTORE,
 } as const
 
 /** The reviewed store checks authorship under lock. Older drafts also get
@@ -229,11 +228,16 @@ async function authorizeAndEnqueuePublication(
   authorize: (
     now: Date,
     publicationIntent: ReviewReplyPublicationRequested,
+    removalRevision: number | undefined,
   ) => Promise<PublicationCommandOutcome>,
 ): Promise<Reply> {
   const now = deps.clock()
   const publicationCycle = nextPublicationCycle(reply.publicationCycle)
-  const authorizationFence = await resolvePublicationAuthorizationFence(deps, review)
+  const { removalRevision, ...fence } = await resolvePublicationAuthorizationFence(
+    deps,
+    review,
+    reply.id,
+  )
   const publicationIntent = reviewReplyPublicationRequested({
     replyId: reply.id,
     reviewId: reply.reviewId,
@@ -241,10 +245,10 @@ async function authorizeAndEnqueuePublication(
     organizationId: reply.organizationId,
     userId: ctx.userId,
     publicationCycle,
-    ...authorizationFence,
+    ...fence,
     occurredAt: now,
   })
-  const outcome = await authorize(now, publicationIntent)
+  const outcome = await authorize(now, publicationIntent, removalRevision)
   if (!outcome.shouldEnqueue) return outcome.reply
 
   // The queue cannot join the pg transaction. The committed intent is the
@@ -266,15 +270,8 @@ async function authorizeAndEnqueuePublication(
 const WONT_SEND_AGAIN =
   "RepKey won't send this reply again because Google may already have it. Use Check Google again instead."
 
-/**
- * Split uncertain-attempt reconciliation from retry re-authorization. It reads
- * no Google state: a read that omits the reply is never evidence that nothing
- * was sent (Google may accept a reply and not echo it). The only way through is
- * positive dispatch evidence that no request for this attempt left RepKey; the
- * attempt is then settled as not published, and the caller authorizes a NEW
- * cycle from that settled row. Anything else refuses, so an explicit "Try
- * publishing again" can never become a second post.
- */
+/** Google may accept a reply before it appears in a read. A new cycle needs
+ * positive evidence that the earlier request never left RepKey. */
 async function reconcileUncertainPublicationBeforeRetry(
   deps: ReplyDeps,
   reply: Reply,
@@ -569,12 +566,12 @@ export const approveReply =
 
 export type EditPublishedReplyInput = Readonly<{
   reviewed?: CommitReplyEdit
+  expectedRemovalRevision?: number
   reviewId: ReviewId
   text: string
 }>
 
-/** Republish an internal reply in a new cycle; identical trimmed text is a no-op.
- * Google mirrors are read-only and change only through provider observations. */
+/** A new confirmation can restore the same words after a recorded deletion. */
 export const editPublishedReply =
   (deps: ReplyDeps) =>
   async (input: EditPublishedReplyInput, ctx: AuthContext): Promise<Reply> => {
@@ -597,10 +594,7 @@ export const editPublishedReply =
         throw replyChangedConcurrently()
     }
     assertReplyCommandMayStart('edit_published', reply)
-    if (!reviewed && text === reply.text) return reply
     await assertPropertyAcceptsPublication(deps, review)
-    // The edit, not the stored text, is what reaches Google: it passes the same
-    // safety check as an approval.
     await assertReplyContentPublishable(deps.replyLibrary, { ...reply, text }, review)
 
     return authorizeAndEnqueuePublication(
@@ -608,10 +602,16 @@ export const editPublishedReply =
       ctx,
       reply,
       review,
-      async (now, publicationIntent) => {
-        // Commit the edited text, cycle and fact before queue admission.
+      async (now, publicationIntent, removalRevision) => {
+        const { expectedRemovalRevision } = input.reviewed ?? input
+        if (expectedRemovalRevision !== removalRevision) throw replyChangedConcurrently()
+        if (!reviewed && text === reply.text) {
+          if (removalRevision === undefined) return { reply, shouldEnqueue: false }
+          await assertCurrentAiDraftBinding(deps, ctx, reply, 'restore')
+        }
         const updated = await deps.commandStore.editPublishedReply(reply, {
           text,
+          expectedRemovalRevision,
           ...(input.reviewed ? { reviewed: { ...input.reviewed, actor: ctx } } : {}),
           lifecycleEvent: reviewReplyUpdated({
             replyId: reply.id,

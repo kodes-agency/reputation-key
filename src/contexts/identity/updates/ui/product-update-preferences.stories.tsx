@@ -36,6 +36,10 @@ export const Saved: Story = {
     const toggle = await canvas.findByRole('switch', {
       name: 'Show updates automatically',
     })
+    expect(canvas.getByRole('link', { name: 'View all updates' })).toHaveAttribute(
+      'href',
+      '/whats-new',
+    )
     await userEvent.click(toggle)
     await expect(toggle).not.toBeChecked()
     await waitFor(() => expect(productUpdatesStoryState.view.autoShow).toBe(false))

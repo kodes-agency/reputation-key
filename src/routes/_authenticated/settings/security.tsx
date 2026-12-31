@@ -33,7 +33,7 @@ function SecuritySettings() {
     <>
       <PageHeader
         title="Security"
-        description="Manage your password and account security."
+        description="Changing your password signs you out on other devices."
         breadcrumbs={trailCrumbs('settings', {}, 'Security')}
       />
       <SecuritySettingsForm changePassword={changePassword} />

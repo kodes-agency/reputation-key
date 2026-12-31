@@ -5,6 +5,7 @@ import {
   defaultReplyLanguageTag,
   targetForReplyLanguage,
 } from '#/contexts/reputation/replies/ui/composer/reply-language-options'
+import type { DraftEditBase, RecoveredReplyDraft } from '../contracts'
 import { createReplyAutosaveCoordinator } from './reply-autosave-coordinator'
 import { attachReplyAutosave } from './use-reply-autosave'
 import type { ReplyAutosaveState, ReplyDraftSnapshot } from './use-reply-autosave'
@@ -20,6 +21,7 @@ import {
   draftToSave,
   heldAfterSaveLanded,
   heldAfterSaveSent,
+  heldLanguageFor,
   regenerateScope,
   restoreSnapshot,
   submitAfterSave,
@@ -141,10 +143,29 @@ function initialState(input: ReplyComposerInput): ReplyComposerControllerState {
  * against the same controller, and a second `connect` re-arms the autosave
  * status channel the first one's teardown detached.
  */
-export function createReplyComposerController(initialInput: ReplyComposerInput) {
+export function createReplyComposerController(
+  initialInput: ReplyComposerInput,
+  restored?: RecoveredReplyDraft,
+  resumeBase?: DraftEditBase,
+) {
   let input = initialInput
   let bindings: ReplyComposerBindings | null = null
   let state = initialState(initialInput)
+  // Restore words without scheduling a write. An interrupted save may still
+  // replace the copy returned by the detail read.
+  if (restored) {
+    const { selectedLanguage, text } = restored
+    const draft = draftInText(state.draft, text)
+    state = {
+      ...state,
+      selectedLanguage,
+      draft:
+        selectedLanguage === null
+          ? { ...draft, languageTag: null }
+          : draftInLanguage(draft, selectedLanguage),
+      autosave: { status: 'unsaved', error: null },
+    }
+  }
   // Every change to the draft moves this on, so an assist answer that started
   // against an earlier one is dropped. The assist hooks read it through
   // `revision`.
@@ -165,6 +186,12 @@ export function createReplyComposerController(initialInput: ReplyComposerInput) 
   // `state.draft.languageTag` (the language last asked for). Every ordinary
   // save of the draft on screen goes through `toSave`.
   let held: ReplyHeldDrafts = [initialSaved]
+  if (restored?.sentLanguage !== undefined) {
+    held = heldAfterSaveSent(held, {
+      text: restored.text,
+      languageTag: restored.sentLanguage,
+    })
+  }
   const toSave = (draft: ReplyDraftSnapshot) => draftToSave(draft, held)
 
   const coordinator = createReplyAutosaveCoordinator({
@@ -186,6 +213,9 @@ export function createReplyComposerController(initialInput: ReplyComposerInput) 
   const languageContext = () =>
     composerLanguageContext(input, state.effectiveReviewLanguage)
   const isAutoDetecting = () => state.selectedLanguage === AUTO_DETECT_REVIEW_LANGUAGE
+  const canSaveDraft = () => isValidReplyDraft(state.draft) && !isAutoDetecting()
+  if (state.autosave.status === 'unsaved')
+    coordinator.restoreDraft(canSaveDraft() ? toSave(state.draft) : null)
 
   /**
    * One edit's bookkeeping, in the order each event always ran it: retire the
@@ -199,6 +229,10 @@ export function createReplyComposerController(initialInput: ReplyComposerInput) 
       if (kind !== 'language') bindings?.ai.replyEdited()
       bindings?.clearLoadedTemplateMessage()
     }
+    // A language pick for the next edit must let the previous editor finish
+    // saving the same words. A new write still takes priority when enqueued.
+    if (resumeBase && kind !== 'language')
+      resumeBase.fence.markEdited(resumeBase.editor + 1)
     editRevision += 1
   }
 
@@ -300,6 +334,7 @@ export function createReplyComposerController(initialInput: ReplyComposerInput) 
       }
     },
     getSnapshot: () => state,
+    sentLanguage: (text: string) => heldLanguageFor(text, held),
     /** Attach the autosave status channel; the returned teardown sends unsaved text. */
     connect: () => attachReplyAutosave(coordinator, (autosave) => commit({ autosave })),
     /** The latest props, read when an event runs. */
@@ -314,7 +349,8 @@ export function createReplyComposerController(initialInput: ReplyComposerInput) 
         return editRevision
       },
     },
-    retrySave: () => coordinator.retry(),
+    // A failed suggestion has not been adopted. Retry only the visible words.
+    retrySave: () => coordinator.retry(canSaveDraft() ? toSave(state.draft) : null),
     typeText: (text: string) => editDraft('type', draftInText(state.draft, text)),
     undo,
     updateLanguage,
@@ -332,9 +368,12 @@ export function createReplyComposerController(initialInput: ReplyComposerInput) 
     /** One draft per call: the one saved is the one the metric describes. */
     async submit() {
       const draft = state.draft
+      const submittedAt = editRevision
       await submitAfterSave(
-        () => coordinator.flush(toSave(draft)),
-        () => input.onSubmit(draftEditMetric(draft)),
+        () => coordinator.flush(toSave(draft), 'submit'),
+        async () => {
+          if (submittedAt === editRevision) await input.onSubmit(draftEditMetric(draft))
+        },
       )
     },
     /**

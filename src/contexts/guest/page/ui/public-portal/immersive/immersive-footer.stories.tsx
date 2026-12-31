@@ -29,6 +29,7 @@ const BRAND = { accentColour: '#EAD6A8', fieldColour: '#15110D', hero: null } as
 
 const PhoneFrame: Decorator = (Story) => (
   <div
+    data-testid="phone-frame"
     style={{
       width: 390,
       maxWidth: '100%',

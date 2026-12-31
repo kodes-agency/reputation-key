@@ -18,6 +18,11 @@ import {
 } from './resolve-public-portal-token.server'
 import { quietGuestReadDeps } from './resolve-public-portal-token.test-fixtures'
 
+import { snapshotFromRow } from './portal-publication-repository.server'
+import { snapshotMirrorColumns } from './portal-publication-snapshot-mapper.server'
+import { digestPortalPublicationConfiguration } from './portal-publication-snapshot.server'
+import { GOLDEN_V3_BG_PRIMARY_ROW } from './publication-snapshot-v3-golden.test-fixtures'
+
 const MENU_URL = 'https://harbor.example.com/menu'
 const SPA_URL = 'https://harbor.example.com/spa'
 const MEDIA = {
@@ -521,4 +526,41 @@ describe('published private rating switch', () => {
     const { resolve } = setup({ snapshot, resolvePortalMediaUrls: servesAllMedia })
     expect((await found(resolve)).reviewGateway.skipPrivateRating).toBe(true)
   })
+})
+
+describe('scanning a stored page after the format upgrade', () => {
+  it.each([true, false])(
+    'keeps the approved v4 choices with skipPrivateRating=%s and leaves the previous scan unchanged',
+    async (skipPrivateRating) => {
+      const original = immersiveConfiguration()
+      const presentation = { layout: 'studio', ratingQuestion: 'appointment' } as const
+      const configuration = {
+        ...original,
+        schemaVersion: 4 as const,
+        presentation,
+        reviewGateway: { ...original.reviewGateway, skipPrivateRating },
+      }
+      const row = {
+        ...GOLDEN_V3_BG_PRIMARY_ROW,
+        ...immersiveSnapshot(original),
+        ...snapshotMirrorColumns(configuration),
+        guestLocale: original.guestLocale,
+        languagePackVersion: original.languagePackVersion,
+        configuration,
+        configurationDigest: digestPortalPublicationConfiguration(configuration),
+      }
+      const snapshot = snapshotFromRow(row)
+      if (!snapshot) throw new Error('an approved v4 row must be readable')
+      const result = await found(
+        setup({ snapshot, resolvePortalMediaUrls: servesAllMedia }).resolve,
+      )
+      expect(result.immersive.presentation).toEqual(presentation)
+      expect(result.reviewGateway.skipPrivateRating).toBe(skipPrivateRating)
+      const previous = await found(
+        setup({ resolvePortalMediaUrls: servesAllMedia }).resolve,
+      )
+      expect(previous.immersive).not.toHaveProperty('presentation')
+      expect(previous.reviewGateway.skipPrivateRating).toBe(false)
+    },
+  )
 })

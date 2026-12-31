@@ -216,6 +216,8 @@ const run = async (
   }
   if (found.status === 'not_found') return { status: 'review_missing' }
 
+  // A slow binding check must not give an old answer a newer generation.
+  const replyReadGeneration = await deps.observationWriter.allocateReplyReadGeneration()
   const after = await deps.propertyBinding.getBinding(
     input.organizationId,
     input.propertyId,
@@ -233,7 +235,6 @@ const run = async (
     sourceEpoch: binding.sourceEpoch,
     resourceName: found.review.reviewName,
   })
-  const replyReadGeneration = await deps.observationWriter.allocateReplyReadGeneration()
   await deps.observationWriter.persist({
     organizationId: input.organizationId,
     propertyId: input.propertyId,

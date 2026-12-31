@@ -47,6 +47,22 @@ ${GUEST_PRESENTATION_FONTS}
 .ih-root[data-ih-layout] .ih-title__name { max-width: 100%; hyphens: manual; }
 .ih-root[data-ih-layout] .ih-title__kicker { font-size: 14px; line-height: 18px; letter-spacing: .24em; }
 .ih-root[data-ih-layout] .ih-response { margin-top: 18px; }
+/* Loading, retry and response notices can land anywhere on the photo. */
+.ih-root[data-ih-layout] .ih-notice { --ih-glass-bg: var(--ih-glass-solid); }
+/* The glass and the accent tint both lift the page colour. Limit the tint
+   over an opaque backing so the small print also reads on a light field. */
+.ih-root[data-ih-layout] .ih-google-card {
+  --ih-glass-bg: var(--ih-glass-solid);
+  background-image: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--ih-accent) 10%, transparent),
+    color-mix(in srgb, var(--ih-accent) 5%, transparent)
+  );
+}
+.ih-root[data-ih-layout] .ih-google-card .ih-hint { color: rgb(255 255 255 / 88%); }
+/* Keep the accent border. Error text needs the same contrast as the card
+   it belongs to, including the dark ink on paper rating cards. */
+.ih-root[data-ih-layout] .ih-banner { color: inherit; background: transparent; }
 /* Keep Google in place when the rating word wraps or Change expires.
    The receipt needs one text line, its row gap and the 44px Change target. */
 .ih-root[data-ih-layout] .ih-receipt { container: receipt / inline-size; }
@@ -160,10 +176,14 @@ ${GUEST_PRESENTATION_FONTS}
 }
 .ih-root[data-ih-layout=heritage] .ih-cover {
   height: calc(var(--ih-safe-top) + 282px);
-  --ih-shade: linear-gradient(transparent 28%, color-mix(in srgb, var(--ih-field) 84%, transparent) 45%, var(--ih-field));
+  /* Reach the solid field just before the welcome line at 126px. */
+  --ih-shade: linear-gradient(transparent 28%, var(--ih-field) 44%);
 }
 .ih-root[data-ih-layout=heritage] .ih-cover--field {
   background: url('/guest/heritage-arches-app-motif.svg') top center no-repeat;
+}
+.ih-root[data-ih-layout=heritage]:has(.ih-wordmark,.ih-logo) .ih-hero::after {
+  background: linear-gradient(rgb(0 0 0 / 56%) calc(72px + var(--ih-safe-top)), transparent calc(110px + var(--ih-safe-top))), var(--ih-shade);
 }
 .ih-root[data-ih-layout=heritage] .ih-title { margin-top: 54px; }
 .ih-root[data-ih-layout=heritage] .ih-chip,
@@ -212,7 +232,8 @@ ${GUEST_PRESENTATION_FONTS}
 @container guest (min-width: 840px) {
   .ih-root[data-ih-layout=heritage] .ih-cover {
     height: 100%;
-    --ih-shade: radial-gradient(ellipse 52% 32% at 50% 20%, var(--ih-field), transparent), linear-gradient(transparent, var(--ih-field) 80%);
+    /* The heading and cards start at a fixed inset, even on a tall page. */
+    --ih-shade: radial-gradient(ellipse 52% 420px at 50% 180px, var(--ih-field) 60%, transparent), linear-gradient(transparent, var(--ih-field) 640px);
   }
   .ih-root[data-ih-layout=heritage] .ih-column { padding: calc(140px + var(--ih-safe-top)) 0 var(--ih-safe-bottom); max-width: 496px; }
   .ih-root[data-ih-layout=heritage] .ih-header { position: absolute; top: calc(26px + var(--ih-safe-top)); right: calc(50% - 50cqw + 32px); height: 44px; width: calc(50cqw - 48px); }
@@ -225,6 +246,8 @@ ${GUEST_PRESENTATION_FONTS}
     background: var(--ih-field);
   }
   .ih-root[data-ih-layout=heritage] .ih-title { margin: 0 -12cqw 10px; }
+  /* Keep the welcome line over the dark centre, plus 32px of rule and 12px of gap on each side. */
+  .ih-root[data-ih-layout=heritage] .ih-title__kicker { max-width: calc(35cqw + 88px); }
   .ih-root[data-ih-layout=heritage] .ih-title__name { font-size: 72px; }
   .ih-root[data-ih-layout=heritage] .ih-rating-card { padding: 28px 29px; }
   .ih-root[data-ih-layout=heritage] .ih-rating-card .ih-card-title { font-size: 33px; line-height: 40px; }
@@ -297,9 +320,11 @@ ${GUEST_PRESENTATION_FONTS}
   --ih-display: 'Guest Oswald', 'Guest Roboto Condensed', sans-serif;
 }
 .ih-root[data-ih-layout=poster] .ih-column { --ih-pad: clamp(8px, calc(16cqw - 43.4px), 24px); }
+/* A wrapped property name can reach past the gradient. Keep its cream
+   lettering above 3:1 even on a white photo. */
 .ih-root[data-ih-layout=poster] .ih-cover {
   height: calc(var(--ih-safe-top) + 274px);
-  --ih-shade: linear-gradient(color-mix(in srgb, var(--ih-field) 80%, transparent), transparent 62%);
+  --ih-shade: linear-gradient(color-mix(in srgb, var(--ih-field) 80%, transparent), rgb(0 0 0 / 46%) 62%);
 }
 .ih-root[data-ih-layout=poster] .ih-header { height: 86px; }
 .ih-root[data-ih-layout=poster] .ih-title { gap: 0; }
@@ -403,24 +428,23 @@ ${GUEST_PRESENTATION_FONTS}
   background: url('/guest/poster-customer-check-paper-and-print.svg') center bottom repeat-x;
 }
 @container guest (min-width: 840px) {
-  .ih-root[data-ih-layout=poster] .ih-cover { height: 100%; --ih-shade: linear-gradient(color-mix(in srgb, var(--ih-field) 84%, transparent), transparent 32%); }
+  .ih-root[data-ih-layout=poster] .ih-cover { height: 100%; --ih-shade: linear-gradient(color-mix(in srgb, var(--ih-field) 84%, transparent), rgb(0 0 0 / 46%) 32%); }
   .ih-root[data-ih-layout=poster] .ih-column {
     --ih-pad: 33px;
     max-width: 1440px;
     display: grid;
     grid-template-columns: minmax(0, 1fr) min(49%, 466px);
     grid-auto-flow: row;
-    align-content: center;
+    /* Keep the title and header fixed across checks, ratings and optional notes. */
+    align-content: start;
     padding: calc(60px + var(--ih-safe-top)) max(6.4cqw, var(--ih-gutter)) calc(60px + var(--ih-safe-bottom)) max(4.7cqw, var(--ih-gutter));
   }
-  /* The optional note below Google must not move the whole column. */
-  .ih-root[data-ih-layout=poster] .ih-column:has([data-ih-response=rated]) { align-content: start; }
   .ih-root[data-ih-layout=poster] .ih-column > * { grid-column: 2; min-width: 0; }
   .ih-root[data-ih-layout=poster] .ih-title, .ih-root[data-ih-layout=poster] [data-preview-part=welcome] { display: contents; }
   .ih-root[data-ih-layout=poster] .ih-title__kicker { grid-column: 2; }
   .ih-root[data-ih-layout=poster] .ih-column .ih-header + * .ih-title__name {
     grid-area: 1 / 1 / span 6;
-    margin: -82px 0 0;
+    margin: 0;
     min-height: 0;
     align-self: start;
     padding: 0 22px 0 0;
@@ -435,6 +459,12 @@ ${GUEST_PRESENTATION_FONTS}
     border-radius: 3px 3px 0 0;
   }
   .ih-root[data-ih-layout=poster] .ih-header .ih-chip, .ih-root[data-ih-layout=poster] .ih-wordmark { color: var(--ih-field); background: none; text-shadow: none; }
+  .ih-root[data-ih-layout=poster] .ih-logo {
+    height: 40px;
+    padding: 4px 8px;
+    border-radius: 3px;
+    background: var(--ih-field);
+  }
   .ih-root[data-ih-layout=poster] .ih-rating-card .ih-card-title { font-size: 37px; line-height: 44px; margin-bottom: 28px; }
   .ih-root[data-ih-layout=poster] .ih-response[data-ih-response=arrival] { padding-bottom: 33px; }
   .ih-root[data-ih-layout=poster] .ih-privacy { margin-top: 28px; }
@@ -445,6 +475,9 @@ ${GUEST_PRESENTATION_FONTS}
   }
   .ih-root[data-ih-layout=poster] .ih-footer::before { height: 1px; background: currentColor; opacity: .3; margin-bottom: 28px; }
   .ih-root[data-ih-layout=poster] .ih-column .ih-header { z-index: auto; }
+  /* Only the check lacks a footer. Otherwise the empty header backs the privacy link. */
+  .ih-root[data-ih-layout=poster] .ih-column:not(:has(.ih-footer)) .ih-header:empty { background: none; }
+  .ih-root[data-ih-layout=poster] .ih-column > .ih-notice { align-self: start; }
   .ih-root[data-ih-layout=poster] .ih-title .ih-title__kicker { border-radius: 0; }
   .ih-root[data-ih-layout=poster] .ih-header .ih-chip:focus-visible { outline-color: var(--ih-field); }
   .ih-root[data-ih-layout=poster] .ih-column:not(:has(.ih-wordmark,.ih-logo)) .ih-footer__link {
@@ -480,7 +513,7 @@ ${GUEST_PRESENTATION_FONTS}
 }
 .ih-root[data-ih-layout=studio] .ih-cover {
   height: calc(var(--ih-safe-top) + 455px);
-  --ih-shade: linear-gradient(90deg, color-mix(in srgb, var(--ih-field) 92%, transparent), transparent 95%),
+  --ih-shade: linear-gradient(90deg, color-mix(in srgb, var(--ih-field) 92%, transparent), rgb(0 0 0 / 56%) 95%),
               linear-gradient(transparent 40%, var(--ih-field) 98%);
 }
 .ih-root[data-ih-layout=studio] .ih-title { gap: 6px; min-height: 180px; }
@@ -589,10 +622,13 @@ ${GUEST_PRESENTATION_FONTS}
   pointer-events: none;
 }
 .ih-root[data-ih-layout=studio] .ih-rating-card .ih-fieldset::after { top: calc(100% + 20px); }
+/* The accent is checked on a solid field. Change sits over the cover at every width. */
+.ih-root[data-ih-layout=studio] .ih-receipt { --ih-accent-text: var(--ih-text); }
 @container guest (min-width: 840px) {
   .ih-root[data-ih-layout=studio] .ih-cover {
     height: 100%;
-    --ih-shade: linear-gradient(90deg, var(--ih-field) 8%, color-mix(in srgb, var(--ih-field) 95%, transparent) 38%, transparent 65%);
+    /* Keep the receipt and Start over notice shaded through the full left column. */
+    --ih-shade: linear-gradient(90deg, var(--ih-field) 8%, color-mix(in srgb, var(--ih-field) 95%, transparent) 50%, transparent 65%);
   }
   .ih-root[data-ih-layout=studio] .ih-column {
     --ih-space: max(7.5cqw, var(--ih-gutter));
@@ -616,7 +652,9 @@ ${GUEST_PRESENTATION_FONTS}
   }
   .ih-root[data-ih-layout=studio] .ih-column:has(.ih-wordmark,.ih-logo) .ih-title .ih-title__name { margin-top: 0; }
   .ih-root[data-ih-layout=studio] .ih-title { min-height: 130px; }
-  .ih-root[data-ih-layout=studio] .ih-response { max-width: 428px; padding-bottom: 88px; }
+  .ih-root[data-ih-layout=studio] .ih-response, .ih-root[data-ih-layout=studio] .ih-column > .ih-notice { max-width: 428px; }
+  .ih-root[data-ih-layout=studio] .ih-column > .ih-notice { align-self: start; }
+  .ih-root[data-ih-layout=studio] .ih-response { padding-bottom: 88px; }
   .ih-root[data-ih-layout=studio] .ih-rating-card { grid-template-columns: minmax(0,1fr) min(39%, 161px); gap: 0 24px; }
   .ih-root[data-ih-layout=studio] .ih-rating-card .ih-card-title { max-width: 386px; font-size: 43px; line-height: 53px; margin-bottom: 34px; }
   .ih-root[data-ih-layout=studio] .ih-rating-card .ih-fieldset { margin-bottom: 48px; }

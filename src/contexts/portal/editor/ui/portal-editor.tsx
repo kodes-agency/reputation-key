@@ -35,6 +35,7 @@ import {
   portalEditorSummaryInput,
   summarizePortalEditorSections,
 } from './portal-editor-summary'
+import type { PresentationDraft } from '#/contexts/portal/application/portal-management-contracts'
 import type { PortalEditorResources } from './portal-editor-types'
 import { revealEditorSection } from './reveal-editor-section'
 
@@ -70,6 +71,8 @@ export function PortalEditor({ resources: loaded, requestedSection }: Props) {
   // its header (`PortalReadOnlyNotice`).
   const { canEdit } = usePortalEditAccess(portal.publicationState)
   // Look edits the phone shows before the draft is read again (the Look section sets them).
+  const [ratingMode, setRatingMode] = useState<boolean>()
+  const [presentationDraft, setPresentation] = useState<PresentationDraft>()
   const [brandPatches, setBrandPatches] = useState<BrandPatches>({})
   const setBrandPatch = useCallback<SetBrandPatch>(
     (key, patch) => setBrandPatches((current) => withBrandPatch(current, key, patch)),
@@ -103,7 +106,11 @@ export function PortalEditor({ resources: loaded, requestedSection }: Props) {
       <div className="flex min-w-0 flex-1 flex-col @4xl:flex-row">
         <div className="min-w-0 flex-1 px-4 py-5 md:px-8 md:py-8">
           <div ref={panel} className="mx-auto max-w-2xl space-y-6">
-            <PortalLookPreviewProvider setBrandPatch={setBrandPatch}>
+            <PortalLookPreviewProvider
+              setBrandPatch={setBrandPatch}
+              setPresentation={setPresentation}
+              setRatingMode={setRatingMode}
+            >
               <PortalEditorSectionPanel
                 section={section}
                 group={group}
@@ -122,6 +129,8 @@ export function PortalEditor({ resources: loaded, requestedSection }: Props) {
             getPortalPreview={resources.getPortalPreview}
             selection={{ active: section, onSelect: openSection, canEdit }}
             brandPatches={brandPatches}
+            presentationDraft={presentationDraft}
+            draftSkipPrivateRating={ratingMode}
           />
         </aside>
       </div>

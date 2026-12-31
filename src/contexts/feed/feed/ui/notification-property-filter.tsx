@@ -47,7 +47,7 @@ export function NotificationPropertyFilter({ properties, propertyId, onChange }:
         setOpen(false)
         onChange(value === ALL_PROPERTIES ? null : value)
       }}
-      className="w-full sm:w-72"
+      className="max-w-full max-sm:w-full sm:max-w-72"
     />
   )
 }

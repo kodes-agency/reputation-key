@@ -35,8 +35,13 @@ const BEFORE_GOAL_STALE_MS = 5_000
 export const portalGoalCardQuery = (propertyId: string) =>
   queryOptions({
     queryKey: goalKeys.portalGoalRead(propertyId, 'card'),
-    queryFn: async () =>
-      (await server()).getMonthlyPortalGoalCard({ data: { propertyId } }),
+    queryFn: async () => {
+      const readStartedAt = Date.now()
+      const card = await (
+        await server()
+      ).getMonthlyPortalGoalCard({ data: { propertyId } })
+      return { ...card, readStartedAt }
+    },
     staleTime: (query) =>
       query.state.data?.state === 'goal' ? PORTAL_GOAL_STALE_MS : BEFORE_GOAL_STALE_MS,
   })

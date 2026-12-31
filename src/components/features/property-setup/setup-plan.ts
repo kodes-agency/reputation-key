@@ -1,6 +1,9 @@
 import type { CurrentMerchantAiCapability } from '#/contexts/identity/public-api'
 import { suggestedReplyLanguageForCountry } from '#/shared/reply-library/country-reply-language'
-import type { ResolvedReplyVoice } from '#/shared/reply-library/reply-voice'
+import type {
+  ResolvedReplyVoice,
+  GreetingStyle,
+} from '#/shared/reply-library/reply-voice'
 
 /**
  * What the "Set up properties" step knows about one Property the import
@@ -24,7 +27,6 @@ export type SetupPropertyFacts = Readonly<{
   replyVoiceConfigured?: boolean
   replyVoice?: ResolvedReplyVoice
   replyVoiceVersion?: Readonly<{ account: number; property: number }>
-  propertyCount?: number
 }>
 
 /**
@@ -69,6 +71,7 @@ export type ReplyVoiceAnswer = Readonly<{
   signerTitle: string
   contact: string
   emojiMode: 'off' | 'positive'
+  greeting?: GreetingStyle
 }>
 
 /** A skipped question is null: its step stays pending on every property. */
@@ -77,7 +80,7 @@ export type SetupAnswers = Readonly<{
   language: LanguageAnswer | null
   managers: ManagerAnswer | null
   ai: AiAnswer | null
-  replyVoice?: ReplyVoiceAnswer | null
+  replyVoice?: Readonly<Record<string, ReplyVoiceAnswer>> | null
 }>
 
 export type PropertySetupPlan = Readonly<{
@@ -91,7 +94,7 @@ export type PropertySetupPlan = Readonly<{
   ai: 'enable' | 'defer' | null
   replyVoice?: ReplyVoiceAnswer | null
   replyVoiceExpectedVersion?: number
-  replyVoiceScope?: 'account' | 'property'
+  replyVoiceScope?: 'property'
 }>
 
 export type SetupPlan = Readonly<{
@@ -161,6 +164,16 @@ export function defaultManagerIds(
   return managersEligibleForAll(properties).includes(viewerUserId) ? [viewerUserId] : []
 }
 
+export function initialReplyVoice(voice: ResolvedReplyVoice): ReplyVoiceAnswer {
+  return {
+    useFirstName: voice.useFirstName.value,
+    signerName: voice.signerName.value ?? '',
+    signerTitle: voice.signerTitle.value ?? '',
+    contact: voice.contact.value ?? '',
+    emojiMode: voice.emojiMode.value,
+  }
+}
+
 export function initialSetupAnswers(
   facts: readonly SetupPropertyFacts[],
   viewerUserId: string,
@@ -177,13 +190,13 @@ export function initialSetupAnswers(
     ai: null,
     replyVoice:
       propertiesAskedReplyVoice(facts).length > 0
-        ? {
-            useFirstName: true,
-            signerName: '',
-            signerTitle: '',
-            contact: '',
-            emojiMode: 'off',
-          }
+        ? Object.fromEntries(
+            propertiesAskedReplyVoice(facts).flatMap((fact) =>
+              fact.replyVoice
+                ? [[fact.propertyId, initialReplyVoice(fact.replyVoice)]]
+                : [],
+            ),
+          )
         : null,
   }
 }
@@ -236,8 +249,12 @@ export function buildSetupPlan(
   answers: SetupAnswers,
 ): SetupPlan {
   const properties = facts.map((property) => {
-    const replyVoice = property.replyVoiceConfigured === false ? answers.replyVoice : null
-    const propertyScope = (property.propertyCount ?? 1) > 1
+    // Import configures a named location. Only the account settings page can
+    // change the default for other locations, even on the first import.
+    const replyVoice =
+      property.replyVoiceConfigured === false
+        ? answers.replyVoice?.[property.propertyId]
+        : null
     return {
       propertyId: property.propertyId,
       propertyName: property.propertyName,
@@ -248,10 +265,8 @@ export function buildSetupPlan(
       ...(replyVoice
         ? {
             replyVoice,
-            replyVoiceExpectedVersion: propertyScope
-              ? (property.replyVoiceVersion?.property ?? 0)
-              : (property.replyVoiceVersion?.account ?? 0),
-            replyVoiceScope: propertyScope ? ('property' as const) : ('account' as const),
+            replyVoiceExpectedVersion: property.replyVoiceVersion?.property ?? 0,
+            replyVoiceScope: 'property' as const,
           }
         : {}),
     }

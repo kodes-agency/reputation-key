@@ -1,4 +1,9 @@
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '#/components/ui/sidebar'
+import {
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  useSidebar,
+} from '#/components/ui/sidebar'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -6,14 +11,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '#/components/ui/dropdown-menu'
-import { Building2, ChevronsUpDown, Plus } from 'lucide-react'
-import { useNavigate } from '@tanstack/react-router'
+import { Building2, ChevronDown, Plus } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
 import { usePermissions } from '#/shared/hooks/usePermissions'
-import { personInitials } from '#/components/ui/person-initials'
 
 type Props = Readonly<{
   properties: ReadonlyArray<{ id: string; name: string; slug: string }>
-  propertyId: string | undefined
+  activeProperty: Props['properties'][number] | undefined
   organizationName: string | undefined
   /** The page in view is over every Property: the tile names the Organization. */
   isAllProperties: boolean
@@ -37,63 +41,62 @@ function tileCopy(
   if (activeProperty) {
     return {
       title: activeProperty.name,
-      subtitle: activeProperty.slug,
       label: activeProperty.name,
     }
   }
   if (isAllProperties) {
     return {
-      title: organizationName ?? ALL_PROPERTIES,
-      subtitle: organizationName ? ALL_PROPERTIES : undefined,
+      title: ALL_PROPERTIES,
       label: `${organizationName ?? ALL_PROPERTIES}, all properties. Switch to a property`,
     }
   }
   return {
     title: 'Select property',
-    subtitle: 'No property selected',
     label: 'Select property',
   }
 }
 
 export function ManagerPropertySwitcher({
   properties,
-  propertyId,
+  activeProperty,
   organizationName,
   isAllProperties,
   allPropertiesIsListed,
   onSwitch,
   onSelectAllProperties,
 }: Props) {
-  const navigate = useNavigate()
+  const { setOpenMobile } = useSidebar()
   const { can } = usePermissions()
-  const activeProperty = properties.find((p) => p.id === propertyId)
-  const initials = personInitials(activeProperty?.name)
+  const propertyId = activeProperty?.id
   const copy = tileCopy(activeProperty, isAllProperties, organizationName)
+
+  function chooseScope(id: string | null) {
+    setOpenMobile(false)
+    if (id === null) onSelectAllProperties()
+    else onSwitch(id)
+  }
 
   return (
     <SidebarMenu>
       <SidebarMenuItem>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <SidebarMenuButton size="lg" tooltip={copy.label} aria-label={copy.label}>
-              <div
-                className={`flex aspect-square size-8 items-center justify-center rounded-lg ${
-                  initials
-                    ? 'bg-accent text-(--accent) text-xs font-semibold'
-                    : 'bg-primary/10'
-                }`}
-              >
-                {initials ?? <Building2 className="size-4 text-link" />}
-              </div>
-              <div className="grid flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
-                <span className="truncate font-semibold">{copy.title}</span>
-                {copy.subtitle ? (
-                  <span className="truncate text-xs text-muted-foreground">
-                    {copy.subtitle}
-                  </span>
-                ) : null}
-              </div>
-              <ChevronsUpDown className="ml-auto size-4 group-data-[collapsible=icon]:hidden" />
+            <SidebarMenuButton
+              size="switcher"
+              tooltip={copy.label}
+              aria-label={copy.label}
+            >
+              <img
+                src="/icons/reputation-key.png"
+                width={21}
+                height={21}
+                alt=""
+                className="shrink-0 rounded-md"
+              />
+              <span className="truncate text-[13px] font-bold tracking-tight group-data-[collapsible=icon]:hidden">
+                {copy.title}
+              </span>
+              <ChevronDown className="ml-auto group-data-[collapsible=icon]:hidden" />
             </SidebarMenuButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent side="bottom" align="start" className="w-64">
@@ -101,7 +104,7 @@ export function ManagerPropertySwitcher({
               Properties
             </div>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={onSelectAllProperties}>
+            <DropdownMenuItem onSelect={() => chooseScope(null)}>
               <Building2 className="mr-2 size-4" />
               {ALL_PROPERTIES}
               {isAllProperties && (
@@ -109,7 +112,7 @@ export function ManagerPropertySwitcher({
               )}
             </DropdownMenuItem>
             {properties.map((prop) => (
-              <DropdownMenuItem key={prop.id} onClick={() => onSwitch(prop.id)}>
+              <DropdownMenuItem key={prop.id} onSelect={() => chooseScope(prop.id)}>
                 {prop.name}
                 {prop.id === propertyId && (
                   <span className="ml-auto text-xs text-muted-foreground">Active</span>
@@ -118,17 +121,19 @@ export function ManagerPropertySwitcher({
             ))}
             <DropdownMenuSeparator />
             {allPropertiesIsListed ? (
-              <DropdownMenuItem onClick={() => navigate({ to: '/properties' })}>
-                <Building2 className="mr-2 size-4" />
-                View all properties
+              <DropdownMenuItem asChild>
+                <Link to="/properties">
+                  <Building2 className="mr-2 size-4" />
+                  View all properties
+                </Link>
               </DropdownMenuItem>
             ) : null}
             {can('property.import_gbp_v2') ? (
-              <DropdownMenuItem
-                onClick={() => navigate({ to: '/properties/import-google' })}
-              >
-                <Plus className="mr-2 size-4" />
-                Import from Google
+              <DropdownMenuItem asChild>
+                <Link to="/properties/import-google">
+                  <Plus className="mr-2 size-4" />
+                  Import from Google
+                </Link>
               </DropdownMenuItem>
             ) : null}
           </DropdownMenuContent>

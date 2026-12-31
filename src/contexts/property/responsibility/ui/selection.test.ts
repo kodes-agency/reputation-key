@@ -1,10 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import {
+  assignedManagerNames,
   resolveResponsibleManagerSelection,
   toggleResponsibleManager,
   type ResponsibleManagerEdit,
   type ResponsibleManagerServerState,
 } from './selection'
+
+it('keeps every recipient visible when names are missing or blank', () => {
+  expect(
+    assignedManagerNames(
+      [{ userId: 'one' }, { userId: 'two' }, { userId: 'three' }],
+      [
+        { userId: 'three', name: '  ' },
+        { userId: 'one', name: ' Sam ' },
+      ],
+    ),
+  ).toEqual(['Sam', 'Another manager', 'Another manager'])
+})
 
 const server = (
   revision: number,

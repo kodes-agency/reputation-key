@@ -29,6 +29,7 @@ export type RegionRead<T> = Readonly<{
 }>
 
 type Props = Readonly<{
+  summary?: boolean
   propertyId: string
   timezone: string
   now: Date
@@ -112,6 +113,7 @@ export function RatingGoalSection(props: Props) {
   if (card.data !== null && card.data.state === 'active') {
     return (
       <RatingGoalCardWithRecap
+        summary={props.summary}
         card={card.data}
         propertyId={propertyId}
         timezone={timezone}

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, fn, userEvent, within } from 'storybook/test'
+import { mockAction } from '../../../../../.storybook/mocks/mock-action'
 import { ReplyVoiceCard } from './reply-voice-card'
 import {
   replyLibraryFixture,
@@ -35,6 +36,39 @@ export const Default: Story = {
       canvas.getByText('These settings apply to Harbor Hotel only.'),
     ).toBeInTheDocument()
     await expect(canvas.getByRole('button', { name: 'Save reply voice' })).toBeEnabled()
+  },
+}
+
+export const FirstPropertyAfterSetup: Story = {
+  args: {
+    library: replyLibraryWithAccountDefaults({
+      reviewedReplies: undefined,
+      accountVoice: undefined,
+    }),
+    action: mockAction(fn(async () => configured)),
+    accountAction: mockAction(fn(async () => configured)),
+  },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement)
+    const signer = canvas.getByRole('textbox', { name: /^Who signs 1–3-star replies/u })
+    await expect(signer).toHaveValue('Marco Diaz')
+    await userEvent.clear(signer)
+    await userEvent.type(signer, 'Nadia')
+    await userEvent.click(canvas.getByRole('button', { name: 'Save reply voice' }))
+    await expect(args.action).toHaveBeenCalledWith({
+      data: {
+        propertyId: args.propertyId,
+        scope: 'property',
+        expectedVersion: 3,
+        set: { signerName: 'Nadia' },
+        reset: [],
+      },
+    })
+    await expect(args.accountAction).not.toHaveBeenCalled()
+    await expect(canvas.getByRole('link', { name: 'All properties' })).toBeVisible()
+    await expect(
+      canvas.getByRole('button', { name: 'Use account defaults' }),
+    ).toBeEnabled()
   },
 }
 

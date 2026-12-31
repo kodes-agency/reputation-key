@@ -168,7 +168,7 @@ function validLanguageTag(tag: string | null | undefined): string | null {
  * the snippet was still available. A translation of content the source has
  * withdrawn is not ours to promote to the body of the pane.
  */
-function isContentGone(status: ReviewContentStatus): boolean {
+export function isContentGone(status: ReviewContentStatus): boolean {
   return status === 'expired' || status === 'not_found'
 }
 

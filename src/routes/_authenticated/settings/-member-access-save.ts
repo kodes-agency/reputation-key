@@ -8,6 +8,7 @@
 // error code, so the caller can say why, and is handed to monitoring.
 
 import type { SaveMemberAccessInput } from '#/contexts/identity/members/ui/member-access-sheet'
+import { eligibleAssignments } from '#/contexts/property/responsibility/ui/selection'
 import { isServerFunctionError } from '#/shared/auth/server-function-error'
 
 type Ids = ReadonlyArray<string>
@@ -37,11 +38,11 @@ function failureCode(error: unknown): string {
 export function responsibilityFailureReason(code: string): string {
   switch (code) {
     case REVISION_CONFLICT:
-      return 'its Responsible managers changed while you were saving'
+      return 'review alert recipients changed while you were saving'
     case 'forbidden':
-      return 'you cannot change its Responsible managers'
+      return 'you cannot change review alerts here'
     case 'responsible_manager_ineligible':
-      return 'they cannot be its Responsible manager'
+      return 'a selected manager can no longer receive review alerts here'
     case 'property_not_found':
     case 'property_not_active':
       return 'it is no longer available'
@@ -55,9 +56,11 @@ export type SaveMemberAccessDeps = Readonly<{
   setAccess: (input: {
     data: { memberId: string; grantPropertyIds: string[]; revokePropertyIds: string[] }
   }) => Promise<{ grantedPropertyIds: Ids; revokedPropertyIds: Ids }>
-  listResponsible: (input: {
-    data: { propertyId: string }
-  }) => Promise<{ assignments: ReadonlyArray<{ userId: string }>; revision: number }>
+  listResponsible: (input: { data: { propertyId: string } }) => Promise<{
+    assignments: ReadonlyArray<{ userId: string }>
+    eligibleManagers: ReadonlyArray<{ userId: string }>
+    revision: number
+  }>
   updateResponsible: (input: {
     data: { propertyId: string; managerUserIds: string[]; expectedRevision: number }
   }) => Promise<unknown>
@@ -70,9 +73,15 @@ export function createSaveMemberAccess(deps: SaveMemberAccessDeps) {
     propertyId: string,
     userId: string,
     shouldBeResponsible: boolean,
-  ): Promise<void> => {
+  ): Promise<ResponsibilityFailure | undefined> => {
     const current = await deps.listResponsible({ data: { propertyId } })
-    const others = current.assignments
+    if (
+      shouldBeResponsible &&
+      !current.eligibleManagers.some((row) => row.userId === userId)
+    ) {
+      return { propertyId, code: 'responsible_manager_ineligible' }
+    }
+    const others = eligibleAssignments(current)
       .map((assignment) => assignment.userId)
       .filter((id) => id !== userId)
     await deps.updateResponsible({
@@ -82,6 +91,7 @@ export function createSaveMemberAccess(deps: SaveMemberAccessDeps) {
         expectedRevision: current.revision,
       },
     })
+    return undefined
   }
 
   // The list is replaced at a revision, so another admin saving first is a
@@ -91,12 +101,12 @@ export function createSaveMemberAccess(deps: SaveMemberAccessDeps) {
     propertyId: string,
     userId: string,
     shouldBeResponsible: boolean,
-  ): Promise<void> => {
+  ): Promise<ResponsibilityFailure | undefined> => {
     try {
-      await setResponsible(propertyId, userId, shouldBeResponsible)
+      return await setResponsible(propertyId, userId, shouldBeResponsible)
     } catch (error) {
       if (failureCode(error) !== REVISION_CONFLICT) throw error
-      await setResponsible(propertyId, userId, shouldBeResponsible)
+      return setResponsible(propertyId, userId, shouldBeResponsible)
     }
   }
 
@@ -121,7 +131,12 @@ export function createSaveMemberAccess(deps: SaveMemberAccessDeps) {
     // One Property at a time: each has its own revision to read and replace.
     for (const change of changes) {
       try {
-        await setResponsibleOnce(change.id, input.userId, change.responsible)
+        const failure = await setResponsibleOnce(
+          change.id,
+          input.userId,
+          change.responsible,
+        )
+        if (failure) failures.push(failure)
       } catch (error) {
         failures.push({ propertyId: change.id, code: failureCode(error) })
         deps.reportFailure(error)

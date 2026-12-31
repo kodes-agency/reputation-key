@@ -14,6 +14,9 @@
 import { randomUUID } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { DraftEditMetric } from '#/shared/domain/draft-measurement'
+import { contentExpiresAtFromFetch } from '#/shared/domain/source-content-policy'
+import { sha256Hex } from '#/shared/domain/sha256'
+import { reviewedRemovals } from './reviewed-reply.contracts'
 import {
   CHANGED_CONCURRENTLY,
   NOT_A_FAILED_REPLY,
@@ -75,6 +78,102 @@ async function saveUntil(screen: Screen, revision: number): Promise<Screen> {
 }
 
 describe.sequential('a guest edit and the replies written before it (reviewed, PostgreSQL)', () => {
+  it('requires a new reviewed confirmation for unchanged words after deletion on Google', async () => {
+    const { f, observations } = t
+    await t.manager.approve(await pending())
+    const sent = await t.worker.claim(0)
+    if (!sent) throw Error('The worker could not claim the approved reply')
+    const observe = async (observedText: string | null) =>
+      observations.record({
+        organizationId: f.org,
+        propertyId: f.property,
+        reviewId: f.review,
+        sourceEpoch: 1,
+        materialReviewRevision: 1,
+        source: 'provider_snapshot',
+        observationKey: sha256Hex(randomUUID()),
+        readGeneration: await observations.allocateReadGeneration(),
+        observedText,
+        providerUpdatedAt: observedText ? f.clock() : null,
+        observedAt: f.clock(),
+        contentExpiresAt: contentExpiresAtFromFetch(f.clock()),
+      })
+    expect(await observe(APOLOGY)).toMatchObject({ resolution: 'confirmed_on_google' })
+    const screen = await t.look()
+    const action = {
+      kind: 'preview_edit' as const,
+      reviewId: f.review,
+      expectedReply: screen.expectedReply!,
+      expectedInputVersion: screen.expectedInputVersion,
+      observedCycle: sent.publicationCycle,
+      text: APOLOGY,
+    }
+    const compare = async (text = APOLOGY) => {
+      const { preview, removalRevision } = await f.a.inspectPublishedEdit(
+        { ...action, text },
+        f.ctx,
+      )
+      if (preview.status !== 'ready') throw Error('Missing published comparison')
+      const reviewed = {
+        ...action,
+        text,
+        ...(removalRevision === undefined
+          ? {}
+          : { expectedRemovalRevision: removalRevision }),
+        kind: 'edit_text' as const,
+        removals: reviewedRemovals(preview.groups),
+        reviewedResult: preview.resultText,
+      }
+      const confirm = () =>
+        t.manager.editPublished(
+          { reviewId: f.review, text: reviewed.reviewedResult, reviewed },
+          f.ctx,
+        )
+      return { unchanged: preview.unchanged, removalRevision, confirm }
+    }
+    const live = await compare()
+    expect(live.unchanged).toBe(true)
+    const padded = await compare(`${APOLOGY} \n`)
+    expect(await padded.confirm()).toMatchObject({ publicationCycle: 1 })
+    expect(padded.unchanged).toBe(true)
+    expect(await live.confirm()).toMatchObject({
+      publicationState: 'published',
+      publicationCycle: 1,
+    })
+    expect(t.jobs()).toHaveLength(1)
+
+    const changed = await compare(AFTER_THE_EDIT)
+    const firstRemoval = await observe(null)
+    await expect(live.confirm()).rejects.toMatchObject(CHANGED_CONCURRENTLY)
+    await expect(changed.confirm()).rejects.toMatchObject(CHANGED_CONCURRENTLY)
+    const previous = await compare(AFTER_THE_EDIT)
+    expect(previous.removalRevision).toBe(firstRemoval.observationRevision)
+    await observe('A different reply.')
+    await expect(previous.confirm()).rejects.toMatchObject({
+      code: 'invalid_transition',
+      message: expect.stringContaining('A different reply is already on Google'),
+    })
+    const removed = await observe(null)
+    await expect(previous.confirm()).rejects.toMatchObject(CHANGED_CONCURRENTLY)
+    expect(removed.resolution).toBe('absent')
+    const { unchanged, removalRevision, confirm } = await compare()
+    expect(removalRevision).toBe(removed.observationRevision)
+    expect(unchanged).toBe(false)
+    expect(t.jobs()).toHaveLength(1)
+    expect(await confirm()).toMatchObject({
+      publicationState: 'authorized',
+      publicationCycle: 2,
+    })
+    await expect(confirm()).rejects.toMatchObject(CHANGED_CONCURRENTLY)
+    expect(t.jobs()).toHaveLength(2)
+    expect(t.jobs()[1]?.baseObservationRevision).toBe(removed.observationRevision)
+    expect(await t.p.cycles()).toMatchObject([
+      { publicationCycle: 1 },
+      { publicationCycle: 2, reviewedInputVersion: screen.expectedInputVersion },
+    ])
+    expect(await t.worker.claim(1)).toMatchObject({ text: APOLOGY, publicationCycle: 2 })
+  })
+
   describe('a reply awaiting approval, returned to draft by the edit', () => {
     it('refuses the confirmation still held from before the edit as a concurrent change', async () => {
       const held = await pending()

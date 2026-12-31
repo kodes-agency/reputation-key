@@ -109,7 +109,11 @@ export const editPublishedReplyFn = createServerFn({ method: 'POST' })
             )
           }
           return reply.editPublished(
-            { reviewId: reviewId(data.reviewId), text: data.text },
+            {
+              reviewId: reviewId(data.reviewId),
+              text: data.text,
+              expectedRemovalRevision: data.expectedRemovalRevision,
+            },
             ctx,
           )
         })

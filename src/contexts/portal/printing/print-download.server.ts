@@ -84,15 +84,29 @@ export async function readPicturesThenReveal(
   look: Pick<PrintKitLook, 'hero' | 'logo'>,
   scope: Readonly<{ organizationId: OrganizationId; propertyId: PropertyId }>,
   ctx: AuthContext,
-  input: Readonly<{ portalId: string }>,
+  input: Readonly<{
+    portalId: string
+    reviewedPrint?: Readonly<{ codeVersion: number }>
+  }>,
 ): Promise<
-  Readonly<{ photo: PrintKitPhoto | null; logo: Uint8Array | null; qrAddress: string }>
+  Readonly<{
+    photo: PrintKitPhoto | null
+    logo: Uint8Array | null
+    qrAddress: string
+    codeVersion: number
+  }>
 > {
   const { hero, logo } = look
   const photoBytes = hero ? await readStoredImage(deps, scope, hero.assetId) : null
   const logoBytes = logo ? await readStoredImage(deps, scope, logo.assetId) : null
   const revealed = await deps.revealAddress(
-    { portalId: input.portalId, purpose: 'download' },
+    {
+      portalId: input.portalId,
+      purpose: 'download',
+      ...(input.reviewedPrint
+        ? { expectedVersion: input.reviewedPrint.codeVersion }
+        : {}),
+    },
     ctx,
   )
   return {
@@ -102,5 +116,6 @@ export async function readPicturesThenReveal(
         : null,
     logo: logoBytes,
     qrAddress: revealed.publicUrl,
+    codeVersion: revealed.version,
   }
 }

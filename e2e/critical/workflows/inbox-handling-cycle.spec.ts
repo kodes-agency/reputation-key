@@ -20,7 +20,7 @@
 // server contract the manager history panel renders — so this journey stays
 // valid whether the panel is present or still landing.
 
-import type { Route } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
 import { test, expect } from '../../helpers/error-detection'
 import { expectPhoneLayout } from '../../helpers/phone-layout'
 import { signIn } from '../../helpers/auth'
@@ -41,7 +41,7 @@ import {
 } from '../../helpers/fixture-inbox-seeds'
 import { seedReview, seedMemberUserWithGrant } from '../../helpers/fixture-seeds'
 import { getInboxItemById } from '../../helpers/fixture-reads'
-import { callServerFn, callServerFnGet } from '../../helpers/server-fn'
+import { callServerFn, callServerFnGet, serverFnUrl } from '../../helpers/server-fn'
 import { waitFor } from '../../helpers/wait-for'
 
 const PREFIX = 'e2e-hc-'
@@ -62,6 +62,34 @@ const readHistory = (page: Parameters<typeof callServerFnGet>[0], inboxItemId: s
     data: { inboxItemId },
   })
 
+async function assignFeedback(
+  page: Page,
+  inboxItemId: string,
+  assignedToUserId: string | null = seed.managerUserId,
+) {
+  const current = await getInboxItemById(inboxItemId)
+  await callServerFn(page, {
+    file: 'src/contexts/reputation/server/inbox-item-actions.ts',
+    exportName: 'assignInboxItemFn',
+    data: {
+      inboxItemId,
+      assignedToUserId,
+      expectedCommandRevision: Number(current?.command_revision),
+    },
+  })
+}
+
+async function startFeedbackDecision(page: Page, message: string) {
+  await page.getByRole('button', { name: 'Mark as handled', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Mark feedback as handled' })
+  await dialog.getByRole('combobox').click()
+  await page.getByRole('option', { name: 'Follow-up completed' }).click()
+  const note = dialog.getByPlaceholder('Add context that will help other managers')
+  await note.fill(message)
+  const submit = dialog.getByRole('button', { name: 'Mark as handled' })
+  return { dialog, note, submit }
+}
+
 test.describe('Critical workflow: Inbox handling cycle journeys', () => {
   test.beforeEach(async () => {
     await cleanupE2ePrivateFeedback({
@@ -69,6 +97,161 @@ test.describe('Critical workflow: Inbox handling cycle journeys', () => {
       prefix: PREFIX,
     })
     await cleanupE2eData({ organizationId: seed.organizationId, prefix: PREFIX })
+  })
+
+  test('A refused feedback decision keeps the note for an explicit retry after assignment', async ({
+    page,
+  }) => {
+    const { inboxItemId } = await seedPrivateFeedbackInboxItem({
+      organizationId: seed.organizationId,
+      propertyId: seed.propertyId,
+      slug: `${PREFIX}retry-${e2eRunId}`,
+      body: 'Room key replacement at the desk',
+      rating: 2,
+    })
+    await signIn(page)
+    await assignFeedback(page, inboxItemId)
+    await page.goto(`/inbox?queue=mine&itemId=${inboxItemId}`)
+    const row = page.locator(`[data-inbox-list-row="${inboxItemId}"]`)
+    await expect(row).toBeVisible()
+    const message = 'Guest picked up the new key'
+    const { dialog, note, submit } = await startFeedbackDecision(page, message)
+    await assignFeedback(page, inboxItemId, null)
+    await submit.click()
+    await expect(row).toHaveCount(0)
+    await expect(
+      dialog.getByText(
+        'This item changed while you were working. Check it and try again.',
+      ),
+    ).toBeVisible()
+    await expect(note).toHaveValue(message)
+    expect(await getFeedbackHandlingOutcomes(inboxItemId)).toHaveLength(0)
+    await submit.click()
+    await expect(dialog).toHaveCount(0)
+    const outcomes = await getFeedbackHandlingOutcomes(inboxItemId)
+    expect(outcomes).toHaveLength(1)
+    expect(outcomes[0]?.internal_note).toBe(message)
+  })
+
+  test('A colleague’s new note is available before confirming the revised decision', async ({
+    page,
+  }) => {
+    const { inboxItemId } = await seedPrivateFeedbackInboxItem({
+      organizationId: seed.organizationId,
+      propertyId: seed.propertyId,
+      slug: `${PREFIX}note-retry-${e2eRunId}`,
+      body: 'Guest called about a bag',
+      rating: 2,
+    })
+    await signIn(page)
+    await page.goto(`/inbox?queue=feedback&itemId=${inboxItemId}`)
+    const { dialog, note, submit } = await startFeedbackDecision(page, 'Sent the bag')
+    const current = await getInboxItemById(inboxItemId)
+    const update = 'Keep this open until the courier confirms'
+    await callServerFn(page, {
+      file: 'src/contexts/reputation/server/inbox-item-actions.ts',
+      exportName: 'addInboxNoteFn',
+      data: {
+        inboxItemId,
+        text: update,
+        expectedCommandRevision: Number(current?.command_revision),
+      },
+    })
+    const pending = Promise.withResolvers<void>()
+    const path = serverFnUrl(
+      'src/contexts/reputation/server/inbox-item-queries.ts',
+      'getInboxNotesFn',
+    )
+    let reading = false
+    await page.route(`**${path}*`, async (route) => {
+      reading = true
+      await pending.promise
+      await route.continue()
+    })
+    try {
+      await submit.click()
+      await expect.poll(() => reading).toBe(true)
+      await expect(
+        dialog.getByText('This item changed. Waiting for the latest details.'),
+      ).toBeVisible()
+      await expect(submit).toBeDisabled()
+    } finally {
+      pending.resolve()
+    }
+    await expect(dialog.getByText(update)).toBeVisible()
+    await expect(submit).toBeEnabled()
+    await expect(note).toHaveValue('Sent the bag')
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    expect(await getFeedbackHandlingOutcomes(inboxItemId)).toHaveLength(0)
+  })
+
+  test('Back during a feedback decision cannot send the note to the other guest', async ({
+    page,
+  }) => {
+    const feedback = (name: string) =>
+      seedPrivateFeedbackInboxItem({
+        organizationId: seed.organizationId,
+        propertyId: seed.propertyId,
+        slug: `${PREFIX}back-${name}-${e2eRunId}`,
+        body: `${name} follow-up at the desk`,
+        rating: 2,
+      })
+    const first = await feedback('hills')
+    const second = await feedback('vale')
+    await signIn(page)
+    await page.goto(`/inbox?queue=feedback&itemId=${first.inboxItemId}`)
+    const mark = page.getByRole('button', { name: 'Mark as handled', exact: true })
+    await expect(mark).toBeVisible()
+    await page
+      .getByRole('button', { name: /Open feedback from/ })
+      .filter({ hasText: 'vale follow-up at the desk' })
+      .click()
+    await expect(page).toHaveURL(new RegExp(second.inboxItemId))
+    const thread = page.getByRole('region', { name: 'Conversation' })
+    await expect(thread).toContainText('vale follow-up at the desk')
+    const { dialog, note, submit } = await startFeedbackDecision(
+      page,
+      'Contact the desk about Vale',
+    )
+    const pending = Promise.withResolvers<void>()
+    const path = serverFnUrl(
+      'src/contexts/reputation/server/inbox-feedback-handling.ts',
+      'markFeedbackHandledFn',
+    )
+    let requests = 0
+    await page.route(`**${path}*`, async (route) => {
+      requests++
+      await pending.promise
+      await route.continue()
+    })
+    try {
+      await submit.click()
+      await expect.poll(() => requests).toBe(1)
+      // Another manager claims the item before the held decision arrives.
+      // The server returns a real revision conflict after Back.
+      await assignFeedback(page, second.inboxItemId)
+      await page.goBack()
+      await expect(page).toHaveURL(new RegExp(first.inboxItemId))
+      await expect(thread).toContainText('hills follow-up at the desk')
+      await expect(dialog).toHaveCount(0)
+      await expect(mark).toBeDisabled()
+    } finally {
+      pending.resolve()
+    }
+    await expect(
+      page
+        .getByText(
+          'Couldn’t confirm the outcome. Check the original feedback before trying again.',
+        )
+        .first(),
+    ).toBeVisible()
+    await expect(mark).toBeEnabled()
+    await mark.click()
+    await expect(note).toHaveValue('')
+    await expect(dialog.getByRole('alert')).toHaveCount(0)
+    expect(requests).toBe(1)
+    expect(await getFeedbackHandlingOutcomes(second.inboxItemId)).toHaveLength(0)
+    expect(await getFeedbackHandlingOutcomes(first.inboxItemId)).toHaveLength(0)
   })
 
   test('Google journey: unassigned → claim → assign → escalate → resolve → closed on Google → provider deletion reopens cycle 2', async ({

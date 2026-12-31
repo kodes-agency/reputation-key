@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { buildPortalPublicationSnapshot } from './portal-publication-snapshot.server'
 import { seedLegacySnapshot } from './portal-legacy-live-seed.test-fixtures'
+import { seedVerifiedPortalDestination } from './portal-working-copy-seed.test-fixtures'
 import {
   EDITED_AT,
   LIVE_DESTINATION,
@@ -119,6 +120,7 @@ describe.sequential('publishPortalChanges (real PostgreSQL, two tenants)', () =>
       await expect(
         wire().publish({ portalId: live.portal }, ctxOf(ORG_A)),
       ).resolves.toMatchObject({ outcome: 'published', version: 2 })
+      await seedVerifiedPortalDestination(getPool(), live.property, RELINKED_DESTINATION)
       await expect(
         wire({ destination: RELINKED_DESTINATION }).publish(
           { portalId: live.portal },
@@ -245,6 +247,7 @@ describe.sequential('publishPortalChanges (real PostgreSQL, two tenants)', () =>
 
   it('republishes a draft that matches the live content when the Property destination was relinked', async () => {
     const live = await seedReady(ORG_A)
+    await seedVerifiedPortalDestination(getPool(), live.property, RELINKED_DESTINATION)
 
     const result = await wire({ destination: RELINKED_DESTINATION }).publish(
       { portalId: live.portal },
@@ -273,6 +276,33 @@ describe.sequential('publishPortalChanges (real PostgreSQL, two tenants)', () =>
     await expect(
       wire().publish({ portalId: live.portal }, ctxOf(ORG_A)),
     ).resolves.toMatchObject({ outcome: 'published', version: 2 })
+  })
+
+  it('keeps the previous activation and pending edits if Google disconnects after review', async () => {
+    const live = await seedReady(ORG_A)
+    await openChanges(live, 1)
+    const before = await activationsOf(live)
+    await expectPublishRefused(live, 'revision_conflict', {
+      wrapStore: (store) => ({
+        ...store,
+        republishPortal: async (command) => {
+          await getPool().query(
+            `UPDATE properties SET google_review_destination_state = 'unavailable',
+              google_review_uri = NULL, google_review_destination_retrieved_at = NULL,
+              google_review_destination_source_epoch = NULL, google_review_destination_profile_version = NULL
+             WHERE id = $1`,
+            [live.property],
+          )
+          return store.republishPortal(command)
+        },
+      }),
+    })
+    expect(await activationsOf(live)).toEqual(before)
+    const pending = await getPool().query(
+      'SELECT resolved_at FROM portal_pending_content_changes WHERE portal_id = $1',
+      [live.portal],
+    )
+    expect(pending.rows).toEqual([{ resolved_at: null }])
   })
 
   it('treats a live version of the earlier design as a pending change', async () => {

@@ -45,6 +45,7 @@ describe('inbox repository — detail view', () => {
         getReviewSnippetById: async (): Promise<ReviewSnippetResult> => ({
           status: 'available',
           snippet: {
+            sourceRevision: 4,
             reviewerName: 'Мария',
             text: 'Хотелът беше чист и уютен, а закуската беше много вкусна.',
             translatedText:
@@ -60,6 +61,7 @@ describe('inbox repository — detail view', () => {
 
     const detail = await translatedRepo.findDetailById(item.id, ORG_A)
     expect(detail!.reviewContentStatus).toBe('available')
+    expect(detail!.item.reviewSourceRevision).toBe(4)
     expect(detail!.reviewText).toBe(
       'Хотелът беше чист и уютен, а закуската беше много вкусна.',
     )
@@ -82,6 +84,7 @@ describe('inbox repository — detail view', () => {
         getReviewSnippetById: async (): Promise<ReviewSnippetResult> => ({
           status: 'available',
           snippet: {
+            sourceRevision: 1,
             reviewerName: 'Jane',
             text: 'Wonderful stay.',
             translatedText: null,
@@ -150,6 +153,7 @@ describe('inbox repository — detail view', () => {
   const availableWithRating = (rating: number | null): ReviewSnippetResult => ({
     status: 'available',
     snippet: {
+      sourceRevision: 1,
       reviewerName: 'Jane',
       text: 'Wonderful stay.',
       translatedText: null,
@@ -292,6 +296,7 @@ describe('inbox repository — live content lookup (BQC-1.2)', () => {
             [
               srcId,
               {
+                sourceRevision: 8,
                 text: 'Live text',
                 translatedText: null,
                 reviewerName: 'Live Reviewer',
@@ -309,6 +314,7 @@ describe('inbox repository — live content lookup (BQC-1.2)', () => {
     expect(result.items).toHaveLength(1)
     expect(result.items[0]!.rating).toBe(5)
     expect(result.items[0]!.snippet).toBe('Live text')
+    expect(result.items[0]!.reviewSourceRevision).toBe(8)
     expect(result.items[0]!.reviewerName).toBe('Live Reviewer')
     expect(result.items[0]!.reviewLanguageCode).toBe('en')
     expect(result.items[0]!.contentAvailability).toBe('text')
@@ -326,6 +332,7 @@ describe('inbox repository — live content lookup (BQC-1.2)', () => {
             [
               sourceId,
               {
+                sourceRevision: 1,
                 text: null,
                 translatedText: null,
                 reviewerName: null,

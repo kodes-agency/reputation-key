@@ -4,7 +4,7 @@
 // real table shape. The inviter is a LEFT join because the name is display
 // data — an invitation whose inviter is gone still reads.
 
-import { and, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { Database } from '#/shared/db/index'
 import { invitation, organization, user as userTable } from '#/shared/db/schema/auth'
@@ -80,6 +80,8 @@ export const createInvitationReadModel = (db: Database): InvitationReadModel => 
         .where(
           and(
             eq(invitation.organizationId, orgId as string),
+            // Staff invitations belong to their participation and personal code.
+            isNull(invitation.staffParticipationId),
             inArray(invitation.status, ['pending', 'expired']),
           ),
         )

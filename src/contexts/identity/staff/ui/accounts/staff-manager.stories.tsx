@@ -121,7 +121,9 @@ export const StaffPage: Story = {
     const ui = within(canvasElement)
     expect(ui.getByText('Ana Jones')).toBeVisible()
     expect(
-      ui.getByRole('switch', { name: "Show staff each other's scans" }),
+      ui.getByRole('switch', {
+        name: 'Show staff at this property each other’s scan counts',
+      }),
     ).not.toBeChecked()
   },
 }

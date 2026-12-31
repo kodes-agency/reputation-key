@@ -149,11 +149,11 @@ describe('the sidebar look', () => {
   )
   const row = /<button [^>]*data-slot="sidebar-menu-button"[^>]*>/u.exec(html)?.[0]
 
-  it('marks the current row with the accent-muted fill, a semibold label and an accent icon', () => {
+  it('marks the current row with the selected fill, a semibold label and the active icon ink', () => {
     for (const className of [
       'data-[active=true]:bg-sidebar-accent',
       'data-[active=true]:font-semibold',
-      '[&amp;_svg]:text-(--accent)',
+      'data-[active=true]:[&amp;_svg]:text-sidebar-accent-foreground',
       'text-sidebar-foreground',
     ]) {
       expect(row).toContain(className)

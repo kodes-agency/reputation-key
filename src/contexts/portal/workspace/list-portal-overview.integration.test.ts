@@ -90,6 +90,9 @@ const setup = (
   const countOpenPendingContentChanges = vi.fn<
     ListPortalOverviewDeps['publicationRepo']['countOpenPendingContentChanges']
   >(async () => sources.pending ?? [])
+  const listPortalsWithChangedDestination = vi.fn<
+    ListPortalOverviewDeps['publicationRepo']['listPortalsWithChangedDestination']
+  >(async () => new Set<PortalId>())
   const listGroupsForPortals = vi.fn<
     ListPortalOverviewDeps['portalGroupRepo']['listGroupsForPortals']
   >(async () => sources.groups ?? [])
@@ -105,7 +108,10 @@ const setup = (
   const useCase = listPortalOverview({
     portalRepo,
     portalHealthRepo: { listCurrentForPortals },
-    publicationRepo: { countOpenPendingContentChanges },
+    publicationRepo: {
+      countOpenPendingContentChanges,
+      listPortalsWithChangedDestination,
+    },
     portalGroupRepo: { listGroupsForPortals },
     managerRepo: { listActiveForPortals },
     portalTokenRepo: { findResolvableSummariesForPortals },
@@ -119,6 +125,7 @@ const setup = (
     reads: {
       listCurrentForPortals,
       countOpenPendingContentChanges,
+      listPortalsWithChangedDestination,
       listGroupsForPortals,
       listActiveForPortals,
       findResolvableSummariesForPortals,

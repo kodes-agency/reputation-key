@@ -8,10 +8,8 @@ import {
 } from '@tanstack/react-query'
 import { can } from '#/shared/domain/permissions'
 import { isBetaInteractiveRole } from '#/shared/domain/beta-interactive-role'
-import {
-  getGoalListProgress,
-  listGoalPrograms,
-} from '#/contexts/reporting/server/goal-programs'
+import { listGoalPrograms } from '#/contexts/reporting/server/goal-programs'
+import { goalsLiveQuery } from './-portal-goal-progress'
 import { listPortalGroups } from '#/contexts/portal/server/portal-groups'
 import { listPortals } from '#/contexts/portal/server/portals'
 import type { GoalSubject } from '#/contexts/reporting/public-api'
@@ -27,13 +25,14 @@ import { PortalGoalResultsLinks } from '#/contexts/reporting/monthly-goals/ui/po
 import { usePermissions } from '#/shared/hooks/usePermissions'
 import { goalForResult, resolveGoalForResult } from './-goal-for-result'
 import { RatingGoalPanel } from './-rating-goal-panel'
-import { PortalGoalExtras } from '../../../../../contexts/reporting/monthly-goals/ui/portal-goal-extras'
+import { PortalGoalTable } from '#/contexts/reporting/monthly-goals/ui/portal-goal-table'
+import { goalsCalendar } from '#/contexts/reporting/monthly-goals/ui/portal-goal-table-view'
+import { useServedNow } from '#/components/hooks/served-clock'
+import { hasFailed, isRetrying } from '#/components/hooks/is-retrying'
 import { PortalGoalPanel } from './-portal-goal-panel'
 import { PortalGoalAddDoor } from './-portal-goal-add-host'
 import { focusPortalGoalCardTitle } from '../../../../../contexts/reporting/monthly-goals/ui/portal-goal-sheet-host'
 import { goalListSearchSchema } from './-goal-list-search'
-
-const EXTRAS_SHOWN = 5
 
 const goalsQuery = (propertyId: string) =>
   queryOptions({
@@ -64,13 +63,6 @@ const goalResultQuery = (
     staleTime: 30_000,
   })
 }
-// Read progress separately so a slow figure does not block the goal list.
-const goalsLiveQuery = (propertyId: string) =>
-  queryOptions({
-    queryKey: goalKeys.listProgress(propertyId),
-    queryFn: () => getGoalListProgress({ data: { propertyId } }),
-    staleTime: 30_000,
-  })
 const subjectNamesQuery = (propertyId: string) =>
   queryOptions({
     queryKey: portalKeys.goalSubjectNames(propertyId),
@@ -125,7 +117,8 @@ function GoalsRoute() {
   const { data } = useSuspenseQuery(goalsQuery(propertyId))
   const { data: subjectNames } = useSuspenseQuery(subjectNamesQuery(propertyId))
   const live = useQuery({ ...goalsLiveQuery(propertyId), retry: false })
-  const liveByProgram = new Map(live.data?.goals.map((goal) => [goal.programId, goal]))
+  const now = useServedNow()
+  const calendar = goalsCalendar(now, propData.property.timezone)
   const resultGoal = useQuery({
     ...goalResultQuery(propertyId, result, queryClient),
     enabled: result !== undefined,
@@ -144,7 +137,6 @@ function GoalsRoute() {
     )
   }
   // The URL view affects only Google goals; ended Portal goals have their own page.
-  const goals = data.programs.filter(({ program }) => program.status !== 'ended')
   const subjectName = (subject: GoalSubject) =>
     goalAssignmentSubjectLabel(
       subject,
@@ -156,60 +148,73 @@ function GoalsRoute() {
   return (
     <PageShell tier="dashboard">
       <PageHeader
-        title="Goals"
-        description="Your Google rating goal and your monthly portal goal."
+        title={calendar.title}
+        meta={calendar.meta}
+        actions={
+          <>
+            {canDo('goal.update') ? (
+              <PortalGoalResultsLinks
+                header
+                propertyId={propertyId}
+                programs={data.programs}
+              />
+            ) : null}
+            {canDo('goal.create') ? (
+              <PortalGoalAddDoor
+                propertyId={propertyId}
+                focusTitle={focusPortalGoalCardTitle}
+              />
+            ) : null}
+          </>
+        }
         breadcrumbs={trailCrumbs(
           'property',
           { propertyId, propertyName: propData.property.name },
           NAV_LABEL.goals,
         )}
       />
-      {/* The Google rating goal first, with its own tabs, apart from the Portal goals: no shared numbers. */}
-      <RatingGoalPanel
-        propertyId={propertyId}
-        timezone={propData.property.timezone}
-        view={view}
-        hasPortals={subjectNames.portals.length > 0}
-        portalNextStep={portalNextStepOf(subjectNames.portals)}
-        startOnArrival={start !== undefined}
-        // Answered once: off the address, so a reload or Back does not open it again.
-        onArrivalHandled={() =>
-          void navigate({
-            search: (prev) => ({ ...prev, start: undefined }),
-            replace: true,
-          })
-        }
-      />
-      {/* Apart from the Google section above: no shared numbers. */}
+
       <PortalGoalPanel
         propertyId={propertyId}
+        overview={{
+          propertyName: propData.property.name,
+          rating: (
+            <RatingGoalPanel
+              propertyId={propertyId}
+              timezone={propData.property.timezone}
+              view={view}
+              hasPortals={subjectNames.portals.length > 0}
+              portalNextStep={portalNextStepOf(subjectNames.portals)}
+              startOnArrival={start !== undefined}
+              // Answered once: off the address, so a reload or Back does not open it again.
+              onArrivalHandled={() =>
+                void navigate({
+                  search: (prev) => ({ ...prev, start: undefined }),
+                  replace: true,
+                })
+              }
+            />
+          ),
+        }}
         extras={(monthlyGoalId) => (
-          <PortalGoalExtras
+          <PortalGoalTable
+            failure={
+              hasFailed(live)
+                ? { onRetry: () => void live.refetch(), retrying: isRetrying(live) }
+                : undefined
+            }
             propertyId={propertyId}
-            goals={goals}
+            goals={data.programs}
             monthlyGoalId={monthlyGoalId}
-            live={{
-              byProgram: liveByProgram,
-              loading: live.isLoading,
-              failed: live.isError,
-            }}
+            month={calendar.month}
+            now={now}
+            timezone={propData.property.timezone}
             subjectName={subjectName}
-            limit={EXTRAS_SHOWN}
+            progress={
+              live.isLoading ? undefined : live.isError ? [] : (live.data?.goals ?? [])
+            }
           />
         )}
-        results={
-          canDo('goal.update') ? (
-            <PortalGoalResultsLinks propertyId={propertyId} programs={data.programs} />
-          ) : null
-        }
-        footer={
-          canDo('goal.create') ? (
-            <PortalGoalAddDoor
-              propertyId={propertyId}
-              focusTitle={focusPortalGoalCardTitle}
-            />
-          ) : null
-        }
       />
     </PageShell>
   )

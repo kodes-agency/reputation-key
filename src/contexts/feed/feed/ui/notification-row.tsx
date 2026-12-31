@@ -10,7 +10,7 @@
 // notification opens what it is about and marks it read. It used to carry a
 // filled button of its own as well, so every visible row was a call to action
 // and the bell fitted two and a half of them. The row menu is its one sibling
-// control, shown on hover and focus (always on a touch screen), so nothing
+// control, visible on both mouse and touch screens, so nothing
 // interactive is nested inside another interactive element.
 //
 // The link's name is one sentence for a screen reader — the full title, the
@@ -18,7 +18,7 @@
 // description.
 
 import { createElement } from 'react'
-import { CircleCheck } from 'lucide-react'
+import { ArrowRight, CircleCheck } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { cn } from '#/shared/class-names/utils'
 import { notificationLink, type NotificationView } from '#/contexts/feed/public-api'
@@ -47,7 +47,7 @@ type Props = Readonly<{
 
 const TONE_ICON_CLASS: Readonly<Record<NotificationRowTone, string>> = {
   critical: 'text-negative',
-  'needs-you': 'text-foreground',
+  'needs-you': 'text-link',
   update: 'text-muted-foreground',
   done: 'text-positive',
 }
@@ -82,7 +82,10 @@ export function NotificationRow({
       data-notification-state={
         view.tone === 'done' ? 'done' : view.isUnread ? 'unread' : 'read'
       }
-      className="group flex items-start rounded-lg transition-colors hover:bg-accent/40 focus-within:bg-accent/40"
+      className={cn(
+        'group flex items-start rounded-lg transition-colors hover:bg-accent/60 focus-within:bg-accent/60',
+        view.tone === 'critical' && 'bg-negative/5',
+      )}
     >
       {/*
         `notificationLink` returns the typed `{ path, search }` pair — never
@@ -101,9 +104,21 @@ export function NotificationRow({
         onClick={() => actions.onActivate(notification)}
         className="flex min-w-0 flex-1 gap-3 rounded-lg py-2.5 pl-3 outline-none max-md:min-h-(--control-touch) focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
-        <span aria-hidden="true" className="relative mt-0.5 flex size-4 shrink-0">
+        <span
+          aria-hidden="true"
+          className={cn(
+            'relative flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted',
+            view.tone === 'critical' && 'bg-card',
+            view.tone === 'needs-you' && 'bg-accent',
+          )}
+        >
           {view.isUnread && (
-            <span className="absolute -left-2.5 top-1.5 size-1.5 rounded-full bg-primary" />
+            <span
+              className={cn(
+                'absolute -top-0.5 -right-0.5 size-2 rounded-full ring-2 ring-card',
+                view.tone === 'critical' ? 'bg-negative' : 'bg-link',
+              )}
+            />
           )}
           {createElement(icon, { className: cn('size-4', TONE_ICON_CLASS[view.tone]) })}
         </span>
@@ -127,6 +142,17 @@ export function NotificationRow({
               {view.detail}
             </span>
           )}
+          {(view.tone === 'needs-you' || view.tone === 'critical') && (
+            <span
+              aria-hidden="true"
+              className={cn(
+                'mt-1 inline-flex items-center gap-1 text-xs font-medium text-link',
+                view.tone === 'critical' && 'text-negative',
+              )}
+            >
+              {view.actionLabel} <ArrowRight className="size-3" />
+            </span>
+          )}
         </span>
         <time
           dateTime={stamp.toISOString()}
@@ -136,7 +162,7 @@ export function NotificationRow({
           {formatCompactTime(stamp, format)}
         </time>
       </Link>
-      <span className="shrink-0 py-2 pr-1.5 pl-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 has-[[data-state=open]]:opacity-100 pointer-coarse:opacity-100">
+      <span className="shrink-0 py-2 pr-1.5 pl-1">
         <NotificationRowMenu
           notification={notification}
           categoryInSentence={categoryInSentence(notification.category)}

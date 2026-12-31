@@ -7,6 +7,8 @@
 // pre-existing acceptInvitation transaction) and the outbox_events fact in one
 // PostgreSQL transaction.
 
+import type { AuthContext } from '#/shared/domain/auth-context'
+import type { InvitationReplacement } from './invitation.contracts'
 import type { InvitationId, OrganizationId, UserId } from '#/shared/domain/ids'
 import type {
   IdentityInvitationAccepted,
@@ -53,6 +55,7 @@ export type ValidateInvitationRegistrationCommand = Readonly<{
  * invite proceeds. Refusals record NO fact.
  */
 export type InviteMemberCommand = Readonly<{
+  replacement?: Readonly<{ target: InvitationReplacement; actor: AuthContext }>
   invitationId: InvitationId
   organizationId: OrganizationId
   email: string
@@ -150,8 +153,11 @@ export type ChangeMemberRoleCommand = Readonly<{
   /** The requesting AccountAdmin: they must still be one when it commits. */
   actorUserId: string
   memberId: string
-  /** Beta interactive Better Auth role persisted on the member row ('owner'|'admin'). */
+  /** Exact stored role seen before the transaction, including unsupported tokens. */
+  expectedRawRole: string
+  /** The member role requires a live staff pass. A manager needs selected properties. */
   newRole: string
+  propertyIds?: ReadonlyArray<string>
   event: IdentityMemberRoleChanged
 }>
 

@@ -1,19 +1,57 @@
-import { and, asc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, lte, notExists, or, sql } from 'drizzle-orm'
 import type { Database } from '#/shared/db'
 import { googleImportItems, googleImports } from '#/shared/db/schema/google-import.schema'
+import { member } from '#/shared/db/schema/auth'
+import { permissionVersion } from '#/shared/db/schema/dac.schema'
 import type {
   GoogleImportLifecycleScope,
   GoogleImportStore,
 } from './import-store.port.server'
 import { assertLifecycleSweepLimit } from './import-store-helpers.server'
 
-function lifecycleScopePredicate(scope: GoogleImportLifecycleScope) {
-  const tenant = eq(googleImportItems.organizationId, scope.organizationId)
+function lifecycleScopePredicate(db: Database, scope: GoogleImportLifecycleScope) {
+  const tenant = and(
+    eq(googleImports.organizationId, scope.organizationId),
+    eq(googleImportItems.organizationId, scope.organizationId),
+  )
   switch (scope.kind) {
-    case 'user':
-      return and(tenant, eq(googleImports.initiatedBy, scope.userId))
+    case 'user': {
+      const currentAdmin = db
+        .select({ id: member.id })
+        .from(member)
+        .innerJoin(
+          permissionVersion,
+          eq(permissionVersion.organizationId, member.organizationId),
+        )
+        .where(
+          and(
+            eq(member.organizationId, scope.organizationId),
+            eq(permissionVersion.organizationId, scope.organizationId),
+            eq(member.userId, scope.userId),
+            eq(member.role, 'owner'),
+            eq(permissionVersion.version, googleImportItems.expectedPermissionVersion),
+          ),
+        )
+      // Rejoining cannot revive prior imports. Keep only the current admin's
+      // generation. A scrubbed sibling has no authority and cannot fence its parent.
+      return and(
+        tenant,
+        eq(googleImports.initiatedBy, scope.userId),
+        isNotNull(googleImportItems.expectedPermissionVersion),
+        notExists(currentAdmin),
+      )
+    }
     case 'connection':
-      return and(tenant, eq(googleImportItems.connectionId, scope.connectionId))
+      return and(
+        tenant,
+        eq(googleImportItems.connectionId, scope.connectionId),
+        scope.throughLifecycleVersion === undefined
+          ? undefined
+          : lte(
+              googleImportItems.expectedConnectionLifecycleVersion,
+              scope.throughLifecycleVersion,
+            ),
+      )
     case 'request':
       return and(tenant, eq(googleImports.id, scope.importJobId))
   }
@@ -62,7 +100,9 @@ export function createImportLifecycleStore(
             eq(googleImportItems.importId, googleImports.id),
           ),
         )
-        .where(and(lifecycleScopePredicate(scope), eq(googleImports.deletionFence, 0)))
+        .where(
+          and(lifecycleScopePredicate(db, scope), eq(googleImports.deletionFence, 0)),
+        )
         .orderBy(asc(googleImports.id))
         .limit(limit)
     },
@@ -105,7 +145,7 @@ export function createImportLifecycleStore(
             eq(googleImports.id, googleImportItems.importId),
           ),
         )
-        .where(and(lifecycleScopePredicate(scope), lifecycleAuthorityPresent))
+        .where(and(lifecycleScopePredicate(db, scope), lifecycleAuthorityPresent))
         .orderBy(asc(googleImportItems.createdAt), asc(googleImportItems.id))
         .limit(limit)
       return rows.map((row) => ({
@@ -130,7 +170,12 @@ export function createImportLifecycleStore(
         .set({
           connectionId: null,
           existingPropertyId: null,
-          destinationPropertyId: null,
+          // Receipt reconciliation (or a worker racing cancellation) can
+          // have completed this item since the batch was read.
+          destinationPropertyId: sql`case
+              when ${googleImportItems.status} in ('imported', 'relinked', 'already_exists')
+              then ${googleImportItems.destinationPropertyId}
+              else null end`,
           providerAccountSuffix: null,
           providerLocationSuffix: null,
           googleReviewUri: null,

@@ -7,6 +7,8 @@ const unavailable = async (): Promise<never> => {
 /** Staff bindings for builds that never reach a staff account operation. */
 export const unavailableStaffAccountBindings: StaffAccountBindings = {
   authorizeProperty: unavailable,
+  archivePendingPass: unavailable,
+  requirePublishedPersonalPortal: unavailable,
   portals: {
     archiveForMemberDeparture: unavailable,
     rename: unavailable,

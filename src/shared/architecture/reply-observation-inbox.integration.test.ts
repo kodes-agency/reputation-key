@@ -1,8 +1,26 @@
 import { reviewOpeningAnchor } from '#/contexts/reputation/inbox/review-opening-anchor.test-fixtures'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { seedReply } from '#/contexts/reputation/replies/reply-seed.test-fixtures'
+import { makeReply } from '#/contexts/reputation/replies/reply-repository.test-fixtures'
+import { createReplyRepository } from '#/contexts/reputation/replies/reply-repository.server'
+import { createGoogleReplyObservationStore } from '#/contexts/reputation/publication/google-reply-observation-store.server'
+import { createEligibleGoogleReplyReads } from '#/contexts/reputation/reviews/eligible-reads.server'
+import { createReplyLookupAdapter } from '#/contexts/reputation/inbox/reply-lookup.adapter.server'
+import { getInboxItems } from '#/contexts/reputation/inbox/get-inbox-items.server'
+import { getInboxQueueCounts } from '#/contexts/reputation/inbox/get-inbox-queue-counts.server'
+import { itemMatchesQueue } from '#/contexts/reputation/inbox/ui/page/inbox-queues'
+import { userId } from '#/shared/domain/ids'
 import { replyScopeEffects } from '#/contexts/reputation/public-api'
 import { eraseReviewSourceContent } from '#/contexts/reputation/content/store.server'
-import { handleInboxReplyObserved } from '#/contexts/reputation/inbox/outbox-consumers.server'
+import { createReviewRepository } from '#/contexts/reputation/reviews/review-repository.server'
+import { reviewSourceTransitioned } from '#/contexts/reputation/domain/review-events'
+import {
+  handleInboxReplyObserved,
+  handleInboxReviewSourceTransitioned,
+} from '#/contexts/reputation/inbox/outbox-consumers.server'
+import type { ConsumerEvent } from '#/shared/outbox'
+import { recordOutboxFact } from '#/shared/testing/outbox-fact-fixture'
+import { contentExpiresAtFromFetch } from '#/shared/domain/source-content-policy'
 import { getDb } from '#/shared/db'
 import {
   useReplyObservationSuite,
@@ -37,6 +55,97 @@ import {
 describe.sequential('Inbox provider-observation authority (real PostgreSQL)', () => {
   const suite = useReplyObservationSuite()
   const live = observation()
+
+  describe('queues after a RepKey publication', () => {
+    afterEach(async () => {
+      await suite.pool.query('DELETE FROM replies WHERE review_id = $1', [REVIEW])
+    })
+
+    it.each(['removal', 'guest edit'])(
+      'returns a review to Needs reply after %s',
+      async (reason) => {
+        const item = await seed()
+        const clock = () => OBSERVED_AT
+        const db = getDb()
+        const published = makeReply({
+          reviewId: REVIEW,
+          organizationId: ORG,
+          source: 'internal',
+          status: 'published',
+          publicationState: 'published',
+          publishedAt: OBSERVED_AT,
+        })
+        await seedReply(db, published, OBSERVED_AT)
+        const replyLookup = createReplyLookupAdapter({
+          ...createReplyRepository(db, clock),
+          ...createEligibleGoogleReplyReads({
+            googleReplyObservations: createGoogleReplyObservationStore(db),
+            clock,
+          }),
+        })
+        const manager = {
+          organizationId: ORG,
+          userId: userId('queue-manager'),
+          role: 'AccountAdmin',
+        } as const
+        const deps = {
+          repo: consumerDeps().inboxRepo,
+          replyLookup,
+          staffPublicApi: {
+            getAccessiblePropertyIds: async () => null,
+            getAssignedPortals: async () => [],
+          },
+        }
+        const counts = getInboxQueueCounts(deps)
+        const list = getInboxItems({
+          ...deps,
+          viewRepo: {
+            getLastInboxView: async () => null,
+            stampLastInboxView: async () => OBSERVED_AT,
+          },
+          clock,
+        })
+
+        // The first confirmation is still waiting for its closing event.
+        await expect(counts({}, manager)).resolves.toMatchObject({ waiting: 1, reply: 0 })
+        await insertObservation(live)
+        await seedDeliveryEvent(EVENT_LIVE)
+        await applyObservation(item, EVENT_LIVE, live)
+        if (reason === 'removal') {
+          const deleted = observation({
+            revision: 2,
+            state: 'absent',
+            change: 'deleted',
+            resolution: 'absent',
+            provenance: 'none',
+          })
+          await insertObservation(deleted)
+          await seedDeliveryEvent(EVENT_DELETED)
+          await applyObservation(item, EVENT_DELETED, deleted)
+        } else {
+          await insertMaterialRevision(2)
+          await openMaterialRevisionCycle(consumerDeps(), 2)
+        }
+
+        // Both reopens have the same timestamp as publication in this fixture.
+        await expect(counts({}, manager)).resolves.toMatchObject({ waiting: 0, reply: 1 })
+        expect(
+          (await list({ filters: {}, queue: 'waiting' }, manager)).items,
+        ).toHaveLength(0)
+        const { items } = await list({ filters: {}, queue: 'reply' }, manager)
+        expect(items.map((row) => row.sourceId)).toEqual([REVIEW])
+        expect(itemMatchesQueue(items[0]!, 'reply', undefined)).toBe(true)
+        expect(itemMatchesQueue(items[0]!, 'waiting', undefined)).toBe(false)
+        await expect(
+          replyLookup.getEffectiveReplyByReviewId(REVIEW, ORG),
+        ).resolves.toMatchObject({
+          status: 'published',
+          publishedBeforeReopen: true,
+          ...(reason === 'removal' && { googleReplyAbsent: true }),
+        })
+      },
+    )
+  })
 
   it('closes once from the exact current live observation and a replay cannot re-close', async () => {
     const item = await seed()
@@ -379,6 +488,176 @@ describe.sequential('Inbox provider-observation authority (real PostgreSQL)', ()
       [ITEM],
     )
     expect(cycles.rows[0].n).toBe(1)
+  })
+
+  describe('a deleted Google answer when the same review returns after erasure', () => {
+    const scope = {
+      organizationId: ORG,
+      propertyId: PROPERTY,
+      reviewId: REVIEW,
+      sourceEpoch: 0,
+    }
+
+    async function readGoogle(generation: number, at: Date, text: string | null = null) {
+      return createGoogleReplyObservationStore(getDb()).record({
+        ...scope,
+        materialReviewRevision: 1,
+        source: 'provider_snapshot',
+        observationKey: String(generation).repeat(64),
+        readGeneration: generation,
+        observedText: text,
+        providerUpdatedAt: null,
+        observedAt: at,
+        contentExpiresAt: contentExpiresAtFromFetch(at),
+      })
+    }
+
+    async function replyEvents() {
+      const { rows } = await suite.pool.query<ConsumerEvent>(
+        `SELECT id AS "eventId", event_type AS "eventType", event_version AS "eventVersion",
+                payload, organization_id AS "organizationId", property_id AS "propertyId",
+                source_context AS "sourceContext", source_aggregate_id AS "sourceAggregateId"
+           FROM outbox_events WHERE organization_id = $1 AND event_type = 'review.reply.observed'
+          ORDER BY (payload->>'observationRevision')::int`,
+        [ORG],
+      )
+      return rows
+    }
+
+    async function restoreAfterDeletion(delivered: boolean) {
+      await seed()
+      // Give the fixture's legacy Review a comparison baseline before erasure.
+      await suite.pool.query(
+        "UPDATE reviews SET material_normalization_version = 'legacy-unverified-v0' WHERE id = $1",
+        [REVIEW],
+      )
+      const db = getDb()
+      const reviews = createReviewRepository(
+        db,
+        () => OBSERVED_AT,
+        undefined,
+        replyScopeEffects,
+      )
+      const original = await reviews.findById(REVIEW, ORG)
+      if (!original) throw new Error('Missing seeded Review')
+      const review = await reviews.upsert(original)
+      await readGoogle(1, OBSERVED_AT, 'Thank you for staying.')
+      await handleInboxReplyObserved(consumerDeps(), (await replyEvents())[0]!)
+      await readGoogle(2, new Date(OBSERVED_AT.getTime() + 1000))
+      const deleted = (await replyEvents())[1]!
+      expect(deleted.payload).toMatchObject({ change: 'deleted', observationRevision: 2 })
+      if (delivered) await handleInboxReplyObserved(consumerDeps(), deleted)
+
+      await db.transaction(async (tx) => {
+        expect(
+          await eraseReviewSourceContent(
+            tx,
+            {
+              ...scope,
+              expectedSourceRevision: 1,
+              state: 'provider_deleted',
+            },
+            replyScopeEffects,
+          ),
+        ).toBe(true)
+      })
+      const {
+        rows: [erased],
+      } = await suite.pool.query<{ at: Date }>(
+        'SELECT source_content_erased_at AS at FROM reviews WHERE id = $1',
+        [REVIEW],
+      )
+      const removal = reviewSourceTransitioned({
+        ...scope,
+        sourceRevision: 1,
+        analysisSequence: review.analysisSequence,
+        change: 'provider_deleted',
+        occurredAt: erased!.at,
+      })
+      await recordOutboxFact(db, removal)
+      await expect(
+        handleInboxReviewSourceTransitioned(consumerDeps(), {
+          ...scope,
+          eventId: removal.eventId,
+          eventType: removal._tag,
+          eventVersion: 1,
+          payload: removal,
+          sourceContext: 'review',
+          sourceAggregateId: REVIEW,
+        }),
+      ).resolves.toEqual({ status: 'applied' })
+
+      const at = new Date(erased!.at.getTime() + 1000)
+      const restored = await reviews.upsert(
+        {
+          ...review,
+          lastFetchedAt: at,
+          contentExpiresAt: contentExpiresAtFromFetch(at),
+        },
+        at,
+      )
+      expect(restored.sourceRevision).toBe(1)
+      expect(await readGoogle(3, at)).toMatchObject({ observationRevision: 3 })
+      return { deleted, at }
+    }
+
+    async function currentCycle() {
+      const { rows } = await suite.pool.query(
+        `SELECT status, current_cycle_number, opened_reason, opened_at
+           FROM inbox_items item JOIN inbox_handling_cycles cycle
+             ON cycle.inbox_item_id = item.id AND cycle.cycle_number = item.current_cycle_number
+          WHERE item.id = $1`,
+        [ITEM],
+      )
+      return rows[0]
+    }
+
+    it('reopens once on current absence when delivery of the deletion stalled', async () => {
+      const { deleted, at } = await restoreAfterDeletion(false)
+      await expect(handleInboxReplyObserved(consumerDeps(), deleted)).resolves.toEqual({
+        status: 'obsolete',
+      })
+      expect(await currentCycle()).toMatchObject({
+        status: 'closed',
+        current_cycle_number: '1',
+      })
+      const current = (await replyEvents())[2]!
+      expect(current.payload).toMatchObject({ change: 'deleted', observationRevision: 3 })
+      await handleInboxReplyObserved(consumerDeps(), current)
+      await handleInboxReplyObserved(consumerDeps(), current)
+      expect(await currentCycle()).toMatchObject({
+        status: 'open',
+        current_cycle_number: '2',
+        opened_reason: 'provider_reply_deleted',
+        opened_at: at,
+      })
+    })
+
+    it('keeps the later source closure when deletion already reopened the work', async () => {
+      await restoreAfterDeletion(true)
+      const current = (await replyEvents())[2]!
+      await expect(handleInboxReplyObserved(consumerDeps(), current)).resolves.toEqual({
+        status: 'applied',
+      })
+      expect(await currentCycle()).toMatchObject({
+        status: 'closed',
+        current_cycle_number: '2',
+        opened_reason: 'provider_reply_deleted',
+      })
+    })
+
+    it('ignores the restored deletion if a newer answer has appeared', async () => {
+      const { at } = await restoreAfterDeletion(false)
+      const current = (await replyEvents())[2]!
+      await readGoogle(4, new Date(at.getTime() + 1000), 'A new answer.')
+      await expect(handleInboxReplyObserved(consumerDeps(), current)).resolves.toEqual({
+        status: 'obsolete',
+      })
+      expect(await currentCycle()).toMatchObject({
+        status: 'closed',
+        current_cycle_number: '1',
+      })
+    })
   })
 
   it('retries an exact current observation until its earlier review.created is projected', async () => {

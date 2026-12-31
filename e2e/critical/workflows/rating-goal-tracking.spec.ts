@@ -145,6 +145,10 @@ async function expectClimbCard(page: Page, propertyId: string): Promise<void> {
   await expect(
     card.getByRole('heading', { level: 2, name: 'Google rating goal' }),
   ).toBeVisible()
+  if (new URL(page.url()).pathname.endsWith('/goals')) {
+    await waitForHydration(page)
+    await clickWhenReady(card.getByRole('button', { name: 'Review plan' }))
+  }
   await expect(card.getByText('2 new reviews to 4.0', { exact: true })).toBeVisible()
   // The ruler is a picture named by one sentence; Google's number leads, never the exact average.
   await expect(card.getByRole('img', { name: RULER_NAME, exact: true })).toBeVisible()

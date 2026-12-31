@@ -2,10 +2,6 @@
 // "Avela Resort" with portals that follow the look, portals with their own photo
 // or colours, and two that have all of it. The page, its media and its batch
 // stories all draw this one Property.
-// Story data for a Property whose portals have parts of their own (ADR 0070):
-// "Avela Resort" with portals that follow the look, portals with their own photo
-// or colours, and two that have all of it. The page, its media and its batch
-// stories all draw this one Property.
 import type {
   PortalLookSources,
   PortalReview,
@@ -30,12 +26,16 @@ const OWN_EVERYTHING: PortalLookSources = {
   photo: 'portal',
   colours: 'portal',
   identity: 'portal',
+  layout: 'portal',
+  question: 'portal',
 }
 /** No photo, and the colours and the name of its own: nothing the Property look says reaches it. */
 const NO_PHOTO_OWN_REST: PortalLookSources = {
   photo: 'none',
   colours: 'portal',
   identity: 'portal',
+  layout: 'portal',
+  question: 'portal',
 }
 
 const group = (name: string) => ({ id: `group-${name}`, name })
@@ -43,7 +43,7 @@ const group = (name: string) => ({ id: `group-${name}`, name })
 /**
  * Six live portals and two drafts. Five live ones and one draft still take
  * something from the Property look; the Wellness annex and the Beach kiosk have
- * all three parts of their own, so the look does not reach them.
+ * all parts of their own, so the look does not reach them.
  */
 export const AVELA_MIXED_PORTALS: readonly AffectedPortalRow[] = [
   {

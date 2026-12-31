@@ -54,6 +54,7 @@ function resultFor(
   const props = {
     portalId: 'portal-1',
     publicationState: state,
+    tokenStatus: { version: 1 },
     printKit:
       options.withPrintKit === false
         ? undefined

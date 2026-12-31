@@ -23,7 +23,6 @@ import { GuestVoiceTopicDetails } from './guest-voice-topic-details'
 import { GuestVoiceIssueActions } from './guest-voice-issue-actions'
 import { useGuestVoice } from './guest-voice-context'
 import { GuestVoiceCoverage } from './guest-voice-coverage'
-import { currentEvidence } from './guest-voice-evidence'
 import { GuestVoiceTopicIcon } from './guest-voice-topic-icon'
 import { topicLabel } from './guest-voice-words'
 import type { GuestVoiceRetry } from './guest-voice-reads'
@@ -93,7 +92,10 @@ function GuestVoiceDrawerHeader({
       ) : null}
       {drawer && drawer.kind !== 'concern' ? (
         <ReadableBadge variant="neutral">
-          <GuestVoiceTopicIcon topic={drawer.topic} />
+          <GuestVoiceTopicIcon
+            topic={drawer.topic}
+            title={drawer.kind === 'issue' ? drawer.title.text : ''}
+          />
           {topicLabel(drawer.topic)}
         </ReadableBadge>
       ) : null}
@@ -207,17 +209,12 @@ function GuestVoiceDrawerBody({
 
 function GuestVoiceDrawerFooter({ drawer }: Readonly<{ drawer: ReadyDrawer | null }>) {
   const { inboxSearchPermitted } = useGuestVoice()
-  if (!drawer || drawer.kind === 'topic') return null
-  const evidence = currentEvidence(drawer.evidence, inboxSearchPermitted)
-  if (evidence.access !== 'permitted') return null
+  if (!drawer || !inboxSearchPermitted) return null
+  if (drawer.kind === 'topic' ? !drawer.reviewSet : drawer.evidence.access === 'refused')
+    return null
   return (
     <SheetFooter variant="safe-area-actions">
-      <GuestVoiceIssueActions
-        search={evidence.search}
-        reviewCount={
-          drawer.kind === 'issue' ? drawer.statistics.reviewCount : drawer.reviewCount
-        }
-      />
+      <GuestVoiceIssueActions drawer={drawer} />
     </SheetFooter>
   )
 }

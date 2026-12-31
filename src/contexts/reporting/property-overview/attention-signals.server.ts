@@ -27,6 +27,9 @@ export function attentionSignalsFrom(
 
   return {
     overdue: counts.overdue,
+    ...(counts.privateFeedback !== undefined && {
+      privateFeedback: counts.privateFeedback,
+    }),
     itemsToTriage: counts.itemsToTriage,
     goalsBehindPace: counts.goalsBehindPace,
     ratingDrop,

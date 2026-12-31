@@ -127,6 +127,7 @@ export const runTargetedGoogleReviewFetch =
         reason: 'target_not_found',
       }
     }
+    const replyReadGeneration = await deps.observationWriter.allocateReplyReadGeneration()
     if (!(await currentSource(deps, input))) return { status: 'obsolete' }
 
     const persisted = await persistGoogleReviewObservation(deps, {
@@ -135,6 +136,7 @@ export const runTargetedGoogleReviewFetch =
       connectionId: input.connectionId,
       sourceEpoch: input.sourceEpoch,
       locationName: target.locationName,
+      replyReadGeneration,
       review: providerResult.review,
       observationKey: sha256Hex(
         `repkey-targeted-review-push-observation-v1\0${input.deliveryId}\0${providerResult.review.reviewName}`,

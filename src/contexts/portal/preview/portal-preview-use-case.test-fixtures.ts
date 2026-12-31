@@ -29,6 +29,7 @@ const staffPublicApi: StaffPublicApi = {
 export function createPreviewUseCase() {
   const db = getDb()
   return getPortalPreview({
+    propertyGoogleReviewDestinationApi: { getGoogleReviewDestination: async () => null },
     portalRepo: createPortalRepository(db),
     portalLinkRepo: createPortalLinkRepository(db),
     experienceRepo: createPortalExperienceRepository(db),

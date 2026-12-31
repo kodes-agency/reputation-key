@@ -7,6 +7,7 @@ import { sql, type SQL } from 'drizzle-orm'
 import { getDb } from '#/shared/db'
 import type { AwaitingReceiptsCursor } from './infrastructure/delivery.server'
 import { createOutboxRepository } from './infrastructure/outbox-repository'
+import { SETTLED_OUTBOX_EVENTS_WHERE } from './infrastructure/retention.server'
 import { createOutboxRelay } from './relay'
 
 const db = getDb()
@@ -167,11 +168,92 @@ describe('published facts awaiting durable delivery', () => {
     expect(await sweep(1)).toEqual([])
   })
 
-  it('never back-fills a fact that has delivery work to a consumer added later', async () => {
+  it.each([undefined, 7])(
+    'recovers a connector receipt after worker upgrade (cutoff %s)',
+    async (throughLifecycleVersion) => {
+      const type = 'integration.google_account.reauthorization_required'
+      const consumer = 'integration.on-connector-fenced'
+      const eventId = await insertEvent(40, false, ORG, type)
+      const payload = {
+        organizationId: ORG,
+        connectionId: 'connection',
+        cause: 'member_removed',
+        occurredAt: new Date().toISOString(),
+        throughLifecycleVersion,
+      }
+      await db.execute(sql`UPDATE outbox_events SET source_context='integration',
+      source_aggregate_id='connection', payload=${JSON.stringify(payload)}::jsonb
+      WHERE id=${eventId} AND organization_id=${ORG}`)
+      const [work] = await repo.delivery.schedulePending(1)
+      if (!work) throw new Error('missing original delivery')
+      const { workItems } = repo.delivery
+      const finish = async () => {
+        const claim = await workItems.claim(ORG, work.id, MINUTE)
+        if (!claim?.leaseToken) throw new Error('delivery could not be claimed')
+        expect(await workItems.complete(ORG, work.id, claim.leaseToken)).toBe(true)
+      }
+      await repo.insertReceipt(
+        eventId,
+        'notification.on-google-reauthorization-required',
+        'applied',
+      )
+      await finish()
+      const settled = async () =>
+        (
+          await db.execute(sql`SELECT id FROM outbox_events
+      WHERE id=${eventId} AND organization_id=${ORG} AND ${sql.raw(SETTLED_OUTBOX_EVENTS_WHERE)}`)
+        ).rows
+      expect(await settled()).toHaveLength(0)
+      const relay = createOutboxRelay(repo, undefined, { sweepPageSize: 1 })
+      const sweeps = await Promise.all([relay.sweep(), relay.sweep()])
+      expect(sweeps.flat()).toEqual([work])
+      expect(await workItems.inspect(ORG, work.id)).toMatchObject({
+        state: 'pending',
+        attempts: 0,
+      })
+      expect(await relay.sweep()).toEqual([])
+      await repo.insertReceipt(
+        eventId,
+        consumer,
+        throughLifecycleVersion === undefined ? 'obsolete' : 'applied',
+      )
+      await finish()
+      expect(await relay.sweep()).toEqual([])
+      expect(await settled()).toHaveLength(1)
+    },
+  )
+
+  it('leaves connector work under quarantine, operator decisions and legacy leases alone', async () => {
+    const type = 'integration.google_account.reauthorization_required'
+    for (const state of ['quarantined', 'cancelled', 'discarded', 'succeeded']) {
+      const eventId = await insertEvent(10, false, ORG, type)
+      const [work] = await repo.delivery.schedulePending(1)
+      if (!work) throw new Error('missing original delivery')
+      await db.execute(sql`
+        UPDATE work_items SET state = ${state},
+          completed_at = ${state === 'quarantined' ? null : new Date()}
+        WHERE organization_id = ${ORG} AND id = ${work.id}`)
+      if (state === 'succeeded') {
+        await db.execute(sql`
+          UPDATE outbox_events SET lease_owner = 'outgoing', leased_at = now(),
+            lease_expires_at = now() + interval '1 hour'
+          WHERE organization_id = ${ORG} AND id = ${eventId}`)
+      }
+    }
+    expect(await createOutboxRelay(repo, undefined).sweep()).toEqual([])
+  })
+
+  it('never back-fills an unrelated delivery to a consumer added later', async () => {
     const admittedEarlier = await insertEvent(40, false)
     const [work] = await repo.delivery.schedulePending(1)
     expect(work?.subjectId).toBe(admittedEarlier)
+    if (!work) throw new Error('missing original delivery')
     await repo.insertReceipt(admittedEarlier, CONSUMER, 'applied')
+    const claim = await repo.delivery.workItems.claim(ORG, work.id, MINUTE)
+    if (!claim?.leaseToken) throw new Error('missing original lease')
+    expect(await repo.delivery.workItems.complete(ORG, work.id, claim.leaseToken)).toBe(
+      true,
+    )
 
     expect(
       await sweep(10, [

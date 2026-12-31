@@ -40,6 +40,8 @@ export type AwaitingReceiptsPage = Readonly<{
 const ADMISSION_PASSES = 3
 
 const publishedMs = sql`date_trunc('milliseconds', o.published_at)`
+const CONNECTOR_EVENT = 'integration.google_account.reauthorization_required'
+const CONNECTOR_CLEANUP = 'integration.on-connector-fenced'
 
 const consumerExpectations = EVENT_FAMILY_ROWS.flatMap(({ eventType, consumers }) =>
   consumers.map(({ name }) => ({ eventType, consumerName: name })),
@@ -93,13 +95,13 @@ export function createOutboxDelivery(db: Database, clock: Clock) {
       at ? sql`o.published_at >= ${at}` : sql`o.published_at >= '-infinity'::timestamptz`
     const nextMillisecond = after ? new Date(after.publishedAt.getTime() + 1) : undefined
     return (
-      await tx.execute<{ id: string; publishedAtMs: number }>(sql`
+      await tx.execute<{ id: string; eventType: string; publishedAtMs: number }>(sql`
         WITH bound AS (
           SELECT o.published_at AS at FROM outbox_events o
           WHERE ${from(nextMillisecond)}
           ORDER BY o.published_at OFFSET ${pageSize - 1} LIMIT 1
         )
-        SELECT o.id,
+        SELECT o.id, o.event_type AS "eventType",
           (EXTRACT(EPOCH FROM ${publishedMs}) * 1000)::float8 AS "publishedAtMs"
         FROM outbox_events o
         WHERE ${from(after?.publishedAt)}
@@ -118,9 +120,43 @@ export function createOutboxDelivery(db: Database, clock: Clock) {
     ).rows
   }
 
-  // A published fact without delivery work still owed a catalogued receipt.
-  // A fact that has delivery work is the ledger's to retry, and is never
-  // back-filled to a consumer added to the catalogue after it was admitted.
+  // An outgoing worker can finish the notification before the new cleanup
+  // consumer exists. Reuse its delivery and receipts. Only successful work
+  // may reopen, never operator decisions, quarantines or live leases.
+  const resumeConnectorCleanup = async (
+    tx: Tx,
+    ids: string[],
+  ): Promise<DeliveryWork[]> => {
+    if (!ids.length) return []
+    const now = clock()
+    return (
+      await tx.execute<DeliveryWork>(sql`
+      WITH missing AS (
+        SELECT w.id, w.organization_id
+        FROM outbox_events o JOIN work_items w
+          ON w.organization_id = o.organization_id AND w.kind = ${OUTBOX_DELIVERY_KIND}
+          AND w.idempotency_key = o.id::text AND w.subject_id = o.id::text
+        WHERE o.id IN (${sql.join(
+          ids.map((id) => sql`${id}::uuid`),
+          sql`, `,
+        )})
+          AND o.event_type = ${CONNECTOR_EVENT} AND o.published_at IS NOT NULL
+          AND o.recovery_fenced_at IS NULL AND w.state = 'succeeded'
+          AND (o.lease_expires_at IS NULL OR o.lease_expires_at <= ${now})
+          AND NOT EXISTS (SELECT 1 FROM event_consumer_receipts r
+            WHERE r.event_id = o.id AND r.consumer_name = ${CONNECTOR_CLEANUP})
+        FOR UPDATE OF o, w SKIP LOCKED
+      )
+      UPDATE work_items w SET state = 'pending', attempts = 0, completed_at = NULL,
+        due_at = ${now}, dispatch_after = ${now}, updated_at = ${now}
+      FROM missing m WHERE w.organization_id = m.organization_id AND w.id = m.id
+      RETURNING w.id, w.organization_id AS "organizationId", w.subject_id AS "subjectId",
+        ${CONNECTOR_EVENT}::text AS "eventType"
+    `)
+    ).rows
+  }
+
+  // Other admitted facts stay entirely under their existing ledger policy.
   const lockAwaitingReceipts = async (tx: Tx, expected: SQL, ids: readonly string[]) =>
     (
       await tx.execute<PendingEvent>(sql`
@@ -221,7 +257,8 @@ export function createOutboxDelivery(db: Database, clock: Clock) {
     },
     /**
      * Admits the published facts in one page of the backlog that still miss an
-     * expected receipt and have no delivery work. A row another transaction
+     * expected receipt and have no work, plus unfinished connector cleanup.
+     * A row another transaction
      * holds is skipped; the next pass over the backlog sees it again.
      */
     async scheduleAwaitingReceipts(
@@ -239,6 +276,17 @@ export function createOutboxDelivery(db: Database, clock: Clock) {
             ? { publishedAt: new Date(last.publishedAtMs), id: last.id }
             : null
         if (page.length === 0 || expectations.length === 0) return { scheduled: [], next }
+        const scheduled = expectations.some(
+          ({ eventType, consumerName }) =>
+            eventType === CONNECTOR_EVENT && consumerName === CONNECTOR_CLEANUP,
+        )
+          ? await resumeConnectorCleanup(
+              tx,
+              page
+                .filter((row) => row.eventType === CONNECTOR_EVENT)
+                .map((row) => row.id),
+            )
+          : []
         const expected = sql`VALUES ${sql.join(
           expectations.map(
             ({ eventType, consumerName }) => sql`(${eventType}, ${consumerName})`,
@@ -250,9 +298,8 @@ export function createOutboxDelivery(db: Database, clock: Clock) {
           expected,
           page.map(({ id }) => id),
         )
-        if (candidates.length === 0) return { scheduled: [], next }
+        if (candidates.length === 0) return { scheduled, next }
         const taken = await admittedElsewhere(tx, candidates)
-        const scheduled: DeliveryWork[] = []
         for (const event of candidates) {
           if (!taken.has(event.id)) scheduled.push(await admit(tx, event))
         }

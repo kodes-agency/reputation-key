@@ -37,6 +37,11 @@ import {
   type V3Fixture,
 } from '../../helpers/ai-v3-fixtures'
 import { cleanupE2eData } from '../../helpers/fixture-cleanup'
+import { closeInboxItemBySourceAuthority } from '../../helpers/fixture-inbox-seeds'
+import {
+  CARD_LAST_DAY,
+  CARD_WHILE_DECEMBER_OPENS,
+} from '../../../src/contexts/reporting/monthly-goals/ui/portal-goal-running.stories.fixtures'
 
 const PREFIX = 'e2e-gvr-'
 const BASE_ORIGIN = process.env.E2E_BASE_URL ?? 'http://localhost:3000'
@@ -132,7 +137,8 @@ async function refuseConcernEvidence(page: Page, propertyId: string): Promise<vo
   expect(detail.drawer.evidence.access).toBe('permitted')
   const result = {
     ...detail,
-    drawer: { ...detail.drawer, evidence: { access: 'refused' } },
+    // A refused response cannot carry a link to the counted review set.
+    drawer: { ...detail.drawer, reviewSet: undefined, evidence: { access: 'refused' } },
   }
   await page.route(`**${serverFnUrl(file, exportName)}*`, (route) =>
     route.fulfill({ json: { result, context: {} } }),
@@ -168,7 +174,8 @@ async function openHeld(
   path: string,
 ): Promise<{ clock: HeldClock; reads: PropertyReads }> {
   await signIn(page, fixture.manager.email, fixture.manager.password, BASE_ORIGIN)
-  await page.clock.install()
+  // Keep the import polling interval clear of Overview’s separate midnight check.
+  await page.clock.install({ time: new Date('2026-03-08T16:00:00Z') })
   await page.goto(path)
   await expect(page.getByRole('main')).toContainText(coverageAfter(0), {
     timeout: 20_000,
@@ -254,6 +261,264 @@ test.describe('Critical workflow: Guest voice keeps up with an import', () => {
       )
     })
   }
+
+  test('a dated brief link without its preset keeps the completed report and returns to Overview', async ({
+    page,
+  }) => {
+    await withSettledConcern(page, 'brief-link', async (propertyId, itemId) => {
+      await page.goto(`/properties/${propertyId}`)
+      const priority = page.getByRole('region', { name: 'Today’s priority' })
+      const href = await priority
+        .getByRole('link', { name: 'Check report' })
+        .getAttribute('href')
+      if (!href) throw new Error('Missing daily report link')
+      const bookmark = new URL(href, BASE_ORIGIN)
+      expect(bookmark.searchParams.has('dates')).toBe(true)
+      bookmark.searchParams.delete('range')
+      await page.goto(bookmark.href)
+      await page
+        .getByRole('dialog')
+        .getByRole('link', { name: /Open in Reviews Inbox.*1 review/u })
+        .click()
+      const row = page
+        .getByRole('list', { name: 'Inbox items' })
+        .getByText('Synthetic reviewer')
+      await expect(row).toBeVisible()
+      const finding = page.url()
+      await closeInboxItemBySourceAuthority({
+        organizationId: seedState.organizationId,
+        inboxItemId: itemId,
+        closeReason: 'external_reply_observed',
+      })
+      await row.click()
+      await expect(page.getByText('All reports have been answered.')).toBeAttached()
+      await page.goto(finding)
+      await expect(page.getByText('All reports have been answered.')).toBeVisible()
+      await expect(row).toBeVisible()
+      await expect(page.getByRole('link', { name: 'Reopen Customer voice' })).toHaveCount(
+        0,
+      )
+      await page.getByRole('link', { name: 'Back to Overview' }).click()
+      await expect(page).toHaveURL((url) => url.pathname === `/properties/${propertyId}`)
+    })
+  })
+
+  test('an unreadable period offers a fresh start without opening evidence', async ({
+    page,
+  }) => {
+    await withSettledConcern(page, 'invalid-link', async (propertyId, itemId) => {
+      const path = `/properties/${propertyId}/guests`
+      for (const startLocalDate of ['2026-03-10', '2026-02-29']) {
+        const reads = watchPropertyReads(page, propertyId, PAGE_PATH)
+        const dates = JSON.stringify({ startLocalDate, endLocalDate: '2026-04-08' })
+        const search = new URLSearchParams({
+          range: '90d',
+          detail: 'open:other:health',
+          dates,
+        })
+        await page.goto(`${path}?${search}`)
+        await waitForHydration(page)
+        await expect(page.getByText('This link has an invalid period')).toBeVisible()
+        await expect(page.getByRole('dialog')).toHaveCount(0)
+        expect(reads.count()).toBe(0)
+        reads.stop()
+        await page.getByRole('link', { name: 'Back to Customer voice' }).click()
+        await expect(page).toHaveURL(
+          (url) =>
+            url.pathname === path &&
+            !url.searchParams.has('dates') &&
+            !url.searchParams.has('detail') &&
+            (url.searchParams.get('range') ?? 'auto') === 'auto',
+        )
+        await expect(page.locator(`main a[href*="${itemId}"]`).first()).toBeVisible()
+      }
+    })
+  })
+
+  test('a settled daily brief rechecks reports at property midnight without a tab switch', async ({
+    page,
+  }) => {
+    await withSettledConcern(page, 'brief-midnight', async (propertyId) => {
+      // The fixture uses New York. The first day of daylight time has only 23 hours.
+      await page.clock.install({ time: new Date('2026-03-09T03:59:30Z') })
+      await page.goto(`/properties/${propertyId}`)
+      const priority = page.getByRole('region', { name: 'Today’s priority' })
+      await expect(priority).toContainText('Needs verification')
+      await waitForHydration(page)
+      const clock = await holdPageClock(page)
+      const reads = watchPropertyReads(page, propertyId, PAGE_PATH)
+      await clock.advanceBy(5)
+      expect(reads.count()).toBe(0)
+      await clock.advanceBy(30)
+      await clock.eventually(async () => {
+        expect(reads.finished()).toBe(1)
+      })
+      reads.stop()
+    })
+  })
+
+  for (const read of ['initial read', 'refresh', 'retry']) {
+    test(`an Overview ${read} spanning midnight cannot keep an expired report above today’s overdue replies`, async ({
+      page,
+    }) => {
+      await withSettledConcern(page, 'brief-rollover', async (propertyId) => {
+        const yesterday = await callServerFnGet<{ dailyConcern: { key: string } }>(page, {
+          ...PAGE_READ,
+          data: { propertyId, range: 'auto', contract: 'coverage-v1' },
+        })
+        expect(yesterday.dailyConcern.key).toBeTruthy()
+        const overview = {
+          file: 'src/contexts/reporting/server/dashboard.ts',
+          exportName: 'getPropertyOverviewFn',
+        }
+        const dashboard = await callServerFnGet<{ signals: { overdue: number } }>(page, {
+          ...overview,
+          data: { propertyId, timeRange: 'all' },
+        })
+        await page.clock.install({ time: new Date('2026-04-01T03:59:30Z') })
+        // Hold the initial request, a tab recheck or a retry just before midnight.
+        let hold = read === 'initial read'
+        let failOnce = false
+        const held: Route[] = []
+        await page.route(`**${PAGE_PATH}*`, (route) => {
+          if (failOnce) {
+            failOnce = false
+            return route.fulfill({
+              json: { error: { message: 'Unavailable' }, context: {} },
+            })
+          }
+          if (!hold) return route.fallback()
+          held.push(route)
+        })
+        await page.goto(`/properties/${propertyId}`)
+        const priority = page.getByRole('region', { name: 'Today’s priority' })
+        // Waiting for network idle here would also wait for the intercepted request.
+        if (hold) await expect.poll(() => held.length).toBe(1)
+        else await expect(priority).toContainText('Needs verification')
+        const clock = await holdPageClock(page)
+        if (!hold) {
+          failOnce = read === 'retry'
+          hold = true
+          await setTabVisibility(page, 'hidden')
+          await setTabVisibility(page, 'visible')
+          if (read === 'retry') {
+            const retry = page.getByRole('button', { name: 'Try again' })
+            await clock.eventually(async () => {
+              await expect(retry).toBeVisible({ timeout: 200 })
+            })
+            await retry.click()
+          }
+        }
+        await clock.eventually(async () => expect(held).toHaveLength(1))
+
+        // Only a new dashboard read can discover today's newly overdue replies.
+        const result = { ...dashboard, signals: { ...dashboard.signals, overdue: 7 } }
+        await page.route(
+          `**${serverFnUrl(overview.file, overview.exportName)}*`,
+          (route) => route.fulfill({ json: { result, context: {} } }),
+        )
+        await clock.advanceBy(35)
+        await held[0]!.fulfill({ json: { result: yesterday, context: {} } })
+        await clock.eventually(async () => {
+          expect(held).toHaveLength(2)
+          await expect(priority).toContainText('Checking recent reports', {
+            timeout: 200,
+          })
+        })
+        await held[1]!.fulfill({
+          json: { result: { ...yesterday, dailyConcern: null }, context: {} },
+        })
+        await clock.eventually(async () => {
+          await expect(priority).toContainText('7 replies are overdue', { timeout: 200 })
+          await expect(priority).not.toContainText('Needs verification', { timeout: 200 })
+        })
+      })
+    })
+  }
+
+  for (const [read, file, name, count] of [
+    ['portal goal', 'monthly-portal-goals', 'getMonthlyPortalGoalCard', 1],
+    ['rating goal', 'rating-goals', 'getRatingGoalCard', 1],
+    ['dashboard', 'dashboard', 'getPropertyOverviewFn', 2],
+  ] as const) {
+    test(`an Overview ${read} first requested before midnight is read again for the new day`, async ({
+      page,
+    }) => {
+      await withSettledConcern(page, 'brief-load', async (propertyId) => {
+        await page.clock.install({ time: new Date('2026-04-01T03:59:30Z') })
+        // Start on a page that has not already loaded either goal card.
+        await page.goto(`/properties/${propertyId}/reviews`)
+        await waitForHydration(page)
+        const path = serverFnUrl(`src/contexts/reporting/server/${file}.ts`, name)
+        const reads = watchPropertyReads(page, propertyId, path)
+        const held: { route: Route; response: APIResponse }[] = []
+        await page.route(`**${path}*`, async (route) => {
+          if (held.length === count) return route.fallback()
+          held.push({ route, response: await route.fetch() })
+        })
+        // A client navigation starts both dashboard reads before the brief mounts.
+        await page.locator(`a[href="/properties/${propertyId}"]`).first().click()
+        await expect.poll(() => held.length).toBe(count)
+        if (read !== 'dashboard') {
+          await expect(
+            page.getByRole('region', { name: 'Today’s priority' }),
+          ).toBeVisible()
+        }
+        const clock = await holdPageClock(page)
+        await clock.advanceBy(35)
+        for (const { route, response } of held) await route.fulfill({ response })
+        await clock.eventually(async () => {
+          expect(reads.finished()).toBe(2 * count)
+        })
+        reads.stop()
+      })
+    })
+  }
+
+  test('Overview replaces warm goal cards from the previous property month', async ({
+    page,
+  }) => {
+    await withSettledConcern(page, 'brief-warm', async (propertyId) => {
+      const property = `/properties/${propertyId}`
+      await page.goto(`${property}/reviews`)
+      await waitForHydration(page)
+      const ratings = watchPropertyReads(
+        page,
+        propertyId,
+        serverFnUrl('src/contexts/reporting/server/rating-goals.ts', 'getRatingGoalCard'),
+      )
+      const path = serverFnUrl(
+        'src/contexts/reporting/server/monthly-portal-goals.ts',
+        'getMonthlyPortalGoalCard',
+      )
+      const portals = watchPropertyReads(page, propertyId, path)
+      const first = Promise.withResolvers<Route>()
+      await page.route(`**${path}*`, (route) =>
+        route.fulfill({ json: { result: CARD_WHILE_DECEMBER_OPENS, context: {} } }),
+      )
+      await page.route(`**${path}*`, (route) => first.resolve(route), { times: 1 })
+      // Both cards are still inside the 30-second cache at New York midnight.
+      await page.clock.setFixedTime(new Date('2026-12-01T04:59:59Z'))
+      await page.locator(`a[href="${property}/goals"]`).first().click()
+      const finished = () => [ratings.finished(), portals.finished()]
+      // One goal arrives before midnight and the other just after it.
+      await expect.poll(() => [ratings.finished(), portals.count()]).toEqual([1, 1])
+      await page.clock.setFixedTime(new Date('2026-12-01T05:00:01Z'))
+      await (
+        await first.promise
+      ).fulfill({ json: { result: CARD_LAST_DAY, context: {} } })
+      await expect.poll(finished).toEqual([1, 1])
+      await expect(page).toHaveURL((url) => url.pathname === `${property}/goals`)
+      await page.locator(`a[href="${property}"]`).first().click()
+      await expect(page.getByRole('region', { name: 'Today’s priority' })).toBeVisible()
+      await expect.poll(finished).toEqual([2, 2])
+      await expect(page.locator('[data-slot="portal-goal-overview"]')).toContainText(
+        'December',
+      )
+      ratings.stop()
+      portals.stop()
+    })
+  })
 
   test('a first import without an assessment stops after four checks and can be retried', async ({
     page,
@@ -432,6 +697,7 @@ test.describe('Critical workflow: Guest voice keeps up with an import', () => {
         await signIn(page, fixture.manager.email, fixture.manager.password, BASE_ORIGIN)
         await page.clock.install()
         await page.goto(`/properties/${fixture.propertyId}/guests`)
+        await waitForHydration(page)
         const complaint = page
           .getByRole('button', { name: /Air conditioning.*3 reviews/u })
           .first()
@@ -441,7 +707,6 @@ test.describe('Critical workflow: Guest voice keeps up with an import', () => {
         await expect(
           detail.getByText(/\b3\b[^.\n]*\b(guests|reviews)\b/iu).first(),
         ).toBeVisible()
-        await waitForHydration(page)
         const issueId = new URL(page.url()).searchParams
           .get('detail')
           ?.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/u)?.[0]

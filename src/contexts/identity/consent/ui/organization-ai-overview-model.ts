@@ -21,7 +21,7 @@ export const AI_OVERVIEW_STATUS: StatusMap<AiOverviewStatus> = {
   on: { label: 'On', tone: 'positive' },
   not_now: { label: 'Not now', tone: 'neutral' },
   turned_off: { label: 'Off', tone: 'neutral' },
-  off: { label: 'Off', tone: 'neutral' },
+  off: { label: 'Not decided', tone: 'neutral' },
 }
 
 const CAPABILITY_LABEL: Readonly<Record<string, string>> = {

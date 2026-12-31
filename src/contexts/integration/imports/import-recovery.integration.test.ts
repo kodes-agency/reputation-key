@@ -20,6 +20,7 @@ import type { GoogleImportItemJobData } from './google-import-queue.port.server'
 import type { GoogleImportIntent } from './import-store.port.server'
 import { createGoogleImportClaimReaper } from './google-import-claim-reaper.server'
 import { createImportStore } from './import-store.server'
+import { createGoogleImportLifecycle } from './google-import-lifecycle.server'
 
 const NOW = new Date('2026-10-20T10:00:00.000Z')
 const ORG_A = 'google-import-recovery-a'
@@ -225,6 +226,28 @@ describe('Google import durable recovery (real PostgreSQL)', () => {
     } finally {
       await lease?.release()
     }
+  })
+
+  it('cancels the departed connector’s pending import without affecting another organization', async () => {
+    const departing = await commit(ORG_A)
+    const other = await commit(ORG_B)
+    const lifecycle = createGoogleImportLifecycle({
+      store,
+      propertyBindingApi: createPropertyGoogleBindingStore(db, replyScopeEffects),
+      clock: () => NOW,
+      newEventId: randomUUID,
+    })
+    await expect(lifecycle.cancelConnection(ORG_A, CONNECTION_A)).resolves.toMatchObject({
+      itemsCancelled: 1,
+    })
+    await expect(readItem(departing.items[0]!.id)).resolves.toMatchObject({
+      status: 'cancelled',
+      outcomeCode: 'authorization_changed',
+      expectedPrincipalKind: null,
+    })
+    await expect(readItem(other.items[0]!.id)).resolves.toMatchObject({
+      status: 'pending',
+    })
   })
 
   it('retains the frozen principal for Retry and scrubs it when the item ends', async () => {

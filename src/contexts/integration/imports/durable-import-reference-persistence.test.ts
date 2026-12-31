@@ -14,6 +14,9 @@ import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { describe, expect, it } from 'vitest'
 import type { Database } from '#/shared/db'
+import { googleConnections } from '#/shared/db/schema/google-connection.schema'
+import { member } from '#/shared/db/schema/auth'
+import { permissionVersion } from '#/shared/db/schema/dac.schema'
 import { googleImportDiscoveryRecords } from '#/shared/db/schema/google-import-discovery.schema'
 import { idempotencyReceipts } from '#/shared/db/schema/outbox.schema'
 import type { ImportDiscoveryAuthorization } from './durable-import-reference-store.port.server'
@@ -88,8 +91,16 @@ const createFakeDatabase = (rows: FakeRows = {}) => {
     select: (_projection?: unknown) => ({
       from: (table: unknown) => ({
         where: (where: SQL) => ({
+          for(mode: 'share', config?: { noWait?: boolean }) {
+            expect(mode).toBe('share')
+            if (table === permissionVersion) expect(config?.noWait).toBe(true)
+            return this
+          },
           limit: async (limit: number) => {
             statements.push({ op: 'select', table, where, limit })
+            if (table === googleConnections) return [{ id: CONNECTION_ID }]
+            if (table === member) return [{ role: 'owner' }]
+            if (table === permissionVersion) return [{ version: 13 }]
             return table === idempotencyReceipts
               ? (rows.invalidations ?? [])
               : (rows.records ?? [])
@@ -244,13 +255,28 @@ describe('durable import checkpoint writes', () => {
   it('locks the scope before it probes the invalidation fence', async () => {
     const { db, statements } = createFakeDatabase({ invalidations: [] })
 
-    await insertDurableImportRecords(db, [record()], [CONNECTION_SCOPE], NOW)
+    await insertDurableImportRecords(
+      db,
+      AUTHORIZATION,
+      [record()],
+      [CONNECTION_SCOPE],
+      NOW,
+    )
 
     expect(statements.map(({ op }) => op)).toEqual([
       'execute',
+      'select',
+      'select',
+      'select',
       'delete',
       'select',
       'insert',
+    ])
+    expect(only(statements, 'select').map((row) => row.table)).toEqual([
+      member,
+      googleConnections,
+      permissionVersion,
+      idempotencyReceipts,
     ])
   })
 
@@ -259,7 +285,13 @@ describe('durable import checkpoint writes', () => {
     const digests = digestsFor(CONNECTION_SCOPE)
     expect(digests.length).toBeGreaterThan(0)
 
-    await insertDurableImportRecords(db, [record()], [CONNECTION_SCOPE], NOW)
+    await insertDurableImportRecords(
+      db,
+      AUTHORIZATION,
+      [record()],
+      [CONNECTION_SCOPE],
+      NOW,
+    )
 
     const [sweep] = only(statements, 'delete', idempotencyReceipts)
     const [probe] = only(statements, 'select', idempotencyReceipts)
@@ -278,7 +310,7 @@ describe('durable import checkpoint writes', () => {
     const { db, statements } = createFakeDatabase({ invalidations: [{ key: 'live' }] })
 
     await expect(
-      insertDurableImportRecords(db, [record()], [CONNECTION_SCOPE], NOW),
+      insertDurableImportRecords(db, AUTHORIZATION, [record()], [CONNECTION_SCOPE], NOW),
     ).rejects.toBeInstanceOf(DurableImportReferenceInvalidated)
     expect(only(statements, 'insert')).toEqual([])
   })
@@ -287,7 +319,7 @@ describe('durable import checkpoint writes', () => {
     const { db, statements } = createFakeDatabase({ invalidations: [{ key: 'live' }] })
 
     await expect(
-      insertDurableImportRecords(db, [], [CONNECTION_SCOPE], NOW),
+      insertDurableImportRecords(db, AUTHORIZATION, [], [CONNECTION_SCOPE], NOW),
     ).rejects.toBeInstanceOf(DurableImportReferenceInvalidated)
     expect(only(statements, 'execute')).toHaveLength(1)
   })
@@ -295,7 +327,7 @@ describe('durable import checkpoint writes', () => {
   it('writes no row for a terminal page that passes the fence', async () => {
     const { db, statements } = createFakeDatabase({ invalidations: [] })
 
-    await insertDurableImportRecords(db, [], [CONNECTION_SCOPE], NOW)
+    await insertDurableImportRecords(db, AUTHORIZATION, [], [CONNECTION_SCOPE], NOW)
 
     expect(only(statements, 'select', idempotencyReceipts)).toHaveLength(1)
     expect(only(statements, 'insert')).toEqual([])
@@ -306,6 +338,7 @@ describe('durable import checkpoint writes', () => {
 
     await insertDurableImportRecords(
       db,
+      AUTHORIZATION,
       [record({ affectedPropertyId: '83000000-0000-4000-8000-000000000003' })],
       [CONNECTION_SCOPE],
       NOW,
@@ -348,6 +381,7 @@ describe('durable import checkpoint writes', () => {
     await expect(
       insertDurableImportRecords(
         db,
+        AUTHORIZATION,
         [record(), record({ referenceKey: 'b'.repeat(43) })],
         [CONNECTION_SCOPE],
         NOW,
@@ -361,6 +395,7 @@ describe('durable import checkpoint writes', () => {
     await expect(
       insertDurableImportRecords(
         db,
+        AUTHORIZATION,
         [record(), record({ referenceKey: 'b'.repeat(43) })],
         [CONNECTION_SCOPE],
         NOW,

@@ -11,6 +11,18 @@ const pack = PACKS[0]
 if (!pack) throw new Error('A guest language pack is required')
 
 describe('direct Google response states', () => {
+  it('offers an eligible note after a fallback rating while the published Google link is unavailable', () => {
+    const html = text(
+      renderResponse(
+        pack,
+        { kind: 'rated', rating: 2 },
+        { skipPrivateRating: true, googleReviewAvailable: false },
+      ),
+    )
+    expect(html).toContain(pack.copy.noteOfferTitle)
+    expect(html).not.toContain(pack.copy.googleAction)
+  })
+
   it('does not offer a new note for an earlier low rating, but keeps an existing note', () => {
     const earlier = renderResponse(
       pack,

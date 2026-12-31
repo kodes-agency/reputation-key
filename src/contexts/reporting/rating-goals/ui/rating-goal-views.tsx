@@ -9,15 +9,18 @@ import {
 
 type Props = Readonly<{
   propertyId: string
+  compact?: boolean
   view: GoalView
   /** The view the tabs chose: the Google section's card on Active, its History on History. */
   children: ReactNode
 }>
 
-export function RatingGoalViews({ propertyId, view, children }: Props) {
+export function RatingGoalViews({ propertyId, view, children, compact }: Props) {
   return (
     <section aria-label="Google rating goal" className="flex flex-col gap-4">
-      <GoalViewTabs propertyId={propertyId} view={view} />
+      {compact && view === 'active' ? null : (
+        <GoalViewTabs propertyId={propertyId} view={view} />
+      )}
       {children}
     </section>
   )

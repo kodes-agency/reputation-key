@@ -1,6 +1,10 @@
 import { tenantScope } from '#/shared/queries/tenant-scope'
 import { useTenantScope } from '#/shared/hooks/useTenantScope'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { ArrowLeft, ChevronRight, FileText } from 'lucide-react'
+import { TouchInlineLink } from '#/components/ui/inline-touch-link'
+import { ROW_LINK_SURFACE } from '#/components/ui/row-link'
+import { visiblePropertySettingsSections } from '#/contexts/property/profile/ui/settings/property-settings-sections'
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { useActionMutation } from '#/components/hooks/use-action-mutation'
 import { MerchantAiPropertyAuthorization } from '#/contexts/identity/consent/ui/merchant-ai-property-authorization'
@@ -57,7 +61,40 @@ export const Route = createFileRoute(
  */
 function PropertyAiSettings() {
   const { can: canDo } = usePermissions()
-  return canDo('ai.manage') ? <PropertyAiConsent /> : <PropertyAiReadOnly />
+  const { propertyId } = Route.useParams()
+  const canManage = canDo('ai.manage')
+  const replies = visiblePropertySettingsSections(canDo).find(
+    (section) => section.key === 'replies',
+  )
+  return (
+    <div className="min-w-0 space-y-6">
+      {canManage ? <PropertyAiConsent /> : <PropertyAiReadOnly />}
+      {replies ? (
+        <Link
+          to="/properties/$propertyId/settings/replies"
+          params={{ propertyId }}
+          className={`flex items-center gap-3 border-y py-4 ${ROW_LINK_SURFACE}`}
+        >
+          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-link">
+            <FileText className="size-4" aria-hidden="true" />
+          </span>
+          <span className="flex-1 space-y-1">
+            <span className="block text-sm font-medium">{replies.label}</span>
+            <span className="block text-xs text-muted-foreground">
+              {replies.description}
+            </span>
+          </span>
+          <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
+        </Link>
+      ) : null}
+      {canManage ? (
+        <TouchInlineLink to="/settings/ai" className="gap-2 text-sm">
+          <ArrowLeft className="size-4" aria-hidden="true" />
+          Back to AI overview
+        </TouchInlineLink>
+      ) : null}
+    </div>
+  )
 }
 
 function PropertyAiReadOnly() {

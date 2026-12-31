@@ -10,9 +10,11 @@ export type EmailAvailability = 'checking' | 'allowed' | 'unavailable' | 'unknow
 
 export function EmailAvailabilityNotice({
   availability,
+  personal = false,
   onRetry,
   retrying = false,
 }: Readonly<{
+  personal?: boolean
   availability: EmailAvailability
   onRetry: () => void
   /** The check is running again; the notice stays, its button busy. */
@@ -22,7 +24,9 @@ export function EmailAvailabilityNotice({
   if (availability === 'checking') {
     return (
       <p role="status" className="pb-5 text-sm text-muted-foreground">
-        Checking whether email is available for this property…
+        {personal
+          ? 'Checking whether email is available…'
+          : 'Checking whether email is available for this property…'}
       </p>
     )
   }
@@ -31,7 +35,11 @@ export function EmailAvailabilityNotice({
       <div className="pb-5">
         <RegionError
           size="compact"
-          message="Email availability for this property couldn’t be checked."
+          message={
+            personal
+              ? 'Email availability couldn’t be checked.'
+              : 'Email availability for this property couldn’t be checked.'
+          }
           description="The email controls stay off until it is known."
           onRetry={onRetry}
           retrying={retrying}
@@ -45,8 +53,8 @@ export function EmailAvailabilityNotice({
       className="pb-5 text-sm text-muted-foreground"
       data-testid="email-unavailable-notice"
     >
-      Email delivery is not enabled for this property, so the email controls below are
-      unavailable. In-app notifications are unaffected.
+      Email delivery is not enabled for this {personal ? 'organization' : 'property'}, so
+      the email controls below are unavailable. In-app notifications are unaffected.
     </p>
   )
 }

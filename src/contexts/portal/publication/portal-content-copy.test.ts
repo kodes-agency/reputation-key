@@ -345,6 +345,8 @@ describe('planPortalContentCopy — the source’s own look', () => {
   const HERO = '30000000-0000-4000-8000-000000000001'
   const LOGO = '30000000-0000-4000-8000-000000000002'
   const ownLook: PortalLookOverride = {
+    guestLayout: 'studio',
+    ratingQuestion: 'appointment',
     photo: {
       mode: 'own',
       heroAssetId: HERO,
@@ -369,6 +371,8 @@ describe('planPortalContentCopy — the source’s own look', () => {
     )
 
     expect(content.look).toEqual({
+      guestLayout: 'studio',
+      ratingQuestion: 'appointment',
       photoMode: 'own',
       heroAssetId: HERO,
       heroFocalX: 0.4,
@@ -409,6 +413,28 @@ describe('planPortalContentCopy — the source’s own look', () => {
       primaryColor: null,
       identityMode: 'inherit',
       lookVersion: 4,
+    })
+  })
+
+  it('preserves a pinned question alone, leaving layout inherited', () => {
+    const { content } = plan(
+      source({
+        look: {
+          override: {
+            photo: { mode: 'inherit' },
+            colours: { mode: 'inherit' },
+            identity: { mode: 'inherit' },
+            ratingQuestion: 'experience',
+            lookVersion: 7,
+          },
+          propertyLookVersion: 10,
+        },
+      }),
+    )
+    expect(content.look).toMatchObject({
+      guestLayout: null,
+      ratingQuestion: 'experience',
+      lookVersion: 11,
     })
   })
 

@@ -216,6 +216,45 @@ function render(children: ReactNode, inboxSearchPermitted = true): string {
 const issue = (drawer: GuestVoiceIssueDetail = ISSUE, inboxSearchPermitted = true) =>
   render(createElement(GuestVoiceIssueDetails, { drawer }), inboxSearchPermitted)
 
+describe('the complete set of matching reviews', () => {
+  const reviewSet = { range: 'auto', revision: 'a'.repeat(64) } as const
+  it('links every drawer by its full identity, range and local dates', () => {
+    const drawers = [
+      [issue({ ...ISSUE, reviewSet }), `issue:${ISSUE_ID}:complaint`],
+      [
+        render(
+          createElement(GuestVoiceTopicDetails, {
+            drawer: { ...NEUTRAL_TOPIC, reviewSet },
+          }),
+        ),
+        'topic:location_access',
+      ],
+      [
+        render(
+          createElement(GuestVoiceConcernDetails, { drawer: { ...CONCERN, reviewSet } }),
+        ),
+        'concern:other:health',
+      ],
+    ] as const
+    for (const [markup, target] of drawers) {
+      expect(markup).toContain('Open in Reviews Inbox')
+      const url = decodeURIComponent(markup.match(/voice=([^"]+)/u)?.[1] ?? '')
+      expect(url).toContain(target)
+      expect(url).toContain(START)
+      expect(url).toContain(END)
+      expect(url).toContain(reviewSet.revision)
+      expect(url).not.toContain('cccccccc-')
+      expect(markup).not.toContain('broader search')
+    }
+  })
+  it('hides an earlier link when the reader loses Inbox access', () => {
+    const drawer = { ...NEUTRAL_TOPIC, reviewSet }
+    const markup = render(createElement(GuestVoiceTopicDetails, { drawer }), false)
+    expect(markup).not.toContain('Open in Reviews Inbox')
+    expect(markup).not.toContain(reviewSet.revision)
+  })
+})
+
 describe('issue detail', () => {
   it('orders the summary, comparison, description, causes, concern, examples, search, months and topic', () => {
     const markup = issue()

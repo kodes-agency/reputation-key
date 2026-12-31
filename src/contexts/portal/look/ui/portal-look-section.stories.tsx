@@ -4,24 +4,22 @@
 // own, each group on its own. The writes are the server's, applied to the look the
 // story holds, so a play can set colours, edit them and see the section change; the
 // spy records exactly what each gesture sent. The pictures are made in the browser.
-import { useMemo, useState, useSyncExternalStore } from 'react'
+
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
-import { openAlertDialog } from '#/components/ui/confirmation-dialog.stories.open'
-import type { PortalLookView } from '#/contexts/portal/application/portal-management-contracts'
-import { ServerFunctionError } from '#/shared/auth/server-function-error'
 import {
   AuthedRouterDecorator,
   withRole,
 } from '../../../../../.storybook/AuthedRouterDecorator'
 import { ToasterDecorator } from '../../../../../.storybook/ToasterDecorator'
-import { PortalEditor } from '#/contexts/portal/editor/ui/portal-editor'
-import { PortalDraftAutosaveProvider } from '#/contexts/portal/editor/ui/portal-draft-autosave-context'
-import { PortalDraftSaveStatus } from '#/contexts/portal/editor/ui/portal-draft-save-status'
-import type { PortalImageUploader } from '#/contexts/portal/look/ui/portal-media/upload-portal-image'
-import { makeImageFile, uploadingTo } from './property-look-page-fixtures'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
+import { openAlertDialog } from '#/components/ui/confirmation-dialog.stories.open'
+import { ServerFunctionError } from '#/shared/auth/server-function-error'
 import {
-  FOLLOWS_EVERYTHING,
+  LookInTheEditor,
+  lookEditorOptions,
+} from './__fixtures__/portal-look-story-editor'
+import { makeImageFile } from './property-look-page-fixtures'
+import {
   NO_PHOTO,
   OWN_COLOURS,
   OWN_EVERYTHING,
@@ -31,72 +29,23 @@ import {
   PORTAL_ID,
   PROPERTY_ID,
   TAKEN_DOWN_PHOTO,
-  createLookStore,
-  lookResources,
-  storedLookActions,
 } from './__fixtures__/portal-look-story-data'
 
-const WAIT = { timeout: 5000 }
+const WAIT = { timeout: 10_000 }
 const TARGET = { propertyId: PROPERTY_ID, portalId: PORTAL_ID } as const
 
-type StoryProps = Readonly<{
-  look: PortalLookView | null
-  siblingPortalCount?: number
-  canManage?: boolean
-  archived?: boolean
-  /** Every write the section makes, as it was sent. */
-  onWrite: (input: unknown) => void
-  uploadImage?: PortalImageUploader
-}>
-
-/** The editor on the Look section, the writes applied to the look the story holds. */
-function LookInTheEditor({ look: initial, onWrite, uploadImage, ...rest }: StoryProps) {
-  const [store] = useState(() => createLookStore(initial))
-  const look = useSyncExternalStore(store.subscribe, store.get)
-  const actions = useMemo(
-    () => storedLookActions(store, onWrite, uploadImage),
-    [store, onWrite, uploadImage],
-  )
-  return (
-    <div>
-      <div className="flex justify-end border-b px-4 py-2" data-testid="save-status">
-        <PortalDraftSaveStatus />
-      </div>
-      <PortalEditor
-        resources={lookResources({ look, actions, ...rest })}
-        requestedSection="look"
-      />
-    </div>
-  )
-}
-
 const meta = {
+  ...lookEditorOptions,
+  decorators: [...lookEditorOptions.decorators, ToasterDecorator, AuthedRouterDecorator],
   title: 'Portal/PortalEditor/Look',
   component: LookInTheEditor,
-  // The editor's sections are a list, with their summaries, from an 80rem container.
-  parameters: { layout: 'fullscreen', viewport: { defaultViewport: 'desktopManager' } },
-  decorators: [
-    (Story) => (
-      <PortalDraftAutosaveProvider>
-        <Story />
-      </PortalDraftAutosaveProvider>
-    ),
-    ToasterDecorator,
-    AuthedRouterDecorator,
-  ],
-  args: {
-    look: FOLLOWS_EVERYTHING,
-    onWrite: fn(),
-    uploadImage: uploadingTo(OWN_PHOTO_ASSET),
-  },
 } satisfies Meta<typeof LookInTheEditor>
-
 export default meta
 type Story = StoryObj<typeof meta>
 
 /** The Look section, found by its name (the list's link carries it too). */
 const lookSection = (canvasElement: HTMLElement) =>
-  within(within(canvasElement).getByRole('region', { name: 'Look' }))
+  within(within(canvasElement).getByRole('region', { name: 'Appearance' }))
 
 /** One group's region, found once the editor's chunk has loaded (it is fetched when first shown). */
 const group = async (canvasElement: HTMLElement, name: string) =>
@@ -119,12 +68,12 @@ export const FollowsEverything: Story = {
     await group(canvasElement, 'Photo')
     await expect(section.getByText(/Pool & Terrace uses/)).toBeVisible()
     await expect(
-      section.getByText(/Give it its own photo, colours, or name and logo/),
+      section.getByText(/Give it its own layout, photo, colours or branding/),
     ).toBeVisible()
     for (const link of section.getAllByRole('link', { name: 'the property look' })) {
       await expect(link).toHaveAttribute('href', '/properties/prop-1/portals/look')
     }
-    await expect(section.getAllByText(/^Follows/)).toHaveLength(3)
+    await expect(section.getAllByText(/^Follows/)).toHaveLength(4)
     await expect(
       section.getByText(/currently accent #EAD6A8, automatic background/),
     ).toBeVisible()
@@ -155,7 +104,7 @@ export const SinglePortalKeepsTodaysView: Story = {
   play: async ({ canvasElement }) => {
     const section = lookSection(canvasElement)
     await expect(
-      section.getByText('The photo, colours and name guests see on this portal.'),
+      section.getByText('The layout, photo, colours and name guests see on this portal.'),
     ).toBeVisible()
     await expect(
       section.getByRole('img', { name: /accent colour #EAD6A8/i }),
@@ -295,7 +244,7 @@ export const PropertyManagerSeesFacts: Story = {
     const section = lookSection(canvasElement)
     const facts = within(section.getByText('Photo').closest('dl')!)
     await expect(facts.getByText('This portal’s own')).toBeVisible()
-    await expect(facts.getAllByText('The property’s')).toHaveLength(2)
+    await expect(facts.getAllByText('The property’s')).toHaveLength(4)
     await expect(
       section.getByText('An account admin changes this portal’s look.'),
     ).toBeVisible()

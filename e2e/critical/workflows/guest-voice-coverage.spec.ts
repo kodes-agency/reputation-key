@@ -272,7 +272,7 @@ test.describe('Critical workflow: Guest voice counts and missing results', () =>
 
     // Overview, for the same Property and days, says the same.
     await page.goto(`/properties/${unavailable.propertyId}`)
-    const voice = sectionUnder(page, 'Guest voice')
+    const voice = sectionUnder(page, 'Customer voice')
     await expect(voice).toContainText(line, { timeout: 20_000 })
     expect(await voice.innerText()).not.toMatch(ALL_CLEAR)
   })

@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({
   register: vi.fn(),
   ensureActiveOrg: vi.fn(),
   navigate: vi.fn(),
+  destination: vi.fn(),
 }))
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original<typeof import('@tanstack/react-router')>()),
@@ -32,7 +33,9 @@ vi.mock('#/shared/auth/auth.functions', () => ({
 vi.mock('#/contexts/identity/server/organizations.registration', () => ({
   registerMember: state.register,
 }))
+vi.mock('./-sign-in-destination', () => ({ signInDestination: state.destination }))
 vi.mock('#/components/layout/auth-layout', () => ({
+  AuthScreen: ({ children }: { children: ReactNode }) => children,
   AuthCard: ({ title, children }: { title: string; children: ReactNode }) => {
     state.title = title
     if (title !== 'Create your account') return null
@@ -110,6 +113,7 @@ beforeEach(() => {
   state.form = undefined
   state.entry = undefined
   state.register.mockResolvedValue({ signedIn: true })
+  state.destination.mockResolvedValue({ to: '/my' })
   state.ensureActiveOrg.mockResolvedValue(undefined)
 })
 
@@ -137,6 +141,21 @@ describe('registration continuation', () => {
     })
     await root.flush()
     expect(state.navigate).toHaveBeenCalledExactlyOnceWith({ to: '/my' })
+  })
+
+  it('uses the role and property returned for the signed-in session', async () => {
+    const destination = {
+      to: '/properties/$propertyId',
+      params: { propertyId: 'harbor' },
+    }
+    state.destination.mockResolvedValueOnce(destination)
+    await renderJoin()
+    await act(async () => {
+      await mutation()(input)
+    })
+    await root.flush()
+    expect(state.destination).toHaveBeenCalledOnce()
+    expect(state.navigate).toHaveBeenCalledExactlyOnceWith(destination)
   })
 
   it('offers a workspace retry after registration without creating the account again', async () => {

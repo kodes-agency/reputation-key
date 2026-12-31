@@ -43,6 +43,17 @@ are Reputation's (`library/ui/`), and the ratings page is Reporting's
 `src/components/features/property/`. Screens take other contexts'
 server-function signatures as types only.
 
+The list keeps its search, sort and view in the URL. Its counts cover all
+visible working properties. Incomplete comparison or setup reads keep their
+rows and omit the affected totals. Removed has its own recovery view. A
+restore can select eligible review alert recipients without granting access
+or changing Portal recipients. Admin fallback alone cannot unlock Restore.
+
+Property details saves carry the displayed profile version, source epoch and
+country. The write checks all three because a country edit can leave the
+profile version unchanged. The Google response target is organization-wide.
+The property override affects only new private feedback handling cycles.
+
 ## Model
 
 A Property is the Organization unit under which product work is scoped. It owns
@@ -127,6 +138,9 @@ foreign keys deliberately stop cross-owner deletion.
     removal path records with the membership delete. Eligibility is asked at
     delivery, so a member invited again in the meantime keeps what they may
     hold.
+    The assignment panel keeps eligible recipients whose directory entries have
+    yet to load. A manager needs a visible name or email before their selection
+    can change. Edits to other recipients retain the saved choices.
     A save of the managers reads eligibility twice: before its write, and again
     once the write has committed. The first read is not under the write's lock,
     so a removal, role change or lost access that commits in between is seen by
@@ -168,9 +182,12 @@ foreign keys deliberately stop cross-owner deletion.
     keeps them. Account-level disconnect clears hints for Properties bound to that
     connection too, through `shared/db/google-primary-category-purge.ts`; a lapsed
     connection keeps them. Both public disconnect commands repeat local cleanup on
-    retries without another lifecycle fact. Create and relink lock and recheck active
-    connection authority before locking or inserting the Property, so account
-    disconnect either clears their publication or prevents it from committing.
+    retries without another lifecycle fact. For a new write, create and relink
+    lock and verify the importing admin's membership, the active connection
+    at the approved lifecycle and access versions, then the permission version
+    before locking or inserting the Property. Relink uses NOWAIT for the Property
+    lock so a role change can finish while the import retries. A reconnect
+    cannot authorize an old import.
     Like the review destination it has no
     periodic background refresh. Account reconnect requests a recoverable outbox
     refresh of the locations still bound to that account; its callback succeeds

@@ -229,6 +229,7 @@ describe('checkReviewOnGoogle', () => {
         vi.mocked(observationWriter.allocateReplyReadGeneration).mock
           .invocationCallOrder[0]!,
       )
+      expect(observationWriter.allocateReplyReadGeneration).toHaveBeenCalledOnce()
     })
 
     it('uses a fresh observation key for every read, never a push delivery id', async () => {
@@ -376,8 +377,8 @@ describe('checkReviewOnGoogle', () => {
   })
 
   describe('the source moving', () => {
-    it('refuses to persist when the Property epoch changed during the read', async () => {
-      const { check, persist } = setup({
+    it('allocates before rechecking the binding and discards the read if the epoch changed', async () => {
+      const { check, persist, observationWriter } = setup({
         bindings: [
           { connectionId: CONNECTION, sourceEpoch: EPOCH },
           { connectionId: CONNECTION, sourceEpoch: EPOCH + 1 },
@@ -388,6 +389,7 @@ describe('checkReviewOnGoogle', () => {
         status: 'not_checkable',
         reason: 'source_moved',
       })
+      expect(observationWriter.allocateReplyReadGeneration).toHaveBeenCalledOnce()
       expect(persist).not.toHaveBeenCalled()
     })
 

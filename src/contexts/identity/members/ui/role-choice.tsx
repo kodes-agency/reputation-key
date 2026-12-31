@@ -1,16 +1,16 @@
-// The two assignable roles as radio cards, each saying what the role can do.
+// The assignable roles as radio cards, each saying what the role can do.
 // Shared by the invite form and the Change role dialog so both read the same.
 
 import { RadioGroup, RadioGroupItem } from '#/components/ui/radio-group'
 import { Label } from '#/components/ui/label'
-import type { BetaInteractiveRole } from '#/shared/domain/beta-interactive-role'
+import type { Role } from '#/shared/domain/roles'
 import { roleDescription, roleLabel } from '#/contexts/identity/members/ui/role-utils'
 
-type Props = Readonly<{
+type Props<T extends Role> = Readonly<{
   /** null while no role is chosen yet. */
-  value: BetaInteractiveRole | null
-  onValueChange: (role: BetaInteractiveRole) => void
-  allowedRoles: ReadonlyArray<BetaInteractiveRole>
+  value: T | null
+  onValueChange: (role: T) => void
+  allowedRoles: ReadonlyArray<T>
   /** Prefixes each radio's id so two groups on one page stay distinct. */
   idPrefix: string
   'aria-labelledby'?: string
@@ -19,7 +19,7 @@ type Props = Readonly<{
   disabled?: boolean
 }>
 
-export function RoleChoice({
+export function RoleChoice<T extends Role>({
   value,
   onValueChange,
   allowedRoles,
@@ -28,7 +28,7 @@ export function RoleChoice({
   'aria-label': label,
   'aria-invalid': invalid,
   disabled,
-}: Props) {
+}: Props<T>) {
   return (
     <RadioGroup
       value={value ?? ''}
@@ -50,9 +50,13 @@ export function RoleChoice({
           >
             <RadioGroupItem value={role} id={id} className="mt-0.5" />
             <Label htmlFor={id} className="flex flex-col items-start gap-1 font-normal">
-              <span className="text-sm font-medium">{roleLabel(role)}</span>
+              <span className="text-sm font-medium">
+                {role === 'Member' ? 'Staff only' : roleLabel(role)}
+              </span>
               <span className="text-sm text-muted-foreground">
-                {roleDescription(role)}
+                {role === 'Member'
+                  ? 'Keeps personal QR codes and staff results. Loses access to reviews, portals and property settings.'
+                  : roleDescription(role)}
               </span>
             </Label>
           </div>

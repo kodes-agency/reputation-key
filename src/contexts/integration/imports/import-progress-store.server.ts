@@ -36,7 +36,12 @@ function progressItem(row: Item): ImportProgressItemDto {
     messageKey: `property_import.${row.outcomeCode ?? row.status}`,
     retryable,
     retryRevision: row.retryRevision,
-    userAction: retryable ? (presentation?.userAction ?? 'none') : 'none',
+    // Reconnect is the recovery option at failure time. The scrubbed item
+    // cannot tell us whether the manager has since restored the grant.
+    userAction:
+      retryable || row.outcomeCode === 'reconnect_required'
+        ? (presentation?.userAction ?? 'none')
+        : 'none',
     propertyId: ['imported', 'relinked', 'already_exists'].includes(row.status)
       ? row.destinationPropertyId
       : null,

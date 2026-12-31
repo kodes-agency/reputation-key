@@ -4,9 +4,11 @@
 // from, so a play can press "Set colours for this portal", edit the accent and
 // watch the section change, as it does once the read is refreshed.
 
+import type { PortalPresentationInput } from '../../property-look.contracts'
 import { fn } from 'storybook/test'
 import {
   PROPERTY_LOOK_SOURCES,
+  resolvedPresentation,
   type PortalLookColoursInput,
   type PortalLookIdentityInput,
   type PortalLookPhotoInput,
@@ -20,7 +22,11 @@ import {
   action,
   makeResources,
 } from '#/contexts/portal/editor/ui/__fixtures__/portal-editor-fixtures'
-import { PREVIEW_STORY_PHOTO } from '#/components/features/portal/portal-preview/__fixtures__/portal-preview-fixtures'
+import {
+  PREVIEW_STORY_PHOTO,
+  previewDraftWithPresentation,
+  previewReader,
+} from '#/components/features/portal/portal-preview/__fixtures__/portal-preview-fixtures'
 import type { PortalLookActions } from '../portal-look-types'
 
 export const PORTAL_ID = 'p-1'
@@ -74,6 +80,8 @@ export const FOLLOWS_EVERYTHING: PortalLookView = {
 }
 
 const sourcesOf = (view: Omit<PortalLookView, 'sources'>): PortalLookSources => ({
+  ...(view.guestLayout ? { layout: 'portal' as const } : {}),
+  ...(view.ratingQuestion ? { question: 'portal' as const } : {}),
   photo:
     view.photo.mode === 'own'
       ? 'portal'
@@ -292,6 +300,17 @@ export function storedLookActions(
       return savedOf(next)
     }
   return {
+    savePresentation: action(
+      writing((view, { change }: PortalPresentationInput) =>
+        withSources({
+          ...view,
+          ...(change.group === 'layout'
+            ? { guestLayout: change.value }
+            : { ratingQuestion: change.value }),
+          lookVersion: view.lookVersion + 1,
+        }),
+      ),
+    ),
     saveColours: action(writing(afterColours)),
     saveIdentity: action(writing(afterIdentity)),
     savePhoto: action(writing(afterPhoto)),
@@ -301,6 +320,7 @@ export function storedLookActions(
 
 /** Writes that are never made: the section only has to be read. */
 export const idleLookActions = (): PortalLookActions => ({
+  savePresentation: action(async () => savedOf(FOLLOWS_EVERYTHING)),
   saveColours: action(async () => savedOf(FOLLOWS_EVERYTHING)),
   saveIdentity: action(async () => savedOf(FOLLOWS_EVERYTHING)),
   savePhoto: action(async () => savedOf(FOLLOWS_EVERYTHING)),
@@ -316,6 +336,8 @@ export type LookResourcesOptions = Readonly<{
   canManage?: boolean
   archived?: boolean
   actions: PortalLookActions
+  skipPrivateRating?: boolean
+  setSkipPrivateRating?: (skip: boolean) => void
 }>
 
 /** The editor's resources for the Look section: the Avela fixtures with a portal's own look on them. */
@@ -324,16 +346,25 @@ export function lookResources({
   siblingPortalCount = 3,
   canManage = true,
   archived = false,
+  skipPrivateRating = false,
+  setSkipPrivateRating,
   actions,
 }: LookResourcesOptions): PortalEditorResources {
-  const base = makeResources(action(async () => undefined))
+  const base = makeResources(
+    action(async ({ data }) => {
+      if (data.skipPrivateRating !== undefined)
+        setSkipPrivateRating?.(data.skipPrivateRating)
+    }),
+  )
   const experience = base.portalExperience
   if (!experience) throw new Error('The editor fixtures carry a settings read')
   return {
     ...base,
-    portal: archived
-      ? { ...base.portal, publicationState: 'archived' as const }
-      : base.portal,
+    portal: {
+      ...base.portal,
+      skipPrivateRating,
+      ...(archived ? { publicationState: 'archived' as const } : {}),
+    },
     portalExperience: {
       ...experience,
       profile: AVELA_LOOK_PROFILE,
@@ -342,6 +373,12 @@ export function lookResources({
       portalLook: look,
       siblingPortalCount,
     },
+    getPortalPreview: previewReader({
+      draft: {
+        ...previewDraftWithPresentation(resolvedPresentation(look ?? {})),
+        skipPrivateRating,
+      },
+    }),
     portalLookActions: actions,
   }
 }

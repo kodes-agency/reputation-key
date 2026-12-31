@@ -14,6 +14,7 @@ const reader = createScopedAuthContext({
     ['dashboard.read', 'organization'],
     ['dashboard.fleet_read', 'organization'],
     ['reply.manage', 'organization'],
+    ['goal.read', 'organization'],
   ],
 })
 const readerWithoutReplies = createScopedAuthContext({
@@ -45,14 +46,28 @@ const analytics = (overrides: Partial<Record<string, number | null>> = {}) => ({
 
 function build(
   overrides: Readonly<{
-    stars?: ReadonlyArray<{ date: string; stars: number; count: number }>
+    stars?: ReadonlyArray<{
+      date: string
+      stars: number
+      count: number
+      written?: number
+    }>
     analytics?: ReturnType<typeof analytics>
     analyticsError?: unknown
+    unavailable?: boolean
     countryCode?: string | null
     firstReviewLocalDate?: string | null
+    grants?: readonly (typeof PROPERTY)[]
   }> = {},
 ) {
-  const getStarCountsByDay = vi.fn(async () => overrides.stars ?? [])
+  const getStarCountsByDay = vi.fn(async () =>
+    (overrides.stars ?? []).map((row) => ({ written: 0, ...row })),
+  )
+  const queryGoalMetric = vi.fn(async () => ({
+    state: overrides.unavailable ? ('unavailable' as const) : ('updating' as const),
+    sampleCount: 6,
+    exactValue: 6,
+  }))
   const getFirstReviewLocalDate = vi.fn(async () =>
     overrides.firstReviewLocalDate === undefined
       ? '2025-01-15'
@@ -72,7 +87,10 @@ function build(
     if (overrides.analyticsError) throw overrides.analyticsError
     return overrides.analytics ?? analytics()
   })
+  const warn = vi.fn()
   const read = getRatingsCheckIn({
+    logger: { warn },
+    queryGoalMetric,
     serving: { getStarCountsByDay, getReplyFigures, getFirstReviewLocalDate },
     shownNumbers: { getShownNumberChanges },
     inbox: { getGoogleReviewTargetAnalytics },
@@ -80,11 +98,13 @@ function build(
       timezone: 'Europe/Sofia',
       countryCode: overrides.countryCode ?? 'BG',
     }),
-    propertyAccess: async () => null,
+    propertyAccess: async () => overrides.grants ?? null,
     clock: () => NOW,
   })
   return {
     read,
+    warn,
+    queryGoalMetric,
     getStarCountsByDay,
     getReplyFigures,
     getShownNumberChanges,
@@ -100,9 +120,99 @@ const ask = (
     | 'month_before'
     | 'last_year'
     | `${number}-${number}` = 'off',
-) => ({ organizationId: ORG, propertyId: PROPERTY, period, compare })
+) => ({
+  organizationId: ORG,
+  propertyId: PROPERTY,
+  period,
+  compare,
+  goalReadEnabled: true,
+})
 
 describe('getRatingsCheckIn', () => {
+  it('keeps written reviews inside the selection and private ratings in the current local month', async () => {
+    const { read, queryGoalMetric } = build({
+      stars: [
+        { date: '2026-11-10', stars: 4, count: 7, written: 3 },
+        { date: '2026-12-01', stars: 2, count: 2, written: 2 },
+      ],
+    })
+    const result = await read(ask('2026-11', 'month_before'), reader)
+    expect(result).toMatchObject({
+      status: 'ready',
+      report: { written: 3, privateRatings: 6 },
+    })
+    expect(queryGoalMetric).toHaveBeenCalledWith(
+      expect.objectContaining({
+        propertyId: PROPERTY,
+        organizationId: ORG,
+        subject: { kind: 'property', propertyId: PROPERTY },
+        periodStart: new Date('2026-11-30T22:00:00Z'),
+        periodEnd: NOW,
+      }),
+    )
+  })
+
+  it('keeps the Google report but skips private figures when Goals is off', async () => {
+    const { read, queryGoalMetric } = build({})
+    const result = await read({ ...ask(), goalReadEnabled: false }, reader)
+    expect(result).toHaveProperty('report')
+    expect(result).not.toHaveProperty('report.privateRatings')
+    expect(queryGoalMetric).not.toHaveBeenCalled()
+  })
+
+  it('uses the goal grant for the requested property even with organization-wide dashboard access', async () => {
+    const scoped = createScopedAuthContext({
+      organizationId: ORG,
+      userId: userId('scoped-reader'),
+      permissions: [
+        ['dashboard.read', 'organization'],
+        ['dashboard.fleet_read', 'organization'],
+        ['goal.read', 'assigned-properties'],
+      ],
+    })
+    const denied = build({ grants: [propertyId('00000000-0000-4000-8000-0000000000e3')] })
+    const result = await denied.read(ask(), scoped)
+    expect(result.status).toBe('ready')
+    expect(result).not.toHaveProperty('report.privateRatings')
+    expect(denied.queryGoalMetric).not.toHaveBeenCalled()
+
+    const granted = build({ grants: [PROPERTY] })
+    expect(await granted.read(ask(), scoped)).toMatchObject({
+      report: { privateRatings: 6 },
+    })
+    expect(granted.queryGoalMetric).toHaveBeenCalledOnce()
+  })
+
+  it('still shows Google ratings when the optional private count cannot be read', async () => {
+    const { read, queryGoalMetric } = build({
+      stars: [{ date: '2026-11-20', stars: 4, count: 3, written: 3 }],
+    })
+    queryGoalMetric.mockRejectedValueOnce(new Error('unavailable'))
+    expect(await read(ask('2026-11', 'month_before'), reader)).toMatchObject({
+      status: 'ready',
+      report: { written: 3, privateRatings: null },
+    })
+  })
+
+  it('passes the original private rating failure to the structured warning logger', async () => {
+    const { read, queryGoalMetric, warn } = build()
+    const failure = new Error('metric unavailable')
+    queryGoalMetric.mockRejectedValueOnce(failure)
+
+    await read(ask(), reader)
+
+    expect(warn).toHaveBeenCalledOnce()
+    const fields = warn.mock.calls[0]?.[0]
+    expect(fields?.err ?? fields?.error).toBe(failure)
+  })
+
+  it('never sends a quarantined or unavailable figure and skips the private read without access', async () => {
+    const { read, queryGoalMetric } = build({ unavailable: true })
+    expect(await read(ask(), reader)).toMatchObject({ report: { privateRatings: null } })
+    const restricted = await read(ask(), readerWithoutReplies)
+    expect(queryGoalMetric).toHaveBeenCalledTimes(1)
+    expect(restricted).not.toHaveProperty('report.privateRatings')
+  })
   it('ends the window yesterday and names today so far as its own line', async () => {
     const { read } = build({
       stars: [

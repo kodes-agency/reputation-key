@@ -153,18 +153,17 @@ export function summarizeAccessChange(
   if (change.revokePropertyIds.length > 0) {
     const its = change.revokePropertyIds.length === 1 ? 'its' : 'their'
     lines.push(
-      `Removes access to ${names(change.revokePropertyIds)}. ${who} loses ${its} Inbox, and any Responsible manager role there is released.`,
+      `Removes access to ${names(change.revokePropertyIds)}. ${who} loses ${its} Inbox and stops receiving review alerts and private feedback there.`,
     )
   }
   if (change.responsibleOnPropertyIds.length > 0) {
-    const its = change.responsibleOnPropertyIds.length === 1 ? 'its' : 'their'
     lines.push(
-      `Makes ${who} responsible for ${names(change.responsibleOnPropertyIds)}: ${who} gets ${its} review, feedback and health updates.`,
+      `Adds ${who} to review alerts for ${names(change.responsibleOnPropertyIds)}.`,
     )
   }
   if (change.responsibleOffPropertyIds.length > 0) {
     lines.push(
-      `${who} stops being responsible for ${names(change.responsibleOffPropertyIds)}.`,
+      `Removes ${who} from review alerts for ${names(change.responsibleOffPropertyIds)}.`,
     )
   }
   if (change.grantPropertyIds.length > 0 || change.revokePropertyIds.length > 0) {

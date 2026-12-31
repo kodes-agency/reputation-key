@@ -9,7 +9,7 @@ import {
   PORTAL_PUBLICATION_SCHEMA_VERSION,
   LEGACY_V1_GUEST_LOCALE,
   LEGACY_V1_LANGUAGE_PACK,
-  type ImmersivePortalPublicationConfiguration,
+  type ImmersiveSnapshotConfiguration,
   type LocalizedPortalPublicationConfiguration,
   type PortalPublicationActivation,
   type PortalPublicationConfiguration,
@@ -151,11 +151,14 @@ function describeBlocker(blocker: PublicationBlocker): string {
 function buildPublicationConfiguration(
   source: PortalPublicationSource,
   destination: VerifiedPublicationDestination,
-): ImmersivePortalPublicationConfiguration {
-  if (source.presentation) {
+): ImmersiveSnapshotConfiguration {
+  if (
+    source.presentation &&
+    !portalPresentationSchema.safeParse(source.presentation).success
+  ) {
     throw portalError(
       'publication_snapshot_unavailable',
-      'The selected presentation requires a newer publisher',
+      'Choose a supported layout and question',
     )
   }
   const { blockers, content } = resolvePortalPublication(source)
@@ -164,7 +167,9 @@ function buildPublicationConfiguration(
     throw portalError('publication_snapshot_unavailable', describeBlocker(first))
   }
   return {
-    schemaVersion: IMMERSIVE_HUB_SCHEMA_VERSION,
+    ...(source.presentation
+      ? { schemaVersion: PRESENTATION_SCHEMA_VERSION, presentation: source.presentation }
+      : { schemaVersion: IMMERSIVE_HUB_SCHEMA_VERSION }),
     ...content,
     reviewGateway: {
       privateFeedbackThreshold: source.privateFeedbackThreshold,
@@ -190,7 +195,8 @@ export function reviewedPublicationDigest(
 ): string | null {
   if (
     destination === null ||
-    source.presentation ||
+    (source.presentation &&
+      !portalPresentationSchema.safeParse(source.presentation).success) ||
     resolvePortalPublication(source).blockers.length > 0
   ) {
     return null
@@ -218,8 +224,8 @@ export function newActivation<Kind extends PortalPublicationActivation['kind']>(
 }
 
 /**
- * The schema version 3 snapshot publishing `input.source` would store. Nothing
- * else is written any more: a source with a gap in its primary language, a
+ * A draft with a resolved presentation publishes v4. Untouched drafts
+ * retain v3 and its digest. Both use the same publication checks: a source with a gap in its primary language, a
  * language without a pack or a Property without a usable time zone is refused
  * with the first thing to fix, never published as an earlier design.
  */

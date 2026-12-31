@@ -22,6 +22,9 @@ export type PersistGoogleReviewObservationInput = Readonly<{
   locationName: string
   /** The review exactly as the provider adapter mapped it. */
   review: GoogleReviewRead
+  /** Allocated by the caller before any source or keyring checks. */
+  replyReadGeneration: number
+  forReplyPublication?: true
   /** Content-free 64-hex digest of one logical read (replays are idempotent). */
   observationKey: string
   /** How this read reaches RepKey, for the push health ledger. */
@@ -36,9 +39,7 @@ export type PersistGoogleReviewObservationInput = Readonly<{
  * of every targeted read of one review, so the push fetch and the read before a
  * reply is published cannot drift apart.
  *
- * The read generation is allocated after the response, so concurrent reads are
- * ordered by the truth they actually received, not by when they started. A
- * stored review no listing has mapped yet gets its provider subject mapping,
+ * A stored review no listing has mapped yet gets its provider subject mapping,
  * so it is removed like a listed one once Google's deletion is confirmed.
  */
 export async function persistGoogleReviewObservation(
@@ -56,7 +57,6 @@ export async function persistGoogleReviewObservation(
     sourceEpoch: input.sourceEpoch,
     resourceName: input.review.reviewName,
   })
-  const replyReadGeneration = await deps.observationWriter.allocateReplyReadGeneration()
   const persisted = await deps.observationWriter.persist({
     organizationId: input.organizationId,
     propertyId: input.propertyId,
@@ -68,7 +68,8 @@ export async function persistGoogleReviewObservation(
       ? {}
       : { pushAcceptedAt: input.pushAcceptedAt }),
     observationKey: input.observationKey,
-    replyReadGeneration,
+    replyReadGeneration: input.replyReadGeneration,
+    ...(input.forReplyPublication ? { forReplyPublication: true } : {}),
     review: input.review,
     subjects,
   })

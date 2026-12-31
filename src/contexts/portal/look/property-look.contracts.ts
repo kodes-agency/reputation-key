@@ -1,6 +1,10 @@
 import { z } from 'zod/v4'
 import { MAX_ADDITIONAL_GUEST_LOCALES } from '#/shared/domain/guest-locale'
 import { offeredGuestLocaleSchema } from '#/shared/domain-schemas/guest-locale-schemas'
+import {
+  PORTAL_LAYOUTS,
+  PORTAL_RATING_QUESTIONS,
+} from '../domain/portal-publication-snapshot'
 import { BACKGROUND_MODES } from '../domain/property-look'
 
 const propertyIdSchema = z.string().min(1, 'Property ID is required')
@@ -9,9 +13,26 @@ export const colourSchema = z
   .string()
   .regex(/^#[0-9a-f]{6}$/iu, 'Choose a valid six-digit colour')
 
-/** The accent, background and wordmark of the Property look (the page's autosave). */
-export const propertyLookInputSchema = z.object({
+const layout = z.enum(PORTAL_LAYOUTS)
+const question = z.enum(PORTAL_RATING_QUESTIONS)
+
+/** Null returns just this group to the Property default. */
+export const portalPresentationInputSchema = z.strictObject({
   propertyId: propertyIdSchema,
+  portalId: z.uuid('Choose a portal'),
+  change: z.discriminatedUnion('group', [
+    z.strictObject({ group: z.literal('layout'), value: layout.nullable() }),
+    z.strictObject({ group: z.literal('question'), value: question.nullable() }),
+  ]),
+})
+
+export type PortalPresentationInput = z.infer<typeof portalPresentationInputSchema>
+
+/** A missing layout or question preserves the saved choice, including an untouched v3 page. */
+const fullPropertyLookInput = z.object({
+  propertyId: propertyIdSchema,
+  guestLayout: layout.optional(),
+  ratingQuestion: question.optional(),
   accentColour: colourSchema,
   backgroundMode: z.enum(BACKGROUND_MODES),
   /** Read only when the background is manual. */
@@ -19,6 +40,19 @@ export const propertyLookInputSchema = z.object({
   /** The use case trims it and holds it to 24 characters; null clears it. */
   wordmark: z.string().max(200).nullable().optional(),
 })
+
+// A presentation-only edit must not send a stale copy of the wordmark or
+// colours. Reject incomplete colour writes instead of silently ignoring them.
+export const propertyLookInputSchema = z.union([
+  fullPropertyLookInput,
+  fullPropertyLookInput
+    .pick({ propertyId: true, guestLayout: true, ratingQuestion: true })
+    .strict()
+    .refine(
+      (value) => value.guestLayout !== undefined || value.ratingQuestion !== undefined,
+    ),
+])
+export type SavePropertyLookInput = z.infer<typeof propertyLookInputSchema>
 
 /** The languages a new Portal starts with: ordered, the first is its primary. */
 export const propertyDefaultLocalesInputSchema = z.object({

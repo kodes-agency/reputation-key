@@ -1,8 +1,35 @@
+import {
+  isStaleClientError,
+  isUnknownServerFunctionReply,
+} from '#/shared/stale-tab/release-skew'
+import { isServerFunctionError } from '#/shared/auth/server-function-error'
 import { queryOptions } from '@tanstack/react-query'
 import type { GuestPortalCopy } from '#/contexts/guest/page/ui/public-portal/language-packs/guest-copy'
 import type { PublicPortalLoaderData } from '#/contexts/guest/server/public'
 import type { GuestLocale } from '#/shared/domain/guest-locale'
 import { guestKeys } from '#/shared/queries/query-keys'
+
+// A refused send can mean the guest changed or removed their rating in another
+// tab. Refresh eligibility in that case, without claiming the send may have
+// succeeded. A missing handler requires fresh code before a send can work.
+export function noteFailureAction(error: unknown) {
+  if (isUnknownServerFunctionReply(error) || isStaleClientError(error)) return 'reload'
+  if (
+    !isServerFunctionError(error) ||
+    error.status >= 500 ||
+    error.status < 400 ||
+    error.code === 'feedback_already_submitted'
+  )
+    return 'confirm'
+  if (
+    error.status === 429 ||
+    error.code === 'invalid_input' ||
+    error.code === 'no_content' ||
+    error.code === 'text_too_long'
+  )
+    return 'edit'
+  return 'refresh'
+}
 
 const STALE_TIME_MS = 5 * 60 * 1000
 
@@ -26,7 +53,7 @@ const unavailablePostureStatus: Readonly<Record<number, true>> = {
  * (`serverFunctionErrorAdapter`); narrowing structurally keeps this module
  * independent of the class.
  */
-function isUnavailablePosture(error: unknown): boolean {
+export function isUnavailablePosture(error: unknown): boolean {
   if (typeof error !== 'object' || error === null || !('status' in error)) return false
   const { status } = error
   return typeof status === 'number' && unavailablePostureStatus[status] === true
@@ -44,6 +71,7 @@ export type GuestPageData = PublicPortalLoaderData & Readonly<{ pack: GuestPorta
 /** The route's own binding of the public read: the server function stays in the route. */
 export type ReadPublicPortal = (input: {
   data: { token: string; locale?: GuestLocale }
+  signal: AbortSignal
 }) => Promise<PublicPortalLoaderData>
 
 export const publicPortalQuery = (
@@ -53,18 +81,26 @@ export const publicPortalQuery = (
 ) =>
   queryOptions({
     queryKey: guestKeys.publicPortal({ token, locale: locale ?? 'auto' }),
-    queryFn: async (): Promise<GuestPageData | null> => {
+    queryFn: async ({ client, queryKey, signal }): Promise<GuestPageData | null> => {
       try {
-        const data = await readPublicPortal({ data: { token, locale } })
+        const data = await readPublicPortal({ data: { token, locale }, signal })
+        // An incomplete read must fail before importing a chunk. A browser
+        // can remember a failed offline import even after reconnecting.
+        const { selectedLocale, languagePackVersion } = data.localization
+        const cached = client.getQueryData<GuestPageData | null>(queryKey)?.pack
+        if (
+          cached &&
+          cached.locale === selectedLocale &&
+          cached.version === languagePackVersion
+        )
+          return { ...data, pack: cached }
+
         // A dynamic import of the loader's own module, not the guest barrel: the
         // loader belongs to the route's critical chunk, and a static edge to the
         // barrel would put the whole guest page in every page's first paint.
         const pack = await (
           await import('#/contexts/guest/page/ui/public-portal/language-packs/load-guest-copy')
-        ).loadGuestPortalCopy(
-          data.localization.selectedLocale,
-          data.localization.languagePackVersion,
-        )
+        ).loadGuestPortalCopy(selectedLocale, languagePackVersion)
         return { ...data, pack }
       } catch (error) {
         if (isUnavailablePosture(error)) return null

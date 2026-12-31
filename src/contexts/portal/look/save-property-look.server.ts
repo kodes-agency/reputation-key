@@ -15,7 +15,7 @@
 
 import type { AuthContext } from '#/shared/domain/auth-context'
 import type { StaffPublicApi } from '#/contexts/identity/public-api'
-import type { LookBackgroundMode } from '#/shared/domain/portal-look-readout'
+import type { SavePropertyLookInput } from './property-look.contracts'
 import { normaliseWordmark } from '../domain/property-look'
 import { checkedColours } from './look-colour-rules.server'
 import {
@@ -30,30 +30,29 @@ type Deps = Readonly<{
   clock: () => Date
 }>
 
-export type SavePropertyLookInput = Readonly<{
-  propertyId: string
-  accentColour: string
-  backgroundMode: LookBackgroundMode
-  /** Read only when the background is manual. */
-  backgroundColour?: string
-  /** Left as it is when omitted; null (or only spaces) clears it. */
-  wordmark?: string | null
-}>
+function colourFields(input: SavePropertyLookInput) {
+  if (!('accentColour' in input)) return {}
+  const wordmark =
+    input.wordmark === undefined ? undefined : normaliseWordmark(input.wordmark)
+  const { accent, background } = checkedColours(input)
+  return {
+    primaryColor: accent,
+    backgroundMode: input.backgroundMode,
+    ...(background === undefined ? {} : { backgroundColor: background }),
+    ...(wordmark === undefined ? {} : { wordmark }),
+  }
+}
 
 export const savePropertyLook =
   (deps: Deps) => async (input: SavePropertyLookInput, ctx: AuthContext) => {
     const pid = await authorizePropertyLookWrite(deps, ctx, input.propertyId)
-    const wordmark =
-      input.wordmark === undefined ? undefined : normaliseWordmark(input.wordmark)
-    const { accent, background } = checkedColours(input)
     const saved = await deps.experienceRepo.savePropertyLook({
       organizationId: ctx.organizationId,
       propertyId: pid,
       look: {
-        primaryColor: accent,
-        backgroundMode: input.backgroundMode,
-        ...(background === undefined ? {} : { backgroundColor: background }),
-        ...(wordmark === undefined ? {} : { wordmark }),
+        ...(input.guestLayout ? { guestLayout: input.guestLayout } : {}),
+        ...(input.ratingQuestion ? { ratingQuestion: input.ratingQuestion } : {}),
+        ...colourFields(input),
       },
       actorUserId: ctx.userId,
       at: deps.clock(),

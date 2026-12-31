@@ -54,6 +54,7 @@ export const REPLY_CHIP_WORDS = {
   awaitingApproval: 'Awaiting approval',
   waitingForGoogle: 'Waiting for Google',
   liveOnGoogle: 'Live on Google',
+  removedFromGoogle: 'Removed from Google',
   notPublished: 'Not published',
   /**
    * An ambiguous publication whose automatic reads have ENDED: Google may well

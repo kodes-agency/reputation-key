@@ -25,7 +25,15 @@ const edit = (area: 'look' | 'links' | 'welcome_text' | 'display_name'): Change 
 
 /** An edit to one portal's own look, recorded on the portal and not on the property. */
 const portalLookEdit = (
-  facet: 'accent' | 'field' | 'wordmark' | 'logo' | 'photo' | null,
+  facet:
+    | 'layout'
+    | 'question'
+    | 'accent'
+    | 'field'
+    | 'wordmark'
+    | 'logo'
+    | 'photo'
+    | null,
 ): Change => ({
   type: 'edit',
   kind: 'portal_configuration',
@@ -46,6 +54,16 @@ const unrecorded = (kind: 'property_brand_profile' | 'portal_links'): Change => 
 })
 
 describe('changeMixOf', () => {
+  it('keeps the review warning without counting the omitted edit as published', () => {
+    const link = edit('links')
+    if (link.type !== 'edit') throw new Error('Expected a link edit')
+    const warning = '1 guest link will be left out'
+    const mix = changeMixOf([edit('look'), { ...link, omitted: true }], warning)
+    expect(mix.other).toBe(0)
+    expect(mix.omissionWarning).toBe(warning)
+    expect(describeMix(mix, false)).toBeNull()
+  })
+
   it('counts edits to the property look apart from every other saved edit', () => {
     expect(
       changeMixOf([
@@ -59,7 +77,16 @@ describe('changeMixOf', () => {
   })
 
   it('counts a portal’s own look edit as another draft edit: it is not what this page changed', () => {
-    for (const facet of ['accent', 'field', 'wordmark', 'logo', 'photo', null] as const) {
+    for (const facet of [
+      'layout',
+      'question',
+      'accent',
+      'field',
+      'wordmark',
+      'logo',
+      'photo',
+      null,
+    ] as const) {
       expect(changeMixOf([portalLookEdit(facet)])).toEqual({
         look: 0,
         other: 1,
@@ -81,20 +108,41 @@ describe('changeMixOf', () => {
     expect(describeMix(mix, false)).toBe('also publishes 1 other draft edit')
   })
 
-  it('reads an unrecorded move of the brand profile as the look, any other as another edit', () => {
+  it('keeps an unrecorded brand profile or link edit out of the default selection', () => {
     expect(
       changeMixOf([unrecorded('property_brand_profile'), unrecorded('portal_links')]),
-    ).toEqual({ look: 1, other: 1, hasUnlisted: false })
+    ).toEqual({ look: 0, other: 2, hasUnlisted: false })
   })
 
-  it('does not count what the review adds as a reason: those are not edits anyone saved', () => {
+  it('requires an explicit choice to move guests off the earlier design', () => {
+    const mix = changeMixOf([edit('look'), { type: 'earlier_design' }])
+    expect(hasOtherEdits(mix)).toBe(true)
+    expect(describeMix(mix, false)).toContain('moves guests to the new page design')
+    expect(describeMix(mix, false)).not.toContain('the look only')
+  })
+
+  it('keeps the design move and Google destination distinct from the count of saved edits', () => {
     expect(
       changeMixOf([
         { type: 'earlier_design' },
         { type: 'google_destination_moved' },
         { type: 'no_visible_change' },
       ]),
-    ).toEqual({ look: 0, other: 0, hasUnlisted: false })
+    ).toEqual({
+      look: 0,
+      other: 0,
+      hasUnlisted: false,
+      leavesEarlierDesign: true,
+      googleDestinationMoved: true,
+    })
+    const mixed = changeMixOf([
+      edit('look'),
+      edit('links'),
+      { type: 'google_destination_moved' },
+    ])
+    expect(describeMix(mixed, false)).toBe(
+      'also publishes a changed Google review link and 1 other draft edit',
+    )
   })
 
   it('notes a draft that differs in ways the list cannot name', () => {

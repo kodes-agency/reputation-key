@@ -20,6 +20,7 @@ import { actionFailureMessage } from '#/components/hooks/use-action-mutation'
 import {
   createNotificationPreferenceWrites,
   type PreferenceReset,
+  type DefaultUpdate,
   type PreferenceUpdate,
 } from './notification-preference-writes'
 
@@ -32,6 +33,7 @@ type Options = Readonly<{
   categoryDefaults: readonly NotificationCategoryDefault[]
   /** Whether the Property in view may send email; "Apply to all" skips it otherwise. */
   emailAllowed: boolean
+  updateDefault: Action<DefaultUpdate, NotificationCategoryDefault>
   updatePreference: Action<PreferenceUpdate, NotificationPreference>
   resetPropertyCategory: Action<PreferenceReset, void>
 }>
@@ -50,6 +52,7 @@ export function useNotificationPreferenceSaves({
   preferences,
   categoryDefaults,
   emailAllowed,
+  updateDefault,
   updatePreference,
   resetPropertyCategory,
 }: Options) {
@@ -104,7 +107,18 @@ export function useNotificationPreferenceSaves({
     const values = valuesFor(category, channel, patch)
     commit(new Map(latest.current).set(key, values))
     try {
-      await writes.save(snapshot, propertyId, category, channel, patch, updatePreference)
+      if (propertyId === '') {
+        await writes.saveDefault(snapshot, category, channel, patch, updateDefault)
+      } else {
+        await writes.save(
+          snapshot,
+          propertyId,
+          category,
+          channel,
+          patch,
+          updatePreference,
+        )
+      }
       toast.success('Notification preference updated')
       return true
     } catch (error) {
@@ -140,29 +154,14 @@ export function useNotificationPreferenceSaves({
     else toast.success(notice.message)
   }
 
-  const resetToDefault = async (
-    category: ConfigurableNotificationCategory,
-    propertyIds: ReadonlyArray<string>,
-  ) => {
-    const { done, failed } = await writes.reset(
-      category,
-      propertyIds,
-      resetPropertyCategory,
-    )
-    if (failed) {
-      toast.error(
-        done === 0
-          ? "Couldn't reset to your default. Try again."
-          : `${done} of ${propertyIds.length} properties now follow your default; the rest couldn't be reset. Try again.`,
-      )
-      return
-    }
-    toast.success(
-      propertyIds.length === 1 && propertyIds[0] === propertyId
-        ? 'This property now follows your default'
-        : `${done} ${done === 1 ? 'property now follows' : 'properties now follow'} your default`,
-    )
-  }
+  const resetToDefault = (data: PreferenceReset['data']) =>
+    writes.reset(data, resetPropertyCategory)
 
-  return { preferenceFor, savePreference, applyToAll, resetToDefault } as const
+  return {
+    preferenceFor,
+    savePreference,
+    applyToAll,
+    resetToDefault,
+    saving: requested.size > 0,
+  } as const
 }

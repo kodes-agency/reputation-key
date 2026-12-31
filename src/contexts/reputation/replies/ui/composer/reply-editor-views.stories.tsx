@@ -15,7 +15,7 @@ import {
 } from './reply-editor.stories.play'
 import { withRole } from '../../../../../../.storybook/AuthedRouterDecorator'
 
-const onSave = fn(async (_text: string) => undefined)
+const onSave = fn(async (_text: string, _expectedRemovalRevision?: number) => undefined)
 const onCancel = fn(() => {})
 
 const PUBLISHED_AT = new Date('2026-08-27T08:00:00.000Z')
@@ -32,32 +32,62 @@ const meta: Meta<typeof ReviewReplyPublishedEditor> = {
 export default meta
 type Story = StoryObj<typeof ReviewReplyPublishedEditor>
 
+async function confirmPublication(
+  canvasElement: HTMLElement,
+  prompt: RegExp,
+  name: RegExp | string,
+  text: string,
+  expectedRemovalRevision?: number,
+) {
+  onSave.mockClear()
+  const dialog = await openConfirmation(canvasElement, /review update/i, prompt)
+  expect(onSave).not.toHaveBeenCalled()
+  await userEvent.click(within(dialog).getByRole('button', { name }))
+  if (expectedRemovalRevision === undefined) expect(onSave).toHaveBeenCalledWith(text)
+  else expect(onSave).toHaveBeenCalledWith(text, expectedRemovalRevision)
+}
+
 export const PublishedEditRequiresConfirmation: Story = {
   args: {
     reply: {
       text: 'Thank you for your feedback. We hope to welcome you again.',
-      publishedAt: new Date('2026-08-27T08:00:00.000Z'),
+      publishedAt: PUBLISHED_AT,
       rejectionReason: null,
     },
     isSaving: false,
     onSave,
     onCancel,
   },
-  play: async ({ canvasElement }) => {
-    onSave.mockClear()
-    const dialog = await openConfirmation(
+  play: ({ canvasElement, args }) =>
+    confirmPublication(
       canvasElement,
-      /review update/i,
       /keeps the update pending until google confirms/i,
-    )
-    expect(onSave).not.toHaveBeenCalled()
-    await userEvent.click(
-      within(dialog).getByRole('button', { name: /confirm & update/i }),
-    )
-    expect(onSave).toHaveBeenCalledWith(
-      'Thank you for your feedback. We hope to welcome you again.',
-    )
+      /confirm & update/i,
+      args.reply.text,
+    ),
+}
+
+export const RemovedReplyRequiresConfirmation: Story = {
+  args: {
+    reply: {
+      text: 'Thank you for staying with us.',
+      publishedAt: PUBLISHED_AT,
+      rejectionReason: null,
+      googleReplyAbsent: true,
+      googleReplyRemovalRevision: 7,
+    },
+    isSaving: false,
+    onSave,
+    onCancel,
   },
+  play: ({ canvasElement, args }) =>
+    confirmPublication(
+      canvasElement,
+      /publish this reply again on google\?/i,
+      'Confirm & publish',
+      args.reply.text,
+      7,
+    ),
 }
 
 /** A blocked update refuses the click before its confirmation, so nothing is saved. */

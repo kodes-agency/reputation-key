@@ -164,6 +164,10 @@ describe.sequential("a Portal's own look in the working copy (real PostgreSQL)",
       await expect(readWithLook(COMPLETE_SCENARIO)).resolves.toEqual({
         source: COMPLETE_GOLDEN,
         lookSources: PROPERTY_LOOK_SOURCES,
+        omittedLinks: [
+          { id: 'c4000000-0000-4000-8000-000000000003', label: 'Awaiting approval' },
+          { id: 'c4000000-0000-4000-8000-000000000004', label: 'Raw legacy address' },
+        ],
       })
     })
 
@@ -483,6 +487,7 @@ describe.sequential("a Portal's own look in the working copy (real PostgreSQL)",
       await expect(readWithLook(NO_BRAND_SCENARIO)).resolves.toEqual({
         source: NO_BRAND_GOLDEN,
         lookSources: PROPERTY_LOOK_SOURCES,
+        omittedLinks: [],
       })
     })
   })

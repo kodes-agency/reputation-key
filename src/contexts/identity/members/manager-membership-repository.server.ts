@@ -3,6 +3,7 @@ import type { Database } from '#/shared/db/index'
 import { member } from '#/shared/db/schema/auth'
 import { prepareMemberAuthContextsWithDatabase } from '#/shared/auth/tenant-resolver'
 import { canForContext, scopeForPermission } from '#/shared/domain/permissions'
+import type { Tx } from '#/shared/outbox/commit'
 import type { ManagerMembership } from './auth-identity.port.server'
 
 /** One manager's current Property scope, or null when their role grants none. */
@@ -66,8 +67,9 @@ export const createManagerMembershipRepository = (
       organizationId: string
       userId: string
     }>,
+    tx?: Tx,
   ): Promise<boolean> => {
-    const rows = await db
+    const query = (tx ?? db)
       .select({ id: member.id })
       .from(member)
       .where(
@@ -78,6 +80,7 @@ export const createManagerMembershipRepository = (
         ),
       )
       .limit(1)
+    const rows = await (tx ? query.for('share') : query)
     return rows.length === 1
   },
   listActiveManagers: async (

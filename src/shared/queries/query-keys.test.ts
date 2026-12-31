@@ -376,12 +376,22 @@ describe('platform operator console query keys', () => {
 })
 
 describe('staff self cache identities', () => {
+  it('refreshes the current user’s home and invalidates every version of one pass', () => {
+    expect(staffSelfKeys.home()).toEqual(staffSelfKeys.home('user-1'))
+    expect(staffSelfKeys.codeVersion('own', 2).slice(0, -1)).toEqual(
+      staffSelfKeys.code('own'),
+    )
+  })
+
   it('separates people, owned participations, periods and daily rating cutoffs', () => {
     const keys = [
       staffSelfKeys.home('polly'),
       staffSelfKeys.home('alex'),
       staffSelfKeys.code('polly-participation'),
       staffSelfKeys.code('alex-participation'),
+      staffSelfKeys.codeVersion('polly-participation', 1),
+      staffSelfKeys.codeVersion('polly-participation', 2),
+      staffSelfKeys.codeVersion('polly-participation', null),
       staffSelfKeys.results('polly-participation', 'week', '2026-11-01'),
       staffSelfKeys.results('polly-participation', 'month', '2026-11-01'),
       staffSelfKeys.results('polly-participation', 'week', '2026-11-02'),

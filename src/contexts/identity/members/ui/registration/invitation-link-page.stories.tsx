@@ -112,12 +112,15 @@ export const Mismatch: Story = {
       canvas.getByText('This invitation is for another address'),
     ).toBeInTheDocument()
     await expect(canvas.getByText(/new\.hire@meridian\.test/)).toBeInTheDocument()
+    await expect(
+      canvas.getByRole('link', { name: 'Keep my account open' }),
+    ).toHaveAttribute('href', '/properties')
     await expect(canvas.getByText(/dana@other\.test/)).toBeInTheDocument()
     await expect(
       canvas.queryByRole('button', { name: /accept/i }),
     ).not.toBeInTheDocument()
 
-    await userEvent.click(canvas.getByRole('button', { name: 'Sign out' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Sign out and continue' }))
     await waitFor(() => expect(args.signOut).toHaveBeenCalledTimes(1))
   },
 }
@@ -136,7 +139,7 @@ export const SignOutFailure: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole('button', { name: 'Sign out' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Sign out and continue' }))
 
     // A failure that is not a server refusal reads as the one generic sentence.
     await expect(

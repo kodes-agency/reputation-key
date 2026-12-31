@@ -1,3 +1,4 @@
+import type { BusinessFamily } from '#/shared/google-contracts/google-business-family'
 import { lazy, Suspense, useMemo } from 'react'
 import type {
   GuestVoiceDetailTarget,
@@ -18,6 +19,7 @@ import {
   periodCoverageText,
   type GuestVoiceChange,
 } from './guest-voice-coverage'
+import { GuestVoiceChanges, supportedChanges } from './guest-voice-changes'
 import { GuestVoiceEveryTopic } from './guest-voice-every-topic'
 import { GuestVoiceFixFirst } from './guest-voice-fix-first'
 import { GuestVoiceGuestsLove } from './guest-voice-guests-love'
@@ -88,8 +90,11 @@ export function knownTitleFor(
     return (serious?.items.find(matches) ?? serious?.additionalItems.find(matches))?.title
   }
   if (target.kind !== 'issue' || read.status !== 'ready') return undefined
+  const changed = supportedChanges(read).filter((item) => item.polarity === target.sense)
   const cards =
-    target.sense === 'praise' ? [read.guestsLove] : [read.fixFirst, read.watch]
+    target.sense === 'praise'
+      ? [read.guestsLove, changed]
+      : [read.fixFirst, read.watch, changed]
   for (const list of cards) {
     const card = list.find((item) => item.issueId === target.issueId)
     if (card) return card.title.text
@@ -181,14 +186,22 @@ function BodySections({
         <GuestVoiceNotEnough read={read} retry={retry} />
       </>
     )
+  const comparisons = supportedChanges(read)
   return (
     <>
       {urgent}
-      <GuestVoiceRatingTrend
-        key={`${selected.startLocalDate}:${selected.endLocalDate}`}
-        trend={read.ratingTrend}
-        coverage={selected}
-      />
+      <div
+        className={
+          comparisons.length ? 'grid min-w-0 gap-4 @4xl:grid-cols-[3fr_2fr]' : undefined
+        }
+      >
+        {comparisons.length ? <GuestVoiceChanges changes={comparisons} /> : null}
+        <GuestVoiceRatingTrend
+          key={`${selected.startLocalDate}:${selected.endLocalDate}`}
+          trend={read.ratingTrend}
+          coverage={selected}
+        />
+      </div>
       <div inert={busy || undefined}>
         <GuestVoiceFixFirst read={read} />
       </div>
@@ -196,6 +209,7 @@ function BodySections({
         <GuestVoiceGuestsLove read={read} />
       </div>
       <GuestVoiceEveryTopic
+        key={selected.startLocalDate + ':' + selected.endLocalDate}
         rows={read.everyTopic}
         provisional={isProvisional(selected)}
       />
@@ -211,11 +225,13 @@ function BodySections({
  */
 export function GuestVoiceV2Body({
   propertyId,
+  businessFamily,
   view,
   busy = false,
 }: Readonly<{
   propertyId: string
   view: GuestVoiceBodyView
+  businessFamily?: BusinessFamily | null | undefined
   busy?: boolean
 }>) {
   const { read, drawer } = view
@@ -225,6 +241,7 @@ export function GuestVoiceV2Body({
     <GuestVoiceProvider
       value={{
         propertyId,
+        businessFamily,
         window: read.window,
         startLocalDate: selected.startLocalDate,
         endLocalDate: selected.endLocalDate,

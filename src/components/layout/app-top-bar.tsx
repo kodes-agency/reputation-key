@@ -1,6 +1,7 @@
-import { useNavigate, useRouterState } from '@tanstack/react-router'
-import { LogOut } from 'lucide-react'
-import { SidebarTrigger } from '#/components/ui/sidebar'
+import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
+import { Ellipsis, LogOut, MessageSquareText } from 'lucide-react'
+import { useWorkspaceAccounts } from './settings-sidebar'
+import { SidebarMenuButton, SidebarTrigger, useSidebar } from '#/components/ui/sidebar'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,6 +38,15 @@ type Props = Readonly<{
   submitBetaFeedback?: SubmitBetaFeedback
   /** Whether the shell draws a sidebar for this person; with none, the trigger is not drawn either. */
   hasSidebar?: boolean
+  workspace?:
+    | {
+        mayReport: boolean
+        propertyCount: number
+        propertyName: string | undefined
+        title: string
+        feedbackTrigger: React.RefObject<HTMLButtonElement | null>
+      }
+    | undefined
   /** The page is a full-bleed surface: the phone bar is 44 px, as the Inbox grid is. */
   isFullBleed?: boolean
   listBetaFeedback?: ListMyBetaFeedback
@@ -49,29 +59,18 @@ export function AppTopBar({
   notificationFns,
   submitBetaFeedback,
   hasSidebar = true,
+  workspace,
   isFullBleed = false,
   listBetaFeedback,
   getProductUpdatesClient,
 }: Props) {
-  const navigate = useNavigate()
-  const signOut = useSignOut({ onSignedOut: () => navigate({ to: '/login' }) })
+  const { isMobile } = useSidebar()
   // Mounted as long as the shell is, so it keeps the document in step with the
   // stored theme (and the device in System mode); the menu's control mounts only while open.
   useThemeMode()
-  // Names the "New updates" hint the account button points at when it shows its dot.
-  const updatesHintId = useId()
-  const initials = user.name
-    ? user.name
-        .split(' ')
-        .map((w) => w[0])
-        .join('')
-        .slice(0, 2)
-        .toUpperCase()
-    : 'U'
-
   return (
     // Below md full-bleed surfaces (`isFullBleed`) use a 44 px bar like the phone
-    // grid; other pages keep h-13 (52 px). Controls are 44 px on a phone, and
+    // grid; other pages keep 52 px. From md the bar is 56 px. Controls are 44 px on a phone, and
     // the two edge ghost buttons are pulled out by half of (44 - glyph) so the
     // glyph sits on the 16 px gutter: the trigger's 16 px glyph by 14 px, the
     // account button's 28 px circle by 8 px. The sidebar trigger shows
@@ -79,17 +78,27 @@ export function AppTopBar({
     // is why the header is positioned.
     <header
       data-full-bleed={isFullBleed ? 'true' : undefined}
-      className="sticky top-0 z-20 flex h-(--app-top-bar-height) shrink-0 items-center gap-2 border-b bg-background px-4"
+      className="sticky top-0 z-20 flex h-(--app-top-bar-height) shrink-0 items-center gap-2 border-b bg-card px-4 md:rounded-t-2xl md:px-5"
     >
       {hasSidebar && <SidebarTrigger className="-ml-1 max-md:-ml-3.5" />}
 
-      <div className="flex-1" />
+      <div className="flex min-w-0 flex-1 flex-col justify-center lg:flex-row lg:items-center lg:gap-4">
+        <span className="truncate text-sm font-semibold lg:flex-1">
+          {workspace?.title}
+        </span>
+        {workspace && (
+          <span className="truncate text-xs text-muted-foreground lg:max-w-[40%] lg:border-r lg:pr-4 lg:text-sm">
+            {workspace.propertyName ?? 'All properties'}
+          </span>
+        )}
+      </div>
 
       {/* Notifications + User menu */}
       {submitBetaFeedback && (
         <BetaFeedbackLauncher
           submitFeedback={submitBetaFeedback}
           listFeedback={listBetaFeedback}
+          triggerRef={workspace?.feedbackTrigger}
         />
       )}
       <NotificationPanel
@@ -97,50 +106,14 @@ export function AppTopBar({
         notificationFns={notificationFns}
         organizationId={organizationId}
       />
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <IconButton
-            variant="ghost"
-            size="icon-sm"
-            className="relative rounded-full max-md:-mr-2"
-            label="Account menu"
-            aria-describedby={getProductUpdatesClient ? updatesHintId : undefined}
-          >
-            {user.image ? (
-              <img src={user.image} alt="" className="size-7 rounded-full object-cover" />
-            ) : (
-              <div className="flex size-7 items-center justify-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground">
-                {initials}
-              </div>
-            )}
-            {getProductUpdatesClient && (
-              <AccountButtonUpdatesDot
-                getClient={getProductUpdatesClient}
-                hintId={updatesHintId}
-              />
-            )}
-          </IconButton>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
-          <div className="px-2 py-1.5">
-            <p className="text-sm font-medium">{user.name}</p>
-            <p className="text-xs text-muted-foreground truncate">{user.email}</p>
-          </div>
-          <DropdownMenuSeparator />
-          <ThemeModeMenuControl />
-          {getProductUpdatesClient && (
-            <WhatsNewMenuItem getClient={getProductUpdatesClient} />
-          )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            disabled={signOut.isPending}
-            onClick={() => void signOut().catch(() => undefined)}
-          >
-            <LogOut className="size-4" />
-            Sign out
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {(!workspace || isMobile) && (
+        <AccountMenu
+          user={user}
+          getProductUpdatesClient={getProductUpdatesClient}
+          workspace={workspace}
+        />
+      )}
+
       {getProductUpdatesClient && (
         <Suspense fallback={null}>
           <ProductUpdatesIdle
@@ -152,6 +125,139 @@ export function AppTopBar({
       )}
       <RouteProgress />
     </header>
+  )
+}
+
+function AccountLinks({ count }: Readonly<{ count: number }>) {
+  const links = useWorkspaceAccounts(count)
+  return (
+    <>
+      {links.map((item, index) => (
+        <div key={item.key}>
+          {links[index - 1]?.group !== item.group && (
+            <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
+              {item.group}
+            </div>
+          )}
+          <DropdownMenuItem asChild>
+            <Link to={item.to}>
+              <item.icon />
+              {item.label}
+            </Link>
+          </DropdownMenuItem>
+        </div>
+      ))}
+      <DropdownMenuSeparator />
+    </>
+  )
+}
+
+export function AccountMenu({
+  user,
+  getProductUpdatesClient,
+  workspace,
+  rail = false,
+}: Readonly<{
+  user: Props['user']
+  getProductUpdatesClient: Props['getProductUpdatesClient']
+  workspace: Props['workspace']
+  rail?: boolean
+}>) {
+  const navigate = useNavigate()
+  const { setOpenMobile } = useSidebar()
+  const signOut = useSignOut({ onSignedOut: () => navigate({ to: '/login' }) })
+  // Names the "New updates" hint the account button points at when it shows its dot.
+  const updatesHintId = useId()
+  const initials = user.name
+    ? user.name
+        .split(' ')
+        .map((w) => w[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase()
+    : 'U'
+
+  const avatar = (
+    <span className="relative shrink-0">
+      {user.image ? (
+        <img src={user.image} alt="" className="size-7 rounded-full object-cover" />
+      ) : (
+        <span className="flex size-7 items-center justify-center rounded-full bg-accent text-[10px] font-semibold text-primary">
+          {initials}
+        </span>
+      )}
+      {getProductUpdatesClient && (
+        <AccountButtonUpdatesDot
+          getClient={getProductUpdatesClient}
+          hintId={updatesHintId}
+        />
+      )}
+    </span>
+  )
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        {rail ? (
+          <SidebarMenuButton
+            aria-label="Account menu"
+            aria-describedby={getProductUpdatesClient ? updatesHintId : undefined}
+            size="account"
+            tooltip="Account menu"
+          >
+            {avatar}
+            <span className="min-w-0 flex-1 truncate group-data-[collapsible=icon]:hidden">
+              {user.name}
+            </span>
+            <Ellipsis className="group-data-[collapsible=icon]:hidden" />
+          </SidebarMenuButton>
+        ) : (
+          <IconButton
+            variant="ghost"
+            size="icon-sm"
+            className="relative rounded-full max-md:-mr-2"
+            label="Account menu"
+            aria-describedby={getProductUpdatesClient ? updatesHintId : undefined}
+          >
+            {avatar}
+          </IconButton>
+        )}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align={rail ? 'start' : 'end'}
+        side={rail ? 'top' : 'bottom'}
+        className="w-[min(20rem,calc(100vw-2rem))]"
+      >
+        <div className="px-2 py-1.5">
+          <p className="text-sm font-medium">{user.name}</p>
+          <p className="text-xs text-muted-foreground truncate">{user.email}</p>
+        </div>
+        <DropdownMenuSeparator />
+        {workspace && <AccountLinks count={workspace.propertyCount} />}
+        <ThemeModeMenuControl />
+        {getProductUpdatesClient && (
+          <WhatsNewMenuItem getClient={getProductUpdatesClient} />
+        )}
+        {workspace?.mayReport && (
+          <DropdownMenuItem
+            onSelect={() => {
+              setOpenMobile(false)
+              workspace.feedbackTrigger.current?.click()
+            }}
+          >
+            <MessageSquareText />
+            Send feedback
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          disabled={signOut.isPending}
+          onClick={() => void signOut().catch(() => undefined)}
+        >
+          <LogOut className="size-4" />
+          Sign out
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

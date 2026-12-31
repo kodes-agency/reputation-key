@@ -12,6 +12,7 @@ import type {
   NotificationChannel,
 } from '../domain/notification-types'
 import type { Database } from '#/shared/db'
+import type { NotificationDefaultInput, NotificationResetInput } from './contracts'
 import * as store from './notification-preferences.server'
 import {
   muteNotificationCategory,
@@ -29,6 +30,23 @@ type Dependencies = Readonly<{
 export const createPreferenceCommands = (input: Dependencies) => {
   const { db } = input
   return {
+    updateDefault: async (
+      userId: UserId,
+      orgId: OrganizationId,
+      data: NotificationDefaultInput,
+    ) => {
+      const result = createNotificationCategoryDefault(
+        {
+          ...data,
+          userId,
+          organizationId: orgId,
+          maxRating: data.maxRating ?? null,
+        },
+        input.clock,
+      )
+      if (result.isErr()) throw result.error
+      return store.saveCategoryDefault(db, result.value, null)
+    },
     updatePreference: async (
       userId: string,
       orgId: string,
@@ -77,20 +95,11 @@ export const createPreferenceCommands = (input: Dependencies) => {
       await store.saveCategoryDefault(db, categoryDefault.value, propertyId)
       return result.value
     },
-    /** Resets one Property's own settings for a category to the person's default. */
     resetPropertyCategory: (
-      userId: string,
-      orgId: string,
-      propertyId: string,
-      category: ConfigurableNotificationCategory,
-    ) =>
-      store.resetPropertyCategory(
-        db,
-        userId as UserId,
-        orgId as OrganizationId,
-        propertyId,
-        category,
-      ),
+      userId: UserId,
+      orgId: OrganizationId,
+      data: NotificationResetInput,
+    ) => store.resetPropertyCategory(db, userId, orgId, data),
     mutePreferenceCategory: (
       userId: string,
       orgId: string,

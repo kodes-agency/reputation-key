@@ -16,8 +16,8 @@ export function StaffColleagueSetting() {
   return (
     <SettingSwitchRow
       id="staff-colleague-list"
-      label="Show staff each other's scans"
-      description="Everyone at this property sees all staff scan counts, in name order."
+      label="Show staff at this property each other’s scan counts"
+      description="Only scan counts are shared, in name order. Staff still see only their own ratings."
       checked={accounts.colleagueListEnabled}
       commit="immediate"
       disabled={accounts.ready === false}

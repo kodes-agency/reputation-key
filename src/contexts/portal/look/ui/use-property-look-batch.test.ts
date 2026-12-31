@@ -70,6 +70,73 @@ describe('usePropertyLookBatch', () => {
     )
   }
 
+  it('requires an explicit tick before a layout edit can carry a changed Google link live', async () => {
+    const layout = { ...LOOK_EDIT, subject: { area: 'look', facet: 'layout' } } as const
+    reads.splice(
+      0,
+      reads.length,
+      reviewOf([layout, { type: 'google_destination_moved' }]),
+    )
+    await show()
+    expect(latest!.publishable).toEqual([])
+    await act(async () => latest!.toggle('portal-1'))
+    expect(latest!.publishable).toEqual(['portal-1'])
+  })
+
+  it('requires a new tick when the omitted links change outside the publication digest', async () => {
+    const withOmission = (label: string): PortalReview => ({
+      ...reviewOf([LOOK_EDIT]),
+      checks: [
+        {
+          code: 'omitted_links',
+          status: 'warning',
+          locale: null,
+          keys: [],
+          omittedLabels: [label],
+        },
+      ],
+    })
+    reads.splice(0, reads.length, withOmission('Menu'))
+    await show()
+    expect(latest!.publishable).toEqual([])
+    await act(async () => latest!.toggle('portal-1'))
+    expect(latest!.publishable).toEqual(['portal-1'])
+
+    reads.splice(0, reads.length, withOmission('Spa'))
+    await act(async () => {
+      await client.refetchQueries({
+        queryKey: portalKeys.lookReviewOf('property-1', 'portal-1'),
+      })
+    })
+    await root.flush()
+    expect(latest!.publishable).toEqual([])
+  })
+
+  it.each([{ reviewDigest: 'later' }, { reviewedActivation: 4 }])(
+    'requires a new tick when an opted-in draft changes (%j)',
+    async (change) => {
+      const reviewed = {
+        ...reviewOf([LOOK_EDIT, { type: 'unlisted' }]),
+        reviewedActivation: 3,
+      }
+      reads.splice(0, reads.length, reviewed)
+      await show()
+      expect(latest!.publishable).toEqual([])
+      await act(async () => latest!.toggle('portal-1'))
+      expect(latest!.publishable).toEqual(['portal-1'])
+
+      reads.splice(0, reads.length, { ...reviewed, ...change })
+      await act(async () => {
+        await client.refetchQueries({
+          queryKey: portalKeys.lookReviewOf('property-1', 'portal-1'),
+        })
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      })
+      expect(latest!.rows![0]!.entry).toMatchObject(change)
+      expect(latest!.publishable).toEqual([])
+    },
+  )
+
   it('keeps a portal unticked when a fresh review makes it start unticked', async () => {
     reads.splice(0, reads.length, reviewOf([LOOK_EDIT]))
     await show()

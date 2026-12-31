@@ -3,8 +3,7 @@ import { createFileRoute, redirect, useNavigate, useRouter } from '@tanstack/rea
 import { useServerFn } from '@tanstack/react-start'
 import { useQueryClient } from '@tanstack/react-query'
 import { getSession, ensureActiveOrg } from '#/shared/auth/auth.functions'
-import { AuthCard } from '#/components/layout/auth-layout'
-import { LoginForm } from '#/contexts/identity/members/ui/login/login-form'
+import { LoginScreen } from '#/contexts/identity/members/ui/login/login-form'
 import {
   resendVerificationEmail,
   signInUser,
@@ -13,19 +12,28 @@ import { useActionMutation } from '#/components/hooks/use-action-mutation'
 import { safeReturnPath } from '#/shared/auth/safe-return-path'
 import { z } from 'zod/v4'
 import { clearTenantCacheBeforeNavigation } from '#/shared/queries/tenant-cache-transition'
-import { InlineLink } from '#/components/ui/inline-link'
+
+// The index sends signed-in visitors through Login too. Neither path makes
+// progress as a sign-in continuation.
+function returnPath(value: unknown) {
+  const path = safeReturnPath(value)
+  const [page] = (path ?? '').split(/[?#]/u, 1)
+  if (!page || page === '/' || page === '/login' || page === '/login/') return undefined
+  return path
+}
 
 const loginSearchSchema = z.object({
-  redirect: z.string().optional().catch(undefined).transform(safeReturnPath),
+  redirect: z.string().optional().catch(undefined).transform(returnPath),
 })
 
 export const Route = createFileRoute('/login')({
   validateSearch: loginSearchSchema,
-  beforeLoad: async () => {
+  beforeLoad: async ({ search }) => {
     const session = await getSession()
     if (session) {
+      if (search.redirect) throw redirect({ href: search.redirect })
       const { signInDestination } = await import('./-sign-in-destination')
-      throw redirect({ to: await signInDestination() })
+      throw redirect(await signInDestination())
     }
   },
   component: LoginPage,
@@ -41,29 +49,17 @@ function LoginPage() {
   const mutation = useActionMutation(useServerFn(signInUser), {
     onSuccess: async () => {
       await ensureActiveOrg()
-      const { signInDestination } = await import('./-sign-in-destination')
-      const destination = await signInDestination()
       await clearTenantCacheBeforeNavigation(queryClient, async () => {
-        await router.invalidate()
-        if (destination === '/my') {
-          await navigate({ to: '/my' })
-        } else if (search.redirect) {
+        if (search.redirect) {
           router.history.push(search.redirect)
-        } else {
-          await navigate({ to: '/properties' })
+          return
         }
+        const { signInDestination } = await import('./-sign-in-destination')
+        const destination = await signInDestination()
+        await navigate(destination)
       })
     },
   })
 
-  return (
-    <AuthCard title="Welcome back" description="Sign in to your Reputation Key account">
-      <LoginForm mutation={mutation} resendVerification={resendVerification} />
-      <div className="mt-2 text-right">
-        <InlineLink to="/reset-password" className="text-sm">
-          Forgot password?
-        </InlineLink>
-      </div>
-    </AuthCard>
-  )
+  return <LoginScreen mutation={mutation} resendVerification={resendVerification} />
 }

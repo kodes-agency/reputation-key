@@ -13,6 +13,7 @@
 // it loads the control keeps naming the shown period and puts a spinner and
 // "Loading…" on the control that was used, so a manager sees both what they are
 // reading and that the next one is coming.
+import { CalendarDays, ChevronDown } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Button, Spinner } from '#/components/ui/button'
 import { Label } from '#/components/ui/label'
@@ -59,6 +60,8 @@ import {
 } from './period-control-words'
 
 export type PeriodControlProps = Readonly<{
+  /** For page headers, the existing range sheet holds both presets and months. */
+  compact?: boolean
   /** The period on screen. */
   period: Period
   /** The comparison on screen, or `off` while the Compare switch is off. */
@@ -421,7 +424,29 @@ export function CompareSwitch({
   )
 }
 
+function PeriodCaption({
+  view,
+  showDates,
+}: Readonly<{
+  view: ReturnType<typeof describeControl>
+  showDates: boolean
+}>) {
+  if (view.pair)
+    return (
+      <p className="text-sm text-muted-foreground">
+        <b className="font-semibold text-foreground">{view.pair.shown}</b>
+        {view.pair.rest}
+        {view.pair.note === null ? null : (
+          <span className="block text-xs">{view.pair.note}</span>
+        )}
+      </p>
+    )
+  if (!showDates || !view.periodDates) return null
+  return <p className="text-sm text-muted-foreground max-md:hidden">{view.periodDates}</p>
+}
+
 export function PeriodControl({
+  compact = false,
   period,
   compare,
   throughLocalDate: through,
@@ -464,20 +489,43 @@ export function PeriodControl({
     )
   }
 
+  const rangeButton = (
+    <Button
+      type="button"
+      variant="outline"
+      aria-haspopup="dialog"
+      aria-label={`${PERIOD_LABEL}: ${view.periodLabel}. Change`}
+      onClick={() => setSheet('range')}
+    >
+      {view.periodPending ? SPIN : <CalendarDays aria-hidden="true" />}
+      {view.periodLabel}
+      <ChevronDown aria-hidden="true" />
+    </Button>
+  )
   return (
     <section
       aria-label="Period"
       aria-busy={pending !== null || undefined}
       className="flex flex-col gap-3"
     >
-      <div className="flex flex-col gap-2 md:hidden">
-        <PhonePicker
-          name={PERIOD_LABEL}
-          value={view.periodLabel}
-          dates={view.periodDates}
-          isLoading={view.periodPending}
-          onOpen={() => setSheet('range')}
-        />
+      <div
+        className={
+          compact
+            ? 'flex flex-wrap items-center gap-3 md:hidden'
+            : 'flex flex-col gap-2 md:hidden'
+        }
+      >
+        {compact ? (
+          rangeButton
+        ) : (
+          <PhonePicker
+            name={PERIOD_LABEL}
+            value={view.periodLabel}
+            dates={view.periodDates}
+            isLoading={view.periodPending}
+            onOpen={() => setSheet('range')}
+          />
+        )}
         <CompareSwitch
           on={isComparing(compare)}
           isLoading={view.switchPending}
@@ -495,15 +543,19 @@ export function PeriodControl({
       </div>
 
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3 max-md:hidden">
-        <DesktopPeriodPicker
-          period={period}
-          periodLabel={view.periodLabel}
-          presets={view.rangeOptions}
-          months={view.months}
-          pending={pending}
-          periodPending={view.periodPending}
-          onChoose={choose}
-        />
+        {compact ? (
+          rangeButton
+        ) : (
+          <DesktopPeriodPicker
+            period={period}
+            periodLabel={view.periodLabel}
+            presets={view.rangeOptions}
+            months={view.months}
+            pending={pending}
+            periodPending={view.periodPending}
+            onChoose={choose}
+          />
+        )}
         <CompareSwitch
           on={isComparing(compare)}
           isLoading={view.switchPending}
@@ -521,17 +573,7 @@ export function PeriodControl({
           />
         ) : null}
       </div>
-      {view.pair !== null ? (
-        <p className="text-sm text-muted-foreground">
-          <b className="font-semibold text-foreground">{view.pair.shown}</b>
-          {view.pair.rest}
-          {view.pair.note === null ? null : (
-            <span className="block text-xs">{view.pair.note}</span>
-          )}
-        </p>
-      ) : !isComparing(compare) && view.periodDates !== '' ? (
-        <p className="text-sm text-muted-foreground max-md:hidden">{view.periodDates}</p>
-      ) : null}
+      <PeriodCaption view={view} showDates={!compact && !isComparing(compare)} />
 
       <RangeSheet
         open={sheet === 'range'}

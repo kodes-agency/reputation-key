@@ -127,6 +127,8 @@ async function runSteps(
   ctx: AuthContext,
 ) {
   let row = initial
+  // Only this run can attest to the page just created from Property wording.
+  let creationDigest: string | undefined
   try {
     const start = STAFF_ONBOARDING_STEPS.indexOf(row.step)
     for (const step of STAFF_ONBOARDING_STEPS.slice(start)) {
@@ -148,12 +150,14 @@ async function runSteps(
         case 'person':
           await store.createPerson(row)
           break
-        case 'portal':
-          await deps.portals.create(
+        case 'portal': {
+          const created = await deps.portals.create(
             { ...plan, portalId: row.portalId, displayName: row.displayName! },
             actor,
           )
+          creationDigest = created?.creationDigest
           break
+        }
         case 'responsibility':
           await store.assignPortal(row, (transaction, displayName) =>
             deps.portals.rename(
@@ -167,7 +171,12 @@ async function runSteps(
           await deps.portals.issueCode(row.portalId, actor)
           break
         case 'publication':
-          await deps.portals.publish(row.portalId, actor)
+          await deps.portals.publish(
+            row.portalId,
+            actor,
+            row.sourcePortalId,
+            creationDigest,
+          )
           break
         case 'access': {
           const access = await store.grantAccess(row, () =>

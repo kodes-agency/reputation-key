@@ -11,8 +11,6 @@ import type {
   PropertyLifecyclePublicApi,
 } from '#/contexts/property/public-api'
 import type { PortalRepository } from './publication/portal-repository.port.server'
-import type { PortalLinkRepository } from './links/portal-link-repository.port.server'
-import type { PortalExperienceRepository } from './editor/portal-experience-repository.port.server'
 import type { PortalPublicationRepository } from './publication/portal-publication-repository.port.server'
 import type { PortalHistoryRepository } from './workspace/portal-history-repository.port.server'
 import type { PortalHealthRepository } from './health/portal-health-repository.port.server'
@@ -29,8 +27,6 @@ import { getPortalReview } from './publication/get-portal-review.server'
 
 export type PortalHistoryReadDeps = Readonly<{
   portalRepo: PortalRepository
-  portalLinkRepo: PortalLinkRepository
-  experienceRepo: PortalExperienceRepository
   publicationRepo: PortalPublicationRepository
   historyRepo: PortalHistoryRepository
   healthRepo: PortalHealthRepository
@@ -50,6 +46,7 @@ export function buildPortalHistoryReads(deps: PortalHistoryReadDeps) {
     getPortalPublicationHistory: getPortalPublicationHistory({
       portalRepo,
       publicationRepo,
+      propertyGoogleReviewDestinationApi: deps.propertyApi,
       staffPublicApi,
     }),
     getPortalHistory: getPortalHistory({
@@ -73,6 +70,7 @@ export function buildPortalHistoryReads(deps: PortalHistoryReadDeps) {
       actorDirectory,
     }),
     getPortalVersionPreview: getPortalVersionPreview({
+      propertyGoogleReviewDestinationApi: deps.propertyApi,
       portalRepo,
       staffPublicApi,
       publicationRepo,
@@ -82,8 +80,6 @@ export function buildPortalHistoryReads(deps: PortalHistoryReadDeps) {
     }),
     getPortalReview: getPortalReview({
       portalRepo,
-      portalLinkRepo: deps.portalLinkRepo,
-      experienceRepo: deps.experienceRepo,
       publicationRepo,
       historyRepo,
       actorDirectory,

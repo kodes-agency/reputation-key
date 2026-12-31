@@ -12,11 +12,17 @@ import type {
   InboxQueue,
 } from '#/contexts/reputation/public-api'
 import { inboxKeys } from '#/shared/queries/query-keys'
+import {
+  httpStatus,
+  isOrganizationSessionChange,
+} from '#/shared/security/expected-refusal'
 import { queueReplyStage } from './inbox-queues'
 
 export type InboxNavigate = (opts: {
   to: '.'
   search: (prev: InboxSearchParams) => Partial<InboxSearchParams>
+  /** Drop a refused selection or replace transient typeahead without adding history. */
+  replace?: boolean
 }) => void
 
 export type SelectedItemPresenceAction =
@@ -25,13 +31,15 @@ export type SelectedItemPresenceAction =
   | 'close'
   | 'reset'
   | 'refresh'
+  | 'verify'
 
 /**
  * What an open item's departure from the loaded queue means, from its detail
  * read: `keep` (its own reply moved it), `refresh` (the detail is older than
- * the list read that dropped it, so re-read it before deciding) or `close`.
+ * the list read that dropped it), `verify` (an unsaved note needs a fresh
+ * read after the departure) or `close`.
  */
-export type SelectedItemDeparture = 'keep' | 'refresh' | 'close'
+export type SelectedItemDeparture = 'keep' | 'refresh' | 'verify' | 'close'
 
 /**
  * Distinguish an item that left a queue from a direct link whose item was
@@ -58,16 +66,36 @@ export const selectedItemPresenceAction = (
 type DetailReply = InboxItemDetailResult['reply']
 
 function detailReplyStage(reply: DetailReply) {
-  if (!reply) return 'needs_reply'
-  return replyQueueStage({
-    status: reply.status,
-    publicationState: 'publicationState' in reply ? reply.publicationState : null,
-    reconcileDueAt: 'reconcileDueAt' in reply ? reply.reconcileDueAt : null,
-  })
+  // The live Google observation alone has no pending RepKey publication.
+  if (!reply || reply.kind === 'google_observation') return 'needs_reply'
+  return replyQueueStage(reply)
+}
+
+/** Navigation and the pane must agree on whether a failed read can retain a draft. */
+export function canRecoverDetail(error: unknown): boolean {
+  const status = httpStatus(error)
+  if (
+    status !== undefined &&
+    status >= 400 &&
+    status < 500 &&
+    ![408, 409, 429].includes(status)
+  )
+    return false
+  if (error == null || isOrganizationSessionChange(error)) return false
+  const code =
+    typeof error === 'object' && 'code' in error
+      ? error.code
+      : error instanceof Error
+        ? error.message
+        : error
+  return !['forbidden', 'unauthorized', 'scope_denied', 'not_found'].includes(
+    String(code),
+  )
 }
 
 export type SelectedItemDetailState = Readonly<{
   data: InboxItemDetailResult | undefined
+  error?: unknown
   status: QueryState['status']
   fetchStatus: QueryState['fetchStatus']
   dataUpdatedAt: number
@@ -79,9 +107,9 @@ export type SelectedItemDetailState = Readonly<{
  * pane must not close under the manager. But an item also leaves those queues
  * because it was closed, its Property was unassigned, or a filter changed —
  * and those must still close it. So the pane stays only on positive evidence
- * that the reply explains the move: a detail read that did not fail, of an open
- * review whose own reply's stage (the shared `replyQueueStage`) is no longer
- * the queue's. A detail that does not explain it but is older than the list
+ * that the reply explains the move. A temporary failure on a later read
+ * leaves that evidence intact. A refusal always closes the pane.
+ * A detail that does not explain the move but is older than the list
  * read that dropped the item is re-read first, because the list can notice a
  * reply's move before the detail poll does.
  */
@@ -93,15 +121,15 @@ export function selectedItemDeparture(
 ): SelectedItemDeparture {
   // Without reply stages `reply` is every open Review: no reply moves an item out of it.
   const queueStage = queueReplyStage(queue, hasReplyStages)
-  if (queueStage === null || !detail?.data || detail.status === 'error') return 'close'
+  if (queueStage === null || !detail?.data) return 'close'
   const { item, reply } = detail.data
-  if (
+  const moved =
     item.status === 'open' &&
     item.sourceType === 'review' &&
     detailReplyStage(reply) !== queueStage
-  ) {
-    return 'keep'
-  }
+  if (detail.status === 'error')
+    return moved && canRecoverDetail(detail.error) ? 'keep' : 'close'
+  if (moved) return 'keep'
   if (detail.fetchStatus === 'fetching') return 'keep'
   return detail.dataUpdatedAt < listUpdatedAt ? 'refresh' : 'close'
 }
@@ -119,6 +147,7 @@ export function useSelectedItemDeparture(
   selectedId: string | undefined,
   listUpdatedAt: number,
   hasReplyStages = true,
+  pendingNoteId?: string,
 ): SelectedItemDeparture {
   // Only updates to this item's detail entry: query-cache events also fire
   // while other components create their queries during render, and reacting to
@@ -136,7 +165,14 @@ export function useSelectedItemDeparture(
   return useSyncExternalStore(
     subscribe,
     () =>
-      selectedItemDepartureInCache(qc, queue, selectedId, listUpdatedAt, hasReplyStages),
+      selectedItemDepartureInCache(
+        qc,
+        queue,
+        selectedId,
+        listUpdatedAt,
+        hasReplyStages,
+        pendingNoteId,
+      ),
     () => 'close',
   )
 }
@@ -147,9 +183,16 @@ export function selectedItemDepartureInCache(
   selectedId: string | undefined,
   listUpdatedAt: number,
   hasReplyStages = true,
+  pendingNoteId?: string,
 ): SelectedItemDeparture {
   if (!selectedId) return 'close'
   const state = qc.getQueryState<InboxItemDetailResult>(inboxKeys.detail(selectedId))
+  // Completion time cannot tell us whether the read began before the
+  // row disappeared. Verify a retained note against that change.
+  if (selectedId === pendingNoteId && state?.data) {
+    if (state.status === 'error' && !canRecoverDetail(state.error)) return 'close'
+    return 'verify'
+  }
   return selectedItemDeparture(queue, state, listUpdatedAt, hasReplyStages)
 }
 

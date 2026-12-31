@@ -36,7 +36,7 @@ const ONLY_CADENCE_WORDS: Partial<
   Record<ConfigurableNotificationCategory, Readonly<{ label: string; sentence: string }>>
 > = {
   guest_voice: {
-    label: 'Mondays at 08:00',
+    label: 'Mondays 08:00',
     sentence:
       'Emailed on Monday mornings, Property time, and on the first Monday of the month.',
   },
@@ -70,14 +70,14 @@ function InAppSwitch({
   return (
     <SettingSwitchRow
       id={`${category}-in_app`}
-      label="In-app"
       accessibleName={named(categoryLabel, 'In-app')}
       note={locked ? 'Always on' : undefined}
       commit="immediate"
       checked={inApp?.enabled ?? getDefaultEnabled(category, 'in_app')}
       disabled={locked}
       onCheckedChange={(enabled) => savePreference(category, 'in_app', { enabled })}
-      className="md:col-start-2 md:row-start-1"
+      className="@[48rem]:justify-center"
+      label={<span className="@[48rem]:sr-only">In-app</span>}
     />
   )
 }
@@ -97,7 +97,9 @@ function CadenceSelect({
   const fixed = cadences.length < 2
   return (
     <Field className="w-auto">
-      <FieldLabel htmlFor={`${category}-cadence`}>Cadence</FieldLabel>
+      <FieldLabel className="@[48rem]:sr-only" htmlFor={`${category}-cadence`}>
+        Cadence
+      </FieldLabel>
       <Select
         value={effectiveEmailCadence(category, cadence)}
         disabled={disabled || fixed}
@@ -111,7 +113,7 @@ function CadenceSelect({
           id={`${category}-cadence`}
           aria-label={named(categoryLabel, 'Cadence')}
           aria-describedby={fixed ? `${category}-cadence-fixed` : undefined}
-          className="w-44 min-w-0"
+          className="w-full min-w-0"
         >
           <SelectValue />
         </SelectTrigger>
@@ -150,19 +152,19 @@ function EmailTiming({
   const offered = offeredEmailCadences(control.category)
   const only = offered.length === 1 ? offered[0] : undefined
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-4 md:col-span-3 md:col-start-1">
+    <div className="relative min-w-0 space-y-1 max-sm:col-span-2">
       <CadenceSelect {...control} cadence={email?.cadence} disabled={disabled} />
       {only ? (
         // Turning email on changes nothing here, so no hint promises a choice.
         <p
           id={`${control.category}-cadence-fixed`}
-          className="basis-full text-sm text-muted-foreground"
+          className="text-xs text-muted-foreground @[48rem]:sr-only"
         >
           {ONLY_CADENCE_WORDS[control.category]?.sentence ??
             `Always emailed ${CADENCE_LABELS[only].toLowerCase()}.`}
         </p>
       ) : emailSwitchedOff ? (
-        <p className="basis-full text-sm text-muted-foreground">
+        <p className="text-xs text-muted-foreground @[48rem]:sr-only">
           Turn on email to choose when it arrives.
         </p>
       ) : null}
@@ -183,7 +185,7 @@ export function NotificationsCategoryRow({
   propertyInView,
   savePreference,
   applyToAll,
-  resetToDefault,
+  reviewReset,
 }: Readonly<{
   category: ConfigurableNotificationCategory
   label: string
@@ -200,38 +202,27 @@ export function NotificationsCategoryRow({
   propertyInView: string
   savePreference: SavePreference
   applyToAll: (category: ConfigurableNotificationCategory) => Promise<void>
-  resetToDefault: (
+  reviewReset: (
     category: ConfigurableNotificationCategory,
     propertyIds: ReadonlyArray<string>,
-  ) => Promise<void>
+  ) => void
 }>) {
   const control = { category, categoryLabel: label, savePreference }
   const emailControlsDisabled =
     !isPreferenceDisableable(category, 'email') || !emailAllowed
   const emailOn = email?.enabled ?? getDefaultEnabled(category, 'email')
   const headingId = `${category}-heading`
-  // The title track carries an explicit floor and the controls row spans the
-  // whole grid. With `1fr auto auto` and the controls row spanning only columns
-  // 2-3, that 670px row sized both `auto` tracks to the full width of the
-  // fieldset and left `1fr` at ZERO — measured — so the title and description
-  // wrapped one character per line. `min-w-0` on the text made it worse by
-  // removing the min-content floor that had been hiding the squeeze.
   return (
     <fieldset
       aria-labelledby={headingId}
-      className="grid min-w-0 gap-4 py-5 md:grid-cols-[minmax(12rem,1fr)_auto_auto]"
+      className="grid min-w-0 grid-cols-2 items-center gap-3 px-2 py-3 sm:grid-cols-3 @[48rem]:grid-cols-[minmax(12rem,1fr)_9rem_9rem_10rem]"
     >
-      {/*
-        Not a <legend>: a legend is not a grid item, so the explicit
-        col-start/row-start placements below computed against a grid it never
-        joined and the category title floated away from its own controls.
-      */}
-      <SectionTitle level={3} id={headingId} className="min-w-0">
-        {label}
-      </SectionTitle>
-      <p className="min-w-0 text-sm text-muted-foreground md:col-start-1">
-        {description}
-      </p>
+      <div className="col-span-full min-w-0 @[48rem]:col-span-1">
+        <SectionTitle level={3} id={headingId}>
+          {label}
+        </SectionTitle>
+        <p className="text-sm text-muted-foreground">{description}</p>
+      </div>
       {category === 'low_ratings' ? (
         // How low, per channel, in place of an on/off switch.
         <>
@@ -240,7 +231,7 @@ export function NotificationsCategoryRow({
             categoryLabel={label}
             values={inApp}
             onChange={(patch) => void savePreference(category, 'in_app', patch)}
-            className="w-auto md:col-start-2 md:row-start-1"
+            className="relative min-w-0 @[48rem]:[&_[data-slot=field-label]]:sr-only"
           />
           <LowRatingSelect
             channel="email"
@@ -248,7 +239,7 @@ export function NotificationsCategoryRow({
             values={email}
             disabled={emailControlsDisabled}
             onChange={(patch) => void savePreference(category, 'email', patch)}
-            className="w-auto md:col-start-3 md:row-start-1"
+            className="relative min-w-0 @[48rem]:[&_[data-slot=field-label]]:sr-only"
           />
         </>
       ) : (
@@ -256,13 +247,13 @@ export function NotificationsCategoryRow({
           <InAppSwitch {...control} inApp={inApp} />
           <SettingSwitchRow
             id={`${category}-email`}
-            label="Email"
+            label={<span className="@[48rem]:sr-only">Email</span>}
             accessibleName={named(label, 'Email')}
             commit="immediate"
             checked={emailOn}
             disabled={emailControlsDisabled}
             onCheckedChange={(enabled) => savePreference(category, 'email', { enabled })}
-            className="md:col-start-3 md:row-start-1"
+            className="@[48rem]:justify-center"
           />
         </>
       )}
@@ -272,16 +263,18 @@ export function NotificationsCategoryRow({
         disabled={emailControlsDisabled || !emailOn}
         emailSwitchedOff={!emailControlsDisabled && !emailOn}
       />
-      <DefaultControls
-        category={category}
-        categoryLabel={label}
-        inherited={inherited}
-        setDifferently={setDifferently}
-        ownHere={ownHere}
-        propertyInView={propertyInView}
-        applyToAll={applyToAll}
-        resetToDefault={resetToDefault}
-      />
+      {propertyInView ? (
+        <DefaultControls
+          category={category}
+          categoryLabel={label}
+          inherited={inherited}
+          setDifferently={setDifferently}
+          ownHere={ownHere}
+          propertyInView={propertyInView}
+          applyToAll={applyToAll}
+          reviewReset={reviewReset}
+        />
+      ) : null}
     </fieldset>
   )
 }

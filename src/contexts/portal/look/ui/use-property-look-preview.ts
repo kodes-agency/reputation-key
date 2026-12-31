@@ -7,6 +7,10 @@ import type { PortalLookSources } from '#/contexts/portal/application/portal-man
 import { portalKeys } from '#/shared/queries/query-keys'
 import type { PortalPreviewReader } from '#/components/features/portal/portal-preview/portal-preview-pane'
 import { usePreviewCopy } from '#/components/features/portal/portal-preview/use-preview-copy'
+import {
+  initialPreviewOption,
+  previewGoesToGoogle,
+} from '#/components/features/portal/portal-preview/portal-preview-states'
 import { hasFailed, isRetrying } from '#/components/hooks/is-retrying'
 
 export type PreviewPortal = Readonly<{
@@ -25,7 +29,7 @@ export function usePropertyLookPreview(
     queryKey: portalKeys.preview(portalId, 'draft'),
     queryFn: () => getPortalPreview({ data: { portalId, source: 'draft' } }),
     enabled: portal !== null,
-    staleTime: 30_000,
+    staleTime: 0,
   })
   const preview = query.data?.status === 'ready' ? query.data.preview : null
   const locale = preview?.primaryLocale ?? 'en'
@@ -33,6 +37,7 @@ export function usePropertyLookPreview(
   const copy = usePreviewCopy(locale)
   return {
     preview,
+    initial: initialPreviewOption(previewGoesToGoogle(preview)),
     locale,
     experience,
     copy,

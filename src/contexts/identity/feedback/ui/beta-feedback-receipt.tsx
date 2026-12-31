@@ -4,7 +4,7 @@ import { DialogClose, DialogFooter } from '#/components/ui/dialog'
 
 type Props = Readonly<{
   reference: string
-  onTrackReports: () => void
+  onTrackReports?: () => void
   onReportAnother: () => void
 }>
 
@@ -35,9 +35,11 @@ export function BetaFeedbackReceipt({
           Report something else
         </Button>
         <div className="flex gap-2">
-          <Button type="button" variant="outline" onClick={onTrackReports}>
-            Track it
-          </Button>
+          {onTrackReports ? (
+            <Button type="button" variant="outline" onClick={onTrackReports}>
+              Track it
+            </Button>
+          ) : null}
           <DialogClose asChild>
             <Button type="button">Done</Button>
           </DialogClose>

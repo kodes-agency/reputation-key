@@ -41,9 +41,127 @@ import { waitFor } from '../../helpers/wait-for'
 const PREFIX = 'e2e-tri-'
 const seed = requireE2eSeedState()
 
+async function seedFocusRows() {
+  const { organizationId, propertyId } = seed
+  for (const name of ['North', 'South', 'West']) {
+    const { reviewId } = await seedReview({
+      organizationId,
+      propertyId,
+      externalId: `${PREFIX}focus-${name}-${e2eRunId}`,
+      rating: 4,
+      text: 'Service feedback',
+      reviewerName: `${name} desk`,
+    })
+    await seedReviewInboxItemWithCycle({ organizationId, propertyId, reviewId })
+  }
+}
+
 test.describe('Critical workflow: inbox triage persists', () => {
   test.beforeEach(async () => {
     await cleanupE2eData({ organizationId: seed.organizationId, prefix: PREFIX })
+  })
+
+  for (const width of [390, 820, 1440]) {
+    test(`Closing a review restores its row at ${width}px`, async ({ page }) => {
+      await seedFocusRows()
+      await signIn(page)
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto('/inbox')
+      const rows = page.getByRole('button', { name: /Open review from/ })
+      const second = rows.nth(1)
+      await expect(rows.nth(2)).toBeVisible()
+      await second.focus()
+      await page.keyboard.press('Enter')
+      if (width < 1000) {
+        const back = page.getByRole('button', { name: 'Back to list' })
+        await expect(back).toBeVisible()
+        if (width === 390) await back.click()
+        else {
+          await page.getByRole('tab', { name: 'Internal note' }).click()
+          const field = page.getByRole('textbox', { name: 'Add a note' })
+          await field.click()
+          await expect(field).toBeFocused()
+          await expect(page.locator('[data-slot="tooltip-content"]')).toHaveCount(0)
+          await page.keyboard.press('Escape')
+        }
+        await expect(back).toHaveCount(0)
+      } else {
+        const close = page.getByRole('button', { name: 'Close detail' })
+        await close.click()
+        await expect(close).toHaveCount(0)
+      }
+      await expect(second).toBeFocused({ timeout: 3000 })
+      if (width === 1440) {
+        await page.keyboard.press('j')
+        await expect(rows.nth(2)).toHaveAttribute('aria-current', 'true')
+        await expect(rows.nth(2)).toBeFocused()
+        await page.keyboard.press('Enter')
+        await expect(rows.nth(2)).toHaveAttribute('aria-current', 'true')
+      }
+    })
+  }
+
+  test('Tab past another row leaves list navigation on the open review', async ({
+    page,
+  }) => {
+    await seedFocusRows()
+    await signIn(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/inbox')
+    const rows = page.getByRole('button', { name: /Open review from/ })
+    const close = page.getByRole('button', { name: 'Close detail' })
+    const first = rows.nth(0)
+    const second = rows.nth(1)
+    const third = rows.nth(2)
+    await second.click()
+    await expect(second).toHaveAttribute('aria-current', 'true')
+    await third.focus()
+    await page.keyboard.press('Tab')
+    await close.focus()
+    await page.keyboard.press('k')
+    await expect(first).toHaveAttribute('aria-current', 'true')
+    await third.focus()
+    await page.keyboard.press('Tab')
+    await close.focus()
+    await page.keyboard.press('j')
+    await expect(second).toHaveAttribute('aria-current', 'true')
+    // History should move the focused row along with the open review.
+    await second.focus()
+    await page.keyboard.press('j')
+    await expect(third).toHaveAttribute('aria-current', 'true')
+    await expect(third).toBeFocused()
+    await page.goBack()
+    await expect(second).toHaveAttribute('aria-current', 'true')
+    await expect(second).toBeFocused()
+    await page.keyboard.press('j')
+    await expect(third).toHaveAttribute('aria-current', 'true')
+  })
+
+  test('Back from a focused note restores list navigation', async ({ page }) => {
+    const { organizationId, propertyId } = seed
+    const { reviewId } = await seedReview({
+      organizationId,
+      propertyId,
+      externalId: `${PREFIX}back-${e2eRunId}`,
+      rating: 4,
+      text: 'Friendly reception.',
+      reviewerName: 'Reception Guest',
+    })
+    await seedReviewInboxItemWithCycle({ organizationId, propertyId, reviewId })
+    await signIn(page)
+    await page.goto('/inbox')
+    const row = page.getByRole('button', { name: /Open review from Reception Guest/ })
+    await row.click()
+    await page.getByRole('tab', { name: 'Internal note' }).click()
+    const field = page.getByRole('textbox', { name: 'Add a note' })
+    await field.fill('Call reception')
+    // A real history event can commit the route between browser listeners.
+    await page.goBack()
+    await expect(field).toHaveCount(0)
+    await expect(row).toBeFocused()
+    // Works even if this is the only item on a freshly seeded property.
+    await page.keyboard.press('?')
+    await expect(page.getByRole('heading', { name: 'Keyboard shortcuts' })).toBeVisible()
   })
 
   test('status, assignment, note, escalation/resolve all persist', async ({ page }) => {

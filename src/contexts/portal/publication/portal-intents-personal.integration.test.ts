@@ -13,6 +13,8 @@ import { resolvePublicPortalToken } from './resolve-public-portal-token.server'
 import { quietGuestReadDeps } from './resolve-public-portal-token.test-fixtures'
 import { loadPortalPrintKitContext } from '../printing/load-portal-print-kit-context.server'
 import { createPortalPublicationRepository } from './portal-publication-repository.server'
+import { reviewedPublicationDigest } from './portal-publication-snapshot.server'
+import { VERIFIED_GOOGLE_DESTINATION } from '../infrastructure/testing/portal-creation-world'
 import { createPortalRepository } from './portal-repository.server'
 import {
   asRole,
@@ -170,14 +172,18 @@ describe.sequential('personal Portal ordinary edits', () => {
     const { publish } = world()
     await seedPortal({ ...personal, slug: 'portal-12345678' })
 
-    await publish({ portalId: PORTAL }, manager)
+    const publication = createPortalPublicationRepository(getDb())
+    const working = await publication.loadWorkingCopy(ORG_A, PORTAL as never)
+    const reviewedDigest = reviewedPublicationDigest(
+      working!,
+      VERIFIED_GOOGLE_DESTINATION,
+    )!
+    await publish({ portalId: PORTAL, reviewedDigest }, manager)
 
     const [snapshot] = await snapshotsOf()
     expect(JSON.stringify(snapshot)).not.toMatch(/Polly|Smith/i)
     expect(JSON.stringify(snapshot)).toContain('Harbor')
-    const published = await createPortalPublicationRepository(
-      getDb(),
-    ).findActiveForPortal(ORG_A, PORTAL as never)
+    const published = await publication.findActiveForPortal(ORG_A, PORTAL as never)
     const portal = await createPortalRepository(getDb()).findById(ORG_A, PORTAL as never)
     await expectPersonalPortalNameStaysPrivate(portal!, published!)
   })
@@ -202,6 +208,25 @@ describe.sequential('archivePersonalPortal', () => {
       (await h.archiveForDeparture({ portalId: PORTAL }, ctx)).publicationState,
     ).toBe('archived')
     expect((await portalRow()).publication_state).toBe('archived')
+  })
+
+  it('archives inside the invitation transaction and rolls back its activation and facts together', async () => {
+    const { archiveInTransaction } = world()
+    await seedPortal({ ...personal, state: 'published' })
+    const before = await footprint()
+    await expect(
+      getDb().transaction(async (tx) => {
+        const archived = await archiveInTransaction(tx, { portalId: PORTAL }, manager)
+        expect(archived.publicationState).toBe('archived')
+        throw new Error('invitation update refused')
+      }),
+    ).rejects.toThrow('invitation update refused')
+    expect(await footprint()).toEqual(before)
+    await getDb().transaction((tx) =>
+      archiveInTransaction(tx, { portalId: PORTAL }, manager),
+    )
+    expect((await portalRow()).publication_state).toBe('archived')
+    expect(await factsOf('portal.archived')).toHaveLength(1)
   })
 
   it('lets a PropertyManager remove a personal Portal and repeats safely', async () => {

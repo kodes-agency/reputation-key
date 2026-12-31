@@ -1,3 +1,4 @@
+import { hasFailed, isRetrying } from '#/components/hooks/is-retrying'
 import { tenantScope } from '#/shared/queries/tenant-scope'
 import { useTenantScope } from '#/shared/hooks/useTenantScope'
 import { MerchantAiDataHandling } from '#/contexts/identity/consent/ui/merchant-ai-data-handling'
@@ -12,6 +13,13 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 import { roleUnavailable } from '#/shared/auth/route-notice'
 import { useQueries, useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { z } from 'zod/v4'
+import { Button } from '#/components/ui/button'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '#/components/ui/collapsible'
+import { ChevronDown, ShieldCheck } from 'lucide-react'
 import { PageHeader } from '#/components/layout/page-header'
 import { trailCrumbs } from '#/components/layout/page-identity'
 import { OrganizationAiOverviewPage } from '#/contexts/identity/consent/ui/organization-ai-overview-page'
@@ -65,7 +73,7 @@ function AiOverviewRoute() {
     },
   )
   const { data: overview } = useSuspenseQuery(merchantAiOverviewQuery(scope))
-  const { data: spend } = useQuery(organizationAiSpendQuery)
+  const spend = useQuery(organizationAiSpendQuery)
   const analysed = overview.properties.filter(
     (entry) =>
       entry.state === 'enabled' && entry.capabilities.includes('review_analysis'),
@@ -81,24 +89,42 @@ function AiOverviewRoute() {
     <>
       <PageHeader
         title="AI overview"
-        description="Where AI is on, what it may use, and what it has cost this month. Open a property to change its AI settings."
+        description="What AI costs and where it is on. Each property has its own AI settings."
         breadcrumbs={trailCrumbs('settings', {}, 'AI overview')}
       />
       <div className="mt-6">
         <OrganizationAiOverviewPage
           overview={overview}
           onUpdateSeen={markUpdateSeen}
-          spend={spend}
+          spend={spend.data}
+          spendFailure={
+            spend.data === undefined && hasFailed(spend)
+              ? { onRetry: () => void spend.refetch(), retrying: isRetrying(spend) }
+              : undefined
+          }
           progressByProperty={progressByProperty}
         />
       </div>
-      <div className="mt-8">
-        <MerchantAiDataHandling
-          notice={MERCHANT_AI_NOTICE}
-          title="AI notice"
-          showReference={false}
-        />
-      </div>
+      <Collapsible className="mt-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex items-center gap-2 text-sm font-medium">
+            <ShieldCheck className="size-4 text-link" aria-hidden="true" /> AI data use
+          </span>
+          <CollapsibleTrigger asChild>
+            <Button type="button" variant="ghost">
+              Read summary
+              <ChevronDown aria-hidden="true" />
+            </Button>
+          </CollapsibleTrigger>
+        </div>
+        <CollapsibleContent className="pt-4">
+          <MerchantAiDataHandling
+            notice={MERCHANT_AI_NOTICE}
+            title="AI notice"
+            showReference={false}
+          />
+        </CollapsibleContent>
+      </Collapsible>
     </>
   )
 }

@@ -33,6 +33,7 @@ import { replyFromRow } from './reply-mapper.server'
 import {
   approveReply,
   deleteReply,
+  editPublishedReply,
   retryPublish,
   submitReply,
   type ReplyDeps,
@@ -143,6 +144,7 @@ export async function reviewedGuestEditFence() {
 
     const manager = {
       save,
+      editPublished: editPublishedReply(deps),
       async submit(screen: Screen, measurement?: DraftEditMetric) {
         const reply = await useCases.submit({ ...held(screen), measurement }, f.ctx)
         return acknowledged(screen, reply)
@@ -270,6 +272,7 @@ export async function reviewedGuestEditFence() {
     return {
       f,
       p,
+      observations: deps.googleReplyObservationStore,
       jobs: () => queued,
       look,
       manager,

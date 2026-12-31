@@ -19,6 +19,24 @@ export type PortalPresentation = Readonly<{
   ratingQuestion: (typeof PORTAL_RATING_QUESTIONS)[number]
 }>
 
+/** Null at Property level keeps an untouched draft on v3. Each null on an
+ * override independently follows its Property. No category goes into the page.
+ */
+export type PresentationDraft = Readonly<{
+  guestLayout?: PortalPresentation['layout'] | null
+  ratingQuestion?: PortalPresentation['ratingQuestion'] | null
+}>
+
+export function resolvedPresentation(
+  draft?: PresentationDraft | null,
+): PortalPresentation | undefined {
+  if (!draft?.guestLayout && !draft?.ratingQuestion) return undefined
+  return {
+    layout: draft.guestLayout ?? 'heritage',
+    ratingQuestion: draft.ratingQuestion ?? 'experience',
+  }
+}
+
 export const PRIMARY_GUEST_LOCALE = 'en' as const
 
 // Historical pins. Snapshots are immutable and must verify forever, so these
@@ -232,7 +250,7 @@ export type ImmersivePortalPublicationConfiguration = Omit<
     provenance?: Readonly<{ aiDraftTextKeys: readonly string[] }>
   }>
 
-// Preserve the v3 writer's exact type. Only readers admit the v4 extension.
+// Only schema 4 has presentation fields. A schema 3 snapshot keeps its exact shape.
 export type ImmersiveSnapshotConfiguration =
   | ImmersivePortalPublicationConfiguration
   | (Omit<ImmersivePortalPublicationConfiguration, 'schemaVersion'> &

@@ -62,6 +62,7 @@ export type ServingReplyFiguresRow = Readonly<{
 
 /** Reviews created on one Property-local day with one star rating. */
 export type ServingStarDayRow = Readonly<{
+  written: number
   /** `YYYY-MM-DD` in the Property's time zone. */
   date: string
   stars: number

@@ -99,9 +99,12 @@ export function buildThread(input: BuildThreadInput): readonly ThreadEntry[] {
     at: instant(note.createdAt),
     note,
   }))
-  const reply: readonly ThreadEntry[] = input.reply
-    ? [{ kind: 'reply', at: replyInstant(input.reply), reply: input.reply }]
-    : []
+  const replies: ThreadEntry[] = []
+  if (input.reply) {
+    const live = input.reply.kind !== 'google_observation' && input.reply.liveGoogleReply
+    if (live) replies.push({ kind: 'reply', at: replyInstant(live), reply: live })
+    replies.push({ kind: 'reply', at: replyInstant(input.reply), reply: input.reply })
+  }
 
   // The base order is the stream each entry arrived on: history first, in the
   // exact order the server sent it, then notes, then the reply.
@@ -111,7 +114,7 @@ export function buildThread(input: BuildThreadInput): readonly ThreadEntry[] {
   // cycleNumber, stateRevision, kind, id), applied twice server-side — is
   // therefore preserved without being recomputed here, and a note written at
   // the same instant as an event reads after the event it followed.
-  const ordered = [...events, ...notes, ...reply].sort(
+  const ordered = [...events, ...notes, ...replies].sort(
     (left, right) => left.at.getTime() - right.at.getTime(),
   )
 

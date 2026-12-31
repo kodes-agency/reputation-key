@@ -10,8 +10,8 @@
 // use case to have checked, so a second entry point cannot skip the rule. The
 // same guard carries what the command means for AI-assisted text
 // (reputation/domain/reply-ai-text.ts): submit and approval need a current AI draft
-// binding, reject and retry never read it, an edit makes the Reply
-// human-authored. The claim is the last gate for AI text, and a claim it
+// binding, reject and retry never read it, and only changed wording ends
+// adoption. The claim is the last gate for AI text, and a claim it
 // refuses withdraws the Reply as the AI draft purge would
 // (unclaimable-publication.server.ts).
 //
@@ -566,6 +566,8 @@ export const createAtomicReplyCommandStore = (
             command: 'edit_published',
             intent: command.publicationIntent,
             reviewed: command.reviewed,
+            expectedRemovalRevision: (command.reviewed ?? command)
+              .expectedRemovalRevision,
             publicationCycle,
             updates: { text: command.text, status: 'approved' },
             occurredAt,

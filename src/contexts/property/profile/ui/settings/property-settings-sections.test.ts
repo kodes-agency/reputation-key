@@ -26,17 +26,17 @@ describe('property settings sections', () => {
     ])
   })
 
-  it('calls the responsibility section Responsible managers, not People', () => {
+  it('opens review alerts with Team', () => {
     const labels = Object.fromEntries(
       PROPERTY_SETTINGS_SECTIONS.map((section) => [section.key, section.label]),
     )
-    expect(labels.people).toBe('Responsible managers')
+    expect(labels.people).toBe('Team')
   })
 
   it('shows a reader only what reading allows', () => {
     expect(
       visiblePropertySettingsSections(granting('property.read')).map((s) => s.key),
-    ).toEqual(['profile', 'google', 'people', 'danger'])
+    ).toEqual(['profile', 'google', 'danger'])
   })
 
   // A PropertyManager drafts replies and reads trends, so the page that says whether
@@ -66,7 +66,13 @@ describe('property settings sections', () => {
 
   it('shows AI and targets only with their own permissions', () => {
     const keys = visiblePropertySettingsSections(
-      granting('property.read', 'reply.manage', 'ai.manage', 'organization.update'),
+      granting(
+        'property.read',
+        'reply.manage',
+        'ai.manage',
+        'organization.update',
+        'member.list',
+      ),
     ).map((section) => section.key)
 
     expect(keys).toEqual([

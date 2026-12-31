@@ -318,6 +318,22 @@ receipt authorization. The three retired tables must be empty under exclusive
 locks before contraction; their enum types remain. Construct parity checks cover
 these forward-only exceptions explicitly.
 
+`0190` restates `fence_google_connector_departure_v1` so losing a legacy
+comma-separated owner token fences Google connections in the same commit.
+`0191` copies inherited public reply details to existing properties and retires
+their account override markers. It preserves local overrides, including explicit
+blanks, and leaves shared style and wording intact. Before 0190–0193,
+deployment preflight requires 0189 in the database and verifies both running
+images include the main commit that shipped 0189 with the v4 readers
+([runbook §31](../../../docs/operations/runbooks.md#31-per-portal-looks)). Drain reply edits
+and imports from the old writer during cutover. New shared public details
+require an explicit account confirmation in the pilot.
+
+`0192` matches Identity’s full JavaScript trim character set on both the
+old and new owner tokens, including nonbreaking spaces under the C locale.
+`0193` records the fenced connection lifecycle version on the same fact, so
+delayed cleanup can target the departed grant even after reauthorization.
+
 `0160` drops `inbox_handling_cycle_heads`, the retired mirror of the Inbox row's Handling Cycle facts; its reader-removal release is #2401 (`be64e5724`). The table held rows when it went, since nothing reads them.
 
 `0161` drops `notification_category_defaults`, the retired copy of each person's category defaults; the Property-less rows of `notification_preferences` carry them. Its reader-removal release is #2569 (`561626a57`), after #2416 stopped the reads and #2435 stopped the writes. The table held no rows on the beta when it went.

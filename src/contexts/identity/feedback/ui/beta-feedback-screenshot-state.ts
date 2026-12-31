@@ -34,7 +34,14 @@ export function useBetaFeedbackScreenshot() {
     previewUrl.current = null
   }, [])
 
-  useEffect(() => release, [release])
+  useEffect(
+    () => () => {
+      // An encode that completes after dismissal must not create another URL.
+      generation.current += 1
+      release()
+    },
+    [release],
+  )
 
   const attach = useCallback(
     async (file: Blob) => {

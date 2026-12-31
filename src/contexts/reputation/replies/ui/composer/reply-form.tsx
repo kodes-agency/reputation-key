@@ -27,6 +27,7 @@ const ReviewedReplyView = lazy(() => import('./reviewed-reply-view'))
 type ReplyEditorProps = Readonly<{
   reviewedDetail?: InboxItemDetailResult
   propertyId: string
+  propertyName?: string | null
   reviewId: string
   reply: ReplyData | null
   loading: boolean
@@ -69,9 +70,20 @@ function generateForReview(
   }
 }
 
+function showsReviewedEditor(
+  reply: ReplyEditorProps['reply'],
+  editTarget: ReplyEditorProps['editTarget'],
+) {
+  const view = resolveReplyView(reply)
+  return (
+    view.kind === 'compose' || (view.kind === 'published' && editTarget === 'published')
+  )
+}
+
 export function ReplyEditor({
   reviewedDetail,
   propertyId,
+  propertyName,
   reviewId,
   reply,
   loading,
@@ -93,12 +105,7 @@ export function ReplyEditor({
   if (reviewedDetail?.replyEditor || actions.reviewed) {
     if (!reviewedDetail || !actions.reviewed)
       return <p role="status">Refresh the review before drafting a reply.</p>
-    const view = resolveReplyView(reply)
-    if (
-      view.kind !== 'compose' &&
-      !(view.kind === 'published' && editTarget === 'published')
-    )
-      return null
+    if (!showsReviewedEditor(reply, editTarget)) return null
     return (
       <Suspense fallback={<p role="status">Loading reply…</p>}>
         <ReviewedReplyView
@@ -116,6 +123,7 @@ export function ReplyEditor({
   return (
     <ReplyStatusView
       propertyId={propertyId}
+      propertyName={propertyName}
       view={resolveReplyView(reply)}
       editTarget={editTarget}
       caretRequest={caretRequest}

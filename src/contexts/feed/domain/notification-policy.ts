@@ -110,6 +110,7 @@ export function isPreferenceDisableable(
 const OCCURRENCE_CAUSE_KEYS: ReadonlySet<string> = new Set<keyof NotificationPayload>([
   'publishFailureCause',
   'reauthorizationCause',
+  'memberRole',
 ])
 
 const withoutOccurrenceCauses = (payload: NotificationPayload): NotificationPayload =>
@@ -170,13 +171,15 @@ const withoutEarlierWait = ({
  *
  * Payload merge is newest-wins per key: a fresh payload missing a key keeps the
  * value the row already had, because a later event that could not resolve the
- * property name should not erase the name the first one captured. Two facts
+ * property name should not erase the name the first one captured. Three facts
  * are the exception, because each describes one occurrence rather than the
  * resource: a closed cause names the remedy for one occurrence, and a fresh
  * event without one had none, so the earlier cause is dropped rather than
  * left advertising a remedy that no longer applies
- * (`withoutOccurrenceCauses`); and a wait ends when a repeat event measured
- * none (`withoutEarlierWait`). A publish failure's `publishOutcome` needs no
+ * (`withoutOccurrenceCauses`); a member's role is the one that change gave, so
+ * a later change to a role the copy has no phrase for (staff only) drops it the
+ * same way; and a wait ends when a repeat event measured none
+ * (`withoutEarlierWait`). A publish failure's `publishOutcome` needs no
  * exception: every publish failure fact now carries one, so the newest wins.
  */
 export function applyCoalescence(

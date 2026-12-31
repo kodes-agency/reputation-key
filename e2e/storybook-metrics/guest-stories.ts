@@ -46,18 +46,42 @@ export const GUEST_PANE_SELECTOR = '.ih-root, .portal-unavailable'
  */
 export const GUEST_TARGET_MIN_PX = 44
 
+export const GUEST_CHECK_PAGES = [
+  { story: 'features-guest-immersivepage--with-photo', name: 'Avela Resort' },
+  { story: 'features-guest-immersivepage--heritage', name: 'Harbour House' },
+  { story: 'features-guest-immersivepage--poster', name: 'Hôtel Étoile' },
+  { story: 'features-guest-immersivepage--studio', name: 'Juniper' },
+] as const
+
 /** Whole pages go through the geometry and production web vitals checks. */
 export const GUEST_PAGES = [
-  'features-guest-immersivepage--with-photo',
+  ...GUEST_CHECK_PAGES.map(({ story }) => story),
   'features-guest-immersivepage--without-photo',
   'features-guest-immersivepage--first-visit-notice-appears-after-paint',
   'features-guest-immersivepage--german-long-words',
-  'features-guest-immersivepage--heritage',
-  'features-guest-immersivepage--poster',
-  'features-guest-immersivepage--studio',
   'features-guest-immersivepage--heritage-without-cover',
+  'features-guest-immersivepage--heritage-with-logo',
+  'features-guest-immersivepage--heritage-direct-google',
+  'features-guest-immersivepage--heritage-after-rating',
+  'features-guest-immersivepage--heritage-google-unavailable',
+  'features-guest-immersivepage--heritage-google-failed',
+  'features-guest-immersivepage--heritage-light-field-after-rating',
+  'features-guest-immersivepage--heritage-light-field-after-start-over',
+  'features-guest-immersivepage--poster-with-logo',
   'features-guest-immersivepage--poster-after-rating',
   'features-guest-immersivepage--poster-after-five-stars',
+  'features-guest-immersivepage--poster-google-failed',
+  'features-guest-immersivepage--poster-light-field-after-rating',
+  'features-guest-immersivepage--poster-light-field-after-start-over',
+  'features-guest-immersivepage--poster-after-removal',
+  'features-guest-immersivepage--poster-ratings-unavailable',
+  'features-guest-immersivepage--studio-ratings-unavailable',
+  'features-guest-immersivepage--heritage-ratings-unavailable',
+  'features-guest-immersivepage--studio-after-removal',
+  'features-guest-immersivepage--studio-google-failed',
+  'features-guest-immersivepage--studio-light-field-after-rating',
+  'features-guest-immersivepage--studio-dark-field-after-rating',
+  'features-guest-immersivepage--studio-light-field-after-start-over',
   'features-guest-immersivepage--studio-long-names',
 ] as const
 
@@ -166,6 +190,7 @@ export const MEASURED_GUEST_STORIES: ReadonlyArray<string> = [
   'features-guest-portalunavailable--ignores-the-app-theme',
   // Features/Guest/ImmersivePage
   ...GUEST_PAGES,
+  ...GUEST_CHECK_PAGES.flatMap(({ story }) => [`${story}-loading`, `${story}-retry`]),
 ]
 
 /** Stories left out by id. None today: every story under a measured title is measured. */

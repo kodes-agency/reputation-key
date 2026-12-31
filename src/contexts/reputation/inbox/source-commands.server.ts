@@ -30,6 +30,7 @@ import {
   projectionTargetAnchor,
 } from '#/contexts/reputation/inbox/inbox-command-guards.server'
 import {
+  closedByGoogleReply,
   insertReviewItemAnsweredOnGoogle,
   lockReviewRowsForObservation,
 } from '#/contexts/reputation/inbox/review-reply-close.server'
@@ -412,6 +413,8 @@ export const createSourceCommands = (
           }
 
           if (reopenReason !== null && itemRow.status === 'closed') {
+            if (observation.restoredDeletion && !(await closedByGoogleReply(tx, headRow)))
+              return
             await reopenCycleOnDeletedReply(tx, command, {
               headRow,
               observation,

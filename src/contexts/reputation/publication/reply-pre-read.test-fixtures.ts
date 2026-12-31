@@ -23,7 +23,7 @@ import { createGoogleReplyObservationStore } from './google-reply-observation-st
 import { createReviewRepository } from '../reviews/review-repository.server'
 import { createAtomicReviewCommandStore } from '../reviews/review-command-store.server'
 
-export function createReplyPreReadForTests(
+export function createReplyReadFixture(
   input: Readonly<{
     db: Database
     googleReviewApi: GoogleReviewApiPort
@@ -43,11 +43,14 @@ export function createReplyPreReadForTests(
     /** Where the Google connection stands; absent, no connection waits for a reconnect. */
     connectionStatus?: GoogleConnectionStatusPort
   }>,
-): ReadReviewBeforePublish {
+) {
   const { db, clock } = input
-  const reviewRepo = createReviewRepository(db, clock, undefined, replyScopeEffects)
+  const reviewRepo = {
+    ...createReviewRepository(db, clock, undefined, replyScopeEffects),
+    findStableIdentityByProviderSubjects: async () => null,
+  }
   const observationWriter = createReviewProviderObservationWriter({
-    reviewRepo: { ...reviewRepo, findStableIdentityByProviderSubjects: async () => null },
+    reviewRepo,
     clock,
     idGen: input.newReviewId,
     commandStore: createAtomicReviewCommandStore(
@@ -60,7 +63,7 @@ export function createReplyPreReadForTests(
     googleReplyObservationStore: createGoogleReplyObservationStore(db),
     historyCutoffs: { readHistoryCutoff: async () => null },
   })
-  const read = readReviewBeforePublish({
+  const deps = {
     googleReviewApi: input.googleReviewApi,
     connectionStatus: input.connectionStatus ?? { findStatus: async () => null },
     logger: { warn: () => {} },
@@ -88,12 +91,20 @@ export function createReplyPreReadForTests(
       removeRetiring: async () => {},
     },
     // Provider subject mapping is not what these reads exercise.
-    subjectSightings: { record: async () => 'already_mapped' },
-  })
-  return (request) =>
+    subjectSightings: { record: async () => 'already_mapped' as const },
+  }
+  const read = readReviewBeforePublish(deps)
+  const readBeforePublish: ReadReviewBeforePublish = (request) =>
     read(
       input.runSalt === undefined
         ? request
         : { ...request, readKey: `${request.readKey}:${input.runSalt()}` },
     )
+  return { ...deps, clock, reviewRepo, readBeforePublish }
+}
+
+export function createReplyPreReadForTests(
+  input: Parameters<typeof createReplyReadFixture>[0],
+) {
+  return createReplyReadFixture(input).readBeforePublish
 }

@@ -3,6 +3,7 @@ import { RatingGoalClimbCard } from './rating-goal-climb-card'
 import { RatingGoalKeepCard } from './rating-goal-keep-card'
 
 type Props = Readonly<{
+  summary?: boolean
   card: RatingGoalCardView
   propertyId: string
   /** The Property's zone: a stale number's date and the waiting sentence are on its clock. */

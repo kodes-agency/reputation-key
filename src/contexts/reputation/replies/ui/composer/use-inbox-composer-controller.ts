@@ -30,6 +30,7 @@ function useComposerFocusRegistration(
 
 export function useInboxComposerController({
   itemId,
+  initialMode,
   modes,
   reply,
   replyKind,
@@ -37,6 +38,7 @@ export function useInboxComposerController({
   composerFocusRef,
 }: Readonly<{
   itemId: InboxItem['id']
+  initialMode: ComposerMode
   modes: readonly ComposerMode[]
   reply: InboxItemDetailResult['reply'] | null
   replyKind: ReplyKind
@@ -48,8 +50,8 @@ export function useInboxComposerController({
     target: null,
     reopen: 'idle',
   })
-  const [mode, setMode] = useState<ComposerMode>('reply')
-  const [caret, setCaret] = useState<CaretRequest>({ itemId, mode: 'reply', seq: 0 })
+  const [mode, setMode] = useState<ComposerMode>(initialMode)
+  const [caret, setCaret] = useState<CaretRequest>({ itemId, mode: initialMode, seq: 0 })
   const edit = scopedReplyEdit(itemId, replyEdit)
   const editTarget = liveEditTarget(replyKind, edit.target)
   const setEdit = useCallback(

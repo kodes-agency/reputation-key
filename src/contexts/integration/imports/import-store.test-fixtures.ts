@@ -77,14 +77,30 @@ export function useImportStoreFixtures(options: { orgPrefix: string }) {
   let db: Database
   let store: ReturnType<typeof createImportStore>
 
-  function intent(orgId = ORG_A, count = 1, now = NOW): GoogleImportIntent {
+  function intent(
+    orgId = ORG_A,
+    count = 1,
+    now = NOW,
+    grant: {
+      actor: string
+      lifecycleVersion: number
+      accessVersion: number
+      credentialGeneration: number
+      permissionVersion?: number
+    } = {
+      actor: USER_ID,
+      lifecycleVersion: 1,
+      accessVersion: 1,
+      credentialGeneration: 1,
+    },
+  ): GoogleImportIntent {
     const requestId = randomUUID()
     const connectionId = orgId === ORG_A ? CONNECTION_A : CONNECTION_B
     return {
       id: requestId,
       requestId,
       organizationId: orgId,
-      initiatedBy: USER_ID,
+      initiatedBy: grant.actor,
       wireReplay: { keyVersion: 'v1', digest: 'A'.repeat(43) },
       semanticReplay: { keyVersion: 'v1', digest: 'B'.repeat(43) },
       items: Array.from({ length: count }, () => ({
@@ -94,25 +110,25 @@ export function useImportStoreFixtures(options: { orgPrefix: string }) {
         destinationPropertyId: randomUUID(),
         providerAccountSuffix: 'account',
         providerLocationSuffix: randomUUID(),
-        expectedConnectionLifecycleVersion: 1,
-        expectedConnectionAccessVersion: 1,
-        expectedCredentialGeneration: 1,
+        expectedConnectionLifecycleVersion: grant.lifecycleVersion,
+        expectedConnectionAccessVersion: grant.accessVersion,
+        expectedCredentialGeneration: grant.credentialGeneration,
         authorization: {
           organizationId: orgId,
-          userId: USER_ID,
+          userId: grant.actor,
           connectionId,
-          connectionLifecycleVersion: 1,
-          connectionAccessVersion: 1,
-          credentialGeneration: 1,
+          connectionLifecycleVersion: grant.lifecycleVersion,
+          connectionAccessVersion: grant.accessVersion,
+          credentialGeneration: grant.credentialGeneration,
           authorizationVector: {
             executionPolicyVersion: 'beta-local-2',
             role: 'Admin',
             permissionDigest: 'a'.repeat(64),
             principalKind: 'user',
-            permissionVersion: 1,
-            connectionLifecycleVersion: 1,
-            connectionAccessVersion: 1,
-            credentialGeneration: 1,
+            permissionVersion: grant.permissionVersion ?? 1,
+            connectionLifecycleVersion: grant.lifecycleVersion,
+            connectionAccessVersion: grant.accessVersion,
+            credentialGeneration: grant.credentialGeneration,
           },
         },
         expectedSourceEpoch: null,
@@ -243,6 +259,10 @@ export function useImportStoreFixtures(options: { orgPrefix: string }) {
   async function createProperty(work: GoogleImportIntent) {
     const item = work.items[0]!
     return propertyApi().createBoundProperty({
+      lockInitiator: async () => true,
+      lockPermissionVersion: async () => true,
+      expectedLifecycleVersion: item.expectedConnectionLifecycleVersion,
+      expectedAccessVersion: item.expectedConnectionAccessVersion,
       organizationId: organizationId(work.organizationId),
       idempotencyKey: item.id,
       property: buildGoogleImportedProperty({

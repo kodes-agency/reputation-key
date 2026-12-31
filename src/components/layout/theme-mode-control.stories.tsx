@@ -88,6 +88,22 @@ export const ArrowKeys: Story = {
   },
 }
 
+export const PreviewCards: Story = {
+  render: () => <ThemeModeControl previews />,
+  play: async ({ canvasElement }) => {
+    const group = within(within(canvasElement).getByRole('radiogroup', { name: 'Theme' }))
+    await userEvent.click(group.getByText('Light'))
+    expect(group.getByRole('radio', { name: 'Light' })).toBeChecked()
+    await userEvent.keyboard('{ArrowRight>}')
+    await waitFor(() => expect(group.getByRole('radio', { name: 'Dark' })).toHaveFocus())
+    await userEvent.keyboard('{/ArrowRight}')
+    expect(stored()).toBe('dark')
+    await userEvent.click(group.getByText('System'))
+    expect(group.getByRole('radio', { name: 'System' })).toBeChecked()
+    expect(stored()).toBe('auto')
+  },
+}
+
 function AccountMenu() {
   return (
     <DropdownMenu defaultOpen>

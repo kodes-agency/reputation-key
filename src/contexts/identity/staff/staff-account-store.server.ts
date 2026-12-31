@@ -14,6 +14,7 @@ import { insertOutboxRow } from '#/shared/outbox/commit'
 import { identityMemberInvited } from '../domain/events'
 import { staffAccountError, type StaffOnboarding } from '../domain/staff-account'
 import type {
+  RequirePublishedPersonalPortal,
   StaffAccountStore,
   StaffAddressFacts,
 } from './staff-account-store.port.server'
@@ -40,6 +41,7 @@ export function createStaffAccountStore(
   clock: () => Date,
   idGen: () => string,
   invitationExpiresInMs: number,
+  requirePublished: RequirePublishedPersonalPortal,
   lease?: StaffAddressLease,
 ): StaffAccountStore {
   const holdsLease = async (tx: Pick<Database, 'execute'>) => {
@@ -55,7 +57,16 @@ export function createStaffAccountStore(
       const releaseSlot = await takeStaffOnboardingSlot()
       try {
         return await holdStaffAddresses(db, clock, idGen, emails, (held) =>
-          run(createStaffAccountStore(db, clock, idGen, invitationExpiresInMs, held)),
+          run(
+            createStaffAccountStore(
+              db,
+              clock,
+              idGen,
+              invitationExpiresInMs,
+              requirePublished,
+              held,
+            ),
+          ),
         )
       } finally {
         releaseSlot()
@@ -175,6 +186,11 @@ export function createStaffAccountStore(
             'other_organization',
             'This address belongs to another Organization',
           )
+        const page = {
+          organizationId: row.organizationId,
+          propertyId: row.propertyId,
+          portalId: row.portalId,
+        }
         if (facts.userId && facts.organizationIds.includes(row.organizationId)) {
           await linkStaffInvitation(tx, {
             organizationId: row.organizationId,
@@ -183,6 +199,9 @@ export function createStaffAccountStore(
             actorId: row.requestedBy,
             at: clock(),
           })
+          // Keep the member and participation locks ahead of the Portal lock.
+          // A refused page rolls the new link back with the transaction.
+          await requirePublished(tx, page)
           return { invited: false, userId: facts.userId }
         }
         const existing = await tx.execute(
@@ -193,6 +212,7 @@ export function createStaffAccountStore(
             'already_invited',
             "This address already has an open invitation. Add them here once they've accepted.",
           )
+        await requirePublished(tx, page)
         if (!existing.rows.length) await spendInvitationBudget()
         const inserted = await tx
           .insert(invitation)

@@ -3,6 +3,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { tracedHandler } from '#/shared/observability/traced-server-fn'
 import { getContainer } from '#/composition'
+import { checkScopedCapability } from '#/shared/auth/beta-capabilities'
 import { requireExecutionAllowed } from '#/shared/auth/execution-policy'
 import { propertyId } from '#/shared/domain/ids'
 import { withDashboard } from './dashboard-request.server'
@@ -33,6 +34,10 @@ export const getPropertyRatingsCheckInFn = createServerFn({ method: 'GET' })
             {
               organizationId: ctx.organizationId,
               propertyId: propertyId(data.propertyId),
+              goalReadEnabled: checkScopedCapability(
+                { organizationId: ctx.organizationId },
+                'goal.use',
+              ).allowed,
               period: data.period,
               compare: data.compare,
             },

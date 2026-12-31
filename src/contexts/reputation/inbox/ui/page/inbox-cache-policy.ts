@@ -16,20 +16,27 @@
 // Lives in reputation/inbox/ui/page/ (not shared/queries/) because the write-through
 // reply type comes from the inbox context — shared must not import a context.
 
-import type { InfiniteData, QueryClient } from '@tanstack/react-query'
+import { type InfiniteData, type QueryClient } from '@tanstack/react-query'
 import { matchesExpectedReply, type ReplyRevision } from '#/shared/reply/reply-revision'
 import { savedReplyFields } from '../../../replies/saved-reply.contracts'
 import type { ReplyEditorDetails } from '../../../replies/reply-editor-inputs.contracts'
 import { inboxKeys } from '#/shared/queries/query-keys'
 import { isUncertainReplyStillChecked } from '#/shared/domain/reply-queue-stage'
+import {
+  refreshAfterPendingReads,
+  rereadAfterGoogleReplyFound,
+} from './inbox-google-check-cache'
 import type {
   FeedbackHandlingCommandResult,
   InboxItem,
   InboxItemDetailResult,
+  ReplyPublicationCheckOutcome,
 } from '#/contexts/reputation/public-api'
 
 export type InboxReplyCacheChange = Readonly<{
   kind: 'draft_saved' | 'state_changed'
+  /** A Google check may have replaced or removed the previous live text. */
+  googleCheckOutcome?: ReplyPublicationCheckOutcome
   reviewed?: Readonly<{ before: ReplyRevision | null; after: ReplyEditorDetails }>
   reply: InboxItemDetailResult['reply']
   /**
@@ -41,9 +48,6 @@ export type InboxReplyCacheChange = Readonly<{
    */
   reviewId: string
 }>
-
-/** Delay before re-reading data a background job writes shortly after a command. */
-export const BULLMQ_ACTIVITY_LAG_MS = 2500
 
 /** Poll cadence while a detail reply still has a bounded background owner. */
 export const REPLY_POLL_INTERVAL_MS = 3000
@@ -257,7 +261,7 @@ export function polledReplyPublicationChanged(
 // folder-count badges, and the global new-count badge are all stale.
 
 /** Resolves once the lists on screen have been re-read. */
-export function invalidateFolderCaches(qc: QueryClient): Promise<void> {
+function invalidateFolderCaches(qc: QueryClient): Promise<void> {
   const listsReread = qc.invalidateQueries({ queryKey: inboxKeys.lists() })
   qc.invalidateQueries({ queryKey: inboxKeys.counts() })
   qc.invalidateQueries({ queryKey: inboxKeys.lastVisitCount() })
@@ -269,6 +273,18 @@ function invalidateFolderSummaryCaches(qc: QueryClient): void {
   qc.invalidateQueries({ queryKey: inboxKeys.lastVisitCount() })
 }
 
+// One detail read can both close the item and confirm its reply. The two
+// observers run together and refresh the same queues and counts.
+const refreshingQueues = new WeakSet<QueryClient>()
+
+function refreshReplyQueues(qc: QueryClient): void {
+  if (refreshingQueues.has(qc)) return
+  refreshingQueues.add(qc)
+  queueMicrotask(() => refreshingQueues.delete(qc))
+  refreshAfterPendingReads(qc, { queryKey: inboxKeys.lists() })
+  void qc.invalidateQueries({ queryKey: inboxKeys.counts() })
+}
+
 /**
  * The Handling History row is written in the SAME transaction as the command
  * that caused it, so by the time a command's `onSuccess` runs the new event is
@@ -278,7 +294,7 @@ function invalidateFolderSummaryCaches(qc: QueryClient): void {
  * siblings rather than descendants of it (`query-keys.ts`), so even a path that
  * does re-read a detail (`onReplyCommandFailed`) never carries the refresh.
  */
-export function invalidateHistory(qc: QueryClient, id: string): void {
+function invalidateHistory(qc: QueryClient, id: string): void {
   qc.invalidateQueries({ queryKey: inboxKeys.history(id) })
 }
 
@@ -297,6 +313,23 @@ function cachedItemIdsForReview(qc: QueryClient, reviewId: string): string[] {
     .getQueriesData<InboxItemDetailResult>({ queryKey: inboxKeys.details() })
     .filter(([, detail]) => detail?.item.sourceId === reviewId)
     .map(([key]) => String(key[DETAIL_ID_INDEX]))
+}
+
+// A retry can already have read another writer’s later revision.
+function isOlderDraftSave(
+  current: InboxItemDetailResult['reply'],
+  { kind, reply }: InboxReplyCacheChange,
+) {
+  return (
+    kind === 'draft_saved' &&
+    current &&
+    'stateRevision' in current &&
+    reply &&
+    'stateRevision' in reply &&
+    (current.id === reply.id
+      ? current.stateRevision > reply.stateRevision
+      : current.status === 'draft')
+  )
 }
 
 function matchesReviewedCacheBase(
@@ -318,10 +351,60 @@ function matchesReviewedCacheBase(
   return reply ? 'stateRevision' in reply && matchesExpectedReply(reply, before) : !before
 }
 
+// A draft save or submission returns only the edited row. Keep the public
+// wording until an authorized detail read or publication replaces it.
+function withLiveReply(
+  previous: InboxItemDetailResult['reply'],
+  next: InboxItemDetailResult['reply'],
+) {
+  if (!previous || previous.kind === 'google_observation' || !previous.liveGoogleReply)
+    return next
+  if (!next) return previous.liveGoogleReply
+  return next.status !== 'published' && next.id === previous.id
+    ? { ...next, liveGoogleReply: previous.liveGoogleReply }
+    : next
+}
+
+// A check can confirm that someone else answered without returning their
+// words. An empty reply normally opens the editor. Wait for the detail read
+// to replace this cache entry before offering any reply actions.
+type CachedDetail = InboxItemDetailResult & {
+  awaitingGoogleReply?: { previousErrors: number }
+}
+
+// A command can update part of the detail after its read failed. Preserve
+// the read failure (including a required reload) until a fresh read succeeds.
+export function patchCachedDetail(
+  qc: QueryClient,
+  id: string,
+  update: (detail: CachedDetail | undefined) => CachedDetail | undefined,
+) {
+  const queryKey = inboxKeys.detail(id)
+  const query = qc.getQueryCache().find<CachedDetail>({ queryKey, exact: true })
+  if (query?.state.status === 'error') {
+    if (query.state.data) query.setState({ data: update(query.state.data) })
+    return
+  }
+  qc.setQueryData<CachedDetail>(queryKey, update)
+}
+
+export function awaitingGoogleReply(detail: CachedDetail | undefined) {
+  return detail?.awaitingGoogleReply
+}
+
 function patchReply(qc: QueryClient, change: InboxReplyCacheChange): void {
   for (const itemId of cachedItemIdsForReview(qc, change.reviewId)) {
-    qc.setQueryData<InboxItemDetailResult>(inboxKeys.detail(itemId), (old) => {
+    const queryKey = inboxKeys.detail(itemId)
+    const state = qc.getQueryState<InboxItemDetailResult>(queryKey)
+    const before = state?.data
+    patchCachedDetail(qc, itemId, (old) => {
       if (!old) return old
+      if (change.googleCheckOutcome === 'different_reply_on_google')
+        return {
+          ...old,
+          reply: null,
+          awaitingGoogleReply: { previousErrors: state?.errorUpdateCount ?? 0 },
+        }
       if (change.reviewed) {
         if (!matchesReviewedCacheBase(old, change.reviewed)) return old
         const { after } = change.reviewed
@@ -342,15 +425,32 @@ function patchReply(qc: QueryClient, change: InboxReplyCacheChange): void {
         // a structurally assignable response that also carries a receipt.
         return {
           ...old,
-          reply: row ? savedReplyFields(row) : null,
+          reply: withLiveReply(old.reply, row ? savedReplyFields(row) : null),
           replyEditor: after,
         }
       }
-      return { ...old, reply: change.reply }
+      if (isOlderDraftSave(old.reply, change)) return old
+      return {
+        ...old,
+        reply: change.googleCheckOutcome
+          ? change.reply
+          : withLiveReply(old.reply, change.reply),
+      }
     })
-    // Only the authorised detail read may decide the next action.
-    if (qc.getQueryData<InboxItemDetailResult>(inboxKeys.detail(itemId))?.replyEditor)
-      void qc.invalidateQueries({ queryKey: inboxKeys.detail(itemId), exact: true })
+    // Neither the restarted draft after Delete nor the current public
+    // wording after a Google check comes back with the command.
+    const hadLiveReply = before?.reply && 'liveGoogleReply' in before.reply
+    if (
+      before?.replyEditor ||
+      change.googleCheckOutcome ||
+      (hadLiveReply && !change.reply)
+    )
+      void qc.invalidateQueries({ queryKey, exact: true })
+    if (
+      change.googleCheckOutcome === 'live_on_google' ||
+      change.googleCheckOutcome === 'different_reply_on_google'
+    )
+      rereadAfterGoogleReplyFound(qc, itemId, 'started')
   }
 }
 /**
@@ -363,6 +463,7 @@ export function mergeInboxCommandItem(cached: InboxItem, command: InboxItem): In
     ...command,
     rating: cached.rating,
     snippet: cached.snippet,
+    reviewSourceRevision: cached.reviewSourceRevision,
     reviewerName: cached.reviewerName,
     propertyName: cached.propertyName,
     contentAvailability: cached.contentAvailability,
@@ -372,7 +473,7 @@ export function mergeInboxCommandItem(cached: InboxItem, command: InboxItem): In
 }
 
 function patchItem(qc: QueryClient, item: InboxItem): void {
-  qc.setQueryData<InboxItemDetailResult>(inboxKeys.detail(item.id), (old) =>
+  patchCachedDetail(qc, item.id, (old) =>
     old ? { ...old, item: mergeInboxCommandItem(old.item, item) } : old,
   )
 }
@@ -400,16 +501,9 @@ const withCommandRevision =
  * correction changes and a command reads. Forward only, because a read that
  * landed meanwhile may already hold a newer one.
  *
- * The write must leave each list as stale as it found it. `setQueryData` dates
- * its query "read just now" and clears a pending invalidation (query-core
- * `successState`), and a list that is cached but not on screen is re-read only
- * when it is shown again and only if it is stale. Written plainly, one note
- * made every cached queue fresh for `staleTime` and took back the re-read a
- * status command had just ordered: escalate, add a note, open Escalated, and
- * the item was missing. So only a list that holds the row behind the revision
- * is written, with the date it already had, and a list that was invalidated is
- * marked so again (`refetchType: 'none'`: marked, not fetched; the `predicate`
- * picks that one list out of `lists()`).
+ * A command is not a verified list read. Patch only the data of a successful
+ * list: `setQueryData` would turn a refused Customer voice list back into a
+ * success, count a read after mount and cancel any pending invalidation.
  *
  * A list read already in flight when the command lands (the reply poll, "Load
  * more") can put the older revision back on the row. A bulk assign refused for
@@ -418,21 +512,14 @@ const withCommandRevision =
 function advanceListRowFence(qc: QueryClient, id: string, commandRevision: number): void {
   const advance = withCommandRevision(id, commandRevision)
   for (const query of qc.getQueryCache().findAll({ queryKey: inboxKeys.lists() })) {
-    const { data, dataUpdatedAt: updatedAt, isInvalidated } = query.state
-    const list = data as InboxListCache | undefined
+    if (query.state.status !== 'success') continue
+    const list = query.state.data as InboxListCache | undefined
     const isBehind = list?.pages.some((page) =>
       page.items.some((item) => item.id === id && item.commandRevision < commandRevision),
     )
     if (!list || !isBehind) continue
     const pages = list.pages.map((page) => ({ ...page, items: page.items.map(advance) }))
-    qc.setQueryData<InboxListCache>(query.queryKey, { ...list, pages }, { updatedAt })
-    if (isInvalidated) {
-      qc.invalidateQueries({
-        queryKey: inboxKeys.lists(),
-        predicate: (cached) => cached === query,
-        refetchType: 'none',
-      })
-    }
+    query.setState({ data: { ...list, pages } })
   }
 }
 
@@ -481,7 +568,7 @@ export const inboxCachePolicy = {
     result: FeedbackHandlingCommandResult,
     statusChanged: boolean,
   ): void {
-    qc.setQueryData<InboxItemDetailResult>(inboxKeys.detail(result.item.id), (old) =>
+    patchCachedDetail(qc, result.item.id, (old) =>
       old
         ? {
             ...old,
@@ -507,10 +594,7 @@ export const inboxCachePolicy = {
    */
   onReplyChanged(qc: QueryClient, change: InboxReplyCacheChange): void {
     patchReply(qc, change)
-    if (change.kind === 'state_changed') {
-      qc.invalidateQueries({ queryKey: inboxKeys.lists() })
-      qc.invalidateQueries({ queryKey: inboxKeys.counts() })
-    }
+    if (change.kind === 'state_changed') refreshReplyQueues(qc)
   },
 
   /**
@@ -547,12 +631,12 @@ export const inboxCachePolicy = {
    * (`use-reply-confirmation-hold.ts`), so the refusal is still in its dialog
    * when the read lands.
    */
-  onReplyCommandFailed(qc: QueryClient, reviewId: string): void {
-    for (const itemId of cachedItemIdsForReview(qc, reviewId)) {
-      qc.invalidateQueries({ queryKey: inboxKeys.detail(itemId), exact: true })
-    }
-    qc.invalidateQueries({ queryKey: inboxKeys.lists() })
-    qc.invalidateQueries({ queryKey: inboxKeys.counts() })
+  async onReplyCommandFailed(qc: QueryClient, reviewId: string): Promise<void> {
+    const reads = cachedItemIdsForReview(qc, reviewId).map((itemId) =>
+      qc.invalidateQueries({ queryKey: inboxKeys.detail(itemId), exact: true }),
+    )
+    refreshReplyQueues(qc)
+    await Promise.all(reads)
   },
 
   /**
@@ -565,6 +649,8 @@ export const inboxCachePolicy = {
    * are re-read, and the next attempt is made against what the server holds.
    */
   onFeedbackHandlingFailed(qc: QueryClient, id: string): void {
+    // A new internal note also advances the command revision.
+    qc.invalidateQueries({ queryKey: inboxKeys.notes(id), exact: true })
     qc.invalidateQueries({ queryKey: inboxKeys.detail(id), exact: true })
     invalidateHistory(qc, id)
     invalidateFolderCaches(qc)
@@ -578,9 +664,7 @@ export const inboxCachePolicy = {
    */
   onNoteAdded(qc: QueryClient, id: string, resultingCommandRevision: number): void {
     const advance = withCommandRevision(id, resultingCommandRevision)
-    qc.setQueryData<InboxItemDetailResult>(inboxKeys.detail(id), (old) =>
-      old ? { ...old, item: advance(old.item) } : old,
-    )
+    patchCachedDetail(qc, id, (old) => (old ? { ...old, item: advance(old.item) } : old))
     advanceListRowFence(qc, id, resultingCommandRevision)
     qc.invalidateQueries({ queryKey: inboxKeys.notes(id) })
   },
@@ -591,8 +675,7 @@ export const inboxCachePolicy = {
    * detail query already holds the new read and is not invalidated.
    */
   onPolledReplyChanged(qc: QueryClient): void {
-    qc.invalidateQueries({ queryKey: inboxKeys.lists() })
-    qc.invalidateQueries({ queryKey: inboxKeys.counts() })
+    refreshReplyQueues(qc)
   },
 
   /**
@@ -612,7 +695,8 @@ export const inboxCachePolicy = {
    */
   onItemFolderChanged(qc: QueryClient, id: string): void {
     invalidateHistory(qc, id)
-    invalidateFolderCaches(qc)
+    refreshReplyQueues(qc)
+    void qc.invalidateQueries({ queryKey: inboxKeys.lastVisitCount() })
   },
 } as const
 

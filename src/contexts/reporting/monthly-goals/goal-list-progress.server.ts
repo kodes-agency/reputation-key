@@ -177,20 +177,33 @@ export async function listProgressOf(
     subjectMonthQuery(figure.version, subject, figure.progress.period, actor),
   )
   const readings = await deps.metrics.queryGoalMetrics(queries)
-  const figures = plannedFigures.map(({ plan, figure }, index) => {
+  const figures = plannedFigures.map(({ plan, subject, figure }, index) => {
     const result = readings[index]
     if (!result) throw new Error('Goal metric batch returned incomplete figures')
     return {
       plan,
+      subject,
+      version: figure.version.version,
       progress: { ...figure.progress, reading: readingOf(figure.version, result) },
     }
   })
   return plans.flatMap((plan) => {
-    const read = figures.flatMap(({ plan: owner, progress }) =>
-      owner === plan ? [progress] : [],
+    const owned = figures.filter(({ plan: owner }) => owner === plan)
+    const entry = entryOf(
+      plan,
+      owned.map(({ progress }) => progress),
+      now,
     )
-    const entry = entryOf(plan, read, now)
-    return entry ? [entry] : []
+    if (!entry) return []
+    // Keep each subject separate in the results matrix. The same bounded
+    // governed read supplies the pace and this month's provisional figures.
+    const readings = owned.flatMap(({ subject, version, progress }) => {
+      const { reading, period, targetValue } = progress
+      return isCounting(reading)
+        ? [{ subject, version, period, targetValue, reading }]
+        : []
+    })
+    return readings.length === 0 ? [entry] : [{ ...entry, readings }]
   })
 }
 

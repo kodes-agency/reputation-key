@@ -12,7 +12,10 @@ import { getContainer } from '#/composition'
 import { portalCommandErrors } from './portal-command-errors'
 import { requirePortalScope } from './portal-scope.server'
 
-const reviewInput = z.object({ portalId: z.string().min(1, 'Portal ID is required') })
+const reviewInput = z.object({
+  portalId: z.string().min(1, 'Portal ID is required'),
+  includePreview: z.boolean().optional(),
+})
 
 /** The changes guests will see, what stops publishing, and how each language stands. */
 export const getPortalReview = createServerFn({ method: 'GET' })

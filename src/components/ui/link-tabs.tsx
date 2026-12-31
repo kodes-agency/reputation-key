@@ -52,7 +52,8 @@ function LinkTabs({ className, style, children, ...props }: LinkTabsProps) {
       )}
       {...props}
     >
-      <ul className="flex min-w-max gap-1">{children}</ul>
+      {/* Scroll width rounds to pixels, while a label can end on a fractional pixel. */}
+      <ul className="flex min-w-max gap-1 pe-px">{children}</ul>
     </nav>
   )
 }

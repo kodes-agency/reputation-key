@@ -4,6 +4,7 @@ export type AiErrorCode =
   | 'forbidden'
   | 'not_found'
   | 'source_too_large'
+  | 'source_unavailable'
   | 'invalid_request'
   | 'text_unavailable'
   | 'language_not_supported'

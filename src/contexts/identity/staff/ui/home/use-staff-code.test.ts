@@ -22,6 +22,41 @@ const live = {
   cue: 'Scan with your camera',
 }
 let current: Pick<ReturnType<typeof useStaffCode>, 'data' | 'isPending' | 'isFetching'>
+it('drops a replaced or stopped pass on the home refresh without polling the code', async () => {
+  const client = new QueryClient()
+  const read = vi.fn(STAFF_HOME_FNS.getMyCode).mockResolvedValue(live)
+  function Code({ version }: { version: number | null }) {
+    const query = useStaffCode(read, 'own', version)
+    current = {
+      data: query.data,
+      isPending: query.isPending,
+      isFetching: query.isFetching,
+    }
+    return null
+  }
+  const draw = (version: number | null) =>
+    root.render(
+      createElement(QueryClientProvider, { client }, createElement(Code, { version })),
+    )
+  await draw(1)
+  await draw(1)
+  expect(current.data).toMatchObject({ preview: 'image:first' })
+  expect(read).toHaveBeenCalledOnce()
+
+  const replacement = Promise.withResolvers<typeof live>()
+  read.mockReturnValueOnce(replacement.promise)
+  await draw(2)
+  expect(current.isPending).toBe(true)
+  expect(current.data).toBeUndefined()
+  await act(async () => replacement.resolve({ ...live, qr: 'second' }))
+  await root.flush()
+  expect(current.data).toMatchObject({ preview: 'image:second' })
+
+  await draw(null)
+  expect(current.data).toBeUndefined()
+  expect(read).toHaveBeenCalledTimes(2)
+  client.clear()
+})
 it('keeps the rendered code while checking on return, replaces it and retains it on failure or rate limit', async () => {
   const client = new QueryClient()
   const read = vi.fn(STAFF_HOME_FNS.getMyCode).mockResolvedValue(live)
@@ -29,7 +64,7 @@ it('keeps the rendered code while checking on return, replaces it and retains it
     return show ? createElement(Code) : null
   }
   function Code() {
-    const query = useStaffCode(read, 'own', false)
+    const query = useStaffCode(read, 'own', 1)
     current = {
       data: query.data,
       isPending: query.isPending,
@@ -74,7 +109,7 @@ it('starts empty on a fresh app open and removes the retained code when access e
   const read = vi.fn().mockImplementation(() => new Promise(() => undefined))
   let hide: () => void = () => undefined
   function Code() {
-    const query = useStaffCode(read, 'own', false)
+    const query = useStaffCode(read, 'own', 1)
     current = {
       data: query.data,
       isPending: query.isPending,
@@ -91,7 +126,7 @@ it('starts empty on a fresh app open and removes the retained code when access e
   expect(current.isPending).toBe(true)
   expect(current.data).toBeUndefined()
   await act(async () => {
-    client.setQueryData(staffSelfKeys.code('own'), live)
+    client.setQueryData(staffSelfKeys.codeVersion('own', 1), live)
   })
   const leave = vi.fn(() => hide())
   const stop = watchStaffRefusals(client, leave)
@@ -100,7 +135,7 @@ it('starts empty on a fresh app open and removes the retained code when access e
   await act(async () => client.refetchQueries({ queryKey: staffSelfKeys.code('own') }))
   await root.flush()
   expect(leave).toHaveBeenCalledOnce()
-  expect(client.getQueryData(staffSelfKeys.code('own'))).toBeUndefined()
+  expect(client.getQueryData(staffSelfKeys.codeVersion('own', 1))).toBeUndefined()
   stop()
   client.clear()
 })

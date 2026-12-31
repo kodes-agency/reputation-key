@@ -31,6 +31,7 @@ export type NotificationRowView = Readonly<{
   fullTitle: string
   /** The sentence under the title, or '' when the title says it all. */
   detail: string
+  actionLabel: string
   tone: NotificationRowTone
   /** Unread and still asking: a settled row stops asking, so it drops the dot. */
   isUnread: boolean
@@ -110,6 +111,7 @@ export function notificationRowView(
     title,
     fullTitle: full.title,
     detail: full.detail,
+    actionLabel: full.actionLabel,
     tone,
     isUnread,
     property,

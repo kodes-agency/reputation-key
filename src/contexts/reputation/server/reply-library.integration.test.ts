@@ -1,11 +1,17 @@
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
+import { waitForDatabaseCondition } from '#/shared/db/testing/lock-gate'
 import {
   setupServerFunctionHarness,
   type TestMember,
 } from '#/shared/testing/server-function-harness'
 import type { SaveReplyVoiceCommand } from '../library/contracts'
 import type { ScenarioPreview } from '../library/scenario-voice.contracts'
-import { getReplyLibraryFn, saveReplyVoiceFn } from './reply-library'
+import {
+  getAccountReplyVoiceFn,
+  saveAccountReplyVoiceFn,
+  getReplyLibraryFn,
+  saveReplyVoiceFn,
+} from './reply-library'
 
 vi.mock(
   '@tanstack/react-start',
@@ -235,19 +241,14 @@ describe('property reply settings through the signed-in functions', () => {
     expect(legacy.scenarioFacts).toBeUndefined()
     expect(legacy.scenarioState).toBeUndefined()
   })
-  it('keeps the normal account and property voice saves available outside the pilot', async () => {
+  it('uses the account page for defaults and keeps ordinary property saves available outside the pilot', async () => {
     const { org, admin, property } = await setup()
     const legacy = await harness.seedProperty(org)
 
-    const accountSave = await save(admin, {
-      propertyId: legacy.id,
-      scope: 'account',
-      set: { signerName: 'Mira' },
-      reset: [],
-      expectedVersion: 0,
+    const accountSave = await changeDefaults(admin, await readDefaults(admin), {
+      set: { visitWordKey: 'stay' },
     })
-    expect(accountSave).toMatchObject({ voiceVersion: { account: 1, property: 0 } })
-    expect(accountSave.accountVoice).toBeUndefined()
+    expect(accountSave.version).toBe(1)
 
     const propertySave = await save(admin, {
       propertyId: legacy.id,
@@ -257,9 +258,10 @@ describe('property reply settings through the signed-in functions', () => {
       expectedVersion: 0,
     })
     expect(propertySave).toMatchObject({
-      voice: { useFirstName: { value: false } },
+      voice: { useFirstName: { value: false }, visitWordKey: { value: 'stay' } },
       voiceVersion: { account: 1, property: 1 },
     })
+    expect(propertySave.accountVoice).toBeUndefined()
     expect(await read(admin, property.id)).toMatchObject({
       reviewedReplies: true,
       voice: { useFirstName: { value: true } },
@@ -339,5 +341,308 @@ describe('property reply settings through the signed-in functions', () => {
       voiceVersion: { account: 7, property: 5 },
       scenarioState: { rows: [{ scenario: 'money' }] },
     })
+  })
+})
+
+const readDefaults = (caller: TestMember) =>
+  harness.callAs(caller, () => getAccountReplyVoiceFn({ data: {} }))
+
+const changeDefaults = (
+  caller: TestMember,
+  current: { version: number; propertiesRevision: string },
+  overrides: Record<string, unknown> = {},
+) =>
+  harness.callAs(caller, () =>
+    saveAccountReplyVoiceFn({
+      data: {
+        expectedVersion: current.version,
+        expectedPropertiesRevision: current.propertiesRevision,
+        confirmAccountDefaults: true,
+        set: { useFirstName: false, visitWordKey: 'stay' },
+        ...overrides,
+      },
+    }),
+  )
+
+describe('Reply voice across properties', () => {
+  it('keeps a removed legacy signer and contact out of the next import while preserving a later confirmed default', async () => {
+    const org = await harness.seedOrganization()
+    const admin = await harness.seedMember(org, 'AccountAdmin')
+    const first = await harness.seedProperty(org)
+    // A prior single-property account after its public settings moved to the property.
+    await harness.pool().query(
+      `INSERT INTO organization_reply_voices
+        (organization_id, signer_name, contact, overridden_fields, version, updated_by)
+       VALUES ($1, 'Mira', 'former@example.test', '{}', 2, 'admin')`,
+      [org.id],
+    )
+    await harness.pool().query(
+      `INSERT INTO property_reply_voices
+        (organization_id, property_id, signer_name, contact, overridden_fields, updated_by)
+       VALUES ($1, $2, 'Mira', 'former@example.test', '{signerName,contact}', 'admin')`,
+      [org.id, first.id],
+    )
+    await save(admin, {
+      propertyId: first.id,
+      scope: 'property',
+      expectedVersion: 1,
+      set: { signerName: null, contact: null },
+      reset: [],
+    })
+    const second = await harness.seedProperty(org)
+    expect(await read(admin, second.id)).toMatchObject({
+      voiceVersion: { property: 0, account: 2 },
+      hasAccountDefaults: false,
+      voice: { signerName: { value: null }, contact: { value: null } },
+    })
+    pilot.scope = { organizationId: org.id, propertyId: first.id }
+    await save(admin, {
+      propertyId: first.id,
+      scope: 'account',
+      expectedVersion: 2,
+      confirmAccountDefaults: true,
+      set: { signerName: 'Nina' },
+      reset: [],
+    })
+    expect((await read(admin, first.id)).voice.signerName.value).toBeNull()
+    expect(await read(admin, second.id)).toMatchObject({
+      hasAccountDefaults: true,
+      voice: { signerName: { value: 'Nina' }, contact: { value: null } },
+    })
+  })
+
+  it('edits the first imported property after setup without passing its settings to the next property', async () => {
+    const org = await harness.seedOrganization()
+    const admin = await harness.seedMember(org, 'AccountAdmin')
+    const first = await harness.seedProperty(org)
+    const local = {
+      propertyId: first.id,
+      scope: 'property' as const,
+      reset: [],
+    }
+    await save(admin, {
+      ...local,
+      expectedVersion: 0,
+      set: { useFirstName: true, signerName: 'Mira', emojiMode: 'off' },
+    })
+    const afterSetup = await read(admin, first.id)
+    expect(afterSetup.reviewedReplies).toBeUndefined()
+    expect(afterSetup.voiceVersion).toEqual({ account: 0, property: 1 })
+
+    const set = { useFirstName: false, signerName: 'Elena' }
+    // A tab opened before the change would still send the account version.
+    await expect(
+      save(admin, {
+        ...local,
+        scope: 'account',
+        expectedVersion: afterSetup.voiceVersion.account,
+        set,
+      }),
+    ).rejects.toMatchObject({ status: 400 })
+    await save(admin, {
+      ...local,
+      expectedVersion: afterSetup.voiceVersion.property,
+      set,
+    })
+    const reloaded = await read(admin, first.id)
+    expect(reloaded).toMatchObject({
+      voiceVersion: { account: 0, property: 2 },
+      voice: {
+        useFirstName: { value: false, source: 'property' },
+        signerName: { value: 'Elena', source: 'property' },
+      },
+    })
+    const second = await harness.seedProperty(org)
+    expect(await read(admin, second.id)).toMatchObject({
+      voiceVersion: { account: 0, property: 0 },
+      voice: { useFirstName: { value: true }, signerName: { value: null } },
+    })
+  })
+
+  it.each(['account page', 'pilot editor', 'ordinary property editor'])(
+    'refuses a save from the %s queued behind the actor’s demotion',
+    async (source) => {
+      const { org, admin, property } = await setup()
+      if (source === 'ordinary property editor') pilot.scope = null
+      const remaining = await harness.seedMember(org, 'AccountAdmin')
+      const current = await readDefaults(admin)
+      const demotion = await harness.pool().connect()
+      let pending: Promise<unknown> | undefined
+      let open = false
+      try {
+        await demotion.query('BEGIN')
+        open = true
+        await demotion.query('SELECT id FROM organization WHERE id=$1 FOR UPDATE', [
+          org.id,
+        ])
+        pending =
+          source === 'account page'
+            ? changeDefaults(admin, current)
+            : save(admin, {
+                propertyId: property.id,
+                ...(source === 'pilot editor'
+                  ? { scope: 'account' as const, confirmAccountDefaults: true as const }
+                  : { scope: 'property' as const }),
+                expectedVersion: 0,
+                set: { useFirstName: false },
+                reset: [],
+              })
+        void pending.catch(() => undefined)
+        await waitForDatabaseCondition(
+          'the save to wait for the organization',
+          async () => {
+            const blocked = await demotion.query(
+              'SELECT 1 FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))',
+            )
+            return blocked.rows.length > 0
+          },
+        )
+        await demotion.query("UPDATE member SET role='admin' WHERE id=$1", [
+          admin.memberId,
+        ])
+        await demotion.query('COMMIT')
+        open = false
+        await expect(pending).rejects.toMatchObject({ status: 403 })
+        expect(await readDefaults(remaining)).toEqual(current)
+      } finally {
+        if (open) await demotion.query('ROLLBACK')
+        demotion.release()
+        await pending?.catch(() => undefined)
+      }
+    },
+  )
+
+  it('saves before the first property exists, then a new property follows the same defaults', async () => {
+    const org = await harness.seedOrganization()
+    const admin = await harness.seedMember(org, 'AccountAdmin')
+    const before = await readDefaults(admin)
+    expect(before).toMatchObject({ version: 0, properties: [] })
+    const after = await changeDefaults(admin, before)
+    expect(after).toMatchObject({
+      version: 1,
+      voice: { useFirstName: { value: false, source: 'account' } },
+    })
+    const first = await harness.seedProperty(org)
+    expect((await read(admin, first.id)).voice.visitWordKey).toEqual({
+      value: 'stay',
+      source: 'account',
+    })
+    await expect(changeDefaults(admin, before)).rejects.toThrow(
+      /Reply settings or properties changed/u,
+    )
+  })
+
+  it('covers an ordinary and a pilot property without changing local settings, contacts, signers or the pilot boundary', async () => {
+    const { org, admin, property, preview } = await setup()
+    const ordinary = await harness.seedProperty(org)
+    const otherOrg = await harness.seedOrganization()
+    const outsider = await harness.seedMember(otherOrg, 'AccountAdmin')
+    const other = await harness.seedProperty(otherOrg)
+    const pilotChoice = await approve(admin, preview)
+    await save(admin, pilotChoice)
+    await save(admin, {
+      propertyId: ordinary.id,
+      scope: 'property',
+      expectedVersion: 0,
+      set: {
+        visitWordKey: 'meal',
+        signerName: 'Private signer',
+        contact: 'private@example.test',
+      },
+      localized: { 'es-Latn': { closings: { negative: ['Un mensaje privado'] } } },
+      reset: [],
+    })
+    const current = await readDefaults(admin)
+    expect(new Set(current.properties.map(({ id }) => id))).toEqual(
+      new Set([property.id, ordinary.id]),
+    )
+    expect(current.properties.find(({ id }) => id === ordinary.id)).toMatchObject({
+      fields: ['visitWordKey'],
+      languages: ['es-Latn'],
+    })
+    expect(JSON.stringify(current)).not.toMatch(
+      /Private signer|private@example.test|Un mensaje privado|Front desk supervisor|office@example.com/u,
+    )
+    const changed = await changeDefaults(admin, current, {
+      localized: { 'es-Latn': { closings: { negative: ['Gracias por avisarnos.'] } } },
+    })
+    expect(changed.version).toBe(1)
+    const pilotAfter = await read(admin, property.id)
+    expect(pilotAfter).toMatchObject({
+      reviewedReplies: true,
+      voiceVersion: { account: 1, property: 1 },
+      voice: { visitWordKey: { value: 'stay', source: 'account' } },
+    })
+    expect(pilotAfter.voice.localized['es-Latn'].closings.negative.value).toEqual([
+      'Gracias por avisarnos.',
+    ])
+    const ordinaryAfter = await read(admin, ordinary.id)
+    expect(ordinaryAfter.reviewedReplies).toBeUndefined()
+    expect(ordinaryAfter.voice).toMatchObject({
+      visitWordKey: { value: 'meal', source: 'property' },
+      useFirstName: { value: false, source: 'account' },
+      signerName: { value: 'Private signer' },
+      contact: { value: 'private@example.test' },
+    })
+    expect(ordinaryAfter.voice.localized['es-Latn'].closings.negative.value).toEqual([
+      'Un mensaje privado',
+    ])
+    const reset = {
+      scope: 'property' as const,
+      propertyId: ordinary.id,
+      expectedVersion: 1,
+      set: {},
+      reset: [],
+      inheritStyleFromVersion: 0,
+    }
+    await expect(save(admin, reset)).rejects.toThrow(/Reply voice changed/u)
+    const inherited = await save(admin, { ...reset, inheritStyleFromVersion: 1 })
+    expect(inherited.voice).toMatchObject({
+      visitWordKey: { value: 'stay', source: 'account' },
+      signerName: { value: 'Private signer', source: 'property' },
+      contact: { value: 'private@example.test', source: 'property' },
+    })
+    expect(inherited.voice.localized['es-Latn'].closings.negative.source).toBe('account')
+    expect(
+      (await readDefaults(admin)).properties.find(({ id }) => id === ordinary.id),
+    ).toMatchObject({ fields: [], languages: [] })
+    expect((await read(outsider, other.id)).voiceVersion.account).toBe(0)
+    await expect(changeDefaults(admin, current)).rejects.toThrow(
+      /Reply settings or properties changed/u,
+    )
+  })
+
+  it('refuses stale impact, unconfirmed edits, property-specific fields and readers outside account management', async () => {
+    const { org, admin, manager, property } = await setup()
+    const before = await readDefaults(admin)
+    await expect(readDefaults(manager)).rejects.toMatchObject({ status: 403 })
+    await expect(changeDefaults(manager, before)).rejects.toMatchObject({ status: 403 })
+    for (const patch of [
+      { confirmAccountDefaults: false },
+      { propertyId: property.id },
+      { set: { contact: 'manager@example.com' } },
+      { set: { signerName: 'A signer' } },
+      { set: { businessNameShort: 'A single property' } },
+      { set: {} },
+    ])
+      await expect(changeDefaults(admin, before, patch)).rejects.toThrow(
+        /invalid_value|unrecognized_keys|Choose at least one change/u,
+      )
+    await harness.seedProperty(org)
+    await expect(changeDefaults(admin, before)).rejects.toThrow(
+      /Reply settings or properties changed/u,
+    )
+    const withTwo = await readDefaults(admin)
+    await save(admin, {
+      propertyId: property.id,
+      scope: 'property',
+      set: { useFirstName: false },
+      reset: [],
+      expectedVersion: 0,
+    })
+    await expect(changeDefaults(admin, withTwo)).rejects.toThrow(
+      /Reply settings or properties changed/u,
+    )
+    expect((await readDefaults(admin)).version).toBe(0)
   })
 })

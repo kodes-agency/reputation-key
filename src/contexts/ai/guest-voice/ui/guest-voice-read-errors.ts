@@ -6,7 +6,7 @@
 // stale-client refusal, an older server's strict input schema refusing the contract
 // marker, and a success without the marker or in a shape this tab does not know.
 // Anything else is a failure the page shows with a retry.
-import { httpStatus } from '#/shared/security/expected-refusal'
+import { isReadAccessRefusal as isGuestVoiceRefusal } from '#/shared/security/expected-refusal'
 import { isStaleClientError, STALE_CLIENT_CODE } from '#/shared/stale-tab/release-skew'
 import { staleTab } from '#/shared/stale-tab/stale-tab'
 
@@ -18,29 +18,6 @@ const LIST_ATTEMPTS = 4
 /** A late answer of work retired by a refusal, a reader change or a newer page read. */
 export class GuestVoiceReadRetired extends Error {
   override name = 'GuestVoiceReadRetired'
-}
-
-/**
- * The session's Organization changed under the open page (another tab chose another,
- * or the membership went): the reader's scope is gone, like a refusal.
- */
-const SESSION_CHANGES: ReadonlySet<unknown> = new Set([
-  'no_active_org',
-  'organization_membership_conflict',
-])
-
-/** The session changed its Organization: `no_active_org` or a membership conflict. */
-export function isGuestVoiceSessionChange(error: unknown): boolean {
-  return SESSION_CHANGES.has((error as { code?: unknown } | null | undefined)?.code)
-}
-
-/**
- * A refusal of the reader (401), of what they asked for (403), or a session whose
- * Organization changed: clears the property in both views and stops its timers.
- */
-export function isGuestVoiceRefusal(error: unknown): boolean {
-  const status = httpStatus(error)
-  return status === 401 || status === 403 || isGuestVoiceSessionChange(error)
 }
 
 function textOf(value: unknown): string | null {

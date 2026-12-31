@@ -1,16 +1,9 @@
-// A portal's own look, edited (the Look section of an Account Admin): the three
-// groups, each following the property look until the portal is given its own.
-// Everything saves to the portal's draft, which guests see once the portal is
-// published; the property's own look is untouched and keeps reaching every group
-// a portal follows.
-// A portal's own look, edited (the Look section of an Account Admin): the three
-// groups, each following the property look until the portal is given its own.
-// Everything saves to the portal's draft, which guests see once the portal is
-// published; the property's own look is untouched and keeps reaching every group
-// a portal follows.
+// The portal's draft follows the property independently for each group.
+// The rating question lives in Rating & Google.
 import type { PortalLookView } from '#/contexts/portal/application/portal-management-contracts'
 import type { PortalEditorResources } from '#/contexts/portal/editor/ui/portal-editor-types'
 import type { PortalExperienceSettings } from '#/contexts/portal/editor/ui/portal-settings/portal-experience-settings-types'
+import { PortalLayoutChoice } from './portal-presentation'
 import { PortalLookColoursBlock } from './portal-look-colours-block'
 import { PortalLookIdentityBlock } from './portal-look-identity-block'
 import { PortalLookPhotoBlock } from './portal-look-photo-block'
@@ -24,6 +17,7 @@ type Props = Readonly<{
   experience: PortalExperienceSettings
   profile: NonNullable<PortalExperienceSettings['profile']>
   actions: PortalLookActions
+  getPortalPreview: PortalEditorResources['getPortalPreview']
 }>
 
 export function PortalLookEditor({
@@ -32,12 +26,22 @@ export function PortalLookEditor({
   experience,
   profile,
   actions,
+  getPortalPreview,
 }: Props) {
   const target = { propertyId, portalId: portal.id }
   const view: PortalLookView = experience.portalLook ?? FOLLOWS_THE_PROPERTY
   const media = experience.media ?? { hero: null, logo: null }
   return (
     <div>
+      <PortalLayoutChoice
+        target={target}
+        property={profile}
+        own={view}
+        save={actions.savePresentation}
+        name={portal.name}
+        propertyName={profile.displayName}
+        getPortalPreview={getPortalPreview}
+      />
       <PortalLookPhotoBlock
         target={target}
         portalName={portal.name}

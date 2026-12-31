@@ -129,7 +129,8 @@ export const createStaffManagementStore = (
   },
   list: async (org, property) => {
     const result =
-      await db.execute<StaffListRow>(sql`WITH roster AS (SELECT p.id AS "participationId", person.display_name AS "displayName", CASE WHEN l.id IS NULL THEN NULL ELSE GREATEST(l.effective_from, p.started_at) END AS "joinedAt", p.personal_portal_id AS "portalId", COALESCE(u.email, i.email, o.email) AS email,
+      await db.execute<StaffListRow>(sql`WITH roster AS (SELECT p.id AS "participationId", CASE WHEN m.role IN ('owner', 'admin') AND p.status = 'active' AND l.effective_from <= ${clock()} THEN m."userId" END AS "managerUserId",
+      CASE WHEN m.role = 'member' AND p.status = 'active' AND p.personal_portal_id IS NOT NULL AND l.effective_from <= ${clock()} THEN m.id END AS "staffMemberId", person.display_name AS "displayName", CASE WHEN l.id IS NULL THEN NULL ELSE GREATEST(l.effective_from, p.started_at) END AS "joinedAt", p.personal_portal_id AS "portalId", COALESCE(u.email, i.email, o.email) AS email,
       CASE WHEN p.status = 'archived' THEN 'failed' WHEN o.status IN ('running', 'failed') THEN 'failed' WHEN l.id IS NOT NULL AND m.id IS NOT NULL THEN 'active' WHEN i."expiresAt" <= ${clock()} THEN 'invite_expired' ELSE 'invited' END AS access,
       CASE WHEN p.status = 'archived' THEN 'removal' WHEN o.status IN ('running', 'failed') THEN o.step ELSE NULL END AS step, CASE WHEN p.status = 'archived' THEN 'removal_incomplete' WHEN o.status = 'done' AND l.id IS NOT NULL AND m.id IS NOT NULL THEN NULL WHEN o.failure_code IS NOT NULL THEN o.failure_code ELSE NULL END AS code, o.id AS "operationId",
       (m.role = 'member' AND NOT EXISTS (SELECT 1 FROM staff_user_links other_link JOIN staff_participations other ON other.organization_id = other_link.organization_id AND other.staff_participant_id = other_link.staff_participant_id WHERE other_link.user_id = l.user_id AND other_link.effective_from <= ${clock()} AND other_link.effective_to IS NULL AND other.status = 'active' AND other.ended_at IS NULL AND other.id <> p.id)) IS TRUE AS "endsSignIn", CASE WHEN g.id IS NULL THEN NULL ELSE json_build_object('id', g.id, 'name', g.name) END AS "group"
@@ -143,7 +144,7 @@ export const createStaffManagementStore = (
       LEFT JOIN portal_groups g ON g.organization_id = p.organization_id AND g.property_id = p.property_id AND g.id = gm.portal_group_id AND g.deleted_at IS NULL
       WHERE p.organization_id = ${org} AND p.property_id = ${property}::uuid AND (p.personal_portal_id IS NOT NULL OR o.id IS NOT NULL) AND (p.status = 'active' OR (p.archive_reason = 'staff_removed' AND portal.publication_state <> 'archived')))
       SELECT * FROM roster UNION ALL
-      SELECT o.staff_participation_id AS "participationId", o.display_name AS "displayName", NULL::timestamptz AS "joinedAt", CASE WHEN EXISTS (SELECT 1 FROM portals p WHERE p.organization_id = o.organization_id AND p.id = o.portal_id) THEN o.portal_id ELSE NULL END AS "portalId", o.email, 'failed' AS access, o.step, o.failure_code AS code, o.id AS "operationId", false AS "endsSignIn", CASE WHEN g.id IS NULL THEN NULL ELSE json_build_object('id', g.id, 'name', g.name) END AS "group"
+      SELECT o.staff_participation_id AS "participationId", NULL AS "managerUserId", NULL AS "staffMemberId", o.display_name AS "displayName", NULL::timestamptz AS "joinedAt", CASE WHEN EXISTS (SELECT 1 FROM portals p WHERE p.organization_id = o.organization_id AND p.id = o.portal_id) THEN o.portal_id ELSE NULL END AS "portalId", o.email, 'failed' AS access, o.step, o.failure_code AS code, o.id AS "operationId", false AS "endsSignIn", CASE WHEN g.id IS NULL THEN NULL ELSE json_build_object('id', g.id, 'name', g.name) END AS "group"
       FROM staff_onboardings o LEFT JOIN portal_groups g ON g.organization_id = o.organization_id AND g.property_id = o.property_id AND g.id = o.portal_group_id AND g.deleted_at IS NULL WHERE o.organization_id = ${org} AND o.property_id = ${property}::uuid AND o.status IN ('running', 'failed') AND NOT EXISTS (SELECT 1 FROM roster r WHERE r."participationId" = o.staff_participation_id)
       ORDER BY "displayName", "participationId"`)
     return result.rows
@@ -155,9 +156,21 @@ export const createStaffManagementStore = (
     return result.rows[0]?.enabled === true
   },
   setColleagues: async (org, property, enabled, actor) => {
-    await db.execute(
-      sql`INSERT INTO staff_property_settings (organization_id, property_id, colleague_list_enabled, updated_by, updated_at) VALUES (${org}, ${property}::uuid, ${enabled}, ${actor}, ${clock()}) ON CONFLICT (organization_id, property_id) DO UPDATE SET colleague_list_enabled = EXCLUDED.colleague_list_enabled, updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at`,
-    )
+    // Account admins hold organization-wide authority. Bind the target to that
+    // organization in the write itself, even when there is no staff roster yet.
+    const changed = await db.execute(sql`
+      INSERT INTO staff_property_settings
+        (organization_id, property_id, colleague_list_enabled, updated_by, updated_at)
+      SELECT organization_id, id, ${enabled}, ${actor}, ${clock()}
+      FROM properties
+      WHERE organization_id = ${org} AND id = ${property}::uuid AND deleted_at IS NULL
+      ON CONFLICT (organization_id, property_id) DO UPDATE SET
+        colleague_list_enabled = EXCLUDED.colleague_list_enabled,
+        updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at
+      RETURNING property_id
+    `)
+    if (!changed.rows.length)
+      throw staffAccountError('forbidden', 'Choose a property you can manage')
   },
   renewInvitation: async (org, participation) =>
     db.transaction(async (tx) => {

@@ -149,7 +149,7 @@ describe('Google import v2 lifecycle', () => {
       .mockResolvedValueOnce([])
 
     await expect(
-      fixture.lifecycle.cancelConnection(ORG_ID, 'connection-1'),
+      fixture.lifecycle.cancelConnection(ORG_ID, 'connection-1', 4),
     ).resolves.toEqual({
       parentsFenced: 1,
       itemsVisited: 2,
@@ -159,6 +159,7 @@ describe('Google import v2 lifecycle', () => {
     expect(fixture.references.invalidateConnection).toHaveBeenCalledWith({
       organizationId: ORG_ID,
       connectionId: 'connection-1',
+      throughLifecycleVersion: 4,
     })
     expect(fixture.store.fenceLifecycleParent).toHaveBeenCalledWith({
       organizationId: ORG_ID,

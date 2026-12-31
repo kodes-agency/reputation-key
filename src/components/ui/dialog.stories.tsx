@@ -86,6 +86,7 @@ function Demo({
 }
 
 const WIDTH_PX: Readonly<Record<DialogSize, number>> = {
+  finder: 626,
   sm: 384,
   md: 512,
   lg: 672,

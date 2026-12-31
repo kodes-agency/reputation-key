@@ -4,6 +4,7 @@
 // the heading says what publishing does instead.
 
 import { Eye, FileText, LayoutGrid, Palette, Settings2, Type } from 'lucide-react'
+import { presentationChanges } from '../../../look/ui/presentation-summary'
 import { Button } from '#/components/ui/button'
 import { cn } from '#/shared/class-names/utils'
 import type { PortalReview } from '#/contexts/portal/application/portal-management-contracts'
@@ -25,7 +26,10 @@ const GLYPH = {
 } as const satisfies Record<ReviewChangeGlyph, unknown>
 
 type Props = Readonly<{
-  review: Pick<PortalReview, 'changes' | 'changesMayBeIncomplete' | 'action' | 'live'>
+  review: Pick<
+    PortalReview,
+    'changes' | 'changesMayBeIncomplete' | 'action' | 'live' | 'presentation'
+  >
   now: Date
   timeZone: string
   /** The change "Show" last brought into view. */
@@ -46,6 +50,7 @@ export function ReviewChanges({
   const { changes, live } = review
   if (live === null) return <NotLive onSeeGuestPage={onSeeGuestPage} />
   const lines = changes.map(describeReviewChange)
+  const presentation = presentationChanges(review.presentation)
   return (
     <section aria-labelledby="review-changes-heading" className="space-y-3">
       <h2
@@ -59,6 +64,21 @@ export function ReviewChanges({
           </span>
         )}
       </h2>
+      {presentation.length > 0 ? (
+        <dl className="space-y-3">
+          {presentation.map((line) => (
+            <div key={line.field} className="space-y-1">
+              <dt className="text-sm font-medium">{line.field}</dt>
+              <dd className="text-sm">
+                <span className="text-muted-foreground">Live</span> · {line.live}
+              </dd>
+              <dd className="text-sm">
+                <span className="text-muted-foreground">Draft</span> · {line.draft}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
       {lines.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           Nothing has changed since version {live.version}.

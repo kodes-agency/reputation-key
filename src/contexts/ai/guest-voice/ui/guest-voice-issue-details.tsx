@@ -68,10 +68,7 @@ export function GuestVoiceIssueDetails({
       <GuestVoiceLinkedConcerns items={drawer.linkedConcerns} />
       <GuestVoiceEvidence evidence={evidence} />
       <div className="hidden md:block">
-        <GuestVoiceIssueActions
-          search={evidence.access === 'permitted' ? evidence.search : null}
-          reviewCount={drawer.statistics.reviewCount}
-        />
+        <GuestVoiceIssueActions drawer={drawer} />
       </div>
       <GuestVoiceMonthBars series={drawer.twelveMonthSeries} unit="reviews" />
       {drawer.historyCoverage === 'window_only' ? (

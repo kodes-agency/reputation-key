@@ -27,6 +27,8 @@ export type IssuedPortalLink = Readonly<{
    * describes that code once its own `version` reaches this one.
    */
   version?: number
+  /** Portal updatedAt in milliseconds, committed alongside the issued code. */
+  portalRevision?: number
 }>
 
 /** Why the address is wanted; recorded with the disclosure and nothing else. */

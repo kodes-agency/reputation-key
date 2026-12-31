@@ -6,11 +6,15 @@ const mocks = vi.hoisted(() => ({
   home: vi.fn(),
   session: vi.fn(),
   organization: vi.fn(),
+  properties: vi.fn(),
   ensure: vi.fn(),
 }))
 vi.mock('#/shared/auth/auth.functions', () => ({
   getSession: mocks.session,
   ensureActiveOrg: mocks.ensure,
+}))
+vi.mock('#/contexts/property/server/properties', () => ({
+  listProperties: mocks.properties,
 }))
 vi.mock('#/contexts/identity/server/staff-self', () => ({
   getMyStaffHome: mocks.home,
@@ -49,13 +53,41 @@ beforeEach(() => {
 describe('staff routes', () => {
   it('lands a staff sign-in on my and keeps managers in their workspace', async () => {
     mocks.organization.mockResolvedValue({ availability: 'staff' })
-    expect(await signInDestination()).toBe('/my')
+    expect(await signInDestination()).toEqual({ to: '/my' })
     mocks.organization.mockResolvedValue({ availability: 'available' })
-    expect(await signInDestination()).toBe('/properties')
+    expect(await signInDestination()).toEqual({ to: '/properties' })
     mocks.organization.mockRejectedValue(
       new ServerFunctionError('AuthError', 'Staff login', 'beta_role_inactive', 403),
     )
-    expect(await signInDestination()).toBe('/my')
+    expect(await signInDestination()).toEqual({ to: '/my' })
+  })
+  it('opens the only working property for a manager with a personal code', async () => {
+    mocks.organization.mockResolvedValue({
+      availability: 'available',
+      organization: { hasPersonalPortal: true },
+      role: 'PropertyManager',
+    })
+    const hotel = { id: 'harbor', lifecycleState: 'active' }
+    mocks.properties.mockResolvedValue({
+      properties: [hotel, { id: 'retired', lifecycleState: 'archived' }],
+    })
+    expect(await signInDestination()).toEqual({
+      to: '/properties/$propertyId',
+      params: { propertyId: 'harbor' },
+    })
+    mocks.properties.mockResolvedValue({
+      properties: [hotel, { id: 'annex', lifecycleState: 'suspended' }],
+    })
+    expect(await signInDestination()).toEqual({ to: '/properties' })
+    mocks.properties.mockResolvedValue({ properties: [] })
+    expect(await signInDestination()).toEqual({ to: '/properties' })
+  })
+  it('makes no manager reads for staff, pending invitations, or a suspended organization', async () => {
+    for (const availability of ['staff', 'available', 'suspended']) {
+      mocks.organization.mockResolvedValue({ availability, organization: null })
+      await signInDestination()
+    }
+    expect(mocks.properties).not.toHaveBeenCalled()
   })
   it('returns a signed-out arrival through login with the full return path', async () => {
     mocks.session.mockResolvedValue(null)
@@ -73,6 +105,27 @@ describe('staff routes', () => {
         options: { to: '/unavailable' },
       })
     }
+  })
+  it('keeps an unassigned manager in the shell and never invents a staff pass', async () => {
+    const guard = MyCodeRoute.options.beforeLoad
+    if (!guard) throw new Error('My code needs an entry guard')
+    const request = () => guard({ location: { href: '/my-code' } } as never)
+    const refusal = {
+      routeId: '/_authenticated',
+      data: { cause: 'role', title: 'My code', back: 'properties' },
+    }
+    mocks.home.mockResolvedValueOnce({ participations: [] })
+    await expect(request()).rejects.toMatchObject(refusal)
+    mocks.home.mockRejectedValueOnce(
+      new ServerFunctionError('AuthError', 'No active personal portal', 'forbidden', 403),
+    )
+    await expect(request()).rejects.toMatchObject(refusal)
+    mocks.home.mockRejectedValueOnce(
+      new ServerFunctionError('AuthError', 'Not signed in', 'unauthorized', 401),
+    )
+    await expect(request()).rejects.toMatchObject({
+      options: { to: '/login', search: { redirect: '/my-code' } },
+    })
   })
   it('keeps an infrastructure failure available for retry', async () => {
     const error = new Error('database down')

@@ -49,6 +49,7 @@ import {
 } from './operator/cancel-organization-admin-invitation.server'
 import { changeStaffInvitationEmail } from './staff/change-staff-email.server'
 import { getInvitationPreview } from './members/get-invitation-preview.server'
+import type { ArchivePendingPass } from './members/replace-invitation.server'
 import { inviteMember } from './members/invite-member.server'
 import {
   inviteOrganizationAdmin,
@@ -146,6 +147,7 @@ import { createStandingRenewalStore } from './consent/merchant-ai-standing-renew
 import { createProductUpdatesStore } from './updates/product-updates.repository.server'
 import { hasActiveGrant } from './members/property-access-grant-repository.server'
 import { createStaffAccountStore } from './staff/staff-account-store.server'
+import type { RequirePublishedPersonalPortal } from './staff/staff-account-store.port.server'
 
 type AuthSession = Readonly<{
   setActiveOrganization: (organizationId: string) => Promise<void>
@@ -162,7 +164,11 @@ export type StaffAccountBindings = Pick<
   | 'invitationBudget'
   | 'deliverAccess'
   | 'spendAddressCheckBudget'
->
+> &
+  Readonly<{
+    archivePendingPass: ArchivePendingPass
+    requirePublishedPersonalPortal: RequirePublishedPersonalPortal
+  }>
 
 type IdentityContextDeps = Readonly<{
   staffAccounts: StaffAccountBindings
@@ -277,7 +283,13 @@ function buildStaffAccounts(
   const { db, clock, logger } = deps
   const management = createStaffManagementStore(db, clock, deps.invitationExpiresInMs)
   const input: ManageStaffDeps = {
-    store: createStaffAccountStore(db, clock, deps.idGen, deps.invitationExpiresInMs),
+    store: createStaffAccountStore(
+      db,
+      clock,
+      deps.idGen,
+      deps.invitationExpiresInMs,
+      deps.staffAccounts.requirePublishedPersonalPortal,
+    ),
     management,
     idGen: deps.idGen,
     ...deps.staffAccounts,
@@ -481,8 +493,11 @@ export const buildIdentityContext = (deps: IdentityContextDeps) => {
     prepareManagerPropertyAuthority(db),
   )
   // Every identity state mutation and its fact commit atomically here.
-  const commandStore = createAtomicIdentityCommandStore(db, deps.idGen, (orgId) =>
-    isAcceptanceAdmitted('staff.accounts', orgId, clock()),
+  const commandStore = createAtomicIdentityCommandStore(
+    db,
+    deps.idGen,
+    (orgId) => isAcceptanceAdmitted('staff.accounts', orgId, clock()),
+    deps.staffAccounts.archivePendingPass,
   )
 
   // A joiner has no tenant context yet, so acceptance and registration are
@@ -549,6 +564,8 @@ export const buildIdentityContext = (deps: IdentityContextDeps) => {
   const requests = Object.freeze({
     inviteMember: inviteMember({
       ...emailDelivery,
+      authorizeStaffRemoval: (ctx, propertyId) =>
+        deps.staffAccounts.authorizeProperty(ctx, propertyId, 'staff.remove'),
       commandStore,
       clock,
       idGen: () => invitationId(deps.idGen()),
@@ -558,6 +575,7 @@ export const buildIdentityContext = (deps: IdentityContextDeps) => {
       commandStore,
       clock,
       cleanup: memberRoleCleanup,
+      accessibleProperties: createGrantAccessLookup(db, clock),
     }),
     removeMember: removeMember({
       removeStaffForMemberDeparture: staffAccounts.removeForMemberDeparture,

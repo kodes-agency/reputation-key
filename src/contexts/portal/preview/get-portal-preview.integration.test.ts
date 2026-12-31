@@ -184,6 +184,7 @@ async function setup(options: Options = {}) {
   const queried: string[][] = []
   const validatedAfter: Date[] = []
   const useCase = getPortalPreview({
+    propertyGoogleReviewDestinationApi: { getGoogleReviewDestination: async () => null },
     portalRepo,
     portalLinkRepo,
     mediaRepo,

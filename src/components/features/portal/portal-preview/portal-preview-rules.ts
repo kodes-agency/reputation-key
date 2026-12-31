@@ -17,6 +17,11 @@ export function describeUnavailable(
 ): PreviewUnavailableNote {
   if (source === 'version') return describeUnavailableVersion(reason)
   switch (reason) {
+    case 'private_wording':
+      return {
+        title: 'Preview hidden to protect staff privacy',
+        body: 'Remove the staff name from the guest wording to see the saved draft.',
+      }
     case 'not_published':
       return {
         title: 'Nothing is live yet',

@@ -83,6 +83,31 @@ export function workingCopyMatchesSnapshot(
   )
 }
 
+/** A new staff page gets its own address, ordered link IDs and look version.
+ * Everything guests will see, including the rating settings, must still match. */
+export function staffCopyMatchesSource(
+  source: PortalPublicationSource,
+  copy: PortalPublicationSnapshot,
+): boolean {
+  const target = publishedContent(copy)?.content
+  if (!target) return false
+  return workingCopyMatchesSnapshot(
+    {
+      ...source,
+      portal: { ...source.portal, ...target.portal },
+      look: source.look && {
+        ...source.look,
+        lookVersion: target.brandProfile.lookVersion,
+      },
+      links: source.links.map((link, index) => ({
+        ...link,
+        id: target.links[index]?.id ?? link.id,
+      })),
+    },
+    copy,
+  )
+}
+
 /**
  * Is the snapshot still pinned to the Property's verified destination? The
  * guest edge opens the Google gateway only while all four facts agree, so a
@@ -91,7 +116,13 @@ export function workingCopyMatchesSnapshot(
  */
 export function destinationMatchesSnapshot(
   destination: VerifiedPublicationDestination,
-  snapshot: PortalPublicationSnapshot,
+  snapshot: Pick<
+    PortalPublicationSnapshot,
+    | 'destinationUri'
+    | 'destinationRetrievedAt'
+    | 'destinationSourceEpoch'
+    | 'destinationProfileVersion'
+  >,
 ): boolean {
   return (
     destination.uri === snapshot.destinationUri &&
@@ -99,4 +130,26 @@ export function destinationMatchesSnapshot(
     destination.sourceEpoch === snapshot.destinationSourceEpoch &&
     destination.profileVersion === snapshot.destinationProfileVersion
   )
+}
+
+/** What the workspace, review and publish command can put into a new version.
+ * A temporarily unavailable destination cannot be pinned. A verified relink can.
+ */
+export function publicationDifferences(
+  workingCopy: PortalPublicationSource,
+  snapshot: PortalPublicationSnapshot | null,
+  destination: VerifiedPublicationDestination | null,
+  pendingCount: number,
+) {
+  const workingCopyDiffers =
+    snapshot !== null && !workingCopyMatchesSnapshot(workingCopy, snapshot)
+  const destinationMoved =
+    snapshot !== null &&
+    destination !== null &&
+    !destinationMatchesSnapshot(destination, snapshot)
+  return {
+    workingCopyDiffers,
+    destinationMoved,
+    hasPendingChanges: pendingCount > 0 || workingCopyDiffers || destinationMoved,
+  }
 }

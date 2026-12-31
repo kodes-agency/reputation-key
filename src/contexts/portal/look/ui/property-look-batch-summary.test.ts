@@ -49,6 +49,8 @@ describe('totals and the summary line', () => {
   it('counts what will be published, what has nothing new, what cannot, and the rest', () => {
     expect(totalsOf(entries)).toEqual({
       ready: 3,
+      withOmittedLinks: 0,
+      withEarlierDesign: 0,
       withOtherEdits: 1,
       nothing: 1,
       blocked: 1,
@@ -63,7 +65,15 @@ describe('totals and the summary line', () => {
   })
 
   it('says only what there is', () => {
-    const none = { ready: 0, withOtherEdits: 0, nothing: 0, blocked: 0, other: 0 }
+    const none = {
+      ready: 0,
+      withOtherEdits: 0,
+      withOmittedLinks: 0,
+      withEarlierDesign: 0,
+      nothing: 0,
+      blocked: 0,
+      other: 0,
+    }
     expect(describeBatchSummary({ ...none, ready: 1 })).toBe('1 to publish')
     expect(describeBatchSummary(none)).toBe('No live portals')
     // Every ready portal carries other edits: none starts ticked.

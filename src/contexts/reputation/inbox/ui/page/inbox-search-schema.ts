@@ -1,6 +1,7 @@
 // Inbox search schema. `queue` is the public workspace vocabulary; the input
 // still accepts `folder` long enough to preserve old bookmarks (ADR 0057).
 import { z } from 'zod/v4'
+import { GUEST_VOICE_RANGES } from '#/shared/dashboard/dashboard-range'
 // From the queues' own module, not the context's public-api barrel: this schema
 // is route config, so it is in first paint, and the barrel brought the Inbox
 // command DTO and its zod schemas with it (scripts/check-bundle-budget.mjs,
@@ -27,6 +28,20 @@ const readable = <Schema extends z.ZodType>(schema: Schema) =>
 const day = readable(z.iso.date())
 
 export const inboxSearchObjectSchema = z.object({
+  // Never downgrade an unreadable evidence link into a normal queue.
+  voice: z
+    .strictObject({
+      detail: z.string().min(1).max(64),
+      range: z.enum(GUEST_VOICE_RANGES).exclude(['all']),
+      startLocalDate: z.iso.date(),
+      endLocalDate: z.iso.date(),
+      pinned: z.literal(true).optional(),
+      revision: z.union([
+        z.string().regex(/^[a-f0-9]{64}$/u),
+        z.string().regex(/^[a-f0-9]{64}~[A-Za-z0-9_-]{2,1667}$/u),
+      ]),
+    })
+    .optional(),
   queue: readable(z.enum(INBOX_QUEUES)),
   folder: readable(z.enum(['open', 'escalated', 'closed'])),
   itemId: readable(z.uuid()),
@@ -88,3 +103,13 @@ export const inboxSearchSchema = inboxSearchObjectSchema.transform((input) => {
 })
 
 export type InboxSearchParams = z.infer<typeof inboxSearchSchema>
+
+/** A settled refusal of this exact link. Carry only the route back to fresh figures. */
+export class ReviewSetUnavailable extends Error {
+  constructor(
+    readonly propertyId: string,
+    readonly search: Pick<NonNullable<InboxSearchParams['voice']>, 'range' | 'detail'>,
+  ) {
+    super('This link can no longer show the counted reviews.')
+  }
+}

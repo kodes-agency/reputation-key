@@ -2,6 +2,7 @@
 // members over PostgreSQL with the real staff resolver and execution policy.
 
 import { describe, expect, it, vi } from 'vitest'
+import { organizationId, userId } from '#/shared/domain/ids'
 import { setupServerFunctionHarness } from '#/shared/testing/server-function-harness'
 import { requireHarnessRedis } from '#/shared/testing/server-function-require-redis'
 import { PORTAL_SEED_CLEANUP_TABLES } from '#/shared/testing/server-function-portal-seeds'
@@ -66,7 +67,7 @@ async function staffAtLivePortal(propertyOptions: { lifecycle?: 'suspended' } = 
     colleagueListEnabled: true,
   })
   await makePrimary(property, participation)
-  return { organization, property, staff, participation }
+  return { organization, property, staff, participation, portal }
 }
 
 describe('getMyStaffHome', () => {
@@ -82,6 +83,7 @@ describe('getMyStaffHome', () => {
     const [home] = response.value.participations
     expect(home).toBeDefined()
     expect(Object.keys(home ?? {}).sort()).toEqual([
+      'codeVersion',
       'colleagueListEnabled',
       'look',
       'noticeAcknowledged',
@@ -92,9 +94,37 @@ describe('getMyStaffHome', () => {
     expect(home).toMatchObject({
       participationId: participation.participationId,
       propertyName: expect.any(String),
+      codeVersion: 1,
       noticeAcknowledged: true,
       colleagueListEnabled: true,
     })
+  })
+
+  it('tracks replacement and revocation without revealing an address or unpublishing the Portal', async () => {
+    const { organization, staff, portal } = await staffAtLivePortal()
+    const admin = await harness.seedMember(organization, 'AccountAdmin')
+    const actor = {
+      userId: userId(admin.userId),
+      organizationId: organizationId(admin.organizationId),
+      role: admin.role,
+    }
+    const management = harness.container().portalPublicApi.management
+    const read = async () =>
+      (await harness.callAs(staff, () => getMyStaffHome())).participations[0]
+    expect(await read()).toMatchObject({ portalState: 'live', codeVersion: 1 })
+
+    await management.rotatePortalToken(
+      { portalId: portal.id, replacementKind: 'planned' },
+      actor,
+    )
+    expect(await read()).toMatchObject({ portalState: 'live', codeVersion: 2 })
+
+    await management.revokePortalTokens({ portalId: portal.id, reason: 'Stopped' }, actor)
+    expect(await read()).toMatchObject({ portalState: 'live', codeVersion: null })
+    const downloads = await harness
+      .pool()
+      .query('SELECT id FROM portal_address_downloads WHERE portal_id = $1', [portal.id])
+    expect(downloads.rows).toEqual([])
   })
 
   it('reports the notice as not acknowledged for a person who has not read it', async () => {
@@ -211,7 +241,8 @@ describe('getMyCode', () => {
       code: 'rate_limited',
       status: 429,
     })
-    const keys = await redis.keys('*staff:own-code:*')
+    // KEYS does not apply the harness prefix to its pattern.
+    const keys = await redis.keys(`${redis.options.keyPrefix ?? ''}*staff:own-code:*`)
     expect(keys).toHaveLength(1)
     expect(keys[0]).toContain(staff.userId)
   })

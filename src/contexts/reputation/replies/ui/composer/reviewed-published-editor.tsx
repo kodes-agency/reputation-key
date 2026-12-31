@@ -37,7 +37,7 @@ import {
   DOCK_TEXT_ROW_CLASS,
   DOCK_TEXTAREA_CLASS,
 } from './composer-dock-rows'
-import { PublishedReplyFooter } from './reply-editor-views'
+import { PublishedReplyFooter, publishedReplyConfirmation } from './reply-editor-views'
 import { ReplyDetailHighlights } from './reply-detail-highlights'
 import {
   blockedMessage,
@@ -73,13 +73,6 @@ const INVALIDATED = {
   description:
     'It changed after you opened the editor, so this edit cannot update Google. Copy any words you want to keep, then cancel and edit the reply again.',
 } as const
-
-const ORDINARY_TITLE = 'Confirm and update this Google reply?'
-const ORDINARY_DESCRIPTION =
-  'This records your confirmation and starts replacing the current Google reply with the exact text shown here. RepKey keeps the update pending until Google confirms it is live.'
-const DETAIL_TITLE = 'Remove old details and update this Google reply?'
-const DETAIL_DESCRIPTION =
-  'Your edit affects details attached to this reply. Decide each one below. Confirming replaces the current Google reply with the result shown here, and RepKey keeps the update pending until Google confirms it is live.'
 
 /** Caret in the field as the editor opens, revealed within region 4 only (`putCaretIn`). */
 function useOpenFocus() {
@@ -327,6 +320,7 @@ function ReviewDialog({
   // words do not vanish under the closing frame. Only `commit` decides anything.
   const [review, setReview] = useState(ready)
   if (ready !== null && ready !== review) setReview(ready)
+  const googleReplyAbsent = review?.result.removalRevision !== undefined
   const groups = review?.result.preview.groups ?? []
   const hasDetails = groups.length > 0
   const commit = commitInput(state)
@@ -340,10 +334,8 @@ function ReviewDialog({
         event.preventDefault()
         onClosed()
       }}
-      title={hasDetails ? DETAIL_TITLE : ORDINARY_TITLE}
-      description={hasDetails ? DETAIL_DESCRIPTION : ORDINARY_DESCRIPTION}
+      {...publishedReplyConfirmation(googleReplyAbsent, hasDetails)}
       cancelLabel="Keep editing"
-      confirmLabel="Confirm & update"
       pendingLabel="Confirming…"
       confirmDisabled={commit === null || invalidated || isSaving}
       onConfirm={() => (commit === null ? undefined : onCommit(commit))}
@@ -356,7 +348,9 @@ function ReviewDialog({
       )}
       {review !== null && (
         <dl className="grid gap-3">
-          <Compared label="On Google now">{state.origin.publishedText}</Compared>
+          <Compared label={googleReplyAbsent ? 'Previously published' : 'On Google now'}>
+            {state.origin.publishedText}
+          </Compared>
           {hasDetails && (
             <Compared label="Your edit">
               <ReplyDetailHighlights

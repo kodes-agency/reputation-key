@@ -29,7 +29,8 @@ import {
   CircleCheck,
   LoaderCircle,
   Lock,
-  MessageSquare,
+  Globe2,
+  Reply,
   TriangleAlert,
   type LucideIcon,
 } from 'lucide-react'
@@ -122,7 +123,7 @@ const MODE_PLACEHOLDER: Readonly<Record<ComposerMode, string>> = {
 }
 
 const MODE_ICON: Readonly<Record<ComposerMode, LucideIcon>> = {
-  reply: MessageSquare,
+  reply: Reply,
   // The ONLY lock in the pane (row 12): the note node in the thread lost its
   // lock, and the dock draws none inside its box. Privacy is said there by
   // shape and words; here the glyph marks the control that chooses it.
@@ -225,28 +226,11 @@ const KBD_CLASS =
   'ml-0.5 h-4 min-w-4 rounded-sm border bg-background px-1 font-mono text-[10px] max-md:hidden'
 
 /**
- * The head row: 42 px (row 14), the segment against the leading edge and the
- * state slot pushed to the trailing one — the canvas's `.dock-head`, padding
- * `6px 10px 6px 6px` and a rule under it.
- *
- * It WRAPS rather than truncating or scrolling. PR 2 measured what a row that
- * scrolls behind a hidden scrollbar does — it hides its overflow from everyone
- * — and the slot's sentence is the one thing in the head that must be read
- * whole. At 390 the two thumbs and `Not visible to the guest` fit on one line
- * with room to spare; at 320 the sentence drops under the segment.
- *
- * `shrink-0`: the region is a bounded flex column, and the head is the one row
- * in it that must never give up height — the slot below it is what shrinks
- * (and scrolls).
- *
- * The bottom padding is a pixel short of the top because the rule is inside
- * the box: the canvas's `6px … 6px` with a 1 px `border-bottom` measured 43 px
- * in Chromium, so `pb-[5px]` is what makes the head the 42 px row 14 names
- * (6 + 30 + 5 + 1). Below `md` the thumbs are 44 px and the padding tightens to
- * 4 / 3, a 52 px head (4 + 44 + 3 + 1) rather than 53.
+ * Keep privacy or publication visible beside the mode. Let the message wrap
+ * below the controls on narrow screens so the whole sentence stays available.
  */
 const HEAD_CLASS =
-  'flex min-h-[42px] min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b pt-1.5 pr-2.5 pb-[5px] pl-1.5 max-md:pt-1 max-md:pb-[3px]'
+  'flex min-h-12 min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b py-1 pr-3 pl-1.5'
 
 /**
  * The bar itself: 44 px, left-aligned, and shaped like the box it opens.
@@ -260,14 +244,10 @@ const HEAD_CLASS =
  * a bare pill standing in for a whole composer is a different target from a
  * control in a toolbar, and it is not what inflated anything.
  *
- * `w-40 grow` is what decides whether the bar and the segment share one row.
- * Basis 160 px: beside the segment there is room for both from about 500 px of
- * region width up, and below that — a 390 px phone — the row wraps and the bar
- * takes the full width above the segment. Wrapping rather than truncating is
- * deliberate: `Reply…` shortened to `Repl…` would be the one string in the
- * region a manager cannot afford to misread.
+ * Keep the bar and segment side by side where the label fits.
  */
-const BAR_CLASS = 'h-11 w-40 grow justify-start px-4 font-normal text-muted-foreground'
+const BAR_CLASS =
+  'h-11 min-w-fit flex-1 justify-start px-3 font-normal text-muted-foreground'
 
 /**
  * The bar when it opens onto the note (row 20: "amber when the only mode is
@@ -423,7 +403,7 @@ function ComposerHeadState({
     <p
       aria-live="polite"
       className={cn(
-        'ml-auto flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground',
+        'flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground empty:sr-only @max-md/reply-workspace:ml-auto',
         saveState === 'error' && 'text-negative',
       )}
     >
@@ -555,6 +535,17 @@ export function ComposerModeRow({
           lockedById={lockedById}
         />
       ) : null}
+      {active === 'reply' && saveState !== null && (
+        <span
+          className={cn(
+            'ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground',
+            saveState !== 'idle' && '@max-md/reply-workspace:sr-only',
+          )}
+        >
+          <Globe2 aria-hidden="true" className="size-3.5" />
+          Public on Google
+        </span>
+      )}
       <ComposerHeadState mode={active} saveState={saveState} />
     </div>
   )

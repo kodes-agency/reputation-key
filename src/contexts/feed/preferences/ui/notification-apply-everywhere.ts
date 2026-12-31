@@ -3,6 +3,7 @@
 // failure part-way leaves the channels before it applied everywhere — the
 // notice has to say so rather than report that nothing happened.
 
+import { isPreferenceDisableable } from '#/contexts/feed/public-api'
 import type {
   ConfigurableNotificationCategory,
   NotificationChannel,
@@ -94,7 +95,8 @@ export function setDifferentlyElsewhere(
 ): ReadonlyArray<SetDifferently> {
   const ownSettings = new Map<string, boolean>()
   for (const row of preferences) {
-    if (row.category !== category) continue
+    if (row.category !== category || !isPreferenceDisableable(category, row.channel))
+      continue
     ownSettings.set(
       row.propertyId,
       ownSettings.get(row.propertyId) === true ||
@@ -122,5 +124,8 @@ export const hasOwnSetting = (
   propertyInView: string,
 ): boolean =>
   preferences.some(
-    (row) => (row.propertyId as string) === propertyInView && row.category === category,
+    (row) =>
+      (row.propertyId as string) === propertyInView &&
+      row.category === category &&
+      isPreferenceDisableable(category, row.channel),
   )

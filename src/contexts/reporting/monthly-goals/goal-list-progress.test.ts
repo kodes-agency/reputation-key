@@ -218,6 +218,15 @@ describe('the month so far of the goals on the Goals list', () => {
         metric: 'qualified_scans',
         subjectCount: 1,
         daysLeft: 6,
+        readings: [
+          {
+            subject: portal('portal-1'),
+            version: 1,
+            period: { start: SEPTEMBER_START, end: OCTOBER_START },
+            targetValue: 120,
+            reading: { kind: 'live', value: 100, sampleCount: 100 },
+          },
+        ],
         month: {
           reading: { kind: 'live', value: 100, sampleCount: 100 },
           targetValue: 120,
@@ -331,6 +340,12 @@ describe('the month so far of the goals on the Goals list', () => {
     const [goal] = await listProgress(input, actor)
 
     expect(goal).toMatchObject({ subjectCount: 3, belowPace: 2, month: null })
+    expect(goal?.readings).toMatchObject(
+      Object.entries(figures).map(([id, value]) => ({
+        subject: portal(id),
+        reading: { kind: 'live', value },
+      })),
+    )
     expect(queryGoalMetric).toHaveBeenCalledTimes(3)
   })
 

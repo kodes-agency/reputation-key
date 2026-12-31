@@ -31,7 +31,7 @@ const meta: Meta<typeof PropertyRatingsPage> = {
   decorators: [AuthedRouterDecorator],
   args: {
     property,
-    result: ready(BUSY),
+    result: ready({ ...BUSY, written: 17, privateRatings: 32 }),
     selection: { period: '28d', compare: 'off' },
     onSelectionChange: () => {},
   },
@@ -43,10 +43,11 @@ const PHONE_390 = { viewport: { defaultViewport: 'mobileStaff' } }
 const PHONE_320 = { viewport: { defaultViewport: 'mobileNarrow' } }
 
 const BAND_TITLES = [
-  'How did guests rate you?',
-  'How many new reviews came?',
-  'Are you keeping up with replies?',
-  'What do people see on Google?',
+  'New Google reviews',
+  'New reviews each week',
+  'Reviews by stars',
+  'Replies on Google',
+  'Public Google rating',
 ] as const
 
 export const CompareOff: Story = {
@@ -58,8 +59,20 @@ export const CompareOff: Story = {
     }
     // Compare is a switch, off by default: plain numbers, no change anywhere.
     expect(canvas.getByRole('switch', { name: 'Compare' })).not.toBeChecked()
-    expect(canvas.getByText('4.1★ from 27 reviews')).toBeVisible()
+    const totals = within(canvas.getByRole('region', { name: 'Review totals' }))
+    expect(totals.getByText('4.1')).toBeVisible()
+    expect(totals.getByText('27')).toBeVisible()
+    expect(totals.getByText('24 replied')).toBeVisible()
+    expect(totals.getByText('17 written')).toBeVisible()
+    expect(canvas.getByRole('link', { name: 'See portal goals' })).toBeVisible()
     expect(canvas.getByText('Replied to 24 of 27')).toBeVisible()
+    const open = canvas.getByRole('link', { name: 'Open reviews from this period' })
+    const url = new URL(open.getAttribute('href') ?? '', document.baseURI)
+    expect(url.pathname).toBe('/inbox')
+    expect(url.searchParams.get('queue')).toBe('open')
+    expect(url.searchParams.get('sourceType')).toBe('review')
+    expect(url.searchParams.get('since')).toBe('2026-11-04')
+    expect(url.searchParams.get('until')).toBe('2026-12-01')
     expect(canvasElement.querySelector('[data-slot="metric-delta"]')).toBeNull()
     expect(canvas.getByText('4.4★, up from 4.3★ on Nov 12')).toBeVisible()
     expect(canvas.getByText('Reviews through Dec 1')).toBeVisible()
@@ -72,6 +85,35 @@ export const CompareOff: Story = {
 
 export const CompareOff390: Story = { ...CompareOff, parameters: PHONE_390 }
 export const CompareOff320: Story = { ...CompareOff, parameters: PHONE_320 }
+
+// A published reply still counts when a manager reopens the review in Inbox.
+export const AllReplied: Story = {
+  args: {
+    result: ready({
+      ...BUSY,
+      replies: {
+        status: 'ready',
+        targetMinutes: 2880,
+        current: {
+          reviews: 27,
+          replied: 27,
+          timedReplies: 27,
+          medianReplyHours: 4,
+          onTime: { status: 'measured', onTime: 27, late: 0 },
+        },
+        comparison: null,
+      },
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const open = canvas.getByRole('link', { name: 'Open reviews from this period' })
+    const url = new URL(open.getAttribute('href') ?? '', document.baseURI)
+    expect(url.searchParams.get('queue')).toBe('open')
+    expect(url.searchParams.get('propertyId')).toBe(property.id)
+    expect(url.searchParams.get('until')).toBe(BUSY.period.current.endLocalDate)
+  },
+}
 
 export const CompareOn: Story = {
   args: {

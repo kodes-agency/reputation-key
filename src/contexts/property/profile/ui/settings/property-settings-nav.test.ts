@@ -1,7 +1,3 @@
-// The hub's section list (UI consistency scan: NAV-01, NAV-05, NAV-06, FORM-07). It is a
-// SectionNav, so these checks pin what is specific to the hub: which items it
-// offers, that the Danger zone stays apart wherever the person is, and that the
-// list waits for its container, not the window.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
@@ -12,7 +8,8 @@ import {
   RouterContextProvider,
 } from '@tanstack/react-router'
 import { describe, expect, it } from 'vitest'
-import { PropertySettingsNav, propertySettingsNavItems } from './property-settings-nav'
+import { WorkspaceSettingsNav } from '#/components/layout/workspace-settings-nav'
+import { propertySettingsNavItems } from './property-settings-nav'
 import { visiblePropertySettingsSections } from './property-settings-sections'
 
 const PROPERTY_ID = '10000000-0000-4000-8000-000000000101'
@@ -22,9 +19,25 @@ const SECTIONS = visiblePropertySettingsSections(() => true)
 // presented a match for the address: a splat route answers every address.
 async function renderAt(section: string): Promise<string> {
   const root = createRootRoute()
-  const page = createRoute({ getParentRoute: () => root, path: '$' })
+  const authenticated = createRoute({
+    getParentRoute: () => root,
+    id: '_authenticated',
+    beforeLoad: () => ({
+      role: 'AccountAdmin',
+      authz: {
+        effectivePermissions: [
+          'property.read',
+          'organization.update',
+          'member.list',
+          'ai.manage',
+        ],
+        scopeByPermission: {},
+      },
+    }),
+  })
+  const page = createRoute({ getParentRoute: () => authenticated, path: '$' })
   const router = createRouter({
-    routeTree: root.addChildren([page]),
+    routeTree: root.addChildren([authenticated.addChildren([page])]),
     history: createMemoryHistory({
       initialEntries: [`/properties/${PROPERTY_ID}/settings/${section}`],
     }),
@@ -33,9 +46,9 @@ async function renderAt(section: string): Promise<string> {
   return renderToStaticMarkup(
     createElement(RouterContextProvider, {
       router,
-      children: createElement(PropertySettingsNav, {
-        propertyId: PROPERTY_ID,
-        sections: SECTIONS,
+      children: createElement(WorkspaceSettingsNav, {
+        property: { id: PROPERTY_ID, name: 'Harbor' },
+        propertyCount: 2,
       }),
     }),
   )
@@ -63,7 +76,7 @@ describe('propertySettingsNavItems', () => {
   })
 })
 
-describe('PropertySettingsNav', () => {
+describe('Property settings in the workspace menu', () => {
   it('marks the open section current, from the page on screen', async () => {
     const html = await renderAt('ai')
 
@@ -83,15 +96,14 @@ describe('PropertySettingsNav', () => {
     )
   })
 
-  it('becomes a column from a container width, not from a viewport breakpoint', async () => {
+  it('keeps the property Team separate from the account directory and personal settings', async () => {
     const html = await renderAt('profile')
 
-    expect(html).toContain('@3xl:flex-col')
-    expect(html).not.toMatch(/(?:^|[\s"])md:flex-col/u)
-    expect(html).not.toContain('md:mt-4')
-  })
-
-  it('does not print group headings: the Danger zone is named by its own row', async () => {
-    expect(await renderAt('profile')).not.toContain('<p ')
+    expect(html).toContain(`href="/properties/${PROPERTY_ID}/people"`)
+    expect(html).toContain('href="/settings/members"')
+    expect(html).toContain('href="/settings/profile"')
+    expect(html).toContain('Harbor')
+    expect(html).toContain('Only you')
+    expect(html).toContain('All properties')
   })
 })

@@ -101,6 +101,7 @@ export const ThreePropertiesOneCeremony: Story = {
     await next(canvasElement)
 
     const table = await reviewWithAiAnswer(canvasElement, /turn on ai features/i)
+    await expect(table.getByRole('columnheader', { name: 'Review alerts' })).toBeVisible()
     await expect(table.getByRole('rowheader', { name: 'Casa Lisboa' })).toBeVisible()
     await expect(table.getAllByText(STORY_ADMIN.name)).toHaveLength(3)
     const cta = canvas.getByRole('button', { name: 'Enable AI features' })
@@ -116,6 +117,13 @@ export const ThreePropertiesOneCeremony: Story = {
     await userEvent.click(cta)
 
     await expect(canvas.findByText('Setup saved')).resolves.toBeVisible()
+    await userEvent.click(canvas.getByText('Open Inbox or setup by property'))
+    await expect(
+      canvas.getByRole('link', { name: 'Open Inbox for Casa Lisboa' }),
+    ).toHaveAttribute('href', `/properties/${LISBON}/reviews?queue=reply`)
+    await expect(
+      canvas.getByRole('link', { name: 'Setup & guides for Hotel Berlin Mitte' }),
+    ).toHaveAttribute('href', `/properties/${BERLIN}/setup`)
     // Saving refreshes the facts; the answered questions stay on screen
     // instead of collapsing into "Nothing left to ask".
     await waitFor(() =>
@@ -167,7 +175,7 @@ export const PerPropertyOverrides: Story = {
 
     await answerOneProperty(
       canvasElement,
-      /responsible manager for casa lisboa/i,
+      /review alerts for casa lisboa/i,
       STORY_MANAGER.name,
     )
     await next(canvasElement)
@@ -223,7 +231,7 @@ export const ClearingManagersForgetsOverrides: Story = {
     await next(canvasElement)
     await answerOneProperty(
       canvasElement,
-      /responsible manager for casa lisboa/i,
+      /review alerts for casa lisboa/i,
       STORY_MANAGER.name,
     )
 
@@ -235,7 +243,7 @@ export const ClearingManagersForgetsOverrides: Story = {
     await userEvent.click(canvas.getByRole('switch', { name: /same answer for all 3/i }))
 
     await expect(
-      canvas.getByRole('combobox', { name: /responsible manager for casa lisboa/i }),
+      canvas.getByRole('combobox', { name: /review alerts for casa lisboa/i }),
     ).toHaveTextContent('Same as above')
   },
 }
@@ -378,40 +386,59 @@ export const NothingLeftToAsk: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.findByText('Nothing left to ask')).resolves.toBeVisible()
+    await expect(
+      canvas.getByRole('link', { name: 'Open Inbox for Hotel Berlin Mitte' }),
+    ).toHaveAttribute('href', `/properties/${BERLIN}/reviews?queue=reply`)
+    await expect(
+      canvas.getByRole('link', { name: 'Setup & guides for Hotel Berlin Mitte' }),
+    ).toHaveAttribute('href', `/properties/${BERLIN}/setup`)
     await expect(canvas.queryByRole('group', { name: /set up properties/i })).toBeNull()
     // Nothing to ask, so what follows the setup follows at once.
     await expect(canvas.getByText(THEN_MARKER)).toBeVisible()
   },
 }
 
-export const FirstPropertySetsReplyVoice: Story = {
-  args: {
-    properties: [imported[0]!],
+function replyVoiceArgs(count: number, defaultReplyLanguage: 'en-Latn' | 'de-Latn') {
+  return {
+    properties: imported.slice(0, count),
     viewerUserId: STORY_ADMIN.userId,
     fns: createSetupFnsFixture({
-      properties: [
-        {
-          ...batch[0],
-          publicDisplayNameConfirmed: true,
-          defaultReplyLanguage: 'de-Latn',
-          aiEnabled: true,
-          managerIds: [STORY_ADMIN.userId],
-          replyVoiceConfigured: false,
-        },
-      ],
+      properties: batch.slice(0, count).map((property) => ({
+        ...property,
+        publicDisplayNameConfirmed: true,
+        defaultReplyLanguage,
+        aiEnabled: true,
+        managerIds: [STORY_ADMIN.userId],
+        replyVoiceConfigured: false,
+      })),
     }),
-  },
-  play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement)
-    const fns = args.fns as ReturnType<typeof createSetupFnsFixture>
+  }
+}
 
-    const title = await canvas.findByRole('textbox', { name: /^Signer title/u })
+async function openSignerField(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement)
+  const title = await canvas.findByRole('textbox', { name: /^Signer title/u })
+  return { canvas, title }
+}
+
+export const FirstPropertySetsReplyVoice: Story = {
+  args: replyVoiceArgs(1, 'de-Latn'),
+  play: async ({ canvasElement, args }) => {
+    const { canvas, title } = await openSignerField(canvasElement)
+    const fns = args.fns as ReturnType<typeof createSetupFnsFixture>
     await expect(canvas.getByText('Live preview')).toBeVisible()
-    await expect(canvas.getByText(/Hi Maria,/)).toBeVisible()
+    await expect(
+      canvas.getByText('Dear Maria, Thank you for telling us about your experience.'),
+    ).toBeVisible()
+    await expect(
+      within(canvas.getByRole('region', { name: 'Reply preview' })).getByText(
+        /Hi Maria,/,
+      ),
+    ).toBeVisible()
     await userEvent.type(title, 'General Manager')
     await userEvent.click(canvas.getByRole('button', { name: 'Review answers' }))
     const table = within(await canvas.findByRole('table'))
-    await expect(table.getByText('Set · emoji off')).toBeVisible()
+    await expect(table.getByText('Set · emoji off · General Manager')).toBeVisible()
     await expect(fns.saveReplyVoice).not.toHaveBeenCalled()
     await userEvent.click(await canvas.findByRole('button', { name: 'Save setup' }))
 
@@ -420,11 +447,60 @@ export const FirstPropertySetsReplyVoice: Story = {
     await expect(fns.saveReplyVoice).toHaveBeenCalledWith({
       data: {
         propertyId: BERLIN,
-        scope: 'account',
+        scope: 'property',
         expectedVersion: 0,
         set: { useFirstName: true, signerTitle: 'General Manager', emojiMode: 'off' },
         reset: [],
       },
     })
+  },
+}
+export const SeparateSigners: Story = {
+  args: replyVoiceArgs(2, 'en-Latn'),
+  play: async ({ canvasElement, args }) => {
+    const { canvas, title } = await openSignerField(canvasElement)
+    const fns = args.fns as ReturnType<typeof createSetupFnsFixture>
+    await userEvent.type(title, 'Berlin office')
+    await userEvent.click(canvas.getByRole('radio', { name: /Formal/ }))
+    await userEvent.click(
+      canvas.getByRole('button', { name: /Use this greeting for all 2 properties/ }),
+    )
+    await userEvent.click(
+      canvas.getByRole('combobox', { name: 'Property for reply voice' }),
+    )
+    await userEvent.click(
+      await within(canvasElement.ownerDocument.body).findByRole('option', {
+        name: 'Casa Lisboa',
+      }),
+    )
+    expect(canvas.getByRole('textbox', { name: /^Signer title/u })).toHaveValue('')
+    await userEvent.type(
+      canvas.getByRole('textbox', { name: /^Signer title/u }),
+      'Lisbon office',
+    )
+    await userEvent.click(canvas.getByRole('button', { name: 'Review answers' }))
+    expect(fns.saveReplyVoice).not.toHaveBeenCalled()
+    await userEvent.click(await canvas.findByRole('button', { name: 'Save setup' }))
+    await expect(canvas.findByText('Setup saved')).resolves.toBeVisible()
+    expect(fns.saveReplyVoice).toHaveBeenCalledTimes(2)
+    for (const [propertyId, signerTitle] of [
+      [BERLIN, 'Berlin office'],
+      [LISBON, 'Lisbon office'],
+    ]) {
+      expect(fns.saveReplyVoice).toHaveBeenCalledWith({
+        data: {
+          propertyId,
+          scope: 'property',
+          expectedVersion: 0,
+          set: {
+            useFirstName: true,
+            signerTitle,
+            emojiMode: 'off',
+            greetingStyle: { positive: 'dear', negative: 'dear' },
+          },
+          reset: [],
+        },
+      })
+    }
   },
 }

@@ -23,6 +23,7 @@ type Props = Readonly<{
    * The title's level: a part of the Goals page's "Portal goals" section; null
    * where the page's own title names the card.
    */
+  summary?: boolean
   titleAs?: 'h2' | 'h3' | null
 }>
 
@@ -69,6 +70,7 @@ export function PortalGoalCard({ titleAs = 'h3', commands, ...props }: Props) {
   if (card.state === 'goal') {
     return (
       <PortalGoalCardGoal
+        summary={props.summary}
         goal={card.goal}
         today={card.today}
         propertyId={propertyId}

@@ -73,6 +73,8 @@ export function usePropertyLookMedia(
         if (saved && saved.x === current.focalX && saved.y === current.focalY) {
           return 'unchanged'
         }
+        // A lost response can mean the move landed. Even a move back must save.
+        savedFocalRef.current = null
         const result = await savesRef.current.saveHero({
           data: {
             propertyId,

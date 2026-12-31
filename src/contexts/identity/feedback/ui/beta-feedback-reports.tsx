@@ -103,6 +103,9 @@ function ReportRow({
             </>
           )}
         </p>
+        <p className="text-xs text-muted-foreground">
+          Reference <span className="break-all font-mono">{item.reference}</span>
+        </p>
       </div>
     </li>
   )

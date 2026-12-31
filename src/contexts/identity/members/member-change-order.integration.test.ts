@@ -8,6 +8,10 @@
 // timing assumption decides the order.
 
 import { randomUUID } from 'node:crypto'
+import { sql } from 'drizzle-orm'
+import { lockGoogleImportAuthority } from '#/shared/db/google-connection-binding-authority'
+import { fetchPermissionVersion } from '#/shared/db/role-definitions'
+import { importInitiatorLocks } from '#/contexts/integration/imports/import-claims.server'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import type { PoolClient } from 'pg'
@@ -33,6 +37,7 @@ import {
   MEMBER_ROLE_CLEANUP_CONSUMER,
   roleChangeCleanup,
 } from './member-role-cleanup.server'
+import { createGrantAccessLookup } from './grant-access-lookup.adapter.server'
 import { updateMemberRole } from './update-member-role.server'
 import { removeMember } from './remove-member.server'
 import { registerMemberDepartureConsumers } from '#/contexts/integration/connections/member-departure-outbox-consumers.server'
@@ -196,7 +201,9 @@ const demote = (fixture: Fixture, target: string, actor: string) =>
     organizationId: organizationId(fixture.organizationId),
     memberId: memberRowId(fixture, target),
     actorUserId: actor,
+    expectedRawRole: 'owner',
     newRole: 'admin',
+    propertyIds: [fixture.propertyId],
     event: identityMemberRoleChanged({
       organizationId: organizationId(fixture.organizationId),
       memberUserId: userId(target),
@@ -254,11 +261,13 @@ async function holdLock(sql: string, params: ReadonlyArray<unknown>) {
 }
 
 /** Resolve once `count` other backends wait on a lock in this database. */
-async function lockWaiters(count: number): Promise<void> {
+async function lockWaiters(count: number, blockedBy?: number): Promise<void> {
   for (let attempt = 0; attempt < 200; attempt += 1) {
     const rows = await lease.pool.query<{ waiting: number }>(
       `SELECT COUNT(*)::int AS waiting FROM pg_stat_activity
-        WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+        WHERE datname = current_database() AND wait_event_type = 'Lock'
+        AND ($1::integer IS NULL OR $1 = ANY(pg_blocking_pids(pid)))`,
+      [blockedBy],
     )
     if ((rows.rows[0]?.waiting ?? 0) >= count) return
     await new Promise((resolve) => setTimeout(resolve, 25))
@@ -433,48 +442,58 @@ describe.sequential('member removal (row 1, row 3)', () => {
     expect(state.removalFacts).toBe(1)
   })
 
-  it("releases Google authority from the fact, and leaves a later membership's connection alone", async () => {
-    const fixture = await seed()
-    const oldConnection = await insertConnection(fixture, fixture.manager)
-    await removeManager(fixture)
-    // Invited again and back before the fact is delivered, with a connection
-    // of their own.
-    await insertMember(fixture, fixture.manager, 'owner')
-    await insertSession(fixture, `${PREFIX}session-later-${randomUUID()}`)
-    const laterConnection = await insertConnection(fixture, fixture.manager)
-    const cancelImportsForUser = vi.fn(async () => undefined)
-    const cancelImportsForConnection = vi.fn(async () => undefined)
+  it.each(['before', 'during'])(
+    'leaves a replacement grant alone when the user rejoins %s delivery',
+    async (timing) => {
+      const fixture = await seed()
+      const oldConnection = await insertConnection(fixture, fixture.manager)
+      await removeManager(fixture)
+      let laterConnection = ''
+      const rejoin = async () => {
+        await insertMember(fixture, fixture.manager, 'owner')
+        await insertSession(fixture, `${PREFIX}session-later-${randomUUID()}`)
+        laterConnection = await insertConnection(fixture, fixture.manager)
+      }
+      if (timing === 'before') await rejoin()
+      const cancelImportsForUser = vi.fn(async () => undefined)
+      const cancelImportsForConnection = vi.fn(async () => undefined)
 
-    const outcomes = await deliver(
-      (registry) =>
-        registerMemberDepartureConsumers(registry, {
-          prepareDeparture: prepareGoogleConnectorDeparture({
-            store: createGoogleConnectorDepartureStore(db),
-            cancelGoogleImportsForConnection: cancelImportsForConnection,
-            clock: () => NOW,
+      const outcomes = await deliver(
+        (registry) =>
+          registerMemberDepartureConsumers(registry, {
+            prepareDeparture: prepareGoogleConnectorDeparture({
+              store: createGoogleConnectorDepartureStore(db),
+              cancelGoogleImportsForConnection: cancelImportsForConnection,
+              clock: () => NOW,
+            }),
+            cancelImportsForConnection,
+            cancelImportsForUser,
+            resolveActiveMember: async (...args) => {
+              const active = await createActiveMemberAuthResolver(db)(...args)
+              if (timing === 'during') await rejoin()
+              return active
+            },
+            receipts: { insertReceipt: async () => undefined },
           }),
-          cancelImportsForUser,
-          resolveActiveMember: createActiveMemberAuthResolver(db),
-          receipts: { insertReceipt: async () => undefined },
-        }),
-      'identity.member.removed',
-      fixture,
-    )
+        'identity.member.removed',
+        fixture,
+      )
 
-    expect(outcomes).toEqual([{ status: 'obsolete' }])
-    expect(cancelImportsForUser).not.toHaveBeenCalled()
-    const rows = await lease.pool.query<{ id: string; status: string }>(
-      `SELECT id::text, status FROM google_connections WHERE organization_id = $1 ORDER BY id`,
-      [fixture.organizationId],
-    )
-    expect(Object.fromEntries(rows.rows.map((row) => [row.id, row.status]))).toEqual({
-      [oldConnection]: 'reauth_required',
-      [laterConnection]: 'active',
-    })
-    const state = await managerState(fixture)
-    expect(state.members).toBe(1)
-    expect(state.sessions).toBe(1)
-  })
+      expect(outcomes).toEqual([{ status: 'applied' }])
+      expect(cancelImportsForUser).toHaveBeenCalledOnce()
+      const rows = await lease.pool.query<{ id: string; status: string }>(
+        `SELECT id::text, status FROM google_connections WHERE organization_id = $1 ORDER BY id`,
+        [fixture.organizationId],
+      )
+      expect(Object.fromEntries(rows.rows.map((row) => [row.id, row.status]))).toEqual({
+        [oldConnection]: 'reauth_required',
+        [laterConnection]: 'active',
+      })
+      const state = await managerState(fixture)
+      expect(state.members).toBe(1)
+      expect(state.sessions).toBe(1)
+    },
+  )
 
   it('fences and cancels from the fact when the member stays removed', async () => {
     const fixture = await seed()
@@ -489,6 +508,7 @@ describe.sequential('member removal (row 1, row 3)', () => {
             cancelGoogleImportsForConnection: async () => undefined,
             clock: () => NOW,
           }),
+          cancelImportsForConnection: async () => undefined,
           cancelImportsForUser,
           resolveActiveMember: createActiveMemberAuthResolver(db),
           receipts: { insertReceipt: async () => undefined },
@@ -506,6 +526,112 @@ describe.sequential('member removal (row 1, row 3)', () => {
 })
 
 describe.sequential('member role changes (rows 1 and 2)', () => {
+  it('lets a demotion with a Property grant finish while import holds the connection', async () => {
+    const f = await seed()
+    await lease.pool.query("UPDATE member SET role = 'owner' WHERE id = $1", [
+      memberRowId(f, f.manager),
+    ])
+    const connectionId = await insertConnection(f, f.adminB)
+    const version = await fetchPermissionVersion(db, f.organizationId)
+    const locks = importInitiatorLocks({
+      organizationId: f.organizationId,
+      userId: f.adminA,
+      authorizationVector: { permissionVersion: version },
+    })
+    let change: Promise<void> | undefined
+    const publish = db.transaction(async (tx) => {
+      await tx.execute(sql`SET LOCAL lock_timeout = '500ms'`)
+      return lockGoogleImportAuthority(tx, {
+        organizationId: f.organizationId,
+        connectionId,
+        expectedLifecycleVersion: 1,
+        expectedAccessVersion: 1,
+        lockInitiator: locks.lockInitiator,
+        lockPermissionVersion: async (locked) => {
+          const pid = await locked.execute(sql`SELECT pg_backend_pid() AS pid`)
+          change = demote(f, f.adminB, f.manager)
+          await lockWaiters(1, Number(pid.rows[0]!.pid))
+          return locks.lockPermissionVersion(locked)
+        },
+      })
+    })
+    try {
+      await expect(publish).rejects.toMatchObject({
+        cause: { code: '55P03', message: expect.stringMatching(/could not obtain lock/) },
+      })
+    } finally {
+      await change
+    }
+    const grant = await lease.pool.query(
+      'SELECT user_id FROM property_access_grant WHERE property_id = $1 AND user_id = $2',
+      [f.propertyId, f.adminB],
+    )
+    expect(grant.rowCount).toBe(1)
+  })
+
+  it('fences the connector on loss of a legacy owner token and cancels its imports on delivery', async () => {
+    const fixture = await seed()
+    const connection = await insertConnection(fixture, fixture.adminB)
+    // String.trim() removes all of these even when PostgreSQL runs under LC_CTYPE=C.
+    const whitespace =
+      '\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff'
+    await lease.pool.query(
+      `UPDATE member SET role = $3 WHERE "organizationId" = $1 AND "userId" = $2`,
+      [fixture.organizationId, fixture.adminB, `editor,\u00a0OWNER${whitespace}`],
+    )
+    const status = async () =>
+      (
+        await lease.pool.query('SELECT status FROM google_connections WHERE id = $1', [
+          connection,
+        ])
+      ).rows[0].status
+    expect(await status()).toBe('active')
+    const change = updateMemberRole({
+      identity: createBetterAuthIdentityAdapter(db),
+      commandStore: store(),
+      clock: () => NOW,
+      cleanup: async () => undefined,
+      accessibleProperties: createGrantAccessLookup(db, () => NOW),
+    })
+    await change(
+      {
+        memberId: memberRowId(fixture, fixture.adminB),
+        role: 'PropertyManager',
+        propertyIds: [fixture.propertyId],
+      },
+      buildTestAuthContext({
+        role: 'AccountAdmin',
+        userId: userId(fixture.adminA),
+        organizationId: organizationId(fixture.organizationId),
+      }),
+    )
+    expect(await status()).toBe('reauth_required')
+    const cancel = vi.fn(async () => undefined)
+    const outcomes = await deliver(
+      (registry) =>
+        registerMemberDepartureConsumers(registry, {
+          prepareDeparture: prepareGoogleConnectorDeparture({
+            store: createGoogleConnectorDepartureStore(db),
+            cancelGoogleImportsForConnection: cancel,
+            clock: () => NOW,
+          }),
+          cancelImportsForConnection: cancel,
+          cancelImportsForUser: async () => undefined,
+          resolveActiveMember: createActiveMemberAuthResolver(db),
+          receipts: { insertReceipt: async () => undefined },
+        }),
+      'identity.member.role_changed',
+      fixture,
+    )
+    expect(outcomes).toEqual([{ status: 'applied' }])
+    expect(cancel).toHaveBeenCalledWith(
+      fixture.organizationId,
+      connection,
+      2,
+      'reconnect_required',
+    )
+  })
+
   it('refuses the last AccountAdmin demotion without a write', async () => {
     const fixture = await seed()
     await demote(fixture, fixture.adminB, fixture.adminA)
@@ -579,6 +705,7 @@ describe.sequential('member role changes (rows 1 and 2)', () => {
       commandStore,
       clock: () => NOW,
       cleanup,
+      accessibleProperties: createGrantAccessLookup(db, () => NOW),
     })
     const ctx = buildTestAuthContext({
       role: 'AccountAdmin',
@@ -588,6 +715,7 @@ describe.sequential('member role changes (rows 1 and 2)', () => {
     const input = {
       memberId: memberRowId(fixture, fixture.adminB),
       role: 'PropertyManager' as const,
+      propertyIds: [fixture.propertyId],
     }
 
     await expect(useCase(input, ctx)).rejects.toThrow('reconcile unavailable')

@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { ListFilter, X } from 'lucide-react'
 import type { InboxQueue, InboxSort } from '#/contexts/reputation/public-api'
 import { Button } from '#/components/ui/button'
@@ -63,6 +63,7 @@ type Props = Readonly<{
   queue: InboxQueue
   filters: InboxListFilterValues
   sort: InboxSort
+  rowSpacing?: ReactNode
   totalCount: number
   isLoading: boolean
   onFiltersChange: (patch: Partial<InboxListFilterValues>) => void
@@ -78,6 +79,7 @@ type Props = Readonly<{
 export function InboxFilterSheet({
   queue,
   filters,
+  rowSpacing,
   sort,
   totalCount,
   isLoading,
@@ -136,6 +138,7 @@ export function InboxFilterSheet({
           Choices apply to the list straight away.
         </SheetDescription>
         <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-4 py-4">
+          {rowSpacing}
           <InboxChoiceChips
             label="Sort"
             value={sort}

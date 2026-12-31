@@ -1,4 +1,4 @@
-// Test seed — a Portal's Immersive Hub version (schema 3) written as a snapshot
+// Test seed — a Portal's Immersive Hub version (schema 3 or 4) written as a snapshot
 // row and its activation (open: the live version; replaced: an earlier one), so
 // a suite can prove what reads a version without running a publication. Not
 // imported by production code.
@@ -9,14 +9,14 @@ import {
   portalPublicationSnapshots,
 } from '#/shared/db/schema/portal-publication.schema'
 import { immersiveSnapshot } from '../application/__fixtures__/immersive-snapshot'
-import type { ImmersivePortalPublicationConfiguration } from '../domain/portal-publication-snapshot'
+import type { ImmersiveSnapshotConfiguration } from '../domain/portal-publication-snapshot'
 import { snapshotToRow } from './portal-publication-commands.server'
 
 export type LiveImmersiveSeed = Readonly<{
   organizationId: string
   propertyId: string
   portalId: string
-  configuration: ImmersivePortalPublicationConfiguration
+  configuration: ImmersiveSnapshotConfiguration
   at?: Date
   /** The version number; 1 unless a suite seeds several. It also makes the row ids unique. */
   version?: number

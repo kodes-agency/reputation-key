@@ -39,6 +39,8 @@ import {
   type PortalPublicationSnapshot,
 } from '../domain/portal-publication-snapshot'
 import { selectPortalGuestLocale } from '../domain/portal-experience'
+import { findVerifiedGoogleReviewDestination } from './portal-publication-readiness.server'
+import { destinationMatchesSnapshot } from './portal-working-copy-match.server'
 
 function configurationDigest(value: unknown): string {
   return createHash('sha256').update(canonicalizeRfc8785(value), 'utf8').digest('hex')
@@ -187,26 +189,21 @@ async function resolveGoogleReviewGateway(
   token: ResolvedPortalPublication['token'],
   snapshot: PortalPublicationSnapshot,
 ): Promise<PublicGoogleReviewDestination> {
-  let destination: Awaited<ReturnType<typeof deps.getGoogleReviewDestination>> = null
   try {
-    destination = await deps.getGoogleReviewDestination(
+    const destination = await findVerifiedGoogleReviewDestination(
+      { propertyGoogleReviewDestinationApi: deps },
       organizationId(token.organizationId),
-      propertyId(token.propertyId),
+      { propertyId: propertyId(token.propertyId) },
     )
+    if (destination !== null && destinationMatchesSnapshot(destination, snapshot)) {
+      return { status: 'available', uri: snapshot.destinationUri }
+    }
   } catch (error) {
     // Keep the private gateway available, but never fall back to a raw Portal
     // link or leak the last-known/stale Property destination.
     deps.reportGoogleDestinationFailure(error)
   }
-  const destinationMatchesSnapshot =
-    destination?.state === 'verified' &&
-    destination.uri === snapshot.destinationUri &&
-    destination.retrievedAt?.getTime() === snapshot.destinationRetrievedAt.getTime() &&
-    destination.sourceEpoch === snapshot.destinationSourceEpoch &&
-    destination.profileVersion === snapshot.destinationProfileVersion
-  return destinationMatchesSnapshot
-    ? { status: 'available', uri: snapshot.destinationUri }
-    : { status: 'unavailable' }
+  return { status: 'unavailable' }
 }
 
 /**

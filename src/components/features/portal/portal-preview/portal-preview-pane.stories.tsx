@@ -7,8 +7,10 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import type { PortalPreviewSource } from '#/contexts/portal/application/portal-management-contracts'
 import {
+  PREVIEW_DRAFT,
   PREVIEW_DRAFT_NO_PHOTO,
   PREVIEW_DRAFT_ONE_LANGUAGE,
+  PREVIEW_LIVE,
   previewReader,
 } from './__fixtures__/portal-preview-fixtures'
 import { PortalPreviewPane } from './portal-preview-pane'
@@ -62,6 +64,51 @@ export const DraftArrival: Story = {
     ]) {
       await expect(canvas.getByRole('button', { name })).toBeVisible()
     }
+  },
+}
+
+export const GoogleFirstOnHold: Story = {
+  args: {
+    draftSkipPrivateRating: true,
+    getPortalPreview: previewReader({
+      draft: { ...PREVIEW_DRAFT, googleReviewAvailable: false },
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const arrival = within(await phone(canvas, 'Draft · Arrival · English'))
+    await expect(arrival.getByText('How was your experience?')).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'After a 5 star rating' }))
+    const rated = within(await phone(canvas, 'Draft · After 5★ · English'))
+    await expect(
+      rated.getByText('Google can’t be opened from here right now'),
+    ).toBeVisible()
+    await expect(rated.queryByText('Continue to Google')).toBeNull()
+  },
+}
+
+export const RelinkedBeforeRepublishing: Story = {
+  args: {
+    getPortalPreview: previewReader({
+      draft: { ...PREVIEW_DRAFT, skipPrivateRating: true, googleReviewAvailable: true },
+      live: {
+        status: 'ready',
+        preview: {
+          ...PREVIEW_LIVE,
+          skipPrivateRating: true,
+          googleReviewAvailable: false,
+        },
+      },
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const draft = within(await phone(canvas, 'Draft · Google review · English'))
+    await expect(draft.getByText('Continue to Google')).toBeVisible()
+    await userEvent.click(canvas.getByRole('radio', { name: 'Live' }))
+    const live = within(await phone(canvas, 'Live · Arrival · English'))
+    await expect(live.getByText('How was your experience?')).toBeVisible()
+    await expect(live.queryByText('Continue to Google')).toBeNull()
   },
 }
 

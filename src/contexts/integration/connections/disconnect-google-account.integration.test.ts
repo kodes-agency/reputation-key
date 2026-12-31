@@ -6,6 +6,7 @@ import { getDb } from '#/shared/db'
 import { setupIntegrationDb } from '#/shared/testing/integration-helpers'
 import {
   createGoogleConnectionTestStore,
+  seedConnectionOwner,
   createOutboxReader,
 } from '#/contexts/integration/connections/google-connection.test-fixtures'
 import { createAtomicIntegrationCommandStore } from './integration-command-store.server'
@@ -264,6 +265,7 @@ describe('disconnectGoogleAccount', () => {
   it('leaves a reconnect that commits before a disconnected retry locked read intact', async () => {
     const { baseDeps, connectionRepo, outbox } = setup()
     const ctx = adminContext({ role: 'AccountAdmin' })
+    await seedConnectionOwner(getDb(), ctx.organizationId, ctx.userId)
     const disconnected = buildConnection({ status: 'disconnected' })
     await connectionRepo.seed([disconnected])
     const disconnect = baseDeps.commandStore.disconnectGoogleAccount

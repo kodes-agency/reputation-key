@@ -50,6 +50,7 @@ const view = (
   lastPrint: PortalPrintKitLastPrint | null = null,
 ): PortalPrintKitView => ({
   portalId: 'portal-1',
+  liveVersion: 6,
   lastPrint,
   savedWording: null,
   portalName: 'Reception',
@@ -258,6 +259,7 @@ export const DownloadSendsTheChoice: Story = {
       expect(args.printKit?.downloadPrintMutation).toHaveBeenCalledWith({
         data: {
           portalId: 'portal-1',
+          reviewedPrint: { liveVersion: 6, codeVersion: 3 },
           piece: 'tent',
           orientation: 'upright',
           look: 'paper',

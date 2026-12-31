@@ -1,3 +1,27 @@
+type Manager = Readonly<{ userId: string }>
+
+/** Releasing a former manager's assignment can lag behind loss of access. */
+export function eligibleAssignments(
+  state: Readonly<{
+    assignments: readonly Manager[]
+    eligibleManagers: readonly Manager[]
+  }>,
+) {
+  const eligible = new Set(state.eligibleManagers.map((row) => row.userId))
+  return state.assignments.filter((row) => eligible.has(row.userId))
+}
+
+/** A delayed directory read must not shorten the recipient list. */
+export function assignedManagerNames(
+  assignments: readonly Manager[],
+  members: readonly (Manager & { name: string })[],
+) {
+  const directory = new Map(members.map((row) => [row.userId, row.name]))
+  return assignments.map(
+    ({ userId }) => directory.get(userId)?.trim() || 'Another manager',
+  )
+}
+
 export const normalizeResponsibleManagerIds = (ids: readonly string[]) =>
   [...new Set(ids)].sort()
 

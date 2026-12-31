@@ -20,6 +20,8 @@ export const REVIEW_INBOX_ITEM_LOOKUP_LIMIT = 100
 export type GetReviewInboxItemIdsInput = Readonly<{
   propertyId: PropertyId
   reviewIds: ReadonlyArray<ReviewId>
+  /** Daily work excludes completed reviews. Ordinary evidence includes them. */
+  openOnly?: boolean
 }>
 
 export type GetReviewInboxItemIdsDeps = Readonly<{
@@ -54,5 +56,6 @@ export const getReviewInboxItemIds =
       ctx.organizationId,
       input.propertyId,
       input.reviewIds,
+      ...(input.openOnly ? ([true] as const) : []),
     )
   }

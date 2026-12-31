@@ -4,9 +4,13 @@ import { MAX_PORTALS_PER_PUBLISH_BATCH } from '#/contexts/portal/publication/pub
 import {
   batchEntryOf,
   blockedReasons,
+  describeBatchSummary,
   describeEntry,
+  describeLeftOut,
   describeOutcome,
   describeOutcomesSummary,
+  startsLeftOut,
+  totalsOf,
   describeStop,
   describeUnanswered,
   PUBLISH_BATCH_SIZE,
@@ -53,6 +57,21 @@ const review = (patch: Partial<BatchReviewFacts> = {}): BatchReviewFacts => ({
 })
 
 describe('batchEntryOf — what the batch can do with one live portal', () => {
+  it('blocks private wording in the batch using only the field name', () => {
+    const entry = batchEntryOf(
+      review({
+        canPublish: false,
+        checks: [
+          { ...check('personal_portal_name_private', 'blocked'), privateField: 'label' },
+        ],
+      }),
+    )
+    expect(entry).toEqual({
+      kind: 'blocked',
+      reasons: ['A staff name appears in a link label'],
+    })
+  })
+
   it('cannot hold a publish to a review that carries no digest', () => {
     expect(batchEntryOf(review({ reviewDigest: null }))).toEqual({ kind: 'unreadable' })
   })
@@ -62,7 +81,7 @@ describe('batchEntryOf — what the batch can do with one live portal', () => {
       kind: 'ready',
       version: 7,
       reviewDigest: 'digest-7',
-      mix: { look: 2, other: 0, hasUnlisted: false },
+      mix: { look: 1, other: 1, hasUnlisted: false },
       changesMayBeIncomplete: false,
     })
   })
@@ -182,6 +201,197 @@ const ready = (
 })
 
 describe('describeEntry — the line under a portal', () => {
+  const linkEdit = {
+    type: 'edit',
+    kind: 'portal_links',
+    subject: { area: 'link', linkId: 'l1', change: 'created' },
+    propertyWide: false,
+    actor: null,
+    occurredAt: '2026-10-01T09:00:00.000Z',
+    previousText: null,
+    newText: 'Old ledger wording',
+    editCount: 1,
+  } as const
+  const omitted = { ...linkEdit, omitted: true } as const
+  const warning = { ...check('omitted_links', 'warning'), omittedLabels: ['Spa'] }
+
+  it('counts switching guest links off without recreating a warning from the hidden edit', () => {
+    const entry = batchEntryOf(
+      review({
+        changes: [
+          review().changes[0]!,
+          omitted,
+          { ...linkEdit, newText: null, subject: { area: 'link_section_switch' } },
+        ],
+      }),
+    )
+    expect(startsLeftOut(entry)).toBe(true)
+    expect(describeEntry(entry)).toBe(
+      'Publishes as version 7 · also publishes 1 other draft edit',
+    )
+    expect(describeLeftOut(entry)).not.toContain('guest link')
+    expect(totalsOf([entry]).withOmittedLinks).toBe(0)
+  })
+
+  it.each([true, false])(
+    'keeps an omitted link visible and unticked with or without a ledger edit (%s)',
+    (recorded) => {
+      const entry = batchEntryOf(
+        review({
+          changes: [review().changes[0]!, ...(recorded ? [omitted] : [])],
+          checks: [warning],
+        }),
+      )
+      expect(entry).toMatchObject({ kind: 'ready', mix: { look: 1, other: 0 } })
+      expect(startsLeftOut(entry)).toBe(true)
+      for (const text of [describeLeftOut(entry), describeEntry(entry)]) {
+        expect(text).toContain('1 guest link will be left out')
+        expect(text).toContain('‘Spa’ needs an approved address')
+        expect(text).toContain('Change the address in Guest links, then publish')
+        expect(text).not.toContain('other draft edit')
+        expect(text).not.toContain('the look only')
+      }
+      expect(describeBatchSummary(totalsOf([entry, ready({ look: 1 })]))).toBe(
+        '1 to publish · 1 with guest links left out, unticked',
+      )
+      expect(describeBatchSummary(totalsOf([entry, ready({ look: 1 })]), 2)).toBe(
+        '2 to publish',
+      )
+    },
+  )
+
+  it('warns about the design move and other possible edits if history is incomplete', () => {
+    const entry = batchEntryOf(
+      review({
+        changes: [{ type: 'earlier_design' }, review().changes[0]!],
+        changesMayBeIncomplete: true,
+      }),
+    )
+    expect(startsLeftOut(entry)).toBe(true)
+    for (const text of [describeLeftOut(entry), describeEntry(entry)]) {
+      expect(text).toContain('cannot restore the earlier design')
+      expect(text).toContain('may also publish other edits')
+    }
+  })
+
+  it.each([false, true])(
+    'keeps the incomplete history warning beside a changed Google link on either design (earlier %s)',
+    (earlier) => {
+      const entry = batchEntryOf(
+        review({
+          changes: [
+            ...(earlier ? [{ type: 'earlier_design' } as const] : []),
+            { type: 'google_destination_moved' },
+            review().changes[0]!,
+          ],
+          changesMayBeIncomplete: true,
+        }),
+      )
+      expect(startsLeftOut(entry)).toBe(true)
+      for (const text of [describeLeftOut(entry), describeEntry(entry)]) {
+        expect(text).toContain('a changed Google review link and possibly other edits')
+        if (earlier) expect(text).toContain('cannot restore the earlier design')
+      }
+    },
+  )
+
+  it('leaves a look edit on the earlier design unticked and explains the move in both states', () => {
+    const entry = batchEntryOf(
+      review({ changes: [{ type: 'earlier_design' }, review().changes[0]!] }),
+    )
+    expect(startsLeftOut(entry)).toBe(true)
+    for (const text of [describeLeftOut(entry), describeEntry(entry)]) {
+      expect(text).toContain('moves guests to the new page design')
+      expect(text).toContain('cannot restore the earlier design')
+      expect(text).not.toContain('the look only')
+      expect(text).not.toContain('other draft edit')
+    }
+    expect(describeBatchSummary(totalsOf([entry, ready({ look: 1 })]))).toBe(
+      '1 to publish · 1 on the earlier page design, unticked',
+    )
+  })
+
+  it.each([false, true])(
+    'keeps the Google change, draft edit and unnamed omission visible with earlier design %s',
+    (earlier) => {
+      const entry = batchEntryOf(
+        review({
+          changes: [
+            ...(earlier ? [{ type: 'earlier_design' } as const] : []),
+            { type: 'google_destination_moved' },
+            ...review().changes,
+            omitted,
+          ],
+          checks: [{ ...warning, omittedLabels: [null] }],
+          presentation: {
+            live: earlier ? null : { layout: 'heritage', ratingQuestion: 'stay' },
+            draft: { layout: 'poster', ratingQuestion: 'stay' },
+          },
+        }),
+      )
+      expect(startsLeftOut(entry)).toBe(true)
+      expect(describeBatchSummary(totalsOf([entry]))).toBe(
+        '1 with guest links left out, unticked',
+      )
+      for (const text of [describeLeftOut(entry), describeEntry(entry)]) {
+        if (earlier) expect(text).toContain('moves guests to the new page design')
+        expect(text).toContain(earlier ? 'Original design → Poster' : 'Heritage → Poster')
+        expect(text).toContain('a changed Google review link and 1 other draft edit')
+        expect(text).toContain('1 guest link will be left out')
+        expect(text).not.toContain('Old ledger wording')
+      }
+    },
+  )
+
+  it('leaves a layout change with a different Google destination unticked and discloses both changes', () => {
+    const entry = batchEntryOf(
+      review({
+        presentation: {
+          live: { layout: 'heritage', ratingQuestion: 'stay' },
+          draft: { layout: 'poster', ratingQuestion: 'stay' },
+        },
+        changes: [
+          {
+            type: 'edit',
+            kind: 'property_brand_profile',
+            subject: { area: 'look', facet: 'layout' },
+            propertyWide: true,
+            actor: null,
+            occurredAt: '2026-10-01T09:00:00.000Z',
+            previousText: 'heritage',
+            newText: 'poster',
+            editCount: 1,
+          },
+          { type: 'google_destination_moved' },
+        ],
+      }),
+    )
+    expect(startsLeftOut(entry)).toBe(true)
+    for (const text of [describeLeftOut(entry), describeEntry(entry)]) {
+      expect(text).toContain('Heritage → Poster')
+      expect(text).toContain('Google review link')
+      expect(text).not.toContain('the look only')
+    }
+  })
+
+  it('shows the resolved live and draft layout and question', () => {
+    const entry = batchEntryOf(
+      review({
+        presentation: {
+          live: { layout: 'heritage', ratingQuestion: 'stay' },
+          draft: { layout: 'studio', ratingQuestion: 'visit' },
+        },
+      }),
+    )
+    expect(describeEntry(entry)).toContain('Layout · Heritage → Studio')
+    expect(describeEntry(entry)).toContain(
+      'Rating question · How was your stay? → How was your visit?',
+    )
+  })
+  it('requires an explicit tick for unrelated changes and incomplete history', () => {
+    expect(startsLeftOut(ready({}))).toBe(true)
+    expect(startsLeftOut(ready({ look: 1 }, true))).toBe(true)
+  })
   const cases: ReadonlyArray<readonly [BatchEntry, string]> = [
     [ready({ look: 3 }), 'Publishes as version 7 · the look only'],
     [
@@ -270,7 +480,7 @@ describe('PUBLISH_BATCH_SIZE', () => {
 describe('portals with no answer', () => {
   it('says a portal of the request that failed may have been published, and that trying again is safe', () => {
     expect(describeUnanswered('unconfirmed')).toEqual({
-      text: 'Not confirmed · may have been published; trying again is safe',
+      text: 'Not confirmed · recheck this portal before publishing again',
       tone: 'warn',
     })
   })
@@ -287,7 +497,7 @@ describe('describeStop — the alert when a request failed as a whole', () => {
   it('puts the server’s sentence in its own sentence, and does not claim the failed request’s portals were untouched', () => {
     const text = describeStop('Portals are switched off here', { untried: 0 })
     expect(text).toBe(
-      'Publishing stopped: Portals are switched off here. The portals in that request may or may not have been published; trying again is safe.',
+      'Publishing stopped: Portals are switched off here. The portals in that request may already be live. Recheck them before publishing again.',
     )
     expect(text).not.toMatch(/not touched/i)
   })

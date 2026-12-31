@@ -140,6 +140,11 @@ describe('useGoogleReviewCheck', () => {
           queryKey: inboxKeys.detail('rev-1'),
           exact: true,
         })
+        expect(reads).toHaveBeenCalledWith({ queryKey: inboxKeys.history('rev-1') })
+        expect(reads).toHaveBeenCalledWith(
+          { queryKey: inboxKeys.lists() },
+          { cancelRefetch: false },
+        )
       } finally {
         vi.useRealTimers()
       }

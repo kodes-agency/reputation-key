@@ -22,6 +22,7 @@ const BetaFeedbackDialogBody = lazy(() => import('./beta-feedback-dialog-body'))
 const BetaFeedbackUpdatesDot = lazy(() => import('./beta-feedback-updates-dot'))
 
 type Props = Readonly<{
+  triggerRef?: React.Ref<HTMLButtonElement> | undefined
   submitFeedback: SubmitBetaFeedback
   listFeedback?: ListMyBetaFeedback
 }>
@@ -31,7 +32,11 @@ function DialogBodyFallback() {
 }
 
 /** Low-noise, manager-only entry point mounted by the authenticated app shell. */
-export function BetaFeedbackLauncher({ submitFeedback, listFeedback }: Props) {
+export function BetaFeedbackLauncher({
+  submitFeedback,
+  listFeedback,
+  triggerRef,
+}: Props) {
   const [open, setOpen] = useState(false)
   const [initialPanel, setInitialPanel] = useState<'report' | 'reports'>('report')
   // Bumped when the reports panel records what was seen, so the marker re-reads.
@@ -80,6 +85,7 @@ export function BetaFeedbackLauncher({ submitFeedback, listFeedback }: Props) {
           breakpoint padding utility.
         */}
         <Button
+          ref={triggerRef}
           type="button"
           variant="ghost"
           size="sm"

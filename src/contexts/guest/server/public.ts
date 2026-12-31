@@ -310,7 +310,7 @@ export const startNewGuestResponseFn = createServerFn({ method: 'POST' })
           )) ??
           (await bound.useCases.responseCeiling.getDropped(bound.scope, bound.session))
         if (!canStartNewGuestResponse(response)) return denyWithoutEnumeration()
-        const issued = bound.useCases.guestSessions.issue(bound.scope)
+        const issued = bound.useCases.guestSessions.restart(bound.session)
         setResponseHeader('Set-Cookie', [...issued.cookies])
         return { csrfNonce: issued.session.csrfNonce }
       },

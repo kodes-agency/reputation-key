@@ -10,6 +10,10 @@ import { requireE2eSeedState } from '../../helpers/seed-state'
 import { cleanupE2eData } from '../../helpers/fixture-cleanup'
 import { e2eRunId } from '../../helpers/fixture-db'
 import { seedProperty, seedReview } from '../../helpers/fixture-seeds'
+import {
+  seedPublishedReply,
+  seedReviewInboxItemWithCycle,
+} from '../../helpers/fixture-inbox-seeds'
 
 const PREFIX = 'e2e-ratings-'
 const seed = requireE2eSeedState()
@@ -69,12 +73,50 @@ test.describe('Critical workflow: Ratings check-in', () => {
     await page.goto(`/properties/${propertyId}/ratings`)
     const region = page.getByRole('main')
     await expect(region.getByRole('heading', { name: 'Ratings', level: 1 })).toBeVisible()
-    await expect(region.getByText('How did guests rate you?')).toBeVisible()
+    await expect(
+      region.getByRole('heading', { name: 'New Google reviews' }),
+    ).toBeVisible()
     await expect(region.getByRole('switch', { name: 'Compare' })).not.toBeChecked()
     await expect(region.getByRole('combobox', { name: 'Compare with' })).toHaveCount(0)
     await expect(region.getByText(/the 28 days before/)).toHaveCount(0)
     await expect(region.locator('[data-slot="metric-delta"]')).toHaveCount(0)
     await expect(page).not.toHaveURL(/compare=/)
+  })
+
+  test('a fully replied period opens only its reopened reviews', async ({ page }) => {
+    const organizationId = seed.organizationId
+    const { propertyId } = await seedProperty({
+      organizationId,
+      name: `E2E Reopened Hotel ${e2eRunId}`,
+      slug: `${PREFIX}reopened-${e2eRunId}`,
+    })
+    for (const days of [3, 35]) {
+      const sourceDate = daysAgo(days)
+      const { reviewId } = await seedReview({
+        organizationId,
+        propertyId,
+        externalId: `${PREFIX}reopened-${days}-${e2eRunId}`,
+        rating: 3,
+        text: 'Follow-up needed',
+        reviewerName: `Reopened ${days} days ago`,
+        reviewedAt: sourceDate,
+      })
+      await seedPublishedReply({ organizationId, reviewId, text: 'Thank you.' })
+      await seedReviewInboxItemWithCycle({
+        organizationId,
+        propertyId,
+        reviewId,
+        sourceDate,
+      })
+    }
+
+    await signIn(page)
+    await page.goto(`/properties/${propertyId}/ratings`)
+    await expect(page.getByText('1 of 1 replied')).toBeVisible()
+    await page.getByRole('link', { name: 'Open reviews from this period' }).click()
+    const rows = page.locator('[data-inbox-list-row]')
+    await expect(rows).toHaveCount(1)
+    await expect(rows).toContainText('Reopened 3 days ago')
   })
 
   test('the Compare switch writes ?compare= to the address and back', async ({
@@ -104,10 +146,12 @@ test.describe('Critical workflow: Ratings check-in', () => {
 
     await page.goto(`/properties/${propertyId}/ratings`)
     const region = page.getByRole('main')
-    await region.getByRole('button', { name: 'Pick a month' }).click()
+    await region.getByRole('button', { name: /Time range: 28 days/ }).click()
     await page.locator(`[data-month="${month}"]`).click()
     await expect(page).toHaveURL(new RegExp(`period=${month}`))
-    await expect(region.getByText('How did guests rate you?')).toBeVisible()
+    await expect(
+      region.getByRole('heading', { name: 'New Google reviews' }),
+    ).toBeVisible()
   })
 
   test('disables last year, with its reason, for a Property with a recent first review', async ({
@@ -132,7 +176,7 @@ test.describe('Critical workflow: Ratings check-in', () => {
     await expect(page).toHaveURL(/period=28d/)
     await expect(page).not.toHaveURL(/range=/)
     await expect(
-      page.getByRole('main').getByText('How did guests rate you?'),
+      page.getByRole('main').getByRole('heading', { name: 'New Google reviews' }),
     ).toBeVisible()
   })
 

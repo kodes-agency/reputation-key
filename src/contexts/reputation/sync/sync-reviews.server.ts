@@ -110,8 +110,9 @@ export const createReviewProviderObservationWriter = (
     // head over a live reply and reopen a closed Inbox item as deleted. Nothing
     // is recorded, as in the targeted reads (`reconcile-reply-publication`,
     // `publish-reply.job`), so the head stays what the last readable read left.
+    let replyConflict: true | undefined
     if (input.review.replyUnreadable !== true) {
-      await deps.googleReplyObservationStore.record({
+      const result = await deps.googleReplyObservationStore.record({
         organizationId: input.organizationId,
         propertyId: input.propertyId,
         reviewId: persisted.id,
@@ -126,15 +127,18 @@ export const createReviewProviderObservationWriter = (
           replyText: input.review.replyText,
         }),
         source: 'provider_snapshot',
+        ...(input.forReplyPublication ? { forReplyPublication: true } : {}),
         observedText: input.review.replyText,
         providerUpdatedAt: input.review.replyUpdatedAt,
         observedAt: now,
         contentExpiresAt: persisted.contentExpiresAt ?? contentExpiresAtFromFetch(now),
       })
+      replyConflict = result.replyConflict
     }
     return {
       reviewId: persisted.id,
       sourceRevision: persisted.sourceRevision,
+      ...(replyConflict ? { replyConflict } : {}),
       // `existing == null` is the new-vs-seen decision; the snapshot
       // orchestrator turns it into the discovery ladder's activity stamp.
       isNew: existing == null && stableIdentity == null,

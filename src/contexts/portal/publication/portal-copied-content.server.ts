@@ -30,9 +30,9 @@ const COPIED_LOOK_IMAGE_KEYS = [
 ] as const
 
 /** The commit, with such an image answered as a refusal, not a fault. */
-export async function refusingGoneLookImage(commit: () => Promise<void>): Promise<void> {
+export async function refusingGoneLookImage<T>(commit: () => Promise<T>): Promise<T> {
   try {
-    await commit()
+    return await commit()
   } catch (error) {
     if (COPIED_LOOK_IMAGE_KEYS.some((key) => isForeignKeyViolation(error, key))) {
       throw portalError(

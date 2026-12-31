@@ -37,6 +37,7 @@ export type InvitationRow = OrganizationInvitation
  */
 type Props = Readonly<{
   invitations: ReadonlyArray<InvitationRow>
+  onChange?: (invitation: InvitationRow) => void
   resendAction: Action<{ data: { invitationId: string } }>
   cancelAction: Action<{ data: { invitationId: string } }>
 }>
@@ -70,7 +71,12 @@ function ExpiryCell({ invitation }: Readonly<{ invitation: InvitationRow }>) {
   return <span>{formatDayMonthYear(invitation.expiresAt)}</span>
 }
 
-export function InvitationTable({ invitations, resendAction, cancelAction }: Props) {
+export function InvitationTable({
+  invitations,
+  onChange,
+  resendAction,
+  cancelAction,
+}: Props) {
   const { can } = usePermissions()
   const canResend = can('invitation.resend')
   const canCancel = can('invitation.cancel')
@@ -116,6 +122,14 @@ export function InvitationTable({ invitations, resendAction, cancelAction }: Pro
                   <InvitationRowActions
                     invitationId={inv.id}
                     email={inv.email}
+                    onChange={
+                      onChange &&
+                      canCancel &&
+                      can('invitation.create') &&
+                      (inv.role === 'PropertyManager' || inv.role === 'AccountAdmin')
+                        ? () => onChange(inv)
+                        : undefined
+                    }
                     expired={inv.status === 'expired'}
                     resendAction={canResend ? resendAction : null}
                     cancelAction={canCancel ? cancelAction : null}

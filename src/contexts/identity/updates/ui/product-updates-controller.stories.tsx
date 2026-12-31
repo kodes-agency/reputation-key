@@ -100,6 +100,9 @@ export const AiUpdateOpensItByItself: Story = {
   beforeEach: () => arrange({ autoShow: true, weeklyDue: false, aiPending: true }),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body)
+    await afterBothReads(page)
+    // The dialog loads on demand. Wait for its code before checking the region.
+    await import('./product-updates-modal')
     const ai = await page.findByRole('region', { name: 'AI update' })
     await expect(ai).toBeVisible()
     await expect(

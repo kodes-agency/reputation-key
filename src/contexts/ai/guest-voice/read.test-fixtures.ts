@@ -21,6 +21,7 @@ import type {
   GuestVoiceInteractiveFactsRead,
 } from '#/contexts/ai/guest-voice/ai-guest-voice-facts.port.server'
 import type {
+  GuestVoiceDates,
   GuestVoiceDetailTarget,
   GuestVoiceInboxSearch,
 } from '#/contexts/ai/guest-voice/contracts'
@@ -350,7 +351,7 @@ export function harness(options: Options = {}) {
     /** One detail of the page's dates. */
     detail: (
       target: GuestVoiceDetailTarget,
-      dates: Readonly<{ startLocalDate: string; endLocalDate: string }>,
+      dates: GuestVoiceDates,
       over: Partial<PageRequest> = {},
     ) => detail({ ...input, links: access.links, ...dates, target, ...over }),
     /** Every read made at a data boundary, in order. */
@@ -368,6 +369,7 @@ type PageRequest = Readonly<{
   propertyId: typeof PROPERTY_ID
   actor: AuthContext
   range: PopulationRange
+  dates?: GuestVoiceDates
 }>
 
 export const input: PageRequest = {

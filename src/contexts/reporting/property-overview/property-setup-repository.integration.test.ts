@@ -34,6 +34,7 @@ async function insertProperty(
     id: string
     organization: string
     bound: boolean
+    connectionId?: string
     sourceEpoch: number
     replyLanguage: string | null
     deleted?: boolean
@@ -49,7 +50,7 @@ async function insertProperty(
       input.id,
       input.organization,
       `setup-${input.id}`,
-      input.bound ? CONNECTION : null,
+      input.bound ? (input.connectionId ?? CONNECTION) : null,
       input.bound ? `account-${input.id}` : null,
       input.bound ? `location-${input.id}` : null,
       input.bound ? 'active' : 'unbound',
@@ -427,6 +428,34 @@ afterAll(async () => {
 })
 
 describe('property setup repository', () => {
+  it('does not count a retired account signer as a configured voice for a new property', async () => {
+    await pool.query(
+      `INSERT INTO organization_reply_voices
+        (organization_id, signer_name, overridden_fields, version, updated_by)
+       VALUES ($1, 'Retired signer', '{}', 2, 'admin')`,
+      [ORG],
+    )
+    try {
+      const read = () =>
+        createPropertySetupRepository(db).readPropertyFacts({
+          organizationId: ORG,
+          propertyId: BARE,
+        })
+      await expect(read()).resolves.toMatchObject({ replyVoiceConfigured: false })
+      await pool.query(
+        `UPDATE organization_reply_voices SET emoji_mode = 'off', overridden_fields = '{emojiMode}'
+          WHERE organization_id = $1`,
+        [ORG],
+      )
+      await expect(read()).resolves.toMatchObject({ replyVoiceConfigured: true })
+    } finally {
+      await pool.query(
+        'DELETE FROM organization_reply_voices WHERE organization_id = $1',
+        [ORG],
+      )
+    }
+  })
+
   it('reads every fact as held for a fully configured Property', async () => {
     await expect(
       createPropertySetupRepository(db).readPropertyFacts({
@@ -550,7 +579,51 @@ describe('property setup repository', () => {
     ).resolves.toEqual([expect.objectContaining({ propertyId: FOREIGN })])
   })
 
-  // Last: it adds Properties of its own, which the listing tests above do not expect.
+  it('reports a lost grant only for the properties on that Google account', async () => {
+    const account = randomUUID()
+    const location = propertyId(randomUUID())
+    await seedGoogleConnection(pool, {
+      id: account,
+      organizationId: ORG,
+      connectedBy: OWNER,
+    })
+    await insertProperty({
+      id: location,
+      organization: ORG,
+      connectionId: account,
+      bound: true,
+      sourceEpoch: 1,
+      replyLanguage: null,
+    })
+    await pool.query(
+      "UPDATE google_connections SET status = 'reauth_required' WHERE id = $1 AND organization_id = $2",
+      [account, ORG],
+    )
+    const repository = createPropertySetupRepository(db)
+    const facts = await repository.listPropertyFacts({
+      organizationId: ORG,
+      accessiblePropertyIds: [CONFIGURED, location],
+    })
+    expect(facts).toHaveLength(2)
+    expect(facts.find((row) => row.propertyId === location)).toMatchObject({
+      googleBindingActive: true,
+      googleAccessIssue: 'reauth_required',
+    })
+    expect(
+      facts.find((row) => row.propertyId === CONFIGURED)?.googleAccessIssue,
+    ).toBeUndefined()
+    await pool.query(
+      "UPDATE google_connections SET status = 'active' WHERE id = $1 AND organization_id = $2",
+      [account, ORG],
+    )
+    const restored = await repository.readPropertyFacts({
+      organizationId: ORG,
+      propertyId: location,
+    })
+    expect(restored).toMatchObject({ googleBindingActive: true })
+    expect(restored?.googleAccessIssue).toBeUndefined()
+  })
+
   it('counts a goal reached or ended by a manager as set, and one an archive ended as not', async () => {
     // Arrange
     const reached = propertyId(randomUUID())

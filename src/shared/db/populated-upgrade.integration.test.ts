@@ -128,6 +128,45 @@ it('upgrades the captured tenants through pending deploy migrations and converge
   expect(await readStructure(target.url)).toBe(structure)
 }, 150_000)
 
+it('keeps legacy public reply details on existing properties and leaves shared style intact', async () => {
+  const target = await database()
+  const { pool } = target.lease
+  await pool.query(`
+    INSERT INTO organization_reply_voices
+      (organization_id, signer_name, signer_title, contact, business_name_short, emoji_mode, overridden_fields, updated_by)
+    VALUES ('sim-ci-org', 'Mira', 'Manager', 'mira@example.test', 'River', 'off',
+      '{signerName,signerTitle,contact,businessNameShort,emojiMode}', 'manager');
+    INSERT INTO property_reply_voices
+      (organization_id, property_id, signer_name, contact, overridden_fields, updated_by)
+    SELECT organization_id, id, 'Elena', NULL, '{signerName,contact}', 'local'
+      FROM properties WHERE organization_id = 'sim-ci-org' ORDER BY id LIMIT 1
+  `)
+  deploy(target.url)
+  const local = await pool.query(`
+    SELECT organization_id, signer_name, signer_title, contact, business_name_short,
+           overridden_fields @> '{signerName,signerTitle,contact,businessNameShort}' AS owns_details,
+           'emojiMode' = ANY(overridden_fields) AS owns_style
+      FROM property_reply_voices ORDER BY property_id
+  `)
+  const shared = {
+    organization_id: 'sim-ci-org',
+    signer_title: 'Manager',
+    business_name_short: 'River',
+    owns_details: true,
+    owns_style: false,
+  }
+  expect(local.rows).toEqual([
+    { ...shared, signer_name: 'Elena', contact: null },
+    { ...shared, signer_name: 'Mira', contact: 'mira@example.test' },
+  ])
+  const defaults = await pool.query(
+    'SELECT overridden_fields, emoji_mode, version FROM organization_reply_voices',
+  )
+  expect(defaults.rows).toEqual([
+    { overridden_fields: ['emojiMode'], emoji_mode: 'off', version: 2 },
+  ])
+}, 90_000)
+
 it('resumes after a committed pending file loses its connection, matching an uninterrupted upgrade', async () => {
   const clean = await database()
   const recovered = await database()

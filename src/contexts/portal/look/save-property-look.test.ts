@@ -59,8 +59,10 @@ const setup = (profile: PropertyPortalBrandProfile | null = CURRENT) => {
           ? null
           : {
               ...profile,
-              primaryColor: input.look.primaryColor,
-              backgroundMode: input.look.backgroundMode,
+              primaryColor: input.look.primaryColor ?? profile.primaryColor,
+              backgroundMode: input.look.backgroundMode ?? profile.backgroundMode,
+              guestLayout: input.look.guestLayout ?? profile.guestLayout,
+              ratingQuestion: input.look.ratingQuestion ?? profile.ratingQuestion,
               backgroundColor: input.look.backgroundColor ?? profile.backgroundColor,
               wordmark:
                 input.look.wordmark === undefined
@@ -88,6 +90,17 @@ const lookOf = (experienceRepo: ReturnType<typeof setup>['experienceRepo'], call
 const admin = () => buildTestAuthContext({ role: 'AccountAdmin' })
 
 describe('savePropertyLook', () => {
+  it('updates just the layout without replacing stored brand fields', async () => {
+    const { save, experienceRepo } = setup()
+    const result = await save({ propertyId: 'p-1', guestLayout: 'poster' }, admin())
+    expect(result).toMatchObject({
+      guestLayout: 'poster',
+      primaryColor: CURRENT.primaryColor,
+      wordmark: CURRENT.wordmark,
+    })
+    expect(lookOf(experienceRepo)?.look).toEqual({ guestLayout: 'poster' })
+  })
+
   it('hands the writer the accent in upper case and the look alone, as the admin', async () => {
     const { experienceRepo, save } = setup()
 

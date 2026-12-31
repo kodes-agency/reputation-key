@@ -93,7 +93,7 @@ const BOTH_MODES: readonly ComposerMode[] = ['reply', 'note']
  * (row 14), and a line about the whole edit belongs over all three.
  */
 const REGION_CLASS =
-  'flex max-h-[60%] min-h-0 shrink-0 flex-col gap-3 overflow-y-auto overscroll-contain border-t px-5 py-4 max-md:px-4 @container/reply-workspace lg:px-6'
+  'flex max-h-[60%] min-h-0 shrink-0 flex-col gap-3 overflow-y-auto overscroll-contain border-t px-4 py-3 max-md:py-2.5 @container/reply-workspace'
 
 /**
  * The same region while it is collapsed (row 15) — the bar, and nothing that
@@ -114,7 +114,7 @@ const REGION_CLASS =
  * around it and a row of hidden panels would be a border with nothing in it.
  */
 const COLLAPSED_REGION_CLASS =
-  'flex shrink-0 flex-col border-t px-5 py-3 max-md:px-4 @container/reply-workspace lg:px-6'
+  'flex shrink-0 flex-col border-t px-4 py-3 max-md:py-2.5 @container/reply-workspace'
 
 /**
  * The slot: a flex column that is allowed to SHRINK, plus the textarea's cap.
@@ -187,7 +187,7 @@ const SCROLLED_SLOT_CLASS = `${SLOT_CLASS} -mx-1 -mb-1 grow overflow-y-auto over
  * `bg-card` is the canvas's `--surface`; `cn` in the primitive resolves it
  * against the private tone below.
  */
-const DOCK_CLASS = 'min-h-0 grow basis-auto gap-0 rounded-xl border bg-card'
+const DOCK_CLASS = 'min-h-0 grow basis-auto gap-0 rounded-xl border bg-card shadow-sm'
 
 /**
  * Note mode (row 19): the note's surface and edge, and a DASHED edge.
@@ -207,7 +207,8 @@ const PRIVATE_DOCK_CLASS = 'border-dashed border-warn-line bg-warn-muted'
  * primary, mirroring `SCROLLED_SLOT_CLASS`, so the geometry of every
  * single-mode state without one is the column it always was.
  */
-const SINGLE_DOCK_CLASS = 'flex min-h-0 basis-auto flex-col rounded-xl border bg-card'
+const SINGLE_DOCK_CLASS =
+  'flex min-h-0 basis-auto flex-col rounded-xl border bg-card shadow-sm'
 
 /**
  * The note panel's name, spread onto the note `TabsContent` only.
@@ -296,7 +297,9 @@ function useComposerCollapse({
   hasSlot,
   isMobile,
   lockedTo,
+  saveState,
 }: Readonly<{
+  saveState: ReplyAutosaveStatus | null
   active: ComposerMode
   availableModes: readonly ComposerMode[]
   collapse: ComposerCollapse | undefined
@@ -305,7 +308,11 @@ function useComposerCollapse({
   lockedTo: ComposerMode | undefined
 }>) {
   const [expandedFor, setExpandedFor] = useState<string | null>(null)
-  const forcedOpen = lockedTo !== undefined || (collapse?.hasPendingWork ?? false)
+  const forcedOpen =
+    lockedTo !== undefined ||
+    saveState === 'unsaved' ||
+    saveState === 'error' ||
+    (collapse?.hasPendingWork ?? false)
   const collapsedBar =
     isMobile && collapse !== undefined && !forcedOpen && expandedFor !== collapse.itemId
       ? resolveBarSurface(active, availableModes, hasSlot)
@@ -328,14 +335,19 @@ function useComposerCollapse({
  * slot below titles itself, and a second `h2` saying the same thing would read
  * as two sections. One text node, because the sentence is pinned copy.
  */
-function EditingBand({ id }: Readonly<{ id: string }>): ReactNode {
+function EditingBand({
+  id,
+  googleReplyAbsent,
+}: Readonly<{ id: string; googleReplyAbsent: boolean }>): ReactNode {
   return (
     <p
       id={id}
       className="flex shrink-0 items-center gap-2 rounded-md bg-muted px-3 py-2 text-xs font-medium"
     >
       <PenLine aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
-      Editing a live reply · republishes to Google
+      {googleReplyAbsent
+        ? 'Editing a removed reply · republishes to Google'
+        : 'Editing a live reply · republishes to Google'}
     </p>
   )
 }
@@ -383,8 +395,9 @@ export type ComposerCollapse = Readonly<{
 export type ReplyComposerProps = Readonly<{
   mode: ComposerMode
   onModeChange: (mode: ComposerMode) => void
-  /** Non-null while an existing live reply is being edited (row 9). */
+  /** Non-null while a previously published reply is being edited. */
   editTarget: ReplyEditTarget
+  googleReplyAbsent?: boolean
   /** Rendered in reply mode: ReplyEditor or the published editor. */
   replySlot: ReactNode
   /** Rendered in note mode: the notes form. */
@@ -544,6 +557,9 @@ function TabbedComposerLayout({
               hidden={collapsed || composerMode !== active}
               className={SLOT_CLASS}
               {...(composerMode === 'note' ? NOTE_PANEL_NAMING : {})}
+              {...(availableModes.length === 1
+                ? { role: 'group', 'aria-labelledby': undefined, tabIndex: undefined }
+                : {})}
             >
               {composerMode === 'reply' ? replySlot : noteSlot}
             </TabsContent>
@@ -591,6 +607,7 @@ export function ReplyComposer({
   mode,
   onModeChange,
   editTarget,
+  googleReplyAbsent = false,
   replySlot,
   noteSlot,
   modes = BOTH_MODES,
@@ -636,6 +653,7 @@ export function ReplyComposer({
     hasSlot,
     isMobile,
     lockedTo,
+    saveState,
   })
   // Per instance, not a module constant: the desktop panel is `hidden md:flex`
   // rather than unmounted, so it and the mobile sheet can both be in the
@@ -643,7 +661,10 @@ export function ReplyComposer({
   // `aria-describedby` at the first band.
   const bandId = useId()
   if (availableModes.length === 0) return null
-  const band = lockedTo !== undefined ? <EditingBand id={bandId} /> : null
+  const band =
+    lockedTo !== undefined ? (
+      <EditingBand id={bandId} googleReplyAbsent={googleReplyAbsent} />
+    ) : null
   // Built once and used by both shapes below, so the single-mode and two-mode
   // regions cannot drift on what a collapsed region is.
   const collapsedRow =
@@ -686,7 +707,10 @@ export function ReplyComposer({
     replySlot,
   }
 
-  if (availableModes.length < 2) {
+  // Choose the layout from the offered modes. A live answer can hide the
+  // reply tab on a phone, but the keyed note field must keep its focus and
+  // selection. With no tab switcher its panel is a plain group.
+  if (modes.length < 2) {
     const primary = active === 'reply' ? null : (singleModePrimarySlot ?? null)
     return <SingleModeComposerLayout {...layoutProps} primary={primary} />
   }

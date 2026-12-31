@@ -22,17 +22,17 @@ describe('the portal editor section registry', () => {
       'rating',
       'private-note',
       'linktree',
-      'footer',
       'languages',
+      'footer',
       'group',
       'responsible',
     ])
   })
 
-  it('groups them as "On the page" and "Behind the page" without losing or repeating one', () => {
+  it('groups them as "Guest page" and "Management" without losing or repeating one', () => {
     expect(PORTAL_EDITOR_SECTION_GROUPS.map((group) => group.heading)).toEqual([
-      'On the page',
-      'Behind the page',
+      'Guest page',
+      'Management',
     ])
     expect(PORTAL_EDITOR_SECTION_GROUPS.flatMap((group) => group.sections)).toEqual(
       PORTAL_EDITOR_SECTIONS,
@@ -43,15 +43,15 @@ describe('the portal editor section registry', () => {
     expect(
       PORTAL_EDITOR_SECTIONS.map((section) => PORTAL_EDITOR_SECTION_LABELS[section]),
     ).toEqual([
-      'Look',
+      'Appearance',
       'Welcome',
       'Rating & Google',
       'Private note',
-      'Linktree',
-      'Footer',
+      'Guest links',
       'Languages',
-      'Group',
-      'Responsible',
+      'Footer',
+      'Reporting group',
+      'Managers',
     ])
   })
 

@@ -43,6 +43,7 @@ function deps(
       propertyTemplates: [],
       visibility: [],
     })),
+    loadAccountVoice: vi.fn(),
     saveVoice: vi.fn(),
     saveTemplate: vi.fn(),
     setHidden: vi.fn(),

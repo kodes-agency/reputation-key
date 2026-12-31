@@ -1,3 +1,4 @@
+import { NAV_LABEL } from '#/components/layout/nav-labels'
 import { useTenantScope } from '#/shared/hooks/useTenantScope'
 // Inbox route: three-panel email-style layout
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
@@ -18,12 +19,12 @@ import { useInboxRouteScope } from './-property-scope'
 const authRoute = getRouteApi('/_authenticated')
 
 export const Route = createFileRoute('/_authenticated/inbox/')({
-  staticData: { page: { title: 'Inbox', fullBleed: true, loading: 'inbox' } },
+  staticData: { page: { title: NAV_LABEL.reviews, fullBleed: true, loading: 'inbox' } },
   beforeLoad: ({ context }) => {
     const { role } = context
     // Inbox triage is a manager surface (inbox.manage).
     // Staff have inbox.read for counts, not the triage surface.
-    if (!can(role, 'inbox.manage')) throw roleUnavailable('Inbox', 'properties')
+    if (!can(role, 'inbox.manage')) throw roleUnavailable(NAV_LABEL.reviews, 'properties')
   },
   validateSearch: (search) => inboxSearchSchema.parse(search),
   staleTime: 30_000,

@@ -202,6 +202,33 @@ describe('derivePropertySetupSteps', () => {
     }
   })
 
+  it('reopens the Google step for a lost grant without discarding completed work', () => {
+    const lostGrant = facts({ ...COMPLETE, googleAccessIssue: 'reauth_required' })
+    for (const role of ROLES) {
+      const setup = derivePropertySetup(lostGrant, { role })
+      expect(nextPropertySetupStep(setup.steps)).toMatchObject({
+        key: 'google_linked',
+        status: role === 'AccountAdmin' ? 'pending' : 'needs_admin',
+        googleIssue: 'reauth_required',
+      })
+      expect(propertySetupCompletedCount(setup.steps)).toBe(6)
+      expect(statuses(COMPLETE, role).google_linked).toBe('complete')
+    }
+  })
+
+  it.each(['paused', 'reauth_required', 'unavailable'] as const)(
+    'does not say the first sync is underway when Google access is %s',
+    (googleIssue) => {
+      const interrupted = facts({
+        googleBindingActive: true,
+        ...(googleIssue === 'paused'
+          ? { propertyActive: false }
+          : { googleAccessIssue: googleIssue }),
+      })
+      expect(statuses(interrupted, 'AccountAdmin').reviews_synced).toBe('pending')
+    },
+  )
+
   it('counts a deferred AI decision as decided for either role', () => {
     for (const merchantAiState of ['disabled', 'revoked'] as const) {
       const deferred = facts({ merchantAiState, aiDecisionDeferred: true })
@@ -490,6 +517,11 @@ describe('the Google rating goal step', () => {
 
     // Assert
     expect(steps.map((step) => step.key)).not.toContain('rating_goal')
-    expect(propertySetupCompletedCount(steps)).toBe(7)
+    expect(nextPropertySetupStep(steps)).toMatchObject({
+      key: 'google_linked',
+      status: 'waiting',
+      googleIssue: 'paused',
+    })
+    expect(propertySetupCompletedCount(steps)).toBe(6)
   })
 })

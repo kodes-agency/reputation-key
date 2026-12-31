@@ -14,7 +14,7 @@ const SECTION_READS: Readonly<
 > = {
   look: ['portalExperience'],
   welcome: ['portalExperience'],
-  rating: ['publicationHistory'],
+  rating: ['publicationHistory', 'portalExperience'],
   'private-note': [],
   linktree: ['linktree', 'responsibleManagerMembers', 'approvedDestinations'],
   footer: [],

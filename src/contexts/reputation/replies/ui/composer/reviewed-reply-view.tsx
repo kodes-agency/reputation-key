@@ -16,9 +16,13 @@ type Props = ReviewedComposeProps &
 
 function Published({ detail, actions, isSaving, invalidated, onEditDone }: Props) {
   const current = readReviewedScreen(detail)?.action
+  const removalRevision =
+    detail.reply?.source === 'internal'
+      ? detail.reply.googleReplyRemovalRevision
+      : undefined
   const [initial] = useState(() =>
     current && current.decision.kind === 'edit' && detail.reply
-      ? { action: current, text: detail.reply.text }
+      ? { action: current, text: detail.reply.text, removalRevision }
       : null,
   )
   if (!initial)
@@ -36,6 +40,7 @@ function Published({ detail, actions, isSaving, invalidated, onEditDone }: Props
       text={initial.text}
       invalidated={
         invalidated ||
+        initial.removalRevision !== removalRevision ||
         !sameAction(initial.action, current) ||
         initial.text !== detail.reply?.text
       }

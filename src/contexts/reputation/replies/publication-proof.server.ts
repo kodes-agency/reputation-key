@@ -209,6 +209,10 @@ async function writerHealth(
   }
 }
 
+export function isAiWording(reply: InternalReply) {
+  return reply.aiGenerated || reply.originKind === 'provider'
+}
+
 export async function replyHealth(
   tx: Tx,
   checks: PublicationChecks,
@@ -218,7 +222,7 @@ export async function replyHealth(
   const { facts, reply } = current
   const details = detailsCurrent(facts, reply)
   const content = replyContentAllowed(facts, reply)
-  const ai = reply.aiGenerated || reply.originKind === 'provider'
+  const ai = isAiWording(reply)
   let origin: 'valid' | 'writer' | 'wording' = 'valid'
   let expiresAt: number | null = null
   if (ai) {

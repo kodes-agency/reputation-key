@@ -49,6 +49,8 @@ describe('GoogleImportProcessor', () => {
     expect(harness.createBoundProperty).toHaveBeenCalledOnce()
     expect(harness.createBoundProperty).toHaveBeenCalledWith(
       expect.objectContaining({
+        expectedLifecycleVersion: 4,
+        expectedAccessVersion: 3,
         property: expect.objectContaining({
           googleReviewDestination: {
             state: 'verified',
@@ -128,6 +130,12 @@ describe('GoogleImportProcessor', () => {
     [
       'too many connections',
       Object.assign(new Error('sorry, too many clients already'), { code: '53300' }),
+    ],
+    [
+      'permission row busy during a connector demotion',
+      new Error('Failed query', {
+        cause: Object.assign(new Error('could not obtain lock'), { code: '55P03' }),
+      }),
     ],
     [
       'lock_timeout expiry',
@@ -614,6 +622,8 @@ describe('GoogleImportProcessor', () => {
     )
     expect(harness.relink).toHaveBeenCalledWith(
       expect.objectContaining({
+        expectedLifecycleVersion: 4,
+        expectedAccessVersion: 3,
         propertyId: PROPERTY_ID,
         expectedSourceEpoch: 7,
         expectedProfileVersion: 9,
@@ -629,6 +639,28 @@ describe('GoogleImportProcessor', () => {
         itemId: ITEM_ID,
       }),
     )
+    expect(harness.completeClaim).not.toHaveBeenCalled()
+  })
+
+  it('releases a claimed relink for retry when a role change locks its Property', async () => {
+    const busy = new Error('Failed query', {
+      cause: Object.assign(
+        new Error('could not obtain lock on row in relation "properties"'),
+        { code: '55P03' },
+      ),
+    })
+    const harness = setup({
+      claim: claimed({
+        action: 'relink',
+        existingPropertyId: PROPERTY_ID,
+        destinationPropertyId: PROPERTY_ID,
+        expectedSourceEpoch: 0,
+        expectedProfileVersion: 1,
+      }),
+      relinkError: busy,
+    })
+    await expect(run(harness)).rejects.toBe(busy)
+    expect(harness.releaseClaimForRetry).toHaveBeenCalledOnce()
     expect(harness.completeClaim).not.toHaveBeenCalled()
   })
 

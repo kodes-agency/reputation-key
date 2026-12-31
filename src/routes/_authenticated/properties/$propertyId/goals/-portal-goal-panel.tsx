@@ -25,15 +25,12 @@ import {
 
 type Props = Readonly<{
   propertyId: string
-  /** The other Portal goals, under the card, given the monthly goal's Program it leaves out. */
+  overview: Readonly<{ propertyName: string; rating: ReactNode }>
+  /** The table identifies the Program whose progress the monthly card shows. */
   extras?: (monthlyGoalId: string | null) => ReactNode
-  /** The way to add one, at the section's foot. */
-  footer?: ReactNode
-  /** The way to each month's result and the ended goals, under it. */
-  results?: ReactNode
 }>
 
-export function PortalGoalPanel({ propertyId, extras, footer, results }: Props) {
+export function PortalGoalPanel({ propertyId, extras, overview }: Props) {
   const { can } = usePermissions()
   const queryClient = useQueryClient()
   const drawsCard = can('goal.create')
@@ -78,8 +75,7 @@ export function PortalGoalPanel({ propertyId, extras, footer, results }: Props) 
         canCreatePortal={can('portal.create')}
         commands={{ ...set, openSheet: sheet.open }}
         extras={extras?.(drawsCard ? monthlyGoalId : null)}
-        footer={footer}
-        results={results}
+        overview={overview}
       />
       {sheet.sheet}
     </>

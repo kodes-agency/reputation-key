@@ -1,9 +1,9 @@
 // The status bar's action on the Property look page (board 9): "Review & publish
 // N portals", N being the live portals the look reaches. It opens the batch
 // dialog. It is absent when the viewer may not publish or no portal is live,
-// and unavailable while an edit is still being saved, so the review never reads
-// a draft that is about to change.
+// and drains queued edits before reading the drafts.
 import { useState } from 'react'
+import { usePortalDraftAutosave } from '../../editor/ui/portal-draft-autosave-context'
 import { Button } from '#/components/ui/button'
 import { PropertyLookBatchDialog } from './property-look-batch-dialog'
 import type { AffectedPortalRow } from './property-look-rules'
@@ -21,8 +21,8 @@ type Props = Readonly<{
   waiting: number | null
   /** The viewer holds `portal.update` and Portals writes are switched on. */
   canPublish: boolean
-  /** An edit is waiting, in flight or refused: what would be reviewed is not settled. */
-  isSettling: boolean
+  /** Resolve invalid or refused edits before opening a review. */
+  needsAttention: boolean
   getPortalReview: PortalReviewReader
   publishPortals: PublishPortalsAction
 }>
@@ -32,19 +32,29 @@ export function PropertyLookBatchPublish({
   live,
   waiting,
   canPublish,
-  isSettling,
+  needsAttention,
   getPortalReview,
   publishPortals,
 }: Props) {
   const [isOpen, setIsOpen] = useState(false)
+  const [flushing, setFlushing] = useState(false)
+  const autosave = usePortalDraftAutosave()
+  async function review() {
+    setFlushing(true)
+    await autosave.flush()
+    setFlushing(false)
+    if (!autosave.hasUnsaved()) setIsOpen(true)
+  }
   if (!canPublish || live.length === 0) return null
   return (
     <>
       <Button
         type="button"
         variant={waiting === 0 ? 'outline' : 'default'}
-        disabled={isSettling}
-        onClick={() => setIsOpen(true)}
+        pending={flushing}
+        pendingLabel="Saving…"
+        disabled={needsAttention}
+        onClick={() => void review()}
       >
         Review &amp; publish {live.length === 1 ? '1 portal' : `${live.length} portals`}
       </Button>

@@ -67,9 +67,11 @@ export type CreatePortalDeps = Readonly<{
   clock: () => Date
 }>
 
+export type CreatedPortal = Portal & Readonly<{ creationDigest?: string }>
+
 export const createPortal =
   (deps: CreatePortalDeps) =>
-  async (input: CreatePortalInput, ctx: AuthContext): Promise<Portal> => {
+  async (input: CreatePortalInput, ctx: AuthContext): Promise<CreatedPortal> => {
     // 1. Authorize + 2. validate referenced property exists + assignment access (D6-001)
     const pid = await assertNewPortalPropertyAccess(
       deps,
@@ -113,10 +115,10 @@ export const createPortal =
       source,
       personalPortal: deps.personalPortal,
     }
-    const commit = async (slug: string): Promise<Portal> => {
+    const commit = async (slug: string): Promise<CreatedPortal> => {
       const command = buildCreatePortalCommand(deps, ctx, plan, slug)
-      await deps.commandStore.createPortal(command)
-      return command.portal
+      const creationDigest = await deps.commandStore.createPortal(command)
+      return creationDigest ? { ...command.portal, creationDigest } : command.portal
     }
 
     // The address is checked now and unique at commit; another create may take

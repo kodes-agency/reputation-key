@@ -3,6 +3,7 @@ import { QueryClient, QueryObserver, environmentManager } from '@tanstack/react-
 import { inboxKeys } from '#/shared/queries/query-keys'
 import type { InboxItemDetailResult } from '#/contexts/reputation/public-api'
 import { inboxCachePolicy } from './inbox-cache-policy'
+import { selectedItemDepartureInCache } from './inbox-state-helpers'
 
 let client: QueryClient
 const subscriptions: Array<() => void> = []
@@ -67,6 +68,106 @@ describe('Inbox selected-item request scope', () => {
     expect(detailRequests).toEqual(['item-a', 'item-b', 'item-a'])
     expect(noteRequests).toEqual(['item-a', 'item-b', 'item-a'])
     expect(detailObserver.getCurrentResult().data?.item.id).toBe('item-a')
+  })
+
+  it.each([false, true])(
+    'reads back the restarted draft once after deleting a failed edit (reviewed: %s)',
+    async (reviewed) => {
+      const key = inboxKeys.detail('item-a')
+      const liveGoogleReply = {
+        kind: 'google_observation',
+        status: 'published',
+        text: 'Still live',
+      }
+      const original = {
+        ...detail('item-a'),
+        item: { ...detail('item-a').item, status: 'open', sourceType: 'review' },
+        reply: {
+          id: 'reply-a',
+          status: 'publish_failed',
+          text: 'Failed replacement',
+          liveGoogleReply,
+        },
+        ...(reviewed && { replyEditor: { status: 'current' } }),
+      }
+      const restarted = {
+        ...original,
+        reply: { ...original.reply, status: 'draft', text: '', stateRevision: 8 },
+      }
+      const read = vi.fn(async () => restarted)
+      const observer = new QueryObserver<typeof original>(client, {
+        queryKey: key,
+        initialData: original,
+        staleTime: Infinity,
+        queryFn: read,
+      })
+      subscriptions.push(observer.subscribe(() => {}))
+      const departures: string[] = []
+      subscriptions.push(
+        client.getQueryCache().subscribe((event) => {
+          // The first synchronous cache write precedes the refresh request.
+          if (event.type === 'updated' && event.action.type === 'success')
+            departures.push(selectedItemDepartureInCache(client, 'waiting', 'item-a', 0))
+        }),
+      )
+      inboxCachePolicy.onReplyChanged(client, {
+        kind: 'state_changed',
+        reply: null,
+        reviewId: 'review-of-item-a',
+      })
+      expect(client.getQueryData(key)).toMatchObject({ reply: liveGoogleReply })
+      expect(departures).toEqual(['keep'])
+      await vi.advanceTimersByTimeAsync(0)
+      expect(read).toHaveBeenCalledTimes(1)
+      expect(client.getQueryData(key)).toEqual(restarted)
+      expect(departures).toEqual(['keep', 'keep'])
+    },
+  )
+
+  it.each([
+    { id: 'reply-a', stateRevision: 3 },
+    { id: 'recreated', stateRevision: 1 },
+  ])('keeps a newer read of $id when an earlier draft save arrives late', (latest) => {
+    const key = inboxKeys.detail('item-a')
+    const reply = {
+      id: 'reply-a',
+      status: 'draft',
+      source: 'internal',
+      stateRevision: 2,
+      text: 'My draft',
+    } as unknown as NonNullable<InboxItemDetailResult['reply']>
+    const newer = { ...reply, ...latest, text: 'Another editor’s draft' }
+    client.setQueryData(key, { ...detail('item-a'), reply: newer })
+    inboxCachePolicy.onReplyChanged(client, {
+      kind: 'draft_saved',
+      reply,
+      reviewId: 'review-of-item-a',
+    })
+    expect(client.getQueryData(key)).toMatchObject({ reply: newer })
+  })
+
+  it('retains the live Google answer when autosaving a replacement without a new read', () => {
+    const key = inboxKeys.detail('item-a')
+    const reply = {
+      id: 'reply-a',
+      status: 'draft',
+      source: 'internal',
+      text: 'New wording',
+    } as unknown as NonNullable<InboxItemDetailResult['reply']>
+    const liveGoogleReply = { kind: 'google_observation', text: 'Still live' }
+    client.setQueryData(key, {
+      ...detail('item-a'),
+      reply: { ...reply, text: 'Previous draft', liveGoogleReply },
+    })
+    inboxCachePolicy.onReplyChanged(client, {
+      kind: 'draft_saved',
+      reply,
+      reviewId: 'review-of-item-a',
+    })
+    expect(client.getQueryData(key)).toMatchObject({
+      reply: { ...reply, liveGoogleReply },
+    })
+    expect(client.getQueryState(key)?.isInvalidated).toBe(false)
   })
 
   it('autosaves a draft without requesting detail, notes, activity, or folders', async () => {

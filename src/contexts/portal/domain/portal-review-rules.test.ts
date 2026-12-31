@@ -3,11 +3,13 @@ import {
   buildReviewChanges,
   editReachesPortal,
   evaluateReviewChecks,
+  publicationLanguageRows,
   reviewLanguageRows,
   type ReviewEditInput,
   type ReviewReadiness,
 } from './portal-review-rules'
 import type { PortalLanguageCoverage } from './portal-language-coverage'
+import { publicationSource } from './__fixtures__/publication-source'
 import { PROPERTY_LOOK_SOURCES, type PortalLookSources } from './portal-look'
 
 const READY: ReviewReadiness = {
@@ -15,6 +17,8 @@ const READY: ReviewReadiness = {
   googleDestinationVerified: true,
   hasResponsibleManager: true,
   hasPublicAddress: true,
+  privateField: null,
+  omittedLabels: [],
   blockers: [],
   warnings: [],
 }
@@ -23,6 +27,28 @@ const codes = (checks: ReadonlyArray<{ code: string; status: string }>) =>
   checks.map((check) => `${check.status}:${check.code}`)
 
 describe('evaluateReviewChecks', () => {
+  it('warns about omitted links and blocks private wording separately', () => {
+    const readiness = { ...READY, omittedLabels: ['Spa', null] }
+    const warning = evaluateReviewChecks(readiness)
+    expect(warning.canPublish).toBe(true)
+    expect(warning.warningCount).toBe(1)
+    expect(warning.checks[0]).toMatchObject({
+      code: 'omitted_links',
+      status: 'warning',
+      omittedLabels: ['Spa', null],
+    })
+    const blocked = evaluateReviewChecks({ ...readiness, privateField: 'label' })
+    expect(blocked.canPublish).toBe(false)
+    expect(blocked.blockedCount).toBe(1)
+    expect(blocked.checks[0]).toEqual({
+      code: 'personal_portal_name_private',
+      status: 'blocked',
+      privateField: 'label',
+      locale: null,
+      keys: [],
+    })
+  })
+
   it('passes every check for a Portal that is ready', () => {
     const result = evaluateReviewChecks(READY)
 
@@ -580,6 +606,30 @@ describe('editReachesPortal', () => {
 })
 
 describe('reviewLanguageRows', () => {
+  it('only counts the links in the publishable working copy and names a missing label by its fallback', () => {
+    const source = publicationSource()
+    const link = source.links[0]!
+    const rows = publicationLanguageRows({
+      ...source,
+      links: [
+        {
+          ...link,
+          texts: { en: { label: 'Menu', line: null, provenance: 'ai_draft' } },
+        },
+      ],
+    })
+    expect(rows).toMatchObject([
+      { locale: 'en', total: 3, present: 3, aiDraftCount: 1, missing: [] },
+      {
+        locale: 'bg',
+        total: 3,
+        present: 2,
+        aiDraftCount: 0,
+        missing: [{ linkId: link.id, linkLabel: 'Menu' }],
+      },
+    ])
+  })
+
   const coverage: PortalLanguageCoverage = {
     portalId: 'portal-1',
     fallbackLocale: 'en',

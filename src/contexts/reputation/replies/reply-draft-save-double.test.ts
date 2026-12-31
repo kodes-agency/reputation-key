@@ -11,7 +11,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { draftReply } from './reply-operations.server'
 import type { Reply } from '../domain/review-types'
-import { aiTextRuleOf } from '../domain/reply-ai-text'
+import { aiTextRuleOf, publishedTextRule } from '../domain/reply-ai-text'
 import {
   managerVerdict,
   type CommandEvidence,
@@ -382,7 +382,7 @@ describe('the hand-written workflow of a draft save', () => {
     ),
   )
 
-  it('gives a draft save the compare rule and leaves every other command as it was', () => {
+  it('compares manager wording on draft saves and edits to published replies', () => {
     expect(
       Object.fromEntries(
         (
@@ -403,9 +403,15 @@ describe('the hand-written workflow of a draft save', () => {
       approve: 'needs_current_binding',
       reject: 'unaffected',
       retry_publication: 'unaffected',
-      edit_published: 'ends_adoption',
+      edit_published: 'compare_published',
       delete: 'unaffected',
     })
+  })
+
+  it('requires the current adoption to republish the same words after removal', () => {
+    for (const text of SAME_WORDS)
+      expect(publishedTextRule('Thank you', text)).toBe('needs_current_binding')
+    expect(publishedTextRule('Thank you', 'Thank you for visiting')).toBe('ends_adoption')
   })
 
   it('changes nothing when a draft is saved with the same words, whatever its authorship or binding', () => {

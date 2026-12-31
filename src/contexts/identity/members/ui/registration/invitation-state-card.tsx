@@ -84,8 +84,11 @@ function MismatchCard({
           pending={signingOut}
           pendingLabel="Signing out…"
         >
-          Sign out
+          Sign out and continue
         </Button>
+        <div className="text-center text-sm">
+          <InlineLink to="/properties">Keep my account open</InlineLink>
+        </div>
       </div>
     </AuthCard>
   )

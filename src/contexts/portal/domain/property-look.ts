@@ -3,6 +3,7 @@
 // which AI reply drafts also read). Pure rules; persistence lives in the
 // experience repository.
 
+import type { PresentationDraft } from './portal-publication-snapshot'
 import {
   GUEST_LOCALES,
   isGuestLocale,
@@ -18,24 +19,25 @@ export const WORDMARK_MAX_LENGTH = 24
 export const HERO_ALT_TEXT_MAX_LENGTH = 160
 
 /** The look-bearing fields of a Brand Profile. */
-export type PropertyLook = Readonly<{
-  primaryColor: string
-  backgroundColor: string
-  textColor: string
-  backgroundMode: BackgroundMode
-  wordmark: string | null
-  logoUrl: string | null
-  defaultHeroImageUrl: string | null
-  /**
-   * Uploaded media (round 4, slice 42). A profile that does not state them has
-   * none, so older callers and fixtures need not.
-   */
-  logoAssetId?: string | null
-  heroAssetId?: string | null
-  /** Where the hero is anchored when a page crops it; present with a hero. */
-  heroFocalX?: number | null
-  heroFocalY?: number | null
-}>
+export type PropertyLook = PresentationDraft &
+  Readonly<{
+    primaryColor: string
+    backgroundColor: string
+    textColor: string
+    backgroundMode: BackgroundMode
+    wordmark: string | null
+    logoUrl: string | null
+    defaultHeroImageUrl: string | null
+    /**
+     * Uploaded media (round 4, slice 42). A profile that does not state them has
+     * none, so older callers and fixtures need not.
+     */
+    logoAssetId?: string | null
+    heroAssetId?: string | null
+    /** Where the hero is anchored when a page crops it; present with a hero. */
+    heroFocalX?: number | null
+    heroFocalY?: number | null
+  }>
 
 /**
  * The parts of the look a pending change can name, in the order they are listed.
@@ -50,6 +52,8 @@ export type LookFacet =
   | 'logo'
   | 'photo'
   | 'images'
+  | 'layout'
+  | 'question'
 
 function boundedOrNull(value: string | null, field: string, max: number): string | null {
   if (value === null) return null
@@ -121,6 +125,8 @@ export function changedLookFacets(
   after: PropertyLook,
 ): readonly LookFacet[] {
   const moved: readonly [LookFacet, boolean][] = [
+    ['layout', (before.guestLayout ?? null) !== (after.guestLayout ?? null)],
+    ['question', (before.ratingQuestion ?? null) !== (after.ratingQuestion ?? null)],
     ['accent', before.primaryColor !== after.primaryColor],
     [
       'field',

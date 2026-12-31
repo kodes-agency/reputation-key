@@ -34,6 +34,28 @@ import { inboxItemFromRow } from './inbox-mapper.server'
 import { cycleHeadItemColumns, persistedHeadFromItemRow } from './inbox-cycle-head.server'
 import { advanceHeadAcrossSourceEpochCarry } from './review-epoch-carry-head.server'
 
+/** Under the item lock, a repeated deletion can still undo a Google answer
+ * closure. A later closure (e.g. source loss after reopening) must stand. */
+export async function closedByGoogleReply(tx: Tx, head: HandlingCycleHead) {
+  const transitions = inboxHandlingCycleTransitions
+  const [closure] = await tx
+    .select({ reason: transitions.transitionReason })
+    .from(transitions)
+    .where(
+      and(
+        eq(transitions.organizationId, head.organizationId),
+        eq(transitions.inboxItemId, head.inboxItemId),
+        eq(transitions.stateRevision, head.stateRevision),
+        eq(transitions.kind, 'closed'),
+      ),
+    )
+    .limit(1)
+  return (
+    closure?.reason === 'confirmed_on_google' ||
+    closure?.reason === 'external_reply_observed'
+  )
+}
+
 /**
  * The Inbox row carries the Handling Cycle facts, so one row lock covers the
  * cycle and the item. A Review-attested epoch carry advances only the exact-material

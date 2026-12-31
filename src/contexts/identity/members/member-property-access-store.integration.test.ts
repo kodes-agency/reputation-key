@@ -146,6 +146,28 @@ afterAll(async () => {
 })
 
 describe('member Property access store', () => {
+  it('rolls back a last-property removal but accepts a move in one command', async () => {
+    await store.setPropertyAccess(change({ grant: [PROPERTY_A] }))
+    await expect(
+      store.setPropertyAccess(change({ revoke: [PROPERTY_A] })),
+    ).rejects.toSatisfy((e) => isIdentityError(e) && e.code === 'validation_error')
+    expect(await activePropertyIds()).toEqual([PROPERTY_A])
+    expect(await facts()).toHaveLength(1)
+    await store.setPropertyAccess(change({ grant: [PROPERTY_B], revoke: [PROPERTY_A] }))
+    expect(await activePropertyIds()).toEqual([PROPERTY_B])
+  })
+  it('serializes competing revokes so the last live property survives', async () => {
+    await store.setPropertyAccess(change({ grant: [PROPERTY_A, PROPERTY_B] }))
+    const result = await Promise.allSettled(
+      [PROPERTY_A, PROPERTY_B].map((id) =>
+        store.setPropertyAccess(change({ revoke: [id] })),
+      ),
+    )
+    expect(result.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+    expect(await activePropertyIds()).toHaveLength(1)
+    expect(await facts()).toHaveLength(2)
+  })
+
   it('commits grants, revokes and exactly one fact together', async () => {
     await store.setPropertyAccess(change({ grant: [PROPERTY_A] }))
 

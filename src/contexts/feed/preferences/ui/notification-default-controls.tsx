@@ -1,9 +1,7 @@
-import { ConfirmationDialog } from '#/components/ui/confirmation-dialog'
 import { InheritedSetting } from '#/components/forms/inherited-setting'
 import { Button } from '#/components/ui/button'
 import type { ConfigurableNotificationCategory } from '#/contexts/feed/public-api'
 import { namesInBrief, type SetDifferently } from './notification-apply-everywhere'
-import { categoryInSentence } from './notifications-type-rows'
 
 // Every row repeats "In-app", "Email", "Cadence" and "Quiet from", so each
 // control's name carries the category: a screen-reader user tabbing through
@@ -26,7 +24,7 @@ export function DefaultControls({
   setDifferently,
   ownHere,
   applyToAll,
-  resetToDefault,
+  reviewReset,
   propertyInView,
 }: Readonly<{
   category: ConfigurableNotificationCategory
@@ -37,10 +35,10 @@ export function DefaultControls({
   /** This property has a setting of its own for the category. */
   ownHere: boolean
   applyToAll: (category: ConfigurableNotificationCategory) => Promise<void>
-  resetToDefault: (
+  reviewReset: (
     category: ConfigurableNotificationCategory,
     propertyIds: ReadonlyArray<string>,
-  ) => Promise<void>
+  ) => void
   propertyInView: string
 }>) {
   const noteId = `${category}-inherited`
@@ -55,7 +53,7 @@ export function DefaultControls({
       commit="immediate"
       inheritLabel="Use my default here"
       inheritAccessibleName={named(categoryLabel, 'Use my default here')}
-      onInherit={() => void resetToDefault(category, [propertyInView])}
+      onInherit={() => void reviewReset(category, [propertyInView])}
       noteId={noteId}
       note={
         <>
@@ -69,7 +67,7 @@ export function DefaultControls({
           )}
         </>
       }
-      className="md:col-span-3 md:col-start-1"
+      className="col-span-full"
     >
       <Button
         type="button"
@@ -82,33 +80,18 @@ export function DefaultControls({
         Make this my default
       </Button>
       {count > 0 && (
-        <ConfirmationDialog
-          trigger={
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              // The name holds the visible words (WCAG 2.5.3, label in name);
-              // the category tells a screen reader which row's reset it is.
-              aria-label={named(
-                categoryLabel,
-                `Reset ${count === 1 ? 'it' : 'them'} to my default`,
-              )}
-            >
-              Reset {count === 1 ? 'it' : 'them'} to my default
-            </Button>
-          }
-          title={`Reset ${count} ${count === 1 ? 'property' : 'properties'} to your default?`}
-          description={`${propertyNames} ${
-            count === 1 ? 'loses its' : 'lose their'
-          } own ${categoryInSentence(category)} settings${
-            includesMute ? ', including a mute from the notification bell,' : ''
-          } and ${count === 1 ? 'follows' : 'follow'} your default instead.`}
-          cancelLabel="Keep them"
-          confirmLabel="Reset"
-          pendingLabel="Resetting…"
-          onConfirm={() => resetToDefault(category, propertyIds)}
-        />
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-label={named(
+            categoryLabel,
+            `Reset ${count === 1 ? 'it' : 'them'} to my default`,
+          )}
+          onClick={() => reviewReset(category, propertyIds)}
+        >
+          Reset {count === 1 ? 'it' : 'them'} to my default
+        </Button>
       )}
     </InheritedSetting>
   )

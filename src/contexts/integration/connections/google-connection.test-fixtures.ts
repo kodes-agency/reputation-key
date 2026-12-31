@@ -2,7 +2,10 @@
 // tests used to get from in-memory fakes. The repository is the production one;
 // `seed` and `all` are test-only conveniences on top of it.
 
-import { asc, eq, inArray } from 'drizzle-orm'
+import { asc, eq, inArray, sql } from 'drizzle-orm'
+import { onTestFinished } from 'vitest'
+import { executeWithLastOwnerGuardDisabled } from '#/shared/db/disable-guard-triggers'
+import { member, organization, user } from '#/shared/db/schema/auth'
 import type { Clock } from '#/shared/domain/clock'
 import type { GoogleConnectionRepository } from '#/contexts/integration/connections/google-connection-repository.port.server'
 import { googleConnectionFromRow } from '#/contexts/integration/connections/google-connection-mapper.server'
@@ -10,6 +13,40 @@ import { createGoogleConnectionRepository } from '#/contexts/integration/connect
 import type { GoogleConnection } from '#/contexts/integration/domain/types'
 import type { Database } from '#/shared/db'
 import { googleConnections, outboxEvents } from '#/shared/db/schema'
+
+/** Grant the callback actor durable authority, independent of the request context. */
+export async function seedConnectionOwner(
+  db: Database,
+  organizationId: string,
+  userId: string,
+) {
+  await db
+    .insert(organization)
+    .values({
+      id: organizationId,
+      name: 'Connector',
+      slug: organizationId,
+      createdAt: new Date(),
+    })
+    .onConflictDoNothing()
+  await db
+    .insert(user)
+    .values({
+      id: userId,
+      name: 'Connector',
+      email: `${userId}@example.test`,
+      emailVerified: true,
+    })
+    .onConflictDoNothing()
+  const id = `${organizationId}:${userId}`
+  await db
+    .insert(member)
+    .values({ id, userId, organizationId, role: 'owner', createdAt: new Date() })
+    .onConflictDoNothing()
+  onTestFinished(() =>
+    executeWithLastOwnerGuardDisabled(db, [sql`DELETE FROM member WHERE id = ${id}`]),
+  )
+}
 
 export type GoogleConnectionTestStore = GoogleConnectionRepository &
   Readonly<{

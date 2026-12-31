@@ -3,8 +3,14 @@ import { STAFF_ACCOUNT_FUNCTIONS } from './_authenticated/-staff-account-functio
 // Authenticated layout route — protects all nested routes and renders the app shell.
 // Per better-auth TanStack Start docs: use createServerFn (getSession)
 // in beforeLoad — not authClient.getSession(), which can't forward cookies during SSR.
-import { useEffect } from 'react'
-import { createFileRoute, Outlet, redirect, isRedirect } from '@tanstack/react-router'
+import { useEffect, useRef } from 'react'
+import {
+  useMatches,
+  createFileRoute,
+  Outlet,
+  redirect,
+  isRedirect,
+} from '@tanstack/react-router'
 import { getProductUpdatesClient } from './_authenticated/-product-updates-client'
 import { getSession } from '#/shared/auth/auth.functions'
 import { getActiveOrganization } from '#/contexts/identity/server/organizations.query'
@@ -37,9 +43,11 @@ import { SidebarProvider } from '#/components/ui/sidebar'
 import { ViewportHintContext } from '#/components/hooks/use-viewport-below'
 import { useRememberViewportWidth } from '#/components/hooks/use-remember-viewport-width'
 import { UNKNOWN_VIEWPORT } from '#/components/hooks/viewport-hint'
-import { ManagerSidebar } from '#/components/layout/manager-sidebar'
+import { ManagerSidebar, ManagerPhoneNav } from '#/components/layout/manager-sidebar'
 import { SettingsSidebar } from '#/components/layout/settings-sidebar'
-import { AppTopBar } from '#/components/layout/app-top-bar'
+import { useWorkspaceProperty } from '#/components/layout/workspace-property'
+import { deepestPage } from '#/components/layout/page-identity'
+import { AccountMenu, AppTopBar } from '#/components/layout/app-top-bar'
 import { hasRole } from '#/shared/domain/roles'
 import { usePermissions } from '#/shared/hooks/usePermissions'
 import { useSuspenseQuery } from '@tanstack/react-query'
@@ -261,27 +269,33 @@ export const Route = createFileRoute('/_authenticated')({
 })
 
 /**
- * The sidebar the shell draws: Settings has its own, a manager gets the app's,
+ * The sidebar the shell draws: Managers keep their workspace,
  * and a role with no navigation of its own gets none.
  */
 function ShellSidebar({
+  account,
   isSettings,
   isManager,
   properties,
+  removed,
   organizationName,
   hasPersonalPortal,
 }: Readonly<{
+  account: ReactNode
   isSettings: boolean
   isManager: boolean
   properties: ComponentProps<typeof ManagerSidebar>['properties']
+  removed: ComponentProps<typeof ManagerSidebar>['removed']
   organizationName: string | undefined
   hasPersonalPortal?: boolean
 }>) {
-  if (isSettings) return <SettingsSidebar />
+  if (isSettings && !isManager) return <SettingsSidebar />
   if (!isManager) return null
   return (
     <ManagerSidebar
+      account={account}
       properties={properties}
+      removed={removed}
       organizationName={organizationName}
       hasPersonalPortal={hasPersonalPortal}
       getLastVisitCount={getLastVisitCountFn}
@@ -290,14 +304,32 @@ function ShellSidebar({
 }
 
 /** The app shell around `children`: sidebar, top bar and the one padded `<main>`. */
+function pageFrame(fullBleed: boolean) {
+  if (fullBleed) {
+    return {
+      name: 'surface',
+      sidebar: 'h-svh overflow-hidden md:py-2 md:pr-2',
+      inset: 'overflow-hidden',
+      main: 'overflow-hidden',
+    }
+  }
+  return {
+    name: 'page',
+    sidebar: 'md:py-2 md:pr-2',
+    inset: '',
+    main: `overflow-x-clip ${PAGE_GUTTER}`,
+  }
+}
+
 function AuthenticatedShell({ children }: Readonly<{ children: ReactNode }>) {
   const ctx = Route.useRouteContext()
   const { viewportHint } = Route.useLoaderData()
   useRememberViewportWidth()
   const { data: propsData } = useSuspenseQuery(propertiesQuery)
-  // Removed properties stay out of the navigation. They remain reachable and
-  // restorable from the Properties page, which lists them under "Removed".
-  const properties = partitionWorkspaceProperties(propsData.properties).workspace
+  // Removed properties can name their own page but stay out of the picker and search.
+  const { workspace: properties, removed } = partitionWorkspaceProperties(
+    propsData.properties,
+  )
   // The frame follows the page ON SCREEN, never the address the router is heading
   // for (`rendered-location`): the sidebar, the padding and the height change in the
   // same frame as the page they hold, so the old page is never drawn in the new
@@ -308,6 +340,7 @@ function AuthenticatedShell({ children }: Readonly<{ children: ReactNode }>) {
   // the viewport below the top bar and scrolls its own panes. `isFullBleedRoute`
   // is the one place that says which routes those are.
   const isFullBleed = isFullBleedRoute(pathname)
+  const frame = pageFrame(isFullBleed)
   // The sidebar is the person's: one state they set with the trigger, the rail or
   // Cmd/Ctrl+B, that no navigation changes, and that the `sidebar_state` cookie
   // carries to the next load. Kept outside this component because a refusal
@@ -320,7 +353,23 @@ function AuthenticatedShell({ children }: Readonly<{ children: ReactNode }>) {
   // permission and not a rank.
   const permissions = usePermissions()
   const mayReportBeta = permissions.can('feedback.beta_report')
+  const feedbackActions = mayReportBeta
+    ? { submitBetaFeedback: submitBetaFeedbackFn, listBetaFeedback: listMyBetaFeedbackFn }
+    : {}
   const isManager = hasRole(ctx.role, 'PropertyManager')
+
+  const selected = useWorkspaceProperty(properties, removed)
+  const feedbackTrigger = useRef<HTMLButtonElement>(null)
+  const title = useMatches({ select: (matches) => deepestPage(matches)?.title ?? '' })
+  const workspace = isManager
+    ? {
+        propertyCount: properties.length,
+        propertyName: selected?.name,
+        title: isSettings ? 'Settings' : title,
+        feedbackTrigger,
+        mayReport: mayReportBeta,
+      }
+    : undefined
 
   // One tree whatever the page: the provider, sidebar, inset, top bar and `<main>`
   // are the same elements on every route, and only classes change between a padded
@@ -332,13 +381,22 @@ function AuthenticatedShell({ children }: Readonly<{ children: ReactNode }>) {
       <SidebarProvider
         open={sidebarOpen}
         onOpenChange={setSidebarOpen}
-        data-frame={isFullBleed ? 'surface' : 'page'}
-        className={isFullBleed ? 'h-svh overflow-hidden' : undefined}
+        data-frame={frame.name}
+        className={frame.sidebar}
       >
         <ShellSidebar
+          account={
+            <AccountMenu
+              user={ctx.user}
+              workspace={workspace}
+              rail
+              getProductUpdatesClient={getProductUpdatesClient}
+            />
+          }
           isSettings={isSettings}
           isManager={isManager}
           properties={properties}
+          removed={removed}
           organizationName={ctx.activeOrganization?.name}
           hasPersonalPortal={ctx.activeOrganization?.hasPersonalPortal}
         />
@@ -353,19 +411,17 @@ function AuthenticatedShell({ children }: Readonly<{ children: ReactNode }>) {
         */}
         <div
           data-slot="sidebar-inset"
-          className={`relative flex w-full flex-1 flex-col bg-background min-w-0 ${
-            isFullBleed ? 'overflow-hidden' : ''
-          }`}
+          className={`relative flex w-full flex-1 flex-col bg-card min-w-0 md:rounded-2xl md:ring-1 md:ring-border ${frame.inset}`}
         >
           <AppTopBar
+            workspace={workspace}
             user={ctx.user}
             hasSidebar={isSettings || isManager}
             isFullBleed={isFullBleed}
             organizationId={ctx.activeOrganization?.id ?? 'no-active-organization'}
             notificationFns={notificationFns}
             getProductUpdatesClient={getProductUpdatesClient}
-            submitBetaFeedback={mayReportBeta ? submitBetaFeedbackFn : undefined}
-            listBetaFeedback={mayReportBeta ? listMyBetaFeedbackFn : undefined}
+            {...feedbackActions}
           />
           {permissions.can('ai.manage') && (
             <Suspense>
@@ -373,21 +429,18 @@ function AuthenticatedShell({ children }: Readonly<{ children: ReactNode }>) {
             </Suspense>
           )}
           {/* The only element that pads a page (PAGE_GUTTER); nothing below adds a second gutter. */}
-          <main
-            className={`min-w-0 flex-1 ${
-              isFullBleed ? 'overflow-hidden' : `overflow-x-clip ${PAGE_GUTTER}`
-            }`}
-          >
+          <main className={`min-w-0 flex-1 ${frame.main}`}>
             {/*
               Keyed by the lane: a padded page and a full-bleed surface are never
               the same page, and without a key React keeps the page's outer
               element and restyles it into the surface, which the browser reports
               as that whole page shifting from its padded box to the full one.
             */}
-            <ShellPresence key={isFullBleed ? 'surface' : 'page'} value>
+            <ShellPresence key={frame.name} value>
               {children}
             </ShellPresence>
           </main>
+          {isManager && <ManagerPhoneNav properties={properties} removed={removed} />}
         </div>
       </SidebarProvider>
     </ViewportHintContext.Provider>

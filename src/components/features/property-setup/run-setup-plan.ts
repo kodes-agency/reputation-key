@@ -28,7 +28,7 @@ export type SetupWriteFns = Readonly<{
   setReplyVoice?: (
     input: Readonly<{
       propertyId: string
-      scope: 'account' | 'property'
+      scope: 'property'
       expectedVersion: number
       voice: NonNullable<import('./setup-plan').PropertySetupPlan['replyVoice']>
     }>,

@@ -8,12 +8,13 @@
 // The form still owns its schema and its `onSubmit`; autosave only decides WHEN
 // `handleSubmit` runs.
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { usePortalDraftAutosave } from './portal-draft-autosave-context'
 import {
   createDraftFormSaveTracker,
   saveDraftForm,
   type DraftFormApi,
+  type DraftFormSaveTracker,
 } from './portal-draft-form-save'
 
 type FieldEvent = Readonly<{ formApi: DraftFormApi }>
@@ -23,16 +24,23 @@ export function usePortalFormAutosave<T extends Readonly<Record<string, unknown>
   initialValues: T,
 ) {
   const autosave = usePortalDraftAutosave()
-  const [tracker] = useState(() => createDraftFormSaveTracker(initialValues))
+  // TanStack follows refreshed defaults only until a change or blur touches
+  // the form. Freeze the same baseline, then advance it on acknowledged saves.
+  const tracker = useRef<DraftFormSaveTracker | null>(null)
 
   return useMemo(
     () => ({
       listeners: {
-        onChange: ({ formApi }: FieldEvent) =>
-          autosave.schedule(key, () => saveDraftForm(formApi, tracker)),
+        onBlur: () => {
+          tracker.current ??= createDraftFormSaveTracker(initialValues)
+        },
+        onChange: ({ formApi }: FieldEvent) => {
+          const baseline = (tracker.current ??= createDraftFormSaveTracker(initialValues))
+          autosave.schedule(key, () => saveDraftForm(formApi, baseline))
+        },
       },
     }),
-    [autosave, key, tracker],
+    [autosave, key, initialValues],
   )
 }
 

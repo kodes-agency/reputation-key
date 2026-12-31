@@ -16,7 +16,7 @@ type Props = Readonly<{
 const TASK_LABEL: Readonly<Record<SetupTaskKind, string>> = {
   displayName: 'Public display name',
   language: 'Reply language',
-  managers: 'Responsible manager',
+  managers: 'Review alerts',
   ai: 'AI features',
   replyVoice: 'Reply voice',
 }
@@ -41,23 +41,14 @@ export function SetupResults({
         entry.ai === 'enable',
     ),
   )
-  const skipped = plan.properties.some(
-    (entry) =>
-      entry.displayName === null ||
-      entry.language === null ||
-      entry.managerIds === null ||
-      entry.ai === null,
-  )
-
   return (
     <section aria-labelledby="setup-results-title" className="flex flex-col gap-5">
       {failed.length === 0 ? (
         <Alert variant="success">
           <AlertTitle id="setup-results-title">Setup saved</AlertTitle>
           <AlertDescription>
-            {skipped
-              ? 'Anything you skipped or that was already set stays visible on each property’s setup checklist.'
-              : 'Every property has its public display name, reply language, responsible manager and AI decision.'}
+            Your answers are saved. Open Setup &amp; guides for each property to see
+            what’s left.
           </AlertDescription>
         </Alert>
       ) : (

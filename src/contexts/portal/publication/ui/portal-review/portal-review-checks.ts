@@ -47,8 +47,15 @@ const PROPERTY_LEVEL_CODES: ReadonlySet<ReviewCheck['code']> = new Set([
   'time_zone',
 ])
 
-const fixerOf = (code: ReviewCheck['code']): ReviewFixer =>
-  PROPERTY_LEVEL_CODES.has(code) ? 'account_admin' : 'portal_managers'
+function fixerOf(check: ReviewCheck, fix: ReviewFixTarget | null): ReviewFixer {
+  if (PROPERTY_LEVEL_CODES.has(check.code)) return 'account_admin'
+  if (fix?.tab === 'page' && fix.section === 'look') return 'account_admin'
+  // A Portal override only applies once the Property has its own wording.
+  if (check.code === 'primary_text' || check.code === 'copied_text') {
+    return check.keys.every(isLinkKey) ? 'portal_managers' : 'account_admin'
+  }
+  return 'portal_managers'
+}
 
 export type ReviewCheckLine = Readonly<{
   id: string
@@ -143,12 +150,31 @@ const PASSED_TITLE: Readonly<Record<ReviewCheck['code'], string>> = {
   primary_text: 'Every required text is written',
   language_packs: 'Every language is ready',
   time_zone: 'The property’s time zone is valid',
+  personal_portal_name_private: 'Staff names stay private',
+  omitted_links: 'Every guest link has an approved address',
   copied_text: 'Every text is written in every language',
+}
+
+const PRIVATE_FIELDS: Record<
+  NonNullable<ReviewCheck['privateField']>,
+  readonly [string, PortalEditorSection]
+> = {
+  wordmark: ['the wordmark', 'look'],
+  heroAlt: ['the photo description', 'look'],
+  title: ['the welcome line', 'welcome'],
+  shortDescription: ['the link preview', 'welcome'],
+  linktreeTitle: ['the guest links heading', 'linktree'],
+  label: ['a link label', 'linktree'],
+  line: ['a link description', 'linktree'],
+  headline: ['the heading', 'welcome'],
+  subline: ['the description', 'welcome'],
+  text: ['the guest wording', 'welcome'],
 }
 
 type Finding = Readonly<{
   title: Phrase
   detail: Phrase | null
+  note?: string
   fix: ReviewFixTarget | null
 }>
 
@@ -211,14 +237,50 @@ function blockedFinding(check: ReviewCheck, context: ReviewCheckContext): Findin
         'The property’s time zone is not valid',
         'Set the property’s time zone in its settings, then publish.',
       )
+    case 'personal_portal_name_private': {
+      const [field, section] = PRIVATE_FIELDS[check.privateField ?? 'text']
+      return finding(
+        'A staff name appears in ' + field,
+        'Remove any word that matches part of the staff name, even if it is an ordinary word.',
+        { tab: 'page', section },
+      )
+    }
+    case 'omitted_links':
     case 'copied_text':
       return warningFinding(check, context)
   }
 }
 
 function warningFinding(check: ReviewCheck, context: ReviewCheckContext): Finding {
+  if (check.code === 'omitted_links') {
+    const labels = check.omittedLabels ?? []
+    const single = labels.length === 1
+    const links = labels.flatMap((label) =>
+      label ? [[quoted(label, context.fallbackLocale)]] : [],
+    )
+    const hidden = labels.length - links.length
+    if (links.length === 0) links.push([plain(single ? 'This link' : 'These links')])
+    else if (hidden) links.push([plain(plural(hidden, 'other link', 'other links'))])
+    return {
+      title: [
+        plain(plural(labels.length, 'guest link', 'guest links') + ' will be left out'),
+      ],
+      detail: [
+        ...joinPhrases(links),
+        plain(single ? ' needs an approved address.' : ' need approved addresses.'),
+      ],
+      note: single
+        ? 'Change the address in Guest links, then publish to include this link.'
+        : 'Change the addresses in Guest links, then publish to include these links.',
+      fix: { tab: 'page', section: 'linktree' },
+    }
+  }
   const { locale, keys } = check
-  const guests = locale === null ? 'Guests' : `${englishLanguage(locale)} guests`
+  const language = locale === null ? null : englishLanguage(locale)
+  const guests = language === null ? 'Guests' : `${language} guests`
+  // Languages lists wording and link labels, but not photo descriptions.
+  const hasPhoto = keys.includes('heroAlt')
+  const photoOnly = hasPhoto && keys.length === 1
   return {
     title: languageTitle(locale, countMissing(keys) + '.'),
     detail: [
@@ -226,8 +288,10 @@ function warningFinding(check: ReviewCheck, context: ReviewCheckContext): Findin
       ...textsPhrase(keys, 'read', context),
       plain(` in ${englishLanguage(context.fallbackLocale)}.`),
     ],
-    // The Languages section lists each gap and links to where it is written.
-    fix: { tab: 'page', section: 'languages' },
+    note: hasPhoto
+      ? `You can still publish. The photo description is in ${PORTAL_EDITOR_SECTION_LABELS.look}. For a shared photo, open Property look. If “Replace photo” has no field for ${language ?? 'this language'}, add it under “Languages offered by default”.`
+      : CAN_PUBLISH_NOTE,
+    fix: { tab: 'page', section: photoOnly ? 'look' : 'languages' },
   }
 }
 
@@ -256,8 +320,8 @@ export function describeReviewCheck(
     id,
     status: check.status,
     ...found,
-    fixer: fixerOf(check.code),
-    note: check.status === 'warning' ? CAN_PUBLISH_NOTE : null,
+    fixer: fixerOf(check, found.fix),
+    note: found.note ?? null,
   }
 }
 

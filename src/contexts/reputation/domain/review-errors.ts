@@ -39,3 +39,6 @@ export const reviewError = createErrorFactory<ReviewError['_tag'], ReviewError['
 
 export const isReviewError = (e: unknown): e is ReviewError =>
   typeof e === 'object' && e !== null && (e as ReviewError)._tag === 'ReviewError'
+
+export const STALE_AI_RESTORE =
+  'This AI reply is no longer current. Edit the wording before publishing it again.'

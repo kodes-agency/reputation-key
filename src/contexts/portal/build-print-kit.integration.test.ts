@@ -41,6 +41,16 @@ async function wire(country: string | null = null, address: string = ADDRESS) {
   }))
   const logger = { warn: vi.fn(), info: vi.fn() }
   const useCases = buildPortalPrintKit({
+    portalTokenRepo: {
+      findResolvableSummaryForPortal: async () => ({
+        version: 1,
+        issuedAt: new Date('2026-10-01T10:00:00Z'),
+        issuedBy: null,
+        gracePeriodEnds: null,
+        hasPublishedAccessArtifact: true,
+        addressKeyVersion: 1,
+      }),
+    },
     portalRepo,
     staffPublicApi: {
       getAccessiblePropertyIds: async () => null,

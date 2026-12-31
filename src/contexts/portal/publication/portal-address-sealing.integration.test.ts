@@ -175,12 +175,14 @@ describe.sequential('issuing a code (real PostgreSQL, two tenants)', () => {
     expect(Object.keys(issued).sort()).toEqual([
       'addressRecoverable',
       'issuedAt',
+      'portalRevision',
       'publicUrl',
       'publicUrls',
       'rawToken',
       'tokenIdentifier',
       'version',
     ])
+    expect(issued.portalRevision).toBe(NEXT_REVISION.getTime())
     expect(issued.publicUrl).toBe(issued.publicUrls.qr)
     const [token] = await tokensOf(portal)
     expect(token).toMatchObject({
@@ -311,12 +313,14 @@ describe.sequential('replacing a code (real PostgreSQL, two tenants)', () => {
     expect(Object.keys(rotated).sort()).toEqual([
       'addressRecoverable',
       'gracePeriodEnds',
+      'portalRevision',
       'publicUrl',
       'publicUrls',
       'rawToken',
       'tokenIdentifier',
       'version',
     ])
+    expect(rotated.portalRevision).toBe((await revisionOf(portal))?.getTime())
     expect(rotated.publicUrls.direct).toBe(`https://example.test/p/${rotated.rawToken}`)
     expect(rotated.publicUrls.nfc).toMatch(
       /^https:\/\/ap\.example\.test\/p\/[0-9A-Z]{20}$/u,

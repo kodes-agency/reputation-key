@@ -35,11 +35,26 @@ export type PortalReviewReader = (args: {
 
 /** `publishPortalsChanges`, as a route hands it in. */
 export type PublishPortalsAction = Action<
-  { data: { portals: { portalId: string; reviewedDigest: string }[] } },
+  {
+    data: {
+      portals: { portalId: string; reviewedDigest: string; reviewedActivation?: number }[]
+    }
+  },
   PublishPortalsChangesResult
 >
 
 type Outcome = PublishPortalsChangesResult[number]
+type Ready = Extract<BatchEntry, { kind: 'ready' }>
+
+function sameReview(previous: Ready, current: Ready): boolean {
+  return (
+    current.version === previous.version &&
+    current.reviewDigest === previous.reviewDigest &&
+    // Omitted links are outside the digest. A changed warning needs a new choice.
+    current.mix.omissionWarning === previous.mix.omissionWarning &&
+    current.reviewedActivation === previous.reviewedActivation
+  )
+}
 
 /** How many reviews are read at once: a review reads several tables, and a Property may have fifty portals. */
 const REVIEW_CONCURRENCY = 4
@@ -56,7 +71,7 @@ export type DoneRun = RunRecord<Outcome> &
   }>
 
 export type BatchPhase =
-  | Readonly<{ status: 'reviewing' }>
+  | Readonly<{ status: 'reviewing'; previous?: DoneRun }>
   /**
    * A request is in flight. On a retry `previous` is what the run before it
    * showed, which stays on screen with the retried portals marked in progress.
@@ -82,7 +97,13 @@ export function usePropertyLookBatch({
   publishPortals,
 }: Args) {
   const ids = useMemo(() => live.map((row) => row.portalId), [live])
+  const [run, setRun] = useState<BatchPhase>({ status: 'reviewing' })
   const reviews = useQuery({
+    // Keep the reviewed inputs pinned during a run. Reconciliation checks the
+    // current draft separately and never upgrades the user's selection.
+    enabled: run.status === 'reviewing',
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     queryKey: portalKeys.lookReviewOf(propertyId, ids.join(',')),
     queryFn: () =>
       mapWithConcurrency(ids, REVIEW_CONCURRENCY, async (portalId) => {
@@ -95,15 +116,15 @@ export function usePropertyLookBatch({
       }),
     // A review is a decision about what to publish: read it again every time the
     // dialog opens, and never show the one from the last opening.
-    staleTime: 0,
+    staleTime: Infinity,
     gcTime: 0,
   })
-  // What the manager chose for a portal: left out (true) or ticked (false). A
-  // portal not in here follows where it starts: ticked, unless it also carries
-  // other draft edits. A choice stays put when a review is read again.
-  const [choices, setChoices] = useState<ReadonlyMap<string, boolean>>(() => new Map())
-  const [run, setRun] = useState<BatchPhase>({ status: 'reviewing' })
-  const order = useMemo(() => live.map((row) => row.portalId), [live])
+  // A tick approves this particular review. An explicit exclusion (null)
+  // stays in force even if the draft changes while the dialog is open.
+  const [choices, setChoices] = useState<ReadonlyMap<string, Ready | null>>(
+    () => new Map(),
+  )
+  const order = ids
 
   const rows: readonly BatchRow[] | null = useMemo(() => {
     if (reviews.data === undefined) return null
@@ -118,30 +139,35 @@ export function usePropertyLookBatch({
     () =>
       new Set(
         (rows ?? [])
-          .filter((item) => item.entry.kind === 'ready')
-          .filter((item) => choices.get(item.row.portalId) ?? startsLeftOut(item.entry))
+          .filter(({ row, entry }) => {
+            if (entry.kind !== 'ready') return false
+            const choice = choices.get(row.portalId)
+            if (choice === undefined) return startsLeftOut(entry)
+            return choice === null || !sameReview(choice, entry)
+          })
           .map((item) => item.row.portalId),
       ),
     [rows, choices],
   )
 
-  const toggle = (portalId: string) => {
-    const isLeftOut = leftOut.has(portalId)
-    setChoices((current) => new Map(current).set(portalId, !isLeftOut))
-  }
-
   /** The digest each ready portal was reviewed at: a publish is held to it. */
-  const reviewedDigestOf = useMemo(
+  const reviewedEntryOf = useMemo(
     () =>
       new Map(
         (rows ?? []).flatMap((item) =>
-          item.entry.kind === 'ready'
-            ? [[item.row.portalId, item.entry.reviewDigest] as const]
-            : [],
+          item.entry.kind === 'ready' ? [[item.row.portalId, item.entry] as const] : [],
         ),
       ),
     [rows],
   )
+
+  const toggle = (portalId: string) => {
+    const review = reviewedEntryOf.get(portalId)
+    if (!review) return
+    setChoices((current) =>
+      new Map(current).set(portalId, leftOut.has(portalId) ? review : null),
+    )
+  }
 
   const send = async (
     sending: readonly string[],
@@ -156,7 +182,12 @@ export function usePropertyLookBatch({
           data: {
             portals: batch.map((portalId) => ({
               portalId,
-              reviewedDigest: reviewedDigestOf.get(portalId) ?? '',
+              reviewedDigest: reviewedEntryOf.get(portalId)?.reviewDigest ?? '',
+              ...(reviewedEntryOf.get(portalId)?.reviewedActivation !== undefined
+                ? {
+                    reviewedActivation: reviewedEntryOf.get(portalId)?.reviewedActivation,
+                  }
+                : {}),
             })),
           },
         }),
@@ -189,15 +220,51 @@ export function usePropertyLookBatch({
             !run.unconfirmed.includes(id) && !run.outcomes.some((o) => o.portalId === id),
         ).length
 
+  // A dropped reply does not tell us which publications committed. Read
+  // again before offering another publication. Carry forward a tick only if
+  // we can prove it is for the same pending draft and live activation.
+  const recheck = async () => {
+    if (run.status !== 'done') return
+    const checked = await reviews.refetch()
+    if (!checked.isSuccess) return
+    const reconciled = new Map<string, Ready | null>()
+    for (const { portalId, review } of checked.data) {
+      const previous = reviewedEntryOf.get(portalId)
+      const current = batchEntryOf(review)
+      const keep =
+        retryable.includes(portalId) &&
+        previous !== undefined &&
+        current.kind === 'ready' &&
+        sameReview(previous, current) &&
+        !startsLeftOut(current)
+      reconciled.set(portalId, keep ? current : null)
+    }
+    setChoices(reconciled)
+    setRun({ status: 'reviewing', previous: run })
+  }
+  const publish = async () => {
+    if (run.status !== 'reviewing' || reviews.isFetching) return
+    const previous = run.previous ?? null
+    // Keep confirmed results. The refreshed list already explains everything
+    // else, including a timed-out portal found to be up to date.
+    const outcomes = previous?.outcomes.filter((item) => item.outcome !== 'failed') ?? []
+    await send(
+      publishable,
+      { attempted: outcomes.map((item) => item.portalId), outcomes },
+      previous,
+    )
+  }
   return {
     rows,
     leftOut,
     toggle,
+    hasChoices: choices.size > 0,
     run,
     publishable,
     retryable,
     untried,
-    publish: () => send(publishable, { attempted: [], outcomes: [] }, null),
-    retry: () => (run.status === 'done' ? send(retryable, run, run) : Promise.resolve()),
+    publish,
+    recheck,
+    checking: reviews.isFetching,
   }
 }

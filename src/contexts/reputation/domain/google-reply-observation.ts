@@ -76,6 +76,8 @@ export type PreviousGoogleReplyObservation = Readonly<{
   normalizedDigest: string | null
   sourceEpoch: number
   materialReviewRevision: number
+  /** The returning Review's erased head recorded an actual Google reply deletion. */
+  erasedDeletion?: boolean
 }>
 
 export type GoogleReplyPublicationCandidate = Readonly<{
@@ -187,7 +189,13 @@ function decideObservationChange(
     previous.sourceEpoch !== scope.sourceEpoch ||
     previous.materialReviewRevision !== scope.materialReviewRevision
   if (outOfScope) return observed.state === 'live' ? 'added' : 'unchanged'
-  if (previous.state === 'live' && observed.state === 'absent') return 'deleted'
+  // Replacing an erased head invalidates its pending delivery. Carry the
+  // deletion to the new head only while the same answer remains absent.
+  if (
+    observed.state === 'absent' &&
+    (previous.state === 'live' || previous.erasedDeletion)
+  )
+    return 'deleted'
   if (previous.state === 'absent' && observed.state === 'live') return 'added'
   if (
     observed.state === 'live' &&

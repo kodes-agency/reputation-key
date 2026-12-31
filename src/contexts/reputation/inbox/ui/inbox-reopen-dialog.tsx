@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useInboxDialogError } from './use-inbox-dialog-error'
 import { Button } from '#/components/ui/button'
 import { FormErrorBanner } from '#/components/forms/form-error-banner'
 import {
@@ -21,6 +22,7 @@ import {
 } from '#/components/ui/select'
 import { Textarea } from '#/components/ui/textarea'
 import type { ManualReopenReason } from '#/contexts/reputation/public-api'
+import { guardInboxEditorEscape } from './page/use-inbox-keyboard-shortcuts'
 
 export type InboxReopenDecision = Readonly<{
   reason: ManualReopenReason
@@ -63,14 +65,23 @@ export function InboxReopenDialog({
   const [internalOpen, setInternalOpen] = useState(false)
   const [reason, setReason] = useState<ManualReopenReason | ''>('')
   const [explanation, setExplanation] = useState('')
-  const [refusal, setRefusal] = useState<unknown>(null)
   const effectiveOpen = open ?? internalOpen
+  const confirmButton = useRef<HTMLButtonElement>(null)
+  const { refusal, clear, report } = useInboxDialogError(
+    effectiveOpen,
+    'Couldn’t confirm reopening. Check the original item before trying again.',
+  )
+  // The disabled submit button lost focus while saving. Restore the enabled
+  // action on refusal, as ConfirmationDialog does, so Tab can move again.
+  useEffect(() => {
+    if (effectiveOpen && !pending && refusal !== null) confirmButton.current?.focus()
+  }, [effectiveOpen, pending, refusal])
   const changeOpen = (next: boolean) => {
     if (open === undefined) setInternalOpen(next)
     if (!next) {
       setReason('')
       setExplanation('')
-      setRefusal(null)
+      clear()
     }
     onOpenChange?.(next)
   }
@@ -82,14 +93,14 @@ export function InboxReopenDialog({
   // stays open with the reason in view instead of leaking the rejection.
   const submit = async () => {
     if (!canConfirm) return
-    setRefusal(null)
+    clear()
     try {
       await onConfirm({
         reason,
         explanation: reason === 'other' ? otherExplanation : null,
       })
     } catch (error) {
-      setRefusal(error)
+      report(error)
       return
     }
     changeOpen(false)
@@ -111,7 +122,7 @@ export function InboxReopenDialog({
           keeps the pane's only control whose accessible name is exactly `Close`
           out of the DOM, the name `inbox-triage.spec.ts:85` and `:222` assert a
           count of zero for. Escape and the overlay still dismiss. */}
-      <DialogContent showCloseButton={false}>
+      <DialogContent showCloseButton={false} onEscapeKeyDown={guardInboxEditorEscape}>
         <DialogHeader>
           <DialogTitle>
             {itemCount === 1 ? 'Reopen work' : `Reopen ${itemCount} items`}
@@ -176,7 +187,13 @@ export function InboxReopenDialog({
           {/* No class on either button: both are 44 px below `md`. The same markup is the list's bulk-reopen
               dialog (`inbox-bulk-actions.tsx`). */}
           <DialogCancel />
-          <Button type="button" onClick={submit} pending={pending} disabled={!canConfirm}>
+          <Button
+            ref={confirmButton}
+            type="button"
+            onClick={submit}
+            pending={pending}
+            disabled={!canConfirm}
+          >
             Reopen
           </Button>
         </DialogFooter>

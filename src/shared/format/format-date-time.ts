@@ -1,3 +1,11 @@
+/** A personal date, including the preview of the account’s locale and time zone. */
+export function formatPersonalDate(
+  value: Date,
+  { locale, timeZone }: Readonly<{ locale: string; timeZone: string }>,
+): string {
+  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone }).format(value)
+}
+
 /**
  * Date-plus-time text that is byte-identical across JavaScript engines.
  *
@@ -14,9 +22,7 @@ export function formatDateTime(
   options: Readonly<{ locale: string; timeZone: string; timeZoneName?: boolean }>,
 ): string {
   const { locale, timeZone } = options
-  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone }).format(
-    value,
-  )
+  const date = formatPersonalDate(value, options)
   const time = new Intl.DateTimeFormat(locale, {
     hour: 'numeric',
     minute: '2-digit',

@@ -1,4 +1,3 @@
-import { cn } from '#/shared/class-names/utils'
 import { useIsMobile } from '#/components/hooks/use-mobile'
 import { InboxActiveFilters } from '#/contexts/reputation/inbox/ui/page/inbox-active-filters'
 import { InboxListHeader } from '#/contexts/reputation/inbox/ui/page/inbox-list-header'
@@ -24,13 +23,18 @@ import {
   InboxListSkeleton,
 } from '#/contexts/reputation/inbox/ui/page/inbox-list-states'
 import type { InboxCurrentUser } from '#/contexts/reputation/inbox/ui/inbox-case-toolbar-props'
+import type { ReviewSetUnavailable } from './page/inbox-search-schema'
 import { InboxListRow } from '#/contexts/reputation/inbox/ui/page/inbox-list-row'
 
 export interface InboxListPanelProps {
+  compactRows?: boolean
+  onCompactRowsChange?: (compact: boolean) => void
   queue: InboxQueue
   /** Reply stages are available; without them the reply queue reads "Open". */
   hasReplyStages: boolean
   queueLabel: string
+  finding?: ReactNode
+  notice?: ReactNode
   scopeLabel: string
   /** The header's scope control, when the scope can be changed from the list. */
   scopeControl?: ReactNode
@@ -46,12 +50,7 @@ export interface InboxListPanelProps {
   selectedIds: readonly string[]
   activeItemId: string | undefined
   isLoading: boolean
-  /**
-   * The rows shown are the previous list's, kept while this one loads: dimmed,
-   * their count and "load more" not quoted.
-   */
-  isRefreshing?: boolean
-  error: string | null
+  error: string | ReviewSetUnavailable | null
   onRetry: () => void
   /** Try again is reading; the error panel stays, its button busy. */
   isRetrying?: boolean
@@ -99,9 +98,7 @@ function renderListContent(props: InboxListPanelProps): ReactNode {
       />
     )
   }
-  // Kept rows are the previous list's. An empty previous list is no answer for
-  // this one, so it gives way to the skeleton rather than say "no matches".
-  if (props.isLoading || (props.isRefreshing && props.items.length === 0)) {
+  if (props.isLoading) {
     return <InboxListSkeleton />
   }
   if (props.items.length === 0) {
@@ -118,6 +115,8 @@ function renderListContent(props: InboxListPanelProps): ReactNode {
   }
   return (
     <InboxList
+      finding={!!props.finding}
+      compactRows={props.compactRows ?? false}
       items={props.items}
       selectedIds={props.selectedIds}
       activeItemId={props.activeItemId}
@@ -175,7 +174,6 @@ export function InboxListPanel(props: InboxListPanelProps) {
     items,
     selectedIds,
     isLoading,
-    isRefreshing = false,
     nextCursor,
     loadAction,
     listRef,
@@ -205,6 +203,9 @@ export function InboxListPanel(props: InboxListPanelProps) {
       className="flex h-full flex-col overflow-hidden border-r max-md:border-r-0"
     >
       <InboxListHeader
+        compactRows={props.compactRows ?? false}
+        onCompactRowsChange={props.onCompactRowsChange}
+        finding={props.finding}
         queueLabel={queueLabel}
         scopeLabel={scopeLabel}
         scopeControl={scopeControl}
@@ -216,7 +217,7 @@ export function InboxListPanel(props: InboxListPanelProps) {
         filters={filters}
         onFiltersChange={onFiltersChange}
         sort={sort}
-        isLoading={isLoading || isRefreshing}
+        isLoading={isLoading}
         onSortChange={onSortChange}
         onClearFilters={onClearFilters}
         onStartSelection={onStartSelection}
@@ -250,18 +251,17 @@ export function InboxListPanel(props: InboxListPanelProps) {
       )}
       <div
         ref={listRef}
-        aria-busy={isRefreshing}
-        className={cn(
-          'min-h-0 flex-1 overflow-y-auto transition-opacity motion-reduce:transition-none',
-          isRefreshing && 'opacity-60',
-        )}
+        tabIndex={-1}
+        aria-busy={isLoading}
+        className="min-h-0 flex-1 overflow-y-auto"
       >
+        {props.notice && <div className="p-3">{props.notice}</div>}
         {renderListContent(props)}
         <InboxLoadMore
           nextCursor={nextCursor}
           loadedCount={items.length}
           totalCount={totalCount}
-          isLoading={isLoading || isRefreshing}
+          isLoading={isLoading}
           loadAction={loadAction}
           onLoadMore={onLoadMore}
         />
@@ -271,10 +271,12 @@ export function InboxListPanel(props: InboxListPanelProps) {
 }
 
 export function InboxList({
+  finding,
   items,
   selectedIds,
   activeItemId,
   selectionMode = false,
+  compactRows = false,
   allProperties = false,
   assignmentOptions = [],
   currentUser,
@@ -282,10 +284,12 @@ export function InboxList({
   onToggleSelect,
   onRowClick,
 }: Readonly<{
+  finding?: boolean
   items: ReadonlyArray<InboxItem>
   selectedIds: ReadonlyArray<string>
   activeItemId: string | undefined
   selectionMode?: boolean
+  compactRows?: boolean
   allProperties?: boolean
   assignmentOptions?: ReadonlyArray<InboxAssignmentOption>
   currentUser?: InboxCurrentUser
@@ -300,6 +304,8 @@ export function InboxList({
       {items.map((item) => (
         <InboxListRow
           key={item.id}
+          finding={finding}
+          compactRows={compactRows}
           item={item}
           isChecked={selectedSet.has(item.id)}
           isActive={activeItemId === item.id}

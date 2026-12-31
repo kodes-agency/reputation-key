@@ -6,6 +6,7 @@ import { withRole } from '../../../../../.storybook/AuthedRouterDecorator'
 import { mockAction } from '../../../../../.storybook/mocks/mock-action'
 import { unhandledRejectionsDuring } from '../../../../../.storybook/play-helpers'
 import { InvitationTable } from './invitation-table'
+import { StaffDirectory } from '../../staff/ui/people/team-directory'
 import { MemberTable } from './member-table'
 
 /**
@@ -329,5 +330,34 @@ export const RefusedMemberRemoval: Story = {
     expect(memberRefusals).toHaveLength(1)
     expect(unhandled).toEqual([])
     expect(page.getAllByRole('alert')).toHaveLength(1)
+  },
+}
+
+export const StaffProperties: Story = {
+  render: () => (
+    <StaffDirectory
+      properties={[
+        {
+          id: 'p1',
+          name: 'Harbor',
+          members: [
+            { access: 'active', portalId: 'p' },
+            { access: 'invited', portalId: 'q' },
+          ],
+        },
+        { id: 'p2', name: 'Deck', members: [] },
+        { id: 'p3', name: 'Annex' },
+      ]}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement)
+    expect(body.getByRole('link', { name: /Harbor/ })).toHaveAttribute(
+      'href',
+      '/properties/p1/people',
+    )
+    expect(body.getByText('2 staff · 1 not joined')).toBeVisible()
+    expect(body.getAllByText('No staff yet')).toHaveLength(1)
+    expect(body.getByRole('link', { name: 'Annex' })).toBeVisible()
   },
 }

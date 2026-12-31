@@ -9,6 +9,7 @@ import { describe, it, expect } from 'vitest'
 import { googleConnectionId } from '#/shared/domain/ids'
 import { unregisteredFact } from '#/shared/testing/unregistered-fact'
 import { integrationGoogleAccountConnected } from '../domain/events'
+import { seedConnectionOwner } from './google-connection.test-fixtures'
 import { isUniqueViolationError } from './google-connection-repository.port.server'
 import {
   CONN_ID,
@@ -17,6 +18,7 @@ import {
   NOW,
   ORG_ID,
   connect,
+  db,
   connectedEvent,
   connectionRow,
   disconnectedEvent,
@@ -47,6 +49,45 @@ const exchangeAttempt = (columns: string) =>
   )
 
 describe.sequential('integrationCommandStore (integration)', () => {
+  it.each(['new', 'reconnect'])(
+    'refuses a delayed %s callback after its admin was demoted',
+    async (mode) => {
+      const store = newStore()
+      await seedConnectionOwner(db, ORG_ID, 'other-owner-intcmd')
+      if (mode === 'reconnect') await connect(store, { status: 'reauth_required' })
+      await prepareExchangeAttempt()
+      const command = reconnectCommand()
+      await testPool().query(
+        `UPDATE member SET role = 'admin' WHERE "organizationId" = $1 AND "userId" = $2`,
+        [ORG_ID, INITIATOR_ID],
+      )
+      try {
+        await expectIntegrationError(
+          mode === 'new'
+            ? store.connectGoogleAccount({
+                connection: makeConnection(),
+                exchangeAttemptId: EXCHANGE_ATTEMPT_ID,
+                event: command.event,
+              })
+            : store.reconnectGoogleAccount({
+                ...command,
+                exchangeAttemptId: EXCHANGE_ATTEMPT_ID,
+              }),
+          'forbidden',
+        )
+        expect(await connectionRow('status')).toEqual(
+          mode === 'new' ? [] : [{ status: 'reauth_required' }],
+        )
+        expect(await outboxFacts(CONNECTED, command.event.eventId)).toHaveLength(0)
+      } finally {
+        await testPool().query(
+          `UPDATE member SET role = 'owner' WHERE "organizationId" = $1 AND "userId" = $2`,
+          [ORG_ID, INITIATOR_ID],
+        )
+      }
+    },
+  )
+
   it('connectGoogleAccount commits the connection + connected fact in one transaction', async () => {
     const event = connectedEvent()
 
@@ -306,6 +347,7 @@ describe.sequential('integrationCommandStore (integration)', () => {
           connectionId: CONN_ID,
           organizationId: ORG_ID,
           cause: 'provider_revoked',
+          throughLifecycleVersion: 5,
           occurredAt: NOW.toISOString(),
           correlationId: null,
         },

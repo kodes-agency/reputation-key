@@ -14,7 +14,13 @@ import {
   lockPublicationProperty,
   propertyAdmitsCycle,
 } from '../publication/publication-property-admission.server'
-import { cancelUnclaimablePublication } from '../publication/unclaimable-publication.server'
+import {
+  cancelUnclaimablePublication,
+  type UnclaimableCause,
+} from '../publication/unclaimable-publication.server'
+import { permitsReplyPublication } from '../publication/google-reply-observation-fence.server'
+import { publicationHead } from '../publication/google-reply-publication-candidate.server'
+import type { GoogleReplyObservationHeadFence } from '../publication/google-reply-observation-store.port.server'
 import { trace } from '#/shared/observability/trace'
 import type { Tx } from '#/shared/outbox/commit'
 import type { ReplyScopeEffects } from '#/shared/db/reply-scope-effects'
@@ -47,15 +53,7 @@ export type LockedReplyTruthScope = Readonly<{
     materialReviewRevision: number
     sourceContentState: string
   }>
-  head: Readonly<{
-    observationRevision: number
-    sourceEpoch: number
-    materialReviewRevision: number
-    state: string
-    source: string
-    contentState: string
-    observedAt: Date
-  }> | null
+  head: (GoogleReplyObservationHeadFence & { contentState: string }) | null
 }>
 
 export async function lockCurrentReplyTruthScope(
@@ -71,7 +69,7 @@ export async function lockCurrentReplyTruthScope(
   if (!review) return null
 
   const headRows = await lockCurrentReplyTruthHead(tx, input)
-  return { review, head: headRows[0] ?? null }
+  return { review, head: await publicationHead(tx, input, headRows[0]) }
 }
 
 function authorizationScope(reply: Reply, attempt: PublicationAttemptStart) {
@@ -275,10 +273,7 @@ export function claimReplyPublication(
         if (!locked) return null
         const { checks, current, scope, authorization } = locked
         let at = locked.at
-        const cancel = (
-          cause: 'policy' | 'ai_draft_withdrawn' | 'source_changed',
-          details?: unknown,
-        ) =>
+        const cancel = (cause: UnclaimableCause, details?: unknown) =>
           cancelUnclaimablePublication(
             writer,
             tx,
@@ -316,6 +311,9 @@ export function claimReplyPublication(
         if ((head?.observationRevision ?? 0) !== authorization.baseObservationRevision) {
           return null
         }
+        // A cycle authorized before ownership was checked can name the
+        // unchanged revision of somebody else's live reply.
+        if (!permitsReplyPublication(head, reply.id)) return cancel('provider_truth')
         if (checks && current) {
           const check = await claimProblem(tx, checks, current, authorization)
           at = check.at

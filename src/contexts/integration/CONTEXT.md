@@ -71,6 +71,20 @@ Property-deletion cancels, per-scope and per-request inspection and the
 operator request cancel were removed as unused; `property_deleted` stays a
 stored outcome.
 
+Connecting or reauthorizing locks the initiator’s current AccountAdmin
+membership before writing the grant. A departure or revocation records the
+fenced lifecycle version on the reauthorization fact. Delayed delivery and
+retries cancel imports and delete discovery records only through that version,
+even when another admin has since reauthorized. Connector departure and
+provider revocation use the same recovery guidance whichever worker finishes first.
+Removal cleanup still sweeps imports when the user has rejoined, including
+work on a different admin's grant. Each batch preserves only work authorized
+under the current admin's permission version. Scrubbed items cannot fence a
+new import that still has other items in progress.
+Reconciled successes keep their destination Property link.
+Discovery holds the scope lock through publication. User cleanup keeps
+references only for a current admin's active permission version.
+
 The earlier import tables (`gbp_import_requests`, `gbp_import_request_items`
 and `gbp_import_sagas`) are gone; history in them was not copied.
 The public-command acceptance and recovery suites in
@@ -99,7 +113,11 @@ reconstructs the frozen vector for item reads. An effect holds its item claim
 lock and a root key-share lock, allowing sibling claims and effects to proceed.
 Transitions serialize on a root no-key-update lock before the item lock; closure
 locks roots for update before connections, so the nested Property effect can
-finish its connection authority check while closure waits.
+finish its connection authority check while closure waits. Inside that Property
+transaction and during discovery publication, lock the initiating admin's
+membership, the connection and then the frozen permission version. A
+demotion can hold the permission row first while granting Property access.
+The final lock uses NOWAIT so a busy row releases the transaction for retry.
 
 `imports/import-completion.server.ts` owns every terminal transition,
 including lifecycle and isolated restore. It locks the import and then the item
@@ -107,6 +125,13 @@ before reading the Property receipt through Property's transaction-aware API,
 fixes Review's history cutoff before success, scrubs routing state and starts
 the import's retention clock once its last item is terminal, in that
 transaction. Receipt failures leave the recovery appointment intact.
+Completion rechecks the grant before storing a policy denial or access change.
+An importer who rejoins before delivery gets the same reconnect guidance from
+either departure handler or the worker. Explicit cancellation and isolated
+restore keep their own outcomes. Revocation cleanup targets only items covered by its original lifecycle
+cutoff. A newer active grant changes their outcome to `authorization_changed`.
+After a failure the connection identifier is scrubbed. Progress offers both a
+connection check and a fresh import in case access has already been restored.
 
 Three independent `property.google_binding.changed` consumers initialize the
 conditional public name, assert notification subscription desired state, and admit
@@ -186,6 +211,10 @@ that section's rules:
   executor and adapter and the subscription management, backfill and daily
   reconciliation. Its authorization authority comes from the review-sync runtime,
   which is built first.
+- `connections/connection-usage.server.ts` matches the caller's visible properties
+  to Google accounts in the same organization. Settings shows the property name
+  and binding state without exposing provider keys. A removed property whose
+  Google link was disconnected is left out until it is restored.
 - `connections/ui/` holds the connect button, the account selector and the settings
   connection row with their stories and tests.
 - `imports/import-runtime.server.ts` builds the import lifecycle, item processor,

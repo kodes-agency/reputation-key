@@ -35,14 +35,14 @@ export function PropertyRemoveDialog({
       trigger={
         <ConfirmationTrigger tone="destructive" disabled={disabled}>
           <Trash2 aria-hidden="true" />
-          Remove from workspace
+          Remove property
         </ConfirmationTrigger>
       }
       title={`Remove ${propertyName} from your workspace?`}
       // Deliberately explicit that this is not destruction. Calling it "delete"
       // while a 30-day restore window is running would be a lie the operator
       // only discovers when they go looking for data they thought was gone.
-      description="It leaves your property list and navigation, and its Google connection is disconnected so no further reviews or reports are collected. Nothing is deleted — reviews, settings and history are retained, and you can restore it from the Removed list for 30 days."
+      description="The property moves to Removed and disconnects from Google. Guest pages and new Google work stop. You have 30 days to restore your settings and history. Your other properties stay connected."
       cancelLabel="Keep property"
       confirmLabel="Remove property"
       pendingLabel="Removing…"
@@ -75,7 +75,7 @@ export function PropertyArchiveDialog({
         </ConfirmationTrigger>
       }
       title={`Archive ${propertyName}?`}
-      description="Guests and new provider work will pause. Retained settings, reviews, manager work, metrics, and identifiers stay in place, and you have 30 days to restore the Property yourself."
+      description="Guest pages, publishing and new Google work pause. This keeps your settings, history and existing Google connection. You can restore the property from Removed within 30 days."
       cancelLabel="Keep property active"
       confirmLabel="Archive property"
       pendingLabel="Archiving…"
@@ -107,11 +107,13 @@ export function PropertyArchiveDialog({
 export function PropertyRestoreDialog({
   propertyId,
   propertyName,
+  googleLinked,
   action,
   disabled,
 }: Readonly<{
   propertyId: string
   propertyName: string
+  googleLinked: boolean
   action: TargetLifecycleAction
   disabled: boolean
 }>) {
@@ -124,7 +126,11 @@ export function PropertyRestoreDialog({
         </Button>
       }
       title={`Restore ${propertyName}?`}
-      description="Current Responsible Manager, Data Cell, and Google binding readiness will be checked again. If Google needs reconnection, the Property will restore without silently restarting provider work."
+      description={
+        googleLinked
+          ? 'The property returns to your workspace with its settings and history. We’ll check the review alert recipients and Google connection again.'
+          : 'The property returns with its settings and history. You’ll need to reconnect Google before new reviews can arrive.'
+      }
       cancelLabel="Keep archived"
       confirmLabel="Restore property"
       pendingLabel="Restoring…"

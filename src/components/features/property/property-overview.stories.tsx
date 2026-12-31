@@ -1,4 +1,4 @@
-// Dashboard → Overview. Four rows, one screen, no charts.
+// Dashboard → Overview. Daily brief, current priorities and review totals.
 //
 // The four states the redesign requires of every dashboard page (ready, week
 // one, filling in, unavailable) are stories here, at 1440 and 390 px. Week one
@@ -7,7 +7,11 @@
 // them. The rule these stories enforce is row 12 — a number where there is one,
 // otherwise one sentence and one action, never a dash.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, userEvent, within } from 'storybook/test'
+import { useRef } from 'react'
+import { useSuspenseQuery } from '@tanstack/react-query'
+import { dashboardKeys } from '#/shared/queries/query-keys'
+import { briefRefreshFailed } from '#/contexts/reporting/property-overview/ui/brief-dashboard'
 import {
   AuthedRouterDecorator,
   withRole,
@@ -46,7 +50,7 @@ import {
 } from '../../../contexts/reporting/property-overview/ui/property-dashboard-stories-data'
 
 /**
- * The dashboard property under a real UUID, as every property has: Guest voice keys and
+ * The dashboard property under a real UUID, as every property has: Customer voice keys and
  * checks its reads by that id (and the fixtures' Inbox links name it), so an id of
  * another shape is never trusted and the row would stay on its loading line.
  */
@@ -102,7 +106,7 @@ const answering = (page: unknown): OverviewGuestVoiceServerFns => ({
   getGuestVoice: async () => page,
 })
 
-const aiReady = answering(READY)
+const aiReady = answering({ ...READY, dailyConcern: null })
 const aiOff = answering({ contract: READY.contract, status: 'disabled' })
 const aiPreparing = answering(CHECK_IN_PREPARING)
 const aiSearchDenied = answering(SEARCH_DENIED)
@@ -110,16 +114,16 @@ const aiFailing: OverviewGuestVoiceServerFns = {
   // Thrown when called: a rejection built at module scope would be unhandled before any
   // story mounts, failing whichever story ran first.
   getGuestVoice: async () => {
-    throw new Error('Guest voice unavailable')
+    throw new Error('Customer voice unavailable')
   },
 }
 
 /**
- * The Guest voice row, named by its heading. Taken once the row has settled: the loading
+ * The Customer voice row, named by its heading. Taken once the row has settled: the loading
  * row is another element, so a row taken before the answer goes stale.
  */
 const guestVoiceRow = (canvasElement: HTMLElement) =>
-  within(within(canvasElement).getByRole('region', { name: 'Guest voice' }))
+  within(within(canvasElement).getByRole('region', { name: 'Customer voice' }))
 
 /** The row's coverage line: dates, comments assessed, pending and unavailable. */
 const coverageLine = (canvasElement: HTMLElement) =>
@@ -195,13 +199,13 @@ type Story = StoryObj<typeof PropertyOverview>
 export const Ready: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    expect(canvas.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible()
+    expect(canvas.getByRole('heading', { name: 'Daily brief', level: 1 })).toBeVisible()
 
     // Four rows, in order, each a real heading rather than an uppercase eyebrow.
     for (const heading of [
-      'Needs attention',
-      'How you are doing',
-      'Guest voice',
+      'Next actions',
+      'Performance',
+      'Customer voice',
       'Latest reviews',
     ]) {
       expect(canvas.getByRole('heading', { name: heading, level: 2 })).toBeVisible()
@@ -259,8 +263,8 @@ export const Ready: Story = {
       }),
     ).toBeVisible()
 
-    // The Guest voice row: the first serious group opens its own detail, then the
-    // coverage line, the page's first finding and the reader's current Inbox search.
+    // The Customer voice row: the first serious group opens its own detail, then the
+    // coverage line and the page's first finding with its own detail.
     expect(await canvas.findByText(firstLineOf(READY))).toBeVisible()
     const voice = guestVoiceRow(canvasElement)
     const lead = voice.getByRole('link', { name: / · \d+ reviews?$/u })
@@ -270,7 +274,7 @@ export const Ready: Story = {
       '132 of 132 comments assessed · 0 pending · 0 unavailable',
     )
     expect(
-      voice.getByRole('link', { name: /^Complaints: .*; search the Inbox$/u }),
+      voice.getByRole('link', { name: /^Complaints: .*; open Customer voice$/u }),
     ).toBeVisible()
 
     // No charts, and nothing that was moved to a topic page.
@@ -284,21 +288,23 @@ export const Ready: Story = {
   },
 }
 
-// A portal guests cannot use is the exception that matters most, and the band
-// said "Nothing needs your attention" about it. One chip, first, counting only what
-// stops guests, that opens the Portals list on the filter that shows them first.
+// A blocked portal stays visible when overdue reviews lead the list.
 export const PortalsGuestsCannotUse: Story = {
   args: { blockedPortals: 2 },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const chip = canvas.getByRole('link', { name: /2\s*portals guests can’t use/ })
-    const chips = canvas.getAllByRole('link').filter((link) => link.closest('section'))
-    expect(chips[0]).toBe(chip)
+    const chips = within(
+      canvas.getByRole('region', { name: 'Next actions' }),
+    ).getAllByRole('link')
+    expect(chips.indexOf(chip)).toBeGreaterThan(
+      chips.indexOf(canvas.getByRole('link', { name: /Overdue/ })),
+    )
     const href = new URL(chip.getAttribute('href') ?? '', 'http://localhost')
     expect(href.pathname).toBe(`/properties/${property.id}/portals`)
     expect(href.searchParams.get('show')).toBe('attention')
     expect(href.searchParams.get('sort')).toBe('attention')
-    // It is not named "Needs attention": the Portals toggle of that name keeps more.
+    // It is not named "Next actions": the Portals toggle of that name keeps more.
     expect(chip).not.toHaveTextContent(/needs attention/i)
   },
 }
@@ -320,7 +326,7 @@ export const NoPortalChipWhenGuestsCanUseThemAll: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     expect(canvas.queryByRole('link', { name: /guests can’t use/ })).toBeNull()
-    expect(canvas.getByText('Nothing needs your attention.')).toBeVisible()
+    expect(await canvas.findByText('Nothing needs your attention.')).toBeVisible()
   },
 }
 
@@ -385,7 +391,7 @@ export const WeekOne: Story = {
     expect(canvas.getByText(/nothing replied to yet/)).toBeVisible()
 
     // A calm property says so rather than dropping the row.
-    expect(canvas.getByText('Nothing needs your attention.')).toBeVisible()
+    expect(await canvas.findByText('Nothing needs your attention.')).toBeVisible()
 
     // Both absent figures explain themselves and offer the action.
     expect(
@@ -419,7 +425,7 @@ export const FillingIn: Story = {
     expect(voice.queryByText(/^Complaints$/u)).toBeNull()
     // The row's own Try again, beside the way to the page.
     expect(voice.getByRole('button', { name: 'Try again' })).toBeVisible()
-    expect(voice.getByRole('link', { name: 'Open Guest voice' })).toBeVisible()
+    expect(voice.getByRole('link', { name: 'Open Customer voice' })).toBeVisible()
     // The rest of the page is unaffected by an analysis that has not settled.
     expect(canvas.getByText('4.3')).toBeVisible()
   },
@@ -434,8 +440,8 @@ export const GuestVoiceSearchDenied: Story = {
     const voice = guestVoiceRow(canvasElement)
     expect(coverageLine(canvasElement)).toHaveTextContent('132 of 132 comments assessed')
     expect(voice.getByText(/^Complaints$/u)).toBeVisible()
-    expect(voice.queryByRole('link', { name: /search the Inbox/u })).toBeNull()
-    // The serious lead opens Guest voice's own detail, which is not a search: it stays.
+    expect(voice.queryByRole('link', { name: /^(Complaints|Praise): /u })).toBeNull()
+    // The serious lead opens Customer voice's own detail, which is not a search: it stays.
     const lead = voice.getByRole('link', { name: / · \d+ reviews?$/u })
     expect(hrefOf(lead).searchParams.get('detail')).toMatch(/^concern:/u)
     expect(canvas.getByRole('link', { name: 'Rating — open Ratings' })).toBeVisible()
@@ -454,12 +460,12 @@ export const AnalysisOffForManager: Story = {
   },
 }
 
-/** Guest voice's read fails: its row says so with a retry; every other section works. */
+/** Customer voice's read fails: its row says so with a retry; every other section works. */
 export const GuestVoiceUnavailable: Story = {
   args: { guestVoiceFns: aiFailing },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    expect(await canvas.findByText('Guest voice couldn’t be loaded.')).toBeVisible()
+    expect(await canvas.findByText('Customer voice couldn’t be loaded.')).toBeVisible()
     const voice = guestVoiceRow(canvasElement)
     expect(voice.getByText(/Everything else on this page still works\./u)).toBeVisible()
     expect(voice.getByRole('button', { name: 'Try again' })).toBeVisible()
@@ -468,9 +474,7 @@ export const GuestVoiceUnavailable: Story = {
       'href',
       expect.stringContaining(`/properties/${property.id}/`),
     )
-    expect(
-      canvas.getByRole('heading', { name: 'Needs attention', level: 2 }),
-    ).toBeVisible()
+    expect(canvas.getByRole('heading', { name: 'Next actions', level: 2 })).toBeVisible()
   },
 }
 
@@ -494,7 +498,7 @@ export const Compact390: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     expect(await canvas.findByText(formatNumber(googleViews ?? 0))).toBeVisible()
-    // Measured once every row has its answer, Guest voice's included.
+    // Measured once every row has its answer, Customer voice's included.
     expect(await canvas.findByText(firstLineOf(READY))).toBeVisible()
     const height = canvasElement.ownerDocument.documentElement.scrollHeight
     expect(height).toBeLessThanOrEqual(844 * 2)
@@ -534,7 +538,7 @@ export const GoogleNotLinked: Story = {
   },
 }
 
-/** The Google rating goal sits between the attention band and "How you are doing". */
+/** The Google rating goal sits after next actions. */
 export const WithRatingGoal: Story = {
   args: {
     ratingGoal: (
@@ -549,22 +553,18 @@ export const WithRatingGoal: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const goal = canvas.getByRole('heading', { name: 'Google rating goal', level: 2 })
-    const band = canvas.getByRole('heading', { name: 'Needs attention', level: 2 })
-    const scorecard = canvas.getByRole('heading', { name: 'How you are doing', level: 2 })
+    const band = canvas.getByRole('heading', { name: 'Next actions', level: 2 })
+    const scorecard = canvas.getByRole('heading', { name: 'Performance', level: 2 })
     expect(
       band.compareDocumentPosition(goal) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
     expect(
-      goal.compareDocumentPosition(scorecard) & Node.DOCUMENT_POSITION_FOLLOWING,
+      scorecard.compareDocumentPosition(goal) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
   },
 }
 
-/**
- * The Monthly portal goal has its own slot: after "How you are doing" and
- * before "Guest voice", never beside the Google rating goal, which stays above
- * the scorecard (PG-16).
- */
+/** Both goals follow performance, with Google first. */
 export const WithPortalGoal: Story = {
   args: {
     ratingGoal: (
@@ -600,19 +600,155 @@ export const WithPortalGoal: Story = {
     const following = (a: Node, b: Node) =>
       Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
     const google = canvas.getByRole('heading', { name: 'Google rating goal', level: 2 })
-    const scorecard = canvas.getByRole('heading', { name: 'How you are doing', level: 2 })
+    const scorecard = canvas.getByRole('heading', { name: 'Performance', level: 2 })
     const portal = canvas.getByRole('heading', {
       name: 'Monthly portal goal',
       level: 2,
     })
-    const voice = canvas.getByRole('heading', { name: 'Guest voice', level: 2 })
+    const voice = canvas.getByRole('heading', { name: 'Customer voice', level: 2 })
     expect(following(scorecard, portal)).toBe(true)
-    expect(following(portal, voice)).toBe(true)
-    expect(following(google, scorecard)).toBe(true)
-    // Directly after the scorecard: nothing of the Google goal sits beside it.
-    // The card stands in the wrapper its check-in strip is stacked in, and the
-    // wrapper is what follows the scorecard.
-    const slot = portal.closest('[data-slot="portal-goal-overview"]')
-    expect(slot?.parentElement?.previousElementSibling).toBe(scorecard.closest('section'))
+    expect(following(voice, portal)).toBe(true)
+    expect(following(google, portal)).toBe(true)
+    expect(following(scorecard, voice)).toBe(true)
+  },
+}
+
+export const CheckReportsFirst: Story = {
+  args: {
+    guestVoiceFns: answering({
+      ...READY,
+      seriousConcerns: {
+        ...READY.seriousConcerns,
+        items: READY.seriousConcerns.items.map((g, index) =>
+          index === 0
+            ? { ...g, lastReportedLocalDate: READY.coverage.selected.endLocalDate }
+            : g,
+        ),
+      },
+      dailyConcern: {
+        key: READY.seriousConcerns.items[0]?.key,
+        openCount: 1,
+        lastLocalDate: READY.coverage.selected.endLocalDate,
+      },
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const priority = within(canvas.getByRole('region', { name: 'Today’s priority' }))
+    expect(await priority.findByText('Needs verification')).toBeVisible()
+    const report = priority.getByRole('link', { name: 'Check report' })
+    const params = hrefOf(report).searchParams
+    expect(params.get('detail')).toMatch(/^open:/u)
+    const { startLocalDate, endLocalDate } = READY.coverage.selected
+    expect(JSON.parse(params.get('dates') ?? 'null')).toEqual({
+      startLocalDate,
+      endLocalDate,
+    })
+    expect(hrefOf(report).pathname).toBe(`/properties/${property.id}/guests`)
+    expect(canvas.getByRole('link', { name: /Overdue/ })).toBeVisible()
+  },
+}
+
+export const PortalReadUnavailable: Story = {
+  args: { signals: calmSignals, blockedPortals: 'unavailable', guestVoiceFns: aiOff },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const priority = within(canvas.getByRole('region', { name: 'Today’s priority' }))
+    const next = within(canvas.getByRole('region', { name: 'Next actions' }))
+    expect(await priority.findByText('Portal status is unavailable.')).toBeVisible()
+    expect(next.getByText('Portal status is unavailable.')).toBeVisible()
+    expect(priority.queryByText('No urgent actions')).toBeNull()
+  },
+}
+
+export const DailyBriefRefreshFailed: Story = {
+  args: { guestVoiceFns: aiOff },
+  render: function BriefAcrossMidnight(args) {
+    const attempts = useRef(0)
+    const read = useSuspenseQuery({
+      queryKey: dashboardKeys.property({ propertyId: args.propertyId, timeRange: 'all' }),
+      // The loader started before midnight. Both the new read and its retry fail.
+      initialData: {
+        startedAt: Date.parse('2026-03-31T20:59:59Z'),
+        signals: activeSignals,
+      },
+      retry: 1,
+      retryDelay: 0,
+      queryFn: async () => {
+        if (++attempts.current <= 2) throw new Error('Offline')
+        return { startedAt: Date.now(), signals: calmSignals }
+      },
+    })
+    return (
+      <PropertyOverview
+        {...args}
+        signals={read.data.signals}
+        readStartedAt={read.data.startedAt}
+        refreshFailed={briefRefreshFailed(read)}
+      />
+    )
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const notice = await canvas.findByRole('alert')
+    expect(notice).toHaveTextContent('The daily brief couldn’t be updated.')
+    expect(canvas.getByText(/^As of Mar 31/u)).toBeVisible()
+    expect(canvas.getByRole('region', { name: 'Last known priority' })).toHaveTextContent(
+      '3 replies are overdue',
+    )
+    expect(canvas.queryByRole('region', { name: 'Today’s priority' })).toBeNull()
+    await userEvent.click(within(notice).getByRole('button', { name: 'Try again' }))
+    const current = await canvas.findByRole('region', { name: 'Today’s priority' })
+    expect(current).toHaveTextContent('No urgent actions')
+    expect(canvas.queryByRole('alert')).toBeNull()
+  },
+}
+
+export const PrivateFeedbackFirst: Story = {
+  args: {
+    signals: { ...calmSignals, privateFeedback: 2, itemsToTriage: 2 },
+    blockedPortals: 1,
+    guestVoiceFns: aiOff,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const link = canvas.getByRole('link', { name: 'Read feedback' })
+    expect(hrefOf(link).searchParams.get('queue')).toBe('feedback')
+    expect(hrefOf(link).searchParams.get('propertyId')).toBe(property.id)
+    expect(
+      canvas.getByRole('link', { name: /1\s*portal guests can’t use/ }),
+    ).toBeVisible()
+  },
+}
+export const DailyComparison: Story = {
+  args: {
+    pulse: {
+      ...populatedDashboard,
+      reviewVolume: [
+        { date: '2026-03-01', count: 12 },
+        { date: '2026-03-29', count: 18 },
+        { date: '2026-03-31', count: 112 },
+      ],
+      volumeComparison: {
+        start: '2026-03-01',
+        end: '2026-03-31',
+        priorStart: '2026-01-30',
+        prior: [
+          { date: '2026-01-30', count: 20 },
+          { date: '2026-02-28', count: 100 },
+        ],
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const trigger = await canvas.findByText('Daily totals', {}, { timeout: 10_000 })
+    trigger.focus()
+    await userEvent.keyboard('{Enter}')
+    const table = within(canvas.getByRole('table'))
+    expect(table.getAllByRole('row')).toHaveLength(32)
+    const last = table.getAllByRole('row').at(-1)
+    expect(last).toHaveTextContent('142')
+    expect(last).toHaveTextContent('120')
   },
 }

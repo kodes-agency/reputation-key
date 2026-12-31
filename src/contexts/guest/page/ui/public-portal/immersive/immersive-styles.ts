@@ -82,7 +82,9 @@ export const IMMERSIVE_CSS = `
 /* NEUTRALISE the theme class on html: the page is dark whatever the script chose.
    Page height only: a shell in a frame sits inside the app's own document. */
 :root:has(.ih-root--page) { color-scheme: dark !important; }
-body:has(.ih-root--page) { background-color: #0d1210; }
+/* The app's reduced-motion duration would otherwise transition the body
+   from its old theme for the guest page's first frame. */
+body:has(.ih-root--page) { background-color: #0d1210; transition-property: none; }
 
 /* NEUTRALISE the global anchor colour. */
 .ih-root a {

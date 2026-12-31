@@ -21,12 +21,14 @@ export function ReplyVoiceWording({
   defaults,
   pending,
   reviewed = true,
+  label = 'Wording',
   setDraft,
 }: Readonly<{
   draft: VoiceDraft
   defaults: VoiceDraft
   pending: boolean
   reviewed?: boolean
+  label?: string
   setDraft: Dispatch<SetStateAction<VoiceDraft>>
 }>) {
   const language = draft.language
@@ -45,7 +47,7 @@ export function ReplyVoiceWording({
     <Collapsible>
       <CollapsibleTrigger asChild>
         <Button type="button" variant="outline">
-          Wording
+          {label}
         </Button>
       </CollapsibleTrigger>
       <CollapsibleContent className="mt-4 flex flex-col gap-4">
@@ -73,6 +75,7 @@ export function ReplyVoiceWording({
             <Button
               type="button"
               size="sm"
+              disabled={pending}
               variant="ghost"
               onClick={() => setList(item.key, defaults.lists[language][item.key])}
             >

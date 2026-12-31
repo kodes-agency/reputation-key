@@ -28,11 +28,8 @@ export type GetPortalLanguageCoverageDeps = Readonly<{
   staffPublicApi: StaffPublicApi
 }>
 
-/**
- * The coverage of a Portal the caller has already loaded and been allowed to
- * read. The Review & publish read composes it with its own checks.
- */
-export async function readPortalLanguageCoverage(
+/** Language coverage for a Portal the caller is allowed to read. */
+async function readPortalLanguageCoverage(
   deps: Readonly<{
     portalLinkRepo: Pick<PortalLinkRepository, 'listAllLinks' | 'listLinkTexts'>
     experienceRepo: Pick<

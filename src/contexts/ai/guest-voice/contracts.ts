@@ -15,6 +15,7 @@ import type {
   ComparisonCoverage,
   CoverageBreakdown,
   CoverageUnknownReason,
+  GuestVoiceDates,
   GuestVoiceCoverage,
   PeriodCoverage,
 } from '../domain/guest-voice-coverage'
@@ -29,6 +30,7 @@ export type {
   ComparisonWithheldReason,
   CoverageBreakdown,
   CoverageUnknownReason,
+  GuestVoiceDates,
   GuestVoiceCoverage,
   PeriodCoverage,
 } from '../domain/guest-voice-coverage'
@@ -139,7 +141,12 @@ export type GuestVoiceTopicAssessment = Readonly<{
 }>
 export type GuestVoiceDetailTarget =
   | Readonly<{ kind: 'issue'; issueId: string; sense: 'complaint' | 'praise' }>
-  | Readonly<{ kind: 'concern'; issueId: string | null; reason: ReviewUrgentReasonV3 }>
+  | Readonly<{
+      kind: 'concern'
+      issueId: string | null
+      reason: ReviewUrgentReasonV3
+      openOnly?: true
+    }>
   | Readonly<{ kind: 'topic'; topic: ReviewTopicV3 }>
 
 /** Scope for the existing issue/polarity/day or urgent Inbox search. No review-id filter. */
@@ -499,11 +506,20 @@ export type GuestVoiceStaffPraise = Readonly<{
   inboxHref: string | null
 }> | null
 
+// The open subset of one existing concern. Null means the last 14 local days
+// are fully checked and have no open report. Older gaps do not change this.
+export type DailyConcern =
+  | Readonly<{ key: string; openCount: number; lastLocalDate: string }>
+  | 'checking'
+  | 'unavailable'
+  | null
+
 type GuestVoicePeriodRead = Marked &
   Readonly<{
     window: Window
     coverage: GuestVoiceCoverage
     inboxSearch: GuestVoiceInboxSearch
+    dailyConcern?: DailyConcern | undefined
   }>
 /** Up to three permitted recent links, only for a proved low-volume Property. */
 type GuestVoiceRecentRows = Readonly<{
@@ -580,7 +596,15 @@ export type GuestVoiceSupportMonth = Readonly<{
   reviewCount: number
   coverage: PeriodCoverage
 }>
+/** An opaque change detector for the complete counted set. Never a grant. */
+type ReviewSetLink = Readonly<{
+  revision: string
+  range: GuestVoiceReadRange
+  pinned?: true
+}>
+
 export type GuestVoiceIssueDetail = Readonly<{
+  reviewSet?: ReviewSetLink
   kind: 'issue'
   issueId: string
   sense: 'complaint' | 'praise'
@@ -602,6 +626,7 @@ export type GuestVoiceIssueDetail = Readonly<{
   liveEvidence: readonly []
 }>
 export type GuestVoiceConcernDetail = Readonly<{
+  reviewSet?: ReviewSetLink
   kind: 'concern'
   target: Extract<GuestVoiceDetailTarget, { kind: 'concern' }>
   /** The page's label for this group: the fixed reason first. */
@@ -624,6 +649,7 @@ export type GuestVoiceTopicIssueRow = Readonly<{
   causeRows: readonly GuestVoiceCauseCount[]
 }>
 export type GuestVoiceTopicDetail = Readonly<{
+  reviewSet?: ReviewSetLink
   kind: 'topic'
   topic: ReviewTopicV3
   assessment: GuestVoiceTopicAssessment
@@ -669,6 +695,7 @@ export type GuestVoiceCheckProblem = 'unmarked' | 'malformed' | 'mismatch'
 
 /** What a page read was asked for: its Property and range (`all` reads as `auto`). */
 export type GuestVoicePageExpectation = Readonly<{
+  dates?: GuestVoiceDates
   propertyId: string
   range: GuestVoiceRange
 }>
@@ -689,8 +716,7 @@ export type GuestVoiceDetailExpectation = Readonly<{
 
 /** Who reads: the browser retires everything of a scope when it changes. */
 export type GuestVoiceReaderScope = Readonly<{ readerId: string; organizationId: string }>
-export type GuestVoicePageKeyInput = GuestVoiceReaderScope &
-  Readonly<{ propertyId: string; range: GuestVoiceRange }>
+export type GuestVoicePageKeyInput = GuestVoiceReaderScope & GuestVoicePageExpectation
 export type GuestVoiceDetailKeyInput = GuestVoicePageKeyInput &
   Readonly<{
     /** The accepted page read this detail belongs to (1, 2, …). */
@@ -715,6 +741,7 @@ export function guestVoicePageKey(input: GuestVoicePageKeyInput) {
     input.organizationId,
     guestVoiceReadRange(input.range),
     'page',
+    ...(input.dates ? [input.dates] : []),
   ] as const
 }
 

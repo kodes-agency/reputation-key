@@ -23,6 +23,10 @@ import type {
   PortalCommandStore,
 } from './portal-command-store-port.server'
 import { assertPersonalSourceFence } from '../personal-portals/personal-portal-source-fence.server'
+import { lockPortalPublicationProperty } from './portal-publication-serialization.server'
+import { lockedPublicationDestination } from './portal-publication-commands.server'
+import { readPortalWorkingCopy } from './portal-working-copy-reader.server'
+import { reviewedPublicationDigest } from './portal-publication-snapshot.server'
 import { portalError } from '../domain/errors'
 import { portalToRow } from './portal-mapper.server'
 import { assertCommittedRevision } from './portal-command-guards.server'
@@ -103,7 +107,7 @@ export const createPortalCreateCommand = (db: Database): PortalCreateCommandStor
   createPortal: async (command) =>
     trace('portal.commandStore.createPortal', async () => {
       assertCreateCommand(command)
-      await refusingWhenTaken(
+      return refusingWhenTaken(
         () => refusingGoneLookImage(() => commitCreate(db, command)),
         PORTAL_SLUG_UNIQUE,
         slugTaken,
@@ -111,10 +115,19 @@ export const createPortalCreateCommand = (db: Database): PortalCreateCommandStor
     }),
 })
 
-async function commitCreate(db: Database, command: CreatePortalCommand): Promise<void> {
-  await db.transaction(async (tx) => {
+async function commitCreate(db: Database, command: CreatePortalCommand) {
+  return db.transaction(async (tx) => {
     if (command.groupMembership) {
       await lockStaffTargetProperty(tx, command.organizationId, command.portal.propertyId)
+    }
+    const fromProperty =
+      command.portal.kind === 'personal' && !command.personalSourceFence
+    if (fromProperty) {
+      await lockPortalPublicationProperty(
+        tx,
+        command.organizationId,
+        command.portal.propertyId,
+      )
     }
     await assertPersonalSourceFence(
       tx,
@@ -166,5 +179,18 @@ async function commitCreate(db: Database, command: CreatePortalCommand): Promise
         recordedAt: command.portal.createdAt,
       })
     }
+    // This page has no reviewed source snapshot. Only the exact page created
+    // in this transaction can go live automatically during the same staff setup.
+    if (!fromProperty) return undefined
+    const scope = {
+      organizationId: command.organizationId,
+      propertyId: command.portal.propertyId,
+      portalId: command.portal.id,
+    }
+    const destination = await lockedPublicationDestination(tx, scope)
+    const saved = await readPortalWorkingCopy(tx, scope)
+    return saved && destination
+      ? (reviewedPublicationDigest(saved, destination) ?? undefined)
+      : undefined
   })
 }

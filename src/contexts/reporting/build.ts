@@ -543,6 +543,8 @@ function buildDashboardModule(
     googleNumbers,
   })
   const getRatings: GetRatingsCheckIn = getRatingsCheckIn({
+    logger: input.logger,
+    queryGoalMetric: metricApi.queryGoalMetric,
     serving: input.reviewServingStats,
     shownNumbers: input.reviewGoogleRatingReads,
     inbox: input.inboxTargets,

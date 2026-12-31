@@ -39,6 +39,21 @@ describe('moveToInboxQueue', () => {
     })
   })
 
+  it('leaves the matching set and its open review when switching to a queue', () => {
+    const next = moveToInboxQueue('reply').search({
+      ...search,
+      voice: {
+        detail: 'topic:location_access',
+        range: 'auto',
+        startLocalDate: '2026-03-01',
+        endLocalDate: '2026-03-30',
+        revision: 'a'.repeat(64),
+      },
+    })
+    expect(next.voice).toBeUndefined()
+    expect(next.itemId).toBeUndefined()
+  })
+
   it('keeps every filter in a queue that offers them all', () => {
     expect(moveToInboxQueue('open').search(search)).toMatchObject({
       sourceType: 'review',

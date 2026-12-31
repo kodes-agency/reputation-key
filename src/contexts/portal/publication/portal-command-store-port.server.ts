@@ -150,6 +150,7 @@ export type PortalSemanticLifecycleEvent =
 export type PortalPublicationMutation =
   | Readonly<{
       kind: 'publish'
+      sourcePortalId?: string
       snapshot: PortalPublicationSnapshot
       activation: PortalPublicationActivation & Readonly<{ kind: 'publish' }>
     }>
@@ -176,6 +177,7 @@ export type RepublishPortalCommand = Readonly<{
   organizationId: OrganizationId
   propertyId: PropertyId
   portalId: PortalId
+  sourcePortalId?: string
   /** Authenticated actor; the semantic fact and the snapshot both name them. */
   actorUserId: UserId
   /** Optimistic fence captured by the application pre-read. */
@@ -486,10 +488,10 @@ export type ReplacePersonalPortalContentCommand = Readonly<{
 }>
 
 export type PortalCommandStore = Readonly<{
-  createPortal(command: CreatePortalCommand): Promise<void>
+  createPortal(command: CreatePortalCommand): Promise<string | undefined>
   replacePersonalPortalContent(
     command: ReplacePersonalPortalContentCommand,
-  ): Promise<void>
+  ): Promise<string | null>
   updatePortal(command: UpdatePortalCommand): Promise<void>
   deletePortal(command: DeletePortalCommand): Promise<Readonly<{ revoked: number }>>
   republishPortal(command: RepublishPortalCommand): Promise<void>

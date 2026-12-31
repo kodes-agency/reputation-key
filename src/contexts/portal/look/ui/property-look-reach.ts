@@ -1,6 +1,6 @@
 // Which parts of the Property look reach which portal (ADR 0070). A portal
 // follows the look until an Account Admin gives it its own photo, colours, or name
-// and logo, and each of the three is followed on its own. The Property look page
+// and logo, and each group is followed on its own. The Property look page
 // has to say, per portal, what an edit there still reaches: the rail names the
 // parts a portal has of its own, the status line counts only the portals the
 // look still reaches, and the preview lays the draft over the parts the chosen
@@ -11,8 +11,8 @@ import {
   type PortalLookSources,
 } from '#/contexts/portal/application/portal-management-contracts'
 
-/** The three parts of the look a portal follows or has of its own. */
-export type LookPart = 'photo' | 'colours' | 'identity'
+/** The parts of the look a portal follows or has of its own. */
+export type LookPart = 'layout' | 'photo' | 'colours' | 'identity' | 'question'
 
 type Sourced = Readonly<{ lookSources?: PortalLookSources }>
 
@@ -21,13 +21,19 @@ export const sourcesOf = (row: Sourced): PortalLookSources =>
   row.lookSources ?? PROPERTY_LOOK_SOURCES
 
 /** The Property look edit that stands for each part, as the look's own reach rule names it. */
-const PART_FACET = { photo: 'photo', colours: 'accent', identity: 'wordmark' } as const
+const PART_FACET = {
+  layout: 'layout',
+  question: 'question',
+  photo: 'photo',
+  colours: 'accent',
+  identity: 'wordmark',
+} as const
 
 /** Whether an edit of this part of the Property look reaches a portal with these sources. */
 export const followsPart = (sources: PortalLookSources, part: LookPart): boolean =>
   facetReachesPortal(PART_FACET[part], sources)
 
-const PARTS: readonly LookPart[] = ['photo', 'colours', 'identity']
+const PARTS: readonly LookPart[] = ['layout', 'photo', 'colours', 'identity', 'question']
 
 /** Whether the Property look still reaches the portal at all: it follows at least one part. */
 export const followsAnyPart = (sources: PortalLookSources): boolean =>
@@ -40,6 +46,8 @@ export const ownPartsOf = (sources: PortalLookSources): readonly LookPart[] =>
 /** The chips of the portal rail: text only, a small copy of a photo in a list would be noise. */
 export function ownChipsOf(sources: PortalLookSources): readonly string[] {
   return ownPartsOf(sources).map((part) => {
+    if (part === 'layout') return 'Own layout'
+    if (part === 'question') return 'Own question'
     if (part === 'photo') return sources.photo === 'none' ? 'No photo' : 'Own photo'
     return part === 'colours' ? 'Own colours' : 'Own name and logo'
   })
@@ -55,6 +63,8 @@ export function describeOwnPhoto(
 }
 
 const PART_NOUN: Readonly<Record<LookPart, string>> = {
+  layout: 'layout',
+  question: 'rating question',
   photo: 'photo',
   colours: 'colours',
   identity: 'name and logo',
@@ -125,6 +135,6 @@ export function offersLookEdit(
 /** The page's one sentence of purpose: the look every portal starts with once portals can have their own. */
 export function describeLookHeader(propertyName: string, ownLook: boolean): string {
   return ownLook
-    ? `The look every portal at ${propertyName} starts with. A portal can use its own photo, colours, or name and logo.`
+    ? `The look every portal at ${propertyName} starts with. Portals can use their own layout, photo, colours, branding or rating question.`
     : `How every portal at ${propertyName} looks. Portal wording and links stay per portal.`
 }

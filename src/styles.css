@@ -22,111 +22,48 @@
   /* Shell chrome and every document-sticky element share one viewport offset. */
   --app-top-bar-height: 3.25rem;
 
-  /* Surface tokens */
-  --background: oklch(0.98 0.003 270);
-  --surface: oklch(1 0.003 270);
-  --surface-elevated: oklch(1 0.004 270);
-  --border: oklch(0.9 0.006 270);
-  --border-strong: oklch(0.78 0.008 270);
-  /* The ring around a chosen segment and other control edges that must read as a
-     shape (WCAG 1.4.11, 3:1): 3.3:1 on --muted, 3.6:1 on --card. --border-strong
-     is a divider and is too light for that. */
-  --border-control: oklch(0.62 0.008 270);
+  /* Petrol & Brass · light */
+  --canvas: oklch(0.9751 0.00169 145.56);
+  --paper: oklch(1 0 0);
+  --raised: oklch(0.98677 0.00283 128.49);
+  --linen: oklch(0.97552 0.0067 97.35);
+  --mint: oklch(0.95599 0.0116 162.05);
+  --amber: oklch(0.96635 0.02159 83.26);
+  --peach: oklch(0.9651 0.01437 50.81);
+  --urgent: oklch(0.49572 0.14969 32.13);
+  --watch: oklch(0.50436 0.1008 65.62);
+  --rating: oklch(0.67866 0.11526 77.61);
+  --ink: oklch(0.26226 0.02158 190.98);
+  --secondary-ink: oklch(0.51078 0.01381 183.68);
+  --tertiary-ink: oklch(0.53968 0.00748 185.08);
+  --link: oklch(0.45831 0.07571 186.25);
+  --primary: oklch(0.33677 0.0483 190.95);
+  --on-primary: oklch(1 0 0);
+  --selected: oklch(0.93419 0.00417 157.17);
+  --rule: oklch(0.922 0.00701 124.45);
+  --control: oklch(0.6384 0.01138 174.06);
+  --comparison: oklch(0.73606 0.01162 167.67);
+  --series: oklch(0.45831 0.07571 186.25);
+  --grid: oklch(0.94599 0.0051 145.54);
 
-  /* Text tokens */
-  --text-primary: oklch(0.18 0.008 270);
-  --text-secondary: oklch(0.48 0.01 270);
-  --text-tertiary: oklch(0.7 0.01 270);
-
-  /* Accent tokens — purple */
-  --accent: oklch(0.42 0.18 290);
-  --accent-hover: oklch(0.36 0.19 290);
-  --accent-muted: oklch(0.93 0.04 290);
-  --accent-foreground: var(--text-primary);
-
-  /* Semantic tokens */
-  --destructive: oklch(0.58 0.22 25);
-  --destructive-muted: oklch(0.95 0.03 25);
-  --success: oklch(0.55 0.15 155);
-  --success-muted: oklch(0.95 0.03 155);
-  /* Text-grade direction pair. Distinct from --success/--destructive, which are
-     fill-grade: at 14 px --success reaches only 4.17:1 on --surface (axe
-     color-contrast fails). These clear 4.5:1 on background, surface and muted/30.
-     Always paired with a sign or arrow, never alone. */
-  --positive: oklch(0.5 0.15 155);
-  --negative: oklch(0.54 0.22 25);
-  /* Warning / private amber, one family with four roles: --warn is TEXT-grade
-     ink, --warn-muted the surface it sits on, --warn-line the hairline that draws
-     that surface's edge, --warn-track the note segment's track in the composer.
-
-     Neither the surface nor its edge is a boundary anyone can rely on. PR 3's
-     review read them back composited over the phone sheet: the surface is
-     1.01:1 against the pane, and --warn-line 1.47:1 (light) / 2.17:1 (dark) —
-     under WCAG 1.4.11's 3:1. They are atmosphere. So no consumer may let them
-     carry a meaning alone: the internal note says "private" in its accessible
-     name, its printed label and a dashed edge (`note-message.tsx`), and these
-     values stay as the contract pinned them rather than being pushed to 3:1 —
-     a louder amber would still be colour carrying the meaning.
-
-     Contrast, measured by painting the tokens into an sRGB canvas and reading
-     the pixels back in Chromium and WebKit (both clip the slightly out-of-gamut
-     values to the same bytes, #a45f00 on #fff6dd): --warn on --warn-muted
-     4.62:1; on --background 4.69:1; on --surface 4.97:1. It is 4.44:1 on
-     --muted, which FAILS 4.5:1 — never set warn text on a muted fill. Nor on
-     --warn-track composited over --background (4.13:1), which is why the
-     attention band's hover moves the border rather than the fill. */
-  --warn: oklch(0.55 0.14 70);
-  --warn-muted: oklch(0.975 0.035 88);
+  /* Destructive buttons use a translucent fill with white type in dark mode. */
+  --destructive: var(--urgent);
+  --destructive-foreground: var(--paper);
   --warn-line: oklch(0.78 0.13 82 / 0.6);
   --warn-track: oklch(0.8 0.12 82 / 0.22);
-  /* Rating gold — the filled star. A RATING is not a warning, so it is its own
-     token. Darkened to carry on white (filled-vs-empty) while staying gold. The
-     glyphs stay aria-hidden beside a printed number, so the ratio is legibility,
-     not a contrast gate. */
-  --rating: oklch(0.72 0.15 75);
-  --ring: oklch(0.58 0.16 290);
-  --radius: 0.375rem;
-
-  /* Chart palette — purple-shifted */
-  --chart-1: oklch(0.55 0.2 290);
+  --chart-compared: var(--text-secondary);
   --chart-2: oklch(0.6 0.14 250);
   --chart-3: oklch(0.65 0.12 320);
   --chart-4: oklch(0.55 0.16 200);
   --chart-5: oklch(0.5 0.1 260);
-  /* The compared period: grey, never a category (VISUAL-SYSTEM §1). The fill is
-     only 1.75:1 on the card, so every compared bar carries a 1 px outline in the line ink. */
-  --chart-compared: oklch(0.6 0.012 270);
-  --chart-compared-fill: oklch(0.82 0.008 270);
-  --chart-hatch-line: oklch(0.86 0.008 270);
-  --chart-hatch-bg: oklch(0.975 0.004 270);
-
-  /* shadcn-compatible aliases */
-  --foreground: oklch(0.18 0.008 270);
-  --card: oklch(1 0.003 270);
-  --card-foreground: oklch(0.18 0.008 270);
-  --popover: oklch(1 0.003 270);
-  --popover-foreground: oklch(0.18 0.008 270);
-  --primary: oklch(0.42 0.18 290);
-  --primary-foreground: oklch(1 0.003 270);
-  --link: oklch(0.42 0.18 290);
-  --secondary: oklch(0.96 0.005 270);
-  --secondary-foreground: oklch(0.18 0.008 270);
-  --muted: oklch(0.96 0.005 270);
-  --muted-foreground: oklch(0.48 0.01 270);
-  --input: oklch(0.9 0.006 270);
-  --sidebar: oklch(0.98 0.003 270);
-  --sidebar-foreground: oklch(0.18 0.008 270);
-  --sidebar-primary: oklch(0.42 0.18 290);
-  --sidebar-primary-foreground: oklch(1 0.003 270);
-  --sidebar-accent: oklch(0.93 0.04 290);
-  --sidebar-accent-foreground: oklch(0.18 0.008 270);
-  --sidebar-border: oklch(0.9 0.006 270);
-  --sidebar-ring: oklch(0.58 0.16 290);
-  /* The text ON a --destructive fill, not red text. Near-white reads 4.78:1 on the fill. */
-  --destructive-foreground: oklch(1 0.003 270);
-  /* The height of a control (Button, Input, Select) below `md`: a 44px tap
-     target, in every workspace. Desktop heights belong to the controls. */
+  --radius: 0.5rem;
   --control-touch: 2.75rem;
+}
+
+@media (width >= 48rem) {
+  :root {
+    --app-top-bar-height: 3.5rem;
+  }
 }
 
 @media (width < 48rem) {
@@ -151,86 +88,89 @@ body[data-scroll-locked]:has([data-frame]) {
 }
 
 .dark {
-  /* Surface tokens */
-  --background: oklch(0.13 0.008 270);
-  --surface: oklch(0.18 0.01 270);
-  --surface-elevated: oklch(0.22 0.012 270);
-  --border: oklch(0.28 0.012 270);
-  --border-strong: oklch(0.38 0.014 270);
-  /* 3.1:1 on --muted (0.22). */
-  --border-control: oklch(0.56 0.012 270);
+  /* Petrol & Brass · dark */
+  --canvas: oklch(0.1966 0.01193 196.22);
+  --paper: oklch(0.23269 0.01571 189.15);
+  --raised: oklch(0.26785 0.01913 190.54);
+  --linen: oklch(0.28748 0.01362 173.13);
+  --mint: oklch(0.33506 0.03684 179.13);
+  --amber: oklch(0.30307 0.02565 76.65);
+  --peach: oklch(0.29859 0.03434 30.63);
+  --urgent: oklch(0.81557 0.10605 35.83);
+  --watch: oklch(0.84818 0.10598 78.48);
+  --rating: oklch(0.83832 0.1031 80.45);
+  --ink: oklch(0.96478 0.00749 164.94);
+  --secondary-ink: oklch(0.78866 0.02198 178.19);
+  --tertiary-ink: oklch(0.75944 0.02319 178.97);
+  --link: oklch(0.82676 0.08596 177.83);
+  --primary: oklch(0.84651 0.06921 176.22);
+  --on-primary: oklch(0.28229 0.04122 184.9);
+  --selected: oklch(0.33109 0.02502 183.95);
+  --rule: oklch(0.35915 0.02292 178.89);
+  --control: oklch(0.62361 0.03746 175.39);
+  --comparison: oklch(0.6793 0.02782 175.14);
+  --series: oklch(0.78495 0.09958 174.79);
+  --grid: oklch(0.3216 0.02167 182.08);
 
-  /* Text tokens */
-  --text-primary: oklch(0.93 0.008 270);
-  --text-secondary: oklch(0.7 0.01 270);
-  --text-tertiary: oklch(0.5 0.01 270);
-
-  /* Accent tokens — purple */
-  --accent: oklch(0.62 0.18 290);
-  --accent-hover: oklch(0.68 0.19 290);
-  --accent-muted: oklch(0.2 0.04 290);
-  --accent-foreground: var(--text-primary);
-
-  /* Semantic tokens */
+  /* Destructive buttons use a translucent fill with white type in dark mode. */
   --destructive: oklch(0.65 0.22 25);
-  --destructive-muted: oklch(0.22 0.04 25);
-  --success: oklch(0.72 0.15 155);
-  --success-muted: oklch(0.22 0.03 155);
-  /* Light-on-dark needs the opposite adjustment: these sit above the surface
-     and elevated backgrounds at 8.1:1 and 5.7:1. */
-  --positive: oklch(0.72 0.15 155);
-  --negative: oklch(0.68 0.22 25);
-  /* Same readback as the light block (#f5af20 on #231806): --warn on
-     --warn-muted 9.16:1, on --background 10.59:1, on --surface 9.91:1, on
-     --muted 9.10:1, on --warn-track over --background 8.76:1. */
-  --warn: oklch(0.8 0.16 78);
-  --warn-muted: oklch(0.22 0.035 78);
+  --destructive-foreground: var(--canvas);
   --warn-line: oklch(0.6 0.12 78 / 0.45);
   --warn-track: oklch(0.6 0.12 78 / 0.2);
-  /* Lifted for the dark surfaces. Filled-vs-empty measures 5.51:1 on
-     --background, 5.00:1 on --card, 4.60:1 on --surface-elevated — the table in
-     `star-rating.tsx` carries all six and the light figures it fails. */
-  --rating: oklch(0.82 0.16 78);
-  --ring: oklch(0.62 0.16 290);
-  --radius: 0.375rem;
-
-  /* Chart palette — purple-shifted */
-  --chart-1: oklch(0.62 0.18 290);
+  --chart-compared: var(--text-secondary);
   --chart-2: oklch(0.6 0.14 250);
   --chart-3: oklch(0.55 0.12 320);
   --chart-4: oklch(0.58 0.16 200);
   --chart-5: oklch(0.52 0.1 260);
-  --chart-compared: oklch(0.62 0.01 270);
-  --chart-compared-fill: oklch(0.42 0.008 270);
-  --chart-hatch-line: oklch(0.4 0.008 270);
-  --chart-hatch-bg: oklch(0.24 0.008 270);
+}
 
-  /* shadcn-compatible aliases */
-  --foreground: oklch(0.93 0.008 270);
-  --card: oklch(0.18 0.01 270);
-  --card-foreground: oklch(0.93 0.008 270);
-  --popover: oklch(0.18 0.01 270);
-  --popover-foreground: oklch(0.93 0.008 270);
-  --primary: oklch(0.56 0.18 290);
-  --primary-foreground: oklch(1 0.003 270);
-  --link: oklch(0.7 0.18 290);
-  --secondary: oklch(0.22 0.01 270);
-  --secondary-foreground: oklch(0.93 0.008 270);
-  --muted: oklch(0.22 0.01 270);
-  --muted-foreground: oklch(0.7 0.01 270);
-  --input: oklch(0.28 0.012 270);
-  --sidebar: oklch(0.13 0.008 270);
-  --sidebar-foreground: oklch(0.93 0.008 270);
-  --sidebar-primary: oklch(0.56 0.18 290);
-  --sidebar-primary-foreground: oklch(1 0.003 270);
-  --sidebar-accent: oklch(0.2 0.04 290);
-  --sidebar-accent-foreground: oklch(0.93 0.008 270);
-  --sidebar-border: oklch(0.28 0.012 270);
-  --sidebar-ring: oklch(0.52 0.16 290);
-  /* Dark ink on the lifted dark --destructive (5.6:1); near-white reached only
-     2.9:1. The Button variant draws the fill at 60% with white text and does not
-     read this token. */
-  --destructive-foreground: oklch(0.13 0.008 270);
+:root,
+.dark {
+  /* Semantic roles are rebound here so nested dark surfaces inherit the right values. */
+  --background: var(--canvas);
+  --surface: var(--paper);
+  --surface-elevated: var(--raised);
+  --text-primary: var(--ink);
+  --text-secondary: var(--secondary-ink);
+  --text-tertiary: var(--tertiary-ink);
+  --primary-foreground: var(--on-primary);
+  --sidebar-accent: var(--selected);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-accent-foreground: var(--primary);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --chart-1: var(--series);
+  --chart-compared-fill: var(--comparison);
+  --chart-hatch-line: var(--grid);
+  --chart-hatch-bg: var(--canvas);
+  --card-foreground: var(--foreground);
+  --popover-foreground: var(--foreground);
+  --accent-muted: var(--mint);
+  --accent-foreground: var(--foreground);
+  --accent-hover: var(--primary);
+  --secondary-foreground: var(--foreground);
+  --muted-foreground: var(--text-secondary);
+  --border-control: var(--control);
+  --border-strong: var(--control);
+  --destructive-muted: var(--peach);
+  --success-muted: var(--mint);
+  --warn-muted: var(--amber);
+  --border: var(--rule);
+  --accent: var(--link);
+  --negative: var(--urgent);
+  --positive: var(--link);
+  --success: var(--link);
+  --warn: var(--watch);
+  --foreground: var(--text-primary);
+  --card: var(--surface);
+  --popover: var(--surface);
+  --secondary: var(--linen);
+  --muted: var(--linen);
+  --sidebar: var(--background);
+  --input: var(--border-control);
+  --ring: var(--link);
 }
 
 @theme inline {

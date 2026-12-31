@@ -37,7 +37,7 @@ export function PropertyRowActions({
           <RowActionsSeparator />
           <RowActionsItem asChild destructive>
             <Link to="/properties/$propertyId/settings/danger" params={{ propertyId }}>
-              Remove from workspace…
+              Archive or remove…
             </Link>
           </RowActionsItem>
         </>

@@ -374,6 +374,11 @@ export const DURABLE_CONSUMERS: ReadonlyArray<DurableConsumer> = [
     'src/contexts/integration/connections/member-departure-outbox-consumers.server.ts',
     [
       [
+        'integration.on-connector-fenced',
+        'integration.member-departure',
+        ['integration.google_account.reauthorization_required'],
+      ],
+      [
         'integration.on-member-removed',
         'integration.member-departure',
         ['identity.member.removed'],

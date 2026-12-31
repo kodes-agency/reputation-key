@@ -78,7 +78,7 @@ function resultWords({
     : `${figureOf(metric, value)} of ${target}`
 }
 
-function verdictOf(row: GoalResultsMatrixRow): ResultVerdict {
+export function verdictOf(row: GoalResultsMatrixRow): ResultVerdict {
   const { evidence, availability, outcome, targetProvenance } = row
   if (availability === 'updating') {
     return { kind: 'open', text: 'The final figure is on its way' }
@@ -221,4 +221,63 @@ export function resultGoals(
       },
     ]
   })
+}
+
+/** A stopped goal can still have an open month. Only show closed figures
+ * here, and keep a group of subjects as a count instead of picking a winner. */
+export function endedResults(
+  matrix: GoalResultsMatrix,
+  ended: readonly { programId: string }[],
+) {
+  const subjects = new Map(ended.map(({ programId }) => [programId, [] as Dated[]]))
+  for (const {
+    periodStart: start,
+    periodEnd: end,
+    propertyTimezone: timezone,
+    rows,
+  } of matrix.months) {
+    for (const row of rows) {
+      if (row.resultStatus === 'closed')
+        subjects.get(row.programId)?.push({ row, start, end, timezone })
+    }
+  }
+  const figures = new Map<string, string>()
+  let latest:
+    | {
+        name: string
+        month: string
+        measure: string
+        id: string
+        bars: ResultGoal['bars']
+      }
+    | undefined
+  for (const [id, months] of subjects) {
+    const first = months[0]
+    if (!first) continue
+    const count = months.filter(
+      (month) => month.start.getTime() === first.start.getTime(),
+    ).length
+    if (count > 1) {
+      figures.set(id, count + ' targets')
+      continue
+    }
+    const { row, start, timezone } = first
+    figures.set(id, row.evidence.value === null ? verdictOf(row).text : resultWords(row))
+    if (latest) continue
+    latest = {
+      name: row.targetProvenance.programName,
+      month: formatMonthYear(start, timezone) ?? '',
+      measure: goalMetricLabel(row.metric),
+      id: row.resultId,
+      bars: barsOf(
+        months.filter(
+          (m) =>
+            m.row.metric === row.metric &&
+            goalSubjectIdentity(m.row.subject) === goalSubjectIdentity(row.subject),
+        ),
+        row.metric,
+      ),
+    }
+  }
+  return { figures, latest }
 }

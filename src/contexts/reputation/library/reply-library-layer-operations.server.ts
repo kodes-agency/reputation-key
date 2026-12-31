@@ -8,6 +8,7 @@ import { REPLY_TEMPLATE_LANGUAGE_GROUPS } from '#/shared/reply-language-catalogu
 import { checkReplyText } from '#/shared/reply-library/reply-checks'
 import { checkRatingTemplate } from '#/shared/reply-library/rating-template'
 import { BUILTIN_REPLY_VOICE, resolveVoice } from '#/shared/reply-library/reply-voice'
+import { requireAccountVoiceAccess } from './account-reply-voice.server'
 import { saveReplyVoiceCommandSchema } from './contracts'
 import { effectiveScenarioChoices } from './scenario-comparison.server'
 import type {
@@ -78,7 +79,12 @@ async function requireSnapshot(
 }
 
 function publicLibrary(snapshot: ReplyLibrarySnapshot): ReplyLibraryDto {
+  const account = snapshot.accountVoice
   return {
+    hasAccountDefaults: Boolean(
+      account &&
+      (account.overriddenFields.length || Object.keys(account.localized ?? {}).length),
+    ),
     voice: resolveVoice(
       BUILTIN_REPLY_VOICE,
       snapshot.accountVoice,
@@ -187,14 +193,25 @@ export const saveReplyVoice =
       })
       return { ...(await reload(deps, id, ctx)), scenarioResult }
     }
-    if (
-      (reviewed &&
-        (input.scope === 'account') !== (input.confirmAccountDefaults === true)) ||
-      (!reviewed && input.confirmAccountDefaults !== undefined)
-    )
+    // Only the pilot has an account editor inside property settings. Old tabs
+    // could silently request an account write for the first property.
+    const account = input.scope === 'account'
+    if (account) requireAccountVoiceAccess(ctx)
+    if ((account && !reviewed) || account !== Boolean(input.confirmAccountDefaults))
       throw reviewError(
         'invalid_input',
         'Reopen Reply settings and confirm whether to change account defaults.',
+      )
+    if (
+      input.inheritStyleFromVersion !== undefined &&
+      (input.scope !== 'property' ||
+        input.localized ||
+        input.reset.length ||
+        Object.keys(input.set).length)
+    )
+      throw reviewError(
+        'invalid_input',
+        'Reset the property style separately from other changes.',
       )
     const saved = await deps.repository.saveVoice({
       organizationId: ctx.organizationId,
@@ -202,6 +219,9 @@ export const saveReplyVoice =
       scope: input.scope,
       set: input.set,
       reset: input.reset,
+      ...(input.inheritStyleFromVersion === undefined
+        ? {}
+        : { inheritStyleFromVersion: input.inheritStyleFromVersion }),
       ...(input.localized === undefined ? {} : { localized: input.localized }),
       expectedVersion: input.expectedVersion,
       actorId: String(ctx.userId),

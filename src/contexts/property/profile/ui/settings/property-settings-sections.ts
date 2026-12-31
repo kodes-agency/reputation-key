@@ -33,7 +33,7 @@ export const PROPERTY_SETTINGS_SECTIONS: ReadonlyArray<PropertySettingsSection> 
   Object.freeze([
     {
       key: 'profile',
-      label: 'Property profile',
+      label: 'Property details',
       description: 'Name, country, timezone and public display name',
       anyOf: ['property.read'],
     },
@@ -61,19 +61,19 @@ export const PROPERTY_SETTINGS_SECTIONS: ReadonlyArray<PropertySettingsSection> 
     },
     {
       key: 'people',
-      label: 'Responsible managers',
-      description: 'Who receives this property’s operational updates',
-      anyOf: ['property.read'],
+      label: 'Team',
+      description: 'Managers, staff and review alerts',
+      anyOf: ['member.list', 'staff.read'],
     },
     {
       key: 'targets',
-      label: 'Targets',
-      description: 'Response and handling targets',
+      label: 'Private feedback target',
+      description: 'How quickly your team handles private feedback',
       anyOf: ['organization.update'],
     },
     {
       key: 'danger',
-      label: 'Danger zone',
+      label: 'Archive or remove',
       description: 'Disconnect, archive, remove or restore',
       anyOf: ['property.read'],
     },

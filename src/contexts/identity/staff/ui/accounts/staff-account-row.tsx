@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Button } from '#/components/ui/button'
 import { Checkbox } from '#/components/ui/checkbox'
 import { OwnerDisc } from '#/components/ui/owner-disc'
@@ -6,11 +7,17 @@ import { DataTableRow, DataTableCell } from '#/components/ui/data-table'
 import type { PortalResultsPortalRow } from '#/contexts/reporting/public-api'
 import { staffAccessLine, type StaffMember } from './staff-account-view'
 import { staffProblem } from './staff-batch'
-import { staffNoScansLately } from './staff-no-scans-lately'
+import {
+  staffNoScansLately,
+  staffLastScanWords,
+  staffDaysSince,
+} from './staff-no-scans-lately'
 import { StaffInvitationRepair } from './staff-member-actions'
 
 export function StaffAccountRow({
   member,
+  alsoManager,
+  actions,
   figures,
   zone,
   now,
@@ -20,6 +27,8 @@ export function StaffAccountRow({
   onOpen,
 }: Readonly<{
   member: StaffMember
+  alsoManager?: boolean
+  actions?: ReactNode
   figures?: PortalResultsPortalRow
   zone?: string
   now: Date
@@ -28,6 +37,10 @@ export function StaffAccountRow({
   onSelect: () => void
   onOpen: () => void
 }>) {
+  const lastScan =
+    zone && figures?.kpis.scans.evidence.state === 'ready'
+      ? staffLastScanWords(staffDaysSince(figures.lastScanAt, now, zone))
+      : null
   const quiet =
     zone &&
     figures?.kpis.scans.evidence.state === 'ready' &&
@@ -55,6 +68,9 @@ export function StaffAccountRow({
             <Button variant="row-name" size="inline" touch onClick={onOpen}>
               {member.displayName}
             </Button>
+            {alsoManager ? (
+              <span className="ml-2 text-xs text-muted-foreground">Also a manager</span>
+            ) : null}
             {member.email ? (
               <p className="break-all text-sm text-muted-foreground">{member.email}</p>
             ) : null}
@@ -67,12 +83,21 @@ export function StaffAccountRow({
       <DataTableCell className="col-span-2 text-sm @4xl:table-cell @4xl:p-3">
         <p>{staffAccessLine(member.access)}</p>
         <StaffInvitationRepair member={member} />
+        {actions}
         {member.code ? <p className="text-sm">{staffProblem(member.code)}</p> : null}
       </DataTableCell>
       <DataTableCell className="col-span-2 text-sm @4xl:table-cell @4xl:p-3">
         <span className="font-mono">{figures?.kpis.scans.value ?? '—'}</span>
         <span className="@4xl:hidden"> scans this month</span>
-        {quiet ? <p className="text-sm text-muted-foreground">No scans lately</p> : null}
+      </DataTableCell>
+      <DataTableCell className="col-span-2 text-sm @4xl:table-cell @4xl:p-3">
+        <span className="tabular-nums">{figures?.kpis.ratings.value ?? '—'}</span>
+        <span className="@4xl:hidden"> ratings this month</span>
+      </DataTableCell>
+      <DataTableCell className="col-span-2 text-sm @4xl:table-cell @4xl:p-3">
+        <span className="@4xl:hidden">Last scan </span>
+        {lastScan ?? '—'}
+        {quiet ? <p className="text-xs text-warn">No scans lately</p> : null}
       </DataTableCell>
     </DataTableRow>
   )

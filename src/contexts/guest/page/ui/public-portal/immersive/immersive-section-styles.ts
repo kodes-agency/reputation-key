@@ -71,7 +71,7 @@ export const IMMERSIVE_SECTION_CSS = `
 .ih-yr__confirm-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .ih-yr__device { padding: 12px 2px 0; }
 .ih-yr .ih-yr__start-over { width: 100%; min-height: 44px; margin-top: 10px; font-size: 14px; }
-.ih-removed { margin-top: 14px; padding: 0 4px; text-align: center; }
+.ih-removed { padding: 0 4px; text-align: center; }
 .ih-removed > .ih-banner { margin: 0 0 12px; text-align: start; }
 .ih-removed .ih-yr__detail { margin-top: 4px; }
 .ih-removed .ih-removed__start-over { width: 100%; min-height: 44px; margin-top: 12px; font-size: 14px; }

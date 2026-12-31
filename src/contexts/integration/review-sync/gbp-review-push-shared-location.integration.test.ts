@@ -106,6 +106,10 @@ const adminOf = (tenant: Tenant) =>
 /** Imports the shared location into a tenant the way the Google import does. */
 async function importLocation(tenant: Tenant, accountId: string): Promise<void> {
   await property.googleBinding.createBoundProperty({
+    lockInitiator: async () => true,
+    lockPermissionVersion: async () => true,
+    expectedLifecycleVersion: 1,
+    expectedAccessVersion: 1,
     organizationId: tenant.organizationId,
     idempotencyKey: `f9300000-0000-4000-8000-${tenant.propertyId.slice(-12)}`,
     property: buildGoogleImportedProperty({

@@ -12,9 +12,11 @@
 // button the server would then refuse, and cannot refuse one it would accept.
 
 import type { GuestLocale } from '#/shared/domain/guest-locale'
-import type {
-  MissingPortalText,
-  PortalLanguageCoverage,
+import type { PersonalPortalWordingField } from './personal-portal-public-text'
+import {
+  computePortalLanguageCoverage,
+  type MissingPortalText,
+  type PortalLanguageCoverage,
 } from './portal-language-coverage'
 import { facetReachesPortal, type PortalLookSources } from './portal-look'
 import {
@@ -24,6 +26,7 @@ import {
   type PortalPageEditSubject,
 } from './portal-page-edit'
 import type {
+  PortalPublicationSource,
   PublicationBlocker,
   PublicationTextKey,
   PublicationWarning,
@@ -41,6 +44,8 @@ export type ReviewCheckCode =
   | 'primary_text'
   | 'language_packs'
   | 'time_zone'
+  | 'personal_portal_name_private'
+  | 'omitted_links'
   | 'copied_text'
 
 /** In the order a manager reads them; within one status a check keeps this order. */
@@ -52,6 +57,8 @@ const CHECK_ORDER: readonly ReviewCheckCode[] = [
   'primary_text',
   'language_packs',
   'time_zone',
+  'personal_portal_name_private',
+  'omitted_links',
   'copied_text',
 ]
 
@@ -62,6 +69,10 @@ export type ReviewCheck = Readonly<{
   locale: GuestLocale | null
   /** The texts a finding names (a missing or copied text); empty for every other check. */
   keys: readonly PublicationTextKey[]
+  /** Field name only. The matching words stay private. */
+  privateField?: PersonalPortalWordingField
+  /** Primary-language labels of tiles left out, with private labels withheld. */
+  omittedLabels?: readonly (string | null)[]
 }>
 
 /** Everything the checks read: the publish gates and what the resolver found. */
@@ -72,6 +83,8 @@ export type ReviewReadiness = Readonly<{
   hasResponsibleManager: boolean
   /** The Portal has a public address guests can use. */
   hasPublicAddress: boolean
+  privateField: PersonalPortalWordingField | null
+  omittedLabels: readonly (string | null)[]
   blockers: readonly PublicationBlocker[]
   warnings: readonly PublicationWarning[]
 }>
@@ -145,6 +158,21 @@ export function evaluateReviewChecks(readiness: ReviewReadiness): ReviewChecks {
     gate('time_zone', !badTimeZone),
     ...perLocale('copied_text', 'warning', copied),
   ]
+  if (readiness.privateField) {
+    found.push({
+      ...gate('personal_portal_name_private', false),
+      privateField: readiness.privateField,
+    })
+  }
+  if (readiness.omittedLabels.length > 0) {
+    found.push({
+      code: 'omitted_links',
+      status: 'warning',
+      locale: null,
+      keys: [],
+      omittedLabels: readiness.omittedLabels,
+    })
+  }
 
   const checks = found
     .map((check, index) => ({ check, index }))
@@ -489,6 +517,38 @@ export type ReviewLanguageRow = Readonly<{
   /** Texts that began as an AI draft and have not been written over since. */
   aiDraftCount: number
 }>
+
+/** Use the same approved links and effective wording as the phones and digest.
+ * The working copy already applies the Portal's overrides to Property wording. */
+export function publicationLanguageRows(
+  source: PortalPublicationSource,
+): readonly ReviewLanguageRow[] {
+  const aiDraftCounts: Partial<Record<GuestLocale, number>> = {}
+  const linkTexts = source.links.flatMap((link) =>
+    source.localeSet.flatMap((locale) => {
+      const text = link.texts[locale]
+      if (!text) return []
+      if (text.provenance === 'ai_draft') {
+        aiDraftCounts[locale] = (aiDraftCounts[locale] ?? 0) + 1
+      }
+      return [{ linkId: link.id, locale, label: text.label }]
+    }),
+  )
+  const coverage = computePortalLanguageCoverage({
+    portalId: source.portal.id,
+    primaryLocale: source.primaryGuestLocale,
+    additionalLocales: source.localeSet.slice(1),
+    propertyContent: source.localeSet.map((locale) => ({
+      locale,
+      title: source.wording[locale]?.title ?? '',
+      shortDescription: source.wording[locale]?.shortDescription ?? '',
+    })),
+    overrides: [],
+    links: source.links,
+    linkTexts,
+  })
+  return reviewLanguageRows(coverage, aiDraftCounts)
+}
 
 /**
  * One row per language the Portal offers, from the coverage read: how much is

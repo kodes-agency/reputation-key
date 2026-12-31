@@ -4,7 +4,10 @@ import { assertPersonalGroupTargetAvailable } from './personal-portals/personal-
 import { renamePersonalPortalLabels } from './personal-portals/rename-personal-portal-labels.server'
 import { writePersonalPortalLabels } from './personal-portals/personal-portal-labels-writer.server'
 import { buildPersonalPortalUseCases } from './build-personal-portals'
-import { archivePersonalPortal } from './personal-portals/archive-personal-portal.server'
+import {
+  archivePersonalPortal,
+  archivePersonalPortalInTransaction,
+} from './personal-portals/archive-personal-portal.server'
 import { createPortalResultsLinksReader } from './links/portal-results-links-reader.server'
 
 import { createHash } from 'node:crypto'
@@ -393,6 +396,10 @@ export const buildPortalContext = (deps: PortalContextDeps) => {
     }),
     ...buildPersonalPortalUseCases(personalCreationDeps, publishChangesDeps),
     archivePersonalPortal: archivePersonalPortal(publishChangesDeps),
+    archivePersonalPortalInTransaction: archivePersonalPortalInTransaction(
+      publishChangesDeps,
+      deps.ratingGoalGuard,
+    ),
     archivePersonalPortalForMemberDeparture: archivePersonalPortal(
       publishChangesDeps,
       true,
@@ -426,8 +433,6 @@ export const buildPortalContext = (deps: PortalContextDeps) => {
     }),
     ...buildPortalHistoryReads({
       portalRepo,
-      portalLinkRepo,
-      experienceRepo: portalExperienceRepo,
       publicationRepo: portalPublicationRepo,
       historyRepo: portalHistoryRepo,
       healthRepo: portalHealthRepo,
@@ -523,6 +528,7 @@ export const buildPortalContext = (deps: PortalContextDeps) => {
       staffPublicApi: deps.staffPublicApi,
     }),
     getPortalPreview: getPortalPreview({
+      propertyGoogleReviewDestinationApi: deps.propertyApi,
       portalRepo,
       portalLinkRepo,
       experienceRepo: portalExperienceRepo,
@@ -574,6 +580,7 @@ export const buildPortalContext = (deps: PortalContextDeps) => {
     ...addressOperations,
     ...buildPortalPrintKit({
       portalRepo,
+      portalTokenRepo,
       staffPublicApi: deps.staffPublicApi,
       publicationRepo: portalPublicationRepo,
       mediaRepo: portalMediaAssetRepo,

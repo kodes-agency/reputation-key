@@ -1,5 +1,8 @@
 import { draftDeliveryCommandSchema } from '../replies/reply-delivery.contracts'
-import { publishedEditSchema } from '../replies/reviewed-reply.contracts'
+import {
+  expectedRemovalRevision,
+  publishedEditSchema,
+} from '../replies/reviewed-reply.contracts'
 import { replyRevisionSchema } from '#/shared/reply/reply-revision'
 // Review context — reply shared helpers (split from reply.ts): the error-status
 // mapping and input DTOs the reply server functions share.
@@ -103,7 +106,10 @@ export const draftCommandDto = z.union([
   draftDeliveryCommandSchema,
   draftReplyDto.strict(),
 ])
-export const editCommandDto = z.union([publishedEditSchema, draftReplyDto.strict()])
+export const editCommandDto = z.union([
+  publishedEditSchema,
+  draftReplyDto.extend({ expectedRemovalRevision }).strict(),
+])
 
 export const rejectReplyDto = z.object({
   reviewId: z.uuid(),

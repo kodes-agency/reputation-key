@@ -81,8 +81,16 @@ export const portalPublicationHistoryQuery = (portalId: string) =>
   queryOptions({
     queryKey: portalKeys.publicationHistory(portalId),
     queryFn: () => getPortalPublicationHistory({ data: { portalId } }),
-    staleTime: 30_000,
+    // A Google relink outside this workspace can leave a new destination to publish.
+    staleTime: 0,
   })
+
+/** Re-read both checks and preview, even if the previous preview is still loading. */
+export async function refreshPortalReview(client: QueryClient, portalId: string) {
+  const queryKey = portalKeys.publicationHistory(portalId)
+  await client.cancelQueries({ queryKey })
+  await client.invalidateQueries({ queryKey })
+}
 
 /**
  * What Review & publish shows. The route's loader fetches it afresh on every
@@ -92,7 +100,7 @@ export const portalPublicationHistoryQuery = (portalId: string) =>
 export const portalReviewQuery = (portalId: string) =>
   queryOptions({
     queryKey: portalKeys.review(portalId),
-    queryFn: () => getPortalReview({ data: { portalId } }),
+    queryFn: () => getPortalReview({ data: { portalId, includePreview: true } }),
     staleTime: 30_000,
   })
 

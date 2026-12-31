@@ -7,6 +7,7 @@ import type { Meta, StoryObj } from '@storybook/react'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { ToasterDecorator } from '../../../../../.storybook/ToasterDecorator'
 import type { Action } from '#/components/hooks/use-action'
+import { ProfileSettingsPage } from './profile-settings-page'
 import { ProfileSettingsForm } from './profile-settings-form'
 
 type NameInput = { data: { name: string } }
@@ -67,6 +68,51 @@ export const Idle: Story = {
     removeUserImage: resolvingRemoval,
     requestAvatarUpload: noopRequestUpload,
     finalizeAvatarUpload: noopFinalizeUpload,
+  },
+}
+
+export const PersonalProfile: Story = {
+  args: Idle.args,
+  render: (args) => (
+    <ProfileSettingsPage
+      {...args}
+      role="PropertyManager"
+      clock={{ timezone: 'UTC', locale: 'en-GB' }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(canvas.getByText('Jane Doe')).toBeVisible()
+    expect(canvas.getByText('jane@example.com')).toBeVisible()
+    expect(canvas.getByText('Property Manager')).toBeVisible()
+    expect(canvas.getByRole('link', { name: /Time zone.*UTC/u })).toHaveAttribute(
+      'href',
+      '/settings/profile?edit=format',
+    )
+    expect(canvas.getByRole('link', { name: /Date format/u })).toHaveAttribute(
+      'href',
+      '/settings/profile?edit=format',
+    )
+    expect(canvas.getByRole('link', { name: /Edit profile/u })).toHaveAttribute(
+      'href',
+      '/settings/profile?edit=details',
+    )
+    expect(canvas.queryByRole('textbox')).toBeNull()
+  },
+}
+
+export const EditProfile: Story = {
+  args: Idle.args,
+  render: (args) => <ProfileSettingsPage {...args} role="AccountAdmin" edit="details" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(canvas.getByRole('link', { name: 'Back to profile' })).toHaveAttribute(
+      'href',
+      '/settings/profile',
+    )
+    expect(canvas.getByRole('textbox', { name: 'Name' })).toHaveValue('Jane Doe')
+    expect(canvas.getByText('jane@example.com')).toBeVisible()
+    expect(canvas.queryByRole('textbox', { name: /Email/i })).toBeNull()
   },
 }
 

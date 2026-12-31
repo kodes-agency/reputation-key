@@ -406,14 +406,28 @@ describe('Enter — scoped to the list', () => {
     }
   }
 
-  it('opens the selected item from a control inside the list', () => {
+  it('leaves Enter on a focused row to its own button', () => {
     const spies = makeSpies()
     const { event, preventDefault } = fakeEvent('Enter', { target: targetIn('list-row') })
 
     handleInboxShortcut(event, makeInput(spies))
 
-    expect(spies.handleRowClick).toHaveBeenCalledWith(ITEMS[0])
-    expect(preventDefault).toHaveBeenCalledTimes(1)
+    expectNoAction(spies)
+    expect(preventDefault).not.toHaveBeenCalled()
+  })
+
+  it('prevents Enter on the old row during a pending switch, but leaves detail controls alone', () => {
+    const spies = makeSpies()
+    const switching = { ...makeInput(spies), switchingRows: true }
+    const row = fakeEvent('Enter', { target: targetIn('list-row') })
+    const detail = fakeEvent('Enter', { target: targetIn('detail-button') })
+
+    handleInboxShortcut(row.event, switching)
+    handleInboxShortcut(detail.event, switching)
+
+    expectNoAction(spies)
+    expect(row.preventDefault).toHaveBeenCalledTimes(1)
+    expect(detail.preventDefault).not.toHaveBeenCalled()
   })
 
   it('opens the selected item when nothing is focused', () => {

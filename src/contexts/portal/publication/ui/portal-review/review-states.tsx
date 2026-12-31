@@ -15,6 +15,7 @@ import { Button } from '#/components/ui/button'
 import { PortalPreviewFilmstrip } from '../../../../../components/features/portal/portal-preview/portal-preview-filmstrip'
 import {
   previewStateOptions,
+  previewGoesToGoogle,
   type PreviewStateId,
 } from '../../../../../components/features/portal/portal-preview/portal-preview-states'
 import { PreviewGuestPage } from '../../../../../components/features/portal/portal-preview/preview-guest-page'
@@ -32,10 +33,8 @@ type Props = Readonly<{
 export function ReviewStates({ data, view, onViewChange, languageCount }: Props) {
   if (data.status !== 'ready') return null
   const { preview, experience, copy, locale } = data
-  const options = previewStateOptions(
-    preview.privateFeedbackThreshold,
-    preview.skipPrivateRating,
-  )
+  const direct = previewGoesToGoogle(preview)
+  const options = previewStateOptions(preview.privateFeedbackThreshold, direct)
   const active = view.kind === 'state' ? view.id : null
   return (
     <Collapsible>
@@ -51,7 +50,7 @@ export function ReviewStates({ data, view, onViewChange, languageCount }: Props)
           />
           <span className="font-medium">See every guest state</span>
           <span className="min-w-0 whitespace-normal text-xs text-muted-foreground">
-            {describeStatesSummary(languageCount, preview.skipPrivateRating)}
+            {describeStatesSummary(languageCount, direct)}
           </span>
         </Button>
       </CollapsibleTrigger>
@@ -60,17 +59,7 @@ export function ReviewStates({ data, view, onViewChange, languageCount }: Props)
           options={options}
           layout="row"
           active={active}
-          onSelect={(id: PreviewStateId) => {
-            const chosen = options.find((option) => option.id === id)
-            if (chosen !== undefined) {
-              onViewChange({
-                kind: 'state',
-                id: chosen.id,
-                label: chosen.label,
-                state: chosen.state,
-              })
-            }
-          }}
+          onSelect={(id: PreviewStateId) => onViewChange({ kind: 'state', id })}
           renderPage={(state) => (
             <PreviewGuestPage
               experience={experience}
@@ -78,10 +67,11 @@ export function ReviewStates({ data, view, onViewChange, languageCount }: Props)
               locale={locale}
               hasLanguageChip={preview.locales.length > 1}
               state={state}
+              googleReviewAvailable={preview.googleReviewAvailable}
             />
           )}
         />
-        {view.kind === 'pair' || preview.skipPrivateRating ? null : (
+        {view.kind === 'pair' || direct ? null : (
           <BackButton
             label="Back to the 1★ and 5★ pair"
             onClick={() => onViewChange({ kind: 'pair' })}

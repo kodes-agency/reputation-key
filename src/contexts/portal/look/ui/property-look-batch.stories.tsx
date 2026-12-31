@@ -4,7 +4,7 @@
 // portal, and the publish action records what it is asked, so the plays prove
 // who is offered a tick, what is sent, and what each outcome reads.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fn, mocked, userEvent, waitFor, within } from 'storybook/test'
 import { ServerFunctionError } from '#/shared/auth/server-function-error'
 import { AuthedRouterDecorator } from '../../../../../.storybook/AuthedRouterDecorator'
 import { previewReader } from '#/components/features/portal/portal-preview/__fixtures__/portal-preview-fixtures'
@@ -109,20 +109,16 @@ export const NoButtonWithNoLivePortal: Story = {
   },
 }
 
-/** An edit still being saved is not reviewed: the button waits for the save to settle. */
 export const WaitsForTheSaveToSettle: Story = {
-  play: async ({ canvasElement }) => {
+  args: { saveLook: savingLook(), getPortalReview: reviewingPortals() },
+  play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
     await userEvent.type(canvas.getByLabelText('Wordmark'), 'X')
-    await expect(
-      canvas.getByRole('button', { name: 'Review & publish 5 portals' }),
-    ).toBeDisabled()
-    await waitFor(
-      () =>
-        expect(
-          canvas.getByRole('button', { name: 'Review & publish 5 portals' }),
-        ).toBeEnabled(),
-      WAIT,
+    await openReview(canvasElement)
+    await expect(args.saveLook).toHaveBeenCalledTimes(1)
+    await expect(args.getPortalReview).toHaveBeenCalledTimes(5)
+    expect(mocked(args.saveLook).mock.invocationCallOrder[0]).toBeLessThan(
+      mocked(args.getPortalReview).mock.invocationCallOrder[0]!,
     )
   },
 }
@@ -158,7 +154,7 @@ export const ReviewListsEachLivePortal: Story = {
 }
 
 /**
- * Publishing the look publishes the portal's whole saved draft. A row says
+ * Publishing the look includes other publishable draft changes. A row says
  * whether it carries anything besides the look, links to the changes behind it,
  * and a portal that does carry other edits is not ticked until the manager says so.
  */
@@ -270,6 +266,83 @@ export const OwnersAndFollowersInOneReview: Story = {
   },
 }
 
+const earlierPage = readyReview('p-pool')
+
+export const EarlierPageDesign: Story = {
+  args: {
+    rows: AVELA_PORTALS.slice(0, 2),
+    getPortalReview: reviewingPortals({
+      'p-pool': {
+        ...earlierPage,
+        changes: [{ type: 'earlier_design' }, ...earlierPage.changes],
+      },
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const dialog = within(await openReview(canvasElement, 2))
+    const pool = dialog.getByRole('checkbox', { name: /Pool & Terrace/ })
+    await expect(pool).not.toBeChecked()
+    await expect(pool).toHaveAccessibleName(
+      /Left out.*moves guests to the new page design/,
+    )
+    await expect(dialog.getByRole('button', { name: 'Publish 1 portal' })).toBeEnabled()
+    await userEvent.click(pool)
+    await expect(pool).toBeChecked()
+    await expect(pool).toHaveAccessibleName(
+      /Publishes as version 4.*moves guests to the new page design/,
+    )
+    await expect(pool).not.toHaveAccessibleName(/the look only/)
+    await expect(dialog.getByRole('button', { name: 'Publish 2 portals' })).toBeEnabled()
+  },
+}
+
+const poolReview = editedReview('p-pool', 1)
+
+export const OmittedGuestLink: Story = {
+  args: {
+    rows: AVELA_PORTALS.slice(0, 2),
+    getPortalReview: reviewingPortals({
+      'p-pool': {
+        ...poolReview,
+        changes: poolReview.changes.map((change) =>
+          change.type === 'edit' && change.subject.area === 'link'
+            ? { ...change, omitted: true as const }
+            : change,
+        ),
+        checks: [
+          {
+            code: 'omitted_links',
+            status: 'warning',
+            locale: null,
+            keys: [],
+            omittedLabels: ['Pool menu'],
+          },
+          ...poolReview.checks,
+        ],
+        checkCounts: { ...poolReview.checkCounts, warning: 1 },
+      },
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const dialog = within(await openReview(canvasElement, 2))
+    const pool = dialog.getByRole('checkbox', { name: /Pool & Terrace/ })
+    await expect(pool).not.toBeChecked()
+    await expect(pool).toHaveAccessibleName(/1 guest link will be left out.*Pool menu/)
+    await expect(pool).toHaveAccessibleName(
+      /Change the address in Guest links, then publish/,
+    )
+    await expect(dialog.queryByText(/after approval/i)).toBeNull()
+    await userEvent.click(pool)
+    await expect(pool).toBeChecked()
+    await expect(pool).toHaveAccessibleName(
+      /Publishes as version 4.*1 guest link will be left out.*Pool menu/,
+    )
+    await expect(pool).not.toHaveAccessibleName(/other draft edit|the look only/)
+    await expect(dialog.getByText('2 to publish')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Publish 2 portals' })).toBeEnabled()
+  },
+}
+
 /** Every ready row links to that portal's Review page, in a new tab so the dialog stays. */
 export const ReadyRowsLinkToTheirChanges: Story = {
   play: async ({ canvasElement }) => {
@@ -285,7 +358,7 @@ export const ReadyRowsLinkToTheirChanges: Story = {
     expect(
       list.queryByRole('link', { name: /See the changes waiting on Olive/ }),
     ).toBeNull()
-    await expect(within(dialog).getByText(/anything else saved on it/)).toBeVisible()
+    await expect(within(dialog).getByText(/edits beyond the look/)).toBeVisible()
   },
 }
 
@@ -348,7 +421,14 @@ export const AFailedPortalDoesNotStopTheRest: Story = {
     await expect(
       within(dialog).getByText('Not published · No verified Google review address'),
     ).toBeVisible()
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Try it again' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Recheck portals' }))
+    const retry = await within(dialog).findByRole(
+      'button',
+      { name: 'Publish 1 portal' },
+      WAIT,
+    )
+    await expect(args.publishPortals).toHaveBeenCalledTimes(1)
+    await userEvent.click(retry)
     await waitFor(() => expect(args.publishPortals).toHaveBeenCalledTimes(2), WAIT)
     // Only the portal that failed is sent again.
     await expect(args.publishPortals).toHaveBeenLastCalledWith({
@@ -390,8 +470,14 @@ export const ARetryKeepsTheOutcomesOnScreen: Story = {
     await userEvent.click(
       within(dialog).getByRole('button', { name: 'Publish 3 portals' }),
     )
-    await within(dialog).findByRole('button', { name: 'Try it again' }, WAIT)
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Try it again' }))
+    await within(dialog).findByRole('button', { name: 'Recheck portals' }, WAIT)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Recheck portals' }))
+    const retry = await within(dialog).findByRole(
+      'button',
+      { name: 'Publish 1 portal' },
+      WAIT,
+    )
+    await userEvent.click(retry)
     const outcomes = within(
       await within(dialog).findByRole('list', { name: /What happened/ }, WAIT),
     )
@@ -444,10 +530,10 @@ export const ARefusedRequestSaysWhy: Story = {
     await expect(alert).toHaveTextContent(
       'Publishing stopped: Portals are switched off here.',
     )
-    await expect(alert).toHaveTextContent('trying again is safe')
+    await expect(alert).toHaveTextContent('Recheck them before publishing again')
     await expect(alert).not.toHaveTextContent(/not touched/i)
     await expect(
-      within(dialog).getByRole('button', { name: 'Try them again' }),
+      within(dialog).getByRole('button', { name: 'Recheck portals' }),
     ).toBeVisible()
   },
 }
@@ -472,7 +558,7 @@ export const AServerFaultDoesNotClaimNothingWasPublished: Story = {
     const outcomes = within(within(dialog).getByRole('list', { name: /What happened/ }))
     await expect(
       outcomes.getAllByText(
-        'Not confirmed · may have been published; trying again is safe',
+        'Not confirmed · recheck this portal before publishing again',
       ),
     ).toHaveLength(3)
     await expect(outcomes.queryByText(/Not tried/)).toBeNull()
@@ -539,5 +625,41 @@ export const ANotAllowedPortalHasNoTick: Story = {
     const dialog = await openReview(canvasElement)
     await expect(within(dialog).getByText('You cannot publish this portal')).toBeVisible()
     await expect(within(dialog).getAllByRole('checkbox')).toHaveLength(2)
+  },
+}
+
+export const RecheckAfterLostReply: Story = {
+  args: {
+    rows: AVELA_PORTALS.slice(0, 2),
+    getPortalReview: fn(async ({ data }: { data: { portalId: string } }) =>
+      readyReview(data.portalId),
+    ),
+    publishPortals: publishingPortals(() => Promise.reject(new Error('Lost reply'))),
+  },
+  play: async ({ canvasElement, args }) => {
+    const dialog = await openReview(canvasElement, 2)
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Publish 2 portals' }),
+    )
+    const recheck = await within(dialog).findByRole(
+      'button',
+      { name: 'Recheck portals' },
+      WAIT,
+    )
+    const reader = mocked(args.getPortalReview)
+    reader.mockImplementation(async ({ data }) =>
+      data.portalId === 'p-reception'
+        ? nothingNewReview(data.portalId)
+        : { ...readyReview(data.portalId), reviewDigest: 'new-draft' },
+    )
+    await userEvent.click(recheck)
+    await expect(
+      await within(dialog).findByText('Nothing new to publish', {}, WAIT),
+    ).toBeVisible()
+    await expect(within(dialog).getByRole('checkbox', { name: /Pool/ })).not.toBeChecked()
+    await expect(
+      within(dialog).getByRole('button', { name: 'Nothing to publish' }),
+    ).toBeDisabled()
+    await expect(args.publishPortals).toHaveBeenCalledTimes(1)
   },
 }

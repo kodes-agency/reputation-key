@@ -10,10 +10,15 @@ import { setupIntegrationDb } from '#/shared/testing/integration-helpers'
 import { PRINT_DEFAULT_WORDING } from '#/shared/domain/portal-print-wording'
 import type { PropertyId } from '#/shared/domain/ids'
 import { publishPortalChanges } from '../publication/publish-portal-changes.server'
+import {
+  seedVerifiedPortalDestination,
+  WORKING_COPY_DESTINATION,
+} from '../publication/portal-working-copy-seed.test-fixtures'
 import { updatePersonalGuestPage } from './update-personal-guest-page.server'
 import { portalError } from '../domain/errors'
 import { createPortalPublicationRepository } from '../publication/portal-publication-repository.server'
 import { createPortalTokenRepository } from '../addresses/portal-token-repository.server'
+import { createPortalLookRepository } from '../look/portal-look-repository.server'
 import {
   PORTAL_CREATION_TABLES,
   seedCreationPortal,
@@ -121,7 +126,9 @@ describe.sequential('updatePersonalGuestPage', () => {
       commandStore: deps.commandStore,
       publicationRepo: createPortalPublicationRepository(getDb()),
       portalTokenRepo,
-      propertyGoogleReviewDestinationApi: deps.propertyGoogleReviewDestinationApi,
+      propertyGoogleReviewDestinationApi:
+        tweak.propertyGoogleReviewDestinationApi ??
+        deps.propertyGoogleReviewDestinationApi,
       propertyLifecycleApi: deps.propertyLifecycleApi,
       staffPublicApi: deps.staffPublicApi,
       idGen: randomUUID,
@@ -149,6 +156,89 @@ describe.sequential('updatePersonalGuestPage', () => {
     snapshots: await countOf('portal_publication_snapshots'),
     outbox: await outboxCount(),
     printWordings: await countOf('portal_print_wordings'),
+  })
+
+  it.each([
+    [
+      'private rating switch',
+      'UPDATE portals SET skip_private_rating = true WHERE id = $1',
+    ],
+    [
+      'threshold',
+      'UPDATE portals SET private_feedback_threshold = CASE WHEN private_feedback_threshold = 2 THEN 3 ELSE 2 END WHERE id = $1',
+    ],
+  ])(
+    'refuses replacement when the personal page has a draft %s',
+    async (_setting, query) => {
+      await pageWorld()
+      await getPool().query(query, [PERSON])
+      const before = await pageState()
+      await expect(update()).rejects.toMatchObject({ code: 'revision_conflict' })
+      expect(await pageState()).toEqual(before)
+    },
+  )
+
+  it.each(['a rating change', 'a layout override'])(
+    'does not publish %s saved between replacement and publication',
+    async (edit) => {
+      await pageWorld()
+      const before = await pageState()
+      const { commandStore } = worldDeps()
+      const run = buildUpdate({
+        commandStore: {
+          ...commandStore,
+          replacePersonalPortalContent: async (command) => {
+            const result = await commandStore.replacePersonalPortalContent(command)
+            if (edit === 'a rating change') {
+              await getPool().query(
+                "UPDATE portals SET skip_private_rating = true, updated_at = updated_at + interval '1 millisecond' WHERE id = $1",
+                [PERSON],
+              )
+            } else {
+              await createPortalLookRepository(getDb()).savePortalLookPart({
+                organizationId: ORG_A,
+                propertyId: PROPERTY,
+                portalId: command.portalId,
+                change: { group: 'layout', value: 'studio' },
+                actorUserId: CREATOR,
+                at: new Date(command.revision.getTime() + 1),
+              })
+              expect((await pageState()).page.updated_at).toEqual(command.revision)
+            }
+            return result
+          },
+        },
+      })
+      await expect(update(run)).resolves.toMatchObject({ outcome: 'not_live' })
+      expect(await pageState()).toMatchObject({
+        page: { public_name: 'Reception' },
+        snapshots: before.snapshots,
+      })
+    },
+  )
+
+  it('leaves the replacement as a draft if Google relinks before activation', async () => {
+    await pageWorld()
+    const before = await pageState()
+    const destination = { ...WORKING_COPY_DESTINATION, profileVersion: 2 }
+    let preflight = true
+    const run = buildUpdate({
+      propertyGoogleReviewDestinationApi: {
+        getGoogleReviewDestination: async () => {
+          if (preflight) {
+            preflight = false
+            return WORKING_COPY_DESTINATION
+          }
+          await seedVerifiedPortalDestination(getPool(), PROPERTY, destination)
+          return destination
+        },
+      },
+    })
+    await expect(update(run)).resolves.toMatchObject({ outcome: 'not_live' })
+    expect(await pageState()).toMatchObject({
+      page: { public_name: 'Reception' },
+      snapshots: before.snapshots,
+    })
   })
 
   it('replaces the page with the source and puts it live', async () => {

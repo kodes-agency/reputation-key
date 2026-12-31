@@ -4,7 +4,7 @@
 // in that commit; this fences anything it could not see and cancels the
 // imports those connections and this user started.
 //
-// Both handlers are safe to repeat (a second fence finds nothing to
+// All handlers are safe to repeat (a second fence finds nothing to
 // transition, a second cancel finds nothing open), so the receipt follows them.
 
 import type { ConsumerEvent, ConsumerRegistry, OutboxRepository } from '#/shared/outbox'
@@ -18,6 +18,12 @@ const MEMBER_DEPARTURE_MODULE = 'integration.member-departure'
 
 export type MemberDepartureConsumerDeps = Readonly<{
   prepareDeparture: PrepareGoogleConnectorDeparture
+  cancelImportsForConnection: (
+    organizationId: string,
+    connectionId: string,
+    throughLifecycleVersion: number,
+    outcome: 'reconnect_required',
+  ) => Promise<unknown>
   cancelImportsForUser: (organizationId: string, userId: string) => Promise<unknown>
   resolveActiveMember: ActiveMemberAuthResolver
   receipts: Pick<OutboxRepository, 'insertReceipt'>
@@ -49,28 +55,61 @@ export function registerMemberDepartureConsumers(
   registry: ConsumerRegistry,
   deps: MemberDepartureConsumerDeps,
 ): void {
+  // The current grant can already belong to a replacement admin on any
+  // delivery, including a retry. Only the fact knows which lifecycle ended.
+  registry.registerConsumer({
+    eventType: 'integration.google_account.reauthorization_required',
+    consumerName: 'integration.on-connector-fenced',
+    module: MEMBER_DEPARTURE_MODULE,
+    handler: async (event) => {
+      const payload = validateEventPayload(
+        event.eventType,
+        event.eventVersion,
+        event.payload,
+      ) as Record<string, unknown> | undefined
+      if (
+        event.sourceContext !== 'integration' ||
+        payload?.organizationId !== event.organizationId ||
+        typeof payload?.connectionId !== 'string' ||
+        payload.connectionId !== event.sourceAggregateId
+      ) {
+        throw new Error('Google connection fence attribution does not match its payload')
+      }
+      const cutoff = payload.throughLifecycleVersion
+      const status = typeof cutoff === 'number' ? 'applied' : 'obsolete'
+      if (typeof cutoff === 'number') {
+        await deps.cancelImportsForConnection(
+          event.organizationId,
+          payload.connectionId,
+          cutoff,
+          'reconnect_required',
+        )
+      }
+      await deps.receipts.insertReceipt(
+        event.eventId,
+        'integration.on-connector-fenced',
+        status,
+      )
+      return { status }
+    },
+  })
+
   registry.registerConsumer({
     eventType: 'identity.member.removed',
     consumerName: 'integration.on-member-removed',
     module: MEMBER_DEPARTURE_MODULE,
     handler: async (event) => {
       const fact = parseFact(event, 'userId')
-      // Invited again and accepted before this fact was delivered: what they
-      // hold now belongs to the later membership.
+      // A replacement membership protects new grants. Old imports may use a
+      // different admin's grant, so always sweep them by permission version.
       const rejoined = await deps.resolveActiveMember(fact.organizationId, fact.userId)
-      if (rejoined) {
-        await deps.receipts.insertReceipt(
-          event.eventId,
-          'integration.on-member-removed',
-          'obsolete',
-        )
-        return { status: 'obsolete' }
+      if (!rejoined) {
+        await deps.prepareDeparture({
+          organizationId: organizationId(fact.organizationId),
+          connectorUserId: userId(fact.userId),
+          cause: 'member_removed',
+        })
       }
-      await deps.prepareDeparture({
-        organizationId: organizationId(fact.organizationId),
-        connectorUserId: userId(fact.userId),
-        cause: 'member_removed',
-      })
       await deps.cancelImportsForUser(fact.organizationId, fact.userId)
       await deps.receipts.insertReceipt(
         event.eventId,

@@ -13,6 +13,7 @@
 // (`useSidebarOpen`'s argument), so the first frame and the hydrated one agree.
 import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react'
 import { useRouteContext } from '@tanstack/react-router'
+import { propertyIdFromLocation } from '#/components/hooks/use-property-id'
 import { useRenderedLocation } from './rendered-location'
 import { sidebarCookie, sidebarOpenFromCookie } from './sidebar-cookie'
 
@@ -81,11 +82,57 @@ export type AppLocation = Readonly<{
   search: Readonly<Record<string, unknown>>
 }>
 
-let lastAppLocation: AppLocation | null = null
-/** Whose page `lastAppLocation` is: the person and organization it was seen under. */
+// Opening a property's settings from the list changes the navigation scope
+// while the return address stays on the list, including its tab and filters.
+type AppVisit = Readonly<{
+  origin: AppLocation | null
+  selection: AppLocation | null
+  notificationPick?: AppLocation | null
+}>
+let lastVisit: AppVisit | null = null
 let lastOwner = ''
 
 const SETTINGS_PATH = /^\/settings(?:\/|$)/u
+const NOTIFICATION_SETTINGS = /^\/settings\/notifications\/?$/u
+
+export function isPersonalPage(pathname: string) {
+  return /^\/(?:notifications|my-code|whats-new)\/?$/u.test(pathname)
+}
+
+// The menu can render before the shell records this page. Both must choose the
+// same fallback for a direct load or a move to another property's settings.
+export function propertySettingsOrigin(
+  origin: AppLocation | null,
+  propertyId: string,
+): AppLocation {
+  if (origin) {
+    const scope = propertyIdFromLocation(origin.pathname, origin.search)
+    if (scope === null || scope === propertyId) return origin
+  }
+  return { pathname: `/properties/${propertyId}`, search: {} }
+}
+
+function settingsVisit(
+  location: AppLocation,
+  previous: AppVisit | null,
+): AppVisit | null {
+  const origin = previous?.origin ?? null
+  const id = propertyIdFromLocation(location.pathname, location.search)
+  if (NOTIFICATION_SETTINGS.test(location.pathname)) {
+    // Until the manager leaves My notifications, My default restores
+    // the original workspace, including All properties.
+    return {
+      origin,
+      selection: previous?.selection ?? null,
+      notificationPick: id ? location : null,
+    }
+  }
+  if (id && /^\/settings\/integrations\/?$/u.test(location.pathname))
+    return { origin, selection: location }
+  // Another Settings page now uses the picked property as its workspace.
+  if (previous?.notificationPick) return { origin, selection: previous.notificationPick }
+  return previous
+}
 
 /**
  * The last page outside Settings that was on screen in this tab, for `owner`; or
@@ -93,15 +140,44 @@ const SETTINGS_PATH = /^\/settings(?:\/|$)/u
  * person's Inbox item, or another organization's Property, is not a place to go back to).
  */
 export const appLocationStore = {
-  get: (owner = ''): AppLocation | null => (owner === lastOwner ? lastAppLocation : null),
-  /** Remembers `location` unless it is a Settings page, which is what we came from. */
+  get: (owner = ''): AppLocation | null =>
+    owner === lastOwner ? (lastVisit?.origin ?? null) : null,
+  getSelection(owner: string, pathname = ''): AppLocation | null {
+    if (owner !== lastOwner || !lastVisit) return null
+    // An explicit property comes from the current URL. On My default the
+    // shell needs the previous workspace even before the effect records it.
+    if (NOTIFICATION_SETTINGS.test(pathname)) return lastVisit.selection
+    return lastVisit.notificationPick ?? lastVisit.selection
+  },
   remember(location: AppLocation, owner = ''): void {
     if (owner !== lastOwner) {
       lastOwner = owner
-      lastAppLocation = null
+      lastVisit = null
     }
-    if (SETTINGS_PATH.test(location.pathname)) return
-    lastAppLocation = location
+    if (SETTINGS_PATH.test(location.pathname)) {
+      lastVisit = settingsVisit(location, lastVisit)
+      return
+    }
+    if (/^\/properties\/[^/]+\/settings(?:\/|$)/u.test(location.pathname)) {
+      const id = propertyIdFromLocation(location.pathname, location.search)
+      if (id) {
+        lastVisit = {
+          origin: propertySettingsOrigin(lastVisit?.origin ?? null, id),
+          selection: location,
+        }
+      }
+      return
+    }
+    // A personal page is a return address, not a change of workspace.
+    const keepSelection =
+      isPersonalPage(location.pathname) &&
+      !propertyIdFromLocation(location.pathname, location.search)
+    lastVisit = {
+      origin: location,
+      selection: keepSelection
+        ? (lastVisit?.notificationPick ?? lastVisit?.selection ?? location)
+        : location,
+    }
   },
 }
 

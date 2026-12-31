@@ -24,7 +24,7 @@ const buttonVariants = cva(
         destructive:
           'bg-destructive text-white hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:bg-destructive/60 dark:focus-visible:ring-destructive/40',
         outline:
-          'border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50',
+          'border bg-background text-foreground shadow-xs hover:bg-accent hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
         ghost: 'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
         link: 'text-link underline-offset-4 hover:underline',
@@ -37,6 +37,8 @@ const buttonVariants = cva(
           'flex max-w-full min-w-0 shrink items-center justify-start gap-1 rounded-sm text-xs font-normal text-muted-foreground transition-none outline-none hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 max-md:-ml-2 max-md:h-(--control-touch) max-md:rounded-md max-md:px-2 max-md:text-[13px] max-md:font-medium max-md:text-foreground',
       },
       size: {
+        navigation:
+          'h-16 flex-col gap-1 rounded-none border-t-2 border-transparent px-1 text-xs text-muted-foreground aria-[current=page]:border-primary aria-[current=page]:text-primary data-[selected=true]:border-primary data-[selected=true]:text-primary focus-visible:ring-inset',
         default: 'h-9 px-4 py-2 has-[>svg]:px-3 max-md:min-h-(--control-touch)',
         xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 max-md:min-h-(--control-touch) max-md:min-w-(--control-touch) [&_svg:not([class*='size-'])]:size-3",
         sm: 'h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5 max-md:min-h-(--control-touch)',

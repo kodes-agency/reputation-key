@@ -3,7 +3,9 @@ import { portalId } from '#/shared/domain/ids'
 import type { StaffPublicApi } from '#/contexts/identity/public-api'
 import type { PortalRepository } from '../publication/portal-repository.port.server'
 import type { PortalPublicationRepository } from '../publication/portal-publication-repository.port.server'
-import { workingCopyMatchesSnapshot } from '../publication/portal-working-copy-match.server'
+import type { PropertyGoogleReviewDestinationPublicApi } from '#/contexts/property/public-api'
+import { publicationDifferences } from '../publication/portal-working-copy-match.server'
+import { findVerifiedGoogleReviewDestination } from '../publication/portal-publication-readiness.server'
 import { loadPortalOrThrow } from '../publication/load-accessible-portal.server'
 import { portalError } from '../domain/errors'
 
@@ -18,6 +20,7 @@ export type PortalPublicationHistory = Readonly<{
 type Deps = Readonly<{
   portalRepo: PortalRepository
   publicationRepo: PortalPublicationRepository
+  propertyGoogleReviewDestinationApi: PropertyGoogleReviewDestinationPublicApi
   staffPublicApi: StaffPublicApi
 }>
 
@@ -32,7 +35,7 @@ export const getPortalPublicationHistory =
       permission: 'portal.read',
       forbiddenMessage: 'Insufficient permissions to view Portal publication history',
     })
-    const [workingCopy, activations, pendingChanges] = await Promise.all([
+    const [workingCopy, activations, pendingChanges, destination] = await Promise.all([
       deps.publicationRepo.loadWorkingCopy(ctx.organizationId, pid),
       deps.publicationRepo.findCurrentAndLatestActivation(
         ctx.organizationId,
@@ -44,6 +47,7 @@ export const getPortalPublicationHistory =
         portal.propertyId,
         pid,
       ),
+      findVerifiedGoogleReviewDestination(deps, ctx.organizationId, portal),
     ])
     if (!workingCopy) {
       throw portalError(
@@ -56,9 +60,12 @@ export const getPortalPublicationHistory =
     return {
       liveVersion: activations.current?.snapshot.version ?? null,
       pendingChangeCount: pendingChanges.length,
-      hasPendingChanges:
-        pendingChanges.length > 0 ||
-        (baseline ? !workingCopyMatchesSnapshot(workingCopy, baseline.snapshot) : false),
+      hasPendingChanges: publicationDifferences(
+        workingCopy,
+        baseline?.snapshot ?? null,
+        destination,
+        pendingChanges.length,
+      ).hasPendingChanges,
     }
   }
 

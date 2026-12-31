@@ -31,70 +31,20 @@ import {
 import { formatExactTime, formatRelativeTime } from '../../../inbox/ui/page/utils'
 import { useRef, type ReactNode, type RefObject } from 'react'
 
-/**
- * Chip tone. `accent` is NOT the purple `--accent` token: purple is
- * interactive-only in this pane (plan row 12) and must never fill a chip that
- * carries data.
- *
- * Nor is it amber any more. v1 borrowed the warning amber for "waiting on a
- * person here", and PR 3 first moved it onto the warn pair — the very pixels
- * the internal note now wears to say PRIVATE (row 12) and the composer's Note
- * mode will wear to say the same (row 19). PR 3's review measured the result:
- * an `Awaiting approval` reply and a note rendered `#a45f00` on `#fff6dd`
- * (light) / `#f5af20` on `#231806` (dark) on both chip and disc, the two discs
- * differing only by the note's 1.47:1 ring — so a teammate named `Hristo` and
- * `Hotel Elegance` drew two identical amber `H`s, one private and one about to
- * go to the guest. The one entry in the thread that WILL be public cannot wear
- * the colour that means it will not.
- *
- * So `accent` is the strongest neutral instead: the chip inverts to
- * `bg-foreground text-background`, the same ink as the open-status dot (row 3's
- * amendment: a fact that needs a person is `foreground`, not a hue). It stays
- * distinct in grayscale from `neutral` (an outline) and from the note (a
- * dashed amber box), and inverted text is the pane's own text contrast, so it
- * needs no measured exception. Every tinted chip prints its own words, so
- * colour never carries the meaning alone.
- */
+// The approval chip names the pending decision. Its solid property disc
+// stays distinct from a teammate’s amber note, even with the same initial.
 const CHIP_VARIANT = {
   neutral: 'outline',
   positive: 'positive',
   negative: 'negative',
-  accent: 'secondary',
+  accent: 'warn',
 } as const satisfies Record<ReplyMessageTone, BadgeVariant>
 
-/** The one chip that is not a Badge look: `secondary`, inverted (see above). */
-const INVERTED_CHIP_CLASS = 'bg-foreground text-background'
-
-/**
- * The reply's disc on the rail, toned by the SAME `ReplyMessageTone` that tones
- * the chip (plan v2.1 PR 3: "a 32 px `H` indicator toned by the chip") — so the
- * rail and the box can never disagree about the state. Concretely:
- *
- * | state (chip)                               | tone     | disc                   |
- * | ------------------------------------------ | -------- | ---------------------- |
- * | `Awaiting approval`, `Needs a check`       | accent   | foreground fill, inked |
- * | `Waiting for Google`, `Status unavailable` | neutral  | the rail's own disc    |
- * | `Live on Google` (sent or mirrored)        | positive | positive fill          |
- * | `Not published`, `Rejected`                | negative | negative fill          |
- *
- * `Waiting for Google` stays neutral because its chip is neutral
- * (`reply-message-view.ts`: an approved reply is in the machine's hands, not
- * waiting on a person here). The canvas drew that disc in the accent colour
- * beside a neutral chip; toning the disc by the chip instead is what keeps one
- * state from reading two ways.
- *
- * No reply disc is amber, for the reason `CHIP_VARIANT` gives: amber on the rail
- * is the note's alone, so an initial in an amber disc is always a teammate's
- * private note and never the property's public reply. The toned rings are
- * transparent, like the canvas's toned discs. Neither disc carries its meaning
- * alone: the chip beside this one prints the state, and the note's box speaks
- * and prints `Internal note`.
- */
 const INDICATOR_TONE_CLASS: Readonly<Record<ReplyMessageTone, string>> = {
   neutral: '',
   positive: `border-transparent ${TONE_FILL.positive} ${TONE_INK.positive}`,
   negative: `border-transparent ${TONE_FILL.negative} ${TONE_INK.negative}`,
-  accent: 'border-transparent bg-foreground text-background',
+  accent: 'border-transparent bg-primary text-primary-foreground',
 }
 
 /**
@@ -150,18 +100,11 @@ function ReplyHeader({
   view,
 }: Readonly<{ author: string; view: ReplyMessageView }>): ReactNode {
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-      <span className="min-w-0 truncate text-sm font-medium text-foreground">
+    <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+      <span className="min-w-0 text-sm font-semibold wrap-anywhere text-foreground">
         {author}
       </span>
-      <Badge
-        variant={CHIP_VARIANT[view.tone]}
-        className={cn(
-          INBOX_CHIP_STATIC_CLASS,
-          'font-normal',
-          view.tone === 'accent' && INVERTED_CHIP_CLASS,
-        )}
-      >
+      <Badge variant={CHIP_VARIANT[view.tone]} className={INBOX_CHIP_STATIC_CLASS}>
         {view.chip}
       </Badge>
     </div>
@@ -209,6 +152,7 @@ function ReplyReason({
 type Props = Readonly<{
   reply: ReplyData
   propertyName: string | null
+  review?: Readonly<{ reviewerName: string | null; sourceDate: Date }>
   /**
    * Where "look at the review on Google" in the detail and check lines goes
    * (`googleReviewLink`); null or absent leaves those words plain text.
@@ -271,19 +215,22 @@ function messageActionGate(
     : null
 }
 
+function publicationIdentity(
+  propertyName: Props['propertyName'],
+  review: Props['review'],
+) {
+  return {
+    author: propertyName ?? 'Property',
+    reviewName: review?.reviewerName ?? undefined,
+    reviewTime: review ? formatExactTime(review.sourceDate) : undefined,
+  }
+}
+
 /**
  * The property's reply as ONE message in the thread (plan row 6), in the same
  * grammar as the guest's message and an internal note: avatar slot, author,
  * one prose measure. It replaced seven components across eight branches, each
  * of which had invented its own heading, badge placement and action row.
- *
- * A node on the rail since plan v2.1 row 9, in the 32 px weight a message
- * takes. The 44 px `Building2` avatar that sat inside the article is now the
- * `TimelineIndicator` beside it, and the ARTICLE is the box: its border, fill,
- * padding, header row, state chip, meta line, detail, reason attribution and
- * `ReplyMessageActions` are v1's, class for class. Only where the avatar lives
- * changed. The article therefore no longer contains the disc, which is right —
- * the disc is `aria-hidden` and repeats the author the box prints.
  *
  * It renders its own `TimelineItem`, like `HistoryEventNode`, because a draft
  * renders NOTHING here and the rail forbids an item around nothing
@@ -316,6 +263,7 @@ function messageActionGate(
 export function ReplyMessage({
   reply,
   propertyName,
+  review,
   googleLink = null,
   isSaving,
   isEditing,
@@ -344,7 +292,7 @@ export function ReplyMessage({
 
   // The item carries the property's name or nothing; the pane header settles
   // on the same neutral noun rather than leaving the author blank.
-  const author = propertyName ?? 'Property'
+  const { author, reviewName, reviewTime } = publicationIdentity(propertyName, review)
 
   return (
     <TimelineItem className="pb-4">
@@ -356,7 +304,7 @@ export function ReplyMessage({
         <article
           ref={articleRef}
           aria-label={`Reply from ${author}`}
-          className="min-w-0 rounded-lg border bg-muted/30 px-4 py-3"
+          className="min-w-0 rounded-xl border bg-card p-3 md:p-4"
         >
           <ReplyHeader author={author} view={view} />
           <ReplyMeta meta={view.meta} />
@@ -366,7 +314,7 @@ export function ReplyMessage({
           <p
             className={cn(
               MESSAGE_PROSE_CLASS,
-              'mt-1.5 text-sm leading-relaxed text-foreground',
+              'mt-3 text-sm leading-relaxed text-foreground md:text-[15px]',
             )}
           >
             {reply.text}
@@ -384,7 +332,11 @@ export function ReplyMessage({
             actions={gate.actions}
             returnOffer={gate.offer}
             reviewedNotice={gate.notice}
+            propertyName={author}
+            reviewName={reviewName}
+            reviewTime={reviewTime}
             text={reply.text}
+            replacesLiveReply={'liveGoogleReply' in reply}
             shown={shownReply(reply)}
             isSaving={isSaving}
             isChecking={checkRun.isChecking}

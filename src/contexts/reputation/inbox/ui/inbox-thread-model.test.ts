@@ -155,6 +155,42 @@ function sortKey(reply: ReplyView | null): Date | null {
 }
 
 describe('buildThread', () => {
+  it.each(['draft', 'pending_approval'] as const)(
+    'shows the live reply alongside a %s replacement',
+    (status) => {
+      const liveGoogleReply = {
+        kind: 'google_observation',
+        id: 'live',
+        source: 'google_sync',
+        text: 'Still live',
+        status: 'published',
+        reviewId: reviewId('rev-1'),
+        organizationId: ORG_ID,
+        publishedAt: PUBLISHED_AT,
+        updatedAt: PUBLISHED_AT,
+      } as const
+      const reply = churned({
+        status,
+        text: 'Replacement',
+        liveGoogleReply,
+        submittedAt: UPDATED_AT,
+      })
+      const thread = buildThread({
+        sourceDate: SOURCE_DATE,
+        history: [],
+        notes: [],
+        reply,
+      })
+
+      expect(thread.map(describeEntry)).toEqual(['guest', 'reply:live', 'reply:reply-1'])
+      expect(thread[1]).toEqual({
+        kind: 'reply',
+        at: PUBLISHED_AT,
+        reply: liveGoogleReply,
+      })
+    },
+  )
+
   it('leads with the guest message even when a history entry predates it', () => {
     // Arrange — a backfilled opening carries an instant days before the review.
     const backfilled = makeEvent('opened:1', '2026-08-20T00:00:00.000Z', {

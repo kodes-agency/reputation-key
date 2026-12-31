@@ -1,6 +1,6 @@
 import { useTenantScope } from '#/shared/hooks/useTenantScope'
-import { useEffect, useMemo } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { renderQrPreviewDataUrl } from '#/components/features/portal/portal-share/portal-qr'
 import { createKeys } from '#/shared/queries/query-keys'
 import type { StaffHomeFns } from './types'
@@ -8,19 +8,12 @@ import type { StaffHomeFns } from './types'
 export function useStaffCode(
   read: StaffHomeFns['getMyCode'],
   participationId: string,
-  paused: boolean,
+  codeVersion: number | null,
 ) {
-  const scope = useTenantScope()
-  const { staffSelfKeys } = useMemo(() => createKeys(scope), [scope])
-  const client = useQueryClient()
-  useEffect(() => {
-    if (paused) {
-      void client.cancelQueries({ queryKey: staffSelfKeys.code(participationId) })
-      client.setQueryData(staffSelfKeys.code(participationId), { state: 'paused' })
-    }
-  }, [client, participationId, paused, staffSelfKeys])
+  const { staffSelfKeys } = createKeys(useTenantScope())
+  const paused = codeVersion === null
   const code = useQuery({
-    queryKey: staffSelfKeys.code(participationId),
+    queryKey: staffSelfKeys.codeVersion(participationId, codeVersion),
     queryFn: async () => {
       const answer = await read({ data: { participationId } })
       return answer.state === 'live'

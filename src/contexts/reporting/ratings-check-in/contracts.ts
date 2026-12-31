@@ -129,6 +129,10 @@ export type RatingsCheckIn = Readonly<{
   dataStartLocalDate: string | null
   /** The days of the current window that had reviews, for the sentence that names them. */
   reviewDays: readonly RatingsReviewDay[]
+  /** Restricted to the Google reviews in the selected window, excluding star-only reviews. */
+  written?: number
+  /** All portals, from the start of this local month. Omitted when Goals is off or access is denied. */
+  privateRatings?: number | null
   replies: RatingsReplies
   shown: RatingsShown
 }>

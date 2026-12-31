@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   assertPersonalPortalPublicText,
+  personalPortalNameField,
   withoutInheritedBrand,
 } from './personal-portal-public-text'
 
@@ -28,6 +29,20 @@ describe('personal Portal public wording', () => {
     },
   )
   const portal = { kind: 'personal', name: 'Polly Smith' } as const
+  it('identifies only the field that would stop publication, including ordinary words', () => {
+    const member = { kind: 'personal', name: 'Will Smith' } as const
+    const source = {
+      look: { wordmark: 'Smith' },
+      links: [{ texts: { en: { label: 'We will help' } } }],
+    }
+    expect(
+      personalPortalNameField(member, withoutInheritedBrand(source, 'property')),
+    ).toBe('label')
+    expect(personalPortalNameField(member, withoutInheritedBrand(source, 'portal'))).toBe(
+      'wordmark',
+    )
+    expect(personalPortalNameField({ ...member, kind: 'place' }, source)).toBeNull()
+  })
   it.each([
     'Polly Smith',
     'Ask POLLY',

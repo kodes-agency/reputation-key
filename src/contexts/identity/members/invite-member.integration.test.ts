@@ -16,6 +16,7 @@ import { createMockLogger } from '#/shared/testing/mock-logger'
 import type { InvitationEmailSender } from './invitation-email.port.server'
 import type { PropertyNameLookup } from './invitation-read-model.port.server'
 
+const PROPERTY = 'a001face-0000-4000-8000-000000000001'
 const FIXED_TIME = new Date('2026-04-10T12:00:00Z')
 const INVITATION_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -27,6 +28,7 @@ const setup = async () => {
   // The inviter and the Organization an invitation row refers to.
   const inviter = buildTestAuthContext()
   await fixtures.seedOrganization(inviter.organizationId as string)
+  await fixtures.seedProperty(inviter.organizationId, PROPERTY)
   await fixtures.seedUser({
     id: inviter.userId as string,
     email: 'inviter@test.com',
@@ -34,7 +36,7 @@ const setup = async () => {
   })
   const sendEmail = vi.fn<InvitationEmailSender>().mockResolvedValue(undefined)
   const propertyNames = vi.fn<PropertyNameLookup>(async () => [
-    { id: 'prop-a', name: 'Hotel A' },
+    { id: PROPERTY, name: 'Hotel A' },
   ])
   const logger = { error: vi.fn() }
   const useCase = inviteMember({
@@ -53,12 +55,33 @@ const setup = async () => {
 }
 
 describe('inviteMember', () => {
+  it.each([
+    { propertyIds: [] },
+    { propertyIds: [PROPERTY, 'bad-id'] },
+    { propertyIds: [PROPERTY, 'a001face-0000-4000-8000-000000000002'] },
+  ])(
+    'refuses a manager invite without a valid property selection: $propertyIds',
+    async ({ propertyIds }) => {
+      const { useCase, sendEmail } = await setup()
+      const ctx = buildTestAuthContext({ role: 'AccountAdmin' })
+      await expect(
+        useCase({ email: 'new@test.com', role: 'PropertyManager', propertyIds }, ctx),
+      ).rejects.toSatisfy((e) => isIdentityError(e) && e.code === 'validation_error')
+      expect(await fixtures.allInvitations()).toEqual([])
+      expect(await fixtures.facts()).toEqual([])
+      expect(sendEmail).not.toHaveBeenCalled()
+    },
+  )
+
   it('rejects PropertyManager invitations during the manager-only beta', async () => {
     const { useCase } = await setup()
     const ctx = buildTestAuthContext({ role: 'PropertyManager' })
 
     await expect(
-      useCase({ email: 'new@test.com', role: 'PropertyManager', propertyIds: [] }, ctx),
+      useCase(
+        { email: 'new@test.com', role: 'PropertyManager', propertyIds: [PROPERTY] },
+        ctx,
+      ),
     ).rejects.toSatisfy((e) => isIdentityError(e) && e.code === 'forbidden')
 
     expect(await fixtures.facts()).toHaveLength(0)
@@ -89,7 +112,10 @@ describe('inviteMember', () => {
     const ctx = buildTestAuthContext({ role: 'Member' })
 
     await expect(
-      useCase({ email: 'any@test.com', role: 'PropertyManager', propertyIds: [] }, ctx),
+      useCase(
+        { email: 'any@test.com', role: 'PropertyManager', propertyIds: [PROPERTY] },
+        ctx,
+      ),
     ).rejects.toSatisfy((e) => isIdentityError(e) && e.code === 'forbidden')
   })
 
@@ -118,7 +144,10 @@ describe('inviteMember', () => {
     })
 
     await expect(
-      useCase({ email: 'new@test.com', role: 'PropertyManager', propertyIds: [] }, ctx),
+      useCase(
+        { email: 'new@test.com', role: 'PropertyManager', propertyIds: [PROPERTY] },
+        ctx,
+      ),
     ).rejects.toSatisfy((e) => isIdentityError(e) && e.code === 'already_exists')
 
     expect(await fixtures.facts()).toHaveLength(0)
@@ -141,7 +170,10 @@ describe('inviteMember', () => {
     })
 
     await expect(
-      useCase({ email: 'new@test.com', role: 'PropertyManager', propertyIds: [] }, ctx),
+      useCase(
+        { email: 'new@test.com', role: 'PropertyManager', propertyIds: [PROPERTY] },
+        ctx,
+      ),
     ).rejects.toSatisfy(
       (error: unknown) =>
         isIdentityError(error) && error.code === 'organization_conflict',
@@ -167,7 +199,10 @@ describe('inviteMember', () => {
     })
 
     await expect(
-      useCase({ email: 'new@test.com', role: 'PropertyManager', propertyIds: [] }, ctx),
+      useCase(
+        { email: 'new@test.com', role: 'PropertyManager', propertyIds: [PROPERTY] },
+        ctx,
+      ),
     ).rejects.toSatisfy(
       (e: unknown) =>
         isIdentityError(e) && e.code === 'already_exists' && /Use Resend/.test(e.message),
@@ -193,7 +228,7 @@ describe('inviteMember', () => {
     })
 
     await useCase(
-      { email: 'new@test.com', role: 'PropertyManager', propertyIds: [] },
+      { email: 'new@test.com', role: 'PropertyManager', propertyIds: [PROPERTY] },
       ctx,
     )
 
@@ -206,7 +241,7 @@ describe('inviteMember', () => {
     const ctx = buildTestAuthContext({ role: 'AccountAdmin' })
 
     await useCase(
-      { email: 'new@test.com', role: 'PropertyManager', propertyIds: [] },
+      { email: 'new@test.com', role: 'PropertyManager', propertyIds: [PROPERTY] },
       ctx,
     )
 
@@ -226,16 +261,13 @@ describe('inviteMember', () => {
         {
           email: 'new@test.com',
           role: 'PropertyManager',
-          propertyIds: ['prop-a', 'prop-gone'],
+          propertyIds: [PROPERTY],
         },
         ctx,
       ),
     ).resolves.toEqual({ invitationId: 'inv-test-1', emailSent: true })
 
-    expect(propertyNames).toHaveBeenCalledWith(ctx.organizationId, [
-      'prop-a',
-      'prop-gone',
-    ])
+    expect(propertyNames).toHaveBeenCalledWith(ctx.organizationId, [PROPERTY])
     expect(sendEmail).toHaveBeenCalledWith({
       email: 'new@test.com',
       invitedByUsername: 'Organization Admin',
@@ -252,7 +284,7 @@ describe('inviteMember', () => {
     const ctx = buildTestAuthContext({ role: 'AccountAdmin' })
 
     await useCase(
-      { email: 'admin@test.com', role: 'AccountAdmin', propertyIds: ['prop-a'] },
+      { email: 'admin@test.com', role: 'AccountAdmin', propertyIds: [PROPERTY] },
       ctx,
     )
 
@@ -274,7 +306,10 @@ describe('inviteMember', () => {
     )
 
     await expect(
-      useCase({ email: 'new@test.com', role: 'PropertyManager', propertyIds: [] }, ctx),
+      useCase(
+        { email: 'new@test.com', role: 'PropertyManager', propertyIds: [PROPERTY] },
+        ctx,
+      ),
     ).resolves.toEqual({ invitationId: 'inv-test-1', emailSent: false })
 
     expect((await fixtures.invitationById('inv-test-1'))?.status).toBe('pending')
@@ -293,7 +328,7 @@ describe('inviteMember', () => {
 
     await expect(
       useCase(
-        { email: 'new@test.com', role: 'PropertyManager', propertyIds: ['prop-a'] },
+        { email: 'new@test.com', role: 'PropertyManager', propertyIds: [PROPERTY] },
         ctx,
       ),
     ).resolves.toEqual({ invitationId: 'inv-test-1', emailSent: false })

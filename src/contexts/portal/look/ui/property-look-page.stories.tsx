@@ -11,7 +11,12 @@ import {
   withRole,
   withPermissions,
 } from '../../../../../.storybook/AuthedRouterDecorator'
-import { previewReader } from '#/components/features/portal/portal-preview/__fixtures__/portal-preview-fixtures'
+import {
+  PREVIEW_DRAFT,
+  previewReader,
+} from '#/components/features/portal/portal-preview/__fixtures__/portal-preview-fixtures'
+import { PORTAL_LAYOUTS } from '#/contexts/portal/application/portal-management-contracts'
+import { LAYOUT_NAMES } from './presentation-summary'
 import {
   AVELA_MEDIA,
   AVELA_PORTALS,
@@ -81,7 +86,7 @@ export const Default: Story = {
     // A second portal is enough for the page to tell that a portal can have its own look.
     await expect(
       canvas.getByText(
-        'The look every portal at Avela Resort starts with. A portal can use its own photo, colours, or name and logo.',
+        'The look every portal at Avela Resort starts with. Portals can use their own layout, photo, colours, branding or rating question.',
       ),
     ).toBeVisible()
     expect(
@@ -95,11 +100,21 @@ export const Default: Story = {
       { name: 'Preview of the guest page: Reception, arrival' },
       WAIT,
     )
-    await expect(within(phone).getByText('How was your experience?')).toBeVisible()
-    await expect(canvas.getByRole('link', { name: 'property settings' })).toHaveAttribute(
-      'href',
-      '/properties/prop-1/settings/profile',
+    await waitFor(
+      () => expect(within(phone).getByText('How was your experience?')).toBeVisible(),
+      WAIT,
     )
+    const picker = canvas.getByRole('radiogroup', { name: 'Page layout' })
+    await waitFor(
+      () =>
+        expect(within(picker).getAllByText('How was your experience?')).toHaveLength(
+          PORTAL_LAYOUTS.length,
+        ),
+      WAIT,
+    )
+    await expect(
+      await canvas.findByRole('link', { name: 'property settings' }, WAIT),
+    ).toHaveAttribute('href', '/properties/prop-1/settings/profile')
   },
 }
 
@@ -389,7 +404,7 @@ export const PortalsWithTheirOwnLook: Story = {
     const canvas = within(canvasElement)
     await expect(
       canvas.getByText(
-        'The look every portal at Avela Resort starts with. A portal can use its own photo, colours, or name and logo.',
+        'The look every portal at Avela Resort starts with. Portals can use their own layout, photo, colours, branding or rating question.',
       ),
     ).toBeVisible()
     await expect(
@@ -398,7 +413,7 @@ export const PortalsWithTheirOwnLook: Story = {
     await expect(canvas.getByText('5 live · 1 draft')).toBeVisible()
     await expect(
       canvas.getByText(
-        '5 live portals use this look · 5 portals have their own photo, colours or name and logo',
+        '5 live portals use this look · 5 portals have their own layout, photo, colours, name and logo or rating question',
       ),
     ).toBeVisible()
 
@@ -668,5 +683,95 @@ export const LeavingWritesWhatIsWaiting: Story = {
     await userEvent.click(canvas.getByRole('link', { name: 'Portals' }))
     await waitFor(() => expect(args.saveLook).toHaveBeenCalledTimes(1), WAIT)
     await expect(body.queryByRole('alertdialog')).not.toBeInTheDocument()
+  },
+}
+
+export const GoogleFirstLayouts: Story = {
+  parameters: { theme: 'light' },
+  args: {
+    saveLook: savingLook(),
+    getPortalPreview: previewReader({
+      draft: { ...PREVIEW_DRAFT, skipPrivateRating: true },
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const picker = canvas.getByRole('radiogroup', { name: 'Page layout' })
+    const phone = await canvas.findByRole(
+      'region',
+      { name: 'Preview of the guest page: Reception, Google review' },
+      WAIT,
+    )
+    for (const layout of PORTAL_LAYOUTS) {
+      await userEvent.click(canvas.getByRole('radio', { name: LAYOUT_NAMES[layout] }))
+      await waitFor(async () => {
+        for (const surface of [picker, phone]) {
+          const page = surface.querySelector(`[data-ih-layout="${layout}"]`)
+          await expect(
+            page?.querySelector('[data-ih-response="direct"]'),
+          ).toHaveTextContent('Continue to Google')
+          await expect(page?.querySelector('[data-ih-response="arrival"]')).toBeNull()
+        }
+      }, WAIT)
+    }
+  },
+}
+
+export const GoogleFirstWithoutDestination: Story = {
+  args: {
+    getPortalPreview: previewReader({
+      draft: { ...PREVIEW_DRAFT, skipPrivateRating: true, googleReviewAvailable: false },
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const picker = canvas.getByRole('radiogroup', { name: 'Page layout' })
+    const phone = await canvas.findByRole(
+      'region',
+      { name: 'Preview of the guest page: Reception, arrival' },
+      WAIT,
+    )
+    await waitFor(() => {
+      expect(picker.querySelectorAll('[data-ih-response="arrival"]')).toHaveLength(3)
+      expect(phone.querySelector('[data-ih-response="arrival"]')).not.toBeNull()
+      expect(canvasElement.querySelector('[data-ih-response="direct"]')).toBeNull()
+    }, WAIT)
+  },
+}
+
+export const PickLayoutAndQuestion: Story = {
+  parameters: { theme: 'light' },
+  args: { saveLook: savingLook(), businessFamily: 'lodging' },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByText('Suggested for this property · How was your stay?'),
+    ).toBeVisible()
+    await expect(args.saveLook).not.toHaveBeenCalled()
+    const question = canvas.getByRole('combobox', { name: 'Question on the page' })
+    await expect(question).toHaveAccessibleDescription(
+      /Heritage layout unless they have their own layout/,
+    )
+    await userEvent.click(canvas.getByRole('radio', { name: 'Poster' }))
+    await expect(question).not.toHaveAccessibleDescription(/Heritage layout/)
+    await waitFor(
+      () =>
+        expect(args.saveLook).toHaveBeenCalledWith({
+          data: expect.objectContaining({ guestLayout: 'poster' }),
+        }),
+      WAIT,
+    )
+    await userEvent.click(question)
+    await userEvent.click(
+      await within(document.body).findByRole('option', { name: 'How was your stay?' }),
+    )
+    await waitFor(
+      () =>
+        expect(args.saveLook).toHaveBeenLastCalledWith({
+          data: expect.objectContaining({ ratingQuestion: 'stay' }),
+        }),
+      WAIT,
+    )
+    await expect(canvas.getByRole('radio', { name: 'Poster' })).toBeChecked()
   },
 }

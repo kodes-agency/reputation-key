@@ -181,6 +181,8 @@ const LOOK_FACETS: readonly LookFacet[] = [
   'logo',
   'photo',
   'images',
+  'layout',
+  'question',
 ]
 const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 const LINK_TEXT_KEY = new RegExp(`^link:(${UUID}):text:([a-z]{2,3})$`)

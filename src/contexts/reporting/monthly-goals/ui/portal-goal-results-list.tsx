@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { Check, ChevronRight } from 'lucide-react'
 import type { GoalResultsMatrix } from '#/contexts/reporting/public-api'
 import { RowButton } from '#/components/ui/button-layouts'
@@ -18,6 +19,7 @@ import {
 } from './portal-goal-results-list-view'
 
 type Props = Readonly<{
+  selected?: string
   matrix: GoalResultsMatrix
   /** The instant the page was opened, which decides whether a day prints its year. */
   now: Date
@@ -45,12 +47,21 @@ const ROW_COLUMNS = {
   gridTemplateColumns: 'minmax(0,2fr) minmax(0,1.5fr) 1rem',
 } as const
 
-function Month({ row }: Readonly<{ row: ResultRow }>) {
+function Month({
+  row,
+  selected,
+}: Readonly<{ row: ResultRow }> & Pick<Props, 'selected'>) {
+  const button = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (selected !== row.key) return
+    button.current?.focus({ preventScroll: true })
+    button.current?.scrollIntoView({ block: 'center' })
+  }, [selected, row.key])
   return (
     <li>
-      <Collapsible>
+      <Collapsible defaultOpen={selected === row.key}>
         <CollapsibleTrigger asChild>
-          <RowButton variant="ghost" className="group font-normal">
+          <RowButton ref={button} variant="ghost" className="group font-normal">
             <span className="grid w-full items-center gap-x-3" style={ROW_COLUMNS}>
               {/* The month and its figure: side by side, or one under the other without the room. */}
               <span className="flex min-w-0 flex-wrap gap-x-3">
@@ -81,7 +92,10 @@ function Month({ row }: Readonly<{ row: ResultRow }>) {
   )
 }
 
-function Goal({ goal }: Readonly<{ goal: ResultGoal }>) {
+function Goal({
+  goal,
+  selected,
+}: Readonly<{ goal: ResultGoal }> & Pick<Props, 'selected'>) {
   return (
     <Card data-slot="portal-goal-results-goal" className="gap-3">
       <CardHeader>
@@ -113,7 +127,7 @@ function Goal({ goal }: Readonly<{ goal: ResultGoal }>) {
               className="flex flex-col divide-y"
             >
               {measure.rows.map((row) => (
-                <Month key={row.key} row={row} />
+                <Month key={row.key} row={row} selected={selected} />
               ))}
             </ul>
           </div>
@@ -123,12 +137,20 @@ function Goal({ goal }: Readonly<{ goal: ResultGoal }>) {
   )
 }
 
-export function PortalGoalResultsList({ matrix, now, personName }: Props) {
+export function PortalGoalResultsList({ matrix, now, personName, selected }: Props) {
   return (
     <>
-      {resultGoals(matrix, { now, personName }).map((goal) => (
-        <Goal key={goal.key} goal={goal} />
-      ))}
+      {resultGoals(matrix, { now, personName })
+        .filter(
+          (goal) =>
+            !selected ||
+            goal.measures.some((measure) =>
+              measure.rows.some((row) => row.key === selected),
+            ),
+        )
+        .map((goal) => (
+          <Goal key={goal.key} goal={goal} selected={selected} />
+        ))}
     </>
   )
 }

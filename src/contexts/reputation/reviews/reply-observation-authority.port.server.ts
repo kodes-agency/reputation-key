@@ -34,6 +34,8 @@ export type ReviewCurrentReplyObservationPermit = Readonly<{
    * same normalized material rebound to a newer source epoch. */
   sourceEpochCarryFromMaterialReviewRevision: number | null
   state: 'live' | 'absent'
+  /** Another absence replaced the erased observation of this same deletion. */
+  restoredDeletion?: true
   change: 'added' | 'edited' | 'deleted' | 'unchanged'
   resolution: 'confirmed_on_google' | 'external_current_live' | 'diverged' | 'absent'
   provenance: 'repkey_confirmed' | 'external_or_unknown' | 'none'

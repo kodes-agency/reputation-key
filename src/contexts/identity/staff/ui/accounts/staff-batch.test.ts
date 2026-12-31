@@ -35,6 +35,9 @@ describe('staff batch', () => {
     expect(staffProblem('source_has_unpublished_changes', 'Reception')).toBe(
       'Reception has unpublished changes. Publish them or pick another portal.',
     )
+    expect(staffProblem('personal_portal_review_required')).toMatch(
+      /review and publish.*personal portal/iu,
+    )
     expect(staffProblem('brand_profile_missing')).toMatch(/no public name yet/u)
     expect(staffProblem('invalid_name')).toMatch(/over 100 characters/u)
     expect(staffProblem('address_keyring_missing')).toContain('code recovery')

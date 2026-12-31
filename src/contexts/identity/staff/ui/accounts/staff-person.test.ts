@@ -20,8 +20,15 @@ import {
   STAFF_STORY_MEMBERS,
 } from '../../../../../../.storybook/staff-manager-fixtures'
 import { avelaResults } from '#/components/features/portal/portal-overview/portal-overview-results-fixtures'
-import { portalKeys, staffKeys } from '#/shared/queries/query-keys'
+import { createKeys, portalKeys, staffKeys } from '#/shared/queries/query-keys'
+import { createRouteQueryCache } from '#/components/layout/route-query-cache'
 import type { Action } from '#/components/hooks/use-action'
+const scope = { userId: 'manager', organizationId: 'org' }
+vi.mock('#/shared/hooks/useTenantScope', () => ({ useTenantScope: () => scope }))
+vi.mock('@tanstack/react-router', async (original) => ({
+  ...(await original<typeof import('@tanstack/react-router')>()),
+  Link: ({ children }: { children: ReactNode }) => children,
+}))
 vi.mock('#/shared/hooks/usePermissions', () => ({
   usePermissions: () => ({ can: () => true }),
 }))
@@ -102,6 +109,24 @@ it('omits Portal actions before setup has made a Portal and closes a removed per
       }),
     ),
   ).toBe('')
+})
+it('drops cached manager names when the staff panel member read is refused', async () => {
+  const client = new QueryClient({ queryCache: createRouteQueryCache() })
+  const queryKey = createKeys(scope).identityKeys.members()
+  client.setQueryData(queryKey, { members: [{ userId: 'one', name: 'Ana' }] })
+  client.setQueryData(portalKeys.responsibleManagers(member.portalId!), {
+    assignments: [{ userId: 'one' }],
+  })
+  const panel = createElement(StaffPersonPortals, { member, move: action })
+  const page = createElement(StaffAccountsContext, { value: accounts }, panel)
+  const html = renderToStaticMarkup(createElement(QueryClientProvider, { client }, page))
+  expect(html).toContain('>Ana<')
+  const read = client.getQueryCache().find({ queryKey })!
+  const refusal = new ServerFunctionError('MemberError', 'Unavailable', 'forbidden', 403)
+  await expect(
+    read.fetch({ ...read.options, queryFn: () => Promise.reject(refusal) }),
+  ).rejects.toBe(refusal)
+  expect(client.getQueryData(queryKey)).toBeUndefined()
 })
 it('requires an account admin to write guest wording and gives admins the two fields', () => {
   const wording = {

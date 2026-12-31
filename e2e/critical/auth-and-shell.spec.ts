@@ -18,7 +18,7 @@ import { requireE2eSeedState } from '../helpers/seed-state'
 function inboxChrome(page: import('@playwright/test').Page) {
   return page
     .getByRole('heading', { name: /^needs reply$/i })
-    .or(page.getByText(/no message selected/i))
+    .or(page.getByText(/^choose (?:a review|an item|a private message)$/i))
     .or(page.getByText(/nothing needs a reply/i))
     .or(page.getByText(/no matches/i))
     .or(page.getByRole('button', { name: /try again/i }))
@@ -50,7 +50,9 @@ test.describe('Critical: properties shell', () => {
 
   test('properties list shows seeded property', async ({ page }) => {
     await page.goto('/properties')
-    await expect(page.getByRole('heading', { name: /^properties$/i })).toBeVisible()
+    await expect(
+      page.getByRole('heading', { name: /^(?:all )?properties$/i }),
+    ).toBeVisible()
     await expect(page.getByText(SEEDED_PROPERTY_NAME)).toBeVisible()
     await expectOneH1(page)
     await expectPhoneLayout(page)
@@ -87,21 +89,27 @@ test.describe('Critical: inbox and members shell', () => {
   test('settings members page loads', async ({ page }) => {
     await page.goto('/settings/members')
     await expect(page).toHaveURL(/\/settings\/members/)
-    // PageHeader title + section h2 both say Members — use first match.
-    await expect(page.getByRole('heading', { name: /^members$/i }).first()).toBeVisible({
+    // Multi-property admins see Team. Other members keep the legacy heading.
+    await expect(
+      page.getByRole('heading', { name: /^(members|team, all properties)$/i }).first(),
+    ).toBeVisible({
       timeout: 15_000,
     })
-    // The page header's h1 and the section's h2 both say Members.
     await expectOneH1(page)
     // The page answers who works which properties: the description and the
     // table's Person / Role / Properties columns, not bare name and email.
     await expect(
       page.getByText(
-        'Invite people, manage their roles and the properties they can work.',
+        /Invite people, manage their roles and the properties they can work|Open a property under Staff to see its team and change who gets review alerts/i,
       ),
     ).toBeVisible()
-    await expect(page.getByRole('columnheader', { name: 'Properties' })).toBeVisible()
-    await expect(page.getByRole('columnheader', { name: 'Person' })).toBeVisible()
+    // At narrow widths the same cells stack and the column headers are hidden.
+    const members = page.getByRole('table', { name: 'Members' })
+    const self = members.getByRole('row').filter({ hasText: '(you)' })
+    await expect(
+      self.getByRole('cell', { name: /all properties and any added later/i }),
+    ).toBeVisible()
+    await expect(self.getByRole('cell', { name: /\(you\)/i })).toBeVisible()
     await expectPhoneLayout(page)
   })
 })

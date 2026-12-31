@@ -1,18 +1,17 @@
 import { useServedNow } from '#/components/hooks/served-clock'
-import type { ReactNode } from 'react'
-// Dashboard → Overview (redesign rows 4, 5, 8, 12).
-//
-// Four rows, one laptop screen, no charts: is anything wrong, how are we doing,
-// what are guests saying, what's new. Replaces a 4,161 px page that carried
-// three time windows, a 612 px histogram, a card of three zeros, and four of
-// its first six numbers as dashes.
-//
-// There is no range control. Each tile shows the number a manager recognises
-// (identity, all-time) beside the recent movement (pulse, last 30 days against
-// the 30 before) in a fixed role per tile — so a property with an old review
-// history can no longer read `REVIEWS 3 · AVG RATING 2.3` next to `252 items to
-// triage` just because a 30-day default was in force.
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useEffectEvent,
+  useState,
+  type ReactNode,
+} from 'react'
+import { localDateOf, localMidnight } from '#/shared/domain/local-days'
+import { propertyWallClockAt } from '#/shared/domain/property-calendar'
 import { Link } from '@tanstack/react-router'
+import { useIsFetching, useQueryClient } from '@tanstack/react-query'
+import { aiKeys, goalKeys, portalKeys } from '#/shared/queries/query-keys'
 import type {
   AttentionSignals,
   DashboardData,
@@ -23,10 +22,17 @@ import { PageShell } from '#/components/layout/page-shell'
 import { PageHeader } from '#/components/layout/page-header'
 import { NAV_LABEL } from '#/components/layout/nav-labels'
 import { trailCrumbs } from '#/components/layout/page-identity'
-import { AttentionBand } from '../../../contexts/reporting/property-overview/ui/attention-band'
+import { DailyBrief } from '../../../contexts/reporting/property-overview/ui/daily-brief'
+import { refreshBriefDashboard } from '../../../contexts/reporting/property-overview/ui/brief-dashboard'
+import {
+  AttentionBand,
+  type AttentionBandProps,
+} from '../../../contexts/reporting/property-overview/ui/attention-band'
 import { OverviewTile, PULSE_COMPARISON_LABEL, TileCaption } from './overview-tile'
 import {
-  OverviewGuestVoice,
+  OverviewGuestVoiceContent,
+  useOverviewGuestVoice,
+  overviewReport,
   type OverviewGuestVoiceServerFns,
 } from '../../../contexts/ai/guest-voice/ui/overview-guest-voice'
 import { ReviewRow } from '../../../contexts/reporting/property-overview/ui/property-dashboard-review-row'
@@ -41,6 +47,12 @@ import type { GoogleBindingState } from '../../../contexts/property/lifecycle/ui
 import { overviewRatingMissing } from './overview-rating-missing'
 import { replyTimeMissing } from '../../../contexts/reporting/property-overview/ui/reply-time-missing'
 
+import { reviewPace } from '../../../contexts/reporting/property-overview/ui/review-pace'
+
+const ReviewPaceChart = lazy(
+  () => import('../../../contexts/reporting/property-overview/ui/review-pace-chart'),
+)
+
 export interface PropertyOverviewProps {
   /**
    * The Property's zone (Google's date is on its clock) and its Google link
@@ -53,6 +65,9 @@ export interface PropertyOverviewProps {
     googleBindingState: GoogleBindingState
   }>
   propertyId: string
+  /** Earliest start of the two dashboard reads, including a loader prefetch. */
+  readStartedAt?: number
+  refreshFailed?: boolean
   /** All-time read: the numbers a manager recognises. */
   lifetime: DashboardData
   /** Last 30 days against the 30 before: the pulse. */
@@ -64,17 +79,13 @@ export interface PropertyOverviewProps {
   google: GoogleNumbersView | null
   signals: AttentionSignals
   /** Portals guests cannot use, for the attention band's one portal chip; left out: no chip. */
-  blockedPortals?: number
+  blockedPortals?: AttentionBandProps['blockedPortals']
   guestVoiceFns: OverviewGuestVoiceServerFns
   profileViewsFns: OverviewProfileViewsServerFns
   /** What is left to set the property up; renders nothing once it is done. */
   setupStrip?: ReactNode
-  /**
-   * The Google rating goal: its simple card, its news, or one line into its
-   * wizard; between the attention band and "How you are doing".
-   */
+  /** Goal cards share the same column, in reading order. */
   ratingGoal?: ReactNode
-  /** The Monthly portal goal: after "How you are doing", never beside the Google goal. */
   portalGoal?: ReactNode
 }
 
@@ -208,9 +219,116 @@ function formatReplyTime(hours: number): string {
   return `${days < 10 ? days.toFixed(1) : Math.round(days)} days`
 }
 
+function reportLinks(propertyId: string, report: ReturnType<typeof overviewReport>) {
+  if (typeof report !== 'object') return undefined
+  const target = {
+    to: '/properties/$propertyId/guests',
+    params: { propertyId },
+    search: report.search,
+  } as const
+  const label = report.count === 1 ? 'report' : 'reports'
+  return {
+    evidence: <Link {...target}>Check {label}</Link>,
+    action: (
+      <Link {...target}>
+        {report.count} open {label} · {report.title}
+      </Link>
+    ),
+  }
+}
+
+// A settled Customer voice page stops polling. Its open reports still age
+// out on the property's calendar, even when this tab never loses focus.
+function useBriefClock(
+  propertyId: string,
+  timezone: string,
+  checkReports: boolean,
+  readStartedAt: number | undefined,
+) {
+  const client = useQueryClient()
+  const served = useServedNow()
+  const [refreshedAt, setRefreshedAt] = useState<Date>()
+  // The loader may have handed an unfinished Goals request to Overview.
+  const pendingGoals = useIsFetching({ queryKey: goalKeys.all })
+  useEffect(() => {
+    // Goals shares these reads with Overview. A card read seconds ago can
+    // still belong to last month even when both dashboards started today.
+    const { year, month, day } = propertyWallClockAt(new Date(), timezone)
+    const today = localMidnight(year, month, day, timezone).getTime()
+    for (const queryKey of [
+      goalKeys.portalGoal(propertyId),
+      goalKeys.ratingGoal(propertyId),
+    ]) {
+      void client.resetQueries({
+        queryKey,
+        predicate: ({ state: { data, dataUpdatedAt } }) => {
+          // A slow card may have finished on the new day.
+          const startedAt =
+            data &&
+            typeof data === 'object' &&
+            'readStartedAt' in data &&
+            typeof data.readStartedAt === 'number'
+              ? data.readStartedAt
+              : dataUpdatedAt
+          return startedAt > 0 && startedAt < today
+        },
+      })
+    }
+  }, [client, propertyId, timezone, pendingGoals])
+  const refresh = useEffectEvent(() => {
+    // Reset cancels a read started yesterday, even the first one with no
+    // cached answer. A normal recheck would join it and accept yesterday's work.
+    const active = { type: 'active' } as const
+    if (checkReports)
+      void client.resetQueries({
+        ...active,
+        queryKey: aiKeys.guestVoiceV2Property(propertyId),
+      })
+    void client.resetQueries({ ...active, queryKey: portalKeys.overview(propertyId) })
+    void refreshBriefDashboard(client, propertyId)
+    void client.resetQueries({ queryKey: goalKeys.portalGoal(propertyId) })
+    void client.resetQueries({ queryKey: goalKeys.ratingGoal(propertyId) })
+    setRefreshedAt(new Date())
+  })
+  useEffect(() => {
+    // Catch a day change during navigation immediately, then schedule from
+    // the refresh even while one of the old reads is still on screen.
+    const now = Date.now()
+    const since = Math.max(readStartedAt ?? now, refreshedAt?.getTime() ?? 0)
+    const { year, month, day } = propertyWallClockAt(
+      new Date(Math.min(since, now)),
+      timezone,
+    )
+    const midnight = localMidnight(year, month, day + 1, timezone)
+    const timer = setTimeout(() => refresh(), Math.max(0, midnight.getTime() - now))
+    return () => clearTimeout(timer)
+  }, [timezone, readStartedAt, refreshedAt])
+  return refreshedAt ?? served
+}
+
+function shouldRecheckReports(reading: ReturnType<typeof useOverviewGuestVoice>) {
+  if (reading.status === 'failed') return !reading.reload && reading.retry.retrying
+  return reading.status === 'ready' || reading.status === 'loading'
+}
+
+function briefDate(
+  readStartedAt: number | undefined,
+  timezone: string,
+  now: Date,
+  refreshFailed: boolean,
+) {
+  const readAt = new Date(readStartedAt ?? now)
+  const previous =
+    refreshFailed || localDateOf(readAt, timezone) < localDateOf(now, timezone)
+  const date = formatShortDate(readAt, timezone, now)
+  return { previous, label: previous ? `As of ${date}` : date }
+}
+
 export function PropertyOverview({
   property,
   propertyId,
+  readStartedAt,
+  refreshFailed = false,
   lifetime,
   pulse,
   google,
@@ -222,12 +340,27 @@ export function PropertyOverview({
   ratingGoal,
   portalGoal,
 }: PropertyOverviewProps) {
-  const now = useServedNow()
+  const pace = reviewPace(pulse)
+  const reading = useOverviewGuestVoice({ propertyId, serverFns: guestVoiceFns })
+  const now = useBriefClock(
+    propertyId,
+    property.timezone,
+    shouldRecheckReports(reading),
+    readStartedAt,
+  )
+  const report = overviewReport(reading)
+  const links = reportLinks(propertyId, report)
+  const { previous, label } = briefDate(
+    readStartedAt,
+    property.timezone,
+    now,
+    refreshFailed,
+  )
   return (
     <PageShell tier="dashboard">
       <PageHeader
-        title="Overview"
-        meta={[property.name]}
+        title="Daily brief"
+        titleAside={<span className="text-sm text-muted-foreground">{label}</span>}
         breadcrumbs={trailCrumbs(
           'property',
           { propertyId, propertyName: property.name },
@@ -235,35 +368,57 @@ export function PropertyOverview({
         )}
       />
 
-      {setupStrip}
-
-      <AttentionBand
-        signals={signals}
+      <DailyBrief
         propertyId={propertyId}
+        previous={previous}
+        refreshFailed={refreshFailed}
+        signals={signals}
         blockedPortals={blockedPortals}
+        report={report}
+        evidence={links?.evidence}
       />
-
-      {ratingGoal}
-
-      <section aria-labelledby="overview-scorecard" className="space-y-3">
-        <h2 id="overview-scorecard" className="text-lg font-semibold tracking-tight">
-          How you are doing
-        </h2>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {ratingTile(google, property, propertyId, now)}
-          {reviewsTile(lifetime, pulse, google, propertyId)}
-          {replyTile(pulse, propertyId)}
-          <OverviewProfileViews propertyId={propertyId} serverFns={profileViewsFns} />
+      {setupStrip}
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <section aria-labelledby="overview-scorecard" className="space-y-3">
+          <h2 id="overview-scorecard" className="text-lg font-semibold tracking-tight">
+            Performance
+          </h2>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
+            {ratingTile(google, property, propertyId, now)}
+            {reviewsTile(lifetime, pulse, google, propertyId)}
+            {replyTile(pulse, propertyId)}
+            <OverviewProfileViews propertyId={propertyId} serverFns={profileViewsFns} />
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Last 30 days against the 30 before (profile views: 28 against 28) · the rating
+            is Google’s own.
+          </p>
+          {pace && (
+            <Suspense fallback={<div className="h-52" aria-hidden="true" />}>
+              <ReviewPaceChart rows={pace} />
+            </Suspense>
+          )}
+        </section>
+        <div className="min-w-0 lg:border-l lg:pl-6">
+          <OverviewGuestVoiceContent propertyId={propertyId} reading={reading} />
         </div>
-        <p className="text-sm text-muted-foreground">
-          Last 30 days against the 30 before (profile views: 28 against 28) · the rating
-          is Google’s own.
-        </p>
-      </section>
-
-      {portalGoal}
-
-      <OverviewGuestVoice propertyId={propertyId} serverFns={guestVoiceFns} />
+      </div>
+      <div className="grid gap-6 border-t pt-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <AttentionBand
+          propertyId={propertyId}
+          previous={previous}
+          signals={signals}
+          blockedPortals={blockedPortals}
+          reportStatus={typeof report === 'object' ? 'none' : report}
+          reportAction={links?.action}
+        />
+        {(ratingGoal || portalGoal) && (
+          <div className="min-w-0 space-y-4 lg:border-l lg:pl-6">
+            {ratingGoal}
+            {portalGoal}
+          </div>
+        )}
+      </div>
 
       <section aria-labelledby="overview-recent" className="space-y-3">
         <div className="flex items-center justify-between gap-3">
@@ -281,7 +436,7 @@ export function PropertyOverview({
             No reviews yet. They appear here as soon as Google sends them.
           </p>
         ) : (
-          <div className="space-y-2">
+          <div className="grid grid-cols-1 gap-2 xl:grid-cols-3">
             {lifetime.recentReviews.map((review) => (
               <ReviewRow key={review.id} review={review} propertyId={propertyId} />
             ))}

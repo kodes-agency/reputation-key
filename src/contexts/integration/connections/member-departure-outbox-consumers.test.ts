@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { ZodError } from 'zod/v4'
 import { createConsumerRegistry, type ConsumerEvent } from '#/shared/outbox'
 import { buildTestAuthContext } from '#/shared/testing/fixtures'
 import { registerMemberDepartureConsumers } from './member-departure-outbox-consumers.server'
@@ -25,6 +26,21 @@ const removed = fact('identity.member.removed', {
   removedBy: ADMIN,
 })
 
+const fence = (
+  throughLifecycleVersion?: number,
+  cause = 'account_admin_role_lost',
+): ConsumerEvent => ({
+  ...fact('integration.google_account.reauthorization_required', {
+    organizationId: ORG,
+    connectionId: 'connection',
+    cause,
+    occurredAt: removed.occurredAt,
+    throughLifecycleVersion,
+  }),
+  sourceContext: 'integration',
+  sourceAggregateId: 'connection',
+})
+
 const roleChanged = (previousRole: string, newRole: string) =>
   fact('identity.member.role_changed', {
     organizationId: ORG,
@@ -37,10 +53,11 @@ const roleChanged = (previousRole: string, newRole: string) =>
 function setup(currentRole: 'AccountAdmin' | 'PropertyManager' | null = null) {
   const deps = {
     prepareDeparture: vi.fn(async () => ({
-      connectionIds: [],
+      connections: [],
       transitionedConnectionIds: [],
     })),
     cancelImportsForUser: vi.fn(async () => undefined),
+    cancelImportsForConnection: vi.fn(async () => undefined),
     resolveActiveMember: vi.fn(async () =>
       currentRole === null ? null : buildTestAuthContext({ role: currentRole }),
     ),
@@ -54,12 +71,63 @@ function setup(currentRole: 'AccountAdmin' | 'PropertyManager' | null = null) {
 }
 
 describe('member departure consumers', () => {
+  it('keeps reconnect guidance when provider revocation reaches the import first', async () => {
+    const { deps, run } = setup()
+    await expect(run(fence(6, 'provider_revoked'))).resolves.toEqual({
+      status: 'applied',
+    })
+    expect(deps.cancelImportsForConnection).toHaveBeenCalledWith(
+      ORG,
+      'connection',
+      6,
+      'reconnect_required',
+    )
+  })
+
+  it('retries the recorded connection scope even if the departing admin has returned', async () => {
+    const { deps, run } = setup('AccountAdmin')
+    deps.cancelImportsForConnection.mockRejectedValueOnce(new Error('interrupted'))
+    const event = fence(6)
+    await expect(run(event)).rejects.toThrow('interrupted')
+    expect(deps.receipts.insertReceipt).not.toHaveBeenCalled()
+    await expect(run(event)).resolves.toEqual({ status: 'applied' })
+    expect(deps.cancelImportsForConnection.mock.calls).toEqual([
+      [ORG, 'connection', 6, 'reconnect_required'],
+      [ORG, 'connection', 6, 'reconnect_required'],
+    ])
+    expect(deps.resolveActiveMember).not.toHaveBeenCalled()
+    expect(deps.receipts.insertReceipt).toHaveBeenCalledWith(
+      event.eventId,
+      'integration.on-connector-fenced',
+      'applied',
+    )
+  })
+
+  it('does not infer an unlimited cutoff for a legacy fact', async () => {
+    const { deps, run } = setup()
+    await expect(run(fence())).resolves.toEqual({ status: 'obsolete' })
+    expect(deps.cancelImportsForConnection).not.toHaveBeenCalled()
+  })
+
+  it('refuses mismatched scopes and invalid cutoffs before cleanup', async () => {
+    const { deps, run } = setup()
+    await expect(run({ ...fence(1), sourceAggregateId: 'another' })).rejects.toThrow(
+      'attribution',
+    )
+    await expect(run({ ...fence(1), organizationId: 'another' })).rejects.toThrow(
+      'attribution',
+    )
+    await expect(run(fence(0))).rejects.toThrow(ZodError)
+    expect(deps.cancelImportsForConnection).not.toHaveBeenCalled()
+    expect(deps.receipts.insertReceipt).not.toHaveBeenCalled()
+  })
+
   it("fences a removed member's connections, then cancels their imports, then records the receipt", async () => {
     const { deps, run } = setup()
     const order: string[] = []
     deps.prepareDeparture.mockImplementation(async () => {
       order.push('fence')
-      return { connectionIds: [], transitionedConnectionIds: [] }
+      return { connections: [], transitionedConnectionIds: [] }
     })
     deps.cancelImportsForUser.mockImplementation(async () => {
       order.push('cancel')
@@ -88,17 +156,17 @@ describe('member departure consumers', () => {
     expect(deps.receipts.insertReceipt).not.toHaveBeenCalled()
   })
 
-  it('leaves a member invited again before delivery alone', async () => {
+  it('sweeps old imports without touching a returning member’s grants', async () => {
     const { deps, run } = setup('PropertyManager')
 
-    await expect(run(removed)).resolves.toEqual({ status: 'obsolete' })
+    await expect(run(removed)).resolves.toEqual({ status: 'applied' })
 
     expect(deps.prepareDeparture).not.toHaveBeenCalled()
-    expect(deps.cancelImportsForUser).not.toHaveBeenCalled()
+    expect(deps.cancelImportsForUser).toHaveBeenCalledWith(ORG, MEMBER)
     expect(deps.receipts.insertReceipt).toHaveBeenCalledWith(
       removed.eventId,
       'integration.on-member-removed',
-      'obsolete',
+      'applied',
     )
   })
 

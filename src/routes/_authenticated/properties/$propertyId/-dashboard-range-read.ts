@@ -11,9 +11,7 @@ import { useState } from 'react'
 import type { UseQueryResult } from '@tanstack/react-query'
 import {
   dashboardRangeSearch,
-  guestVoiceRangeSearch,
   type DashboardRange,
-  type GuestVoiceRange,
 } from '#/shared/dashboard/dashboard-range'
 
 function rangeOfSearch(location: Readonly<{ search: unknown }>): unknown {
@@ -30,13 +28,6 @@ function rangeOfSearch(location: Readonly<{ search: unknown }>): unknown {
  */
 export function rangeOfLocation(location: Readonly<{ search: unknown }>): DashboardRange {
   return dashboardRangeSearch.parse(rangeOfSearch(location))
-}
-
-/** `rangeOfLocation` for Guest voice, whose presets add `auto` and 12 months. */
-export function guestVoiceRangeOfLocation(
-  location: Readonly<{ search: unknown }>,
-): GuestVoiceRange {
-  return guestVoiceRangeSearch.parse(rangeOfSearch(location))
 }
 
 /**

@@ -1,20 +1,24 @@
-// What the review page draws its phones from: the saved draft as publishing
-// would write it, in one language, with that language's guest wording. It is
-// the same read, and the same cache entry, as the editor's Draft preview, so a
-// manager who has just come from the editor sees the page at once.
+// The review carries its own draft and publish digest. The editor's independently
+// cached preview may show an earlier or later save.
 
-import { useQuery } from '@tanstack/react-query'
+import type { FetchStatus } from '@tanstack/react-query'
 import type { GuestLocale } from '#/shared/domain/guest-locale'
-import { portalKeys } from '#/shared/queries/query-keys'
 import type { GuestPortalCopy } from '#/contexts/guest/page/ui/public-portal/language-packs/guest-copy'
 import type {
   PortalPreview,
   PortalPreviewExperience,
   PortalPreviewUnavailableReason,
+  PortalReview,
 } from '#/contexts/portal/application/portal-management-contracts'
-import type { PortalPreviewReader } from '../portal-preview/portal-preview-pane'
-import { usePreviewCopy } from '../portal-preview/use-preview-copy'
+import { previewLocale, usePreviewCopy } from '../portal-preview/use-preview-copy'
 import { hasFailed, isRetrying } from '#/components/hooks/is-retrying'
+
+export type ReviewRead = Readonly<{
+  data: PortalReview
+  fetchStatus: FetchStatus
+  isError: boolean
+  refetch: () => void
+}>
 
 export type ReviewPreviewData =
   | Readonly<{ status: 'loading' }>
@@ -31,36 +35,37 @@ export type ReviewPreviewData =
 
 export function useReviewPreview(
   portalId: string,
-  getPortalPreview: PortalPreviewReader,
+  read: ReviewRead,
   chosenLocale: GuestLocale | null,
 ): ReviewPreviewData {
-  const read = useQuery({
-    queryKey: portalKeys.preview(portalId, 'draft'),
-    queryFn: () => getPortalPreview({ data: { portalId, source: 'draft' } }),
-    staleTime: 30_000,
-  })
-  const preview = read.data?.status === 'ready' ? read.data.preview : null
-  // A language the draft no longer offers falls back to its primary one.
-  const locale =
-    chosenLocale !== null && preview?.locales.includes(chosenLocale)
-      ? chosenLocale
-      : (preview?.primaryLocale ?? 'en')
+  const { draftPreview } = read.data
+  const preview = draftPreview?.status === 'ready' ? draftPreview.preview : null
+  const locale = previewLocale(preview, chosenLocale)
   const copy = usePreviewCopy(locale)
 
-  if (hasFailed(read) || hasFailed(copy)) {
+  const experience = preview?.experiences[locale]
+  const invalidPreview =
+    read.data.portalId !== portalId ||
+    !draftPreview ||
+    (preview !== null &&
+      (preview.portalId !== portalId || preview.source !== 'draft' || !experience))
+  const reloadReview = read.isError || read.fetchStatus === 'paused' || invalidPreview
+  if (reloadReview || hasFailed(copy)) {
     return {
       status: 'error',
       retry: () => {
-        if (read.isError) void read.refetch()
+        if (reloadReview) void read.refetch()
         if (copy.isError) void copy.refetch()
       },
-      retrying: isRetrying(read, copy),
+      retrying: read.fetchStatus === 'fetching' || isRetrying(copy),
     }
   }
-  if (read.data?.status === 'unavailable') {
-    return { status: 'unavailable', reason: read.data.reason }
+  // Query keeps the last successful data during a refresh, including on retry.
+  if (read.fetchStatus !== 'idle' || copy.fetchStatus !== 'idle')
+    return { status: 'loading' }
+  if (draftPreview.status === 'unavailable') {
+    return { status: 'unavailable', reason: draftPreview.reason }
   }
-  const experience = preview?.experiences[locale]
   if (preview === null || experience === undefined || copy.data === undefined) {
     return { status: 'loading' }
   }
