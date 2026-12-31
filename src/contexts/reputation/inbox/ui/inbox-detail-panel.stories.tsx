@@ -15,6 +15,7 @@ import {
   suggestionDuringRefresh,
   type InterruptedDraft,
 } from './inbox-detail-panel.stories.play'
+import { resubmitAfterFailure } from './inbox-reply-resubmit.stories.play'
 import { withInboxDetailPaneEnv } from '#/contexts/reputation/inbox/ui/inbox-detail-pane-story'
 import { makeInboxItem } from '../../../../../.storybook/in-memory/inbox-container'
 import { mockServerFn } from '../../../../../.storybook/mocks/mock-action'
@@ -644,9 +645,9 @@ function failedBackgroundRefresh(feedback: boolean, failure: 503 | 403 = 503): S
 
 function interruptedDraft(
   scenario: InterruptedDraft | ReturnType<typeof interruptedReply>,
+  phone = scenario === 'phone',
 ): Story {
   let client: QueryClient
-  const phone = scenario === 'phone'
   const draft =
     typeof scenario === 'string'
       ? interruptedReply(scenario, replacement, scriptReplyCommand)
@@ -699,6 +700,13 @@ export const RefusedSubmitAfterDraftDeletion = interruptedDraft(
 )
 export const RefusedSubmitWaitsForTheLatestRead = interruptedDraft(
   refusedSubmission(replacement, scriptReplyCommand, 'slow'),
+)
+export const PhoneResubmitAfterRetry = interruptedDraft(
+  resubmitAfterFailure(replacement, scriptReplyCommand, 'retry'),
+  true,
+)
+export const ResubmitAfterLostResponse = interruptedDraft(
+  resubmitAfterFailure(replacement, scriptReplyCommand, 'lostResponse'),
 )
 export const RetryAfterUseDraftKeepsTheTemplate = interruptedDraft(
   suggestionDuringRefresh('template', replacement, scriptReplyCommand, draftStream),

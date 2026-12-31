@@ -155,10 +155,13 @@ type HeldReply = Readonly<{
   submitFailed?: boolean
 }>
 
+function isComposing(detail: NonNullable<InboxDetailState['detail']>) {
+  return !detail.replyEditor && resolveReplyView(detail.reply).kind === 'compose'
+}
+
 function compareHeldReply(fresh: InboxDetailState['detail'], held?: HeldReply) {
   if (!held) return { restore: undefined, resumeBase: undefined }
-  const editable =
-    fresh && !fresh.replyEditor && resolveReplyView(fresh.reply).kind === 'compose'
+  const editable = fresh && isComposing(fresh)
   const source = recoverySource(editable ? fresh : null, held.baseline)
   // A refused Submit can leave even identical words bound to an old revision.
   // An interrupted edit, including Undo, needs its own copy until confirmed.
@@ -199,6 +202,8 @@ function ReplyRecovery({
       />
     )
   }
+  // A later Edit & resubmit starts a new draft after the old one left approval.
+  if (held?.submitFailed && state.detail && !isComposing(state.detail)) setHeld(undefined)
   const { restore, resumeBase } = compareHeldReply(state.detail, held)
   if (restore && state.detail && !resumeBase) {
     return (
