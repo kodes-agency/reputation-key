@@ -6753,16 +6753,20 @@ CREATE TABLE "public"."portal_look_overrides" (
     "updated_by" character varying(255) NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "guest_layout" character varying(16),
+    "rating_question" character varying(16),
     CONSTRAINT "portal_look_overrides_alt_object" CHECK (("jsonb_typeof"("hero_alt_texts") = 'object'::"text")),
     CONSTRAINT "portal_look_overrides_background_mode_valid" CHECK ((("background_mode" IS NULL) OR (("background_mode")::"text" = ANY ((ARRAY['auto'::character varying, 'manual'::character varying])::"text"[])))),
     CONSTRAINT "portal_look_overrides_colours_mode_valid" CHECK ((("colours_mode")::"text" = ANY ((ARRAY['inherit'::character varying, 'own'::character varying])::"text"[]))),
     CONSTRAINT "portal_look_overrides_colours_valid" CHECK ((((("colours_mode")::"text" = 'own'::"text") AND ("primary_color" IS NOT NULL) AND ("background_mode" IS NOT NULL) AND ("background_color" IS NOT NULL)) OR ((("colours_mode")::"text" = 'inherit'::"text") AND ("primary_color" IS NULL) AND ("background_mode" IS NULL) AND ("background_color" IS NULL)))),
     CONSTRAINT "portal_look_overrides_identity_mode_valid" CHECK ((("identity_mode")::"text" = ANY ((ARRAY['inherit'::character varying, 'own'::character varying])::"text"[]))),
     CONSTRAINT "portal_look_overrides_identity_valid" CHECK (((("identity_mode")::"text" = 'own'::"text") OR (("wordmark" IS NULL) AND ("logo_asset_id" IS NULL)))),
+    CONSTRAINT "portal_look_overrides_layout_valid" CHECK ((("guest_layout")::"text" = ANY ((ARRAY['heritage'::character varying, 'poster'::character varying, 'studio'::character varying])::"text"[]))),
     CONSTRAINT "portal_look_overrides_look_version_positive" CHECK (("look_version" >= 1)),
     CONSTRAINT "portal_look_overrides_palette_valid" CHECK (((("primary_color" IS NULL) OR (("primary_color")::"text" ~ '^#[0-9A-Fa-f]{6}$'::"text")) AND (("background_color" IS NULL) OR (("background_color")::"text" ~ '^#[0-9A-Fa-f]{6}$'::"text")))),
     CONSTRAINT "portal_look_overrides_photo_mode_valid" CHECK ((("photo_mode")::"text" = ANY ((ARRAY['inherit'::character varying, 'own'::character varying, 'none'::character varying])::"text"[]))),
     CONSTRAINT "portal_look_overrides_photo_valid" CHECK ((((("photo_mode")::"text" = 'own'::"text") AND ("hero_asset_id" IS NOT NULL) AND ("hero_focal_x" IS NOT NULL) AND (("hero_focal_x" >= (0)::double precision) AND ("hero_focal_x" <= (1)::double precision)) AND ("hero_focal_y" IS NOT NULL) AND (("hero_focal_y" >= (0)::double precision) AND ("hero_focal_y" <= (1)::double precision))) OR ((("photo_mode")::"text" <> 'own'::"text") AND ("hero_asset_id" IS NULL) AND ("hero_focal_x" IS NULL) AND ("hero_focal_y" IS NULL) AND ("hero_alt_texts" = '{}'::"jsonb")))),
+    CONSTRAINT "portal_look_overrides_question_valid" CHECK ((("rating_question")::"text" = ANY ((ARRAY['stay'::character varying, 'visit'::character varying, 'appointment'::character varying, 'experience'::character varying])::"text"[]))),
     CONSTRAINT "portal_look_overrides_wordmark_present" CHECK ((("wordmark" IS NULL) OR ("length"("btrim"(("wordmark")::"text")) > 0)))
 );
 
@@ -7198,11 +7202,15 @@ CREATE TABLE "public"."property_portal_brand_profiles" (
     "hero_asset_id" "uuid",
     "hero_focal_x" double precision,
     "hero_focal_y" double precision,
+    "guest_layout" character varying(16),
+    "rating_question" character varying(16),
     CONSTRAINT "property_portal_brand_profiles_background_mode_valid" CHECK ((("background_mode")::"text" = ANY ((ARRAY['auto'::character varying, 'manual'::character varying])::"text"[]))),
     CONSTRAINT "property_portal_brand_profiles_default_locales_valid" CHECK ((("jsonb_typeof"("default_guest_locales") = 'array'::"text") AND (("jsonb_array_length"("default_guest_locales") >= 1) AND ("jsonb_array_length"("default_guest_locales") <= 6)) AND ("default_guest_locales" <@ '["en", "es", "it", "fr", "de", "bg"]'::"jsonb"))),
     CONSTRAINT "property_portal_brand_profiles_hero_focal_valid" CHECK (((("hero_asset_id" IS NULL) AND ("hero_focal_x" IS NULL) AND ("hero_focal_y" IS NULL)) OR (("hero_asset_id" IS NOT NULL) AND ("hero_focal_x" IS NOT NULL) AND (("hero_focal_x" >= (0)::double precision) AND ("hero_focal_x" <= (1)::double precision)) AND ("hero_focal_y" IS NOT NULL) AND (("hero_focal_y" >= (0)::double precision) AND ("hero_focal_y" <= (1)::double precision))))),
+    CONSTRAINT "property_portal_brand_profiles_layout_valid" CHECK ((("guest_layout")::"text" = ANY ((ARRAY['heritage'::character varying, 'poster'::character varying, 'studio'::character varying])::"text"[]))),
     CONSTRAINT "property_portal_brand_profiles_look_version_positive" CHECK (("look_version" >= 1)),
     CONSTRAINT "property_portal_brand_profiles_palette_valid" CHECK (((("primary_color")::"text" ~ '^#[0-9A-Fa-f]{6}$'::"text") AND (("background_color")::"text" ~ '^#[0-9A-Fa-f]{6}$'::"text") AND (("text_color")::"text" ~ '^#[0-9A-Fa-f]{6}$'::"text"))),
+    CONSTRAINT "property_portal_brand_profiles_question_valid" CHECK ((("rating_question")::"text" = ANY ((ARRAY['stay'::character varying, 'visit'::character varying, 'appointment'::character varying, 'experience'::character varying])::"text"[]))),
     CONSTRAINT "property_portal_brand_profiles_version_positive" CHECK (("version" >= 1)),
     CONSTRAINT "property_portal_brand_profiles_wordmark_present" CHECK ((("wordmark" IS NULL) OR ("length"("btrim"(("wordmark")::"text")) > 0)))
 );

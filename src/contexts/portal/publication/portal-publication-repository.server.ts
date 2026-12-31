@@ -40,8 +40,14 @@ import type {
 import { canonicalizeRfc8785 } from '#/shared/json/canonical-json'
 import { portalId as toPortalId, unbrand } from '#/shared/domain/ids'
 import { trace } from '#/shared/observability/trace'
-import { isLocalizedConfiguration } from '../domain/portal-publication-snapshot'
-import { immersiveConfigurationFields } from './portal-immersive-configuration-schema.server'
+import {
+  isLocalizedConfiguration,
+  PRESENTATION_SCHEMA_VERSION,
+} from '../domain/portal-publication-snapshot'
+import {
+  immersiveConfigurationFields,
+  portalPresentationSchema,
+} from './portal-immersive-configuration-schema.server'
 import { snapshotMirrorColumns } from './portal-publication-snapshot-mapper.server'
 import {
   readPortalWorkingCopy,
@@ -113,6 +119,16 @@ const localizedContentSchema = z
   })
   .readonly()
 
+const immersiveSchema = publicationConfigurationBaseSchema
+  .pick({ reviewGateway: true, googleReviewBinding: true })
+  .extend(immersiveConfigurationFields)
+  .extend({
+    reviewGateway: publicationConfigurationBaseSchema.shape.reviewGateway
+      .unwrap()
+      .extend({ skipPrivateRating: z.boolean().optional() })
+      .readonly(),
+  })
+
 const publicationConfigurationSchema = z.discriminatedUnion('schemaVersion', [
   publicationConfigurationBaseSchema
     .extend({
@@ -156,15 +172,13 @@ const publicationConfigurationSchema = z.discriminatedUnion('schemaVersion', [
         .readonly(),
     })
     .readonly(),
-  publicationConfigurationBaseSchema
-    .pick({ reviewGateway: true, googleReviewBinding: true })
-    .extend(immersiveConfigurationFields)
+  immersiveSchema.readonly(),
+  immersiveSchema
     .extend({
-      reviewGateway: publicationConfigurationBaseSchema.shape.reviewGateway
-        .unwrap()
-        .extend({ skipPrivateRating: z.boolean().optional() })
-        .readonly(),
+      schemaVersion: z.literal(PRESENTATION_SCHEMA_VERSION),
+      presentation: portalPresentationSchema,
     })
+    .strict()
     .readonly(),
 ])
 
@@ -217,7 +231,7 @@ function mirrorColumnsMatchRow(
 export function snapshotFromRow(row: SnapshotRow): PortalPublicationSnapshot | null {
   const parsed = publicationConfigurationSchema.safeParse(row.configuration)
   if (!parsed.success) return null
-  const configuration = parsed.data as PortalPublicationConfiguration
+  const configuration: PortalPublicationConfiguration = parsed.data
   if (
     configuration.guestLocale !== row.guestLocale ||
     configuration.languagePackVersion !== row.languagePackVersion ||

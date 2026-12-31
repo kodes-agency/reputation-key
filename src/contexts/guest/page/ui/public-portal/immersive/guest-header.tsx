@@ -1,4 +1,6 @@
-import type { CSSProperties, ReactNode } from 'react'
+import { useContext, type CSSProperties, type ReactNode } from 'react'
+import { useGuestImage } from './use-guest-image'
+import { GuestPresentationContext } from './guest-presentation'
 
 export type GuestHeaderProps = Readonly<{
   /**
@@ -33,15 +35,18 @@ export type GuestHeaderProps = Readonly<{
  * handed over as `--ih-wm-n`.
  */
 export function GuestHeader({ wordmark, logo, logoAlt, children }: GuestHeaderProps) {
+  const presentation = useContext(GuestPresentationContext)
+  const { failed, imageProps } = useGuestImage(logo?.url)
   const mark = wordmark?.trim() ?? ''
   return (
     <header className="ih-header">
-      {logo ? (
+      {logo && (!presentation || !failed) ? (
         // The photo is the page's one eager, high-priority image. The logo is
         // above the fold too, but small: it loads at the browser's own priority.
         <img
           className="ih-logo"
           src={logo.url}
+          {...(presentation && imageProps)}
           alt={logoAlt}
           width={logo.width}
           height={logo.height}

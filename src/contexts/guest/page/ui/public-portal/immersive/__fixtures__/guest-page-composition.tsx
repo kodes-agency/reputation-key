@@ -15,6 +15,7 @@ import { ImmersiveLinktree, type ImmersiveLinktreeLink } from '../immersive-link
 import { immersiveResponseProps } from '../immersive-response-preview'
 import { ImmersiveResponseView } from '../immersive-response-view'
 import { ImmersiveShell } from '../immersive-shell'
+import type { GuestPresentation } from '../guest-presentation'
 import { AvelaChrome, type AvelaChromeProps } from './avela-chrome'
 import { LINKTREE_LINKS_EN } from './linktree-links'
 import { STORY_HERO_PHOTO } from '../../../../../../../components/features/guest/public-portal/immersive/__fixtures__/story-hero-photo'
@@ -34,6 +35,8 @@ export type FooterStart = 'acknowledged' | 'notice' | 'swaps-after-paint'
 
 export type GuestPageCompositionProps = Readonly<{
   withPhoto: boolean
+  presentation?: GuestPresentation
+  colours?: { accentColour: string; fieldColour: string }
   chrome?: AvelaChromeProps
   state?: GuestPagePreviewState
   /** The pack the rating card and the footer speak. */
@@ -67,6 +70,8 @@ function FooterAfterPaint({ copy }: Readonly<{ copy: ImmersiveFooterCopy }>) {
 
 export function GuestPageComposition({
   withPhoto,
+  presentation,
+  colours = CHAMPAGNE,
   chrome,
   state = { kind: 'arrival' },
   pack = enCopy,
@@ -75,11 +80,13 @@ export function GuestPageComposition({
   links = LINKTREE_LINKS_EN,
   linktreeTitle = 'Around the resort',
 }: GuestPageCompositionProps) {
-  const copy = { ...immersiveFooterCopy(pack, DISPLAY_NAME), ...footerCopy }
-  const props = immersiveResponseProps(state, { pack, displayName: DISPLAY_NAME })
+  const displayName = (presentation && chrome?.displayName) || DISPLAY_NAME
+  const copy = { ...immersiveFooterCopy(pack, displayName), ...footerCopy }
+  const props = immersiveResponseProps(state, { pack, displayName })
   return (
     <ImmersiveShell
-      brand={{ ...CHAMPAGNE, hero: withPhoto ? STORY_HERO_PHOTO : null }}
+      presentation={presentation}
+      brand={{ ...colours, hero: withPhoto ? STORY_HERO_PHOTO : null }}
       heroAlt={{
         value: withPhoto ? 'The colonnade pool at dusk, under an old olive tree' : '',
       }}

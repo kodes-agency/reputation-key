@@ -141,6 +141,15 @@ export const propertyPortalBrandProfiles = pgTable(
     // The languages a new Portal starts with, first = its primary. They only
     // seed new Portals, so editing them changes no version.
     defaultGuestLocales: jsonb('default_guest_locales').notNull().default(['en']),
+    // Absent until a manager explicitly chooses a new guest presentation.
+    guestLayout: varchar('guest_layout', {
+      length: 16,
+      enum: ['heritage', 'poster', 'studio'],
+    }),
+    ratingQuestion: varchar('rating_question', {
+      length: 16,
+      enum: ['stay', 'visit', 'appointment', 'experience'],
+    }),
     // `version` moves only with the public display name (AI reply drafts fence
     // on it); `lookVersion` moves with everything a guest sees of the look.
     lookVersion: integer('look_version').notNull().default(1),
@@ -191,6 +200,14 @@ export const propertyPortalBrandProfiles = pgTable(
       sql`${t.primaryColor} ~ '^#[0-9A-Fa-f]{6}$' AND ${t.backgroundColor} ~ '^#[0-9A-Fa-f]{6}$' AND ${t.textColor} ~ '^#[0-9A-Fa-f]{6}$'`,
     ),
     check('property_portal_brand_profiles_version_positive', sql`${t.version} >= 1`),
+    check(
+      'property_portal_brand_profiles_layout_valid',
+      sql`${t.guestLayout} IN ('heritage', 'poster', 'studio')`,
+    ),
+    check(
+      'property_portal_brand_profiles_question_valid',
+      sql`${t.ratingQuestion} IN ('stay', 'visit', 'appointment', 'experience')`,
+    ),
     check(
       'property_portal_brand_profiles_look_version_positive',
       sql`${t.lookVersion} >= 1`,

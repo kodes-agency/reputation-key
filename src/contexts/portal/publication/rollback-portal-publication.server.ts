@@ -12,7 +12,7 @@ import { loadPortalOrThrow } from './load-accessible-portal.server'
 import { portalError } from '../domain/errors'
 import { portalPublicationRolledBack, portalUpdated } from '../domain/events'
 import { nextPortalCommandAt } from './portal-command-version.server'
-import { IMMERSIVE_HUB_SCHEMA_VERSION } from '../domain/portal-publication-snapshot'
+import { isImmersiveConfiguration } from '../domain/portal-publication-snapshot'
 import { newActivation } from './portal-publication-snapshot.server'
 
 export type RollbackPortalPublicationDeps = Readonly<{
@@ -67,7 +67,7 @@ export const rollbackPortalPublication =
       )
     }
 
-    if (target.configuration.schemaVersion !== IMMERSIVE_HUB_SCHEMA_VERSION) {
+    if (!isImmersiveConfiguration(target.configuration)) {
       throw portalError('not_restorable', 'This earlier page design is view-only')
     }
 

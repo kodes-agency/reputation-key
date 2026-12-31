@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import type { ComponentPropsWithRef, CSSProperties } from 'react'
 
 /** A hero photo as the page receives it: a served URL, its real size and its focal point. */
 export type ImmersiveHeroMedia = Readonly<{
@@ -30,7 +30,12 @@ export function focalObjectPosition(focalX: number, focalY: number): string {
 export function GuestHero({
   hero,
   alt,
-}: Readonly<{ hero: ImmersiveHeroMedia | null; alt: ImmersiveHeroAlt }>) {
+  imageProps,
+}: Readonly<{
+  hero: ImmersiveHeroMedia | null
+  alt: ImmersiveHeroAlt
+  imageProps?: Pick<ComponentPropsWithRef<'img'>, 'ref' | 'onError'>
+}>) {
   if (!hero) return <GuestArch />
   const style = {
     '--ih-focal': focalObjectPosition(hero.focalX, hero.focalY),
@@ -38,6 +43,7 @@ export function GuestHero({
   return (
     <div className="ih-hero" data-ih-hero="photo" style={style}>
       <img
+        {...imageProps}
         className="ih-hero__image"
         src={hero.url}
         alt={alt.value}

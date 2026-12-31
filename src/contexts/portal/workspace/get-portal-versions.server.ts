@@ -29,7 +29,7 @@ import {
   publicationContentView,
   type PublicationContentChange,
 } from '../domain/portal-publication-content'
-import { IMMERSIVE_HUB_SCHEMA_VERSION } from '../domain/portal-publication-snapshot'
+import { isImmersiveConfiguration } from '../domain/portal-publication-snapshot'
 
 export type PortalVersionItem = Readonly<{
   version: number
@@ -120,7 +120,7 @@ export const getPortalVersions =
           publishedAt: row.publishedAt.toISOString(),
           publishedBy: versionActor(row.publishedBy, names),
           isLive: row.version === liveVersion,
-          restorable: row.configuration.schemaVersion === IMMERSIVE_HUB_SCHEMA_VERSION,
+          restorable: isImmersiveConfiguration(row.configuration),
           isFirst: before === undefined,
           languages: publicationContentView(row.configuration).locales,
           changes: diffPublicationContent(

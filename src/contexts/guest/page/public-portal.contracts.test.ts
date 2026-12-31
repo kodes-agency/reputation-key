@@ -129,6 +129,25 @@ describe('public Portal loader projection', () => {
     expect(toPublicPortalLoaderData(portal, state()).servedAt).toBe(SERVED_AT)
   })
 
+  it('exposes only the resolved presentation and never adds one to earlier pages', () => {
+    const presentation = {
+      layout: 'studio',
+      ratingQuestion: 'appointment',
+      categoryHint: 'private',
+    } as const
+    const page = toPublicPortalLoaderData(
+      { ...immersivePortal, immersive: { ...immersiveExperience, presentation } },
+      state(),
+    )
+    expect(page.immersive.presentation).toEqual({
+      layout: 'studio',
+      ratingQuestion: 'appointment',
+    })
+    expect(
+      toPublicPortalLoaderData(immersivePortal, state()).immersive,
+    ).not.toHaveProperty('presentation')
+  })
+
   it('declares the guest fonts', () => {
     const projected = toPublicPortalLoaderData(portal, state())
 

@@ -186,3 +186,23 @@ describe('PreviewGuestPage parts a manager can select', () => {
     expect(markup(ratedState(5, 3))).not.toContain('ih-note')
   })
 })
+
+describe('PreviewGuestPage for a v4 publication', () => {
+  it.each(['heritage', 'poster', 'studio'] as const)(
+    'uses the %s presentation without any live destination',
+    (layout) => {
+      const experience = {
+        ...englishExperience(),
+        presentation: { layout, ratingQuestion: 'appointment' as const },
+      }
+      const markup = withoutStyle(render(ARRIVAL_STATE, { experience }))
+      expect(markup).toContain(`data-ih-layout="${layout}"`)
+      expect(markup).toContain('How was your appointment?')
+      expect(markup).toContain('ih-tile--inert')
+      expect(markup).toContain('ih-footer__ack--inert')
+      expect(markup).not.toMatch(/<a\b[^>]*href=|\/api\/public\//u)
+      expect(markup).toContain(pack.copy.footerMadeWith)
+      expect(markup).toContain(pack.copy.visitNoticeAcknowledge)
+    },
+  )
+})

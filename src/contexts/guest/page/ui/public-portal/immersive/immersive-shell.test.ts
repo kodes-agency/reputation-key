@@ -40,6 +40,14 @@ const images = (html: string) => html.match(/<img\b[^>]*>/gu) ?? []
 /** The markup without the hoisted stylesheet, whose class names would match a markup check. */
 const withoutStyle = (html: string) => html.replace(/<style[\s\S]*?<\/style>/gu, '')
 
+it('loads the guest font subsets only for pages with a presentation', () => {
+  expect(render()).not.toContain('/fonts/guest-layouts/')
+  const html = render({ presentation: { layout: 'heritage', ratingQuestion: 'visit' } })
+  expect(html.match(/@font-face/gu)).toHaveLength(18)
+  expect(html).toContain('/fonts/guest-layouts/inter-cyrillic-500-normal.woff2')
+  expect(html).toContain('/fonts/guest-layouts/instrument-serif-latin-400-italic.woff2')
+})
+
 describe('ImmersiveShell with a photo', () => {
   const html = render({
     brand: { ...BRAND, hero: HERO },

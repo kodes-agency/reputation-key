@@ -3,7 +3,11 @@ import type { PortalPublicationSource } from '../domain/portal-publication-sourc
 import { publicationSource } from '../domain/__fixtures__/publication-source'
 import { immersiveSnapshot } from '../application/__fixtures__/immersive-snapshot'
 import { buildLegacyPortalPublicationSnapshot } from './legacy-snapshot-builder.test-fixtures'
-import { buildPortalPublicationSnapshot } from './portal-publication-snapshot.server'
+import {
+  buildPortalPublicationSnapshot,
+  reviewedPublicationDigest,
+  digestPortalPublicationConfiguration,
+} from './portal-publication-snapshot.server'
 import {
   destinationMatchesSnapshot,
   publishedContent,
@@ -143,6 +147,48 @@ const MOVES: ReadonlyArray<readonly [string, PortalPublicationSource]> = [
 ]
 
 describe('workingCopyMatchesSnapshot', () => {
+  it('keeps an untouched v3 copy eligible while an explicit layout and question need review', () => {
+    const snapshot = snapshotOf(SOURCE)
+    expect(snapshot.configuration.schemaVersion).toBe(3)
+    const presentation = { layout: 'heritage', ratingQuestion: 'experience' } as const
+    const draft = { ...SOURCE, presentation }
+    expect(workingCopyMatchesSnapshot(SOURCE, snapshot)).toBe(true)
+    expect(workingCopyMatchesSnapshot(draft, snapshot)).toBe(false)
+    expect(reviewedPublicationDigest(draft, DESTINATION)).toBeNull()
+    expect(() => snapshotOf(draft)).toThrow('presentation')
+    if (snapshot.configuration.schemaVersion !== 3)
+      throw new Error('Expected a v3 snapshot')
+    const configuration = {
+      ...snapshot.configuration,
+      schemaVersion: 4,
+      presentation,
+    } as const
+    const published = {
+      ...snapshot,
+      configuration,
+      configurationDigest: digestPortalPublicationConfiguration(configuration),
+    }
+    expect(workingCopyMatchesSnapshot(draft, published)).toBe(true)
+    expect(
+      workingCopyMatchesSnapshot(
+        { ...draft, presentation: { ...presentation, layout: 'studio' } },
+        published,
+      ),
+    ).toBe(false)
+    expect(
+      workingCopyMatchesSnapshot(
+        { ...draft, presentation: { ...presentation, ratingQuestion: 'appointment' } },
+        published,
+      ),
+    ).toBe(false)
+    expect(
+      workingCopyMatchesSnapshot(
+        { ...draft, linktreeEnabled: !draft.linktreeEnabled },
+        published,
+      ),
+    ).toBe(false)
+  })
+
   it('matches the snapshot built from the same working copy', () => {
     expect(workingCopyMatchesSnapshot(SOURCE, snapshotOf(SOURCE))).toBe(true)
   })

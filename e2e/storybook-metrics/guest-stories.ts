@@ -46,6 +46,21 @@ export const GUEST_PANE_SELECTOR = '.ih-root, .portal-unavailable'
  */
 export const GUEST_TARGET_MIN_PX = 44
 
+/** Whole pages go through the geometry and production web vitals checks. */
+export const GUEST_PAGES = [
+  'features-guest-immersivepage--with-photo',
+  'features-guest-immersivepage--without-photo',
+  'features-guest-immersivepage--first-visit-notice-appears-after-paint',
+  'features-guest-immersivepage--german-long-words',
+  'features-guest-immersivepage--heritage',
+  'features-guest-immersivepage--poster',
+  'features-guest-immersivepage--studio',
+  'features-guest-immersivepage--heritage-without-cover',
+  'features-guest-immersivepage--poster-after-rating',
+  'features-guest-immersivepage--poster-after-five-stars',
+  'features-guest-immersivepage--studio-long-names',
+] as const
+
 export const MEASURED_GUEST_STORIES: ReadonlyArray<string> = [
   // Features/Guest/ImmersiveHeader
   'features-guest-immersiveheader--g-01-header-and-title',
@@ -69,6 +84,7 @@ export const MEASURED_GUEST_STORIES: ReadonlyArray<string> = [
   // Features/Guest/ImmersiveShell
   'features-guest-immersiveshell--g-01-arrival',
   'features-guest-immersiveshell--g-09-no-photo',
+  'features-guest-immersiveshell--images-fail-before-hydration',
   'features-guest-immersiveshell--ignores-the-app-theme',
   'features-guest-immersiveshell--container-leaves-the-document',
   'features-guest-immersiveshell--frame-leaves-the-document-alone',
@@ -149,10 +165,7 @@ export const MEASURED_GUEST_STORIES: ReadonlyArray<string> = [
   'features-guest-portalunavailable--browser-with-no-guest-language-stays-english',
   'features-guest-portalunavailable--ignores-the-app-theme',
   // Features/Guest/ImmersivePage
-  'features-guest-immersivepage--with-photo',
-  'features-guest-immersivepage--without-photo',
-  'features-guest-immersivepage--first-visit-notice-appears-after-paint',
-  'features-guest-immersivepage--german-long-words',
+  ...GUEST_PAGES,
 ]
 
 /** Stories left out by id. None today: every story under a measured title is measured. */

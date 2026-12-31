@@ -37,6 +37,7 @@ export type PublicPortalLoaderState = {
 
 /** The Immersive Hub content the browser receives: no link destination, asset id or provenance. */
 export type PublicImmersiveLoaderData = Readonly<{
+  presentation?: NonNullable<PublicPortalData['immersive']['presentation']>
   timeZone: string
   brand: NonNullable<PublicPortalData['immersive']>['brand']
   content: NonNullable<PublicPortalData['immersive']>['content']
@@ -75,8 +76,16 @@ export type PublicPortalLoaderData = Readonly<{
 function toPublicImmersiveLoaderData(
   immersive: NonNullable<PublicPortalData['immersive']>,
 ): PublicImmersiveLoaderData {
-  const { brand, content, linktree } = immersive
+  const { brand, content, linktree, presentation } = immersive
   return {
+    ...(presentation
+      ? {
+          presentation: {
+            layout: presentation.layout,
+            ratingQuestion: presentation.ratingQuestion,
+          },
+        }
+      : {}),
     timeZone: immersive.timeZone,
     brand: {
       displayName: brand.displayName,

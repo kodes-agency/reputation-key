@@ -18,6 +18,7 @@ import type {
   PortalGroupId,
 } from '#/shared/domain/ids'
 import type { PortalAccessArtifactChannel } from './domain/portal-access-artifact'
+import type { PortalPresentation } from './domain/portal-publication-snapshot'
 import type { PortalHealthReason, PortalHealthStatus } from './domain/portal-health'
 import type {
   GuestLocalePreference,
@@ -68,11 +69,12 @@ export type PublicPortalMedia = Readonly<{ url: string; width: number; height: n
 type PublicPortalHero = PublicPortalMedia & Readonly<{ focalX: number; focalY: number }>
 
 /**
- * What the Immersive Hub renders beyond the legacy fields, present only for a
- * schema version 3 publication. Media appears as URLs, never as asset ids, and
+ * What the guest page renders for immersive snapshots. Media appears as URLs, never as asset ids, and
  * history-only facts (provenance) never appear at all.
  */
 export type PublicImmersiveExperience = Readonly<{
+  /** Absent on the original guest page. */
+  presentation?: PortalPresentation
   /** An IANA zone name: deadlines on the page read in it. */
   timeZone: string
   brand: Readonly<{
