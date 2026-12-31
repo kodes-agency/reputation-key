@@ -58,6 +58,7 @@ test('personal defaults preserve a bell mute until the manager confirms it, sepa
     await waitForHydration(page)
     for (const width of [1440, 390, 320]) {
       await page.setViewportSize({ width, height: 900 })
+      // A stable scrollbar gutter can leave unused space on Linux.
       await expect
         .poll(() =>
           page.evaluate(() => {
@@ -65,7 +66,7 @@ test('personal defaults preserve a bell mute until the manager confirms it, sepa
             return root.scrollWidth - root.clientWidth
           }),
         )
-        .toBe(0)
+        .toBeLessThanOrEqual(0)
     }
     await page.setViewportSize({ width: 1440, height: 990 })
     await expect(

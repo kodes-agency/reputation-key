@@ -182,7 +182,7 @@ Rules, enforced by the gates themselves:
   source-map uploader), and `@img/sharp-libvips-*` (LGPL-3.0-or-later,
   dev-only sharp binaries). Each carries owner/reason/expiry in
   `security/license-policy.json`.
-- Grype: 25 distinct Debian trixie CVEs across 27 rules in `.grype.yaml`
+- Grype: 25 Debian trixie CVEs and one Alpine CVE across 30 rules in `.grype.yaml`
   (each with owner/reason/expiry; the Go-stdlib entries for esbuild CLI
   binaries were removed on 2026-11-25 when no scanned esbuild carried one). The base
   moved to `node:22-trixie-slim` (Debian 13) on 2026-09-07. Node 22.23.2's
@@ -236,7 +236,12 @@ Rules, enforced by the gates themselves:
   CVE-2026-72896 on libssl3t64 and openssl-provider-legacy, plus CVE-2026-159452
   on libsqlite3-0. Debian has postponed the OpenSSL fixes and lists no trixie
   fix for SQLite. These five package and version matches expire 2027-01-21
-  and should be removed earlier if fixed packages ship. The families Debian
+  and should be removed earlier if fixed packages ship. The Redis image
+  also carries CVE-2026-157324 on busybox, busybox-binsh and ssl_client
+  1.37.0-r15. Alpine 3.21 has no fixed package as of 2026-12-31. The image
+  runs Redis and does not use BusyBox httpd or CGI. These three exact
+  matches expire 2027-01-21 or come out earlier with a package fix.
+  The families Debian
   marks won't-fix (perl-base, glibc, util-linux, ncurses, libacl,
   sqlite) are the same on trixie as they were on bookworm; their
   reachable surface stays removed (npm CLI stripped, setuid/setgid bits
@@ -506,8 +511,8 @@ land before exceptions: the base digest is bumped deliberately (documented in
 the Dockerfile headers) and the **npm CLI is stripped from runtimes that do not
 execute package management** (the runtime never installs packages — this cleared all six
 npm-bundled findings, including a Critical `tar` advisory). What remains in
-`.grype.yaml` covers unfixed Debian findings (25 CVEs, no patched
-trixie package exists). SARIF output uploads to code scanning.
+`.grype.yaml` covers 26 findings without a package fix in Debian trixie or
+Alpine 3.21. SARIF output uploads to code scanning.
 
 ### Secret scanning details
 

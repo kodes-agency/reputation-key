@@ -30,6 +30,30 @@
 # grype's own identity line).
 
 ignore:
+  # owner: platform — reason: Alpine 3.21 still ships 1.37.0-r15 for
+  # all three BusyBox packages (index checked 2026-12-31). The provider
+  # Redis entrypoint runs redis-server. It never starts BusyBox httpd
+  # or runs CGI scripts. Remove these matches when Alpine ships a fix.
+  # https://pkgs.alpinelinux.org/package/v3.21/main/x86_64/busybox
+  # https://security-tracker.debian.org/tracker/CVE-2026-157324
+  # Grype: busybox, busybox-binsh and ssl_client 1.37.0-r15 apk
+  # CVE-2026-157324 High, no fixed version. expiresAt: 2027-01-21
+  - vulnerability: CVE-2026-157324
+    package:
+      name: busybox
+      version: 1.37.0-r15
+      type: apk
+  - vulnerability: CVE-2026-157324
+    package:
+      name: busybox-binsh
+      version: 1.37.0-r15
+      type: apk
+  - vulnerability: CVE-2026-157324
+    package:
+      name: ssl_client
+      version: 1.37.0-r15
+      type: apk
+
   # owner: platform — reason: Debian postponed both OpenSSL fixes until the
   # next trixie security update (checked 2026-12-31). The application does
   # not install a permissive certificate verification callback or configure
