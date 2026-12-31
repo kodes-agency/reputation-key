@@ -1,20 +1,13 @@
-// Does the working copy still say what a published snapshot says?
-//
-// One comparison for the two callers that ask: the history use case (is there a
-// pending change?) and the publish transaction (did the content move while the
-// snapshot was being committed?). The working copy itself is read once, by
-// portal-working-copy-reader.server.ts.
-//
-// Only a schema version 3 snapshot can match: it is the only shape publishing
-// writes. A version 1 or 2 snapshot is the earlier design, so the working copy
-// (which would publish version 3) has by definition moved past it.
+// Compare the same resolved guest content for review, publication, history
+// and staff copies. A v3 page has no presentation. Explicitly choosing the
+// suggested values still changes what the guest will see.
 
 import { canonicalizeRfc8785 } from '#/shared/json/canonical-json'
 import {
-  IMMERSIVE_HUB_SCHEMA_VERSION,
+  isImmersiveConfiguration,
   type PortalPublicationSnapshot,
+  type VerifiedPublicationDestination,
 } from '../domain/portal-publication-snapshot'
-import type { VerifiedPublicationDestination } from '../domain/portal-publication-snapshot'
 import {
   resolvePortalPublication,
   type ImmersivePublicationContent,
@@ -26,22 +19,24 @@ type ComparableContent = Readonly<{
   propertyId: string
   privateFeedbackThreshold: number
   skipPrivateRating: boolean
+  presentation?: PortalPublicationSource['presentation']
   content: ImmersivePublicationContent
 }>
 
-/** What a v3 snapshot published, in the shape of a working copy's resolved content. */
+/** What an immersive snapshot published, in the shape of a working copy's resolved content. */
 export function publishedContent(
   snapshot: PortalPublicationSnapshot,
 ): ComparableContent | null {
   const configuration = snapshot.configuration
-  if (configuration.schemaVersion !== IMMERSIVE_HUB_SCHEMA_VERSION) return null
+  if (!isImmersiveConfiguration(configuration)) return null
   return {
     organizationId: snapshot.organizationId,
     propertyId: snapshot.propertyId,
     privateFeedbackThreshold: configuration.reviewGateway.privateFeedbackThreshold,
-    skipPrivateRating:
-      configuration.schemaVersion === 3 &&
-      configuration.reviewGateway.skipPrivateRating === true,
+    skipPrivateRating: configuration.reviewGateway.skipPrivateRating === true,
+    ...('presentation' in configuration
+      ? { presentation: configuration.presentation }
+      : {}),
     content: {
       portal: configuration.portal,
       guestLocale: configuration.guestLocale,
@@ -60,7 +55,7 @@ export function publishedContent(
 
 /**
  * The working copy, resolved exactly as publishing would resolve it. Every
- * field of a v3 snapshot is in here, so no change a guest could see goes
+ * field of an immersive snapshot is in here, so no change a guest could see goes
  * unnoticed.
  */
 function comparableWorkingContent(
@@ -71,6 +66,7 @@ function comparableWorkingContent(
     propertyId: workingCopy.propertyId,
     privateFeedbackThreshold: workingCopy.privateFeedbackThreshold,
     skipPrivateRating: workingCopy.skipPrivateRating,
+    ...(workingCopy.presentation ? { presentation: workingCopy.presentation } : {}),
     content: resolvePortalPublication(workingCopy).content,
   }
 }

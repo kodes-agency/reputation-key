@@ -63,7 +63,7 @@ import {
 } from '../workspace/portal-version-actors.server'
 import { readPortalLanguageCoverage } from '../editor/get-portal-language-coverage.server'
 import { portalError } from '../domain/errors'
-import { IMMERSIVE_HUB_SCHEMA_VERSION } from '../domain/portal-publication-snapshot'
+import { isImmersiveConfiguration } from '../domain/portal-publication-snapshot'
 import { reviewedPublicationDigest } from './portal-publication-snapshot.server'
 import type { PortalLookSources } from '../domain/portal-look'
 import { resolvePortalPublication } from '../domain/portal-publication-source'
@@ -270,8 +270,7 @@ function reviewAgainstLive(input: ReviewAgainstLiveInput) {
       : buildReviewChanges({
           edits: unpublished.filter((edit) => editReachesPortal(edit, lookSources)),
           pending: openChanges,
-          liveIsEarlierDesign:
-            liveSnapshot.configuration.schemaVersion !== IMMERSIVE_HUB_SCHEMA_VERSION,
+          liveIsEarlierDesign: !isImmersiveConfiguration(liveSnapshot.configuration),
           destinationMoved,
           workingCopyDiffers,
         })

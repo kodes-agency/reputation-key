@@ -277,7 +277,7 @@ describe('Portal publication snapshot, schema versions 1 and 2', () => {
     })
 
     it('fails closed on a schema version this build does not know', () => {
-      for (const schemaVersion of [0, 4, 99]) {
+      for (const schemaVersion of [0, 5, 99]) {
         expect(
           verifyPortalPublicationSnapshot(withConfiguration({ schemaVersion })),
         ).toBe(false)

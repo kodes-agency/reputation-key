@@ -1,15 +1,21 @@
-// Portal context: the zod shape of a schema version 3 (Immersive Hub)
-// publication configuration, as stored in `portal_publication_snapshots`.
-//
-// The snapshot digest is recomputed over the zod-parsed object, and zod strips
-// keys it does not name. Every field of the v3 shape is therefore named here,
-// and adding a guest-visible one later needs a v4 (ADR 0061). Structural
-// completeness (packs, fallbacks, limits) is the verifier's job, not this
-// schema's: this only refuses what cannot be typed.
+// Every named field must survive parsing unchanged. Verification recomputes
+// the stored digest from the parsed configuration (ADR 0061).
 
 import { z } from 'zod/v4'
 import { GUEST_LOCALES } from '#/shared/domain/guest-locale'
 import { guestLocaleSchema } from '#/shared/domain-schemas/guest-locale-schemas'
+import {
+  IMMERSIVE_HUB_SCHEMA_VERSION,
+  PORTAL_LAYOUTS,
+  PORTAL_RATING_QUESTIONS,
+} from '../domain/portal-publication-snapshot'
+
+export const portalPresentationSchema = z
+  .strictObject({
+    layout: z.enum(PORTAL_LAYOUTS),
+    ratingQuestion: z.enum(PORTAL_RATING_QUESTIONS),
+  })
+  .readonly()
 
 const snapshotTextSchema = z
   .object({ value: z.string(), fallbackFrom: guestLocaleSchema.nullable() })
@@ -72,7 +78,7 @@ const brandProfileSchema = z
 
 /** Everything a v3 configuration has beyond the review gateway facts every version shares. */
 export const immersiveConfigurationFields = {
-  schemaVersion: z.literal(3),
+  schemaVersion: z.literal(IMMERSIVE_HUB_SCHEMA_VERSION),
   portal: z.object({ id: z.string().min(1), slug: z.string().min(1) }).readonly(),
   guestLocale: guestLocaleSchema,
   languagePackVersion: z.string(),

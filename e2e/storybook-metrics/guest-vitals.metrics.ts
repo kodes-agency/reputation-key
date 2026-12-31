@@ -39,13 +39,7 @@ import {
 } from '../helpers/web-vitals'
 import { STORYBOOK_STATIC_DIR } from './storybook-server'
 import { openStory } from './storybook-story'
-
-const PAGES = [
-  'features-guest-immersivepage--with-photo',
-  'features-guest-immersivepage--without-photo',
-  'features-guest-immersivepage--first-visit-notice-appears-after-paint',
-  'features-guest-immersivepage--german-long-words',
-] as const
+import { GUEST_PAGES as PAGES } from './guest-stories'
 
 /**
  * A phone, the largest phone window measured to shift most when the footer
@@ -138,6 +132,10 @@ test.describe('LCP and CLS of the Immersive Hub page', () => {
           await serveWithGuestHead(page)
           await installWebVitals(page)
           await openStory(page, storyId, { normalisePadding: false })
+          // A production story without a play function can finish before React's
+          // first commit. Read the actual paint time, even if delivery is later.
+          await expect(page.locator('main.ih-root')).toBeVisible()
+          await expect.poll(async () => (await readWebVitals(page)).lcp).not.toBeNull()
           const vitals = await readWebVitals(page)
           // Recorded, so a run says how much room the page has, not only that it passed.
           testInfo.annotations.push({

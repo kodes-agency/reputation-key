@@ -4,7 +4,10 @@
 // functions add what axe cannot see: that the page answers the app's global
 // styles (link colour, theme class, line breaking) and does not inherit them.
 import type { Meta, StoryObj } from '@storybook/react'
-import { expect, within } from 'storybook/test'
+import { hydrateRoot } from 'react-dom/client'
+import { renderToString } from 'react-dom/server'
+import { expect, waitFor, within } from 'storybook/test'
+import { GuestHeader } from './guest-header'
 import { enCopy } from '../language-packs/en'
 import { ArrivalStandIn } from './__fixtures__/arrival-stand-in'
 import { LINKTREE_LINKS_NO_PHOTO } from './__fixtures__/linktree-links'
@@ -46,6 +49,40 @@ const meta: Meta<typeof ImmersiveShell> = {
 export default meta
 
 type Story = StoryObj<typeof ImmersiveShell>
+
+const missingImage = { ...STORY_HERO_PHOTO, url: 'data:image/png;base64,AA==' }
+
+/** A failed image may already have fired its error before React attaches. */
+export const ImagesFailBeforeHydration: Story = {
+  args: {
+    presentation: { layout: 'heritage', ratingQuestion: 'visit' },
+    brand: { ...CHAMPAGNE, hero: missingImage },
+    children: <GuestHeader wordmark="Avela" logo={missingImage} logoAlt="Avela logo" />,
+  },
+  play: async ({ canvasElement, args }) => {
+    await expect(await within(canvasElement).findByText('Avela')).toBeVisible()
+    for (const layout of ['heritage', 'poster', 'studio'] as const) {
+      const page = (
+        <ImmersiveShell {...args} presentation={{ layout, ratingQuestion: 'visit' }} />
+      )
+      const host = document.createElement('div')
+      host.innerHTML = renderToString(page)
+      const images = Array.from(host.querySelectorAll('img'))
+      expect(images).toHaveLength(2)
+      await Promise.allSettled(images.map((image) => image.decode()))
+      const root = hydrateRoot(host, page)
+      try {
+        await waitFor(() => {
+          expect(host.querySelectorAll('img')).toHaveLength(0)
+          expect(host.querySelector('.ih-cover--field')).not.toBeNull()
+          expect(host.querySelector('.ih-wordmark')?.textContent).toBe('Avela')
+        })
+      } finally {
+        root.unmount()
+      }
+    }
+  },
+}
 
 const rootOf = (canvasElement: HTMLElement) => {
   const root = canvasElement.querySelector<HTMLElement>('.ih-root')

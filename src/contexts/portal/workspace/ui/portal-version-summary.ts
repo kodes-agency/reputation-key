@@ -35,6 +35,8 @@ const LOOK_NAME: Readonly<Record<PublicationLookFacet, string>> = {
   logo: 'logo',
   photo: 'photo',
   photo_focus: 'photo position',
+  layout: 'layout',
+  ratingQuestion: 'rating question',
 }
 
 const MAX_LISTED_CHANGES = 4

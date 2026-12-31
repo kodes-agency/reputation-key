@@ -1,7 +1,8 @@
-import { useId } from 'react'
+import { useContext, useId } from 'react'
 import { guestCopyText } from '../guest-copy-format'
 import type { GuestPortalCopy } from '../language-packs/guest-copy'
 import { GlassSurface } from './glass-surface'
+import { GuestPresentationContext, guestQuestions } from './guest-presentation'
 import { LockIcon } from './immersive-icons'
 import { ImmersiveRatingForm, type RatingSubmission } from './immersive-rating-form'
 
@@ -25,6 +26,7 @@ export function ImmersiveRatingCard({
   onSubmit: (value: RatingSubmission) => Promise<void>
 }>) {
   const id = useId()
+  const question = useContext(GuestPresentationContext)?.ratingQuestion
   return (
     <GlassSurface
       variant="card"
@@ -33,7 +35,9 @@ export function ImmersiveRatingCard({
       aria-labelledby={`${id}-title`}
     >
       <h2 id={`${id}-title`} className="ih-display ih-card-title ih-card-title--centered">
-        {pack.copy.ratingTitle}
+        {question && question !== 'experience'
+          ? guestQuestions[pack.locale][question]
+          : pack.copy.ratingTitle}
       </h2>
       <ImmersiveRatingForm
         pack={pack}

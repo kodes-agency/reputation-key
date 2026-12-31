@@ -21,7 +21,7 @@ import {
   type PortalVersionActor,
 } from './portal-version-actors.server'
 import { portalError } from '../domain/errors'
-import { IMMERSIVE_HUB_SCHEMA_VERSION } from '../domain/portal-publication-snapshot'
+import { isImmersiveConfiguration } from '../domain/portal-publication-snapshot'
 import {
   diffPublicationContent,
   publicationContentView,
@@ -98,7 +98,7 @@ export const getPortalVersion =
       publishedAt: target.createdAt.toISOString(),
       publishedBy: versionActor(target.createdBy, names),
       isLive,
-      restorable: target.configuration.schemaVersion === IMMERSIVE_HUB_SCHEMA_VERSION,
+      restorable: isImmersiveConfiguration(target.configuration),
       liveVersion: live?.version ?? null,
       nextVersion: cursor.nextSnapshotVersion,
       newestVersion: cursor.nextSnapshotVersion - 1,

@@ -42,15 +42,23 @@ same Google Review Action; eligible private feedback is additive. Each response
 binds the exact Portal snapshot/configuration/locale evidence observed by the
 Guest. Corrections and withdrawals are append-only and source-addressed.
 
-The Immersive Hub (snapshot schema v3) shows the Linktree from arrival, below the
+The Immersive Hub (snapshot schemas v3 and v4) shows the Linktree from arrival, below the
 rating card or the direct Google card (ADR 0044, amendments 2026-10-01 and 2026-11-02).
 Every tap is a Qualified Link Action, before or after a rating (amendment 2026-11-01):
 the origin-, CSRF- and session-bound POST counts it once per session per link, within
 the existing network limits. Every tile navigates natively through the navigation-only
 GET click route while an unload-safe request counts in the background, so counting
-cannot delay or block the guest. Only schema v3 publications are served. Earlier
-snapshots remain immutable evidence and are readable in Portal history; they
-cannot be made live again.
+cannot delay or block the guest. The loader keeps a v3 page unchanged. For a v4
+page it also exposes the published layout and rating question, including when a
+direct Google page falls back to asking for a rating. Earlier v1 and v2 snapshots
+remain immutable evidence, readable only in Portal history.
+
+The public page and the inert editor preview pass the same v4 presentation to
+`page/ui/public-portal/immersive/immersive-shell.tsx`. Its container selects the
+phone or wide Heritage, Poster or Studio styling. The question uses the guest
+pack's locale and the published choice. The response form, eligibility and
+session logic stay shared across layouts. Only v4 mounts the extra self-hosted
+font faces in `public/fonts/guest-layouts/` and artwork in `public/guest/`.
 
 "Start over" on a shared device issues a fresh signed session. The server allows it to a
 session whose response holds a durable rating and to one whose response the guest withdrew
@@ -186,7 +194,7 @@ Cleanup runs whether or not contact requests are on; it cannot submit, read, rev
 
 ## Published direct Google journey
 
-Schema version 3 may publish reviewGateway.skipPrivateRating (off by default;
+Immersive snapshots may carry reviewGateway.skipPrivateRating (off by default;
 absent in older snapshots reads false). With Google available and no existing
 response, the same Google card leads the page without stars, a note or “Your
 response”. Its body uses googleDirectBody in all six packs; the card takes no

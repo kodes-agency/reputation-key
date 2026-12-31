@@ -17,7 +17,7 @@ import type { PrintSavedWording } from '#/shared/domain/portal-print-wording'
 import type {
   ImmersiveBrandProfile,
   ImmersiveHeroReference,
-  ImmersivePortalPublicationConfiguration,
+  ImmersiveSnapshotConfiguration,
 } from '../domain/portal-publication-snapshot'
 
 export type PortalPrintKitLook = Readonly<{
@@ -77,7 +77,7 @@ const lookOf = (brand: ImmersiveBrandProfile): PortalPrintKitLook => ({
 /** The print from what the live Immersive Hub version published. */
 export function printKitContextOfLive(
   portalName: string,
-  configuration: ImmersivePortalPublicationConfiguration,
+  configuration: ImmersiveSnapshotConfiguration,
 ): PortalPrintKitContext {
   return {
     portalName,

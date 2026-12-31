@@ -88,7 +88,7 @@
     "@tanstack/react-router": "1.170.41",
     "@tanstack/react-router-ssr-query": "1.167.3",
     "@tanstack/react-start": "1.168.60",
-    "better-auth": "1.7.12",
+    "better-auth": "1.7.16",
     "bullmq": "6.3.8",
     "class-variance-authority": "^0.7.1",
     "cld3-asm": "4.0.0",
@@ -184,11 +184,13 @@
     "overrides": {
       "@tanstack/eslint-plugin-query>@typescript-eslint/utils": "link:./tooling/typescript-eslint-utils-lite",
       "cross-spawn": "7.1.2",
+      "es-toolkit": "1.53.1",
       "esbuild": "0.28.2",
       "eslint": "-",
       "handlebars": "4.7.10",
       "hono": "4.12.34",
-      "js-yaml": "4.3.2",
+      "htmlparser2@8.0.2>domutils": "4.1.0",
+      "js-yaml": "4.3.3",
       "kysely": "0.28.17",
       "nanoid": "3.3.18",
       "playwright": "$@playwright/test",
@@ -197,7 +199,7 @@
       "proxy-addr": "2.0.8",
       "shell-quote": "1.11.0",
       "source-map-js": "1.2.2",
-      "ws": "8.23.1"
+      "ws": "8.23.4"
     },
     "onlyBuiltDependencies": [
       "esbuild",

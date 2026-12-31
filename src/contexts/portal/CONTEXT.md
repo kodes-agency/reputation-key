@@ -789,7 +789,7 @@ last edited it (the newest page edit made after the newest version). `getPortalV
 reads one version: what it shows guests in plain words and what making it live would
 change, compared from the live version to that one. Both come from
 `diffPublicationContent`, a pure comparison of two immutable configurations that reads
-v1, v2 and v3 into one neutral view first, so a part a schema cannot tell (a v1 has no
+v1 through v4 into one neutral view first, so a part a schema cannot tell (a v1 has no
 brand name, a v2 no Linktree switch) is never reported as changed, and a move between the
 legacy page and the Immersive Hub is one `design_changed`, not a list of colours. The
 view carries what the guest renderer reads and nothing it does not: a tile's photo and icon,
@@ -968,6 +968,17 @@ contracts. PostgreSQL integration tests cover command atomicity, revision fences
 public resolution, lifecycle contributors, and the POR-01 read-only reconciliation.
 The build and architecture tests pin public surfaces, worker reachability, and the
 read-only repository boundary.
+
+## Published presentation
+
+Version 4 adds a required `presentation` to the immersive snapshot. It records
+the resolved `layout` and `ratingQuestion`. The source of a choice, including
+any category suggestion, stays outside the snapshot. Live and version previews,
+the guest page, print, staff and restore accept verified v3 and v4 pages.
+History identifies each changed choice. The original v3 shape has neither
+choice, so its digest and match against an untouched draft are unchanged.
+Publishing still writes v3 and refuses a draft with explicit presentation
+choices to prevent silently dropping them.
 
 ## Skip the private rating (2026-11-02)
 

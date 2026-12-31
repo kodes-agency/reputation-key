@@ -2438,6 +2438,22 @@ text.
 
 ## 31. Per-Portal Looks
 
+### Releasing the v4 guest pages
+
+Ship 0188–0189 and both v4 readers together in one compatibility release.
+Verify both services run its CI images, an existing code still opens, and
+ordinary publication still writes v3. Then promote the combined redesign once.
+The deployment command checks the applied journal and the ancestry of both
+running images against the main commit that introduced 0189 before 0190–0193.
+
+Before that cutover the release owner pauses reply settings, property imports,
+Google connection changes and account administrator changes. Finish pending
+writes and drain queued departures with the old worker. Resume once both new
+services are healthy. Check an existing page and a reviewed v4 publication.
+Follow §28 for recovery.
+
+### Checking a portal's look
+
 **Trigger/Symptoms:** A Portal shows the Property look when its own was expected,
 or Review lists a look change nobody made (ADR 0070).
 

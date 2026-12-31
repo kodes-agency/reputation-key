@@ -1,10 +1,10 @@
 // Portal context — publication snapshot ↔ row mirror columns
 // Pure: the row keeps its own copy of the configuration's locale and brand facts.
-// A localized configuration (v2 and v3) never falls back to the v1 English default,
+// A localized configuration (v2 and later) never falls back to the v1 English default,
 // so a Bulgarian-primary portal is never mirrored as ['en'].
 
 import {
-  IMMERSIVE_HUB_SCHEMA_VERSION,
+  isImmersiveConfiguration,
   isLocalizedConfiguration,
   LEGACY_V1_GUEST_LOCALE,
   LEGACY_V1_LANGUAGE_PACK,
@@ -29,11 +29,10 @@ export function snapshotMirrorColumns(configuration: PortalPublicationConfigurat
     localeSet: configuration.localeSet,
     languagePackVersions: configuration.languagePackVersions,
     localizedContent: configuration.localizedContent,
-    // The v2 brand profile's own version, or the v3 look version: the one
+    // The v2 brand profile's own version, or the immersive look version: the one
     // number that says which look this snapshot was published with.
-    brandProfileVersion:
-      configuration.schemaVersion === IMMERSIVE_HUB_SCHEMA_VERSION
-        ? configuration.brandProfile.lookVersion
-        : configuration.brandProfile.version,
+    brandProfileVersion: isImmersiveConfiguration(configuration)
+      ? configuration.brandProfile.lookVersion
+      : configuration.brandProfile.version,
   }
 }

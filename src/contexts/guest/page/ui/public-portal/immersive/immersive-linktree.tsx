@@ -1,5 +1,6 @@
 import { Clock } from 'lucide-react'
-import { createElement, useId, type ReactNode } from 'react'
+import { createElement, useContext, useId, type ReactNode } from 'react'
+import { GuestPresentationContext } from './guest-presentation'
 import { LinktreeArrow, linktreeIconFor } from './linktree-icons'
 import type { LinktreeTapCounter } from './linktree-follow'
 import { LINKTREE_CSS, LINKTREE_STYLE_HREF } from './linktree-styles'
@@ -95,6 +96,7 @@ function LinktreeSection({
   tile,
 }: LinktreeContent & Readonly<{ tile: (link: ImmersiveLinktreeLink) => ReactNode }>) {
   const titleId = useId()
+  const presentation = useContext(GuestPresentationContext)
   if (!enabled || links.length === 0) return null
   const hasTitle = title.value.trim().length > 0
   const heading = hasTitle ? title.value : defaultTitle
@@ -104,7 +106,13 @@ function LinktreeSection({
       <style href={LINKTREE_STYLE_HREF} precedence="default">
         {LINKTREE_CSS}
       </style>
-      <h2 id={titleId} className="ih-display ih-linktree__title" lang={headingLang}>
+      <h2
+        id={titleId}
+        className={
+          presentation && !hasTitle ? 'ih-sr-only' : 'ih-display ih-linktree__title'
+        }
+        lang={headingLang}
+      >
         {heading}
       </h2>
       {/* Named by the heading, not by a copy of its text: the name keeps the heading's `lang`. */}

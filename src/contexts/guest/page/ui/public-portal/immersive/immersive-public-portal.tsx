@@ -53,7 +53,7 @@ const AVAILABILITY = {
 } as const
 
 /**
- * The live guest page of a schema version 3 portal: the Immersive Hub bound to
+ * The live guest page of a schema version 3 or 4 portal: the Immersive Hub bound to
  * its token. The header, title, response area, Linktree and footer are the
  * pure pieces slices 12 to 17 built; this wires them to the session, to the
  * server actions and to visit recording, and chooses nothing about how they look.
@@ -77,6 +77,7 @@ export function ImmersivePublicPortal(props: ImmersivePublicPortalProps) {
 
   return (
     <ImmersiveShell
+      presentation={immersive.presentation}
       brand={brand}
       heroAlt={{
         value: content.heroAlt.value,

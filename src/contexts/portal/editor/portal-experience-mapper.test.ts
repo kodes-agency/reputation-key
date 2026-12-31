@@ -42,6 +42,8 @@ const profileRow: typeof propertyPortalBrandProfiles.$inferSelect = {
   textColor: '#F5F1E8',
   wordmark: 'HARBOUR',
   backgroundMode: 'manual',
+  guestLayout: null,
+  ratingQuestion: null,
   defaultGuestLocales: ['bg', 'en'],
   lookVersion: 4,
   version: 2,

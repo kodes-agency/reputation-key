@@ -5,7 +5,7 @@
 
 import type { OrganizationId, PropertyId } from '#/shared/domain/ids'
 import {
-  IMMERSIVE_HUB_SCHEMA_VERSION,
+  isImmersiveConfiguration,
   type PortalPublicationSnapshot,
 } from '../domain/portal-publication-snapshot'
 import { APPROVED_DESTINATION_MAX_VALIDATION_AGE_MS } from '../destinations/approved-destination-age.server'
@@ -34,7 +34,7 @@ export async function readPublishedPreviewInputs(
   snapshot: PortalPublicationSnapshot,
 ): Promise<PublishedPreviewInputs> {
   const { configuration } = snapshot
-  if (configuration.schemaVersion !== IMMERSIVE_HUB_SCHEMA_VERSION) {
+  if (!isImmersiveConfiguration(configuration)) {
     return { approvedUris: new Set(), mediaUrls: {} }
   }
   const urls = configuration.linktree.enabled

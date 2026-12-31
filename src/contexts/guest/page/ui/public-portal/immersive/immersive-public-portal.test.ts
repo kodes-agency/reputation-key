@@ -14,6 +14,8 @@ import {
   renderImmersivePortal,
 } from './__fixtures__/immersive-public-portal-fixtures'
 
+import { PACKS, RATINGS } from './__fixtures__/immersive-response-fixtures'
+
 const clickHref = (linkId: string) => `/api/public/p/${TOKEN}/click/${linkId}`
 
 describe('a guest arriving at a schema version 3 portal', () => {
@@ -163,4 +165,62 @@ describe('a portal whose Linktree is off', () => {
     expect(html).not.toContain('/click/')
     expect(html).not.toContain('Around the resort')
   })
+})
+
+describe('a guest arriving at a schema version 4 portal', () => {
+  it('keeps new presentation assets and markup out of old pages', () => {
+    expect(renderImmersivePortal()).not.toMatch(/data-ih-layout|guest-layouts|ih-cover/u)
+  })
+
+  const questions = {
+    en: ['How was your stay?', 'How was your visit?', 'How was your appointment?'],
+    bg: ['Как беше престоят ви?', 'Как беше посещението ви?', 'Как мина срещата ви?'],
+    es: ['¿Cómo fue su estancia?', '¿Cómo fue su visita?', '¿Cómo fue su cita?'],
+    it: [
+      'Com’è stato il suo soggiorno?',
+      'Com’è stata la sua visita?',
+      'Com’è andato il suo appuntamento?',
+    ],
+    fr: [
+      'Comment s’est passé votre séjour ?',
+      'Comment s’est passée votre visite ?',
+      'Comment s’est passé votre rendez-vous ?',
+    ],
+    de: ['Wie war Ihr Aufenthalt?', 'Wie war Ihr Besuch?', 'Wie war Ihr Termin?'],
+  }
+
+  for (const layout of ['heritage', 'poster', 'studio'] as const) {
+    it.each(PACKS)(
+      layout + ' uses each published question in $locale, even without an image',
+      (pack) => {
+        const expected = [...questions[pack.locale], pack.copy.ratingTitle]
+        const choices = ['stay', 'visit', 'appointment', 'experience'] as const
+        for (const [index, ratingQuestion] of choices.entries()) {
+          const html = renderImmersivePortal({
+            pack,
+            selectedLocale: pack.locale,
+            immersive: { ...IMMERSIVE, presentation: { layout, ratingQuestion } },
+          })
+          expect(html).toContain(`data-ih-layout="${layout}"`)
+          expect(html).toContain('ih-cover--field')
+          expect(html).toContain(expected[index])
+          expect(html.match(/type="radio"/gu)).toHaveLength(5)
+          expect(html).toContain('href="/privacy"')
+        }
+      },
+    )
+
+    it(layout + ' preserves the same Google action across all scores', () => {
+      const cards = RATINGS.map((rating) => {
+        const html = renderImmersivePortal({
+          initialResponse: { ...RATED, rating },
+          immersive: { ...IMMERSIVE, presentation: { layout, ratingQuestion: 'visit' } },
+        })
+        expect(html).toContain('Share your experience on Google')
+        return html.match(/<section[^>]*ih-google-card[^>]*>[\s\S]*?<\/section>/u)?.[0]
+      })
+      expect(cards[0]).toBeDefined()
+      expect(new Set(cards).size).toBe(1)
+    })
+  }
 })

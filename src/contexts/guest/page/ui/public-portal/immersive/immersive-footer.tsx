@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
 import {
   usePortalVisitRecording,
   type PortalVisitRecorder,
 } from '../../portal-visit-recording'
 import { useVisitNoticeAcknowledgement } from '../../visit-notice-acknowledgement'
+import { GuestPresentationContext } from './guest-presentation'
 import type { ImmersiveFooterCopy } from './immersive-footer-copy'
 import {
   IMMERSIVE_FOOTER_CSS,
@@ -111,20 +112,22 @@ function FooterLayout({
   acknowledge,
 }: Omit<ImmersiveFooterViewProps, 'onAcknowledge'> &
   Readonly<{ privacyLink: ReactNode; acknowledge: ReactNode }>) {
+  const presentation = useContext(GuestPresentationContext)
   return (
     <footer className="ih-footer">
       <style href={IMMERSIVE_FOOTER_STYLE_HREF} precedence="default">
         {IMMERSIVE_FOOTER_CSS}
       </style>
-      {isNoticeVisible ? (
+      {isNoticeVisible && (
         <section aria-label={copy.noticeLabel} className="ih-footer__notice">
           <p className="ih-footer__text">{copy.visitNotice}</p>
           <div className="ih-footer__actions">
-            {privacyLink}
+            {!presentation && privacyLink}
             {acknowledge}
           </div>
         </section>
-      ) : (
+      )}
+      {(!isNoticeVisible || presentation) && (
         <div className="ih-footer__row">
           {privacyLink}
           <p className="ih-footer__made">{copy.madeWith}</p>

@@ -42,9 +42,36 @@ export function readPendingContractRequirements(
       'Applied migration timestamps',
     ),
   )
-  return contracts
+  const pending = contracts
     .filter(({ when }) => !applied.has(when))
     .map(({ tag, readerRemoval }) => ({ tag, readerRemoval }))
+  if (pending.some(({ tag }) => /^019[0-3]_/.test(tag))) {
+    // The SQL contracts name the older storage baseline. The first release
+    // that can read published v4 pages ships with 0189. Resolve that merge
+    // on main without hard-coding a future SHA or rewriting applied SQL.
+    const tag = '0189_validate_portal_presentation'
+    const reader = journal.entries.find((entry) => entry.tag === tag)
+    if (!reader || !applied.has(reader.when)) {
+      throw new Error(
+        `Deploy the portal compatibility release (${tag}) before the redesign`,
+      )
+    }
+    const readerRemoval = checkedOutput(runner, 'git', [
+      'log',
+      '--first-parent',
+      '--diff-filter=A',
+      '-1',
+      '--format=%H',
+      revision,
+      '--',
+      `drizzle/${tag}.sql`,
+    ]).trim()
+    if (!/^[0-9a-f]{40}$/.test(readerRemoval)) {
+      throw new Error(`Cannot establish the compatibility release for ${tag}`)
+    }
+    pending.push({ tag, readerRemoval })
+  }
+  return pending
 }
 
 export type RunningReaderRevision = Readonly<{

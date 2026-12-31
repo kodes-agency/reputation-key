@@ -1,4 +1,4 @@
-// Maps a verified schema version 3 (Immersive Hub) configuration into what the
+// Maps a verified immersive configuration into what the
 // public edge serves for one guest locale.
 //
 // Pure. Media is referenced by asset id in the snapshot and becomes a URL only
@@ -7,7 +7,7 @@
 
 import type {
   ImmersiveLink,
-  ImmersivePortalPublicationConfiguration,
+  ImmersiveSnapshotConfiguration,
   PortalGuestLocale,
 } from '../domain/portal-publication-snapshot'
 import type {
@@ -19,9 +19,9 @@ import type {
 /** Servable media URLs by asset id; an asset missing from it is not served. */
 export type ServableMediaUrls = Readonly<Record<string, string>>
 
-/** Every asset id a v3 configuration refers to, once each, in a stable order. */
+/** Every asset id an immersive configuration refers to, once each, in a stable order. */
 export function immersiveAssetIds(
-  configuration: ImmersivePortalPublicationConfiguration,
+  configuration: ImmersiveSnapshotConfiguration,
 ): readonly string[] {
   const { logo, hero } = configuration.brandProfile
   const ids = [
@@ -48,7 +48,7 @@ function mediaOf(
 }
 
 export function presentImmersiveBrand(
-  brand: ImmersivePortalPublicationConfiguration['brandProfile'],
+  brand: ImmersiveSnapshotConfiguration['brandProfile'],
   urls: ServableMediaUrls,
 ): PublicImmersiveExperience['brand'] {
   const hero = mediaOf(brand.hero, urls)
@@ -92,12 +92,12 @@ export type PublicImmersivePresentation = Readonly<{
 }>
 
 /**
- * The served view of a v3 publication in `locale`, for the links that are still
+ * The served view of an immersive publication in `locale`, for the links that are still
  * approved. Null when the snapshot cannot serve that locale, which fails the
  * whole request closed.
  */
 export function presentImmersivePortal(
-  configuration: ImmersivePortalPublicationConfiguration,
+  configuration: ImmersiveSnapshotConfiguration,
   locale: PortalGuestLocale,
   approvedLinks: readonly ImmersiveLink[],
   mediaUrls: ServableMediaUrls,
@@ -110,6 +110,9 @@ export function presentImmersivePortal(
   const { hero, logo } = presentedBrand
   return {
     immersive: {
+      ...('presentation' in configuration
+        ? { presentation: configuration.presentation }
+        : {}),
       timeZone: configuration.timeZone,
       brand: presentedBrand,
       content: {

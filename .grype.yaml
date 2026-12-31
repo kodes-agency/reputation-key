@@ -30,6 +30,71 @@
 # grype's own identity line).
 
 ignore:
+  # owner: platform — reason: Alpine 3.21 still ships 1.37.0-r15 for
+  # all three BusyBox packages (index checked 2026-12-31). The provider
+  # Redis entrypoint runs redis-server. It never starts BusyBox httpd
+  # or runs CGI scripts. Remove these matches when Alpine ships a fix.
+  # https://pkgs.alpinelinux.org/package/v3.21/main/x86_64/busybox
+  # https://security-tracker.debian.org/tracker/CVE-2026-157324
+  # Grype: busybox, busybox-binsh and ssl_client 1.37.0-r15 apk
+  # CVE-2026-157324 High, no fixed version. expiresAt: 2027-01-21
+  - vulnerability: CVE-2026-157324
+    package:
+      name: busybox
+      version: 1.37.0-r15
+      type: apk
+  - vulnerability: CVE-2026-157324
+    package:
+      name: busybox-binsh
+      version: 1.37.0-r15
+      type: apk
+  - vulnerability: CVE-2026-157324
+    package:
+      name: ssl_client
+      version: 1.37.0-r15
+      type: apk
+
+  # owner: platform — reason: Debian postponed both OpenSSL fixes until the
+  # next trixie security update (checked 2026-12-31). The application does
+  # not install a permissive certificate verification callback or configure
+  # CCM directly. Remove each rule as soon as trixie ships a fix.
+  # https://security-tracker.debian.org/tracker/CVE-2026-120664
+  # https://security-tracker.debian.org/tracker/CVE-2026-72896
+  # Grype: libssl3t64 and openssl-provider-legacy 3.5.10-1~deb13u1 deb,
+  # both findings High, won't fix. expiresAt: 2027-01-21
+  - vulnerability: CVE-2026-120664
+    package:
+      name: libssl3t64
+      version: 3.5.10-1~deb13u1
+      type: deb
+  - vulnerability: CVE-2026-120664
+    package:
+      name: openssl-provider-legacy
+      version: 3.5.10-1~deb13u1
+      type: deb
+  - vulnerability: CVE-2026-72896
+    package:
+      name: libssl3t64
+      version: 3.5.10-1~deb13u1
+      type: deb
+  - vulnerability: CVE-2026-72896
+    package:
+      name: openssl-provider-legacy
+      version: 3.5.10-1~deb13u1
+      type: deb
+
+  # owner: platform — reason: Debian lists no trixie fix (no-dsa, minor,
+  # checked 2026-12-31). The application uses PostgreSQL and does not
+  # query SQLite FTS5 indexes. Remove when the trixie fix ships.
+  # https://security-tracker.debian.org/tracker/CVE-2026-159452
+  # Grype: libsqlite3-0 3.46.1-7+deb13u2 deb CVE-2026-159452 High,
+  # won't fix. expiresAt: 2027-01-21
+  - vulnerability: CVE-2026-159452
+    package:
+      name: libsqlite3-0
+      version: 3.46.1-7+deb13u2
+      type: deb
+
   # ── Debian trixie base packages, perl-base 5.40.1-6+deb13u1 (2 CVEs) ──
   # owner: platform — reason: Debian leaves these two unfixed for trixie
   # (tracker read 2026-12-18: CVE-2026-9538 `postponed`, minor issue, fixed

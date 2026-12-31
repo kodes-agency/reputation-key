@@ -49,6 +49,64 @@ function recoveryServiceSnapshot(service: RailwayServiceObservation, deployed: b
 }
 
 describe('contraction preflight', () => {
+  describe('the visible redesign release', () => {
+    const compatibility = 'd'.repeat(40)
+    const readerTag = '0189_validate_portal_presentation'
+    const finalTag = '0191_local_reply_details'
+    const runnerFor =
+      (applied: number[], readerCommit = compatibility): CommandRunner =>
+      (command, args) => {
+        let stdout: string
+        if (command === 'railway') stdout = JSON.stringify(applied)
+        else if (args[0] === 'log') {
+          expect(args).toContain(revision)
+          expect(args).toContain(`drizzle/${readerTag}.sql`)
+          stdout = readerCommit
+        } else if (args[1]?.endsWith('_journal.json')) {
+          stdout = JSON.stringify({
+            entries: [
+              { tag: readerTag, when: 100 },
+              { tag: finalTag, when: 200 },
+            ],
+          })
+        } else if (args[1]?.endsWith(`${readerTag}.sql`)) {
+          stdout = 'CREATE TABLE portal_looks (id integer);'
+        } else
+          stdout = `-- migrate:contract ${removal}\nALTER TABLE records DROP COLUMN retired;`
+        return { status: 0, stdout, stderr: '' }
+      }
+
+    it('requires the compatibility release on both services even when the SQL baseline is met', () => {
+      const required = readPendingContractRequirements(revision, runnerFor([100]), [])
+      const includes = (from: string, to: string) => from === removal || from === to
+      const upgraded = running.map((service) => ({ ...service, revision: compatibility }))
+      for (const service of running) {
+        const partial = upgraded.map((row) =>
+          row.serviceName === service.serviceName ? service : row,
+        )
+        expect(() => assertContractionPreflight(required, partial, includes)).toThrow(
+          service.serviceName,
+        )
+      }
+      expect(() => assertContractionPreflight(required, upgraded, includes)).not.toThrow()
+    })
+
+    it('requires the compatibility migration and a known reader revision before cutover', () => {
+      expect(() => readPendingContractRequirements(revision, runnerFor([]), [])).toThrow(
+        readerTag,
+      )
+      expect(() =>
+        readPendingContractRequirements(revision, runnerFor([100], ''), []),
+      ).toThrow(readerTag)
+    })
+
+    it('allows forward recovery once the final migrations have already run', () => {
+      expect(
+        readPendingContractRequirements(revision, runnerFor([100, 200], ''), []),
+      ).toEqual([])
+    })
+  })
+
   it.each(['0083_review_analysis_v3_switch_on', '0053_clear_legacy_asset_urls'])(
     'refuses copied legacy SQL before any deployment mutation: %s',
     async (tag) => {

@@ -1,5 +1,5 @@
 // Portal context — what the editor's live preview shows: the guest page of one
-// Portal, as a v3-shaped (Immersive Hub) description, from either the working
+// Portal, as an immersive description, from either the working
 // copy (the draft) or the verified version guests can open now (live).
 //
 // Pure. Two rules shape it:
@@ -21,7 +21,7 @@
 
 import type { GuestLocale } from '#/shared/domain/guest-locale'
 import {
-  IMMERSIVE_HUB_SCHEMA_VERSION,
+  isImmersiveConfiguration,
   type PortalPublicationSnapshot,
 } from '../domain/portal-publication-snapshot'
 import { linktreeDefaultTitle } from '../domain/portal-linktree'
@@ -356,7 +356,7 @@ function buildPublishedPortalPreview(
   source: Exclude<PortalPreviewOrigin, 'draft'>,
 ): PortalPreviewOutcome {
   const configuration = snapshot.configuration
-  if (configuration.schemaVersion !== IMMERSIVE_HUB_SCHEMA_VERSION) {
+  if (!isImmersiveConfiguration(configuration)) {
     return { status: 'unavailable', source, reason: 'earlier_design' }
   }
   const published = configuration.linktree.enabled

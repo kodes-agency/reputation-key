@@ -60,6 +60,7 @@ export function PreviewGuestPage({
   const hasLinktree = linktree.enabled && links.length > 0
   return (
     <ImmersiveShell
+      presentation={experience.presentation}
       brand={brand}
       heroAlt={{
         value: content.heroAlt.value,

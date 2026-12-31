@@ -182,6 +182,37 @@ for (const storyId of MEASURED_GUEST_STORIES) {
   }
 }
 
+// The receipt can wrap on a phone. A tall Poster has room to centre its
+// column, whose height depends on private note eligibility. Neither may
+// move the Google action between ratings (ADR 0044).
+for (const viewport of [
+  { width: 320, height: 640 },
+  { width: 1440, height: 1280 },
+]) {
+  test(`Google stays in place after low and high ratings at ${viewport.width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport)
+    const position = async (storyId: string, stars: number) => {
+      await openStory(page, storyId)
+      await expect(
+        page.getByRole('img', { name: `${stars} stars`, exact: true }),
+      ).toBeVisible()
+      const action = page.getByRole('button', { name: /^Continue to Google/ })
+      await expect(action).toBeVisible()
+      await expect(action).toBeEnabled()
+      return action.boundingBox()
+    }
+
+    const low = await position('features-guest-immersivepage--poster-after-rating', 2)
+    const high = await position(
+      'features-guest-immersivepage--poster-after-five-stars',
+      5,
+    )
+    expect(high).toEqual(low)
+  })
+}
+
 /**
  * Switches off everything that lets a long word wrap or hyphenate, which is
  * what the page's own `overflow-wrap: break-word` and `hyphens: auto` (and the

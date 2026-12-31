@@ -4,6 +4,21 @@ export const LEGACY_PORTAL_PUBLICATION_SCHEMA_VERSION = 1 as const
 export const PORTAL_PUBLICATION_SCHEMA_VERSION = 2 as const
 /** First snapshot schema rendered by the Immersive Hub guest page. */
 export const IMMERSIVE_HUB_SCHEMA_VERSION = 3 as const
+export const PRESENTATION_SCHEMA_VERSION = 4 as const
+export const PORTAL_LAYOUTS = ['heritage', 'poster', 'studio'] as const
+export const PORTAL_RATING_QUESTIONS = [
+  'stay',
+  'visit',
+  'appointment',
+  'experience',
+] as const
+
+/** The manager's resolved choices. Suggestions and inheritance belong to the draft. */
+export type PortalPresentation = Readonly<{
+  layout: (typeof PORTAL_LAYOUTS)[number]
+  ratingQuestion: (typeof PORTAL_RATING_QUESTIONS)[number]
+}>
+
 export const PRIMARY_GUEST_LOCALE = 'en' as const
 
 // Historical pins. Snapshots are immutable and must verify forever, so these
@@ -217,21 +232,40 @@ export type ImmersivePortalPublicationConfiguration = Omit<
     provenance?: Readonly<{ aiDraftTextKeys: readonly string[] }>
   }>
 
+// Preserve the v3 writer's exact type. Only readers admit the v4 extension.
+export type ImmersiveSnapshotConfiguration =
+  | ImmersivePortalPublicationConfiguration
+  | (Omit<ImmersivePortalPublicationConfiguration, 'schemaVersion'> &
+      Readonly<{
+        schemaVersion: typeof PRESENTATION_SCHEMA_VERSION
+        presentation: PortalPresentation
+      }>)
+
 export type PortalPublicationConfiguration =
   | LegacyPortalPublicationConfiguration
   | LocalizedPortalPublicationConfiguration
-  | ImmersivePortalPublicationConfiguration
+  | ImmersiveSnapshotConfiguration
+
+/** All live readers and restore checks use the same explicit version allowlist. */
+export function isImmersiveConfiguration(
+  configuration: PortalPublicationConfiguration,
+): configuration is ImmersiveSnapshotConfiguration {
+  return (
+    configuration.schemaVersion === IMMERSIVE_HUB_SCHEMA_VERSION ||
+    configuration.schemaVersion === PRESENTATION_SCHEMA_VERSION
+  )
+}
 
 /**
  * Whether a configuration carries a locale set and a language-pack map: schema
  * version 2 and every later version. The one place that answers the question,
  * so a new schema version changes a single line instead of eleven branches.
  * What else the configuration carries (the v2 brand profile and content, or
- * the v3 ones) still depends on the exact version.
+ * the immersive ones) still depends on the exact version.
  */
 export function isLocalizedConfiguration<C extends { readonly schemaVersion: number }>(
   configuration: C,
-): configuration is Extract<C, { readonly schemaVersion: 2 | 3 }> {
+): configuration is Extract<C, { readonly schemaVersion: 2 | 3 | 4 }> {
   return configuration.schemaVersion >= PORTAL_PUBLICATION_SCHEMA_VERSION
 }
 

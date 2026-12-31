@@ -4,6 +4,7 @@ import { GUEST_LOCALE_METADATA } from '#/shared/domain/guest-locale'
 import { portalError } from '../domain/errors'
 import {
   IMMERSIVE_HUB_SCHEMA_VERSION,
+  PRESENTATION_SCHEMA_VERSION,
   LEGACY_PORTAL_PUBLICATION_SCHEMA_VERSION,
   PORTAL_PUBLICATION_SCHEMA_VERSION,
   LEGACY_V1_GUEST_LOCALE,
@@ -22,6 +23,7 @@ import {
   type PublicationTextKey,
 } from '../domain/portal-publication-source'
 import { assertCompletePortalPublicationExperience } from '../domain/portal-experience'
+import { portalPresentationSchema } from './portal-immersive-configuration-schema.server'
 import { isCompleteImmersiveConfiguration } from '../domain/portal-immersive-snapshot'
 
 /** SHA-256 over the RFC 8785 canonical form: the digest every snapshot row stores. */
@@ -150,6 +152,12 @@ function buildPublicationConfiguration(
   source: PortalPublicationSource,
   destination: VerifiedPublicationDestination,
 ): ImmersivePortalPublicationConfiguration {
+  if (source.presentation) {
+    throw portalError(
+      'publication_snapshot_unavailable',
+      'The selected presentation requires a newer publisher',
+    )
+  }
   const { blockers, content } = resolvePortalPublication(source)
   const [first] = blockers
   if (first) {
@@ -180,7 +188,11 @@ export function reviewedPublicationDigest(
   source: PortalPublicationSource,
   destination: VerifiedPublicationDestination | null,
 ): string | null {
-  if (destination === null || resolvePortalPublication(source).blockers.length > 0) {
+  if (
+    destination === null ||
+    source.presentation ||
+    resolvePortalPublication(source).blockers.length > 0
+  ) {
     return null
   }
   return digestPortalPublicationConfiguration(
@@ -285,6 +297,11 @@ function hasCompleteSchemaVersionedContent(
       )
     case PORTAL_PUBLICATION_SCHEMA_VERSION:
       return hasCompleteLocalizedExperience(configuration)
+    case PRESENTATION_SCHEMA_VERSION:
+      return (
+        portalPresentationSchema.safeParse(configuration.presentation).success &&
+        isCompleteImmersiveConfiguration(configuration)
+      )
     case IMMERSIVE_HUB_SCHEMA_VERSION:
       return isCompleteImmersiveConfiguration(configuration)
     default: {
