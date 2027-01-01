@@ -617,6 +617,12 @@ const WHOLE_LABELS: ReadonlySet<string> = new Set([
 ])
 
 const NUMBER_SUFFIX = / · [1-9]\d*$/u
+// The suffix distinguishes otherwise identical automatic labels. It is not a review count.
+export function automaticIssueGroup(text: string) {
+  const match = NUMBER_SUFFIX.exec(text)
+  return match ? { label: text.slice(0, match.index), number: match[0].slice(3) } : null
+}
+
 const TOPIC_SUFFIX = / \(([^()]+)\)$/u
 const CAUSE_SEPARATOR = ' — '
 

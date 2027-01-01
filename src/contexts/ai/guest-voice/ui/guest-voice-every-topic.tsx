@@ -28,8 +28,11 @@ const TOPIC_BADGES: StatusMap<TopicBadge> = {
   neutral_only: { label: NEUTRAL_ONLY_WORDS, tone: 'neutral' },
 }
 
-function topicBadge(row: TopicRow): TopicBadge {
-  return isNeutralOnly(row.assessment) ? 'neutral_only' : row.assessment.status
+export function GuestVoiceTopicBadge({
+  assessment,
+}: Readonly<{ assessment: TopicRow['assessment'] }>) {
+  const status = isNeutralOnly(assessment) ? 'neutral_only' : assessment.status
+  return <StatusBadge status={status} map={TOPIC_BADGES} wrap />
 }
 
 const PAGE_SIZE = 6
@@ -131,7 +134,7 @@ export function GuestVoiceEveryTopic({
                   total={row.statistics.textReviewCount}
                   praise
                 />
-                <StatusBadge status={topicBadge(row)} map={TOPIC_BADGES} wrap />
+                <GuestVoiceTopicBadge assessment={row.assessment} />
                 <ChevronRight className="hidden @3xl:block" aria-hidden />
               </span>
             </Button>

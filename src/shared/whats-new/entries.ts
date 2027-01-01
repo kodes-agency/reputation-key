@@ -115,4 +115,15 @@ export const PRODUCT_UPDATES: readonly ProductUpdate[] = [
     icon: 'ChartLine',
     showMe: { to: '/properties/$propertyId/google', needsProperty: true },
   },
+  {
+    id: '2027-01-01-customer-voice-topics',
+    publishedOn: '2027-01-01',
+    kind: 'fix',
+    audience: 'everyone',
+    requires: { capability: 'ai.analyze' },
+    title: 'See what guests liked and disliked at a glance',
+    body: 'Open a topic in Customer voice to see how many reviews mentioned a problem or included praise. Choose an issue for details, or open the matching reviews in your Inbox.',
+    icon: 'MessageCircle',
+    showMe: { to: '/properties/$propertyId/guests', needsProperty: true },
+  },
 ]

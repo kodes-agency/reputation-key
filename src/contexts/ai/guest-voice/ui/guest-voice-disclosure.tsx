@@ -10,14 +10,20 @@ import {
 /** One stable trigger retains focus while its descendants enter or leave the tab order. */
 export function GuestVoiceDisclosure({
   label,
+  summary,
   children,
-}: Readonly<{ label: string; children: ReactNode }>) {
+}: Readonly<{ label: string; summary?: string; children: ReactNode }>) {
   const [open, setOpen] = useState(false)
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
       <CollapsibleTrigger asChild>
         <Button type="button" variant="ghost" aria-expanded={open}>
-          {open ? (
+          {summary ? (
+            <span className="flex flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <span className="text-link">{label}</span>
+              <span className="font-normal text-muted-foreground">{summary}</span>
+            </span>
+          ) : open ? (
             <>
               Show less<span className="sr-only"> · {label}</span>
             </>

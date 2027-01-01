@@ -10,7 +10,6 @@ import {
   remainingSeriousText,
   trendAnswer,
   trendWithheldText,
-  topicStatusText,
   isNeutralOnly,
   NEUTRAL_ONLY_WORDS,
   monthSupportText,
@@ -151,10 +150,7 @@ describe('friendly check-in answers', () => {
       neutralOnlyReviewCount: 6,
     }
     expect(isNeutralOnly(neutral)).toBe(true)
-    expect(topicStatusText(neutral)).toBe('Neutral feedback')
-    expect(topicStatusText({ ...neutral, neutralOnlyReviewCount: 5 })).toBe(
-      'Needs attention',
-    )
+    expect(isNeutralOnly({ ...neutral, neutralOnlyReviewCount: 5 })).toBe(false)
     expect(isNeutralOnly({ mentionedReviewCount: 0, neutralOnlyReviewCount: 0 })).toBe(
       false,
     )

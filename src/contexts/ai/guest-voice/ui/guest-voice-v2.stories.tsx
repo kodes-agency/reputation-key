@@ -10,6 +10,9 @@ import { useGuestVoiceDetailNavigation } from './use-guest-voice-detail-navigati
 import type { GuestVoiceDrawerRead } from './guest-voice-issue-drawer'
 import type { GuestVoiceRetry } from './guest-voice-reads'
 import {
+  CHECK_IN_INPUT,
+  CHECK_IN_ONE_OF_TWELVE_SCENARIO,
+  pageOf,
   CHECK_IN_ALL_UNAVAILABLE,
   CHECK_IN_COLLIDING_TITLES,
   CHECK_IN_COLLIDING_TITLES_SCENARIO,
@@ -406,6 +409,118 @@ export const NoGoogleSnapshot: Story = {
   play: async ({ canvas }) => {
     expect(canvas.getByRole('link', { name: /Your goal 4\.2/u })).toBeVisible()
     expect(canvas.queryByText(/Google rating/u)).toBeNull()
+  },
+}
+
+// Twenty complaints, four mixed and three positive reviews, built from synthetic mentions.
+function facilitiesScenario(): Parameters<typeof scenarioInput>[0] {
+  const topic = 'facilities_equipment'
+  const groups = ['air conditioning', 'lift', 'pool', 'safe', 'hot water'].map(
+    (canonicalThing, index) =>
+      ({
+        topic,
+        canonicalThing,
+        id: fixtureId('a', index + 1),
+        displayName: null,
+        hidden: false,
+      }) as const,
+  )
+  const reviews = CHECK_IN_INPUT.build.current.slice(0, 27).map((review, index) => {
+    const complaint = groups[index < 10 ? 0 : index < 16 ? 1 : index < 21 ? 2 : 3]!
+    const praise = groups[4]!
+    const mention = (
+      group: typeof complaint,
+      polarity: 'negative' | 'positive',
+      mentionOrdinal: number,
+    ) => ({
+      issueGroupId: group.id,
+      thing: group.canonicalThing,
+      topic: group.topic,
+      polarity,
+      mentionOrdinal,
+      cause: null,
+      namesPerson: null,
+      strength: 'clear' as const,
+    })
+    return {
+      ...review,
+      urgentReason: null,
+      mentions: [
+        ...(index < 24 ? [mention(complaint, 'negative', 0)] : []),
+        ...(index >= 20 ? [mention(praise, 'positive', index < 24 ? 1 : 0)] : []),
+      ],
+    }
+  })
+  return { groups: new Map(groups.map((group) => [group.id, group])), reviews }
+}
+const facilities = facilitiesScenario()
+export const TopicSheet: Story = {
+  args: {
+    read: pageOf(facilities),
+    input: scenarioInput(facilities),
+    initialTarget: { kind: 'topic', topic: 'facilities_equipment' },
+  },
+  parameters: PHONE,
+  play: async () => {
+    const sheet = await openSheet()
+    expect(sheet.getAllByText('Facilities and equipment')).toHaveLength(1)
+    expect(sheet.getByText('Needs attention')).toBeVisible()
+    expect(sheet.getByText('24 of 27 reviews')).toBeVisible()
+    expect(sheet.getByRole('list', { name: 'Reviews by sentiment' })).toHaveTextContent(
+      /20 Negative.*4 Mixed.*3 Positive/u,
+    )
+    expect(sheet.getByRole('link', { name: 'View 27 reviews in Inbox' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/inbox'),
+    )
+    expect(sheet.queryByText(/0 pending/u)).not.toBeInTheDocument()
+    await userEvent.click(
+      sheet.getByRole('button', { name: /How we counted.*27 comments assessed/u }),
+    )
+    expect(await sheet.findByText(/0 pending/u)).toBeVisible()
+    await userEvent.click(
+      sheet.getByRole('button', { name: /How we counted.*27 comments assessed/u }),
+    )
+    await userEvent.click(
+      sheet.getByRole('button', { name: /Air conditioning.*10 reviews/u }),
+    )
+    await userEvent.click(
+      await sheet.findByRole('button', { name: 'Back to Facilities and equipment' }),
+    )
+    await waitFor(() =>
+      expect(
+        sheet.getByRole('button', { name: /Air conditioning.*10 reviews/u }),
+      ).toHaveFocus(),
+    )
+  },
+}
+export const TopicSheetPartial: Story = {
+  args: {
+    read: CHECK_IN_ONE_OF_TWELVE,
+    input: scenarioInput(CHECK_IN_ONE_OF_TWELVE_SCENARIO),
+    initialTarget: { kind: 'topic', topic: 'cleanliness' },
+  },
+  play: async () => {
+    const sheet = await openSheet()
+    expect(sheet.getByText('Not enough reviews yet')).toBeVisible()
+    expect(sheet.getByText(/1 of 12 comments assessed.*11 unavailable/u)).toBeVisible()
+    expect(sheet.getByRole('link', { name: 'View 1 review in Inbox' })).toBeVisible()
+  },
+}
+
+export const TopicSheetNoMentions: Story = {
+  args: {
+    read: CHECK_IN_ONE_OF_TWELVE,
+    input: scenarioInput(CHECK_IN_ONE_OF_TWELVE_SCENARIO),
+    initialTarget: { kind: 'topic', topic: 'facilities_equipment' },
+  },
+  parameters: PHONE,
+  play: async () => {
+    const sheet = await openSheet()
+    expect(sheet.getByText('No assessed reviews mentioned this topic.')).toBeVisible()
+    expect(sheet.getByText(/1 of 12 comments assessed.*11 unavailable/u)).toBeVisible()
+    expect(sheet.queryByRole('link')).not.toBeInTheDocument()
+    expect(sheet.queryByRole('list')).not.toBeInTheDocument()
   },
 }
 

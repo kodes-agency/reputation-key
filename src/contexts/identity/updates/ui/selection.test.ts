@@ -18,7 +18,12 @@ describe('update presentation selection', () => {
       unseenIds: [...view.unseenIds, extra.id],
     })
     expect(result.highlights).toHaveLength(3)
-    expect(result.fixes).toHaveLength(3)
+    expect(result.fixes.map(({ id }) => id).sort()).toEqual(
+      view.entries
+        .filter(({ kind }) => kind === 'fix')
+        .map(({ id }) => id)
+        .sort(),
+    )
   })
   it('prefers unseen highlights without filling spare places with seen ones', () => {
     expect(

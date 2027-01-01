@@ -57,7 +57,8 @@ function findingSearch(
  */
 export function GuestVoiceIssueActions({
   drawer,
-}: Readonly<{ drawer: GuestVoiceDrawer }>) {
+  correctionOnly = false,
+}: Readonly<{ drawer: GuestVoiceDrawer; correctionOnly?: boolean }>) {
   const { propertyId, startLocalDate, endLocalDate, inboxSearchPermitted } =
     useGuestVoice()
   const { can } = usePermissions()
@@ -72,6 +73,28 @@ export function GuestVoiceIssueActions({
         : drawer.statistics.reviewCount
   if (!reviewCount) return null
   if (!to) return null
+  const correction = (
+    <p className="text-sm">
+      Open the review in the Inbox to correct its reading. Corrections change these
+      counts.{' '}
+      <InlineLink underline="always" to="/inbox" search={to}>
+        {exact ? 'Open in Reviews Inbox' : 'Search the Inbox'}
+      </InlineLink>
+    </p>
+  )
+  if (correctionOnly) return correction
+  if (drawer.kind === 'topic') {
+    return (
+      <div className="grid">
+        <Button asChild wrap>
+          <Link to="/inbox" search={to}>
+            {`View ${reviewsPhrase(reviewCount)} in Inbox`}
+            <ArrowRight aria-hidden="true" className="size-4" />
+          </Link>
+        </Button>
+      </div>
+    )
+  }
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Button asChild wrap>
@@ -100,15 +123,7 @@ export function GuestVoiceIssueActions({
             Not right?
           </Button>
         </ExplainTrigger>
-        <PopoverContent>
-          <p className="text-sm">
-            Open the review in the Inbox to correct its reading. Corrections change these
-            counts.{' '}
-            <InlineLink underline="always" to="/inbox" search={to}>
-              {exact ? 'Open in Reviews Inbox' : 'Search the Inbox'}
-            </InlineLink>
-          </p>
-        </PopoverContent>
+        <PopoverContent>{correction}</PopoverContent>
       </Popover>
     </div>
   )
