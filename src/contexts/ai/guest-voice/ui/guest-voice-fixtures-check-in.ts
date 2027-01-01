@@ -770,8 +770,16 @@ export function checkInDetail(
     source: { sourceEpoch: 1, timezone: 'America/New_York' },
   })
   if (draft === null) return { contract: GUEST_VOICE_CONTRACT, status: 'not_found' }
-  // A topic has no links; an issue or report shows up to three permitted ones. A reader
-  // who may not search gets no item id and no search scope (`withDetailExamples`).
+  // A topic has no individual examples. Model the server's permitted link to all its reviews.
+  if (draft.read.drawer.kind === 'topic' && input.inboxSearch === 'permitted') {
+    return {
+      ...draft.read,
+      drawer: {
+        ...draft.read.drawer,
+        reviewSet: { range: input.window, revision: 'a'.repeat(64) },
+      },
+    }
+  }
   const resolved = examples === 'some' ? permitted(draft.examples) : NO_EXAMPLES
   return withDetailExamples(draft, resolved, input.inboxSearch)
 }

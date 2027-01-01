@@ -84,7 +84,7 @@ function CheckInStory({
     window.addEventListener(REFRESH_EVENT, refresh)
     return () => window.removeEventListener(REFRESH_EVENT, refresh)
   }, [])
-  const detail: GuestVoiceDrawerRead =
+  const drawerRead: GuestVoiceDrawerRead =
     detailState === 'pending'
       ? { status: 'pending' }
       : detailState === 'error'
@@ -94,19 +94,6 @@ function CheckInStory({
           : target
             ? checkInDetail(target, input, examples)
             : { status: 'pending' }
-  // Supply the same exact-set link as the server, without putting review ids in the URL.
-  const drawerRead: GuestVoiceDrawerRead =
-    detail.status === 'ready' &&
-    detail.drawer.kind === 'topic' &&
-    input?.inboxSearch === 'permitted'
-      ? {
-          ...detail,
-          drawer: {
-            ...detail.drawer,
-            reviewSet: { range: input.window, revision: 'a'.repeat(64) },
-          },
-        }
-      : detail
   return (
     <PropertyGuestVoicePage
       propertyId={PROPERTY_ID}
