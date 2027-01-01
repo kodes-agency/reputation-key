@@ -33,6 +33,7 @@ const isPortalDetailTab = (value: string): value is PortalDetailTab =>
 /** The workspace's route search after normalization. */
 export type PortalWorkspaceSearch = Readonly<{
   tab: PortalDetailTab
+  guided?: 'create'
   /** Only ever set on the Page tab, the only tab that has sections. */
   section?: PortalEditorSection
 }>
@@ -55,7 +56,12 @@ export function normalizePortalWorkspaceSearch(search: unknown): PortalWorkspace
   const resolved = resolveTab(rawTab)
   if (resolved.tab !== 'page') return { tab: resolved.tab }
   const section = isPortalEditorSection(rawSection) ? rawSection : resolved.section
-  return section === undefined ? { tab: 'page' } : { tab: 'page', section }
+  const guided = searchValue(search, 'guided') === 'create'
+  return {
+    tab: 'page',
+    ...(section ? { section } : {}),
+    ...(guided ? { guided: 'create' as const } : {}),
+  }
 }
 
 function resolveTab(raw: unknown): Readonly<{

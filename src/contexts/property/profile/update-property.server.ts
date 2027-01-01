@@ -187,6 +187,9 @@ export const updateProperty =
       propertyId,
       expectedSourceEpoch: existing.sourceEpoch,
       expectedProfileVersion: existing.profileVersion,
+      ...(input.requireUnsetReplyLanguage && changes.defaultReplyLanguage !== undefined
+        ? { requireUnsetReplyLanguage: true as const }
+        : {}),
       ...(expected ? { expectedCountryCode: expected.countryCode } : {}),
       patch: { ...changes, updatedAt },
       event: (committed) =>

@@ -126,4 +126,13 @@ export const PRODUCT_UPDATES: readonly ProductUpdate[] = [
     icon: 'MessageCircle',
     showMe: { to: '/properties/$propertyId/guests', needsProperty: true },
   },
+  {
+    id: '2027-01-01-guided-setup',
+    publishedOn: '2027-01-01',
+    kind: 'highlight',
+    audience: 'everyone',
+    title: 'Get started with one task at a time',
+    body: 'Open Setup & guides to choose a task, like setting your reply style or creating a portal. You can review your choices before saving.',
+    icon: 'Check',
+  },
 ]

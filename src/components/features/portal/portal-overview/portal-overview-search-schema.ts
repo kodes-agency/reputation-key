@@ -32,6 +32,7 @@ export const portalOverviewSearchSchema = z.object({
   page: z.coerce.number().int().min(1).optional().catch(undefined),
   // Whether the New portal dialog is open. In the URL so a reload keeps it, and
   // so the old /portals/new address can redirect here.
+  guided: z.literal(true).optional().catch(undefined),
   new: z
     .union([z.literal(true), z.literal('true'), z.literal(1), z.literal('1')])
     .transform((): true => true)

@@ -5,7 +5,8 @@
 // and stack below it. Which section is showing comes from the route's
 // `?section=`, and every save goes through the portal's autosave coordinator.
 
-import { useNavigate } from '@tanstack/react-router'
+import { Button } from '#/components/ui/button'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { useCallback, useRef, useState } from 'react'
 import { SectionNavLayout } from '#/components/ui/section-nav-layout'
 import { usePortalEditAccess } from '#/components/features/portal/shared/use-portal-edit-access'
@@ -26,6 +27,7 @@ import {
 } from './portal-editor-section-reads'
 import { PortalEditorSectionPanel } from './portal-editor-section-panel'
 import {
+  PORTAL_EDITOR_SECTION_LABELS,
   availablePortalEditorSections,
   resolvePortalEditorSection,
   type PortalEditorSection,
@@ -42,15 +44,17 @@ import { revealEditorSection } from './reveal-editor-section'
 type Props = Readonly<{
   resources: PortalEditorResources
   /** The section the URL asks for; the editor falls back when it is not offered. */
+  guided?: boolean
   requestedSection: PortalEditorSection | undefined
 }>
 
-export function PortalEditor({ resources: loaded, requestedSection }: Props) {
+export function PortalEditor({ resources: loaded, requestedSection, guided }: Props) {
   // Reads that resolved before hydration must not show in the first browser
   // render: the server drew them unanswered, and the text has to match.
   const resources = useFirstRenderResources(loaded)
   const navigate = useNavigate()
   const panel = useRef<HTMLDivElement>(null)
+  const preview = useRef<HTMLElement>(null)
   const { portal, propertyId, portalGroups } = resources
   const group = portalGroups ? findPortalGroup(portalGroups, portal.id) : null
   const hasResponsible =
@@ -81,11 +85,15 @@ export function PortalEditor({ resources: loaded, requestedSection }: Props) {
   // A click on a part of the preview opens its section, as its link in the list
   // does, and brings that section into view: in a narrow editor the preview
   // sits under the form, far from where the section opens.
-  const openSection = (next: PreviewPartSection) =>
+  const openSection = (next: PreviewPartSection | PortalEditorSection) =>
     void navigate({
       to: '/properties/$propertyId/portals/$portalId',
       params: { propertyId, portalId: portal.id },
-      search: { tab: 'page', section: next },
+      search: {
+        tab: 'page',
+        section: next,
+        ...(guided ? { guided: 'create' as const } : {}),
+      },
     }).then(() => revealEditorSection(panel.current))
 
   return (
@@ -96,6 +104,7 @@ export function PortalEditor({ resources: loaded, requestedSection }: Props) {
     // is open, and a viewport breakpoint cannot see that.
     <SectionNavLayout frame="rail">
       <PortalEditorNav
+        guided={guided}
         propertyId={propertyId}
         portalId={portal.id}
         active={section}
@@ -106,6 +115,18 @@ export function PortalEditor({ resources: loaded, requestedSection }: Props) {
       <div className="flex min-w-0 flex-1 flex-col @4xl:flex-row">
         <div className="min-w-0 flex-1 px-4 py-5 md:px-8 md:py-8">
           <div ref={panel} className="mx-auto max-w-2xl space-y-6">
+            {guided && canEdit && (
+              <PortalGuide
+                section={section}
+                propertyId={propertyId}
+                portalId={portal.id}
+                onSection={openSection}
+                onPreview={() => {
+                  preview.current?.focus()
+                  preview.current?.scrollIntoView({ block: 'start' })
+                }}
+              />
+            )}
             <PortalLookPreviewProvider
               setBrandPatch={setBrandPatch}
               setPresentation={setPresentation}
@@ -121,6 +142,8 @@ export function PortalEditor({ resources: loaded, requestedSection }: Props) {
           </div>
         </div>
         <aside
+          ref={preview}
+          tabIndex={guided ? -1 : undefined}
           aria-label="Live preview"
           className="border-t bg-muted/20 px-4 py-5 md:px-8 @4xl:sticky @4xl:top-0 @4xl:max-h-dvh @4xl:w-[26rem] @4xl:shrink-0 @4xl:self-start @4xl:overflow-y-auto @4xl:border-t-0 @4xl:border-l @4xl:px-6 @6xl:w-[30rem]"
         >
@@ -135,5 +158,63 @@ export function PortalEditor({ resources: loaded, requestedSection }: Props) {
         </aside>
       </div>
     </SectionNavLayout>
+  )
+}
+
+const guide = [
+  ['look', 'Choose the layout, cover and colours guests will see.'],
+  ['welcome', 'Check the name and welcome message.'],
+  ['rating', 'Check how guests can rate their visit and reach Google.'],
+  ['private-note', 'Check what guests can share directly with your team.'],
+  ['linktree', 'Add the links guests need, or continue without links.'],
+  [
+    'languages',
+    'Check each language in the phone preview. When ready, choose Review & publish above.',
+  ],
+] as const
+
+function PortalGuide({
+  section,
+  propertyId,
+  portalId,
+  onSection,
+  onPreview,
+}: Readonly<{
+  section: PortalEditorSection
+  propertyId: string
+  portalId: string
+  onSection: (section: PortalEditorSection) => void
+  onPreview: () => void
+}>) {
+  const index = guide.findIndex(([id]) => id === section)
+  const step = guide[index]
+  const next = guide[index + 1]
+  return (
+    <section aria-label="Portal setup" className="space-y-2 border-b pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-semibold" aria-live="polite">
+          {step ? `Portal setup · ${index + 1} of ${guide.length}` : 'Portal setup'}
+        </p>
+        <Button asChild size="sm" variant="ghost">
+          <Link
+            to="/properties/$propertyId/portals/$portalId"
+            params={{ propertyId, portalId }}
+            search={{ tab: 'page', section }}
+          >
+            Exit guide
+          </Link>
+        </Button>
+      </div>
+      <p className="text-sm text-muted-foreground">
+        {step?.[1] ?? 'Continue setup at any time. Changes save to your draft.'}
+      </p>
+      {next ? (
+        <Button wrap variant="outline" onClick={() => onSection(next[0])}>
+          Next · {PORTAL_EDITOR_SECTION_LABELS[next[0]]}
+        </Button>
+      ) : (
+        <Button onClick={onPreview}>Check phone preview</Button>
+      )}
+    </section>
   )
 }

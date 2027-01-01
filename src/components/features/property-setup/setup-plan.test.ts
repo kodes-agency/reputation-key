@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   aiEnabledProperties,
+  answersForTask,
   buildSetupPlan,
   defaultManagerIds,
   initialSetupAnswers,
@@ -41,6 +42,22 @@ const athens = property({
   propertyId: 'athens',
   propertyName: 'Athens Rooms',
   countryCode: 'GR',
+})
+
+describe('focused setup', () => {
+  const answers = {
+    ...initialSetupAnswers([berlin], ADMIN),
+    ai: { kind: 'defer' } as const,
+  }
+  it.each(['style', 'ai', 'alerts'] as const)('saves only %s choices', (focus) => {
+    const plan = buildSetupPlan([berlin], answersForTask(answers, focus))
+    expect(plan.properties[0]).toMatchObject({
+      displayName: null,
+      language: focus === 'style' ? 'de-Latn' : null,
+      managerIds: focus === 'alerts' ? [ADMIN] : null,
+      ai: focus === 'ai' ? 'defer' : null,
+    })
+  })
 })
 
 describe('which properties each question asks', () => {

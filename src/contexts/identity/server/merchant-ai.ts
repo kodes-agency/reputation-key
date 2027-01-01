@@ -147,6 +147,7 @@ export const enableMerchantAiForPropertiesFn = createServerFn({ method: 'POST' }
               organizationId: actor.organizationId as string,
               actorUserId: actor.userId as string,
               propertyIds: data.propertyIds,
+              ...(data.requireUndecided ? { requireUndecided: true as const } : {}),
               capabilities: data.capabilities,
               acknowledgement: data.acknowledgement,
               idempotencyKey: data.idempotencyKey,

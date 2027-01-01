@@ -145,6 +145,18 @@ afterAll(async () => {
 })
 
 describe('Property update — two saves that overlap', () => {
+  it('refuses a setup language if another manager saved one during the wizard', async () => {
+    await db.execute(
+      sql`UPDATE properties SET default_reply_language = NULL WHERE id = ${PROPERTY_ID}`,
+    )
+    const { second } = await saveOverlapping(
+      { defaultReplyLanguage: 'bg-Cyrl' },
+      { defaultReplyLanguage: 'de-Latn', requireUnsetReplyLanguage: true },
+    )
+    expect(second.ok).toBe(false)
+    expect(await readRow()).toMatchObject({ default_reply_language: 'bg-Cyrl' })
+    expect(await updatedFacts()).toHaveLength(1)
+  })
   it('keeps the reply language one admin saved while another renames the Property', async () => {
     const { second } = await saveOverlapping(
       { defaultReplyLanguage: 'bg-Cyrl' },

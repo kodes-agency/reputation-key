@@ -259,6 +259,7 @@ async function render(route: 'Members' | 'Team') {
     revision: 1,
     responsibilityNeeded: true,
   })
+  vi.spyOn(Team, 'useSearch').mockReturnValue({})
   vi.spyOn(Team, 'useParams').mockReturnValue({ propertyId: 'hotel' })
   vi.spyOn(Team, 'useRouteContext').mockReturnValue(context as never)
   vi.spyOn(Members, 'useLoaderData').mockReturnValue({

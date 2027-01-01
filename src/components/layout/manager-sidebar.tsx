@@ -41,6 +41,7 @@ type Props = Readonly<{
 
 // The section a pathname belongs to; asked of the page ON SCREEN (`rendered-location`).
 function sectionForPathname(pathname: string): string {
+  if (pathname === '/setup' || pathname === '/setup/') return 'setup'
   if (pathname.startsWith('/settings')) return 'settings'
   if (isPersonalPage(pathname)) return ''
   if (pathname === '/inbox' || pathname.startsWith('/inbox')) return 'inbox'
@@ -148,15 +149,16 @@ export function ManagerSidebar({
 }: Props) {
   const { capabilities, can, selected, propertyId, pathname, activeSection, groups } =
     useManagerNavigation({ properties, removed })
-  const setup =
-    propertyId && can('property.read')
-      ? {
-          key: 'setup',
-          label: 'Setup & guides',
-          icon: BookOpen,
-          link: { to: '/properties/$propertyId/setup', params: { propertyId } },
-        }
-      : null
+  const setup = can('property.read')
+    ? {
+        key: 'setup',
+        label: 'Setup & guides',
+        icon: BookOpen,
+        link: propertyId
+          ? { to: '/properties/$propertyId/setup', params: { propertyId } }
+          : { to: '/setup' },
+      }
+    : null
   const navigate = useNavigate()
   const selectInboxScope = useInboxScopeNavigation()
   const isInboxSection = activeSection === 'inbox' || activeSection === 'reviews'

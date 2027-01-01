@@ -27,6 +27,7 @@ function ceremonyRequestHash(input: MerchantAiConsentCeremonyInput): string {
     idempotencyKey: input.idempotencyKey,
     // The set of Properties, not the order they were listed in.
     propertyIds: [...input.propertyIds].sort(),
+    ...(input.requireUndecided ? { requireUndecided: true } : {}),
     capabilities: input.capabilities,
     reasonCode: input.reasonCode,
     noticeVersion: input.noticeVersion,
@@ -182,6 +183,7 @@ async function consentForProperty(
     tx,
     {
       kind: 'consent',
+      requireUndecided: input.requireUndecided,
       grant: {
         organizationId: input.organizationId,
         propertyId,

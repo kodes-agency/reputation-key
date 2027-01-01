@@ -28,6 +28,8 @@ export const updatePropertyInputSchema = z
     timezone: z.string().min(1, 'This field is required').optional(),
     /** Null explicitly clears the tenant-confirmed reply-language preference. */
     defaultReplyLanguage: canonicalReplyLanguageSchema.nullable().optional(),
+    /** Setup only fills a missing preference. A normal edit may replace one. */
+    requireUnsetReplyLanguage: z.literal(true).optional(),
     /** ISO 3166-1 alpha-2 business location. */
     countryCode: z.string().length(2).optional(),
   })

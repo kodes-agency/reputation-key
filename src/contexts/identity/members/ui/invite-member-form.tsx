@@ -6,6 +6,9 @@
 // Admin sees every property.
 // The server still validates — this is UI-level gating for UX, not security.
 
+import { useState } from 'react'
+import { Button } from '#/components/ui/button'
+import { BackButton } from '#/components/ui/back-link'
 import { useForm } from '@tanstack/react-form'
 import {
   Dialog,
@@ -74,6 +77,7 @@ type Props = Readonly<{
   replacement?: ReplaceInviteTarget
   mutation: AnyAction
   initialPropertyId?: string
+  reviewBeforeSend?: boolean
   allowedRoles: ReadonlyArray<BetaInteractiveRole>
   properties: ReadonlyArray<PropertyOption>
 }>
@@ -93,7 +97,9 @@ export function InviteMemberForm({
   properties,
   initialPropertyId,
   replacement,
+  reviewBeforeSend = false,
 }: Props) {
+  const [review, setReview] = useState<InviteVariables | null>(null)
   const form = useForm({
     defaultValues: {
       email: replacement?.email ?? '',
@@ -112,6 +118,13 @@ export function InviteMemberForm({
     onSubmit: async ({ value }) => {
       // An Account Admin reaches every property, so no grants are sent for one.
       if (isGrantScopedRole(value.role) && !value.propertyIds.length) return
+      if (reviewBeforeSend) {
+        setReview({
+          ...value,
+          propertyIds: isGrantScopedRole(value.role) ? [...value.propertyIds] : [],
+        })
+        return
+      }
       await mutation({
         data: {
           ...value,
@@ -144,6 +157,56 @@ export function InviteMemberForm({
     )
   }
 
+  if (review) {
+    const grants = properties.filter((property) =>
+      review.propertyIds.includes(property.id),
+    )
+    const unavailable =
+      !allowedRoles.includes(review.role) ||
+      (isGrantScopedRole(review.role) &&
+        (grants.length === 0 || grants.length !== review.propertyIds.length))
+    return (
+      <div className="space-y-5">
+        <div className="space-y-2 wrap-anywhere">
+          <p className="font-semibold" role="status">
+            Review invitation
+          </p>
+          <p>{review.email}</p>
+          {isGrantScopedRole(review.role) ? (
+            <>
+              <p>Property manager for</p>
+              <ul className="list-inside list-disc">
+                {grants.map((p) => (
+                  <li key={p.id}>{p.name}</li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p>Account admin · all properties, including future ones</p>
+          )}
+        </div>
+        {unavailable && (
+          <p role="alert">Access has changed. Go back and check the invitation.</p>
+        )}
+        <DialogErrorBanner error={mutation.error} />
+        <DialogFooter>
+          <BackButton
+            label="Back to details"
+            disabled={mutation.isPending}
+            onClick={() => setReview(null)}
+          />
+          <Button
+            type="button"
+            disabled={unavailable}
+            pending={mutation.isPending}
+            onClick={() => void mutation({ data: review }).catch(() => undefined)}
+          >
+            Send invitation
+          </Button>
+        </DialogFooter>
+      </div>
+    )
+  }
   return (
     <form onSubmit={submitHandler(form)} className="flex flex-col gap-4">
       <FieldGroup>
@@ -207,7 +270,11 @@ export function InviteMemberForm({
         >
           {(missingProperty) => (
             <SubmitButton disabled={missingProperty} mutation={mutation} form={form}>
-              {replacement ? 'Replace invitation' : 'Send invitation'}
+              {replacement
+                ? 'Replace invitation'
+                : reviewBeforeSend
+                  ? 'Review invitation'
+                  : 'Send invitation'}
             </SubmitButton>
           )}
         </form.Subscribe>

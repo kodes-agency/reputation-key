@@ -24,6 +24,7 @@ import { Route as AuthenticatedMyCodeRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedNotificationsRouteImport } from './routes/_authenticated/notifications'
 import { Route as AuthenticatedProgressRouteImport } from './routes/_authenticated/progress'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
+import { Route as AuthenticatedSetupRouteImport } from './routes/_authenticated/setup'
 import { Route as AuthenticatedWhatsNewRouteImport } from './routes/_authenticated/whats-new'
 import { Route as ApiPortalMediaRouteImport } from './routes/api/portal-media'
 import { Route as PTokenRouteImport } from './routes/p/$token'
@@ -165,6 +166,11 @@ const AuthenticatedProgressRoute = AuthenticatedProgressRouteImport.update({
 const AuthenticatedSettingsRoute = AuthenticatedSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedSetupRoute = AuthenticatedSetupRouteImport.update({
+  id: '/setup',
+  path: '/setup',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
 const AuthenticatedWhatsNewRoute = AuthenticatedWhatsNewRouteImport.update({
@@ -559,6 +565,7 @@ export interface FileRoutesByFullPath {
   '/notifications': typeof AuthenticatedNotificationsRoute
   '/progress': typeof AuthenticatedProgressRoute
   '/settings': typeof AuthenticatedSettingsRouteWithChildren
+  '/setup': typeof AuthenticatedSetupRoute
   '/whats-new': typeof AuthenticatedWhatsNewRoute
   '/api/portal-media': typeof ApiPortalMediaRoute
   '/p/$token': typeof PTokenRoute
@@ -639,6 +646,7 @@ export interface FileRoutesByTo {
   '/my-code': typeof AuthenticatedMyCodeRoute
   '/notifications': typeof AuthenticatedNotificationsRoute
   '/progress': typeof AuthenticatedProgressRoute
+  '/setup': typeof AuthenticatedSetupRoute
   '/whats-new': typeof AuthenticatedWhatsNewRoute
   '/api/portal-media': typeof ApiPortalMediaRoute
   '/p/$token': typeof PTokenRoute
@@ -718,6 +726,7 @@ export interface FileRoutesById {
   '/_authenticated/notifications': typeof AuthenticatedNotificationsRoute
   '/_authenticated/progress': typeof AuthenticatedProgressRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRouteWithChildren
+  '/_authenticated/setup': typeof AuthenticatedSetupRoute
   '/_authenticated/whats-new': typeof AuthenticatedWhatsNewRoute
   '/api/portal-media': typeof ApiPortalMediaRoute
   '/p/$token': typeof PTokenRoute
@@ -801,6 +810,7 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/progress'
     | '/settings'
+    | '/setup'
     | '/whats-new'
     | '/api/portal-media'
     | '/p/$token'
@@ -881,6 +891,7 @@ export interface FileRouteTypes {
     | '/my-code'
     | '/notifications'
     | '/progress'
+    | '/setup'
     | '/whats-new'
     | '/api/portal-media'
     | '/p/$token'
@@ -959,6 +970,7 @@ export interface FileRouteTypes {
     | '/_authenticated/notifications'
     | '/_authenticated/progress'
     | '/_authenticated/settings'
+    | '/_authenticated/setup'
     | '/_authenticated/whats-new'
     | '/api/portal-media'
     | '/p/$token'
@@ -1161,6 +1173,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof AuthenticatedSettingsRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/setup': {
+      id: '/_authenticated/setup'
+      path: '/setup'
+      fullPath: '/setup'
+      preLoaderRoute: typeof AuthenticatedSetupRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/whats-new': {
@@ -1802,6 +1821,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedNotificationsRoute: typeof AuthenticatedNotificationsRoute
   AuthenticatedProgressRoute: typeof AuthenticatedProgressRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRouteWithChildren
+  AuthenticatedSetupRoute: typeof AuthenticatedSetupRoute
   AuthenticatedWhatsNewRoute: typeof AuthenticatedWhatsNewRoute
   AuthenticatedPropertiesPropertyIdRoute: typeof AuthenticatedPropertiesPropertyIdRouteWithChildren
   AuthenticatedInboxIndexRoute: typeof AuthenticatedInboxIndexRoute
@@ -1817,6 +1837,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedNotificationsRoute: AuthenticatedNotificationsRoute,
   AuthenticatedProgressRoute: AuthenticatedProgressRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRouteWithChildren,
+  AuthenticatedSetupRoute: AuthenticatedSetupRoute,
   AuthenticatedWhatsNewRoute: AuthenticatedWhatsNewRoute,
   AuthenticatedPropertiesPropertyIdRoute:
     AuthenticatedPropertiesPropertyIdRouteWithChildren,

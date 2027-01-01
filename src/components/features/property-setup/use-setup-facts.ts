@@ -12,7 +12,7 @@ import type {
   SetupImportedProperty,
   SetupMember,
 } from './property-setup-contract'
-import type { SetupPropertyFacts } from './setup-plan'
+import type { SetupFocus, SetupPropertyFacts } from './setup-plan'
 import { hasFailed, isRetrying } from '#/components/hooks/is-retrying'
 import { retainedAccess } from '#/components/layout/route-query-cache'
 
@@ -23,7 +23,7 @@ export type SetupFactsState =
       status: 'ready'
       facts: readonly SetupPropertyFacts[]
       members: ReadonlyMap<string, SetupMember>
-      notice: MerchantAiNoticeDto
+      notice: MerchantAiNoticeDto | null
     }>
 
 /** One fresh read per imported property; the import just created them. */
@@ -79,7 +79,11 @@ export function settleSetupReads(
 export function useSetupFacts(
   properties: readonly SetupImportedProperty[],
   fns: PropertySetupFns,
+  focus?: SetupFocus,
 ): SetupFactsState {
+  const wantsAi = !focus || focus === 'ai'
+  const wantsManagers = !focus || focus === 'alerts'
+  const wantsStyle = !focus || focus === 'style'
   const { identityKeys } = createKeys(useTenantScope())
   const list = useQuery({
     ...retainedAccess,
@@ -88,44 +92,50 @@ export function useSetupFacts(
     staleTime: 0,
   })
   const overview = useQuery({
+    ...retainedAccess,
+    enabled: wantsAi,
     queryKey: identityKeys.merchantAiOverview(),
     queryFn: () => fns.listMerchantAiOverview(),
     staleTime: 0,
   })
   const notice = useQuery({
+    ...retainedAccess,
+    enabled: wantsAi,
     queryKey: identityKeys.merchantAiNotice(),
     queryFn: async () => (await fns.getMerchantAiAuthorization({ data: {} })).notice,
     staleTime: 60_000,
   })
   const members = useQuery({
+    enabled: wantsManagers,
     ...retainedAccess,
     queryKey: identityKeys.members(),
     queryFn: () => fns.listMembers(),
     staleTime: 30_000,
   })
-  const managers = usePerProperty(properties, (propertyId) => ({
+  const managers = usePerProperty(wantsManagers ? properties : [], (propertyId) => ({
     ...retainedAccess,
     queryKey: propertyKeys.responsibleManagers(propertyId),
     queryFn: () => fns.listPropertyResponsibleManagers({ data: { propertyId } }),
   }))
-  const experiences = usePerProperty(properties, (propertyId) => ({
+  const experiences = usePerProperty(focus ? [] : properties, (propertyId) => ({
     queryKey: portalKeys.propertyExperience(propertyId),
     queryFn: () => fns.getPropertyPortalExperience({ data: { propertyId } }),
   }))
-  const setups = usePerProperty(properties, (propertyId) => ({
+  const setups = usePerProperty(wantsStyle ? properties : [], (propertyId) => ({
+    ...retainedAccess,
     queryKey: propertyKeys.setup(propertyId),
     queryFn: () => fns.getPropertySetup({ data: { propertyId } }),
   }))
-  const replyLibraries = usePerProperty(properties, (propertyId) => ({
+  const replyLibraries = usePerProperty(wantsStyle ? properties : [], (propertyId) => ({
+    ...retainedAccess,
     queryKey: reviewKeys.replyLibrary(propertyId),
     queryFn: () => fns.getReplyLibrary({ data: { propertyId } }),
   }))
 
   const settled = settleSetupReads([
     list,
-    overview,
-    notice,
-    members,
+    ...(wantsAi ? [overview, notice] : []),
+    ...(wantsManagers ? [members] : []),
     ...managers,
     ...experiences,
     ...setups,
@@ -133,7 +143,11 @@ export function useSetupFacts(
   ])
   if (settled.status !== 'ready') return settled
   // Ready means every read has data; this narrows the single reads for the types.
-  if (!list.data || !overview.data || !notice.data || !members.data) {
+  if (
+    !list.data ||
+    (wantsAi && (!overview.data || !notice.data)) ||
+    (wantsManagers && !members.data)
+  ) {
     return { status: 'loading' }
   }
 
@@ -141,7 +155,7 @@ export function useSetupFacts(
     list.data.properties.map((property) => [String(property.id), property]),
   )
   const aiById = new Map(
-    overview.data.properties.map((entry) => [entry.propertyId, entry]),
+    overview.data?.properties.map((entry) => [entry.propertyId, entry]),
   )
   const facts = properties.flatMap((imported, index): SetupPropertyFacts[] => {
     const property = propertyById.get(imported.propertyId)
@@ -150,25 +164,45 @@ export function useSetupFacts(
     const setup = setups[index]?.data
     const replyLibrary = replyLibraries[index]?.data
     // Removed since the import finished: nothing left to set up.
-    if (!property || !managerState || !experience || !setup || !replyLibrary) return []
+    if (
+      !property ||
+      (focus && property.lifecycleState !== 'active') ||
+      (wantsManagers && !managerState) ||
+      (!focus && !experience) ||
+      (wantsStyle && (!setup || !replyLibrary))
+    )
+      return []
     const ai = aiById.get(imported.propertyId)
     return [
       {
         propertyId: imported.propertyId,
         propertyName: property.name,
-        publicDisplayName: experience.profile?.displayName ?? null,
-        publicDisplayNameConfirmed: experience.publicDisplayNameConfirmed,
+        publicDisplayName: experience?.profile?.displayName ?? null,
+        publicDisplayNameConfirmed: experience?.publicDisplayNameConfirmed ?? false,
         countryCode: property.countryCode ?? null,
         replyLanguage: property.defaultReplyLanguage ?? null,
+        ...(focus === 'ai' && ai && !ai.googleBindingActive
+          ? { aiNeedsGoogle: true }
+          : {}),
+        ...(focus === 'alerts' && managerState
+          ? { managerRevision: managerState.revision }
+          : {}),
         // A property outside the viewer's AI management scope is not asked.
-        aiDecided: !ai || ai.state === 'enabled' || ai.decisionDeferredAt !== null,
-        managerIds: managerState.assignments.map((assignment) => assignment.userId),
-        eligibleManagerIds: managerState.eligibleManagers.map(
-          (manager) => manager.userId,
-        ),
+        aiDecided:
+          !ai ||
+          (focus
+            ? ai.state !== 'disabled' ||
+              ai.decisionDeferredAt !== null ||
+              ai.noticeVersion !== null ||
+              !ai.googleBindingActive
+            : ai.state === 'enabled' || ai.decisionDeferredAt !== null),
+        managerIds:
+          managerState?.assignments.map((assignment) => assignment.userId) ?? [],
+        eligibleManagerIds:
+          managerState?.eligibleManagers.map((manager) => manager.userId) ?? [],
         // A reviewed-replies pilot may also be a brand-new location. Protect
         // existing settings even when the checklist was read before a save.
-        ...(replyLibrary.canManage === true
+        ...(wantsStyle && setup && replyLibrary?.canManage === true
           ? {
               replyVoiceConfigured:
                 setup.steps.some(
@@ -187,9 +221,9 @@ export function useSetupFacts(
   return {
     status: 'ready',
     facts,
-    notice: notice.data,
+    notice: wantsAi ? (notice.data ?? null) : null,
     members: new Map(
-      members.data.members.map((member) => [
+      members.data?.members.map((member) => [
         member.userId,
         { userId: member.userId, name: member.name, email: member.email },
       ]),

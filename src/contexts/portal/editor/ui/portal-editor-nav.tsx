@@ -28,6 +28,7 @@ type Summaries = Readonly<Record<PortalEditorSection, PortalEditorSectionSummary
 type ItemsInput = Readonly<{
   propertyId: string
   portalId: string
+  guided?: boolean
   available: ReadonlyArray<PortalEditorSection>
   summaries: Summaries
 }>
@@ -66,6 +67,7 @@ export function portalEditorNavItems({
   propertyId,
   portalId,
   available,
+  guided,
   summaries,
 }: ItemsInput): ReadonlyArray<SectionNavItem> {
   return PORTAL_EDITOR_SECTION_GROUPS.flatMap((group) =>
@@ -77,7 +79,11 @@ export function portalEditorNavItems({
         ...linkOptions({
           to: '/properties/$propertyId/portals/$portalId',
           params: { propertyId, portalId },
-          search: { tab: 'page', section },
+          search: {
+            tab: 'page',
+            section,
+            ...(guided ? { guided: 'create' as const } : {}),
+          },
         }),
         label: PORTAL_EDITOR_SECTION_LABELS[section],
         icon: PORTAL_EDITOR_SECTION_ICONS[section],

@@ -237,6 +237,7 @@ describe('member editors across a refused refresh', () => {
     })
     queryClient.setQueryData([...reads.a.queryKey], recipients)
     queryClient.setQueryData([...reads.b.queryKey], recipients)
+    vi.spyOn(Team, 'useSearch').mockReturnValue({})
     vi.spyOn(Team, 'useParams').mockReturnValue({ propertyId: 'a' })
     vi.spyOn(Team, 'useRouteContext').mockReturnValue(context as never)
     let actions: ReturnType<typeof useMemberActions>

@@ -27,6 +27,7 @@ type NewPortalInput = Readonly<{
   propertyName: string
   /** Whether the dialog is open and the reader may create; options load only then. */
   open: boolean
+  guided?: boolean
   groups: readonly PortalNewGroup[]
   portals: readonly (PortalNewSource & { publicationState: string })[]
   members: PortalNewData['members'] | undefined
@@ -59,13 +60,15 @@ export function useNewPortal(input: NewPortalInput) {
       await navigate({
         to: '/properties/$propertyId/portals',
         params: { propertyId },
-        search: (prev) => ({ ...prev, new: undefined }),
+        search: (prev) => ({ ...prev, new: undefined, guided: undefined }),
         replace: true,
       })
       await navigate({
         to: '/properties/$propertyId/portals/$portalId',
         params: { propertyId, portalId: output.portal.id },
-        search: { tab: 'page' },
+        search: input.guided
+          ? { tab: 'page', section: 'look', guided: 'create' }
+          : { tab: 'page' },
       })
     },
   })

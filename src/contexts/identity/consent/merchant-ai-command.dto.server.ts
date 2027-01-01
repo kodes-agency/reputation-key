@@ -50,6 +50,7 @@ export const merchantAiCapabilityChangeInputSchema =
  */
 export const merchantAiEnableForPropertiesInputSchema = z.object({
   propertyIds: z.array(z.uuid()).min(1).max(100),
+  requireUndecided: z.literal(true).optional(),
   capabilities: z.array(merchantAiCapabilityInputSchema).min(1).max(3),
   acknowledgement: merchantAiNoticeAcknowledgementSchema,
   idempotencyKey: z.string().min(8).max(128),

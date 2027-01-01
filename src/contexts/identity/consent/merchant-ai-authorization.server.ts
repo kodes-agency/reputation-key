@@ -80,6 +80,7 @@ export type MerchantAiConsentCeremonyInput = Readonly<{
   actorUserId: string
   /** Unique, lowercase, in the caller's order. */
   propertyIds: ReadonlyArray<string>
+  requireUndecided?: true
   /** Normalized: unique and in catalogue order. */
   capabilities: ReadonlyArray<MerchantAiCapability>
   idempotencyKey: string
@@ -222,6 +223,7 @@ export type MerchantAiEnableForPropertiesInput = Readonly<{
   organizationId: string
   actorUserId: string
   propertyIds: ReadonlyArray<string>
+  requireUndecided?: true
   capabilities: ReadonlyArray<MerchantAiCapability>
   acknowledgement: MerchantAiNoticeAcknowledgement
   idempotencyKey: string
@@ -567,6 +569,7 @@ export function createMerchantAiAuthorization(deps: MerchantAiAuthorizationDeps)
         organizationId: input.organizationId,
         actorUserId: input.actorUserId,
         propertyIds,
+        ...(input.requireUndecided ? { requireUndecided: true as const } : {}),
         capabilities,
         idempotencyKey: input.idempotencyKey,
         reasonCode: input.reasonCode,

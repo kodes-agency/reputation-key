@@ -16,6 +16,17 @@ import {
 } from './portal-detail-rules'
 
 describe('normalizePortalWorkspaceSearch — which tab the URL asks for', () => {
+  it('keeps the guided creation path only on page edits', () => {
+    expect(
+      normalizePortalWorkspaceSearch({ tab: 'page', section: 'look', guided: 'create' }),
+    ).toEqual({ tab: 'page', section: 'look', guided: 'create' })
+    expect(normalizePortalWorkspaceSearch({ tab: 'page', guided: 'publish' })).toEqual({
+      tab: 'page',
+    })
+    expect(normalizePortalWorkspaceSearch({ tab: 'share', guided: 'create' })).toEqual({
+      tab: 'share',
+    })
+  })
   it('keeps every current tab as written', () => {
     for (const tab of PORTAL_DETAIL_TABS) {
       expect(normalizePortalWorkspaceSearch({ tab })).toEqual({ tab })
