@@ -72,15 +72,67 @@ export function settleSetupReads(
   }
 }
 
+type SetupResult<K extends keyof PropertySetupFns> = Awaited<
+  ReturnType<PropertySetupFns[K]>
+>
+
+function aiFacts(
+  ai: SetupResult<'listMerchantAiOverview'>['properties'][number] | undefined,
+  focus?: SetupFocus,
+) {
+  // A property outside the viewer's AI management scope is not asked.
+  if (!ai) return { aiDecided: true }
+  if (!focus)
+    return { aiDecided: ai.state === 'enabled' || ai.decisionDeferredAt !== null }
+  if (focus === 'ai' && !ai.googleBindingActive)
+    return { aiDecided: true, aiNeedsGoogle: true }
+  return {
+    aiDecided:
+      ai.state !== 'disabled' ||
+      ai.noticeVersion !== null ||
+      ai.decisionDeferredAt !== null ||
+      !ai.googleBindingActive,
+  }
+}
+
+function managerFacts(
+  state: SetupResult<'listPropertyResponsibleManagers'> | undefined,
+  focus?: SetupFocus,
+) {
+  return {
+    ...(focus === 'alerts' && state ? { managerRevision: state.revision } : {}),
+    managerIds: state?.assignments.map((assignment) => assignment.userId) ?? [],
+    eligibleManagerIds: state?.eligibleManagers.map((manager) => manager.userId) ?? [],
+  }
+}
+
+function replyFacts(
+  setup: SetupResult<'getPropertySetup'> | undefined,
+  library: SetupResult<'getReplyLibrary'> | undefined,
+) {
+  if (!setup || !library?.canManage) return {}
+  // Protect existing defaults even when the checklist was read before a save.
+  return {
+    replyVoiceConfigured:
+      setup.steps.some(
+        (step) => step.key === 'reply_voice' && step.status === 'complete',
+      ) ||
+      library.voiceVersion.property > 0 ||
+      (library.hasAccountDefaults ?? library.voiceVersion.account > 0),
+    replyVoice: library.voice,
+    replyVoiceVersion: library.voiceVersion,
+  }
+}
+
 /**
  * Everything the setup questions depend on, read fresh: the import just
  * created these properties, so cached lists are stale by definition.
  */
-export function useSetupFacts(
+function useSetupReads(
   properties: readonly SetupImportedProperty[],
   fns: PropertySetupFns,
   focus?: SetupFocus,
-): SetupFactsState {
+) {
   const wantsAi = !focus || focus === 'ai'
   const wantsManagers = !focus || focus === 'alerts'
   const wantsStyle = !focus || focus === 'style'
@@ -141,15 +193,48 @@ export function useSetupFacts(
     ...setups,
     ...replyLibraries,
   ])
+  return {
+    wantsAi,
+    wantsManagers,
+    wantsStyle,
+    list,
+    overview,
+    notice,
+    members,
+    managers,
+    experiences,
+    setups,
+    replyLibraries,
+    settled,
+  }
+}
+
+export function useSetupFacts(
+  properties: readonly SetupImportedProperty[],
+  fns: PropertySetupFns,
+  focus?: SetupFocus,
+): SetupFactsState {
+  const {
+    wantsAi,
+    wantsManagers,
+    wantsStyle,
+    list,
+    overview,
+    notice,
+    members,
+    managers,
+    experiences,
+    setups,
+    replyLibraries,
+    settled,
+  } = useSetupReads(properties, fns, focus)
   if (settled.status !== 'ready') return settled
-  // Ready means every read has data; this narrows the single reads for the types.
   if (
     !list.data ||
     (wantsAi && (!overview.data || !notice.data)) ||
     (wantsManagers && !members.data)
-  ) {
+  )
     return { status: 'loading' }
-  }
 
   const propertyById = new Map(
     list.data.properties.map((property) => [String(property.id), property]),
@@ -181,40 +266,9 @@ export function useSetupFacts(
         publicDisplayNameConfirmed: experience?.publicDisplayNameConfirmed ?? false,
         countryCode: property.countryCode ?? null,
         replyLanguage: property.defaultReplyLanguage ?? null,
-        ...(focus === 'ai' && ai && !ai.googleBindingActive
-          ? { aiNeedsGoogle: true }
-          : {}),
-        ...(focus === 'alerts' && managerState
-          ? { managerRevision: managerState.revision }
-          : {}),
-        // A property outside the viewer's AI management scope is not asked.
-        aiDecided:
-          !ai ||
-          (focus
-            ? ai.state !== 'disabled' ||
-              ai.decisionDeferredAt !== null ||
-              ai.noticeVersion !== null ||
-              !ai.googleBindingActive
-            : ai.state === 'enabled' || ai.decisionDeferredAt !== null),
-        managerIds:
-          managerState?.assignments.map((assignment) => assignment.userId) ?? [],
-        eligibleManagerIds:
-          managerState?.eligibleManagers.map((manager) => manager.userId) ?? [],
-        // A reviewed-replies pilot may also be a brand-new location. Protect
-        // existing settings even when the checklist was read before a save.
-        ...(wantsStyle && setup && replyLibrary?.canManage === true
-          ? {
-              replyVoiceConfigured:
-                setup.steps.some(
-                  (step) => step.key === 'reply_voice' && step.status === 'complete',
-                ) ||
-                replyLibrary.voiceVersion.property > 0 ||
-                (replyLibrary.hasAccountDefaults ??
-                  replyLibrary.voiceVersion.account > 0),
-              replyVoice: replyLibrary.voice,
-              replyVoiceVersion: replyLibrary.voiceVersion,
-            }
-          : {}),
+        ...aiFacts(ai, focus),
+        ...managerFacts(managerState, focus),
+        ...replyFacts(setup, replyLibrary),
       },
     ]
   })

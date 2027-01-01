@@ -24,7 +24,17 @@ import type { SetupFocus } from '#/components/features/property-setup/setup-plan
 import { propertySetupQuery } from '#/routes/-queries/route-queries'
 import { importReplySetupFns } from './properties/import-google/-import-fns'
 
+function useCanInvitePeople() {
+  const { can } = usePermissions()
+  const { has } = useCapabilities()
+  return (
+    (can('member.list') && can('invitation.create') && has('identity.invite')) ||
+    (can('staff.read') && can('staff.invite') && has('staff.accounts'))
+  )
+}
+
 function usePaths(single: boolean) {
+  const canInvite = useCanInvitePeople()
   const { can } = usePermissions()
   const { has } = useCapabilities()
   const paths: SetupPath[] = []
@@ -52,11 +62,7 @@ function usePaths(single: boolean) {
     has('property.publish_reply')
   )
     paths.push('style')
-  if (
-    (can('member.list') && can('invitation.create') && has('identity.invite')) ||
-    (can('staff.read') && can('staff.invite') && has('staff.accounts'))
-  )
-    paths.push('team')
+  if (canInvite) paths.push('team')
   if (can('member.list') && can('property.update')) paths.push('alerts')
   if (can('property.read')) paths.push('google')
   return paths
