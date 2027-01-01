@@ -562,8 +562,11 @@ export const LastPrintedImmersiveCardsPhotoChanged: Story = {
         /^Last printed Oct 12(, 2026)? · 25 Immersive Counter cards, upright, on Letter$/,
       ),
     ).toBeVisible()
+    const changedOn = new Date().getFullYear() === 2026 ? 'Oct 20' : 'Oct 20, 2026'
     await expect(
-      canvas.getByText('Your photo changed on Oct 20. Printing again uses the new one.'),
+      canvas.getByText(
+        `Your photo changed on ${changedOn}. Printing again uses the new one.`,
+      ),
     ).toBeVisible()
     // The look the last print used is the one the section opens on; the rest is the board's start.
     await expect(radio(canvas, /^Table tents/)).toBeChecked()

@@ -431,6 +431,10 @@ export const CompareOff: Story = {
 export const CompareOff320: Story = { ...CompareOff, parameters: NARROW }
 export const CompareOff390: Story = { ...CompareOff, parameters: PHONE }
 
+// The chart key includes the fixture year when it differs from the viewer's year.
+const chartDates = (range: string) =>
+  new Date().getFullYear() === 2026 ? range : `${range}, 2026`
+
 export const CompareOn: Story = {
   args: { data: healthy },
   play: playInThemes(async ({ canvas }) => {
@@ -444,8 +448,8 @@ export const CompareOn: Story = {
     const figure = chart.closest('figure')!
     await expect(within(figure).getAllByText('86')[0]).toBeVisible()
     // The key names both windows by their dates, the picked one first.
-    await expect(within(figure).getByText('Sep 3 – 30')).toBeVisible()
-    await expect(within(figure).getByText('Aug 6 – Sep 2')).toBeVisible()
+    await expect(within(figure).getByText(chartDates('Sep 3 – 30'))).toBeVisible()
+    await expect(within(figure).getByText(chartDates('Aug 6 – Sep 2'))).toBeVisible()
   }),
 }
 export const CompareOn320: Story = { ...CompareOn, parameters: NARROW }
@@ -471,7 +475,7 @@ export const CountingBeganPartWay: Story = {
     await expect(chart.querySelectorAll('[data-bar="compared"]')).toHaveLength(2)
     await expect(canvas.getByText('Not counted in Aug 6 – 19')).toBeVisible()
     // The key carries the days both sides counted.
-    await expect(canvas.getByText('Aug 20 – Sep 2')).toBeVisible()
+    await expect(canvas.getByText(chartDates('Aug 20 – Sep 2'))).toBeVisible()
   }),
 }
 export const CountingBeganPartWay320: Story = {
