@@ -111,7 +111,7 @@ export function PropertyPickerList({
   return (
     <Command
       ref={commandRef}
-      label={heading}
+      {...(focusList ? { role: 'group', 'aria-labelledby': headingId } : {})}
       tabIndex={focusList ? 0 : -1}
       className={cn(
         'outline-none',
