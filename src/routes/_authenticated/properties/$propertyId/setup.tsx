@@ -1,4 +1,4 @@
-import { GuidedSetup } from '../../-guided-setup'
+import { GuidedSetup, useSetupInvitation } from '../../-guided-setup'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { Button } from '#/components/ui/button'
@@ -78,6 +78,7 @@ function SetupRoute() {
     can('reply.manage') &&
     has('property.publish_reply')
   const { user } = Route.useRouteContext()
+  const invitation = useSetupInvitation()
   const tasks: GuideTask[] = setup.steps.map((step) => {
     const target = propertySetupStepTarget(step)
     const allowed =
@@ -125,6 +126,7 @@ function SetupRoute() {
           propertyId={propertyId}
           name={property.name}
           inbox={canOpenInbox ? (canReply ? 'reply' : 'read') : null}
+          invitation={property.lifecycleState === 'active' ? invitation : null}
           tasks={tasks}
           others={others}
         >

@@ -100,6 +100,7 @@ async function teamPage(secondState: string, ...permissions: Permission[]) {
     revision: 5,
     responsibilityNeeded: true,
   })
+  vi.spyOn(Route, 'useSearch').mockReturnValue({})
   vi.spyOn(Route, 'useParams').mockReturnValue({ propertyId: 'a' })
   vi.spyOn(Route, 'useRouteContext').mockReturnValue(context as never)
   const component = Route.options.component

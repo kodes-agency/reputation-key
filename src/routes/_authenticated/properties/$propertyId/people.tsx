@@ -58,7 +58,7 @@ export const Route = createFileRoute('/_authenticated/properties/$propertyId/peo
       data: { capability: 'staff.accounts', featureLabel: 'Staff' },
     })
   },
-  validateSearch: peopleSearchSchema,
+  validateSearch: (search: Record<string, unknown>) => peopleSearchSchema.parse(search),
   component: PeopleRoute,
 })
 

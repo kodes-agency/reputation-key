@@ -81,6 +81,7 @@ export function SetupGuides({
   propertyId,
   name,
   inbox,
+  invitation,
   children,
   tasks,
   others,
@@ -88,6 +89,7 @@ export function SetupGuides({
   propertyId: string
   name: string
   inbox: 'reply' | 'read' | null
+  invitation: 'team' | 'staff' | null
   children: ReactNode
   tasks: readonly GuideTask[]
   others: readonly OtherProperty[]
@@ -128,7 +130,7 @@ export function SetupGuides({
                 </SectionTitle>
                 <p className="text-sm text-muted-foreground">
                   {inbox === 'reply'
-                    ? 'Pick a review that needs a reply. Check your draft before you submit it.'
+                    ? 'Write a reply manually in Needs reply. Check your draft before you submit it.'
                     : 'See what needs attention at this property.'}
                 </p>
               </div>
@@ -195,6 +197,13 @@ export function SetupGuides({
                     })}
                   </ul>
                 </section>
+              )}
+              {invitation && (
+                <Button asChild variant="outline">
+                  <Link to="/properties/$propertyId/people" params={{ propertyId }}>
+                    {invitation === 'team' ? 'Invite teammates' : 'Invite staff'}
+                  </Link>
+                </Button>
               )}
               {closed.length > 0 && (
                 <details key={propertyId} open={finished}>
