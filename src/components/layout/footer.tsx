@@ -1,8 +1,9 @@
 import { Link } from '@tanstack/react-router'
+import { useServedNow } from '#/components/hooks/served-clock'
 import { Separator } from '#/components/ui/separator'
 
 export function Footer() {
-  const year = new Date().getFullYear()
+  const year = useServedNow().getUTCFullYear()
 
   return (
     <footer className="mt-20 px-4 pb-14 pt-10">
