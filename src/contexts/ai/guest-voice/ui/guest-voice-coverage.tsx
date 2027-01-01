@@ -28,16 +28,22 @@ import {
  * 11 unavailable". No comments reads "No comments"; an unknown breakdown names the
  * comments and gives no figure for their assessment, so it is never read as a zero.
  */
-export function periodCoverageText(period: CoverageWords): string {
+export function periodCoverageText(period: CoverageWords, omitZeros = false): string {
   const { textReviewCount: comments, breakdown } = period
   if (comments === 0) return 'No comments'
   if (breakdown.status === 'unknown')
     return `${commentsPhrase(comments)} · assessment progress unknown`
   return [
     `${formatNumber(breakdown.analysedTextReviewCount)} of ${commentsPhrase(comments)} assessed`,
-    `${formatNumber(breakdown.pendingTextReviewCount)} pending`,
-    `${formatNumber(breakdown.unavailableTextReviewCount)} unavailable`,
-  ].join(' · ')
+    omitZeros && !breakdown.pendingTextReviewCount
+      ? null
+      : `${formatNumber(breakdown.pendingTextReviewCount)} pending`,
+    omitZeros && !breakdown.unavailableTextReviewCount
+      ? null
+      : `${formatNumber(breakdown.unavailableTextReviewCount)} unavailable`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 /** "4 star-only ratings without comments": counted beside the comments, never among them. */

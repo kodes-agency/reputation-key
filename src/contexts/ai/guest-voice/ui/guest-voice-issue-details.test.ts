@@ -16,6 +16,7 @@ import type {
 } from '../contracts'
 import { GuestVoiceIssueDetails } from './guest-voice-issue-details'
 import { GuestVoiceConcernDetails } from './guest-voice-concern-details'
+import { GuestVoiceTopicBadge } from './guest-voice-every-topic'
 import { GuestVoiceTopicDetails } from './guest-voice-topic-details'
 import { GuestVoiceProvider } from './guest-voice-context'
 import { currentEvidence } from './guest-voice-evidence'
@@ -24,8 +25,6 @@ import { drawerTitle } from './guest-voice-issue-drawer'
 vi.mock('#/shared/hooks/usePermissions', () => ({
   usePermissions: () => ({ can: () => true }),
 }))
-// The drawer's header line is the page's shared coverage component, tested on its own.
-vi.mock('./guest-voice-coverage', () => ({ GuestVoiceCoverage: () => null }))
 
 const PROPERTY_ID = '11111111-1111-4111-8111-111111111111'
 const ISSUE_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-000000000001'
@@ -237,7 +236,9 @@ describe('the complete set of matching reviews', () => {
       ],
     ] as const
     for (const [markup, target] of drawers) {
-      expect(markup).toContain('Open in Reviews Inbox')
+      expect(markup).toContain(
+        target.startsWith('topic:') ? 'View 6 reviews in Inbox' : 'Open in Reviews Inbox',
+      )
       const url = decodeURIComponent(markup.match(/voice=([^"]+)/u)?.[1] ?? '')
       expect(url).toContain(target)
       expect(url).toContain(START)
@@ -250,7 +251,7 @@ describe('the complete set of matching reviews', () => {
   it('hides an earlier link when the reader loses Inbox access', () => {
     const drawer = { ...NEUTRAL_TOPIC, reviewSet }
     const markup = render(createElement(GuestVoiceTopicDetails, { drawer }), false)
-    expect(markup).not.toContain('Open in Reviews Inbox')
+    expect(markup).not.toContain('View 6 reviews in Inbox')
     expect(markup).not.toContain(reviewSet.revision)
   })
 })
@@ -420,12 +421,79 @@ describe('serious report detail', () => {
 })
 
 describe('topic detail', () => {
+  it('counts mixed reviews in the finding but only once in the breakdown', () => {
+    const markup = render(
+      createElement(GuestVoiceTopicDetails, {
+        drawer: {
+          ...NEUTRAL_TOPIC,
+          assessment: {
+            ...NEUTRAL_TOPIC.assessment,
+            mentionedReviewCount: 27,
+            unhappyReviewCount: 20,
+            mixedReviewCount: 4,
+            happyReviewCount: 3,
+            neutralOnlyReviewCount: 0,
+          },
+          dislikedCauses: [
+            {
+              issueId: ISSUE_ID,
+              name: { source: 'automatic', text: 'Pool · 3' },
+              reviewCount: 10,
+              causeRows: [],
+            },
+          ],
+          likedCauses: [
+            {
+              issueId: ISSUE_ID,
+              name: { source: 'manager', text: 'Pool · 3' },
+              reviewCount: 2,
+              causeRows: [],
+            },
+          ],
+        },
+      }),
+    )
+    expect(markup).toContain('24 of 27 reviews')
+    expect(markup).toContain('mentioned a problem.')
+    expect(markup).toContain('Four of those also included praise.')
+    expect(markup).toContain('Issue group 3')
+    expect(markup).toContain('10 reviews')
+    expect(markup.match(/Pool · 3/gu)).toHaveLength(1)
+    expect(markup).not.toContain('Neutral')
+    expect(markup.indexOf('What guests disliked')).toBeLessThan(
+      markup.indexOf('What guests liked'),
+    )
+  })
+  it('leads with praise when it is more common and handles a single mixed review', () => {
+    const markup = render(
+      createElement(GuestVoiceTopicDetails, {
+        drawer: {
+          ...NEUTRAL_TOPIC,
+          assessment: {
+            ...NEUTRAL_TOPIC.assessment,
+            status: 'great',
+            happyReviewCount: 5,
+            mixedReviewCount: 1,
+            neutralOnlyReviewCount: 0,
+          },
+        },
+      }),
+    )
+    expect(markup).toContain('All 6 reviews')
+    expect(markup).toContain('included praise.')
+    expect(markup).toContain('One of those also mentioned a problem.')
+  })
   it('shows neutral-only feedback without a warning or a happiness judgement', () => {
     const markup = render(
       createElement(GuestVoiceTopicDetails, { drawer: NEUTRAL_TOPIC }),
     )
-    expect(markup).toContain('Neutral feedback')
-    expect(markup).toContain('6 reviews mention this part, all of them neutral.')
+    const badge = render(
+      createElement(GuestVoiceTopicBadge, { assessment: NEUTRAL_TOPIC.assessment }),
+    )
+    expect(badge).toContain('Neutral feedback')
+    expect(badge).not.toContain('Needs attention')
+    expect(markup).not.toContain('What guests disliked')
+    expect(markup).toContain('All 6 reviews were neutral about this topic.')
     expect(markup).not.toContain('Needs attention')
     expect(markup).not.toContain('%')
     expect(markup).not.toContain('/inbox')
@@ -456,10 +524,11 @@ describe('topic detail', () => {
         },
       }),
     )
-    expect(markup).toContain('Needs attention')
+    expect(markup).toContain('4 of 6 reviews')
     expect(markup).toContain('Room')
-    expect(markup).toContain('3 reviews · Dust 2, Other details 1')
-    expect(markup).toContain('these counts do not add up')
+    expect(markup).toContain('3 reviews')
+    expect(markup).not.toContain('Other details')
+    expect(markup).toContain('How we counted')
   })
   it('distinguishes unassigned mentions from an issue using the same fallback name', () => {
     const name = { text: 'Cleanliness', source: 'automatic' } as const
@@ -481,7 +550,7 @@ describe('topic detail', () => {
       }),
     )
     expect(markup).toContain('Cleanliness</span>')
-    expect(markup).toContain('Cleanliness · No issue assigned')
+    expect(markup).toContain('No issue assigned')
   })
 })
 

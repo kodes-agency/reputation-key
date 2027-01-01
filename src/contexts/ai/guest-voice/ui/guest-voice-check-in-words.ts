@@ -44,7 +44,7 @@ const SMALL_NUMBERS = [
   'eight',
   'nine',
 ]
-const countWord = (count: number) => SMALL_NUMBERS[count] ?? formatNumber(count)
+export const countWord = (count: number) => SMALL_NUMBERS[count] ?? formatNumber(count)
 
 /**
  * Serious reports, as reviews and groups separately: "Yes — one serious report",
@@ -157,15 +157,6 @@ export const isNeutralOnly = (
 ) =>
   assessment.mentionedReviewCount > 0 &&
   assessment.neutralOnlyReviewCount === assessment.mentionedReviewCount
-export const topicStatusText = (
-  assessment: Readonly<{
-    status: GuestVoiceTopicStatus
-    mentionedReviewCount: number
-    neutralOnlyReviewCount: number
-  }>,
-) =>
-  isNeutralOnly(assessment) ? NEUTRAL_ONLY_WORDS : topicStatusWords[assessment.status]
-
 /** The rating trend's sample rule: earlier and recent comments within the selected period. */
 const TREND_MIN_BEFORE = 20
 const TREND_MIN_RECENT = 10

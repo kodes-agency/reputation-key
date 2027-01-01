@@ -42,7 +42,9 @@ export const WithFixes: Story = {
   args: { fixes: PRODUCT_UPDATES.filter((e) => e.kind === 'fix') },
   play: async ({ canvasElement, args }) => {
     const page = within(canvasElement.ownerDocument.body)
-    const disclosure = page.getByRole('button', { name: 'Also fixed (3)' })
+    const disclosure = page.getByRole('button', {
+      name: `Also fixed (${args.fixes.length})`,
+    })
     await expect(disclosure).toHaveAttribute('aria-expanded', 'false')
     await userEvent.click(disclosure)
     await expect(disclosure).toHaveAttribute('aria-expanded', 'true')

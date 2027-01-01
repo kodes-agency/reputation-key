@@ -24,7 +24,8 @@ import { GuestVoiceIssueActions } from './guest-voice-issue-actions'
 import { useGuestVoice } from './guest-voice-context'
 import { GuestVoiceCoverage } from './guest-voice-coverage'
 import { GuestVoiceTopicIcon } from './guest-voice-topic-icon'
-import { topicLabel } from './guest-voice-words'
+import { GuestVoiceTopicBadge } from './guest-voice-every-topic'
+import { windowDates, topicLabel } from './guest-voice-words'
 import type { GuestVoiceRetry } from './guest-voice-reads'
 import type { GuestVoiceDetailNavigation } from './use-guest-voice-detail-navigation'
 
@@ -81,6 +82,7 @@ function GuestVoiceDrawerHeader({
   navigation?: GuestVoiceDetailNavigation
 }>) {
   const back = navigation?.backLabel()
+  const topicPeriod = drawer?.kind === 'topic' ? drawer.coverage.selected : null
   return (
     <SheetHeader className="shrink-0 border-b pr-14">
       {back ? (
@@ -90,12 +92,11 @@ function GuestVoiceDrawerHeader({
           className="self-start"
         />
       ) : null}
-      {drawer && drawer.kind !== 'concern' ? (
+      {drawer?.kind === 'topic' ? (
+        <GuestVoiceTopicBadge assessment={drawer.assessment} />
+      ) : drawer?.kind === 'issue' ? (
         <ReadableBadge variant="neutral">
-          <GuestVoiceTopicIcon
-            topic={drawer.topic}
-            title={drawer.kind === 'issue' ? drawer.title.text : ''}
-          />
+          <GuestVoiceTopicIcon topic={drawer.topic} title={drawer.title.text} />
           {topicLabel(drawer.topic)}
         </ReadableBadge>
       ) : null}
@@ -103,11 +104,13 @@ function GuestVoiceDrawerHeader({
         {title}
       </SheetTitle>
       <SheetDescription>
-        {drawer?.kind === 'concern'
-          ? 'Serious report from guests'
-          : 'Counts and examples from this period'}
+        {topicPeriod
+          ? windowDates(topicPeriod.startLocalDate, topicPeriod.endLocalDate)
+          : drawer?.kind === 'concern'
+            ? 'Serious report from guests'
+            : 'Counts and examples from this period'}
       </SheetDescription>
-      {drawer ? (
+      {drawer && !topicPeriod ? (
         <div data-slot="guest-voice-detail-coverage">
           <GuestVoiceCoverage coverage={drawer.coverage.selected} />
         </div>
@@ -210,7 +213,11 @@ function GuestVoiceDrawerBody({
 function GuestVoiceDrawerFooter({ drawer }: Readonly<{ drawer: ReadyDrawer | null }>) {
   const { inboxSearchPermitted } = useGuestVoice()
   if (!drawer || !inboxSearchPermitted) return null
-  if (drawer.kind === 'topic' ? !drawer.reviewSet : drawer.evidence.access === 'refused')
+  if (
+    drawer.kind === 'topic'
+      ? !drawer.reviewSet || !drawer.assessment.mentionedReviewCount
+      : drawer.evidence.access === 'refused'
+  )
     return null
   return (
     <SheetFooter variant="safe-area-actions">

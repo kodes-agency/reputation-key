@@ -1,30 +1,49 @@
+import { ChevronRight } from 'lucide-react'
 import { GuestVoiceIssueActions } from './guest-voice-issue-actions'
 import type { GuestVoiceTopicDetail, GuestVoiceTopicIssueRow } from '../contracts'
+import { automaticIssueGroup } from '../guest-voice-labels.contracts'
 import { StrongSectionTitle as SectionTitle } from '#/components/ui/section-title-strong'
 import { RowButton as Button } from '#/components/ui/button-layouts'
 import { GuestVoiceRows, type OpenGuestVoiceDetail } from './guest-voice-rows'
 import { TOPIC_DEFINITIONS } from './guest-voice-topic-definitions'
-import { isNeutralOnly, topicStatusText } from './guest-voice-check-in-words'
+import { countWord, isNeutralOnly } from './guest-voice-check-in-words'
 import { formatNumber } from '#/shared/format/format'
-import { reviewsPhrase } from './guest-voice-words'
+import { commentsPhrase, isAllAssessed, reviewsPhrase } from './guest-voice-words'
 import { GuestVoiceLinkedConcerns } from './guest-voice-linked-concerns'
+import { GuestVoiceDisclosure } from './guest-voice-disclosure'
+import {
+  GuestVoiceCoverage,
+  isProvisional,
+  periodCoverageText,
+} from './guest-voice-coverage'
 
 type Sense = 'complaint' | 'praise'
+type Assessment = GuestVoiceTopicDetail['assessment']
 
 function CauseRowText({ row }: Readonly<{ row: GuestVoiceTopicIssueRow }>) {
+  const group =
+    row.name.source === 'automatic' ? automaticIssueGroup(row.name.text) : null
   return (
-    <span className="flex flex-col gap-1">
-      <span className="text-base font-semibold">
-        {row.name.text}
-        {row.issueId === null ? ' · No issue assigned' : null}
+    <>
+      <span className="min-w-0 flex-1 wrap-anywhere">
+        <span className="block text-base font-semibold">
+          {group?.label ?? row.name.text}
+        </span>
+        {group ? (
+          <span className="block font-normal text-muted-foreground">
+            Issue group {group.number}
+          </span>
+        ) : null}
+        {row.issueId === null ? (
+          <span className="block font-normal text-muted-foreground">
+            No issue assigned
+          </span>
+        ) : null}
       </span>
-      <span className="font-normal text-muted-foreground">
+      <span className="text-muted-foreground tabular-nums">
         {reviewsPhrase(row.reviewCount)}
-        {row.causeRows.length
-          ? ` · ${row.causeRows.map((cause) => `${cause.label} ${formatNumber(cause.reviewCount)}`).join(', ')}`
-          : ''}
       </span>
-    </span>
+    </>
   )
 }
 
@@ -35,21 +54,30 @@ function issueKey(row: GuestVoiceTopicIssueRow) {
 function renderTopicCause(sense: Sense) {
   return (row: GuestVoiceTopicIssueRow, onOpenDetail: OpenGuestVoiceDetail) => {
     const { issueId } = row
-    if (issueId === null)
+    if (issueId === null || !onOpenDetail)
       return (
-        <p className="py-2 text-sm">
-          <CauseRowText row={row} />
-        </p>
+        <div className="py-3 text-sm">
+          <p className="flex items-center gap-2">
+            <CauseRowText row={row} />
+          </p>
+          {row.causeRows.length ? (
+            <p className="text-muted-foreground">
+              {row.causeRows
+                .map((cause) => `${cause.label} ${formatNumber(cause.reviewCount)}`)
+                .join(', ')}
+            </p>
+          ) : null}
+        </div>
       )
     return (
       <Button
         type="button"
         variant="ghost"
-        disabled={!onOpenDetail}
         data-detail-focus={`${sense}:${issueId}`}
-        onClick={() => onOpenDetail?.({ kind: 'issue', issueId, sense })}
+        onClick={() => onOpenDetail({ kind: 'issue', issueId, sense })}
       >
         <CauseRowText row={row} />
+        <ChevronRight aria-hidden="true" />
       </Button>
     )
   }
@@ -65,37 +93,99 @@ function TopicCauses({
   rows,
   sense,
 }: Readonly<{ label: string; rows: readonly GuestVoiceTopicIssueRow[]; sense: Sense }>) {
+  if (!rows.length) return null
   return (
-    <section className="flex flex-col gap-2">
+    <section>
       <SectionTitle level={3}>{label}</SectionTitle>
-      {!rows.length ? (
-        <p className="text-sm text-muted-foreground">None mentioned in this period.</p>
-      ) : (
-        <GuestVoiceRows items={rows} rowKey={issueKey}>
-          {causeRow[sense]}
-        </GuestVoiceRows>
-      )}
+      <GuestVoiceRows items={rows} rowKey={issueKey}>
+        {causeRow[sense]}
+      </GuestVoiceRows>
     </section>
   )
 }
 
-/** How the topic is judged, or plainly neutral: never a warning or a share for neutral-only feedback. */
-function statusSentence(assessment: GuestVoiceTopicDetail['assessment']): string {
-  if (isNeutralOnly(assessment))
-    return `${topicStatusText(assessment)} · every review that mentions this part is neutral.`
-  if (assessment.status === 'unjudged')
-    return `${topicStatusText(assessment)} · at least six reviews are needed to judge this part.`
-  return `${topicStatusText(assessment)} · based on praise without a complaint, out of all reviews mentioning this part.`
+/** Mixed reviews support both sides of the finding, but only one segment. */
+function TopicFinding({
+  assessment: a,
+  complaintsFirst,
+}: Readonly<{ assessment: Assessment; complaintsFirst: boolean }>) {
+  const total = a.mentionedReviewCount
+  if (total === 0) return <p>No assessed reviews mentioned this topic.</p>
+  if (isNeutralOnly(a))
+    return (
+      <p>
+        {total === 1 ? 'One review was' : `All ${reviewsPhrase(total)} were`} neutral
+        about this topic.
+      </p>
+    )
+  const count =
+    (complaintsFirst ? a.unhappyReviewCount : a.happyReviewCount) + a.mixedReviewCount
+  const lead =
+    total === 1
+      ? 'One review'
+      : count === total
+        ? `All ${reviewsPhrase(total)}`
+        : `${formatNumber(count)} of ${reviewsPhrase(total)}`
+  const mixed = countWord(a.mixedReviewCount)
+  const segments = [
+    { label: 'Negative', count: a.unhappyReviewCount, color: 'bg-negative' },
+    { label: 'Mixed', count: a.mixedReviewCount, color: 'bg-rating' },
+    { label: 'Positive', count: a.happyReviewCount, color: 'bg-positive' },
+    { label: 'Neutral', count: a.neutralOnlyReviewCount, color: 'bg-muted-foreground' },
+  ].filter((segment) => segment.count > 0)
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-base leading-relaxed">
+        <strong>{lead}</strong>{' '}
+        {a.mixedReviewCount === count ? (
+          'included both praise and a complaint.'
+        ) : (
+          <>
+            {complaintsFirst ? 'mentioned a problem.' : 'included praise.'}
+            {a.mixedReviewCount > 0
+              ? ` ${mixed.charAt(0).toUpperCase()}${mixed.slice(1)} of those also ${complaintsFirst ? 'included praise.' : 'mentioned a problem.'}`
+              : null}
+          </>
+        )}
+      </p>
+      {segments.length > 1 ? (
+        <>
+          <div
+            aria-hidden="true"
+            className="flex h-2 gap-0.5 overflow-hidden rounded-full"
+          >
+            {segments.map(({ label, count, color }) => (
+              <span key={label} className={color} style={{ flex: count }} />
+            ))}
+          </div>
+          <ul
+            aria-label="Reviews by sentiment"
+            className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-sm text-muted-foreground"
+          >
+            {segments.map(({ label, count, color }) => (
+              <li key={label} className="flex items-center gap-1">
+                <span aria-hidden="true" className={`size-2 rounded-xs ${color}`} />
+                <strong className="text-foreground tabular-nums">
+                  {formatNumber(count)}
+                </strong>{' '}
+                {label}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+    </div>
+  )
 }
 
 export function GuestVoiceTopicDetails({
   drawer,
 }: Readonly<{ drawer: GuestVoiceTopicDetail }>) {
-  const { assessment: a } = drawer
-  const neutralOnly = isNeutralOnly(a)
-  const dislikesFirst =
-    !neutralOnly &&
-    (a.status === 'needs_attention' || a.status === 'mixed' || a.status === 'unjudged')
+  const {
+    assessment: a,
+    coverage: { selected },
+  } = drawer
+  const complaintsFirst = a.unhappyReviewCount >= a.happyReviewCount
   const liked = (
     <TopicCauses label="What guests liked" rows={drawer.likedCauses} sense="praise" />
   )
@@ -108,28 +198,42 @@ export function GuestVoiceTopicDetails({
   )
   return (
     <>
-      <p className="text-sm">
-        {neutralOnly
-          ? `${reviewsPhrase(a.mentionedReviewCount)} ${a.mentionedReviewCount === 1 ? 'mentions' : 'mention'} this part, all of them neutral.`
-          : `${reviewsPhrase(a.mentionedReviewCount)} ${a.mentionedReviewCount === 1 ? 'mentions' : 'mention'} this part: ${a.happyReviewCount} happy, ${a.mixedReviewCount} mixed, ${a.unhappyReviewCount} unhappy and ${a.neutralOnlyReviewCount} neutral.`}
-      </p>
-      <p className="text-sm">{statusSentence(a)}</p>
-      <p className="text-sm text-muted-foreground">
-        {TOPIC_DEFINITIONS[drawer.topic]} One review can mention several issues, so these
-        counts do not add up to the topic total.
-      </p>
-      {dislikesFirst ? (
-        <>
-          {disliked}
-          {liked}
-        </>
-      ) : (
-        <>
-          {liked}
-          {disliked}
-        </>
-      )}
+      {!isAllAssessed(selected) ? (
+        <p className="text-sm text-muted-foreground">
+          {isProvisional(selected) ? <strong>Provisional · </strong> : null}
+          {periodCoverageText(selected, true)}
+        </p>
+      ) : null}
+      <TopicFinding assessment={a} complaintsFirst={complaintsFirst} />
       <GuestVoiceLinkedConcerns items={drawer.linkedConcerns} />
+      {complaintsFirst ? disliked : liked}
+      {complaintsFirst ? liked : disliked}
+      <GuestVoiceDisclosure
+        label="How we counted"
+        summary={
+          isAllAssessed(selected)
+            ? `${commentsPhrase(selected.textReviewCount)} assessed`
+            : undefined
+        }
+      >
+        <div className="flex flex-col gap-3 text-sm text-muted-foreground">
+          <p>{TOPIC_DEFINITIONS[drawer.topic]}</p>
+          {!isNeutralOnly(a) ? (
+            <p>
+              {a.status === 'unjudged'
+                ? 'We need at least six reviews to rate this topic.'
+                : 'The topic rating uses the share of reviews that praise it without a complaint.'}{' '}
+              Mixed reviews include both praise and a complaint.
+            </p>
+          ) : null}
+          <p>
+            Each review counts once for this topic. A review can mention several issues,
+            so the rows may overlap.
+          </p>
+          <GuestVoiceCoverage coverage={selected} showDates={false} />
+          <GuestVoiceIssueActions drawer={drawer} correctionOnly />
+        </div>
+      </GuestVoiceDisclosure>
       <div className="hidden md:block">
         <GuestVoiceIssueActions drawer={drawer} />
       </div>

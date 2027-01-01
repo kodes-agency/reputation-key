@@ -471,7 +471,7 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
     await clickWhenReady(
       page
         .getByRole('dialog')
-        .getByRole('link', { name: /Open in Reviews Inbox.*all 3 reviews/u })
+        .getByRole('link', { name: 'View 3 reviews in Inbox' })
         .first(),
     )
     await expect(
