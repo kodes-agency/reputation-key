@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { findMerchantAiDecisionDeferral } from './merchant-ai-decision.repository.server'
 import { sql } from 'drizzle-orm'
 import { resolveAiRuntimeCapabilitySet } from '#/shared/merchant-ai-notice/ai-runtime-capability-contract'
 import {
@@ -61,6 +62,7 @@ export type MerchantAiTransitionRequest =
     }>
   | Readonly<{
       kind: 'consent'
+      requireUndecided?: true
       grant: MerchantAiConsentGrant
       /** The ceremony's hash, shared by every evidence row it writes. */
       requestHash: string
@@ -421,6 +423,18 @@ export async function transitionMerchantAi(
   const memberRole = await requireManagementAuthority(tx, target)
   await requireStandingRenewalOwner(tx, target, memberRole)
   const current = await lockMerchantAiHead(tx, target)
+  // Deferring and enabling both take the same property lock. Setup never
+  // changes an existing decision, even if it arrived after the review step.
+  if (
+    request.kind === 'consent' &&
+    request.requireUndecided &&
+    (current || (await findMerchantAiDecisionDeferral(tx, target)))
+  ) {
+    throw new MerchantAiAuthorizationStoreError(
+      'version_conflict',
+      'AI settings changed while setup was open. Review the current settings before continuing.',
+    )
+  }
 
   const decision =
     request.kind === 'command'

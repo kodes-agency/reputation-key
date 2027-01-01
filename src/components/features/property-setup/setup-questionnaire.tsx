@@ -21,13 +21,15 @@ import {
   propertiesAskedManagers,
   propertiesAskedReplyVoice,
   type SetupAnswers,
+  type SetupFocus,
   type SetupPropertyFacts,
 } from './setup-plan'
 
 type Props = Readonly<{
   facts: readonly SetupPropertyFacts[]
   members: ReadonlyMap<string, SetupMember>
-  notice: MerchantAiNoticeDto
+  notice: MerchantAiNoticeDto | null
+  focus?: SetupFocus | undefined
   answers: SetupAnswers
   onAnswersChange: (answers: SetupAnswers) => void
   onReview: () => void
@@ -41,17 +43,20 @@ type Props = Readonly<{
  */
 export function SetupQuestionnaire({
   facts,
+  focus,
   members,
   notice,
   answers,
   onAnswersChange,
   onReview,
 }: Props) {
-  const displayNameProperties = propertiesAskedDisplayName(facts)
-  const languageProperties = propertiesAskedLanguage(facts)
-  const managerProperties = propertiesAskedManagers(facts)
-  const aiProperties = propertiesAskedAi(facts)
-  const replyVoiceProperties = propertiesAskedReplyVoice(facts)
+  const {
+    displayNameProperties,
+    languageProperties,
+    managerProperties,
+    aiProperties,
+    replyVoiceProperties,
+  } = questionsFor(facts, focus)
 
   return (
     <Questionnaire
@@ -71,6 +76,15 @@ export function SetupQuestionnaire({
           onAnswerChange={(displayName) => onAnswersChange({ ...answers, displayName })}
         />
       ) : null}
+      {focus === 'style' && replyVoiceProperties.length > 0 ? (
+        <SetupReplyVoiceQuestion
+          part="tone"
+          properties={replyVoiceProperties}
+          answer={answers.replyVoice ?? null}
+          disabled={false}
+          onAnswerChange={(replyVoice) => onAnswersChange({ ...answers, replyVoice })}
+        />
+      ) : null}
       {languageProperties.length > 0 ? (
         <SetupLanguageQuestion
           properties={languageProperties}
@@ -88,7 +102,7 @@ export function SetupQuestionnaire({
           onAnswerChange={(managers) => onAnswersChange({ ...answers, managers })}
         />
       ) : null}
-      {aiProperties.length > 0 ? (
+      {aiProperties.length > 0 && notice ? (
         <SetupAiQuestion
           properties={aiProperties}
           notice={notice}
@@ -99,6 +113,7 @@ export function SetupQuestionnaire({
       ) : null}
       {replyVoiceProperties.length > 0 ? (
         <SetupReplyVoiceQuestion
+          part={focus === 'style' ? 'signature' : 'both'}
           properties={replyVoiceProperties}
           answer={answers.replyVoice ?? null}
           disabled={false}
@@ -107,7 +122,7 @@ export function SetupQuestionnaire({
       ) : null}
       <QuestionnaireActions>
         <QuestionnairePrevious />
-        <QuestionnaireSkip>Skip for now</QuestionnaireSkip>
+        {!focus && <QuestionnaireSkip>Skip for now</QuestionnaireSkip>}
         <QuestionnaireNext />
         <QuestionnaireSubmit>Review answers</QuestionnaireSubmit>
       </QuestionnaireActions>
@@ -115,12 +130,24 @@ export function SetupQuestionnaire({
   )
 }
 
-export function setupQuestionCount(facts: readonly SetupPropertyFacts[]): number {
-  return [
-    propertiesAskedDisplayName(facts),
-    propertiesAskedLanguage(facts),
-    propertiesAskedManagers(facts),
-    propertiesAskedAi(facts),
-    propertiesAskedReplyVoice(facts),
-  ].filter((asked) => asked.length > 0).length
+function questionsFor(facts: readonly SetupPropertyFacts[], focus?: SetupFocus) {
+  return {
+    displayNameProperties: focus ? [] : propertiesAskedDisplayName(facts),
+    languageProperties: !focus || focus === 'style' ? propertiesAskedLanguage(facts) : [],
+    managerProperties: !focus || focus === 'alerts' ? propertiesAskedManagers(facts) : [],
+    aiProperties: !focus || focus === 'ai' ? propertiesAskedAi(facts) : [],
+    replyVoiceProperties:
+      !focus || focus === 'style' ? propertiesAskedReplyVoice(facts) : [],
+  }
+}
+
+export function setupQuestionCount(
+  facts: readonly SetupPropertyFacts[],
+  focus?: SetupFocus,
+): number {
+  const questions = questionsFor(facts, focus)
+  const tone = focus === 'style' && questions.replyVoiceProperties.length > 0
+  return (
+    Object.values(questions).filter((asked) => asked.length > 0).length + (tone ? 1 : 0)
+  )
 }

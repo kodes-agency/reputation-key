@@ -82,6 +82,7 @@ export function SetupGuides({
   name,
   inbox,
   invitation,
+  children,
   tasks,
   others,
 }: Readonly<{
@@ -89,6 +90,7 @@ export function SetupGuides({
   name: string
   inbox: 'reply' | 'read' | null
   invitation: 'team' | 'staff' | null
+  children: ReactNode
   tasks: readonly GuideTask[]
   others: readonly OtherProperty[]
 }>) {
@@ -119,18 +121,20 @@ export function SetupGuides({
       />
       <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-6">
+          {children}
           {inbox && (
-            <section
-              aria-labelledby="setup-start"
-              className="space-y-4 rounded-xl bg-primary p-6 text-primary-foreground sm:p-8"
-            >
-              <SectionTitle id="setup-start">Start in the Reviews Inbox</SectionTitle>
-              <p className="max-w-md text-sm leading-relaxed">
-                {inbox === 'reply'
-                  ? 'Open a review in Needs reply. Write your first reply manually and submit it for approval. Check the text before you confirm publication on Google.'
-                  : 'Open the Inbox to see what needs attention at this property.'}
-              </p>
-              <Button asChild variant="secondary">
+            <section className="flex flex-wrap items-center gap-3 border-t pt-4">
+              <div className="min-w-40 flex-1 space-y-1">
+                <SectionTitle>
+                  {inbox === 'reply' ? 'Answer a review' : 'Reviews Inbox'}
+                </SectionTitle>
+                <p className="text-sm text-muted-foreground">
+                  {inbox === 'reply'
+                    ? 'Write a reply manually in Needs reply. Check your draft before you submit it.'
+                    : 'See what needs attention at this property.'}
+                </p>
+              </div>
+              <Button asChild variant="outline">
                 <Link
                   to="/properties/$propertyId/reviews"
                   params={{ propertyId }}
@@ -141,89 +145,91 @@ export function SetupGuides({
               </Button>
             </section>
           )}
-          {invitation && (
-            <section
-              className="flex flex-wrap items-center gap-3"
-              aria-labelledby="setup-invite"
-            >
-              <div className="min-w-40 flex-1 space-y-1">
-                <SectionTitle id="setup-invite">
-                  {invitation === 'team' ? 'Invite teammates' : 'Invite staff'}
-                </SectionTitle>
-                <p className="text-sm text-muted-foreground">
-                  In Team, choose Add person. Check who already has an invitation before
-                  sending one.
-                </p>
-              </div>
-              <Button variant="outline" asChild>
-                <Link to="/properties/$propertyId/people" params={{ propertyId }}>
-                  Open Team
-                </Link>
-              </Button>
-            </section>
-          )}
-          {finished ? (
-            <section className="flex flex-wrap items-center justify-between gap-3">
-              <SectionTitle>All set up</SectionTitle>
-              <Button asChild variant="outline">
-                <Link to="/properties/$propertyId" params={{ propertyId }}>
-                  Open daily brief
-                </Link>
-              </Button>
-            </section>
-          ) : (
-            <section aria-labelledby="setup-remaining">
-              <SectionTitle id="setup-remaining">
-                {closed.length ? 'Continue setup' : 'Setup tasks'}
-              </SectionTitle>
-              <ul className="divide-y">
-                {remaining.map((task) => {
-                  const Icon =
-                    task.status === 'waiting'
-                      ? Clock
-                      : task.status === 'needs_admin'
-                        ? Users
-                        : CircleDashed
-                  return (
-                    <li key={task.key} className="flex flex-wrap items-center gap-3 py-4">
-                      <Icon className="size-4 text-muted-foreground" aria-hidden="true" />
-                      <div className="min-w-40 flex-1 space-y-1">
-                        <SectionTitle level={3}>{task.label}</SectionTitle>
-                        <p className="text-sm text-muted-foreground">
-                          {stepDescription(task)}
-                        </p>
-                      </div>
-                      {task.action ?? (
-                        <span className="text-sm text-muted-foreground">
-                          {stepStatus(task)}
-                        </span>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
-            </section>
-          )}
-          {closed.length > 0 && (
-            <details key={propertyId} open={finished}>
-              <summary className="cursor-pointer max-md:min-h-(--control-touch) max-md:py-3 font-semibold">
-                Completed or deferred ({closed.length})
-              </summary>
-              <ul className="mt-2 divide-y">
-                {closed.map((t) => (
-                  <li key={t.key} className="flex items-center gap-3 py-3 text-sm">
-                    {t.status === 'deferred' ? (
-                      <Clock className="size-4" aria-hidden="true" />
-                    ) : (
-                      <CircleCheck className="size-4 text-positive" aria-hidden="true" />
-                    )}
-                    <span className="flex-1">{savedStep[t.key]}</span>
-                    {t.status === 'deferred' ? 'Deferred' : 'Done'}
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
+          <details key={'progress-' + propertyId} className="border-t pt-3">
+            <summary className="cursor-pointer font-semibold max-md:min-h-(--control-touch) max-md:py-3">
+              Setup progress · {closed.length} of {tasks.length}
+            </summary>
+            <div className="space-y-5 py-4">
+              {finished ? (
+                <section className="flex flex-wrap items-center justify-between gap-3">
+                  <SectionTitle>All set up</SectionTitle>
+                  <Button asChild variant="outline">
+                    <Link to="/properties/$propertyId" params={{ propertyId }}>
+                      Open daily brief
+                    </Link>
+                  </Button>
+                </section>
+              ) : (
+                <section aria-labelledby="setup-remaining">
+                  <SectionTitle id="setup-remaining">
+                    {closed.length ? 'Continue setup' : 'Setup tasks'}
+                  </SectionTitle>
+                  <ul className="divide-y">
+                    {remaining.map((task) => {
+                      const Icon =
+                        task.status === 'waiting'
+                          ? Clock
+                          : task.status === 'needs_admin'
+                            ? Users
+                            : CircleDashed
+                      return (
+                        <li
+                          key={task.key}
+                          className="flex flex-wrap items-center gap-3 py-4"
+                        >
+                          <Icon
+                            className="size-4 text-muted-foreground"
+                            aria-hidden="true"
+                          />
+                          <div className="min-w-40 flex-1 space-y-1">
+                            <SectionTitle level={3}>{task.label}</SectionTitle>
+                            <p className="text-sm text-muted-foreground">
+                              {stepDescription(task)}
+                            </p>
+                          </div>
+                          {task.action ?? (
+                            <span className="text-sm text-muted-foreground">
+                              {stepStatus(task)}
+                            </span>
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </section>
+              )}
+              {invitation && (
+                <Button asChild variant="outline">
+                  <Link to="/properties/$propertyId/people" params={{ propertyId }}>
+                    {invitation === 'team' ? 'Invite teammates' : 'Invite staff'}
+                  </Link>
+                </Button>
+              )}
+              {closed.length > 0 && (
+                <details key={propertyId} open={finished}>
+                  <summary className="cursor-pointer max-md:min-h-(--control-touch) max-md:py-3 font-semibold">
+                    Completed or deferred ({closed.length})
+                  </summary>
+                  <ul className="mt-2 divide-y">
+                    {closed.map((t) => (
+                      <li key={t.key} className="flex items-center gap-3 py-3 text-sm">
+                        {t.status === 'deferred' ? (
+                          <Clock className="size-4" aria-hidden="true" />
+                        ) : (
+                          <CircleCheck
+                            className="size-4 text-positive"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span className="flex-1">{savedStep[t.key]}</span>
+                        {t.status === 'deferred' ? 'Deferred' : 'Done'}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </div>
+          </details>
         </div>
         <div className="min-w-0 space-y-7">
           {others.length > 0 && (
@@ -251,31 +257,37 @@ export function SetupGuides({
                   </li>
                 ))}
               </ul>
-              {others.length > 4 && (
+              {others.length > 0 && (
                 <Button asChild variant="outline">
-                  <Link to="/properties">View all properties</Link>
+                  <Link to="/setup">Set up multiple properties</Link>
                 </Button>
               )}
             </section>
           )}
-          <section aria-labelledby="setup-guides">
-            <SectionTitle id="setup-guides">Guides</SectionTitle>
-            <p className="mt-1 mb-2 text-sm text-muted-foreground">
-              Short reads for everyday work.
-            </p>
-            <div className="divide-y">
-              {guides.map(([title, text]) => (
-                <details key={title} className="py-4 text-sm">
-                  <summary className="cursor-pointer max-md:min-h-(--control-touch) max-md:py-3 font-medium">
-                    <BookOpen aria-hidden="true" className="mx-1 inline size-4" /> {title}
-                  </summary>
-                  <p className="mt-2 leading-relaxed text-muted-foreground">{text}</p>
-                </details>
-              ))}
-            </div>
-          </section>
+          <EverydayGuides />
         </div>
       </div>
     </PageShell>
+  )
+}
+
+export function EverydayGuides() {
+  return (
+    <section aria-labelledby="setup-guides">
+      <SectionTitle id="setup-guides">Guides</SectionTitle>
+      <p className="mt-1 mb-2 text-sm text-muted-foreground">
+        Short reads for everyday work.
+      </p>
+      <div className="divide-y">
+        {guides.map(([title, text]) => (
+          <details key={title} className="py-4 text-sm">
+            <summary className="cursor-pointer max-md:min-h-(--control-touch) max-md:py-3 font-medium">
+              <BookOpen aria-hidden="true" className="mx-1 inline size-4" /> {title}
+            </summary>
+            <p className="mt-2 leading-relaxed text-muted-foreground">{text}</p>
+          </details>
+        ))}
+      </div>
+    </section>
   )
 }

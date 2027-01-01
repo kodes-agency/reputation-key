@@ -36,7 +36,11 @@ export const Route = createFileRoute(
   // optional (the Page tab is the default). At runtime the value can be
   // anything a bookmark carries; normalization maps the pre-workspace names.
   validateSearch: (
-    search: { tab?: PortalDetailTab; section?: PortalEditorSection } & SearchSchemaInput,
+    search: {
+      tab?: PortalDetailTab
+      section?: PortalEditorSection
+      guided?: 'create'
+    } & SearchSchemaInput,
   ): PortalWorkspaceSearch & PortalResultsPeriodSearch => {
     const workspace = normalizePortalWorkspaceSearch(search)
     // The Results tab alone carries a period; every other tab leaves it out.

@@ -3,6 +3,7 @@ import { isOrganisationView, organisationViewFor } from './organisation-scope'
 
 describe('organisationViewFor', () => {
   it.each([
+    ['setup', '/setup'],
     ['portals', '/portals'],
     ['inbox', '/inbox'],
     ['reviews', '/inbox'],
@@ -19,12 +20,17 @@ describe('organisationViewFor', () => {
 })
 
 describe('isOrganisationView', () => {
-  it.each(['/inbox', '/portals', '/portals/', '/properties', '/properties/'])(
-    'treats %s with no property in scope as an organisation view',
-    (pathname) => {
-      expect(isOrganisationView(pathname, null)).toBe(true)
-    },
-  )
+  it.each([
+    '/setup',
+    '/setup/',
+    '/inbox',
+    '/portals',
+    '/portals/',
+    '/properties',
+    '/properties/',
+  ])('treats %s with no property in scope as an organisation view', (pathname) => {
+    expect(isOrganisationView(pathname, null)).toBe(true)
+  })
 
   it('is never an organisation view once a property is in scope', () => {
     expect(isOrganisationView('/inbox', '10000000-0000-4000-8000-000000000001')).toBe(

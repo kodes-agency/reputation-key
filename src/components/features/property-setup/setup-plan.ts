@@ -22,6 +22,8 @@ export type SetupPropertyFacts = Readonly<{
   replyLanguage: string | null
   /** AI is enabled or consciously deferred: the AI decision is made. */
   aiDecided: boolean
+  aiNeedsGoogle?: boolean
+  managerRevision?: number
   managerIds: readonly string[]
   eligibleManagerIds: readonly string[]
   replyVoiceConfigured?: boolean
@@ -171,6 +173,23 @@ export function initialReplyVoice(voice: ResolvedReplyVoice): ReplyVoiceAnswer {
     signerTitle: voice.signerTitle.value ?? '',
     contact: voice.contact.value ?? '',
     emojiMode: voice.emojiMode.value,
+  }
+}
+
+export type SetupFocus = 'ai' | 'style' | 'alerts'
+
+/** Only the task under review can contribute writes, even for a defaulted answer. */
+export function answersForTask(
+  answers: SetupAnswers,
+  focus: SetupFocus | undefined,
+): SetupAnswers {
+  if (!focus) return answers
+  return {
+    displayName: null,
+    language: focus === 'style' ? answers.language : null,
+    replyVoice: focus === 'style' ? (answers.replyVoice ?? null) : null,
+    ai: focus === 'ai' ? answers.ai : null,
+    managers: focus === 'alerts' ? answers.managers : null,
   }
 }
 

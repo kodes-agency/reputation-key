@@ -35,7 +35,7 @@ function readInstant(row: Row, column: string): Date {
   return instant
 }
 
-async function findMerchantAiDecisionDeferral(
+export async function findMerchantAiDecisionDeferral(
   db: Executor,
   input: Readonly<{ organizationId: string; propertyId: string }>,
 ): Promise<MerchantAiDecisionDeferral | null> {

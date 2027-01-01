@@ -26,6 +26,9 @@ export const createAtomicPropertyCommandStore = (db: Database): PropertyCommandS
                 eq(properties.organizationId, command.organizationId as string),
                 eq(properties.id, command.propertyId as string),
                 isNull(properties.deletedAt),
+                command.requireUnsetReplyLanguage
+                  ? isNull(properties.defaultReplyLanguage)
+                  : undefined,
                 eq(properties.sourceEpoch, command.expectedSourceEpoch),
                 eq(properties.profileVersion, command.expectedProfileVersion),
                 command.expectedCountryCode === undefined

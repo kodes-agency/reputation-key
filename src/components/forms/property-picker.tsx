@@ -43,6 +43,8 @@ type ListProps = Readonly<{
   /** The option in view: the keyboard cursor starts there, not on row one. */
   activeValue: string | null
   heading: string
+  /** In a page, a short list needs its own keyboard entry point. */
+  standalone?: boolean
   searchLabel?: string
   emptyLabel?: string
   onSelect: (value: string) => void
@@ -95,6 +97,7 @@ export function PropertyPickerList({
   groups,
   activeValue,
   heading,
+  standalone = false,
   searchLabel = 'Search properties',
   emptyLabel = 'No property matches',
   onSelect,
@@ -104,11 +107,16 @@ export function PropertyPickerList({
   const searchRef = useRef<HTMLInputElement>(null)
   const total = groups.reduce((count, group) => count + group.length, 0)
 
+  const focusList = standalone && !offersPropertySearch(total)
   return (
     <Command
       ref={commandRef}
-      tabIndex={-1}
-      className="outline-none"
+      {...(focusList ? { role: 'group', 'aria-labelledby': headingId } : {})}
+      tabIndex={focusList ? 0 : -1}
+      className={cn(
+        'outline-none',
+        focusList && 'focus-visible:ring-2 focus-visible:ring-ring',
+      )}
       // The keyboard cursor starts on the option in view, not the first row.
       defaultValue={activeValue ?? undefined}
       filter={(_value, search, keywords) =>

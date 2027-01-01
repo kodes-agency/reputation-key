@@ -58,11 +58,12 @@ export const Route = createFileRoute('/_authenticated/properties/$propertyId/peo
       data: { capability: 'staff.accounts', featureLabel: 'Staff' },
     })
   },
-  validateSearch: (search) => peopleSearchSchema.parse(search),
+  validateSearch: (search: Record<string, unknown>) => peopleSearchSchema.parse(search),
   component: PeopleRoute,
 })
 
 function PeopleRoute() {
+  const guided = Route.useSearch().setup === 'invite'
   const { propertyId } = Route.useParams()
   const { data } = useSuspenseQuery(propertyQuery(propertyId))
   const { can: allowed } = usePermissions()
@@ -75,6 +76,7 @@ function PeopleRoute() {
     />
   ) : (
     <PeoplePage
+      startWithRoles={guided}
       key={propertyId}
       propertyId={propertyId}
       propertyName={data.property.name}
@@ -211,6 +213,7 @@ function PropertyTeam({
   propertyName,
 }: Readonly<{ propertyId: string; propertyName: string }>) {
   const { user, reportUnexpectedFailure } = Route.useRouteContext()
+  const guided = Route.useSearch().setup === 'invite'
   const team = useManagerRoster(propertyId)
   const { directory, roster } = team
   const access = useTeamAccess(propertyId)
@@ -249,6 +252,7 @@ function PropertyTeam({
   return (
     <>
       <PeoplePage
+        startWithRoles={guided}
         propertyId={propertyId}
         propertyName={propertyName}
         managerIds={team.managerIds}
@@ -283,6 +287,7 @@ function PropertyTeam({
               </DialogDescription>
             </DialogHeader>
             <InviteMemberForm
+              reviewBeforeSend={guided}
               allowedRoles={[role]}
               initialPropertyId={propertyId}
               properties={options}

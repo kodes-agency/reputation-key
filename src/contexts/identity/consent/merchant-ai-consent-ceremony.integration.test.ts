@@ -188,6 +188,34 @@ afterAll(async () => {
 })
 
 describe('Merchant AI consent ceremony store', () => {
+  it('keeps existing decisions and rolls back other setup grants on a conflict', async () => {
+    await enableSingle(PROPERTY_B, {
+      version: MERCHANT_AI_NOTICE_VERSION,
+      digest: MERCHANT_AI_NOTICE_DIGEST,
+    })
+    const before = await counts()
+    await expect(
+      store.enableForProperties(ceremony({ requireUndecided: true })),
+    ).rejects.toMatchObject({ code: 'version_conflict' })
+    expect(await counts()).toEqual(before)
+  })
+  it('preserves a deferral made before the setup review was confirmed', async () => {
+    await db.execute(
+      sql`INSERT INTO merchant_ai_decision_deferrals (property_id,organization_id,deferred_by,deferred_at) VALUES (${PROPERTY_B},${ORG},${OWNER},${NOW})`,
+    )
+    const before = await counts()
+    await expect(
+      store.enableForProperties(ceremony({ requireUndecided: true })),
+    ).rejects.toMatchObject({ code: 'version_conflict' })
+    expect(await counts()).toEqual(before)
+  })
+  it('lets a first setup retry replay its own decision', async () => {
+    const input = ceremony({ requireUndecided: true })
+    await store.enableForProperties(input)
+    const before = await counts()
+    await expect(store.enableForProperties(input)).resolves.toHaveLength(2)
+    expect(await counts()).toEqual(before)
+  })
   it('enables, re-grants and leaves current grants alone in one transaction under one ceremony id', async () => {
     await enableSingle(PROPERTY_B, {
       version: PREVIOUS_NOTICE_VERSION,

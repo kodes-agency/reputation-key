@@ -409,6 +409,11 @@ quota, ranking, incentive or employment input.
   done once a manager decided it: a goal set (active, reached or ended by a manager; a
   goal ended by location change or archive decided nothing) or "Not now". No milestone
   history: a step that stops being true needs attention again.
+- Setup & guides opens at `/setup` across properties or `/properties/$propertyId/setup`
+  for one property. The guided tasks reuse property setup questions for reply style,
+  review alerts and AI choices. They check existing decisions before writing. The owning
+  pages handle Google, first replies, goals, invitations and Portal drafts. Opening a
+  guide never publishes a reply or Portal, sends an invitation or enables AI.
 - Portal link-check facts remain Portal-owned and are not projected into Reporting.
 
 ### Dashboard authorization

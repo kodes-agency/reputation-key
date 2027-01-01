@@ -1,12 +1,6 @@
 import { useState } from 'react'
 import { Button } from '#/components/ui/button'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '#/components/ui/select'
+import { PropertyPicker } from '#/components/forms/property-picker'
 import { FormFieldFrame } from '#/components/forms/form-field-frame'
 import { SettingSwitchRow } from '#/components/forms/setting-switch-row'
 import { Input } from '#/components/ui/input'
@@ -55,15 +49,18 @@ const openings = [
 
 export function SetupReplyVoiceQuestion({
   properties,
+  part = 'both',
   answer,
   disabled,
   onAnswerChange,
 }: Readonly<{
+  part?: 'tone' | 'signature' | 'both'
   properties: readonly SetupPropertyFacts[]
   answer: VoiceAnswers | null
   disabled: boolean
   onAnswerChange: (answer: VoiceAnswers | null) => void
 }>) {
+  const [picking, setPicking] = useState(false)
   const [selected, selectProperty] = useState<string>()
   const property =
     properties.find((entry) => entry.propertyId === selected) ?? properties[0]
@@ -85,13 +82,16 @@ export function SetupReplyVoiceQuestion({
     }
     onAnswerChange(next)
   }
-  let preview = 'Thank you for sharing your experience with us.'
+  let preview =
+    part === 'signature'
+      ? 'We’re sorry your visit fell short. Thank you for telling us what happened.'
+      : 'Thank you for sharing your experience with us.'
   try {
     preview = renderReply({
       body: preview,
       voice: withAnswer(property.replyVoice, current),
       languageGroup: 'en-Latn',
-      rating: 5,
+      rating: part === 'signature' ? 2 : 5,
       hasText: true,
       reviewerDisplayName: 'Maria Lopez',
       propertyDisplayName: property.propertyName,
@@ -102,147 +102,186 @@ export function SetupReplyVoiceQuestion({
   }
   return (
     <QuestionnaireItem
-      name="reply-voice"
+      name={part === 'tone' ? 'reply-tone' : 'reply-voice'}
       onStatusChange={(status) => {
         if (status === 'skipped') onAnswerChange(null)
       }}
     >
-      <QuestionnaireTitle>Which greeting sounds like you?</QuestionnaireTitle>
+      <QuestionnaireTitle>
+        {part === 'signature'
+          ? 'How should you sign off?'
+          : 'Which greeting sounds like you?'}
+      </QuestionnaireTitle>
       <QuestionnaireDescription>
-        Compare private examples for {property.propertyName}. Saving setup changes only
-        the properties listed here. You can review each answer before saving.
+        {part === 'signature'
+          ? `Preview a reply to a two-star review at ${property.propertyName}. These details stay separate for each property.`
+          : `Compare private examples for ${property.propertyName}. No reply will be sent.`}
       </QuestionnaireDescription>
       {properties.length > 1 && (
-        <Select value={propertyId} onValueChange={selectProperty} disabled={disabled}>
-          <SelectTrigger aria-label="Property for reply voice">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {properties.map((entry) => (
-              <SelectItem key={entry.propertyId} value={entry.propertyId}>
-                {entry.propertyName}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      )}
-      <QuestionnaireChoices>
-        <QuestionnaireChoice
-          value="configured"
-          checked={!!answer?.[propertyId] && !current.greeting}
-          disabled={disabled}
-          onChange={() => {
-            const { greeting: _previous, ...base } = current
-            update(base)
+        <PropertyPicker
+          open={picking}
+          onOpenChange={setPicking}
+          triggerLabel={property.propertyName}
+          triggerAriaLabel="Property for reply voice"
+          groups={[
+            properties.map((entry) => ({
+              value: entry.propertyId,
+              label: entry.propertyName,
+            })),
+          ]}
+          activeValue={propertyId}
+          heading="Property for reply voice"
+          onSelect={(id) => {
+            selectProperty(id)
+            setPicking(false)
           }}
-        >
-          Use current greetings
-          <QuestionnaireChoiceDescription>
-            Keep the current greetings for positive and critical reviews.
-          </QuestionnaireChoiceDescription>
-        </QuestionnaireChoice>
-        {openings.map(({ value, label, example }) => (
-          <QuestionnaireChoice
-            key={value}
-            value={value}
-            checked={current.greeting === value}
-            disabled={disabled}
-            onChange={() => change('greeting', value)}
-          >
-            {label}
-            <QuestionnaireChoiceDescription>
-              {example} Thank you for telling us about your experience.
-            </QuestionnaireChoiceDescription>
-          </QuestionnaireChoice>
-        ))}
-      </QuestionnaireChoices>
-      {properties.length > 1 && current.greeting && (
-        <div className="space-y-1">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={disabled}
-            onClick={copyGreeting}
-          >
-            Use this greeting for all {properties.length} properties
-          </Button>
-          <p className="text-sm text-muted-foreground">
-            Signatures and contact details stay separate for each property.
-          </p>
-        </div>
+        />
+      )}
+      {part !== 'signature' && (
+        <>
+          <QuestionnaireChoices>
+            <QuestionnaireChoice
+              value="configured"
+              checked={!!answer?.[propertyId] && !current.greeting}
+              disabled={disabled}
+              onChange={() => {
+                const { greeting: _previous, ...base } = current
+                update(base)
+              }}
+            >
+              Use current greetings
+              <QuestionnaireChoiceDescription>
+                Keep the current greetings for positive and critical reviews.
+              </QuestionnaireChoiceDescription>
+            </QuestionnaireChoice>
+            {openings.map(({ value, label, example }) => (
+              <QuestionnaireChoice
+                key={value}
+                value={value}
+                checked={current.greeting === value}
+                disabled={disabled}
+                onChange={() => change('greeting', value)}
+              >
+                {label}
+                <QuestionnaireChoiceDescription>
+                  {example} Thank you for telling us about your experience.
+                </QuestionnaireChoiceDescription>
+              </QuestionnaireChoice>
+            ))}
+          </QuestionnaireChoices>
+          {properties.length > 1 && current.greeting && (
+            <div className="space-y-1">
+              <Button
+                type="button"
+                variant="outline"
+                wrap
+                disabled={disabled}
+                onClick={copyGreeting}
+              >
+                Use this greeting for all {properties.length} properties
+              </Button>
+              <p className="text-sm text-muted-foreground">
+                Signatures and contact details stay separate for each property.
+              </p>
+            </div>
+          )}
+        </>
       )}
       <div className="grid gap-5">
-        <div className="flex flex-col gap-4">
-          <SettingSwitchRow
-            id="setup-reply-first-name"
-            label="Greet reviewers by first name"
-            commit="deferred"
-            checked={current.useFirstName}
-            onCheckedChange={(value) => change('useFirstName', value)}
-            disabled={disabled}
-          />
-          <div className="grid gap-4 sm:grid-cols-2">
+        {part !== 'tone' && (
+          <div className="flex flex-col gap-4">
+            {part === 'signature' ? (
+              <QuestionnaireChoices>
+                <QuestionnaireChoice
+                  value="first"
+                  checked={current.useFirstName}
+                  disabled={disabled}
+                  onChange={() => change('useFirstName', true)}
+                >
+                  Greet reviewers by first name
+                </QuestionnaireChoice>
+                <QuestionnaireChoice
+                  value="general"
+                  checked={!current.useFirstName}
+                  disabled={disabled}
+                  onChange={() => change('useFirstName', false)}
+                >
+                  Use a general greeting
+                </QuestionnaireChoice>
+              </QuestionnaireChoices>
+            ) : (
+              <SettingSwitchRow
+                id="setup-reply-first-name"
+                label="Greet reviewers by first name"
+                commit="deferred"
+                checked={current.useFirstName}
+                onCheckedChange={(value) => change('useFirstName', value)}
+                disabled={disabled}
+              />
+            )}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormFieldFrame
+                id="setup-reply-signer-name"
+                label="Who signs 1–3-star replies"
+                optional
+                invalid={false}
+              >
+                <Input
+                  id="setup-reply-signer-name"
+                  maxLength={120}
+                  value={current.signerName}
+                  placeholder="Name"
+                  onChange={(event) => change('signerName', event.target.value)}
+                  disabled={disabled}
+                />
+              </FormFieldFrame>
+              <FormFieldFrame
+                id="setup-reply-signer-title"
+                label="Signer title"
+                optional
+                invalid={false}
+              >
+                <Input
+                  id="setup-reply-signer-title"
+                  maxLength={120}
+                  value={current.signerTitle}
+                  placeholder="Title"
+                  onChange={(event) => change('signerTitle', event.target.value)}
+                  disabled={disabled}
+                />
+              </FormFieldFrame>
+            </div>
             <FormFieldFrame
-              id="setup-reply-signer-name"
-              label="Who signs 1–3-star replies"
+              id="setup-reply-contact"
+              label="Contact for unhappy reviewers"
               optional
               invalid={false}
             >
               <Input
-                id="setup-reply-signer-name"
-                maxLength={120}
-                value={current.signerName}
-                placeholder="Name"
-                onChange={(event) => change('signerName', event.target.value)}
+                id="setup-reply-contact"
+                maxLength={200}
+                value={current.contact}
+                placeholder="Email or phone"
+                onChange={(event) => change('contact', event.target.value)}
                 disabled={disabled}
               />
             </FormFieldFrame>
-            <FormFieldFrame
-              id="setup-reply-signer-title"
-              label="Signer title"
-              optional
-              invalid={false}
-            >
-              <Input
-                id="setup-reply-signer-title"
-                maxLength={120}
-                value={current.signerTitle}
-                placeholder="Title"
-                onChange={(event) => change('signerTitle', event.target.value)}
+            <FormFieldFrame id="setup-reply-emoji" label="Emoji" invalid={false}>
+              <SegmentedControl
+                aria-label="Emoji"
+                value={current.emojiMode}
+                options={[
+                  { value: 'off', label: 'Off' },
+                  { value: 'positive', label: 'In positive replies' },
+                ]}
+                onValueChange={(value) =>
+                  change('emojiMode', value as ReplyVoiceAnswer['emojiMode'])
+                }
                 disabled={disabled}
               />
             </FormFieldFrame>
           </div>
-          <FormFieldFrame
-            id="setup-reply-contact"
-            label="Contact for unhappy reviewers"
-            optional
-            invalid={false}
-          >
-            <Input
-              id="setup-reply-contact"
-              maxLength={200}
-              value={current.contact}
-              placeholder="Email or phone"
-              onChange={(event) => change('contact', event.target.value)}
-              disabled={disabled}
-            />
-          </FormFieldFrame>
-          <FormFieldFrame id="setup-reply-emoji" label="Emoji" invalid={false}>
-            <SegmentedControl
-              aria-label="Emoji"
-              value={current.emojiMode}
-              options={[
-                { value: 'off', label: 'Off' },
-                { value: 'positive', label: 'In positive replies' },
-              ]}
-              onValueChange={(value) =>
-                change('emojiMode', value as ReplyVoiceAnswer['emojiMode'])
-              }
-              disabled={disabled}
-            />
-          </FormFieldFrame>
-        </div>
+        )}
         <div>
           <p className="mb-2 font-medium">Live preview</p>
           <div
@@ -250,7 +289,9 @@ export function SetupReplyVoiceQuestion({
             aria-label="Reply preview"
             className="rounded-lg border bg-muted/30 p-4"
           >
-            <p className="whitespace-pre-wrap text-sm leading-relaxed">{preview}</p>
+            <p className="whitespace-pre-wrap wrap-anywhere text-sm leading-relaxed">
+              {preview}
+            </p>
           </div>
         </div>
       </div>

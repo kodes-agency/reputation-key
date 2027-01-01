@@ -16,6 +16,7 @@ import type { SetupMember } from './property-setup-contract'
 import {
   aiEnabledProperties,
   type PropertySetupPlan,
+  type SetupFocus,
   type SetupPlan,
   type SetupPropertyFacts,
 } from './setup-plan'
@@ -25,7 +26,8 @@ type Props = Readonly<{
   plan: SetupPlan
   facts: readonly SetupPropertyFacts[]
   members: ReadonlyMap<string, SetupMember>
-  notice: MerchantAiNoticeDto
+  notice: MerchantAiNoticeDto | null
+  focus?: SetupFocus | undefined
   acknowledged: boolean
   onAcknowledgedChange: (acknowledged: boolean) => void
   saving: boolean
@@ -66,24 +68,34 @@ function aiCell(
   entry: PropertySetupPlan,
   facts: SetupPropertyFacts | undefined,
   plan: SetupPlan,
-  notice: MerchantAiNoticeDto,
+  notice: MerchantAiNoticeDto | null,
 ) {
   if (entry.ai === 'defer') return 'Not now'
-  if (entry.ai === 'enable') {
+  if (entry.ai === 'enable' && notice) {
     const titles = new Map(
       notice.payload.capabilities.map((capability) => [capability.id, capability.title]),
     )
     return `On: ${plan.aiCapabilities.map((id) => titles.get(id) ?? id).join(', ')}`
   }
+  if (facts?.aiNeedsGoogle) return 'Connect Google first'
   return facts?.aiDecided ? 'Already decided' : SKIPPED
 }
 
 const styleLabels = { dear: 'Formal', hello: 'Neutral', hi: 'Conversational' }
-function replyVoiceCell(entry: PropertySetupPlan, facts: SetupPropertyFacts | undefined) {
+function replyVoiceCell(
+  entry: PropertySetupPlan,
+  facts: SetupPropertyFacts | undefined,
+  focused = false,
+) {
   if (entry.replyVoice) {
     const voice = entry.replyVoice
     return [
-      voice.greeting ? styleLabels[voice.greeting] : 'Set',
+      voice.greeting
+        ? styleLabels[voice.greeting]
+        : focused
+          ? 'Keep current greetings'
+          : 'Set',
+      focused && (voice.useFirstName ? 'use first names' : 'no first names'),
       voice.emojiMode === 'positive' ? 'emoji in positive replies' : 'emoji off',
       voice.signerName.trim(),
       voice.signerTitle.trim(),
@@ -142,6 +154,7 @@ function AiAcknowledgement({
  * acknowledgement naming every property, and the notice's call to action.
  */
 export function SetupReview({
+  focus,
   plan,
   facts,
   members,
@@ -171,51 +184,87 @@ export function SetupReview({
           Review and save
         </h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          Check the answers for each property. You can finish skipped steps later.
+          {focus
+            ? 'Check each property before you save. Existing settings stay in place.'
+            : 'Check the answers for each property. You can finish skipped steps later.'}
         </p>
       </div>
 
-      <div className="overflow-x-auto rounded-md border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead scope="col">Property</TableHead>
-              <TableHead scope="col">Public display name</TableHead>
-              <TableHead scope="col">Reply language</TableHead>
-              <TableHead scope="col">Review alerts</TableHead>
-              <TableHead scope="col">AI features</TableHead>
-              <TableHead scope="col">Reply voice</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {plan.properties.map((entry) => {
-              const property = factsById.get(entry.propertyId)
-              return (
-                <TableRow key={entry.propertyId}>
-                  <TableHead scope="row" className="font-medium">
-                    {entry.propertyName}
-                  </TableHead>
-                  <TableCell className="whitespace-normal">
-                    {displayNameCell(entry, property)}
-                  </TableCell>
-                  <TableCell>{languageCell(entry, property)}</TableCell>
-                  <TableCell className="whitespace-normal">
-                    {managerCell(entry, property, members)}
-                  </TableCell>
-                  <TableCell className="whitespace-normal">
-                    {aiCell(entry, property, plan, notice)}
-                  </TableCell>
-                  <TableCell className="whitespace-normal">
-                    {replyVoiceCell(entry, property)}
-                  </TableCell>
-                </TableRow>
-              )
-            })}
-          </TableBody>
-        </Table>
-      </div>
+      {focus ? (
+        <ul className="divide-y border-y">
+          {plan.properties.map((entry) => {
+            const property = factsById.get(entry.propertyId)
+            return (
+              <li key={entry.propertyId} className="space-y-1 py-4 wrap-anywhere">
+                <h4 className="font-semibold">{entry.propertyName}</h4>
+                {focus === 'style' ? (
+                  <>
+                    <p>
+                      Greeting and signature · {replyVoiceCell(entry, property, true)}
+                    </p>
+                    <p>
+                      Reply language ·{' '}
+                      {entry.language
+                        ? languageCell(entry, property)
+                        : property?.replyLanguage
+                          ? replyLanguageLabel(property.replyLanguage)
+                          : SKIPPED}
+                    </p>
+                  </>
+                ) : (
+                  <p>
+                    {focus === 'alerts'
+                      ? managerCell(entry, property, members)
+                      : aiCell(entry, property, plan, notice)}
+                  </p>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <div className="overflow-x-auto rounded-md border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead scope="col">Property</TableHead>
+                <TableHead scope="col">Public display name</TableHead>
+                <TableHead scope="col">Reply language</TableHead>
+                <TableHead scope="col">Review alerts</TableHead>
+                <TableHead scope="col">AI features</TableHead>
+                <TableHead scope="col">Reply voice</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {plan.properties.map((entry) => {
+                const property = factsById.get(entry.propertyId)
+                return (
+                  <TableRow key={entry.propertyId}>
+                    <TableHead scope="row" className="font-medium">
+                      {entry.propertyName}
+                    </TableHead>
+                    <TableCell className="whitespace-normal">
+                      {displayNameCell(entry, property)}
+                    </TableCell>
+                    <TableCell>{languageCell(entry, property)}</TableCell>
+                    <TableCell className="whitespace-normal">
+                      {managerCell(entry, property, members)}
+                    </TableCell>
+                    <TableCell className="whitespace-normal">
+                      {aiCell(entry, property, plan, notice)}
+                    </TableCell>
+                    <TableCell className="whitespace-normal">
+                      {replyVoiceCell(entry, property)}
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
+        </div>
+      )}
 
-      {consentNeeded ? (
+      {consentNeeded && notice ? (
         <section aria-labelledby="setup-ai-notice-title" className="flex flex-col gap-5">
           <div>
             <h4 id="setup-ai-notice-title" className="font-semibold">
@@ -248,10 +297,10 @@ export function SetupReview({
         <Button
           type="button"
           pending={saving}
-          disabled={nothingToSave || (consentNeeded && !acknowledged)}
+          disabled={nothingToSave || (consentNeeded && (!acknowledged || !notice))}
           onClick={onSave}
         >
-          {consentNeeded ? notice.payload.ctaTemplate : 'Save setup'}
+          {consentNeeded && notice ? notice.payload.ctaTemplate : 'Save setup'}
         </Button>
       </div>
     </section>

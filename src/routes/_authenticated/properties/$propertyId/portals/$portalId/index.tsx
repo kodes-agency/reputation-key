@@ -181,11 +181,12 @@ function PortalResultsTab() {
 
 function PortalPageTab({ actions }: PortalTabActions) {
   const { propertyId, portal, property } = useWorkspaceResources()
-  const { section } = Route.useSearch()
+  const { section, guided } = Route.useSearch()
   const pageReads = usePortalPageReads(propertyId, portal.id)
   return (
     <PortalEditor
       key={portal.id}
+      guided={guided === 'create'}
       requestedSection={section}
       resources={{
         ...pageReads,

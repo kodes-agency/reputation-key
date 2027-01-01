@@ -1,11 +1,12 @@
-// Where "All properties" is, for the section you are in: Reviews and Portals have
+// Where "All properties" is, for the section you are in: Reviews, Setup and Portals have
 // organization-wide views; any other section lands on the property list.
 
-export type OrganisationViewPath = '/inbox' | '/portals' | '/properties'
+export type OrganisationViewPath = '/inbox' | '/portals' | '/properties' | '/setup'
 
 export function organisationViewFor(activeSection: string): OrganisationViewPath {
   if (activeSection === 'inbox' || activeSection === 'reviews') return '/inbox'
   if (activeSection === 'portals') return '/portals'
+  if (activeSection === 'setup') return '/setup'
   return '/properties'
 }
 
@@ -13,6 +14,7 @@ const ORGANISATION_VIEW_PATHS: ReadonlySet<string> = new Set([
   '/inbox',
   '/portals',
   '/properties',
+  '/setup',
 ])
 
 /**

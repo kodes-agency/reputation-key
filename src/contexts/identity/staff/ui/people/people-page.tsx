@@ -18,6 +18,7 @@ import { AddPerson } from './add-person'
 export type PeoplePageProps = Readonly<{
   propertyId: string
   propertyName: string
+  startWithRoles?: boolean
   managers?: ReactNode
   managerIds?: ReadonlySet<string>
   admins?: readonly string[]
@@ -28,6 +29,7 @@ export type PeoplePageProps = Readonly<{
 }>
 
 function PeoplePageBody({
+  startWithRoles = false,
   propertyName,
   managers,
   managerIds,
@@ -38,7 +40,7 @@ function PeoplePageBody({
   onInvite,
 }: PeoplePageProps) {
   const accounts = useStaffAccounts()
-  const [choosing, setChoosing] = useState(false)
+  const [choosing, setChoosing] = useState(startWithRoles)
   const addStaff = accounts?.canInvite
     ? () => {
         setChoosing(false)

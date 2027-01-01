@@ -31,7 +31,7 @@ async function renderSetup(
   googleIssue?: PropertySetupStep['googleIssue'],
   lifecycleState = googleIssue === 'paused' ? 'suspended' : 'active',
 ) {
-  const { provide, queryClient } = await createRouteHarness({
+  const { provide, queryClient, context } = await createRouteHarness({
     role: permissions.includes('invitation.create') ? 'AccountAdmin' : 'PropertyManager',
     capabilities: {
       allowed: [
@@ -68,6 +68,7 @@ async function renderSetup(
       ...(step.key === 'google_linked' && googleIssue ? { googleIssue } : {}),
     })),
   })
+  vi.spyOn(Route, 'useRouteContext').mockReturnValue(context as never)
   vi.spyOn(Route, 'useParams').mockReturnValue({ propertyId: 'a' })
   const component = Route.options.component
   if (!component) throw new Error('Missing setup page')

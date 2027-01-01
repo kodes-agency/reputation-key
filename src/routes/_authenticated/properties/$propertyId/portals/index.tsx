@@ -84,6 +84,7 @@ function PortalListRoute() {
   const newPortal = useNewPortal({
     propertyId,
     propertyName,
+    guided: search.guided === true,
     open: search.new === true && canDo('portal.create'),
     groups,
     portals,

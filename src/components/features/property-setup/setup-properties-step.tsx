@@ -6,6 +6,7 @@ import { RegionError } from '#/components/ui/region-error'
 import { Skeleton } from '#/components/ui/skeleton'
 import {
   aiKeys,
+  inboxKeys,
   portalKeys,
   propertyKeys,
   reviewKeys,
@@ -26,6 +27,8 @@ import {
 } from './run-setup-plan'
 import {
   buildSetupPlan,
+  answersForTask,
+  type SetupFocus,
   initialSetupAnswers,
   type SetupAnswers,
   type SetupPropertyFacts,
@@ -47,23 +50,43 @@ type Props = Readonly<{
   then?: ReactNode
 }>
 
-function writeFnsFrom(fns: PropertySetupFns): SetupWriteFns {
+function writeFnsFrom(
+  fns: PropertySetupFns,
+  facts: readonly SetupPropertyFacts[],
+  focus?: SetupFocus,
+): SetupWriteFns {
   return {
-    enableAi: (input) => fns.enableMerchantAiForProperties({ data: input }),
+    enableAi: (input) =>
+      fns.enableMerchantAiForProperties({
+        data: focus === 'ai' ? { ...input, requireUndecided: true } : input,
+      }),
     deferAi: ({ propertyId }) => fns.deferMerchantAiDecision({ data: { propertyId } }),
     setDisplayName: ({ propertyId, displayName }) =>
       fns.savePropertyPublicDisplayName({ data: { propertyId, displayName } }),
     setLanguage: ({ propertyId, language }) =>
-      fns.updateProperty({ data: { propertyId, defaultReplyLanguage: language } }),
+      fns.updateProperty({
+        data: {
+          propertyId,
+          defaultReplyLanguage: language,
+          ...(focus === 'style' ? { requireUnsetReplyLanguage: true as const } : {}),
+        },
+      }),
     setManagers: async ({ propertyId, managerIds }) => {
-      const state = await fns.listPropertyResponsibleManagers({ data: { propertyId } })
-      // Someone assigned managers since the questions were asked: keep theirs.
-      if (state.assignments.length > 0) return
+      // Compare against the revision the manager actually reviewed, including on retry.
+      let expectedRevision = facts.find(
+        (p) => p.propertyId === propertyId,
+      )?.managerRevision
+      if (expectedRevision === undefined) {
+        const state = await fns.listPropertyResponsibleManagers({ data: { propertyId } })
+        // Keep assignments made during import.
+        if (state.assignments.length > 0) return
+        expectedRevision = state.revision
+      }
       await fns.updatePropertyResponsibleManagers({
         data: {
           propertyId,
           managerUserIds: [...managerIds].sort(),
-          expectedRevision: state.revision,
+          expectedRevision,
         },
       })
     },
@@ -92,6 +115,7 @@ function writeFnsFrom(fns: PropertySetupFns): SetupWriteFns {
 }
 
 function SetupFlow({
+  focus,
   facts,
   members,
   notice,
@@ -101,7 +125,8 @@ function SetupFlow({
 }: Readonly<{
   facts: readonly SetupPropertyFacts[]
   members: ReadonlyMap<string, SetupMember>
-  notice: MerchantAiNoticeDto
+  focus?: SetupFocus | undefined
+  notice: MerchantAiNoticeDto | null
   fns: PropertySetupFns
   viewerUserId: string
   then: ReactNode
@@ -117,14 +142,21 @@ function SetupFlow({
   const [results, setResults] = useState<readonly SetupTaskResult[]>([])
   // One ceremony key for this setup: a retry replays a ceremony that committed.
   const [aiIdempotencyKey] = useState(() => crypto.randomUUID())
-  const plan = useMemo(() => buildSetupPlan(facts, answers), [facts, answers])
-  const writeFns = useMemo(() => writeFnsFrom(fns), [fns])
+  const plan = useMemo(
+    () => buildSetupPlan(facts, answersForTask(answers, focus)),
+    [facts, answers, focus],
+  )
+  const writeFns = useMemo(() => writeFnsFrom(fns, facts, focus), [fns, facts, focus])
 
   const refresh = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: propertyKeys.all }),
+      queryClient.invalidateQueries({ queryKey: inboxKeys.details() }),
       queryClient.invalidateQueries({ queryKey: identityKeys.merchantAiOverview() }),
       ...facts.flatMap((property) => [
+        queryClient.invalidateQueries({
+          queryKey: identityKeys.merchantAiAuthorization(property.propertyId),
+        }),
         queryClient.invalidateQueries({
           queryKey: aiKeys.reviewAnalysisProgress(property.propertyId),
         }),
@@ -143,9 +175,10 @@ function SetupFlow({
     try {
       const failed = new Set(retryOnly?.map((task) => `${task.propertyId}:${task.kind}`))
       const next = await runSetupPlan(plan, writeFns, {
-        acknowledgement: acknowledged
-          ? { noticeVersion: notice.version, noticeDigest: notice.digest }
-          : null,
+        acknowledgement:
+          acknowledged && notice
+            ? { noticeVersion: notice.version, noticeDigest: notice.digest }
+            : null,
         aiIdempotencyKey,
         include: retryOnly
           ? (propertyId, kind) => failed.has(`${propertyId}:${kind}`)
@@ -176,6 +209,7 @@ function SetupFlow({
   if (phase === 'review') {
     return (
       <SetupReview
+        focus={focus}
         plan={plan}
         facts={facts}
         members={members}
@@ -190,6 +224,7 @@ function SetupFlow({
   }
   return (
     <SetupQuestionnaire
+      focus={focus}
       facts={facts}
       members={members}
       notice={notice}
@@ -209,19 +244,22 @@ function SetupFlow({
  * Saving refreshes every cache, and the answers would otherwise disappear
  * under the merchant as the refreshed facts report those steps complete.
  */
-function SetupStepBody({
+export function SetupStepBody({
+  focus,
   ready,
   fns,
   viewerUserId,
   then,
 }: Readonly<{
+  focus?: SetupFocus
   ready: Extract<SetupFactsState, { status: 'ready' }>
   fns: PropertySetupFns
   viewerUserId: string
   then: ReactNode
 }>) {
   const [snapshot] = useState(ready)
-  if (setupQuestionCount(snapshot.facts) === 0) {
+  if (setupQuestionCount(snapshot.facts, focus) === 0) {
+    if (focus) return then
     return (
       <>
         <NothingLeftToAsk />
@@ -231,6 +269,7 @@ function SetupStepBody({
   }
   return (
     <SetupFlow
+      focus={focus}
       facts={snapshot.facts}
       members={snapshot.members}
       notice={snapshot.notice}

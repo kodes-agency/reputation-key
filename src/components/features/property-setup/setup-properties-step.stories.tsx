@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { AuthedRouterDecorator } from '../../../../.storybook/AuthedRouterDecorator'
-import { SetupPropertiesStep } from './setup-properties-step'
+import { replyLibraryFixture } from '../../../contexts/reputation/library/ui/reply-library.stories.fixtures'
+import { SetupPropertiesStep, SetupStepBody } from './setup-properties-step'
 import {
   createSetupFnsFixture,
   STORY_ADMIN,
@@ -502,5 +503,69 @@ export const SeparateSigners: Story = {
         },
       })
     }
+  },
+}
+
+export const GuidedReplyStyle: Story = {
+  args: batchArgs(),
+  render: ({ fns, viewerUserId }) => {
+    const { voice, voiceVersion } = replyLibraryFixture()
+    return (
+      <SetupStepBody
+        focus="style"
+        viewerUserId={viewerUserId}
+        fns={fns}
+        then={<p>Return to guides</p>}
+        ready={{
+          status: 'ready',
+          notice: null,
+          members: new Map(),
+          facts: [
+            {
+              propertyId: BERLIN,
+              propertyName: 'Hotel Berlin Mitte',
+              countryCode: 'DE',
+              publicDisplayName: null,
+              publicDisplayNameConfirmed: false,
+              replyLanguage: null,
+              aiDecided: false,
+              managerIds: [],
+              eligibleManagerIds: [],
+              replyVoiceConfigured: false,
+              replyVoice: voice,
+              replyVoiceVersion: voiceVersion,
+            },
+          ],
+        }}
+      />
+    )
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    const click = async (name: RegExp) =>
+      userEvent.click(await canvas.findByRole('button', { name }))
+    await userEvent.click(canvas.getByRole('radio', { name: /Formal/ }))
+    await click(/^Next/)
+    await click(/^Next/)
+    await userEvent.type(canvas.getByRole('textbox', { name: /^Who signs/ }), 'Marcus')
+    await expect(canvas.getByRole('region', { name: 'Reply preview' })).toHaveTextContent(
+      'Marcus',
+    )
+    await click(/Review answers/)
+    await expect(canvas.getByText('Review and save')).toBeVisible()
+    await expect(canvas.getByText(/Greeting and signature/)).toHaveTextContent(
+      /Formal.*Marcus/,
+    )
+    await click(/Save setup/)
+    await expect(canvas.findByText('Setup saved')).resolves.toBeVisible()
+    await expect(args.fns.updateProperty).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        propertyId: BERLIN,
+        requireUnsetReplyLanguage: true,
+      }),
+    })
+    await expect(args.fns.saveReplyVoice).toHaveBeenCalledTimes(1)
+    await expect(args.fns.enableMerchantAiForProperties).not.toHaveBeenCalled()
+    await expect(args.fns.updatePropertyResponsibleManagers).not.toHaveBeenCalled()
   },
 }
