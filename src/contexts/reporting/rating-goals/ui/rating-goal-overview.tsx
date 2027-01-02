@@ -37,10 +37,10 @@ function RatingGoalPrompt({ onOpen }: Readonly<{ onOpen: () => void }>) {
     <section
       aria-label="Google rating goal"
       data-slot="rating-goal-prompt"
-      className="flex items-center gap-2 rounded-lg border bg-card px-4 py-1 text-sm"
+      className="flex items-center gap-2 rounded-lg border bg-card px-4 py-1 text-sm md:py-3"
     >
       <Target aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-      <Button variant="link" className="px-0" onClick={onOpen}>
+      <Button variant="link" size="inline" touch onClick={onOpen}>
         Set your Google rating goal
       </Button>
     </section>
@@ -63,6 +63,7 @@ export function RatingGoalOverview({
     case 'card':
       return (
         <RatingGoalCardWithRecap
+          overview
           card={view.card}
           propertyId={propertyId}
           timezone={timezone}
@@ -73,6 +74,7 @@ export function RatingGoalOverview({
     case 'outcome':
       return (
         <RatingGoalOutcome
+          quiet
           outcome={view.outcome}
           googleShowsNow={view.googleShowsNow}
           canSetNext={view.canSetNext}

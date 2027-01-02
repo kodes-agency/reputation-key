@@ -108,12 +108,13 @@ export const getFleetOverview =
     })
 
     const entries: FleetEntry[] = projection.rows.map((row) => {
+      const targets = targetCounts.get(row.propertyId)
       const attentionSignals: FleetEntry['attentionSignals'] = {
-        overdue: targetCounts.get(row.propertyId)?.overdueCount ?? 0,
+        overdue: targets?.overdueCount ?? 0,
+        oldestOverdueItemId: targets?.oldestOverdueItemId ?? null,
         itemsToTriage: row.itemsToTriage,
         goalsBehindPace: row.goalsBehindPace,
         escalated: row.escalated,
-        needsAttention: row.needsAttention,
       }
       return {
         propertyId: row.propertyId,

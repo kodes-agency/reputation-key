@@ -15,7 +15,6 @@ import { deleteTestOrganizations } from '#/shared/testing/integration-helpers'
 import { insertLiveReview } from '#/shared/testing/review-tombstone-fixtures'
 import { organizationId, propertyId, reviewId } from '#/shared/domain/ids'
 import { createEligibleReads } from '../reviews/eligible-reads.server'
-import { createServingStats } from '../reviews/serving-stats.server'
 import { eraseReviewSourceContent } from '#/contexts/reputation/content/store.server'
 import { createReviewRepository } from '../reviews/review-repository.server'
 
@@ -34,7 +33,6 @@ let pool: Pool
 const db = getDb()
 const repo = createReviewRepository(db, () => READ_AT, undefined, replyScopeEffects)
 const eligible = createEligibleReads({ reviewRepo: repo, clock: () => READ_AT })
-const stats = createServingStats({ db, clock: () => READ_AT })
 
 async function clean(): Promise<void> {
   await pool.query('DELETE FROM reviews WHERE organization_id = $1', [ORG])
@@ -123,12 +121,6 @@ describe('readers of provider content', () => {
     expect(await find({ ratingMax: 1 })).toEqual([])
   })
 
-  it('recent-review text is the content row text', async () => {
-    const recent = await stats.getRecentReviews(ORG, PROPERTY, 5)
-
-    expect(recent.map((review) => review.text)).toEqual([CONTENT_TEXT])
-  })
-
   it('serves nothing once the content clock has lapsed', async () => {
     await pool.query(
       `UPDATE review_source_contents SET content_expires_at = $2 WHERE review_id = $1`,
@@ -143,7 +135,6 @@ describe('readers of provider content', () => {
     expect(
       await repo.findIdsByContentFilter(ORG, { textQuery: 'pool' }, READ_AT),
     ).toEqual([])
-    expect(await stats.getRecentReviews(ORG, PROPERTY, 5)).toEqual([])
   })
 
   it('serves nothing after the content is erased, and a review without a content row reads as absent', async () => {
@@ -168,7 +159,6 @@ describe('readers of provider content', () => {
     expect(
       await repo.findIdsByContentFilter(ORG, { textQuery: 'pool' }, READ_AT),
     ).toEqual([])
-    expect(await stats.getRecentReviews(ORG, PROPERTY, 5)).toEqual([])
   })
 
   it('a review whose content row is missing is not read', async () => {
@@ -176,6 +166,5 @@ describe('readers of provider content', () => {
 
     expect(await repo.findById(REVIEW, ORG)).toBeNull()
     expect(await repo.findByOrganizationId(ORG)).toEqual([])
-    expect(await stats.getRecentReviews(ORG, PROPERTY, 5)).toEqual([])
   })
 })

@@ -2,7 +2,8 @@
 //
 // Only the property name keeps the link accent: it is the row's one way to open
 // the property. The attention and setup cells are links too, but figures must
-// not turn purple (row 2 of the plan's findings), so those links name their ink.
+// not turn purple, so those links name their ink;
+// what is late or escalated is red.
 import { Link } from '@tanstack/react-router'
 import { Building2, Check, Link2Off } from 'lucide-react'
 import { DotSeparated } from '#/components/ui/dot-separated'
@@ -23,9 +24,9 @@ import {
 } from '../../../../../components/features/property-setup/property-setup-steps'
 import {
   attentionQualifiers,
-  attentionTarget,
   googleLinkNotice,
   type DataState,
+  type PropertyAttention,
   type PropertyComparison,
   type PropertyListRow,
   type PropertySetupProgress,
@@ -154,32 +155,99 @@ export function ReviewsValue({ comparison, fleet }: FigureProps) {
   )
 }
 
+type RowIdentity = Readonly<{ propertyId: string; propertyName: string }>
+
+/**
+ * The late replies' own way in, to the one due first. The Inbox's open queue is
+ * the fallback while no such item is known.
+ */
+function OverdueLink({
+  attention: { overdue, oldestOverdueItemId },
+  propertyId,
+  propertyName,
+}: RowIdentity & Readonly<{ attention: PropertyAttention }>) {
+  const opens = overdue === 1 ? 'open the reply' : 'open the most overdue one'
+  return (
+    <Link
+      to="/properties/$propertyId/reviews"
+      params={{ propertyId }}
+      search={{ queue: 'open', itemId: oldestOverdueItemId ?? undefined }}
+      aria-label={`${overdue} overdue at ${propertyName}: ${opens}`}
+      className={cn(
+        PHONE_LINK_TOUCH,
+        ROW_FIGURE_LINK,
+        'text-xs font-medium text-negative',
+      )}
+    >
+      {overdue} overdue
+    </Link>
+  )
+}
+
+/**
+ * What waits at a Property: the open items, the late replies among them, then the
+ * facts with no page of their own. The links are siblings, so each has its own
+ * tap target and its own name.
+ */
 export function AttentionValue({
   comparison,
   fleet,
   propertyId,
   propertyName,
-}: FigureProps & Readonly<{ propertyId: string; propertyName: string }>) {
+}: FigureProps & RowIdentity) {
   if (!comparison) return fleet === 'loading' ? <Pending className="w-16" /> : null
   const { attention } = comparison
   if (attention.total === 0) {
-    return <span className="text-muted-foreground">Nothing needs attention</span>
+    // Small in the table, as the other words of this column are, so the one line
+    // takes little from the columns beside it.
+    return (
+      <span className="text-muted-foreground @4xl:text-xs @4xl:whitespace-nowrap">
+        Nothing needs attention
+      </span>
+    )
   }
-  const target = attentionTarget(attention)
   const qualifiers = attentionQualifiers(attention)
-  const label = [
-    `${attention.total} need attention at ${propertyName}`,
-    qualifiers.map((qualifier) => qualifier.text).join(', '),
-  ]
-    .filter(Boolean)
-    .join(': ')
-  const content = (
+  const { itemsToTriage } = attention
+  if (itemsToTriage === 0) {
+    // The total is open items plus goals, so only goals are left to name.
+    const goals = qualifiers.map((qualifier) => qualifier.text).join(', ')
+    return (
+      <Link
+        to="/properties/$propertyId/goals"
+        params={{ propertyId }}
+        search={{ view: 'active' }}
+        hash="portal-goals"
+        aria-label={`${goals} at ${propertyName}`}
+        className={cn('text-xs', PHONE_LINK_TOUCH, ROW_FIGURE_LINK)}
+      >
+        {goals}
+      </Link>
+    )
+  }
+  const noun = itemsToTriage === 1 ? 'open item' : 'open items'
+  return (
     <DotSeparated
       items={[
-        <>
-          <span className="font-semibold tabular-nums">{attention.total}</span>
-          <span className="text-muted-foreground @4xl:hidden"> need attention</span>
-        </>,
+        <Link
+          key="open"
+          to="/properties/$propertyId/reviews"
+          params={{ propertyId }}
+          search={{ queue: 'open' }}
+          aria-label={`${itemsToTriage} ${noun} at ${propertyName}`}
+          className={cn(PHONE_LINK_TOUCH, ROW_FIGURE_LINK)}
+        >
+          <span className="font-semibold tabular-nums">{itemsToTriage}</span>
+          {/* The column header names the figure in the table; stacked, the words do. */}
+          <span className="text-muted-foreground @4xl:hidden"> {noun}</span>
+        </Link>,
+        attention.overdue > 0 ? (
+          <OverdueLink
+            key="overdue"
+            attention={attention}
+            propertyId={propertyId}
+            propertyName={propertyName}
+          />
+        ) : null,
         ...qualifiers.map((qualifier) => (
           <span
             key={qualifier.text}
@@ -193,35 +261,6 @@ export function AttentionValue({
         )),
       ]}
     />
-  )
-  const className = cn('inline-flex items-center', PHONE_TOUCH_BOX, ROW_FIGURE_LINK)
-  // Work the fleet counts without a page to open (a rating drop, on a bounded
-  // window): the figure stands, without a link.
-  if (target === null) return content
-  if (target === 'goals') {
-    return (
-      <Link
-        to="/properties/$propertyId/goals"
-        params={{ propertyId }}
-        search={{ view: 'active' }}
-        hash="portal-goals"
-        aria-label={label}
-        className={className}
-      >
-        {content}
-      </Link>
-    )
-  }
-  return (
-    <Link
-      to="/properties/$propertyId/reviews"
-      params={{ propertyId }}
-      search={{ queue: target }}
-      aria-label={label}
-      className={className}
-    >
-      {content}
-    </Link>
   )
 }
 
@@ -275,8 +314,10 @@ export function SetupValue({
   propertyName: string
 }>) {
   if (!setup) return state === 'loading' ? <SetupPending /> : null
-  const { completedCount, stepCount, nextStep } = setup
-  if (nextStep === null) {
+  const { completedCount, stepCount } = setup
+  // An optional step is named only once no required one is open.
+  const step = setup.nextRequiredStep ?? setup.nextStep
+  if (step === null) {
     return (
       <span className="inline-flex items-center gap-1.5 text-muted-foreground">
         <Check className="size-3.5 text-positive" aria-hidden="true" />
@@ -285,9 +326,9 @@ export function SetupValue({
     )
   }
   const next =
-    nextStep.status === 'needs_admin'
+    step.status === 'needs_admin'
       ? 'Waiting on an account admin'
-      : propertySetupStepLabel(nextStep)
+      : propertySetupStepLabel(step)
   const progress = (
     <span className="inline-flex items-center gap-2">
       <Segments done={completedCount} total={stepCount} />
@@ -296,7 +337,7 @@ export function SetupValue({
       </span>
     </span>
   )
-  const target = nextStep.status === 'pending' ? propertySetupStepTarget(nextStep) : null
+  const target = step.status === 'pending' ? propertySetupStepTarget(step) : null
   if (target === null) {
     return (
       <span className="flex flex-col gap-0.5">
@@ -311,7 +352,7 @@ export function SetupValue({
     <Link
       to={target}
       params={{ propertyId }}
-      search={propertySetupStepSearch(nextStep)}
+      search={propertySetupStepSearch(step)}
       aria-label={`Setup ${completedCount} of ${stepCount} at ${propertyName}. Next: ${next}`}
       className={cn(
         'flex flex-col gap-0.5 max-md:min-h-(--control-touch) max-md:justify-center',

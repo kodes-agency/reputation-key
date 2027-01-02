@@ -43,7 +43,7 @@ function Prompt({
       <Target aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
       <p className="min-w-0 flex-1">{text}</p>
       <div className="flex items-center gap-3">
-        <Button asChild size="sm">
+        <Button asChild variant="outline" size="sm">
           <Link
             to="/properties/$propertyId/goals"
             params={{ propertyId }}
@@ -90,10 +90,11 @@ export function PortalGoalOverview({
         />
       )
     case 'card':
-      // the card the Goals page draws, in this slot, with the
-      // check-in above it while one asks.
+      // The Goals page's card in its short form, with the check-in above it
+      // while one advises another number.
       return (
         <PortalGoalCardGoal
+          overview
           goal={view.goal}
           today={view.today}
           propertyId={propertyId}

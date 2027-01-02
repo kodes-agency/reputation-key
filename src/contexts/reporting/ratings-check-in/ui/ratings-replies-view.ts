@@ -19,14 +19,17 @@ import {
   noiseNote,
   percentText,
   shareChangeView,
+  shareText,
   timeChangeView,
   windowText,
   yearOf,
   type ChangeView,
+  aboutHoursText,
 } from './ratings-words'
 
 /** Reply targets have been measured from this month. */
 const REPLY_TARGETS_MEASURED_FROM = 'October 2026'
+const REPLY_TARGETS_MEASURED_FROM_DATE = '2026-10-01'
 
 export type ReplyCellView = Readonly<{
   label: string
@@ -62,17 +65,6 @@ function targetText(minutes: number): string {
   return `${formatNumber(minutes)} ${minutes === 1 ? 'minute' : 'minutes'}`
 }
 
-/** "about 5 hours", "about 2.5 days": a half-way time is an estimate, so it says so. */
-function aboutHoursText(hours: number): string {
-  if (hours < 1) return 'under 1 hour'
-  if (hours < 48) {
-    const rounded = Math.round(hours)
-    return `about ${rounded} ${rounded === 1 ? 'hour' : 'hours'}`
-  }
-  const days = Math.round((hours / 24) * 10) / 10
-  return `about ${formatNumber(days)} days`
-}
-
 function repliedCell(
   now: RatingsReplyFigures,
   before: RatingsReplyFigures | null,
@@ -86,7 +78,7 @@ function repliedCell(
   if (now.reviews < MIN_EVENTS) {
     return {
       label,
-      value: `${now.replied} of ${now.reviews}`,
+      value: shareText(now.replied, now.reviews),
       note: 'too few for a percentage',
       change: null,
       dim: false,
@@ -95,12 +87,10 @@ function repliedCell(
   const earlier =
     before === null || before.reviews === 0
       ? ''
-      : before.reviews < MIN_EVENTS
-        ? ` · ${before.replied} of ${before.reviews} ${when}`
-        : ` · ${percentText(before.replied, before.reviews)} ${when}`
+      : ` · ${shareText(before.replied, before.reviews)} ${when}`
   return {
     label,
-    value: percentText(now.replied, now.reviews),
+    value: shareText(now.replied, now.reviews),
     note: `${now.replied} of ${now.reviews}${earlier}`,
     change: change ? shareChangeView(change) : null,
     dim: false,
@@ -114,6 +104,7 @@ function typicalCell(
 ): ReplyCellView {
   const label = 'Typical reply time'
   const dim = { label, value: '–', change: null, dim: true } as const
+  if (now.reviews === 0) return { ...dim, note: 'No reviews' }
   if (now.replied === 0) return { ...dim, note: 'No replies yet' }
   if (now.medianReplyHours === null) return { ...dim, note: 'Google has not said when' }
   if (now.timedReplies < MIN_EVENTS) {
@@ -141,11 +132,31 @@ function typicalCell(
   }
 }
 
+/**
+ * Why a period has no on-time figure: it may be older than the measuring, or have
+ * nothing to measure. The October words are true only for the first.
+ */
+function notMeasuredCell(periodEndDate: string, reviews: number): ReplyCellView {
+  const cell = { label: 'On time', change: null, dim: true } as const
+  if (periodEndDate < REPLY_TARGETS_MEASURED_FROM_DATE) {
+    return {
+      ...cell,
+      value: 'Not measured yet',
+      note: `Reply targets are measured from ${REPLY_TARGETS_MEASURED_FROM}`,
+    }
+  }
+  const note =
+    reviews === 0 ? 'No replies were due' : 'None of these reviews has a reply target'
+  return { ...cell, value: '–', note }
+}
+
 function onTimeCell(
   onTime: RatingsOnTime,
   before: RatingsOnTime | null,
   targetMinutes: number | null,
   when: string,
+  periodEndDate: string,
+  reviews: number,
 ): ReplyCellView {
   const label = 'On time'
   const target =
@@ -160,13 +171,7 @@ function onTimeCell(
     }
   }
   if (onTime.status === 'not_measured') {
-    return {
-      label,
-      value: 'Not measured yet',
-      note: `Reply targets are measured from ${REPLY_TARGETS_MEASURED_FROM}`,
-      change: null,
-      dim: true,
-    }
+    return notMeasuredCell(periodEndDate, reviews)
   }
   const done = onTime.onTime + onTime.late
   if (done === 0) {
@@ -186,7 +191,7 @@ function onTimeCell(
   const measured = done >= MIN_EVENTS
   return {
     label,
-    value: measured ? percentText(onTime.onTime, done) : `${onTime.onTime} of ${done}`,
+    value: shareText(onTime.onTime, done),
     note: [measured ? `${onTime.onTime} of ${done}` : 'too few for a percentage', target]
       .filter((part) => part !== '')
       .join(' · ')
@@ -197,7 +202,12 @@ function onTimeCell(
 }
 
 function answerOf(figures: RatingsReplyFigures): string {
-  if (figures.reviews === 0) return 'No reviews needed a reply'
+  if (figures.reviews === 0) {
+    // Replies to older reviews can still be counted; "none needed" would deny them.
+    const { onTime } = figures
+    const answered = onTime.status === 'measured' && onTime.onTime + onTime.late > 0
+    return answered ? '' : 'No reviews needed a reply'
+  }
   if (figures.reviews < MIN_EVENTS)
     return `${figures.replied} of ${figures.reviews} replied`
   if (figures.replied === figures.reviews) return `Replied to all ${figures.reviews}`
@@ -261,7 +271,14 @@ export function replyBandView(report: RatingsCheckIn): ReplyBandView {
     cells: [
       repliedCell(current, comparison, change, when),
       typicalCell(current, comparison, when),
-      onTimeCell(current.onTime, comparison?.onTime ?? null, targetMinutes, when),
+      onTimeCell(
+        current.onTime,
+        comparison?.onTime ?? null,
+        targetMinutes,
+        when,
+        report.period.current.endLocalDate,
+        current.reviews,
+      ),
     ],
   }
 }

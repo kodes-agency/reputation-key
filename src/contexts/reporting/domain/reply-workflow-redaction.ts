@@ -5,7 +5,7 @@
 
 import type { DashboardData } from './dashboard-types'
 
-/** Zero the reply metrics and hide per-review reply state without reply.manage. */
+/** Zero the reply metrics without reply.manage. */
 export function hideReplyWorkflowWithoutAuthority(
   canManageReplies: boolean,
   dashboard: DashboardData,
@@ -13,10 +13,11 @@ export function hideReplyWorkflowWithoutAuthority(
   if (canManageReplies) return dashboard
   return {
     ...dashboard,
-    replyPerformance: { replyRate: 0, avgReplyHours: null },
-    recentReviews: dashboard.recentReviews.map((review) => ({
-      ...review,
-      replyStatus: 'none' as const,
-    })),
+    replyPerformance: {
+      reviews: 0,
+      replied: 0,
+      medianReplyHours: null,
+      timedReplies: 0,
+    },
   }
 }

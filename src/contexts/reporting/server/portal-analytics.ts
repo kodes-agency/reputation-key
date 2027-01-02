@@ -70,7 +70,6 @@ export const getPortalLinkTapsFn = createServerFn({ method: 'GET' })
               organizationId: ctx.organizationId,
               propertyId: pid,
               timeRange: '30d',
-              wholeLocalDays: true,
             },
           )
 

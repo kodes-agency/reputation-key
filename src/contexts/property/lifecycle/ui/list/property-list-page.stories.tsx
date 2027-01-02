@@ -82,7 +82,7 @@ const properties: PropertyListProperty[] = [
     address: '1200 Ocean Front Walk, Los Angeles, CA 90291',
     countryCode: 'US',
   }),
-  property('prop-elegance', 'Hotel Elegance', {
+  property('prop-elmwood', 'Hotel Elmwood', {
     address: 'улица „Петко Р. Славейков“ 54, Стара Загора, 6000',
     countryCode: 'BG',
   }),
@@ -91,7 +91,7 @@ const properties: PropertyListProperty[] = [
     countryCode: 'GB',
     googleBindingState: 'unbound',
   }),
-  property('prop-studio', 'Studio Priority', {
+  property('prop-studio', 'Studio Poplar', {
     address: 'ul. "General Gurko" 16, Sofia, 1000',
     countryCode: 'BG',
   }),
@@ -133,6 +133,7 @@ const figures = (
   attention: {
     total: 0,
     overdue: 0,
+    oldestOverdueItemId: null,
     itemsToTriage: 0,
     escalated: 0,
     goalsBehindPace: 0,
@@ -142,13 +143,14 @@ const figures = (
 
 const comparison: ReadonlyMap<string, PropertyComparison> = new Map([
   [
-    'prop-elegance',
+    'prop-elmwood',
     figures(
       3.9,
       260,
       {
-        total: 8,
+        total: 7,
         overdue: 3,
+        oldestOverdueItemId: '30000000-0000-4000-8000-000000000003',
         itemsToTriage: 6,
         escalated: 1,
         goalsBehindPace: 1,
@@ -184,14 +186,28 @@ const nextStep = (
 const progress = (
   completedCount: number,
   next: PropertySetupStep | null,
-): PropertySetupProgress => ({ completedCount, stepCount: 7, nextStep: next })
+): PropertySetupProgress => ({
+  completedCount,
+  stepCount: 7,
+  nextStep: next,
+  nextRequiredStep: null,
+})
+
+/** The next step is one of the required ones. */
+const requires = (
+  completedCount: number,
+  next: PropertySetupStep,
+): PropertySetupProgress => ({
+  ...progress(completedCount, next),
+  nextRequiredStep: next,
+})
 
 const setup: ReadonlyMap<string, PropertySetupProgress> = new Map([
-  ['prop-elegance', progress(6, nextStep('portal_published', 'portals'))],
+  ['prop-elmwood', progress(6, nextStep('portal_published', 'portals'))],
   ['prop-harborline', progress(7, null)],
   ['prop-kodes', progress(5, nextStep('reply_voice', 'replies'))],
-  ['prop-initech', progress(1, nextStep('google_linked', 'google'))],
-  ['prop-studio', progress(4, nextStep('responsible_manager', 'people'))],
+  ['prop-initech', requires(1, nextStep('google_linked', 'google'))],
+  ['prop-studio', requires(4, nextStep('responsible_manager', 'people'))],
   ['prop-globex', progress(7, null)],
 ])
 
@@ -208,6 +224,8 @@ const bodyRows = (canvas: ReturnType<typeof within>) =>
     .getAllByRole('row')
     .filter((row: HTMLElement) => within(row).queryAllByRole('cell').length > 0)
 
+const names = (links: HTMLElement[]) => links.map((link) => link.textContent)
+
 export const Default: Story = {
   args: ready,
   play: playInThemes(async ({ canvasElement }) => {
@@ -220,19 +238,24 @@ export const Default: Story = {
         `/properties/${p.id}`,
       )
     }
-    // Most work first.
-    expect(within(bodyRows(canvas)[0]!).getByText('Hotel Elegance')).toBeVisible()
+    // Most urgent first.
+    expect(within(bodyRows(canvas)[0]!).getByText('Hotel Elmwood')).toBeVisible()
     expect(canvas.getByText('3.9')).toBeVisible()
     // Google never sent numbers for Initech: a dash, named for a screen reader
     // (owner, 2026-10-14: a dash only when no Google numbers ever existed).
     expect(canvas.getByText('No rating from Google yet')).toBeInTheDocument()
     expect(canvas.getByText('No review count from Google yet')).toBeInTheDocument()
-    // The count opens the queue that holds it; overdue is its qualifier, not a part.
+    // The count opens the queue that holds it, and overdue the reply due first.
+    const late = properties[1]!
+    const open = `/properties/${late.id}/reviews?queue=open`
+    expect(
+      canvas.getByRole('link', { name: `6 open items at ${late.name}` }),
+    ).toHaveAttribute('href', open)
     expect(
       canvas.getByRole('link', {
-        name: '8 need attention at Hotel Elegance: 3 overdue, 1 escalated, Portal goal below pace',
+        name: `3 overdue at ${late.name}: open the most overdue one`,
       }),
-    ).toHaveAttribute('href', '/properties/prop-elegance/reviews?queue=open')
+    ).toHaveAttribute('href', `${open}&itemId=30000000-0000-4000-8000-000000000003`)
     expect(
       canvas.getByRole('link', {
         name: 'Setup 1 of 7 at Initech Campus. Next: Link the Google Business Profile',
@@ -255,6 +278,8 @@ export const Default: Story = {
     // The slug and the IANA timezone left the list.
     expect(canvas.queryByText(/Los_Angeles/)).toBeNull()
     expect(canvas.queryByText('harborline', { exact: true })).toBeNull()
+    // Six properties are read at a glance, so there is nothing to search.
+    expect(canvas.queryByRole('searchbox')).toBeNull()
     // The org setup banner is gone; per-property setup carries it.
     expect(canvas.queryByText(/^Setup: \d of \d done$/)).toBeNull()
   }),
@@ -268,9 +293,9 @@ export const GoogleGoalColumn: Story = {
     expect(canvas.getByRole('columnheader', { name: 'Google goal' })).toBeVisible()
     expect(
       canvas.getByRole('link', {
-        name: '4.0 · Below pace: Google rating goal for Hotel Elegance',
+        name: '4.0 · Below pace: Google rating goal for Hotel Elmwood',
       }),
-    ).toHaveAttribute('href', '/properties/prop-elegance/goals/google-rating')
+    ).toHaveAttribute('href', '/properties/prop-elmwood/goals/google-rating')
     expect(
       canvas.getByRole('link', {
         name: '5.0 · Holding: Google rating goal for KODES agency',
@@ -293,12 +318,12 @@ export const GoogleGoalColumnPhone: Story = {
   parameters: { viewport: { defaultViewport: 'mobileStaff' } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const elegance = bodyRows(canvas).find((row: HTMLElement) =>
-      within(row).queryByText('Hotel Elegance'),
+    const elmwood = bodyRows(canvas).find((row: HTMLElement) =>
+      within(row).queryByText('Hotel Elmwood'),
     )!
-    expect(within(elegance).getByText('Google goal:')).toBeInTheDocument()
-    const goal = within(elegance).getByRole('link', {
-      name: '4.0 · Below pace: Google rating goal for Hotel Elegance',
+    expect(within(elmwood).getByText('Google goal:')).toBeInTheDocument()
+    const goal = within(elmwood).getByRole('link', {
+      name: '4.0 · Below pace: Google rating goal for Hotel Elmwood',
     })
     expect(goal).toHaveTextContent('4.0·Below pace')
     expect(goal).toBeVisible()
@@ -335,7 +360,7 @@ export const GoogleGoalLongStatuses: Story = {
     ]),
     setup: new Map([
       ...setup,
-      ['prop-elegance', progress(6, nextStep('rating_goal', 'goals'))],
+      ['prop-elmwood', progress(6, nextStep('rating_goal', 'goals'))],
     ]),
   },
   decorators: [
@@ -349,7 +374,7 @@ export const GoogleGoalLongStatuses: Story = {
     const canvas = within(canvasElement)
     expect(
       canvas.getByRole('link', {
-        name: '4.5 · New reviews too low: Google rating goal for Studio Priority',
+        name: '4.5 · New reviews too low: Google rating goal for Studio Poplar',
       }),
     ).toBeVisible()
     expect(
@@ -360,7 +385,7 @@ export const GoogleGoalLongStatuses: Story = {
     // The setup's next step opens the rating goal wizard on the Goals page.
     expect(
       canvas.getByRole('link', { name: /Next: Set a Google rating goal/ }),
-    ).toHaveAttribute('href', '/properties/prop-elegance/goals?start=rating-goal')
+    ).toHaveAttribute('href', '/properties/prop-elmwood/goals?start=rating-goal')
   },
 }
 
@@ -476,7 +501,7 @@ export const ReverseNeedsAttention: Story = {
     // Nothing waiting first, least set up first among those.
     expect(within(bodyRows(canvas)[0]!).getByText('Initech Campus')).toBeVisible()
     expect(bodyRows(canvas)[0]).toHaveTextContent('Nothing needs attention')
-    expect(within(bodyRows(canvas).at(-1)!).getByText('Hotel Elegance')).toBeVisible()
+    expect(within(bodyRows(canvas).at(-1)!).getByText('Hotel Elmwood')).toBeVisible()
   },
 }
 
@@ -485,6 +510,12 @@ export const ShowNeedsAttention: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const views = within(canvas.getByRole('navigation', { name: 'Which properties' }))
+    expect(names(views.getAllByRole('link'))).toEqual([
+      'All properties6',
+      'Needs attention3',
+      'Setup to finish4',
+      'Google not linked1',
+    ])
     const tab = views.getByRole('link', { name: /Needs attention\s*3/ })
     expect(tab).toHaveAttribute('href', '/properties?show=attention')
     await userEvent.click(tab)
@@ -522,7 +553,7 @@ export const ViewsPreserveSearchAndSort: Story = {
     expect(canvas.getByText(removedProperty.name)).toBeVisible()
     await userEvent.click(setup)
     expect(canvas.getByRole('searchbox')).toHaveValue('hotel')
-    expect(canvas.getByText('Hotel Elegance')).toBeVisible()
+    expect(canvas.getByText('Hotel Elmwood')).toBeVisible()
     expect(bodyRows(canvas)).toHaveLength(1)
     expect(canvas.getByRole('button', { name: /^Rating/ }).closest('th')).toHaveAttribute(
       'aria-sort',
@@ -538,8 +569,13 @@ export const PartialFigures: Story = {
     expect(canvas.getByText('Some figures are unavailable')).toBeVisible()
     expect(canvas.queryByText(/Average rating/)).toBeNull()
     const views = within(canvas.getByRole('navigation', { name: 'Which properties' }))
-    expect(views.getByRole('link', { name: 'Needs attention' })).toBeVisible()
-    expect(views.getByRole('link', { name: 'Setup to finish' })).toBeVisible()
+    // A count not yet known is not zero: those views stay, without a number.
+    expect(names(views.getAllByRole('link'))).toEqual([
+      'All properties6',
+      'Needs attention',
+      'Setup to finish',
+      'Google not linked1',
+    ])
     await userEvent.click(views.getByRole('link', { name: /Google not linked\s*1/ }))
     expect(canvas.getByText('Initech Campus')).toBeVisible()
     expect(bodyRows(canvas)).toHaveLength(1)
@@ -551,13 +587,21 @@ export const SearchByAddress: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     expect(bodyRows(canvas)).toHaveLength(1)
-    expect(canvas.getByText('Hotel Elegance')).toBeVisible()
+    expect(canvas.getByText('Hotel Elmwood')).toBeVisible()
   },
 }
 
 /** The field stops where the URL schema does, instead of resetting on the 101st character. */
 export const SearchStopsAtItsLimit: Story = {
-  args: ready,
+  args: {
+    ...ready,
+    // A list long enough to be searched.
+    properties: [
+      ...properties,
+      property('prop-hillside', 'Hillside Inn'),
+      property('prop-riverside', 'Riverside Lodge'),
+    ],
+  },
   play: async ({ canvasElement }) => {
     const box = within(canvasElement).getByRole('searchbox', {
       name: 'Search properties',
@@ -588,7 +632,7 @@ export const SetupWaitingOnAdmin: Story = {
     ...ready,
     setup: new Map([
       ...setup,
-      ['prop-initech', progress(1, nextStep('google_linked', 'google', 'needs_admin'))],
+      ['prop-initech', requires(1, nextStep('google_linked', 'google', 'needs_admin'))],
     ]),
   },
   decorators: [withRole('PropertyManager')],
@@ -620,7 +664,7 @@ export const SingleProperty: Story = {
   args: { ...ready, properties: [properties[1]!] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    expect(canvas.getByText('Hotel Elegance')).toBeVisible()
+    expect(canvas.getByText('Hotel Elmwood')).toBeVisible()
     expect(canvas.queryByRole('navigation', { name: 'Which properties' })).toBeNull()
     expect(canvas.queryByRole('searchbox', { name: 'Search properties' })).toBeNull()
   },
@@ -737,23 +781,23 @@ async function openRowActions(canvasElement: HTMLElement, name: string) {
 export const RowActions: Story = {
   args: ready,
   play: async ({ canvasElement }) => {
-    const menu = await openRowActions(canvasElement, 'Hotel Elegance')
+    const menu = await openRowActions(canvasElement, 'Hotel Elmwood')
     expect(menu.getByRole('menuitem', { name: 'Open overview' })).toHaveAttribute(
       'href',
-      '/properties/prop-elegance',
+      '/properties/prop-elmwood',
     )
     expect(menu.getByRole('menuitem', { name: 'Reviews' })).toHaveAttribute(
       'href',
-      '/properties/prop-elegance/reviews',
+      '/properties/prop-elmwood/reviews',
     )
     expect(menu.getByRole('menuitem', { name: 'Settings' })).toHaveAttribute(
       'href',
-      '/properties/prop-elegance/settings',
+      '/properties/prop-elmwood/settings',
     )
     // Removal is never done from the list: it opens the danger zone.
     expect(menu.getByRole('menuitem', { name: 'Archive or remove…' })).toHaveAttribute(
       'href',
-      '/properties/prop-elegance/settings/danger',
+      '/properties/prop-elmwood/settings/danger',
     )
   },
 }
@@ -762,7 +806,7 @@ export const RowActionsForPropertyManager: Story = {
   args: ready,
   decorators: [withRole('PropertyManager')],
   play: async ({ canvasElement }) => {
-    const menu = await openRowActions(canvasElement, 'Hotel Elegance')
+    const menu = await openRowActions(canvasElement, 'Hotel Elmwood')
     expect(menu.getByRole('menuitem', { name: 'Settings' })).toBeVisible()
     expect(menu.queryByRole('menuitem', { name: /Archive or remove/ })).toBeNull()
   },

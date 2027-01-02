@@ -107,6 +107,14 @@ export type ReminderSlotReleaseResult =
   /** Completed, closed, already delivered or cancelled, or locked by another writer. */
   | 'skipped'
 
+/** One Property's open Google review targets. */
+export type GoogleReviewTargetCounts = Readonly<{
+  activeCount: number
+  overdueCount: number
+  /** The overdue item that was due first, the lower id on a tie; null when none is. */
+  oldestOverdueItemId: InboxItemId | null
+}>
+
 export type ResponseTargetStore = Readonly<{
   getCycleTarget(
     inboxItemId: InboxItemId,
@@ -141,9 +149,7 @@ export type ResponseTargetStore = Readonly<{
       propertyIds: ReadonlyArray<PropertyId>
       now: Date
     }>,
-  ): Promise<
-    ReadonlyMap<PropertyId, Readonly<{ activeCount: number; overdueCount: number }>>
-  >
+  ): Promise<ReadonlyMap<PropertyId, GoogleReviewTargetCounts>>
   /**
    * The reminder slots due at `now`, with NO lock and no transaction held
    * afterwards: the caller may read Google between this and

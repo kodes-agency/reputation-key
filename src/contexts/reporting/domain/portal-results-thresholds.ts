@@ -4,9 +4,8 @@ import { BUSIEST_TIMES_MIN_SCANS } from './portal-scan-patterns'
 // Two different questions, two different floors:
 //   - is there enough of a sample to show an AVERAGE at all (5 private ratings)
 //   - is there enough of a sample in BOTH periods to compare two averages (10)
-// The Fleet summary's SQL rating-drop count reads the comparison floor too, so
-// the two views cannot drift. Pure and dependency-free: application and
-// infrastructure import from here, never the other way round.
+// Pure and dependency-free: application and infrastructure import from here,
+// never the other way round.
 
 /** Private ratings a period needs before its average is shown. */
 export const PORTAL_AVERAGE_MIN_SAMPLE = 5

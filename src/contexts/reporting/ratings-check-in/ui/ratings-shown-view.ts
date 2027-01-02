@@ -26,9 +26,6 @@ export type ShownBandView = Readonly<{
   comparedLevel: string | null
   /** Under the chart: what is missing, or where the records begin. */
   note: string
-  /** The steps to draw; fewer than two draw a sentence, not a line. */
-  steps: readonly RatingsShownPoint[]
-  recorded: boolean
 }>
 
 const ROUNDING =
@@ -82,8 +79,6 @@ export function shownBandView(report: RatingsCheckIn): ShownBandView {
       change: null,
       comparedLevel: null,
       note: comparisonNote(report),
-      steps: [],
-      recorded: false,
     }
   }
   const moved =
@@ -107,7 +102,5 @@ export function shownBandView(report: RatingsCheckIn): ShownBandView {
     ]
       .filter((part) => part !== '')
       .join(' '),
-    steps,
-    recorded: true,
   }
 }

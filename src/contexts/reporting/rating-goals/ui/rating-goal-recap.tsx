@@ -41,6 +41,8 @@ type Props = Readonly<{
   card: RatingGoalCardView
   propertyId: string
   commands: RatingGoalRecapCommands
+  /** The Overview: no way to raise the pace, and no filled choice. */
+  overview: boolean
 }>
 
 const focusTitle = () => document.getElementById(RATING_GOAL_HEADING_ID)?.focus()
@@ -52,7 +54,11 @@ type Pressed = 'keep' | 'change' | null
  * once answered. The two keep their errors apart, so the banner says the one
  * pressed last, never an older refusal of the other.
  */
-function useRecapCommands({ card, propertyId, commands }: Props) {
+function useRecapCommands({
+  card,
+  propertyId,
+  commands,
+}: Pick<Props, 'card' | 'propertyId' | 'commands'>) {
   const [pressed, setPressed] = useState<Pressed>(null)
   const answered = async () => {
     await commands.onAnswered()
@@ -131,18 +137,21 @@ function RatingGoalRecap(props: Props) {
       sub={words.sub}
       choices={[
         ...keep,
-        ...paceChoice('raise', words.raise, commands.change),
+        ...(props.overview ? [] : paceChoice('raise', words.raise, commands.change)),
         ...paceChoice('ease', words.ease, commands.change),
       ]}
       busy={commands.pending}
       note={words.note}
       error={commands.error}
+      quiet={props.overview}
     />
   )
 }
 
 type CardProps = Readonly<{
   summary?: boolean
+  /** The Overview: the short form also beside a question, asked only to advise a lower pace. */
+  overview?: boolean
   card: RatingGoalCardView
   propertyId: string
   timezone: string
@@ -151,14 +160,23 @@ type CardProps = Readonly<{
   recap?: RatingGoalRecapCommands
 }>
 
+/** A change is advised: the goal is below pace, and its pace can still go down. */
+const advisesEase = ({ status, recap }: RatingGoalCardView): boolean =>
+  status === 'below_pace' && recap !== null && recap.easeToTenths !== null
+
 /**
  * The goal's card, with the Monday check-in above it while one is due and the
- * viewer may change the goal. The same on the Goals page and the
- * Overview.
+ * viewer may change the goal. The Goals page asks every week; the Overview asks
+ * only when it advises a change.
  */
-export function RatingGoalCardWithRecap({ recap, ...props }: CardProps) {
+export function RatingGoalCardWithRecap({
+  recap,
+  overview = false,
+  ...props
+}: CardProps) {
   const { can } = usePermissions()
-  const due = props.card.recap !== null && can('goal.update')
+  const asks = overview ? advisesEase(props.card) : props.card.recap !== null
+  const due = asks && can('goal.update')
   return (
     <GoalWithCheckIn
       checkIn={
@@ -167,11 +185,17 @@ export function RatingGoalCardWithRecap({ recap, ...props }: CardProps) {
             card={props.card}
             propertyId={props.propertyId}
             commands={recap}
+            overview={overview}
           />
         ) : null
       }
     >
-      <RatingGoalCard {...props} />
+      {overview ? (
+        // A card with a question of its own is never short; here the strip has it.
+        <RatingGoalCard {...props} summary card={{ ...props.card, recap: null }} />
+      ) : (
+        <RatingGoalCard {...props} />
+      )}
     </GoalWithCheckIn>
   )
 }

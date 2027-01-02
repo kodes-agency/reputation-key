@@ -5,6 +5,7 @@ import {
   getDashboardDataDto,
   getPortalAnalyticsDto,
   getPortalResultsOverviewDto,
+  overviewRange,
   timeRangePreset,
 } from './contracts'
 
@@ -19,24 +20,43 @@ describe('timeRangePreset', () => {
   })
 })
 
+describe('overviewRange', () => {
+  it.each(['28d', 'all'])('accepts %s', (range) => {
+    expect(overviewRange.parse(range)).toBe(range)
+  })
+
+  it.each(['30d', '7d'])('refuses %s, a window Overview does not read', (range) => {
+    expect(() => overviewRange.parse(range)).toThrow(ZodError)
+  })
+})
+
 describe('getDashboardDataDto', () => {
   it('parses a Property and range, and ignores a stale portalId', () => {
     const result = getDashboardDataDto.parse({
       propertyId: 'a0000000-0000-4000-8000-000000000001',
       portalId: 'b0000000-0000-4000-8000-000000000001',
-      timeRange: '7d',
+      timeRange: 'all',
     })
     expect(result).toEqual({
       propertyId: 'a0000000-0000-4000-8000-000000000001',
-      timeRange: '7d',
+      timeRange: 'all',
     })
   })
 
-  it('defaults the time range', () => {
+  it('defaults to the last 28 days', () => {
     const result = getDashboardDataDto.parse({
       propertyId: 'a0000000-0000-4000-8000-000000000001',
     })
-    expect(result.timeRange).toBe('30d')
+    expect(result.timeRange).toBe('28d')
+  })
+
+  it('refuses a window Overview no longer reads', () => {
+    expect(() =>
+      getDashboardDataDto.parse({
+        propertyId: 'a0000000-0000-4000-8000-000000000001',
+        timeRange: '30d',
+      }),
+    ).toThrow(ZodError)
   })
 
   it('rejects missing propertyId', () => {

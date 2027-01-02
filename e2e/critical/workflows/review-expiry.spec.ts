@@ -83,7 +83,7 @@ test.describe('Critical workflow: review expiry and the report-only purge', () =
     // cycle is missing, so a bare `inbox_items` row could never reach 'closed'.
     // The fresh one is the control for that assertion and carries the same
     // shape so "still open" means the same thing on both.
-    await seedReviewInboxItemWithCycle({
+    const { inboxItemId: freshItemId } = await seedReviewInboxItemWithCycle({
       organizationId: seed.organizationId,
       propertyId,
       reviewId: freshId,
@@ -92,11 +92,6 @@ test.describe('Critical workflow: review expiry and the report-only purge', () =
       organizationId: seed.organizationId,
       propertyId,
       reviewId: expiredId,
-    })
-    const { replyId: expiredReplyId } = await seedApprovedReply({
-      organizationId: seed.organizationId,
-      reviewId: expiredId,
-      text: 'Draft reply on the expired review',
     })
 
     await signIn(page)
@@ -123,11 +118,15 @@ test.describe('Critical workflow: review expiry and the report-only purge', () =
     )
 
     // Dashboard aggregates exclude the expired review's 1★ (fresh is 5★).
-    const { dashboard } = await callServerFnGet<{
+    const { dashboard, awaitingReply } = await callServerFnGet<{
       dashboard: {
         kpis: { avgRating: { value: number }; reviews: { value: number } }
-        recentReviews: ReadonlyArray<{ id: string }>
       }
+      awaitingReply: ReadonlyArray<{
+        inboxItemId: string
+        rating: number | null
+        snippet: string | null
+      }>
     }>(page, {
       file: 'src/contexts/reporting/server/dashboard.ts',
       exportName: 'getPropertyOverviewFn',
@@ -135,7 +134,22 @@ test.describe('Critical workflow: review expiry and the report-only purge', () =
     })
     expect(dashboard.kpis.avgRating.value).toBe(5)
     expect(dashboard.kpis.reviews.value).toBe(1)
-    expect(dashboard.recentReviews.map((r) => r.id)).not.toContain(expiredId)
+    // The expired review still waits for a reply, without its stars or its words.
+    const waiting = (itemId: string) =>
+      awaitingReply.find((row) => row.inboxItemId === itemId)
+    expect(waiting(expiredItemId)).toMatchObject({ rating: null, snippet: null })
+    expect(waiting(freshItemId)).toMatchObject({
+      rating: 5,
+      snippet: 'Fresh review body — still within retention.',
+    })
+
+    // Seeded only now: a review with an approved reply waits for Google, so it
+    // would not be in the list above.
+    const { replyId: expiredReplyId } = await seedApprovedReply({
+      organizationId: seed.organizationId,
+      reviewId: expiredId,
+      text: 'Draft reply on the expired review',
+    })
 
     // Purge through the real worker path. The job has no schedule today
     // (quarantined in the job catalogue); this invokes it on demand.

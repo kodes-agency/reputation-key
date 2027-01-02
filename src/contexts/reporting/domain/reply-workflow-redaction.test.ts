@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { reviewId } from '#/shared/domain/ids'
 import type { DashboardData } from './dashboard-types'
 import { hideReplyWorkflowWithoutAuthority } from './reply-workflow-redaction'
 
@@ -31,28 +30,17 @@ function dashboardWithReplyWorkflow(): DashboardData {
     ratingDistribution: [{ stars: 5, count: 8 }],
     ratingTrend: [{ date: '2026-09-01', avgRating: 4.4 }],
     reviewVolume: [{ date: '2026-09-01', count: 12 }],
-    replyPerformance: { replyRate: 66.67, avgReplyHours: 12 },
-    recentReviews: [
-      {
-        id: reviewId('review-published'),
-        rating: 5,
-        snippet: 'Lovely stay',
-        reviewedAt: COMPUTED_AT,
-        replyStatus: 'published',
-      },
-      {
-        id: reviewId('review-drafted'),
-        rating: 2,
-        snippet: 'Noisy room',
-        reviewedAt: COMPUTED_AT,
-        replyStatus: 'draft',
-      },
-    ],
+    replyPerformance: {
+      reviews: 12,
+      replied: 8,
+      medianReplyHours: 12,
+      timedReplies: 8,
+    },
   }
 }
 
 describe('hideReplyWorkflowWithoutAuthority', () => {
-  it('zeroes reply metrics and hides each review reply state without reply.manage', () => {
+  it('zeroes the reply metrics without reply.manage', () => {
     const dashboard = dashboardWithReplyWorkflow()
     const before = structuredClone(dashboard)
 
@@ -61,11 +49,12 @@ describe('hideReplyWorkflowWithoutAuthority', () => {
     // Everything else, KPIs included, reaches the caller as it was.
     expect(redacted).toEqual({
       ...before,
-      replyPerformance: { replyRate: 0, avgReplyHours: null },
-      recentReviews: before.recentReviews.map((review) => ({
-        ...review,
-        replyStatus: 'none',
-      })),
+      replyPerformance: {
+        reviews: 0,
+        replied: 0,
+        medianReplyHours: null,
+        timedReplies: 0,
+      },
     })
     expect(dashboard).toEqual(before)
   })

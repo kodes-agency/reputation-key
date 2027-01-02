@@ -151,7 +151,7 @@ export type ReportingContextBuildInput = Readonly<{
     InboxPublicApi,
     | 'getGoogleReviewTargetAnalytics'
     | 'getGoogleReviewTargetCountsByProperty'
-    | 'getReviewInboxItemIds'
+    | 'getInboxItems'
   >
   guestResponseIntegrity: GetPortalAnalyticsDeps['responseIntegrity']
 }>

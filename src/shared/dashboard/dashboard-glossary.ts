@@ -20,7 +20,6 @@ export type GlossaryTermKey =
   | 'recurring-issues'
   | 'needs-attention'
   | 'reply-rate'
-  | 'reply-time'
   | 'profile-views'
   | 'updated'
   | 'qualified-scans'
@@ -74,7 +73,7 @@ export const DASHBOARD_GLOSSARY: Readonly<Record<GlossaryTermKey, GlossaryEntry>
   'needs-attention': {
     term: 'Needs attention',
     definition:
-      'Work waiting on you: reviews to triage, replies past their due time, escalated items, a rating that dropped, and portal goals below pace. Reviews from before the day a property’s Inbox starts are left out unless they were edited or reopened, or someone marked them escalated or urgent.',
+      'Work waiting on you: open Inbox items, with overdue replies and escalated items among them, and portal goals below pace. Reviews from before the day a property’s Inbox starts are left out unless they were edited or reopened, or someone marked them escalated or urgent.',
   },
   // A reply written directly on Google counts as much as one sent from RepKey
   // (owner decision, 2026-10-17): Google shows the guest both.
@@ -82,15 +81,6 @@ export const DASHBOARD_GLOSSARY: Readonly<Record<GlossaryTermKey, GlossaryEntry>
     term: 'Reply rate',
     definition:
       'The share of reviews in this period that have a reply on Google, whether it was sent from RepKey or written directly on Google. Each review counts once, and drafts do not count until they are published.',
-  },
-  // Google reports only when a reply was last edited, not when it was first
-  // posted, so that is the time a reply written on Google is measured by.
-  // RepKey's own reply time moves too when an edit sent from RepKey reaches
-  // Google, so the caveat covers any edited reply, not only Google's.
-  'reply-time': {
-    term: 'Average reply time',
-    definition:
-      'How long reviews in this period waited for a reply, on average. Replies written directly on Google count too. If a reply was edited later, the time can run to the edit rather than the first reply, so it can look slower.',
   },
   'profile-views': {
     term: 'Profile views',

@@ -40,14 +40,11 @@ import {
   reviewSourceContents,
   replies,
 } from '#/shared/db/schema'
-import { and, count, avg, eq, gte, gt, lt, desc, isNotNull, sql } from 'drizzle-orm'
+import { and, count, avg, eq, gte, gt, lt, isNotNull, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import { trace } from '#/shared/observability/trace'
 import type { Clock } from '#/shared/domain/clock'
-import type {
-  ReviewServingStats,
-  ServingRecentReviewRow,
-} from './serving-stats.port.server'
+import type { ReviewServingStats } from './serving-stats.port.server'
 import type { OrganizationId, PropertyId } from '#/shared/domain/ids'
 
 /**
@@ -78,19 +75,6 @@ function servingPeriodWhere(
     eq(reviews.propertyId, propertyId),
     gte(reviewSourceContents.reviewedAt, startDate),
     lt(reviewSourceContents.reviewedAt, endDate),
-    contentEligible(now),
-  )
-}
-
-/** Recent-reviews scope: tenant + property + eligibility (no date range). */
-function servingRecentWhere(
-  organizationId: OrganizationId,
-  propertyId: PropertyId,
-  now: Date,
-) {
-  return and(
-    eq(reviews.organizationId, organizationId),
-    eq(reviews.propertyId, propertyId),
     contentEligible(now),
   )
 }
@@ -192,84 +176,6 @@ const headObservation = (organizationId: OrganizationId) =>
     eq(googleReplyObservations.reviewId, reviews.id),
   )
 
-/** A recent review as selected: both columns are nullable in the schema. */
-type RecentReviewSelection = Omit<ServingRecentReviewRow, 'rating' | 'reviewedAt'> &
-  Readonly<{ rating: number | null; reviewedAt: Date | null }>
-
-/**
- * The serving row of a selected recent review. `contentEligible` already
- * requires a rating and a review instant, so every selected row has both; this
- * says so to the type, where a `sql<T>` cast used to. A row without one is not
- * servable content and is left out.
- */
-const servableRecentReview = (row: RecentReviewSelection): ServingRecentReviewRow[] =>
-  row.rating === null || row.reviewedAt === null
-    ? []
-    : [{ ...row, rating: row.rating, reviewedAt: row.reviewedAt }]
-
-type ReplyFiguresRow = Readonly<{
-  totalReviews: number
-  repliedCount: number
-  timedCount: number
-  avgHours: number
-  medianHours: number | null
-  medianTimedCount: number
-}>
-
-/**
- * THE reply read over the serving scope: one pass for the replied count, the
- * mean the Overview rounds and, when asked for, the median the Ratings page
- * shows. The median sorts every timed reply, so the Overview leaves it out.
- */
-async function readReplyFigures(
-  deps: { db: Database; clock: Clock },
-  organizationId: OrganizationId,
-  propertyId: PropertyId,
-  startDate: Date,
-  endDate: Date,
-  withMedian: boolean,
-): Promise<ReplyFiguresRow> {
-  const repKeyReply = publishedRepKeyReply(deps.db, organizationId)
-  const replyAt = sql`COALESCE(${repKeyReply.publishedAt}, ${googleReplyObservations.providerUpdatedAt})`
-  const hours = sql`EXTRACT(EPOCH FROM (${replyAt} - ${reviewSourceContents.reviewedAt})) / 3600`
-  const rows = await deps.db
-    .select({
-      totalReviews: count(),
-      repliedCount: sql<string>`count(*) FILTER (
-        WHERE ${repKeyReply.publishedAt} IS NOT NULL
-          OR ${googleReplyObservationHeads.reviewId} IS NOT NULL
-      )`,
-      timedCount: count(replyAt),
-      avgHours: avg(hours),
-      medianHours: withMedian
-        ? sql<
-            string | null
-          >`percentile_cont(0.5) WITHIN GROUP (ORDER BY (${hours})::double precision) FILTER (WHERE ${hours} >= 0)`
-        : sql<string | null>`NULL`,
-      medianTimedCount: withMedian
-        ? sql<string>`count(*) FILTER (WHERE ${hours} >= 0)`
-        : sql<string>`0`,
-    })
-    .from(reviews)
-    .innerJoin(reviewSourceContents, reviewContentJoin)
-    .leftJoinLateral(repKeyReply, sql`true`)
-    .leftJoin(googleReplyObservationHeads, liveGoogleReplyHead(organizationId))
-    .leftJoin(googleReplyObservations, headObservation(organizationId))
-    // A reply of an expired review is not servable.
-    .where(
-      servingPeriodWhere(organizationId, propertyId, startDate, endDate, deps.clock()),
-    )
-  const row = rows[0]
-  return {
-    totalReviews: Number(row?.totalReviews ?? 0),
-    repliedCount: Number(row?.repliedCount ?? 0),
-    timedCount: Number(row?.timedCount ?? 0),
-    avgHours: Number(row?.avgHours ?? 0),
-    medianHours: row?.medianHours == null ? null : Number(row.medianHours),
-    medianTimedCount: Number(row?.medianTimedCount ?? 0),
-  }
-}
-
 export const createServingStats = (deps: {
   db: Database
   clock: Clock
@@ -361,49 +267,50 @@ export const createServingStats = (deps: {
    * once. A reply's time is RepKey's `published_at` (see
    * `publishedRepKeyReply`), else the time Google reports for the reply (its
    * last edit). A replied review with neither still counts for the rate but
-   * not the average: `observed_at` is when RepKey read Google, which for
-   * history imported later would be far from the reply.
-   */
-  async getReplyPerformance(organizationId, propertyId, startDate, endDate) {
-    return trace('review.servingStats.getReplyPerformance', async () => {
-      const row = await readReplyFigures(
-        deps,
-        organizationId,
-        propertyId,
-        startDate,
-        endDate,
-        false,
-      )
-      return {
-        totalReviews: row.totalReviews,
-        repliedCount: row.repliedCount,
-        avgReplyHours: row.timedCount > 0 ? Math.round(row.avgHours) : null,
-      }
-    })
-  },
-
-  /**
-   * The same scope and the same replied rule as `getReplyPerformance`, with the
-   * typical (median) reply time in place of the whole-hour mean. Only a reply
-   * that came after its review counts toward the time: a reply time before the
-   * review (Google's last edit of a reply written first elsewhere) is not a
-   * response time.
+   * not the time: `observed_at` is when RepKey read Google, which for history
+   * imported later would be far from the reply. The time is the median, so one
+   * very late reply does not move it, and only of replies that came after their
+   * review: a time before it (Google's last edit of a reply written first
+   * elsewhere) is not a response time.
    */
   async getReplyFigures(organizationId, propertyId, startDate, endDate) {
     return trace('review.servingStats.getReplyFigures', async () => {
-      const row = await readReplyFigures(
-        deps,
-        organizationId,
-        propertyId,
-        startDate,
-        endDate,
-        true,
-      )
+      const repKeyReply = publishedRepKeyReply(deps.db, organizationId)
+      const replyAt = sql`COALESCE(${repKeyReply.publishedAt}, ${googleReplyObservations.providerUpdatedAt})`
+      const hours = sql`EXTRACT(EPOCH FROM (${replyAt} - ${reviewSourceContents.reviewedAt})) / 3600`
+      const rows = await deps.db
+        .select({
+          totalReviews: count(),
+          repliedCount: sql<string>`count(*) FILTER (
+            WHERE ${repKeyReply.publishedAt} IS NOT NULL
+              OR ${googleReplyObservationHeads.reviewId} IS NOT NULL
+          )`,
+          medianHours: sql<
+            string | null
+          >`percentile_cont(0.5) WITHIN GROUP (ORDER BY (${hours})::double precision) FILTER (WHERE ${hours} >= 0)`,
+          medianTimedCount: sql<string>`count(*) FILTER (WHERE ${hours} >= 0)`,
+        })
+        .from(reviews)
+        .innerJoin(reviewSourceContents, reviewContentJoin)
+        .leftJoinLateral(repKeyReply, sql`true`)
+        .leftJoin(googleReplyObservationHeads, liveGoogleReplyHead(organizationId))
+        .leftJoin(googleReplyObservations, headObservation(organizationId))
+        // A reply of an expired review is not servable.
+        .where(
+          servingPeriodWhere(
+            organizationId,
+            propertyId,
+            startDate,
+            endDate,
+            deps.clock(),
+          ),
+        )
+      const row = rows[0]
       return {
-        totalReviews: row.totalReviews,
-        repliedCount: row.repliedCount,
-        medianReplyHours: row.medianHours,
-        medianTimedCount: row.medianTimedCount,
+        totalReviews: Number(row?.totalReviews ?? 0),
+        repliedCount: Number(row?.repliedCount ?? 0),
+        medianReplyHours: row?.medianHours == null ? null : Number(row.medianHours),
+        medianTimedCount: Number(row?.medianTimedCount ?? 0),
       }
     })
   },
@@ -480,60 +387,6 @@ export const createServingStats = (deps: {
           ),
         )
       return rows[0]?.date ?? null
-    })
-  },
-
-  async getRecentReviews(organizationId, propertyId, limit) {
-    return trace('review.servingStats.getRecentReviews', async () => {
-      // F138: Replaced O(n) per-row EXISTS subqueries with a single LEFT JOIN.
-      // COALESCE picks the most advanced reply status per review. A reply
-      // Google shows (live observation head) is published whether or not
-      // RepKey sent it, and outranks an open RepKey draft.
-      //
-      // `rating` and `reviewedAt` are the columns themselves. A raw
-      // `sql<Date>` template is a type annotation with no decoder, and the
-      // driver returns a timestamptz as text, so the dashboard was handed
-      // "2026-09-12 11:30:00+03" typed as a Date.
-      const rows = await deps.db
-        .select({
-          id: reviews.id,
-          rating: reviewSourceContents.rating,
-          text: reviewSourceContents.text,
-          reviewedAt: reviewSourceContents.reviewedAt,
-          replyStatus: sql<string>`
-            COALESCE(
-              (SELECT CASE
-                WHEN EXISTS (
-                  SELECT 1 FROM replies
-                  WHERE replies.review_id = reviews.id
-                  AND replies.organization_id = ${organizationId}
-                  AND replies.status = 'published'
-                ) OR EXISTS (
-                  SELECT 1 FROM google_reply_observation_heads
-                  WHERE google_reply_observation_heads.review_id = reviews.id
-                  AND google_reply_observation_heads.organization_id = ${organizationId}
-                  AND google_reply_observation_heads.state = 'live'
-                ) THEN 'published'
-                WHEN EXISTS (
-                  SELECT 1 FROM replies
-                  WHERE replies.review_id = reviews.id
-                  AND replies.organization_id = ${organizationId}
-                  AND replies.status IN ('draft', 'pending_approval', 'approved')
-                  AND replies.text <> ''
-                ) THEN 'draft'
-                ELSE 'none'
-              END),
-              'none'
-            )
-          `.as('reply_status'),
-        })
-        .from(reviews)
-        .innerJoin(reviewSourceContents, reviewContentJoin)
-        .where(servingRecentWhere(organizationId, propertyId, deps.clock()))
-        .orderBy(desc(reviewSourceContents.reviewedAt))
-        .limit(limit)
-
-      return rows.flatMap(servableRecentReview)
     })
   },
 })

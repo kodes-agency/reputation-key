@@ -132,6 +132,9 @@ The owner approved decisions P-1 to P-8 and the smaller calls of the proposal on
    the same, asks whether the code is where customers can see it and links to print
    it (the one shared published Portal's Share tab, else the Portals list). The
    number and the choices are unchanged; it is not a notice.)
+   (Amended 2027-01-02: The Overview slot asks only when a different number is
+   advised. With no number to recommend it shows the goal alone, and the Goals
+   page asks.)
 9. **Stop only.** A goal can be stopped, not paused: resuming would judge the
    paused months. A stopped goal keeps its running month and stays the
    Property's monthly goal until that month closes. Who stopped it and when is
@@ -285,7 +288,10 @@ how the goals are drawn, and nothing else in them.
    number to use, "Keep N" is the one to take. The card under it shows the
    running month and its pill and leaves the month before to the strip. What the
    check-in does is unchanged: nothing is automatic, a refusal is a toast, and
-   Use and Keep send the same commands.
+   Use and Keep send the same commands. (Amended 2027-01-02: On the Overview slot
+   the strip stands only above a goal for which a different number is advised, its
+   three choices are all outlined, and the card under it is the short form, which
+   opens to the running month. The Goals page is unchanged.)
 6. **The setup sheets are one frame.** The set, change and add sheets are the
    Google rating goal's setup frame (`goal-sheet-frame.tsx`: a dialog on a
    desktop, a full-screen sheet on a phone) and its parts (`goal-setup-parts.tsx`):
@@ -432,3 +438,11 @@ The line of a goal with several subjects reads "3 targets · 2 below pace" in pl
 words without a pill, so the decision does not change. The page of such a goal also
 lists each target with its own figure and pill, the ones behind first. Inside each
 state the order is that of the read, so nothing is sorted by count.
+
+## Amended 2027-01-02 — Overview names the goal in its list of next actions
+
+Overview no longer draws the chip "Portal goal below pace", which item 8 of the
+2026-10-19 amendment quotes. "One goal is below pace" ("2 goals are below pace") is an
+action in the Daily brief, with the same way to the Portal goals. Earlier amendments
+that name "the Overview chip" describe the screen as it was then. The rule that says
+when a goal is behind does not change, and the Properties list keeps its words.

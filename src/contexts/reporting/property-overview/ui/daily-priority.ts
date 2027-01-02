@@ -18,21 +18,37 @@ export type ReportStatus =
       latest: string
     }>
 
-// Stay useful when report verification is slow or unavailable. Never let a
-// missing or refused source turn into an assertion that all work is done.
-export function dailyPriority(
+export type DailyAction =
+  | 'report'
+  | 'overdue'
+  | 'escalation'
+  | 'feedback'
+  | 'portal'
+  | 'goal'
+  | 'triage'
+
+/**
+ * Every action that is waiting, the most urgent first. A check that is slow or
+ * unavailable adds none and hides none: the brief says so beside the others.
+ *
+ * The open items are an action of their own only when nothing more specific is
+ * waiting, because the other lines already name items among them. A closed item
+ * that is still marked escalated is never an action.
+ */
+export function dailyActions(
   signals: AttentionSignals,
   blocked: PortalCheck,
   report: ReportStatus,
-) {
-  if (typeof report === 'object') return 'report'
-  if (signals.overdue > 0) return 'overdue'
-  if ((signals.privateFeedback ?? 0) > 0) return 'feedback'
-  if (typeof blocked === 'number' && blocked > 0) return 'portal'
-  if (signals.goalsBehindPace > 0) return 'goal'
-  if (signals.escalated > 0) return 'escalation'
-  if (signals.itemsToTriage > 0) return 'triage'
-  if (signals.ratingDrop) return 'rating'
-  if (report !== 'none') return report
-  return typeof blocked === 'number' ? 'quiet' : blocked
+): readonly DailyAction[] {
+  const waiting: ReadonlyArray<readonly [DailyAction, boolean]> = [
+    ['report', typeof report === 'object'],
+    ['overdue', signals.overdue > 0],
+    ['escalation', signals.escalated > 0],
+    ['feedback', (signals.privateFeedback ?? 0) > 0],
+    ['portal', typeof blocked === 'number' && blocked > 0],
+    ['goal', signals.goalsBehindPace > 0],
+  ]
+  const actions = waiting.flatMap(([action, isWaiting]) => (isWaiting ? [action] : []))
+  if (actions.length > 0) return actions
+  return signals.itemsToTriage > 0 ? ['triage'] : []
 }

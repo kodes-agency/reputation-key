@@ -6,7 +6,6 @@
 import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from 'recharts'
 import { CheckInSection } from '#/components/ui/check-in-section'
 import { CompareKey } from '#/components/ui/compare-key'
-import { READOUT_GRID, ReadoutCell } from '#/components/ui/check-in-parts'
 import {
   ChartTooltip,
   ChartTooltipContent,
@@ -19,7 +18,7 @@ import type { RatingsCheckIn } from '../contracts'
 import { RatingsChange } from './ratings-band-parts'
 import { shownChartModel, type ShownChartModel } from './ratings-shown-chart-model'
 import { shownBandView } from './ratings-shown-view'
-import { reviewsText, starsText, yearOf } from './ratings-words'
+import { yearOf } from './ratings-words'
 
 const config = {
   rating: { label: 'Google shows', color: 'var(--chart-1)' },
@@ -100,7 +99,6 @@ function StepChart({
 export function RatingsShownBand({ report }: Readonly<{ report: RatingsCheckIn }>) {
   const view = shownBandView(report)
   const model = shownChartModel(report)
-  const last = view.steps.at(-1)
   const year = yearOf(report.period.throughLocalDate)
   const { current } = report.period
   const withYear =
@@ -120,18 +118,7 @@ export function RatingsShownBand({ report }: Readonly<{ report: RatingsCheckIn }
             shape="line"
           />
         ) : null}
-        {model === null ? (
-          view.recorded && last ? (
-            <dl className={READOUT_GRID}>
-              <ReadoutCell term="Google shows">
-                {last.rating === null ? '–' : starsText(last.rating)}
-                <small className="block text-xs font-normal text-muted-foreground">
-                  {reviewsText(last.reviewCount)}
-                </small>
-              </ReadoutCell>
-            </dl>
-          ) : null
-        ) : (
+        {model === null ? null : (
           <StepChart model={model} caption="As Google showed it, each time it changed" />
         )}
         {view.change === null || view.comparedLevel === null ? null : (

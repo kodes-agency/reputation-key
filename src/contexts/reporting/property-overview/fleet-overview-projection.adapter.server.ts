@@ -22,7 +22,6 @@ type MainRow = Readonly<{
   has_more: boolean
   items_to_triage: string | number | null
   escalated: string | number | null
-  needs_attention: string | number | null
   total_attention_work: string | number
   lifecycle_active: boolean | null
   google_binding_active: boolean | null
@@ -125,9 +124,6 @@ export const createFleetOverviewProjectionAdapter = (
             LIMIT ${FLEET_PAGE_SIZE}
           ), inbox_attention_items AS MATERIALIZED (
             SELECT inbox_items.property_id::uuid AS property_id,
-              inbox_items.source_type,
-              inbox_items.source_id,
-              inbox_items.status,
               inbox_items.is_escalated,
               inbox_items.escalation_resolved_at
             FROM inbox_items
@@ -135,36 +131,20 @@ export const createFleetOverviewProjectionAdapter = (
               AND inbox_items.property_id IN (
                 SELECT property_id::text FROM scoped
               )
-              AND (
-                inbox_items.status = 'open'
-                OR (
-                  inbox_items.is_escalated = true
-                  AND inbox_items.escalation_resolved_at IS NULL
-                )
-              )
+              AND inbox_items.status = 'open'
               AND NOT ${olderReviewSql('inbox_items')}
           ), inbox_attention AS MATERIALIZED (
             SELECT inbox_attention_items.property_id,
-              count(*) FILTER (
-                WHERE inbox_attention_items.status = 'open'
-              ) AS items_to_triage,
+              count(*) AS items_to_triage,
               count(*) FILTER (
                 WHERE inbox_attention_items.is_escalated = true
                   AND inbox_attention_items.escalation_resolved_at IS NULL
               ) AS escalated
             FROM inbox_attention_items
             GROUP BY inbox_attention_items.property_id
-          ), attention_work AS MATERIALIZED (
-            SELECT property_id, count(*) AS needs_attention
-            FROM (
-              SELECT property_id, source_type::text || ':' || source_id::text
-                AS work_key
-              FROM inbox_attention_items
-            ) work
-            GROUP BY property_id
           ), totals AS MATERIALIZED (
             SELECT coalesce(
-              (SELECT sum(needs_attention) FROM attention_work),
+              (SELECT sum(items_to_triage) FROM inbox_attention),
               0
             ) AS total_attention_work
           )
@@ -175,7 +155,6 @@ export const createFleetOverviewProjectionAdapter = (
             page.timezone,
             coalesce(inbox_attention.items_to_triage, 0) AS items_to_triage,
             coalesce(inbox_attention.escalated, 0) AS escalated,
-            coalesce(attention_work.needs_attention, 0) AS needs_attention,
             (page.lifecycle_state = 'active') AS lifecycle_active,
             (page.google_binding_state = 'active') AS google_binding_active,
             google.review_count AS google_review_count,
@@ -191,7 +170,6 @@ export const createFleetOverviewProjectionAdapter = (
           CROSS JOIN totals
           LEFT JOIN page ON true
           LEFT JOIN inbox_attention USING (property_id)
-          LEFT JOIN attention_work USING (property_id)
           -- Google's own number and count (decision 16), the snapshot at the
           -- Property's current binding epoch, and the active rating goal as
           -- stored: one row each by primary key or the one-active index, for
@@ -250,16 +228,17 @@ export const createFleetOverviewProjectionAdapter = (
     )
 
     const rows: FleetOverviewProjectionRow[] = page.map((row) => {
+      const itemsToTriage = numeric(row.items_to_triage)
+      const goalsBehind = goalsBehindPace.get(row.property_id) ?? 0
       return {
         propertyId: propertyId(row.property_id),
         name: row.name,
         slug: row.slug,
         timezone: row.timezone,
-        itemsToTriage: numeric(row.items_to_triage),
+        itemsToTriage,
         escalated: numeric(row.escalated),
-        goalsBehindPace: goalsBehindPace.get(row.property_id) ?? 0,
-        needsAttention:
-          numeric(row.needs_attention) + (goalsBehindPace.get(row.property_id) ?? 0),
+        goalsBehindPace: goalsBehind,
+        needsAttention: itemsToTriage + goalsBehind,
         google: googleOf(row),
         lifecycleActive: row.lifecycle_active === true,
         ratingGoal: ratingGoalOf(row),

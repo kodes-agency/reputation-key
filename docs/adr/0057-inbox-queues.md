@@ -214,10 +214,9 @@ and open Reviews from before it are listed under "Older".
    and the number of the import notice when it is built, equal Needs reply and All
    open. The menu number counts the part of it that arrived since the person's last
    visit, and Overdue never counts a Review that All open leaves out. The number in
-   the property list still adds a closed item that is marked escalated and a goal
-   behind its pace. Response reports do not split: a late reply to an older Review is
-   still late. The notification bell counts unread notices, not Reviews, and does not
-   change.
+   the property list is this open work plus the goals behind their pace. Response
+   reports do not split: a late reply to an older Review is still late. The
+   notification bell counts unread notices, not Reviews, and does not change.
 9. **A notice that asks for work counts no older Review.** When a member is removed,
    every item they held is released, but `inbox.assignments_released` ("Give them a
    new one") counts only the ones that All open shows, and it is not sent when there
@@ -234,3 +233,12 @@ and open Reviews from before it are listed under "Older".
     start and the texts that name Older stay on screen without effect until their
     code is taken out. A dated line here and one in the change log of
     [the obligations](../obligations.md) then say that the rule is off.
+
+## Note 2027-01-02 — "escalated" on Overview and in the property list is open work
+
+The Escalated queue and its count (decision 3) do not change: they still hold closed
+items whose mark is not resolved. On Overview and in the property list "escalated" now
+means an open item with a mark that is not resolved, so the number is always part of
+the open items. A closed item that is still marked is the last row on Overview, never
+the first action, and the row opens the Escalated queue. The property list does not
+count it: a Property whose only marked item is closed needs no attention.

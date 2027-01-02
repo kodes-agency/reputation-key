@@ -3,6 +3,7 @@
 // The rules for when a change is news (noise) and when a figure shows only its
 // counts live in `#/shared/domain/period/period-change`.
 import {
+  MIN_EVENTS,
   type AverageChange,
   type CountChange,
   type ShareChange,
@@ -35,6 +36,21 @@ export const dayText = (localDate: string): string =>
 
 export const percentText = (part: number, whole: number): string =>
   `${Math.round((part / whole) * 100)}%`
+
+/** "71%", or "2 of 3" while there are too few for a percentage. */
+export const shareText = (part: number, whole: number): string =>
+  whole < MIN_EVENTS ? `${part} of ${whole}` : percentText(part, whole)
+
+/** "about 5 hours", "about 2.5 days": a half-way time is an estimate, so it says so. */
+export function aboutHoursText(hours: number): string {
+  if (hours < 1) return 'under 1 hour'
+  if (hours < 48) {
+    const rounded = Math.round(hours)
+    return `about ${rounded} ${rounded === 1 ? 'hour' : 'hours'}`
+  }
+  const days = Math.round((hours / 24) * 10) / 10
+  return `about ${formatNumber(days)} days`
+}
 
 /** "Nov 3, Nov 9 and Nov 21". */
 export function listText(items: readonly string[]): string {

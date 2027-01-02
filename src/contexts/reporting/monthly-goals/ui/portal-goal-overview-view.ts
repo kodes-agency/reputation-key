@@ -26,8 +26,8 @@ export type OverviewPortalGoalView =
       month: PortalGoalRunningMonth
       /** The Property's local day today. */
       today: string
-      /** The check-in that asks, drawn as the strip above the card; null when none does. */
-      checkIn: Extract<PortalGoalCheckIn, { kind: 'offer' | 'nothing' }> | null
+      /** The check-in that advises another number, drawn as the strip above the card. */
+      checkIn: Extract<PortalGoalCheckIn, { kind: 'offer' }> | null
     }>
 
 type OverviewPortalGoalReads = Readonly<{
@@ -67,8 +67,8 @@ export function overviewPortalGoalView({
         goal,
         month: goal.month,
         today: card.today,
-        checkIn:
-          canChange && checkIn !== null && checkIn.kind !== 'same' ? checkIn : null,
+        // With no other number to advise, only the Goals page asks.
+        checkIn: canChange && checkIn?.kind === 'offer' ? checkIn : null,
       }
     }
     default:

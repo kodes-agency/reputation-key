@@ -17,7 +17,6 @@ import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ArrowRight } from 'lucide-react'
 import { cn } from '#/shared/class-names/utils'
-import { dashboardRangeComparisonLabel } from '#/shared/dashboard/dashboard-range'
 import {
   METRIC_LABEL_CLASS,
   METRIC_TILE_FIGURE_CLASS,
@@ -25,9 +24,11 @@ import {
 import { ROW_LINK_SURFACE } from '#/components/ui/row-link'
 import { DotSeparated } from '#/components/ui/dot-separated'
 
-/** The pulse is the last 30 days against the 30 before; every delta on a tile names that baseline. */
-export const PULSE_COMPARISON_LABEL =
-  dashboardRangeComparisonLabel('30d') ?? 'vs the previous 30 days'
+/**
+ * The pulse is the last 28 whole days against the 28 before; every delta on a
+ * tile names that baseline.
+ */
+export const PULSE_COMPARISON_LABEL = 'vs the 28 days before'
 
 /**
  * Where the tile goes: usually the page that explains its number, but a tile
@@ -65,8 +66,8 @@ type Props = Readonly<{
 }>
 
 /**
- * A tile's caption and the detail after it ("in the last 30 days · Up 12% vs the
- * previous 30 days"), sharing a line when they fit.
+ * A tile's caption and the detail after it ("in the last 28 days · Up 12% vs the
+ * 28 days before"), sharing a line when they fit.
  */
 export function TileCaption({
   caption,
@@ -93,7 +94,7 @@ export function OverviewTile({
       <span className="flex items-center justify-between gap-2">
         <span className={METRIC_LABEL_CLASS}>{label}</span>
         <ArrowRight
-          className="size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+          className="size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 max-md:opacity-100"
           aria-hidden="true"
         />
       </span>

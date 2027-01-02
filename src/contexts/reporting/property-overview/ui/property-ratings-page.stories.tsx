@@ -4,11 +4,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { AuthedRouterDecorator } from '../../../../../.storybook/AuthedRouterDecorator'
+import { textBox } from '../../../../../.storybook/text-box'
 import {
   BUSY,
   BUSY_COMPARING,
   MONTH_AGAINST_SHORTER,
   QUIET,
+  QUIET_COMPARING,
   THIN,
   THIN_COMPARING,
   WITHOUT_REPLIES,
@@ -99,7 +101,22 @@ export const AboutTheNumbers: Story = {
 }
 
 export const CompareOff390: Story = { ...CompareOff, parameters: PHONE_390 }
-export const CompareOff320: Story = { ...CompareOff, parameters: PHONE_320 }
+export const CompareOff320: Story = {
+  parameters: PHONE_320,
+  play: async (context) => {
+    await CompareOff.play?.(context)
+    const canvas = within(context.canvasElement)
+    // A link that stands alone starts where its section's words start.
+    for (const name of ['See portal goals', 'Open reviews from this period']) {
+      const link = canvas.getByRole('link', { name })
+      const section = link.closest('section')
+      expect(textBox(link).left).toBeCloseTo(
+        section?.getBoundingClientRect().left ?? Number.NaN,
+        0,
+      )
+    }
+  },
+}
 
 // A published reply still counts when a manager reopens the review in Inbox.
 export const AllReplied: Story = {
@@ -249,19 +266,87 @@ export const YoungPropertyNoLastYear: Story = {
   },
 }
 
-/** A month with no reviews, replies not measured and nothing recorded. */
+/** No new reviews and nothing recorded: one line, and a longer period to look at. */
 export const Quiet: Story = {
   args: { result: ready(QUIET) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    expect(canvas.getByText('No new reviews in these days')).toBeVisible()
-    expect(canvas.getByText('No reviews needed a reply')).toBeVisible()
-    expect(canvas.getByText('Not measured yet')).toBeVisible()
+    expect(canvas.getAllByText('No new reviews in 28 days')).toHaveLength(1)
+    const longer = canvas.getByRole('link', { name: 'Show last 3 months' })
+    const url = new URL(longer.getAttribute('href') ?? '', document.baseURI)
+    expect(url.pathname).toBe(`/properties/${property.id}/ratings`)
+    expect(url.searchParams.get('period')).toBe('91d')
     expect(canvas.getByText('Not recorded for these dates')).toBeVisible()
+    for (const name of ['New reviews', 'Reviews by stars', 'Replies on Google']) {
+      expect(canvas.queryByRole('heading', { name })).toBeNull()
+    }
   },
 }
 
 export const Quiet320: Story = { ...Quiet, parameters: PHONE_320 }
+
+/** On a phone the rating Google shows is in the first screen, and said once. */
+export const QuietWithRating390: Story = {
+  parameters: PHONE_390,
+  args: {
+    result: ready({
+      ...QUIET,
+      shown: {
+        ...QUIET.shown,
+        steps: [{ atLocalDate: '2026-10-20', rating: 4.4, reviewCount: 398 }],
+      },
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(canvas.getAllByText(/4\.4★/)).toHaveLength(1)
+    const heading = canvas.getByRole('heading', { name: 'Public Google rating' })
+    expect(heading.getBoundingClientRect().top).toBeLessThan(600)
+    expect(canvas.queryByText('Google shows')).toBeNull()
+  },
+}
+
+/** Replies sent in a period without reviews are still counted against the target. */
+export const QuietButAnswered: Story = {
+  args: {
+    result: ready({
+      ...QUIET,
+      replies: {
+        status: 'ready',
+        targetMinutes: 2880,
+        current: {
+          reviews: 0,
+          replied: 0,
+          medianReplyHours: null,
+          timedReplies: 0,
+          onTime: { status: 'measured', onTime: 2, late: 0 },
+        },
+        comparison: null,
+      },
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(canvas.getByRole('heading', { name: 'Replies on Google' })).toBeVisible()
+    expect(canvas.getByText('2 of 2')).toBeVisible()
+    expect(canvas.queryByText('No reviews needed a reply')).toBeNull()
+    expect(canvas.queryByText('No replies yet')).toBeNull()
+  },
+}
+
+/** No new reviews while comparing: each empty figure says its own reason. */
+export const QuietComparing: Story = {
+  args: {
+    result: ready(QUIET_COMPARING),
+    selection: { period: '28d', compare: 'previous' },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(canvas.getByText('Needs at least 5 reviews')).toBeVisible()
+    expect(canvas.getByText('No replies were due')).toBeVisible()
+    expect(canvas.queryByText('Not measured yet')).toBeNull()
+  },
+}
 
 /** The next period is being read: the report stays, dimmed, and says what loads. */
 export const Loading: Story = {

@@ -19,12 +19,14 @@ import { formatNumber } from '#/shared/format/format'
 import { PageShell } from '#/components/layout/page-shell'
 import { PageHeader } from '#/components/layout/page-header'
 import { GlossaryTerm } from '#/components/ui/glossary-term'
+import { offersPropertySearch } from '#/components/ui/property-search'
 import { partitionWorkspaceProperties } from '../property-workspace'
 import type { PropertyListSearch, PropertyListSort } from './property-list-search-schema'
 import { PropertyListRemoved } from './property-list-removed'
 import { PropertyListTabs } from './property-list-summary'
 import { PropertyListTable } from './property-list-table'
 import { PropertyListToolbar } from './property-list-toolbar'
+import { useShownThisVisit } from './use-shown-this-visit'
 import {
   buildPropertyListRows,
   filterPropertyListRows,
@@ -156,6 +158,8 @@ function propertyListModel({
     title: several ? 'All properties' : 'Properties',
     meta: describe(workspace, summary, fleetSummary, setupSummary),
     controls,
+    // A search in the address keeps its field, so it can be read and changed.
+    searchable: offersPropertySearch(workspace.length) || view.q !== '',
     showRemoved,
     tabs: {
       current: showRemoved ? 'removed' : workspace.length ? view.show : null,
@@ -169,8 +173,11 @@ function propertyListModel({
 export function PropertyListPage(props: PropertyListPageProps) {
   const { fleet, setupState, search, onSearchChange } = props
   const canImport = usePermissions().can('property.import_gbp_v2')
-  const { removed, view, visible, total, title, meta, controls, showRemoved, tabs } =
+  const { removed, view, visible, total, title, meta, showRemoved, tabs, ...toolbar } =
     propertyListModel(props)
+  // Clearing the search to type another name must not take the field away.
+  const searchable = useShownThisVisit(toolbar.searchable)
+  const controls = toolbar.controls || searchable
   const update = (patch: Partial<PropertyListSearch>) =>
     onSearchChange(propertyListSearchPatch(search, patch))
   const onSort = (sort: PropertyListSort) =>
@@ -187,7 +194,8 @@ export function PropertyListPage(props: PropertyListPageProps) {
         meta={meta}
         actions={
           canImport ? (
-            <AddActionLink to="/properties/import-google">
+            // Quiet: a Property is imported rarely, and this list is read daily.
+            <AddActionLink to="/properties/import-google" variant="outline">
               Import from Google
             </AddActionLink>
           ) : undefined
@@ -210,6 +218,7 @@ export function PropertyListPage(props: PropertyListPageProps) {
               setup={setupState}
               shown={visible.length}
               total={total}
+              searchable={searchable}
               onChange={update}
             />
           ) : null}

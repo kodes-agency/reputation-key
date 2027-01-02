@@ -15,7 +15,7 @@
 // around its glyph (14px at the 44px touch size below `md`, 8px at 32px from it), so
 // stacked it is pulled out by that much: the dots meet the text's right edge and add
 // no height. Put it in the corner of the first row (`col-start-N row-start-1`) so its
-// box never covers a control below; a cell that spans rows adds `self-start`.
+// box never covers a control below; a cell that spans rows is `actions="spanning"`.
 import { createContext, use, type ComponentProps, type ReactNode } from 'react'
 import { ArrowDown, ArrowDownUp, ArrowUp } from 'lucide-react'
 import {
@@ -102,13 +102,19 @@ const SCROLL = {
   actions: 'px-2 text-right',
 } as const satisfies Recipe
 
+/**
+ * A menu beside several rows stands on the first one. On a phone its box starts where
+ * that row does: the name there is a tap target too, as tall as the menu's trigger.
+ */
+const SPANNING_ACTIONS = 'self-start max-md:mt-0'
+
 /** What marks a row of a list of cards, for the rules that treat the last card. */
 const CARD_SLOT = 'data-table-card'
 
-/** The stacked grid: a flexible first column, then the rest as wide as they are. */
+/** The stacked grid: one column takes the free width, the rest are as wide as they are. */
 const TRACKS = {
   2: 'grid-cols-[minmax(0,1fr)_auto]',
-  3: 'grid-cols-[minmax(0,1fr)_auto_auto]',
+  4: 'grid-cols-[auto_minmax(0,1fr)_auto_auto]',
 } as const
 
 /** What the parts of one table read: resolved once by the table, so no part chooses. */
@@ -301,8 +307,11 @@ export function DataTableRow({ tracks = 2, className, ...props }: RowProps) {
 
 type CellProps = ComponentProps<typeof TableCell> &
   Readonly<{
-    /** The cell holds the row's actions menu: it sits in the corner of a stacked row. */
-    actions?: boolean
+    /**
+     * The cell holds the row's actions menu: it sits in the corner of a stacked row,
+     * centered on the first line of the grid. `spanning` is for a cell with `row-span-*`.
+     */
+    actions?: boolean | 'spanning'
   }>
 
 /**
@@ -314,7 +323,12 @@ export function DataTableCell({ actions = false, className, ...props }: CellProp
   const { recipe } = use(ShellContext)
   return (
     <TableCell
-      className={cn(recipe.cell, actions && recipe.actions, className)}
+      className={cn(
+        recipe.cell,
+        actions && recipe.actions,
+        actions === 'spanning' && SPANNING_ACTIONS,
+        className,
+      )}
       {...props}
     />
   )

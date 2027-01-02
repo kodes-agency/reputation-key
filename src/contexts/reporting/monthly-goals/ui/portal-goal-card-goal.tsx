@@ -37,7 +37,10 @@ import { goalLines, monthName, shownMeasure } from './portal-goal-words'
 type OpenSheet = (intent: PortalGoalSheetIntent) => void
 
 type Props = Readonly<{
+  /** The short form, while there is no month before and no question to keep in sight. */
   summary?: boolean
+  /** The Overview: the short form for every month with a figure, and a quiet question. */
+  overview?: boolean
   goal: PortalGoalOfCard
   /** The Property's local day today. */
   today: string
@@ -268,7 +271,8 @@ export function PortalGoalCardGoal({
   titleAs,
   openSheet,
   checkIn,
-  summary,
+  summary = false,
+  overview = false,
 }: Props) {
   const { can } = usePermissions()
   // Only someone who may change the goal is asked, on a page that can answer.
@@ -277,8 +281,9 @@ export function PortalGoalCardGoal({
   const question = asked !== null && asked.kind !== 'same' ? asked : null
   const sameNumber = asked !== null
   const asking = question !== null
+  const isShort = overview || (summary && !asked && !goal.lastMonth)
   const brief =
-    summary && goal.status === 'active' && !asked && !goal.lastMonth && goal.month
+    isShort && goal.status === 'active' && goal.month
       ? summaryOf(goal.month, propertyId)
       : undefined
   const card = (
@@ -323,6 +328,7 @@ export function PortalGoalCardGoal({
             commands={checkIn.commands}
             onAnswered={checkIn.onAnswered}
             openSheet={openSheet}
+            quiet={overview}
           />
         ) : (
           NO_STRIP
@@ -362,7 +368,11 @@ function summaryOf(month: PortalGoalRunningMonth, propertyId: string) {
     ),
     label: 'Progress and counts',
     action: (
-      <TouchInlineLink to="/properties/$propertyId/goals/portals" params={{ propertyId }}>
+      <TouchInlineLink
+        size="sm"
+        to="/properties/$propertyId/goals/portals"
+        params={{ propertyId }}
+      >
         View goal
       </TouchInlineLink>
     ),

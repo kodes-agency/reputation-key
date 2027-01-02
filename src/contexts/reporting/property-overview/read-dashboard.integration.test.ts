@@ -5,6 +5,7 @@
 import { describe, it, expect } from 'vitest'
 import { organizationId, propertyId } from '#/shared/domain/ids'
 import { setupIntegrationDb } from '#/shared/testing/integration-helpers'
+import { dashboardError } from '../domain/dashboard-errors'
 import { buildTestAuthContext } from '#/shared/testing/fixtures'
 import { createScopedAuthContext } from '#/shared/testing/scoped-auth-context'
 import { getDb } from '#/shared/db'
@@ -14,9 +15,9 @@ import {
   seedDashboardProperty,
   seedDashboardReview,
 } from '../infrastructure/testing/dashboard-fixtures'
+import { getRatingsCheckIn } from '../ratings-check-in/get-ratings-check-in.server'
 import { readDashboard } from './read-dashboard.server'
 
-const MS_PER_DAY = 86_400_000
 const NOW = new Date('2025-06-15T12:00:00.000Z')
 
 const ORG_A = organizationId('org-dashboard-data-a')
@@ -31,12 +32,13 @@ const { getPool } = setupIntegrationDb({
   tables: ['replies', 'reviews', 'properties'],
 })
 
-const last30Days = () => ({
+/** 28 whole days: 18 May to 14 June. 15 June is still running. */
+const last28Days = () => ({
   organizationId: ORG_A,
   propertyId: PROP_A,
-  startDate: new Date(NOW.getTime() - 30 * MS_PER_DAY),
-  endDate: NOW,
-  timeRange: '30d' as const,
+  startDate: new Date('2025-05-18T00:00:00.000Z'),
+  endDate: new Date('2025-06-15T00:00:00.000Z'),
+  timeRange: '28d' as const,
   propertyTimezone: 'UTC',
 })
 
@@ -69,7 +71,7 @@ describe('readDashboard', () => {
       createServingStats({ db: getDb(), clock: () => NOW }),
     )
 
-    const result = await readDashboard(repo, last30Days(), ADMIN)
+    const result = await readDashboard(repo, last28Days(), ADMIN)
 
     expect(result.kpis.reviews).toEqual({ value: 3, priorValue: 1, trend: 200 })
     expect(result.ratingDistribution).toEqual(
@@ -77,20 +79,13 @@ describe('readDashboard', () => {
     )
     expect(result.ratingTrend).toHaveLength(3)
     expect(result.volumeComparison).toEqual({
-      start: '2025-05-16',
-      end: '2025-06-15',
-      priorStart: '2025-04-16',
+      start: '2025-05-18',
+      end: '2025-06-14',
+      priorStart: '2025-04-20',
       prior: [{ date: '2025-05-06', count: 1 }],
     })
     expect(result.reviewVolume.map((point) => point.count)).toEqual([1, 1, 1])
-    expect(result.replyPerformance).toEqual({ replyRate: 66.67, avgReplyHours: 27 })
-    expect(result.recentReviews.map((r) => r.rating)).toEqual([5, 4, 3, 2])
-    expect(result.recentReviews.map((r) => r.replyStatus)).toEqual([
-      'published',
-      'published',
-      'none',
-      'none',
-    ])
+    expect(result.replyPerformance).toMatchObject({ reviews: 3, replied: 2 })
 
     expect(calls).toEqual(
       expect.arrayContaining([
@@ -99,9 +94,27 @@ describe('readDashboard', () => {
         'getRatingTrend',
         'getReviewVolume',
         'getReplyPerformance',
-        'getRecentReviews',
       ]),
     )
+  })
+
+  it('leaves a review from today out of both windows', async () => {
+    await seedActivity()
+    await review(0, 1)
+    const { repo } = recordedDashboardRepo(
+      createServingStats({ db: getDb(), clock: () => NOW }),
+    )
+
+    const result = await readDashboard(repo, last28Days(), ADMIN)
+
+    expect(result.kpis.reviews).toMatchObject({ value: 3, priorValue: 1 })
+    expect(result.ratingDistribution.find(({ stars }) => stars === 1)?.count).toBe(0)
+    expect(result.reviewVolume.map(({ date }) => date)).toEqual([
+      '2025-06-12',
+      '2025-06-13',
+      '2025-06-14',
+    ])
+    expect(result.volumeComparison?.prior).toEqual([{ date: '2025-05-06', count: 1 }])
   })
 
   it('does not present all-time KPI self-comparisons as real trends', async () => {
@@ -112,18 +125,76 @@ describe('readDashboard', () => {
 
     const result = await readDashboard(
       repo,
-      { ...last30Days(), startDate: new Date(0), timeRange: 'all' },
+      { ...last28Days(), startDate: new Date(0), endDate: NOW, timeRange: 'all' },
       ADMIN,
     )
 
     expect(result.kpis.reviews.value).toBe(4)
     expect(result.kpis.reviews.trend).toBeNull()
     expect(result.kpis.avgRating.comparison).toBeNull()
+    expect(result.volumeComparison).toBeUndefined()
+  })
+})
+
+describe('readDashboard reply figures', () => {
+  /** What Ratings says about the replies of its default period, the same 28 days. */
+  const ratingsReplies = async () => {
+    const result = await getRatingsCheckIn({
+      logger: { warn: () => undefined },
+      queryGoalMetric: async () => {
+        throw new Error('The goal read is off')
+      },
+      serving: createServingStats({ db: getDb(), clock: () => NOW }),
+      shownNumbers: { getShownNumberChanges: async () => [] },
+      inbox: {
+        getGoogleReviewTargetAnalytics: async () => {
+          throw dashboardError('forbidden', 'Reply targets are not read here')
+        },
+      },
+      facts: async () => ({ timezone: 'UTC', countryCode: 'US' }),
+      propertyAccess: async () => null,
+      clock: () => NOW,
+    })(
+      {
+        organizationId: ORG_A,
+        propertyId: PROP_A,
+        goalReadEnabled: false,
+        period: '28d',
+        compare: 'off',
+      },
+      ADMIN,
+    )
+    if (result.status !== 'ready') throw new Error('Ratings is ready')
+    if (result.report.replies.status !== 'ready') throw new Error('Replies are shown')
+    const { onTime: _onTime, ...figures } = result.report.replies.current
+    return figures
+  }
+
+  it('are the ones Ratings reads, and one very late reply does not move the time', async () => {
+    await seedProperty()
+    // Ten days late against one hour for the rest: the mean would be 41 hours.
+    for (const [daysBefore, hours] of [1, 1, 1, 1, 1, 240].entries()) {
+      await review(daysBefore + 12, 4, hours)
+    }
+    await review(20, 2)
+    const { repo } = recordedDashboardRepo(
+      createServingStats({ db: getDb(), clock: () => NOW }),
+    )
+
+    const { replyPerformance } = await readDashboard(repo, last28Days(), ADMIN)
+
+    expect(replyPerformance).toEqual({
+      reviews: 7,
+      replied: 6,
+      medianReplyHours: 1,
+      timedReplies: 6,
+    })
+    expect(replyPerformance).toEqual(await ratingsReplies())
   })
 })
 
 describe('readDashboard reply redaction', () => {
-  it('hides reply state from a reader who may not manage replies', async () => {
+  it('hides the reply figures from a reader who may not manage replies', async () => {
     await seedActivity()
     const { repo } = recordedDashboardRepo(
       createServingStats({ db: getDb(), clock: () => NOW }),
@@ -134,10 +205,14 @@ describe('readDashboard reply redaction', () => {
       permissions: [['dashboard.read', 'organization']],
     })
 
-    const result = await readDashboard(repo, last30Days(), readOnly)
+    const result = await readDashboard(repo, last28Days(), readOnly)
 
-    expect(result.replyPerformance).toEqual({ replyRate: 0, avgReplyHours: null })
-    expect(result.recentReviews.every((r) => r.replyStatus === 'none')).toBe(true)
+    expect(result.replyPerformance).toEqual({
+      reviews: 0,
+      replied: 0,
+      medianReplyHours: null,
+      timedReplies: 0,
+    })
     expect(result.kpis.reviews.value).toBe(3)
   })
 })

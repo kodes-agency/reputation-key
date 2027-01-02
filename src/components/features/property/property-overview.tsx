@@ -14,6 +14,7 @@ import { useIsFetching, useQueryClient } from '@tanstack/react-query'
 import { aiKeys, goalKeys, portalKeys } from '#/shared/queries/query-keys'
 import type {
   AttentionSignals,
+  AwaitingReply,
   DashboardData,
   GoogleNumbersView,
 } from '#/contexts/reporting/public-api'
@@ -24,10 +25,7 @@ import { NAV_LABEL } from '#/components/layout/nav-labels'
 import { trailCrumbs } from '#/components/layout/page-identity'
 import { DailyBrief } from '../../../contexts/reporting/property-overview/ui/daily-brief'
 import { refreshBriefDashboard } from '../../../contexts/reporting/property-overview/ui/brief-dashboard'
-import {
-  AttentionBand,
-  type AttentionBandProps,
-} from '../../../contexts/reporting/property-overview/ui/attention-band'
+import type { PortalCheck } from '../../../contexts/reporting/property-overview/ui/daily-priority'
 import { OverviewTile, PULSE_COMPARISON_LABEL, TileCaption } from './overview-tile'
 import {
   OverviewGuestVoiceContent,
@@ -35,7 +33,7 @@ import {
   overviewReport,
   type OverviewGuestVoiceServerFns,
 } from '../../../contexts/ai/guest-voice/ui/overview-guest-voice'
-import { ReviewRow } from '../../../contexts/reporting/property-overview/ui/property-dashboard-review-row'
+import { WaitingReviewRow } from '../../../contexts/reporting/property-overview/ui/property-dashboard-review-row'
 import {
   OverviewProfileViews,
   type OverviewProfileViewsServerFns,
@@ -46,6 +44,10 @@ import { RatingFigure } from '#/components/ui/rating-figure'
 import type { GoogleBindingState } from '../../../contexts/property/lifecycle/ui/property-lifecycle-model'
 import { overviewRatingMissing } from './overview-rating-missing'
 import { replyTimeMissing } from '../../../contexts/reporting/property-overview/ui/reply-time-missing'
+import {
+  aboutHoursText,
+  shareText,
+} from '../../../contexts/reporting/ratings-check-in/ui/ratings-words'
 
 import { reviewPace } from '../../../contexts/reporting/property-overview/ui/review-pace'
 
@@ -70,7 +72,7 @@ export interface PropertyOverviewProps {
   refreshFailed?: boolean
   /** All-time read: the numbers a manager recognises. */
   lifetime: DashboardData
-  /** Last 30 days against the 30 before: the pulse. */
+  /** The last 28 whole days against the 28 before: the pulse. */
   pulse: DashboardData
   /**
    * Google's own rating and review count (decision 16): the Rating tile leads
@@ -78,13 +80,18 @@ export interface PropertyOverviewProps {
    */
   google: GoogleNumbersView | null
   signals: AttentionSignals
-  /** Portals guests cannot use, for the attention band's one portal chip; left out: no chip. */
-  blockedPortals?: AttentionBandProps['blockedPortals']
+  /**
+   * The reviews that have waited longest for a reply, longest wait first. Null for
+   * a reader who may not open the Inbox: the page then says nothing about them.
+   */
+  awaitingReply: readonly AwaitingReply[] | null
+  /** Portals guests cannot use, an action in the Daily brief; left out: none. */
+  blockedPortals?: PortalCheck
   guestVoiceFns: OverviewGuestVoiceServerFns
   profileViewsFns: OverviewProfileViewsServerFns
   /** What is left to set the property up; renders nothing once it is done. */
   setupStrip?: ReactNode
-  /** Goal cards share the same column, in reading order. */
+  /** The goals share one row, in reading order; each may draw nothing. */
   ratingGoal?: ReactNode
   portalGoal?: ReactNode
 }
@@ -137,62 +144,61 @@ function ratingTile(
   )
 }
 
-function reviewsTile(
-  lifetime: DashboardData,
-  pulse: DashboardData,
-  google: GoogleNumbersView | null,
-  propertyId: string,
-) {
-  // Pulse leads here: the all-time count is trivia, the recent count is news.
-  // The all-time count is Google's own where Google sent one, as the Rating
-  // tile's is, so the two tiles never name two totals.
-  const recent = pulse.kpis.reviews.value
-  const allTime = google?.reviewCount ?? lifetime.kpis.reviews.value
+/** The window of the Reviews and Reply rate tiles, in words. */
+const PULSE_CAPTION = 'in the last 28 days'
+
+/**
+ * The property's all-time count: Google's own where Google sent one, as in the
+ * Rating tile. RepKey may hold none of those reviews any more.
+ */
+const allTimeReviews = (google: GoogleNumbersView | null, lifetime: DashboardData) =>
+  google?.reviewCount ?? lifetime.kpis.reviews.value
+
+function reviewsTile(pulse: DashboardData, allTime: number, propertyId: string) {
+  // The recent count is the news, so it prints even when it is 0. The all-time
+  // count stands beside the rating and only decides here whether the property has
+  // any review.
+  const { value: recent, trend } = pulse.kpis.reviews
+  const noneYet = recent === 0 && allTime === 0
 
   return (
     <OverviewTile
       label="Reviews"
-      value={recent === 0 ? null : formatNumber(recent)}
-      context={
-        recent === 0 ? (
-          allTime === 0 ? (
-            'No reviews yet.'
-          ) : (
-            `None in the last 30 days · ${formatNumber(allTime)} all time`
-          )
-        ) : (
-          <TileCaption
-            caption="in the last 30 days"
-            detail={
-              pulse.kpis.reviews.trend === null ? (
-                `${formatNumber(allTime)} all time`
-              ) : (
-                <MetricDelta
-                  value={pulse.kpis.reviews.trend}
-                  unit="percent"
-                  fractionDigits={0}
-                  comparisonLabel={PULSE_COMPARISON_LABEL}
-                />
-              )
-            }
-          />
-        )
-      }
+      value={noneYet ? null : formatNumber(recent)}
+      context={reviewsTileContext(noneYet, trend)}
       link={{ to: '/properties/$propertyId/ratings', params: { propertyId } }}
       linkLabel="Reviews — open Ratings"
     />
   )
 }
 
-function replyTile(pulse: DashboardData, propertyId: string) {
-  const { replyRate } = pulse.replyPerformance
-  const hadReviews = pulse.kpis.reviews.value > 0
+function reviewsTileContext(noneYet: boolean, trend: number | null): ReactNode {
+  if (noneYet) return 'No reviews yet.'
+  if (trend === null) return PULSE_CAPTION
+  return (
+    <TileCaption
+      caption={PULSE_CAPTION}
+      detail={
+        <MetricDelta
+          value={trend}
+          unit="percent"
+          fractionDigits={0}
+          comparisonLabel={PULSE_COMPARISON_LABEL}
+        />
+      }
+    />
+  )
+}
+
+/** Ratings opens on the same 28 days, so the two print the same figures. */
+function replyTile({ replyPerformance }: DashboardData, propertyId: string) {
+  const { reviews, replied } = replyPerformance
 
   return (
     <OverviewTile
       label="Reply rate"
-      value={hadReviews ? `${replyRate}%` : null}
-      context={replyTileContext(hadReviews, pulse.replyPerformance)}
+      value={reviews > 0 ? shareText(replied, reviews) : null}
+      context={replyTileContext(replyPerformance)}
       link={{ to: '/properties/$propertyId/ratings', params: { propertyId } }}
       linkLabel="Reply rate — open Ratings"
     />
@@ -200,41 +206,33 @@ function replyTile(pulse: DashboardData, propertyId: string) {
 }
 
 function replyTileContext(
-  hadReviews: boolean,
   replyPerformance: DashboardData['replyPerformance'],
-): string {
-  const missing = replyTimeMissing(hadReviews, replyPerformance)
-  if (missing === 'no_reviews') return 'No reviews needed a reply in the last 30 days.'
-  if (missing === 'no_replies') return 'in the last 30 days · nothing replied to yet'
-  const { avgReplyHours } = replyPerformance
-  return avgReplyHours === null
-    ? 'in the last 30 days'
-    : `in the last 30 days · typically within ${formatReplyTime(avgReplyHours)}`
+): ReactNode {
+  const missing = replyTimeMissing(replyPerformance)
+  if (missing === 'no_reviews') return `No reviews needed a reply ${PULSE_CAPTION}.`
+  if (missing === 'no_replies')
+    return <TileCaption caption={PULSE_CAPTION} detail="nothing replied to yet" />
+  const { medianReplyHours } = replyPerformance
+  if (missing !== null || medianReplyHours === null) return PULSE_CAPTION
+  return (
+    <TileCaption
+      caption={PULSE_CAPTION}
+      detail={`typically ${aboutHoursText(medianReplyHours)}`}
+    />
+  )
 }
 
-function formatReplyTime(hours: number): string {
-  if (hours < 1) return 'the hour'
-  if (hours < 24) return `${Math.round(hours)}h`
-  const days = hours / 24
-  return `${days < 10 ? days.toFixed(1) : Math.round(days)} days`
-}
-
-function reportLinks(propertyId: string, report: ReturnType<typeof overviewReport>) {
+function reportLink(propertyId: string, report: ReturnType<typeof overviewReport>) {
   if (typeof report !== 'object') return undefined
-  const target = {
-    to: '/properties/$propertyId/guests',
-    params: { propertyId },
-    search: report.search,
-  } as const
-  const label = report.count === 1 ? 'report' : 'reports'
-  return {
-    evidence: <Link {...target}>Check {label}</Link>,
-    action: (
-      <Link {...target}>
-        {report.count} open {label} · {report.title}
-      </Link>
-    ),
-  }
+  return (
+    <Link
+      to="/properties/$propertyId/guests"
+      params={{ propertyId }}
+      search={report.search}
+    >
+      {report.count === 1 ? 'Check report' : 'Check reports'}
+    </Link>
+  )
 }
 
 // A settled Customer voice page stops polling. Its open reports still age
@@ -324,6 +322,52 @@ function briefDate(
   return { previous, label: previous ? `As of ${date}` : date }
 }
 
+function WaitingForReply({
+  reviews,
+  hasReviews,
+  propertyId,
+  timeZone,
+}: Readonly<{
+  reviews: readonly AwaitingReply[]
+  hasReviews: boolean
+  propertyId: string
+  timeZone: string
+}>) {
+  return (
+    <section aria-labelledby="overview-waiting" className="space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="overview-waiting" className="text-lg font-semibold tracking-tight">
+          Waiting for a reply
+        </h2>
+        <Button variant="outline" asChild>
+          <Link to="/inbox" search={{ propertyId }}>
+            All reviews
+          </Link>
+        </Button>
+      </div>
+      {reviews.length === 0 ? (
+        // "New" keeps the sentence true while reviews wait under Older in the Inbox.
+        <p className="text-sm text-muted-foreground">
+          {hasReviews
+            ? 'No new review is waiting for a reply.'
+            : 'No reviews yet. They appear here as soon as Google sends them.'}
+        </p>
+      ) : (
+        <div className="grid grid-cols-1 gap-2 xl:grid-cols-3">
+          {reviews.map((review) => (
+            <WaitingReviewRow
+              key={review.inboxItemId}
+              review={review}
+              propertyId={propertyId}
+              timeZone={timeZone}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
 export function PropertyOverview({
   property,
   propertyId,
@@ -333,6 +377,7 @@ export function PropertyOverview({
   pulse,
   google,
   signals,
+  awaitingReply,
   blockedPortals,
   guestVoiceFns,
   profileViewsFns,
@@ -341,6 +386,7 @@ export function PropertyOverview({
   portalGoal,
 }: PropertyOverviewProps) {
   const pace = reviewPace(pulse)
+  const allTime = allTimeReviews(google, lifetime)
   const reading = useOverviewGuestVoice({ propertyId, serverFns: guestVoiceFns })
   const now = useBriefClock(
     propertyId,
@@ -349,7 +395,6 @@ export function PropertyOverview({
     readStartedAt,
   )
   const report = overviewReport(reading)
-  const links = reportLinks(propertyId, report)
   const { previous, label } = briefDate(
     readStartedAt,
     property.timezone,
@@ -370,12 +415,13 @@ export function PropertyOverview({
 
       <DailyBrief
         propertyId={propertyId}
+        timeZone={property.timezone}
         previous={previous}
         refreshFailed={refreshFailed}
         signals={signals}
         blockedPortals={blockedPortals}
         report={report}
-        evidence={links?.evidence}
+        evidence={reportLink(propertyId, report)}
       />
       {setupStrip}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -385,14 +431,10 @@ export function PropertyOverview({
           </h2>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
             {ratingTile(google, property, propertyId, now)}
-            {reviewsTile(lifetime, pulse, google, propertyId)}
+            {reviewsTile(pulse, allTime, propertyId)}
             {replyTile(pulse, propertyId)}
             <OverviewProfileViews propertyId={propertyId} serverFns={profileViewsFns} />
           </div>
-          <p className="text-sm text-muted-foreground">
-            Last 30 days against the 30 before (profile views: 28 against 28) · the rating
-            is Google’s own.
-          </p>
           {pace && (
             <Suspense fallback={<div className="h-52" aria-hidden="true" />}>
               <ReviewPaceChart rows={pace} />
@@ -403,46 +445,21 @@ export function PropertyOverview({
           <OverviewGuestVoiceContent propertyId={propertyId} reading={reading} />
         </div>
       </div>
-      <div className="grid gap-6 border-t pt-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <AttentionBand
-          propertyId={propertyId}
-          previous={previous}
-          signals={signals}
-          blockedPortals={blockedPortals}
-          reportStatus={typeof report === 'object' ? 'none' : report}
-          reportAction={links?.action}
-        />
-        {(ratingGoal || portalGoal) && (
-          <div className="min-w-0 space-y-4 lg:border-l lg:pl-6">
-            {ratingGoal}
-            {portalGoal}
-          </div>
-        )}
+      {/* Each goal can draw nothing: its slot then takes no column, and with both
+          silent the line above them goes too. */}
+      <div className="hidden gap-4 border-t pt-5 has-[>:not(:empty)]:grid lg:grid-flow-col lg:auto-cols-fr">
+        <div className="min-w-0 empty:hidden">{ratingGoal}</div>
+        <div className="min-w-0 empty:hidden">{portalGoal}</div>
       </div>
 
-      <section aria-labelledby="overview-recent" className="space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <h2 id="overview-recent" className="text-lg font-semibold tracking-tight">
-            Latest reviews
-          </h2>
-          <Button variant="outline" asChild>
-            <Link to="/inbox" search={{ propertyId }}>
-              All reviews
-            </Link>
-          </Button>
-        </div>
-        {lifetime.recentReviews.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            No reviews yet. They appear here as soon as Google sends them.
-          </p>
-        ) : (
-          <div className="grid grid-cols-1 gap-2 xl:grid-cols-3">
-            {lifetime.recentReviews.map((review) => (
-              <ReviewRow key={review.id} review={review} propertyId={propertyId} />
-            ))}
-          </div>
-        )}
-      </section>
+      {awaitingReply && (
+        <WaitingForReply
+          reviews={awaitingReply}
+          hasReviews={allTime > 0}
+          propertyId={propertyId}
+          timeZone={property.timezone}
+        />
+      )}
     </PageShell>
   )
 }
