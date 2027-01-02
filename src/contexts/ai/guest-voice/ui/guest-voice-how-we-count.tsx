@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { Button } from '#/components/ui/button'
 import { ExplainTrigger } from '#/components/ui/explain-trigger'
 import { Popover, PopoverContent } from '#/components/ui/popover'
 import { SectionTitle } from '#/components/ui/section-title'
@@ -14,10 +13,8 @@ export function GuestVoiceHowWeCount({
   const [open, setOpen] = useState(false)
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <ExplainTrigger asChild>
-        <Button type="button" variant="ghost" size="sm">
-          How we count
-        </Button>
+      <ExplainTrigger touch className="text-sm font-medium">
+        How we count
       </ExplainTrigger>
       <PopoverContent
         align="start"

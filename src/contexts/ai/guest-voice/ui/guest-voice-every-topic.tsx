@@ -81,7 +81,8 @@ function TopicCount({
 
 /**
  * Narrow: the icon beside the name and one line of counts and badge. From @3xl: the
- * columns of the header above, the same elements placed in its grid.
+ * columns of the header above, the same elements placed in its grid. There a cell names
+ * its row again, because `row-span` also sets where the row starts.
  */
 function TopicRowCells({ row }: Readonly<{ row: TopicRow }>) {
   const { complaintReviews, praiseReviews, assessment, statistics } = row
@@ -89,7 +90,7 @@ function TopicRowCells({ row }: Readonly<{ row: TopicRow }>) {
   const hiddenWhenNarrow = assessment.status === 'unjudged' && !isNeutralOnly(assessment)
   return (
     <span className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 @3xl:grid-cols-[2fr_1fr_1fr_1fr_1rem] @3xl:gap-3 @3xl:px-2">
-      <span className="col-start-1 row-span-2 row-start-1 flex justify-self-start @3xl:row-span-1">
+      <span className="col-start-1 row-span-2 row-start-1 flex justify-self-start @3xl:row-span-1 @3xl:row-start-1">
         <GuestVoiceTopicIcon topic={row.topic} row />
       </span>
       <span className="col-start-2 row-start-1 min-w-0 font-semibold @3xl:col-start-1 @3xl:pl-12">
@@ -110,7 +111,7 @@ function TopicRowCells({ row }: Readonly<{ row: TopicRow }>) {
         </span>
       </span>
       <ChevronRight
-        className="col-start-3 row-span-2 row-start-1 @3xl:col-start-5 @3xl:row-span-1"
+        className="col-start-3 row-span-2 row-start-1 @3xl:col-start-5 @3xl:row-span-1 @3xl:row-start-1"
         aria-hidden
       />
     </span>

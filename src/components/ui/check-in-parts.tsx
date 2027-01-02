@@ -48,7 +48,8 @@ export function BandDisclosure({
         <CollapsibleTrigger asChild>
           <Button
             variant="link"
-            size="sm"
+            size="inline"
+            touch
             className="[&[data-state=open]>svg]:rotate-180"
           >
             {label}
