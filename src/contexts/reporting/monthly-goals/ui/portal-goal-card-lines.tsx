@@ -6,6 +6,7 @@ import { TONE_INK } from '#/components/ui/tone'
 import { cn } from '#/shared/class-names/utils'
 import { GoalCardActions } from '../../goals/ui/goal-card-frame'
 import { sameNumberWords } from './portal-goal-check-in-view'
+import { PortalGoalMissedTwice } from './portal-goal-missed-twice'
 import type { lastMonthWords } from './portal-goal-running-view'
 import type { PortalGoalSheetIntent } from './portal-goal-sheet-intent'
 
@@ -46,19 +47,26 @@ export function LastMonthLine({
 export function SameNumberLine({
   goal,
   openSheet,
-}: Readonly<{ goal: PortalGoalOfCard; openSheet?: OpenSheet }>) {
+  propertyId,
+}: Readonly<{ goal: PortalGoalOfCard; openSheet?: OpenSheet; propertyId: string }>) {
   if (goal.checkIn?.kind !== 'same') return null
   const words = sameNumberWords(goal.checkIn)
   return (
-    <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
-      <span>{words.text}</span>
-      {openSheet === undefined ? null : (
-        <SheetLink
-          label={words.change}
-          onClick={() => openSheet({ mode: 'change', measure: goal.measure })}
-        />
-      )}
-    </p>
+    <>
+      <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
+        <span>{words.text}</span>
+        {openSheet === undefined ? null : (
+          <SheetLink
+            label={words.change}
+            onClick={() => openSheet({ mode: 'change', measure: goal.measure })}
+          />
+        )}
+      </p>
+      <PortalGoalMissedTwice
+        missedTwice={goal.checkIn.missedTwice}
+        propertyId={propertyId}
+      />
+    </>
   )
 }
 

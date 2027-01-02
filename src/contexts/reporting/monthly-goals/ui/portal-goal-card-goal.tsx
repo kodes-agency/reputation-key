@@ -157,7 +157,9 @@ function MonthColumns({ goal, month, propertyId, openSheet, sameNumber }: Runnin
         <>
           <PortalGoalMonthHeadline month={month} />
           <PortalGoalStopped goal={goal} monthKey={month.key} openSheet={openSheet} />
-          {sameNumber ? <SameNumberLine goal={goal} openSheet={openSheet} /> : null}
+          {sameNumber ? (
+            <SameNumberLine goal={goal} openSheet={openSheet} propertyId={propertyId} />
+          ) : null}
           <PortalGoalMonthRuler month={month} />
         </>
       }
@@ -188,7 +190,9 @@ function UnreadableMonth({
     <CardContent className="flex flex-col gap-4">
       <PortalGoalMonthUnreadable month={month} />
       <PortalGoalStopped goal={goal} monthKey={month.key} openSheet={openSheet} />
-      {sameNumber ? <SameNumberLine goal={goal} openSheet={openSheet} /> : null}
+      {sameNumber ? (
+        <SameNumberLine goal={goal} openSheet={openSheet} propertyId={propertyId} />
+      ) : null}
       <Details propertyId={propertyId} />
     </CardContent>
   )
@@ -238,7 +242,9 @@ function WaitingBody({
   return (
     <CardContent className="flex flex-col gap-4">
       <GoalLines goal={goal} today={today} openSheet={openSheet} />
-      {sameNumber ? <SameNumberLine goal={goal} openSheet={openSheet} /> : null}
+      {sameNumber ? (
+        <SameNumberLine goal={goal} openSheet={openSheet} propertyId={propertyId} />
+      ) : null}
       {last === null ? null : <LastMonthLine words={last} />}
       <Details propertyId={propertyId} />
     </CardContent>

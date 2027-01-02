@@ -419,7 +419,7 @@ export const FocusLeavesTheDimmedReport: Story = {
     const notes = canvas.getByText('About these numbers')
     notes.focus()
     await expect(notes).toHaveFocus()
-    canvas.getByRole('radio', { name: /7 days/ }).click()
+    canvas.getByRole('switch', { name: 'Compare' }).click()
     const period = canvas.getByRole('region', { name: 'Period' })
     await waitFor(() =>
       expect(period).toContainElement(document.activeElement as HTMLElement),
@@ -523,5 +523,13 @@ export const Compact320: Story = {
   play: async ({ canvas }) => {
     const refresh = await canvas.findByRole('button', { name: 'Refresh from Google' })
     await expect(refresh).toHaveClass('max-md:min-w-(--control-touch)')
+    // One control explains the freshness, and the refresh sits on its row.
+    const details = await canvas.findByRole('button', { name: /Google source details/ })
+    await expect(details).toHaveTextContent(/^Updated .+ · (data|checked) through /)
+    await expect(canvas.queryByRole('button', { name: 'What updated means' })).toBeNull()
+    const words = details.getBoundingClientRect()
+    const icon = refresh.getBoundingClientRect()
+    await expect(icon.top).toBeLessThan(words.bottom)
+    await expect(icon.bottom).toBeGreaterThan(words.top)
   },
 }

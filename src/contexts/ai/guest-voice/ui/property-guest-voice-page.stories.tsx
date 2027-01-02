@@ -61,12 +61,9 @@ type Canvas = ReturnType<typeof within>
 const coverageLine = (canvasElement: HTMLElement) =>
   canvasElement.querySelector('[data-slot="guest-voice-coverage"]')
 
-/** The range control the width shows (segments, or a select on a phone), reached by keyboard. */
+/** The range control, reached by keyboard. */
 function focusRange(canvas: Canvas): HTMLElement {
-  const segments = canvas.queryByRole('radiogroup', { name: RANGE_CONTROL_LABEL })
-  const control = segments
-    ? within(segments).getByRole('radio', { name: 'Automatic' })
-    : canvas.getByRole('combobox', { name: RANGE_CONTROL_LABEL })
+  const control = canvas.getByRole('combobox', { name: RANGE_CONTROL_LABEL })
   control.focus()
   return control
 }
@@ -171,7 +168,7 @@ export const AllUnavailable: Story = {
   play: async ({ canvas, canvasElement }) => {
     expect(await canvas.findByText('These comments can’t be assessed')).toBeVisible()
     expect(coverageLine(canvasElement)).toHaveTextContent(
-      '0 of 12 comments assessed · 0 pending · 12 unavailable',
+      '0 of 12 comments assessed · 12 unavailable',
     )
     expect(canvasElement).not.toHaveTextContent(
       /provisional|processing|still (reading|working|analys)/iu,

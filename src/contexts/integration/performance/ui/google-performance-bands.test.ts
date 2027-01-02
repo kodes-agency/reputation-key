@@ -65,6 +65,28 @@ describe('the bands with comparing off', () => {
     expect(markup).not.toContain('Earlier day')
   })
 
+  it('lists the rows largest first, with a weekly rate under one a day', () => {
+    const none = googlePerformanceReportFixture({ comparison: 'no_figures' })
+    const totals: Partial<Record<string, number>> = {
+      website: 14,
+      calls: 30,
+      directions: 64,
+      messages: 0,
+    }
+    const metrics = none.metrics.map((entry) => {
+      const total = totals[entry.key]
+      return total === undefined ? entry : { ...entry, current: { total, days: 28 } }
+    })
+    const markup = html(
+      createElement(GooglePerformanceActionsBand, { report: { ...none, metrics } }),
+    )
+    expect(markup).toContain('about 4 a week')
+    expect(markup).toContain('about 2.3 a day')
+    expect(markup).not.toContain('>1 a day')
+    const names = [...markup.matchAll(/<b [^>]*>([^<]+)<\/b>/g)].map((match) => match[1])
+    expect(names).toEqual(['Directions', 'Calls', 'Website visits'])
+  })
+
   it('shows the shares without before marks', () => {
     const markup = html(createElement(GooglePerformanceDiscoveryBand, { report: off }))
     expect(markup).toContain('How do they find you?')

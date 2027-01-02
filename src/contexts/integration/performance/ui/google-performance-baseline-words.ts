@@ -11,6 +11,7 @@ import { planGooglePerformancePeriod } from '../contracts'
 import {
   googlePerformanceFigures,
   googlePerformanceRangeWords,
+  googlePerformanceRateWords,
   monthWords,
   number,
 } from './google-performance-words'
@@ -189,11 +190,17 @@ function noComparisonHint(
   current: number,
   days: number,
 ): string {
-  const perDay = `${number(current)} views, about ${number(current / Math.max(1, days))} a day.`
-  if (report.comparison.status === 'off') return perDay
+  const rate = googlePerformanceRateWords(current, days)
+  const said = rate === null ? [] : [`${rate.charAt(0).toUpperCase()}${rate.slice(1)}.`]
   if (report.comparison.status === 'failed')
-    return `${perDay} ${googlePerformanceDidNotLoad(report)}, so there is nothing to compare with.`
-  return `${perDay} Google has no figures for ${earlierRange(report)}, so there is nothing to compare with.`
+    said.push(
+      `${googlePerformanceDidNotLoad(report)}, so there is nothing to compare with.`,
+    )
+  else if (report.comparison.status !== 'off')
+    said.push(
+      `Google has no figures for ${earlierRange(report)}, so there is nothing to compare with.`,
+    )
+  return said.join(' ')
 }
 
 export function googlePerformanceViewsHint(

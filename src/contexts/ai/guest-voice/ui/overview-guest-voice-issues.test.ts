@@ -327,13 +327,13 @@ describe('Overview’s row while comments are still being assessed', () => {
     expect(HELD.status).toBe('ready')
     expect(overviewGuestVoiceModel(HELD).complaint).not.toBeNull()
     const held = rowText(HELD)
-    expect(held).toContain('10 of 13 comments assessed · 3 pending · 0 unavailable')
+    expect(held).toContain('10 of 13 comments assessed · 3 pending')
     expect(held).toContain(
       'Provisional: 3 comments are still being assessed, so what’s shown may change.',
     )
     expect(held).toContain('Complaints')
     const settled = rowText(SETTLED)
-    expect(settled).toContain('13 of 13 comments assessed · 0 pending · 0 unavailable')
+    expect(settled).toContain('13 of 13 comments assessed')
     expect(settled).toContain('Complaints')
     expect(settled).not.toMatch(LABEL)
   })

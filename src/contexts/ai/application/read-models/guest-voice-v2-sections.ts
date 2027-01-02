@@ -32,6 +32,7 @@ import {
   type GuestVoiceReview,
   type Sense,
 } from '../../guest-voice/guest-voice-v2-facts.contracts'
+import { objectLabel } from '../../guest-voice/guest-voice-labels.contracts'
 import { ratingCountsOf } from '../aspect-review-evidence'
 import { causeCounts } from './guest-voice-v2-causes'
 import {
@@ -269,24 +270,27 @@ export function issueCauseRows(
   return tally === undefined ? [] : interactiveCauseRows(tally, topic, limit)
 }
 
-/** Never an issue id (ids are UUIDs): the stand-in for mentions no known issue holds. */
+/** Never an issue id (ids are UUIDs): the stand-in for mentions no named issue holds. */
 const UNASSIGNED_ISSUE = ''
 
 /**
- * The reviews that name a topic in one sense through no known issue, shaped as one
- * issue's tally so they obey the same cause rule as every issue.
+ * The reviews that name a topic in one sense through no known or no nameable issue,
+ * shaped as one issue's tally so they obey the same cause rule as every issue.
  */
 function unassignedTally(
   input: SectionInput,
   topic: ReviewTopicV3,
   sense: Sense,
+  unnamed: ReadonlySet<string>,
 ): IssueTally | null {
   const reviews: GuestVoiceReview[] = []
   for (const review of input.current) {
     const mentions = review.mentions.flatMap((m) =>
       m.topic === topic &&
       senseOf(m.polarity) === sense &&
-      (m.issueGroupId === null || !input.groups.has(m.issueGroupId))
+      (m.issueGroupId === null ||
+        !input.groups.has(m.issueGroupId) ||
+        unnamed.has(m.issueGroupId))
         ? [{ ...m, issueGroupId: UNASSIGNED_ISSUE }]
         : [],
     )
@@ -300,8 +304,9 @@ function unassignedTally(
 /**
  * A topic's issues in one sense for its detail: each issue's name (never a cause), its
  * distinct reviews and its cause rows, the most supported issue first. Hidden issues are
- * included. Mentions without a known issue form one row under the fixed topic label,
- * placed by its support and last on a tie.
+ * included. Mentions without a known issue, or of an issue with neither a manager's name
+ * nor a reviewed object word (only a running number would tell it apart), form one row
+ * under the fixed topic label, always last.
  */
 export function topicIssueRows(
   context: Readonly<{
@@ -317,12 +322,18 @@ export function topicIssueRows(
     source: 'automatic',
   }
   const rows: GuestVoiceTopicIssueRow[] = []
+  const unnamed = new Set<string>()
   for (const tally of context.counted.issues.values()) {
     const group = context.sections.groups.get(tally.groupId)
     if (tally.sense !== sense || group?.topic !== topic) continue
+    const name = context.issueLabels.get(issueSenseKey(group.id, sense))?.name
+    if (name?.source !== 'manager' && objectLabel(topic, group.canonicalThing) === null) {
+      unnamed.add(group.id)
+      continue
+    }
     rows.push({
       issueId: group.id,
-      name: context.issueLabels.get(issueSenseKey(group.id, sense))?.name ?? fixed,
+      name: name ?? fixed,
       reviewCount: tally.reviews.length,
       causeRows: interactiveCauseRows(tally, topic),
     })
@@ -332,7 +343,7 @@ export function topicIssueRows(
       right.reviewCount - left.reviewCount ||
       byIssueIdThen(left.issueId ?? '', right.issueId ?? ''),
   )
-  const unassigned = unassignedTally(context.sections, topic, sense)
+  const unassigned = unassignedTally(context.sections, topic, sense, unnamed)
   if (unassigned === null) return rows
   const row: GuestVoiceTopicIssueRow = {
     issueId: null,
@@ -340,8 +351,7 @@ export function topicIssueRows(
     reviewCount: unassigned.reviews.length,
     causeRows: interactiveCauseRows(unassigned, topic),
   }
-  const at = rows.findIndex((r) => r.reviewCount < row.reviewCount)
-  return at < 0 ? [...rows, row] : [...rows.slice(0, at), row, ...rows.slice(at)]
+  return [...rows, row]
 }
 
 /** All topics, lowest assessed happy share first; unjudged last, taxonomy order breaks ties. */

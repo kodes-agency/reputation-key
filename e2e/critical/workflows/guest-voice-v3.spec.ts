@@ -86,7 +86,7 @@ const LATE_URGENT_REVIEW = 12
 function allFourReviews(page: Page) {
   return page
     .getByRole('dialog')
-    .getByRole('link', { name: /Open in Reviews Inbox.*all 4 reviews/u })
+    .getByRole('link', { name: 'View 4 reviews in Inbox' })
     .first()
 }
 
@@ -411,7 +411,7 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
       })
     const footer = page.getByRole('dialog').locator('[data-slot="sheet-footer"]')
     const action = footer.getByRole('link', {
-      name: /Open in Reviews Inbox.*all 4 reviews/u,
+      name: 'View 4 reviews in Inbox',
     })
     await expect(action.locator('svg')).toHaveAttribute('stroke', 'currentColor')
     await clickWhenReady(action)
@@ -480,7 +480,8 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
     await page.getByRole('link', { name: 'Back to Customer voice' }).click()
     await expect(page.getByRole('dialog').getByText('What guests liked')).toBeVisible()
     await page.keyboard.press('Escape')
-    await page.getByRole('radio', { name: '30 days', exact: true }).click()
+    await page.getByRole('combobox', { name: 'Time range' }).click()
+    await page.getByRole('option', { name: '30 days', exact: true }).click()
     await expect(page).toHaveURL(/range=30d/u)
     await expect(page).not.toHaveURL(/detail=/u)
     await page.goto(
@@ -653,7 +654,7 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
     await page.goto(concern)
     await expect(detail.getByText(/health/iu).first()).toBeVisible({ timeout: 20_000 })
     await clickWhenReady(
-      detail.getByRole('link', { name: /Open in Reviews Inbox.*1 review/u }).first(),
+      detail.getByRole('link', { name: 'View 1 review in Inbox' }).first(),
     )
     await expect(
       page.getByRole('heading', { name: 'Matching reviews · 1' }),

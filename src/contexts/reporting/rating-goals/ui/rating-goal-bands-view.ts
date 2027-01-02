@@ -97,8 +97,8 @@ function notRisen(detail: Detail, start: number, shown: number): BandWords {
   return {
     title: RISING,
     icon: 'up',
-    answer: 'Not on Google yet',
-    hint: `Google still shows ${tenthsText(shown)}.${next === null ? '' : ` ${next}`}`,
+    answer: `Not yet. Google still shows ${tenthsText(shown)}`,
+    hint: next,
     tone: detail.status === 'below_pace' ? 'warn' : 'neutral',
   }
 }

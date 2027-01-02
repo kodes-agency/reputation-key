@@ -77,7 +77,7 @@ const subjectNamesQuery = (propertyId: string) =>
 
 export const Route = createFileRoute('/_authenticated/properties/$propertyId/goals/')({
   staticData: {
-    page: { title: 'Goals', tier: 'dashboard', under: 'property', loading: 'cards' },
+    page: { title: 'Goals', tier: 'standard', under: 'property', loading: 'cards' },
   },
   beforeLoad: ({ context }) => {
     const { role } = context
@@ -146,26 +146,18 @@ function GoalsRoute() {
     )
 
   return (
-    <PageShell tier="dashboard">
+    <PageShell tier="standard">
       <PageHeader
         title={calendar.title}
         meta={calendar.meta}
         actions={
-          <>
-            {canDo('goal.update') ? (
-              <PortalGoalResultsLinks
-                header
-                propertyId={propertyId}
-                programs={data.programs}
-              />
-            ) : null}
-            {canDo('goal.create') ? (
-              <PortalGoalAddDoor
-                propertyId={propertyId}
-                focusTitle={focusPortalGoalCardTitle}
-              />
-            ) : null}
-          </>
+          canDo('goal.update') ? (
+            <PortalGoalResultsLinks
+              header
+              propertyId={propertyId}
+              programs={data.programs}
+            />
+          ) : undefined
         }
         breadcrumbs={trailCrumbs(
           'property',
@@ -176,6 +168,14 @@ function GoalsRoute() {
 
       <PortalGoalPanel
         propertyId={propertyId}
+        footer={
+          canDo('goal.create') ? (
+            <PortalGoalAddDoor
+              propertyId={propertyId}
+              focusTitle={focusPortalGoalCardTitle}
+            />
+          ) : undefined
+        }
         overview={{
           propertyName: propData.property.name,
           rating: (

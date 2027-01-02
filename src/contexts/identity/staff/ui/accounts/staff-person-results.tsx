@@ -75,7 +75,6 @@ export function StaffPersonResults({
       <div className="flex flex-wrap items-center justify-between gap-x-3">
         <SectionTitle>Results</SectionTitle>
         <RangeControl
-          variant="select"
           label="Period"
           value={period}
           onValueChange={setPeriod}

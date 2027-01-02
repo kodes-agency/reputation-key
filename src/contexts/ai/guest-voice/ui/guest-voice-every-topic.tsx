@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { RowButton as Button } from '#/components/ui/button-layouts'
-import { IconButton } from '#/components/ui/icon-button'
 import { SectionTitle } from '#/components/ui/section-title'
 import { SegmentedControl } from '#/components/ui/segmented-control'
 import { StatusBadge, type StatusMap } from '#/components/ui/status-badge'
@@ -15,6 +14,7 @@ import {
 import { topicLabel } from './guest-voice-words'
 import { GuestVoiceTopicIcon } from './guest-voice-topic-icon'
 import { useGuestVoice } from './guest-voice-context'
+import { cn } from '#/shared/class-names/utils'
 
 /** A topic's badge: its status, or plain "Neutral feedback" when every mention is neutral. */
 type TopicBadge = GuestVoiceTopicStatus | 'neutral_only'
@@ -35,22 +35,36 @@ export function GuestVoiceTopicBadge({
   return <StatusBadge status={status} map={TOPIC_BADGES} wrap />
 }
 
-const PAGE_SIZE = 6
 const ORDER = [
   { value: 'complaintReviews', label: 'Complaints' },
   { value: 'praiseReviews', label: 'Praise' },
 ] as const
 
+/** A column with a bar when wide; a few words when narrow, where a zero is left out. */
 function TopicCount({
   value,
   total,
   praise = false,
-}: Readonly<{ value: number; total: number; praise?: boolean }>) {
+  separated = false,
+}: Readonly<{ value: number; total: number; praise?: boolean; separated?: boolean }>) {
+  const noun = praise ? 'praise' : value === 1 ? 'complaint' : 'complaints'
   return (
-    <span className="flex items-center gap-2 font-normal tabular-nums">
+    <span
+      className={cn(
+        'flex items-center gap-2 font-normal tabular-nums',
+        value === 0 && '@max-3xl:hidden',
+      )}
+    >
       <span>
-        {value}{' '}
-        <span className="@3xl:sr-only">{praise ? 'with praise' : 'with complaints'}</span>
+        {separated ? (
+          <span aria-hidden className="@3xl:hidden">
+            ·{' '}
+          </span>
+        ) : null}
+        {value} {value > 0 ? <span className="@3xl:hidden">{noun}</span> : null}
+        <span className="sr-only hidden @3xl:inline">
+          {praise ? 'with praise' : 'with complaints'}
+        </span>
       </span>
       <span
         aria-hidden
@@ -65,6 +79,44 @@ function TopicCount({
   )
 }
 
+/**
+ * Narrow: the icon beside the name and one line of counts and badge. From @3xl: the
+ * columns of the header above, the same elements placed in its grid.
+ */
+function TopicRowCells({ row }: Readonly<{ row: TopicRow }>) {
+  const { complaintReviews, praiseReviews, assessment, statistics } = row
+  const noCounts = complaintReviews === 0 && praiseReviews === 0
+  const hiddenWhenNarrow = assessment.status === 'unjudged' && !isNeutralOnly(assessment)
+  return (
+    <span className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 @3xl:grid-cols-[2fr_1fr_1fr_1fr_1rem] @3xl:gap-3 @3xl:px-2">
+      <span className="col-start-1 row-span-2 row-start-1 flex justify-self-start @3xl:row-span-1">
+        <GuestVoiceTopicIcon topic={row.topic} row />
+      </span>
+      <span className="col-start-2 row-start-1 min-w-0 font-semibold @3xl:col-start-1 @3xl:pl-12">
+        {topicLabel(row.topic)}
+      </span>
+      <span className="col-start-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 @3xl:contents">
+        <span className={cn('flex gap-x-1 @3xl:contents', noCounts && '@max-3xl:hidden')}>
+          <TopicCount value={complaintReviews} total={statistics.textReviewCount} />
+          <TopicCount
+            value={praiseReviews}
+            total={statistics.textReviewCount}
+            praise
+            separated={complaintReviews > 0 && praiseReviews > 0}
+          />
+        </span>
+        <span className={cn(hiddenWhenNarrow && '@max-3xl:hidden')}>
+          <GuestVoiceTopicBadge assessment={assessment} />
+        </span>
+      </span>
+      <ChevronRight
+        className="col-start-3 row-span-2 row-start-1 @3xl:col-start-5 @3xl:row-span-1"
+        aria-hidden
+      />
+    </span>
+  )
+}
+
 /** Sort only the server's assessed totals. Equal counts keep the server's assessment order. */
 export function GuestVoiceEveryTopic({
   rows,
@@ -72,11 +124,9 @@ export function GuestVoiceEveryTopic({
 }: Readonly<{ rows: readonly TopicRow[]; provisional?: boolean }>) {
   const { onOpenDetail } = useGuestVoice()
   const [order, setOrder] = useState<(typeof ORDER)[number]['value']>('complaintReviews')
-  const [page, setPage] = useState(0)
-  const sorted = [...rows].sort((a, b) => b[order] - a[order])
-  const start = page * PAGE_SIZE < rows.length ? page * PAGE_SIZE : 0
-  const shown = sorted.slice(start, start + PAGE_SIZE)
-  if (!rows.length) return null
+  const mentioned = rows.filter((row) => row.assessment.mentionedReviewCount > 0)
+  const sorted = mentioned.sort((a, b) => b[order] - a[order])
+  if (!mentioned.length) return null
   return (
     <section
       aria-label="Explore topics"
@@ -90,10 +140,9 @@ export function GuestVoiceEveryTopic({
             aria-label="Order topics by"
             options={ORDER}
             value={order}
-            onValueChange={(value) => {
+            onValueChange={(value) =>
               setOrder(value === 'praiseReviews' ? 'praiseReviews' : 'complaintReviews')
-              setPage(0)
-            }}
+            }
           />
         </div>
       </div>
@@ -110,71 +159,24 @@ export function GuestVoiceEveryTopic({
         <span>Assessment</span>
       </div>
       <ul className="divide-y">
-        {shown.map((row) => (
+        {sorted.map((row) => (
           <li key={row.topic}>
             <Button
               type="button"
               variant="ghost"
+              tightNarrow
               disabled={!onOpenDetail}
               aria-haspopup={onOpenDetail ? 'dialog' : undefined}
               onClick={() => onOpenDetail?.({ kind: 'topic', topic: row.topic })}
             >
-              <span className="grid min-w-0 flex-1 items-center gap-1.5 @3xl:grid-cols-[2fr_1fr_1fr_1fr_1rem] @3xl:gap-3 @3xl:px-2">
-                <span className="flex min-w-0 items-center gap-2 font-semibold">
-                  <GuestVoiceTopicIcon topic={row.topic} row />
-                  {topicLabel(row.topic)}
-                  <ChevronRight className="ml-auto @3xl:hidden" aria-hidden />
-                </span>
-                <TopicCount
-                  value={row.complaintReviews}
-                  total={row.statistics.textReviewCount}
-                />
-                <TopicCount
-                  value={row.praiseReviews}
-                  total={row.statistics.textReviewCount}
-                  praise
-                />
-                <GuestVoiceTopicBadge assessment={row.assessment} />
-                <ChevronRight className="hidden @3xl:block" aria-hidden />
-              </span>
+              <TopicRowCells row={row} />
             </Button>
           </li>
         ))}
       </ul>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-        <p className="text-sm text-muted-foreground">
-          One review can mention several topics.
-        </p>
-        {rows.length > PAGE_SIZE ? (
-          <div className="flex items-center gap-2">
-            <span className="text-sm tabular-nums" aria-live="polite">
-              {start + 1}–{start + shown.length} of {rows.length}
-            </span>
-            <IconButton
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              label="Previous topics"
-              tooltip={false}
-              disabled={start === 0}
-              onClick={() => setPage(0)}
-            >
-              <ChevronLeft />
-            </IconButton>
-            <IconButton
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              label="Next topics"
-              tooltip={false}
-              disabled={start + shown.length >= rows.length}
-              onClick={() => setPage(start / PAGE_SIZE + 1)}
-            >
-              <ChevronRight />
-            </IconButton>
-          </div>
-        ) : null}
-      </div>
+      <p className="border-t pt-3 text-sm text-muted-foreground">
+        One review can mention several topics.
+      </p>
     </section>
   )
 }

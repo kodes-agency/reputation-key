@@ -24,23 +24,24 @@ import {
 } from './guest-voice-words'
 
 /**
- * A period's comments and their assessment: "1 of 12 comments assessed · 0 pending ·
- * 11 unavailable". No comments reads "No comments"; an unknown breakdown names the
- * comments and gives no figure for their assessment, so it is never read as a zero.
+ * A period's comments and their assessment: "1 of 12 comments assessed · 11
+ * unavailable", leaving out a count of zero. No comments reads "No comments"; an unknown
+ * breakdown names the comments and gives no figure for their assessment, so it is never
+ * read as a zero.
  */
-export function periodCoverageText(period: CoverageWords, omitZeros = false): string {
+export function periodCoverageText(period: CoverageWords): string {
   const { textReviewCount: comments, breakdown } = period
   if (comments === 0) return 'No comments'
   if (breakdown.status === 'unknown')
     return `${commentsPhrase(comments)} · assessment progress unknown`
   return [
     `${formatNumber(breakdown.analysedTextReviewCount)} of ${commentsPhrase(comments)} assessed`,
-    omitZeros && !breakdown.pendingTextReviewCount
-      ? null
-      : `${formatNumber(breakdown.pendingTextReviewCount)} pending`,
-    omitZeros && !breakdown.unavailableTextReviewCount
-      ? null
-      : `${formatNumber(breakdown.unavailableTextReviewCount)} unavailable`,
+    breakdown.pendingTextReviewCount
+      ? `${formatNumber(breakdown.pendingTextReviewCount)} pending`
+      : null,
+    breakdown.unavailableTextReviewCount
+      ? `${formatNumber(breakdown.unavailableTextReviewCount)} unavailable`
+      : null,
   ]
     .filter(Boolean)
     .join(' · ')
@@ -206,19 +207,15 @@ export function countsAnswer(read: GuestVoiceCountsRead): CountsAnswer {
 }
 
 /**
- * The visible coverage line: dates · comments · star-only ratings, the provisional
- * label while assessed findings still wait on other comments, and, when given, the
- * comparison beneath. Presentational only, so the page, Overview and every detail can
- * draw it without announcing anything.
+ * The visible coverage line: dates · comments · star-only ratings, and the provisional
+ * label while assessed findings still wait on other comments. Presentational only, so
+ * the page, Overview and every detail can draw it without announcing anything.
  */
 export function GuestVoiceCoverage({
   coverage,
-  comparison,
   showDates = true,
 }: Readonly<{
   coverage: PeriodCoverage
-  /** The read's comparison coverage; pass it where changes can appear. */
-  comparison?: GuestVoiceComparisonFacts
   showDates?: boolean
 }>) {
   const parts = [
@@ -238,7 +235,6 @@ export function GuestVoiceCoverage({
           {provisional}
         </p>
       ) : null}
-      {comparison ? <p>{comparisonText(comparison)}</p> : null}
     </div>
   )
 }

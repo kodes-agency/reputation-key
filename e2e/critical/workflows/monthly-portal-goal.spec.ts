@@ -258,7 +258,9 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
     await expect(card.getByRole('link', { name: /goal/iu })).toHaveCount(0)
     // The way to other Portal goals stays, as one quiet door that opens in
     // place: three live Portals have something to add (PG-20).
-    await expect(page.getByRole('button', { name: 'Add a portal goal' })).toBeVisible()
+    await expect(
+      page.locator('#portal-goals').getByRole('button', { name: 'Add a portal goal' }),
+    ).toBeVisible()
   })
 
   test('J2 manager-zero and the staff Member are refused the monthly portal goal', async ({
@@ -404,12 +406,12 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
       ).toBeVisible()
     }
     await expect(card.getByRole('button', { name: /^Use /u })).toHaveCount(0)
-    // The card and table refer to the same goal.
-    await expect(
-      page
-        .getByRole('table', { name: 'Portal goals' })
-        .getByRole('link', { name: 'Monthly portal goal · Private ratings' }),
-    ).toHaveCount(1)
+    // The card is the goal's one place on the page: with no other goal, no table.
+    await expect(card.getByRole('link', { name: 'View details' })).toHaveAttribute(
+      'href',
+      `/properties/${propertyId}/goals/portals`,
+    )
+    await expect(page.getByRole('table', { name: 'Portal goals' })).toHaveCount(0)
 
     const listed = await callServerFnGet<{
       programs: ReadonlyArray<{
@@ -573,7 +575,7 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
     // What is left, led by its figure, then the days left in the month and what a day takes.
     await expect(
       card.getByText(
-        `${leftCount} ${leftCount === 1 ? 'private rating' : 'private ratings'} to ${target}`,
+        `${leftCount} more ${leftCount === 1 ? 'private rating' : 'private ratings'} to reach ${target}`,
         { exact: true },
       ),
     ).toBeVisible()
@@ -709,7 +711,7 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
     const where = page.locator('[data-slot="goal-where"]')
     await expect(
       where.getByText(
-        `${leftCount} ${leftCount === 1 ? 'private rating' : 'private ratings'} to ${target}`,
+        `${leftCount} more ${leftCount === 1 ? 'private rating' : 'private ratings'} to reach ${target}`,
         { exact: true },
       ),
     ).toBeVisible()
@@ -1189,7 +1191,7 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
     await page.goto(`/properties/${propertyId}/goals`)
     await waitForHydration(page)
     const section = page.locator('#portal-goals')
-    await clickWhenReady(page.getByRole('button', { name: 'Add a portal goal' }))
+    await clickWhenReady(section.getByRole('button', { name: 'Add a portal goal' }))
     const sheet = page.getByRole('dialog', { name: 'Add a portal goal' })
     await expect(sheet.getByText('What do you want to add?')).toBeVisible()
     await expect(

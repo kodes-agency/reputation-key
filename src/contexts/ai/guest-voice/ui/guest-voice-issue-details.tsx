@@ -8,7 +8,13 @@ import { GuestVoiceIssueActions } from './guest-voice-issue-actions'
 import { GuestVoiceMonthBars } from './guest-voice-month-bars'
 import { GuestVoiceRatingComparison } from './guest-voice-rating-comparison'
 import { GuestVoiceLinkedConcerns } from './guest-voice-linked-concerns'
-import { topicLabel, reviewDay, reviewsPhrase } from './guest-voice-words'
+import {
+  topicLabel,
+  reviewDay,
+  reviewsPhrase,
+  sameWords,
+  shownName,
+} from './guest-voice-words'
 
 /** "9 reviews complain about it, among 40 assessed comments · last mentioned Oct 1, 2026". */
 function issueSummary(drawer: GuestVoiceIssueDetail): string {
@@ -40,11 +46,16 @@ export function GuestVoiceIssueDetails({
 }: Readonly<{ drawer: GuestVoiceIssueDetail }>) {
   const { onOpenDetail, inboxSearchPermitted } = useGuestVoice()
   const evidence = currentEvidence(drawer.evidence, inboxSearchPermitted)
+  const title = shownName(drawer.title)
   return (
     <>
       <p className="text-sm">{issueSummary(drawer)}</p>
+      <GuestVoiceLinkedConcerns items={drawer.linkedConcerns} sheetTitle={title} />
+      <GuestVoiceEvidence evidence={evidence} />
       <GuestVoiceRatingComparison comparison={drawer.commentComparison} />
-      <p className="text-sm leading-relaxed">{drawer.definition}</p>
+      {sameWords(drawer.definition, title) ? null : (
+        <p className="text-sm leading-relaxed">{drawer.definition}</p>
+      )}
       {drawer.causeRows.length ? (
         <div className="flex flex-col gap-1.5">
           <GuestVoiceCauses
@@ -65,8 +76,6 @@ export function GuestVoiceIssueDetails({
           Hidden from ranked lists. Its reviews still count in topics and serious reports.
         </p>
       ) : null}
-      <GuestVoiceLinkedConcerns items={drawer.linkedConcerns} />
-      <GuestVoiceEvidence evidence={evidence} />
       <div className="hidden md:block">
         <GuestVoiceIssueActions drawer={drawer} />
       </div>

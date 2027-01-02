@@ -327,15 +327,8 @@ export function restRows(source: Source): readonly ReadoutRow[] {
       ...perDayRow(source, change),
     ]
   }
-  const perDay = total / Math.max(1, metric.current.days)
   return [
     cell('current', 'current', ranges.shown, formatNumber(total)),
-    cell(
-      'average',
-      'none',
-      'A day',
-      formatNumber(perDay, { maximumFractionDigits: perDay < 10 ? 1 : 0 }),
-    ),
     ...(comparisonOff
       ? []
       : [

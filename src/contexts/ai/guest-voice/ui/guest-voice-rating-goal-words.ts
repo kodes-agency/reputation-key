@@ -1,5 +1,5 @@
 import type { GoogleNumbersView, FleetRatingGoal } from '#/contexts/reporting/public-api'
-import { formatSnapshotDate } from '#/shared/format/format-snapshot'
+import { formatShortDate } from '#/shared/format/format'
 type SetRatingGoal = Extract<FleetRatingGoal, { kind: 'set' }>
 export type GuestVoiceGoalFacts = Readonly<{
   mode: SetRatingGoal['mode']
@@ -13,7 +13,7 @@ export function googleRatingLine(
   now: Date | string = new Date(),
 ): string | null {
   if (google?.shows == null) return null
-  return `Google rating ${google.shows.toFixed(1)}★ (${formatSnapshotDate(google.asOf, now)})`
+  return `Google rating ${google.shows.toFixed(1)}★ (${formatShortDate(google.asOf, 'UTC', now)})`
 }
 export function goalTargetWords(goal: GuestVoiceGoalFacts): string {
   return `Your goal ${goal.target.toFixed(1)}★`

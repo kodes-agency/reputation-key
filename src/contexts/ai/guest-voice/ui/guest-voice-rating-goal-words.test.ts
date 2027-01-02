@@ -8,9 +8,9 @@ describe('Google and goal header words', () => {
       asOf: '2026-10-01T12:00:00.000Z',
       current: true,
     }
-    expect(googleRatingLine(google, '2026-10-31')).toBe('Google rating 3.9★ (1 Oct)')
+    expect(googleRatingLine(google, '2026-10-31')).toBe('Google rating 3.9★ (Oct 1)')
     expect(googleRatingLine({ ...google, current: false }, '2027-01-01')).toBe(
-      'Google rating 3.9★ (1 Oct 2026)',
+      'Google rating 3.9★ (Oct 1, 2026)',
     )
     expect(googleRatingLine(null)).toBeNull()
     expect(googleRatingLine({ ...google, shows: null })).toBeNull()

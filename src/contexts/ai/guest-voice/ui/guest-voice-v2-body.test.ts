@@ -13,6 +13,7 @@ import type {
   GuestVoicePeriodPageRead,
 } from '../contracts'
 import { remainingSeriousText } from './guest-voice-check-in-words'
+import { GuestVoiceBasis } from './guest-voice-basis'
 import { nextAnnouncement } from './guest-voice-coverage'
 import { PROPERTY_ID } from './guest-voice-fixtures-build'
 import {
@@ -94,7 +95,12 @@ const textOf = (markup: string) =>
 /** The serious-reports section's markup: from its heading to the next section's. */
 function urgentPart(markup: string): string {
   const start = markup.indexOf('Anything urgent?')
-  const next = ['What changed', 'Are guests happier lately?', 'What are guests saying?']
+  const next = [
+    'What should we fix first?',
+    'What changed',
+    'Are guests happier lately?',
+    'What are guests saying?',
+  ]
     .map((title) => markup.indexOf(title, start))
     .filter((index) => index > start)
   return markup.slice(start, Math.min(...next))
@@ -123,16 +129,27 @@ describe('a ready read', () => {
     const markup = body(HAMPTON_READ)
     const text = textOf(markup)
     const order = [
-      '132 of 132 comments assessed · 0 pending · 0 unavailable',
-      'Changes compare with the 12 months before',
+      '132 of 132 comments assessed',
       'Anything urgent?',
-      'Are guests happier lately?',
       'What should we fix first?',
+      'Are guests happier lately?',
       'What are we doing well?',
       'Explore topics',
     ].map((words) => text.indexOf(words))
     expect(order.every((index) => index >= 0)).toBe(true)
     expect(order).toEqual([...order].sort((a, b) => a - b))
+    // The comparison sentence is kept for "How we count", off the top of the page.
+    expect(text.slice(0, text.indexOf('Anything urgent?'))).not.toContain(
+      'Changes compare with',
+    )
+    expect(text).not.toMatch(/\b0 (pending|unavailable)\b/u)
+    expect(
+      textOf(
+        renderToStaticMarkup(
+          createElement(GuestVoiceBasis, { read: HAMPTON_READ, range: 'auto' }),
+        ),
+      ),
+    ).toContain('Changes compare with the 12 months before')
     expect(text).toMatch(/Yes — five serious reports in \w+ groups?/u)
     expect(markup).not.toContain('data-slot="guest-voice-quote"')
     expect(text).not.toContain('In short')
@@ -151,12 +168,10 @@ describe('a ready read', () => {
 
   it('keeps a partly assessed month final: no progress, no all-clear, no change claimed', () => {
     const text = textOf(body(CHECK_IN_ONE_OF_TWELVE))
-    expect(text).toContain('1 of 12 comments assessed · 0 pending · 11 unavailable')
+    expect(text).toContain('1 of 12 comments assessed · 11 unavailable')
     expect(text).toContain('4 star-only ratings without comments')
     expect(text).toContain('None found in the 1 assessed comment · 11 not assessed')
-    expect(text).toContain(
-      'Changes aren’t shown: the 12 months before these dates couldn’t be counted.',
-    )
+    expect(text).not.toContain('Changes aren’t shown')
     expect(text).not.toMatch(IN_PROGRESS)
     expect(text).not.toMatch(ALL_CLEAR)
     expect(text).not.toMatch(CHANGE_CLAIM)
@@ -187,7 +202,7 @@ describe('reads with counts but no patterns', () => {
 
   it('says what is still waiting, with no serious answer and no all-clear', () => {
     const text = textOf(body(CHECK_IN_WAITING))
-    expect(text).toContain('0 of 12 comments assessed · 12 pending · 0 unavailable')
+    expect(text).toContain('0 of 12 comments assessed · 12 pending')
     expect(text).toContain('No comments assessed yet')
     expect(text).toContain('12 comments waiting to be assessed.')
     expect(text).toMatch(/[1-9]\d* pending/u)
@@ -198,7 +213,7 @@ describe('reads with counts but no patterns', () => {
   it('says comments that can never be assessed are final, with no progress words', () => {
     const markup = body(CHECK_IN_ALL_UNAVAILABLE)
     const text = textOf(markup)
-    expect(text).toContain('0 of 12 comments assessed · 0 pending · 12 unavailable')
+    expect(text).toContain('0 of 12 comments assessed · 12 unavailable')
     expect(text).toContain('These comments can’t be assessed')
     expect(text).toMatch(/[1-9]\d* unavailable/u)
     expect(text).not.toMatch(IN_PROGRESS)
@@ -285,6 +300,8 @@ describe('what a closed disclosure leaves visible', () => {
     })}`
     expect(label).toMatch(/^Show (1|one) more/iu)
     expect(text).toContain(label)
+    // A phone shows three groups and keeps the other eight one tap away.
+    expect(text).toContain('Show 8 more groups')
     const urgent = urgentPart(markup)
     expect(count(urgent, /<li\b/gu)).toBe(10)
     expect(urgent).toContain('aria-expanded="false"')
@@ -335,6 +352,20 @@ describe('links and titles', () => {
     expect(searches.length).toBeGreaterThanOrEqual(2)
     for (const link of searches)
       expectOpenReviewsOfPeriod(hrefOf(`<a ${link}`, SEARCH_PERIOD))
+  })
+
+  it('ends the staff praise sentence before its search link, beside a quiet button', () => {
+    const markup = body({
+      ...HAMPTON_READ,
+      staffPraise: { reviewCount: 2, inboxHref: '/inbox' },
+    })
+    expect(textOf(markup)).toContain(
+      '2 reviews praise a team member by name. Search this period in the Inbox',
+    )
+    const copy = markup
+      .split('<button')
+      .find((part) => part.includes('Copy team summary'))
+    expect(copy).toContain('data-variant="outline"')
   })
 
   it('drops every search when the reader may not search, or a newer detail refused it', () => {
@@ -395,6 +426,22 @@ describe('links and titles', () => {
   })
 })
 
+describe('a band with nothing to show beside its answer', () => {
+  /** The opening tag of the card that asks about urgent reports. */
+  const urgentCard = (markup: string) => {
+    const title = markup.indexOf('Anything urgent?')
+    return markup.slice(markup.lastIndexOf('<section', title)).split('>')[0]
+  }
+
+  it('uses the whole width, and keeps two columns beside reports', () => {
+    const quiet = body(QUIET_READ)
+    expect(urgentCard(quiet)).not.toContain('grid-template-columns')
+    expect(urgentCard(quiet)).not.toContain('@3xl:grid')
+    expect(urgentCard(body(HAMPTON_READ))).toContain('grid-template-columns')
+    expect(urgentCard(body(HAMPTON_READ))).toContain('@3xl:grid')
+  })
+})
+
 describe('while another range is read', () => {
   it('keeps the shown figures, names their dates and holds every row still', () => {
     const markup = body(HAMPTON_READ, { busy: true })
@@ -418,7 +465,7 @@ describe('provisional findings', () => {
 
   it('labels every finding while comments wait: the line, serious reports, fixes, praise and parts', () => {
     const text = textOf(body(CHECK_IN_PROVISIONAL))
-    expect(text).toContain('132 of 144 comments assessed · 12 pending · 0 unavailable')
+    expect(text).toContain('132 of 144 comments assessed · 12 pending')
     expect(text).toContain(PROVISIONAL_LINE)
     expect(text).toMatch(/Yes — five serious reports/u)
     expect(text).toContain(PENDING_SERIOUS)
@@ -452,7 +499,7 @@ describe('provisional findings', () => {
 
   it('drops every provisional label once the work settles', () => {
     const text = textOf(body(HAMPTON_READ))
-    expect(text).toContain('132 of 132 comments assessed · 0 pending · 0 unavailable')
+    expect(text).toContain('132 of 132 comments assessed')
     expect(text).not.toMatch(/provisional/iu)
   })
 
@@ -473,7 +520,7 @@ describe('provisional findings', () => {
     expect(text).toContain(
       'Not every comment could be assessed, so this may not be every serious report.',
     )
-    expect(text).toContain('1 of 12 comments assessed · 0 pending · 11 unavailable')
+    expect(text).toContain('1 of 12 comments assessed · 11 unavailable')
     expect(text).not.toMatch(IN_PROGRESS)
   })
 })

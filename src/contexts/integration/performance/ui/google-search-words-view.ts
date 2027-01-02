@@ -1,6 +1,6 @@
 // What the "What did they search for?" band says, worked out from one search
 // words report: the plain answer, one bar split into groups, one line per group,
-// the changes when comparing, and the lines about which month it is. Pure, so
+// the changes when comparing, and the line about which month it is. Pure, so
 // the words can be tested without a page. Grouping is chart composition in the
 // browser (ADR 0050 §3): worked out from rows already fetched, kept nowhere.
 import { addLocalDays } from '#/shared/domain/local-days'
@@ -9,11 +9,7 @@ import type { BusinessFamily } from '#/shared/google-contracts/google-business-f
 import type { PropertyGoogleSearchWordsReportV1 } from '#/shared/google-contracts/google-search-words-contract'
 import { formatNumber } from '#/shared/format/format'
 import { monthKeyLabel, monthKeyName } from '#/shared/format/month-names'
-import {
-  coverageLine,
-  fewerThanText,
-  searchWordsAnswer,
-} from './google-search-words-answer'
+import { fewerThanText, searchWordsAnswer } from './google-search-words-answer'
 import {
   changeOf,
   comparisonFigures,
@@ -133,20 +129,14 @@ export type SearchWordsView =
       hint: string
       switchTo: SwitchPeriod
     }>
-  | Readonly<{ kind: 'empty'; answer: string; hint: string; monthLine: string }>
+  | Readonly<{ kind: 'empty'; answer: string; hint: string }>
   | Readonly<{
       kind: 'groups'
       answer: string
       hint: string
       monthLine: string
-      /** Said when the page is on a preset and the newest month is not in yet. */
-      early: Readonly<{ text: string; switchTo: SwitchPeriod }> | null
-      /** The line above the bars: what they count. */
-      caption: string
       /** The compared month named for a change, "September" ("September 2025" across years); empty when none is read. */
       comparedName: string
-      /** "October against September", the header chip; null when no pair of months is drawn. */
-      pairLabel: string | null
       /** The key's two chips: the shown month, then the compared one (null when not drawn). */
       key: Readonly<{ shown: string; compared: string | null }>
       groups: readonly GroupLine[]
@@ -154,10 +144,7 @@ export type SearchWordsView =
       compare: Readonly<{ lead: string; change: GooglePerformanceChangeV2 | null }> | null
       /** Said when the month before was cut at the cap, so "new" can only mean "not in its first N". */
       comparisonCut: string | null
-      /** Why changes use only some phrases; null when none is drawn. */
-      changesNote: string | null
       news: readonly NewsLine[]
-      coverage: string
       list: readonly SearchListGroup[]
     }>
 
@@ -400,12 +387,6 @@ const switchTo = (month: string): SwitchPeriod => ({
   label: monthKeyLabel(month),
 })
 
-/** The page period's line: a month asked for says only that Google sends them monthly. */
-const monthLineOf = (month: string, periodKey: string): string =>
-  periodKey === month
-    ? `${monthKeyLabel(month)}. Google sends search words once a month.`
-    : `${monthKeyLabel(month)}. Google sends search words once a month, whatever the period.`
-
 function nothingListed(
   report: PropertyGoogleSearchWordsReportV1,
   input: SearchWordsInput,
@@ -424,43 +405,22 @@ function nothingListed(
     kind: 'empty',
     answer: `Google listed no search words for ${monthKeyLabel(report.month)}`,
     hint: 'Google lists a search only once enough people make it. New and quiet profiles often have none for a while.',
-    monthLine: monthLineOf(report.month, input.periodKey),
   }
 }
 
-/** The page is on a preset and Google's newest month is not in yet, so the band shows the one before. */
-function earlyNote(
+/** The month shown and where it is from; on a preset it also says when a newer one is due. */
+function monthLineOf(
   report: PropertyGoogleSearchWordsReportV1,
   input: SearchWordsInput,
-): Extract<SearchWordsView, { kind: 'groups' }>['early'] {
+): string {
+  const line = `${monthKeyLabel(report.month)}, from Google.`
   const { lastMonth, withinLag } = monthClock(input.confirmedThrough)
   if (input.periodKey === report.month || report.month >= lastMonth || !withinLag)
-    return null
-  return {
-    text: `${monthKeyName(lastMonth)}'s search words aren't in from Google yet (up to ${GOOGLE_LAG_DAYS} days).`,
-    switchTo: switchTo(report.month),
-  }
+    return line
+  return `${line} ${monthKeyName(lastMonth)} is not in yet.`
 }
 
 type GroupsView = Extract<SearchWordsView, { kind: 'groups' }>
-
-/** The line above the bar: what the bar counts. */
-function captionOf(
-  label: string,
-  now: MonthGroups,
-  cutAt: number | null,
-  pair: Pair | null,
-): string {
-  const what =
-    cutAt !== null
-      ? `the first ${formatNumber(cutAt)} phrases Google sent, by what people typed`
-      : pair !== null && pair.total.searches > 0
-        ? `people on the ${pair.total.searches} phrases counted in both months, by what they typed. A person who typed two phrases is in both.`
-        : now.mode === 'people'
-          ? 'people Google counted, by what they typed. A person who typed two phrases is in both.'
-          : 'every phrase Google listed, by what people typed'
-  return `${label} · ${what}`
-}
 
 function comparedNameOf(report: PropertyGoogleSearchWordsReportV1): string {
   const compared = report.comparisonMonth ?? ''
@@ -469,21 +429,9 @@ function comparedNameOf(report: PropertyGoogleSearchWordsReportV1): string {
     : monthKeyLabel(compared)
 }
 
-/** "October against September"; the year joins a month only when the two years differ. */
-function pairLabelOf(report: PropertyGoogleSearchWordsReportV1): string | null {
-  if (report.comparisonMonth === null) return null
-  const sameYear = report.month.slice(0, 4) === report.comparisonMonth.slice(0, 4)
-  const name = (month: string): string =>
-    sameYear ? monthKeyName(month) : monthKeyLabel(month)
-  return `${name(report.month)} against ${name(report.comparisonMonth)}`
-}
-
 type ComparisonParts = Readonly<{
   pair: Pair | null
-  fields: Pick<
-    GroupsView,
-    'pairLabel' | 'compare' | 'comparisonCut' | 'changesNote' | 'news' | 'list'
-  >
+  fields: Pick<GroupsView, 'compare' | 'comparisonCut' | 'news' | 'list'>
 }>
 
 /** Everything the month before adds: its bar, the changes, what is new, the "was" in the list. */
@@ -498,16 +446,11 @@ function comparisonParts(
   return {
     pair,
     fields: {
-      pairLabel: pair && pair.total.searches > 0 ? pairLabelOf(report) : null,
       compare:
         report.comparison === 'off'
           ? null
           : compareLine(report, now, before, pair, cutAt),
       comparisonCut: comparable && before.cut ? comparisonCutNote(report, before) : null,
-      changesNote:
-        pair && pair.total.searches > 0
-          ? `Bars, numbers and changes use only the ${pair.total.searches} phrases counted in both months, so a phrase that slipped below the line doesn't pull a group down.`
-          : null,
       news: comparable ? newsLines(report, now, before) : [],
       list: searchList(
         now,
@@ -542,9 +485,7 @@ export function searchWordsView(input: SearchWordsInput): SearchWordsView {
     kind: 'groups',
     answer,
     hint,
-    monthLine: monthLineOf(report.month, input.periodKey),
-    early: earlyNote(report, input),
-    caption: captionOf(month, now, cutAt, pair),
+    monthLine: monthLineOf(report, input),
     comparedName: report.comparisonMonth === null ? '' : comparedNameOf(report),
     key: {
       shown: month,
@@ -558,7 +499,6 @@ export function searchWordsView(input: SearchWordsInput): SearchWordsView {
       compared: monthKeyLabel(report.comparisonMonth ?? ''),
       comparedShort: monthKeyName(report.comparisonMonth ?? '').slice(0, 3),
     }),
-    coverage: coverageLine(now, cutAt),
     ...fields,
   }
 }

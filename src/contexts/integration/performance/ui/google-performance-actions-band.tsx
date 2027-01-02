@@ -31,7 +31,10 @@ import {
   type GooglePerformanceActionRow,
 } from './google-performance-actions-words'
 import { googlePerformanceBaselineNoun } from './google-performance-baseline-words'
-import { googlePerformanceComparisonReady } from './google-performance-words'
+import {
+  googlePerformanceComparisonReady,
+  googlePerformanceRateWords,
+} from './google-performance-words'
 
 const number = (value: number): string => formatNumber(Math.round(value))
 
@@ -146,7 +149,7 @@ function ActionRow({
               />
             ) : (
               <span className="text-sm text-muted-foreground tabular-nums">
-                {number(row.current / days)} a day
+                {googlePerformanceRateWords(row.current, days)}
               </span>
             )}
           </span>

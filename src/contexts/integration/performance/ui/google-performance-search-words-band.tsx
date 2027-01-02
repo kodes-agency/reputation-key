@@ -47,7 +47,7 @@ function SwitchButton({
         Switch the page to {target.label}
       </Button>
       <p className="text-xs text-muted-foreground">
-        This changes the period for the whole page, not only this band.
+        This changes the period for the whole page.
       </p>
     </div>
   )
@@ -60,9 +60,11 @@ function Said({
 }: Readonly<{ answer: string; hint?: string; children?: ReactNode }>) {
   return (
     <CheckInSection title={TITLE} icon={ICON} answer={answer} {...(hint ? { hint } : {})}>
-      <div className="flex flex-col items-start gap-2 py-2 text-sm text-muted-foreground">
-        {children}
-      </div>
+      {children ? (
+        <div className="flex flex-col items-start gap-2 py-2 text-sm text-muted-foreground">
+          {children}
+        </div>
+      ) : null}
     </CheckInSection>
   )
 }
@@ -81,13 +83,7 @@ function CompareLine({
   )
 }
 
-function GroupsBand({
-  view,
-  onSwitchPeriod,
-}: Readonly<{
-  view: GroupsView
-  onSwitchPeriod: (month: string) => void
-}>) {
+function GroupsBand({ view }: Readonly<{ view: GroupsView }>) {
   const comparedName = view.comparedName
   return (
     <CheckInSection
@@ -97,12 +93,6 @@ function GroupsBand({
       hint={view.hint}
       aside={
         <div className="flex flex-col items-start gap-2 text-xs text-muted-foreground">
-          {view.early ? (
-            <>
-              <p>{view.early.text}</p>
-              <SwitchButton target={view.early.switchTo} onSwitch={onSwitchPeriod} />
-            </>
-          ) : null}
           <p>{view.monthLine}</p>
           {view.compare ? (
             <CompareLine compare={view.compare} comparedName={comparedName} />
@@ -112,28 +102,15 @@ function GroupsBand({
       }
     >
       <div className="flex flex-col gap-3 py-2">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <p className="min-w-0 text-xs text-muted-foreground">{view.caption}</p>
-          {view.pairLabel ? (
-            <span
-              data-slot="search-words-pair"
-              className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground"
-            >
-              {view.pairLabel}
-            </span>
-          ) : null}
-        </div>
-        <CompareKey
-          shape="category"
-          categoryInks={GROUP_VARS}
-          shown={view.key.shown}
-          {...(view.key.compared ? { compared: view.key.compared } : {})}
-        />
-        <GroupLines groups={view.groups} comparedName={comparedName} />
-        {view.changesNote ? (
-          <p className="text-xs text-muted-foreground">{view.changesNote}</p>
+        {view.key.compared ? (
+          <CompareKey
+            shape="category"
+            categoryInks={GROUP_VARS}
+            shown={view.key.shown}
+            compared={view.key.compared}
+          />
         ) : null}
-        <p className="text-xs text-muted-foreground">{view.coverage}</p>
+        <GroupLines groups={view.groups} comparedName={comparedName} />
         {view.news.length > 0 ? (
           <BandDisclosure label="What's new and what moved">
             <NewsLines lines={view.news} />
@@ -183,14 +160,8 @@ function GoogleSearchWordsBandView({
       </Said>
     )
   }
-  if (view.kind === 'empty') {
-    return (
-      <Said answer={view.answer} hint={view.hint}>
-        <p>{view.monthLine}</p>
-      </Said>
-    )
-  }
-  return <GroupsBand view={view} onSwitchPeriod={onSwitchPeriod} />
+  if (view.kind === 'empty') return <Said answer={view.answer} hint={view.hint} />
+  return <GroupsBand view={view} />
 }
 
 function Skeletons() {

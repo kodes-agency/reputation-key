@@ -63,7 +63,7 @@ export const CopiedWithoutPraise: Story = {
     expect(canvas.getByRole('status')).toHaveTextContent('Team summary copied.')
     expect(args.copy).toHaveBeenCalledWith(guestVoiceTeamSummary(ONE_OF_TWELVE))
     const copied = (args.copy as ReturnType<typeof fn>).mock.calls[0]?.[0] as string
-    expect(copied).toContain('1 of 12 comments assessed · 0 pending · 11 unavailable')
+    expect(copied).toContain('1 of 12 comments assessed · 11 unavailable')
     expect(copied).toContain('4 star-only ratings without comments')
     expect(copied).not.toContain('What guests praised')
     expect(copied).not.toMatch(/Serious reports: none in this period/u)

@@ -25,7 +25,7 @@ import { useGuestVoice } from './guest-voice-context'
 import { GuestVoiceCoverage } from './guest-voice-coverage'
 import { GuestVoiceTopicIcon } from './guest-voice-topic-icon'
 import { GuestVoiceTopicBadge } from './guest-voice-every-topic'
-import { windowDates, topicLabel } from './guest-voice-words'
+import { windowDates, topicLabel, sameWords, shownName } from './guest-voice-words'
 import type { GuestVoiceRetry } from './guest-voice-reads'
 import type { GuestVoiceDetailNavigation } from './use-guest-voice-detail-navigation'
 
@@ -62,7 +62,7 @@ export function drawerTitle(
 ): string {
   if (drawer) {
     if (drawer.kind === 'topic') return topicLabel(drawer.topic)
-    return drawer.kind === 'issue' ? drawer.title.text : drawer.title
+    return drawer.kind === 'issue' ? shownName(drawer.title) : drawer.title
   }
   if (target.kind === 'topic') return topicLabel(target.topic)
   if (target.kind === 'concern')
@@ -94,7 +94,7 @@ function GuestVoiceDrawerHeader({
       ) : null}
       {drawer?.kind === 'topic' ? (
         <GuestVoiceTopicBadge assessment={drawer.assessment} />
-      ) : drawer?.kind === 'issue' ? (
+      ) : drawer?.kind === 'issue' && !sameWords(title, topicLabel(drawer.topic)) ? (
         <ReadableBadge variant="neutral">
           <GuestVoiceTopicIcon topic={drawer.topic} title={drawer.title.text} />
           {topicLabel(drawer.topic)}

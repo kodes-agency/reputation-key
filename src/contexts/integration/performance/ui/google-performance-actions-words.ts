@@ -104,11 +104,11 @@ function saidOf(
   return `${number(current)}, ${how} ${number(comparison)} ${googlePerformanceBeforeWords(report)}`
 }
 
-/** A row for each action Google returned that had any taps in either period. */
+/** A row for each action Google returned that had any taps in either period, biggest first. */
 export function googlePerformanceActionRows(
   report: PropertyGooglePerformanceReportV2,
 ): readonly GooglePerformanceActionRow[] {
-  return GOOGLE_PERFORMANCE_ACTIONS.flatMap((action) => {
+  const rows = GOOGLE_PERFORMANCE_ACTIONS.flatMap((action) => {
     const figures = googlePerformanceFigures(report, action.key)
     if (!figures.returned || figures.current === null) return []
     if (figures.current === 0 && !figures.comparison) return []
@@ -122,6 +122,7 @@ export function googlePerformanceActionRows(
       },
     ]
   })
+  return [...rows].sort((a, b) => b.current - a.current)
 }
 
 /** The length rule for the actions section total, or null when the windows match in length. */
@@ -149,13 +150,14 @@ export function googlePerformanceActionsAnswer(
   rows: readonly GooglePerformanceActionRow[],
 ): string {
   if (rows.length === 0) return 'No actions yet'
-  if (!googlePerformanceComparisonReady(report))
+  if (!googlePerformanceComparisonReady(report)) {
+    const most = Math.max(...rows.map((row) => row.current))
     return listWords(
-      [...rows]
-        .sort((a, b) => b.current - a.current)
-        .slice(0, 2)
+      rows
+        .filter((row) => row.current === most)
         .map((row) => `${number(row.current)} ${row.noun}`),
     )
+  }
   const section = googlePerformanceSectionTest(rows)
   const rule = googlePerformanceActionsLengthRule(report, section)
   if (rule?.far && rule.perDayPercent !== null) {

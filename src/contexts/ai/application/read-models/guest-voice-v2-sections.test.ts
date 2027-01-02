@@ -212,7 +212,7 @@ describe('cause rows', () => {
 })
 
 describe('topic issue rows', () => {
-  it('lists each issue of a topic with its own rows, hidden ones too, and unassigned mentions by support', () => {
+  it('lists each named issue of a topic with its own rows, hidden ones too, and unassigned mentions last', () => {
     const groups = new Map(GROUPS)
     groups.set(OTHER, { ...group, id: OTHER, hidden: true })
     const build = input(
@@ -236,6 +236,12 @@ describe('topic issue rows', () => {
         causeRows: [{ label: 'Dusty', reviewCount: 2 }],
       },
       {
+        issueId: OTHER,
+        name: { text: 'Room · 2', source: 'automatic' },
+        reviewCount: 1,
+        causeRows: [{ label: 'Stained', reviewCount: 1 }],
+      },
+      {
         issueId: null,
         name: { text: 'Cleanliness', source: 'automatic' },
         reviewCount: 2,
@@ -243,12 +249,6 @@ describe('topic issue rows', () => {
           { label: 'Dust', reviewCount: 1 },
           { label: 'Other details', reviewCount: 1 },
         ],
-      },
-      {
-        issueId: OTHER,
-        name: { text: 'Room · 2', source: 'automatic' },
-        reviewCount: 1,
-        causeRows: [{ label: 'Stained', reviewCount: 1 }],
       },
     ])
     expect(topicIssueRows(context, 'cleanliness', 'praise')).toEqual([])
@@ -260,5 +260,41 @@ describe('topic issue rows', () => {
       neutralReviews: 1,
       assessment: { mentionedReviewCount: 1, neutralOnlyReviewCount: 1 },
     })
+  })
+
+  it('folds groups with no manager name and no reviewed object word into the last row', () => {
+    const third = 'a0000000-0000-4000-8000-000000000003'
+    const named = 'a0000000-0000-4000-8000-000000000004'
+    const groups = new Map([
+      ...GROUPS,
+      [OTHER, { ...group, id: OTHER, canonicalThing: 'mila' }],
+      [third, { ...group, id: third, canonicalThing: null }],
+      [named, { ...group, id: named, canonicalThing: null, displayName: 'Curtains' }],
+    ])
+    const of = (issueGroupId: string, mentionOrdinal = 0) =>
+      mention({ issueGroupId, cause: 'dusty', mentionOrdinal })
+    const build = input(
+      [
+        causes(1, 'dusty'),
+        review(2, { mentions: [of(OTHER), of(third, 1)] }),
+        review(3, { mentions: [of(OTHER)] }),
+        review(4, { mentions: [of(third)] }),
+        review(5, { mentions: [of(named)] }),
+      ],
+      { groups },
+    )
+    const rows = topicIssueRows(
+      guestVoiceClaimsContext(period(build)),
+      'cleanliness',
+      'complaint',
+    )
+
+    // The merged row has the most support and still stands last.
+    expect(rows.map((row) => [row.issueId, row.name.text, row.reviewCount])).toEqual([
+      [ISSUE, 'Room', 1],
+      [named, 'Curtains', 1],
+      [null, 'Cleanliness', 3],
+    ])
+    expect(rows.at(-1)?.causeRows).toEqual([{ label: 'Dusty', reviewCount: 3 }])
   })
 })

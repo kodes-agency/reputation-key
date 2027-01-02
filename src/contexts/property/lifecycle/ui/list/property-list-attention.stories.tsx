@@ -26,8 +26,8 @@ export const ManyQualifiers320: Story = {
   args: {
     properties: [
       {
-        id: 'prop-elegance',
-        name: 'Hotel Elegance',
+        id: 'prop-ambiance',
+        name: 'Hotel Ambiance',
         address: null,
         countryCode: 'BG',
         googleBindingState: 'active',
@@ -36,7 +36,7 @@ export const ManyQualifiers320: Story = {
     ],
     comparison: new Map([
       [
-        'prop-elegance',
+        'prop-ambiance',
         {
           timezone: 'Europe/Sofia',
           google: {
@@ -64,7 +64,7 @@ export const ManyQualifiers320: Story = {
   },
   play: async ({ canvasElement }) => {
     const link = within(canvasElement).getByRole('link', {
-      name: '128 need attention at Hotel Elegance: 113 overdue, 11 escalated, 4 portal goals below pace',
+      name: '128 need attention at Hotel Ambiance: 113 overdue, 11 escalated, 4 portal goals below pace',
     })
     const { started } = expectNoLineStartsWithADot(link)
     expect(started).toBeGreaterThan(0)

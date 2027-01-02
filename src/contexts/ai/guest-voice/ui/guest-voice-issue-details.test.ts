@@ -15,6 +15,7 @@ import type {
   GuestVoiceTopicDetail,
 } from '../contracts'
 import { GuestVoiceIssueDetails } from './guest-voice-issue-details'
+import { GuestVoiceIssueActions } from './guest-voice-issue-actions'
 import { GuestVoiceConcernDetails } from './guest-voice-concern-details'
 import { GuestVoiceTopicBadge } from './guest-voice-every-topic'
 import { GuestVoiceTopicDetails } from './guest-voice-topic-details'
@@ -214,6 +215,12 @@ function render(children: ReactNode, inboxSearchPermitted = true): string {
 }
 const issue = (drawer: GuestVoiceIssueDetail = ISSUE, inboxSearchPermitted = true) =>
   render(createElement(GuestVoiceIssueDetails, { drawer }), inboxSearchPermitted)
+/** The linked serious reports of a detail, without the words around them. */
+const linkedReports = (markup: string) =>
+  markup.slice(
+    markup.indexOf('aria-label="Linked serious reports"'),
+    markup.indexOf('Some reviews mention both.'),
+  )
 
 describe('the complete set of matching reviews', () => {
   const reviewSet = { range: 'auto', revision: 'a'.repeat(64) } as const
@@ -236,9 +243,12 @@ describe('the complete set of matching reviews', () => {
       ],
     ] as const
     for (const [markup, target] of drawers) {
-      expect(markup).toContain(
-        target.startsWith('topic:') ? 'View 6 reviews in Inbox' : 'Open in Reviews Inbox',
-      )
+      const label = {
+        issue: 'View 3 reviews in Inbox',
+        topic: 'View 6 reviews in Inbox',
+        concern: 'View 1 review in Inbox',
+      }[target.split(':')[0] as 'issue' | 'topic' | 'concern']
+      expect(markup).toContain(label)
       const url = decodeURIComponent(markup.match(/voice=([^"]+)/u)?.[1] ?? '')
       expect(url).toContain(target)
       expect(url).toContain(START)
@@ -250,6 +260,13 @@ describe('the complete set of matching reviews', () => {
       expect(markup).not.toContain('broader search')
     }
   })
+  it('names the correction link as the footer button is named', () => {
+    const drawer = { ...ISSUE, reviewSet }
+    const markup = render(
+      createElement(GuestVoiceIssueActions, { drawer, correctionOnly: true }),
+    )
+    expect(markup).toContain('>View 3 reviews in Inbox</a>')
+  })
   it('hides an earlier link when the reader loses Inbox access', () => {
     const drawer = { ...NEUTRAL_TOPIC, reviewSet }
     const markup = render(createElement(GuestVoiceTopicDetails, { drawer }), false)
@@ -259,21 +276,57 @@ describe('the complete set of matching reviews', () => {
 })
 
 describe('issue detail', () => {
-  it('orders the summary, comparison, description, causes, concern, examples, search, months and topic', () => {
+  it('orders the summary, reports, examples, comparison, description, causes, search, months and topic', () => {
     const markup = issue()
     const order = [
       '3 reviews complain about it, among 12 assessed comments',
+      'Reported health concern · 1 report',
+      'Example reviews',
       'With this issue',
       'Dust, stains or smells in guest rooms.',
       'What these reviews mention',
-      'Reported health concern · 1 report',
-      'Example reviews',
       'Search the Inbox',
       'Reviews that mention it, each month',
       'Part of',
     ].map((s) => markup.indexOf(s))
     expect(order.every((i) => i >= 0)).toBe(true)
     expect(order).toEqual([...order].sort((a, b) => a - b))
+  })
+
+  it('leaves out a description that only repeats the title', () => {
+    expect(issue({ ...ISSUE, definition: 'room' })).not.toContain('>room<')
+  })
+
+  it('names the issue on a linked report only where the title does not', () => {
+    expect(linkedReports(issue())).not.toContain('Room')
+    const other = issue({ ...ISSUE, title: { text: 'Bathroom', source: 'automatic' } })
+    expect(linkedReports(other)).toContain('Room')
+  })
+
+  it('drops the number that only tells automatic names apart', () => {
+    const numbered = { text: 'Cleanliness · 2', source: 'automatic' } as const
+    const [concern] = ISSUE.linkedConcerns
+    if (!concern) throw new Error('The fixture links one report')
+    const markup = issue({
+      ...ISSUE,
+      title: numbered,
+      definition: 'cleanliness',
+      linkedConcerns: [{ ...concern, issueName: numbered }],
+    })
+    expect(linkedReports(markup)).not.toContain('Cleanliness')
+    expect(markup).not.toContain('>cleanliness<')
+    const other = issue({
+      ...ISSUE,
+      linkedConcerns: [{ ...concern, issueName: numbered }],
+    })
+    expect(linkedReports(other)).toContain('Cleanliness')
+    expect(linkedReports(other)).not.toContain('· 2')
+    const target = { kind: 'issue', issueId: ISSUE_ID, sense: 'complaint' } as const
+    expect(drawerTitle({ ...ISSUE, title: numbered }, target, undefined)).toBe(
+      'Cleanliness',
+    )
+    const named = { ...ISSUE, title: { text: 'Pool · 3', source: 'manager' } as const }
+    expect(drawerTitle(named, target, undefined)).toBe('Pool · 3')
   })
 
   it('renders each cause row with its own distinct count, as serialised for card and drawer', () => {
@@ -316,7 +369,8 @@ describe('issue detail', () => {
     expect(markup).toContain('polarity=negative')
     expect(markup).toContain(`since=${START}`)
     expect(markup).toContain(`until=${END}`)
-    expect(markup).toContain('a broader search, not only the 3 reviews counted here')
+    expect(markup).toContain('A broader search, not only the 3 reviews counted here.')
+    expect(markup).not.toContain('View 3 reviews in Inbox')
     expect(markup).toContain('Not right?')
     expect(markup).not.toContain('Open these reviews in the Inbox')
   })
@@ -464,7 +518,9 @@ describe('topic detail', () => {
     expect(markup).toContain('24 of 27 reviews')
     expect(markup).toContain('mentioned a problem.')
     expect(markup).toContain('Four of those also included praise.')
-    expect(markup).toContain('Issue group 3')
+    // A colliding automatic name is shown without its number; a manager's is kept whole.
+    expect(markup).not.toContain('Issue group')
+    expect(markup).toContain('>Pool<')
     expect(markup).toContain('10 reviews')
     expect(markup.match(/Pool · 3/gu)).toHaveLength(1)
     expect(markup).not.toContain('Neutral')
@@ -538,7 +594,33 @@ describe('topic detail', () => {
     expect(markup).not.toContain('Other details')
     expect(markup).toContain('How we counted')
   })
-  it('distinguishes unassigned mentions from an issue using the same fallback name', () => {
+  it('does not repeat the title of the sheet on a linked report', () => {
+    const [concern] = ISSUE.linkedConcerns
+    if (!concern) throw new Error('The fixture links one report')
+    const markup = render(
+      createElement(GuestVoiceTopicDetails, {
+        drawer: {
+          ...NEUTRAL_TOPIC,
+          topic: 'cleanliness',
+          linkedConcerns: [
+            { ...concern, issueName: { text: 'cleanliness', source: 'automatic' } },
+            { ...concern, key: 'other', issueName: { text: 'Bed', source: 'manager' } },
+            {
+              ...concern,
+              key: 'numbered',
+              issueName: { text: 'Cleanliness · 2', source: 'automatic' },
+            },
+          ],
+        },
+      }),
+    )
+    const reports = linkedReports(markup)
+    expect(reports.match(/Reported health concern · 1 report/gu)).toHaveLength(3)
+    expect(reports).toContain('Bed')
+    expect(reports).not.toContain('cleanliness<')
+    expect(reports).not.toContain('Cleanliness')
+  })
+  it('names the unassigned row as the other problems of the topic and puts it last', () => {
     const name = { text: 'Cleanliness', source: 'automatic' } as const
     const markup = render(
       createElement(GuestVoiceTopicDetails, {
@@ -557,8 +639,35 @@ describe('topic detail', () => {
         },
       }),
     )
-    expect(markup).toContain('Cleanliness</span>')
-    expect(markup).toContain('No issue assigned')
+    expect(markup).not.toContain('No issue assigned')
+    expect(markup.indexOf('Cleanliness</span>')).toBeGreaterThanOrEqual(0)
+    expect(markup.indexOf('Other cleanliness problems')).toBeGreaterThan(
+      markup.indexOf('Cleanliness</span>'),
+    )
+  })
+  it('words the unassigned row as praise in the liked list, without a leading article', () => {
+    const markup = render(
+      createElement(GuestVoiceTopicDetails, {
+        drawer: {
+          ...NEUTRAL_TOPIC,
+          topic: 'main_service',
+          assessment: {
+            ...NEUTRAL_TOPIC.assessment,
+            happyReviewCount: 6,
+            neutralOnlyReviewCount: 0,
+          },
+          likedCauses: [
+            {
+              issueId: null,
+              name: { text: 'The main service', source: 'automatic' },
+              reviewCount: 2,
+              causeRows: [],
+            },
+          ],
+        },
+      }),
+    )
+    expect(markup).toContain('Other main service praise')
   })
 })
 

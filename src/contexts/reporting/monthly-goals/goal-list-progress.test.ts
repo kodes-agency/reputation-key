@@ -225,6 +225,8 @@ describe('the month so far of the goals on the Goals list', () => {
             period: { start: SEPTEMBER_START, end: OCTOBER_START },
             targetValue: 120,
             reading: { kind: 'live', value: 100, sampleCount: 100 },
+            belowPace: 0,
+            steadyShare: 0.8,
           },
         ],
         month: {
@@ -321,6 +323,7 @@ describe('the month so far of the goals on the Goals list', () => {
 
       expect(one[0]?.belowPace).toBe(1)
       expect(several[0]?.belowPace).toBe(2)
+      expect(several[0]?.readings?.map(({ belowPace }) => belowPace)).toEqual([1, 1])
     })
   })
 
@@ -357,6 +360,21 @@ describe('the month so far of the goals on the Goals list', () => {
     expect(await listProgress(input, actor)).toMatchObject([
       { subjectCount: 2, belowPace: 0 },
     ])
+  })
+
+  it('says of each target whether it is behind', async () => {
+    const { listProgress } = reader([bundle({ subjects: portals(2) })], (subject) =>
+      counted(subject.kind === 'portal' && subject.portalId === 'portal-1' ? 20 : 110),
+    )
+
+    const [goal] = await listProgress(input, actor)
+
+    expect(goal?.readings?.map(({ subject, belowPace }) => [subject, belowPace])).toEqual(
+      [
+        [portal('portal-1'), 1],
+        [portal('portal-2'), 0],
+      ],
+    )
   })
 
   it('judges a subject against the running month of its own assignment', async () => {

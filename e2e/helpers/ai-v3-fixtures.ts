@@ -434,8 +434,9 @@ export async function seedImportInProgress(fixture: V3Fixture): Promise<void> {
 // ── Reading the page ──────────────────────────────────────────────────────────────────
 
 /**
- * The coverage line the owner's examples spell out ("1 of 12 comments assessed · 0
- * pending · 11 unavailable"), as a pattern that also finds it inside a longer sentence.
+ * The coverage line the owner's examples spell out ("1 of 12 comments assessed · 11
+ * unavailable"), as a pattern that also finds it inside a longer sentence. A count of
+ * zero is left out.
  */
 export function coverageLine(counts: {
   assessed: number
@@ -445,10 +446,12 @@ export function coverageLine(counts: {
 }): RegExp {
   const { assessed, total, pending, unavailable } = counts
   const noun = total === 1 ? 'comment' : 'comments'
-  return new RegExp(
-    `${assessed} of ${total} ${noun} assessed · ${pending} pending · ${unavailable} unavailable`,
-    'u',
-  )
+  const parts = [
+    `${assessed} of ${total} ${noun} assessed`,
+    pending > 0 ? `${pending} pending` : null,
+    unavailable > 0 ? `${unavailable} unavailable` : null,
+  ].filter((part) => part !== null)
+  return new RegExp(parts.join(' · '), 'u')
 }
 
 /** Count starts and completions separately so a test can hold time during a slow read. */

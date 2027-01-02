@@ -240,7 +240,7 @@ export const SeveralSubjectsBelowPace: Story = {
   args: { goal: goal({ subjectCount: 3, month: null, belowPace: 2 }) },
   play: playInThemes(async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    expect(canvas.getByText('3 subjects · 2 below pace')).toBeVisible()
+    expect(canvas.getByText('3 targets · 2 below pace')).toBeVisible()
     expect(canvas.queryByRole('progressbar')).toBeNull()
   }),
 }
@@ -249,7 +249,7 @@ export const SeveralSubjectsBelowPace: Story = {
 export const SeveralSubjectsKeepingUp: Story = {
   args: { goal: goal({ subjectCount: 3, month: null, belowPace: 0 }) },
   play: async ({ canvasElement }) => {
-    expect(within(canvasElement).getByText('3 subjects · none below pace')).toBeVisible()
+    expect(within(canvasElement).getByText('3 targets · none below pace')).toBeVisible()
   },
 }
 
@@ -264,7 +264,7 @@ export const SeveralSubjectsNotJudged: Story = {
     }),
   },
   play: async ({ canvasElement }) => {
-    expect(within(canvasElement).getByText('3 subjects')).toBeVisible()
+    expect(within(canvasElement).getByText('3 targets')).toBeVisible()
   },
 }
 
@@ -341,6 +341,6 @@ export const PendingKeepsTheRoomOfALine: Story = {
     expect(pending).toHaveAttribute('aria-hidden', 'true')
     expect(pending?.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(1)
     expect(within(canvasElement).queryByRole('progressbar')).toBeNull()
-    expect(within(canvasElement).getByText('3 subjects · 2 below pace')).toBeVisible()
+    expect(within(canvasElement).getByText('3 targets · 2 below pace')).toBeVisible()
   },
 }

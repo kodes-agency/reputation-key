@@ -30,7 +30,7 @@ import type { GuestVoiceGoalFacts } from './guest-voice-rating-goal-words'
 import { GuestVoiceUrgent } from './guest-voice-urgent'
 import { GuestVoiceRatingTrend } from './guest-voice-rating-trend'
 import { GuestVoiceEmptyPeriod } from './property-guest-voice-state'
-import { windowDates } from './guest-voice-words'
+import { windowDates, shownName } from './guest-voice-words'
 import type { GuestVoiceDetailNavigation } from './use-guest-voice-detail-navigation'
 
 const DetailSheet = lazy(() =>
@@ -97,7 +97,7 @@ export function knownTitleFor(
       : [read.fixFirst, read.watch, changed]
   for (const list of cards) {
     const card = list.find((item) => item.issueId === target.issueId)
-    if (card) return card.title.text
+    if (card) return shownName(card.title)
   }
   return undefined
 }
@@ -190,6 +190,9 @@ function BodySections({
   return (
     <>
       {urgent}
+      <div inert={busy || undefined}>
+        <GuestVoiceFixFirst read={read} />
+      </div>
       <div
         className={
           comparisons.length ? 'grid min-w-0 gap-4 @4xl:grid-cols-[3fr_2fr]' : undefined
@@ -201,9 +204,6 @@ function BodySections({
           trend={read.ratingTrend}
           coverage={selected}
         />
-      </div>
-      <div inert={busy || undefined}>
-        <GuestVoiceFixFirst read={read} />
       </div>
       <div inert={busy || undefined}>
         <GuestVoiceGuestsLove read={read} />
@@ -258,10 +258,7 @@ export function GuestVoiceV2Body({
             {windowDates(selected.startLocalDate, selected.endLocalDate)}.
           </p>
         ) : null}
-        <GuestVoiceCoverage
-          coverage={selected}
-          comparison={read.status === 'ready' ? read.coverage : undefined}
-        />
+        <GuestVoiceCoverage coverage={selected} />
         <BodySections read={read} busy={busy} retry={view.retry} />
       </div>
       {drawer?.target ? (

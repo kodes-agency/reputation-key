@@ -199,9 +199,19 @@ export async function listProgressOf(
     // governed read supplies the pace and this month's provisional figures.
     const readings = owned.flatMap(({ subject, version, progress }) => {
       const { reading, period, targetValue } = progress
-      return isCounting(reading)
-        ? [{ subject, version, period, targetValue, reading }]
-        : []
+      if (!isCounting(reading)) return []
+      const days = goalMonthDays(period, now, progress.timezone)
+      return [
+        {
+          subject,
+          version,
+          period,
+          targetValue,
+          reading,
+          belowPace: belowPaceOf([progress], now),
+          steadyShare: days.elapsedDays / days.totalDays,
+        },
+      ]
     })
     return readings.length === 0 ? [entry] : [{ ...entry, readings }]
   })

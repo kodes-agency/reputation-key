@@ -175,14 +175,14 @@ describe('is your rating going up?', () => {
     })
   })
 
-  it('says it is not on Google yet when Google still shows the number of the set', () => {
+  it('says not yet when Google still shows the number of the set', () => {
     const same = showing(moved(DETAIL_HARBORLINE, []), 3.9)
 
     expect(risingBand(same, context)).toEqual({
       title: 'Is your rating going up?',
       icon: 'up',
-      answer: 'Not on Google yet',
-      hint: 'Google still shows 3.9. 18 new reviews to 4.1.',
+      answer: 'Not yet. Google still shows 3.9',
+      hint: '18 new reviews to 4.1.',
       tone: 'neutral',
     })
   })
@@ -191,7 +191,7 @@ describe('is your rating going up?', () => {
     const behind = showing(moved(DETAIL_BELOW_PACE, []), 3.9)
 
     expect(risingBand(behind, context)).toMatchObject({
-      answer: 'Not on Google yet',
+      answer: 'Not yet. Google still shows 3.9',
       tone: 'warn',
     })
   })
@@ -199,7 +199,10 @@ describe('is your rating going up?', () => {
   it('leaves the count out when there is no number to count to', () => {
     const same = { ...showing(moved(DETAIL_HARBORLINE, []), 3.9), next: null }
 
-    expect(risingBand(same, context).hint).toBe('Google still shows 3.9.')
+    expect(risingBand(same, context)).toMatchObject({
+      answer: 'Not yet. Google still shows 3.9',
+      hint: null,
+    })
   })
 })
 

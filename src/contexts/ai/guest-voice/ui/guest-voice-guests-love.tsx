@@ -1,5 +1,6 @@
 import type { GuestVoiceFullRead, GuestVoiceIssueCard } from '../contracts'
 import { TouchInlineLink as InlineLink } from '#/components/ui/inline-touch-link'
+import { StatusBadge } from '#/components/ui/status-badge'
 import { withProvisional } from './guest-voice-coverage'
 import { GuestVoiceIssueTitle } from './guest-voice-issue-title'
 import { GuestVoiceNothingHere, GuestVoiceSection } from './guest-voice-section'
@@ -35,10 +36,7 @@ function PraiseRows({
             {changesShown &&
             item.statistics.change === 'rising' &&
             item.statistics.evidenceLevel === 'likely' ? (
-              <span className="font-normal text-positive">
-                More praise lately: mentioned more often than in the 12 months before this
-                period.
-              </span>
+              <StatusBadge label="More often" tone="positive" />
             ) : null}
           </GuestVoiceIssueTitle>
           <GuestVoiceCardCauses item={item} />
@@ -89,11 +87,10 @@ export function GuestVoiceGuestsLove({ read }: Readonly<{ read: GuestVoiceFullRe
       {staffPraise ? (
         <p className="border-t py-3 text-sm text-muted-foreground">
           {reviewsPhrase(staffPraise.reviewCount)}{' '}
-          {staffPraise.reviewCount === 1 ? 'praises' : 'praise'} a team member by name
+          {staffPraise.reviewCount === 1 ? 'praises' : 'praise'} a team member by name.
           {staffPraise.inboxHref !== null && inboxSearchPermitted ? (
             <>
               {' '}
-              ·{' '}
               <InlineLink
                 underline="always"
                 to="/inbox"

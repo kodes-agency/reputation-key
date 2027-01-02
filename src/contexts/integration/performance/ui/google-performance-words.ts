@@ -26,6 +26,20 @@ const DASH = ' – '
 
 export const number = (value: number): string => formatNumber(Math.round(value))
 
+/**
+ * How often, in the unit that reads as a whole thing: a day from one a day, else
+ * a week, which a few days cannot say.
+ */
+export function googlePerformanceRateWords(total: number, days: number): string | null {
+  if (total === 0) return null
+  const daily = total / Math.max(1, days)
+  if (daily >= 1)
+    return `about ${formatNumber(daily, { maximumFractionDigits: daily < 10 ? 1 : 0 })} a day`
+  if (days < 7) return null
+  const weekly = daily * 7
+  return weekly >= 1 ? `about ${number(weekly)} a week` : 'under 1 a week'
+}
+
 export function listWords(items: readonly string[]): string {
   if (items.length < 2) return items.join('')
   return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`

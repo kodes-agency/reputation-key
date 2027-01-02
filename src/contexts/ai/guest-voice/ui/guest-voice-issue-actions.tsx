@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '#/components/ui/button'
@@ -58,6 +59,7 @@ export function GuestVoiceIssueActions({
   const { propertyId, startLocalDate, endLocalDate, inboxSearchPermitted } =
     useGuestVoice()
   const { can } = usePermissions()
+  const broaderId = useId()
   if (!inboxSearchPermitted || !can('inbox.read')) return null
   const to = findingSearch(drawer, propertyId, startLocalDate, endLocalDate)
   const exact = drawer.reviewSet
@@ -69,58 +71,42 @@ export function GuestVoiceIssueActions({
         : drawer.statistics.reviewCount
   if (!reviewCount) return null
   if (!to) return null
+  const openLabel = exact
+    ? `View ${reviewsPhrase(reviewCount)} in Inbox`
+    : 'Search the Inbox'
   const correction = (
     <p className="text-sm">
       Open the review in the Inbox to correct its reading. Corrections change these
       counts.{' '}
       <InlineLink underline="always" to="/inbox" search={to}>
-        {exact ? 'Open in Reviews Inbox' : 'Search the Inbox'}
+        {openLabel}
       </InlineLink>
     </p>
   )
   if (correctionOnly) return correction
-  if (drawer.kind === 'topic') {
-    return (
-      <div className="grid">
-        <Button asChild wrap>
-          <Link to="/inbox" search={to}>
-            {`View ${reviewsPhrase(reviewCount)} in Inbox`}
-            <ArrowRight aria-hidden="true" className="size-4" />
-          </Link>
-        </Button>
-      </div>
-    )
-  }
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="grid gap-2">
       <Button asChild wrap>
-        <Link
-          to="/inbox"
-          search={to}
-          aria-label={
-            exact
-              ? `Open in Reviews Inbox · all ${reviewsPhrase(reviewCount)}`
-              : `Search the Inbox for this period · a broader search, not only the ${reviewsPhrase(reviewCount)} counted here`
-          }
-        >
-          {exact ? (
-            <>
-              Open in Reviews Inbox
-              <ArrowRight aria-hidden="true" className="size-4" />
-            </>
-          ) : (
-            'Search the Inbox'
-          )}
+        <Link to="/inbox" search={to} aria-describedby={exact ? undefined : broaderId}>
+          {openLabel}
+          <ArrowRight aria-hidden="true" className="size-4" />
         </Link>
       </Button>
-      <Popover>
-        <ExplainTrigger asChild>
-          <Button type="button" variant="ghost" size="sm">
-            Not right?
-          </Button>
-        </ExplainTrigger>
-        <PopoverContent>{correction}</PopoverContent>
-      </Popover>
+      {exact ? null : (
+        <p id={broaderId} className="text-sm text-muted-foreground">
+          A broader search, not only the {reviewsPhrase(reviewCount)} counted here.
+        </p>
+      )}
+      {drawer.kind === 'topic' ? null : (
+        <Popover>
+          <ExplainTrigger asChild>
+            <Button type="button" variant="ghost" size="sm">
+              Not right?
+            </Button>
+          </ExplainTrigger>
+          <PopoverContent>{correction}</PopoverContent>
+        </Popover>
+      )}
     </div>
   )
 }

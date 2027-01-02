@@ -2,6 +2,7 @@
 // (ADR 0068). Ask only while the running month can change; Keep and any change
 // to this month's target answer it. This read writes nothing.
 
+import { addLocalDays } from '#/shared/domain/local-days'
 import { monthKeyOf } from '../domain/goal-start'
 import { monthlyCheckIn } from '../domain/portal-goal-check-in'
 import type { PortalGoalRecommendation } from './contracts'
@@ -46,6 +47,48 @@ function changedThisMonth(bundle: PropertyCountGoal, month: string): boolean {
   })
 }
 
+/** `YYYY-MM` of the month before. */
+const monthBefore = (month: string): string => addLocalDays(`${month}-01`, -1).slice(0, 7)
+
+/** Only a final figure can miss: a month still counting, or with none, did not. */
+function missedMonth(bundle: PropertyCountGoal, month: string): boolean {
+  const result = bundle.results.find(
+    ({ periodStart, propertyTimezone }) =>
+      monthKeyOf(periodStart, propertyTimezone) === month,
+  )
+  return (
+    result?.status === 'closed' &&
+    result.evaluation.state === 'eligible' &&
+    result.evaluation.achieved === false
+  )
+}
+
+/**
+ * The Portal whose code to print: the only shared published one, or the only
+ * published one where none is shared. Never chosen by what a Portal counted.
+ */
+function printPortalOf(portals: PortalGoalRecommendation['portals']): string | null {
+  const published = portals.filter(
+    ({ publicationState }) => publicationState === 'published',
+  )
+  const shared = published.filter(({ kind }) => kind !== 'personal')
+  const candidates = shared.length > 0 ? shared : published
+  const [only] = candidates
+  return candidates.length === 1 && only !== undefined ? only.portalId : null
+}
+
+/** What the check-in adds after two missed months in a row, if they were. */
+function missedTwiceOf(
+  bundle: PropertyCountGoal,
+  month: string,
+  portals: PortalGoalRecommendation['portals'],
+): Pick<PortalGoalCheckIn, 'missedTwice'> {
+  const before = monthBefore(month)
+  return missedMonth(bundle, before) && missedMonth(bundle, monthBefore(before))
+    ? { missedTwice: { printPortalId: printPortalOf(portals) } }
+    : {}
+}
+
 /** The check-in the goal's card asks now, or none. */
 export function monthlyPortalGoalCheckInOf(
   bundle: PropertyCountGoal,
@@ -76,7 +119,12 @@ export function monthlyPortalGoalCheckInOf(
     recommendation: offer?.choices ?? (nothingFor === null ? null : 'nothing'),
   })
   if (asked === null || asked.month !== month.key) return null
-  const base = { month: asked.month, measure, target: running.expectedTarget }
+  const base = {
+    month: asked.month,
+    measure,
+    target: running.expectedTarget,
+    ...missedTwiceOf(bundle, asked.month, recommendation.portals),
+  }
   switch (asked.kind) {
     case 'offer':
       return offer === null ? null : { ...base, kind: 'offer', offer }

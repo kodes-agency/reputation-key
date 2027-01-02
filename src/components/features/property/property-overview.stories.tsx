@@ -270,9 +270,7 @@ export const Ready: Story = {
     const lead = voice.getByRole('link', { name: / · \d+ reviews?$/u })
     expect(hrefOf(lead).pathname).toBe(`/properties/${property.id}/guests`)
     expect(hrefOf(lead).searchParams.get('detail')).toMatch(/^concern:/u)
-    expect(coverageLine(canvasElement)).toHaveTextContent(
-      '132 of 132 comments assessed · 0 pending · 0 unavailable',
-    )
+    expect(coverageLine(canvasElement)).toHaveTextContent('132 of 132 comments assessed')
     expect(
       voice.getByRole('link', { name: /^Complaints: .*; open Customer voice$/u }),
     ).toBeVisible()

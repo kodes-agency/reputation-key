@@ -22,8 +22,11 @@ import {
   CARD_CHECK_IN_ANSWERED,
   CARD_CHECK_IN_CLOSED_MET,
   CARD_CHECK_IN_CLOSED_NOT_MET,
+  CARD_CHECK_IN_MISSED_ONE,
+  CARD_CHECK_IN_MISSED_SEVERAL,
   CARD_CHECK_IN_NOTHING,
   CARD_CHECK_IN_SAME,
+  CARD_CHECK_IN_SAME_MISSED,
   CARD_DAY_8,
 } from './portal-goal-check-in.stories.fixtures'
 import type { PortalGoalCommands } from './portal-goal-card-ready'
@@ -93,6 +96,18 @@ const meta: Meta<typeof PortalGoalSection> = {
 export default meta
 type Story = StoryObj<typeof meta>
 type Canvas = ReturnType<typeof within>
+
+const MISSED = 'Missed two months in a row. Is the code where customers can see it?'
+const RECEPTION_SHARE = `/properties/${SEAVIEW.propertyId}/portals/portal-reception?tab=share`
+
+/** The line about two missed months, and where "Print the code" leads. */
+async function expectMissedLine(canvas: Canvas, href: string) {
+  await expect(canvas.getByText(MISSED)).toBeVisible()
+  await expect(canvas.getByRole('link', { name: 'Print the code' })).toHaveAttribute(
+    'href',
+    href,
+  )
+}
 
 const FOOT = 'Nothing changes unless you choose. December counts against 40 until then.'
 
@@ -392,6 +407,58 @@ export const CheckInClosedNotMet: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('November: 36 of 40 · not met')).toBeVisible()
     await expect(regionOf(canvas).getByRole('button', { name: 'Keep 40' })).toBeVisible()
+    await expect(canvas.queryByText(MISSED)).toBeNull()
+  },
+}
+
+/** Two missed months: one line under the strip, with the way to the one Portal's code. */
+export const CheckInMissedTwice: Story = {
+  args: { card: read(CARD_CHECK_IN_MISSED_ONE) },
+  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
+  play: playInThemes(async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expectMissedLine(canvas, RECEPTION_SHARE)
+    // Under the strip, above the card.
+    const line = canvas
+      .getByText(MISSED)
+      .closest('[data-slot="portal-goal-missed-twice"]')
+    await expect(line?.previousElementSibling).toBe(
+      canvas.getByRole('region', { name: 'For December' }),
+    )
+    await expect(line?.nextElementSibling).toBe(cardOf(canvas))
+    const link = canvas.getByRole('link', { name: 'Print the code' })
+    await expect(link.getBoundingClientRect().height).toBeGreaterThanOrEqual(
+      MIN_TARGET_PX,
+    )
+  }),
+}
+
+export const CheckInMissedTwiceSeveralPortals: Story = {
+  args: { card: read(CARD_CHECK_IN_MISSED_SEVERAL) },
+  play: async ({ canvasElement }) =>
+    expectMissedLine(within(canvasElement), `/properties/${SEAVIEW.propertyId}/portals`),
+}
+
+/** Someone who may change the goal and not read Portals: the sentence alone. */
+export const CheckInMissedTwiceWithoutPortals: Story = {
+  args: { card: read(CARD_CHECK_IN_MISSED_ONE) },
+  decorators: [withPermissions(['goal.read', 'goal.update', 'property.read'])],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(MISSED)).toBeVisible()
+    await expect(canvas.queryByRole('link', { name: 'Print the code' })).toBeNull()
+  },
+}
+
+/** The same number again: the line stands under the sentence that says so. */
+export const CheckInSameMissedTwice: Story = {
+  args: { card: read(CARD_CHECK_IN_SAME_MISSED) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByText('December stays at 45. It is still the recommended number.'),
+    ).toBeVisible()
+    await expectMissedLine(canvas, RECEPTION_SHARE)
   },
 }
 
@@ -407,6 +474,7 @@ export const CheckInSameLine: Story = {
     await expect(
       canvas.getByRole('img', { name: '0 of 45 private ratings so far.' }),
     ).toBeVisible()
+    await expect(canvas.queryByText(MISSED)).toBeNull()
     await expect(canvas.queryByRole('region', { name: 'For December' })).toBeNull()
     await expect(canvas.queryByRole('button', { name: /Use|Keep/u })).toBeNull()
     await userEvent.click(canvas.getByRole('button', { name: 'Change' }))

@@ -338,7 +338,7 @@ test.describe('Critical workflow: live Google Performance', () => {
     ).toBeVisible()
     await expect(performanceRegion.getByText(/Updated/).first()).toBeVisible()
     await expect(
-      performanceRegion.getByText(/Google (data|checked) through/).first(),
+      performanceRegion.getByText(/(data|checked) through/).first(),
     ).toBeVisible()
 
     await gbpStubControl.setPerformanceBehavior(LOCATION_NAME, {
@@ -409,22 +409,14 @@ test.describe('Critical workflow: live Google Performance', () => {
     const region = page.getByRole('main')
     await expect(region.getByText('What did they search for?')).toBeVisible()
     await expect(region.getByText('Most found you without your name')).toBeVisible()
-    await expect(
-      region.getByText(
-        `${month.label}. Google sends search words once a month, whatever the period.`,
-      ),
-    ).toBeVisible()
+    const monthLine = region.getByText(`${month.label}, from Google.`, { exact: true })
+    await expect(monthLine).toBeVisible()
     const groups = region.locator('[data-slot="search-word-group"]')
     await expect(groups).toHaveCount(5)
     await expect(groups.filter({ hasText: 'Your name' })).toContainText('80')
     await expect(groups.filter({ hasText: 'Your area' })).toContainText('60')
     await expect(groups.filter({ hasText: 'Something specific' })).toContainText('70')
     await expect(groups.filter({ hasText: 'Kind of place' })).toContainText('120')
-    await expect(
-      region.getByText(
-        'Google counted people for 5 phrases, 330 in all; someone who typed two is in both. 1 more phrase had fewer than 15 people each.',
-      ),
-    ).toBeVisible()
 
     // Every search sits behind a tap, grouped; the small one is not counted.
     await expect(region.locator('[data-slot="search-word-row"]')).toHaveCount(0)
@@ -433,6 +425,9 @@ test.describe('Critical workflow: live Google Performance', () => {
     await expect(
       region.locator('[data-slot="search-word-small"]').getByText('quiet inn'),
     ).toBeVisible()
+
+    await page.goto(`/properties/${propertyId}/google?period=${month.period}`)
+    await expect(monthLine).toBeVisible()
   })
 
   test('compares each group over the phrases counted in both months', async ({
@@ -468,22 +463,6 @@ test.describe('Critical workflow: live Google Performance', () => {
     await region.getByRole('button', { name: 'See every search' }).click()
     await expect(rows.filter({ hasText: 'cheap rooms' })).toBeVisible()
     await expectNoHorizontalOverflow(page)
-  })
-
-  test('says search words come monthly without "whatever the period" on that month', async ({
-    page,
-  }) => {
-    const { propertyId } = await seedPerformanceProperty()
-    await signIn(page)
-    const month = lastWholeMonth()
-
-    await page.goto(`/properties/${propertyId}/google?period=${month.period}`)
-    const region = page.getByRole('main')
-    await expect(
-      region.getByText(`${month.label}. Google sends search words once a month.`, {
-        exact: true,
-      }),
-    ).toBeVisible()
   })
 
   test('says so when Google lists no search words, or that last month is not in yet', async ({
@@ -651,7 +630,11 @@ test.describe('Critical workflow: live Google Performance', () => {
       mode: 'delay',
       delayMs: 4_000,
     })
-    await region.getByRole('radio', { name: '7 days' }).click()
+    await region.getByRole('button', { name: 'Time range: 28 days. Change' }).click()
+    await page
+      .getByRole('dialog')
+      .getByRole('radio', { name: /^7 days/ })
+      .click()
     await expect(
       region.getByText(/Still showing .* while the last 7 days loads/),
     ).toBeVisible()

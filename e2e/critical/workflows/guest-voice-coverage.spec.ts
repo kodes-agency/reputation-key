@@ -4,7 +4,7 @@
 //
 //   - The owner's second journey: twelve comments, one assessed and eleven unavailable,
 //     beside four ratings with no words. The page, Overview and the copied team summary
-//     all say "1 of 12 comments assessed · 0 pending · 11 unavailable", keep the four
+//     all say "1 of 12 comments assessed · 11 unavailable", keep the four
 //     ratings apart, and offer no all-clear, no progress and no change; the summary
 //     praises nothing it was not given.
 //   - An empty period, work still pending, unavailable analysis and a failed read each
@@ -353,15 +353,17 @@ test.describe('Critical workflow: Guest voice counts and missing results', () =>
           return route.fallback()
         return route.fulfill({ status: 500, contentType: 'text/plain', body: 'failed' })
       })
-      const range = page.getByRole('radio', { name: '30 days', exact: true })
+      const range = page.getByRole('combobox', { name: 'Time range' })
       await range.click()
+      await page.getByRole('option', { name: '30 days', exact: true }).click()
       await expectExplains(page, 'failed')
       // A failed read is not an empty period, and claims nothing.
       expect(await page.getByRole('main').innerText()).not.toMatch(ALL_CLEAR)
       // The shared controls stay: the range can still be changed, and the next read works.
       await expect(range).toBeEnabled()
       failing = false
-      await page.getByRole('radio', { name: '90 days', exact: true }).click()
+      await range.click()
+      await page.getByRole('option', { name: '90 days', exact: true }).click()
       await expect(page.getByRole('main')).toContainText(
         coverageLine({ assessed: 1, total: 12, pending: 0, unavailable: 11 }),
         { timeout: 20_000 },

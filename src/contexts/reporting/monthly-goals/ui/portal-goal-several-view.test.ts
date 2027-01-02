@@ -3,7 +3,11 @@ import {
   SEVERAL_RUNNING,
   SEVERAL_STOPPED,
 } from './portal-goal-single-page.stories.fixtures'
-import { severalGoalWords, severalMonthLine } from './portal-goal-several-view'
+import {
+  severalGoalWords,
+  severalMonthLine,
+  severalTargets,
+} from './portal-goal-several-view'
 
 const reception = { kind: 'portal', key: 'portal:reception', name: 'Reception' } as const
 const rooms = { kind: 'portal_group', key: 'portal_group:rooms', name: 'Rooms' } as const
@@ -50,8 +54,8 @@ describe('several-subject goal presentation', () => {
     ).toBe('Group (group) and Portal · portal goal')
   })
 
-  it('keeps the live subject and below-pace counts', () => {
-    expect(severalMonthLine(SEVERAL_RUNNING.goal)).toBe('3 subjects · 1 below pace')
+  it('keeps the live target and below-pace counts', () => {
+    expect(severalMonthLine(SEVERAL_RUNNING.goal)).toBe('3 targets · 1 below pace')
   })
 
   it('names the scheduled start, with no live month', () => {
@@ -68,5 +72,77 @@ describe('several-subject goal presentation', () => {
   it('shows no month line when stopped or when progress cannot be read', () => {
     expect(severalMonthLine(SEVERAL_STOPPED.goal)).toBeNull()
     expect(severalMonthLine({ ...SEVERAL_RUNNING.goal, live: null })).toBeNull()
+  })
+})
+
+describe('the targets of a several-portal goal', () => {
+  const live = SEVERAL_RUNNING.goal.live
+  if (!live?.readings) throw new Error('expected readings')
+  const readings = live.readings
+  const withReadings = (next: typeof readings) => ({
+    ...SEVERAL_RUNNING,
+    goal: { ...SEVERAL_RUNNING.goal, live: { ...live, readings: next } },
+  })
+
+  it('lists the ones behind first, each with where it leads and its own month', () => {
+    const targets = severalTargets(SEVERAL_RUNNING, 'Seaview')
+
+    expect(
+      targets.map(({ name, portalId, groupId }) => [name, portalId, groupId]),
+    ).toEqual([
+      ['Spa', 'portal-spa', null],
+      ['Reception', 'portal-reception', null],
+      ['Rooms (group)', null, 'group-rooms'],
+    ])
+    expect(targets[0]?.progress).toMatchObject({
+      programId: 'program-several',
+      metric: 'portal_rating_count',
+      subjectCount: 1,
+      daysLeft: 8,
+      month: { reading: { kind: 'live', value: 8 }, targetValue: 40 },
+      belowPace: 1,
+    })
+  })
+
+  it('keeps a target whose figure cannot be read, last', () => {
+    const [reception, spa, rooms] = readings
+    if (!reception || !spa || !rooms) throw new Error('expected three readings')
+    const view = withReadings([
+      { ...reception, reading: { kind: 'unavailable' }, belowPace: null },
+      spa,
+      rooms,
+    ])
+
+    expect(severalTargets(view, 'Seaview').map(({ name }) => name)).toEqual([
+      'Spa',
+      'Rooms (group)',
+      'Reception',
+    ])
+  })
+
+  it('has no row without a live month or without readings', () => {
+    expect(severalTargets(SEVERAL_STOPPED, 'Seaview')).toEqual([])
+    expect(
+      severalTargets(
+        {
+          ...SEVERAL_RUNNING,
+          goal: { ...SEVERAL_RUNNING.goal, live: { ...live, readings: undefined } },
+        },
+        'Seaview',
+      ),
+    ).toEqual([])
+  })
+
+  it('calls a portal without a name a Portal', () => {
+    const view = {
+      ...SEVERAL_RUNNING,
+      subjects: SEVERAL_RUNNING.subjects.map((subject) => ({ ...subject, name: null })),
+    }
+
+    expect(severalTargets(view, 'Seaview').map(({ name }) => name)).toEqual([
+      'Portal',
+      'Portal',
+      'Group (group)',
+    ])
   })
 })

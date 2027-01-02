@@ -189,6 +189,13 @@ export const Compare: Story = {
     await expect(
       canvas.getByRole('columnheader', { name: 'September 2026' }),
     ).toBeVisible()
+    // A missed month is no warning, in its Status too.
+    const status = matrix
+      .getAllByText('Missed by 4')
+      .map((words) => words.closest('[data-slot="badge"]'))
+      .find((badge) => badge !== null)
+    await expect(status).toHaveAttribute('data-variant', 'neutral')
+    await expect(canvas.queryByText('Actual / Target')).toBeNull()
     await userEvent.click(canvas.getByRole('button', { name: 'Later month' }))
     await waitFor(() =>
       expect(canvas.getByRole('button', { name: 'Later month' })).toBeDisabled(),
@@ -271,16 +278,76 @@ async function expectEveryResultInView(canvasElement: HTMLElement) {
   }
 }
 
+/**
+ * On a phone each result is a bordered tap target that says how an unmet month
+ * stands, and the table does not scroll sideways.
+ */
+async function expectCellsOnAPhone(canvasElement: HTMLElement, words: readonly string[]) {
+  const table = await within(canvasElement).findByRole('table', {
+    name: 'Actual and target by month',
+  })
+  for (const line of words) {
+    await expect(within(table).getAllByText(line)[0]).toBeVisible()
+  }
+  for (const cell of within(table).getAllByRole('button')) {
+    await expect(cell).toHaveAttribute('data-variant', 'outline')
+    const box = cell.getBoundingClientRect()
+    await expect(box.height).toBeGreaterThanOrEqual(44)
+    // Its words wrap inside it, and it stays inside its column.
+    await expect(cell.scrollWidth).toBeLessThanOrEqual(cell.clientWidth)
+    const column = cell.closest('td')?.getBoundingClientRect()
+    await expect(box.right).toBeLessThanOrEqual((column?.right ?? 0) + 0.5)
+  }
+  const scroller = table.parentElement
+  if (scroller === null) throw new Error('the table has no scroller')
+  await expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth)
+}
+
 export const Phone320: Story = {
   parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
   play: playInThemes(async (context) => {
+    await expectCellsOnAPhone(context.canvasElement, ['The final figure is on its way'])
     await Ended.play?.(context)
   }),
 }
 
+export const ComparisonOnAPhone: Story = {
+  ...MonthlyComparison,
+  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
+  play: async ({ canvasElement }) => {
+    await expectCellsOnAPhone(canvasElement, [
+      'Still counting',
+      'More ratings needed: 4 of 10',
+    ])
+  },
+}
+
+/** The months and their Status column fit the width the other Goals pages have. */
+async function expectGridAtPageWidth(canvasElement: HTMLElement) {
+  const table = await within(canvasElement).findByRole('table', {
+    name: 'Actual and target by month',
+  })
+  await expect(within(table).getByRole('columnheader', { name: 'Status' })).toBeVisible()
+  await expect(table.getBoundingClientRect().width).toBeLessThanOrEqual(1024)
+  const scroller = table.parentElement
+  if (scroller === null) throw new Error('the table has no scroller')
+  await expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth)
+}
+
 export const OnADesktop: Story = {
-  ...Phone320,
   parameters: { viewport: { defaultViewport: 'desktopManager' } },
+  play: playInThemes(async (context) => {
+    await expectGridAtPageWidth(context.canvasElement)
+    // A result is a full target here too, its border clear of the figure.
+    const table = within(context.canvasElement).getByRole('table', {
+      name: 'Actual and target by month',
+    })
+    for (const cell of within(table).getAllByRole('button')) {
+      await expect(cell.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+      await expect(getComputedStyle(cell).paddingInlineStart).toBe('8px')
+    }
+    await Ended.play?.(context)
+  }),
 }
 
 type ResultsProps = Parameters<typeof PortalGoalResults>[0]
@@ -349,6 +416,8 @@ export const ArrivingAtEndedTakesTheFocusWhenAsked: Story = {
 }
 
 export const OnATablet: Story = {
-  ...Phone320,
   parameters: { viewport: { defaultViewport: 'tablet' } },
+  play: playInThemes(async (context) => {
+    await Ended.play?.(context)
+  }),
 }

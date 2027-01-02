@@ -41,7 +41,13 @@ import { GuestVoiceRatingChart } from './guest-voice-rating-chart'
 import { PROPERTY_ID, fixtureId } from './guest-voice-fixtures-build'
 import { periodCoverageText } from './guest-voice-coverage'
 import { seriousAnswer, trendAnswer } from './guest-voice-check-in-words'
-import { reviewsPhrase, starOnlyPhrase, topicLabel } from './guest-voice-words'
+import {
+  reviewsPhrase,
+  starOnlyPhrase,
+  starsText,
+  topicLabel,
+  windowDates,
+} from './guest-voice-words'
 
 type Input = ReturnType<typeof scenarioInput>
 const REFRESH_EVENT = 'guest-voice-story-refresh'
@@ -182,10 +188,22 @@ const coverageLines = (canvas: Canvas, read: GuestVoicePageRead) => {
  * reviews and when it was last reported, on the line beneath.
  */
 const seriousGroupRow = (title: string, reviewCount: number) => (name: string) =>
-  name.startsWith(`${title} ${reviewsPhrase(reviewCount)} · `)
+  name.startsWith(`${title} ${reviewsPhrase(reviewCount)} `)
 const expectNoQuotation = (root: Canvas) => {
   expect(root.queryByText('In guests’ own words')).toBeNull()
   expect(document.querySelector('mark, blockquote, q')).toBeNull()
+}
+
+/** Each side of the rating comparison says its stars, then its own dates. */
+const expectTwoDatedSides = (canvas: Canvas, read: GuestVoicePageRead) => {
+  if (!('ratingTrend' in read)) throw new Error('Story needs a period read')
+  const comparison = canvas.getByText('Guests who left a comment gave').parentElement
+  for (const period of [read.ratingTrend.before, read.ratingTrend.recent]) {
+    if (period.averageStars === null) throw new Error('Story needs both averages')
+    const dates = windowDates(period.startLocalDate, period.endLocalDate)
+    expect(comparison).toHaveTextContent(`${starsText(period.averageStars)} ${dates}`)
+  }
+  expect(comparison).not.toHaveTextContent(/Before|Since/u)
 }
 
 export const Complete: Story = {
@@ -194,6 +212,7 @@ export const Complete: Story = {
     expect(canvas.getByText(seriousAnswer(HAMPTON_READ.seriousConcerns))).toBeVisible()
     expect(coverageLines(canvas, HAMPTON_READ)[0]).toBeVisible()
     expect(canvas.getByText(trendAnswer('improving'))).toBeVisible()
+    expectTwoDatedSides(canvas, HAMPTON_READ)
     expect(
       canvas.getByRole('heading', { name: 'What should we fix first?' }),
     ).toBeVisible()
@@ -215,7 +234,7 @@ export const Provisional: Story = {
   play: async ({ canvas }) => {
     expect(coverageLines(canvas, CHECK_IN_PROVISIONAL)[0]).toBeVisible()
     expect(canvas.queryByText(trendAnswer('improving'))).toBeNull()
-    expect(canvas.queryByText(/rising|falling|More praise lately/u)).toBeNull()
+    expect(canvas.queryByText(/rising|falling|More often/u)).toBeNull()
     expect(canvas.queryByText(/^No serious reports/u)).toBeNull()
   },
 }
@@ -223,7 +242,7 @@ export const ComparisonProvisional: Story = {
   args: { read: CHECK_IN_COMPARISON_PROVISIONAL },
   play: async ({ canvas }) => {
     expect(canvas.getByText(trendAnswer('improving'))).toBeVisible()
-    expect(canvas.queryByText(/rising|falling|More praise lately/u)).toBeNull()
+    expect(canvas.queryByText(/rising|falling|More often/u)).toBeNull()
   },
 }
 
@@ -232,7 +251,7 @@ export const OneOfTwelve: Story = {
   args: { read: CHECK_IN_ONE_OF_TWELVE },
   play: async ({ canvas }) => {
     expect(
-      canvas.getAllByText(/1 of 12 comments assessed · 0 pending · 11 unavailable/u)[0],
+      canvas.getAllByText(/1 of 12 comments assessed · 11 unavailable/u)[0],
     ).toBeVisible()
     expect(
       canvas.getAllByText((text) => text.includes(starOnlyPhrase(4)))[0],
@@ -361,21 +380,20 @@ export const NeutralTopic: Story = {
         .getAllByRole('button')
         .map((button) => labels.find((label) => button.textContent?.startsWith(label)))
         .filter((label) => label !== undefined)
-    const expected = [...CHECK_IN_NEUTRAL_TOPIC.everyTopic]
-      .sort((a, b) => b.complaintReviews - a.complaintReviews)
-      .map((row) => topicLabel(row.topic))
-    const seen = shown()
-    if (!seen.includes('Communication'))
-      await userEvent.click(topics.getByRole('button', { name: 'Next topics' }))
+    const mentioned = CHECK_IN_NEUTRAL_TOPIC.everyTopic.filter(
+      (row) => row.assessment.mentionedReviewCount > 0,
+    )
+    const by = (count: 'complaintReviews' | 'praiseReviews') =>
+      [...mentioned]
+        .sort((a, b) => b[count] - a[count])
+        .map((row) => topicLabel(row.topic))
     const row = topics.getByRole('button', { name: /^Communication/u })
     expect(row).toHaveTextContent('Neutral feedback')
     expect(row).not.toHaveTextContent(/Needs attention|%/u)
-    expect(seen).toEqual(expected.slice(0, 6))
+    expect(shown()).toEqual(by('complaintReviews'))
+    expect(topics.queryByRole('button', { name: 'Next topics' })).toBeNull()
     await userEvent.click(topics.getByRole('radio', { name: 'Praise' }))
-    const praise = [...CHECK_IN_NEUTRAL_TOPIC.everyTopic].sort(
-      (a, b) => b.praiseReviews - a.praiseReviews,
-    )
-    expect(shown()).toEqual(praise.slice(0, 6).map((item) => topicLabel(item.topic)))
+    expect(shown()).toEqual(by('praiseReviews'))
   },
 }
 
@@ -463,6 +481,7 @@ export const TopicSheet: Story = {
   parameters: PHONE,
   play: async () => {
     const sheet = await openSheet()
+    expect(sheet.queryByText(/Issue group \d/u)).toBeNull()
     expect(sheet.getAllByText('Facilities and equipment')).toHaveLength(1)
     expect(sheet.getByText('Needs attention')).toBeVisible()
     expect(sheet.getByText('24 of 27 reviews')).toBeVisible()
@@ -477,7 +496,8 @@ export const TopicSheet: Story = {
     await userEvent.click(
       sheet.getByRole('button', { name: /How we counted.*27 comments assessed/u }),
     )
-    expect(await sheet.findByText(/0 pending/u)).toBeVisible()
+    expect(await sheet.findByText(/27 of 27 comments assessed/u)).toBeVisible()
+    expect(sheet.queryByText(/0 pending/u)).not.toBeInTheDocument()
     await userEvent.click(
       sheet.getByRole('button', { name: /How we counted.*27 comments assessed/u }),
     )
@@ -502,6 +522,7 @@ export const TopicSheetPartial: Story = {
   },
   play: async () => {
     const sheet = await openSheet()
+    expect(sheet.queryByText(/Issue group \d/u)).toBeNull()
     expect(sheet.getByText('Not enough reviews yet')).toBeVisible()
     expect(sheet.getByText(/1 of 12 comments assessed.*11 unavailable/u)).toBeVisible()
     expect(sheet.getByRole('link', { name: 'View 1 review in Inbox' })).toBeVisible()
@@ -517,6 +538,7 @@ export const TopicSheetNoMentions: Story = {
   parameters: PHONE,
   play: async () => {
     const sheet = await openSheet()
+    expect(sheet.queryByText(/Issue group \d/u)).toBeNull()
     expect(sheet.getByText('No assessed reviews mentioned this topic.')).toBeVisible()
     expect(sheet.getByText(/1 of 12 comments assessed.*11 unavailable/u)).toBeVisible()
     expect(sheet.queryByRole('link')).not.toBeInTheDocument()
@@ -623,8 +645,8 @@ export const MonthKeyboard: Story = {
     const chart = canvas.getByRole('group', { name: /Monthly ratings/u })
     chart.focus()
     await userEvent.keyboard('{Home}{ArrowRight}{End}')
-    expect(canvas.getByText(/Oct: 1 review · through Oct 1/u)).toHaveTextContent(
-      '5.0 stars',
-    )
+    expect(
+      canvas.getByText(/Oct: 1 review with a comment · through Oct 1/u),
+    ).toHaveTextContent('5.0 stars')
   },
 }

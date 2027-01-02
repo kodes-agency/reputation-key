@@ -1,8 +1,15 @@
 import { Button, type ButtonProps } from './button'
 import { cn } from '#/shared/class-names/utils'
 type LayoutProps = Omit<ButtonProps, 'size' | 'touch'>
-/** Multiline evidence row, a lazy variant of the canonical Button. */
-export function RowButton({ className, ...props }: LayoutProps) {
+/**
+ * Multiline evidence row, a lazy variant of the canonical Button. `tightNarrow` takes
+ * less height in a narrow container, where a list of short rows has to stay scannable.
+ */
+export function RowButton({
+  className,
+  tightNarrow,
+  ...props
+}: LayoutProps & Readonly<{ tightNarrow?: boolean }>) {
   return (
     <Button
       {...props}
@@ -10,6 +17,9 @@ export function RowButton({ className, ...props }: LayoutProps) {
       touch
       className={cn(
         'w-full justify-between whitespace-normal px-0 py-3 text-left',
+        tightNarrow && '@max-3xl:py-2',
+        // A bordered row keeps its words off the border.
+        props.variant === 'outline' && 'px-3',
         className,
       )}
     />

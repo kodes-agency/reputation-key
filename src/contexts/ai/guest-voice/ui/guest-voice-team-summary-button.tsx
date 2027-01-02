@@ -40,7 +40,7 @@ export function GuestVoiceTeamSummaryButton({
     <div className="flex flex-col items-start gap-2">
       <Button
         type="button"
-        variant={outcome === 'copied' ? 'secondary' : 'default'}
+        variant={outcome === 'copied' ? 'secondary' : 'outline'}
         pending={copying}
         pendingLabel="Copying…"
         onClick={async () => {

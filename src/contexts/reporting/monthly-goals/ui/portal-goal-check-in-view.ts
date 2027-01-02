@@ -31,6 +31,12 @@ function checkInHeadline(lastMonth: PortalGoalLastMonth | null): string | null {
 const buttonNumber = (measure: PortalGoalMeasure, n: number): string =>
   measure === 'portal_rating_count' ? formatNumber(n) : portalGoalCount(measure, n)
 
+/** Said after two months in a row were missed, beside the way to the code. */
+export const MISSED_TWICE = {
+  text: 'Missed two months in a row. Is the code where customers can see it?',
+  link: 'Print the code',
+} as const
+
 export type PortalGoalCheckInWords = Readonly<{
   /** The strip's name, "For December". */
   label: string

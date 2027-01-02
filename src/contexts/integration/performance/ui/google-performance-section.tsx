@@ -131,7 +131,7 @@ function GooglePerformanceRefresh({
         <TooltipTrigger asChild>
           <span className="inline-flex">
             <IconButton
-              variant="outline"
+              variant="ghost"
               label={accessibleLabel}
               tooltip={false}
               disabled={retryDisabled}
@@ -214,11 +214,15 @@ function GooglePerformanceToolbar({
       </div>
       <div
         className={cn(
-          'flex min-h-11 flex-wrap items-center gap-2',
+          'flex min-h-11 min-w-0 items-center gap-2',
           report ? 'justify-start' : 'justify-end',
         )}
       >
-        {report ? <GooglePerformanceSourceStatus report={report} /> : null}
+        {report ? (
+          <div className="min-w-0 flex-1">
+            <GooglePerformanceSourceStatus report={report} />
+          </div>
+        ) : null}
         <GooglePerformanceRefresh
           isFetching={performance.isFetching && !performance.pending}
           retryAfterSeconds={performance.retryAfterSeconds}

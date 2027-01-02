@@ -50,12 +50,14 @@ export async function openPhoneSheets(canvasElement: HTMLElement) {
   return within(await body.findByRole('dialog'))
 }
 
-/** The range picker spins while the control keeps naming 28 days. */
+/** The range button spins while the control keeps naming 28 days. */
 export function expectRangeLoading(canvasElement: HTMLElement) {
   const canvas = within(canvasElement)
   expect(
-    canvas.getByRole('button', { name: 'Time range: 28 days. Change', hidden: true }),
-  ).toHaveTextContent('Loading…')
+    canvas
+      .getByRole('button', { name: 'Time range: 28 days. Change', hidden: true })
+      .querySelector('.animate-spin'),
+  ).not.toBeNull()
   expect(canvas.getByRole('region', { name: 'Period', hidden: true })).toHaveAttribute(
     'aria-busy',
     'true',

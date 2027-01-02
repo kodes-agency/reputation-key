@@ -23,7 +23,7 @@ import type {
   GooglePerformancePeriod,
 } from '#/shared/dashboard/google-performance-search'
 import type { ProviderContentLeaseDto } from '#/shared/domain/provider-content-lease'
-import { daysBetween } from '#/shared/domain/local-days'
+import { addLocalDays, daysBetween } from '#/shared/domain/local-days'
 import {
   confirmedLocalYesterday,
   googlePerformanceWindowDates,
@@ -32,6 +32,7 @@ import {
   type LocalDateWindow,
 } from '../domain/google-performance-period'
 import {
+  googlePerformanceChange,
   googlePerformanceComparisonStatus,
   googlePerformanceMetricFigures,
   googlePerformanceReturnedDays,
@@ -47,6 +48,9 @@ const CORE_IMPRESSION_METRICS: readonly GoogleDailyMetric[] = Object.freeze([
   'BUSINESS_IMPRESSIONS_MOBILE_MAPS',
   'BUSINESS_IMPRESSIONS_MOBILE_SEARCH',
 ])
+
+/** Google reports a day up to this many days late. */
+const GOOGLE_LAG_DAYS = 5
 
 /**
  * The Google counters behind each page metric; a derived day is the sum of a
@@ -237,25 +241,75 @@ function dailyValues(
   return Object.freeze(dates.map((date) => points.get(date) ?? null))
 }
 
+type WindowFigures = Readonly<{
+  index: MetricPointIndex
+  unfinished: ReadonlySet<string>
+}>
+
+/**
+ * Google sends a day it has not finished with no numbers, which read as zeros.
+ * A window's last days inside the lag on which all four view counters are zero
+ * are therefore not in yet. A source without view counters says nothing.
+ */
+function unfinishedDates(
+  index: MetricPointIndex,
+  dates: readonly string[],
+  confirmedThrough: string,
+): ReadonlySet<string> {
+  const unfinished = new Set<string>()
+  if (!CORE_IMPRESSION_METRICS.some((metric) => index.has(metric))) return unfinished
+  const oldest = addLocalDays(confirmedThrough, 1 - GOOGLE_LAG_DAYS)
+  for (let at = dates.length - 1; at >= 0; at -= 1) {
+    const date = dates[at]!
+    const viewed = CORE_IMPRESSION_METRICS.some(
+      (metric) => (index.get(metric)?.get(date) ?? 0) !== 0,
+    )
+    if (date < oldest || viewed) break
+    unfinished.add(date)
+  }
+  return unfinished
+}
+
 /**
  * Google answers dates older than its history (about 18 months) and before a
  * young profile's first day with every value zero, so they read as real zeros.
  * A leading run of days on which every metric Google sent is zero is therefore
  * a gap, not a figure: a window's figures start at
  * its first day with any figure, and a window of nothing but zeros has none.
+ * On a day not in yet, only a figure other than zero is kept; the day is still
+ * named as unfinished, because a change cannot count it.
  */
 function windowFigures(
   source: GooglePerformanceSourceReport,
   dates: readonly string[],
-): MetricPointIndex {
+  confirmedThrough: string,
+): WindowFigures {
   const index = indexGooglePerformanceSource(source)
   const first = dates.findIndex((date) =>
     [...index.values()].some((points) => (points.get(date) ?? 0) !== 0),
   )
   const kept = first === -1 ? [] : dates.slice(first)
-  return new Map(
-    [...index.keys()].map((metric) => [metric, pointsForMetric(index, metric, kept)]),
+  const unfinished = unfinishedDates(index, kept, confirmedThrough)
+  const figures = new Map(
+    [...index.keys()].map((metric) => [
+      metric,
+      new Map(
+        [...pointsForMetric(index, metric, kept)].filter(
+          ([date, value]) => value !== 0 || !unfinished.has(date),
+        ),
+      ),
+    ]),
   )
+  return { index: figures, unfinished }
+}
+
+/** A series as a change reads it: a date not in yet is missing for every metric. */
+function finishedValues(
+  daily: GooglePerformanceDailyValues,
+  dates: readonly string[],
+  unfinished: ReadonlySet<string>,
+): GooglePerformanceDailyValues {
+  return daily.map((value, at) => (unfinished.has(dates[at]!) ? null : value))
 }
 
 function sameRange(
@@ -346,9 +400,17 @@ export function composePropertyGooglePerformanceReportV2(
   const comparisonDates = plan.comparison
     ? googlePerformanceWindowDates(plan.comparison)
     : []
-  const currentIndex = windowFigures(input.primary, currentDates)
-  const comparisonIndex =
-    comparisonSource && windowFigures(comparisonSource, comparisonDates)
+  const { confirmedThroughLocalDate } = plan
+  const currentFigures = windowFigures(
+    input.primary,
+    currentDates,
+    confirmedThroughLocalDate,
+  )
+  const comparisonFigures =
+    comparisonSource &&
+    windowFigures(comparisonSource, comparisonDates, confirmedThroughLocalDate)
+  const currentIndex = currentFigures.index
+  const comparisonIndex = comparisonFigures?.index ?? null
   const series = GOOGLE_PERFORMANCE_METRIC_KEYS.map((key) => ({
     key,
     current: dailyValues(currentIndex, key, currentDates),
@@ -362,6 +424,16 @@ export function composePropertyGooglePerformanceReportV2(
     ),
   )
   const ready = comparison.status === 'ready'
+  const changeOf = (entry: GooglePerformanceDailyV2) =>
+    entry.comparison &&
+    googlePerformanceChange(
+      finishedValues(entry.current, currentDates, currentFigures.unfinished),
+      finishedValues(
+        entry.comparison,
+        comparisonDates,
+        comparisonFigures?.unfinished ?? new Set(),
+      ),
+    )
   const daily: readonly GooglePerformanceDailyV2[] = series.map((entry) =>
     Object.freeze({
       key: entry.key,
@@ -405,6 +477,7 @@ export function composePropertyGooglePerformanceReportV2(
           key: entry.key,
           returned: METRIC_SOURCES[entry.key].every((metric) => currentIndex.has(metric)),
           ...googlePerformanceMetricFigures(entry.current, entry.comparison),
+          change: changeOf(entry),
         }),
       ),
     ),

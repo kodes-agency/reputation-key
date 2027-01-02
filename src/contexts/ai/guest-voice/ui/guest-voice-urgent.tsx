@@ -1,5 +1,7 @@
+import { useMemo } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { RowButton as Button } from '#/components/ui/button-layouts'
+import { DotSeparated } from '#/components/ui/dot-separated'
 import { TouchInlineLink as InlineLink } from '#/components/ui/inline-touch-link'
 import type { GuestVoiceConcernSummary, GuestVoiceSeriousReports } from '../contracts'
 import { useGuestVoice } from './guest-voice-context'
@@ -50,8 +52,14 @@ function renderConcern(
           {item.title}
         </span>
         <span className="font-normal text-muted-foreground">
-          {reviewsPhrase(item.reviewCount)} ·{' '}
-          {lastReportedText(item.lastReportedLocalDate)} · Unverified
+          {/* "Unverified" before the date, so it never stands alone on a line. */}
+          <DotSeparated
+            items={[
+              reviewsPhrase(item.reviewCount),
+              'Unverified',
+              lastReportedText(item.lastReportedLocalDate),
+            ]}
+          />
         </span>
       </span>
       <ChevronRight aria-hidden="true" />
@@ -67,9 +75,12 @@ const COVERAGE_NOTES = {
     'Not every comment could be assessed, so this may not be every serious report.',
 } as const
 
+/** A phone keeps the next question within a screen or two of this one. */
+const SHOWN_ON_PHONE = 3
+
 /**
- * Serious reports: every group of the period, the first ten at once and the rest a local
- * reveal away, each opening its own detail. An all-clear only with no report, at least
+ * Serious reports: every group of the period, the first ten at once (three on a phone) and
+ * the rest a local reveal away, each opening its own detail. An all-clear only with no report, at least
  * one comment and every comment assessed; any other zero says what it rests on.
  */
 export function GuestVoiceUrgent({
@@ -79,6 +90,19 @@ export function GuestVoiceUrgent({
   const { propertyId, window, startLocalDate, endLocalDate, inboxSearchPermitted } =
     useGuestVoice()
   const note = COVERAGE_NOTES[concerns.coverage]
+  // The row lists keep what they have drawn only while they get the same array.
+  const split = useMemo(() => {
+    if (concerns.groupCount <= SHOWN_ON_PHONE) return null
+    const first = concerns.items.slice(0, SHOWN_ON_PHONE)
+    const restOnComputer = concerns.items.slice(SHOWN_ON_PHONE)
+    return {
+      first,
+      restOnComputer,
+      restOnPhone: [...restOnComputer, ...concerns.additionalItems],
+      restReviewCount:
+        concerns.reviewCount - first.reduce((sum, item) => sum + item.reviewCount, 0),
+    }
+  }, [concerns])
   if (concerns.reviewCount === 0) {
     const allClear = isAllAssessed(coverage)
     return (
@@ -117,29 +141,60 @@ export function GuestVoiceUrgent({
       }
     >
       <GuestVoiceRows
-        items={concerns.items}
+        items={split?.first ?? concerns.items}
         rowKey={concernKey}
         total={concerns.groupCount}
       >
         {renderConcern}
       </GuestVoiceRows>
-      {concerns.additionalItems.length > 0 ? (
-        <GuestVoiceDisclosure
-          label={`Show ${remainingSeriousText({
-            groupCount: concerns.remainingGroupCount,
-            reviewCount: concerns.remainingReviewCount,
-          })}`}
-        >
-          {/* One count across both lists: the reveal's first group is the eleventh. */}
+      {split ? (
+        <div className="md:hidden">
+          <GuestVoiceDisclosure
+            label={`Show ${remainingSeriousText({
+              groupCount: split.restOnPhone.length,
+              reviewCount: split.restReviewCount,
+            })}`}
+          >
+            <GuestVoiceRows
+              items={split.restOnPhone}
+              rowKey={concernKey}
+              start={SHOWN_ON_PHONE}
+              total={concerns.groupCount}
+            >
+              {renderConcern}
+            </GuestVoiceRows>
+          </GuestVoiceDisclosure>
+        </div>
+      ) : null}
+      {split ? (
+        <div className="border-t max-md:hidden">
           <GuestVoiceRows
-            items={concerns.additionalItems}
+            items={split.restOnComputer}
             rowKey={concernKey}
-            start={concerns.items.length}
+            start={SHOWN_ON_PHONE}
             total={concerns.groupCount}
           >
             {renderConcern}
           </GuestVoiceRows>
-        </GuestVoiceDisclosure>
+          {concerns.additionalItems.length > 0 ? (
+            <GuestVoiceDisclosure
+              label={`Show ${remainingSeriousText({
+                groupCount: concerns.remainingGroupCount,
+                reviewCount: concerns.remainingReviewCount,
+              })}`}
+            >
+              {/* One count across both lists: the reveal's first group is the eleventh. */}
+              <GuestVoiceRows
+                items={concerns.additionalItems}
+                rowKey={concernKey}
+                start={concerns.items.length}
+                total={concerns.groupCount}
+              >
+                {renderConcern}
+              </GuestVoiceRows>
+            </GuestVoiceDisclosure>
+          ) : null}
+        </div>
       ) : null}
     </GuestVoiceSection>
   )

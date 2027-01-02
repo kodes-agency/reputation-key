@@ -29,7 +29,6 @@ const ICONS = {
   property: Target,
   calendar: CalendarClock,
   average: Star,
-  target: Target,
   several: Scan,
 }
 
@@ -62,15 +61,6 @@ export function PortalGoalTable({
         <DataTableBody>
           {rows.map((row) => {
             const Icon = ICONS[row.icon]
-            const target = row.monthly
-              ? ({
-                  to: '/properties/$propertyId/goals/portals',
-                  params: { propertyId },
-                } as const)
-              : ({
-                  to: '/properties/$propertyId/goals/$goalId',
-                  params: { propertyId, goalId: row.id },
-                } as const)
             return (
               <DataTableRow key={row.id} className="relative items-center gap-x-2">
                 <DataTableCell className="row-span-2 min-w-0 whitespace-normal">
@@ -80,7 +70,8 @@ export function PortalGoalTable({
                     </span>
                     <span className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]">
                       <Link
-                        {...target}
+                        to="/properties/$propertyId/goals/$goalId"
+                        params={{ propertyId, goalId: row.id }}
                         aria-label={
                           row.name === row.measure
                             ? row.name

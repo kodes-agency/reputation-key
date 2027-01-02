@@ -97,4 +97,45 @@ describe('createPropertyNameMatcher', () => {
     expect(uses('blue beach')).toBe(true)
     expect(uses('heron beach')).toBe(false)
   })
+
+  describe('Cyrillic and Latin spelling', () => {
+    const STARA_ZAGORA = ['стара загора']
+
+    it.each([
+      ['Hotel Ambiance', 'хотел амбианс', []],
+      ['Hotel Ambiance', 'хотел амбианс, улица „морска“, стара загора', []],
+      ['Хотел Амбианс', 'hotel ambiance', []],
+      ['Hotel Central', 'хотел централ', []],
+      ['Hotel Victoria', 'хотел виктория', []],
+      ['Hotel Maria', 'хотел мария', []],
+      ['Ресторант Амбианс', 'ambiance', []],
+      ['Кафе Виктория', 'victoria cafe', []],
+      ['Hotel Stara Zagora', 'хотел стара загора', STARA_ZAGORA],
+      ['Hotel Sofia', 'хотел софия', ['софия']],
+      ['Хотел Ёлка', 'хотел елка', []],
+      ['Hotel Ambiance', 'hotel ambience', []],
+    ] as const)('"%s" is found in "%s"', (name, keyword, areaTerms) => {
+      expect(createPropertyNameMatcher(name, areaTerms)(keyword)).toBe(true)
+    })
+
+    it.each([
+      ['Hotel Ambiance', 'стара загора', []],
+      ['Hotel Ambiance', 'хотели в стара загора', []],
+      ['Hotel Ambiance', 'hotel ambians', []],
+      ['Хотел Амбианс', 'hotels in stara zagora', []],
+      ['Hotel Central', 'централна гара', []],
+      ['Hotel Central', 'хотел център', []],
+      ['Hotel Marina', 'хотел мария', []],
+      ['Hotel Marina', 'хотел марица', []],
+      ['Hotel Oliver', 'хотели сливен', []],
+      ['Hotel Latina', 'хотел в планина', []],
+      ['Studio Hotel', 'хотел стадион', []],
+      ['Hotel Ramada', 'хотел самара', []],
+      ['Ресторант Амбианс', 'restaurants near me', []],
+      ['Hotel Stara Zagora', 'стара загора', STARA_ZAGORA],
+      ['Hotel Sofia', 'хотели софия', ['софия']],
+    ] as const)('"%s" is not found in "%s"', (name, keyword, areaTerms) => {
+      expect(createPropertyNameMatcher(name, areaTerms)(keyword)).toBe(false)
+    })
+  })
 })

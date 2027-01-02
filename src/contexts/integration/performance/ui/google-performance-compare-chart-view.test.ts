@@ -205,7 +205,7 @@ describe('buildCompareChartModel', () => {
     expect(model.currentPath).not.toBe('')
     expect(model.comparisonPath).toBe('')
     expect(model.comparisonBars).toHaveLength(0)
-    expect(model.restRows.map((row) => row.key)).toEqual(['current', 'average'])
+    expect(model.restRows.map((row) => row.key)).toEqual(['current'])
     expect(model.rowsAt(5).map((row) => row.key)).toEqual(['current'])
     expect(model.table.rows[0]).toMatchObject({ comparisonDay: '–', comparison: '–' })
     expect(model.sentence).not.toContain('Compared with')

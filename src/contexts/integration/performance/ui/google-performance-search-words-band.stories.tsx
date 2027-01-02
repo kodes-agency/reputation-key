@@ -69,8 +69,8 @@ const PHONE_390 = { viewport: { defaultViewport: 'mobileStaff' } } as const
 
 /**
  * Compare on: the answer, a paired bar row per group (the month picked in the group's
- * hue, September in outlined grey) on the phrases counted in both months, the month
- * pair named in the header, every search behind a tap.
+ * hue, September in outlined grey) on the phrases counted in both months, the two
+ * months named in the key, every search behind a tap.
  */
 export const Default: Story = {
   play: async ({ canvasElement }) => {
@@ -78,14 +78,10 @@ export const Default: Story = {
     await expect(
       await canvas.findByText('Most found you without your name'),
     ).toBeVisible()
-    await expect(canvas.getByText(/whatever the period/)).toBeVisible()
+    await expect(canvas.getByText('October 2026, from Google.')).toBeVisible()
     await expect(
       canvasElement.querySelectorAll('[data-slot="search-word-group"]'),
     ).toHaveLength(5)
-    await expect(
-      canvas.getByText(/^Bars, numbers and changes use only the 6 phrases counted/),
-    ).toBeVisible()
-    await expect(canvas.getByText('October against September')).toBeVisible()
     const key = canvasElement.querySelector('[data-slot="compare-key"]')
     await expect(key?.querySelector('[data-period="shown"]')).toHaveTextContent(
       'October 2026',
@@ -104,7 +100,7 @@ export const Default: Story = {
   },
 }
 
-/** Compare off: one bar per group in its hue, no grey, no pair chip, a key of one. */
+/** Compare off: one bar per group in its hue, no grey and no key. */
 export const CompareOff: Story = {
   args: {
     comparing: false,
@@ -124,12 +120,11 @@ export const CompareOff: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await canvas.findByText('Most found you without your name')
-    await expect(canvas.queryByText('October against September')).toBeNull()
     await expect(canvasElement.querySelectorAll('[data-bar="compared"]')).toHaveLength(0)
     await expect(
       canvasElement.querySelectorAll('[data-bar="shown"]').length,
     ).toBeGreaterThan(0)
-    await expect(canvasElement.querySelector('[data-period="compared"]')).toBeNull()
+    await expect(canvasElement.querySelector('[data-slot="compare-key"]')).toBeNull()
   },
 }
 
@@ -162,7 +157,6 @@ export const Phone320: Story = {
   parameters: PHONE_320,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(await canvas.findByText('October against September')).toBeVisible()
     const toggle = await canvas.findByRole('button', { name: 'See every search' })
     await expect(canvas.queryByText('where to stay near the aquarium')).toBeNull()
     await userEvent.click(toggle)
@@ -177,7 +171,9 @@ export const Phone390: Story = {
   parameters: PHONE_390,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(await canvas.findByText('October against September')).toBeVisible()
+    await expect(
+      await canvas.findByText('Most found you without your name'),
+    ).toBeVisible()
     await expect(
       canvasElement.ownerDocument.documentElement.scrollWidth,
     ).toBeLessThanOrEqual(canvasElement.ownerDocument.documentElement.clientWidth)
@@ -275,19 +271,15 @@ export const MonthNotInYet: Story = {
   },
 }
 
-/** The page is on 28 days and Google's newest month is not in: the month before is shown, with a way to move the page to it. */
+/** The page is on 28 days and Google's newest month is not in: one line says so. */
 export const EarlyInTheMonth: Story = {
   args: { confirmedThrough: '2026-12-01' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
-      await canvas.findByText(
-        "November's search words aren't in from Google yet (up to 5 days).",
-      ),
+      await canvas.findByText('October 2026, from Google. November is not in yet.'),
     ).toBeVisible()
-    await expect(
-      canvas.getByRole('button', { name: 'Switch the page to October 2026' }),
-    ).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: /^Switch the page/ })).toBeNull()
   },
 }
 
@@ -301,6 +293,15 @@ export const MonthBeforeCouldNotBeRead: Story = {
 
 export const NothingListed: Story = {
   args: withRead(ready({ rows: [] })),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      await canvas.findByText(/^Google listed no search words for/),
+    ).toBeVisible()
+    await expect(canvas.queryByText(/from Google\./)).toBeNull()
+    // The answer column alone: no empty box under it.
+    await expect(canvasElement.querySelector('section')?.children).toHaveLength(1)
+  },
 }
 
 export const MonthOutOfRange: Story = {

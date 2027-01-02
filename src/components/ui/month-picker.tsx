@@ -27,7 +27,7 @@ import { monthKeyLabel } from '#/shared/format/month-names'
 const MONTHS_PER_YEAR = 12
 const COLUMNS = 6
 const NOT_STARTED = 'Has not started'
-export const MONTH_PICKER_LABEL = 'Pick a month'
+const MONTH_PICKER_LABEL = 'Pick a month'
 
 export type MonthGridProps = Readonly<{
   /** The chosen month (`YYYY-MM`), or none. */

@@ -38,13 +38,13 @@ describe('the running Monthly portal goal, in words', () => {
     expect(words.passed).toBe(false)
   })
 
-  it('leads with what is left: 17 private ratings to 40', () => {
+  it('leads with what is left: 17 more private ratings to reach 40', () => {
     const words = figureOf(runningWords(month()))
 
     expect(words.headline).toEqual({
       kind: 'left',
       count: '17',
-      words: 'private ratings to',
+      words: 'more private ratings to reach',
       target: '40',
     })
   })
@@ -56,11 +56,11 @@ describe('the running Monthly portal goal, in words', () => {
       return `${words.headline.count} ${words.headline.words} ${words.headline.target}`
     }
 
-    expect(left({ value: 39, belowPace: null })).toBe('1 private rating to 40')
+    expect(left({ value: 39, belowPace: null })).toBe('1 more private rating to reach 40')
     expect(left({ measure: 'qualified_scans', target: 55, value: 43 })).toBe(
-      '12 scans to 55',
+      '12 more scans to reach 55',
     )
-    expect(left({ value: 0, target: 1 })).toBe('1 private rating to 1')
+    expect(left({ value: 0, target: 1 })).toBe('1 more private rating to reach 1')
   })
 
   it('says a passed month in the unit of what it has: Goal passed: 43 private ratings', () => {
@@ -83,7 +83,7 @@ describe('the running Monthly portal goal, in words', () => {
       runningWords(month({ belowPace: false, measure: 'qualified_scans' })),
     )
 
-    expect(words.headline).toMatchObject({ words: 'scans to' })
+    expect(words.headline).toMatchObject({ words: 'more scans to reach' })
   })
 
   it('Goal passed · 4 days left on Nov 27, 41 of 40', () => {
@@ -320,6 +320,17 @@ describe('this month so far against the same days of the month before', () => {
         }),
       )?.label,
     ).toBe('vs Nov 1')
+  })
+
+  it('says nothing when there is nothing on either side', () => {
+    const none = { thisDay: '2027-01-01', lastDay: '2026-12-01' }
+
+    expect(
+      paceWords(december({ value: 0, sameDaysLastMonth: { value: 0, ...none } })),
+    ).toBeNull()
+    expect(
+      paceWords(december({ value: 0, sameDaysLastMonth: { value: 3, ...none } }))?.change,
+    ).toMatchObject({ diff: -3 })
   })
 
   it("says nothing without a month before or without this month's figure", () => {

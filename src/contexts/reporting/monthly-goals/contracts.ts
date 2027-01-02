@@ -47,6 +47,10 @@ export type GoalListProgress = Readonly<{
     period: Readonly<{ start: Date; end: Date }>
     targetValue: number
     reading: CountingReading
+    /** 1 behind, 0 on pace, null not judged. */
+    belowPace?: number | null
+    /** How far through the month it is, 0 to 1, as `month.steadyShare`. */
+    steadyShare?: number
   }>[]
   /** Whole local days still to begin after today. */
   daysLeft: number
@@ -424,6 +428,11 @@ export type PortalGoalCheckIn = Readonly<{
   measure: PortalGoalMeasure
   /** The number the month is judged against now: "Keep 40". */
   target: number
+  /**
+   * Present only when both months before were closed and missed. Where one
+   * Portal can be named as the code's, `printPortalId` is it; else null.
+   */
+  missedTwice?: Readonly<{ printPortalId: string | null }>
 }> &
   (
     | Readonly<{

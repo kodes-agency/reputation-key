@@ -1,14 +1,19 @@
 import { ChevronRight } from 'lucide-react'
 import { GuestVoiceIssueActions } from './guest-voice-issue-actions'
 import type { GuestVoiceTopicDetail, GuestVoiceTopicIssueRow } from '../contracts'
-import { automaticIssueGroup } from '../guest-voice-labels.contracts'
 import { StrongSectionTitle as SectionTitle } from '#/components/ui/section-title-strong'
 import { RowButton as Button } from '#/components/ui/button-layouts'
 import { GuestVoiceRows, type OpenGuestVoiceDetail } from './guest-voice-rows'
 import { TOPIC_DEFINITIONS } from './guest-voice-topic-definitions'
 import { countWord, isNeutralOnly } from './guest-voice-check-in-words'
 import { formatNumber } from '#/shared/format/format'
-import { commentsPhrase, isAllAssessed, reviewsPhrase } from './guest-voice-words'
+import {
+  commentsPhrase,
+  isAllAssessed,
+  reviewsPhrase,
+  topicLabel,
+  shownName,
+} from './guest-voice-words'
 import { GuestVoiceLinkedConcerns } from './guest-voice-linked-concerns'
 import { GuestVoiceDisclosure } from './guest-voice-disclosure'
 import {
@@ -20,25 +25,26 @@ import {
 type Sense = 'complaint' | 'praise'
 type Assessment = GuestVoiceTopicDetail['assessment']
 
-function CauseRowText({ row }: Readonly<{ row: GuestVoiceTopicIssueRow }>) {
-  const group =
-    row.name.source === 'automatic' ? automaticIssueGroup(row.name.text) : null
+/** The unassigned row carries the fixed topic label: "Other main service problems". */
+function otherLabel(topicName: string, sense: Sense): string {
+  const subject = topicName.replace(/^The /u, '').toLowerCase()
+  return `Other ${subject} ${sense === 'complaint' ? 'problems' : 'praise'}`
+}
+
+/** A colliding automatic name is shown without the number that told it apart. */
+function rowLabel(row: GuestVoiceTopicIssueRow, sense: Sense): string {
+  if (row.issueId === null) return otherLabel(row.name.text, sense)
+  return shownName(row.name)
+}
+
+function CauseRowText({
+  row,
+  sense,
+}: Readonly<{ row: GuestVoiceTopicIssueRow; sense: Sense }>) {
   return (
     <>
-      <span className="min-w-0 flex-1 wrap-anywhere">
-        <span className="block text-base font-semibold">
-          {group?.label ?? row.name.text}
-        </span>
-        {group ? (
-          <span className="block font-normal text-muted-foreground">
-            Issue group {group.number}
-          </span>
-        ) : null}
-        {row.issueId === null ? (
-          <span className="block font-normal text-muted-foreground">
-            No issue assigned
-          </span>
-        ) : null}
+      <span className="min-w-0 flex-1 text-base font-semibold wrap-anywhere">
+        {rowLabel(row, sense)}
       </span>
       <span className="text-muted-foreground tabular-nums">
         {reviewsPhrase(row.reviewCount)}
@@ -58,7 +64,7 @@ function renderTopicCause(sense: Sense) {
       return (
         <div className="py-3 text-sm">
           <p className="flex items-center gap-2">
-            <CauseRowText row={row} />
+            <CauseRowText row={row} sense={sense} />
           </p>
           {row.causeRows.length ? (
             <p className="text-muted-foreground">
@@ -76,7 +82,7 @@ function renderTopicCause(sense: Sense) {
         data-detail-focus={`${sense}:${issueId}`}
         onClick={() => onOpenDetail({ kind: 'issue', issueId, sense })}
       >
-        <CauseRowText row={row} />
+        <CauseRowText row={row} sense={sense} />
         <ChevronRight aria-hidden="true" />
       </Button>
     )
@@ -201,11 +207,14 @@ export function GuestVoiceTopicDetails({
       {!isAllAssessed(selected) ? (
         <p className="text-sm text-muted-foreground">
           {isProvisional(selected) ? <strong>Provisional · </strong> : null}
-          {periodCoverageText(selected, true)}
+          {periodCoverageText(selected)}
         </p>
       ) : null}
       <TopicFinding assessment={a} complaintsFirst={complaintsFirst} />
-      <GuestVoiceLinkedConcerns items={drawer.linkedConcerns} />
+      <GuestVoiceLinkedConcerns
+        items={drawer.linkedConcerns}
+        sheetTitle={topicLabel(drawer.topic)}
+      />
       {complaintsFirst ? disliked : liked}
       {complaintsFirst ? liked : disliked}
       <GuestVoiceDisclosure
