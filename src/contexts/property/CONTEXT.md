@@ -60,6 +60,17 @@ A Property is the Organization unit under which product work is scoped. It owns
 name, slug, timezone, lifecycle state, optional Google binding, a validated Google
 review destination snapshot, and effective-dated Responsible Manager history.
 
+A Property stores where its Inbox starts (`inbox_starts_at`) and the answer
+that was given about it (`inbox_history`: `30_days`, `3_months`, `12_months` or
+`all`). A null line means every review counts. A null answer means "not
+answered, and 30 days apply"; it cannot be written back. A Google import sets
+the line 30 days back and no answer. `updateProperty` writes an answer and the
+server computes its date: 00:00 in the Property's timezone, that many days (30,
+90 or 365) before the day of `created_at`, and no date for `all`. Saving an
+answer moves neither `profileVersion` nor `sourceEpoch`, a later change of
+timezone leaves a stored line where it is, and linking the Property to Google
+again keeps both.
+
 Archive is a recoverable in-place transition with a fixed 30-day window. It
 preserves stable identity and history while fencing public and provider work.
 Restore is explicit; Google disconnect is a separate archived-Property action.

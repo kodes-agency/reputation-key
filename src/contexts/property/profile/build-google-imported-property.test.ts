@@ -39,6 +39,8 @@ describe('buildGoogleImportedProperty', () => {
       timezoneSource: 'tenant_confirmed',
       timezoneResolvedAt: NOW,
       sourceEpoch: 0,
+      inboxStartsAt: new Date('2026-07-13T04:00:00.000Z'),
+      inboxHistory: null,
     })
   })
 

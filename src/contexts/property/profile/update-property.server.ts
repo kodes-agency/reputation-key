@@ -16,6 +16,7 @@ import {
 } from '../domain/rules'
 import { propertyError } from '../domain/errors'
 import { propertyUpdated } from '../domain/events'
+import { inboxStartFor } from '../domain/inbox-start'
 import type { StaffPublicApi } from '#/contexts/identity/public-api'
 
 export type UpdatePropertyDeps = Readonly<{
@@ -102,10 +103,27 @@ async function validateUpdateFields(
         ? existing.defaultReplyLanguage
         : input.defaultReplyLanguage,
     country,
+    inboxHistory: input.inboxHistory,
   }
 }
 
 type ValidatedUpdateFields = Awaited<ReturnType<typeof validateUpdateFields>>
+
+/**
+ * A new answer on how far back the Inbox goes, with the line it draws. The line
+ * counts from when the Property was created, not from today.
+ */
+function inboxStartChange(
+  existing: Property,
+  history: UpdatePropertyInput['inboxHistory'],
+  timezone: string,
+): Readonly<Partial<Property>> {
+  if (history === undefined || history === existing.inboxHistory) return {}
+  return {
+    inboxHistory: history,
+    inboxStartsAt: inboxStartFor(history, existing.createdAt, timezone),
+  }
+}
 
 /**
  * The columns this request changes, and nothing else.
@@ -140,6 +158,7 @@ function changedColumns(
       ? { defaultReplyLanguage: fields.newDefaultReplyLanguage }
       : {}),
     ...(fields.country ?? {}),
+    ...inboxStartChange(existing, fields.inboxHistory, fields.newTimezone),
     ...(nameChanged || timezoneChanged
       ? { profileVersion: existing.profileVersion + 1 }
       : {}),

@@ -1,5 +1,7 @@
 import type { GoogleConnectionId, OrganizationId, PropertyId } from '#/shared/domain/ids'
 import { buildProperty } from '../domain/constructors'
+import { inboxStartFor } from '../domain/inbox-start'
+import { DEFAULT_INBOX_HISTORY } from './inbox-history.contracts'
 import type { Property } from '../domain/types'
 
 export type BuildGoogleImportedPropertyInput = Readonly<{
@@ -50,5 +52,8 @@ export function buildGoogleImportedProperty(
     ...result.value,
     timezoneSource: 'tenant_confirmed',
     timezoneResolvedAt: input.now,
+    // The line is there before the first review arrives, answered or not.
+    inboxStartsAt: inboxStartFor(DEFAULT_INBOX_HISTORY, input.now, input.timezone),
+    inboxHistory: null,
   }
 }

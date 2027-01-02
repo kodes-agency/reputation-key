@@ -6,6 +6,7 @@
 import type { OrganizationId, PropertyId, GoogleConnectionId } from '#/shared/domain/ids'
 import type { PropertyLifecycleState } from './property-lifecycle'
 import type { PropertyGoogleReviewDestination } from './google-review-destination'
+import type { InboxHistoryChoice } from '../profile/inbox-history.contracts'
 
 /** Property entity — the organizational unit everything else lives under. */
 export type Property = Readonly<{
@@ -37,6 +38,13 @@ export type Property = Readonly<{
   googlePrimaryCategory?: string | null
   /** When Google last gave that category; null while none has. */
   googlePrimaryCategoryUpdatedAt?: Date | null
+  /**
+   * The moment the Inbox of this Property starts; null means no line. Both Inbox
+   * fields are optional only so that fixtures keep compiling.
+   */
+  inboxStartsAt?: Date | null
+  /** The answer on how far back the Inbox goes; null while nobody has given one. */
+  inboxHistory?: InboxHistoryChoice | null
   profileSource: 'legacy' | 'tenant_confirmed'
   profileConfirmedAt: Date | null
   profileConfirmedBy: string | null

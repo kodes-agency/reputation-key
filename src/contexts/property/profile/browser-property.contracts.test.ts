@@ -11,6 +11,8 @@ const linked = buildTestProperty({
   gbpLocationId: 'location-suffix-7731',
   googleConnectionId: googleConnectionId('f9000000-0000-4000-8000-0000000000c1'),
   googleBindingState: 'active',
+  inboxStartsAt: new Date('2026-08-02T04:00:00.000Z'),
+  inboxHistory: '3_months',
   googleReviewDestination: {
     state: 'verified',
     uri: 'https://search.google.com/local/writereview?placeid=held-9902',
@@ -80,6 +82,8 @@ describe('toBrowserProperty', () => {
       profileVersion: linked.profileVersion,
       sourceEpoch: linked.sourceEpoch,
       updatedAt: linked.updatedAt,
+      inboxStartsAt: linked.inboxStartsAt,
+      inboxHistory: '3_months',
     })
   })
 

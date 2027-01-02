@@ -2,6 +2,7 @@
 
 import { z } from 'zod/v4'
 import { parseCanonicalReplyLanguageTag } from '#/shared/reply-language-catalogue'
+import { INBOX_HISTORY_CHOICES } from './inbox-history.contracts'
 
 const canonicalReplyLanguageSchema = z
   .string()
@@ -32,6 +33,8 @@ export const updatePropertyInputSchema = z
     requireUnsetReplyLanguage: z.literal(true).optional(),
     /** ISO 3166-1 alpha-2 business location. */
     countryCode: z.string().length(2).optional(),
+    /** How far back the Inbox goes. No null: an answer cannot be taken back. */
+    inboxHistory: z.enum(INBOX_HISTORY_CHOICES).optional(),
   })
   .strict()
 
