@@ -68,7 +68,9 @@ function PropertyLookRoute() {
   const queryClient = useQueryClient()
   const { has } = useCapabilities()
   const { can: canDo } = usePermissions()
-  const { data: overview } = useSuspenseQuery(portalOverviewQuery(propertyId))
+  const { data: overview, isRefetchError } = useSuspenseQuery(
+    portalOverviewQuery(propertyId),
+  )
   const { data: experience } = useSuspenseQuery(propertyPortalExperienceQuery(propertyId))
   const { data: property } = useSuspenseQuery(propertyQuery(propertyId))
 
@@ -129,6 +131,7 @@ function PropertyLookRoute() {
       profile={experience.profile}
       canEdit={experience.canManagePropertyBrand && has('portal.write')}
       rows={overview.portals}
+      rowsOutdated={isRefetchError}
       getPortalPreview={getPortalPreview}
       getPortalReview={getPortalReview}
       publishPortals={publishPortals}

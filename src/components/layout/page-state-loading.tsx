@@ -15,8 +15,9 @@ import { PAGE_GUTTER_X } from './page-shell'
 // route fallback. The two surfaces' breakpoints are spelled in classes here and
 // must change with them: the portal editor splits at `@4xl`, widens its preview at
 // `@6xl` and shows its section column at `@7xl` (`portal-editor`,
-// `section-nav-styles`); the Inbox shows its queue rail from `@min-[1022px]`, the
-// floor `use-inbox-compact-layout` measures beside the sidebar.
+// `section-nav-styles`), and below `md` it opens on a list of sections without a
+// form; the Inbox shows its queue rail from `@min-[1022px]`, the floor
+// `use-inbox-compact-layout` measures beside the sidebar.
 
 type BodyProps = Readonly<{
   /** What a screen reader hears while the page loads. */
@@ -123,7 +124,11 @@ function SplitBody({ label }: BodyProps) {
 
 /** The loaded page's title, in the same place and size its header draws it. */
 function HeaderTitle({ title }: Readonly<{ title: string }>) {
-  return <h1 className="truncate text-base font-semibold tracking-tight">{title}</h1>
+  return (
+    <h1 className="truncate text-base font-semibold tracking-tight max-sm:grow max-sm:basis-16">
+      {title}
+    </h1>
+  )
 }
 
 /**
@@ -151,7 +156,9 @@ function WorkspaceBackPlaceholder() {
 /**
  * The Portal workspace while it loads: the editor's own header band, tab strip and
  * body, with the loaded measures (65 px band, 37 px strip, 288 px section column,
- * 26 or 30 rem preview), so the page does not jump to an edge-to-edge editor.
+ * 26 or 30 rem preview), so the page does not jump to an edge-to-edge editor. Below
+ * `sm` the band has the loaded one's two rows: the name with the actions, then the
+ * status (`portal-workspace-header`).
  */
 function WorkspaceBody({ title, label }: BodyProps & Readonly<{ title?: string }>) {
   return (
@@ -167,13 +174,19 @@ function WorkspaceBody({ title, label }: BodyProps & Readonly<{ title?: string }
         )}
       >
         <WorkspaceBackPlaceholder />
-        <div className="min-w-0 flex-1 basis-0 border-l pl-3 sm:basis-56 sm:pl-4">
-          {title ? <HeaderTitle title={title} /> : <Skeleton className="h-6 w-40" />}
-          <Skeleton className="h-4 w-56 max-w-full" />
+        <div className="max-sm:contents sm:min-w-0 sm:flex-1 sm:basis-56 sm:border-l sm:pl-4">
+          {title ? (
+            <HeaderTitle title={title} />
+          ) : (
+            <Skeleton className="h-6 w-40 max-sm:grow max-sm:basis-16" />
+          )}
+          <div className="max-sm:order-last max-sm:basis-full">
+            <Skeleton className="h-4 w-56 max-w-full" />
+          </div>
         </div>
-        <div className="flex items-center gap-3 sm:ml-auto">
-          <Skeleton className="hidden h-8 w-28 sm:block" />
-          <Skeleton className="h-9 w-36" />
+        <div className="contents sm:ml-auto sm:flex sm:items-center sm:gap-3">
+          <Skeleton className="size-11 sm:h-8 sm:w-28" />
+          <Skeleton className="h-9 w-36 max-sm:h-11" />
         </div>
       </div>
       <div
@@ -191,15 +204,23 @@ function WorkspaceBody({ title, label }: BodyProps & Readonly<{ title?: string }
           <div
             className={cn(
               'flex shrink-0 gap-2 overflow-hidden border-b py-2',
+              'max-md:flex-col max-md:items-stretch max-md:gap-1 max-md:border-b-0 max-md:py-5',
               'items-center @7xl:w-72 @7xl:flex-col @7xl:items-stretch @7xl:gap-3 @7xl:border-r @7xl:border-b-0 @7xl:px-3 @7xl:py-5',
               PAGE_GUTTER_X,
             )}
           >
-            {Array.from({ length: 6 }).map((_, index) => (
-              <Skeleton key={index} className="h-11 w-28 shrink-0 @7xl:w-auto" />
+            {/* A phone lists every section; the row and the column hold six. */}
+            {Array.from({ length: 9 }).map((_, index) => (
+              <Skeleton
+                key={index}
+                className={cn(
+                  'h-11 w-28 shrink-0 max-md:h-13 max-md:w-auto @7xl:w-auto',
+                  index >= 6 && 'md:hidden',
+                )}
+              />
             ))}
           </div>
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col @4xl:flex-row">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col max-md:hidden @4xl:flex-row">
             <div className="min-w-0 flex-1 px-4 py-5 md:px-8 md:py-8">
               <div className="mx-auto max-w-2xl space-y-6">
                 <Skeleton className="h-7 w-48" />

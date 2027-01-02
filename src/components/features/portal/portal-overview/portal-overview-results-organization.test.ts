@@ -51,7 +51,9 @@ describe('indexOverviewResults over the whole Organization', () => {
     const cells = index.total()?.cells ?? []
     const detail = (key: string) => cells.find((cell) => cell.key === key)?.detail
 
-    expect(detail('scans')).toBe('+212 vs the 30 days before')
+    // The strip's scope line names the compared days once, for every cell.
+    expect(detail('scans')).toBe('+212')
+    expect(index.total()?.comparedWith).toBe('the 30 days before')
     expect(detail('ratings')).toBe('28% of scans')
     expect(detail('googleOpens')).toBe('15% of scans')
   })
@@ -83,6 +85,32 @@ describe('indexOverviewResults over the whole Organization', () => {
     })
 
     expect(alone.total()?.cells.find((cell) => cell.key === 'scans')?.detail).toBeNull()
+    expect(alone.total()?.comparedWith).toBeNull()
+  })
+
+  it('names no compared days when no figure has an earlier value to set against them', () => {
+    const base = allPropertiesResults()
+    const { kpis } = base.total
+    const unread = <T extends { priorValue: number | null }>(kpi: T): T => ({
+      ...kpi,
+      priorValue: null,
+    })
+    const young = indexOverviewResults({
+      ...base,
+      total: {
+        ...base.total,
+        kpis: {
+          ...kpis,
+          scans: unread(kpis.scans),
+          ratings: unread(kpis.ratings),
+          googleOpens: unread(kpis.googleOpens),
+          feedback: unread(kpis.feedback),
+          avgRating: { ...kpis.avgRating, priorValue: null, comparison: null },
+        },
+      },
+    })
+
+    expect(young.total()?.comparedWith).toBeNull()
   })
 
   it('has a total with nothing in it for an Organization with no Portals', () => {

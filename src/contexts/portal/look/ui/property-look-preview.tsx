@@ -5,7 +5,6 @@
 // and logo are the page's own (`media`): a photograph just put on, or a focal
 // point still being dragged, shows at once, before any read has caught up.
 import { SegmentedControl } from '#/components/ui/segmented-control'
-import { GUEST_FONT_STYLESHEET } from '#/shared/fonts/font-sets'
 import { PropertyLookPhone } from './property-look-phone'
 import type { PreviewMedia } from './property-look-preview-brand'
 import { describeOwnPhoto } from './property-look-reach'
@@ -40,7 +39,6 @@ export function PropertyLookPreview({
   const ownPhoto = portal === null ? null : describeOwnPhoto(portal)
   return (
     <section aria-labelledby="property-look-preview-heading" className="space-y-3">
-      <link rel="stylesheet" href={GUEST_FONT_STYLESHEET} precedence="default" />
       <h2 id="property-look-preview-heading" className="sr-only">
         Preview
       </h2>

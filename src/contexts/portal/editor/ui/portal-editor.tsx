@@ -2,12 +2,15 @@
 // list is a column beside the other two once the space the editor has is wide
 // enough for three (a container width, so an open sidebar counts), and a row
 // above them until then; the form and its preview sit side by side from `lg`,
-// and stack below it. Which section is showing comes from the route's
-// `?section=`, and every save goes through the portal's autosave coordinator.
+// and stack below it. On a phone the tab opens on the list itself, and a section
+// that is open stands alone with a way back to it; guided setup keeps its steps.
+// Which section is showing comes from the route's `?section=`, and every save goes
+// through the portal's autosave coordinator.
 
 import { Button } from '#/components/ui/button'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useCallback, useRef, useState } from 'react'
+import { useIsMobile } from '#/components/hooks/use-mobile'
 import { SectionNavLayout } from '#/components/ui/section-nav-layout'
 import { usePortalEditAccess } from '#/components/features/portal/shared/use-portal-edit-access'
 import {
@@ -40,6 +43,7 @@ import {
 import type { PresentationDraft } from '#/contexts/portal/application/portal-management-contracts'
 import type { PortalEditorResources } from './portal-editor-types'
 import { revealEditorSection } from './reveal-editor-section'
+import { useFocusOpenedSection } from './use-focus-opened-section'
 
 type Props = Readonly<{
   resources: PortalEditorResources
@@ -47,6 +51,26 @@ type Props = Readonly<{
   guided?: boolean
   requestedSection: PortalEditorSection | undefined
 }>
+
+/**
+ * What a phone shows: the list of sections until the address names one. From `md`,
+ * and in guided setup, the list and the form are always there together.
+ */
+function usePhoneSections({
+  requestedSection,
+  guided,
+}: Pick<Props, 'requestedSection' | 'guided'>) {
+  const phone = useIsMobile() && !guided
+  const atIndex = requestedSection === undefined
+  const list = phone && atIndex
+  // A form that was on screen stays mounted under the list when the screen becomes
+  // narrower at the same address (a phone turned upright), with what was typed in
+  // it. Every other way to the list is a navigation, which saves or asks first.
+  const [held, setHeld] = useState(false)
+  const keep = atIndex && (held || !phone)
+  if (keep !== held) setHeld(keep)
+  return { phone, list, drawsForm: !list || keep }
+}
 
 export function PortalEditor({ resources: loaded, requestedSection, guided }: Props) {
   // Reads that resolved before hydration must not show in the first browser
@@ -66,6 +90,8 @@ export function PortalEditor({ resources: loaded, requestedSection, guided }: Pr
     responsible: hasResponsible,
   })
   const section = resolvePortalEditorSection(requestedSection, available)
+  const { phone, list, drawsForm } = usePhoneSections({ requestedSection, guided })
+  useFocusOpenedSection(panel, phone, requestedSection)
   const summaries = summarizePortalEditorSections(
     portalEditorSummaryInput(resources, portalGroups ? (group?.name ?? null) : undefined),
   )
@@ -107,13 +133,15 @@ export function PortalEditor({ resources: loaded, requestedSection, guided }: Pr
         guided={guided}
         propertyId={propertyId}
         portalId={portal.id}
-        active={section}
+        active={list ? null : section}
+        phone={phone}
         available={available}
         summaries={summaries}
         canEdit={canEdit}
       />
       <div className="flex min-w-0 flex-1 flex-col @4xl:flex-row">
-        <div className="min-w-0 flex-1 px-4 py-5 md:px-8 md:py-8">
+        <div hidden={list} className="min-w-0 flex-1 px-4 py-5 md:px-8 md:py-8">
+          {/* Stays in the page with the list: a tap on the preview scrolls to it. */}
           <div ref={panel} className="mx-auto max-w-2xl space-y-6">
             {guided && canEdit && (
               <PortalGuide
@@ -127,18 +155,20 @@ export function PortalEditor({ resources: loaded, requestedSection, guided }: Pr
                 }}
               />
             )}
-            <PortalLookPreviewProvider
-              setBrandPatch={setBrandPatch}
-              setPresentation={setPresentation}
-              setRatingMode={setRatingMode}
-            >
-              <PortalEditorSectionPanel
-                section={section}
-                group={group}
-                resources={resources}
-                canEdit={canEdit}
-              />
-            </PortalLookPreviewProvider>
+            {drawsForm && (
+              <PortalLookPreviewProvider
+                setBrandPatch={setBrandPatch}
+                setPresentation={setPresentation}
+                setRatingMode={setRatingMode}
+              >
+                <PortalEditorSectionPanel
+                  section={section}
+                  group={group}
+                  resources={resources}
+                  canEdit={canEdit}
+                />
+              </PortalLookPreviewProvider>
+            )}
           </div>
         </div>
         <aside

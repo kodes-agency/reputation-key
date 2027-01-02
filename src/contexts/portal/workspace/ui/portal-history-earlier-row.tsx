@@ -4,6 +4,7 @@
 import { History } from 'lucide-react'
 import type { PortalVersionItem } from '#/contexts/portal/application/portal-management-contracts'
 import { Button } from '#/components/ui/button'
+import { DotSeparated } from '#/components/ui/dot-separated'
 import {
   TimelineConnector,
   TimelineContent,
@@ -30,24 +31,27 @@ export function PortalHistoryEarlierRow({
         <History aria-hidden="true" />
       </TimelineIndicator>
       <TimelineContent>
-        <p className="flex flex-wrap items-center gap-x-1 py-0.5 text-sm text-muted-foreground">
-          <span>
-            {versions.length} earlier versions · {list} ·
-          </span>
-          <Button
-            type="button"
-            variant="link"
-            size="inline"
-            touch
-            className="text-sm"
-            aria-label={`Show ${versions.length} earlier versions`}
-            onClick={() => {
-              const first = versions[0]
-              if (first) showEarlierVersions(first.version)
-            }}
-          >
-            Show
-          </Button>
+        <p className="py-0.5 text-sm text-muted-foreground">
+          <DotSeparated
+            items={[
+              `${versions.length} earlier versions`,
+              list,
+              <Button
+                type="button"
+                variant="link"
+                size="inline"
+                touch
+                className="text-sm"
+                aria-label={`Show ${versions.length} earlier versions`}
+                onClick={() => {
+                  const first = versions[0]
+                  if (first) showEarlierVersions(first.version)
+                }}
+              >
+                Show
+              </Button>,
+            ]}
+          />
         </p>
       </TimelineContent>
     </TimelineItem>

@@ -85,6 +85,15 @@ const revokeAction = (): Action<RevokeInput> =>
     data: null,
   })
 
+/** A print kit action a story never runs. */
+const idleAction = () =>
+  Object.assign(fn(), {
+    isPending: false,
+    error: null,
+    isSuccess: false,
+    data: null,
+  }) as never
+
 // What a code sealed with a keyring reports after a reload: its address can be
 // fetched again (ADR 0064).
 const recoverableToken: PortalTokenStatus = { ...activeToken, addressRecoverable: true }
@@ -373,7 +382,9 @@ export const DownloadAgainAfterReload: Story = {
     await expect(
       canvas.getByRole('button', { name: /copy nfc address/i }),
     ).toBeInTheDocument()
-    await expect(canvas.getByRole('button', { name: /show address/i })).toBeEnabled()
+    await expect(
+      canvas.getByRole('button', { name: /show link and qr code/i }),
+    ).toBeEnabled()
     await expect(
       canvas.getByText(/download the code again whenever you need it/i),
     ).toBeInTheDocument()
@@ -390,7 +401,7 @@ export const ShowAddressFetchesItOnce: Story = {
   args: { ...baseArgs, tokenStatus: recoverableToken },
   play: async ({ canvasElement, args }) => {
     await userEvent.click(
-      within(canvasElement).getByRole('button', { name: /show address/i }),
+      within(canvasElement).getByRole('button', { name: /show link and qr code/i }),
     )
     await waitFor(() =>
       expect(args.revealMutation).toHaveBeenCalledWith({
@@ -471,9 +482,43 @@ export const ShowAddressMovesFocusToIt: Story = {
   render: (args) => <ShareThatKeepsTheFetchedAddress {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole('button', { name: /show address/i }))
+    await expect(canvas.queryByRole('img', { name: /qr code/i })).toBeNull()
+    await userEvent.click(canvas.getByRole('button', { name: /show link and qr code/i }))
     const address = await canvas.findByText(publicUrl)
     await waitFor(() => expect(address).toHaveFocus())
+    // The one tap draws the code too.
+    await expect(
+      await canvas.findByRole('img', { name: /qr code for guest services/i }),
+    ).toBeVisible()
+  },
+}
+
+// The code is what most people come for, so it stands above the print cards and
+// does not wait for their read. The story holds that read back, then lets it fail.
+let failPrintRead = () => {}
+export const CodeComesBeforePrint: Story = {
+  args: {
+    ...baseArgs,
+    tokenStatus: recoverableToken,
+    printKit: {
+      read: () =>
+        new Promise<never>((_resolve, reject) => {
+          failPrintRead = () => reject(new Error('unavailable'))
+        }),
+      downloadPrintMutation: idleAction(),
+      saveWordingMutation: idleAction(),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const code = canvas.getByRole('heading', { name: 'Code' })
+    const print = canvas.getByRole('heading', { name: 'Print cards' })
+    await expect(code).toBeVisible()
+    await expect(
+      code.compareDocumentPosition(print) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    failPrintRead()
+    await expect(await canvas.findByText('Print cards couldn’t be loaded.')).toBeVisible()
   },
 }
 
@@ -519,7 +564,9 @@ export const ViewerCannotDownloadAgain: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.queryByRole('button', { name: /download again/i })).toBeNull()
-    await expect(canvas.queryByRole('button', { name: /show address/i })).toBeNull()
+    await expect(
+      canvas.queryByRole('button', { name: /show link and qr code/i }),
+    ).toBeNull()
   },
 }
 

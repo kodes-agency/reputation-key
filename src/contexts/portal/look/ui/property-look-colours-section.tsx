@@ -1,6 +1,6 @@
 // Colours (board 09): the accent, the background tint and what a guest will be
-// able to read. The readout is the guest page's own arithmetic, so "Readable"
-// here means readable there. An accent the page cannot show on its field is
+// able to read. The readout is the guest page's own arithmetic, so what reads
+// as easy here is readable there. An accent the page cannot show on its field is
 // flagged, not refused: guests see it as light text, and the default palette
 // every Property starts with is such an accent. Only a background that light
 // text cannot be read on holds the save back.
@@ -11,7 +11,7 @@ import { PropertyLookSection } from './property-look-section'
 import {
   customFieldOf,
   readoutOf,
-  readoutRows,
+  readoutProblems,
   type LookDraft,
 } from './property-look-rules'
 
@@ -42,6 +42,32 @@ const MODE_OPTIONS = [
 
 const PROPERTY_ID_PREFIX = 'property-look'
 
+/** `lines` is null for a stored colour that cannot be read. */
+function ReadabilityList({
+  id,
+  lines,
+}: Readonly<{ id: string; lines: readonly string[] | null }>) {
+  return (
+    <ul id={id} aria-label="Readability" className="space-y-1 text-sm">
+      {lines === null ? (
+        <li className="text-muted-foreground">Enter a color to check it.</li>
+      ) : lines.length === 0 ? (
+        <li className="flex items-center gap-2">
+          <Check className="size-4 shrink-0 text-positive" aria-hidden />
+          <span>Easy to read on your pages.</span>
+        </li>
+      ) : (
+        lines.map((line) => (
+          <li key={line} className="flex items-center gap-2 text-negative">
+            <TriangleAlert className="size-4 shrink-0" aria-hidden />
+            <span>{line}</span>
+          </li>
+        ))
+      )}
+    </ul>
+  )
+}
+
 /** The accent, the background tint and what a guest can read: the controls, without the section around them. */
 export function PropertyLookColoursFields({
   draft,
@@ -52,10 +78,15 @@ export function PropertyLookColoursFields({
   // The rules read a whole look; the wordmark is not theirs to look at here.
   const look: LookDraft = { ...draft, wordmark: '' }
   const readout = readoutOf(look)
-  const rows = readout === null ? [] : readoutRows(readout)
+  const problems = readout === null ? null : readoutProblems(readout)
   const isManual = draft.backgroundMode === 'manual'
   const readoutId = `${idPrefix}-readout`
   const labelId = `${idPrefix}-background-label`
+  const warningId = `${idPrefix}-accent-warning`
+  const accentWarning = problems?.accent ?? null
+  // With the accent the only fault, its warning says it all and no list is drawn.
+  const hasList = !(accentWarning !== null && problems?.lines.length === 0)
+  const listId = hasList ? readoutId : undefined
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -65,12 +96,25 @@ export function PropertyLookColoursFields({
             value={draft.accent}
             onCommit={(accent) => onChange({ accent })}
             disabled={disabled}
-            describedBy={readoutId}
+            describedBy={
+              [accentWarning === null ? null : warningId, listId]
+                .filter(Boolean)
+                .join(' ') || undefined
+            }
           />
-          <p className="text-sm text-muted-foreground">Button, stars and highlights</p>
+          {accentWarning === null ? (
+            <p className="text-sm text-muted-foreground">Button, stars and highlights</p>
+          ) : null}
         </div>
+        {/* After its field on a phone; across both columns, under them, where there are two. */}
+        {accentWarning === null ? null : (
+          <p id={warningId} className="flex gap-2 text-sm sm:order-last sm:col-span-2">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
+            <span>{accentWarning}</span>
+          </p>
+        )}
         <div className="space-y-1.5">
-          <span id={labelId} className="text-sm font-medium">
+          <span id={labelId} className="block text-sm font-medium">
             Background tint
           </span>
           <SegmentedControl
@@ -93,36 +137,16 @@ export function PropertyLookColoursFields({
               onCommit={(field) => onChange({ field })}
               disabled={disabled}
               invalid={readout !== null && !readout.smallText.isReadable}
-              describedBy={readoutId}
+              describedBy={listId}
             />
           ) : (
             <p className="text-sm text-muted-foreground">Taken from the accent</p>
           )}
         </div>
       </div>
-      <ul id={readoutId} aria-label="Readability" className="space-y-1 text-sm">
-        {rows.length === 0 ? (
-          <li className="text-muted-foreground">Enter a colour to check it.</li>
-        ) : (
-          rows.map((row) => (
-            <li
-              key={row.label}
-              className={`flex items-center gap-2 ${row.isReadable || row.note !== null ? '' : 'text-negative'}`}
-            >
-              {row.isReadable ? (
-                <Check className="size-4 shrink-0 text-positive" aria-hidden />
-              ) : (
-                <TriangleAlert className="size-4 shrink-0" aria-hidden />
-              )}
-              <span>
-                {row.label} <span className="tabular-nums">{row.ratio}</span> ·{' '}
-                {row.verdict}
-                {row.note === null ? '' : ` · ${row.note}`}
-              </span>
-            </li>
-          ))
-        )}
-      </ul>
+      {hasList ? (
+        <ReadabilityList id={readoutId} lines={problems?.lines ?? null} />
+      ) : null}
     </>
   )
 }

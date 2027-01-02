@@ -60,7 +60,7 @@ export function PortalLinkReveal({
           disabled={disabled}
           onClick={() => void onShowAddress?.().then(setFetchedHere)}
         >
-          <Eye /> Show address
+          <Eye /> Show link and QR code
         </Button>
       ) : (
         <AddressRow

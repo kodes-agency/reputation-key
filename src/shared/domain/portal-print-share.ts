@@ -98,8 +98,11 @@ export function printTrimLabel(
     : printSizeLabel(longPt, shortPt, region)
 }
 
-/** A radio card's line: where it goes, its size in its current orientation, how many fit a sheet. */
-export function printPieceCardDetail(
+/** A size is read as one thing, so no line may break inside it. */
+const unbroken = (words: string): string => words.replaceAll(' ', '\u00A0')
+
+/** A radio card's facts: where it goes, its size in its current orientation, how many fit a sheet. */
+export function printPieceCardFacts(
   input: Readonly<{
     piece: PrintPiece
     orientation: PrintOrientation
@@ -107,17 +110,18 @@ export function printPieceCardDetail(
     paper: PrintKitPaper
     printer: PrintPrinter
   }>,
-): string {
+): readonly string[] {
   const { piece, orientation, look, paper, printer } = input
-  const facts = PRINT_PIECE_FACTS[piece]
-  const size = printTrimLabel(piece, orientation, printRegionOf(paper))
+  const { where } = PRINT_PIECE_FACTS[piece]
   const faces = piece === 'tent' ? ' faces' : ''
+  const size = unbroken(
+    `${printTrimLabel(piece, orientation, printRegionOf(paper))}${faces}`,
+  )
   if (printer === 'print_shop') {
-    if (piece === 'tent') return `${facts.where} · from your own printer only`
-    return `${facts.where} · ${size} · one per page`
+    if (piece === 'tent') return [where, 'from your own printer only']
+    return [where, size, 'one per page']
   }
-  const perSheet = PRINT_PER_SHEET[piece][look][paper]
-  return `${facts.where} · ${size}${faces} · ${perSheet} per sheet`
+  return [where, size, `${PRINT_PER_SHEET[piece][look][paper]} per sheet`]
 }
 
 /** The line of physics beside the orientation control, per piece and orientation (US words, then Europe's). */

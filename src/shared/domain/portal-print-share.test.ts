@@ -3,7 +3,7 @@ import {
   printCountryName,
   printLookFacts,
   printOrientationNote,
-  printPieceCardDetail,
+  printPieceCardFacts,
   printSheetCutCount,
   printSparesNote,
   printStockLine,
@@ -25,45 +25,54 @@ describe('printTrimLabel', () => {
   })
 })
 
-describe('printPieceCardDetail', () => {
+describe('printPieceCardFacts', () => {
   const card = {
     orientation: 'wide',
     look: 'paper',
     paper: 'letter',
     printer: 'my_printer',
   } as const
+  /** A size is one word to the line breaker. */
+  const size = (words: string) => words.replaceAll(' ', '\u00A0')
 
   it('says where each piece goes, its size and how many fit a sheet, as the board does', () => {
-    expect(printPieceCardDetail({ ...card, piece: 'tent' })).toBe(
-      'Tables and nightstands · 4.25 × 2.75 in faces · 4 per sheet',
-    )
+    expect(printPieceCardFacts({ ...card, piece: 'tent' })).toEqual([
+      'Tables and nightstands',
+      size('4.25 × 2.75 in faces'),
+      '4 per sheet',
+    ])
     expect(
-      printPieceCardDetail({ ...card, piece: 'counter', orientation: 'upright' }),
-    ).toBe('Reception or the bar, in a holder · 4 × 6 in · 3 per sheet')
-    expect(printPieceCardDetail({ ...card, piece: 'small' })).toBe(
-      'Key-card sleeves, check folders · 3.5 × 2 in · 10 per sheet',
-    )
+      printPieceCardFacts({ ...card, piece: 'counter', orientation: 'upright' }),
+    ).toEqual(['Reception or the bar, in a holder', size('4 × 6 in'), '3 per sheet'])
+    expect(printPieceCardFacts({ ...card, piece: 'small' })).toEqual([
+      'Key-card sleeves, check folders',
+      size('3.5 × 2 in'),
+      '10 per sheet',
+    ])
   })
 
   it('counts the chosen look and paper', () => {
     expect(
-      printPieceCardDetail({
+      printPieceCardFacts({
         ...card,
         piece: 'small',
         look: 'immersive',
         paper: 'a4',
       }),
-    ).toBe('Key-card sleeves, check folders · 85 × 54 mm · 9 per sheet')
+    ).toEqual(['Key-card sleeves, check folders', size('85 × 54 mm'), '9 per sheet'])
   })
 
   it('says a print shop gets one per page, and a tent only prints at the office', () => {
     const shop = { ...card, printer: 'print_shop' } as const
-    expect(printPieceCardDetail({ ...shop, piece: 'counter' })).toBe(
-      'Reception or the bar, in a holder · 6 × 4 in · one per page',
-    )
-    expect(printPieceCardDetail({ ...shop, piece: 'tent' })).toBe(
-      'Tables and nightstands · from your own printer only',
-    )
+    expect(printPieceCardFacts({ ...shop, piece: 'counter' })).toEqual([
+      'Reception or the bar, in a holder',
+      size('6 × 4 in'),
+      'one per page',
+    ])
+    expect(printPieceCardFacts({ ...shop, piece: 'tent' })).toEqual([
+      'Tables and nightstands',
+      'from your own printer only',
+    ])
   })
 })
 

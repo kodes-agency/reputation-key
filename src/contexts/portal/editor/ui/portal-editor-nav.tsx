@@ -9,10 +9,12 @@
 // group headings, a note under the list); this file only says what the editor
 // puts in it. It sits in a `SectionNavLayout frame="rail"` with the section and
 // its preview, and is a row above them until that space is wide enough for a
-// column beside them.
+// column beside them. On a phone a row hides most of its sections, so there it is a
+// plain list of its own, and an open section has one link back to that list.
 
 import { linkOptions } from '@tanstack/react-router'
 import { CircleAlert, Lock } from 'lucide-react'
+import { BackLink } from '#/components/ui/back-link'
 import { SectionNav } from '#/components/ui/section-nav'
 import type { SectionNavItem } from '#/components/ui/section-nav-types'
 import { PORTAL_EDITOR_SECTION_ICONS } from './portal-editor-section-icons'
@@ -99,18 +101,36 @@ export function portalEditorNavItems({
 export function PortalEditorNav({
   active,
   canEdit,
+  phone = false,
   ...input
 }: ItemsInput &
   Readonly<{
-    active: PortalEditorSection
+    /** The open section; null while a phone shows the list and none is open. */
+    active: PortalEditorSection | null
     /** The note about drafts is for someone who can make edits. */
     canEdit: boolean
+    /** Draw the list alone, or the way back to it, and never the row. */
+    phone?: boolean
   }>) {
-  return (
+  if (phone && active !== null) {
+    return (
+      <div className="px-4 pt-3">
+        <BackLink
+          flush
+          label="Back to all sections"
+          to="/properties/$propertyId/portals/$portalId"
+          params={{ propertyId: input.propertyId, portalId: input.portalId }}
+          search={{ tab: 'page' }}
+        />
+      </div>
+    )
+  }
+  const nav = (
     <SectionNav
       aria-label="Editor sections"
       items={portalEditorNavItems(input)}
       current={active}
+      frame={phone ? 'list' : undefined}
       footer={
         canEdit
           ? 'Edits stay in this draft until you publish. Printed codes keep working.'
@@ -118,4 +138,5 @@ export function PortalEditorNav({
       }
     />
   )
+  return phone ? <div className="px-4 py-5">{nav}</div> : nav
 }

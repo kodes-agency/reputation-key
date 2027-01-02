@@ -47,11 +47,11 @@ describe('portalAttention', () => {
     ).toBe('draft')
   })
 
-  it('counts changes that are not live', () => {
+  it('says that changes are not live, without how many', () => {
     const attention = attentionOf({ pendingChangeCount: 2 })
     expect(attention).toEqual({ kind: 'pending', count: 2 })
-    expect(attentionLine(attention)).toBe('2 changes not live')
-    expect(attentionLine({ kind: 'pending', count: 1 })).toBe('1 change not live')
+    expect(attentionLine(attention)).toBe('Changes not live')
+    expect(attentionLine({ kind: 'pending', count: 1 })).toBe('Changes not live')
   })
 
   it('reports nobody being responsible for a live Portal', () => {

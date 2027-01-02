@@ -13,7 +13,7 @@ import { PortalMeasureCells } from './portal-overview-measure-cells'
 import { groupHeadCount, type MeasureSlot } from './portal-overview-results'
 import { PORTAL_OVERVIEW_COLUMNS } from './portal-overview-table-row'
 import type { PortalPropertySection } from './portal-all-properties-view'
-import { describeGroupCount } from './portal-overview-view'
+import { countBesideName, describePortalCounts } from './portal-overview-view'
 import { PortalOverviewToggle } from './portal-overview-toggle'
 
 type Props = Readonly<{
@@ -74,44 +74,52 @@ export function PortalOverviewPropertyHead({
   return (
     <TableRow
       className={cn(
-        'block border-0 bg-transparent px-1 pt-2 hover:bg-transparent',
-        '@4xl:table-row @4xl:border-b @4xl:bg-muted/60 @4xl:px-0 @4xl:pt-0 @4xl:hover:bg-muted/60',
+        'block border-0 bg-transparent px-1 py-2 hover:bg-transparent has-aria-expanded:bg-transparent',
+        '@4xl:table-row @4xl:border-b @4xl:bg-muted/60 @4xl:px-0 @4xl:py-0 @4xl:hover:bg-muted/60 @4xl:has-aria-expanded:bg-muted/60',
       )}
     >
       <TableHead
         scope="rowgroup"
-        className="block h-auto p-0 text-left font-normal @4xl:table-cell @4xl:px-2 @4xl:py-2.5"
+        className="block h-auto p-0 text-left font-normal whitespace-normal @4xl:table-cell @4xl:px-2 @4xl:py-2.5 @4xl:whitespace-nowrap"
       >
         {/* As cards there is no shaded row to tell a Property from a group: a rule above it and a building. */}
         {divided ? (
           <span aria-hidden="true" className="mt-4 mb-3 block border-t @4xl:hidden" />
         ) : null}
-        <PortalOverviewToggle name={name} expanded={expanded} onToggle={onToggle} />
-        <Building2
-          aria-hidden="true"
-          className="mr-1 inline size-4 align-middle text-muted-foreground @4xl:hidden"
-        />
-        <Link
-          to="/properties/$propertyId/portals"
-          params={{ propertyId: property.propertyId }}
-          className={cn('font-semibold', ROW_NAME_LINK, PHONE_LINK_TOUCH)}
-        >
-          {name}
-        </Link>
-        <span className="text-sm text-muted-foreground">
-          {' '}
-          · {describeGroupCount(members, matched)}
-        </span>
-        {summary ? (
-          <span className="block pl-10 text-sm text-muted-foreground md:pl-8 @4xl:hidden">
-            {summary}
+        {/* The words wrap under the name, not under the fold button. */}
+        <div className="flex items-start @4xl:block">
+          <PortalOverviewToggle name={name} expanded={expanded} onToggle={onToggle} />
+          <span className="min-w-0 md:pt-1.5 @4xl:inline @4xl:pt-0">
+            <Building2
+              aria-hidden="true"
+              className="mr-1 inline size-4 align-middle text-muted-foreground @4xl:hidden"
+            />
+            <Link
+              to="/properties/$propertyId/portals"
+              params={{ propertyId: property.propertyId }}
+              className={cn('font-semibold', ROW_NAME_LINK, PHONE_LINK_TOUCH)}
+            >
+              {name}
+            </Link>
+            <span className="text-sm text-muted-foreground">
+              {countBesideName(
+                matched === members
+                  ? describePortalCounts(property.counts)
+                  : `${matched} of ${members}`,
+              )}
+            </span>
+            {summary ? (
+              <span className="block text-sm text-muted-foreground @4xl:hidden">
+                {summary}
+              </span>
+            ) : null}
+            {googleNotice ? (
+              <span className="block @4xl:hidden">
+                <GoogleNotice text={googleNotice} />
+              </span>
+            ) : null}
           </span>
-        ) : null}
-        {googleNotice ? (
-          <span className="block pl-10 md:pl-8 @4xl:hidden">
-            <GoogleNotice text={googleNotice} />
-          </span>
-        ) : null}
+        </div>
       </TableHead>
       <PortalMeasureCells slot={figures} strong />
       <TableCell

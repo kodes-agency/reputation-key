@@ -73,6 +73,8 @@ export type Options = Readonly<{
   workingCopy?: Partial<PortalPublicationSource>
   /** Where the Portal's look groups come from; the whole Property look by default. */
   lookSources?: PortalLookSources
+  /** Makes it a staff member's own Portal with this name, which guest wording may not show. */
+  personalName?: string
   /** An earlier-design (v1) live version instead of a matching v3 one. */
   liveIsEarlierDesign?: boolean
   /** The live version has no activation record although the Portal is Published. */
@@ -99,6 +101,9 @@ export async function setup(options: Options = {}) {
     responsibilityNeededSince: options.responsibilityNeededSince ?? null,
     additionalGuestLocales: options.additionalLocales ?? [],
     createdAt: minutesAgo(10 * 24 * 60),
+    ...(options.personalName
+      ? { kind: 'personal' as const, name: options.personalName, publicName: 'Spa' }
+      : {}),
   })
   const portalRepo = world.portalRepo()
   await world.seed([portal])

@@ -7,7 +7,6 @@
 // comes from the lifetime aggregate, not from readings.
 import { Link } from '@tanstack/react-router'
 import { ArrowRight } from 'lucide-react'
-import { GlossaryTerm } from '#/components/ui/glossary-term'
 import { buttonVariants } from '#/components/ui/button'
 import { RegionError } from '#/components/ui/region-error'
 import { RangeControl } from '#/components/ui/range-control'
@@ -68,7 +67,7 @@ function stripOf(
     : state.index.groupStrip(groupId)
 }
 
-/** "1–30 Sep, Europe/Sofia time · all portals", or on the Organization's page "all properties". */
+/** "Sep 1 – Sep 30, Sofia time · all portals · compared with …"; the Organization's says "all properties". */
 function scopeLine(
   state: PortalOverviewResultsState,
   strip: ReturnType<typeof stripOf>,
@@ -85,7 +84,11 @@ function scopeLine(
       : groupId === undefined
         ? 'all portals'
         : 'this group'
-  return strip?.caption ? `${strip.caption} · ${everything}` : everything
+  const covered = strip?.caption ? `${strip.caption} · ${everything}` : everything
+  // A non-breaking space keeps the dot off the start of a wrapped line.
+  return strip?.comparedWith
+    ? `${covered}\u00a0· compared with ${strip.comparedWith}`
+    : covered
 }
 
 /**
@@ -134,7 +137,7 @@ export function PortalOverviewResultsStrip({
           onValueChange={onTimeRangeChange}
           options={PORTAL_OVERVIEW_RANGES}
         />
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm text-muted-foreground first-letter:uppercase">
           {scopeLine(state, strip, propertyId, propertiesListed, groupId)}
         </p>
       </div>
@@ -178,10 +181,7 @@ export function PortalOverviewResultsFooter({ controls, propertyId, groupId }: P
         busy && 'opacity-75',
       )}
     >
-      {propertyId === null ? `${strip.footer} · ${COLLAPSE_NOTE}` : strip.footer} ·{' '}
-      <GlossaryTerm term="qualified-scans" ariaLabel="What counts as a scan?">
-        What counts as a scan?
-      </GlossaryTerm>
+      {propertyId === null ? `${strip.footer} · ${COLLAPSE_NOTE}` : strip.footer}
     </p>
   )
 }

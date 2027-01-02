@@ -87,7 +87,10 @@ export function ScaledPage({
           {children}
         </div>
       ) : (
-        <div style={inner}>{children}</div>
+        // A thumbnail is too narrow for a hyphen to be read: break between words only.
+        <div style={inner} className="[&_.ih-root]:hyphens-manual!">
+          {children}
+        </div>
       )}
     </div>
   )
@@ -105,7 +108,9 @@ export function PreviewPhone({
   isScrollLocked?: boolean
   children: ReactNode
 }>) {
-  const bezel: CSSProperties = {
+  const bezel: CSSProperties & { '--ih-container-min-height': string } = {
+    // The page in the phone has no parent of a set height to fill, so it is told one.
+    '--ih-container-min-height': `${PREVIEW_PAGE.height}px`,
     padding: BEZEL,
     borderRadius: PAGE_RADIUS * scale + BEZEL,
     background: '#0c0f0e',

@@ -2,12 +2,18 @@
 // groups and one outside them, as boards 01 and 10 draw it. The results for the
 // same Portals are in `portal-overview/portal-overview-results-fixtures.ts`.
 import { useState } from 'react'
+import { fn } from 'storybook/test'
 import { PortalListPage, type PortalListPageProps } from './portal-list-page'
 import {
   NO_CODE,
   overviewGroup,
   overviewRow,
 } from './portal-overview/portal-overview-fixtures'
+import {
+  indexOverviewResults,
+  type PortalOverviewResultsState,
+} from './portal-overview/portal-overview-results'
+import { avelaResults } from './portal-overview/portal-overview-results-fixtures'
 import type { PortalOverviewSearch } from './portal-overview/portal-overview-search-schema'
 import type { Action } from '#/components/hooks/use-action'
 import type { CreatePortalInput } from '#/contexts/portal/publication/create-portal.contracts'
@@ -115,3 +121,15 @@ export const baseArgs = {
   renameMutation: action<{ data: { portalGroupId: string; name: string } }>(),
   archiveGroupMutation: action<{ data: { portalGroupId: string } }>(),
 }
+
+export const readyResults: PortalOverviewResultsState = {
+  status: 'ready',
+  index: indexOverviewResults(avelaResults()),
+}
+
+export const resultsControls = (state: PortalOverviewResultsState) => ({
+  state,
+  timeRange: '28d' as const,
+  onTimeRangeChange: fn(),
+  onRetry: fn(),
+})

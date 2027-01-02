@@ -48,7 +48,12 @@ function items(available: ReadonlyArray<PortalEditorSection> = ALL) {
   })
 }
 
-function render(active: PortalEditorSection, available = ALL, canEdit = true): string {
+function render(
+  active: PortalEditorSection | null,
+  available = ALL,
+  canEdit = true,
+  phone?: boolean,
+): string {
   const router = createRouter({
     routeTree: createRootRoute(),
     history: createMemoryHistory({
@@ -67,6 +72,7 @@ function render(active: PortalEditorSection, available = ALL, canEdit = true): s
           available,
           summaries: SUMMARIES,
           canEdit,
+          phone,
         }),
       }),
     }),
@@ -154,5 +160,34 @@ describe('PortalEditorNav', () => {
 
     expect(html).toContain('@7xl:flex-col')
     expect(html).not.toMatch(/(?:^|[\s"])xl:/u)
+  })
+
+  describe('on a phone', () => {
+    const links = (html: string) => html.match(/<a [^>]*>/gu) ?? []
+
+    it('lists every section with its summary before one is chosen, none current', () => {
+      const html = render(null, ALL, true, true)
+
+      expect(html).toContain('<nav aria-label="Editor sections"')
+      expect(links(html)).toHaveLength(9)
+      // A row of the plain list ends with the arrow of a page that opens.
+      expect(html.match(/lucide-chevron-right/gu)).toHaveLength(9)
+      for (const section of ALL) {
+        expect(html).toContain(SUMMARIES[section].text.replace('&', '&amp;'))
+      }
+      expect(html).not.toContain('aria-current')
+      expect(html).toContain('Edits stay in this draft until you publish.')
+    })
+
+    it('draws one way back to the list, and no list, once a section is open', () => {
+      const html = render('rating', ALL, true, true)
+
+      expect(links(html)).toHaveLength(1)
+      expect(links(html)[0]).toContain(
+        `href="/properties/${PROPERTY_ID}/portals/${PORTAL_ID}?tab=page"`,
+      )
+      expect(html).toContain('Back to all sections')
+      expect(html).not.toContain('<nav')
+    })
   })
 })

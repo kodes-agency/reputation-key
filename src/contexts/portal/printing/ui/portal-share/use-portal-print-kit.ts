@@ -71,9 +71,9 @@ export function usePortalPrintKit(props: PortalShareProps, view: View) {
     onDownloaded: printKit.refetch,
     onWordingSaved: printKit.refetch,
   })
-  // The Print cards lead the column and grow by most of a screen when their
-  // first read answers, so what follows them waits for it rather than being
-  // pushed away. A failed read stops the wait: the code does not depend on it.
+  // The Print cards grow by most of a screen when their first read answers. Only
+  // the scan goal readiness notice, which stands below them, waits for that read
+  // rather than being pushed away. A failed read stops the wait.
   const settling = show && printKit.isPending && !printKit.isError
   return {
     show,

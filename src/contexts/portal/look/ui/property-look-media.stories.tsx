@@ -14,6 +14,7 @@ import {
   AuthedRouterDecorator,
   withPermissions,
 } from '../../../../../.storybook/AuthedRouterDecorator'
+import { PageGutterDecorator } from '../../../../../.storybook/PageGutterDecorator'
 import { previewReader } from '#/components/features/portal/portal-preview/__fixtures__/portal-preview-fixtures'
 import {
   AVELA_MEDIA,
@@ -40,7 +41,7 @@ const meta = {
   title: 'Portal/PropertyLook/Photo and logo',
   component: PropertyLookPage,
   parameters: { layout: 'fullscreen' },
-  decorators: [AuthedRouterDecorator],
+  decorators: [PageGutterDecorator, AuthedRouterDecorator],
   args: {
     propertyId: 'prop-1',
     propertyName: 'Avela Resort',
@@ -468,7 +469,16 @@ export const AddingAFirstPhoto: Story = {
 export const RemovingThePhoto: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
+    // Beside Replace the button is quiet; the red is the confirmation's.
+    await expect(canvas.getByRole('button', { name: 'Remove photo' })).toHaveAttribute(
+      'data-variant',
+      'outline',
+    )
     const confirm = await openAlertDialog(canvasElement, 'Remove photo')
+    await expect(confirm.getByRole('button', { name: 'Remove photo' })).toHaveAttribute(
+      'data-variant',
+      'destructive',
+    )
     // Nothing is written by the question itself, and it says what putting it back costs.
     expect(args.saveHero).not.toHaveBeenCalled()
     await expect(confirm.getByText('Remove the photo?')).toBeVisible()

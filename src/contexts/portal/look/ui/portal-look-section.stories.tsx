@@ -151,7 +151,9 @@ export const OwnColoursOnly: Story = {
   play: async ({ canvasElement }) => {
     const colours = await group(canvasElement, 'Colours')
     await expect(colours.getByRole('textbox', { name: 'Accent' })).toHaveValue('#9AD6C8')
-    await expect(colours.getByRole('list', { name: 'Readability' })).toBeVisible()
+    await expect(colours.getByRole('list', { name: 'Readability' })).toHaveTextContent(
+      'Easy to read on your pages.',
+    )
     await expect(
       colours.getByRole('button', { name: 'Use the property’s colours' }),
     ).toBeVisible()

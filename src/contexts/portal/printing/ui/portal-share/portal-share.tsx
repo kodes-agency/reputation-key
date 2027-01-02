@@ -104,12 +104,7 @@ export function PortalShare(input: PortalShareProps) {
           />
         )}
 
-        <PortalSharePrintSection kit={kit} countryCode={props.countryCode ?? null} />
-
-        <section
-          className={cn('flex flex-col gap-4', kit.settling && 'hidden')}
-          aria-labelledby="code-heading"
-        >
+        <section className="flex flex-col gap-4" aria-labelledby="code-heading">
           <h2 id="code-heading" className="text-lg font-semibold">
             Code
           </h2>
@@ -144,6 +139,8 @@ export function PortalShare(input: PortalShareProps) {
             />
           )}
         </section>
+
+        <PortalSharePrintSection kit={kit} countryCode={props.countryCode ?? null} />
 
         <PortalScanGoalReadinessNotice
           show={!kit.settling && showScanGoalReadiness(props, publicUrl)}

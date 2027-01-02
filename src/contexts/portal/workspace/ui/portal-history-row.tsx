@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Button } from '#/components/ui/button'
+import { DotSeparated } from '#/components/ui/dot-separated'
 import {
   TimelineConnector,
   TimelineContent,
@@ -12,7 +13,6 @@ import { cn } from '#/shared/class-names/utils'
 import { usePortalHistory } from './portal-history-context'
 import { HistoryGlyphDisc } from './portal-history-glyph'
 import { describeHistoryEntry } from './portal-history-line'
-import { plain, type Phrase } from './portal-history-phrase'
 import { formatHistoryTime } from './portal-history-time'
 import type { HistoryEntryRow } from './portal-history-rows'
 import { PortalHistoryRowRestore } from './portal-history-restore'
@@ -20,34 +20,22 @@ import { PhraseView } from './portal-phrase-view'
 import { summarizeVersion } from './portal-version-summary'
 
 /** A small state beside the sentence: a dot, filled when it is true now, hollow when it is not yet. */
-function StateTag({
+export function StateTag({
   filled,
   children,
 }: Readonly<{ filled: boolean; children: ReactNode }>) {
   return (
-    <span className="inline-flex items-center gap-1 whitespace-nowrap">
+    <span className="whitespace-nowrap">
       <span
         aria-hidden="true"
         className={cn(
-          'size-1.5 rounded-full border border-current',
+          'mr-1 inline-block size-1.5 rounded-full border border-current align-middle',
           filled ? 'bg-current' : 'bg-transparent',
         )}
       />
       {children}
     </span>
   )
-}
-
-const dot = <span aria-hidden="true"> · </span>
-
-/** An edit that is in a version says which; the draft's edits wear the "In draft" tag instead. */
-function withPublishedIn(
-  detail: Phrase | null,
-  draft: HistoryEntryRow['draft'],
-): Phrase | null {
-  if (draft?.kind !== 'published') return detail
-  const where = plain(`published in version ${draft.version}`)
-  return detail === null ? [where] : [...detail, plain(' · '), where]
 }
 
 // fallow-ignore-next-line complexity
@@ -72,7 +60,6 @@ export function PortalHistoryRow({ row }: Readonly<{ row: HistoryEntryRow }>) {
     timeZone,
     now,
   })
-  const detail = withPublishedIn(line.detail, row.draft)
   // The confirmation is open on this line; the version just revealed takes
   // focus; the version just made live again hands focus back to its View.
   const restoreOpen =
@@ -114,46 +101,48 @@ export function PortalHistoryRow({ row }: Readonly<{ row: HistoryEntryRow }>) {
           )}
         >
           <p className="min-w-0 flex-[1_1_18rem] py-0.5 text-sm text-foreground">
-            {line.actor === null ? null : (
-              <>
-                <b className="font-medium">{line.actor}</b>{' '}
-              </>
-            )}
-            <PhraseView phrase={line.action} />
-            {detail === null ? null : (
-              <>
-                {dot}
-                <span className="text-muted-foreground">
-                  <PhraseView phrase={detail} />
-                </span>
-              </>
-            )}
-            {row.draft?.kind === 'draft' ? (
-              <span className="text-muted-foreground">
-                {dot}
-                <StateTag filled={false}>In draft</StateTag>
-              </span>
-            ) : null}
-            {row.isLive ? (
-              <span className="text-muted-foreground">
-                {dot}
-                <StateTag filled>Live now</StateTag>
-              </span>
-            ) : null}
-            <span className="whitespace-nowrap text-muted-foreground">
-              {dot}
-              <time dateTime={time.dateTime} title={time.title}>
-                {time.label}
-              </time>
-            </span>
+            <DotSeparated
+              items={[
+                <>
+                  {line.actor === null ? null : (
+                    <>
+                      <b className="font-medium">{line.actor}</b>{' '}
+                    </>
+                  )}
+                  <PhraseView phrase={line.action} />
+                </>,
+                line.detail === null ? null : (
+                  <span className="text-muted-foreground">
+                    <PhraseView phrase={line.detail} />
+                  </span>
+                ),
+                row.draft?.kind === 'published' ? (
+                  <span className="text-muted-foreground">
+                    published in version {row.draft.version}
+                  </span>
+                ) : null,
+                row.draft?.kind === 'draft' ? (
+                  <span className="text-muted-foreground">
+                    <StateTag filled={false}>In draft</StateTag>
+                  </span>
+                ) : null,
+                row.isLive ? (
+                  <span className="text-muted-foreground">
+                    <StateTag filled>Live now</StateTag>
+                  </span>
+                ) : null,
+                <time
+                  className="whitespace-nowrap text-muted-foreground"
+                  dateTime={time.dateTime}
+                  title={time.title}
+                >
+                  {time.label}
+                </time>,
+              ]}
+            />
           </p>
           {version === null ? null : (
-            <span
-              className={cn(
-                'flex shrink-0 gap-2 opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 [@media(hover:none)]:opacity-100',
-                restoreOpen && 'opacity-100',
-              )}
-            >
+            <span className="flex shrink-0 gap-2">
               <Button
                 ref={viewButton}
                 type="button"

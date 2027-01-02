@@ -4,13 +4,14 @@ import { trailCrumbs } from '#/components/layout/page-identity'
 import { usePermissions } from '#/shared/hooks/usePermissions'
 // The Portals page's header actions. From `sm` they are buttons in the header; on
 // a phone, where they stood as two full rows above the first portal, the two
-// secondary ones (Property look, New group) are one "more actions" menu beside the
-// title and New portal waits in the bar at the bottom of the screen (board 11).
+// secondary ones (Property look, New group) are one "more actions" menu. The bottom
+// of a phone's screen is the shell's navigation, so New portal stays here too.
 import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { FolderPlus, Palette } from 'lucide-react'
 import { Button } from '#/components/ui/button'
 import { RowActionsItem, RowActionsMenu } from '#/components/ui/row-actions-menu'
+import { describePortalCounts, type PortalCounts } from './portal-overview-view'
 
 type Props = Readonly<{
   propertyId: string
@@ -18,11 +19,9 @@ type Props = Readonly<{
   showPropertyLook: boolean
   /** May make a group: a portal create with portal writes on. */
   onNewGroup: (() => void) | undefined
-  /** New portal's button, or nothing; the page decides whether the phone bar repeats it. */
   addStaffButton?: ReactNode
+  /** New portal's button, or nothing for a reader who may not make one. */
   newPortalButton: ReactNode
-  /** The phone bar carries New portal, so the header's button waits for `sm`. */
-  newPortalFromSm: boolean
 }>
 
 function PortalListHeaderActions({
@@ -31,7 +30,6 @@ function PortalListHeaderActions({
   onNewGroup,
   addStaffButton,
   newPortalButton,
-  newPortalFromSm,
 }: Props) {
   const hasSecondary = showPropertyLook || onNewGroup !== undefined
   return (
@@ -77,37 +75,30 @@ function PortalListHeaderActions({
         </>
       ) : null}
       {addStaffButton}
-      {newPortalFromSm ? (
-        <span className="hidden sm:contents">{newPortalButton}</span>
-      ) : (
-        newPortalButton
-      )}
+      {newPortalButton}
     </>
   )
 }
 
 export function PortalListHeader({
   propertyName,
-  count,
+  counts,
   canCreate,
   onNewGroup,
   ...actions
 }: Omit<Props, 'onNewGroup' | 'showPropertyLook'> &
   Readonly<{
     propertyName: string
-    count: number
+    counts: PortalCounts
     canCreate: boolean
     onNewGroup: () => void
   }>) {
   const { can } = usePermissions()
+  const portals = describePortalCounts(counts)
   return (
     <PageHeader
       title="Portals"
-      meta={
-        count === 0
-          ? undefined
-          : [`${count === 1 ? '1 portal' : `${count} portals`} at ${propertyName}`]
-      }
+      meta={portals === undefined ? undefined : [portals]}
       breadcrumbs={trailCrumbs(
         'property',
         { propertyId: actions.propertyId, propertyName },

@@ -43,9 +43,9 @@ describe('laterLine', () => {
 })
 
 describe('draftLine', () => {
-  it('counts the draft changes it keeps', () => {
+  it('says whether the draft keeps changes, without how many', () => {
     expect(draftLine(0)).toBe('Your draft stays as it is')
-    expect(draftLine(1)).toBe('Your draft keeps its 1 change')
-    expect(draftLine(3)).toBe('Your draft keeps its 3 changes')
+    expect(draftLine(1)).toBe('Your draft keeps its changes')
+    expect(draftLine(3)).toBe('Your draft keeps its changes')
   })
 })

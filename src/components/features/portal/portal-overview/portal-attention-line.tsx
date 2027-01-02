@@ -106,7 +106,7 @@ function OlderCodeLine({ item, propertyId, line }: LineProps) {
   )
 }
 
-/** "2 changes not live · Review & publish": the second part only for who may publish. */
+/** "Changes not live · Review & publish": the second part only for who may publish. */
 function PendingLine({ item, propertyId, line }: LineProps) {
   const { canEdit } = usePortalAccess()
   const { row } = item

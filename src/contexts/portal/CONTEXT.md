@@ -250,9 +250,17 @@ in its status line. The phone
 preview defaults to a Portal that follows the look and lays the draft only over the
 groups that Portal follows. After an unconfirmed save, the next write includes
 the affected fields even when the editor has returned to the last confirmed
-values. A photo position stays unconfirmed until a save returns its coordinates.
+values. The page holds one preview at any width: from 1024 px it is a column beside
+the form, and below that it opens as a sheet from the "Preview" button in the status
+bar or from a tap on a Portal in the list. A photo position stays unconfirmed until a
+save returns its coordinates.
 Layout and question saves leave unrelated settings alone.
-Opening the batch review flushes pending saves.
+Opening the batch review flushes pending saves, and it opens on the Portals that wait
+after them. When the Portals could not be read again after a save, their counts are
+unknown: the button names no number and the review holds every following live Portal.
+The button counts and reviews only the following live Portals with changes waiting,
+and is absent when none are; a Portal with a full look of its own is published from
+its own Review & publish.
 Each tick publishes the reviewed changes eligible to go live. Only known Property
 look edits start ticked. A Portal on the earlier design starts unticked. Its row
 explains that publishing moves guests to the new design. The earlier design
@@ -749,7 +757,8 @@ purpose `show`, backs the workspace header's "Open page", which opens the `direc
 address (the long `/p/<token>`, no scan marker or print code) in a new tab and is offered only for a live
 portal with a recoverable live code (an address already held in the browser opens
 with no reveal); otherwise it links to Share, and it is absent for a caller
-without `portal.update` and `portal.write`, and on the Share tab itself. The token status
+without `portal.update` and `portal.write`, and on the Share tab itself. On a phone it is
+an icon button beside Review & publish, with its full name kept for screen readers. The token status
 also carries `madeBy`, the display name of the person `issued_by` recorded for the
 live code (an operator reads as the fixed label; null when unknown), which Share
 words as "Made 12 Mar by …". Only `getPortal` resolves it.
@@ -1045,10 +1054,13 @@ that resolves neither choice writes v3. Choosing either one explicitly
 writes v4 on publication. `resolvedPresentation` fills an unset layout
 with Heritage and an unset question with the neutral experience question.
 A category hint can suggest wording in the editor and never writes a choice.
-Review compares live and draft values and supplies the current activation
-sequence beside the draft digest. Publishing checks both under the same
-lock. Earlier clients can still send the digest alone. Staff copies keep
-the source's overrides and continue to follow each inherited field.
+Review compares live and draft values. It also compares the accent, the
+background color, the wordmark, the logo and the photo, and sends only the
+parts that differ. A private staff name in a wordmark is left out. Review
+supplies the current activation sequence beside the draft digest. Publishing
+checks both under the same lock. Earlier clients can still send the digest
+alone. Staff copies keep the source's overrides and continue to follow each
+inherited field.
 
 ## Skip the private rating (2026-11-02)
 

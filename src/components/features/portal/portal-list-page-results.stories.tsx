@@ -2,15 +2,15 @@
 // measure columns, the group heads' own figures, "Too few", and what the page
 // says while the results load, fail, or are not offered to this reader.
 import type { Meta, StoryObj } from '@storybook/react'
-import { expect, fn, screen, userEvent, within } from 'storybook/test'
-import { ControlledPage, baseArgs } from './portal-list-page-stories-data'
-import { overviewRow } from './portal-overview/portal-overview-fixtures'
+import { expect, screen, userEvent, within } from 'storybook/test'
 import {
-  indexOverviewResults,
-  type PortalOverviewResultsState,
-} from './portal-overview/portal-overview-results'
+  ControlledPage,
+  baseArgs,
+  readyResults as READY,
+  resultsControls as controls,
+} from './portal-list-page-stories-data'
+import { overviewRow } from './portal-overview/portal-overview-fixtures'
 import { MIN_TARGET_PX } from '#/shared/testing/phone-width'
-import { avelaResults } from './portal-overview/portal-overview-results-fixtures'
 import { AuthedRouterDecorator } from '../../../../.storybook/AuthedRouterDecorator'
 import { textBox } from '../../../../.storybook/text-box'
 
@@ -22,18 +22,6 @@ const meta: Meta<typeof ControlledPage> = {
 }
 export default meta
 type Story = StoryObj<typeof ControlledPage>
-
-const READY: PortalOverviewResultsState = {
-  status: 'ready',
-  index: indexOverviewResults(avelaResults()),
-}
-
-const controls = (state: PortalOverviewResultsState) => ({
-  state,
-  timeRange: '28d' as const,
-  onTimeRangeChange: fn(),
-  onRetry: fn(),
-})
 
 const withResults = { ...baseArgs, results: controls(READY) }
 
@@ -87,7 +75,10 @@ export const StripShowsTheFiveMeasures: Story = {
     const strip = within(within(canvasElement).getByLabelText('Portal results'))
     await expect(strip.getByText('Scans')).toBeInTheDocument()
     await expect(strip.getByText('1,607')).toBeInTheDocument()
-    await expect(strip.getByText('+117 vs Aug 2 – Aug 31')).toBeInTheDocument()
+    await expect(strip.getByText('+117')).toBeInTheDocument()
+    await expect(
+      within(canvasElement).getByText(/compared with Aug 2 – Aug 31/),
+    ).toBeInTheDocument()
     await expect(strip.getByText('450')).toBeInTheDocument()
     await expect(strip.getByText('28% of scans')).toBeInTheDocument()
     await expect(strip.getByText('236')).toBeInTheDocument()
@@ -232,7 +223,9 @@ export const NamesTheWindowAndTheFloor: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
-      canvas.getByText('Sep 1 – Sep 30, Sofia time · all portals'),
+      canvas.getByText(
+        'Sep 1 – Sep 30, Sofia time · all portals · compared with Aug 2 – Aug 31',
+      ),
     ).toBeInTheDocument()
     await expect(
       canvas.getByText(
@@ -242,8 +235,8 @@ export const NamesTheWindowAndTheFloor: Story = {
   },
 }
 
-// The headline term is one tap away from the column that sorts by it and from the
-// line under the table.
+// The headline term is one tap away from the column that sorts by it and from its
+// label in the strip; the line under the table does not offer it again.
 export const QualifiedScansIsExplained: Story = {
   args: withResults,
   play: async ({ canvasElement }) => {
@@ -254,10 +247,14 @@ export const QualifiedScansIsExplained: Story = {
       await screen.findByText(/counted once per guest in 24 hours/),
     ).toBeVisible()
     await userEvent.keyboard('{Escape}')
-    await userEvent.click(canvas.getByRole('button', { name: 'What counts as a scan?' }))
+    const strip = within(canvas.getByLabelText('Portal results'))
+    await userEvent.click(strip.getByRole('button', { name: 'What scans means' }))
     await expect(
       await screen.findByText(/bots and refreshes are not counted/i),
     ).toBeVisible()
+    await expect(
+      canvas.queryByRole('button', { name: 'What counts as a scan?' }),
+    ).toBeNull()
   },
 }
 

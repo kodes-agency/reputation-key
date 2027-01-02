@@ -14,7 +14,11 @@ import { useOverviewClasses } from './portal-overview-density'
 import { PortalMeasureCells } from './portal-overview-measure-cells'
 import { groupHeadCount, type MeasureSlot } from './portal-overview-results'
 import { PORTAL_OVERVIEW_COLUMNS } from './portal-overview-table-row'
-import { describeGroupCount, type PortalOverviewSection } from './portal-overview-view'
+import {
+  countBesideName,
+  describeGroupCount,
+  type PortalOverviewSection,
+} from './portal-overview-view'
 import { PortalOverviewToggle } from './portal-overview-toggle'
 
 type Props = Readonly<{
@@ -53,7 +57,8 @@ export function PortalOverviewGroupHead({
         // Under a Property's head the group is lighter: no shade of its own. As a card
         // it is set in from the Property's head (a table row has no margin, so this is
         // the card's alone), as the table does with its padding.
-        nested && 'ml-4 @4xl:bg-transparent @4xl:hover:bg-transparent',
+        nested &&
+          'ml-4 @4xl:bg-transparent @4xl:hover:bg-transparent @4xl:has-aria-expanded:bg-transparent',
       )}
     >
       <TableHead
@@ -64,32 +69,36 @@ export function PortalOverviewGroupHead({
         className={cn(classes.groupName, nested && '@4xl:pl-8')}
       >
         <PortalOverviewToggle name={name} expanded={expanded} onToggle={onToggle} />
-        {nested && section.group ? (
-          <Folder
-            aria-hidden="true"
-            className="mr-1 inline size-4 align-middle text-muted-foreground @4xl:hidden"
-          />
-        ) : null}
-        {section.group ? (
-          <Link
-            to="/properties/$propertyId/portals/groups/$groupId"
-            params={{ propertyId, groupId: section.group.id }}
-            className="rounded-sm font-medium underline-offset-4 hover:underline focus-ring max-md:inline-block max-md:min-h-(--control-touch) max-md:min-w-(--control-touch) max-md:max-w-full max-md:py-3 max-md:wrap-anywhere"
-          >
-            {name}
-          </Link>
-        ) : (
-          <span className="font-medium">{name}</span>
-        )}
-        <span className="text-sm text-muted-foreground">
-          {' '}
-          ·{' '}
-          {section.staff
-            ? staffSectionCount(section.staff)
-            : describeGroupCount(members, matched)}
+        <span className={classes.groupWords}>
+          {nested && section.group ? (
+            <Folder
+              aria-hidden="true"
+              className="mr-1 inline size-4 align-middle text-muted-foreground @4xl:hidden"
+            />
+          ) : null}
+          {section.group ? (
+            <Link
+              to="/properties/$propertyId/portals/groups/$groupId"
+              params={{ propertyId, groupId: section.group.id }}
+              className="rounded-sm font-medium underline-offset-4 hover:underline focus-ring max-md:inline-block max-md:min-h-(--control-touch) max-md:min-w-(--control-touch) max-md:max-w-full max-md:py-3 max-md:wrap-anywhere"
+            >
+              {name}
+            </Link>
+          ) : (
+            <span className="font-medium">{name}</span>
+          )}
+          <span className="text-sm text-muted-foreground">
+            {countBesideName(
+              !section.staff
+                ? describeGroupCount(members, matched)
+                : matched === members
+                  ? staffSectionCount(section.staff)
+                  : `${matched} of ${members}`,
+            )}
+          </span>
+          <StaffDiscs staff={section.staff} />
+          {summary ? <span className={classes.groupSummary}>{summary}</span> : null}
         </span>
-        <StaffDiscs staff={section.staff} />
-        {summary ? <span className={classes.groupSummary}>{summary}</span> : null}
       </TableHead>
       <PortalMeasureCells slot={figures} strong />
       {figures.kind === 'off' ? null : (
@@ -107,7 +116,9 @@ export function PortalOverviewGroupHead({
 function StaffDiscs({ staff }: Readonly<{ staff: PortalOverviewSection['staff'] }>) {
   if (!staff) return null
   return (
+    // A bare span may not be named: as an image the stack is read by its people.
     <span
+      role="img"
       className="ml-2 inline-flex items-center gap-1"
       aria-label={staff.names.join(', ')}
     >

@@ -70,25 +70,32 @@ export function ReviewFooter({
             </p>
           )}
         </div>
-        {view.backIsPrimary ? (
-          <Button asChild>
-            {/* The review is under the portal's address: not "current" for that. */}
-            <Link {...back} activeOptions={{ exact: true }}>
-              Back to editing
-            </Link>
-          </Button>
-        ) : (
-          <BackLink {...back} label="Back to editing" className="hidden sm:inline-flex" />
-        )}
-        {view.primary === null ? null : (
-          <Button
-            type="button"
-            disabled={view.primary.disabled || isPublishing}
-            onClick={onPublish}
-          >
-            {isPublishing ? view.primary.pendingLabel : view.primary.label}
-          </Button>
-        )}
+        {/* One group, so the two move to a new line together. */}
+        <div className="ml-auto flex items-center gap-2">
+          {view.backIsPrimary ? (
+            <Button asChild>
+              {/* The review is under the portal's address: not "current" for that. */}
+              <Link {...back} activeOptions={{ exact: true }}>
+                Back to editing
+              </Link>
+            </Button>
+          ) : (
+            <BackLink
+              {...back}
+              label="Back to editing"
+              className="hidden sm:inline-flex"
+            />
+          )}
+          {view.primary === null ? null : (
+            <Button
+              type="button"
+              disabled={view.primary.disabled || isPublishing}
+              onClick={onPublish}
+            >
+              {isPublishing ? view.primary.pendingLabel : view.primary.label}
+            </Button>
+          )}
+        </div>
       </div>
     </footer>
   )

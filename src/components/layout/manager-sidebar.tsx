@@ -64,6 +64,9 @@ function sectionForPathname(pathname: string): string {
   return 'dashboard'
 }
 
+/** A page under a Property's Portals list: one portal, its review, the look, a group. */
+const UNDER_PORTALS_LIST = /^\/properties\/[^/]+\/portals\/[^/]/u
+
 type NavigationProps = Pick<Props, 'properties' | 'removed'>
 
 function useManagerNavigation({ properties, removed }: NavigationProps) {
@@ -101,7 +104,7 @@ function PhoneDestinations(props: NavigationProps) {
   const { toggleSidebar, openMobile } = useSidebar()
   if (
     !propertyId ||
-    activeSection === 'portals' ||
+    UNDER_PORTALS_LIST.test(pathname) ||
     pathname === '/my-code' ||
     pathname === '/my' ||
     pathname.includes('/import-google')

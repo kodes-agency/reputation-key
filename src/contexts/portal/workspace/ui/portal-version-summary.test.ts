@@ -130,7 +130,7 @@ describe('summarizeVersion', () => {
       { capitalised: true },
     )
 
-    expect(phraseText(summary)).toBe('First version · English and Български')
+    expect(phraseText(summary)).toBe('First version\u00a0· English and Български')
     expect(summary.at(-1)).toMatchObject({ lang: 'bg' })
   })
 

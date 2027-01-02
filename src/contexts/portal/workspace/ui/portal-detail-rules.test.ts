@@ -198,13 +198,13 @@ describe('describePendingChanges — the "not live" note in the header', () => {
     expect(describePendingChanges({ ...base, hasPendingChanges: false })).toBeNull()
   })
 
-  it('counts the changes when the read lists them', () => {
+  it('gives no number when the read lists the changes: only the review can count them', () => {
     expect(
       describePendingChanges({ ...base, hasPendingChanges: true, pendingChangeCount: 2 }),
-    ).toBe('2 changes not live')
+    ).toBe('Changes not live')
     expect(
       describePendingChanges({ ...base, hasPendingChanges: true, pendingChangeCount: 1 }),
-    ).toBe('1 change not live')
+    ).toBe('Changes not live')
   })
 
   it('still says something is not live when the read lists none', () => {

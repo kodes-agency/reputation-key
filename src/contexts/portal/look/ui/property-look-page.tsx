@@ -15,15 +15,17 @@
 // It is the look every portal starts with (ADR 0070): a portal can have its own
 // photo, colours, or name and logo, so the rail, the status line and the preview
 // follow only the parts a portal still takes from here.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { BusinessFamily } from '#/shared/google-contracts/google-business-family'
 import { GuestLayoutPicker } from './guest-layout-picker'
 import { RatingQuestionField } from './rating-question-field'
 import { previewBrandOf, type PreviewMedia } from './property-look-preview-brand'
+import { useIsBelowLarge } from '#/components/hooks/use-mobile'
 import { PageHeader } from '#/components/layout/page-header'
 import { trailCrumbs } from '#/components/layout/page-identity'
 import { PageShell } from '#/components/layout/page-shell'
 import { Alert, AlertDescription } from '#/components/ui/alert'
+import { GUEST_FONT_STYLESHEET } from '#/shared/fonts/font-sets'
 import type { SavePublicDisplayNameAction } from '#/contexts/portal/look/ui/property-public-display-name-card'
 import {
   resolvedPresentation,
@@ -41,6 +43,7 @@ import { PropertyLookNameGate } from './property-look-name-gate'
 import { PropertyLookPhotoSection } from './property-look-photo-section'
 import { PropertyLookPortals } from './property-look-portals'
 import { PropertyLookPreview } from './property-look-preview'
+import { PropertyLookPreviewSheet } from './property-look-preview-sheet'
 import type { PhotoDescriptions } from './property-photo-rules'
 import {
   describeLookHeader,
@@ -85,6 +88,8 @@ export type PropertyLookPageProps = PropertyLookSaves &
     saveDisplayName?: SavePublicDisplayNameAction
     /** Every portal of the property. */
     rows: readonly AffectedPortalRow[]
+    /** The last read of `rows` failed: what they say is waiting may be from before a save. */
+    rowsOutdated?: boolean
     getPortalPreview: PortalPreviewReader
     /** The photograph and logo the Property has, as a page draws them. */
     media: PropertyLookMedia
@@ -146,6 +151,41 @@ export function PropertyLookPage(props: PropertyLookPageProps) {
   )
 }
 
+/**
+ * Where there is no room for the preview beside the form, it is a sheet: opened
+ * from the status bar, or by picking a portal in the list.
+ */
+function useStackedPreview() {
+  const stacked = useIsBelowLarge()
+  const [isSheetOpen, setSheetOpen] = useState(false)
+  const openedFromList = useRef(false)
+  const portalsRef = useRef<HTMLElement>(null)
+  const showSheet = () => {
+    if (stacked) setSheetOpen(true)
+  }
+  const showSheetFromList = () => {
+    openedFromList.current = stacked
+    showSheet()
+  }
+  // The sheet would hand the focus back to its button, far above the list, and
+  // the page would jump there. It goes back to the row that was picked.
+  const focusPickedRow = (event: Event) => {
+    if (!openedFromList.current) return
+    openedFromList.current = false
+    event.preventDefault()
+    portalsRef.current?.querySelector<HTMLElement>('button[aria-pressed="true"]')?.focus()
+  }
+  return {
+    stacked,
+    isSheetOpen,
+    setSheetOpen,
+    showSheet,
+    showSheetFromList,
+    portalsRef,
+    focusPickedRow,
+  }
+}
+
 /** The portal the preview draws: the one chosen, else the first the look still reaches. */
 function useSelectedPortal(affected: ReturnType<typeof affectedPortals>) {
   const [chosenId, setChosenId] = useState<string | null>(null)
@@ -186,6 +226,12 @@ function PropertyLayoutSection({
   return (
     <section aria-label="Page layout" className="space-y-3 pb-5">
       <h2 className="text-sm font-semibold">Page layout</h2>
+      {!presentation ? (
+        <p className="text-sm text-muted-foreground">
+          Your pages use the original design, which you can’t pick here. Choosing a layout
+          or a rating question replaces it.
+        </p>
+      ) : null}
       <GuestLayoutPicker
         data={layoutPreview}
         question={presentation?.ratingQuestion ?? 'experience'}
@@ -194,11 +240,6 @@ function PropertyLayoutSection({
         disabled={disabled}
         showDetails
       />
-      {!presentation ? (
-        <p className="text-sm text-muted-foreground">
-          Pages keep their current design until you choose a layout or question.
-        </p>
-      ) : null}
     </section>
   )
 }
@@ -209,7 +250,7 @@ function PropertyLookEditor(
   const { propertyId, propertyName, profile, canEdit, rows } = props
   const { draft, setDraft, locales, setLocales, problem, state, retry } =
     usePropertyLookDraft(propertyId, profile, props)
-  const affected = affectedPortals(rows)
+  const affected = affectedPortals(rows, props.rowsOutdated)
   const lookEditViewer = {
     canEdit,
     portalCount: portalCountOf(rows),
@@ -230,6 +271,25 @@ function PropertyLookEditor(
     preview: { portal: previewPortal, data: previewData, draft },
   })
   const disabled = !canEdit
+  const {
+    stacked,
+    isSheetOpen,
+    setSheetOpen,
+    showSheet,
+    showSheetFromList,
+    portalsRef,
+    focusPickedRow,
+  } = useStackedPreview()
+  const preview = (
+    <PropertyLookPreview
+      portal={previewPortal}
+      data={previewData}
+      draft={draft}
+      media={media}
+      showPhoto={showPhoto}
+      onShowPhotoChange={setShowPhoto}
+    />
+  )
   const status = describeLookStatus(
     { status: state.status, ...(problem === null ? {} : { reason: problem }) },
     affected,
@@ -237,11 +297,16 @@ function PropertyLookEditor(
 
   // Board 09's three columns (form, phone, portals) from 90rem, where each of
   // the two side columns is shorter than the screen and so can stay in view.
-  // Below it the phone and the portal list stack in one column and scroll with
+  // From 1024 px the phone and the portal list stack in one column and scroll with
   // the page: stacked they are taller than a screen, and a sticky box that is
-  // taller than the screen hides its own bottom.
+  // taller than the screen hides its own bottom. Narrower than that the preview
+  // opens as a sheet, from the status bar or from a portal in the list, and only
+  // the portal list stacks under the form.
   return (
     <>
+      {/* The layout pictures and the preview are set in the customer page's fonts, which an
+          app page does not load. Here, because on a phone the preview may never open. */}
+      <link rel="stylesheet" href={GUEST_FONT_STYLESHEET} precedence="default" />
       <PortalUnsavedChangesPrompt description={LEAVE_COPY} />
       {/* Every edit here is saved or guarded by that prompt, so a stale tab need
           not hold its reload for them. */}
@@ -268,7 +333,10 @@ function PropertyLookEditor(
               disabled={disabled}
             />
             <PropertyLookPhotoSection
-              onPreviewWithoutPhoto={() => setShowPhoto(false)}
+              onPreviewWithoutPhoto={() => {
+                setShowPhoto(false)
+                showSheet()
+              }}
               photo={photo}
             />
             <PropertyLookColoursSection
@@ -304,34 +372,39 @@ function PropertyLookEditor(
             status={status}
             onRetry={() => void retry()}
             action={
-              <PropertyLookBatchPublish
-                propertyId={propertyId}
-                live={affected.live}
-                waiting={affected.following.waiting}
-                canPublish={props.canPublish}
-                needsAttention={state.status === 'invalid' || state.status === 'error'}
-                getPortalReview={props.getPortalReview}
-                publishPortals={props.publishPortals}
-              />
+              <div className="flex flex-wrap items-center gap-2 empty:hidden">
+                {stacked ? (
+                  <PropertyLookPreviewSheet
+                    open={isSheetOpen}
+                    onOpenChange={setSheetOpen}
+                    onCloseAutoFocus={focusPickedRow}
+                  >
+                    {preview}
+                  </PropertyLookPreviewSheet>
+                ) : null}
+                <PropertyLookBatchPublish
+                  propertyId={propertyId}
+                  live={affected.following.live}
+                  waiting={affected.following.waiting}
+                  canPublish={props.canPublish}
+                  needsAttention={state.status === 'invalid' || state.status === 'error'}
+                  getPortalReview={props.getPortalReview}
+                  publishPortals={props.publishPortals}
+                />
+              </div>
             }
           />
         </div>
-        <aside className={SIDE_COLUMN}>
-          <PropertyLookPreview
-            portal={previewPortal}
-            data={previewData}
-            draft={draft}
-            media={media}
-            showPhoto={showPhoto}
-            onShowPhotoChange={setShowPhoto}
-          />
-        </aside>
-        <aside className={PORTALS_COLUMN}>
+        {stacked ? null : <aside className={SIDE_COLUMN}>{preview}</aside>}
+        <aside ref={portalsRef} className={PORTALS_COLUMN}>
           <PropertyLookPortals
             propertyId={propertyId}
             affected={affected}
             selectedId={selectedId}
-            onSelect={setChosenId}
+            onSelect={(portalId) => {
+              setChosenId(portalId)
+              showSheetFromList()
+            }}
             offersLookEdit={(row) => offersLookEdit(lookEditViewer, row)}
           />
         </aside>

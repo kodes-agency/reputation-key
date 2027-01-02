@@ -134,4 +134,20 @@ describe('a property whose portals have parts of their own', () => {
     expect(defaultPreviewPortal(affectedPortals([owner]))?.name).toBe('Bar')
     expect(defaultPreviewPortal(affectedPortals([]))).toBeNull()
   })
+
+  it('previews an ordinary portal before a staff one', () => {
+    const staff = (name: string, state: AffectedPortalRow['publicationState']) => ({
+      ...row(name, state),
+      kind: 'personal' as const,
+    })
+    const ana = staff('Ana', 'published')
+    const previewOf = (...rows: readonly AffectedPortalRow[]) =>
+      defaultPreviewPortal(affectedPortals(rows))?.name
+
+    expect(previewOf(ana, { ...row('Spa', 'published'), kind: 'place' })).toBe('Spa')
+    // A draft, or a portal with a look of its own, still comes before a staff one.
+    expect(previewOf(ana, row('Pool', 'draft'))).toBe('Pool')
+    expect(previewOf(ana, owning('Bar', ownEverything))).toBe('Bar')
+    expect(previewOf(ana, staff('Bob', 'published'))).toBe('Ana')
+  })
 })

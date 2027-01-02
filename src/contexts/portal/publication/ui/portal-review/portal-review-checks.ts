@@ -90,6 +90,15 @@ export function reviewCheckContext(
 
 const CAN_PUBLISH_NOTE = 'You can publish without it.'
 
+/** Where a photo description is written, and how to add a language that has no field for it. */
+function photoNote(language: string | null): string {
+  const addField =
+    language === null
+      ? 'No field for this language? Add it'
+      : `No ${language} field? Add ${language}`
+  return `You can still publish. The photo description is in ${PORTAL_EDITOR_SECTION_LABELS.look}, or Property look for a shared photo. ${addField} under “Languages offered by default”.`
+}
+
 const isLinkKey = (key: string): boolean => key.startsWith('link:')
 
 const linkLabelOf = (
@@ -288,9 +297,7 @@ function warningFinding(check: ReviewCheck, context: ReviewCheckContext): Findin
       ...textsPhrase(keys, 'read', context),
       plain(` in ${englishLanguage(context.fallbackLocale)}.`),
     ],
-    note: hasPhoto
-      ? `You can still publish. The photo description is in ${PORTAL_EDITOR_SECTION_LABELS.look}. For a shared photo, open Property look. If “Replace photo” has no field for ${language ?? 'this language'}, add it under “Languages offered by default”.`
-      : CAN_PUBLISH_NOTE,
+    note: hasPhoto ? photoNote(language) : CAN_PUBLISH_NOTE,
     fix: { tab: 'page', section: photoOnly ? 'look' : 'languages' },
   }
 }

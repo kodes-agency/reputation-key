@@ -170,8 +170,8 @@ function usePortalExperienceActions(propertyId: string, portalId: string) {
  * A portal's own look (the Look section): colours, name and logo, and photo. Each
  * write changes the draft guests will see, so everything that draws or reviews
  * it is read again: the Portal's settings (the editor), the draft preview and the
- * review and print kit under the publication history (with the header's "N
- * changes not live"), the Portals overview (its waiting changes) and the
+ * review and print kit under the publication history (with the header's
+ * "Changes not live"), the Portals overview (its waiting changes) and the
  * property's settings (the Property look page's rail and its batch review).
  * Silent on success: the header's "Draft saved" is the acknowledgement for an
  * autosave, and a button on the section answers a refusal itself.

@@ -2,7 +2,8 @@
 // page's address can be had again it is "Open live page" and opens the page in
 // a new tab (the reveal is recorded in History as a "show"); otherwise it is
 // "Get page link", a plain link to Share, where the address is shown when the
-// code is replaced.
+// code is replaced. On a phone either is its icon alone and keeps its full name for
+// a screen reader.
 
 import { Link } from '@tanstack/react-router'
 import { ExternalLink, Share2 } from 'lucide-react'
@@ -46,13 +47,14 @@ export function PortalOpenPageButton(props: PortalOpenPageButtonProps) {
 
   if (mode === 'share') {
     return (
-      <Button variant="ghost" size="sm" asChild>
+      <Button variant="ghost" size="sm" iconBelow="sm" asChild>
         <Link
           to="/properties/$propertyId/portals/$portalId"
           params={{ propertyId, portalId }}
           search={{ tab: 'share' }}
         >
-          <Share2 aria-hidden /> Get page link
+          <Share2 aria-hidden />
+          <span className="sr-only sm:not-sr-only">Get page link</span>
         </Link>
       </Button>
     )
@@ -79,11 +81,12 @@ export function PortalOpenPageButton(props: PortalOpenPageButtonProps) {
       type="button"
       variant="ghost"
       size="sm"
+      iconBelow="sm"
       pending={isOpening}
-      pendingLabel="Opening…"
       onClick={() => void open()}
     >
-      <ExternalLink aria-hidden /> Open live page{' '}
+      <ExternalLink aria-hidden />
+      <span className="sr-only sm:not-sr-only">Open live page</span>{' '}
       <span className="sr-only">(opens in a new tab)</span>
     </Button>
   )

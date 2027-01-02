@@ -27,6 +27,11 @@ function scrollArea(element: HTMLElement): HTMLElement | null {
   return null
 }
 
+/** The open section's heading, which takes the focus by script; null until it is drawn. */
+export function editorSectionHeading(panel: HTMLElement | null): HTMLElement | null {
+  return panel?.querySelector<HTMLElement>('h2[tabindex]') ?? null
+}
+
 /**
  * Scroll the workspace body so the opened section's top is in view when it is
  * out of sight, and move focus to its heading so a keyboard or screen-reader
@@ -49,6 +54,6 @@ export function revealEditorSection(section: HTMLElement | null): void {
         })
       }
     }
-    section.querySelector<HTMLElement>('h2[tabindex]')?.focus({ preventScroll: true })
+    editorSectionHeading(section)?.focus({ preventScroll: true })
   })
 }

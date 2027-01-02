@@ -151,8 +151,9 @@ function PortalResultsTab() {
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
   // The period is a window on the page, not a place: replace, so choosing among
-  // the presets leaves no history entry per step. Comparing is off unless the
-  // address says so, so the switch off leaves `?compare=` out rather than `off`.
+  // the presets leaves no history entry per step, and the page stays where it is
+  // scrolled to. Comparing is off unless the address says so, so the switch off
+  // leaves `?compare=` out rather than `off`.
   const onSelectionChange = (selection: PeriodSelection) =>
     void navigate({
       search: (previous) => ({
@@ -161,6 +162,7 @@ function PortalResultsTab() {
         compare: selection.compare === 'off' ? undefined : selection.compare,
       }),
       replace: true,
+      resetScroll: false,
     })
   return (
     <PortalWorkspaceBodyFrame wide>

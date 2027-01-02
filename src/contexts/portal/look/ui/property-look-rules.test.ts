@@ -11,8 +11,7 @@ import {
   lookIsUnchanged,
   lookProblemOf,
   parseColourInput,
-  ratioText,
-  readoutRows,
+  readoutProblems,
   refusalOf,
   describeAffected,
   type AffectedPortalRow,
@@ -158,48 +157,51 @@ describe('refusalOf', () => {
   })
 })
 
-describe('readoutRows and ratioText', () => {
-  it('rounds a ratio down so a pair is never shown as passing by rounding', () => {
-    expect(ratioText(11.87)).toBe('11.8:1')
-    expect(ratioText(4.49)).toBe('4.4:1')
-    expect(ratioText(21)).toBe('21.0:1')
-  })
-
-  it('lists the button text and the small text, as the board does, with a verdict each', () => {
+describe('readoutProblems', () => {
+  const problemsOf = (accent: string, backgroundColour?: string) => {
     const readout = readLookContrast({
-      accent: '#EAD6A8',
-      backgroundMode: 'auto',
-      backgroundColour: '#FFFFFF',
+      accent,
+      backgroundMode: backgroundColour ? 'manual' : 'auto',
+      backgroundColour: backgroundColour ?? '#FFFFFF',
     })
     if (!readout) throw new Error('expected a readout')
+    return readoutProblems(readout)
+  }
 
-    const rows = readoutRows(readout)
-
-    expect(rows.map((entry) => entry.label)).toEqual([
-      'Button text',
-      'Small text on the colour field',
-      'Accent on the colour field',
-    ])
-    expect(rows.every((entry) => entry.verdict === 'Readable')).toBe(true)
-    expect(rows[0]?.ratio).toMatch(/^\d+\.\d:1$/)
+  it('finds nothing wrong with a look a guest can read', () => {
+    expect(problemsOf('#EAD6A8')).toEqual({ accent: null, lines: [] })
   })
 
-  it('says hard to read for a pair below its minimum, and for the accent that guests see as light text', () => {
-    const readout = readLookContrast({
-      accent: '#2563EB',
-      backgroundMode: 'auto',
-      backgroundColour: '#FFFFFF',
+  it('says an accent that is too dark is drawn light, and nothing else', () => {
+    expect(problemsOf('#2563EB')).toEqual({
+      accent:
+        'This accent is too dark for the background, so customers see a light button and light stars instead.',
+      lines: [],
     })
-    if (!readout) throw new Error('expected a readout')
+  })
 
-    const hard = readoutRows(readout).find((entry) => !entry.isReadable)
-
-    expect(hard).toMatchObject({
-      label: 'Accent on the colour field',
-      verdict: 'Hard to read',
-      note: 'guests see it as light text',
+  it('blames a light background, not a light accent that it also hides', () => {
+    expect(problemsOf('#FFE08A', '#FFFFFF')).toEqual({
+      accent: null,
+      lines: ['Text can’t be read on this background. Choose a darker one.'],
     })
-    expect(readoutRows(readout).filter((entry) => entry.note !== null)).toHaveLength(1)
+  })
+
+  it('says when the text on the button is hard to read', () => {
+    const readable = { ratio: 7, minimum: 4.5, isReadable: true }
+
+    expect(
+      readoutProblems({
+        field: '#000000',
+        buttonText: { ratio: 2, minimum: 4.5, isReadable: false },
+        smallText: readable,
+        accentOnField: readable,
+        isAllReadable: false,
+      }),
+    ).toEqual({
+      accent: null,
+      lines: ['Button text is hard to read in this color. Choose another accent.'],
+    })
   })
 })
 

@@ -3,9 +3,11 @@ import { NO_CODE, overviewGroup, overviewRow } from './portal-overview-fixtures'
 import {
   channelLabel,
   describeGroupCount,
+  describePortalCounts,
   describeManagers,
   describeRange,
   buildPortalOverview,
+  countPortals,
   localeChips,
 } from './portal-overview-view'
 
@@ -324,6 +326,49 @@ describe('describeGroupCount', () => {
     expect(describeGroupCount(3, 3)).toBe('3 portals')
     expect(describeGroupCount(1, 1)).toBe('1 portal')
     expect(describeGroupCount(3, 1)).toBe('1 of 3 portals')
+  })
+})
+
+describe('the count line of a list of Portals', () => {
+  const place = (id: string) => overviewRow(id)
+  const staff = (id: string) => overviewRow(id, { kind: 'personal' })
+  const archived = (id: string) => overviewRow(id, { publicationState: 'archived' })
+
+  it('counts ordinary, staff and archived Portals apart', () => {
+    expect(countPortals([place('a'), staff('b'), archived('c'), place('d')])).toEqual({
+      place: 2,
+      staff: 1,
+      archived: 1,
+    })
+  })
+
+  it('counts an ordinary Portal that is a draft or switched off as a Portal', () => {
+    const rows = [
+      overviewRow('a', { publicationState: 'draft' }),
+      overviewRow('b', { publicationState: 'disabled' }),
+    ]
+    expect(countPortals(rows)).toEqual({ place: 2, staff: 0, archived: 0 })
+  })
+
+  it('names each kind, in the singular and the plural', () => {
+    expect(describePortalCounts({ place: 1, staff: 1, archived: 1 })).toBe(
+      '1 portal, 1 staff portal, 1 archived',
+    )
+    expect(describePortalCounts({ place: 6, staff: 4, archived: 2 })).toBe(
+      '6 portals, 4 staff portals, 2 archived',
+    )
+  })
+
+  it('leaves out a kind there is none of', () => {
+    expect(describePortalCounts({ place: 1, staff: 0, archived: 0 })).toBe('1 portal')
+    expect(describePortalCounts({ place: 0, staff: 2, archived: 0 })).toBe(
+      '2 staff portals',
+    )
+    expect(describePortalCounts({ place: 0, staff: 0, archived: 1 })).toBe('1 archived')
+  })
+
+  it('has nothing to say about an empty list', () => {
+    expect(describePortalCounts(countPortals([]))).toBeUndefined()
   })
 })
 
