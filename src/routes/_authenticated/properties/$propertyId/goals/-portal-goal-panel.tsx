@@ -28,9 +28,11 @@ type Props = Readonly<{
   overview: Readonly<{ propertyName: string; rating: ReactNode }>
   /** The table identifies the Program whose progress the monthly card shows. */
   extras?: (monthlyGoalId: string | null) => ReactNode
+  /** What stands at the foot of the section. */
+  footer?: ReactNode
 }>
 
-export function PortalGoalPanel({ propertyId, extras, overview }: Props) {
+export function PortalGoalPanel({ propertyId, extras, overview, footer }: Props) {
   const { can } = usePermissions()
   const queryClient = useQueryClient()
   const drawsCard = can('goal.create')
@@ -66,7 +68,9 @@ export function PortalGoalPanel({ propertyId, extras, overview }: Props) {
     reread: async () => (await card.refetch()).data,
     doorShown: portalGoalDoorShown(shown, can('goal.update'), 'card'),
   })
-  const monthlyGoalId = card.data?.state === 'goal' ? card.data.goal.programId : null
+  // A failed read draws no card, even over an earlier answer: the row then stays.
+  const monthlyGoalId =
+    !hasFailed(card) && card.data?.state === 'goal' ? card.data.goal.programId : null
   return (
     <>
       <PortalGoalSection
@@ -76,6 +80,7 @@ export function PortalGoalPanel({ propertyId, extras, overview }: Props) {
         commands={{ ...set, openSheet: sheet.open }}
         extras={extras?.(drawsCard ? monthlyGoalId : null)}
         overview={overview}
+        footer={footer}
       />
       {sheet.sheet}
     </>

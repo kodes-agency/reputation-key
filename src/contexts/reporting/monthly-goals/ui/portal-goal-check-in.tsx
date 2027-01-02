@@ -16,6 +16,7 @@ import {
 import { GoalCheckIn } from '../../goals/ui/goal-check-in'
 import { goalRefusalCode, withGoalRefusals } from './goal-refusal'
 import { checkInWords } from './portal-goal-check-in-view'
+import { PortalGoalMissedTwice } from './portal-goal-missed-twice'
 import { changeRefusals, PORTAL_GOAL_BEHIND } from './portal-goal-sheet-refusals'
 import type { PortalGoalSheetIntent } from './portal-goal-sheet-intent'
 import { PortalGoalWorkedOut } from './portal-goal-worked-out'
@@ -112,7 +113,7 @@ function useAnswers({ goal, checkIn, propertyId, commands, onAnswered }: Props) 
 }
 
 export function PortalGoalCheckIn(props: Props) {
-  const { goal, checkIn, openSheet } = props
+  const { goal, checkIn, openSheet, propertyId } = props
   const answers = useAnswers(props)
   const { words } = answers
   const use =
@@ -138,33 +139,36 @@ export function PortalGoalCheckIn(props: Props) {
           },
         ]
   return (
-    <GoalCheckIn
-      slot="portal-goal-check-in"
-      label={words.label}
-      headline={words.headline}
-      sub={
-        checkIn.kind === 'offer' ? (
-          <>
-            {words.sub} <PortalGoalWorkedOut offer={checkIn.offer} />
-          </>
-        ) : (
-          words.sub
-        )
-      }
-      choices={[
-        ...use,
-        {
-          key: 'keep',
-          label: words.keep.label,
-          // Keep is the one to take when there is no number to use.
-          primary: use.length === 0,
-          pending: answers.keeping,
-          onPress: answers.keep,
-        },
-        ...other,
-      ]}
-      busy={answers.pending}
-      note={words.note}
-    />
+    <>
+      <GoalCheckIn
+        slot="portal-goal-check-in"
+        label={words.label}
+        headline={words.headline}
+        sub={
+          checkIn.kind === 'offer' ? (
+            <>
+              {words.sub} <PortalGoalWorkedOut offer={checkIn.offer} />
+            </>
+          ) : (
+            words.sub
+          )
+        }
+        choices={[
+          ...use,
+          {
+            key: 'keep',
+            label: words.keep.label,
+            // Keep is the one to take when there is no number to use.
+            primary: use.length === 0,
+            pending: answers.keeping,
+            onPress: answers.keep,
+          },
+          ...other,
+        ]}
+        busy={answers.pending}
+        note={words.note}
+      />
+      <PortalGoalMissedTwice missedTwice={checkIn.missedTwice} propertyId={propertyId} />
+    </>
   )
 }

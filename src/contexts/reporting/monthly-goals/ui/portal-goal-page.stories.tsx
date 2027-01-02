@@ -130,7 +130,7 @@ const PAGE_OUTLINE = [
 /** Nov 22: what is left comes first, then the days left and what a day takes, then the ruler. */
 async function expectWhereItStands(canvasElement: HTMLElement) {
   const where = whereOf(canvasElement)
-  const headline = headlineOf(where, '17 private ratings to 40')
+  const headline = headlineOf(where, '17 more private ratings to reach 40')
   const days = where.getByText('9 days left in November. About 2 a day gets you there.')
   const ruler = where.getByRole('img', {
     name: '23 of 40 private ratings so far. A steady month would be at about 29 by today.',
@@ -338,7 +338,7 @@ export const FirstDays: Story = {
     await expect(
       headerOf(canvasElement).getByText('Getting started', { exact: true }),
     ).toBeVisible()
-    await expect(headlineOf(where, '39 private ratings to 40')).toBeVisible()
+    await expect(headlineOf(where, '39 more private ratings to reach 40')).toBeVisible()
     await expect(
       where.getByText('29 days left in November. About 2 a day gets you there.'),
     ).toBeVisible()
@@ -486,7 +486,7 @@ export const HowThisGoalCountsScans: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const where = whereOf(canvasElement)
-    await expect(headlineOf(where, '17 scans to 40')).toBeVisible()
+    await expect(headlineOf(where, '17 more scans to reach 40')).toBeVisible()
     await expect(
       where.getByRole('img', {
         name: '23 of 40 scans so far. A steady month would be at about 29 by today.',

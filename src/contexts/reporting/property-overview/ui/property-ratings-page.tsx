@@ -113,7 +113,6 @@ export function PropertyRatingsPage({
         actions={
           <div ref={controlRef}>
             <PeriodControl
-              compact
               period={shown.period}
               compare={shown.compare}
               throughLocalDate={through}

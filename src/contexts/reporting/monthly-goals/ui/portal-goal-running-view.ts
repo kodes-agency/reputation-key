@@ -24,7 +24,7 @@ export type PortalGoalHeadlineWords =
       kind: 'left'
       /** "17" */
       count: string
-      /** "private ratings to" */
+      /** "more private ratings to reach" */
       words: string
       /** "40" */
       target: string
@@ -39,7 +39,7 @@ export type PortalGoalRunningWords =
       /** "17 to go · 9 days left", or "Goal passed · 4 days left". The detail page's first tile reads it. */
       line: string
       passed: boolean
-      /** U-C2, U-C3: "17 private ratings to 40", or "Goal passed: 43 private ratings". */
+      /** U-C2, U-C3: "17 more private ratings to reach 40", or "Goal passed: 43 private ratings". */
       headline: PortalGoalHeadlineWords
       /** U-C4: "9 days left in November. About 2 a day gets you there.", or "Last day of November". */
       daysLine: string
@@ -78,7 +78,7 @@ function aDayWords(left: number, daysLeft: number): string {
 
 /**
  * U-C2 and U-C3: what is left to the number, in the unit of what is left
- * ("1 private rating to 40"), or that the number is passed ("Goal passed: 43
+ * ("1 more private rating to reach 40"), or that the number is passed ("Goal passed: 43
  * private ratings").
  */
 function headlineWords(
@@ -96,7 +96,7 @@ function headlineWords(
   return {
     kind: 'left',
     count: formatNumber(left),
-    words: `${portalGoalUnit(measure, left)} to`,
+    words: `more ${portalGoalUnit(measure, left)} to reach`,
     target: formatNumber(target),
   }
 }
@@ -143,11 +143,12 @@ export type PortalGoalPaceWords = Readonly<{
  * decision 2026-12-01): "12 private ratings by Dec 9", "+3 · +33% vs Nov 1–9".
  * Nothing when the month before cannot be set against (the goal did not track
  * it, its measure differs, its figure cannot be read) or this month's figure
- * cannot be read.
+ * cannot be read, or when both are zero, which compares nothing.
  */
 export function paceWords(month: PortalGoalRunningMonth): PortalGoalPaceWords | null {
   const same = month.sameDaysLastMonth
   if (!same || month.value === null) return null
+  if (month.value === 0 && same.value === 0) return null
   const through = Number(same.lastDay.slice(8, 10))
   return {
     now: `${formatNumber(month.value)} ${portalGoalUnit(month.measure, month.value)} by ${dayWords(same.thisDay)}`,

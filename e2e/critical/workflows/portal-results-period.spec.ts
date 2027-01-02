@@ -80,7 +80,9 @@ test.describe('Critical workflow: Portal Results on the shared period control', 
       region.getByRole('status').filter({ hasText: 'Loading results' }),
     ).toHaveCount(0)
 
-    await expect(region.getByRole('radio', { name: /^28 days/ })).toBeChecked()
+    await expect(
+      region.getByRole('button', { name: 'Time range: 28 days. Change' }),
+    ).toBeVisible()
     const compare = region.getByRole('switch', { name: 'Compare' })
     await expect(compare).not.toBeChecked()
     await expect(region.getByText(/^Counted through [A-Z][a-z]{2} \d{1,2}/)).toBeVisible()
@@ -95,14 +97,21 @@ test.describe('Critical workflow: Portal Results on the shared period control', 
       ),
     ).toBeVisible()
 
-    await region.getByRole('radio', { name: /^3 months/ }).click()
+    await region.getByRole('button', { name: 'Time range: 28 days. Change' }).click()
+    await page
+      .getByRole('dialog')
+      .getByRole('radio', { name: /^3 months/ })
+      .click()
     await expect(page).toHaveURL(/period=91d/)
-    await expect(region.getByRole('radio', { name: /^3 months/ })).toBeChecked()
+    const threeMonths = region.getByRole('button', {
+      name: 'Time range: 3 months. Change',
+    })
+    await expect(threeMonths).toBeVisible()
 
     // A link, a reload or a screenshot carries both.
     await page.reload()
     await waitForHydration(page)
-    await expect(region.getByRole('radio', { name: /^3 months/ })).toBeChecked()
+    await expect(threeMonths).toBeVisible()
     await expect(region.getByRole('switch', { name: 'Compare' })).toBeChecked()
 
     await region.getByRole('switch', { name: 'Compare' }).click()
@@ -136,18 +145,20 @@ test.describe('Critical workflow: Portal Results on the shared period control', 
     await page.goto(`/properties/${propertyId}/portals`)
     await waitForHydration(page)
     const strip = page.getByRole('region', { name: 'Results' })
-    await expect(strip.getByRole('radio', { name: '28 days' })).toBeChecked()
-    await expect(strip.getByRole('radio', { name: '30 days' })).toHaveCount(0)
+    const range = strip.getByRole('combobox', { name: 'Time range' })
+    await expect(range).toHaveText('28 days')
 
-    await strip.getByRole('radio', { name: '3 months' }).click()
-    await expect(strip.getByRole('radio', { name: '3 months' })).toBeChecked()
+    await range.click()
+    await expect(page.getByRole('option', { name: '30 days' })).toHaveCount(0)
+    await page.getByRole('option', { name: '3 months' }).click()
+    await expect(range).toHaveText('3 months')
     expect(
       await page.evaluate((key) => localStorage.getItem(key), OVERVIEW_RANGE_KEY),
     ).toBe('91d')
 
     await page.reload()
     await waitForHydration(page)
-    await expect(strip.getByRole('radio', { name: '3 months' })).toBeChecked()
+    await expect(range).toHaveText('3 months')
   })
 
   test('the Portals overview reads a choice kept before the control as the nearest preset', async ({
@@ -165,7 +176,7 @@ test.describe('Critical workflow: Portal Results on the shared period control', 
     await expect(
       page
         .getByRole('region', { name: 'Results' })
-        .getByRole('radio', { name: '3 months' }),
-    ).toBeChecked()
+        .getByRole('combobox', { name: 'Time range' }),
+    ).toHaveText('3 months')
   })
 })

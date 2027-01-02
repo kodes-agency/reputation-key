@@ -239,6 +239,30 @@ export const AVERAGE_RECEPTION: AverageView = {
   subject: { kind: 'portal', key: 'portal:portal-reception', name: 'Reception' },
 }
 
+type SeveralReading = NonNullable<
+  NonNullable<SeveralView['goal']['live']>['readings']
+>[number]
+
+/** One target's November on Nov 22, 22 of its 30 days gone, at 40. */
+function severalReading(
+  subject: SeveralReading['subject'],
+  value: number,
+  belowPace: number,
+): SeveralReading {
+  return {
+    subject,
+    version: 1,
+    period: {
+      start: new Date('2026-10-31T22:00:00Z'),
+      end: new Date('2026-11-30T22:00:00Z'),
+    },
+    targetValue: 40,
+    reading: { kind: 'live', value, sampleCount: value },
+    belowPace,
+    steadyShare: 22 / 30,
+  }
+}
+
 /** Reception, Spa and the Rooms group at 40 a month, as an older form made it. */
 export const SEVERAL_RUNNING: SeveralView = {
   kind: 'several',
@@ -263,6 +287,11 @@ export const SEVERAL_RUNNING: SeveralView = {
       daysLeft: 8,
       month: null,
       belowPace: 1,
+      readings: [
+        severalReading({ kind: 'portal', portalId: 'portal-reception' }, 31, 0),
+        severalReading({ kind: 'portal', portalId: 'portal-spa' }, 8, 1),
+        severalReading({ kind: 'portal_group', portalGroupId: 'group-rooms' }, 33, 0),
+      ],
     },
     change: CHANGE_NOVEMBER,
   },

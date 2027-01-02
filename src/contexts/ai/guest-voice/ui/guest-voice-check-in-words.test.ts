@@ -156,13 +156,28 @@ describe('friendly check-in answers', () => {
     )
   })
   it('gives each reason for withholding a trend its own words', () => {
-    const base = { beforeCount: 40, recentCount: 20, coverage: coverage(60, 0, 0) }
+    const part = (startLocalDate: string, endLocalDate: string, reviewCount: number) => ({
+      startLocalDate,
+      endLocalDate,
+      reviewCount,
+      averageStars: 4,
+      happyReviewCount: 0,
+    })
+    const first = (count: number) => part('2026-07-04', '2026-09-08', count)
+    const last = (count: number) => part('2026-09-09', '2026-10-01', count)
+    const base = {
+      before: first(40),
+      recent: last(20),
+      coverage: coverage(60, 0, 0),
+    }
+    const needs =
+      'Comparing needs 20 comments dated Jul 4 to Sep 8, 2026 and 10 dated Sep 9 to Oct 1, 2026.'
     expect(
-      trendWithheldText({ ...base, reason: 'too_few_reviews', beforeCount: 19 }),
-    ).toBe('Not enough earlier comments to compare yet: 19, at least 20 needed')
+      trendWithheldText({ ...base, reason: 'too_few_reviews', before: first(10) }),
+    ).toBe(`${needs} You have 10 and 20.`)
     expect(
-      trendWithheldText({ ...base, reason: 'too_few_reviews', recentCount: 9 }),
-    ).toBe('Not enough recent comments to compare yet: 9, at least 10 needed')
+      trendWithheldText({ ...base, reason: 'too_few_reviews', recent: last(9) }),
+    ).toBe(`${needs} You have 40 and 9.`)
     expect(
       trendWithheldText({
         ...base,
@@ -225,7 +240,7 @@ describe('friendly check-in answers', () => {
       'Yes, it’s getting better',
       'About the same',
       'It’s slipping',
-      'Not enough reviews to compare yet',
+      'Too early to tell',
     ])
   })
   it('states exact comparison dates, counts and partial-month coverage', () => {
@@ -248,7 +263,13 @@ describe('friendly check-in answers', () => {
       partialStart: false,
       partialEnd: true,
     }
-    expect(partialMonthText(point)).toBe('Oct: 1 review · through Oct 1')
+    expect(partialMonthText(point)).toBe('Oct: 1 review with a comment · through Oct 1')
+    expect(partialMonthText({ ...point, reviewCount: 0 })).toBe(
+      'Oct: no reviews with a comment · through Oct 1',
+    )
+    expect(partialMonthText({ ...point, reviewCount: 3 })).toBe(
+      'Oct: 3 reviews with a comment · through Oct 1',
+    )
     expect(periodWords('365d')).toBe('the last 12 months')
     expect(topicStatusWords.unjudged).toBe('Not enough reviews yet')
   })

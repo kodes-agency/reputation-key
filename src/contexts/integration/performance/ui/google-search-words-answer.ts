@@ -1,5 +1,4 @@
-// The plain answer the search words band gives, and the line that says how
-// much of the list it covers. A figure is people for one phrase in one month,
+// The plain answer the search words band gives. A figure is people for one phrase in one month,
 // so a sum is "people counted": someone who typed two phrases is in both. A
 // phrase Google lists as "fewer than N" is a bound, never added into a total,
 // so a share is claimed only when it holds with every hidden phrase at its
@@ -29,17 +28,7 @@ export const smallEachText = (threshold: number | null): string =>
 export const phrasesText = (count: number): string =>
   `${formatNumber(count)} ${count === 1 ? 'phrase' : 'phrases'}`
 
-/** "1,204 more phrases were", "1 more phrase was". */
-const morePhrasesWere = (count: number): string =>
-  `${formatNumber(count)} more ${count === 1 ? 'phrase was' : 'phrases were'}`
-
 const percent = (share: number): string => `${Math.round(share * 100)}%`
-/** A round figure above `share`, for "stays under". */
-const roundUpTo5 = (share: number): number =>
-  Math.min(100, Math.floor(share * 20) * 5 + 5)
-/** A round figure below `share`, for "stays over". */
-const roundDownTo5 = (share: number): number => Math.max(0, Math.ceil(share * 20) * 5 - 5)
-
 const listWords = (words: readonly string[]): string =>
   words.length <= 1
     ? words.join('')
@@ -75,9 +64,9 @@ function leadWords(group: SearchGroup): string {
   return 'asked for a kind of place'
 }
 
-/** The groups other than your name and Other, biggest first. */
+/** The groups other than your name, biggest first; a named group wins a tie. */
 const topOthers = (month: MonthGroups): readonly SearchGroup[] =>
-  (['area', 'want', 'kind'] as const)
+  (['area', 'want', 'kind', 'other'] as const)
     .map((id) => month.groups[id])
     .sort((a, b) => b.weight - a.weight)
 
@@ -96,37 +85,49 @@ function holdsMostOfOthers(month: MonthGroups, group: SearchGroup): boolean {
   return low > 0.5
 }
 
+/**
+ * The sentence about those who did not use the name; none when nobody is counted
+ * there. `whom` is "those" only right after a sentence about them.
+ */
+function othersSentence(month: MonthGroups, whom: 'those' | 'the others'): string {
+  const ranked = topOthers(month)
+  const top = ranked[0]
+  if (!top || top.sum === 0) return ''
+  const subject = holdsMostOfOthers(month, top)
+    ? `Most of ${whom}`
+    : `The biggest group of ${whom}`
+  if (top.id !== 'other') return ` ${subject} ${leadWords(top)}.`
+  const named = ranked.find((group) => group.id !== 'other')
+  const namedShare = named ? named.sum / month.countedSum : 0
+  // A share that would print as 0% says nobody, beside a row that counts them.
+  const also =
+    named && Math.round(namedShare * 100) >= 1
+      ? `; ${percent(namedShare)} of all ${formatNumber(month.countedSum)} ${leadWords(named)}`
+      : ''
+  return ` ${subject} searched for something else${also}.`
+}
+
 function peopleAnswer(month: MonthGroups): SearchWordsAnswer {
-  const counted = formatNumber(month.countedSum)
+  const counted = `Of the ${formatNumber(month.countedSum)} people counted`
   const nameShare = month.groups.name.sum / month.countedSum
   const [low, high] = shareBounds(month, 'name')
-  const top = topOthers(month)[0]
-  const next =
-    top && top.sum > 0
-      ? ` ${holdsMostOfOthers(month, top) ? 'Most of those' : 'The biggest group of those'} ${leadWords(top)}.`
-      : ''
-  const small =
-    month.hidden > 0 ? ` ${morePhrasesWere(month.hidden)} too small to list.` : ''
-  const countedNote = `Of the ${counted} counted (someone who typed two phrases is in both)`
-  const bound = (kind: 'under' | 'over', figure: number): string =>
-    month.hidden > 0
-      ? ` Whatever those small phrases hold, your name stays ${kind} ${figure}%.`
-      : ''
   if (high < 0.5) {
+    const next = othersSentence(month, 'those')
     return {
       answer: 'Most found you without your name',
-      hint: `${countedNote}, ${percent(1 - nameShare)} don’t seem to use your name.${small}${bound('under', roundUpTo5(high))}${next}`,
+      hint: `${counted}, ${percent(1 - nameShare)} don’t seem to use your name.${next}`,
     }
   }
+  const next = othersSentence(month, 'the others')
   if (low > 0.5) {
     return {
       answer: 'Most used your name',
-      hint: `${countedNote}, ${percent(nameShare)} seem to use your name: people who already knew you.${small}${bound('over', roundDownTo5(low))}${next}`,
+      hint: `${counted}, ${percent(nameShare)} seem to use your name: people who already knew you.${next}`,
     }
   }
   return {
     answer: `Google counted people for ${phrasesText(month.counted)}${month.hidden > 0 ? `; ${formatNumber(month.hidden)} more ${month.hidden === 1 ? 'was' : 'were'} too small to list` : ''}`,
-    hint: `${countedNote}, ${percent(nameShare)} seem to use your name. The small phrases could move that anywhere from ${percent(low)} to ${percent(high)}, so there is no “most” to claim.${next}`,
+    hint: `${counted}, ${percent(nameShare)} seem to use your name. With the small phrases added, it is between ${percent(low)} and ${percent(high)}, so there is no “most” to claim.${next}`,
   }
 }
 
@@ -135,7 +136,7 @@ function phrasesAnswer(month: MonthGroups): SearchWordsAnswer {
     (a, b) => b.weight - a.weight,
   )[0]
   const most = lead !== undefined && lead.weight / month.weight > 0.5
-  const people = ` Of the ${formatNumber(month.countedSum)} counted (someone who typed two phrases is in both), ${formatNumber(month.groups.name.sum)} seem to use your name.`
+  const people = ` Of the ${formatNumber(month.countedSum)} people counted, ${formatNumber(month.groups.name.sum)} seem to use your name.`
   if (month.counted === 0) {
     const counts = `${phrasesText(month.phrases)} so far, ${month.threshold === null ? 'each too small to list' : `each searched by fewer than ${formatNumber(month.threshold)} people`}, so there are no counts yet.`
     return {
@@ -168,19 +169,4 @@ export function searchWordsAnswer(
     }
   }
   return month.mode === 'people' ? peopleAnswer(month) : phrasesAnswer(month)
-}
-
-/** The line that says how much of the list the answer covers. */
-export function coverageLine(month: MonthGroups, cutAt: number | null): string {
-  if (cutAt !== null) {
-    return `RepKey read the first ${formatNumber(cutAt)} phrases Google sent. Google has more and does not publish its order, so large phrases may be missing.`
-  }
-  const hidden =
-    month.hidden > 0
-      ? ` ${formatNumber(month.hidden)} more ${month.hidden === 1 ? 'phrase' : 'phrases'} had ${smallEachText(month.threshold)}.`
-      : ''
-  if (month.mode === 'people') {
-    return `Google counted people for ${phrasesText(month.counted)}, ${formatNumber(month.countedSum)} in all; someone who typed two is in both.${hidden}`
-  }
-  return `Google gave a count for ${phrasesText(month.counted)} and listed ${formatNumber(month.hidden)} more with ${smallEachText(month.threshold)}.`
 }

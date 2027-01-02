@@ -20,28 +20,28 @@ function Overview({
   add,
   failed,
   retry,
+  tabs = false,
 }: {
   add: () => void
   failed: boolean
   retry: () => void
+  /** The Google section draws its Active and History tabs. */
+  tabs?: boolean
 }) {
   const { propertyId, name } = SEAVIEW
   const { now, timezone } = GOALS_THIS_MONTH
   const calendar = goalsCalendar(now, timezone)
   return (
-    <PageShell tier="dashboard">
+    <PageShell tier="standard">
       <PageHeader
         title={calendar.title}
         meta={calendar.meta}
         actions={
-          <>
-            <PortalGoalResultsLinks
-              header
-              propertyId={propertyId}
-              programs={GOALS_THIS_MONTH.goals}
-            />
-            <Button onClick={add}>Add a portal goal</Button>
-          </>
+          <PortalGoalResultsLinks
+            header
+            propertyId={propertyId}
+            programs={GOALS_THIS_MONTH.goals}
+          />
         }
       />
       <PortalGoalSection
@@ -52,7 +52,7 @@ function Overview({
         overview={{
           propertyName: name,
           rating: (
-            <RatingGoalViews compact propertyId={propertyId} view="active">
+            <RatingGoalViews compact={!tabs} propertyId={propertyId} view="active">
               <RatingGoalSection
                 summary
                 now={now}
@@ -67,6 +67,11 @@ function Overview({
             </RatingGoalViews>
           ),
         }}
+        footer={
+          <Button variant="link" size="inline" touch className="self-start" onClick={add}>
+            Add a portal goal
+          </Button>
+        }
         extras={
           <PortalGoalTable
             propertyId={propertyId}
@@ -94,7 +99,10 @@ export const November: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const table = within(await canvas.findByRole('table', { name: 'Portal goals' }))
-    await expect(table.getAllByRole('link')).toHaveLength(7)
+    await expect(table.getAllByRole('link')).toHaveLength(6)
+    // The monthly goal is the card above: its figure stands once on the page.
+    await expect(table.queryByRole('link', { name: /Monthly portal goal/ })).toBeNull()
+    await expect(canvas.getAllByText('23 of 40')).toHaveLength(1)
     await expect(table.getByRole('link', { name: /Dining rooms/ })).toHaveAttribute(
       'href',
       '/properties/property-seaview/goals/dining',
@@ -106,6 +114,59 @@ export const November: Story = {
       'aria-valuetext',
       '23 of 40',
     )
+    const section = within(canvas.getByRole('region', { name: 'Portal goals' }))
+    await expect(section.getByRole('button', { name: 'Add a portal goal' })).toBeVisible()
+    await expect(
+      canvas.getAllByRole('button', { name: 'Add a portal goal' }),
+    ).toHaveLength(1)
+  },
+}
+
+async function cardEdges(canvasElement: HTMLElement) {
+  await within(canvasElement).findByRole('table', { name: 'Portal goals' })
+  const edges = (slot: string) => {
+    const card = canvasElement.querySelector(`[data-slot="${slot}"]`)
+    if (card === null) throw new Error(`no ${slot}`)
+    return card.getBoundingClientRect()
+  }
+  return { google: edges('rating-goal-card'), portal: edges('portal-goal-card') }
+}
+
+/** Side by side, Google is on the left and both cards start at one height. */
+async function expectLevelColumns({ canvasElement }: { canvasElement: HTMLElement }) {
+  const { google, portal } = await cardEdges(canvasElement)
+  await expect(google.right).toBeLessThan(portal.left)
+  await expect(Math.abs(google.top - portal.top)).toBeLessThanOrEqual(1)
+}
+
+export const Desktop: Story = {
+  parameters: { viewport: { defaultViewport: 'desktopManager' } },
+  play: expectLevelColumns,
+}
+
+export const DesktopWithTabs: Story = {
+  ...Desktop,
+  args: { tabs: true },
+  play: async (context) => {
+    await expect(
+      await within(context.canvasElement).findByRole('navigation', {
+        name: 'Google rating goal views',
+      }),
+    ).toBeVisible()
+    await expectLevelColumns(context)
+  },
+}
+
+/** One above the other, the cards stand apart and no empty tabs row pushes the first down. */
+export const Phone: Story = {
+  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
+  play: async ({ canvasElement }) => {
+    const { google, portal } = await cardEdges(canvasElement)
+    await expect(portal.top - google.bottom).toBeGreaterThanOrEqual(16)
+    const section = within(canvasElement).getByRole('region', {
+      name: 'Google rating goal',
+    })
+    await expect(google.top - section.getBoundingClientRect().top).toBeLessThanOrEqual(1)
   },
 }
 

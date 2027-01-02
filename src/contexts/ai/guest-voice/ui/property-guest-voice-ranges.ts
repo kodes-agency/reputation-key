@@ -4,9 +4,9 @@ import {
   type GuestVoiceRange,
 } from '#/shared/dashboard/dashboard-range'
 
-/** The control's words: the presets worded from the one table, and Automatic. */
+/** The control's words: the presets worded from the one table, and the automatic one. */
 export const GUEST_VOICE_RANGE_LABELS: Readonly<Record<GuestVoiceRange, string>> = {
-  auto: 'Automatic',
+  auto: 'Automatic period',
   '30d': RANGE_PRESET_LABELS['30d'],
   '90d': RANGE_PRESET_LABELS['90d'],
   '180d': RANGE_PRESET_LABELS['180d'],

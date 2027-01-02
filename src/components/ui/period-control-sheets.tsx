@@ -1,9 +1,9 @@
-// The phone half of the period control: two pickers that show the period
-// and the comparison with their dates, and the sheets they open. Each sheet is a
-// radio group of choices that name their dates; the time range sheet also holds
-// the month grid, so a month is one tap away without a second surface.
+// The sheets the period control opens, and the picker that names the comparison
+// below `md`. The time range button opens its sheet at every width; that sheet
+// also holds the month grid, so a month is one tap away without a second
+// surface. Each sheet is a radio group of choices that name their dates.
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type Ref, type RefObject } from 'react'
 import { MonthGrid } from '#/components/ui/month-picker'
 import { Button, Spinner } from '#/components/ui/button'
 import { PickerButton } from '#/components/ui/button-layouts'
@@ -40,12 +40,22 @@ export type PhonePickerProps = Readonly<{
   /** A newly chosen value is loading: a spinner and "Loading…" in place of the dates. */
   isLoading: boolean
   onOpen: () => void
+  /** For the sheet to hand focus back to when it closes. */
+  ref?: Ref<HTMLButtonElement>
 }>
 
 /** A tap target that names the shown choice and its dates and opens a sheet. */
-export function PhonePicker({ name, value, dates, isLoading, onOpen }: PhonePickerProps) {
+export function PhonePicker({
+  name,
+  value,
+  dates,
+  isLoading,
+  onOpen,
+  ref,
+}: PhonePickerProps) {
   return (
     <PickerButton
+      ref={ref}
       type="button"
       aria-haspopup="dialog"
       aria-label={`${name}: ${value}. Change`}
@@ -102,6 +112,8 @@ type SheetShellProps = Readonly<{
   title: string
   /** Read aloud only: what the sheet is for. */
   description: string
+  /** What opened the sheet; these sheets have no trigger of their own to return to. */
+  opener: RefObject<HTMLButtonElement | null>
   /** A way back to the sheet's first view; a chevron beside the title. */
   onBack?: () => void
   children: React.ReactNode
@@ -112,6 +124,7 @@ function SheetShell({
   onOpenChange,
   title,
   description,
+  opener,
   onBack,
   children,
 }: SheetShellProps) {
@@ -119,6 +132,10 @@ function SheetShell({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          opener.current?.focus()
+        }}
         className="max-h-[calc(100dvh-2rem)] gap-0 overflow-y-auto rounded-t-2xl"
       >
         <SheetHeader>
@@ -149,6 +166,7 @@ function SheetShell({
 export type RangeSheetProps = Readonly<{
   open: boolean
   onOpenChange: (open: boolean) => void
+  opener: SheetShellProps['opener']
   /** The chosen preset, or null while a month is chosen. */
   preset: string | null
   month: string | null
@@ -167,6 +185,7 @@ export function RangeSheet(props: RangeSheetProps) {
     <SheetShell
       open={props.open}
       onOpenChange={props.onOpenChange}
+      opener={props.opener}
       title="Time range"
       description="Choose the time range the page shows."
     >
@@ -207,6 +226,7 @@ export function RangeSheet(props: RangeSheetProps) {
 export type CompareSheetProps = Readonly<{
   open: boolean
   onOpenChange: (open: boolean) => void
+  opener: SheetShellProps['opener']
   value: string
   options: readonly PeriodCompareOption[]
   /** The month grid behind "Pick a month…"; null for a preset, which has none. */
@@ -219,6 +239,7 @@ const PICK_ROW_ID = 'period-compare-pick-a-month'
 export function CompareSheet({
   open,
   onOpenChange,
+  opener,
   value,
   options,
   months,
@@ -233,6 +254,7 @@ export function CompareSheet({
     <SheetShell
       open={open}
       onOpenChange={change}
+      opener={opener}
       title={
         picking && months
           ? `Compare ${monthKeyLabel(months.shownMonth)} with`

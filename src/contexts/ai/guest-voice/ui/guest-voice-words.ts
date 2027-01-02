@@ -1,7 +1,12 @@
 // What Guest voice 2.0 says, as plain functions: the labels of the twelve topics, the
 // way a figure is worded, the sentence that names the window. A component draws these
 // and decides nothing about them, so each is tested by itself.
-import type { GuestVoiceWindow, ReviewTopicV3 } from '../contracts'
+import type {
+  GuestVoiceDisplayLabel,
+  GuestVoiceWindow,
+  ReviewTopicV3,
+} from '../contracts'
+import { automaticIssueGroup } from '../guest-voice-labels.contracts'
 import {
   formatDate,
   formatLocalDate,
@@ -180,4 +185,15 @@ export function monthLabel(month: string): Readonly<{ short: string; long: strin
     short: name === null ? month : name.slice(0, 3),
     long: formatMonthYear(first) ?? month,
   }
+}
+
+/** An automatic name without the number that only tells it from its twins. */
+export function shownName({ text, source }: GuestVoiceDisplayLabel): string {
+  if (source !== 'automatic') return text
+  return automaticIssueGroup(text)?.label ?? text
+}
+
+/** The same words, whatever their capitals: a sheet does not say its title twice. */
+export function sameWords(left: string | undefined, right: string): boolean {
+  return left?.toLocaleLowerCase('en-US') === right.toLocaleLowerCase('en-US')
 }

@@ -69,7 +69,7 @@ describe('GoalLiveLine', () => {
   it('draws several subjects as words alone', () => {
     const html = render(goal({ subjectCount: 3, month: null, belowPace: 2 }))
 
-    expect(html).toContain('3 subjects · 2 below pace')
+    expect(html).toContain('3 targets · 2 below pace')
     expect(html).not.toContain('progressbar')
   })
 
@@ -261,7 +261,7 @@ describe('GoalLiveLine pace pill', () => {
   it('says nothing beside the words of a goal with several subjects', () => {
     const html = render(goal({ subjectCount: 3, month: null, belowPace: 0 }))
 
-    expect(textOf(html)).toBe('3 subjects · none below pace')
+    expect(textOf(html)).toBe('3 targets · none below pace')
     expect(html).not.toContain('data-slot="badge"')
   })
 })

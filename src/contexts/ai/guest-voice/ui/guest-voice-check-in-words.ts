@@ -99,7 +99,7 @@ export function trendAnswer(verdict: GuestVoiceRatingTrend['verdict']): string {
     improving: 'Yes, it’s getting better',
     steady: 'About the same',
     slipping: 'It’s slipping',
-    not_enough: 'Not enough reviews to compare yet',
+    not_enough: 'Too early to tell',
   }[verdict]
 }
 function answer(
@@ -136,12 +136,16 @@ export const lastMentionedText = (day: string) =>
 export function ratingComparisonLabels(period: RatingTrendPeriod): string {
   return `${windowDates(period.startLocalDate, period.endLocalDate)} · ${reviewsPhrase(period.reviewCount)}`
 }
+/** The rating chart counts only reviews that carry a comment, and says so. */
+export function commentReviewsPhrase(count: number): string {
+  return `${count === 0 ? 'no reviews' : reviewsPhrase(count)} with a comment`
+}
 export function partialMonthText(point: GuestVoiceRatingMonth): string {
   const covered =
     point.partialStart || point.partialEnd
       ? ` · ${point.partialStart ? `from ${formatLocalDate(point.startLocalDate, { year: false })}` : ''}${point.partialStart && point.partialEnd ? ' ' : ''}${point.partialEnd ? `through ${formatLocalDate(point.endLocalDate, { year: false })}` : ''}`
       : ''
-  return `${monthLabel(point.month).short}: ${reviewsPhrase(point.reviewCount)}${covered}`
+  return `${monthLabel(point.month).short}: ${commentReviewsPhrase(point.reviewCount)}${covered}`
 }
 export const topicStatusWords: Readonly<Record<GuestVoiceTopicStatus, string>> = {
   needs_attention: 'Needs attention',
@@ -164,13 +168,13 @@ const TREND_MIN_RECENT = 10
 /** Why the rating trend has no verdict, each reason in its own words. */
 export function trendWithheldText({
   reason,
-  beforeCount,
-  recentCount,
+  before,
+  recent,
   coverage,
 }: Readonly<{
   reason: 'too_few_reviews' | 'analysis_incomplete'
-  beforeCount: number
-  recentCount: number
+  before: RatingTrendPeriod
+  recent: RatingTrendPeriod
   coverage: CoverageWords
 }>): string {
   if (reason === 'analysis_incomplete') {
@@ -179,10 +183,8 @@ export function trendWithheldText({
       return 'Ratings aren’t compared because some comments in this period can’t be assessed'
     return 'Ratings are compared once every comment in this period is assessed'
   }
-  if (beforeCount < TREND_MIN_BEFORE)
-    return `Not enough earlier comments to compare yet: ${formatNumber(beforeCount)}, at least ${TREND_MIN_BEFORE} needed`
-  if (recentCount < TREND_MIN_RECENT)
-    return `Not enough recent comments to compare yet: ${formatNumber(recentCount)}, at least ${TREND_MIN_RECENT} needed`
+  if (before.reviewCount < TREND_MIN_BEFORE || recent.reviewCount < TREND_MIN_RECENT)
+    return `Comparing needs ${TREND_MIN_BEFORE} comments dated ${windowDates(before.startLocalDate, before.endLocalDate)} and ${TREND_MIN_RECENT} dated ${windowDates(recent.startLocalDate, recent.endLocalDate)}. You have ${formatNumber(before.reviewCount)} and ${formatNumber(recent.reviewCount)}.`
   return trendAnswer('not_enough')
 }
 

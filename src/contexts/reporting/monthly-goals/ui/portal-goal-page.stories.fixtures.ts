@@ -4,6 +4,7 @@
 // with November and October closed; and across a stop. Every shape is the
 // read's own type, from Reporting's application layer; nothing here is worked
 // out, only stated.
+import { expect, waitFor, within } from 'storybook/test'
 import type {
   PortalGoalChange,
   PortalGoalPageMonth,
@@ -31,6 +32,12 @@ import {
 } from '#/contexts/reporting/monthly-goals/ui/portal-goal.stories.fixtures'
 
 export { SEAVIEW }
+
+/** A toast is drawn outside the story's canvas, and fades in. */
+export async function expectToast(text: string) {
+  const shown = await within(document.body).findByText(text)
+  await waitFor(() => expect(shown).toBeVisible())
+}
 
 /** The members a page can name. */
 const MEMBERS: Readonly<Record<string, string>> = { elena: 'Elena', marco: 'Marco' }

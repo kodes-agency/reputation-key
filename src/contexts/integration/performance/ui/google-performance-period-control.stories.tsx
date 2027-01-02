@@ -1,5 +1,5 @@
-// The Google page's period control: presets, a month, the comparison with its
-// exact dates, and the phone pickers that open sheets. The stories at 320 and
+// The Google page's period control: the period button, a month, the comparison
+// with its exact dates, and the sheets they open. The stories at 320 and
 // 390 px open both sheets; the pending stories prove the control keeps naming the
 // shown period while the one it triggered spins.
 import type { Meta, StoryObj } from '@storybook/react-vite'
@@ -40,8 +40,8 @@ export const Default: Story = {
       canvas.getByRole('region', { name: 'Period', hidden: true }),
     ).toBeInTheDocument()
     expect(
-      canvas.getAllByRole('radio', { name: '28 days', hidden: true })[0],
-    ).toBeChecked()
+      canvas.getByRole('button', { name: 'Time range: 28 days. Change' }),
+    ).toBeVisible()
     expect(canvas.getAllByText('Oct 5 – Nov 1').length).toBeGreaterThan(0)
   }),
 }
@@ -96,13 +96,13 @@ export const ComparisonBeforeTheLookBack: Story = {
   },
 }
 
-/** A range was tapped: the control still names 28 days and the range picker spins. */
+/** A range was tapped: the control still names 28 days and the range button spins. */
 export const LoadingARange: Story = {
   args: { pending: { period: '2026-10', compare: 'month_before' } },
   play: playInThemes(async ({ canvasElement }) => expectRangeLoading(canvasElement)),
 }
 
-/** Only the comparison was tapped: the compare picker spins, the range picker does not. */
+/** Only the comparison was tapped: the compare picker spins, the range button does not. */
 export const LoadingAComparison: Story = {
   args: { pending: { period: '28d', compare: 'last_year' } },
   play: playInThemes(async ({ canvasElement }) => {
@@ -114,8 +114,10 @@ export const LoadingAComparison: Story = {
       }),
     ).toHaveTextContent('Loading…')
     expect(
-      canvas.getByRole('button', { name: 'Time range: 28 days. Change', hidden: true }),
-    ).not.toHaveTextContent('Loading…')
+      canvas
+        .getByRole('button', { name: 'Time range: 28 days. Change', hidden: true })
+        .querySelector('.animate-spin'),
+    ).toBeNull()
   }),
 }
 
@@ -124,7 +126,7 @@ async function openAndExpectYearBack(canvasElement: HTMLElement) {
   expect(compare.getByText(/, 2025 – .*, 2025$/)).toBeVisible()
 }
 
-/** The narrowest phone: two pickers with dates, a sheet for each. */
+/** The narrowest phone: a button and a picker, a sheet for each. */
 export const Phone320: Story = {
   render: (args) => (
     <SelectedControl Control={GooglePerformancePeriodControl} props={args} />

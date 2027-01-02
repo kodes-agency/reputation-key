@@ -127,6 +127,11 @@ The owner approved decisions P-1 to P-8 and the smaller calls of the proposal on
    accepted: the previous month's own result still waits for them, and the next
    check-in or a change corrects the number. (Amended 2026-10-19: it is a strip
    above the card, not the card's body; see below.)
+   (Amended 2027-01-02: When the two months before were both closed and not met,
+   one line under the check-in strip, or under the line that says the number stays
+   the same, asks whether the code is where customers can see it and links to print
+   it (the one shared published Portal's Share tab, else the Portals list). The
+   number and the choices are unchanged; it is not a notice.)
 9. **Stop only.** A goal can be stopped, not paused: resuming would judge the
    paused months. A stopped goal keeps its running month and stays the
    Property's monthly goal until that month closes. Who stopped it and when is
@@ -136,6 +141,11 @@ The owner approved decisions P-1 to P-8 and the smaller calls of the proposal on
     with the approved wording (P-8), and go to the Property's responsible
     managers whatever the goal's subject, with AccountAdmins as the fallback.
     There is no missed, below-pace, number-ready or check-in notice.
+    (Amended 2027-01-02: When the two months before were both closed and not met,
+    one line under the check-in strip, or under the line that says the number stays
+    the same, asks whether the code is where customers can see it and links to print
+    it (the one shared published Portal's Share tab, else the Portals list). The
+    number and the choices are unchanged; it is not a notice.)
 11. **The number's source is stored.** A version and a month-target change record
     `recommended` or `own` (NULL for one written before this or by an older
     web). It is `recommended` when the number set equals the recommended number
@@ -407,3 +417,18 @@ categories), [ADR 0049](0049-beta-local-acceptance.md) (rule 2),
 [ADR 0076](0076-staff-accounts-and-personal-portals.md) amends this decision.
 
 “No staff goal” gains one exception: a scan target on a person's personal Portal or a Portal Group holding one. It counts `qualified_scans` only, never a rating, Google fact or click. `STAFF_SCAN_TARGETS_ENABLED` defaults off; off, no new personal target can be set and staff see none. Person and Team subjects remain absent from Goal Programs; the subject is still a Portal or Portal Group. There is no leaderboard, badge, reward or automatic consequence. The Property Google rating goal remains manager-only and is never split across people.
+
+## Amended 2027-01-02 — the headline's words
+
+The headline of a portal goal reads "17 more private ratings to reach 40" in place
+of "17 private ratings to 40", which item 3 of the 2026-10-19 amendment and item 1 of
+the 2026-11-01 amendment quote. It still says what is left, so the decision does not
+change.
+
+## Amended 2027-01-02 — a goal with several subjects says "targets"
+
+The line of a goal with several subjects reads "3 targets · 2 below pace" in place of
+"3 subjects · 2 below pace", which item 8 of the 2026-10-19 amendment quotes. It stays
+words without a pill, so the decision does not change. The page of such a goal also
+lists each target with its own figure and pill, the ones behind first. Inside each
+state the order is that of the read, so nothing is sorted by count.

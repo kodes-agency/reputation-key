@@ -6,6 +6,7 @@
 
 import { test, expect } from '../../helpers/error-detection'
 import { signIn } from '../../helpers/auth'
+import { waitForHydration } from '../../helpers/interaction'
 import { requireE2eSeedState } from '../../helpers/seed-state'
 import { cleanupE2eData } from '../../helpers/fixture-cleanup'
 import { e2eRunId } from '../../helpers/fixture-db'
@@ -161,6 +162,7 @@ test.describe('Critical workflow: Ratings check-in', () => {
     await signIn(page)
 
     await page.goto(`/properties/${propertyId}/ratings?compare=previous`)
+    await waitForHydration(page)
     const region = page.getByRole('main')
     await region.getByRole('combobox', { name: 'Compare with' }).click()
     const lastYear = page.getByRole('option', { name: /Same weekdays last year/ })

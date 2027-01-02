@@ -6,7 +6,7 @@ import { StatusBadge, type StatusMap } from '#/components/ui/status-badge'
 import { ExplainTrigger } from '#/components/ui/explain-trigger'
 import { DescriptionItem, DescriptionList } from '#/components/ui/description-list'
 import { Popover, PopoverContent } from '#/components/ui/popover'
-import { GlossaryTerm } from '#/components/ui/glossary-term'
+import { DASHBOARD_GLOSSARY } from '#/shared/dashboard/dashboard-glossary'
 import { formatDateTime } from '#/shared/format/format-date-time'
 import { formatLocalDate } from '#/shared/format/format'
 import { GooglePerformanceActionsBand } from './google-performance-actions-band'
@@ -71,9 +71,9 @@ export function GooglePerformanceSourceStatus({
     completeThrough ??
     report.sourceHealth.latestReturnedDataLocalDate ??
     report.sourceHealth.providerCheckedThroughLocalDate
-  const coverageLabel = completeThrough ? 'Google data through' : 'Google checked through'
+  const coverageLabel = completeThrough ? 'data through' : 'checked through'
   const freshness = formatGoogleFreshness(report.retrievedAt, now)
-  const markText = `${freshness} · ${coverageLabel} ${dayText(dataThrough, { year: false })}`
+  const markText = `Updated ${freshness} · ${coverageLabel} ${dayText(dataThrough, { year: false })}`
   const dateTimeOptions = {
     locale: 'en-US',
     timeZone: report.period.timezone,
@@ -83,58 +83,59 @@ export function GooglePerformanceSourceStatus({
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
       {report.sourceHealth.state !== 'ready' ? <StatusBadge {...status} /> : null}
-      <div className="inline-flex min-w-0 flex-wrap items-baseline gap-x-1 text-sm text-muted-foreground">
-        <GlossaryTerm term="updated">Updated</GlossaryTerm>
-        <Popover>
-          <ExplainTrigger
-            className="text-left"
-            aria-label={`Google source details. ${statusLabel}. Updated ${markText}`}
-          >
-            {markText}
-          </ExplainTrigger>
-          <PopoverContent
-            align="start"
-            aria-label="Google source details"
-            className="w-[min(22rem,calc(100vw-2rem))]"
-          >
-            <p className="font-medium">Google source details</p>
-            <DescriptionList className="mt-3 gap-2">
-              <DescriptionItem term="Status">{statusLabel}</DescriptionItem>
-              <DescriptionItem term="Source">{report.sourceLabel}</DescriptionItem>
-              <DescriptionItem term="Retrieved">
-                <time dateTime={report.retrievedAt}>
-                  {formatDateTime(new Date(report.retrievedAt), dateTimeOptions)}
-                </time>
-              </DescriptionItem>
-              <DescriptionItem term="Timezone">{report.period.timezone}</DescriptionItem>
-              <DescriptionItem term="Period">
-                {dayText(report.period.current.startLocalDate)}–
-                {dayText(report.period.current.endLocalDate)}
-              </DescriptionItem>
-              <DescriptionItem term="Data lag">
-                {report.sourceHealth.dataLagDays === null
-                  ? 'No complete Google day was returned.'
-                  : `${report.sourceHealth.dataLagDays} ${
-                      report.sourceHealth.dataLagDays === 1 ? 'day' : 'days'
-                    }`}
-              </DescriptionItem>
-              <DescriptionItem term="Report expires">
-                <time dateTime={report.contentExpiresAt}>
-                  {formatDateTime(new Date(report.contentExpiresAt), dateTimeOptions)}
-                </time>
-              </DescriptionItem>
-              <DescriptionItem term="Lease expires">
-                <time dateTime={report.authorizationLease.expiresAt}>
-                  {formatDateTime(
-                    new Date(report.authorizationLease.expiresAt),
-                    dateTimeOptions,
-                  )}
-                </time>
-              </DescriptionItem>
-            </DescriptionList>
-          </PopoverContent>
-        </Popover>
-      </div>
+      <Popover>
+        <ExplainTrigger
+          touch
+          className="min-w-0 text-left text-sm text-muted-foreground"
+          aria-label={`Google source details. ${statusLabel}. ${markText}`}
+        >
+          {markText}
+        </ExplainTrigger>
+        <PopoverContent
+          align="start"
+          aria-label="Google source details"
+          className="w-[min(22rem,calc(100vw-2rem))]"
+        >
+          <p className="font-medium">Google source details</p>
+          <DescriptionList className="mt-3 gap-2">
+            <DescriptionItem term="Status">{statusLabel}</DescriptionItem>
+            <DescriptionItem term="Source">{report.sourceLabel}</DescriptionItem>
+            <DescriptionItem term="Retrieved">
+              <time dateTime={report.retrievedAt}>
+                {formatDateTime(new Date(report.retrievedAt), dateTimeOptions)}
+              </time>
+            </DescriptionItem>
+            <DescriptionItem term="Timezone">{report.period.timezone}</DescriptionItem>
+            <DescriptionItem term="Period">
+              {dayText(report.period.current.startLocalDate)}–
+              {dayText(report.period.current.endLocalDate)}
+            </DescriptionItem>
+            <DescriptionItem term="Data lag">
+              {report.sourceHealth.dataLagDays === null
+                ? 'No complete Google day was returned.'
+                : `${report.sourceHealth.dataLagDays} ${
+                    report.sourceHealth.dataLagDays === 1 ? 'day' : 'days'
+                  }`}
+            </DescriptionItem>
+            <DescriptionItem term="Report expires">
+              <time dateTime={report.contentExpiresAt}>
+                {formatDateTime(new Date(report.contentExpiresAt), dateTimeOptions)}
+              </time>
+            </DescriptionItem>
+            <DescriptionItem term="Lease expires">
+              <time dateTime={report.authorizationLease.expiresAt}>
+                {formatDateTime(
+                  new Date(report.authorizationLease.expiresAt),
+                  dateTimeOptions,
+                )}
+              </time>
+            </DescriptionItem>
+          </DescriptionList>
+          <p className="mt-3 text-sm text-muted-foreground">
+            {DASHBOARD_GLOSSARY.updated.definition}
+          </p>
+        </PopoverContent>
+      </Popover>
     </div>
   )
 }
@@ -158,7 +159,7 @@ const ABOUT_LINES: readonly AboutLine[] = [
   },
   {
     term: 'Late days',
-    text: 'Google reports days 1 to 5 days late. Days not in yet are hatched gaps, never zeros. When days are missing on either side, both sides count only the days both have, and the page says how many.',
+    text: 'Google reports days 1 to 5 days late. Days not in yet are hatched gaps, never zeros. When days are missing on either side, both sides count only the days both have, and the page says how many. A day in the last 5 with no views at all counts as not in yet.',
   },
   {
     term: 'A month against a month',
@@ -170,7 +171,7 @@ const ABOUT_LINES: readonly AboutLine[] = [
   },
   {
     term: 'Search words',
-    text: 'come once a month, for one whole month, whatever period you pick. Google lists a search only when it was made enough times, and gives “fewer than N” instead of a count for the rest. Whether a search uses your name is our guess from its words.',
+    text: 'come once a month, for one whole month, whatever period you pick. Google lists a search only when it was made enough times, and gives “fewer than N” instead of a count for the rest; those are never added into a total. A figure is people for one phrase, so someone who typed two phrases is counted in both. When you compare, bars and changes use only the phrases counted in both months. Whether a search uses your name is our guess from its words.',
   },
 ]
 

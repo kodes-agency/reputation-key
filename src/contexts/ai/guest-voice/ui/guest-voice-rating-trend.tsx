@@ -15,8 +15,7 @@ import {
   trendAnswer,
   trendWithheldText,
 } from './guest-voice-check-in-words'
-import { formatLocalDate } from '#/shared/format/format'
-import { starsText, type CoverageWords } from './guest-voice-words'
+import { starsText, windowDates, type CoverageWords } from './guest-voice-words'
 
 /**
  * Whether ratings rose or fell between two parts of the selected period. Without a
@@ -36,24 +35,17 @@ export function GuestVoiceRatingTrend({
     <div className="flex flex-col gap-1 text-sm">
       <p className="text-muted-foreground">Guests who left a comment gave</p>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        {(
-          [
-            ['Before', trend.before],
-            ['Since', trend.recent],
-          ] as const
-        ).map(([label, period], index) => (
-          <p key={label}>
+        {[trend.before, trend.recent].map((period, index) => (
+          <p key={period.startLocalDate}>
             {index === 1 ? <span aria-hidden="true">→ </span> : null}
-            <span className="sr-only">
-              {label}: {ratingComparisonLabels(period)} ·{' '}
-            </span>
+            <span className="sr-only">{ratingComparisonLabels(period)} · </span>
             <span aria-hidden="true">
-              {label} {formatLocalDate(trend.recent.startLocalDate, { year: false })}{' '}
               <strong className="font-semibold">
                 {period.averageStars === null
                   ? 'Not available'
                   : starsText(period.averageStars)}
-              </strong>
+              </strong>{' '}
+              {windowDates(period.startLocalDate, period.endLocalDate)}
             </span>
             <span className="sr-only">
               {period.averageStars === null
@@ -78,8 +70,8 @@ export function GuestVoiceRatingTrend({
         withheld && trend.reason !== 'assessed'
           ? trendWithheldText({
               reason: trend.reason,
-              beforeCount: trend.before.reviewCount,
-              recentCount: trend.recent.reviewCount,
+              before: trend.before,
+              recent: trend.recent,
               coverage,
             })
           : undefined

@@ -123,7 +123,7 @@ const playRunning: NonNullable<Story['play']> = async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   await expectTitle(canvas)
   await expect(canvas.getByText('Below pace', { exact: true })).toBeVisible()
-  await expect(headlineOf(canvas, '17 private ratings to 40')).toBeVisible()
+  await expect(headlineOf(canvas, '17 more private ratings to reach 40')).toBeVisible()
   await expect(
     canvas.getByText('9 days left in November. About 2 a day gets you there.'),
   ).toBeVisible()

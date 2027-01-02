@@ -7,10 +7,9 @@ import { monthTargetPlan } from '#/contexts/reporting/application/goal-month-tar
 import { goalMonthDays } from '../goal-pace.contracts'
 import { goalListSubjectText } from './goal-assignment-subject-label'
 import { goalMetricLabel } from './goal-metric-label'
-import { goalLiveView } from './goal-live-view'
+import { daysLeftWords, goalLiveView } from './goal-live-view'
 import { goalFigure } from './goal-so-far'
 import { GOAL_STATUS } from './goal-status'
-import { PORTAL_GOAL_NAME } from './portal-goal-copy'
 
 type Goal = Parameters<typeof monthTargetPlan>[0]
 type Live = Readonly<{
@@ -30,12 +29,8 @@ export function goalsCalendar(now: Date, timezone: string) {
   const period = calendarPeriodRange(now, timezone, 'monthly')
   const { daysLeft } = goalMonthDays(period, now, timezone)
   const month = formatMonthName(now, timezone) ?? 'This month'
-  const remaining =
-    daysLeft === 0
-      ? 'Last day'
-      : daysLeft === 1
-        ? '1 day remaining'
-        : daysLeft + ' days remaining'
+  const left = daysLeftWords(daysLeft)
+  const remaining = left.charAt(0).toUpperCase() + left.slice(1)
   return { month, title: month + ' goals', meta: [formatDate(now, timezone), remaining] }
 }
 
@@ -74,10 +69,9 @@ function liveFigures(live: GoalListProgress): Live | null {
 
 function scopeOf(subjects: readonly GoalSubject[]) {
   if (subjects.length > 1)
-    return (
-      subjects.length +
-      (subjects.every((s) => s.kind === 'portal') ? ' portals' : ' subjects')
-    )
+    return subjects.every((s) => s.kind === 'portal')
+      ? subjects.length + ' portals'
+      : 'Several portals'
   switch (subjects[0]?.kind) {
     case 'property':
       return 'All portals'
@@ -93,11 +87,9 @@ function scopeOf(subjects: readonly GoalSubject[]) {
 function rowName(
   goal: Goal,
   subjects: readonly GoalSubject[],
-  monthly: boolean,
   version: Goal['version'],
   subjectName: GoalTableInputs['subjectName'],
 ) {
-  if (monthly) return PORTAL_GOAL_NAME
   const single = subjects.length === 1 ? subjects[0] : undefined
   if (single?.kind === 'property') return goalMetricLabel(version.metric)
   if (single) return subjectName(single)
@@ -166,44 +158,40 @@ export function portalGoalRows({
   timezone,
 }: GoalTableInputs) {
   const active = new Map(progress?.map((goal) => [goal.programId, goal]))
-  return goals
-    .flatMap((goal) => {
-      const { program } = goal
-      const plan = monthTargetPlan(goal, now, timezone)
-      if (program.status === 'ended' && !plan) return []
-      const version = plan?.inForceVersion ?? goal.version
-      const subjects = goal.assignments
-        .filter((assignment) => assignment.programVersionId === version.id)
-        .map((a) => a.subject)
-      const single = subjects.length === 1 ? subjects[0] : undefined
-      const monthly = program.id === monthlyGoalId
-      const name = rowName(goal, subjects, monthly, version, subjectName)
-      const target = plan?.effectiveTarget ?? version.targetValue
-      const live = active.get(program.id)
-      const numbers =
-        program.status === 'active' && live
-          ? currentFigures({ live, version, subjects, now, target })
-          : null
-      return [
-        {
-          id: program.id,
-          name,
-          monthly,
-          scope: scopeOf(subjects),
-          measure: goalMetricLabel(version.metric),
-          icon:
-            program.status === 'scheduled'
-              ? 'calendar'
-              : monthly
-                ? 'target'
-                : version.metric === 'portal_rating_average'
-                  ? 'average'
-                  : (single?.kind ?? 'several'),
-          loading: program.status === 'active' && progress === undefined,
-          figure: numbers?.figure ?? 'Target ' + goalFigure(version.metric, target),
-          status: numbers?.status ?? rowStatus(program, plan, version, now),
-        } as const,
-      ]
-    })
-    .sort((a, b) => Number(b.monthly) - Number(a.monthly))
+  return goals.flatMap((goal) => {
+    const { program } = goal
+    // The monthly goal has its own card above the table.
+    if (program.id === monthlyGoalId) return []
+    const plan = monthTargetPlan(goal, now, timezone)
+    if (program.status === 'ended' && !plan) return []
+    const version = plan?.inForceVersion ?? goal.version
+    const subjects = goal.assignments
+      .filter((assignment) => assignment.programVersionId === version.id)
+      .map((a) => a.subject)
+    const single = subjects.length === 1 ? subjects[0] : undefined
+    const name = rowName(goal, subjects, version, subjectName)
+    const target = plan?.effectiveTarget ?? version.targetValue
+    const live = active.get(program.id)
+    const numbers =
+      program.status === 'active' && live
+        ? currentFigures({ live, version, subjects, now, target })
+        : null
+    return [
+      {
+        id: program.id,
+        name,
+        scope: scopeOf(subjects),
+        measure: goalMetricLabel(version.metric),
+        icon:
+          program.status === 'scheduled'
+            ? 'calendar'
+            : version.metric === 'portal_rating_average'
+              ? 'average'
+              : (single?.kind ?? 'several'),
+        loading: program.status === 'active' && progress === undefined,
+        figure: numbers?.figure ?? 'Target ' + goalFigure(version.metric, target),
+        status: numbers?.status ?? rowStatus(program, plan, version, now),
+      } as const,
+    ]
+  })
 }

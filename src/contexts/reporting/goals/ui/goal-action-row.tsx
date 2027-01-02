@@ -4,10 +4,11 @@ import { RowButton } from '#/components/ui/button-layouts'
 import { ROW_LINK_SURFACE } from '#/components/ui/row-link'
 import { cn } from '#/shared/class-names/utils'
 
-const INNER = 'flex w-full items-center gap-3 py-3 text-left'
+// Square, so that the rules between the rows run straight to both edges.
+const INNER = 'flex w-full items-center gap-3 rounded-none py-3 text-left'
 
 /** A link that is a whole row. */
-export const GOAL_ACTION_LINK = cn(INNER, ROW_LINK_SURFACE, 'rounded-sm')
+export const GOAL_ACTION_LINK = cn(INNER, ROW_LINK_SURFACE)
 
 type WordsProps = Readonly<{ icon: ReactNode; title: string; note: string | null }>
 
@@ -19,7 +20,7 @@ export function GoalActionWords({ icon, title, note }: WordsProps) {
         {icon}
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="font-semibold">{title}</span>
+        <span className="text-base font-semibold">{title}</span>
         {note === null ? null : (
           <span className="text-sm font-normal text-muted-foreground">{note}</span>
         )}

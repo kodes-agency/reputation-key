@@ -161,6 +161,23 @@ export const CARD_CHECK_IN_SAME = withGoal(CARD_LAST_MONTH_UPDATING, {
     : {}),
 })
 
+/** Dec 3, October and November both missed, with nothing to recommend from. */
+const missedTwiceCard = (printPortalId: string | null) =>
+  withGoal(CARD_CHECK_IN_CLOSED_NOT_MET, {
+    checkIn: { ...CHECK_IN_NOTHING, missedTwice: { printPortalId } },
+  })
+
+/** One Portal can be named as the code's. */
+export const CARD_CHECK_IN_MISSED_ONE = missedTwiceCard('portal-reception')
+
+/** Several Portals: the list, not one of them. */
+export const CARD_CHECK_IN_MISSED_SEVERAL = missedTwiceCard(null)
+
+/** The same number again, after two missed months. */
+export const CARD_CHECK_IN_SAME_MISSED = withGoal(CARD_CHECK_IN_SAME, {
+  checkIn: { ...CHECK_IN_SAME, missedTwice: { printPortalId: 'portal-reception' } },
+})
+
 /**
  * Dec 1, nothing came in over the 4 weeks: Keep 40, or another number. November
  * has nothing either, 0 of 40 so far: the 4 weeks end yesterday and cover almost

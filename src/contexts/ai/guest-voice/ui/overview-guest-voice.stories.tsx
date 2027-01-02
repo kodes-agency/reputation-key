@@ -139,7 +139,7 @@ export const SeriousReportsFirst: Story = {
     expect(canvas.getByText(/^\d+ serious reports in \d+ groups$/u)).toBeVisible()
     expect(
       canvasElement.querySelector('[data-slot="guest-voice-coverage"]'),
-    ).toHaveTextContent('132 of 132 comments assessed · 0 pending · 0 unavailable')
+    ).toHaveTextContent('132 of 132 comments assessed')
     if (model.sentence) expect(canvas.getByText(model.sentence)).toBeVisible()
     expect(canvas.getByRole('link', { name: 'All topics' })).toBeVisible()
     // Every comment is assessed: nothing here is provisional.
@@ -178,9 +178,7 @@ export const PartiallyAssessedComplaint: Story = {
     expect(url.searchParams.get('detail')).toBe(`issue:${complaint.issueId}:complaint`)
     expect(url.searchParams.get('range')).toBe(CHECK_IN_PROVISIONAL.window)
     const coverage = canvasElement.querySelector('[data-slot="guest-voice-coverage"]')
-    expect(coverage).toHaveTextContent(
-      '132 of 144 comments assessed · 12 pending · 0 unavailable',
-    )
+    expect(coverage).toHaveTextContent('132 of 144 comments assessed · 12 pending')
     // The complaint and the serious lead stand, labelled as unfinished.
     expect(
       canvas.getByText(

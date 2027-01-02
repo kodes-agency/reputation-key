@@ -155,7 +155,7 @@ function TodoRows({ detail, propertyId, timezone, now, onChangePlan }: Props) {
           <GoalActionWords
             icon={<MessageCircle className={ROW_ICON} />}
             title="See what to fix first"
-            note="Guest voice shows what guests complain about most."
+            note="Customer voice shows what customers complain about most."
           />
         </Link>
       ) : null}

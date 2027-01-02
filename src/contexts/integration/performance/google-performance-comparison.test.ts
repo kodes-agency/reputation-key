@@ -526,6 +526,57 @@ describe('Google Performance V2 report', () => {
     })
   })
 
+  describe('last days Google has not finished', () => {
+    /** The four view counters, zero from `first` on. */
+    const noViewsFrom = (first: string): Values => ({
+      [MOBILE_SEARCH]: step(first, 10, 0),
+      [DESKTOP_SEARCH]: step(first, 3, 0),
+      [MOBILE_MAPS]: step(first, 5, 0),
+      [DESKTOP_MAPS]: step(first, 1, 0),
+    })
+
+    it('reads them as not in yet, keeping the actions that did happen', () => {
+      const report = compose({
+        period: '28d',
+        compare: 'previous',
+        primary: busy28(noViewsFrom('2026-11-28')),
+      })
+
+      expect(daily(report, 'views').current.slice(-3)).toEqual([19, null, null])
+      expect(metric(report, 'views').current).toEqual({ total: 19 * 26, days: 26 })
+      expect(daily(report, 'calls').current.slice(-2)).toEqual([3, 3])
+      // A change counts only the dates that are finished, for actions too.
+      expect(metric(report, 'calls').current).toEqual({ total: 3 * 28, days: 28 })
+      expect(metric(report, 'calls').change).toMatchObject({
+        basis: 'matching_days',
+        matchingDays: 26,
+        current: 3 * 26,
+      })
+      expect(daily(report, 'messages').current.slice(-3)).toEqual([0, null, null])
+      expect(report.sourceHealth).toMatchObject({
+        state: 'ready',
+        latestCompleteCoreLocalDate: '2026-11-27',
+      })
+    })
+
+    it('keeps a day without views as zero from the sixth day back', () => {
+      const report = compose({
+        period: '28d',
+        compare: 'previous',
+        primary: busy28(noViewsFrom('2026-11-24')),
+      })
+
+      expect(daily(report, 'views').current.slice(-6)).toEqual([
+        0,
+        null,
+        null,
+        null,
+        null,
+        null,
+      ])
+    })
+  })
+
   it('takes last year from the second read', () => {
     const lastYear = { startLocalDate: '2025-11-03', endLocalDate: '2025-11-30' }
     const report = compose({

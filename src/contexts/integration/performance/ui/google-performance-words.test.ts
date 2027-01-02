@@ -20,6 +20,7 @@ import {
 import { googlePerformanceDiscovery } from './google-performance-discovery-words'
 import {
   googlePerformanceRangeWords,
+  googlePerformanceRateWords,
   googlePerformanceUsedDays,
 } from './google-performance-words'
 import {
@@ -167,7 +168,7 @@ describe('the views band', () => {
   it('says Google has no figures for the earlier dates, naming them', () => {
     const report = fixture({ comparison: 'no_figures' })
     expect(plain(googlePerformanceViewsHint(report))).toMatch(
-      /views, about [\d,]+ a day\. Google has no figures for Oct 5 – Nov 1, so there is nothing to compare with\.$/,
+      /^About [\d,.]+ a day\. Google has no figures for Oct 5 – Nov 1, so there is nothing to compare with\.$/,
     )
   })
 
@@ -250,6 +251,19 @@ describe('the busiest weekday line', () => {
   })
 })
 
+describe('a rate in words', () => {
+  it.each([
+    [14, 28, 'about 4 a week'],
+    [64, 28, 'about 2.3 a day'],
+    [1038, 28, 'about 37 a day'],
+    [1, 28, 'under 1 a week'],
+    [2, 3, null],
+    [0, 28, null],
+  ])('%i in %i days reads %s', (total, days, words) => {
+    expect(googlePerformanceRateWords(total, days)).toBe(words)
+  })
+})
+
 describe('the actions band', () => {
   const rows = (report: PropertyGooglePerformanceReportV2) =>
     googlePerformanceActionRows(report)
@@ -261,7 +275,7 @@ describe('the actions band', () => {
       directions: [30, 20],
       messages: [0, 0],
     })
-    expect(rows(report).map((row) => row.key)).toEqual(['website', 'directions'])
+    expect(rows(report).map((row) => row.key)).toEqual(['directions', 'website'])
   })
 
   it('leads with the moves past ordinary ups and downs, biggest gap in people first', () => {
@@ -312,15 +326,25 @@ describe('the actions band', () => {
     )
   })
 
-  it('names the two biggest counts when there is no comparison', () => {
+  it('names only the biggest count when there is no comparison', () => {
     const report = withFigures(fixture({ comparison: 'no_figures' }), {
       website: [12, null],
       calls: [5, null],
       directions: [40, null],
       messages: [1, null],
     })
+    expect(googlePerformanceActionsAnswer(report, rows(report))).toBe('40 directions')
+  })
+
+  it('names every action that shares the biggest count', () => {
+    const report = withFigures(fixture({ comparison: 'no_figures' }), {
+      website: [40, null],
+      calls: [5, null],
+      directions: [40, null],
+      messages: [1, null],
+    })
     expect(googlePerformanceActionsAnswer(report, rows(report))).toBe(
-      '40 directions and 12 website visits',
+      '40 website visits and 40 directions',
     )
   })
 

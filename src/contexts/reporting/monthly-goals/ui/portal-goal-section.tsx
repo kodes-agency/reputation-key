@@ -146,18 +146,23 @@ export function PortalGoalSection({
     >
       {overview ? (
         <div className="@container">
-          <div className="grid items-start gap-5 border-y py-5 @4xl:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
-            <div className="min-w-0 @4xl:order-last @4xl:border-l @4xl:pl-5">
+          {/* Two rows when side by side: the Google section's tabs, then both cards. */}
+          <div className="grid items-start gap-x-5 border-y py-5 @max-4xl:gap-y-5 @4xl:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)] @4xl:grid-rows-[auto_1fr] @4xl:gap-y-0">
+            <div className="min-w-0 @4xl:row-span-2 @4xl:grid @4xl:grid-rows-subgrid">
               {overview.rating}
             </div>
-            <div className="min-w-0">{portal}</div>
+            <div className="min-w-0 @4xl:col-start-2 @4xl:row-start-2 @4xl:border-l @4xl:pl-5">
+              {portal}
+            </div>
           </div>
         </div>
       ) : null}
+      {/* Under the goal's card, a title with nothing after it is for screen readers
+          and for the links that focus it. */}
       <div
         className={
           overview && card?.data?.state === 'goal'
-            ? 'flex flex-wrap items-baseline justify-between gap-2'
+            ? 'flex flex-wrap items-baseline justify-between gap-2 last:sr-only'
             : 'flex flex-col gap-1'
         }
       >

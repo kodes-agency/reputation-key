@@ -1,8 +1,8 @@
-// The range control (UI consistency scan: NAV-08, ACT-11, ACT-18, COLL-14): a
-// segmented control where a row of segments fits, a Select below `sm`, one name
-// either way. The page brings its own preset list; the dashboard's four and the
-// Portal Results' five are the two in use. Dark is the default theme; the light
-// variant draws the same rows on the light surface (axe runs on both).
+// The range control (UI consistency scan: NAV-08, ACT-11, ACT-18, COLL-14): one
+// Select with a calendar icon at every width. The page brings its own preset
+// list; the dashboard's four and the Portal Results' five are the two in use.
+// Dark is the default theme; the light variant draws the same rows on the light
+// surface (axe runs on both).
 import { playInThemes } from '../../../.storybook/play-in-themes'
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react'
@@ -38,12 +38,10 @@ const onChange = fn()
 function Controlled({
   initial,
   options,
-  variant,
   label,
 }: Readonly<{
   initial: string
   options: ReadonlyArray<RangeOption<string>>
-  variant?: 'responsive' | 'select'
   label?: string
 }>) {
   const [value, setValue] = useState(initial)
@@ -51,7 +49,6 @@ function Controlled({
     <RangeControl
       value={value}
       options={options}
-      variant={variant}
       label={label}
       onValueChange={(next) => {
         onChange(next)
@@ -61,60 +58,61 @@ function Controlled({
   )
 }
 
-/** The page's four presets: one radio group, the current range checked. */
+/** Opens the Select by its name and returns its list. */
+async function openRange(canvasElement: HTMLElement, name: string) {
+  await userEvent.click(within(canvasElement).getByRole('combobox', { name }))
+  return within(await within(canvasElement.ownerDocument.body).findByRole('listbox'))
+}
+
+const optionWords = (list: Awaited<ReturnType<typeof openRange>>) =>
+  list.getAllByRole('option').map((option) => option.textContent)
+
+/** Chooses an option by its label: its value is reported and the button names it. */
+async function chooseRange(canvasElement: HTMLElement, label: string, value: string) {
+  onChange.mockClear()
+  const list = await openRange(canvasElement, 'Time range')
+  await userEvent.click(list.getByRole('option', { name: label }))
+  await waitFor(() => {
+    expect(onChange).toHaveBeenCalledWith(value)
+    expect(
+      within(canvasElement).getByRole('combobox', { name: 'Time range' }),
+    ).toHaveTextContent(label)
+  })
+}
+
+/** The page's four presets behind one button that names the current range. */
 export const DashboardRanges: Story = {
   render: () => <Controlled initial="90d" options={DASHBOARD} />,
   play: playInThemes(async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const group = canvas.getByRole('radiogroup', { name: 'Time range' })
-    const radios = within(group).getAllByRole('radio')
-    expect(radios.map((radio) => radio.textContent)).toEqual(
-      DASHBOARD.map((option) => option.label),
+    expect(canvas.queryByRole('radiogroup')).toBeNull()
+    expect(canvas.getByRole('combobox', { name: 'Time range' })).toHaveTextContent(
+      '90 days',
     )
-    expect(
-      radios.filter((radio) => radio.getAttribute('aria-checked') === 'true'),
-    ).toEqual([within(group).getByRole('radio', { name: '90 days' })])
-    // The same options stand in as a Select below `sm`, under the same name. CSS
-    // shows one at a time: at this width the Select is out of the tree, though it holds
-    // the same value.
-    expect(canvas.queryByRole('combobox', { name: 'Time range' })).toBeNull()
-    expect(
-      canvas.getByRole('combobox', { name: 'Time range', hidden: true }),
-    ).toHaveTextContent('90 days')
+    const list = await openRange(canvasElement, 'Time range')
+    expect(optionWords(list)).toEqual(DASHBOARD.map((option) => option.label))
+    await userEvent.keyboard('{Escape}')
   }),
 }
 
-/** Choosing a segment reports the option's value, and the choice moves. */
+/** Choosing an option reports its value, and the button names it. */
 export const Choosing: Story = {
   render: () => <Controlled initial="90d" options={DASHBOARD} />,
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    onChange.mockClear()
-    await userEvent.click(canvas.getByRole('radio', { name: '6 months' }))
-    expect(onChange).toHaveBeenCalledWith('180d')
-    await waitFor(() =>
-      expect(canvas.getByRole('radio', { name: '6 months' })).toBeChecked(),
-    )
-    expect(canvas.getByRole('radio', { name: '90 days' })).not.toBeChecked()
+    await chooseRange(canvasElement, '6 months', '180d')
   },
 }
 
 export const Dropdown: Story = {
-  render: () => (
-    <Controlled initial="90d" options={DASHBOARD} variant="select" label="Period" />
-  ),
+  render: () => <Controlled initial="90d" options={DASHBOARD} label="Period" />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     onChange.mockClear()
     const select = canvas.getByRole('combobox', { name: 'Period' })
     expect(select).toHaveTextContent('90 days')
-    expect(canvas.queryByRole('radiogroup')).toBeNull()
-    await userEvent.click(select)
-    const options = within(await within(document.body).findByRole('listbox'))
-    expect(options.getAllByRole('option').map((option) => option.textContent)).toEqual(
-      DASHBOARD.map((option) => option.label),
-    )
-    await userEvent.click(options.getByRole('option', { name: 'All time' }))
+    const list = await openRange(canvasElement, 'Period')
+    expect(optionWords(list)).toEqual(DASHBOARD.map((option) => option.label))
+    await userEvent.click(list.getByRole('option', { name: 'All time' }))
     await waitFor(() => {
       expect(onChange).toHaveBeenCalledWith('all')
       expect(select).toHaveTextContent('All time')
@@ -126,36 +124,23 @@ export const Dropdown: Story = {
 export const PortalResultsPresets: Story = {
   render: () => <Controlled initial="30d" options={PORTAL_RESULTS} />,
   play: playInThemes(async ({ canvasElement }) => {
-    const group = within(canvasElement).getByRole('radiogroup', { name: 'Time range' })
-    expect(within(group).getAllByRole('radio')).toHaveLength(5)
-    expect(within(group).getByRole('radio', { name: '7 days' })).toBeVisible()
-    expect(within(group).getByRole('radio', { name: '30 days' })).toBeChecked()
+    expect(
+      within(canvasElement).getByRole('combobox', { name: 'Time range' }),
+    ).toHaveTextContent('30 days')
+    const list = await openRange(canvasElement, 'Time range')
+    expect(optionWords(list)).toEqual(PORTAL_RESULTS.map((option) => option.label))
+    await userEvent.keyboard('{Escape}')
   }),
 }
 
 /**
- * Below `sm` the same options are a Select, still named "Time range". The play
- * drives the Select, which is what a phone sees, and proves it commits a choice
- * and prints it. The height is not asserted here.
+ * On the narrowest phone the same Select commits a choice and prints it. The
+ * height is not asserted here.
  */
 export const Phone320: Story = {
   parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
   render: () => <Controlled initial="90d" options={DASHBOARD} />,
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    onChange.mockClear()
-    const select = canvas.getByRole('combobox', { name: 'Time range' })
-    await userEvent.click(select)
-    const content = select.ownerDocument.getElementById(
-      select.getAttribute('aria-controls') ?? '',
-    )
-    if (!content) throw new Error('The Select did not open')
-    await userEvent.click(within(content).getByRole('option', { name: '30 days' }))
-    await waitFor(() => {
-      expect(onChange).toHaveBeenCalledWith('30d')
-      expect(select).toHaveTextContent('30 days')
-    })
-    // The segments follow: one control, one value. They are hidden on a phone.
-    expect(canvas.getByRole('radio', { name: '30 days', hidden: true })).toBeChecked()
+    await chooseRange(canvasElement, '30 days', '30d')
   },
 }

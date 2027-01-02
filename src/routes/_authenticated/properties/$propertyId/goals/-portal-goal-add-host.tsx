@@ -134,9 +134,7 @@ export function PortalGoalAddDoor({
   return (
     <>
       {add.offered ? (
-        <Button type="button" onClick={() => add.open({ step: 'choose', subject: null })}>
-          Add a portal goal
-        </Button>
+        <PortalGoalAddButton onOpen={() => add.open({ step: 'choose', subject: null })} />
       ) : null}
       {add.sheet}
     </>

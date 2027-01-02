@@ -44,7 +44,7 @@ export const Default: Story = {
   }),
 }
 
-/** Comparing is off by default: the switch is off and only the period's dates show. */
+/** Comparing is off by default: the switch is off and no dates show. */
 export const CompareOff: Story = {
   args: { compare: 'off' },
   render: (args) => <SelectedControl Control={PeriodControl} props={args} />,
@@ -53,7 +53,7 @@ export const CompareOff: Story = {
     expect(canvas.getByRole('switch', { name: 'Compare' })).not.toBeChecked()
     expect(canvas.queryByRole('combobox', { name: 'Compare with' })).toBeNull()
     expect(canvas.queryByText('Previous period')).toBeNull()
-    expect(canvas.getAllByText('Nov 2 – 29').length).toBeGreaterThan(0)
+    expect(canvas.queryByText('Nov 2 – 29')).toBeNull()
   }),
 }
 
@@ -226,7 +226,7 @@ async function turnOnAtPhoneWidth(canvasElement: HTMLElement) {
   ).toBeVisible()
 }
 
-/** The narrowest phone, comparing off: the period picker and the switch, then the picker. */
+/** The narrowest phone, comparing off: the period button and the switch, then the picker. */
 export const Phone320CompareOff: Story = {
   args: { compare: 'off' },
   render: (args) => <SelectedControl Control={PeriodControl} props={args} />,
@@ -240,4 +240,44 @@ export const Phone390CompareOff: Story = {
   render: (args) => <SelectedControl Control={PeriodControl} props={args} />,
   parameters: { viewport: { defaultViewport: 'mobileStaff' } },
   play: async ({ canvasElement }) => turnOnAtPhoneWidth(canvasElement),
+}
+
+/** Opens the sheet on the focused control, leaves it both ways, and stays on that control. */
+async function expectFocusBackAfterSheet(canvasElement: HTMLElement, name: RegExp) {
+  const body = within(canvasElement.ownerDocument.body)
+  const opener = () => body.getByRole('button', { name })
+  expect(opener()).toHaveFocus()
+  await userEvent.keyboard('{Enter}')
+  await body.findByRole('dialog')
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(body.queryByRole('dialog')).toBeNull())
+  await waitFor(() => expect(opener()).toHaveFocus())
+  await userEvent.keyboard('{Enter}')
+  await body.findByRole('dialog')
+  // The arrow is held until the choice lands: the radio group checks on focus only while it is down.
+  await userEvent.keyboard('{ArrowDown>}')
+  await waitFor(() => expect(body.queryByRole('dialog')).toBeNull())
+  await userEvent.keyboard('{/ArrowDown}')
+  await waitFor(() => expect(opener()).toHaveFocus())
+}
+
+/** By keyboard: after a choice or Escape, focus is back on the time range button. */
+export const RangeKeyboardFocus: Story = {
+  render: (args) => <SelectedControl Control={PeriodControl} props={args} />,
+  play: async ({ canvasElement }) => {
+    await userEvent.tab()
+    await expectFocusBackAfterSheet(canvasElement, /^Time range:/)
+  },
+}
+
+/** By keyboard on a phone: the Compare with sheet hands focus back to its picker. */
+export const CompareKeyboardFocus: Story = {
+  render: (args) => <SelectedControl Control={PeriodControl} props={args} />,
+  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
+  play: async ({ canvasElement }) => {
+    await userEvent.tab()
+    await userEvent.tab()
+    await userEvent.tab()
+    await expectFocusBackAfterSheet(canvasElement, /^Compare with:/)
+  },
 }

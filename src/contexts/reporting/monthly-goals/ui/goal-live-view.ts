@@ -106,10 +106,10 @@ function oneSubjectLine(goal: GoalListProgress, month: Month): GoalLiveView {
 }
 
 function severalSubjectsText(goal: GoalListProgress): string {
-  const subjects = `${goal.subjectCount} subjects`
-  if (goal.belowPace === null) return subjects
+  const targets = `${goal.subjectCount} targets`
+  if (goal.belowPace === null) return targets
   const below = goal.belowPace === 0 ? 'none' : String(goal.belowPace)
-  return `${subjects} · ${below} ${BELOW_PACE}`
+  return `${targets} · ${below} ${BELOW_PACE}`
 }
 
 /** The live line of an active goal's row; null when there is nothing to add to it. */

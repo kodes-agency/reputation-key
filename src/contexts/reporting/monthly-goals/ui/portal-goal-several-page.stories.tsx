@@ -1,8 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { toast } from 'sonner'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
+import {
+  AuthedRouterDecorator,
+  withPermissions,
+} from '../../../../../.storybook/AuthedRouterDecorator'
 import { ToasterDecorator } from '../../../../../.storybook/ToasterDecorator'
-import { SEAVIEW } from './portal-goal-page.stories.fixtures'
+import { SEAVIEW, expectToast } from './portal-goal-page.stories.fixtures'
 import {
   SEVERAL_RUNNING,
   SEVERAL_STOPPED,
@@ -30,7 +34,7 @@ const meta = {
     canStop: true,
     stop,
   },
-  decorators: [ToasterDecorator],
+  decorators: [AuthedRouterDecorator, ToasterDecorator],
   beforeEach: () => {
     toast.dismiss()
     for (const mock of [stopMock, onStoppedMock, onRefusedMock]) mock.mockClear()
@@ -39,11 +43,6 @@ const meta = {
 } satisfies Meta<typeof PortalGoalSeveralPage>
 export default meta
 type Story = StoryObj<typeof meta>
-
-async function expectToast(text: string) {
-  const said = await within(document.body).findByText(text)
-  await waitFor(() => expect(said).toBeVisible())
-}
 
 /** Several subjects keep their names, progress and Stop. */
 export const SeveralSubjects: Story = {
@@ -64,7 +63,17 @@ export const SeveralSubjects: Story = {
     await expect(
       canvas.getByText('Private ratings from Rooms (group) and 2 more at Seaview Hotel.'),
     ).toBeVisible()
-    await expect(canvas.getByText('3 subjects · 1 below pace')).toBeVisible()
+    await expect(canvas.getByText('3 targets · 1 below pace')).toBeVisible()
+    const [first] = within(
+      canvas.getByRole('list', { name: 'Targets this month' }),
+    ).getAllByRole('listitem')
+    const spa = within(first!)
+    await expect(spa.getByRole('link', { name: 'Spa' })).toHaveAttribute(
+      'href',
+      `/properties/${SEAVIEW.propertyId}/portals/portal-spa`,
+    )
+    await expect(spa.getByText('8 of 40 so far · 9 days left')).toBeVisible()
+    await expect(spa.getByText('Below pace')).toBeVisible()
     await expect(canvas.queryByRole('button', { name: 'Change number' })).toBeNull()
     await userEvent.click(
       canvas.getByRole('button', { name: `More actions for ${title}` }),
@@ -99,6 +108,23 @@ export const SeveralStopped: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('Stopped on Nov 12.')).toBeVisible()
     await expect(canvas.queryByText(/below pace/u)).toBeNull()
+    await expect(canvas.queryByRole('list', { name: 'Targets this month' })).toBeNull()
     await expect(canvas.queryByRole('button', { name: /^More actions/u })).toBeNull()
+  },
+}
+
+/** A reader without the portal screens gets the names, and no links to them. */
+export const SeveralSubjectsWithoutPortalAccess: Story = {
+  decorators: [withPermissions(['goal.read'])],
+  parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const targets = within(
+      await canvas.findByRole('list', { name: 'Targets this month' }),
+    )
+    for (const name of ['Spa', 'Reception', 'Rooms (group)']) {
+      await expect(targets.getByText(name)).toBeVisible()
+      await expect(targets.queryByRole('link', { name })).toBeNull()
+    }
   },
 }

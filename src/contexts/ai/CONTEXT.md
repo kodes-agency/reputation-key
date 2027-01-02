@@ -995,8 +995,10 @@ complaints qualify for Fix first, sorted by urgency and then stars at stake.
 One or two qualify for Watch. Apply display labels after selection so weekly
 ordering and the quiet-week decision stay intact. Automatic names and causes
 come only from the reviewed table. A cause in a headline needs support from
-every counted review. Other details carry distinct counts. Preserve explicit
-manager labels. Resolve automatic collisions across the complete view, including
+every counted review. Other details carry distinct counts. A topic detail folds
+the groups with no manager name and no reviewed object word into one "Other
+<topic> problems" (or "praise") row, shown last, with no running number. Preserve
+explicit manager labels. Resolve automatic collisions across the complete view, including
 collapsed rows. Team copy uses fixed topics, dates, distinct review counts and
 coverage.
 

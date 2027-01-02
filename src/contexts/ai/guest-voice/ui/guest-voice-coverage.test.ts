@@ -86,11 +86,11 @@ describe('the coverage line', () => {
   it('says one of twelve exactly, with the four star-only ratings counted apart', () => {
     const { selected } = CHECK_IN_ONE_OF_TWELVE.coverage
     expect(periodCoverageText(selected)).toBe(
-      '1 of 12 comments assessed · 0 pending · 11 unavailable',
+      '1 of 12 comments assessed · 11 unavailable',
     )
     const line = textOf(lineOf(selected))
     expect(line).toBe(
-      'Oct 1 to Oct 30, 2026 · 1 of 12 comments assessed · 0 pending · 11 unavailable · 4 star-only ratings without comments',
+      'Oct 1 to Oct 30, 2026 · 1 of 12 comments assessed · 11 unavailable · 4 star-only ratings without comments',
     )
     expect(line).toMatch(STAR_ONLY_WORDS)
     expect(line).not.toMatch(IN_PROGRESS)
@@ -100,7 +100,7 @@ describe('the coverage line', () => {
     const read = countsOf(CHECK_IN_ALL_UNAVAILABLE)
     expect(read.status).toBe('coverage_only')
     expect(periodCoverageText(read.coverage.selected)).toBe(
-      '0 of 12 comments assessed · 0 pending · 12 unavailable',
+      '0 of 12 comments assessed · 12 unavailable',
     )
     const answer = countsAnswer(read)
     expect(answer).toEqual({
@@ -118,7 +118,7 @@ describe('the coverage line', () => {
   it('names comments still waiting, apart from those that can never be assessed', () => {
     const waiting = countsOf(CHECK_IN_WAITING)
     expect(periodCoverageText(waiting.coverage.selected)).toBe(
-      '0 of 12 comments assessed · 12 pending · 0 unavailable',
+      '0 of 12 comments assessed · 12 pending',
     )
     expect(countsAnswer(waiting)).toEqual({
       answer: 'No comments assessed yet',
@@ -227,26 +227,13 @@ describe('the comparison', () => {
 
   it('states the 12 months before with their own coverage', () => {
     expect(comparisonText(HAMPTON_READ.coverage)).toMatch(
-      /^Changes compare with the 12 months before \(.+\): 50 of 50 comments assessed · 0 pending · 0 unavailable\.$/u,
+      /^Changes compare with the 12 months before \(.+\): 50 of 50 comments assessed\.$/u,
     )
     expect(comparisonText(CHECK_IN_COMPARISON_PROVISIONAL.coverage)).toMatch(
-      /^Changes aren’t shown: not every comment in the 12 months before is assessed\. The 12 months before \(.+\): 45 of 50 comments assessed · 5 pending · 0 unavailable\.$/u,
+      /^Changes aren’t shown: not every comment in the 12 months before is assessed\. The 12 months before \(.+\): 45 of 50 comments assessed · 5 pending\.$/u,
     )
     expect(comparisonText(CHECK_IN_PROVISIONAL.coverage)).toMatch(
       /^Changes aren’t shown: not every comment in these dates is assessed\. /u,
-    )
-  })
-
-  it('draws the comparison beneath the line only when it is passed', () => {
-    const markup = renderToStaticMarkup(
-      createElement(GuestVoiceCoverage, {
-        coverage: CHECK_IN_ONE_OF_TWELVE.coverage.selected,
-        comparison: CHECK_IN_ONE_OF_TWELVE.coverage,
-        showDates: false,
-      }),
-    )
-    expect(textOf(markup)).toBe(
-      '1 of 12 comments assessed · 0 pending · 11 unavailable · 4 star-only ratings without comments Changes aren’t shown: the 12 months before these dates couldn’t be counted.',
     )
   })
 })
@@ -349,7 +336,7 @@ describe('the provisional label', () => {
 
   it('draws the label on the coverage line only while it holds', () => {
     const held = textOf(lineOf(CHECK_IN_PROVISIONAL.coverage.selected))
-    expect(held).toContain('132 of 144 comments assessed · 12 pending · 0 unavailable')
+    expect(held).toContain('132 of 144 comments assessed · 12 pending')
     expect(held).toContain(
       'Provisional: 12 comments are still being assessed, so what’s shown may change.',
     )

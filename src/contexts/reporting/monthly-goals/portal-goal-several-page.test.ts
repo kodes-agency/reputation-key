@@ -113,6 +113,28 @@ describe('several-subject goal page acceptance', () => {
     expect(bundle).toEqual(before)
   })
 
+  it('a running goal says of each portal and group whether it is behind', async () => {
+    const { deps } = fakeWorld({
+      now: NOV_22,
+      portals: SEAVIEW_PORTALS,
+      programs: [severalGoal()],
+      subjectNames: { 'portal_group:group-rooms': 'Rooms' },
+    })
+
+    const view = await read(deps)
+
+    if (view.kind !== 'several') throw new Error('expected a several-subject page')
+    expect(
+      view.goal.live?.readings?.map(({ subject, belowPace }) => [
+        subject.kind,
+        typeof belowPace,
+      ]),
+    ).toEqual([
+      ['portal', 'number'],
+      ['portal_group', 'number'],
+    ])
+  })
+
   it('a hidden goal is refused before its subjects or progress are read', async () => {
     const { deps } = fakeWorld({ programs: [severalGoal()] })
     deps.reads.get.mockRejectedValueOnce(new GoalProgramError('not_found'))

@@ -63,12 +63,12 @@ export function GuestVoiceHowWeCount({
               </p>
               <p>
                 The recent period is the last quarter of this window, bounded to 7–90
-                days. We need at least 10 recent and 20 earlier comments. “Better” or
-                “slipping” needs a likely change in the share of 4–5-star comments (95%
-                central threshold, at least five percentage points) and an average change
-                of at least 0.20 stars in the same direction. This is not a confidence
-                interval for the mean. “About the same” means no clear change meeting that
-                rule.
+                days. We need at least 20 comments in the first part of the period and 10
+                in the last part. “Better” or “slipping” needs a likely change in the
+                share of 4–5-star comments (95% central threshold, at least five
+                percentage points) and an average change of at least 0.20 stars in the
+                same direction. This is not a confidence interval for the mean. “About the
+                same” means no clear change meeting that rule.
               </p>
               <p>
                 Parts stay unjudged below six mentioning reviews. Otherwise, happy means

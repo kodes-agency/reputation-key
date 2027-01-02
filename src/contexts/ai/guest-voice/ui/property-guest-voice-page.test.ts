@@ -148,7 +148,9 @@ describe('the header through every answer', () => {
       '365d',
     ])
     const actions = partsOf(renderPage({ kind: 'loading' })).actions ?? ''
-    expect(textOf(actions)).toContain('Automatic')
+    expect(textOf(actions)).toContain('Automatic period')
+    expect(actions).toContain('role="combobox"')
+    expect(actions).not.toContain('role="radiogroup"')
     expect(actions).not.toContain('All time')
   })
 

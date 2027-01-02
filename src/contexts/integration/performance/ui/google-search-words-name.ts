@@ -2,7 +2,9 @@
 // the page words it as "seem to", never as a fact. Lowercase, no accents, no
 // punctuation; common words (hotel, inn, restaurant...) are set aside only when
 // something else of the name is left to look for. Small typos are forgiven, but
-// only where a short word could not become another word by mistake.
+// only where a short word could not become another word by mistake. Cyrillic is
+// read in Latin letters, and a word of at least 7 letters may differ by two
+// letters when the two alphabets differ.
 
 const COMMON_WORDS: ReadonlySet<string> = new Set([
   'the',
@@ -35,6 +37,10 @@ const COMMON_WORDS: ReadonlySet<string> = new Set([
   'house',
   'bnb',
   'spa',
+  'restorant',
+  'kafe',
+  'apartament',
+  'apartamenti',
 ])
 
 /** Names with this many identifying words may miss one of them and still match. */
@@ -47,14 +53,65 @@ const SWAP_MIN_LETTERS = 4
  */
 const EDIT_MIN_LETTERS = 6
 
+/** The two spellings of one name stray further apart across alphabets ("ambians", "ambiance"). */
+const CROSS_ALPHABET_MIN_LETTERS = 7
+
 /** "joe" and "joes" are one word: forgiven on words of this many letters or more. */
 const PLURAL_MIN_LETTERS = 3
 
-const tokensOf = (text: string): readonly string[] =>
+const CYRILLIC = /\p{Script=Cyrillic}/u
+
+/** The official Bulgarian romanization, plus the Russian ё, ы and э. */
+const LATIN_OF: Readonly<Record<string, string>> = {
+  а: 'a',
+  б: 'b',
+  в: 'v',
+  г: 'g',
+  д: 'd',
+  е: 'e',
+  ё: 'e',
+  ж: 'zh',
+  з: 'z',
+  и: 'i',
+  й: 'y',
+  к: 'k',
+  л: 'l',
+  м: 'm',
+  н: 'n',
+  о: 'o',
+  п: 'p',
+  р: 'r',
+  с: 's',
+  т: 't',
+  у: 'u',
+  ф: 'f',
+  х: 'h',
+  ц: 'ts',
+  ч: 'ch',
+  ш: 'sh',
+  щ: 'sht',
+  ъ: 'a',
+  ы: 'y',
+  ь: 'y',
+  э: 'e',
+  ю: 'yu',
+  я: 'ya',
+}
+
+/** Lowercase, with Cyrillic spelled in Latin letters. */
+const toLatin = (text: string): string =>
   text
+    // Composed first, so "й" stays one letter.
+    .normalize('NFC')
+    .toLowerCase()
+    // The official spelling of this ending: "София" is "Sofia".
+    .replace(/ия(?!\p{L})/gu, 'ia')
+    .replace(/\p{Script=Cyrillic}/gu, (letter) => LATIN_OF[letter] ?? letter)
+
+const tokensOf = (text: string): readonly string[] =>
+  toLatin(text)
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
-    .toLowerCase()
     .replace(/['’]/g, '')
     .replace(/&/g, ' and ')
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
@@ -79,24 +136,32 @@ function isSwap(a: string, b: string): boolean {
   )
 }
 
-/** True when `a` and `b` are one inserted, dropped or changed letter apart. */
-function isOneEdit(a: string, b: string): boolean {
-  if (Math.abs(a.length - b.length) > 1) return false
-  const [short, long] = a.length <= b.length ? [a, b] : [b, a]
+/** True when at most `edits` inserted, dropped or changed letters separate `a` and `b`. */
+function isWithinEdits(a: string, b: string, edits: number): boolean {
   let start = 0
-  while (start < short.length && short[start] === long[start]) start += 1
-  if (a.length === b.length) return short.slice(start + 1) === long.slice(start + 1)
-  return short.slice(start) === long.slice(start + 1)
+  while (start < a.length && a[start] === b[start]) start += 1
+  const restA = a.slice(start)
+  const restB = b.slice(start)
+  if (restA.length === 0 || restB.length === 0)
+    return Math.max(restA.length, restB.length) <= edits
+  if (edits === 0) return false
+  return (
+    isWithinEdits(restA.slice(1), restB.slice(1), edits - 1) ||
+    isWithinEdits(restA.slice(1), restB, edits - 1) ||
+    isWithinEdits(restA, restB.slice(1), edits - 1)
+  )
 }
 
 /** The same word, or a typo of it the rules above allow. */
-function sameWord(word: string, found: string): boolean {
+function sameWord(word: string, found: string, isOtherAlphabet: boolean): boolean {
   if (word === found) return true
   const shortest = Math.min(word.length, found.length)
   if (shortest >= PLURAL_MIN_LETTERS && (word === `${found}s` || found === `${word}s`))
     return true
   if (shortest >= SWAP_MIN_LETTERS && isSwap(word, found)) return true
-  return shortest >= EDIT_MIN_LETTERS && isOneEdit(word, found)
+  if (shortest < EDIT_MIN_LETTERS) return false
+  const edits = isOtherAlphabet && shortest >= CROSS_ALPHABET_MIN_LETTERS ? 2 : 1
+  return isWithinEdits(word, found, edits)
 }
 
 type NameWords = Readonly<{
@@ -168,11 +233,15 @@ export function createPropertyNameMatcher(
   if (words.length === 0) return () => false
   const flexible = !wholeName && words.length >= LONG_NAME_WORDS
   const runTogether = words.join('')
-  const same = (word: string, found: string): boolean =>
-    wholeName && COMMON_WORDS.has(word) ? word === found : sameWord(word, found)
+  const isNameCyrillic = CYRILLIC.test(name)
 
   return (keyword) => {
     const found = tokensOf(keyword)
+    const isOtherAlphabet = CYRILLIC.test(keyword) !== isNameCyrillic
+    const same = (word: string, one: string): boolean =>
+      wholeName && COMMON_WORDS.has(word)
+        ? word === one
+        : sameWord(word, one, isOtherAlphabet)
     const has = (word: string): boolean => found.some((one) => same(word, one))
     if (flexible) {
       const present = words.filter(has).length

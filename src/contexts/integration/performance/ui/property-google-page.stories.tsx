@@ -93,7 +93,7 @@ export const Default: Story = {
     expect(
       canvas.getByRole('heading', { name: 'Google profile', level: 1 }),
     ).toBeVisible()
-    expect(canvas.getAllByRole('radiogroup', { name: 'Time range' })).toHaveLength(1)
+    expect(canvas.getAllByRole('button', { name: /^Time range/ })).toHaveLength(1)
     expect(canvas.queryByText(/provides up to/)).toBeNull()
     await expect(
       canvas.findByText('Is your profile being seen more?'),
@@ -142,7 +142,7 @@ export const SuspendedProperty: Story = {
     await expect(
       canvas.getByText(/paused while this property is suspended/i),
     ).toBeVisible()
-    await expect(canvas.queryByRole('radiogroup', { name: 'Time range' })).toBeNull()
+    await expect(canvas.queryAllByRole('button', { name: /^Time range/ })).toHaveLength(0)
     await userEvent.click(canvas.getByRole('tab', { name: 'Profile details' }))
     await expect(canvas.getByText(property.timezone)).toBeVisible()
   },

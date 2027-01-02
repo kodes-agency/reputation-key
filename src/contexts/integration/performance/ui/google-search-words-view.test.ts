@@ -106,8 +106,104 @@ describe('the answer and the people counted', () => {
     const view = groupsView()
     expect(view.answer).toBe('Most found you without your name')
     expect(view.hint).toBe(
-      'Of the 602 counted (someone who typed two phrases is in both), 58% don’t seem to use your name. 3 more phrases were too small to list. Whatever those small phrases hold, your name stays under 45%. The biggest group of those asked for a kind of place.',
+      'Of the 602 people counted, 58% don’t seem to use your name. The biggest group of those asked for a kind of place.',
     )
+  })
+
+  const peopleRows = (
+    ...counted: readonly (readonly [string, number])[]
+  ): GoogleSearchWordRowV1[] =>
+    counted.map(([keyword, value]) => ({
+      keyword,
+      value,
+      threshold: null,
+      comparisonValue: null,
+      comparisonThreshold: null,
+    }))
+
+  it('names Other when it is the biggest, then the biggest named group', () => {
+    const view = groupsView({
+      ...alone(
+        peopleRows(
+          ['boutique hotel boston', 55],
+          ['lobster pound', 120],
+          ['museum tickets', 99],
+          ['harbor cruise times', 60],
+          ['city map', 30],
+          ['train station', 10],
+        ),
+      ),
+    })
+    expect(group(view, 'area')?.value).toBe('55')
+    expect(view.hint).toMatch(
+      /Most of those searched for something else; 15% of all 374 named your area\.$/,
+    )
+    expect(view.hint).not.toMatch(/biggest group of those named your area/)
+  })
+
+  it('stops at "something else" when no named group has anyone counted', () => {
+    const view = groupsView({
+      ...alone(
+        peopleRows(
+          ['lobster pound', 120],
+          ['museum tickets', 99],
+          ['harbor cruise times', 60],
+          ['city map', 30],
+          ['harborline', 10],
+        ),
+      ),
+    })
+    expect(view.hint).toMatch(/searched for something else\.$/)
+  })
+
+  it.each([
+    [
+      'most used the name',
+      [
+        ['harborline', 600],
+        ['harborline suites', 100],
+        ['boutique hotel boston', 50],
+        ['lobster pound', 100],
+        ['museum tickets', 90],
+        ['harbor cruise times', 60],
+      ],
+      'Most used your name',
+      /people who already knew you\. Most of the others searched for something else; 5% of all 1,000 named your area\.$/,
+    ],
+    [
+      'most used the name and the rest are split',
+      [
+        ['harborline', 500],
+        ['harborline suites', 100],
+        ['harborline hotel', 100],
+        ['boutique hotel boston', 140],
+        ['waterfront', 90],
+        ['where to stay near the aquarium', 70],
+      ],
+      'Most used your name',
+      /people who already knew you\. The biggest group of the others named your area\.$/,
+    ],
+  ] as const)('speaks of the others when %s', (_case, counted, answer, hint) => {
+    const view = groupsView({ ...alone(peopleRows(...counted)) })
+    expect(view.answer).toBe(answer)
+    expect(view.hint).toMatch(hint)
+  })
+
+  it('gives no percent for a named group under half a percent', () => {
+    const view = groupsView({
+      ...alone(
+        peopleRows(
+          ['boutique hotel boston', 16],
+          ['lobster pound', 4000],
+          ['museum tickets', 3670],
+          ['harbor cruise times', 10],
+          ['city map', 10],
+          ['train station', 10],
+        ),
+      ),
+    })
+    expect(group(view, 'area')?.value).toBe('16')
+    expect(view.hint).toMatch(/Most of those searched for something else\.$/)
   })
 
   it('claims no "most" when the hidden tail could move the share across half', () => {
@@ -159,25 +255,16 @@ describe('the answer and the people counted', () => {
     expect(view.answer).toBe(
       'Google counted people for 5 phrases; 12 more were too small to list',
     )
-    expect(view.hint).toMatch(/so there is no “most” to claim/)
-  })
-
-  it('says what the coverage is, with N read from the rows', () => {
-    expect(groupsView().coverage).toBe(
-      'Google counted people for 8 phrases, 602 in all; someone who typed two is in both. 3 more phrases had fewer than 15 people each.',
+    expect(view.hint).toMatch(
+      /44% seem to use your name\. With the small phrases added, it is between 48% and 73%, so there is no “most” to claim\. Most of the others /,
     )
-    const rows = SEARCH_WORDS_ROWS.map((row) =>
-      row.threshold === null ? row : { ...row, threshold: 10 },
-    )
-    expect(groupsView({ ...alone(rows) }).coverage).toMatch(/fewer than 10 people each/)
   })
 
   it('never says "searches" for a sum of people', () => {
     const view = groupsView()
-    expect(`${view.answer} ${view.hint} ${view.coverage} ${view.caption}`).not.toMatch(
+    expect(`${view.answer} ${view.hint}`).not.toMatch(
       /searches Google counted|total of people/,
     )
-    expect(view.caption).toMatch(/A person who typed two phrases is in both/)
   })
 
   it('counts phrases for a quiet profile, and says so, adding the people Google counted', () => {
@@ -190,9 +277,7 @@ describe('the answer and the people counted', () => {
       /Google gave a count for only 2 phrases; 3 more had fewer than 15 people each/,
     )
     expect(view.hint).toMatch(/So the groups count phrases, not people/)
-    expect(view.hint).toMatch(
-      /Of the 320 counted \(someone who typed two phrases is in both\), 180 seem to use your name/,
-    )
+    expect(view.hint).toMatch(/Of the 320 people counted, 180 seem to use your name\.$/)
     expect(view.groups[0]?.unit).toBe('phrases')
     expect(view.groups[0]?.share).toMatch(/of phrases$/)
   })
@@ -222,11 +307,8 @@ describe('a list cut at the cap', () => {
     const view = cut()
     expect(view.answer).toBe('RepKey read the first 11 phrases Google sent')
     expect(view.hint).toMatch(/does not say in what order/)
-    expect(view.pairLabel).toBeNull()
     expect(view.key.compared).toBeNull()
     expect(view.groups.every((line) => line.share === '')).toBe(true)
-    expect(view.coverage).toMatch(/RepKey read the first 11 phrases Google sent/)
-    expect(view.coverage).not.toMatch(/Google sent no more than this/)
   })
 
   it('draws no change and says the comparison would be unfair', () => {
@@ -246,7 +328,6 @@ describe('Compare on', () => {
     expect(view.compare?.lead).toBe(
       'On the 6 phrases counted in both months: 541 people now against 474 in September:',
     )
-    expect(view.changesNote).toMatch(/only the 6 phrases counted in both months/)
     const name = group(view, 'name')?.change
     expect(name).toMatchObject({
       kind: 'change',
@@ -288,17 +369,14 @@ describe('Compare on', () => {
     )
   })
 
-  it('names the two months in the header and the key, shown first', () => {
+  it('names the two months in the key, shown first', () => {
     const view = groupsView()
-    expect(view.pairLabel).toBe('October against September')
     expect(view.key).toEqual({ shown: 'October 2026', compared: 'September 2026' })
     expect(view.comparedName).toBe('September')
-    expect(view.caption).toMatch(/on the 6 phrases counted in both months/)
   })
 
   it('adds the year to a month only when the two months are in different years', () => {
     const view = groupsView({ month: '2027-01', comparisonMonth: '2026-12' })
-    expect(view.pairLabel).toBe('January 2027 against December 2026')
     expect(view.comparedName).toBe('December 2026')
   })
 
@@ -339,7 +417,7 @@ describe('Compare on', () => {
       '17 · not in the first 11 in Sep',
     )
     expect(view.comparisonCut).toMatch(/September's list was cut at 11 phrases/)
-    expect(view.pairLabel).not.toBeNull()
+    expect(view.key.compared).not.toBeNull()
     expect(
       view.list
         .flatMap((entry) => entry.counted)
@@ -359,10 +437,9 @@ describe('Compare on', () => {
   it('says nothing about a comparison when it is off', () => {
     const view = groupsView({ ...alone() })
     expect(view.compare).toBeNull()
-    expect(view.pairLabel).toBeNull()
+    expect(view.key.compared).toBeNull()
     expect(view.comparedName).toBe('')
     expect(view.news).toEqual([])
-    expect(view.changesNote).toBeNull()
     expect(view.groups.every((line) => line.change === null)).toBe(true)
   })
 })
@@ -419,15 +496,12 @@ describe('an early month', () => {
     })
   })
 
-  it('shows the month before with a switch when the page is on a preset', () => {
+  it('says which month is not in yet when the page is on a preset', () => {
     const view = groupsView(
       { month: '2026-10' },
       { periodKey: '28d', confirmedThrough: '2026-12-01' },
     )
-    expect(view.early).toEqual({
-      text: "November's search words aren't in from Google yet (up to 5 days).",
-      switchTo: { month: '2026-10', label: 'October 2026' },
-    })
+    expect(view.monthLine).toBe('October 2026, from Google. November is not in yet.')
   })
 
   it('says nothing about an early month when the page is already on the month shown', () => {
@@ -435,20 +509,15 @@ describe('an early month', () => {
       { month: '2026-10' },
       { periodKey: '2026-10', confirmedThrough: '2026-12-01' },
     )
-    expect(view.early).toBeNull()
+    expect(view.monthLine).toBe('October 2026, from Google.')
   })
 })
 
 describe('the month line', () => {
-  it('says search words come monthly, whatever the period', () => {
-    expect(groupsView().monthLine).toBe(
-      'October 2026. Google sends search words once a month, whatever the period.',
-    )
-  })
-
-  it('drops "whatever the period" when the period is that month', () => {
+  it('names the month and its source, whatever the period', () => {
+    expect(groupsView().monthLine).toBe('October 2026, from Google.')
     expect(groupsView({}, { periodKey: '2026-10' }).monthLine).toBe(
-      'October 2026. Google sends search words once a month.',
+      'October 2026, from Google.',
     )
   })
 })
@@ -523,7 +592,7 @@ describe('quiet profiles and small counts', () => {
 
   it('formats thousands of small phrases and reads a missing threshold plainly', () => {
     const rows = [
-      ...SEARCH_WORDS_ROWS.filter((row) => row.value !== null),
+      ...SEARCH_WORDS_ROWS.filter((row) => row.value !== null).slice(0, 2),
       ...Array.from({ length: 1204 }, (_, index) => ({
         keyword: `small ${index}`,
         value: null,
@@ -533,8 +602,7 @@ describe('quiet profiles and small counts', () => {
       })),
     ]
     const view = groupsView({ ...alone(rows) })
-    expect(view.hint).toMatch(/1,204 more phrases were too small to list/)
-    expect(view.coverage).toMatch(/1,204 more phrases had too few to list\./)
-    expect(view.coverage).not.toMatch(/people each/)
+    expect(view.hint).toMatch(/1,204 more had too few to list\./)
+    expect(view.hint).not.toMatch(/people each/)
   })
 })

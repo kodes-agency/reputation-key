@@ -126,7 +126,7 @@ The active Performance catalogue is (_amended 2026-12-01; see the note at the to
 
 `BUSINESS_CONVERSATIONS` is deprecated by Google and no longer requested; item 5 is `MESSAGING_CLICKS`, labelled "Taps on Message". The Performance and route catalogue versions are `2026-12-01`. The route builder refuses a window longer than 360 days.
 
-`DAILY_METRIC_UNKNOWN` and deprecated `BUSINESS_FOOD_ORDERS` fail closed. Decoded Performance responses are capped at 5 MiB. Present values must be canonical non-negative int64 strings and no larger than `6_152_458_507_336` before conversion to `number`; omitted values are certified zero. Unknown/unrequested metrics, duplicates, malformed/partial/out-of-range dates, JSON numbers, negative/fractional/oversize values, and any sub-entity fail the whole report.
+`DAILY_METRIC_UNKNOWN` and deprecated `BUSINESS_FOOD_ORDERS` fail closed. Decoded Performance responses are capped at 5 MiB. Present values must be canonical non-negative int64 strings and no larger than `6_152_458_507_336` before conversion to `number`; omitted values are certified zero (_but see the 2027-01-02 amendment in §10_). Unknown/unrequested metrics, duplicates, malformed/partial/out-of-range dates, JSON numbers, negative/fractional/oversize values, and any sub-entity fail the whole report.
 
 Each search keyword row holds a lowercased keyword and either a canonical integer `value` or a `threshold`. Anything else fails the read. A keyword is non-empty, at most 256 characters, free of control characters and unique within the month; a page holds at most 100 rows and a decoded page is capped at 1 MiB. The read follows a page token once; a token left after the second page is not followed and the report says `truncated`; a cut comparison month reads as `partial`. A read costs 2 months × 2 pages = 4 permit requests, or 6 when last month is still empty and the month before is read with its own comparison (the permit quota counts every page). The route uses the Performance quota policy `google-performance-read-v1` and the same execution permit capability, `property.read_gbp_performance`.
 
@@ -145,7 +145,14 @@ The comparison is one of:
 
 Comparing is a switch, off by default (amended 2026-12-01: comparison is optional; default off, owner decision 2026-12-01). With it off, `?compare=` is absent or `off`, Google is asked for the current window only (one shorter request), and the report carries no comparison window, comparison totals, change or seasonal hint; the page asks neutral questions and gives plain answers. With it on, everything below applies: a comparison the period does not offer falls back to the period's default, and an old `?compare=` link opens with the switch on. `previous` and `month_before` use one request; `last_year` adds a second under the same deadline and quota. A picked month uses one request when the two windows together span 360 days or less, else two, sent together like `last_year` (never more than two). If it fails, the current period still shows, the page says so, and nothing is estimated. A comparison that would start before the look-back is not requested. One request covers at most 360 days.
 
-Omitted provider values are zero. Missing dates are unavailable, not zero. The change rule is RepKey's own rule, not a Google promise:
+Omitted provider values are zero. Missing dates are unavailable, not zero.
+
+_Amended 2027-01-02._ Two kinds of zero are nevertheless unavailable, each applied to every window in request memory:
+
+- A leading run of days on which every metric Google sent is zero is a gap: Google answers dates older than its history, and before a profile's first day, with every value zero.
+- A trailing run of days within 5 days of confirmed local yesterday on which all four view counters are zero or omitted is not in yet: Google sends a day it has not finished without numbers. An action value other than zero on such a day is kept in the daily values and the total, but a change leaves the date out for every metric: it compares only finished dates. A real day without views therefore reads as not in yet for up to 5 days.
+
+The change rule is RepKey's own rule, not a Google promise:
 
 - Every metric shows its change as a count and as a percent whenever both windows have figures, at any size.
 - When both windows are complete, the totals are compared. If their lengths differ, both lengths are printed ("31 days against 30").

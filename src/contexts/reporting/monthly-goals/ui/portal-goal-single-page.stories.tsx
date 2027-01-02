@@ -21,7 +21,7 @@ import { PortalGoalAveragePage } from './portal-goal-average-page'
 import { PhoneBarContext } from '#/components/layout/page-header'
 import { PortalGoalPage } from './portal-goal-page'
 import { playInThemes } from '../../../../../.storybook/play-in-themes'
-import { SEAVIEW, personName } from './portal-goal-page.stories.fixtures'
+import { SEAVIEW, expectToast, personName } from './portal-goal-page.stories.fixtures'
 import {
   changeTexts,
   chipNames,
@@ -131,11 +131,6 @@ async function typeLevel(sheet: Canvas, text: string) {
   const box = sheet.getByRole('spinbutton')
   await userEvent.clear(box)
   await userEvent.type(box, text)
-}
-
-async function expectToast(text: string) {
-  const said = await within(document.body).findByText(text)
-  await waitFor(() => expect(said).toBeVisible())
 }
 
 // ─── The average's change ─────────────────────────────────────
@@ -386,7 +381,7 @@ export const SinglePortalGoal: Story = {
       ...SINGLE_OUTLINE,
     ])
     const where = whereOf(canvasElement)
-    await expect(headlineOf(where, '9 private ratings to 22')).toBeVisible()
+    await expect(headlineOf(where, '9 more private ratings to reach 22')).toBeVisible()
     await expect(
       where.getByText('9 days left in November. About 1 a day gets you there.'),
     ).toBeVisible()
@@ -457,7 +452,7 @@ export const GroupGoal: Story = {
       ...SINGLE_OUTLINE,
     ])
     const where = whereOf(canvasElement)
-    await expect(headlineOf(where, '14 private ratings to 35')).toBeVisible()
+    await expect(headlineOf(where, '14 more private ratings to reach 35')).toBeVisible()
     await expect(
       where.getByRole('img', {
         name: '21 of 35 private ratings so far. A steady month would be at about 26 by today.',

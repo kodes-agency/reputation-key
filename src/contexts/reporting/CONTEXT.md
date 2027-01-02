@@ -201,7 +201,10 @@ the card (`isPropertyCountGoal`).
   goal's first, while it runs, the card asks once whether the month keeps its number. Keep
   writes `goal_programs.check_in_answered_month` only (`goal.update`; no version, no change
   row; refused `check_in_closed` outside days 1–7); changing the month's own number answers
-  it too. Use is the change now. Nothing is sent or automatic.
+  it too. Use is the change now. Nothing is sent or automatic. When the two months before
+  were both closed and not met, one line with "Print the code" stands under the strip, or
+  under the line that says the number stays; it reads the goal's stored results, with no
+  new read.
 - _Overview prompt and Results line_: the card's number ready also feeds the Overview
   prompt, put off while "Not now" names that month or a later one
   (`portal_goal_prompt_deferrals`, one row per Property, only moves on; a month past next
@@ -224,10 +227,10 @@ the card (`isPropertyCountGoal`).
   which page the Program has before reading more. A Portal's or group's count goal is read
   from the recommendation narrowed to its subject (`narrowedRecommendation`); the average
   reads none (`averageMeasureOf`). A goal for several subjects made by the earlier form has
-  a plain page with Stop. The change commands accept one-Portal and one-group goals and the
-  average (always `own`, never turned into a count); Stop takes every goal naming a subject.
-  No command changes a goal's subjects alone; the engine keeps the month-target
-  commands.
+  a plain page with Stop, which also lists each target's month, the ones behind first. The
+  change commands accept one-Portal and one-group goals and the average (always `own`, never
+  turned into a count); Stop takes every goal naming a subject. No command changes a goal's
+  subjects alone; the engine keeps the month-target commands.
 - Server functions for these live in `server/monthly-portal-goals.ts`, which the Goals
   route reaches only through its own `import()` so they stay out of first paint
   (`route-server-fn-bundles.test.ts`).

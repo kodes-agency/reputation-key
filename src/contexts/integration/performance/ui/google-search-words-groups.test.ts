@@ -261,3 +261,13 @@ describe('a lone generic word in the name', () => {
     expect(group('coffee house reno')).toBe('name')
   })
 })
+
+describe('a name searched in the other alphabet', () => {
+  const group = (keyword: string) =>
+    groupOf('lodging', 'Hotel Ambiance', ['стара загора'], keyword)
+
+  it('is the name, while the town alone stays the area', () => {
+    expect(group('хотел амбианс, улица „морска“, стара загора')).toBe('name')
+    expect(group('стара загора')).toBe('area')
+  })
+})

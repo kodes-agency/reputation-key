@@ -180,7 +180,7 @@ export function PortalGoalResults({
   personName,
 }: Props) {
   const view = useResultsView(matrix, ended)
-  const { comparison, showEnded, selected, returning } = view
+  const { comparison, showEnded, selected } = view
   const navigate = useNavigate()
   const select = (id: string) =>
     void navigate({
@@ -189,10 +189,9 @@ export function PortalGoalResults({
       state: { fromEndedPortalGoals: showEnded },
     })
   return (
-    <PageShell tier="dashboard">
+    <PageShell tier="standard">
       <PageHeader
         title={PORTAL_GOAL_RESULTS_TITLE}
-        meta={returning ? [propertyName] : ['Actual / Target']}
         actions={
           <ResultsActions
             propertyId={propertyId}

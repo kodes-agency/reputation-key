@@ -251,6 +251,8 @@ Each feature folder holds its own ports, adapters, stores, jobs and consumers:
   composes the V2 report in request memory. Google answers dates before its
   history with zeros, so a leading run of days on which every metric is zero
   is a gap in each window, and a window of nothing but zeros has no figures.
+  A change compares only finished dates: a recent day without views is left out
+  for every metric, although an action Google sent for it stays in the totals.
 - `provider/` — `google-client.server.ts` and its port, `contracts.ts` (the route
   and result contract), the authorization vector, the Property authorization read,
   the content authorizer and check, the active-member authority and the resource

@@ -92,7 +92,7 @@ async function expectRunning(canvas: Canvas, canvasElement: HTMLElement) {
   await expect(canvas.getByText('Below pace', { exact: true })).toBeVisible()
   await expect(canvas.queryByText(/on pace/iu)).toBeNull()
   // What is left, led by its figure, with the days left and what a day takes under it.
-  await expect(headlineOf(canvas, '17 private ratings to 40')).toBeVisible()
+  await expect(headlineOf(canvas, '17 more private ratings to reach 40')).toBeVisible()
   await expect(
     canvas.getByText('9 days left in November. About 2 a day gets you there.'),
   ).toBeVisible()
@@ -151,7 +151,7 @@ export const OnPace: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('On pace', { exact: true })).toBeVisible()
     await expect(canvas.queryByText(/below pace|getting started/iu)).toBeNull()
-    await expect(headlineOf(canvas, '10 private ratings to 40')).toBeVisible()
+    await expect(headlineOf(canvas, '10 more private ratings to reach 40')).toBeVisible()
     const ruler = rulerOf(
       canvas,
       '30 of 40 private ratings so far. A steady month would be at about 29 by today.',
@@ -195,7 +195,7 @@ export const NotJudged: Story = {
   args: { card: read(CARD_NOT_JUDGED) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(headlineOf(canvas, '3 private ratings to 4')).toBeVisible()
+    await expect(headlineOf(canvas, '3 more private ratings to reach 4')).toBeVisible()
     await expect(
       canvas.getByText('2 days left in November. About 2 a day gets you there.'),
     ).toBeVisible()
@@ -216,7 +216,7 @@ export const FirstDays: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('Getting started', { exact: true })).toBeVisible()
     await expect(canvas.queryByText(/below pace/iu)).toBeNull()
-    await expect(headlineOf(canvas, '39 private ratings to 40')).toBeVisible()
+    await expect(headlineOf(canvas, '39 more private ratings to reach 40')).toBeVisible()
     await expect(
       canvas.getByText('29 days left in November. About 2 a day gets you there.'),
     ).toBeVisible()
@@ -232,7 +232,7 @@ export const LastDay: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('Last day of November')).toBeVisible()
-    await expect(headlineOf(canvas, '17 private ratings to 40')).toBeVisible()
+    await expect(headlineOf(canvas, '17 more private ratings to reach 40')).toBeVisible()
     // A steady month is at the number today: the end of the ruler says it, so the stop has no words.
     const ruler = rulerOf(
       canvas,
@@ -283,7 +283,7 @@ export const ChangedToScans: Story = {
   args: { card: read(CARD_CHANGED_TO_SCANS) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(headlineOf(canvas, '17 private ratings to 40')).toBeVisible()
+    await expect(headlineOf(canvas, '17 more private ratings to reach 40')).toBeVisible()
     await expect(rulerOf(canvas, RULER)).toBeVisible()
     await expect(canvas.queryByText(/\bscans\b/u)).toBeNull()
   },
@@ -364,7 +364,7 @@ export const Stopped: Story = {
     await expect(
       canvas.getByText('Stopped on Nov 12. November still counts to Nov 30.'),
     ).toBeVisible()
-    await expect(headlineOf(canvas, '17 private ratings to 40')).toBeVisible()
+    await expect(headlineOf(canvas, '17 more private ratings to reach 40')).toBeVisible()
     await expect(rulerOf(canvas, RULER)).toBeVisible()
   },
 }
@@ -448,4 +448,38 @@ export const LastMonthNotMet: Story = {
 export const RunningOnATablet: Story = {
   ...Running,
   parameters: { viewport: { defaultViewport: 'tablet' } },
+}
+
+/** The title's row under the two cards, and how tall it is drawn. */
+const underTheCards = (canvasElement: HTMLElement) => {
+  const title = within(canvasElement).getByRole('heading', { name: 'Portal goals' })
+  return {
+    title,
+    height: title.parentElement?.getBoundingClientRect().height ?? 0,
+  }
+}
+
+const OVERVIEW = { propertyName: SEAVIEW.name, rating: null }
+
+/**
+ * With the monthly goal alone and nothing to add, no empty part stands under the
+ * cards. The title stays for screen readers and for the links that focus it.
+ */
+export const OnlyTheMonthlyGoal: Story = {
+  args: { overview: OVERVIEW },
+  parameters: { viewport: { defaultViewport: 'desktopManager' } },
+  play: async ({ canvasElement }) => {
+    const { title, height } = underTheCards(canvasElement)
+    await expect(height).toBeLessThanOrEqual(1)
+    title.focus()
+    await expect(title).toHaveFocus()
+  },
+}
+
+export const MonthlyGoalAboveMore: Story = {
+  args: { overview: OVERVIEW, footer: <p>More about portal goals</p> },
+  parameters: { viewport: { defaultViewport: 'desktopManager' } },
+  play: async ({ canvasElement }) => {
+    await expect(underTheCards(canvasElement).height).toBeGreaterThan(1)
+  },
 }

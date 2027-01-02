@@ -19,6 +19,7 @@ import {
   fakeWorld,
   goalOf,
   governed,
+  portal,
   propertyGoal,
   readings,
   type MonthShape,
@@ -53,10 +54,11 @@ async function checkInAt(
   now: Date,
   programs: readonly GoalProgramBundle[] = [runningSinceNovember()],
   counts: readonly RecommendationDayCount[] = NOVEMBER_RATINGS,
+  portals = SEAVIEW_PORTALS,
 ) {
   const { deps } = fakeWorld({
     now,
-    portals: SEAVIEW_PORTALS,
+    portals,
     counts: { days: counts },
     programs,
     figures: { [NOV_1.toISOString()]: governed(36) },
@@ -356,5 +358,63 @@ describe("the card's month-start check-in", () => {
     expect(
       monthlyPortalGoalCheckInOf(gathered.goal, { ...context, change: null }),
     ).toBeNull()
+  })
+})
+
+describe('the check-in after two missed months', () => {
+  const JAN_31 = new Date('2027-01-31T22:00:00.000Z')
+  const JAN_3 = new Date('2027-01-03T10:00:00.000Z')
+  const MISSED = { state: 'eligible', achieved: false } as const
+
+  /** November and December as said, closed and not met unless said; January open. */
+  const byJanuary = (
+    november: Partial<MonthShape> = {},
+    december: Partial<MonthShape> = {},
+  ) =>
+    propertyGoal('monthly', 'portal_rating_count', {
+      status: 'active',
+      months: [
+        { ...NOVEMBER, status: 'closed', evaluation: MISSED, ...november },
+        { start: DEC_1, end: DEC_31, status: 'closed', evaluation: MISSED, ...december },
+        { start: DEC_31, end: JAN_31 },
+      ],
+    })
+
+  const inJanuary = (goal: GoalProgramBundle, portals = SEAVIEW_PORTALS) =>
+    checkInAt(JAN_3, [goal], [], portals)
+
+  it('names no one Portal where several could carry the code', async () => {
+    await expect(inJanuary(byJanuary())).resolves.toMatchObject({
+      month: '2027-01',
+      missedTwice: { printPortalId: null },
+    })
+  })
+
+  it('names the one published Portal', async () => {
+    await expect(
+      inJanuary(byJanuary(), [portal('Reception', '2026-10-09')]),
+    ).resolves.toMatchObject({ missedTwice: { printPortalId: 'portal-reception' } })
+  })
+
+  it('names the shared Portal over a personal one', async () => {
+    await expect(
+      inJanuary(byJanuary(), [
+        portal('Reception', '2026-10-09'),
+        portal('Spa', '2026-10-09', { kind: 'personal' }),
+      ]),
+    ).resolves.toMatchObject({ missedTwice: { printPortalId: 'portal-reception' } })
+  })
+
+  it.each([
+    ['November was met', byJanuary({ evaluation: { ...MISSED, achieved: true } })],
+    ['December is still being counted', byJanuary({}, { status: 'reconciling' })],
+    [
+      'November has no figure',
+      byJanuary({ evaluation: { state: 'unavailable', achieved: null } }),
+    ],
+  ])('says nothing of misses when %s', async (_why, goal) => {
+    const checkIn = await inJanuary(goal)
+    expect(checkIn).not.toBeNull()
+    expect(checkIn).not.toHaveProperty('missedTwice')
   })
 })

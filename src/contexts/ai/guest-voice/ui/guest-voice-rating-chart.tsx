@@ -4,9 +4,9 @@ import type { GuestVoiceRatingMonth } from '../contracts'
 import { TONE_INK, type Tone } from '#/components/ui/tone'
 import { formatLocalDate } from '#/shared/format/format'
 import { cn } from '#/shared/class-names/utils'
-import { partialMonthText } from './guest-voice-check-in-words'
+import { commentReviewsPhrase, partialMonthText } from './guest-voice-check-in-words'
 import { GuestVoiceMonthAxis } from './guest-voice-month-axis'
-import { monthLabel, starsText, reviewsPhrase } from './guest-voice-words'
+import { monthLabel, starsText } from './guest-voice-words'
 
 type RatingChartBodyProps = Readonly<{
   months: readonly GuestVoiceRatingMonth[]
@@ -34,7 +34,7 @@ export function GuestVoiceRatingChart({
   return (
     <figure aria-labelledby={id} className="flex flex-col gap-2 py-2">
       <figcaption id={id} className="text-sm text-muted-foreground">
-        Average stars each month · 1–5 stars
+        Average stars each month, reviews with a comment · 1–5 stars
       </figcaption>
       <div className="flex gap-2">
         <RatingStarsAxis />
@@ -136,6 +136,8 @@ function RatingChartBars({
           )}
           style={{
             opacity: active !== null && index !== selected ? 0.45 : 1,
+            // One star is the bottom of the axis; its bar must still show.
+            minHeight: month.averageStars === null ? undefined : '4px',
             height:
               month.averageStars === null
                 ? 0
@@ -197,7 +199,8 @@ function RatingChartAccessibleMonths({
       {months.map((month) => (
         <li key={month.month}>
           {monthLabel(month.month).long} · {formatLocalDate(month.startLocalDate)} to{' '}
-          {formatLocalDate(month.endLocalDate)}: {reviewsPhrase(month.reviewCount)} ·{' '}
+          {formatLocalDate(month.endLocalDate)}: {commentReviewsPhrase(month.reviewCount)}{' '}
+          ·{' '}
           {month.averageStars === null
             ? 'Not available'
             : `${month.averageStars.toFixed(1)} stars`}

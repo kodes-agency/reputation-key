@@ -22,7 +22,7 @@ const render = (props: Partial<GooglePerformancePeriodControlProps> = {}) =>
     }),
   )
 
-const phonePicker = (html: string, name: 'Time range' | 'Compare with') => {
+const picker = (html: string, name: 'Time range' | 'Compare with') => {
   const start = html.indexOf(`aria-label="${name}:`)
   const end = html.indexOf('</button>', start)
   return html.slice(start, end)
@@ -33,15 +33,11 @@ describe('GooglePerformancePeriodControl', () => {
     expect(render()).toContain('aria-label="Period"')
   })
 
-  it('offers the four whole-week periods and Pick a month, naming 28 days as chosen', () => {
+  it('is one "Time range" button that names 28 days', () => {
     const html = render()
 
-    expect(html).toContain('aria-label="Time range"')
-    for (const label of ['7 days', '28 days', '3 months', '6 months']) {
-      expect(html).toContain(`>${label}<`)
-    }
-    expect(html).toContain('Pick a month')
-    expect(html.match(/role="radio"[^>]*aria-checked="true"/g)).toHaveLength(1)
+    expect(html.match(/aria-label="Time range: 28 days\. Change"/g)).toHaveLength(1)
+    expect(html).not.toContain('role="radiogroup"')
   })
 
   it('names the chosen comparison with its exact dates in the compare select', () => {
@@ -52,24 +48,21 @@ describe('GooglePerformancePeriodControl', () => {
     expect(html).toContain('Oct 5 – Nov 1')
   })
 
-  it('shows the phone pickers with the shown period, the comparison and their dates', () => {
+  it('shows the phone picker with the comparison and its dates', () => {
     const html = render()
 
-    expect(phonePicker(html, 'Time range')).toContain('Time range: 28 days. Change')
-    expect(phonePicker(html, 'Time range')).toContain('Nov 2 – 29')
-    expect(phonePicker(html, 'Compare with')).toContain(
+    expect(picker(html, 'Compare with')).toContain(
       'Compare with: Previous period. Change',
     )
-    expect(phonePicker(html, 'Compare with')).toContain('Oct 5 – Nov 1')
+    expect(picker(html, 'Compare with')).toContain('Oct 5 – Nov 1')
   })
 
   it('names a month and its default comparison with the month before', () => {
     const html = render({ period: '2026-10', compare: 'month_before' })
 
     expect(html).toContain('October 2026')
-    expect(phonePicker(html, 'Compare with')).toContain('The month before')
-    expect(phonePicker(html, 'Compare with')).toContain('Sep 1 – 30')
-    expect(html.match(/role="radio"[^>]*aria-checked="true"/g) ?? []).toHaveLength(0)
+    expect(picker(html, 'Compare with')).toContain('The month before')
+    expect(picker(html, 'Compare with')).toContain('Sep 1 – 30')
   })
 
   it('names a month in progress "so far"', () => {
@@ -80,7 +73,7 @@ describe('GooglePerformancePeriodControl', () => {
     })
 
     expect(html).toContain('November so far')
-    expect(phonePicker(html, 'Compare with')).toContain('Oct 1 – 27')
+    expect(picker(html, 'Compare with')).toContain('Oct 1 – 27')
   })
 
   it('shows nothing loading when nothing is pending', () => {
@@ -91,35 +84,36 @@ describe('GooglePerformancePeriodControl', () => {
     expect(html).not.toContain('aria-busy=')
   })
 
-  it('keeps naming the shown period and spins on the range control when a range was picked', () => {
+  it('keeps naming the shown period and spins on the range button when a range was picked', () => {
     const html = render({ pending: { period: '2026-10', compare: 'month_before' } })
 
-    expect(phonePicker(html, 'Time range')).toContain('Time range: 28 days. Change')
-    expect(phonePicker(html, 'Time range')).toContain('Loading…')
-    expect(phonePicker(html, 'Time range')).toContain('animate-spin')
-    expect(phonePicker(html, 'Compare with')).not.toContain('Loading…')
-    expect(phonePicker(html, 'Compare with')).toContain('Previous period')
+    expect(picker(html, 'Time range')).toContain('Time range: 28 days. Change')
+    expect(picker(html, 'Time range')).toContain('animate-spin')
+    expect(picker(html, 'Time range')).not.toContain('Loading…')
+    expect(picker(html, 'Time range')).not.toContain('lucide-calendar-days')
+    expect(picker(html, 'Compare with')).not.toContain('Loading…')
+    expect(picker(html, 'Compare with')).toContain('Previous period')
     expect(html).toContain('aria-busy="true"')
   })
 
   it('spins on the compare control when only the comparison was picked', () => {
     const html = render({ pending: { period: '28d', compare: 'last_year' } })
 
-    expect(phonePicker(html, 'Compare with')).toContain('Loading…')
-    expect(phonePicker(html, 'Compare with')).toContain('Compare with: Previous period')
-    expect(phonePicker(html, 'Time range')).not.toContain('Loading…')
+    expect(picker(html, 'Compare with')).toContain('Loading…')
+    expect(picker(html, 'Compare with')).toContain('Compare with: Previous period')
+    expect(picker(html, 'Time range')).not.toContain('animate-spin')
   })
 })
 
 describe('GooglePerformancePeriodControl with comparing off', () => {
-  it('shows the Compare switch off and only the period dates', () => {
+  it('shows the Compare switch off and no dates', () => {
     const html = render({ compare: 'off' })
 
     expect(html).toMatch(/role="switch"[^>]*aria-checked="false"/)
     expect(html).toContain('Compare')
     expect(html).not.toContain('Compare with')
     expect(html).not.toContain('Previous period')
-    expect(html).toContain('Nov 2 – 29')
+    expect(html).not.toContain('Nov 2 – 29')
     expect(html).not.toContain('Oct 5 – Nov 1')
   })
 
@@ -127,7 +121,7 @@ describe('GooglePerformancePeriodControl with comparing off', () => {
     const html = render({ compare: 'previous' })
 
     expect(html).toMatch(/role="switch"[^>]*aria-checked="true"/)
-    expect(phonePicker(html, 'Compare with')).toContain('Oct 5 – Nov 1')
+    expect(picker(html, 'Compare with')).toContain('Oct 5 – Nov 1')
   })
 
   it('spins by the switch while it is being turned on or off', () => {

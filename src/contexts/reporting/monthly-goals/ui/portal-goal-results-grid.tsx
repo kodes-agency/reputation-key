@@ -59,8 +59,7 @@ export function ResultsWindow({
 function MonthStatus({ cell }: Readonly<{ cell: Cell }>) {
   if (!cell) return null
   const { verdict } = cell
-  const tone =
-    verdict.kind === 'met' ? 'positive' : verdict.kind === 'missed' ? 'warn' : 'neutral'
+  const tone = verdict.kind === 'met' ? 'positive' : 'neutral'
   return <StatusBadge wrap tone={tone} label={verdict.text} />
 }
 
@@ -82,9 +81,8 @@ function ResultCell({
   return (
     <Button
       type="button"
-      variant="link"
-      size="inline"
-      touch
+      variant="outline"
+      size="cell"
       id={'result-' + cell.id}
       aria-label={label + ', ' + result + ', ' + verdict.text}
       onClick={() => select(cell.id)}
@@ -109,7 +107,7 @@ function ResultCell({
             </>
           )}
         </span>
-        {verdict.kind === 'missed' ? (
+        {verdict.kind !== 'met' ? (
           <span className="text-xs font-normal whitespace-normal text-muted-foreground">
             {verdict.text}
           </span>
@@ -166,7 +164,7 @@ export function PortalGoalResultsGrid({
                 </span>
               </TableHead>
               {visible.map((month, index) => (
-                <TableCell key={month.key} className="px-0 py-2 text-center">
+                <TableCell key={month.key} className="px-0.5 py-2 text-center">
                   <ResultCell
                     cell={row.cells[index] ?? null}
                     label={[row.name, row.measure, month.full].join(', ')}

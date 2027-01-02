@@ -31,13 +31,17 @@ const render = (props: Partial<PeriodControlProps> = {}) =>
   )
 
 describe('PeriodControl', () => {
-  it('is the one "Time range" control with the four presets and Pick a month', () => {
+  it('is one "Time range" button at every width, not a row of segments', () => {
     const html = render()
     expect(html).toContain('aria-label="Period"')
-    expect(html).toContain('aria-label="Time range"')
-    for (const label of ['7 days', '28 days', '3 months', '6 months', 'Pick a month']) {
-      expect(html).toContain(label)
-    }
+    expect(html.match(/aria-label="Time range: 28 days\. Change"/g)).toHaveLength(1)
+    expect(html).not.toContain('role="radiogroup"')
+  })
+
+  it('names both periods in one line while comparing', () => {
+    expect(render()).toContain(
+      '<b class="font-semibold text-foreground">Nov 2 – 29</b> against Oct 5 – Nov 1',
+    )
   })
 
   it('names the comparison it was given with its dates', () => {
@@ -112,12 +116,12 @@ describe('period words under a profile', () => {
 describe('the Compare switch', () => {
   const DEFAULTS = LONG.defaultCompare
 
-  it('is off and shows only the period dates when the comparison is off', () => {
+  it('is off and prints no dates when the comparison is off', () => {
     const html = render({ compare: 'off' })
     expect(html).toMatch(/role="switch"[^>]*aria-checked="false"/)
     expect(html).not.toContain('Compare with')
     expect(html).not.toContain('Previous period')
-    expect(html).toContain('Nov 2 – 29')
+    expect(html).not.toContain('Nov 2 – 29')
   })
 
   it('is on and shows the comparison with its dates when comparing', () => {

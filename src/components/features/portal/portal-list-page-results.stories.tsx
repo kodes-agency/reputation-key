@@ -198,8 +198,10 @@ export const ChangesTheWindow: Story = {
   args: withResults,
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
-    const range = canvas.getByRole('radiogroup', { name: 'Time range' })
-    const options = within(range).getAllByRole('radio')
+    await expect(canvas.queryByRole('radiogroup', { name: 'Time range' })).toBeNull()
+    await userEvent.click(canvas.getByRole('combobox', { name: 'Time range' }))
+    const list = within(await within(document.body).findByRole('listbox'))
+    const options = list.getAllByRole('option')
     await expect(options.map((option) => option.textContent)).toEqual([
       '7 days',
       '28 days',

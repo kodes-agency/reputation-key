@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react'
+import { Children, useId, type ReactNode } from 'react'
 import { SectionTitle } from '#/components/ui/section-title'
 import { TONE_FILL, TONE_INK, type Tone } from '#/components/ui/tone'
 import { cn } from '#/shared/class-names/utils'
@@ -46,15 +46,22 @@ export function CheckInSection({
         {footer}
       </section>
     )
+  // With nothing to show beside it, the answer takes the whole card.
+  // Several conditions that all came out empty arrive as an array, not as nothing.
+  const split = Children.toArray(children).length > 0
   return (
     <section
-      style={{ gridTemplateColumns: '2fr 5fr' }}
+      style={split ? { gridTemplateColumns: '2fr 5fr' } : undefined}
       aria-labelledby={headingId}
-      className="overflow-hidden rounded-xl border bg-card shadow-xs @3xl:grid"
+      className={cn(
+        'overflow-hidden rounded-xl border bg-card shadow-xs',
+        split && '@3xl:grid',
+      )}
     >
       <div
         className={cn(
-          'flex flex-col items-start min-w-0 gap-3 p-4 @3xl:border-r',
+          'flex flex-col items-start min-w-0 gap-3 p-4',
+          split && '@3xl:border-r',
           compact && 'gap-2',
           TONE_FILL[tone],
         )}
@@ -84,7 +91,7 @@ export function CheckInSection({
         {aside}
         {footer}
       </div>
-      {children ? <div className="min-w-0 px-4 py-2">{children}</div> : null}
+      {split ? <div className="min-w-0 px-4 py-2">{children}</div> : null}
     </section>
   )
 }

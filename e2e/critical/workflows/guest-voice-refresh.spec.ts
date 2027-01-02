@@ -278,7 +278,7 @@ test.describe('Critical workflow: Guest voice keeps up with an import', () => {
       await page.goto(bookmark.href)
       await page
         .getByRole('dialog')
-        .getByRole('link', { name: /Open in Reviews Inbox.*1 review/u })
+        .getByRole('link', { name: 'View 1 review in Inbox' })
         .click()
       const row = page
         .getByRole('list', { name: 'Inbox items' })

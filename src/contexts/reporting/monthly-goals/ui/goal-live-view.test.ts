@@ -230,18 +230,16 @@ describe('the live line of a goal with several subjects', () => {
 
   it('counts the subjects below pace on a count', () => {
     expect(goalLiveView(several({ belowPace: 2 }))).toEqual({
-      text: '3 subjects · 2 below pace',
+      text: '3 targets · 2 below pace',
       pace: null,
       bar: null,
     })
-    expect(goalLiveView(several({ belowPace: 1 }))?.text).toBe(
-      '3 subjects · 1 below pace',
-    )
+    expect(goalLiveView(several({ belowPace: 1 }))?.text).toBe('3 targets · 1 below pace')
   })
 
   it('says none are below pace when every subject keeps up', () => {
     expect(goalLiveView(several({ belowPace: 0 }))?.text).toBe(
-      '3 subjects · none below pace',
+      '3 targets · none below pace',
     )
   })
 
@@ -252,15 +250,15 @@ describe('the live line of a goal with several subjects', () => {
     }
   })
 
-  it('says only the subjects when nothing was judged: an average, an early month', () => {
+  it('says only the targets when nothing was judged: an average, an early month', () => {
     expect(goalLiveView(several({ belowPace: null }))).toEqual({
-      text: '3 subjects',
+      text: '3 targets',
       pace: null,
       bar: null,
     })
     expect(
       goalLiveView(several({ metric: 'portal_rating_average', belowPace: null }))?.text,
-    ).toBe('3 subjects')
+    ).toBe('3 targets')
   })
 })
 
