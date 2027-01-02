@@ -54,6 +54,17 @@ export function workspaceProperty<T extends { id: string }>(
   return properties.find((p) => p.id === previous)
 }
 
+/**
+ * The property the top bar names: undefined over all of them, and null, no name at
+ * all, on the import, which is about properties that are not here yet.
+ */
+export function barPropertyName(
+  pathname: string,
+  inView: Readonly<{ name: string }> | undefined,
+): string | null | undefined {
+  return pathname.includes('/import-google') ? null : inView?.name
+}
+
 export function useWorkspaceProperty<T extends { id: string }>(
   properties: readonly T[],
   removed?: readonly T[],

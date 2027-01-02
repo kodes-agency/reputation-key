@@ -305,6 +305,7 @@ describe('getInboxPropertyCountsFn', () => {
       queue: 'feedback',
       total: 3,
       byProperty: { [property.id]: 2, [second.id]: 1 },
+      replyStages: true,
     })
   })
 
@@ -322,6 +323,7 @@ describe('getInboxPropertyCountsFn', () => {
       queue: 'feedback',
       total: 1,
       byProperty: { [property.id]: 1 },
+      replyStages: true,
     })
   })
 
@@ -369,7 +371,12 @@ describe('getInboxPropertyCountsFn', () => {
       getInboxPropertyCountsFn({ data: { queue: 'feedback' } }),
     )
 
-    expect(counts).toEqual({ queue: 'feedback', total: 0, byProperty: {} })
+    expect(counts).toEqual({
+      queue: 'feedback',
+      total: 0,
+      byProperty: {},
+      replyStages: true,
+    })
   })
 
   it('admits only a known queue at the boundary', async () => {

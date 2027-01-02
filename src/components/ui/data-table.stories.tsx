@@ -33,7 +33,7 @@ const PEOPLE = [
   { id: 'c', name: 'Iris Okafor', email: 'iris@harborline.example', role: 'Viewer' },
 ] as const
 
-type Layout = 'rows' | 'cards' | 'scroll'
+type Layout = 'rows' | 'cards'
 
 function People({
   layout = 'rows',
@@ -43,9 +43,7 @@ function People({
   const table =
     layout === 'cards'
       ? ({ layout, from: '4xl' } as const)
-      : layout === 'scroll'
-        ? ({ layout } as const)
-        : ({ layout, from: '3xl' } as const)
+      : ({ layout, from: '3xl' } as const)
   return (
     <DataTable label="Members" busy={busy} {...table}>
       <DataTableHeader>
@@ -136,6 +134,31 @@ export const Wide: Story = {
   },
 }
 
+/** More words than its column has room for: the keyboard can reach the scroller. */
+export const WiderThanItsColumn: Story = {
+  render: () => (
+    <Column width="56rem">
+      <DataTable label="Members" from="3xl">
+        <DataTableBody>
+          <DataTableRow>
+            {PEOPLE.map((person) => (
+              <DataTableCell key={person.id}>
+                {`${person.name}, ${person.email} `.repeat(3)}
+              </DataTableCell>
+            ))}
+          </DataTableRow>
+        </DataTableBody>
+      </DataTable>
+    </Column>
+  ),
+  play: ({ canvasElement }) =>
+    waitFor(() =>
+      expect(
+        canvasElement.querySelector('[data-slot="table-container"]'),
+      ).toHaveAttribute('tabindex', '0'),
+    ),
+}
+
 /** A list whose rows are cards of their own below the width, framed only as a table. */
 export const Cards: Story = {
   render: () => (
@@ -151,27 +174,6 @@ export const CardsNarrow: Story = {
       <People layout="cards" />
     </Column>
   ),
-}
-
-/** A table that is wide by nature keeps the frame and the header, and scrolls sideways. */
-export const Scroll: Story = {
-  render: () => (
-    <Column width="22rem">
-      <People layout="scroll" />
-    </Column>
-  ),
-  play: async ({ canvasElement }) => {
-    // It is always a table: the header is there at every width.
-    expect(
-      within(canvasElement).getByRole('columnheader', { name: 'Email' }),
-    ).toBeInTheDocument()
-    // It scrolls, so the keyboard can reach the scroller.
-    await waitFor(() =>
-      expect(
-        canvasElement.querySelector('[data-slot="table-container"]'),
-      ).toHaveAttribute('tabindex', '0'),
-    )
-  },
 }
 
 /** A refetch says the table is busy; the figures shown are the previous window's. */

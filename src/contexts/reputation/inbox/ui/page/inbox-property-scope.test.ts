@@ -84,6 +84,7 @@ describe('scopeCount', () => {
     queue: 'reply' as const,
     total: 23,
     byProperty: { elegance: 12, rila: 8, blackSea: 3 },
+    replyStages: true,
   }
 
   it('reads the organization total for All properties', () => {

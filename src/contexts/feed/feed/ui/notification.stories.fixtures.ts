@@ -26,6 +26,7 @@ import {
   type NotificationType,
   type NotificationView,
 } from '#/contexts/feed/public-api'
+import type { InboxPropertyCounts } from '#/contexts/reputation/public-api'
 import { notificationId, organizationId, propertyId, userId } from '#/shared/domain/ids'
 import type { NotificationUserSettings } from '#/contexts/feed/public-api'
 import type { NotificationServerFns } from './types'
@@ -207,6 +208,12 @@ export function notificationFeedHeadFixture(
   }
 }
 
+/** The reviews the Inbox lists under Needs reply, in all and by property. */
+export const needsReplyCountsFixture = (
+  total = 0,
+  byProperty: InboxPropertyCounts['byProperty'] = {},
+): InboxPropertyCounts => ({ queue: 'reply', total, byProperty, replyStages: true })
+
 /**
  * A `NotificationServerFns` bundle for stories.
  *
@@ -241,6 +248,7 @@ export function makeNotificationFns(
     getUserSettings: stub(
       notificationUserSettingsFixture,
     ) as NotificationServerFns['getUserSettings'],
+    getInboxPropertyCounts: async () => needsReplyCountsFixture(),
   }
   return { ...base, ...overrides }
 }

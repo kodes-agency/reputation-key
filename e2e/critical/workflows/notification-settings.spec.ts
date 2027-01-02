@@ -123,9 +123,6 @@ test('personal defaults preserve a bell mute until the manager confirms it, sepa
     await expect(
       page.getByRole('heading', { name: 'Notifications', exact: true }),
     ).toBeVisible()
-    await expect(
-      page.getByText('Reading a notification leaves the task open.'),
-    ).toBeVisible()
   } finally {
     await dbQuery(
       'DELETE FROM notification_preferences WHERE user_id=$1 AND organization_id=$2',

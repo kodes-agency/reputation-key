@@ -67,7 +67,7 @@ function ProfileSettings() {
   const updateProfile = useActionMutation(updateProfileFn, {
     successMessage: 'Profile saved',
     // Two Query caches hold the name as well: the member list, which Members, Inbox,
-    // Portals and Goals name a member from, and the invitations' "Invited by". Neither
+    // Portals and Goals name a member from, and the invitations ("Sent … by …"). Neither
     // is on screen here, so this asks the server for nothing: the next page to show them
     // reads again, where it would have drawn the old name for the rest of its 30 seconds.
     invalidateKeys: [identityKeys.members(), identityKeys.organizationInvitations()],

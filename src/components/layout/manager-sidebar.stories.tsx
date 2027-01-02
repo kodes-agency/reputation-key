@@ -3,8 +3,8 @@
 // it for PropertyManager+ via hasRole), but it is stateful: usePropertyId()
 // resolves the active property from the URL (a /properties/$id segment OR a
 // ?propertyId= search param) and useActiveSection() highlights the matching
-// nav entry. With no property selected, the property-scoped entries render
-// disabled, Reviews opens the organization-wide Inbox, and the switcher shows
+// nav entry. With no property selected, the property-scoped entries ask which
+// property, Reviews opens the organization-wide Inbox, and the switcher shows
 // the "Select property" prompt.
 //
 // To exercise the property-selected state we park the memory router on
@@ -31,8 +31,10 @@ import {
   oneRemovedProperty,
   organizationName,
   properties,
+  unknownId,
   withRoleAt,
 } from '../../../.storybook/manager-sidebar-story-kit'
+import { appLocationStore } from './shell-continuity'
 
 // A count of its own, cast as the one in the kit is.
 const lastVisitCountWithBadge = (async () => 5) as unknown as typeof getLastVisitCountFn
@@ -131,7 +133,7 @@ export const RemovedPropertySettings: Story = {
   },
 }
 
-/** No property in the URL: the switcher prompts for one and Overview is inert. */
+/** No property in the URL: the switcher prompts for one. */
 async function expectNoPropertyChrome(canvasElement: HTMLElement) {
   const canvas = within(canvasElement)
   expect(await canvas.findByText(/^select property$/i)).toBeInTheDocument()
@@ -139,8 +141,30 @@ async function expectNoPropertyChrome(canvasElement: HTMLElement) {
   return canvas
 }
 
+const PROPERTY_ROWS = [
+  'Overview',
+  'Customer voice',
+  'Ratings',
+  'Google profile',
+  'Goals',
+  'Team',
+]
+
+/** Every row that needs a property opens the same question, and Escape leaves it. */
+async function expectRowsAskWhichProperty(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement)
+  const page = within(canvasElement.ownerDocument.body)
+  for (const name of PROPERTY_ROWS) {
+    await userEvent.click(await canvas.findByRole('button', { name }))
+    const question = await page.findByRole('dialog', { name: 'Which property?' })
+    expect(within(question).getAllByRole('option')).toHaveLength(properties.length)
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(question).not.toBeInTheDocument())
+  }
+}
+
 // Landed without a property in the URL (e.g. on /properties index) → switcher
-// shows "Select property", the property-scoped entries are disabled, and
+// shows "Select property", the property-scoped entries ask which property, and
 // Reviews opens the Inbox at the only scope there is: All properties.
 export const NoPropertySelected: Story = {
   args: { properties, organizationName, getLastVisitCount: lastVisitCountZero },
@@ -155,11 +179,12 @@ export const NoPropertySelected: Story = {
       'href',
       '/portals',
     )
+    await expectRowsAskWhichProperty(canvasElement)
   },
 }
 
 // The All properties page has no property id by design. Portals is the active
-// entry and links to itself; the entries that need one stay disabled. The tile
+// entry and links to itself; the entries that need one ask which. The tile
 // names the Organization with "All properties" under it (board 10).
 export const PortalsAllProperties: Story = {
   args: { properties, organizationName, getLastVisitCount: lastVisitCountZero },
@@ -182,6 +207,7 @@ export const PortalsAllProperties: Story = {
     ).not.toHaveAttribute('data-active', 'true')
     expect(canvas.queryByRole('link', { name: /^team$/i })).toBeNull()
     expect(canvas.queryByRole('link', { name: /^goals$/i })).toBeNull()
+    await expectRowsAskWhichProperty(canvasElement)
 
     // The scope in view is marked, and the property list stays one click away.
     await userEvent.click(canvas.getByRole('button', { name: /all properties/i }))
@@ -240,12 +266,36 @@ export const DashboardReachAllProperties: Story = {
   },
 }
 
-// No properties at all (new account) → switcher prompt + fully disabled nav.
+// No properties at all (new account) → switcher prompt + fully disabled nav, where each
+// row says why: to the mouse, and to the keyboard, which stops there as well.
 export const EmptyProperties: Story = {
   args: { properties: [], organizationName, getLastVisitCount: lastVisitCountZero },
-  decorators: [withRole('PropertyManager')],
-  play: ({ canvasElement }) =>
-    expectNoPropertyChrome(canvasElement).then(() => undefined),
+  decorators: [withRole('AccountAdmin')],
+  play: async ({ canvasElement }) => {
+    const canvas = await expectNoPropertyChrome(canvasElement)
+    const page = within(canvasElement.ownerDocument.body)
+    for (const name of PROPERTY_ROWS)
+      expect(canvas.getByRole('button', { name })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      )
+    const overview = canvas.getByRole('button', { name: 'Overview' })
+    await userEvent.hover(overview)
+    const reason = await page.findByRole('tooltip')
+    expect(reason).toHaveTextContent('Import a property first')
+    await waitFor(() =>
+      expect(reason.closest('[data-slot=tooltip-content]')).toBeVisible(),
+    )
+    await userEvent.unhover(overview)
+    await waitFor(() => expect(page.queryByRole('tooltip')).toBeNull())
+
+    canvas.getByRole('button', { name: 'Find a page or property' }).focus()
+    await userEvent.tab()
+    expect(overview).toHaveFocus()
+    await waitFor(() => expect(overview).toHaveAccessibleDescription(/Import a property/))
+    await userEvent.keyboard('{Enter}')
+    expect(page.queryByRole('dialog')).toBeNull()
+  },
 }
 
 // The organization-wide inbox has no property id by design. The app tile names
@@ -408,6 +458,51 @@ export const OneCurrentPage: Story = {
         .getAllByRole('link')
         .filter((link) => link.getAttribute('data-active') === 'true'),
     ).toEqual([reviews])
+  },
+}
+
+/** What the menu says is the page on screen. */
+async function currentRows(canvasElement: HTMLElement) {
+  const nav = await within(canvasElement).findByRole('navigation', {
+    name: 'Primary navigation',
+  })
+  await within(nav).findByRole('link', { name: 'Team' })
+  return within(nav)
+    .queryAllByRole('link', { current: 'page' })
+    .map((row) => row.textContent)
+}
+
+// Opened from All properties, Members has no property in view. Team opens the only
+// property there is, so the page on screen belongs to Settings, as the top bar says.
+export const MembersFromAllPropertiesWithOneProperty: Story = {
+  args: oneProperty,
+  decorators: [withRoleAt('AccountAdmin', '/settings/members')],
+  beforeEach: () => {
+    appLocationStore.remember({ pathname: '/properties', search: {} }, 'manager:avela')
+    return () => appLocationStore.remember({ pathname: '/', search: {} })
+  },
+  play: async ({ canvasElement }) => {
+    expect(await currentRows(canvasElement)).toEqual(['Settings'])
+  },
+}
+
+export const MembersOfSeveralProperties: Story = {
+  args: { properties, organizationName, getLastVisitCount: lastVisitCountZero },
+  decorators: [withRoleAt('AccountAdmin', '/settings/members')],
+  play: async ({ canvasElement }) => {
+    expect(await currentRows(canvasElement)).toEqual(['Team'])
+  },
+}
+
+// An address of a property that is not there: Customer voice opens the one there is.
+export const UnknownPropertyWithOneProperty: Story = {
+  args: oneProperty,
+  decorators: [withRoleAt('AccountAdmin', `/properties/${unknownId}/guests`)],
+  play: async ({ canvasElement }) => {
+    expect(await currentRows(canvasElement)).toEqual([])
+    expect(
+      within(canvasElement).getByRole('link', { name: 'Customer voice' }),
+    ).toHaveAttribute('href', `/properties/${acmeHotelId}/guests`)
   },
 }
 

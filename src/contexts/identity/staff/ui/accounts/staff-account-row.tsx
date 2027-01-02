@@ -4,11 +4,12 @@ import { Checkbox } from '#/components/ui/checkbox'
 import { OwnerDisc } from '#/components/ui/owner-disc'
 import { personInitials } from '#/components/ui/person-initials'
 import { DataTableRow, DataTableCell } from '#/components/ui/data-table'
+import { cn } from '#/shared/class-names/utils'
 import type { PortalResultsPortalRow } from '#/contexts/reporting/public-api'
 import { staffAccessLine, type StaffMember } from './staff-account-view'
 import { staffProblem } from './staff-batch'
 import {
-  staffNoScansLately,
+  staffQuietWords,
   staffLastScanWords,
   staffDaysSince,
 } from './staff-no-scans-lately'
@@ -37,18 +38,11 @@ export function StaffAccountRow({
   onSelect: () => void
   onOpen: () => void
 }>) {
-  const lastScan =
-    zone && figures?.kpis.scans.evidence.state === 'ready'
-      ? staffLastScanWords(staffDaysSince(figures.lastScanAt, now, zone))
-      : null
-  const quiet =
-    zone &&
-    figures?.kpis.scans.evidence.state === 'ready' &&
-    staffNoScansLately({ ...member, lastScanAt: figures.lastScanAt, now, timeZone: zone })
   return (
     <DataTableRow key={member.participationId} tracks={2}>
       {selectable ? (
-        <DataTableCell className="col-start-2 row-start-1 self-center @4xl:table-cell @4xl:p-3">
+        // On a card the name spans both columns, so the box stands over its free end.
+        <DataTableCell className="z-10 col-start-2 row-start-1 self-center justify-self-end @4xl:table-cell @4xl:p-3">
           <Checkbox
             aria-label={`Select ${member.displayName}`}
             checked={selected}
@@ -56,7 +50,12 @@ export function StaffAccountRow({
           />
         </DataTableCell>
       ) : null}
-      <DataTableCell className="col-start-1 row-start-1 @4xl:table-cell @4xl:p-3">
+      <DataTableCell
+        className={cn(
+          'col-span-2 col-start-1 row-start-1 whitespace-normal @4xl:table-cell @4xl:p-3',
+          selectable && '@max-4xl:pr-8',
+        )}
+      >
         <div className="flex min-w-0 items-center gap-2">
           <OwnerDisc
             size="person"
@@ -65,7 +64,7 @@ export function StaffAccountRow({
             tone="neutral"
           />
           <div className="min-w-0">
-            <Button variant="row-name" size="inline" touch onClick={onOpen}>
+            <Button variant="row-name" size="inline" onClick={onOpen}>
               {member.displayName}
             </Button>
             {alsoManager ? (
@@ -77,28 +76,81 @@ export function StaffAccountRow({
           </div>
         </div>
       </DataTableCell>
-      <DataTableCell className="col-span-2 text-sm text-muted-foreground @4xl:table-cell @4xl:p-3">
+      <DataTableCell
+        className={cn(
+          'col-span-2 text-sm wrap-break-word text-muted-foreground @max-4xl:whitespace-normal @4xl:table-cell @4xl:p-3',
+          !member.group && '@max-4xl:hidden',
+        )}
+      >
         {member.group?.name ?? 'No group'}
       </DataTableCell>
-      <DataTableCell className="col-span-2 text-sm @4xl:table-cell @4xl:p-3">
-        <p>{staffAccessLine(member.access)}</p>
-        <StaffInvitationRepair member={member} />
-        {actions}
-        {member.code ? <p className="text-sm">{staffProblem(member.code)}</p> : null}
-      </DataTableCell>
-      <DataTableCell className="col-span-2 text-sm @4xl:table-cell @4xl:p-3">
+      <StaffAccessCell member={member} actions={actions} />
+      <DataTableCell className="col-start-1 text-sm @max-4xl:whitespace-normal @4xl:table-cell @4xl:p-3">
         <span className="font-mono">{figures?.kpis.scans.value ?? '—'}</span>
         <span className="@4xl:hidden"> scans this month</span>
       </DataTableCell>
-      <DataTableCell className="col-span-2 text-sm @4xl:table-cell @4xl:p-3">
+      <DataTableCell className="col-start-2 text-sm @4xl:table-cell @4xl:p-3">
         <span className="tabular-nums">{figures?.kpis.ratings.value ?? '—'}</span>
         <span className="@4xl:hidden"> ratings this month</span>
       </DataTableCell>
       <DataTableCell className="col-span-2 text-sm @4xl:table-cell @4xl:p-3">
-        <span className="@4xl:hidden">Last scan </span>
-        {lastScan ?? '—'}
-        {quiet ? <p className="text-xs text-warn">No scans lately</p> : null}
+        <LastScan member={member} figures={figures} zone={zone} now={now} />
       </DataTableCell>
     </DataTableRow>
+  )
+}
+
+/**
+ * A card leaves out that someone signed in, and the whole cell when it then holds nothing:
+ * `actions` can be an element that draws no button, so the button itself is what counts.
+ */
+function StaffAccessCell({
+  member,
+  actions,
+}: Readonly<{ member: StaffMember; actions?: ReactNode }>) {
+  const signedIn = member.access === 'active'
+  return (
+    <DataTableCell
+      className={cn(
+        'col-span-2 text-sm @max-4xl:whitespace-normal @4xl:table-cell @4xl:p-3',
+        signedIn && !member.code && '@max-4xl:not-has-[button]:hidden',
+      )}
+    >
+      <p className={cn(signedIn && '@max-4xl:hidden')}>
+        {staffAccessLine(member.access)}
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <StaffInvitationRepair member={member} />
+        {actions}
+      </div>
+      {member.code ? <p className="text-sm">{staffProblem(member.code)}</p> : null}
+    </DataTableCell>
+  )
+}
+
+/** When the code was last scanned, or the one warning for a person who has gone quiet. */
+function LastScan({
+  member,
+  figures,
+  zone,
+  now,
+}: Readonly<{
+  member: StaffMember
+  figures?: PortalResultsPortalRow
+  zone?: string
+  now: Date
+}>) {
+  let words: string | null = null
+  if (zone && figures?.kpis.scans.evidence.state === 'ready') {
+    const { lastScanAt } = figures
+    const quiet = staffQuietWords({ ...member, lastScanAt, now, timeZone: zone })
+    if (quiet) return <p className="text-warn">{quiet}</p>
+    words = staffLastScanWords(staffDaysSince(lastScanAt, now, zone))
+  }
+  return (
+    <>
+      <span className="@4xl:hidden">Last scan </span>
+      {words ?? '—'}
+    </>
   )
 }

@@ -49,6 +49,12 @@ function makeNotificationFns(count: number): NotificationServerFns {
     restore: inert<'restore'>(null),
     undoMuteCategory: inert<'undoMuteCategory'>(undefined),
     getUserSettings: inert<'getUserSettings'>(null),
+    getInboxPropertyCounts: async () => ({
+      queue: 'reply',
+      total: 0,
+      byProperty: {},
+      replyStages: true,
+    }),
   }
 }
 
@@ -310,18 +316,21 @@ export const UnseenProductUpdatesInTheMenu: Story = {
 }
 
 /** What the shell hands the bar; a phone never shows the computer title. */
-function phoneWorkspace(phone: {
-  title: string
-  group?: string
-  back: { to: string; label: string } | null
-}) {
+function phoneWorkspace(
+  phone: {
+    title: string
+    group?: string
+    back: { to: string; label: string } | null
+  },
+  propertyName: string | null = 'Hotel Aurora',
+) {
   return {
     user,
     notificationFns: makeNotificationFns(0),
     workspace: {
       mayReport: false,
       propertyCount: 2,
-      propertyName: 'Hotel Aurora',
+      propertyName,
       title: 'Settings',
       feedbackTrigger: { current: null },
       phone: { group: undefined, ...phone },
@@ -394,5 +403,28 @@ export const PhoneWithoutParent: Story = {
     expect(await canvas.findByRole('button', { name: /toggle sidebar/i })).toBeVisible()
     expect(canvas.getByText('Ratings')).toBeVisible()
     expect(canvas.queryByRole('link', { name: /^Back to/ })).toBeNull()
+  },
+}
+
+// The Google import is about properties that are not in the app yet: neither a
+// property nor "All properties" is true there, so the bar holds the title alone.
+export const WithoutPropertyLine: Story = {
+  args: phoneWorkspace({ title: 'Import from Google', back: null }, null),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByText('Settings')).toBeVisible()
+    expect(canvas.queryByText('All properties')).toBeNull()
+    const words = canvas.getByText('Settings').parentElement
+    expect(words).toHaveTextContent(/^Import from GoogleSettings$/)
+  },
+}
+
+export const PhoneWithoutPropertyLine: Story = {
+  ...WithoutPropertyLine,
+  parameters: PHONE,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByText('Import from Google')).toBeVisible()
+    expect(canvas.queryByText('All properties')).toBeNull()
   },
 }

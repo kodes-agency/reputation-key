@@ -8,6 +8,7 @@ import {
   makeNotification,
   makeNotificationFns,
   makeStatefulNotificationFns,
+  needsReplyCountsFixture,
   notificationFeedHeadFixture,
   notificationFixtures,
   notificationUserSettingsFixture,
@@ -96,6 +97,22 @@ async function filterLinks(canvas: ReturnType<typeof within>) {
   return filters
 }
 
+/** "Dismiss all", which acts on every notification: the All tab alone offers it. */
+const dismissAllButton = (canvas: ReturnType<typeof within>) =>
+  canvas.queryByRole('button', { name: 'Dismiss all' })
+
+/** The line about reviews that need a reply, where the page draws it. */
+const replyLink = (canvas: ReturnType<typeof within>) =>
+  canvas.queryByRole('link', { name: /needs? a reply$/ })
+
+/** With no bulk action beside them, the tabs' line is as wide as the list. */
+const expectFullWidthTabs = (canvas: ReturnType<typeof within>) => {
+  const right = (element: HTMLElement) => element.getBoundingClientRect().right
+  expect(
+    right(canvas.getByRole('navigation', { name: 'Filter notifications' })),
+  ).toBeCloseTo(right(canvas.getByRole('group', { name: 'Notification list' })), 0)
+}
+
 /** The ids a group lists, in order. */
 const idsIn = (group: HTMLElement) =>
   within(group)
@@ -113,6 +130,7 @@ export const Default: Story = {
     expect(canvas.getAllByRole('heading', { level: 2 }).length).toBeGreaterThan(0)
     expect(canvas.getAllByText('Riverside Hotel')).toHaveLength(2)
     expect(canvas.getAllByText('Harbour View Suites')).toHaveLength(1)
+    expect(dismissAllButton(canvas)).toBeEnabled()
     for (const notification of notificationFixtures) {
       expect(canvasElement.textContent).not.toContain(notification.propertyId)
       expect(canvasElement.textContent).not.toContain(notification.resourceId)
@@ -129,11 +147,9 @@ export const FiltersAreLinks: Story = {
   args: { filter: 'updates' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    expect(canvas.getByRole('link', { name: 'My notifications' })).toHaveAttribute(
-      'href',
-      '/settings/notifications',
-    )
-    expect(canvas.getByText('Reading a notification leaves the task open.')).toBeVisible()
+    expect(
+      canvas.getByRole('link', { name: 'My notification settings' }),
+    ).toHaveAttribute('href', '/settings/notifications')
     expect(canvas.queryByRole('tablist')).toBeNull()
     const filters = await filterLinks(canvas)
     expect(filters.getByRole('link', { name: 'Updates' })).toHaveAttribute(
@@ -239,6 +255,7 @@ export const NeedsYouByDefault: Story = {
     for (const row of within(group).getAllByRole('listitem')) {
       expect(row).toHaveAttribute('data-notification-state', 'unread')
     }
+    expect(dismissAllButton(canvas)).toBeNull()
   },
 }
 
@@ -310,10 +327,11 @@ export const UpdatesGroupByDay: Story = {
     expect(idsUnder('Yesterday')).toEqual([dayFeed[2]!.id])
     expect(idsUnder('Earlier this week')).toEqual([dayFeed[3]!.id])
     expect(idsUnder('Older')).toEqual([dayFeed[4]!.id])
+    expect(dismissAllButton(canvas)).toBeNull()
   },
 }
 
-/** When nothing waits on the reader, Needs you says so; the updates are a tab away. */
+/** With no notice for the reader, Needs you says only that; the updates are a tab away. */
 export const NothingNeedsYou: Story = {
   args: {
     filter: 'needs_you',
@@ -321,10 +339,84 @@ export const NothingNeedsYou: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    expect(await canvas.findByText('Nothing needs you right now')).toBeInTheDocument()
+    expect(await canvas.findByText('No new notices need you')).toBeInTheDocument()
     expect(rowsIn(canvas)).toHaveLength(0)
     expect(canvas.queryByRole('button', { name: /mark all read/i })).toBeNull()
     expect(canvas.getByRole('link', { name: 'Updates' })).toBeInTheDocument()
+    expect(replyLink(canvas)).toBeNull()
+    expectFullWidthTabs(canvas)
+  },
+}
+
+const noNotices = (
+  getInboxPropertyCounts: NotificationServerFns['getInboxPropertyCounts'],
+) => makeNotificationFns({ getInboxPropertyCounts })
+
+/**
+ * No notice is not no work: the reviews that need a reply are counted by the
+ * Inbox, and the empty list names them and opens that queue.
+ */
+export const EmptyNeedsYouNamesTheReplies: Story = {
+  args: {
+    filter: 'needs_you',
+    notificationFns: noNotices(async () => needsReplyCountsFixture(292)),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(
+      await canvas.findByRole('link', { name: '292 reviews need a reply' }),
+    ).toHaveAttribute('href', '/inbox?queue=reply')
+    expect(canvas.getByText('No new notices need you')).toBeVisible()
+  },
+}
+
+export const EmptyNeedsYouNamesOneReply: Story = {
+  args: {
+    filter: 'needs_you',
+    notificationFns: noNotices(async () => needsReplyCountsFixture(1)),
+  },
+  play: async ({ canvasElement }) => {
+    expect(
+      await within(canvasElement).findByRole('link', { name: '1 review needs a reply' }),
+    ).toBeVisible()
+  },
+}
+
+const refusedCount = fn(async () => {
+  throw new Error('The Inbox could not be read')
+})
+
+/** A count that fails, or is refused, is not news about notices: no link, no error. */
+export const FailedReplyCountSaysNothing: Story = {
+  args: { filter: 'needs_you', notificationFns: noNotices(refusedCount) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByText('No new notices need you')).toBeVisible()
+    await waitFor(() => expect(refusedCount).toHaveBeenCalled())
+    await waitFor(() =>
+      expect(refusedCount.mock.settledResults.at(-1)?.type).toBe('rejected'),
+    )
+    expect(replyLink(canvas)).toBeNull()
+    expect(canvas.queryByRole('button', { name: 'Try again' })).toBeNull()
+  },
+}
+
+const uncalledCount = fn(async () => needsReplyCountsFixture(292))
+
+/** The Inbox is counted for an empty Needs you list only, never under rows. */
+export const RowsNeedNoReplyCount: Story = {
+  args: {
+    filter: 'needs_you',
+    notificationFns: makeStatefulNotificationFns(notificationFixtures, {
+      getInboxPropertyCounts: uncalledCount,
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    uncalledCount.mockClear()
+    const canvas = within(canvasElement)
+    await waitFor(() => expect(rowsIn(canvas)).toHaveLength(needsYouCount))
+    expect(uncalledCount).not.toHaveBeenCalled()
+    expect(replyLink(canvas)).toBeNull()
   },
 }
 
@@ -384,7 +476,7 @@ export const DismissAllRequiresConfirmation: Story = {
     )
     await userEvent.click(dialog.getByRole('button', { name: 'Dismiss all' }))
     await waitFor(() => {
-      expect(within(canvasElement).getByText(/you're all caught up/i)).toBeInTheDocument()
+      expect(within(canvasElement).getByText('No new notices')).toBeInTheDocument()
     })
   },
 }
@@ -409,12 +501,13 @@ export const Empty: Story = {
   args: { notificationFns: makeNotificationFns() },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    expect(await canvas.findByText(/you're all caught up/i)).toBeInTheDocument()
-    // Nothing to mark is not offered. "Dismiss all" stays: it dismisses every
-    // notification, not this tab's, so an empty tab (Needs you, most mornings)
-    // does not decide it; its confirmation says what it covers.
+    expect(await canvas.findByText('No new notices')).toBeInTheDocument()
+    // With nothing to mark and nothing to dismiss, neither is offered.
     expect(canvas.queryByRole('button', { name: /mark all read/i })).toBeNull()
-    expect(canvas.getByRole('button', { name: /dismiss all/i })).toBeEnabled()
+    expect(dismissAllButton(canvas)).toBeNull()
+    expectFullWidthTabs(canvas)
+    // The Inbox's replies are the Needs you tab's to name.
+    expect(replyLink(canvas)).toBeNull()
   },
 }
 
@@ -485,7 +578,7 @@ export const BellHistoryFollowsThePage: Story = {
     const reopened = await findOpenBellPopover()
     await reopened.findByRole('heading', { name: 'Updates' })
     expect(reopened.queryByRole('heading', { name: 'Needs you' })).toBeNull()
-    expect(reopened.getByText('Nothing needs you right now')).toBeInTheDocument()
+    expect(reopened.getByText('No new notices need you')).toBeInTheDocument()
     // No row still tells a screen reader it is unread.
     expect(reopened.queryAllByRole('link', { name: /, unread$/ })).toHaveLength(0)
   },
@@ -545,7 +638,7 @@ export const MarkAllReadFollowsTheTab: Story = {
       expect(canvas.queryByRole('button', { name: /mark all read/i })).toBeNull(),
     )
     // Read now, they no longer wait on the reader.
-    expect(await canvas.findByText('Nothing needs you right now')).toBeInTheDocument()
+    expect(await canvas.findByText('No new notices need you')).toBeInTheDocument()
 
     await userEvent.click(canvas.getByRole('link', { name: 'Updates' }))
     await waitFor(() =>
@@ -678,6 +771,29 @@ export const FiltersToOneProperty: Story = {
     expect(onPropertyChange).toHaveBeenCalledWith(null)
     // The whole feed again, the Organization notice included.
     await waitFor(() => expect(rowsIn(canvas)).toHaveLength(3))
+  },
+}
+
+/** Under the filter the line counts, and opens, that Property's reviews only. */
+export const EmptyPropertyNamesItsOwnReplies: Story = {
+  args: {
+    filter: 'needs_you',
+    properties: PROPERTIES,
+    propertyId: RIVERSIDE,
+    notificationFns: noNotices(async () =>
+      needsReplyCountsFixture(292, { [HARBOUR]: 280, [RIVERSIDE]: 12 }),
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const link = await within(canvasElement).findByRole('link', {
+      name: '12 reviews need a reply',
+    })
+    const href = new URL(link.getAttribute('href') ?? '', 'https://repkey.test')
+    expect(href.pathname).toBe('/inbox')
+    expect(Object.fromEntries(href.searchParams)).toEqual({
+      queue: 'reply',
+      propertyId: RIVERSIDE,
+    })
   },
 }
 

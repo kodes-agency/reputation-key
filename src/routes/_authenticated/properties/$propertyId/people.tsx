@@ -39,6 +39,7 @@ import {
   ReplaceInvitationDialog,
 } from '#/contexts/identity/members/ui/invite-member-form'
 import { propertyIdsByUser } from '#/contexts/identity/members/ui/member-rows'
+import { roleLabel } from '#/contexts/identity/members/ui/role-utils'
 import { MemberAccessContainer } from '#/routes/_authenticated/settings/-member-access-container'
 import { partitionWorkspaceProperties } from '#/contexts/property/lifecycle/ui/property-workspace'
 import { ReviewAlerts } from './-review-alerts'
@@ -167,7 +168,7 @@ function useTeamAccess(propertyId: string) {
 
 const inviteTitle: Record<BetaInteractiveRole, string> = {
   PropertyManager: 'Add a manager',
-  AccountAdmin: 'Add an account admin',
+  AccountAdmin: `Add an ${roleLabel('AccountAdmin')}`,
 }
 
 function useTeamEditors(

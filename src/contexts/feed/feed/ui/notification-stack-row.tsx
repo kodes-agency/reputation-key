@@ -73,9 +73,13 @@ export function NotificationStackRow({
         }}
         className="flex min-w-0 flex-1 gap-3 rounded-lg py-2.5 pl-3 outline-none max-md:min-h-(--control-touch) focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
-        <span aria-hidden="true" className="relative mt-0.5 flex size-4 shrink-0">
+        {/* The icon box of a single row, so the titles of both start on one line. */}
+        <span
+          aria-hidden="true"
+          className="relative flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted"
+        >
           {view.isUnread && (
-            <span className="absolute -left-2.5 top-1.5 size-1.5 rounded-full bg-primary" />
+            <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-link ring-2 ring-card" />
           )}
           {createElement(getNotificationIcon(newest.type), {
             className: cn(

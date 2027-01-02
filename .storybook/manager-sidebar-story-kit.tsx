@@ -27,6 +27,8 @@ export const manager = {
 export const acmeHotelId = '10000000-0000-4000-8000-000000000001'
 
 export const globexId = '10000000-0000-4000-8000-000000000002'
+/** A property that is not there: an old link, or one of another organization. */
+export const unknownId = '10000000-0000-4000-8000-00000000dead'
 export const properties = [
   {
     id: acmeHotelId,
@@ -119,6 +121,11 @@ export function withRoleAt(role: Role, initialUrl: string) {
         path: '/properties/$propertyId',
         component: StorySurface,
       })
+      const guests = createRoute({
+        getParentRoute: () => authed,
+        path: '/properties/$propertyId/guests',
+        component: StorySurface,
+      })
       const reviews = createRoute({
         getParentRoute: () => authed,
         path: '/properties/$propertyId/reviews',
@@ -174,6 +181,11 @@ export function withRoleAt(role: Role, initialUrl: string) {
         path: '/settings/profile',
         component: StorySurface,
       })
+      const members = createRoute({
+        getParentRoute: () => authed,
+        path: '/settings/members',
+        component: StorySurface,
+      })
       const notificationSettings = createRoute({
         getParentRoute: () => authed,
         path: '/settings/notifications',
@@ -184,6 +196,7 @@ export function withRoleAt(role: Role, initialUrl: string) {
           index,
           inbox,
           overview,
+          guests,
           reviews,
           portals,
           propertyList,
@@ -195,6 +208,7 @@ export function withRoleAt(role: Role, initialUrl: string) {
           notifications,
           settingsList,
           profile,
+          members,
           notificationSettings,
         ]),
       ])

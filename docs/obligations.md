@@ -302,7 +302,8 @@ available distance; unavailable submissions are counted separately.
 Add checks guest wording before creating anyone and lets Account Admins save it
 in the dialog. Personal copies inherit eligible responsible managers and safe
 print wording. Staff is one list, with invitation repairs, a shared person sheet,
-scan counts, manager-only No scans lately and sequential batch Resend/group moves.
+scan counts, a manager-only marker after 14 days without a scan (since 2027-01-02 it
+reads "No scans for N days" or "No scans yet") and sequential batch Resend/group moves.
 A pending or expired invitation can change address without changing the code.
 Personal print filenames and available margins identify the person, outside the
 cut piece only. Privacy Notice version 3.4, effective 2026-11-03, and Participation Agreement

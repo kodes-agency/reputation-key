@@ -394,9 +394,16 @@ const sidebarMenuButtonVariants = cva(
           'h-9 gap-1 px-1.5 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0!',
         lg: 'h-12 text-sm group-data-[collapsible=icon]:p-0!',
       },
+      availability: {
+        usable: '',
+        // With `aria-disabled`: answers the pointer with its tooltip, and with nothing else.
+        explained:
+          'cursor-not-allowed aria-disabled:pointer-events-auto hover:bg-transparent hover:text-sidebar-foreground active:bg-transparent active:text-sidebar-foreground',
+      },
     },
     defaultVariants: {
       size: 'default',
+      availability: 'usable',
     },
   },
 )
@@ -405,6 +412,7 @@ function SidebarMenuButton({
   asChild = false,
   isActive = false,
   size = 'default',
+  availability = 'usable',
   tooltip,
   className,
   ...props
@@ -422,7 +430,7 @@ function SidebarMenuButton({
       data-sidebar="menu-button"
       data-size={size}
       data-active={isActive}
-      className={cn(sidebarMenuButtonVariants({ size }), className)}
+      className={cn(sidebarMenuButtonVariants({ size, availability }), className)}
       {...props}
     />
   )

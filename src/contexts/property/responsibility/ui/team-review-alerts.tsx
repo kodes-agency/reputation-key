@@ -41,19 +41,28 @@ export function TeamReviewAlerts({
   // The directory can lag behind a change to assignments. It supplies names only.
   const assignments = eligibleAssignments(state)
   const names = assignedManagerNames(assignments, members)
+  // The manager cards already mark each recipient the directory can name.
+  const shownOnCards =
+    assignments.length > 0 &&
+    assignments.every(({ userId }) =>
+      members.some((member) => member.userId === userId && member.name.trim()),
+    )
+  if (shownOnCards && disabled) return null
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
       <Bell className="size-4 shrink-0" aria-hidden />
-      <span className="min-w-0 wrap-anywhere">
-        {!names.length
-          ? 'Review alerts go to account admins until you choose someone'
-          : `Review alerts go to ${names.join(', ')}`}
-      </span>
+      {shownOnCards ? null : (
+        <span className="min-w-0 wrap-anywhere">
+          {!names.length
+            ? 'Review alerts go to account admins until you choose someone'
+            : `Review alerts go to ${names.join(', ')}`}
+        </span>
+      )}
       {!disabled ? (
         <Dialog open={open} onOpenChange={setOpen} busy={update.isPending}>
           <DialogTrigger asChild>
             <Button variant="link" size="sm" aria-label="Change review alerts">
-              Change
+              {shownOnCards ? 'Change review alerts' : 'Change'}
             </Button>
           </DialogTrigger>
           <DialogContent>

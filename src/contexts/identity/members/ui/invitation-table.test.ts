@@ -130,8 +130,8 @@ describe('InvitationTable facts', () => {
     const html = renderTable([PENDING])
 
     expect(html).toContain('Sent')
-    expect(html).toContain('29 Sep 2026')
-    expect(html).toContain('6 Oct 2026')
+    expect(html).toContain('Sep 29, 2026')
+    expect(html).toContain('Oct 6, 2026')
     expect(html).toContain('Ivana Georgieva')
     expect(html).toContain('Meridian Sofia, Varna Beach')
     expect(html).toContain('+1 more')
@@ -141,8 +141,15 @@ describe('InvitationTable facts', () => {
   it('flags an expired invitation and names the day it lapsed', () => {
     const html = renderTable([EXPIRED])
 
-    expect(html).toContain('Expired')
-    expect(html).toContain('27 Sep 2026')
+    expect(html).toContain('Expired · Sep 27, 2026')
+  })
+
+  it('lists expired invitations first and keeps the order given among the rest', () => {
+    const html = renderTable([PENDING, ADMIN_INVITE, EXPIRED])
+    const places = [EXPIRED, PENDING, ADMIN_INVITE].map((row) => html.indexOf(row.email))
+
+    expect(places).not.toContain(-1)
+    expect(places).toEqual([...places].sort((a, b) => a - b))
   })
 
   it('names the properties behind "+N more" in text a screen reader reaches, not only a tooltip', () => {
@@ -178,14 +185,14 @@ describe('InvitationTable actions', () => {
     renderTable([PENDING, EXPIRED])
 
     expect(recorded.map((props) => props.children)).toEqual([
-      'Resend invitation',
-      'Cancel invitation',
       'Send a new link',
+      'Cancel invitation',
+      'Resend invitation',
       'Cancel invitation',
     ])
     expect(confirmations.map((dialog) => dialog.title)).toEqual([
-      'Cancel invitation to pending@example.com?',
       'Cancel invitation to expired@example.com?',
+      'Cancel invitation to pending@example.com?',
     ])
   })
 
@@ -225,18 +232,18 @@ describe('InvitationTable actions', () => {
   it('hands a refused cancellation to the dialog, which shows it in place', async () => {
     const cancels: InvitationInput[] = []
     renderTable([PENDING, EXPIRED], { cancelAction: refusingAction(cancels) })
-    const [pending, expired] = confirmations
+    const [expired, pending] = confirmations
     if (!pending || !expired) throw new Error('no cancel confirmation was rendered')
 
-    await expect(pending.onConfirm()).rejects.toThrow(
-      'Please wait before sending more invitations.',
-    )
     await expect(expired.onConfirm()).rejects.toThrow(
       'Please wait before sending more invitations.',
     )
+    await expect(pending.onConfirm()).rejects.toThrow(
+      'Please wait before sending more invitations.',
+    )
     expect(cancels).toEqual([
-      { data: { invitationId: 'invitation-1' } },
       { data: { invitationId: 'invitation-2' } },
+      { data: { invitationId: 'invitation-1' } },
     ])
   })
 })

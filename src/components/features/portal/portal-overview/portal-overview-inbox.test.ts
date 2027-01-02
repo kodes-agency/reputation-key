@@ -15,6 +15,7 @@ describe('inboxWaitingCount', () => {
     queue: 'feedback',
     total: 7,
     byProperty: { 'prop-1': 5, 'prop-2': 2 },
+    replyStages: true,
   }
 
   it('reads the Property’s own count from the private feedback queue', () => {
@@ -40,6 +41,7 @@ describe('inboxWaitingFor', () => {
     queue: 'feedback',
     total: 3,
     byProperty: { 'prop-1': 3 },
+    replyStages: true,
   }
 
   it('gives the count to a reader who may open the Inbox', () => {
@@ -61,6 +63,7 @@ describe('inboxWaitingQuery', () => {
     queue: 'feedback',
     total: 3,
     byProperty: { 'prop-1': 3 },
+    replyStages: true,
   }
 
   function observe(

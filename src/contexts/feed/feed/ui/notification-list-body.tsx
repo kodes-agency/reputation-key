@@ -46,6 +46,8 @@ export type NotificationListBodyProps = Readonly<{
   actions: NotificationRowActions
   format?: NotificationFormat
   emptyTitle?: string
+  /** Under the empty title. It is mounted only while the list is empty. */
+  emptyAction?: ReactNode
   /** Group-label heading level. The popover nests under an h2, the page under an h1. */
   headingLevel?: 2 | 3
   /** False where the group headings already name each Property. */
@@ -170,13 +172,23 @@ function NotificationListState(props: NotificationListBodyProps): ReactNode {
   }
   if (props.isLoading) return <NotificationLoadingState />
   if (!hasRows) {
-    const title = props.emptyTitle ?? "You're all caught up"
+    const title = props.emptyTitle ?? 'No new notices'
     if (props.compactEmpty) {
-      return <p className="px-3 py-3 text-sm text-muted-foreground">{title}</p>
+      return (
+        <div className="flex flex-col items-start gap-1 px-3 py-3">
+          <p className="text-sm text-muted-foreground">{title}</p>
+          {props.emptyAction}
+        </div>
+      )
     }
     return (
       <div className="px-3 py-3">
-        <EmptyState size="compact" icon={Inbox} title={title} />
+        <EmptyState
+          size="compact"
+          icon={Inbox}
+          title={title}
+          action={props.emptyAction}
+        />
       </div>
     )
   }

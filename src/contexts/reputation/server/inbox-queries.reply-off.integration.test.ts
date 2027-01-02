@@ -101,6 +101,7 @@ describe('Inbox reads with reply publication off', () => {
       queue: 'reply',
       total: 2,
       byProperty: { [property.id]: 2 },
+      replyStages: false,
     })
   })
 
@@ -135,6 +136,7 @@ describe('Inbox reads with reply publication off', () => {
       queue: 'older',
       total: 1,
       byProperty: { [property.id]: 1 },
+      replyStages: false,
     })
   })
 })

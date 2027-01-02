@@ -29,6 +29,13 @@ export type InboxPropertyCounts = Readonly<{
   total: number
   /** Keyed by property id. A property with nothing in the queue is absent. */
   byProperty: Readonly<Record<string, number>>
+  /**
+   * Whether the count was decided with reply stages, as in the queue counts. False
+   * makes `reply` and `older` every open Review on their side, replied to or not. A
+   * queue that depends on no reply never asks, so for it this says only what the
+   * viewer's role allows.
+   */
+  replyStages: boolean
 }>
 
 export type GetInboxPropertyCountsInput = Readonly<{
@@ -64,7 +71,9 @@ export const getInboxPropertyCounts =
     }
 
     const scope = await resolveInboxCountScope(deps.staffPublicApi, ctx)
-    if (scope === null) return { queue, total: 0, byProperty: {} }
+    if (scope === null) {
+      return { queue, total: 0, byProperty: {}, replyStages: canManageReplies }
+    }
 
     const replyStages =
       canManageReplies && REPLY_STAGE_QUEUES.has(queue)
@@ -87,5 +96,6 @@ export const getInboxPropertyCounts =
       queue,
       total: rows.reduce((sum, row) => sum + row.count, 0),
       byProperty: Object.fromEntries(rows.map((row) => [row.propertyId, row.count])),
+      replyStages: canManageReplies,
     }
   }

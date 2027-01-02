@@ -91,6 +91,30 @@ test.describe('Navigation', () => {
     await expect(nav).toBeVisible()
   })
 
+  test('on All properties the phone bar stays and asks which property', async ({
+    page,
+  }) => {
+    const { propertyId } = requireE2eSeedState()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/properties')
+    await waitForHydration(page)
+    const nav = page.getByRole('navigation', { name: 'Quick navigation' })
+    await expect(nav.getByRole('link', { name: 'Inbox' })).toHaveAttribute(
+      'href',
+      '/inbox',
+    )
+    await nav.getByRole('button', { name: 'Voice' }).click()
+    await page
+      .getByRole('dialog', { name: 'Which property?' })
+      .getByRole('option', { name: SEEDED_PROPERTY_NAME, exact: true })
+      .click()
+    await expect(page).toHaveURL(new RegExp(`/properties/${propertyId}/guests`))
+    await expect(nav.getByRole('link', { name: 'Voice' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+  })
+
   test('the phone bar names the page and holds the one way up', async ({ page }) => {
     const { propertyId } = requireE2eSeedState()
     await page.setViewportSize({ width: 390, height: 844 })

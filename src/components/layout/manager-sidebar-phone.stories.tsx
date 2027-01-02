@@ -19,6 +19,7 @@ import {
   oneRemovedProperty,
   organizationName,
   properties,
+  unknownId,
   withRoleAt,
 } from '../../../.storybook/manager-sidebar-story-kit'
 import { appLocationStore, useRememberAppLocation } from './shell-continuity'
@@ -141,6 +142,18 @@ export const MobileSinglePropertyInbox: Story = {
     expect(
       within(canvasElement).getByRole('link', { name: 'Inbox', current: 'page' }),
     ).toBeVisible()
+  },
+}
+
+/** An address of a property that is not there: the bar opens the one there is. */
+export const MobileUnknownProperty: Story = {
+  ...MobileSinglePropertyNotifications,
+  decorators: [withRoleAt('PropertyManager', `/properties/${unknownId}/guests`)],
+  play: async ({ canvasElement }) => {
+    await expectPhoneLinks(canvasElement, acmeHotelId, '/inbox')
+    expect(
+      within(canvasElement).queryByRole('link', { name: 'Voice', current: 'page' }),
+    ).toBeNull()
   },
 }
 

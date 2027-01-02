@@ -406,7 +406,7 @@ export const DismissingTheLastRowFocusesTheList: Story = {
     )
     const { needsYou } = await bellLists(popover)
     await waitFor(() => expect(needsYou).toHaveFocus())
-    expect(within(needsYou).getByText('Nothing needs you right now')).toBeInTheDocument()
+    expect(within(needsYou).getByText('No new notices need you')).toBeInTheDocument()
   },
 }
 
@@ -423,7 +423,7 @@ export const MarkAllReadIsOptimistic: Story = {
     await waitFor(() => {
       expect(portal.queryByRole('heading', { name: 'Needs you' })).toBeNull()
     })
-    expect(portal.getByText('Nothing needs you right now')).toBeInTheDocument()
+    expect(portal.getByText('No new notices need you')).toBeInTheDocument()
     expect(portal.getByRole('heading', { name: 'Updates' })).toBeInTheDocument()
   },
 }
@@ -510,7 +510,7 @@ export const MarkAllReadCoversBothLists: Story = {
     expect(markEverythingRead).toHaveBeenCalledWith({ data: { filter: 'all' } })
     await canvas.findByRole('button', { name: 'Notifications' })
     expect(popover.queryByRole('button', { name: /mark all read/i })).toBeNull()
-    expect(await popover.findByText('Nothing needs you right now')).toBeInTheDocument()
+    expect(await popover.findByText('No new notices need you')).toBeInTheDocument()
     // Read now, all three are updates, and none is unread.
     await waitFor(() =>
       expect(
@@ -555,7 +555,7 @@ export const UpdatesLoadingKeepsTheCount: Story = {
     expect(
       canvas.getByText(`${needsYouCount} notifications need you`),
     ).toBeInTheDocument()
-    expect(canvas.queryByText('Nothing needs you')).toBeNull()
+    expect(canvas.queryByText(/^No new notices/)).toBeNull()
   },
 }
 
@@ -676,7 +676,7 @@ export const Loading: Story = {
   },
 }
 
-/** The feed head rejects → each list says so, with its own Try again. */
+/** The feed head rejects → both lists fail, and the bell says so once. */
 export const ErrorState: Story = {
   args: {
     notificationFns: makeNotificationFns({
@@ -687,7 +687,8 @@ export const ErrorState: Story = {
   },
   play: async ({ canvasElement }) => {
     const portal = await openBell(canvasElement)
-    expect(await portal.findAllByRole('button', { name: 'Try again' })).toHaveLength(2)
+    await waitFor(() => expect(portal.queryByText('Loading notifications…')).toBeNull())
+    expect(portal.getAllByRole('button', { name: 'Try again' })).toHaveLength(1)
   },
 }
 
@@ -706,9 +707,7 @@ export const SessionEnded: Story = {
   },
   play: async ({ canvasElement }) => {
     const popover = await openBell(canvasElement)
-    expect(
-      (await popover.findAllByRole('link', { name: 'Sign in again' })).length,
-    ).toBeGreaterThan(0)
+    await popover.findByRole('link', { name: 'Sign in again' })
     expect(popover.queryByRole('button', { name: 'Try again' })).toBeNull()
   },
 }
@@ -718,7 +717,7 @@ export const Empty: Story = {
   args: { notificationFns: makeNotificationFns() },
   play: async ({ canvasElement }) => {
     const portal = await openBell(canvasElement)
-    expect(await portal.findByText('Nothing needs you right now')).toBeInTheDocument()
+    expect(await portal.findByText('No new notices need you')).toBeInTheDocument()
     expect(await portal.findByText('No updates yet')).toBeInTheDocument()
     expect(portal.queryByRole('button', { name: /mark all read/i })).toBeNull()
   },

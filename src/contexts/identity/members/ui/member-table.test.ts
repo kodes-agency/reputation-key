@@ -226,6 +226,13 @@ describe('MemberTable properties column', () => {
 })
 
 describe('MemberTable rows', () => {
+  it('draws the initials of each person, other sign-ins included', () => {
+    const custom = { ...ADMIN, id: 'custom', role: null, rawRole: 'editor' }
+    const html = renderTable({ members: [MANAGER, custom] })
+    expect(html).toContain('>MP<')
+    expect(html).toContain('>AL<')
+  })
+
   it('marks the signed-in person as (you)', () => {
     const html = renderTable({ members: [ADMIN, MANAGER], currentUserId: 'user-admin' })
     expect(html.match(/\(you\)/g)).toHaveLength(1)

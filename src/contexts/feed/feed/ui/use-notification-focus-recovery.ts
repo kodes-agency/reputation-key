@@ -8,8 +8,8 @@
 // list. When a render leaves that control detached with focus lost, it moves
 // focus to the same control on the neighbouring row (the next one, else the
 // previous one), or to the list itself when no row is left. A control of the
-// list itself (`data-list-control`: "Load more", gone with the last page)
-// hands focus to the list.
+// list itself (`data-list-control`: "Load more", gone with the last page, and the
+// link an empty list shows, gone with the first row) hands focus to the list.
 //
 // A row's menu, and the confirmation a menu item opens (a stack's "Dismiss
 // all"), render in portals outside the list. Focus moving into either keeps the

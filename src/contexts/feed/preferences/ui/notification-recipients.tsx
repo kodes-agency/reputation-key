@@ -52,7 +52,12 @@ export function RecipientReadStatus({
 
 export function PrivateFeedbackRecipients({
   feedback,
-}: Readonly<{ feedback: FeedbackRecipients }>) {
+  defaultOpen,
+}: Readonly<{
+  feedback: FeedbackRecipients
+  /** Without it, a list of up to three portals starts open. */
+  defaultOpen?: boolean
+}>) {
   if (feedback.status !== 'ready') {
     return <RecipientReadStatus read={feedback} feedback />
   }
@@ -65,7 +70,7 @@ export function PrivateFeedbackRecipients({
     )
   }
   return (
-    <Collapsible defaultOpen={portals.length <= 3}>
+    <Collapsible defaultOpen={defaultOpen ?? portals.length <= 3}>
       <CollapsibleTrigger asChild>
         <Button type="button" variant="link" size="inline" touch wrap>
           Private feedback by portal ({portals.length})

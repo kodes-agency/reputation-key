@@ -5,12 +5,12 @@ import { BackButton } from '#/components/ui/back-link'
 import { Button } from '#/components/ui/button'
 import { SectionTitle } from '#/components/ui/section-title'
 import { Alert, AlertDescription } from '#/components/ui/alert'
+import { MANAGER_LIMIT, roleLabel } from '#/contexts/identity/members/ui/role-utils'
 
 const choices = [
   {
     role: 'PropertyManager',
     title: 'Answer reviews',
-    subtitle: 'Property manager',
     label: 'Add a manager',
     Icon: Inbox,
     rights: [
@@ -18,12 +18,11 @@ const choices = [
       'Looks after portals, goals and staff',
       'Opens only the properties you choose',
     ],
-    limits: ['Can’t connect Google or add managers'],
+    limits: [MANAGER_LIMIT],
   },
   {
     role: 'Member',
     title: 'Collect ratings',
-    subtitle: 'Staff',
     label: 'Add staff',
     Icon: QrCode,
     rights: ['Shows customers their own QR code', 'Sees their own scans and ratings'],
@@ -32,8 +31,7 @@ const choices = [
   {
     role: 'AccountAdmin',
     title: 'Run everything',
-    subtitle: 'Account admin',
-    label: 'Add an account admin',
+    label: `Add an ${roleLabel('AccountAdmin')}`,
     Icon: ShieldCheck,
     rights: [
       'Does everything a manager does',
@@ -65,7 +63,7 @@ export function AddPerson({
         description="Choose one. You can give more access later."
       />
       <div className="grid gap-4 lg:grid-cols-3">
-        {choices.map(({ role, title, subtitle, label, Icon, rights, limits }) => {
+        {choices.map(({ role, title, label, Icon, rights, limits }) => {
           const select =
             role === 'Member' ? addStaff : invite ? () => invite(role) : undefined
           return (
@@ -79,7 +77,9 @@ export function AddPerson({
                 </div>
                 <div>
                   <SectionTitle>{title}</SectionTitle>
-                  <p className="text-sm text-muted-foreground">{subtitle}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {role === 'Member' ? 'Staff' : roleLabel(role)}
+                  </p>
                 </div>
               </div>
               <ul className="space-y-2 text-sm">
@@ -103,10 +103,10 @@ export function AddPerson({
                       ? 'Staff accounts are unavailable.'
                       : admins.length
                         ? `Ask ${admins.join(' or ')} to send this invitation.`
-                        : 'Only an account admin can send this invitation.'}
+                        : `Only an ${roleLabel('AccountAdmin')} can send this invitation.`}
                   </p>
                 ) : null}
-                <Button disabled={!select} onClick={select}>
+                <Button variant="outline" disabled={!select} onClick={select}>
                   {label}
                 </Button>
               </div>

@@ -11,7 +11,7 @@
 // The user cannot dismiss a pending save or removal. If access is refused,
 // the route closes that opening and keeps later edits independent.
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { DialogErrorBanner } from '#/components/forms/dialog-error-banner'
 import { Button } from '#/components/ui/button'
 import { RegionError } from '#/components/ui/region-error'
@@ -24,8 +24,8 @@ import {
   SheetDescription,
   SheetFooter,
   SheetHeader,
-  SheetTitle,
 } from '#/components/ui/sheet'
+import { RESPONSIVE_DETAIL_SHEET, SheetDetailTitle } from '#/components/ui/sheet-layouts'
 import { RoleBadge } from '#/contexts/identity/members/ui/role-badge'
 import { roleDescription } from '#/contexts/identity/members/ui/role-utils'
 import type { Action } from '#/components/hooks/use-action'
@@ -151,7 +151,7 @@ function AccessForm({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pb-4">
         <section className="flex flex-col gap-1.5" aria-label="Role">
           <div className="flex items-center gap-2">
             <RoleBadge role={member.role} rawRole="" />
@@ -217,7 +217,7 @@ function AccessForm({
         ) : null}
       </div>
 
-      <SheetFooter className="flex-row justify-end">
+      <SheetFooter variant="safe-area-form">
         <Button
           type="button"
           variant="outline"
@@ -257,7 +257,7 @@ function AccessBody(props: Props & Readonly<{ member: MemberAccessTarget }>) {
 
   if (baseline === null) {
     return (
-      <div className="flex flex-col gap-3 px-4" aria-busy="true">
+      <div className="flex flex-col gap-3 px-4 pb-4" aria-busy="true">
         <Skeleton className="h-9 w-full" />
         <Skeleton className="h-24 w-full" />
         <span className="sr-only">Loading access…</span>
@@ -282,6 +282,7 @@ export function MemberAccessSheet(props: Props) {
   // A save or a removal in flight holds the sheet: it closes (or says the
   // refusal) when the request settles.
   const { guard } = useDismissalGuard(isBusy(saveAction, removeMemberAction))
+  const titleRef = useRef<HTMLHeadingElement>(null)
   return (
     <Sheet
       open={member !== null}
@@ -289,12 +290,19 @@ export function MemberAccessSheet(props: Props) {
         if (!open) onClose()
       })}
     >
-      <SheetContent className="gap-0 sm:max-w-md">
-        <SheetHeader>
-          <SheetTitle>
+      <SheetContent
+        layout={RESPONSIVE_DETAIL_SHEET}
+        // The first control is the search field, whose focus opens a phone's keyboard.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          titleRef.current?.focus()
+        }}
+      >
+        <SheetHeader className="pr-14">
+          <SheetDetailTitle ref={titleRef} tabIndex={-1} className="break-words">
             {member ? `Edit access for ${member.name}` : 'Edit access'}
-          </SheetTitle>
-          <SheetDescription>{member?.email}</SheetDescription>
+          </SheetDetailTitle>
+          <SheetDescription className="break-words">{member?.email}</SheetDescription>
         </SheetHeader>
         {member ? <AccessBody key={member.id} {...props} member={member} /> : null}
       </SheetContent>

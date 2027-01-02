@@ -137,7 +137,9 @@ export function AlertRecipients({
     ? feedbackRecipients(propertyId, portals, recipients)
     : undefined
   if (feedbackOnly)
-    return feedback ? <PrivateFeedbackRecipients feedback={feedback} /> : null
+    return feedback ? (
+      <PrivateFeedbackRecipients feedback={feedback} defaultOpen={false} />
+    ) : null
   return (
     <NotificationRecipients
       propertyId={propertyId}

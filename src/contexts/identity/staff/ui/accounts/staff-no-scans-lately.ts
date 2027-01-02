@@ -12,7 +12,13 @@ export function staffDaysSince(
   return Math.floor((Date.parse(today) - Date.parse(day)) / 86400000)
 }
 
-export function staffNoScansLately(
+const QUIET_FROM_DAYS = 14
+
+/**
+ * What every list and the person sheet say about a person who has gone quiet, or null
+ * for one who has not, or who joined too recently to tell.
+ */
+export function staffQuietWords(
   input: Readonly<{
     access: string
     joinedAt?: Date | string | null
@@ -20,12 +26,13 @@ export function staffNoScansLately(
     now: Date
     timeZone: string
   }>,
-): boolean {
-  if (input.access !== 'active') return false
+): string | null {
+  if (input.access !== 'active') return null
   const joinedDays = staffDaysSince(input.joinedAt, input.now, input.timeZone)
-  if (joinedDays === null || joinedDays < 14) return false
+  if (joinedDays === null || joinedDays < QUIET_FROM_DAYS) return null
   const scanDays = staffDaysSince(input.lastScanAt, input.now, input.timeZone)
-  return scanDays === null || scanDays >= 14
+  if (scanDays === null) return 'No scans yet'
+  return scanDays >= QUIET_FROM_DAYS ? `No scans for ${scanDays} days` : null
 }
 
 /** "Today", "Yesterday", "3 days ago"; a clock running behind the scan still reads as today. */

@@ -251,6 +251,83 @@ export const StaffPage: Story = {
     ).not.toBeChecked()
   },
 }
+/** The card of one person, once this month's figures have arrived. */
+async function loadedStaffCard(canvasElement: HTMLElement, name: string) {
+  const person = within(canvasElement).getByRole('button', { name })
+  const card = person.closest<HTMLElement>('[data-slot=data-table-card]')!
+  const scans = (await within(card).findByText('47')).closest('td')!
+  const ratings = within(card).getByText('12').closest('td')!
+  return { person, card, scans, ratings }
+}
+/** The two figures of a card share a line, and neither runs into the other. */
+function figuresShareALine(scans: HTMLElement, ratings: HTMLElement) {
+  const [left, right] = [textBox(scans), textBox(ratings)]
+  expect(scans.getBoundingClientRect().top).toBe(ratings.getBoundingClientRect().top)
+  expect(left.right).toBeLessThan(right.left)
+}
+/** A signed-in person with nothing to report: who it is, two figures and the last scan. */
+export const StaffCards390: Story = {
+  args: { scene: 'staff' },
+  decorators: [PageGutterDecorator],
+  parameters: phone,
+  play: async ({ canvasElement }) => {
+    const ui = await loadedStaffCard(canvasElement, 'Ana Jones')
+    const card = ui.card.getBoundingClientRect()
+    expect(within(ui.card).getByText('No group')).not.toBeVisible()
+    expect(within(ui.card).getByText('Signed in')).not.toBeVisible()
+    figuresShareALine(ui.scans, ui.ratings)
+    expect(card.height).toBeLessThanOrEqual(168)
+
+    const disc = ui.card.querySelector('[data-slot=owner-disc]')!.getBoundingClientRect()
+    const name = ui.person.getBoundingClientRect()
+    expect(Math.min(disc.top, name.top) - card.top).toBeLessThanOrEqual(20)
+    // The thumb's room around the name takes no space, so it is tried by its edges.
+    for (const offset of [-20, 20]) {
+      const hit = document.elementFromPoint(
+        name.left + name.width / 2,
+        name.top + name.height / 2 + offset,
+      )
+      expect(hit?.closest('button')).toBe(ui.person)
+    }
+    // Someone who has not joined still says so.
+    expect(within(canvasElement).getByText('Invited, not signed in yet')).toBeVisible()
+  },
+}
+export const StaffCards320: Story = {
+  ...StaffCards390,
+  parameters: narrow,
+  play: async ({ canvasElement }) => {
+    const ui = await loadedStaffCard(canvasElement, 'Ana Jones')
+    figuresShareALine(ui.scans, ui.ratings)
+    // The address keeps the width of the card; the figures below do not narrow it.
+    const email = textBox(within(ui.card).getByText('ana.jones@harbor.example'))
+    expect(email.right).toBeGreaterThan(textBox(ui.ratings).left)
+    expect(
+      overlap(email, ui.card.querySelector('[role=checkbox]')!.getBoundingClientRect()),
+    ).toBe(false)
+  },
+}
+/** The reason a setup stopped wraps inside its card instead of widening it. */
+export const StaffProblem320: Story = {
+  decorators: [PageGutterDecorator],
+  parameters: narrow,
+  render: () => (
+    <StaffManagerStory
+      members={[
+        { ...members[0]!, access: 'failed', code: 'guest_wording_missing' },
+        { ...members[1]!, code: 'invitation_delivery_failed' },
+      ]}
+    >
+      <StaffAccountsList />
+    </StaffManagerStory>
+  ),
+  play: async ({ canvasElement }) => {
+    const ui = await loadedStaffCard(canvasElement, 'Ana Jones')
+    const card = ui.card.getBoundingClientRect()
+    const reason = within(ui.card).getByText(/Write this property’s guest title/u)
+    expect(textBox(reason).right).toBeLessThan(card.right)
+  },
+}
 export const UpdateGuestPages: Story = {
   args: { scene: 'staff' },
   play: async ({ canvasElement }) => {

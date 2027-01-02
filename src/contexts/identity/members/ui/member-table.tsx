@@ -19,6 +19,8 @@ import {
 import { TONE_ICON } from '#/components/ui/tone'
 import type { Action } from '#/components/hooks/use-action'
 import { EmptyState } from '#/components/ui/empty-state'
+import { OwnerDisc } from '#/components/ui/owner-disc'
+import { personInitials } from '#/components/ui/person-initials'
 import { SectionTitle } from '#/components/ui/section-title'
 import type { Role } from '#/shared/domain/roles'
 import { MemberRowActions } from './member-row-actions'
@@ -94,25 +96,33 @@ function PersonCell({
   isSelf,
 }: Readonly<{ member: MemberRow; isSelf: boolean }>) {
   return (
-    <div className="flex flex-col">
-      <span className="font-medium">
-        {member.name}
-        {isSelf ? (
-          <span className="ml-1 font-normal text-muted-foreground">(you)</span>
-        ) : null}
-      </span>
-      <span className="text-muted-foreground">{member.email}</span>
-      {member.hasStaffCode ? (
-        <span className="text-xs text-muted-foreground">Also has a QR code</span>
-      ) : null}
-      {member.reviewAlerts?.length ? (
-        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-          <Bell aria-hidden className="size-3.5" /> Gets review alerts ·{' '}
-          {member.reviewAlerts.length === 1
-            ? member.reviewAlerts[0]
-            : `${member.reviewAlerts.length} properties`}
+    <div className="flex items-center gap-3">
+      <OwnerDisc
+        initials={personInitials(member.name)}
+        isAssigned
+        tone={member.role === 'AccountAdmin' ? 'accent' : 'neutral'}
+        size="person"
+      />
+      <div className="flex min-w-0 flex-col wrap-break-word">
+        <span className="font-semibold">
+          {member.name}
+          {isSelf ? (
+            <span className="ml-1 font-normal text-muted-foreground">(you)</span>
+          ) : null}
         </span>
-      ) : null}
+        <span className="text-sm text-muted-foreground">{member.email}</span>
+        {member.hasStaffCode ? (
+          <span className="text-xs text-muted-foreground">Also has a QR code</span>
+        ) : null}
+        {member.reviewAlerts?.length ? (
+          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+            <Bell aria-hidden className="size-3.5 shrink-0" /> Gets review alerts ·{' '}
+            {member.reviewAlerts.length === 1
+              ? member.reviewAlerts[0]
+              : `${member.reviewAlerts.length} properties`}
+          </span>
+        ) : null}
+      </div>
     </div>
   )
 }
@@ -158,11 +168,11 @@ export function MemberTable({
               <DataTableCell className="col-start-1 row-start-1 min-w-0 whitespace-normal">
                 <PersonCell member={member} isSelf={isSelf} />
               </DataTableCell>
-              <DataTableCell className="col-start-2 row-start-2 justify-self-end">
+              <DataTableCell className="col-start-1 row-start-2">
                 <RoleBadge role={member.role} rawRole={member.rawRole} />
               </DataTableCell>
               {showProperties ? (
-                <DataTableCell className="col-start-1 row-start-2 min-w-0 whitespace-normal">
+                <DataTableCell className="col-span-2 row-start-3 min-w-0 whitespace-normal">
                   <PropertiesCell member={member} />
                 </DataTableCell>
               ) : null}

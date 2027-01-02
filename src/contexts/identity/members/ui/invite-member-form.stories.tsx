@@ -14,6 +14,7 @@ import {
   mockAction,
   type MockActionState,
 } from '../../../../../.storybook/mocks/mock-action'
+import { expectLastOptionInReach } from '../../../../../.storybook/play-helpers'
 import { InviteMemberForm } from './invite-member-form'
 
 type InviteInput = {
@@ -173,6 +174,32 @@ export const DefaultsToPropertyManager: Story = {
   },
 }
 
+/** The list opens outside the dialog, which lets nothing outside it scroll. */
+export const ManyPropertiesInTheDialog: Story = {
+  args: {
+    mutation: resolvingAction,
+    allowedRoles,
+    properties: Array.from({ length: 40 }, (_, index) => ({
+      id: `hotel-${index + 1}`,
+      name: `Hotel Elmwood ${index + 1}`,
+    })),
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body)
+    const trigger = page.getByRole('combobox', { name: 'Add a property' })
+    await userEvent.click(trigger)
+    const last = await expectLastOptionInReach(await page.findByRole('listbox'))
+    await userEvent.click(last)
+    expect(
+      await page.findByRole('button', { name: `Remove ${last.textContent}` }),
+    ).toBeVisible()
+    await waitFor(() => expect(trigger).toHaveFocus())
+    // The dialog is still there, and takes the next press.
+    await userEvent.type(page.getByLabelText(/email address/i), 'maya@example.com')
+    expect(page.getByRole('button', { name: /send invitation/i })).toBeEnabled()
+  },
+}
+
 // Choosing Account Admin drops the property picker: an Account Admin reaches
 // every property, and no grants are sent with the invitation.
 const adminSubmitSpy = fn()
@@ -231,6 +258,34 @@ export const PropertyTeamInvitation: Story = {
         },
       }),
     )
+  },
+}
+
+/** Before it is sent, the invitation names the role and what it opens. */
+export const ReviewBeforeSending: Story = {
+  args: {
+    mutation: resolvingAction,
+    allowedRoles,
+    properties,
+    initialPropertyId: 'prop-1',
+    reviewBeforeSend: true,
+  },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    expect(
+      body.getByText(
+        /Can’t add managers, connect Google or change organization settings\.$/u,
+      ),
+    ).toBeVisible()
+    await userEvent.type(body.getByLabelText(/email address/i), 'maya@example.com')
+    await userEvent.click(body.getByRole('button', { name: 'Review invitation' }))
+    expect(await body.findByText('Property Manager for')).toBeVisible()
+    await userEvent.click(body.getByRole('button', { name: 'Back to details' }))
+    await userEvent.click(await body.findByRole('radio', { name: /account admin/i }))
+    await userEvent.click(body.getByRole('button', { name: 'Review invitation' }))
+    expect(
+      await body.findByText('Account Admin · all properties, including future ones'),
+    ).toBeVisible()
   },
 }
 

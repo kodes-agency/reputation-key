@@ -11,11 +11,12 @@ import {
   makeNotification,
   makeNotificationFns,
   makeStatefulNotificationFns,
+  needsReplyCountsFixture,
   notificationFixtures,
 } from './notification.stories.fixtures'
 import { needsReader } from './notification-filters'
 import { NotificationPopoverContent } from './notification-popover-content'
-import type { NotificationRowActions } from './types'
+import type { NotificationRowActions, NotificationServerFns } from './types'
 
 const ORGANIZATION_ID = '22222222-2222-4222-8222-222222222222'
 
@@ -120,6 +121,39 @@ export const ErrorState: Story = {
   },
 }
 
+const failedHead = fn(async () => {
+  throw new Error('Notifications service unavailable')
+})
+const retryNeedsYou = fn()
+
+/** Both lists failed: the bell says so once, and one press reads both again. */
+export const BothReadsFailed: Story = {
+  args: {
+    needsYou: {
+      ...needsYouList([]),
+      error: new Error('Notifications service unavailable'),
+      onRetry: retryNeedsYou,
+    },
+    unreadCount: 0,
+    notificationFns: makeNotificationFns({
+      getFeedHead: failedHead as unknown as NotificationServerFns['getFeedHead'],
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    retryNeedsYou.mockClear()
+    const canvas = within(canvasElement)
+    await waitFor(() =>
+      expect(canvas.queryByText('Loading notifications…')).not.toBeInTheDocument(),
+    )
+    expect(canvas.getAllByText('Notifications couldn’t be loaded.')).toHaveLength(1)
+    const reads = failedHead.mock.calls.length
+    await userEvent.click(canvas.getByRole('button', { name: 'Try again' }))
+
+    expect(retryNeedsYou).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(failedHead.mock.calls.length).toBeGreaterThan(reads))
+  },
+}
+
 /** Nothing at all: each list is one quiet line, and nothing is offered to mark. */
 export const Empty: Story = {
   args: {
@@ -129,9 +163,36 @@ export const Empty: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    expect(canvas.getByText('Nothing needs you right now')).toBeInTheDocument()
+    expect(canvas.getByText('No new notices need you')).toBeInTheDocument()
     expect(await canvas.findByText('No updates yet')).toBeInTheDocument()
     expectNoMarkAllRead(canvasElement)
+  },
+}
+
+// The story router has no Inbox: the press is counted, not followed.
+const onViewAll = fn((press?: MouseEvent) => press?.preventDefault())
+
+/**
+ * The empty list names the reviews that need a reply; following the link closes
+ * the bell, as "View all notifications" does.
+ */
+export const EmptyNamesTheReplies: Story = {
+  args: {
+    needsYou: needsYouList([]),
+    unreadCount: 0,
+    onViewAll,
+    notificationFns: makeNotificationFns({
+      getInboxPropertyCounts: async () => needsReplyCountsFixture(292),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    onViewAll.mockClear()
+    const needsYou = within(needsYouListOf(canvasElement))
+    const link = await needsYou.findByRole('link', { name: '292 reviews need a reply' })
+    expect(needsYou.getByText('No new notices need you')).toBeVisible()
+    expect(link).toHaveAttribute('href', '/inbox?queue=reply')
+    await userEvent.click(link)
+    expect(onViewAll).toHaveBeenCalledTimes(1)
   },
 }
 
@@ -170,7 +231,7 @@ export const NothingUnreadNothingToMark: Story = {
     const canvas = within(canvasElement)
     const updates = await canvas.findByRole('region', { name: 'Updates' })
     expect(within(updates).getAllByRole('listitem')).toHaveLength(2)
-    expect(canvas.getByText('Nothing needs you right now')).toBeInTheDocument()
+    expect(canvas.getByText('No new notices need you')).toBeInTheDocument()
     expectNoMarkAllRead(canvasElement)
   },
 }

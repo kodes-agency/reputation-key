@@ -110,14 +110,12 @@ export function TeamManagers({
                     tone={member.role === 'AccountAdmin' ? 'accent' : 'neutral'}
                     size="person"
                   />
-                  <div className="min-w-0 wrap-anywhere">
+                  <div className="min-w-0 wrap-break-word">
                     <p className="font-semibold">
                       {member.name}
                       {isSelf ? ' (you)' : ''}
                     </p>
-                    <p className="hidden text-sm text-muted-foreground @4xl:block">
-                      {member.email}
-                    </p>
+                    <p className="text-sm text-muted-foreground">{member.email}</p>
                   </div>
                 </div>
               </DataTableCell>
@@ -130,18 +128,19 @@ export function TeamManagers({
                   Signed in
                 </span>
               </DataTableCell>
-              <DataTableCell className="col-span-2 text-sm text-muted-foreground">
+              {/* In a stacked row a fact that is missing leaves no empty line. */}
+              <DataTableCell className="col-span-2 text-sm whitespace-normal text-muted-foreground @max-4xl:empty:hidden">
                 {assigned.has(member.userId) ? (
                   <span className="inline-flex items-center gap-1">
-                    <Bell aria-hidden className="size-3.5" />
+                    <Bell aria-hidden className="size-3.5 shrink-0" />
                     Gets review alerts
                   </span>
                 ) : null}
               </DataTableCell>
-              <DataTableCell className="col-span-2 text-sm text-muted-foreground">
+              <DataTableCell className="col-span-2 text-sm whitespace-normal text-muted-foreground @max-4xl:empty:hidden">
                 {personalCodes.has(member.userId) ? (
                   <span className="inline-flex items-center gap-1">
-                    <QrCode aria-hidden className="size-3.5" />
+                    <QrCode aria-hidden className="size-3.5 shrink-0" />
                     Also has a QR code
                   </span>
                 ) : null}
@@ -179,7 +178,7 @@ export function TeamManagers({
                   <DataTableCell className="col-start-1 row-start-1 min-w-0 whitespace-normal">
                     <div className="flex items-center gap-3">
                       <Mail className="size-5 shrink-0 text-primary" aria-hidden />
-                      <div className="min-w-0 wrap-anywhere">
+                      <div className="min-w-0 wrap-break-word">
                         <p className="font-semibold">{invite.email}</p>
                         <p className="text-sm text-muted-foreground">
                           {invite.role === 'AccountAdmin'

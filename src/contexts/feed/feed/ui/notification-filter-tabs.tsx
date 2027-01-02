@@ -39,7 +39,13 @@ export function NotificationFilterTabs({ value, children, className, actions }: 
             </LinkTab>
           ))}
         </LinkTabs>
-        {actions ? <div className="flex flex-wrap items-center">{actions}</div> : null}
+        {actions ? (
+          // With no action showing it is not a flex item at all: an empty one still
+          // takes the gap, and the tabs' line would stop short of the list's edge.
+          <div className="flex flex-wrap items-center not-has-[>:not([hidden])]:hidden">
+            {actions}
+          </div>
+        ) : null}
       </div>
       {children}
     </div>

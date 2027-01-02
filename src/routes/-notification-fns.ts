@@ -11,6 +11,7 @@ import {
   restoreNotificationFn,
   undoNotificationCategoryMuteFn,
 } from '#/contexts/feed/server/notifications'
+import { getInboxPropertyCountsFn } from '#/contexts/reputation/server/inbox'
 import type { NotificationServerFns } from '#/contexts/feed/feed/ui/types'
 
 export const notificationFns: NotificationServerFns = {
@@ -25,4 +26,5 @@ export const notificationFns: NotificationServerFns = {
   restore: restoreNotificationFn,
   undoMuteCategory: undoNotificationCategoryMuteFn,
   getUserSettings: getNotificationUserSettingsFn,
+  getInboxPropertyCounts: getInboxPropertyCountsFn,
 }

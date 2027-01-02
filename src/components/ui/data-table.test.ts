@@ -4,8 +4,7 @@
 // recipes and four ways to degrade on a phone. The Properties list table is the
 // reference: a bordered `bg-card` frame that is a `@container`, a quiet header row,
 // and rows that stack as small grids below a container width. The shell is that
-// recipe once; a table that must scroll sideways (a matrix) keeps the frame and the
-// header and drops the stacking.
+// recipe once.
 import { createElement, type FunctionComponent, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -55,14 +54,6 @@ describe('DataTable frame', () => {
     )
   })
 
-  it('keeps the frame and the table of a matrix that scrolls sideways, with no stacking', () => {
-    const html = table({ layout: 'scroll' })
-
-    expect(html).toMatch(/<div class="overflow-hidden rounded-lg border bg-card">/u)
-    expect(html).not.toContain('block @4xl:table')
-    expect(html).not.toContain('@4xl:table')
-  })
-
   it('says it is busy while a new window of data loads', () => {
     expect(table({ busy: true })).toContain('aria-busy="true"')
     expect(table()).not.toContain('aria-busy')
@@ -78,13 +69,6 @@ describe('DataTable parts', () => {
     const html = inside(h(DataTableHeader, null))
 
     expect(html).toContain('hidden @4xl:table-header-group')
-  })
-
-  it('keeps the header of a scrolling table', () => {
-    const html = inside(h(DataTableHeader, null), { layout: 'scroll' })
-
-    expect(html).toContain('<thead')
-    expect(html).not.toContain('table-header-group')
   })
 
   it('draws a header cell as the one quiet recipe', () => {
@@ -229,7 +213,22 @@ describe('DataTable parts', () => {
     },
   )
 
-  it('leaves the cells of a list of cards to the caller, who sets each for its density', () => {
+  it.each(['2xl', '4xl'] as const)(
+    'draws the cells of a list of cards bare while stacked and padded from %s',
+    (from) => {
+      const html = inside(
+        h(DataTableBody, null, h(DataTableRow, null, h(DataTableCell, null, 'x'))),
+        { layout: 'cards', from },
+      )
+      const cell = /data-slot="table-cell" class="([^"]*)"/u.exec(html)?.[1]?.split(' ')
+
+      expect(cell).toContain('p-0')
+      expect(cell).toContain(`@${from}:p-2`)
+      expect(cell).not.toContain('p-2')
+    },
+  )
+
+  it('lets a caller’s own padding win in a list of cards', () => {
     const html = inside(
       h(
         DataTableBody,
@@ -251,17 +250,6 @@ describe('DataTable parts', () => {
     expect(html).toContain('rounded-lg border bg-card')
     expect(html).toContain('@4xl:rounded-none @4xl:border-0 @4xl:border-b')
     expect(html).toContain('space-y-3')
-  })
-
-  it('is a plain row of plain cells in a table that scrolls', () => {
-    const html = inside(
-      h(DataTableBody, null, h(DataTableRow, null, h(DataTableCell, null, 'x'))),
-      { layout: 'scroll' },
-    )
-
-    expect(html).not.toContain('grid')
-    expect(html).not.toContain('block')
-    expect(html).toContain('px-4 py-3')
   })
 
   it('takes the container width from the table, one place, for every part', () => {

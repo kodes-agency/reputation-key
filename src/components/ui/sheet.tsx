@@ -90,18 +90,26 @@ function SheetHeader({ className, ...props }: React.ComponentProps<'div'>) {
   )
 }
 
+const SHEET_FOOTER_VARIANTS = {
+  default: undefined,
+  // For a phone only: on a wide screen the action stands in the sheet's body.
+  'safe-area-actions': 'border-t pb-[max(1rem,env(safe-area-inset-bottom))] md:hidden',
+  // For a form, which saves at every width.
+  'safe-area-form':
+    'flex-row justify-end border-t pb-[max(1rem,env(safe-area-inset-bottom))]',
+} as const
+
 function SheetFooter({
   className,
-  variant,
+  variant = 'default',
   ...props
-}: React.ComponentProps<'div'> & { variant?: 'default' | 'safe-area-actions' }) {
+}: React.ComponentProps<'div'> & { variant?: keyof typeof SHEET_FOOTER_VARIANTS }) {
   return (
     <div
       data-slot="sheet-footer"
       className={cn(
         'mt-auto flex shrink-0 flex-col gap-2 p-4',
-        variant === 'safe-area-actions' &&
-          'border-t pb-[max(1rem,env(safe-area-inset-bottom))] md:hidden',
+        SHEET_FOOTER_VARIANTS[variant],
         className,
       )}
       {...props}

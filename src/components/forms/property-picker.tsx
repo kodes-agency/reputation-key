@@ -213,7 +213,8 @@ export function PropertyPicker({
   ...list
 }: PickerProps) {
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
+    // Modal, or a dialog around the field refuses to let the list scroll.
+    <Popover modal open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
         <Button
           type="button"

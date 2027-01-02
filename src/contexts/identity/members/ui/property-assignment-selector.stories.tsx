@@ -166,7 +166,11 @@ export const AllChosen: Story = {
 export const NoProperties: Story = {
   args: { properties: [] },
   play: async ({ canvasElement }) => {
-    expect(within(canvasElement).getByText(/No properties yet/)).toBeVisible()
+    expect(
+      within(canvasElement).getByText(
+        'No properties yet. Import one before adding a Property Manager.',
+      ),
+    ).toBeVisible()
   },
 }
 

@@ -34,6 +34,7 @@ import type { BetaInteractiveRole } from '#/shared/domain/beta-interactive-role'
 import { isGrantScopedRole } from '#/shared/domain/beta-interactive-role'
 import { z } from 'zod/v4'
 import { RoleSelector } from './role-selector'
+import { roleLabel } from './role-utils'
 import { PropertyAssignmentSelector } from './property-assignment-selector'
 
 // Form-specific schema: propertyIds is required (not optional) in the form
@@ -174,7 +175,7 @@ export function InviteMemberForm({
           <p>{review.email}</p>
           {isGrantScopedRole(review.role) ? (
             <>
-              <p>Property manager for</p>
+              <p>{roleLabel(review.role)} for</p>
               <ul className="list-inside list-disc">
                 {grants.map((p) => (
                   <li key={p.id}>{p.name}</li>
@@ -182,7 +183,7 @@ export function InviteMemberForm({
               </ul>
             </>
           ) : (
-            <p>Account admin · all properties, including future ones</p>
+            <p>{roleLabel(review.role)} · all properties, including future ones</p>
           )}
         </div>
         {unavailable && (

@@ -28,7 +28,14 @@ test.describe('Team page', () => {
     await expect(page.getByText(seed.staffName, { exact: true })).toHaveCount(0)
     await page.getByRole('button', { name: 'Add person' }).click()
     await expect(page.getByRole('button', { name: 'Add a manager' })).toBeEnabled()
-    await expect(page.getByRole('button', { name: 'Add an account admin' })).toBeEnabled()
+    await page.getByRole('button', { name: 'Add an Account Admin' }).click()
+    // The dialog is titled with the words of the choice that opened it.
+    const invite = page.getByRole('dialog', { name: 'Add an Account Admin' })
+    await expect(invite).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(invite).toBeHidden()
+
+    await page.getByRole('button', { name: 'Add person' }).click()
     await page.getByRole('button', { name: 'Add staff' }).click()
     await expect(page.getByRole('dialog', { name: 'Add staff' })).toBeVisible()
   })

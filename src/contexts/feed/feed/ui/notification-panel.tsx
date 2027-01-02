@@ -117,14 +117,23 @@ function focusListOnOpen(event: Event): void {
   ;(popover.querySelector<HTMLElement>(NOTIFICATION_LIST_SELECTOR) ?? popover).focus()
 }
 
-// Screen-reader live region announcing what the badge counts: the notices
-// still waiting on the reader (D2), not every unread row.
-function NotificationAriaLive({ count }: Readonly<{ count: number }>) {
+/**
+ * What the badge counts, in words: the notices still waiting on the reader (D2),
+ * not every unread row. With none of those, unread updates are still new.
+ */
+function bellInWords(count: number, unreadCount: number): string {
+  if (count > 0) return `${count} notification${count === 1 ? ' needs' : 's need'} you`
+  return unreadCount > 0 ? 'No new notices need you' : 'No new notices'
+}
+
+// Screen-reader live region announcing the bell's state.
+function NotificationAriaLive({
+  count,
+  unreadCount,
+}: Readonly<{ count: number; unreadCount: number }>) {
   return (
     <span aria-live="polite" className="sr-only">
-      {count > 0
-        ? `${count} notification${count === 1 ? ' needs' : 's need'} you`
-        : 'Nothing needs you'}
+      {bellInWords(count, unreadCount)}
     </span>
   )
 }
@@ -291,7 +300,7 @@ export function NotificationPanel({ scope, notificationFns, organizationId }: Pr
           </PopoverContent>
         </Popover>
       )}
-      <NotificationAriaLive count={count} />
+      <NotificationAriaLive count={count} unreadCount={needsYou.unreadCount} />
       <NotificationAnnouncer announcement={announcement} />
     </>
   )
