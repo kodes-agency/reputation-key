@@ -7,6 +7,7 @@ import {
   overviewRow,
 } from './portal-overview/portal-overview-fixtures'
 import { PortalWritesOffDecorator } from './portal-overview/portal-writes-off.stories.decorator'
+import { MENU_COLLISION_PADDING_PX } from '#/components/ui/dropdown-menu'
 import { MAX_LIST_SEARCH_LENGTH } from '#/components/ui/list-search-limit'
 import {
   ControlledPage,
@@ -549,6 +550,8 @@ export const FlatList: Story = {
       expect(canvas.queryByRole('button', { name: /portals in/i })).toBeNull(),
     )
     await expect(canvas.getByRole('link', { name: 'Reception' })).toBeInTheDocument()
+    // The group is one fact of the row: its line may start with it, so it has no dot.
+    await expect(canvas.getAllByText('Pool side').length).toBeGreaterThan(0)
   },
 }
 
@@ -674,6 +677,34 @@ export const TheFirstGroupBringsGroupBy: Story = {
     await expect(canvas.getByRole('button', { name: /group by/i })).toBeInTheDocument()
     // Short, so still no search or sort.
     await expect(canvas.queryByRole('searchbox')).toBeNull()
+  },
+}
+
+// On a phone Group by drops its value, which the heads below show, so it shares a row
+// with the filter: in a short list the first portal stands a row higher. The frame has
+// the app's gutters, and the open menu keeps one too.
+export const FilterAndGroupByShareARowOnAPhone: Story = {
+  args: { ...baseArgs, rows: rows.slice(0, 3) },
+  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
+  decorators: [
+    (Story) => (
+      <div className="px-4">
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const filter = canvas.getByRole('button', { name: /needs attention/i })
+    const groupBy = canvas.getByRole('button', { name: 'Group by: Portal group' })
+    expect(groupBy.getBoundingClientRect().top).toBe(filter.getBoundingClientRect().top)
+    await userEvent.click(groupBy)
+    const menu = await screen.findByRole('menu')
+    await waitFor(() =>
+      expect(menu.getBoundingClientRect().right).toBeLessThanOrEqual(
+        window.innerWidth - MENU_COLLISION_PADDING_PX,
+      ),
+    )
   },
 }
 

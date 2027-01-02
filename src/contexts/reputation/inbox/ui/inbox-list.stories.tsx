@@ -458,8 +458,8 @@ export const SingleProperty: Story = {
   },
 }
 
-// A row on its way is as high as one with a single line of text, so a list of
-// those does not move when it arrives.
+// Rows on their way are as high as rows with two lines of text and with one, in
+// turn, so a mixed list barely moves when it arrives.
 export const LoadingRowsPhone: Story = {
   args: baseArgs,
   parameters: PHONE,
@@ -467,9 +467,10 @@ export const LoadingRowsPhone: Story = {
   play: async ({ canvasElement }) => {
     const rows = canvasElement.querySelectorAll('[data-inbox-row-placeholder]')
     expect(rows).toHaveLength(8)
-    for (const row of rows) {
-      expect(row.getBoundingClientRect().height).toBe(ROW_HEIGHT.one)
-    }
+    rows.forEach((row, index) => {
+      const lines = index % 2 === 0 ? 'two' : 'one'
+      expect(row.getBoundingClientRect().height).toBe(ROW_HEIGHT[lines])
+    })
   },
 }
 

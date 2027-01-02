@@ -7,6 +7,7 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  MENU_COLLISION_PADDING_PX,
 } from '#/components/ui/dropdown-menu'
 import { ListMenuTrigger } from '#/components/ui/list-choice-menu'
 import { directionsFor, type SortDirection } from '#/components/ui/list-sort'
@@ -41,7 +42,11 @@ export function ListSortMenu<S extends string>({
   return (
     <DropdownMenu>
       <ListMenuTrigger icon={ArrowDownUp} label="Sort" valueText={labels[sort]} />
-      <DropdownMenuContent align="start" className="min-w-52">
+      <DropdownMenuContent
+        align="start"
+        collisionPadding={MENU_COLLISION_PADDING_PX}
+        className="min-w-52"
+      >
         <DropdownMenuLabel>Sort by</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={sort}

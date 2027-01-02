@@ -241,12 +241,36 @@ function WorkspaceBody({ title, label }: BodyProps & Readonly<{ title?: string }
   )
 }
 
+/** One line of a review's words on its way, as high as the loaded line. */
+function InboxTextLine({ className }: Readonly<{ className: string }>) {
+  return (
+    <div className="flex h-[18px] items-center max-md:h-5">
+      <Skeleton className={cn('h-[14px] max-md:h-3.5', className)} />
+    </div>
+  )
+}
+
 /**
- * The first rows of the Inbox list, each as high as a loaded row with one line of text:
- * 65 px, and 73 px on a phone, where they stand in the list's card. The Inbox draws the
- * same rows while it reads its list.
+ * The first rows of the Inbox list, as high as loaded rows with two lines of text and
+ * with one, in turn: 83 and 65 px, and 93 and 73 px on a phone, where they stand in the
+ * list's card. The Inbox draws the same rows while it reads its list; `compact` are the
+ * 45 px rows of who chose them.
  */
-export function InboxRowPlaceholders() {
+export function InboxRowPlaceholders({
+  compact = false,
+}: Readonly<{ compact?: boolean }>) {
+  if (compact) {
+    return Array.from({ length: 8 }).map((_, index) => (
+      <div
+        key={index}
+        data-inbox-row-placeholder
+        className="flex h-[45px] items-center gap-3 border-b px-4"
+      >
+        <Skeleton className="h-[14px] flex-1" />
+        <Skeleton className="h-3 w-12" />
+      </div>
+    ))
+  }
   return (
     <div className={PHONE_LIST_CARD}>
       {Array.from({ length: 8 }).map((_, index) => (
@@ -262,7 +286,10 @@ export function InboxRowPlaceholders() {
             <Skeleton className="h-[18px] w-1/2 max-md:h-5" />
             <Skeleton className="h-3 w-12" />
           </div>
-          <Skeleton className="h-[18px] w-3/4 max-md:h-5" />
+          <div>
+            {index % 2 === 0 ? <InboxTextLine className="w-full" /> : null}
+            <InboxTextLine className={index % 2 === 0 ? 'w-1/2' : 'w-3/4'} />
+          </div>
         </div>
       ))}
     </div>

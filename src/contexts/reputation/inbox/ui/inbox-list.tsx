@@ -119,7 +119,7 @@ function renderListContent(props: InboxListPanelProps): ReactNode {
     )
   }
   if (props.isLoading) {
-    return <InboxRowPlaceholders />
+    return <InboxRowPlaceholders compact={props.compactRows} />
   }
   if (props.items.length === 0) {
     return (

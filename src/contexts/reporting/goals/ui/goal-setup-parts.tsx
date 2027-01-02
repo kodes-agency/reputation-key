@@ -214,7 +214,7 @@ export const GOAL_SETUP_LINK = 'text-link max-md:min-h-(--control-touch)'
 /**
  * The row under the panel: one sentence on how the goal counts (left out on a
  * phone, where the room is short) and the links that explain it (`children`:
- * the goal's own triggers and whatever sits between them).
+ * the goal's own triggers with a `GoalSetupLinksDot` between them).
  */
 export function GoalSetupLinks({
   sentence,
@@ -225,11 +225,16 @@ export function GoalSetupLinks({
     <div
       className={cn(
         'flex flex-wrap items-center justify-center gap-x-2 text-center text-sm text-muted-foreground',
-        small && 'text-xs',
+        small && 'gap-x-4 text-xs',
       )}
     >
       {small ? null : <span>{sentence}</span>}
       {children}
     </div>
   )
+}
+
+/** The dot between two links. On a phone, where the links may wrap, a wider gap stands for it. */
+export function GoalSetupLinksDot({ small }: Readonly<{ small: boolean }>) {
+  return small ? null : <span aria-hidden="true">·</span>
 }

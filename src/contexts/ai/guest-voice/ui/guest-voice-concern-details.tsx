@@ -1,3 +1,4 @@
+import { DotSeparated } from '#/components/ui/dot-separated'
 import type { GuestVoiceConcernDetail } from '../contracts'
 import { useGuestVoice } from './guest-voice-context'
 import { currentEvidence, GuestVoiceEvidence } from './guest-voice-evidence'
@@ -19,9 +20,13 @@ export function GuestVoiceConcernDetails({
   return (
     <>
       <p className="text-sm">
-        {drawer.target.openOnly ? 'Open in the last 14 days · ' : null}
-        {drawer.title} · {reviewsPhrase(drawer.reviewCount)} ·{' '}
-        {lastReportedText(drawer.lastReportedLocalDate)}
+        <DotSeparated
+          items={[
+            drawer.target.openOnly ? 'Open in the last 14 days' : null,
+            reviewsPhrase(drawer.reviewCount),
+            lastReportedText(drawer.lastReportedLocalDate),
+          ]}
+        />
       </p>
       <p className="text-sm text-negative">
         A customer report, not a verified finding. It does not establish a cause.

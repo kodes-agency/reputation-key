@@ -183,7 +183,7 @@ and actions supply server state.
   A list's search, filter, sort, count and Clear are one set of parts in a
   `ListToolbar` row: `SearchField` (it keeps what is typed as a draft until the URL's
   committed value catches up, so a slow navigation never drops a key), `ListFilterMenu` (a filter), `ListChoiceMenu` (how the
-  list is shown, as Group by), `ListSortMenu`, and `ResultCount` with `ClearFiltersButton`
+  list is shown, as Group by; `shortOnPhone` leaves its value to the list on a phone), `ListSortMenu`, and `ResultCount` with `ClearFiltersButton`
   inside a `ListToolbarStatus` (the two wrap together, so Clear never starts a line); the
   Properties list, the Portals overview and All properties compose them and write the
   URL, and the Inbox composes the same parts in its compact header. The field is

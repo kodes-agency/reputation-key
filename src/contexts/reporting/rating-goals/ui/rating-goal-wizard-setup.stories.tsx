@@ -54,6 +54,20 @@ export const PinAndBack: Story = {
   },
 }
 
+/** On a phone each part has a line or a gap of its own, so no dot is left hanging. */
+export const NoLooseDotsOnAPhone: Story = {
+  parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
+  play: async ({ canvasElement }) => {
+    const dialog = await openWizard(canvasElement)
+    const status = document.querySelector('[data-slot="rating-goal-status"]')
+    expect(status).toHaveTextContent('Recommended')
+    expect(status).not.toHaveTextContent('·')
+    const links = dialog.getByRole('button', { name: 'Why every customer' }).parentElement
+    expect(links).toHaveTextContent('How we worked this out')
+    expect(links).not.toHaveTextContent('·')
+  },
+}
+
 export const CapHint: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await openWizard(canvasElement)

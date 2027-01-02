@@ -12,6 +12,7 @@ import {
   GOAL_SETUP_LINK,
   GoalAside,
   GoalSetupLinks,
+  GoalSetupLinksDot,
   GoalSetupPanel,
   GoalSetupStatusLine,
 } from '../../goals/ui/goal-setup-parts'
@@ -145,7 +146,7 @@ function LinksRow({
       {offer === null ? null : (
         <PortalGoalWorkedOut offer={offer} triggerClassName={GOAL_SETUP_LINK} />
       )}
-      {offer !== null && canSwitch ? <span aria-hidden="true">·</span> : null}
+      {offer !== null && canSwitch ? <GoalSetupLinksDot small={small} /> : null}
       {canSwitch && model.switchMeasure ? (
         <Button
           type="button"
