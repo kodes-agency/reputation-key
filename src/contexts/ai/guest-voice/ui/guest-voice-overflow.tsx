@@ -1,6 +1,7 @@
 import { TouchInlineLink as InlineLink } from '#/components/ui/inline-touch-link'
 import { formatNumber } from '#/shared/format/format'
 import { useGuestVoice } from './guest-voice-context'
+import { periodReviewsSearch } from './guest-voice-links'
 
 /**
  * Items the page counted but does not list. The count stays; the search beside it opens
@@ -24,7 +25,7 @@ export function GuestVoiceOverflow({
           <InlineLink
             underline="always"
             to="/inbox"
-            search={{ propertyId, since: startLocalDate, until: endLocalDate }}
+            search={periodReviewsSearch({ propertyId, startLocalDate, endLocalDate })}
           >
             Search this period in the Inbox
           </InlineLink>

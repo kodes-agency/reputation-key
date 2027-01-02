@@ -163,7 +163,18 @@ export function GoalColumns({ caption, columns, plan, label, hint }: Props) {
           </div>
           <div className="mt-1 flex gap-1 text-center text-xs text-muted-foreground">
             {model.columns.map((column, index) => (
-              <span key={column.key} className="flex min-w-0 flex-1 justify-center">
+              <span
+                key={column.key}
+                className={cn(
+                  'flex min-w-0 flex-1',
+                  // A narrow column's date spills both ways; at an end it may only spill inward.
+                  many && index === 0
+                    ? 'justify-start'
+                    : many && index === model.columns.length - 1
+                      ? 'justify-end'
+                      : 'justify-center',
+                )}
+              >
                 <span
                   className={cn(
                     'shrink-0 whitespace-nowrap',

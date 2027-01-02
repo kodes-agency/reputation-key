@@ -36,7 +36,7 @@ export default function ProductUpdatesDot({
       <>
         <span
           aria-hidden="true"
-          className="absolute top-0.5 right-0.5 size-2.5 rounded-full bg-primary ring-2 ring-background"
+          className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-primary ring-2 ring-background"
         />
         {/* The button's name stays "Account menu"; this is its description. */}
         <span id={hintId} className="sr-only">

@@ -56,8 +56,9 @@ export const KeepsTheDecimal: Story = {
 export const NoChange: Story = {
   args: { value: 0 },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    expect(canvas.getByText('No change vs the previous 90 days')).toBeVisible()
+    const delta = canvasElement.querySelector('[data-slot="metric-delta"]')
+    expect(delta).toHaveTextContent('No change vs the previous 90 days')
+    expect(delta).toBeVisible()
     expect(canvasElement.querySelector('svg')).toBeNull()
   },
 }
@@ -135,9 +136,9 @@ export const CountNoise: Story = {
 export const CountNoChange: Story = {
   args: { ...COUNT, value: 0, percent: 0 },
   play: async ({ canvasElement }) => {
-    expect(
-      within(canvasElement).getByText('No change vs the 28 days before'),
-    ).toBeVisible()
+    const delta = canvasElement.querySelector('[data-slot="metric-delta"]')
+    expect(delta).toHaveTextContent('No change vs the 28 days before')
+    expect(delta).toBeVisible()
   },
 }
 
@@ -155,6 +156,27 @@ export const CountAtPhoneWidth: Story = {
       'Up +12,345 · +142% vs the same weekdays last year',
     )
   }),
+}
+
+const DATES = 'vs Nov 6 – Dec 3'
+
+/** In a box too narrow for the line, the compared dates move down together. */
+export const DatesStayTogether: Story = {
+  args: { ...COUNT, value: 4, percent: 21, comparisonLabel: DATES },
+  render: (args) => (
+    <div className="w-40 text-sm">
+      <MetricDelta {...args} />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const dates = within(canvasElement).getByText(DATES)
+    const whole = canvasElement.querySelector('[data-slot="metric-delta"]')!
+    const line = Number.parseFloat(getComputedStyle(dates).lineHeight)
+    const box = dates.getBoundingClientRect()
+    expect(box.height).toBeLessThan(line * 1.5)
+    // On a line of their own, under the figure's.
+    expect(box.top).toBeGreaterThan(whole.getBoundingClientRect().top + line / 2)
+  },
 }
 
 const THAN = { comparisonLabel: 'than in November' } as const

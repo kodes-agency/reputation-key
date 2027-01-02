@@ -32,6 +32,10 @@ export const Default: Story = {
     expect(button).toHaveAttribute('data-size', 'icon')
     await userEvent.hover(button)
     await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent('Refresh'))
+    // A touch screen never draws the label; the runner has a fine pointer.
+    expect(
+      screen.getByRole('tooltip').closest('[data-slot=tooltip-content]'),
+    ).toHaveClass('pointer-coarse:hidden')
     await userEvent.click(button)
     expect(args.onClick).toHaveBeenCalledTimes(1)
   },
@@ -40,6 +44,28 @@ export const Default: Story = {
 /** A keyboard user gets the same hint on focus. */
 export const KeyboardFocus: Story = {
   play: async () => {
+    await userEvent.tab()
+    await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent('Refresh'))
+  },
+}
+
+/** Focus a script sets after a press is not keyboard focus, so it opens no label. */
+export const FocusAfterAPress: Story = {
+  args: { onFocus: fn() },
+  play: async ({ canvasElement, args }) => {
+    const button = within(canvasElement).getByRole('button', { name: 'Refresh' })
+    // A synthetic press leaves `:focus-visible` on, so the browser's answer is given here.
+    const pressed = (selector: string) =>
+      selector !== ':focus-visible' && Element.prototype.matches.call(button, selector)
+    button.matches = pressed as typeof button.matches
+    button.focus()
+    await waitFor(() => expect(args.onFocus).toHaveBeenCalledOnce())
+    await expect(button).toHaveFocus()
+    await expect(screen.queryByRole('tooltip')).toBeNull()
+
+    // The keyboard coming back to it still opens the label.
+    Reflect.deleteProperty(button, 'matches')
+    button.blur()
     await userEvent.tab()
     await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent('Refresh'))
   },

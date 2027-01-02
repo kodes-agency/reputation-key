@@ -388,7 +388,8 @@ const sidebarMenuButtonVariants = cva(
       size: {
         default: 'h-[34px] gap-2.5 text-sm font-medium tracking-[-0.01em]',
         account:
-          'h-11 px-2 gap-2 text-[13px] font-medium group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0!',
+          // Collapsed, only the avatar is left, and its update dot rides over the corner.
+          'h-11 px-2 gap-2 text-[13px] font-medium group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:overflow-visible group-data-[collapsible=icon]:p-0!',
         switcher:
           'h-9 gap-1 px-1.5 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0!',
         lg: 'h-12 text-sm group-data-[collapsible=icon]:p-0!',

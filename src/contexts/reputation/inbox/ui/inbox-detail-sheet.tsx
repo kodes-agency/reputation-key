@@ -73,6 +73,12 @@ export function InboxDetailSheet({ open, onOpenChange, item, detailState }: Prop
         onEscapeKeyDown={guardInboxEditorEscape}
         side="right"
         showCloseButton={false}
+        // The first control is the back arrow, whose label would open with the
+        // sheet; the sheet itself takes the focus instead.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus()
+        }}
         className="flex w-full flex-col gap-0 overflow-hidden max-sm:border-l-0 sm:max-w-lg"
       >
         <SheetHeader className="sr-only">

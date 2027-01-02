@@ -10,6 +10,7 @@
 // variant renders the same headers on the light surface (axe runs on both).
 import type { Meta, StoryObj } from '@storybook/react'
 import { expect, within } from 'storybook/test'
+import { expectWrappedLinesWithoutADot } from '../../../.storybook/expect-dot-lanes'
 import { AddActionLink } from '#/components/ui/add-action'
 import { StatusBadge } from '#/components/ui/status-badge'
 import { GOAL_STATUS } from '#/contexts/reporting/monthly-goals/ui/goal-status'
@@ -89,6 +90,23 @@ export const EntityWithStatus: Story = {
     expect(meta?.compareDocumentPosition(description)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     )
+  },
+}
+
+/** A meta line that wraps on the narrowest phone: no line starts with a dot. */
+export const WrappedMeta320: Story = {
+  parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
+  args: {
+    title: 'Overview',
+    meta: [
+      'Hotel Aurora on the Old Harbor Road',
+      '3 portals',
+      '1 paused',
+      'Google numbers read this morning at nine',
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    expectWrappedLinesWithoutADot(canvasElement)
   },
 }
 

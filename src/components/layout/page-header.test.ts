@@ -62,7 +62,7 @@ describe('PageHeader meta', () => {
 
   it('separates the items with a dot a screen reader skips, and puts none around one', () => {
     const several = render({ title: 'Group', meta: ['Group', '2 portals', 'Hotel'] })
-    const dots = several.match(/<span aria-hidden="true">· ?<\/span>/gu) ?? []
+    const dots = several.match(/<span aria-hidden="true"[^>]*>· ?<\/span>/gu) ?? []
     expect(dots).toHaveLength(2)
 
     const one = render({ title: 'Overview', meta: ['Hotel Aurora'] })

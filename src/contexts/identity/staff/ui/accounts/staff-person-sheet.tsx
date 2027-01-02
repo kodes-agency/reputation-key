@@ -2,7 +2,7 @@ import type { Action } from '#/components/hooks/use-action'
 import type { StaffMember } from './staff-account-view'
 import { StaffPersonAccess } from './staff-person-access'
 import { moveStaffPerson } from './staff-group-actions'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   Sheet,
   SheetContent,
@@ -42,6 +42,7 @@ export function StaffPersonSheet({
   const [editing, setEditing] = useState<'name' | 'email' | null>(null)
   const [repairing, setRepairing] = useState(false)
   const [removing, setRemoving] = useState(false)
+  const titleRef = useRef<HTMLHeadingElement>(null)
   const refresh = () => accounts.refresh()
   const rename = useActionMutation(
     async (displayName: string) =>
@@ -88,6 +89,11 @@ export function StaffPersonSheet({
     >
       <SheetContent
         layout={RESPONSIVE_DETAIL_SHEET}
+        // The first control is an icon, whose label would open with the sheet.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          titleRef.current?.focus()
+        }}
         onCloseAutoFocus={(event) => {
           if (onRestoreFocus) {
             event.preventDefault()
@@ -97,7 +103,11 @@ export function StaffPersonSheet({
       >
         <SheetHeader>
           <div className="flex items-center gap-2">
-            <SheetDetailTitle className="min-w-0 break-words">
+            <SheetDetailTitle
+              ref={titleRef}
+              tabIndex={-1}
+              className="min-w-0 break-words"
+            >
               {member.displayName}
             </SheetDetailTitle>
             {menu.includes('rename') ? (

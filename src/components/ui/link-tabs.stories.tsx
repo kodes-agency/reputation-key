@@ -12,6 +12,7 @@ import { playInThemes } from '../../../.storybook/play-in-themes'
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { textBox } from '../../../.storybook/text-box'
 import { useGrownAfterMount } from '../../../.storybook/use-grown-after-mount'
 import { LinkTab, LinkTabs } from './link-tabs'
 import { TabCount, Tabs, TabsContent, TabsList, TabsTrigger } from './tabs'
@@ -278,6 +279,45 @@ export const PanelViews: Story = {
       'true',
     )
     expect(canvas.getByText('Notices you have not opened.')).toBeVisible()
+  },
+}
+
+async function expectFirstTabOnTheEdge(
+  row: HTMLElement,
+  tabs: readonly HTMLElement[],
+): Promise<void> {
+  const [first, second] = tabs as [HTMLElement, HTMLElement]
+  const edge = row.getBoundingClientRect().left
+  const wordsLeft = () => textBox(first.firstChild!).left
+  await expect(Math.abs(wordsLeft() - edge)).toBeLessThanOrEqual(1)
+  await expect(getComputedStyle(first, '::after').left).toBe('0px')
+  await expect(getComputedStyle(second).paddingLeft).toBe('12px')
+
+  // With the keyboard on it the words clear the 2px outline, and the row stands still.
+  const next = second.getBoundingClientRect().left
+  await userEvent.tab()
+  await expect(first).toHaveFocus()
+  await expect(wordsLeft() - edge).toBeGreaterThanOrEqual(3)
+  await expect(Math.abs(second.getBoundingClientRect().left - next)).toBeLessThanOrEqual(
+    0.5,
+  )
+}
+
+/** The first link tab starts at the row's edge; the next keeps its padding. */
+export const FirstLinkTabOnTheEdge: Story = {
+  render: () => <PageViews initial="active" />,
+  play: async ({ canvasElement }) => {
+    const nav = within(canvasElement).getByRole('navigation', { name: 'Which reports' })
+    await expectFirstTabOnTheEdge(nav, within(nav).getAllByRole('link'))
+  },
+}
+
+/** The same for the tabs that swap a panel. */
+export const FirstPanelTabOnTheEdge: Story = {
+  render: PanelViews.render,
+  play: async ({ canvasElement }) => {
+    const list = within(canvasElement).getByRole('tablist')
+    await expectFirstTabOnTheEdge(list, within(list).getAllByRole('tab'))
   },
 }
 

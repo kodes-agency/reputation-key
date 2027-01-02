@@ -93,7 +93,11 @@ function FieldOptional() {
   return (
     <>
       {' '}
-      <span data-slot="field-optional" className="font-normal text-muted-foreground">
+      {/* The body wraps anywhere, which would break the word in a tight label. */}
+      <span
+        data-slot="field-optional"
+        className="shrink-0 font-normal whitespace-nowrap text-muted-foreground"
+      >
         Optional
       </span>
     </>

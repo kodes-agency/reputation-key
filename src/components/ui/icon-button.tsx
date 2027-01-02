@@ -12,7 +12,8 @@ type IconButtonProps = Omit<ButtonProps, 'aria-label' | 'children' | 'size'> & {
   /** A square Button size; the density rules of Button apply. */
   size?: 'icon' | 'icon-sm' | 'icon-xs' | 'icon-lg'
   /**
-   * What a pointer or a keyboard user reads on hover or focus. `true` (the
+   * What a mouse or a keyboard user reads on hover or keyboard focus; a touch
+   * screen never draws it. `true` (the
    * default) shows the label; a string shows that instead; `false` shows none. A
    * button that opens a menu, popover or sheet (`aria-haspopup`) shows none
    * either: the open popup says what it is, and Radix returns focus to the
@@ -39,8 +40,10 @@ function IconButton({
   tooltip = true,
   asChild,
   type,
+  onFocus,
   ...props
 }: IconButtonProps) {
+  const hasTooltip = tooltip !== false && !opensPopup(props['aria-haspopup'])
   const button = (
     <Button
       // Stated on the Button element itself so the tooltip's trigger does not
@@ -56,14 +59,26 @@ function IconButton({
       size={size}
       type={asChild ? type : (type ?? 'button')}
       aria-label={label}
+      onFocus={
+        hasTooltip
+          ? (event) => {
+              onFocus?.(event)
+              // Focus that a script sets after a press must not open the label;
+              // Radix leaves a prevented focus alone.
+              if (!event.currentTarget.matches(':focus-visible')) event.preventDefault()
+            }
+          : onFocus
+      }
     />
   )
-  if (tooltip === false || opensPopup(props['aria-haspopup'])) return button
+  if (!hasTooltip) return button
 
   return (
     <Tooltip delayDuration={TOOLTIP_DELAY_MS}>
       <TooltipTrigger asChild>{button}</TooltipTrigger>
-      <TooltipContent>{tooltip === true ? label : tooltip}</TooltipContent>
+      <TooltipContent className="pointer-coarse:hidden">
+        {tooltip === true ? label : tooltip}
+      </TooltipContent>
     </Tooltip>
   )
 }

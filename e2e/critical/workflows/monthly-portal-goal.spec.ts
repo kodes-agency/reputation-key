@@ -667,8 +667,10 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
     // The pill in the page's header, by the rule's verdict: none for a month it does not judge.
     const pill = PACE_PILL[pace.state]
     const today = await localToday(propertyId)
+    // The change log writes the year of a day from another year, as in early January.
     const dayOf = (daysAgo: number): string => {
-      const day = formatLocalDate(addLocalDays(today, -daysAgo), { year: false })
+      const key = addLocalDays(today, -daysAgo)
+      const day = formatLocalDate(key, { year: key.slice(0, 4) !== today.slice(0, 4) })
       if (day === null) throw new Error(`No date for ${daysAgo} days ago`)
       return day
     }

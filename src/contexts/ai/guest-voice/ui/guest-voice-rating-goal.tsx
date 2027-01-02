@@ -1,3 +1,4 @@
+import { DotSeparated } from '#/components/ui/dot-separated'
 import { TouchInlineLink as InlineLink } from '#/components/ui/inline-touch-link'
 import type { GoogleNumbersView } from '#/contexts/reporting/public-api'
 import {
@@ -16,13 +17,11 @@ export function GuestVoiceRatingGoal({
   google?: GoogleNumbersView | null
   goal?: GuestVoiceGoalFacts | null
 }>) {
-  if (!google && !goal) return null
   return (
-    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-      {googleRatingLine(google) ? <span>{googleRatingLine(google)}</span> : null}
-      {goal ? (
-        <>
-          {googleRatingLine(google) ? <span aria-hidden="true">·</span> : null}
+    <DotSeparated
+      items={[
+        googleRatingLine(google),
+        goal ? (
           <InlineLink
             underline="always"
             to="/properties/$propertyId/goals/google-rating"
@@ -33,8 +32,8 @@ export function GuestVoiceRatingGoal({
               Your goal {goal.target.toFixed(1)} stars · open the goal
             </span>
           </InlineLink>
-        </>
-      ) : null}
-    </span>
+        ) : null,
+      ]}
+    />
   )
 }

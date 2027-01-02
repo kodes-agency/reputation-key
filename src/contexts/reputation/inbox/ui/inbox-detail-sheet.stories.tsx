@@ -4,7 +4,7 @@
 // The sheet is a Radix portal, so its markup lives on document.body rather than
 // in the story canvas — queries below are scoped accordingly.
 import type { Meta, StoryObj } from '@storybook/react'
-import { expect, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { InboxDetailSheet as BareInboxDetailSheet } from '#/contexts/reputation/inbox/ui/inbox-detail-sheet'
 import { withInboxDetailPaneEnv } from '#/contexts/reputation/inbox/ui/inbox-detail-pane-story'
 import { makeInboxItem } from '../../../../../.storybook/in-memory/inbox-container'
@@ -189,6 +189,22 @@ export const Open: Story = {
     // page-wide `exact` lookup still resolves to a single control.
     await expect(toolbar.getByRole('button', { name: 'Escalate' })).toBeVisible()
     await expect(body.getAllByRole('button', { name: 'Escalate' })).toHaveLength(1)
+  },
+}
+
+// Opening puts focus on the sheet itself, so the back arrow's label stays shut;
+// the arrow is still the first stop for a keyboard.
+export const OpensWithoutALabel: Story = {
+  ...Open,
+  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
+  play: async () => {
+    const body = within(document.body)
+    const back = await body.findByRole('button', { name: 'Back to list' })
+    const sheet = document.body.querySelector('[data-slot="sheet-content"]')
+    await waitFor(() => expect(document.activeElement).toBe(sheet))
+    await expect(document.querySelector('[data-slot="tooltip-content"]')).toBeNull()
+    await userEvent.tab()
+    await expect(back).toHaveFocus()
   },
 }
 

@@ -3,6 +3,7 @@
 // instead. That one gets no pad, so a long list of them is not a positioned layer
 // per row.
 import { describe, expect, it } from 'vitest'
+import { cn } from '#/shared/class-names/utils'
 import { buttonVariants } from './button'
 import { PHONE_TOUCH_PAD } from './touch-pad'
 
@@ -22,5 +23,15 @@ describe('an inline Button below md', () => {
     expect(classes).toContain('max-md:min-w-(--control-touch)')
     expect(classes).toContain('max-md:min-h-(--control-touch)')
     expect(classes.filter((name) => PAD.includes(name))).toEqual([])
+  })
+
+  // A later breakpoint class would beat the caller's justify at every phone width.
+  it('leaves the justification to the caller with touch', () => {
+    expect(inlineClasses(true)).not.toContain('max-md:justify-center')
+    const row = cn(
+      buttonVariants({ size: 'inline', touch: true, className: 'justify-between' }),
+    ).split(' ')
+    expect(row).toContain('justify-between')
+    expect(row).not.toContain('max-md:justify-center')
   })
 })

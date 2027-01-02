@@ -12,6 +12,7 @@ import {
 import { MIN_TARGET_PX } from '#/shared/testing/phone-width'
 import { avelaResults } from './portal-overview/portal-overview-results-fixtures'
 import { AuthedRouterDecorator } from '../../../../.storybook/AuthedRouterDecorator'
+import { textBox } from '../../../../.storybook/text-box'
 
 const meta: Meta<typeof ControlledPage> = {
   title: 'Portal/PortalListPage/Results',
@@ -92,6 +93,33 @@ export const StripShowsTheFiveMeasures: Story = {
     await expect(strip.getByText('236')).toBeInTheDocument()
     await expect(strip.getByText('15% of scans')).toBeInTheDocument()
     await expect(strip.getByText('36')).toBeInTheDocument()
+  },
+}
+
+/** On a phone the explained word keeps its line; only an unseen pad makes it 44 px. */
+export const ScansLabelInLine390: Story = {
+  args: withResults,
+  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
+  play: async ({ canvasElement }) => {
+    const strip = within(within(canvasElement).getByLabelText('Portal results'))
+    const scans = strip.getByRole('button', { name: 'What scans means' })
+    const ratings = strip.getByText('Ratings')
+    await expect(Math.abs(textBox(scans).top - textBox(ratings).top)).toBeLessThanOrEqual(
+      1,
+    )
+    await expect(
+      Math.abs(
+        textBox(strip.getByText('1,607')).top - textBox(strip.getByText('450')).top,
+      ),
+    ).toBeLessThanOrEqual(1)
+
+    const pad = getComputedStyle(scans, '::after')
+    await expect(pad.width).toBe('44px')
+    await expect(pad.height).toBe('44px')
+    await userEvent.click(scans)
+    await expect(
+      await screen.findByText(/counted once per guest in 24 hours/),
+    ).toBeVisible()
   },
 }
 
@@ -332,18 +360,10 @@ export const NotOfferedToThisReader: Story = {
   },
 }
 
-// Both lines are in the document whatever the width: the Vitest story runner compiles no
-// Tailwind, so this story proves the summary line's words, not that it is the one shown at
-// 390 px.
+// Both lines are in the document whatever the width; at 390 px the summary line is the one shown.
 export const Phone: Story = {
   args: withResults,
-  decorators: [
-    (Story) => (
-      <div style={{ width: '100%', maxWidth: 390 }}>
-        <Story />
-      </div>
-    ),
-  ],
+  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('412 scans · 4.4 ★ from 118')).toBeVisible()

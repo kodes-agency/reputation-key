@@ -9,7 +9,7 @@ import {
   type HTMLAttributes,
   type ReactNode,
 } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react'
 import { IconButton } from '#/components/ui/icon-button'
 import { MetricDelta } from '#/components/ui/metric-delta'
 import {
@@ -400,14 +400,18 @@ export function DailyValues({
 }: Readonly<{ table: TableModel; title: string; comparisonShown: boolean }>) {
   return (
     <details
-      className="min-w-0 max-w-full overflow-hidden rounded-lg border px-3"
+      className="group min-w-0 max-w-full overflow-hidden rounded-lg border px-3"
       onToggle={(event) => {
         const summary = event.currentTarget.querySelector('summary')
         if (summary instanceof HTMLElement) summary.focus()
       }}
     >
-      <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">
+      <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 text-sm font-medium">
         View daily values
+        <ChevronDown
+          aria-hidden="true"
+          className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none"
+        />
       </summary>
       <div
         role="region"

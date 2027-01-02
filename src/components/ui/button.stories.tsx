@@ -2,14 +2,15 @@
 // the pending state and the touch density. Dark is the default theme; the light
 // variant renders the same rows on the light surface (axe runs on both).
 //
-// The Storybook Vitest project compiles no Tailwind, so no height is read back
-// here. The plays prove what a screenshot cannot: a pending button is busy and
-// inert and its name does not move, a press on it does nothing, and the one
-// token the controls read is the 44px target.
+// The plays prove what a screenshot cannot: a pending button is busy and inert and
+// its name does not move, a press on it does nothing, the one token the controls
+// read is the 44px target, and a row on a phone starts on the left.
 import type { Meta, StoryObj } from '@storybook/react'
 import { Plus } from 'lucide-react'
 import { expect, fn, userEvent, within } from 'storybook/test'
+import { textBox } from '../../../.storybook/text-box'
 import { Button } from './button'
+import { RowButton } from './button-layouts'
 
 const meta: Meta<typeof Button> = {
   title: 'Patterns/Button',
@@ -185,5 +186,40 @@ export const InlineLinkSize: Story = {
     const button = within(canvasElement).getByRole('button')
     expect(button.dataset.size).toBe('inline')
     expect(button.className).not.toContain('--control-touch')
+  },
+}
+
+/** A full-width row keeps its own justification on a phone: words left, icon right. */
+export const RowsOnAPhone: Story = {
+  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
+  render: () => (
+    <div className="grid gap-3">
+      <RowButton variant="ghost">
+        <span>Set up replies</span>
+        <Plus />
+      </RowButton>
+      <Button variant="link" size="inline" touch>
+        More
+      </Button>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const row = canvas.getByRole('button', { name: 'Set up replies' })
+    const edge = row.getBoundingClientRect()
+    const words = textBox(canvas.getByText('Set up replies'))
+    await expect(Math.abs(words.left - edge.left)).toBeLessThanOrEqual(1)
+    const icon = row.querySelector('svg')!.getBoundingClientRect()
+    await expect(Math.abs(icon.right - edge.right)).toBeLessThanOrEqual(1)
+
+    // One that names no justification still centers its words in the tap target.
+    const alone = canvas.getByRole('button', { name: 'More' })
+    const box = alone.getBoundingClientRect()
+    const label = textBox(alone)
+    await expect(
+      Math.abs(label.left + label.width / 2 - (box.left + box.width / 2)),
+    ).toBeLessThanOrEqual(1)
+    await expect(box.width).toBeGreaterThanOrEqual(44)
+    await expect(box.height).toBeGreaterThanOrEqual(44)
   },
 }

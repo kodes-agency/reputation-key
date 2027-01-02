@@ -203,15 +203,18 @@ export function NotificationPanel({ scope, notificationFns, organizationId }: Pr
       onFocus={preloadPopoverContent}
       aria-label={`Notifications${count > 0 ? `, ${count} ${count === 1 ? 'needs' : 'need'} you` : ''}`}
     >
-      <Bell aria-hidden="true" />
-      {count > 0 && (
-        <span
-          aria-hidden="true"
-          className="absolute -top-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-primary text-[9px] font-bold text-primary-foreground"
-        >
-          {count > 9 ? '9+' : count}
-        </span>
-      )}
+      {/* The badge sits on the glyph: on a phone the button is far wider than it. */}
+      <span className="relative">
+        <Bell aria-hidden="true" />
+        {count > 0 && (
+          <span
+            aria-hidden="true"
+            className="absolute -top-1.5 -right-1.5 flex size-4 items-center justify-center rounded-full bg-primary text-[9px] font-bold text-primary-foreground"
+          >
+            {count > 9 ? '9+' : count}
+          </span>
+        )}
+      </span>
     </Button>
   )
   const body = (sheet: boolean) => (

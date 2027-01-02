@@ -8,6 +8,7 @@ import { countsAnswer, type GuestVoiceCountsRead } from './guest-voice-coverage'
 import type { GuestVoiceRetry } from './guest-voice-reads'
 import { GuestVoiceExampleLink } from './guest-voice-evidence'
 import { GuestVoiceSection } from './guest-voice-section'
+import { periodReviewsSearch } from './guest-voice-links'
 
 function CountsRetry({ retry }: Readonly<{ retry: GuestVoiceRetry }>) {
   const { tryAgain, reloading } = useReadRetry(retry.onRetry)
@@ -62,7 +63,7 @@ export function GuestVoiceNotEnough({
             <InlineLink
               underline="always"
               to="/inbox"
-              search={{ propertyId, since: startLocalDate, until: endLocalDate }}
+              search={periodReviewsSearch({ propertyId, startLocalDate, endLocalDate })}
             >
               Search this period in the Inbox
             </InlineLink>

@@ -6,15 +6,15 @@ import { cn } from '#/shared/class-names/utils'
 import { ControlSize } from './control-size'
 import { PHONE_TOUCH_PAD } from './touch-pad'
 
-// Below `md` a control is at least a tap target tall: `--control-touch` is 44px, and
-// 36px inside a `data-density="compact"` workspace (styles.css). It is a minimum, not
-// a height, so a deliberately taller control keeps its own height. From `md` the
-// desktop heights below apply. A caller sets the density on a container, never the
-// numbers. `xs` and `icon-xs` are tap targets on a phone too; `touch` makes an
-// `inline` link that stands alone one; `iconBelow` hides the label below a width, leaving a square as wide as the
-// touch height. `sm` and `md` are window breakpoints; `@lg` is the width of the
-// nearest `@container` ancestor, for a bar in a pane the window does not size, and
-// whoever sets `@lg` also hides the label under the same `@max-lg:`.
+// Below `md` a control is at least a tap target tall: `--control-touch` is 44px
+// (styles.css). It is a minimum, not a height, so a deliberately taller control
+// keeps its own height. From `md` the desktop heights below apply; a caller sets
+// none of them. `xs` and `icon-xs` are tap targets on a phone too; `touch` makes an
+// `inline` link that stands alone one; `iconBelow` hides the label below a width,
+// leaving a square as wide as the touch height. `sm` and `md` are window
+// breakpoints; `@lg` is the width of the nearest `@container` ancestor, for a bar in
+// a pane the window does not size, and whoever sets `@lg` also hides the label under
+// the same `@max-lg:`.
 const buttonVariants = cva(
   "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-all focus-ring disabled:pointer-events-none disabled:opacity-50 aria-busy:disabled:opacity-100 aria-disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
@@ -71,7 +71,7 @@ const buttonVariants = cva(
         size: 'inline',
         touch: true,
         className:
-          'max-md:inline-flex max-md:items-center max-md:justify-center max-md:min-w-(--control-touch)',
+          'max-md:inline-flex max-md:items-center max-md:min-w-(--control-touch)',
       },
     ],
     defaultVariants: {
