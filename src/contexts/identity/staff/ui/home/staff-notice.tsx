@@ -1,6 +1,6 @@
 import { Eye, LockKeyhole, Star, UsersRound, UserRound } from 'lucide-react'
 import { Button } from '#/components/ui/button'
-import { InlineLink } from '#/components/ui/inline-link'
+import { TouchInlineLink } from '#/components/ui/inline-touch-link'
 import { FormErrorBanner } from '#/components/forms/form-error-banner'
 
 type Props = Readonly<{
@@ -66,7 +66,7 @@ export function StaffNoticeContent({ propertyName, pending, error, onAccept }: P
         <Button pending={pending} pendingLabel="Saving…" onClick={onAccept}>
           Got it
         </Button>
-        <InlineLink to="/privacy">Privacy notice</InlineLink>
+        <TouchInlineLink to="/privacy">Privacy notice</TouchInlineLink>
       </div>
     </section>
   )
