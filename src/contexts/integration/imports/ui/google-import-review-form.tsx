@@ -160,10 +160,11 @@ export function GoogleImportReviewForm({
                     inbox. You can watch the progress and leave the page at any time.
                   </li>
                   <li>
-                    You then answer three questions once for every property: its reply
-                    language, who is responsible for it, and whether RepKey may use AI.
-                    Nothing is sent to the AI provider until you agree to the notice;
-                    anything you skip stays on the property&apos;s setup checklist.
+                    You then answer a few questions once for every property, such as how
+                    far back its Inbox goes, its reply language, who is responsible for it
+                    and whether RepKey may use AI. Nothing is sent to the AI provider
+                    until you agree to the notice. You can skip any question and answer it
+                    later.
                   </li>
                 </ol>
               </section>

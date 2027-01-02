@@ -9,6 +9,7 @@ import {
   type OrganizationId,
   type UserId,
 } from '#/shared/domain/ids'
+import { olderReviewSql } from '#/shared/db/older-reviews'
 import { trace } from '#/shared/observability/trace'
 import { inboxError } from '#/contexts/reputation/domain/inbox-errors'
 import { INBOX_BULK_LIMIT } from '#/contexts/reputation/inbox/contracts'
@@ -142,7 +143,11 @@ export const createAssignmentCommands = (
     if (candidateIds.length === 0) return 0
 
     const lockedRows = await tx
-      .select()
+      .select({
+        id: inboxItems.id,
+        currentCycleNumber: inboxItems.currentCycleNumber,
+        isOlder: olderReviewSql('inbox_items'),
+      })
       .from(inboxItems)
       .where(
         and(
@@ -198,12 +203,14 @@ export const createAssignmentCommands = (
       // Closing an item keeps its assignee, so a departing manager still holds
       // everything they ever handled. Releasing those is right, but only open
       // work is left without an owner: a closed item is not a gap to fill, and
-      // counting it sent an urgent "give them a new one" for finished work.
-      if (row.status !== 'open') continue
+      // counting it sent an urgent "give them a new one" for finished work. An
+      // older Review is not work either, and All open, which the notice opens,
+      // leaves it out.
+      if (row.status !== 'open' || current.isOlder) continue
       // Grouped here, not in the fact's reader: a departing fleet manager can
       // hold thousands of assignments, and one entry per item would put an
       // unbounded array on the bus for a notice that is one per Property.
-      // `lockedRows` is ordered by item id, so the first open row of a
+      // `lockedRows` is ordered by item id, so the first counted row of a
       // Property is its canonical anchor.
       const group = releasedByProperty.get(row.propertyId)
       if (group) group.count += 1
@@ -218,7 +225,7 @@ export const createAssignmentCommands = (
     // The grouped close fact: the per-item facts above stay history, and this
     // one is what a notification is delivered from, once per Property, to the
     // people who now own the gap. Same transaction as the rows it describes.
-    // A release of handled work alone opens no gap and records none.
+    // A release of handled work or older Reviews alone opens no gap and records none.
     if (releasedByProperty.size > 0) {
       await insertOutboxRow(
         tx,

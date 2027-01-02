@@ -12,6 +12,7 @@ import {
   type SeedGoalMonthInput,
 } from '../monthly-goals/goal-running-month-seed.test-fixtures'
 import { createAttentionSignalsAdapter } from './attention-signals.adapter.server'
+import { seedReviewsFromBeforeTheInbox } from './older-review-seed.test-fixtures'
 
 const NOW = new Date('2026-08-25T12:00:00.000Z')
 const ORGANIZATION = organizationId(`org-attention-union-test-${randomUUID()}`)
@@ -198,6 +199,27 @@ describe('attention signal work-set union', () => {
       goalsBehindPace: 1,
       attentionWork: 4,
     })
+  })
+
+  it('Older rule: leaves an older review out of the work and its total, and keeps an escalated one', async () => {
+    const property = propertyId(randomUUID())
+    await client.query(
+      `INSERT INTO properties (id, organization_id, name, slug, timezone)
+       VALUES ($1::uuid, $2, 'Imported Property', $1::text, 'UTC')`,
+      [property, ORGANIZATION],
+    )
+    await seedReviewsFromBeforeTheInbox(client, {
+      organizationId: ORGANIZATION,
+      propertyId: property,
+      inboxStartsAt: NOW,
+    })
+
+    const counts = await createAttentionSignalsAdapter(db, () => NOW).getAttentionCounts(
+      ORGANIZATION,
+      property,
+    )
+
+    expect(counts).toMatchObject({ itemsToTriage: 1, escalated: 1, attentionWork: 1 })
   })
 })
 

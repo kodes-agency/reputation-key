@@ -1,17 +1,14 @@
 import type { MerchantAiNoticeDto } from '#/contexts/identity/consent/merchant-ai-notice.contracts'
 import { MerchantAiDataHandling } from '#/contexts/identity/consent/ui/merchant-ai-data-handling'
+import {
+  DEFAULT_INBOX_HISTORY,
+  INBOX_HISTORY_LABEL,
+} from '#/contexts/property/profile/inbox-history.contracts'
 import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
 import { BackButton } from '#/components/ui/back-link'
 import { Button } from '#/components/ui/button'
+import { DescriptionItem, DescriptionList } from '#/components/ui/description-list'
 import { ConsentCheckbox } from '#/components/forms/consent-checkbox'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '#/components/ui/table'
 import type { SetupMember } from './property-setup-contract'
 import {
   aiEnabledProperties,
@@ -20,7 +17,7 @@ import {
   type SetupPlan,
   type SetupPropertyFacts,
 } from './setup-plan'
-import { memberLabel, replyLanguageLabel } from './setup-summaries'
+import { memberLabel, namesPhrase, replyLanguageLabel } from './setup-summaries'
 
 type Props = Readonly<{
   plan: SetupPlan
@@ -37,14 +34,17 @@ type Props = Readonly<{
 
 const NOT_ASKED = 'Already set'
 const SKIPPED = 'Skipped'
-
-function displayNameCell(
-  entry: PropertySetupPlan,
-  facts: SetupPropertyFacts | undefined,
-) {
-  if (entry.displayName) return entry.displayName
-  return facts?.publicDisplayNameConfirmed ? NOT_ASKED : SKIPPED
-}
+const ALREADY_DECIDED = 'Already decided'
+const NOBODY_ELIGIBLE = 'Nobody eligible yet'
+const CONNECT_GOOGLE = 'Connect Google first'
+/** What a property can read instead of an answer of this person. */
+const NOT_ANSWERS: ReadonlySet<string> = new Set([
+  NOT_ASKED,
+  SKIPPED,
+  ALREADY_DECIDED,
+  NOBODY_ELIGIBLE,
+  CONNECT_GOOGLE,
+])
 
 function languageCell(entry: PropertySetupPlan, facts: SetupPropertyFacts | undefined) {
   if (entry.language) return replyLanguageLabel(entry.language)
@@ -60,7 +60,7 @@ function managerCell(
     return entry.managerIds.map((userId) => memberLabel(members, userId)).join(', ')
   }
   if (facts && facts.managerIds.length > 0) return NOT_ASKED
-  if (facts && facts.eligibleManagerIds.length === 0) return 'Nobody eligible yet'
+  if (facts && facts.eligibleManagerIds.length === 0) return NOBODY_ELIGIBLE
   return SKIPPED
 }
 
@@ -77,8 +77,8 @@ function aiCell(
     )
     return `On: ${plan.aiCapabilities.map((id) => titles.get(id) ?? id).join(', ')}`
   }
-  if (facts?.aiNeedsGoogle) return 'Connect Google first'
-  return facts?.aiDecided ? 'Already decided' : SKIPPED
+  if (facts?.aiNeedsGoogle) return CONNECT_GOOGLE
+  return facts?.aiDecided ? ALREADY_DECIDED : SKIPPED
 }
 
 const styleLabels = { dear: 'Formal', hello: 'Neutral', hi: 'Conversational' }
@@ -105,6 +105,122 @@ function replyVoiceCell(
       .join(' · ')
   }
   return facts?.replyVoiceConfigured ? NOT_ASKED : SKIPPED
+}
+
+type AnswerRow = readonly [label: string, value: string]
+
+/** The name and the Inbox start are not on the setup list: skipped, each has a value. */
+function answersOffSetupList(
+  entry: PropertySetupPlan,
+  facts: SetupPropertyFacts | undefined,
+): readonly AnswerRow[] {
+  const name: readonly AnswerRow[] = entry.displayName
+    ? [['Public display name', entry.displayName]]
+    : []
+  if (facts?.inboxHistoryChosen !== false) return name
+  // The one row a skip keeps: these days apply although nothing is written.
+  const history = entry.inboxHistory ?? DEFAULT_INBOX_HISTORY
+  return [...name, ['Inbox start', INBOX_HISTORY_LABEL[history]]]
+}
+
+/** What will apply to the property, and whether a question on the setup list was skipped. */
+function propertyAnswers(
+  entry: PropertySetupPlan,
+  facts: SetupPropertyFacts | undefined,
+  plan: SetupPlan,
+  members: ReadonlyMap<string, SetupMember>,
+  notice: MerchantAiNoticeDto | null,
+) {
+  const onSetupList: readonly AnswerRow[] = [
+    ['Reply language', languageCell(entry, facts)],
+    ['Review alerts', managerCell(entry, facts, members)],
+    ['AI features', aiCell(entry, facts, plan, notice)],
+    ['Reply voice', replyVoiceCell(entry, facts)],
+  ]
+  return {
+    propertyId: entry.propertyId,
+    propertyName: entry.propertyName,
+    rows: [
+      ...answersOffSetupList(entry, facts),
+      ...onSetupList.filter(([, value]) => !NOT_ANSWERS.has(value)),
+    ],
+    skipped: onSetupList.some(([, value]) => value === SKIPPED),
+  }
+}
+
+/** Takes what every one of several properties shares out of their own rows. */
+function splitAnswers(answers: readonly ReturnType<typeof propertyAnswers>[]) {
+  const has = (rows: readonly AnswerRow[], [label, value]: AnswerRow) =>
+    rows.some((row) => row[0] === label && row[1] === value)
+  const shared =
+    answers.length > 1
+      ? answers[0]!.rows.filter((row) =>
+          answers.every((property) => has(property.rows, row)),
+        )
+      : []
+  return {
+    shared,
+    properties: answers.map((property) => ({
+      ...property,
+      rows: property.rows.filter((row) => !has(shared, row)),
+    })),
+    skipped: answers.some((property) => property.skipped),
+  }
+}
+
+function AnswerList({ rows }: Readonly<{ rows: readonly AnswerRow[] }>) {
+  return (
+    <DescriptionList stacked>
+      {rows.map(([label, value]) => (
+        <DescriptionItem key={label} term={label}>
+          {value}
+        </DescriptionItem>
+      ))}
+    </DescriptionList>
+  )
+}
+
+function SavedAnswers({
+  shared,
+  properties,
+  skipped,
+}: Readonly<ReturnType<typeof splitAnswers>>) {
+  const own = properties.filter((property) => property.rows.length > 0)
+  const rest = properties
+    .filter((property) => property.rows.length === 0)
+    .map((property) => property.propertyName)
+  return (
+    <div className="flex flex-col gap-4 wrap-anywhere">
+      {shared.length > 0 ? (
+        <div className="space-y-2">
+          <h4 className="font-semibold">For all {properties.length} properties</h4>
+          <AnswerList rows={shared} />
+        </div>
+      ) : null}
+      {/* Before the properties’ own answers: "above" is the shared block only. */}
+      {rest.length > 0 ? (
+        <p className="text-sm">
+          {namesPhrase(rest, rest.length)}:{' '}
+          {shared.length > 0 ? 'the same as above.' : 'nothing changes.'}
+        </p>
+      ) : null}
+      {own.length > 0 ? (
+        <ul className="divide-y border-y">
+          {own.map((property) => (
+            <li key={property.propertyId} className="space-y-2 py-4">
+              <h4 className="font-semibold">{property.propertyName}</h4>
+              <AnswerList rows={property.rows} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {skipped ? (
+        <p className="text-sm text-muted-foreground">
+          Skipped questions stay on each property’s setup list.
+        </p>
+      ) : null}
+    </div>
+  )
 }
 
 /**
@@ -171,6 +287,7 @@ export function SetupReview({
   const nothingToSave = plan.properties.every(
     (entry) =>
       entry.displayName === null &&
+      entry.inboxHistory == null &&
       entry.language === null &&
       entry.managerIds === null &&
       entry.ai === null &&
@@ -223,45 +340,19 @@ export function SetupReview({
           })}
         </ul>
       ) : (
-        <div className="overflow-x-auto rounded-md border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead scope="col">Property</TableHead>
-                <TableHead scope="col">Public display name</TableHead>
-                <TableHead scope="col">Reply language</TableHead>
-                <TableHead scope="col">Review alerts</TableHead>
-                <TableHead scope="col">AI features</TableHead>
-                <TableHead scope="col">Reply voice</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {plan.properties.map((entry) => {
-                const property = factsById.get(entry.propertyId)
-                return (
-                  <TableRow key={entry.propertyId}>
-                    <TableHead scope="row" className="font-medium">
-                      {entry.propertyName}
-                    </TableHead>
-                    <TableCell className="whitespace-normal">
-                      {displayNameCell(entry, property)}
-                    </TableCell>
-                    <TableCell>{languageCell(entry, property)}</TableCell>
-                    <TableCell className="whitespace-normal">
-                      {managerCell(entry, property, members)}
-                    </TableCell>
-                    <TableCell className="whitespace-normal">
-                      {aiCell(entry, property, plan, notice)}
-                    </TableCell>
-                    <TableCell className="whitespace-normal">
-                      {replyVoiceCell(entry, property)}
-                    </TableCell>
-                  </TableRow>
-                )
-              })}
-            </TableBody>
-          </Table>
-        </div>
+        <SavedAnswers
+          {...splitAnswers(
+            plan.properties.map((entry) =>
+              propertyAnswers(
+                entry,
+                factsById.get(entry.propertyId),
+                plan,
+                members,
+                notice,
+              ),
+            ),
+          )}
+        />
       )}
 
       {consentNeeded && notice ? (
@@ -286,8 +377,8 @@ export function SetupReview({
         <Alert variant="info">
           <AlertTitle>Nothing to save</AlertTitle>
           <AlertDescription>
-            Every question was skipped. Go back to answer them, or finish later from each
-            property&apos;s setup checklist.
+            Every question was skipped. Go back to answer them, or finish later: review
+            alerts on the Team page, everything else in each property’s settings.
           </AlertDescription>
         </Alert>
       ) : null}

@@ -6,6 +6,7 @@
 // one work anchor, and never an Inbox one, so the union is their sum.
 
 import type { Database } from '#/shared/db'
+import { olderReviewSql } from '#/shared/db/older-reviews'
 import { inboxItems } from '#/shared/db/schema'
 import { sql } from 'drizzle-orm'
 import { trace } from '#/shared/observability/trace'
@@ -49,6 +50,7 @@ export const createAttentionSignalsAdapter = (
                     AND ${inboxItems.escalationResolvedAt} IS NULL
                   )
                 )
+                AND NOT ${olderReviewSql('inbox_items')}
             )
             SELECT
               (SELECT count(*) FROM inbox_work WHERE status = 'open')

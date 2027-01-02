@@ -83,6 +83,7 @@ export function InboxListError({
 export function InboxListEmpty({
   queue,
   hasReplyStages,
+  mayHaveOlder,
   isFiltered,
   searching,
   onClearFilters,
@@ -91,6 +92,8 @@ export function InboxListEmpty({
   queue: InboxQueue
   /** Reply stages are available; without them the reply queue reads "Open". */
   hasReplyStages: boolean
+  /** Older Reviews may be open outside this list, so the title speaks of new ones. */
+  mayHaveOlder: boolean
   isFiltered: boolean
   /** A search is among what narrowed the list, so Clear takes it away too. */
   searching: boolean
@@ -98,7 +101,7 @@ export function InboxListEmpty({
   /** What an empty To handle queue offers beside its explanation. */
   feedbackAction?: ReactNode
 }>) {
-  const copy = inboxEmptyCopy(queue, isFiltered, hasReplyStages)
+  const copy = inboxEmptyCopy(queue, isFiltered, hasReplyStages, mayHaveOlder)
   return (
     <div className="p-4">
       <EmptyState
@@ -121,5 +124,20 @@ export function InboxListEmpty({
         }
       />
     </div>
+  )
+}
+
+/** The end of a list that leaves older Reviews out: where they are. */
+export function InboxListOlderLine({
+  onShowOlder,
+}: Readonly<{ onShowOlder: () => void }>) {
+  return (
+    <p className="px-4 py-4 text-center text-sm text-muted-foreground">
+      Older imported reviews are under{' '}
+      <Button type="button" variant="link" size="inline" onClick={onShowOlder}>
+        Older
+      </Button>
+      .
+    </p>
   )
 }

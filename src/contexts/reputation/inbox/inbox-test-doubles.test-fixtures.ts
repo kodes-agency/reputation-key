@@ -4,6 +4,7 @@ import type {
   ReviewSnippetResult,
 } from '#/contexts/reputation/inbox/review-lookup.port.server'
 import type { FeedbackLookupPort } from '#/contexts/reputation/inbox/feedback-lookup.port.server'
+import type { ReplyLookupPort } from '#/contexts/reputation/inbox/reply-lookup.port.server'
 import { inertPropertyLookup } from '#/contexts/reputation/inbox/inert-property-lookup.test-fixtures'
 
 export const allowAllCommandAuthority: InboxCommandAuthority = async () => ({
@@ -29,3 +30,12 @@ export const emptyLookupPorts = {
   } satisfies FeedbackLookupPort,
   propertyLookup: inertPropertyLookup,
 }
+
+/** No Review has a reply. A test that needs a reply stage spreads it and overrides the stage lookup. */
+export const emptyReplyLookup = {
+  getEffectiveReplyByReviewId: async () => null,
+  getReplyMilestonesByReviewIds: async () => new Map(),
+  getGoogleReplyHeadsByReviewIds: async () => new Map(),
+  getReplyStatesByReviewIds: async () => new Map(),
+  findReviewIdsByReplyStage: async () => ({ awaiting: [], waiting: [] }),
+} satisfies ReplyLookupPort

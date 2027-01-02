@@ -4,6 +4,7 @@ import {
   aliasedResponseTargetKey,
   notExcludedFromResponseTargetReporting,
 } from '#/shared/db/inbox-response-target-exclusions'
+import { olderReviewSql } from '#/shared/db/older-reviews'
 import {
   inboxItems,
   inboxHandlingCycleResponseTargets,
@@ -276,6 +277,7 @@ export const createResponseTargetAnalyticsStore = (db: Database): AnalyticsStore
           AND target.target_kind = 'google_review_response'
           AND target.performance_eligibility = 'measured'
           AND ${notExcludedFromResponseTargetReporting(aliasedResponseTargetKey('target'))}
+          AND NOT ${olderReviewSql('item')}
           AND target.property_id = ANY(${sql.param(propertyIds)}::uuid[])
         GROUP BY target.property_id
       `)

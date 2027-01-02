@@ -184,7 +184,7 @@ describe('other notification family routes', () => {
       type: 'property.review_import_finished',
       category: 'workflow_collaboration',
       title: 'Review history imported at Riverside Hotel',
-      body: 'We imported 260 reviews. Nothing is waiting for a reply.',
+      body: 'We imported 260 reviews. No new review is waiting for a reply.',
     },
     {
       eventType: 'goal.monthly_result.closed',

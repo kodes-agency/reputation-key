@@ -14,6 +14,7 @@ import {
   seedGoalMonth,
 } from '../monthly-goals/goal-running-month-seed.test-fixtures'
 import { createFleetOverviewProjectionAdapter } from './fleet-overview-projection.adapter.server'
+import { seedReviewsFromBeforeTheInbox } from './older-review-seed.test-fixtures'
 
 const FLEET_TRANSACTION_STATEMENT_BOUND = 5
 
@@ -730,6 +731,28 @@ describe('fleet overview projection integration', () => {
       ]),
     )
     expect(result.totals.totalAttention).toBe(1)
+  })
+
+  it('Older rule: leaves an older review out of its row and the total, and keeps an escalated one', async () => {
+    const property = properties[86]!.propertyId
+    await seedReviewsFromBeforeTheInbox(client, {
+      organizationId: ORG,
+      propertyId: property,
+      inboxStartsAt: NOW,
+    })
+
+    const { rows, summary } = await createFleetOverviewProjectionAdapter(db).read({
+      organizationId: ORG,
+      accessiblePropertyIds: [property],
+      goalReadEnabled: false,
+      cursor: null,
+      now: NOW,
+    })
+
+    expect(rows).toEqual([
+      expect.objectContaining({ itemsToTriage: 1, escalated: 1, needsAttention: 1 }),
+    ])
+    expect(summary.totalAttention).toBe(1)
   })
 
   it('reads no goal for a reader who may not use goals', async () => {

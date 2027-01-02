@@ -27,6 +27,7 @@ import {
   markFeedbackHandledDto,
   correctFeedbackHandlingOutcomeDto,
 } from '#/contexts/reputation/inbox/contracts'
+import { sourceDateWindow } from '#/contexts/reputation/inbox/source-date-window.server'
 import { propertyId, inboxItemId, userId } from '#/shared/domain/ids'
 import type { z } from 'zod/v4'
 import type {
@@ -54,13 +55,31 @@ import type { AuthContext } from '#/shared/domain/auth-context'
 
 type InboxContainer = ReturnType<typeof createInboxContainer>
 
+/**
+ * The page's `btoa(JSON.stringify(cursor))`. The server's decoder is not used: it
+ * needs Node's Buffer and ids that are UUIDs, which story ids are not.
+ */
+function readCursor(encoded: string) {
+  const { sourceDate, id } = JSON.parse(atob(encoded)) as Record<
+    'sourceDate' | 'id',
+    string
+  >
+  return { sourceDate: new Date(sourceDate), id: inboxItemId(id) }
+}
+
 export function makeInboxFns(container: InboxContainer): InboxServerFns {
   const { ORG, USER, role } = inboxTestIds
   const ctx = { organizationId: ORG, userId: USER, role } as AuthContext
 
   return {
-    getInboxItems: (async ({ data }: { data: z.infer<typeof getInboxItemsDto> }) =>
-      container.inboxPublicApi.getInboxItems(
+    getInboxItems: (async ({ data }: { data: z.infer<typeof getInboxItemsDto> }) => {
+      // No Property here has a timezone, so the days of the address are read in UTC.
+      const days = sourceDateWindow({
+        since: data.since,
+        until: data.until,
+        timezone: null,
+      })
+      return container.inboxPublicApi.getInboxItems(
         {
           queue: data.queue,
           filters: {
@@ -87,17 +106,17 @@ export function makeInboxFns(container: InboxContainer): InboxServerFns {
                 : [data.polarity]
               : undefined,
             q: data.q,
-            sourceDateFrom: data.sourceDateFrom,
-            sourceDateTo: data.sourceDateTo,
+            issueId: data.issue,
+            sourceDateFrom: data.sourceDateFrom ?? days.sourceDateFrom,
+            sourceDateTo: data.sourceDateTo ?? days.sourceDateTo,
             sort: data.sort,
           },
           limit: data.limit,
-          // Cursor replication is out-of-scope: prod base64-encodes/validates the
-          // cursor in the server fn before the use-case sees it; no story paginates.
-          cursor: undefined,
+          cursor: data.cursor ? readCursor(data.cursor) : undefined,
         },
         ctx,
-      )) as unknown as typeof getInboxItemsFn,
+      )
+    }) as unknown as typeof getInboxItemsFn,
 
     getInboxItemDetail: (async ({
       data,

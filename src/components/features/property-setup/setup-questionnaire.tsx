@@ -11,12 +11,14 @@ import {
 import type { SetupMember } from './property-setup-contract'
 import { SetupAiQuestion } from './setup-ai-question'
 import { SetupDisplayNameQuestion } from './setup-display-name-question'
+import { SetupInboxStartQuestion } from './setup-inbox-start-question'
 import { SetupLanguageQuestion } from './setup-language-question'
 import { SetupManagerQuestion } from './setup-manager-question'
 import { SetupReplyVoiceQuestion } from './setup-reply-voice-question'
 import {
   propertiesAskedAi,
   propertiesAskedDisplayName,
+  propertiesAskedInboxStart,
   propertiesAskedLanguage,
   propertiesAskedManagers,
   propertiesAskedReplyVoice,
@@ -36,10 +38,11 @@ type Props = Readonly<{
 }>
 
 /**
- * The public display name, then the three questions of decision 2, one at a
- * time. A question only lists the properties that still need it; one no
- * property needs is not asked at all. Skipping leaves that step pending on
- * the property's setup checklist; a skipped name keeps the automatic one.
+ * The public display name, where the Inbox starts, then the questions of
+ * decision 2, one at a time. A question only lists the properties that still
+ * need it; one no property needs is not asked at all. Skipping leaves that step
+ * pending on the property's setup checklist; a skipped name keeps the automatic
+ * one, and a skipped Inbox start keeps the line of 30 days.
  */
 export function SetupQuestionnaire({
   facts,
@@ -52,6 +55,7 @@ export function SetupQuestionnaire({
 }: Props) {
   const {
     displayNameProperties,
+    inboxStartProperties,
     languageProperties,
     managerProperties,
     aiProperties,
@@ -74,6 +78,14 @@ export function SetupQuestionnaire({
           answer={answers.displayName}
           disabled={false}
           onAnswerChange={(displayName) => onAnswersChange({ ...answers, displayName })}
+        />
+      ) : null}
+      {inboxStartProperties.length > 0 ? (
+        <SetupInboxStartQuestion
+          properties={inboxStartProperties}
+          answer={answers.inboxStart ?? null}
+          disabled={false}
+          onAnswerChange={(inboxStart) => onAnswersChange({ ...answers, inboxStart })}
         />
       ) : null}
       {focus === 'style' && replyVoiceProperties.length > 0 ? (
@@ -133,6 +145,7 @@ export function SetupQuestionnaire({
 function questionsFor(facts: readonly SetupPropertyFacts[], focus?: SetupFocus) {
   return {
     displayNameProperties: focus ? [] : propertiesAskedDisplayName(facts),
+    inboxStartProperties: focus ? [] : propertiesAskedInboxStart(facts),
     languageProperties: !focus || focus === 'style' ? propertiesAskedLanguage(facts) : [],
     managerProperties: !focus || focus === 'alerts' ? propertiesAskedManagers(facts) : [],
     aiProperties: !focus || focus === 'ai' ? propertiesAskedAi(facts) : [],

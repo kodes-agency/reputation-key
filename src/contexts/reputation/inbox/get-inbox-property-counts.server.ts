@@ -17,6 +17,7 @@ import {
 import {
   queueToFilters,
   REPLY_STAGE_QUEUES,
+  STAGE_ONLY_QUEUES,
   type InboxQueue,
 } from './inbox-queues.contracts'
 import type { InboxRepository } from './inbox-repository.port.server'
@@ -34,8 +35,8 @@ export type GetInboxPropertyCountsInput = Readonly<{
   queue: InboxQueue
   /**
    * Trusted boundary decision, as for the queue counts: false means reply stages
-   * are unavailable, so the reply queue is every open Review and the stage
-   * queues are refused.
+   * are unavailable, so the reply queue and Older hold every open Review between
+   * them and the stage queues are refused.
    */
   replyQueuesEnabled?: boolean
 }>
@@ -57,8 +58,8 @@ export const getInboxPropertyCounts =
     const canManageReplies =
       replyQueuesEnabled !== false && canForContext(ctx, 'reply.manage')
     // Refused before any read, with the list's own error for the same queue:
-    // `reply` alone survives without stages, as every open Review.
-    if (REPLY_STAGE_QUEUES.has(queue) && queue !== 'reply' && !canManageReplies) {
+    // `reply` and `older` survive without stages, as every open Review on their side.
+    if (STAGE_ONLY_QUEUES.has(queue) && !canManageReplies) {
       throw inboxError('forbidden', 'Reply queues require reply.manage')
     }
 

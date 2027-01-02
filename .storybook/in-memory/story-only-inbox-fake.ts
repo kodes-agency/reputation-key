@@ -74,6 +74,10 @@ const matchesEscalation: FilterCheck = (item, { isEscalated }) => {
   return isEscalated ? active : !item.isEscalated
 }
 
+const matchesSourceDate: FilterCheck = (item, { sourceDateFrom, sourceDateTo }) =>
+  (!sourceDateFrom || item.sourceDate >= sourceDateFrom) &&
+  (!sourceDateTo || item.sourceDate <= sourceDateTo)
+
 const matchesFields: FilterCheck = (item, filters) =>
   (!filters.propertyId || item.propertyId === filters.propertyId) &&
   (!filters.propertyIds || filters.propertyIds.includes(item.propertyId)) &&
@@ -86,6 +90,7 @@ const FILTER_CHECKS: ReadonlyArray<FilterCheck> = [
   matchesStatus,
   matchesFields,
   matchesRating,
+  matchesSourceDate,
   matchesReplyStage,
   matchesQuery,
   matchesAttention,
@@ -99,16 +104,37 @@ const refuse = (what: string) => async (): Promise<never> => {
   throw new Error(`${what} runs on the server and is not available in Storybook`)
 }
 
-export type StoryOnlyInboxFake = InboxRepository & { items: InboxItem[] }
+export type StoryOnlyInboxFake = InboxRepository & {
+  items: InboxItem[]
+  /** When the Inbox of a Property starts; one that is not listed has no older Reviews. */
+  inboxStartsAt: Map<InboxItem['propertyId'], Date>
+}
 
 /** `replySources` serves a seeded review's snippet; an unseeded one keeps the canned display. */
 export function createStoryOnlyInboxRepo(
   replySources: Pick<StoryReplySources, 'snippetFor'>,
 ): StoryOnlyInboxFake {
   const items: InboxItem[] = []
+  const inboxStartsAt: StoryOnlyInboxFake['inboxStartsAt'] = new Map()
   const inOrg = (orgId: string) => items.filter((i) => i.organizationId === orgId)
+  // The Older rule (shared/db/older-reviews.ts) without Handling Cycles, which no story seeds.
+  const isOlder = (item: InboxItem): boolean => {
+    const startsAt = inboxStartsAt.get(item.propertyId)
+    return (
+      startsAt !== undefined &&
+      item.sourceType === 'review' &&
+      item.status === 'open' &&
+      !(item.isEscalated && item.escalationResolvedAt === null) &&
+      item.managerPriority !== 'urgent' &&
+      item.sourceDate < startsAt
+    )
+  }
   const matching = (filters: InboxFilters, orgId: string) =>
-    inOrg(orgId).filter((item) => matchesFilters(item, filters))
+    inOrg(orgId).filter(
+      (item) =>
+        matchesFilters(item, filters) &&
+        (!filters.olderReviews || isOlder(item) === (filters.olderReviews === 'only')),
+    )
   const scoped = (
     orgId: string,
     propertyIds: ReadonlyArray<string> | undefined,
@@ -168,7 +194,9 @@ export function createStoryOnlyInboxRepo(
     countOpenSince: async (orgId, since, propertyIds, sourceScopes) =>
       scoped(orgId, propertyIds, sourceScopes).filter(
         (i) =>
-          i.status === 'open' && (!since || i.createdAt.getTime() >= since.getTime()),
+          i.status === 'open' &&
+          !isOlder(i) &&
+          (!since || i.createdAt.getTime() >= since.getTime()),
       ).length,
     scanReviewItems: refuse('The projection rebuild'),
     findDetailById: async (id, orgId, loaded) => {
@@ -190,7 +218,7 @@ export function createStoryOnlyInboxRepo(
       }
     },
   }
-  return { ...repo, items }
+  return { ...repo, items, inboxStartsAt }
 }
 
 type PriorityWrite = Readonly<{

@@ -98,7 +98,8 @@ export function InboxQueueList({
                 key={item.key}
                 item={item}
                 active={queue === item.key}
-                count={queueCount(counts, item.key)}
+                // Older is not work that waits, so the menu does not count it.
+                count={item.key === 'older' ? null : queueCount(counts, item.key)}
                 density={density}
                 onSelect={() => onSelect(item.key)}
               />

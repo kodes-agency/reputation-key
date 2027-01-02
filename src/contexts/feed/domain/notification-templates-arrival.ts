@@ -73,8 +73,9 @@ const importedBody = (p: NotificationPayload): string => {
   // An unknown count (the Inbox never settled, or a read failed) is not zero,
   // nor a sign that any are waiting: ADR 0046 drops the second number.
   if (p.unansweredCount === undefined) return `${imported}.`
+  // The count leaves Older reviews out, so zero speaks of new reviews only.
   return p.unansweredCount === 0
-    ? `${imported}. Nothing is waiting for a reply.`
+    ? `${imported}. No new review is waiting for a reply.`
     : `${imported}; ${p.unansweredCount} still need a reply.`
 }
 

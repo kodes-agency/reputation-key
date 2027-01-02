@@ -193,7 +193,10 @@ the notice without the second number rather than a wrong one (ADR 0046,
 amended 2026-09-28). The copy is present-tense to match, and a count that
 cannot be read costs the sentence its second number, never the notice. The
 count is open Handling Cycle heads, not measured Response Targets: imported
-history is exactly the performance eligibility that would exclude. A failure
+history is exactly the performance eligibility that would exclude. It leaves
+Older reviews out (`src/shared/db/older-reviews.ts`), and the sentence for zero
+speaks of new reviews only, because reviews may still wait under Older (ADR
+0046, amended 2027-01-02). A failure
 the discovery ladder retries by itself (`temporary`) is recorded obsolete and
 reaches nobody. Recipients: whoever asked for the import (Integration's public
 API answers it) while still eligible for the Property, then the Property's

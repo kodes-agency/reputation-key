@@ -38,8 +38,8 @@ const items = (viewer: InboxQueueViewer, keys: ReadonlyArray<InboxQueue>) =>
 function reviewQueues(viewer: InboxQueueViewer): ReadonlyArray<InboxQueue> {
   // Without reply stages the three stages collapse into the one row of open Reviews.
   return viewer.canManageReplies
-    ? ['reply', 'approval', 'waiting', 'replied']
-    : ['reply', 'replied']
+    ? ['reply', 'approval', 'waiting', 'older', 'replied']
+    : ['reply', 'older', 'replied']
 }
 
 /**
@@ -76,6 +76,24 @@ export function railSections(viewer: InboxQueueViewer): ReadonlyArray<InboxQueue
     ),
   })
   return sections
+}
+
+/**
+ * The sections as they are drawn: Older has a row only while it holds a Review or
+ * is the open list. `railSections` lists it always, so its address opens before the
+ * counts arrive.
+ */
+export function drawnSections(
+  viewer: InboxQueueViewer,
+  counts: InboxQueueCounts | undefined,
+  openQueue: InboxQueue | undefined,
+): ReadonlyArray<InboxQueueSection> {
+  const sections = railSections(viewer)
+  if (openQueue === 'older' || (queueCount(counts, 'older') ?? 0) > 0) return sections
+  return sections.map((section) => ({
+    ...section,
+    queues: section.queues.filter((queue) => queue.key !== 'older'),
+  }))
 }
 
 /** Every queue the viewer's rail lists. */

@@ -16,6 +16,7 @@ import {
   createStoryOnlyInboxRepo,
 } from './story-only-inbox-fake'
 import { createStoryReplySources } from './story-only-reply-sources'
+import { emptyReplyLookup } from '#/contexts/reputation/inbox/inbox-test-doubles.test-fixtures'
 import {
   organizationId,
   userId,
@@ -26,7 +27,6 @@ import {
 } from '#/shared/domain/ids'
 import type { InboxNoteRepository } from '#/contexts/reputation/inbox/inbox-note-repository.port.server'
 import type { InboxViewRepository } from '#/contexts/reputation/inbox/inbox-view-repository.port.server'
-import type { ReplyLookupPort } from '#/contexts/reputation/inbox/reply-lookup.port.server'
 import type { ReviewSourceLookupPort } from '#/contexts/reputation/inbox/review-source-lookup.port.server'
 import type { PropertyLookupPort } from '#/contexts/reputation/inbox/property-lookup.port.server'
 import type { ReviewResponseTargetAuthority } from '#/contexts/reputation/reviews/response-target-authority.port.server'
@@ -39,6 +39,7 @@ import type { InboxActorDirectory } from '#/contexts/reputation/inbox/inbox-acto
 import type { StaffPublicApi } from '#/contexts/identity/public-api'
 import type { LoggerPort } from '#/shared/domain/logger.port'
 import type { ReadReplyEditor } from '#/contexts/reputation/replies/reply-editor-inputs.contracts'
+import type { InboxReplyStages } from '#/contexts/reputation/inbox/inbox-queues.contracts'
 import type { InboxItem, InboxNote } from '#/contexts/reputation/domain/inbox-types'
 
 const ORG = organizationId('org-00000000-0000-0000-0000-000000000001')
@@ -131,14 +132,6 @@ const noopLogger: LoggerPort = {
   error: () => {},
   debug: () => {},
   child: () => noopLogger,
-}
-
-const noopReplyLookup: ReplyLookupPort = {
-  getEffectiveReplyByReviewId: async () => null,
-  getReplyMilestonesByReviewIds: async () => new Map(),
-  getGoogleReplyHeadsByReviewIds: async () => new Map(),
-  getReplyStatesByReviewIds: async () => new Map(),
-  findReviewIdsByReplyStage: async () => ({ awaiting: [], waiting: [] }),
 }
 
 const noopReviewSourceLookup: ReviewSourceLookupPort = {
@@ -264,6 +257,8 @@ export type InboxContainerOptions = Readonly<{
    * reply input fence supplies its own test-only read.
    */
   readReplyEditor?: ReadReplyEditor
+  /** The Reviews with a reply that waits for approval or for Google; none by default. */
+  replyStages?: InboxReplyStages
 }>
 
 export function createInboxContainer(options: InboxContainerOptions = {}) {
@@ -292,7 +287,11 @@ export function createInboxContainer(options: InboxContainerOptions = {}) {
     reviewSourceLookup: noopReviewSourceLookup,
     propertyLookup: noopPropertyLookup,
     responseTargetAuthority: noopResponseTargetAuthority,
-    replyLookup: noopReplyLookup,
+    replyLookup: {
+      ...emptyReplyLookup,
+      findReviewIdsByReplyStage: async () =>
+        options.replyStages ?? { awaiting: [], waiting: [] },
+    },
     readReplyDetailInputs: replySources.readReplyDetailInputs,
     ...(options.readReplyEditor ? { readReplyEditor: options.readReplyEditor } : {}),
     // Storybook projects no Google reply observations, so no permit is current.
@@ -319,6 +318,10 @@ export function createInboxContainer(options: InboxContainerOptions = {}) {
     },
     seed(items: ReadonlyArray<InboxItem>) {
       inboxRepo.items.push(...items)
+    },
+    /** The day a Property's Inbox starts: its open Reviews from before it are older. */
+    setInboxStart(property: InboxItem['propertyId'], date: Date) {
+      inboxRepo.inboxStartsAt.set(property, date)
     },
     /** Synthetic review sources: put, remove and observe reads (see the module). */
     replySources: {

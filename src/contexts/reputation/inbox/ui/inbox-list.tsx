@@ -20,6 +20,7 @@ import {
 import {
   InboxListEmpty,
   InboxListError,
+  InboxListOlderLine,
   InboxListSkeleton,
 } from '#/contexts/reputation/inbox/ui/page/inbox-list-states'
 import type { InboxCurrentUser } from '#/contexts/reputation/inbox/ui/inbox-case-toolbar-props'
@@ -43,6 +44,11 @@ export interface InboxListPanelProps {
   totalCount: number
   /** What the queue holds before any search or filter; null until its count has arrived. */
   queueTotal: number | null
+  /** Older Reviews may be open outside this list, so an empty one speaks of new ones. */
+  mayHaveOlder: boolean
+  /** The Reviews this list leaves under Older; null until their count has arrived. */
+  olderCount: number | null
+  onShowOlder: () => void
   searchQ: string | undefined
   filters: InboxListFilterValues
   sort: InboxSort
@@ -86,6 +92,18 @@ export interface InboxListPanelProps {
   feedbackEmptyAction?: ReactNode
 }
 
+function isNarrowed(props: InboxListPanelProps): boolean {
+  return !!props.searchQ || countActiveInboxFilters(props.filters) > 0
+}
+
+/** The whole list is on screen, and the Reviews somebody misses in it may be under Older. */
+function endsWithOlderLine(props: InboxListPanelProps): boolean {
+  const { olderCount } = props
+  if (props.error || props.isLoading || props.nextCursor || olderCount === 0) return false
+  // A search or filter that found something needs no second place to look.
+  return isNarrowed(props) ? props.items.length === 0 : olderCount !== null
+}
+
 function renderListContent(props: InboxListPanelProps): ReactNode {
   // The failure comes first: a retry resets the query to pending, and the panel
   // must stay, its button busy, rather than give way to the skeleton.
@@ -106,7 +124,8 @@ function renderListContent(props: InboxListPanelProps): ReactNode {
       <InboxListEmpty
         queue={props.queue}
         hasReplyStages={props.hasReplyStages}
-        isFiltered={!!props.searchQ || countActiveInboxFilters(props.filters) > 0}
+        mayHaveOlder={props.mayHaveOlder}
+        isFiltered={isNarrowed(props)}
         searching={!!props.searchQ}
         onClearFilters={props.onClearFilters}
         feedbackAction={props.feedbackEmptyAction}
@@ -265,6 +284,9 @@ export function InboxListPanel(props: InboxListPanelProps) {
           loadAction={loadAction}
           onLoadMore={onLoadMore}
         />
+        {endsWithOlderLine(props) && (
+          <InboxListOlderLine onShowOlder={props.onShowOlder} />
+        )}
       </div>
     </div>
   )

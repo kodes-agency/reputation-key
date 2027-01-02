@@ -54,9 +54,9 @@ describe('renderNotification — the import summary that replaced a flood', () =
       ...(unansweredCount === undefined ? {} : { unansweredCount }),
     }).body
 
-  it('says nothing is waiting only when it counted none', () => {
+  it('says that no new review is waiting only when it counted none', () => {
     expect(importedBody(0)).toBe(
-      'We imported 260 reviews. Nothing is waiting for a reply.',
+      'We imported 260 reviews. No new review is waiting for a reply.',
     )
   })
 

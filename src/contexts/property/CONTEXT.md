@@ -36,6 +36,9 @@ Property lookups.
 The Property list and archive and restore screens sit in `lifecycle/ui/`,
 Responsible Manager selection in `responsibility/ui/`, and the profile card,
 settings and reply language in `profile/ui/`; routes import them from there.
+The Google settings page also holds the card "Inbox start"
+(`profile/ui/settings/property-inbox-start-card.tsx`), which saves through
+`updateProperty`; a Property that was never linked has none.
 The Google page is Integration's (`performance/ui/`), reply voice and templates
 are Reputation's (`library/ui/`), and the ratings page is Reporting's
 (`property-overview/ui/`). The setup wizard and strip are cross-area screens in

@@ -155,3 +155,80 @@ Urgent on feedback can be found there: Priority is offered in every queue, and
 the topic filters (Aspect, Polarity) are the only ones still withheld from the
 two feedback queues. The filter also gains one value, "Urgent and High"
 (`attention=urgent_high`). Nothing else in the amendment changes.
+
+## Amendment 2027-01-02 — older Reviews have a queue of their own
+
+An import brings years of Reviews that nobody means to answer. They filled Needs
+reply and All open, so neither number said what there was to do. Each Property now
+stores the moment its Inbox starts (`properties.inbox_starts_at`; null is no line),
+and open Reviews from before it are listed under "Older".
+
+1. **The rule.** An Inbox item is older when all of these hold: it is a Review; it
+   is open; it is in its first Handling Cycle; it has no active escalation; its
+   manager priority is not Urgent; and the date of the Review on Google is earlier
+   than the moment the Inbox of its Property starts. AI has no part in it: a level
+   it suggests is not read and changes nothing. A later cycle (the customer edited
+   the Review, the reply is gone from Google, a manager reopened it) is new work
+   whatever its date, and private feedback is never older. No clock is read, so no
+   Review becomes older by waiting. A Review that reaches the app after the import
+   with a date from before the line is older too.
+2. **One place, read only.** `olderReviewSql` (`src/shared/db/older-reviews.ts`) is
+   the whole rule. It is applied when a list or a number is read: no item is closed
+   or changed, nothing is stored on it and no history line is written. It is one
+   EXISTS, and a list or a number adds it as a condition of its own in WHERE, so
+   that PostgreSQL reads the Properties once and not for every item. Setting
+   Urgent or escalating takes a Review out of Older at the next read; a lower
+   priority or a resolved escalation brings it back.
+3. **Queues.** `INBOX_QUEUES` gains `older`, after `waiting`. It holds what `reply`
+   held on the other side of the line: the same stages are withheld, so an older
+   Review whose reply waits for approval or for Google is in that stage's queue and
+   not in Older. `reply` and `open` leave older Reviews out. Nothing else splits.
+   `mine` keeps everything assigned to the viewer at any age, because somebody chose
+   to hand it over, so Mine can show a Review that All open leaves out. Without reply
+   stages `older` is answered like `reply`, and only `approval` and `waiting` are
+   refused.
+4. **Counts.** `older` is always counted: eight count queries with reply stages, six
+   without. Each count still equals its list.
+5. **The rail.** The row Older stands between Waiting for Google and Replied, only
+   when there is something in it or it is the open list, and it shows no number: it
+   is not work that waits. The number stands beside the title once the list is open.
+6. **A list opened for a named period or topic shows every age.** All open with a
+   `since`, an `until` or an `issue` is what a number elsewhere was counted over, so
+   it does not split and is titled "All open, any age". Its number is the list's own;
+   the rail keeps the smaller one. Needs reply and Older always split, so together
+   they hold every Review of a period that needs a reply. A call without a queue
+   never splits, and no other filter switches the split off.
+7. **Empty lists do not claim too much.** While Reviews may wait under Older, Needs
+   reply reads "No new review needs a reply" ("No new open reviews" without reply
+   stages) and All open reads "No new open items". The titles without "new" return
+   when the count of Older is zero, for All open only when no reply waits for approval
+   or for Google either. The end of both lists says where the older Reviews are, and
+   so does a search or a filter that finds nothing.
+8. **Every other number of open work uses the same condition.** The Inbox number in
+   the menu, the work and Overdue on Overview and in the property list, and the second
+   number of the import notice each add `olderReviewSql` to their own query; none is
+   computed by subtraction. So with nothing else waiting (private feedback, a reply
+   waiting for approval or for Google) the work on Overview and in the property list,
+   and the number of the import notice when it is built, equal Needs reply and All
+   open. The menu number counts the part of it that arrived since the person's last
+   visit, and Overdue never counts a Review that All open leaves out. The number in
+   the property list still adds a closed item that is marked escalated and a goal
+   behind its pace. Response reports do not split: a late reply to an older Review is
+   still late. The notification bell counts unread notices, not Reviews, and does not
+   change.
+9. **A notice that asks for work counts no older Review.** When a member is removed,
+   every item they held is released, but `inbox.assignments_released` ("Give them a
+   new one") counts only the ones that All open shows, and it is not sent when there
+   are none. Two other notices open All open, without Older: `inbox.bulk_unassigned`
+   and the stack of several internal notes. They tell and ask for nothing, so they
+   keep their number, which can include a Review that is under Older.
+10. **The way back.** One change without a migration switches the rule off:
+    `olderReviewSql` returns false, and the database cases whose name begins with
+    "Older rule:" and the lines under `// Older rule:` in
+    `e2e/critical/workflows/google-import-sync.spec.ts` go with it
+    (`git grep "Older rule:" -- src e2e` lists them). Every list and number is then
+    as before, the row and the line at the end of the lists are gone, and the stored
+    lines and both migrations stay. The question in setup, the settings card Inbox
+    start and the texts that name Older stay on screen without effect until their
+    code is taken out. A dated line here and one in the change log of
+    [the obligations](../obligations.md) then say that the rule is off.

@@ -23,12 +23,17 @@ describe('filtersOffered', () => {
     },
   )
 
-  it.each(['reply', 'approval', 'waiting', 'replied', 'feedback', 'handled'] as const)(
-    'does not offer Source in %s, a queue of one kind',
-    (queue) => {
-      expect(filtersOffered(queue).source).toBe(false)
-    },
-  )
+  it.each([
+    'reply',
+    'approval',
+    'waiting',
+    'older',
+    'replied',
+    'feedback',
+    'handled',
+  ] as const)('does not offer Source in %s, a queue of one kind', (queue) => {
+    expect(filtersOffered(queue).source).toBe(false)
+  })
 
   it.each(['feedback', 'handled'] as const)(
     'does not offer the topics in %s, which hold no analysis to read',
@@ -41,6 +46,7 @@ describe('filtersOffered', () => {
     'reply',
     'approval',
     'waiting',
+    'older',
     'replied',
     'mine',
     'escalated',

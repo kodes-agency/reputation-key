@@ -3,6 +3,7 @@ import {
   CircleCheck,
   CircleUserRound,
   Flag,
+  History,
   Inbox,
   Layers,
   MessageSquareLock,
@@ -49,6 +50,7 @@ const QUEUE_ITEMS: Readonly<Record<InboxQueue, InboxQueueItem>> = {
   reply: { key: 'reply', label: 'Needs reply', icon: Inbox },
   approval: { key: 'approval', label: 'Awaiting approval', icon: ShieldCheck },
   waiting: { key: 'waiting', label: 'Waiting for Google', icon: Send },
+  older: { key: 'older', label: 'Older', icon: History },
   replied: { key: 'replied', label: 'Replied', icon: Reply },
   feedback: { key: 'feedback', label: 'To handle', icon: MessageSquareText },
   handled: { key: 'handled', label: 'Handled', icon: CircleCheck },
@@ -65,11 +67,15 @@ const QUEUE_ITEMS: Readonly<Record<InboxQueue, InboxQueueItem>> = {
 /** Without reply stages the one reply row holds every open Review and reads "Open". */
 const REPLY_WITHOUT_STAGES_LABEL = 'Open'
 
+/** The name of All open while it holds older Reviews too (`showsEveryAge`). */
+export const ANY_AGE_LABEL = 'All open, any age'
+
 /** Which kind a queue holds, or null for a queue that mixes both. */
 const QUEUE_KIND: Readonly<Record<InboxQueue, InboxKind | null>> = {
   reply: 'review',
   approval: 'review',
   waiting: 'review',
+  older: 'review',
   replied: 'review',
   feedback: 'feedback',
   handled: 'feedback',
@@ -132,9 +138,13 @@ export function queueCount(counts: InboxQueueCounts | undefined, queue: InboxQue
 
 type EmptyCopy = Readonly<{ title: string; description?: string }>
 
-const EMPTY_COPY: Readonly<Record<InboxQueue, EmptyCopy>> = {
+/** `newTitle` is for a list that leaves older Reviews out, while some may still be open. */
+type QueueEmptyCopy = EmptyCopy & Readonly<{ newTitle?: string }>
+
+const EMPTY_COPY: Readonly<Record<InboxQueue, QueueEmptyCopy>> = {
   reply: {
     title: 'Nothing needs a reply',
+    newTitle: 'No new review needs a reply',
     description:
       'New reviews land here as Google delivers them — usually within the hour.',
   },
@@ -145,6 +155,11 @@ const EMPTY_COPY: Readonly<Record<InboxQueue, EmptyCopy>> = {
   waiting: {
     title: 'Nothing in flight',
     description: 'Replies you approve wait here until Google confirms them live.',
+  },
+  older: {
+    title: 'No older reviews',
+    description:
+      'Reviews from before the day a property’s Inbox starts wait here while they need a reply.',
   },
   replied: {
     title: 'Nothing replied yet',
@@ -162,11 +177,12 @@ const EMPTY_COPY: Readonly<Record<InboxQueue, EmptyCopy>> = {
   escalated: { title: 'Nothing escalated' },
   mine: { title: 'Nothing assigned to you' },
   closed: { title: 'Nothing closed yet' },
-  open: { title: 'No open items' },
+  open: { title: 'No open items', newTitle: 'No new open items' },
 }
 
-const EMPTY_COPY_WITHOUT_STAGES: EmptyCopy = {
+const EMPTY_COPY_WITHOUT_STAGES: QueueEmptyCopy = {
   title: 'No open reviews',
+  newTitle: 'No new open reviews',
   description: 'New reviews land here as Google delivers them — usually within the hour.',
 }
 
@@ -174,6 +190,7 @@ export function inboxEmptyCopy(
   queue: InboxQueue,
   isFiltered: boolean,
   hasReplyStages = true,
+  mayHaveOlder = false,
 ): EmptyCopy {
   if (isFiltered) {
     return {
@@ -181,9 +198,9 @@ export function inboxEmptyCopy(
       description: 'Try another search or clear the filters.',
     }
   }
-  return queue === 'reply' && !hasReplyStages
-    ? EMPTY_COPY_WITHOUT_STAGES
-    : EMPTY_COPY[queue]
+  const { newTitle, ...copy } =
+    queue === 'reply' && !hasReplyStages ? EMPTY_COPY_WITHOUT_STAGES : EMPTY_COPY[queue]
+  return mayHaveOlder && newTitle ? { ...copy, title: newTitle } : copy
 }
 
 // The browser mirror of the server stage lookup: both apply the shared
@@ -197,17 +214,20 @@ const REPLY_QUEUE_STAGE = {
   reply: 'needs_reply',
   approval: 'awaiting',
   waiting: 'waiting',
+  older: 'needs_reply',
 } as const
 
 /**
  * The reply stage a reply-stage queue admits, or null for any other queue and
- * for `reply` without stages, which admits every open Review.
+ * for `reply` and `older` without stages, which admit open Reviews at any stage.
  */
 export function queueReplyStage(
   queue: InboxQueue,
   hasReplyStages = true,
 ): ReplyQueueStage | null {
-  if (queue === 'reply') return hasReplyStages ? REPLY_QUEUE_STAGE.reply : null
+  if (queue === 'reply' || queue === 'older') {
+    return hasReplyStages ? REPLY_QUEUE_STAGE[queue] : null
+  }
   return queue === 'approval' || queue === 'waiting' ? REPLY_QUEUE_STAGE[queue] : null
 }
 
@@ -218,9 +238,12 @@ export function itemMatchesQueue(
   hasReplyStages = true,
 ): boolean {
   switch (queue) {
+    // Which open Reviews are older only the server knows: `reply` and `older` admit
+    // the same rows here, and the next list read moves a row that changed sides.
     case 'reply':
     case 'approval':
-    case 'waiting': {
+    case 'waiting':
+    case 'older': {
       const stage = queueReplyStage(queue, hasReplyStages)
       return (
         item.status === 'open' &&

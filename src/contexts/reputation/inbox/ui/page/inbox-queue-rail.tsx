@@ -4,7 +4,7 @@ import { Button } from '#/components/ui/button'
 import { Kbd } from '#/components/ui/kbd'
 import type { InboxQueue, InboxQueueCounts } from '#/contexts/reputation/public-api'
 import { InboxQueueList } from './inbox-queue-list'
-import { railSections, type InboxQueueViewer } from './inbox-queue-sections'
+import { drawnSections, type InboxQueueViewer } from './inbox-queue-sections'
 
 type Props = Readonly<{
   queue: InboxQueue | undefined
@@ -35,7 +35,7 @@ export function InboxQueueRail({
       {scopeControl && <div className="shrink-0 px-3 pt-4">{scopeControl}</div>}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-4">
         <InboxQueueList
-          sections={railSections(viewer)}
+          sections={drawnSections(viewer, counts, queue)}
           queue={queue}
           counts={counts}
           density="rail"

@@ -16,6 +16,7 @@ export const INBOX_QUEUES = [
   'reply',
   'approval',
   'waiting',
+  'older',
   'replied',
   'feedback',
   'handled',
@@ -46,10 +47,45 @@ export const REPLY_STAGE_QUEUES: ReadonlySet<InboxQueue> = new Set([
   'reply',
   'approval',
   'waiting',
+  'older',
 ])
 
-/** The queues that exist only with reply stages: `reply` is also "every open Review" without them. */
-const STAGE_ONLY_QUEUES: ReadonlySet<InboxQueue> = new Set(['approval', 'waiting'])
+/** The queues that exist only with reply stages: `reply` and `older` are also read without them. */
+export const STAGE_ONLY_QUEUES: ReadonlySet<InboxQueue> = new Set(['approval', 'waiting'])
+
+/**
+ * Whether a list shows open Reviews of any age: All open, opened for a named
+ * period or topic, as a number counted over that period was. `reply` and `older`
+ * always split, so together they hold every Review of the period that needs a reply.
+ */
+export function showsEveryAge(
+  queue: InboxQueue | undefined,
+  named: Readonly<{ from?: Date | string; to?: Date | string; issue?: string }>,
+): boolean {
+  return (
+    queue === 'open' &&
+    (named.from !== undefined || named.to !== undefined || named.issue !== undefined)
+  )
+}
+
+/** Open Reviews that need a reply, on one side of the Older rule (shared/db/older-reviews.ts). */
+function needsReplyFilters(
+  ctx: InboxQueueFilterContext,
+  olderReviews: NonNullable<InboxFilters['olderReviews']>,
+): InboxFilters {
+  // Without reply stages (the rail's reply row then reads "Open") no stage decides
+  // the queue, so no stage is withheld.
+  if (!ctx.canManageReplies) return { status: 'open', sourceType: 'review', olderReviews }
+  return {
+    status: 'open',
+    sourceType: 'review',
+    replyStage: {
+      match: 'exclude',
+      reviewIds: [...ctx.replyStages.awaiting, ...ctx.replyStages.waiting],
+    },
+    olderReviews,
+  }
+}
 
 export function queueToFilters(
   queue: InboxQueue,
@@ -61,17 +97,9 @@ export function queueToFilters(
 
   switch (queue) {
     case 'reply':
-      // Without reply stages the rail's one reply row reads "Open" and holds
-      // every open Review: no stage decides it, so no stage is withheld.
-      if (!ctx.canManageReplies) return { status: 'open', sourceType: 'review' }
-      return {
-        status: 'open',
-        sourceType: 'review',
-        replyStage: {
-          match: 'exclude',
-          reviewIds: [...ctx.replyStages.awaiting, ...ctx.replyStages.waiting],
-        },
-      }
+      return needsReplyFilters(ctx, 'exclude')
+    case 'older':
+      return needsReplyFilters(ctx, 'only')
     case 'approval':
       return {
         status: 'open',
@@ -93,10 +121,11 @@ export function queueToFilters(
     case 'escalated':
       return { isEscalated: true }
     case 'mine':
+      // Not split by age: somebody chose to hand these items over.
       return { status: 'open', assignedTo: ctx.viewerId }
     case 'closed':
       return { status: 'closed' }
     case 'open':
-      return { status: 'open' }
+      return { status: 'open', olderReviews: 'exclude' }
   }
 }

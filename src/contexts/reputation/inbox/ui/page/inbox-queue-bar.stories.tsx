@@ -17,6 +17,7 @@ const counts: InboxQueueCounts = {
   reply: 12,
   approval: 3,
   waiting: 1,
+  older: 0,
   feedback: 5,
   escalated: 2,
   mine: 4,
@@ -40,7 +41,13 @@ const meta: Meta<typeof InboxQueueBar> = {
   component: InboxQueueBar,
   tags: ['autodocs'],
   parameters: { layout: 'fullscreen', viewport: { defaultViewport: 'mobileStaff' } },
-  args: { queue: 'reply', counts, viewer: MANAGER, onQueueChange },
+  args: {
+    queue: 'reply',
+    counts,
+    viewer: MANAGER,
+    showsEveryAge: false,
+    onQueueChange,
+  },
   beforeEach: () => onQueueChange.mockClear(),
 }
 export default meta
@@ -55,10 +62,8 @@ const withCount = (label: string, count: number) => (accessibleName: string) =>
   accessibleName.replace(/\s/g, '') === `${label}${count}`.replace(/\s/g, '')
 
 /** The sheet is a Radix portal: it lives on `document.body`, not in the story root. */
-async function openSheet(canvasElement: HTMLElement) {
-  await userEvent.click(
-    within(canvasElement).getByRole('button', { name: /^Needs reply/ }),
-  )
+async function openSheet(canvasElement: HTMLElement, current = /^Needs reply/) {
+  await userEvent.click(within(canvasElement).getByRole('button', { name: current }))
   return within(
     await within(canvasElement.ownerDocument.body).findByRole('dialog', {
       name: 'Queues',
@@ -230,5 +235,44 @@ export const ReviewsOnlySheet: Story = {
     await expect(sheet.getByText('Reviews')).toBeVisible()
     await expect(sheet.queryByText('Private feedback')).toBeNull()
     await expect(sheet.queryByRole('button', { name: /^All open/ })).toBeNull()
+  },
+}
+
+/** Older reviews have a row of their own above Replied, without a number. */
+export const SheetWithOlderReviews: Story = {
+  args: { counts: { ...counts, older: 240 } },
+  play: async ({ canvasElement }) => {
+    const sheet = await openSheet(canvasElement)
+    const rows = within(sheet.getByRole('group', { name: 'Reviews' }))
+      .getAllByRole('button')
+      .map((row) => row.textContent)
+
+    expect(rows.slice(-2)).toEqual(['Older', 'Replied'])
+  },
+}
+
+/** Once the list is open, its number stands here: on a phone no title is drawn. */
+export const OlderQueue: Story = {
+  args: { queue: 'older', counts: { ...counts, older: 240 } },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('button', { name: withCount('Older', 240) }),
+    ).toBeVisible()
+  },
+}
+
+/** All open for a named period or topic: the queue's own number would be too small. */
+export const OpenAtAnyAge: Story = {
+  args: { queue: 'open', showsEveryAge: true },
+  play: async ({ canvasElement }) => {
+    const button = within(canvasElement).getByRole('button', {
+      name: 'All open, any age',
+    })
+    expect(button).toHaveTextContent(/^All open, any age$/)
+
+    const sheet = await openSheet(canvasElement, /^All open, any age$/)
+    await expect(
+      sheet.getByRole('button', { name: withCount('All open', 24) }),
+    ).toBeVisible()
   },
 }

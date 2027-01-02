@@ -39,7 +39,7 @@ export const PROPERTY_SETTINGS_SECTIONS: ReadonlyArray<PropertySettingsSection> 
     {
       key: 'google',
       label: 'Google connection',
-      description: 'Business Profile link and review source',
+      description: 'Business Profile link, review source and Inbox start',
       anyOf: ['property.read'],
     },
     {

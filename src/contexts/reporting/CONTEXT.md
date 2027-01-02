@@ -404,14 +404,17 @@ quota, ranking, incentive or employment input.
 - Properties list: the fleet read pages Google snapshots at the current binding, stored
   rating goals and current Inbox attention; it accepts a cursor without a historical period
   and reads no historical analytics for list cells. Monthly goals behind pace use the shared
-  running-month readings.
+  running-month readings. Current Inbox attention leaves Older reviews out, through
+  `src/shared/db/older-reviews.ts`; the same holds for the counts on Overview.
 - Property setup (`domain/property-setup.ts`): seven steps derived at read time (Google
   binding, first sync, reply language, AI decision, responsible manager, reply voice,
   published Portal) and an eighth, "Set a Google rating goal", on an active Property where
   Google counts ten reviews and the viewer has `goal.create` while `goal.use` is on. It is
   done once a manager decided it: a goal set (active, reached or ended by a manager; a
   goal ended by location change or archive decided nothing) or "Not now". No milestone
-  history: a step that stops being true needs attention again.
+  history: a step that stops being true needs attention again. Where the Inbox starts is
+  asked in the questionnaire after an import but is no step here, because a skipped
+  question has an answer: 30 days.
 - Setup & guides opens at `/setup` across properties or `/properties/$propertyId/setup`
   for one property. The guided tasks reuse property setup questions for reply style,
   review alerts and AI choices. They check existing decisions before writing. The owning

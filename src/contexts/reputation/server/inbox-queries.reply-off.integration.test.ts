@@ -6,6 +6,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { setupServerFunctionHarness } from '#/shared/testing/server-function-harness'
 import { REVIEW_SEED_TABLES } from '#/shared/testing/server-function-review-seeds'
+import { setInboxStart } from '../inbox/inbox-database.test-fixtures'
 
 vi.mock(
   '@tanstack/react-start',
@@ -103,13 +104,37 @@ describe('Inbox reads with reply publication off', () => {
     })
   })
 
-  it('refuses a stage queue count per Property', async () => {
-    const { admin } = await hotel()
+  it.each(['approval', 'waiting'] as const)(
+    'refuses a %s queue count per Property',
+    async (queue) => {
+      const { admin } = await hotel()
 
-    await expect(
-      harness.callAs(admin, () =>
-        getInboxPropertyCountsFn({ data: { queue: 'approval' } }),
-      ),
-    ).rejects.toMatchObject({ code: 'capability_disabled', status: 403 })
+      await expect(
+        harness.callAs(admin, () => getInboxPropertyCountsFn({ data: { queue } })),
+      ).rejects.toMatchObject({ code: 'capability_disabled', status: 403 })
+    },
+  )
+
+  it('Older rule: serves Older without stages, as a list and per Property', async () => {
+    const { admin, property } = await hotel()
+    const older = await harness.seedInboxItem(
+      { review: await harness.seedReview(property) },
+      { sourceDate: new Date('2026-06-01T10:00:00Z') },
+    )
+    await setInboxStart(harness.pool(), property.id, new Date('2026-06-02T00:00:00Z'))
+
+    const page = await harness.callAs(admin, () =>
+      getInboxItemsFn({ data: { queue: 'older', propertyId: property.id } }),
+    )
+    const counts = await harness.callAs(admin, () =>
+      getInboxPropertyCountsFn({ data: { queue: 'older' } }),
+    )
+
+    expect(page.items.map((item) => item.id)).toEqual([older.id])
+    expect(counts).toEqual({
+      queue: 'older',
+      total: 1,
+      byProperty: { [property.id]: 1 },
+    })
   })
 })

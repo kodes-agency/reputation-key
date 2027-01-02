@@ -28,7 +28,9 @@ import {
   createInboxUseCaseDatabase,
   dropInboxOrganization,
   seedInboxOrganization,
+  setInboxStart,
 } from './inbox-database.test-fixtures'
+import { queueToFilters } from './inbox-queues.contracts'
 
 const ORG_ID = organizationId('org-inbox-queue-counts-test')
 const PROP_1 = propertyId('94a50000-0000-4000-8000-0000000000a1')
@@ -100,7 +102,10 @@ beforeAll(async () => {
   await seedInboxOrganization(pool, ORG_ID, [PROP_1, PROP_2])
 })
 
-beforeEach(() => clearInboxOrganization(pool, ORG_ID))
+beforeEach(async () => {
+  await clearInboxOrganization(pool, ORG_ID)
+  await setInboxStart(pool, PROP_1, null)
+})
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -157,6 +162,7 @@ describe.sequential('getInboxQueueCounts', () => {
       reply: 3,
       approval: 1,
       waiting: 1,
+      older: 0,
       feedback: 1,
       escalated: 2,
       mine: 1,
@@ -172,7 +178,7 @@ describe.sequential('getInboxQueueCounts', () => {
     expect(findStages).toHaveBeenCalledWith(ORG_ID, undefined)
   })
 
-  it('runs seven count queries for a manager, none for the closed folders', async () => {
+  it('runs eight count queries for a manager, none for the closed folders', async () => {
     await seedQueueCases()
     const countFiltered = vi.spyOn(repo, 'countFiltered')
     const useCase = getInboxQueueCounts({
@@ -183,7 +189,7 @@ describe.sequential('getInboxQueueCounts', () => {
 
     await useCase({}, manager)
 
-    expect(countFiltered).toHaveBeenCalledTimes(7)
+    expect(countFiltered).toHaveBeenCalledTimes(8)
     const statuses = countFiltered.mock.calls.map(([filters]) => filters.status)
     expect(statuses.filter((status) => status === 'closed')).toEqual([])
   })
@@ -230,6 +236,7 @@ describe.sequential('getInboxQueueCounts', () => {
       reply: 5,
       approval: null,
       waiting: null,
+      older: 0,
       feedback: 1,
       escalated: 2,
       mine: 1,
@@ -255,6 +262,7 @@ describe.sequential('getInboxQueueCounts', () => {
       reply: 5,
       approval: null,
       waiting: null,
+      older: 0,
       feedback: 1,
       escalated: 2,
       mine: 1,
@@ -312,7 +320,7 @@ describe.sequential('getInboxQueueCounts', () => {
     ).resolves.toMatchObject({ reply: 0, approval: null, replyStages: false })
   })
 
-  it('runs five count queries without reply stages', async () => {
+  it('runs six count queries without reply stages', async () => {
     await seedQueueCases()
     const countFiltered = vi.spyOn(repo, 'countFiltered')
     const useCase = getInboxQueueCounts({
@@ -323,7 +331,31 @@ describe.sequential('getInboxQueueCounts', () => {
 
     await useCase({ replyQueuesEnabled: false }, manager)
 
-    expect(countFiltered).toHaveBeenCalledTimes(5)
+    expect(countFiltered).toHaveBeenCalledTimes(6)
+  })
+
+  it('Older rule: counts a Review from before the line in Older, and each count is its list', async () => {
+    await seedQueueCases()
+    await seed(makeItem({ id: '8', sourceDate: new Date('2026-08-01T10:00:00Z') }))
+    await setInboxStart(pool, PROP_1, new Date('2026-09-01T00:00:00Z'))
+    const useCase = getInboxQueueCounts({
+      repo,
+      staffPublicApi: allAccessStaffApi,
+      replyLookup: replyLookup(),
+    })
+
+    const counts = await useCase({}, manager)
+
+    expect(counts).toMatchObject({ reply: 3, older: 1, open: 6 })
+    for (const queue of ['reply', 'older', 'open'] as const) {
+      const filters = queueToFilters(queue, {
+        viewerId: VIEWER,
+        canManageReplies: true,
+        replyStages: { awaiting: [AWAITING], waiting: [WAITING] },
+      })
+      const page = await repo.findFilteredPaginated(filters, ORG_ID)
+      expect(page.items).toHaveLength(counts[queue])
+    }
   })
 
   it('narrows all counts and the stage lookup to an accessible property', async () => {

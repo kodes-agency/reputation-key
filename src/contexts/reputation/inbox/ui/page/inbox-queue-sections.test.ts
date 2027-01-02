@@ -3,6 +3,7 @@ import type { InboxQueueCounts } from '#/contexts/reputation/public-api'
 import { resolveReplyStages } from './inbox-queues'
 import {
   defaultInboxQueue,
+  drawnSections,
   otherKindShortcut,
   railSections,
   resolveInboxQueue,
@@ -20,6 +21,7 @@ const COUNTS: InboxQueueCounts = {
   reply: 12,
   approval: 3,
   waiting: 0,
+  older: 0,
   feedback: 5,
   escalated: 2,
   mine: 4,
@@ -30,16 +32,23 @@ const COUNTS: InboxQueueCounts = {
   replyStages: true,
 }
 
-const outline = (viewer: InboxQueueViewer) =>
-  railSections(viewer).map((section) => [
-    section.heading,
-    section.queues.map((queue) => queue.label),
-  ])
+const labels = (sections: ReturnType<typeof railSections>) =>
+  sections.map((section) => [section.heading, section.queues.map((queue) => queue.label)])
+const outline = (viewer: InboxQueueViewer) => labels(railSections(viewer))
+
+/** The Reviews section of a manager's rail, Older included. */
+const REVIEW_ROWS = [
+  'Needs reply',
+  'Awaiting approval',
+  'Waiting for Google',
+  'Older',
+  'Replied',
+]
 
 describe('railSections', () => {
   it('draws Reviews, Private feedback, then the shared views with no heading', () => {
     expect(outline(MANAGER)).toEqual([
-      ['Reviews', ['Needs reply', 'Awaiting approval', 'Waiting for Google', 'Replied']],
+      ['Reviews', REVIEW_ROWS],
       ['Private feedback', ['To handle', 'Handled']],
       [null, ['Mine', 'Escalated', 'All open']],
     ])
@@ -50,6 +59,7 @@ describe('railSections', () => {
       'reply',
       'approval',
       'waiting',
+      'older',
       'replied',
       'feedback',
       'handled',
@@ -68,7 +78,7 @@ describe('railSections', () => {
 
   it('collapses the stages into one "Open" row keyed reply without reply stages', () => {
     expect(outline(WITHOUT_STAGES)).toEqual([
-      ['Reviews', ['Open', 'Replied']],
+      ['Reviews', ['Open', 'Older', 'Replied']],
       ['Private feedback', ['To handle', 'Handled']],
       [null, ['Mine', 'Escalated', 'All open']],
     ])
@@ -77,7 +87,7 @@ describe('railSections', () => {
 
   it('shows a section only for a kind the viewer can read, and All open only with both', () => {
     expect(outline({ ...MANAGER, canReadFeedback: false })).toEqual([
-      ['Reviews', ['Needs reply', 'Awaiting approval', 'Waiting for Google', 'Replied']],
+      ['Reviews', REVIEW_ROWS],
       [null, ['Mine', 'Escalated']],
     ])
     expect(outline({ ...MANAGER, canReadReviews: false })).toEqual([
@@ -89,6 +99,40 @@ describe('railSections', () => {
   it('shows the Private feedback section even when it holds nothing yet', () => {
     // Counts play no part: the section is a promise of where feedback arrives.
     expect(railSections(MANAGER).map((section) => section.id)).toContain('feedback')
+  })
+})
+
+describe('drawnSections', () => {
+  const reviewRows = (...args: Parameters<typeof drawnSections>) =>
+    labels(drawnSections(...args))[0]?.[1]
+  const withoutOlder = REVIEW_ROWS.filter((label) => label !== 'Older')
+
+  it('leaves Older out while it holds nothing, and until the counts arrive', () => {
+    expect(reviewRows(MANAGER, COUNTS, 'reply')).toEqual(withoutOlder)
+    expect(reviewRows(MANAGER, undefined, 'reply')).toEqual(withoutOlder)
+    expect(reviewRows(WITHOUT_STAGES, COUNTS, 'reply')).toEqual(['Open', 'Replied'])
+  })
+
+  it('draws Older while it holds a Review', () => {
+    const counts = { ...COUNTS, older: 1 }
+
+    expect(reviewRows(MANAGER, counts, 'reply')).toEqual(REVIEW_ROWS)
+    expect(reviewRows(WITHOUT_STAGES, counts, undefined)).toEqual([
+      'Open',
+      'Older',
+      'Replied',
+    ])
+  })
+
+  it('draws Older while it is the open list, even when it is empty', () => {
+    expect(reviewRows(MANAGER, COUNTS, 'older')).toEqual(REVIEW_ROWS)
+    expect(reviewRows(MANAGER, undefined, 'older')).toEqual(REVIEW_ROWS)
+  })
+
+  it('changes no other section', () => {
+    expect(labels(drawnSections(MANAGER, COUNTS, 'reply')).slice(1)).toEqual(
+      outline(MANAGER).slice(1),
+    )
   })
 })
 
@@ -105,6 +149,9 @@ describe('where a viewer lands', () => {
   it('keeps a queue the rail lists, and replaces one it does not', () => {
     expect(resolveInboxQueue('approval', MANAGER)).toBe('approval')
     expect(resolveInboxQueue('handled', MANAGER)).toBe('handled')
+    // Listed whatever it holds, so an address with it always opens.
+    expect(resolveInboxQueue('older', MANAGER)).toBe('older')
+    expect(resolveInboxQueue('older', WITHOUT_STAGES)).toBe('older')
     expect(resolveInboxQueue(undefined, MANAGER)).toBe('reply')
     // The stages are unavailable, so their rows and addresses fall back to the one row.
     expect(resolveInboxQueue('approval', WITHOUT_STAGES)).toBe('reply')
@@ -125,7 +172,7 @@ describe('otherKindShortcut', () => {
     otherKindShortcut(queue, viewer, COUNTS)
 
   it('offers To handle from every Reviews queue', () => {
-    for (const queue of ['reply', 'approval', 'waiting', 'replied'] as const) {
+    for (const queue of ['reply', 'approval', 'waiting', 'older', 'replied'] as const) {
       const chip = shortcut(queue)
       expect(chip?.item.key).toBe('feedback')
       expect(chip?.item.label).toBe('To handle')
@@ -179,17 +226,14 @@ describe('a rail drawn from the server, not the browser', () => {
   it('lists the stages the server has although the capability set failed to load', () => {
     const viewer = viewerFor(SERVER_HAS_STAGES, false)
 
-    expect(outline(viewer)[0]).toEqual([
-      'Reviews',
-      ['Needs reply', 'Awaiting approval', 'Waiting for Google', 'Replied'],
-    ])
+    expect(outline(viewer)[0]).toEqual(['Reviews', REVIEW_ROWS])
     expect(resolveInboxQueue('approval', viewer)).toBe('approval')
   })
 
   it('collapses to "Open" when the server has no stages although the browser guessed some', () => {
     const viewer = viewerFor(SERVER_HAS_NONE, true)
 
-    expect(outline(viewer)[0]).toEqual(['Reviews', ['Open', 'Replied']])
+    expect(outline(viewer)[0]).toEqual(['Reviews', ['Open', 'Older', 'Replied']])
     expect(resolveInboxQueue('approval', viewer)).toBe('reply')
     // The phone's chip back to the Reviews reads as the row does.
     expect(otherKindShortcut('feedback', viewer, SERVER_HAS_NONE)?.item.label).toBe(
@@ -198,13 +242,10 @@ describe('a rail drawn from the server, not the browser', () => {
   })
 
   it('draws what the browser guessed, until the counts answer', () => {
-    expect(outline(viewerFor(undefined, true))[0]).toEqual([
-      'Reviews',
-      ['Needs reply', 'Awaiting approval', 'Waiting for Google', 'Replied'],
-    ])
+    expect(outline(viewerFor(undefined, true))[0]).toEqual(['Reviews', REVIEW_ROWS])
     expect(outline(viewerFor(undefined, false))[0]).toEqual([
       'Reviews',
-      ['Open', 'Replied'],
+      ['Open', 'Older', 'Replied'],
     ])
   })
 })

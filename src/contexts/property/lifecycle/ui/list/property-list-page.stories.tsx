@@ -475,6 +475,7 @@ export const ReverseNeedsAttention: Story = {
     expect(header.closest('th')).toHaveAttribute('aria-sort', 'ascending')
     // Nothing waiting first, least set up first among those.
     expect(within(bodyRows(canvas)[0]!).getByText('Initech Campus')).toBeVisible()
+    expect(bodyRows(canvas)[0]).toHaveTextContent('Nothing needs attention')
     expect(within(bodyRows(canvas).at(-1)!).getByText('Hotel Elegance')).toBeVisible()
   },
 }

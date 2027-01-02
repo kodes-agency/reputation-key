@@ -3,7 +3,10 @@
 // Wrapped in trace() for observability.
 //
 // Cross-context data (review/feedback/property) is fetched via lookup ports
-// defined in application/ports/ — never via direct table JOINs.
+// defined in application/ports/ — never via direct table JOINs. One predicate
+// looks at the Property row all the same: whether a Review is older than the day
+// its Property's Inbox starts. It comes from shared/db/older-reviews.ts, the one
+// place of that rule, because other areas count with it too.
 
 import {
   and,
@@ -23,6 +26,7 @@ import {
 import type { SQL } from 'drizzle-orm'
 import type { Database } from '#/shared/db'
 import type { Tx } from '#/shared/outbox/commit'
+import { olderReviewSql } from '#/shared/db/older-reviews'
 import { inboxItems } from '#/shared/db/schema/inbox.schema'
 import type {
   InboxRepository,
@@ -400,7 +404,10 @@ export const createInboxRepository = (
       sourceScopes?: ReadonlyArray<InboxSourceScope>,
     ) => {
       return trace('inbox.countOpenSince', async () => {
-        const conditions: SQL[] = [eq(inboxItems.status, 'open')]
+        const conditions: SQL[] = [
+          eq(inboxItems.status, 'open'),
+          not(olderReviewSql('inbox_items')),
+        ]
         if (since) conditions.push(gte(inboxItems.createdAt, since))
         return countWhere(db, orgId, propertyIds, sourceScopes, ...conditions)
       })
@@ -498,6 +505,12 @@ function replyStageFilterConditions(filters: InboxFilters): SQL[] | null {
   return conditions
 }
 
+function olderReviewsCondition(filters: InboxFilters): SQL | undefined {
+  if (!filters.olderReviews) return undefined
+  const isOlder = olderReviewSql('inbox_items')
+  return filters.olderReviews === 'only' ? isOlder : not(isOlder)
+}
+
 /** Builds the WHERE conditions for the inbox list query. Returns `null` when
  *  the filter is provably empty (an empty propertyIds list matches no rows). */
 const buildFilterConditions = (
@@ -533,6 +546,8 @@ const buildFilterConditions = (
   const replyStageConditions = replyStageFilterConditions(filters)
   if (replyStageConditions === null) return null
   conditions.push(...replyStageConditions)
+  const olderCondition = olderReviewsCondition(filters)
+  if (olderCondition) conditions.push(olderCondition)
   if (filters.platform) conditions.push(eq(inboxItems.platform, filters.platform))
   // Rating range and free-text search are applied via
   // reviewLookup.findEligibleReviewIds at the call site — never against

@@ -248,6 +248,27 @@ describe('useSetupFacts', () => {
     expect(state.notice).toEqual({ version: 3, digest: 'd' })
   })
 
+  it('reads an Inbox start nobody answered from the list of properties', async () => {
+    await seed()
+    client.setQueryData(propertyKeys.list(), {
+      properties: [
+        { id: 'p1', name: 'First', inboxHistory: null },
+        { id: 'p2', name: 'Second', inboxHistory: '30_days' },
+      ],
+    })
+    const chosen = () => {
+      const state = render(asFns({}))
+      if (state.status !== 'ready') throw new Error('expected ready')
+      return state.facts.map((fact) => fact.inboxHistoryChosen)
+    }
+
+    expect(chosen()).toEqual([false, true])
+
+    // A list read before the field existed asks nothing.
+    await seed()
+    expect(chosen()).toEqual([true, true])
+  })
+
   it('is loading while one per-property read has no data and nothing failed', async () => {
     await seed({ skip: JSON.stringify(reviewKeys.replyLibrary('p2')) })
 
