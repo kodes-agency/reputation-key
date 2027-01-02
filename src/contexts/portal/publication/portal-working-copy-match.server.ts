@@ -3,6 +3,7 @@
 // suggested values still changes what the guest will see.
 
 import { canonicalizeRfc8785 } from '#/shared/json/canonical-json'
+import { modernTimezone } from '#/shared/domain/timezones'
 import {
   isImmersiveConfiguration,
   type PortalPublicationSnapshot,
@@ -47,7 +48,9 @@ export function publishedContent(
       linktree: configuration.linktree,
       links: configuration.links,
       brandProfile: configuration.brandProfile,
-      timeZone: configuration.timeZone,
+      // A snapshot is immutable and may hold the zone's old name, which the
+      // Property no longer reads as: the same zone is not a pending change.
+      timeZone: modernTimezone(configuration.timeZone),
       ...(configuration.provenance ? { provenance: configuration.provenance } : {}),
     },
   }

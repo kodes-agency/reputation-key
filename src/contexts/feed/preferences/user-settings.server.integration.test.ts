@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { getEnv } from '#/shared/config/env'
 import type { Database } from '#/shared/db'
@@ -176,6 +176,37 @@ describe.sequential('notification user settings (real PostgreSQL)', () => {
         timezone: 'Asia/Tokyo',
         timezoneSource: 'user',
         ...OPEN_WINDOW,
+      })
+    })
+
+    describe('a zone under its old name', () => {
+      const storedTimezone = async () =>
+        (
+          await db.execute<{ timezone: string }>(
+            sql`SELECT timezone FROM notification_user_settings WHERE user_id = ${USER}`,
+          )
+        ).rows[0]?.timezone
+
+      // Chrome still reports these names.
+      it('is saved under its modern one', async () => {
+        const settings = await build(null, 'Europe/Sofia')
+
+        const result = await settings.save(USER, ORG, { timezone: 'Europe/Kiev' })
+
+        expect(result.timezone).toBe('Europe/Kyiv')
+        await expect(storedTimezone()).resolves.toBe('Europe/Kyiv')
+      })
+
+      it('is read under its modern one, still as their own choice', async () => {
+        const settings = await build(saved(), 'Europe/Sofia')
+        await db.execute(
+          sql`UPDATE notification_user_settings SET timezone = 'Asia/Saigon' WHERE user_id = ${USER}`,
+        )
+
+        await expect(settings.read(USER, ORG)).resolves.toMatchObject({
+          timezone: 'Asia/Ho_Chi_Minh',
+          timezoneSource: 'user',
+        })
       })
     })
 

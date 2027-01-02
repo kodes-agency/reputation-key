@@ -2,7 +2,7 @@
 // repository's reads, the atomic command store and the outbox decide the outcome.
 
 import { describe, it, expect } from 'vitest'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { getDb } from '#/shared/db'
 import { outboxEvents } from '#/shared/db/schema/outbox.schema'
 import { organizationId, type PropertyId } from '#/shared/domain/ids'
@@ -58,6 +58,14 @@ const recordedUpdates = async () =>
       .from(outboxEvents)
       .where(eq(outboxEvents.eventType, 'property.updated'))
   ).map((row) => row.payload as { name: string })
+
+/** The text in the column, past the read that gives every zone its modern name. */
+const storedTimezone = async (id: PropertyId) =>
+  (
+    await db.execute<{ timezone: string }>(
+      sql`SELECT timezone FROM properties WHERE id = ${id}`,
+    )
+  ).rows[0]?.timezone
 
 const setup = (accessible: ReadonlyArray<PropertyId> | null = null) => {
   const store = createAtomicPropertyCommandStore(db)
@@ -220,6 +228,73 @@ describe('updateProperty', () => {
         updatedAt: FIXED_TIME,
       },
     ])
+  })
+
+  it('stores the modern name of a zone submitted under its old one', async () => {
+    const { useCase } = setup()
+    const prop = build({ timezone: 'UTC' })
+    await seed(prop)
+
+    const updated = await useCase(
+      { propertyId: prop.id, timezone: 'America/Indianapolis' },
+      manager(),
+    )
+
+    expect(updated.timezone).toBe('America/Indiana/Indianapolis')
+    await expect(storedTimezone(prop.id)).resolves.toBe('America/Indiana/Indianapolis')
+  })
+
+  describe('a Property stored under the old name of its zone', () => {
+    const seedOldName = async () => {
+      const prop = build({ name: 'Old Name', timezone: 'UTC' })
+      await seed(prop)
+      await db.execute(
+        sql`UPDATE properties SET timezone = 'Asia/Calcutta' WHERE id = ${prop.id}`,
+      )
+      return prop
+    }
+
+    it('reads as the modern name', async () => {
+      const prop = await seedOldName()
+
+      await expect(propertyRepo.findById(ORG_A, prop.id)).resolves.toMatchObject({
+        timezone: 'Asia/Kolkata',
+      })
+    })
+
+    // A new spelling is not a new clock: moving `profileVersion` would void
+    // reply drafts and the Google destination over nothing.
+    it.each(['Asia/Kolkata', 'Asia/Calcutta'])(
+      'writes nothing and records no fact when %s is saved',
+      async (timezone) => {
+        const { useCase, updates } = setup()
+        const prop = await seedOldName()
+
+        const result = await useCase({ propertyId: prop.id, timezone }, manager())
+
+        expect(result.profileVersion).toBe(prop.profileVersion)
+        expect(updates).toEqual([])
+        await expect(recordedUpdates()).resolves.toHaveLength(0)
+      },
+    )
+
+    it('leaves the timezone out of a save that renames the Property', async () => {
+      const { useCase, updates } = setup()
+      const prop = await seedOldName()
+
+      await useCase(
+        { propertyId: prop.id, name: 'New Name', timezone: 'Asia/Kolkata' },
+        manager(),
+      )
+
+      expect(updates.map((command) => command.patch)).toEqual([
+        {
+          name: 'New Name',
+          profileVersion: prop.profileVersion + 1,
+          updatedAt: FIXED_TIME,
+        },
+      ])
+    })
   })
 
   it('rejects users who cannot edit', async () => {

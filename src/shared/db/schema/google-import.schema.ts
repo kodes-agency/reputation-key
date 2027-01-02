@@ -13,7 +13,7 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core'
-import { createdAtColumn, updatedAtColumn } from '../columns'
+import { createdAtColumn, timezoneColumn, updatedAtColumn } from '../columns'
 import { googleConnections } from './google-connection.schema'
 import { properties } from './property.schema'
 
@@ -133,7 +133,7 @@ export const googleImportItems = pgTable(
     propertyName: varchar('property_name', { length: 100 }).notNull(),
     propertyAddress: text('property_address'),
     countryCode: varchar('country_code', { length: 2 }),
-    timezone: varchar('timezone', { length: 64 }).notNull(),
+    timezone: timezoneColumn('timezone').notNull(),
     status: googleImportItemStatusEnum('status').notNull().default('pending'),
     outcomeCode: googleImportOutcomeEnum('outcome_code'),
     invalidProfileField: varchar('invalid_profile_field', { length: 16 }),

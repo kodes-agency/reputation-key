@@ -183,6 +183,33 @@ export const KeepsALegacyTimezoneTheListNoLongerOffers: Story = {
   },
 }
 
+export const ShowsAZoneStoredUnderItsOldName: Story = {
+  args: { settings: { ...userSettings, timezone: 'Asia/Calcutta' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const portal = within(document.body)
+    const picker = canvas.getByRole('combobox', { name: 'Timezone' })
+    // The list holds the zone under its modern name only, and that is the one
+    // selected: no second "Current" entry, and nothing to save.
+    expect(picker).toHaveTextContent('Kolkata (UTC+5:30)')
+    expect(
+      canvas.getByRole('button', { name: 'Save timezone and format' }),
+    ).toBeDisabled()
+    await userEvent.click(picker)
+    const search = await portal.findByPlaceholderText(
+      'Search a city, region or UTC offset',
+    )
+    expect(portal.queryByText('Current')).toBeNull()
+    expect(portal.queryByRole('option', { name: /Calcutta/ })).toBeNull()
+    expect(portal.getAllByRole('option', { name: /Kolkata/ })).toHaveLength(1)
+    // People still type the old word, and the zone must be the first match.
+    await userEvent.type(search, 'Calcutta')
+    await waitFor(() =>
+      expect(portal.getAllByRole('option')[0]).toHaveTextContent('Kolkata'),
+    )
+  },
+}
+
 /**
  * The card used to be called "Language and timezone" while every word in the
  * product is English (docs/BETA.md); it only ever changed how a date is

@@ -470,6 +470,35 @@ describe.sequential('Property Google binding store', () => {
     expect(created.rows).toHaveLength(0)
   })
 
+  it('relinks a Property with the modern name of its zone', async () => {
+    const property = makeActiveProperty('7', 'old-zone-location')
+    await seedTestProperty(db, { ...property, googleBindingState: 'disconnected' })
+
+    await store.relink({
+      ...GRANT,
+      organizationId: ORG_ID,
+      propertyId: property.id,
+      idempotencyKey: '20000000-0000-4000-8000-000000000017',
+      connectionId: CONNECTION_ID_2,
+      accountId: 'account-2',
+      locationId: 'old-zone-location',
+      profile: {
+        name: 'Confirmed Name',
+        address: null,
+        timezone: 'Asia/Calcutta',
+        confirmedBy: 'user-2',
+      },
+      expectedSourceEpoch: property.sourceEpoch,
+      expectedProfileVersion: property.profileVersion,
+      now: NOW,
+    })
+
+    const row = await pool.query(`SELECT timezone FROM properties WHERE id = $1`, [
+      property.id,
+    ])
+    expect(row.rows).toEqual([{ timezone: 'Asia/Kolkata' }])
+  })
+
   it('disconnects while preserving profile generations', async () => {
     const property = makeActiveProperty('5', 'location-5')
     await seedTestProperty(db, property)

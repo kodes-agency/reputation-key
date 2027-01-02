@@ -22,10 +22,11 @@ export type NotificationLocale = (typeof NOTIFICATION_LOCALES)[number]
  * offer. "Intl can resolve it" was the old rule, and it let in fixed offsets
  * (`+03:00`, `Etc/GMT-3`) that ignore daylight saving and put quiet hours and
  * the 08:00 digest an hour off for half the year. The timezone check is by
- * region, not by this runtime's own list: the browser's picker and the server
- * spell some zones differently (`Europe/Kyiv`, `Europe/Kiev`), and a pick must
- * pass both. A stored legacy value is still honoured when delivery reads it;
- * it just cannot be saved again.
+ * region, not by this runtime's own list: a browser may list a zone the server
+ * spells differently (`America/Atikokan`, `America/Coral_Harbour`), and a pick
+ * must pass both. An old name passes too; the column stores the modern one. A
+ * stored legacy value is still honoured when delivery reads it; it just cannot
+ * be saved again.
  */
 export const notificationUserSettingsDto = z
   .object({

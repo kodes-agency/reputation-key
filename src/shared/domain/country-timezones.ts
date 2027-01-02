@@ -6,11 +6,10 @@
 // which timezones exist inside a country. Regenerate it from the source file
 // rather than editing entries by hand.
 //
-// Every zone is spelled the way `isValidIanaTimezone` accepts it (Node 22,
-// ICU 78.2, and still on ICU 78.3 since Node 22.23.4). That runtime lists
-// CLDR-canonical names, so 19 zone.tab names are
-// stored under their accepted alias: for example Asia/Kolkata as Asia/Calcutta and
-// Europe/Kyiv as Europe/Kiev. No zone was dropped.
+// Every zone has the name `modernTimezone` gives it, which the app's runtime and
+// the database both know. That is zone.tab's own name, with one exception:
+// America/Atikokan is America/Coral_Harbour here, because Node lists only that
+// one and `isValidIanaTimezone` refuses the other. No zone was dropped.
 
 import { isValidIanaTimezone } from './timezones'
 
@@ -36,18 +35,18 @@ const COUNTRY_TIMEZONES: Readonly<Record<string, readonly string[]>> = Object.fr
     'Antarctica/Vostok',
   ],
   AR: [
+    'America/Argentina/Buenos_Aires',
+    'America/Argentina/Catamarca',
+    'America/Argentina/Cordoba',
+    'America/Argentina/Jujuy',
     'America/Argentina/La_Rioja',
+    'America/Argentina/Mendoza',
     'America/Argentina/Rio_Gallegos',
     'America/Argentina/Salta',
     'America/Argentina/San_Juan',
     'America/Argentina/San_Luis',
     'America/Argentina/Tucuman',
     'America/Argentina/Ushuaia',
-    'America/Buenos_Aires',
-    'America/Catamarca',
-    'America/Cordoba',
-    'America/Jujuy',
-    'America/Mendoza',
   ],
   AS: ['Pacific/Pago_Pago'],
   AT: ['Europe/Vienna'],
@@ -158,14 +157,14 @@ const COUNTRY_TIMEZONES: Readonly<Record<string, readonly string[]>> = Object.fr
   EE: ['Europe/Tallinn'],
   EG: ['Africa/Cairo'],
   EH: ['Africa/El_Aaiun'],
-  ER: ['Africa/Asmera'],
+  ER: ['Africa/Asmara'],
   ES: ['Africa/Ceuta', 'Atlantic/Canary', 'Europe/Madrid'],
   ET: ['Africa/Addis_Ababa'],
   FI: ['Europe/Helsinki'],
   FJ: ['Pacific/Fiji'],
   FK: ['Atlantic/Stanley'],
-  FM: ['Pacific/Kosrae', 'Pacific/Ponape', 'Pacific/Truk'],
-  FO: ['Atlantic/Faeroe'],
+  FM: ['Pacific/Chuuk', 'Pacific/Kosrae', 'Pacific/Pohnpei'],
+  FO: ['Atlantic/Faroe'],
   FR: ['Europe/Paris'],
   GA: ['Africa/Libreville'],
   GB: ['Europe/London'],
@@ -175,12 +174,7 @@ const COUNTRY_TIMEZONES: Readonly<Record<string, readonly string[]>> = Object.fr
   GG: ['Europe/Guernsey'],
   GH: ['Africa/Accra'],
   GI: ['Europe/Gibraltar'],
-  GL: [
-    'America/Danmarkshavn',
-    'America/Godthab',
-    'America/Scoresbysund',
-    'America/Thule',
-  ],
+  GL: ['America/Danmarkshavn', 'America/Nuuk', 'America/Scoresbysund', 'America/Thule'],
   GM: ['Africa/Banjul'],
   GN: ['Africa/Conakry'],
   GP: ['America/Guadeloupe'],
@@ -200,7 +194,7 @@ const COUNTRY_TIMEZONES: Readonly<Record<string, readonly string[]>> = Object.fr
   IE: ['Europe/Dublin'],
   IL: ['Asia/Jerusalem'],
   IM: ['Europe/Isle_of_Man'],
-  IN: ['Asia/Calcutta'],
+  IN: ['Asia/Kolkata'],
   IO: ['Indian/Chagos'],
   IQ: ['Asia/Baghdad'],
   IR: ['Asia/Tehran'],
@@ -213,7 +207,7 @@ const COUNTRY_TIMEZONES: Readonly<Record<string, readonly string[]>> = Object.fr
   KE: ['Africa/Nairobi'],
   KG: ['Asia/Bishkek'],
   KH: ['Asia/Phnom_Penh'],
-  KI: ['Pacific/Enderbury', 'Pacific/Kiritimati', 'Pacific/Tarawa'],
+  KI: ['Pacific/Kanton', 'Pacific/Kiritimati', 'Pacific/Tarawa'],
   KM: ['Indian/Comoro'],
   KN: ['America/St_Kitts'],
   KP: ['Asia/Pyongyang'],
@@ -249,7 +243,7 @@ const COUNTRY_TIMEZONES: Readonly<Record<string, readonly string[]>> = Object.fr
   MH: ['Pacific/Kwajalein', 'Pacific/Majuro'],
   MK: ['Europe/Skopje'],
   ML: ['Africa/Bamako'],
-  MM: ['Asia/Rangoon'],
+  MM: ['Asia/Yangon'],
   MN: ['Asia/Hovd', 'Asia/Ulaanbaatar'],
   MO: ['Asia/Macau'],
   MP: ['Pacific/Saipan'],
@@ -284,7 +278,7 @@ const COUNTRY_TIMEZONES: Readonly<Record<string, readonly string[]>> = Object.fr
   NI: ['America/Managua'],
   NL: ['Europe/Amsterdam'],
   NO: ['Europe/Oslo'],
-  NP: ['Asia/Katmandu'],
+  NP: ['Asia/Kathmandu'],
   NR: ['Pacific/Nauru'],
   NU: ['Pacific/Niue'],
   NZ: ['Pacific/Auckland', 'Pacific/Chatham'],
@@ -373,7 +367,7 @@ const COUNTRY_TIMEZONES: Readonly<Record<string, readonly string[]>> = Object.fr
   TV: ['Pacific/Funafuti'],
   TW: ['Asia/Taipei'],
   TZ: ['Africa/Dar_es_Salaam'],
-  UA: ['Europe/Kiev', 'Europe/Simferopol'],
+  UA: ['Europe/Kyiv', 'Europe/Simferopol'],
   UG: ['Africa/Kampala'],
   UM: ['Pacific/Midway', 'Pacific/Wake'],
   US: [
@@ -383,6 +377,7 @@ const COUNTRY_TIMEZONES: Readonly<Record<string, readonly string[]>> = Object.fr
     'America/Chicago',
     'America/Denver',
     'America/Detroit',
+    'America/Indiana/Indianapolis',
     'America/Indiana/Knox',
     'America/Indiana/Marengo',
     'America/Indiana/Petersburg',
@@ -390,11 +385,10 @@ const COUNTRY_TIMEZONES: Readonly<Record<string, readonly string[]>> = Object.fr
     'America/Indiana/Vevay',
     'America/Indiana/Vincennes',
     'America/Indiana/Winamac',
-    'America/Indianapolis',
     'America/Juneau',
+    'America/Kentucky/Louisville',
     'America/Kentucky/Monticello',
     'America/Los_Angeles',
-    'America/Louisville',
     'America/Menominee',
     'America/Metlakatla',
     'America/New_York',
@@ -414,7 +408,7 @@ const COUNTRY_TIMEZONES: Readonly<Record<string, readonly string[]>> = Object.fr
   VE: ['America/Caracas'],
   VG: ['America/Tortola'],
   VI: ['America/St_Thomas'],
-  VN: ['Asia/Saigon'],
+  VN: ['Asia/Ho_Chi_Minh'],
   VU: ['Pacific/Efate'],
   WF: ['Pacific/Wallis'],
   WS: ['Pacific/Apia'],

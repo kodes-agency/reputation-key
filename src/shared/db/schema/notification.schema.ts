@@ -6,7 +6,7 @@
 // - notifications: in-app notification records (unread/read/dismissed)
 // - notificationEmailQueue: email delivery tracking (pending/sent/failed/skipped)
 
-import { createdAtColumn, updatedAtColumn } from '../columns'
+import { createdAtColumn, timezoneColumn, updatedAtColumn } from '../columns'
 import {
   pgTable,
   uuid,
@@ -618,7 +618,7 @@ export const notificationUserSettings = pgTable(
   {
     ...recipientColumns(),
     locale: varchar('locale', { length: 35 }).notNull().default('en'),
-    timezone: varchar('timezone', { length: 64 }).notNull().default('UTC'),
+    timezone: timezoneColumn('timezone').notNull().default('UTC'),
     quietHoursStart: time('quiet_hours_start'),
     quietHoursEnd: time('quiet_hours_end'),
     urgentBypassEnabled: boolean('urgent_bypass_enabled').notNull().default(false),
