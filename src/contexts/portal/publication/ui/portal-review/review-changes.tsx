@@ -4,7 +4,7 @@
 // the heading says what publishing does instead.
 
 import { Eye, FileText, LayoutGrid, Palette, Settings2, Type } from 'lucide-react'
-import { presentationChanges } from '../../../look/ui/presentation-summary'
+import { lookChanges, presentationChanges } from '../../../look/ui/presentation-summary'
 import { Button } from '#/components/ui/button'
 import { cn } from '#/shared/class-names/utils'
 import type { PortalReview } from '#/contexts/portal/application/portal-management-contracts'
@@ -28,7 +28,7 @@ const GLYPH = {
 type Props = Readonly<{
   review: Pick<
     PortalReview,
-    'changes' | 'changesMayBeIncomplete' | 'action' | 'live' | 'presentation'
+    'changes' | 'changesMayBeIncomplete' | 'action' | 'live' | 'presentation' | 'look'
   >
   now: Date
   timeZone: string
@@ -50,7 +50,10 @@ export function ReviewChanges({
   const { changes, live } = review
   if (live === null) return <NotLive onSeeGuestPage={onSeeGuestPage} />
   const lines = changes.map(describeReviewChange)
-  const presentation = presentationChanges(review.presentation)
+  const compared = [
+    ...presentationChanges(review.presentation),
+    ...lookChanges(review.look),
+  ]
   return (
     <section aria-labelledby="review-changes-heading" className="space-y-3">
       <h2
@@ -64,17 +67,27 @@ export function ReviewChanges({
           </span>
         )}
       </h2>
-      {presentation.length > 0 ? (
+      {compared.length > 0 ? (
         <dl className="space-y-3">
-          {presentation.map((line) => (
+          {compared.map((line) => (
             <div key={line.field} className="space-y-1">
               <dt className="text-sm font-medium">{line.field}</dt>
-              <dd className="text-sm">
-                <span className="text-muted-foreground">Live</span> · {line.live}
-              </dd>
-              <dd className="text-sm">
-                <span className="text-muted-foreground">Draft</span> · {line.draft}
-              </dd>
+              {'change' in line ? (
+                <dd className="text-sm">{line.change}</dd>
+              ) : (
+                <>
+                  <ComparedValue
+                    side="Live"
+                    value={line.live}
+                    isColor={'isColor' in line && line.isColor}
+                  />
+                  <ComparedValue
+                    side="Draft"
+                    value={line.draft}
+                    isColor={'isColor' in line && line.isColor}
+                  />
+                </>
+              )}
             </div>
           ))}
         </dl>
@@ -103,6 +116,28 @@ export function ReviewChanges({
         </p>
       ) : null}
     </section>
+  )
+}
+
+function ComparedValue({
+  side,
+  value,
+  isColor,
+}: Readonly<{ side: 'Live' | 'Draft'; value: string; isColor: boolean }>) {
+  return (
+    <dd className="text-sm">
+      <span className="text-muted-foreground">{side}</span> ·{' '}
+      {isColor ? (
+        <>
+          <span
+            aria-hidden="true"
+            className="inline-block size-4 rounded-sm border align-text-bottom"
+            style={{ backgroundColor: value }}
+          />{' '}
+        </>
+      ) : null}
+      {value}
+    </dd>
   )
 }
 

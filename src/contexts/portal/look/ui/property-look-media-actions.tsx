@@ -3,12 +3,10 @@
 // means finding the file again, so it is not an action to take by slipping next
 // to Replace. The confirmation owns the wait and the refusal (its banner says
 // the server's own sentence for a 4xx, and a generic one for anything else).
+// The red belongs to the confirmation: Remove is the action almost nobody wants.
 import { Upload } from 'lucide-react'
 import { Button } from '#/components/ui/button'
-import {
-  ConfirmationDialog,
-  ConfirmationTrigger,
-} from '#/components/ui/confirmation-dialog'
+import { ConfirmationDialog } from '#/components/ui/confirmation-dialog'
 
 /** What the confirmation says and does for one kind of image. */
 export type MediaRemoval = Readonly<{
@@ -43,7 +41,9 @@ export function PropertyLookMediaActions({
       </Button>
       <ConfirmationDialog
         trigger={
-          <ConfirmationTrigger tone="destructive">{removeLabel}</ConfirmationTrigger>
+          <Button type="button" variant="outline">
+            {removeLabel}
+          </Button>
         }
         title={removal.title}
         description={removal.description}

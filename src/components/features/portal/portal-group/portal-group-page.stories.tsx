@@ -12,6 +12,7 @@ import {
   type PortalOverviewResultsState,
 } from '../portal-overview/portal-overview-results'
 import { avelaResults } from '../portal-overview/portal-overview-results-fixtures'
+import { overviewRow } from '../portal-overview/portal-overview-fixtures'
 import { PortalGroupPage } from './portal-group-page'
 import {
   HISTORY,
@@ -85,6 +86,25 @@ export const HeaderSaysWhatAGroupIs: Story = {
     await expect(canvas.getAllByRole('button', { name: 'Add portal' })).toHaveLength(2)
     await expect(
       canvas.getByRole('button', { name: 'More actions for group Pool side' }),
+    ).toBeInTheDocument()
+  },
+}
+
+/** People in a group are counted apart from its portals, as the list under the title shows them. */
+export const HeaderCountsStaffApart: Story = {
+  args: {
+    rows: [
+      ...baseArgs.rows,
+      overviewRow('p-ana', {
+        name: 'Ana Jones',
+        kind: 'personal',
+        group: baseArgs.rows[0]!.group,
+      }),
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText('3 portals, 1 staff portal', { exact: true }),
     ).toBeInTheDocument()
   },
 }

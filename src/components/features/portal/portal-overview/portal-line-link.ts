@@ -10,7 +10,7 @@ import { cn } from '#/shared/class-names/utils'
 
 /** Wraps rather than runs on, so a long line stays inside a card. */
 export const PORTAL_LINE_LINK = cn(
-  'justify-start gap-1.5 text-left text-xs whitespace-normal',
+  'justify-start gap-1.5 text-left text-xs whitespace-normal max-md:shrink',
   ROW_FIGURE_LINK,
 )
 

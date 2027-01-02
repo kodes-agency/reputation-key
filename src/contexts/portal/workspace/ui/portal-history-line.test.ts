@@ -212,7 +212,7 @@ describe('describeHistoryEntry: page edits', () => {
           { propertyWide: true, previousText: 'a', newText: 'b' },
         ),
       ),
-    ).toMatchObject({ detail: '‘a’ → ‘b’ · for every portal of this property' })
+    ).toMatchObject({ detail: '‘a’ → ‘b’\u00a0· for every portal of this property' })
     expect(line(edited({ area: 'display_name' }, { propertyWide: true }))).toMatchObject({
       action: 'renamed the property’s public name',
       detail: 'for every portal of this property',
@@ -262,10 +262,10 @@ describe('describeHistoryEntry: page edits', () => {
   it('does not add the property-wide suffix to a portal’s own look, which belongs to the portal alone', () => {
     expect(
       line(edited({ area: 'portal_look', facet: 'photo' }, { editCount: 3 })),
-    ).toMatchObject({ action: 'changed this portal’s photo', detail: '3 saves' })
+    ).toMatchObject({ action: 'changed this portal’s photo', detail: null })
   })
 
-  it('counts saves that were folded into one entry', () => {
+  it('shows only the first and last wording of saves folded into one entry', () => {
     expect(
       line(
         edited(
@@ -273,7 +273,7 @@ describe('describeHistoryEntry: page edits', () => {
           { editCount: 3, previousText: 'a', newText: 'b' },
         ),
       ),
-    ).toMatchObject({ detail: '‘a’ → ‘b’ · 3 saves' })
+    ).toMatchObject({ detail: '‘a’ → ‘b’' })
   })
 
   it('attributes an edit nobody made to the system', () => {

@@ -76,6 +76,24 @@ describe('buildAllPropertiesOverview', () => {
     expect(avela?.matchedCount).toBe(2)
   })
 
+  it('counts a Property’s ordinary, staff and archived Portals apart, whatever the search keeps', () => {
+    const rows = [
+      overviewRow('x1', { propertyId: AVELA, name: 'Reception' }),
+      overviewRow('x2', { propertyId: AVELA, name: 'Ana Jones', kind: 'personal' }),
+      overviewRow('x3', {
+        propertyId: AVELA,
+        name: 'Old lobby',
+        publicationState: 'archived',
+      }),
+    ]
+    const counts = { place: 1, staff: 1, archived: 1 }
+
+    expect(build({}, { rows }).properties[0]?.counts).toEqual(counts)
+    const searched = build({ q: 'reception' }, { rows }).properties[0]
+    expect(searched?.matchedCount).toBe(1)
+    expect(searched?.counts).toEqual(counts)
+  })
+
   it('draws a Property with no groups as one flat list under its head', () => {
     const [avela] = build().properties
 

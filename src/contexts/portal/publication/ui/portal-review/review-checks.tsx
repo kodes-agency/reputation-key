@@ -87,10 +87,13 @@ function Finding({
   const fixerLine = describeFixerLine(line.fixer, whoCanFix)
   return (
     <li
-      className={cn('flex items-start gap-3 rounded-md border p-3', TONE_SURFACE[tone])}
+      className={cn(
+        'flex flex-wrap items-start gap-3 rounded-md border p-3',
+        TONE_SURFACE[tone],
+      )}
     >
       <Icon aria-hidden="true" className={cn('mt-0.5 size-4 shrink-0', TONE_INK[tone])} />
-      <div className="min-w-0 flex-1 space-y-1 text-sm">
+      <div className="min-w-0 flex-1 basis-56 space-y-1 text-sm">
         <p className="font-medium">
           <span className="sr-only">
             {isBlocked ? 'Stops publishing: ' : 'Warning: '}
@@ -107,8 +110,9 @@ function Finding({
           <p className="text-xs text-muted-foreground">{fixerLine}</p>
         )}
       </div>
+      {/* On a phone the button wraps under the words, past the icon's column. */}
       {fix === null ? null : (
-        <Button variant="outline" size="sm" asChild className="shrink-0">
+        <Button variant="outline" size="sm" asChild className="shrink-0 max-sm:ml-7">
           <Link
             to="/properties/$propertyId/portals/$portalId"
             params={{ propertyId, portalId }}

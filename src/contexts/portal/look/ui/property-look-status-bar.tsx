@@ -4,6 +4,7 @@
 // save did not go through. `action` is the batch "Review & publish N portals".
 import type { ReactNode } from 'react'
 import { Check, Loader2, TriangleAlert } from 'lucide-react'
+import { PAGE_GUTTER_BLEED_PHONE } from '#/components/layout/page-shell'
 import { RetryButton } from '#/components/ui/region-error'
 import { cn } from '#/shared/class-names/utils'
 import type { LookStatus } from './property-look-rules'
@@ -18,7 +19,14 @@ export function PropertyLookStatusBar({ status, onRetry, action = null }: Props)
   const Icon =
     status.tone === 'busy' ? Loader2 : status.tone === 'warn' ? TriangleAlert : Check
   return (
-    <div className="sticky bottom-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3 shadow-sm">
+    <div
+      className={cn(
+        'sticky bottom-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3 shadow-sm',
+        // On a phone it is the bottom edge of the screen, so no text shows under it.
+        PAGE_GUTTER_BLEED_PHONE,
+        'max-md:bottom-0 max-md:rounded-none max-md:border-x-0 max-md:border-b-0 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))]',
+      )}
+    >
       <p className="sr-only" role="alert">
         {status.tone === 'warn' ? status.text : null}
       </p>

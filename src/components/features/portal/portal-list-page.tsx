@@ -37,10 +37,6 @@ import {
 import type { UncountedScanPortal } from './portal-overview/portal-overview-uncounted-note'
 import { PortalOverviewPager } from './portal-overview/portal-overview-pager'
 import {
-  PHONE_NEW_PORTAL_BAR_CLEARANCE,
-  PortalPhoneNewPortalBar,
-} from './portal-overview/portal-phone-new-portal-bar'
-import {
   PortalOverviewResultsFooter,
   PortalOverviewResultsStrip,
   type PortalOverviewResultsControls,
@@ -57,7 +53,10 @@ import {
   PortalOverviewToolbar,
 } from './portal-overview/portal-overview-toolbar'
 import { usePortalAccess } from './portal-overview/use-portal-access'
-import type { PortalManagerName } from './portal-overview/portal-overview-view'
+import {
+  countPortals,
+  type PortalManagerName,
+} from './portal-overview/portal-overview-view'
 
 export type PortalListPageProps = PortalArchiveMutations &
   Readonly<{
@@ -251,25 +250,18 @@ function PortalListPageBody({
   // Making a group or a portal is a Portal create, which the server also refuses
   // while the organisation's `portal.write` capability is off.
   const { canCreate } = access
-  const openNewPortal = () => update({ new: true })
-  const newPortalButton = createPortalButton(canCreate, openNewPortal)
+  const newPortalButton = createPortalButton(canCreate, () => update({ new: true }))
   const isEmpty = rows.length === 0 && groups.length === 0
-  // An empty list offers New portal in its own message; a list has the phone bar.
-  const hasPhoneBar = canCreate && !isEmpty
 
   return (
-    <PageShell
-      tier="dashboard"
-      className={hasPhoneBar ? PHONE_NEW_PORTAL_BAR_CLEARANCE : undefined}
-    >
+    <PageShell tier="dashboard">
       <PortalListHeader
         propertyId={propertyId}
         propertyName={propertyName}
-        count={rows.length}
+        counts={countPortals(rows)}
         canCreate={canCreate}
         onNewGroup={() => setCreatingGroup(true)}
         newPortalButton={newPortalButton}
-        newPortalFromSm={hasPhoneBar}
         addStaffButton={<StaffAddAction variant="outline" />}
       />
       <PortalChangesOffNote />
@@ -301,7 +293,6 @@ function PortalListPageBody({
         rows={inputRows}
         createMutation={createMutation}
       />
-      {hasPhoneBar ? <PortalPhoneNewPortalBar onClick={openNewPortal} /> : null}
       <PortalNewDialog
         allowed={canCreate}
         open={search.new === true}

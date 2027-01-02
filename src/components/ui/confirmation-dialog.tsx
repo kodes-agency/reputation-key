@@ -8,8 +8,9 @@
 // primary-coloured confirm contradicts itself). Reversible means the app has the
 // way back: a portal group has no restore, so archiving one is `destructive`. A
 // destructive confirm is started from a destructive Button
-// (`ConfirmationTrigger`), a neutral one from an outline Button, or a plain
-// Button when it is the page's affirmative action.
+// (`ConfirmationTrigger`), with the exception components/CONTEXT.md names; a
+// neutral one from an outline Button, or a plain Button when it is the page's
+// affirmative action.
 //
 // Only a low-blast action the person can undo on the spot skips this dialog
 // (removing a language from a draft, deleting an unsent reply draft, dismissing

@@ -77,7 +77,7 @@ export const IMMERSIVE_CSS = `
   hyphens: auto;
   -webkit-text-size-adjust: 100%;
 }
-.ih-root--container { min-height: 100%; }
+.ih-root--container { min-height: var(--ih-container-min-height, 100%); }
 
 /* NEUTRALISE the theme class on html: the page is dark whatever the script chose.
    Page height only: a shell in a frame sits inside the app's own document. */

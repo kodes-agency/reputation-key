@@ -56,6 +56,32 @@ type Props = Readonly<{
   className?: string
 }>
 
+function HeaderTrail({
+  crumbs,
+  hiddenOnPhone,
+}: Readonly<{ crumbs: readonly Crumb[]; hiddenOnPhone: boolean }>) {
+  return (
+    <Breadcrumb className={cn(hiddenOnPhone && 'max-md:hidden')}>
+      <BreadcrumbList>
+        {crumbs.map((c, i) => (
+          <BreadcrumbItem key={i}>
+            {i > 0 && <BreadcrumbSeparator />}
+            {i === crumbs.length - 1 ? (
+              <BreadcrumbPage>{c.label}</BreadcrumbPage>
+            ) : c.to ? (
+              <BreadcrumbLink asChild>
+                <Link to={c.to as never}>{c.label}</Link>
+              </BreadcrumbLink>
+            ) : (
+              <span>{c.label}</span>
+            )}
+          </BreadcrumbItem>
+        ))}
+      </BreadcrumbList>
+    </Breadcrumb>
+  )
+}
+
 /**
  * Canonical page header: breadcrumb trail, title, meta line, description, and a
  * primary-action slot. Each slot has one job (see `Props`), so the line under a
@@ -86,29 +112,14 @@ export function PageHeader({
         className,
       )}
     >
-      {breadcrumbs && breadcrumbs.length > 0 && (
-        <Breadcrumb className={cn(barNamesPage && 'max-md:hidden')}>
-          <BreadcrumbList>
-            {breadcrumbs.map((c, i) => (
-              <BreadcrumbItem key={i}>
-                {i > 0 && <BreadcrumbSeparator />}
-                {i === breadcrumbs.length - 1 ? (
-                  <BreadcrumbPage>{c.label}</BreadcrumbPage>
-                ) : c.to ? (
-                  <BreadcrumbLink asChild>
-                    <Link to={c.to as never}>{c.label}</Link>
-                  </BreadcrumbLink>
-                ) : (
-                  <span>{c.label}</span>
-                )}
-              </BreadcrumbItem>
-            ))}
-          </BreadcrumbList>
-        </Breadcrumb>
-      )}
+      {breadcrumbs?.length ? (
+        <HeaderTrail crumbs={breadcrumbs} hiddenOnPhone={barNamesPage} />
+      ) : null}
       <div
         className={cn(
           'flex flex-wrap items-start justify-between gap-3',
+          // Without a drawn title the meta line stands level with the actions.
+          hidesTitle && 'max-md:items-center',
           titleAside && 'md:flex-nowrap',
         )}
       >
@@ -118,7 +129,13 @@ export function PageHeader({
             titleAside && (hidesTitle ? 'min-w-0' : 'min-w-0 max-md:w-full'),
           )}
         >
-          <div className="flex items-center justify-between gap-2">
+          <div
+            className={cn(
+              'flex items-center justify-between gap-2',
+              // A title that is not drawn leaves no gap above the meta line either.
+              hidesTitle && !titleAside && 'max-md:mb-0',
+            )}
+          >
             <h1
               className={cn(
                 'font-display text-2xl font-bold tracking-tight md:text-[1.875rem] md:leading-10',

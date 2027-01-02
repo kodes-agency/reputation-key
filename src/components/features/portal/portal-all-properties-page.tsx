@@ -47,6 +47,7 @@ import { PortalOverviewToolbar } from './portal-overview/portal-overview-toolbar
 import { sortFiguresWithoutUncounted } from './portal-overview/portal-overview-uncounted'
 import {
   PORTAL_OVERVIEW_PAGE_SIZE,
+  countPortals,
   type PortalManagerName,
 } from './portal-overview/portal-overview-view'
 import { useCollapsedProperties } from './portal-overview/use-collapsed-properties'
@@ -128,10 +129,12 @@ function PortalAllPropertiesList({
         disableMutation={disableMutation}
       />
       {/* A folded Property's Portals are not on any page: count what is. */}
-      <PortalOverviewPager
-        overview={{ ...overview, matched: overview.listed }}
-        onPage={onPage}
-      />
+      {overview.lastPage > 1 ? (
+        <PortalOverviewPager
+          overview={{ ...overview, matched: overview.listed }}
+          onPage={onPage}
+        />
+      ) : null}
       {results ? (
         <PortalOverviewResultsFooter controls={results} propertyId={null} />
       ) : null}
@@ -182,7 +185,7 @@ function PortalAllPropertiesPageBody({
         meta={describeAllProperties(
           {
             properties: overview.propertyCount,
-            portals: overview.total,
+            counts: countPortals(rows),
             known: properties.length,
             organizationWide,
           },

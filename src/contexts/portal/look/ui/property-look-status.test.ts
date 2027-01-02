@@ -65,4 +65,15 @@ describe('when the rows say what is waiting to go live', () => {
       '2 live portals use this look',
     )
   })
+
+  it('does not trust what the rows say once they are outdated', () => {
+    const rows = [{ ...row('A', 'published'), pendingChangeCount: 0 }]
+
+    expect(affectedPortals(rows).following.waiting).toBe(0)
+    const outdated = affectedPortals(rows, true)
+    expect(outdated.following.waiting).toBeNull()
+    expect(describeLookStatus({ status: 'saved' }, outdated).text).toBe(
+      'Saved as a draft · 1 live portal uses this look',
+    )
+  })
 })

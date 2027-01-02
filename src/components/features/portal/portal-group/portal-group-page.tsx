@@ -27,7 +27,11 @@ import {
   PortalOverviewResultsStrip,
   type PortalOverviewResultsControls,
 } from '../portal-overview/portal-overview-results-strip'
-import type { PortalManagerName } from '../portal-overview/portal-overview-view'
+import {
+  countPortals,
+  describePortalCounts,
+  type PortalManagerName,
+} from '../portal-overview/portal-overview-view'
 import {
   PortalGroupAddPortalsDialog,
   PortalGroupRenameDialog,
@@ -89,7 +93,8 @@ function PortalGroupPageBody(props: PortalGroupPageProps) {
     ? staffRows
     : rows.filter((row) => row.kind !== 'personal')
   const inGroup = visibleRows.filter((row) => row.group?.id === group.id)
-  const meta = ['Group', inGroup.length === 1 ? '1 portal' : `${inGroup.length} portals`]
+  // The same words as the list below: people are not counted as portals.
+  const meta = ['Group', describePortalCounts(countPortals(inGroup)) ?? '0 portals']
 
   return (
     <PageShell tier="dashboard">

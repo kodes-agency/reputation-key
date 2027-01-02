@@ -325,6 +325,18 @@ export const ContainerLeavesTheDocument: Story = {
   },
 }
 
+/** A frame that names no height of its own is filled by the page. */
+export const ContainerFillsItsParent: Story = {
+  args: { height: 'container', children: null },
+  play: async ({ canvasElement }) => {
+    const root = rootOf(canvasElement)
+    expect(root.style.getPropertyValue('--ih-container-min-height')).toBe('')
+    expect(root.offsetHeight).toBe(
+      within(canvasElement).getByTestId('phone-frame').clientHeight,
+    )
+  },
+}
+
 /** An accent that cannot be read on the field is replaced by the text colour. */
 export const DarkAccentIsReplaced: Story = {
   args: { brand: { accentColour: '#1F2A44', fieldColour: '#10131A', hero: null } },

@@ -6,7 +6,8 @@
 // unmount on a section switch, and a form remounted from a cache the write has
 // not reached yet would show stale text. Then it asks only if something could
 // not be saved: a write that failed, a form that refused its values, or a
-// property-wide form with edits and no Save yet. A reload or tab close is
+// property-wide form with edits and no Save yet, and not when that form stays on
+// the page with the edits in it (`keepsTheOpenForm`). A reload or tab close is
 // guarded whenever anything at all is unsaved, because a write in flight does
 // not survive it.
 //
@@ -21,11 +22,15 @@
 // is used nowhere in src/ — so the blocker runs `withResolver` and drives a dialog.
 
 import { useCallback, useState } from 'react'
-import { useBlocker } from '@tanstack/react-router'
+import { useBlocker, type ShouldBlockFn } from '@tanstack/react-router'
 import { usePortalDraftAutosave } from '#/contexts/portal/editor/ui/portal-draft-autosave-context'
 import { Button } from '#/components/ui/button'
 import { ConfirmationDialog } from '#/components/ui/confirmation-dialog'
-import { describeUnsaved, type UnsavedSummary } from './portal-unsaved-parts'
+import {
+  describeUnsaved,
+  keepsTheOpenForm,
+  type UnsavedSummary,
+} from './portal-unsaved-parts'
 
 const PORTAL_CHANGES_COPY =
   'Some changes to this portal have not been saved. If you go on, they are discarded.'
@@ -40,10 +45,13 @@ export function PortalUnsavedChangesPrompt({
   description,
 }: Readonly<{ description?: string }>) {
   const autosave = usePortalDraftAutosave()
-  const shouldBlockFn = useCallback(async () => {
-    await autosave.flush()
-    return autosave.needsAttention()
-  }, [autosave])
+  const shouldBlockFn = useCallback<ShouldBlockFn>(
+    async ({ current, next }) => {
+      await autosave.flush()
+      return autosave.needsAttention() && !keepsTheOpenForm(current, next)
+    },
+    [autosave],
+  )
   const warnBeforeUnload = useCallback(() => autosave.hasUnsaved(), [autosave])
   const blocker = useBlocker({
     shouldBlockFn,

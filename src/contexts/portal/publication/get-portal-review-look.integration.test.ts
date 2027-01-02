@@ -3,7 +3,9 @@
 
 import { describe, expect, it } from 'vitest'
 import { setupIntegrationDb } from '#/shared/testing/integration-helpers'
+import { publicationSource } from '../domain/__fixtures__/publication-source'
 import type { PortalLookSources } from '../domain/portal-look'
+import { brandProfileOf, type PublicationLook } from '../domain/portal-publication-source'
 import type { PortalPageEditRow } from '../workspace/portal-history-repository.port.server'
 import type { PortalPendingContentChange } from './portal-publication-repository.port.server'
 import { listed, minutesAgo, pageEdit, world } from './get-portal-review.test-fixtures'
@@ -262,5 +264,78 @@ describe("getPortalReview, the Property look and a Portal's own look (ADR 0070)"
     expect(masked.changes).toEqual([])
     expect(masked.changesMayBeIncomplete).toBe(true)
     expect(following.changesMayBeIncomplete).toBe(true)
+  })
+})
+
+describe('getPortalReview, the look of the live page beside the draft', () => {
+  // The live version is published from the same source, so a part differs only
+  // where a case changes it.
+  const LIVE_LOOK = publicationSource().look!
+  const lookOf = async (overrides: Partial<PublicationLook>) =>
+    (await listed({ workingCopy: { look: { ...LIVE_LOOK, ...overrides } } })).look
+  const fieldOf = (look: PublicationLook) =>
+    brandProfileOf(publicationSource({ look })).fieldColour.toUpperCase()
+
+  it('gives the old and the new accent, and the background the accent decides', async () => {
+    expect(await lookOf({ accentColour: '#2f6f8f' })).toEqual({
+      accentColour: { live: '#C8A45A', draft: '#2F6F8F' },
+      fieldColour: {
+        live: fieldOf(LIVE_LOOK),
+        draft: fieldOf({ ...LIVE_LOOK, accentColour: '#2f6f8f' }),
+      },
+    })
+  })
+
+  it('gives only the background when that alone was chosen by hand', async () => {
+    expect(
+      await lookOf({ backgroundMode: 'manual', backgroundColour: '#123abc' }),
+    ).toEqual({ fieldColour: { live: fieldOf(LIVE_LOOK), draft: '#123ABC' } })
+  })
+
+  it('does not call the same color in another case a change', async () => {
+    expect(await lookOf({ accentColour: '#c8a45a' })).toBeUndefined()
+  })
+
+  it('gives both wordmarks, and null for a side without one', async () => {
+    expect(await lookOf({ wordmark: 'HARBOR HOTEL' })).toEqual({
+      wordmark: { live: 'HARBOR', draft: 'HARBOR HOTEL' },
+    })
+    expect(await lookOf({ wordmark: null })).toEqual({
+      wordmark: { live: 'HARBOR', draft: null },
+    })
+  })
+
+  it('leaves out a wordmark that holds a private staff name, and still names the other parts', async () => {
+    const review = await listed({
+      personalName: 'Elena Petrova',
+      workingCopy: { look: { ...LIVE_LOOK, wordmark: 'ELENA', logo: null } },
+    })
+
+    expect(review.look).toEqual({ logo: 'removed' })
+  })
+
+  it('says what happened to the logo and the photo', async () => {
+    const hero = LIVE_LOOK.hero!
+    const another = '70000000-0000-4000-8000-000000000009'
+
+    expect(await lookOf({ logo: null })).toEqual({ logo: 'removed' })
+    expect(await lookOf({ hero: { ...hero, assetId: another } })).toEqual({
+      photo: 'replaced',
+    })
+    expect(await lookOf({ hero: { ...hero, focalX: 0.7 } })).toEqual({ photo: 'moved' })
+    expect(await lookOf({ hero: null })).toEqual({ photo: 'removed' })
+  })
+
+  it('gives no look when nothing of it changed', async () => {
+    expect(await listed()).not.toHaveProperty('look')
+  })
+
+  it('gives no look beside a live page of the earlier design', async () => {
+    const review = await listed({
+      liveIsEarlierDesign: true,
+      workingCopy: { look: { ...LIVE_LOOK, accentColour: '#2F6F8F' } },
+    })
+
+    expect(review).not.toHaveProperty('look')
   })
 })

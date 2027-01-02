@@ -93,7 +93,12 @@ export function PrintHowManyStep(props: StepProps) {
           aria-describedby="print-final-sheets"
           className="w-20"
         />
-        <span id="print-final-sheets" className="text-[13px] text-muted-foreground">
+        {/* The sheets are drawn once, in the summary by the download; here they
+            are only read out after the number. */}
+        <span
+          id="print-final-sheets"
+          className={quantity === null ? 'text-[13px] text-muted-foreground' : 'sr-only'}
+        >
           {quantity === null ? (
             'Enter how many you need, from 1 to 1000.'
           ) : (

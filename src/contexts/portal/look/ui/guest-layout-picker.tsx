@@ -16,7 +16,7 @@ type Layout = PortalPresentation['layout']
 const LAYOUTS = {
   heritage: { detail: 'Property name first', crop: 103 },
   poster: { detail: 'Bold type', crop: 184 },
-  studio: { detail: 'Photo led', crop: 205 },
+  studio: { detail: 'Photo led', crop: 196 },
 } as const
 
 type Props = Readonly<{

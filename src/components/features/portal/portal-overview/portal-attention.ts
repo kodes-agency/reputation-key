@@ -189,7 +189,7 @@ export function attentionLine(attention: PortalAttention): string | null {
     case 'draft':
       return 'Draft · not published'
     case 'pending':
-      return `${plural(attention.count, 'change', 'changes')} not live`
+      return 'Changes not live'
     case 'older_code':
       return OLDER_CODE_LINE
     case 'issues':

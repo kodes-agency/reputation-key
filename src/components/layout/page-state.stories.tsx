@@ -144,6 +144,42 @@ export const LoadingWorkspace: Story = {
   },
 }
 
+/** On a phone the editor opens on a list of its sections, with no form, and so does this. */
+export const LoadingWorkspacePhone: Story = {
+  args: LoadingWorkspace.args,
+  render: LoadingWorkspace.render,
+  globals: { viewport: { value: 'mobileStaff', isRotated: false } },
+  play: async ({ canvasElement }) => {
+    expect(window.innerWidth).toBe(390)
+    const body = canvasElement.querySelector('[data-loading-shape="workspace"]')!
+    const [sections, formAndPreview] = body.lastElementChild!.firstElementChild!.children
+    const rows = [...sections!.children]
+      .map((row) => row.getBoundingClientRect())
+      .filter(({ height }) => height > 0)
+    expect(rows).toHaveLength(9)
+    const gutter = 16
+    rows.forEach((row, index) => {
+      expect(row.left).toBe(gutter)
+      expect(row.right).toBe(window.innerWidth - gutter)
+      expect(row.top).toBeGreaterThanOrEqual(rows[index - 1]?.bottom ?? 0)
+    })
+    expect(formAndPreview).not.toBeVisible()
+    const title = within(canvasElement).getByRole('heading', { level: 1 })
+    expect(getComputedStyle(title.parentElement!).borderLeftWidth).toBe('0px')
+    // The loaded bar's two rows: the name with its actions, then the status.
+    const [, status, icon, button] = [
+      ...body.children[1]!.querySelectorAll('[data-slot="skeleton"]'),
+    ].map((placeholder) => placeholder.getBoundingClientRect())
+    expect(icon).toMatchObject({ width: 44, height: 44 })
+    const firstRow = [title.getBoundingClientRect(), icon!, button!]
+    const middles = firstRow.map(({ top, height }) => top + height / 2)
+    expect(Math.max(...middles) - Math.min(...middles)).toBeLessThanOrEqual(2)
+    for (const { bottom } of firstRow) {
+      expect(status!.top).toBeGreaterThanOrEqual(bottom)
+    }
+  },
+}
+
 /** The Inbox loads as its queue rail, list and detail pane, the rail from `@min-[1022px]`. */
 export const LoadingInbox: Story = {
   args: { kind: 'loading', title: 'Inbox', fullBleed: true, shape: 'inbox' },

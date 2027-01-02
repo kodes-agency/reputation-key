@@ -13,6 +13,43 @@ export const QUESTION_LABELS = {
   experience: 'How was your experience?',
 } as const
 
+type LookLine =
+  | Readonly<{ field: string; live: string; draft: string; isColor: boolean }>
+  | Readonly<{ field: string; change: string }>
+
+const IMAGE_CHANGES = {
+  added: 'Added',
+  replaced: 'Replaced',
+  removed: 'Removed',
+  moved: 'Position changed',
+} as const
+
+const NO_WORDMARK = 'None'
+
+/** One line for each part of the look that differs, always in this order. */
+export function lookChanges(look: PortalReview['look']): readonly LookLine[] {
+  if (!look) return []
+  const { accentColour, fieldColour, wordmark, logo, photo } = look
+  return [
+    ...(accentColour ? [{ field: 'Accent color', ...accentColour, isColor: true }] : []),
+    ...(fieldColour
+      ? [{ field: 'Background color', ...fieldColour, isColor: true }]
+      : []),
+    ...(wordmark
+      ? [
+          {
+            field: 'Wordmark',
+            live: wordmark.live ?? NO_WORDMARK,
+            draft: wordmark.draft ?? NO_WORDMARK,
+            isColor: false,
+          },
+        ]
+      : []),
+    ...(logo ? [{ field: 'Logo', change: IMAGE_CHANGES[logo] }] : []),
+    ...(photo ? [{ field: 'Photo', change: IMAGE_CHANGES[photo] }] : []),
+  ]
+}
+
 /** Compare resolved values. An inherited choice that gets pinned to today's
  * value is recorded by the ledger, without claiming the guest page changed. */
 export function presentationChanges(pair: PortalReview['presentation']) {

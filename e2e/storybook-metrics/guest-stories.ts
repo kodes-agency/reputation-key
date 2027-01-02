@@ -111,6 +111,7 @@ export const MEASURED_GUEST_STORIES: ReadonlyArray<string> = [
   'features-guest-immersiveshell--images-fail-before-hydration',
   'features-guest-immersiveshell--ignores-the-app-theme',
   'features-guest-immersiveshell--container-leaves-the-document',
+  'features-guest-immersiveshell--container-fills-its-parent',
   'features-guest-immersiveshell--frame-leaves-the-document-alone',
   'features-guest-immersiveshell--dark-accent-is-replaced',
   'features-guest-immersiveshell--wide-viewport',

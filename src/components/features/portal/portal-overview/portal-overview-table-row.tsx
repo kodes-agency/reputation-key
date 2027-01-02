@@ -1,5 +1,6 @@
 import { Button } from '#/components/ui/button'
 import { useStaffAccounts } from '#/contexts/identity/staff/ui/accounts/staff-accounts-context'
+import type { StaffMember } from '#/contexts/identity/staff/ui/accounts/staff-account-view'
 // One Portal in the overview. One DOM for every width: below a 56 rem container
 // a row is a card (name and menu, then Edit and Share); from 56 rem it is a
 // table row. The same rule as the Properties list, so a Portal's name renders
@@ -39,6 +40,8 @@ type Props = PortalArchiveMutations &
     showGroup: boolean
     /** Extra entries in the "more actions" menu. */
     menuExtra?: ReactNode
+    /** How many heads the row stands under: its Property's, its group's, or both. */
+    depth: 0 | 1 | 2
   }>
 
 export function PortalOverviewTableRow({
@@ -48,6 +51,7 @@ export function PortalOverviewTableRow({
   propertyId,
   showGroup,
   menuExtra,
+  depth,
   archiveMutation,
   restoreMutation,
   disableMutation,
@@ -59,52 +63,21 @@ export function PortalOverviewTableRow({
     (member) =>
       member.portalId === row.portalId || member.participationId === row.portalId,
   )
-  const unmade = member?.access === 'failed' && !member.portalId
+  const unmade = isUnmade(member)
   const archived = row.publicationState === 'archived'
   const draft = row.publicationState === 'draft'
-  // A draft has no results: its card says so by saying nothing, as its table row does.
-  const summary = figures.kind === 'figures' && !draft ? figures.measures.summary : null
   return (
     <DataTableRow>
-      <TableHead scope="row" className={classes.nameCell}>
-        <div className="flex min-w-0 flex-col gap-1">
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
-            {row.kind === 'personal' ? (
-              <OwnerDisc
-                size="person"
-                initials={personInitials(row.name)}
-                isAssigned
-                tone="neutral"
-              />
-            ) : null}
-            {member ? (
-              <Button
-                variant="row-name"
-                size="inline"
-                touch
-                onClick={() => staff?.openPerson?.(member.participationId)}
-              >
-                {row.name}
-              </Button>
-            ) : (
-              <PortalNameLink
-                row={{ propertyId, portalId: row.portalId, name: row.name }}
-              />
-            )}
-            {unmade ? null : <PortalAttentionLine item={item} propertyId={propertyId} />}
-          </div>
-          {row.kind === 'personal' ? (
-            <StaffPortalMeta
-              portalId={row.portalId}
-              hint={staffHint}
-              skipsRating={row.skipPrivateRating === true}
-            />
-          ) : (
-            <PortalMetaLine item={item} showGroup={showGroup} />
-          )}
-          {summary ? <p className={cn('text-sm', classes.cardOnly)}>{summary}</p> : null}
-        </div>
-      </TableHead>
+      <PortalRowNameCell
+        item={item}
+        member={member}
+        staffHint={staffHint}
+        // A draft has no results: its card says so by saying nothing, as its table row does.
+        summary={figures.kind === 'figures' && !draft ? figures.measures.summary : null}
+        propertyId={propertyId}
+        showGroup={showGroup}
+        depth={depth}
+      />
       <PortalMeasureCells slot={figures} draft={draft} />
       <TableCell className={classes.managersCell}>
         {archived ? null : <PortalManagersCell managers={item.managers} />}
@@ -128,4 +101,81 @@ export function PortalOverviewTableRow({
       </TableCell>
     </DataTableRow>
   )
+}
+
+/** The row's header: the Portal's or person's name, what needs doing, and one line under it. */
+function PortalRowNameCell({
+  item,
+  member,
+  staffHint,
+  summary,
+  propertyId,
+  showGroup,
+  depth,
+}: Pick<Props, 'item' | 'staffHint' | 'propertyId' | 'showGroup' | 'depth'> &
+  Readonly<{
+    member: StaffMember | undefined
+    summary: string | null
+  }>) {
+  const staff = useStaffAccounts()
+  const classes = useOverviewClasses()
+  const { row } = item
+  const unmade = isUnmade(member)
+  return (
+    <TableHead
+      scope="row"
+      className={cn(
+        classes.nameCell,
+        depth === 1 && classes.nameCellDepth1,
+        depth === 2 && classes.nameCellDepth2,
+      )}
+    >
+      <div className={cn('flex min-w-0 flex-col', classes.nameLines)}>
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
+          {row.kind === 'personal' ? (
+            <OwnerDisc
+              size="person"
+              initials={personInitials(row.name)}
+              isAssigned
+              tone="neutral"
+            />
+          ) : null}
+          {member ? (
+            <Button
+              variant="row-name"
+              size="inline"
+              touch
+              onClick={() => staff?.openPerson?.(member.participationId)}
+            >
+              {row.name}
+            </Button>
+          ) : (
+            <PortalNameLink
+              row={{ propertyId, portalId: row.portalId, name: row.name }}
+            />
+          )}
+          {unmade ? null : <PortalAttentionLine item={item} propertyId={propertyId} />}
+        </div>
+        {row.kind === 'personal' ? (
+          <>
+            <StaffPortalMeta
+              portalId={row.portalId}
+              hint={staffHint}
+              skipsRating={row.skipPrivateRating === true}
+            />
+            {summary ? (
+              <p className={cn('text-sm', classes.cardOnly)}>{summary}</p>
+            ) : null}
+          </>
+        ) : (
+          <PortalMetaLine item={item} showGroup={showGroup} summary={summary} />
+        )}
+      </div>
+    </TableHead>
+  )
+}
+
+/** A person whose portal could not be made has nothing to fix or open on it. */
+function isUnmade(member: StaffMember | undefined) {
+  return member?.access === 'failed' && !member.portalId
 }

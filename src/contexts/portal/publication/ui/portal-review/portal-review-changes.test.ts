@@ -136,7 +136,7 @@ describe('describeReviewChange: edits', () => {
     ).toBe('Someone')
   })
 
-  it('counts saves of one part', () => {
+  it('shows several saves of one part as one change, from the first wording to the last', () => {
     const line = describeReviewChange(
       edit({
         kind: 'portal_configuration',
@@ -148,7 +148,7 @@ describe('describeReviewChange: edits', () => {
       0,
     )
 
-    expect(text(line).detail).toBe('‘Pool’ → ‘Pool & Terrace’ · 3 saves')
+    expect(text(line).detail).toBe('‘Pool’ → ‘Pool & Terrace’')
     expect(line).toMatchObject({ glyph: 'settings', part: 'top' })
   })
 

@@ -82,7 +82,7 @@ export function RatingQuestionField(props: Props) {
       description={
         <>
           {props.question === null
-            ? 'Suggested for this property · ' + LABELS[suggestion]
+            ? `Customers see “${LABELS.experience}” now. Suggested for this property: ${LABELS[suggestion]}`
             : 'Shown above the stars in each guest language.'}
           {layoutHint}
         </>

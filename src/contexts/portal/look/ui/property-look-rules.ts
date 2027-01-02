@@ -1,6 +1,6 @@
 // What the Property look page decides without a screen: how a typed colour is
-// read, what a draft would write, what is wrong with it, the contrast rows the
-// board prints, which portals the look reaches, and what the status line says.
+// read, what a draft would write, what is wrong with it, what a guest could not
+// read, which portals the look reaches, and what the status line says.
 // Pure, so the wording and the rules are pinned by tests.
 import type { PresentationDraft } from '#/contexts/portal/application/portal-management-contracts'
 import type { PortalLookSources } from '#/contexts/portal/application/portal-management-contracts'
@@ -9,7 +9,6 @@ import { isFieldForLightText } from '#/shared/domain/portal-field-colour'
 import {
   lookFieldOf,
   readLookContrast,
-  type ContrastReading,
   type LookBackgroundMode,
   type LookReadout,
 } from '#/shared/domain/portal-look-readout'
@@ -124,7 +123,7 @@ export function readoutOf(draft: LookDraft): LookReadout | null {
 /**
  * Why the draft cannot be saved, in words for the manager; null when it can.
  * An accent that is hard to see on its field is not one: the guest page draws
- * the text colour in its place, so the readout says so and the save goes on.
+ * the text colour in its place, so the page says so and the save goes on.
  */
 export function lookProblemOf(draft: LookDraft): string | null {
   if (draft.wordmark.trim().length > WORDMARK_MAX) {
@@ -162,41 +161,33 @@ export function refusalOf(error: unknown): string | null {
     : null
 }
 
-/** A ratio as the board prints it, rounded down so a failing pair never reads as passing. */
-export function ratioText(ratio: number): string {
-  return `${(Math.floor(ratio * 10) / 10).toFixed(1)}:1`
-}
-
-export type ReadoutRow = Readonly<{
-  label: string
-  ratio: string
-  isReadable: boolean
-  verdict: 'Readable' | 'Hard to read'
-  /** What the page does about a pair that is hard to read; null when it needs nothing said. */
-  note: string | null
+type ReadoutProblems = Readonly<{
+  /** The accent the field cannot show, said at the Accent field; null when there is nothing to say. */
+  accent: string | null
+  /** What else a guest could not read. */
+  lines: readonly string[]
 }>
 
-const rowOf = (
-  label: string,
-  reading: ContrastReading,
-  coveredBy: string | null = null,
-): ReadoutRow => ({
-  label,
-  ratio: ratioText(reading.ratio),
-  isReadable: reading.isReadable,
-  verdict: reading.isReadable ? 'Readable' : 'Hard to read',
-  note: reading.isReadable ? null : coveredBy,
-})
+const ACCENT_TOO_DARK =
+  'This accent is too dark for the background, so customers see a light button and light stars instead.'
+const BACKGROUND_UNREADABLE =
+  'Text can’t be read on this background. Choose a darker one.'
+const BUTTON_TEXT_HARD =
+  'Button text is hard to read in this color. Choose another accent.'
 
-/** An accent the field cannot show is drawn as the page's text colour (the guest resolver). */
-const ACCENT_COVER = 'guests see it as light text'
-
-export function readoutRows(readout: LookReadout): readonly ReadoutRow[] {
-  return [
-    rowOf('Button text', readout.buttonText),
-    rowOf('Small text on the colour field', readout.smallText),
-    rowOf('Accent on the colour field', readout.accentOnField, ACCENT_COVER),
-  ]
+/**
+ * What is wrong with a look, in sentences. An accent that fails on a background
+ * light text cannot be read on is not blamed: the background is the fault.
+ */
+export function readoutProblems(readout: LookReadout): ReadoutProblems {
+  const { smallText, buttonText, accentOnField } = readout
+  return {
+    accent: smallText.isReadable && !accentOnField.isReadable ? ACCENT_TOO_DARK : null,
+    lines: [
+      ...(smallText.isReadable ? [] : [BACKGROUND_UNREADABLE]),
+      ...(buttonText.isReadable ? [] : [BUTTON_TEXT_HARD]),
+    ],
+  }
 }
 
 // ── The portals the look reaches ─────────────────────────────────────────────
@@ -204,6 +195,8 @@ export function readoutRows(readout: LookReadout): readonly ReadoutRow[] {
 export type AffectedPortalRow = Readonly<{
   portalId: string
   name: string
+  /** A staff member's own portal is `personal`. Left out, it is an ordinary one. */
+  kind?: 'place' | 'personal'
   publicationState: 'draft' | 'published' | 'disabled' | 'archived'
   group: Readonly<{ id: string; name: string }> | null
   /**
@@ -236,7 +229,7 @@ export type AffectedPortals = Readonly<{
   listed: readonly AffectedPortalRow[]
   /**
    * How many live portals have saved changes waiting to publish (the look's, or
-   * any other); null when the rows do not say.
+   * any other); null when the rows do not say, or are outdated.
    */
   waiting: number | null
   /** The listed portals an edit of the look can still reach; the line under the title counts only these. */
@@ -245,13 +238,23 @@ export type AffectedPortals = Readonly<{
   independent: readonly AffectedPortalRow[]
 }>
 
-const waitingAmong = (live: readonly AffectedPortalRow[]): number | null =>
-  live.every((row) => row.pendingChangeCount !== undefined)
+const waitingAmong = (
+  live: readonly AffectedPortalRow[],
+  isOutdated: boolean,
+): number | null =>
+  !isOutdated && live.every((row) => row.pendingChangeCount !== undefined)
     ? live.filter((row) => (row.pendingChangeCount ?? 0) > 0).length
     : null
 
-/** Archived and switched-off portals show no guest page, so the look does not reach them. */
-export function affectedPortals(rows: readonly AffectedPortalRow[]): AffectedPortals {
+/**
+ * Archived and switched-off portals show no guest page, so the look does not reach them.
+ * `isOutdated`: the rows were read before the last save, so what they say is waiting
+ * cannot be trusted.
+ */
+export function affectedPortals(
+  rows: readonly AffectedPortalRow[],
+  isOutdated = false,
+): AffectedPortals {
   const live = rows.filter((row) => row.publicationState === 'published')
   const drafts = rows.filter((row) => row.publicationState === 'draft')
   const follows = (row: AffectedPortalRow) => followsAnyPart(sourcesOf(row))
@@ -260,26 +263,27 @@ export function affectedPortals(rows: readonly AffectedPortalRow[]): AffectedPor
     live,
     drafts,
     listed: [...live, ...drafts],
-    waiting: waitingAmong(live),
+    waiting: waitingAmong(live, isOutdated),
     following: {
       live: followingLive,
       drafts: drafts.filter(follows),
-      waiting: waitingAmong(followingLive),
+      waiting: waitingAmong(followingLive, isOutdated),
     },
     independent: [...live, ...drafts].filter((row) => !follows(row)),
   }
 }
 
-/** The portal the preview draws until one is chosen: the first the look still reaches. */
+/**
+ * The portal the preview draws until one is chosen: the first ordinary one, those the
+ * look still reaches before the rest. A staff member's portal only stands in for it
+ * where there is no ordinary one.
+ */
 export function defaultPreviewPortal(
   affected: AffectedPortals,
 ): AffectedPortalRow | null {
-  return (
-    affected.following.live[0] ??
-    affected.following.drafts[0] ??
-    affected.listed[0] ??
-    null
-  )
+  const { live, drafts } = affected.following
+  const candidates = [...live, ...drafts, ...affected.listed]
+  return candidates.find((row) => row.kind !== 'personal') ?? candidates[0] ?? null
 }
 
 export function describeAffected(affected: AffectedPortals): string {

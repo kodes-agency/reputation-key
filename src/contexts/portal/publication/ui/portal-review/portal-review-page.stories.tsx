@@ -69,6 +69,8 @@ type Story = StoryObj<typeof meta>
 
 const WAIT = { timeout: 5000 }
 
+const middleOf = ({ top, height }: DOMRect): number => top + height / 2
+
 const pagePhone = (canvas: ReturnType<typeof within>, rating: string) =>
   canvas.findByRole(
     'region',
@@ -248,6 +250,40 @@ export const MissingPhotoDescription: Story = {
     await expect(canvas.queryByRole('link', { name: 'Open Languages' })).toBeNull()
     await pagePhone(canvas, '1★ Poor')
     await expect(canvas.getByRole('button', { name: 'Publish changes' })).toBeEnabled()
+  },
+}
+
+/** On a phone the warning keeps its width: the button to the fix stands under its words. */
+export const WarningOnAPhone: Story = {
+  args: MissingPhotoDescription.args,
+  globals: { viewport: { value: 'mobileStaff', isRotated: false } },
+  play: async ({ canvasElement }) => {
+    await expect(window.innerWidth).toBe(390)
+    const canvas = within(canvasElement)
+    const words = canvas
+      .getByText(/^You can still publish/)
+      .parentElement!.getBoundingClientRect()
+    const fix = canvas.getByRole('link', { name: 'Open Appearance' })
+    await expect(words.width).toBeGreaterThanOrEqual(260)
+    await expect(fix.getBoundingClientRect().top).toBeGreaterThan(words.bottom)
+    await expect(Math.abs(fix.getBoundingClientRect().left - words.left)).toBeLessThan(1)
+  },
+}
+
+/** The two actions of the footer are one group: when its text takes the row, both move. */
+export const FooterActionsStayTogether: Story = {
+  globals: { viewport: { value: 'desktopManager', isRotated: false } },
+  play: async ({ canvasElement }) => {
+    await expect(window.innerWidth).toBe(1440)
+    const canvas = within(canvasElement)
+    const back = canvas.getByRole('link', { name: 'Back to editing' })
+    const publish = canvas.getByRole('button', { name: 'Publish changes' })
+    await expect(
+      Math.abs(
+        middleOf(back.getBoundingClientRect()) -
+          middleOf(publish.getBoundingClientRect()),
+      ),
+    ).toBeLessThan(2)
   },
 }
 
@@ -451,5 +487,41 @@ export const CompareLayoutAndQuestion: Story = {
     await expect(
       canvas.getByText(/How was your stay/, { selector: 'dd' }),
     ).toHaveTextContent('Live · How was your stay?')
+  },
+}
+
+/** A changed look shows the old and the new value, each color with a sample of it. */
+export const CompareLook: Story = {
+  args: {
+    read: reviewRead({
+      ...REVIEW_LIVE_WITH_CHANGES,
+      look: {
+        accentColour: { live: '#2563EB', draft: '#EAD6A8' },
+        wordmark: { live: 'AVELA', draft: 'AVELA RESORT' },
+        photo: 'replaced',
+      },
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const changes = within(
+      within(canvasElement).getByRole('region', { name: /^Changes guests will see/ }),
+    )
+    for (const term of ['Accent color', 'Wordmark', 'Photo']) {
+      await expect(changes.getByText(term, { selector: 'dt' })).toBeVisible()
+    }
+    const live = changes.getByText(/#2563EB/, { selector: 'dd' })
+    const draft = changes.getByText(/#EAD6A8/, { selector: 'dd' })
+    await expect(live).toHaveTextContent('Live · #2563EB')
+    await expect(draft).toHaveTextContent('Draft · #EAD6A8')
+    await expect(live.querySelector('[aria-hidden="true"]')).toHaveStyle({
+      backgroundColor: 'rgb(37, 99, 235)',
+    })
+    await expect(draft.querySelector('[aria-hidden="true"]')).toHaveStyle({
+      backgroundColor: 'rgb(234, 214, 168)',
+    })
+    await expect(changes.getByText(/AVELA RESORT/, { selector: 'dd' })).toHaveTextContent(
+      'Draft · AVELA RESORT',
+    )
+    await expect(changes.getByText('Replaced', { selector: 'dd' })).toBeVisible()
   },
 }

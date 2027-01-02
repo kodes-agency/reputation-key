@@ -36,6 +36,19 @@ describe('OVERVIEW_CLASSES', () => {
     }
   })
 
+  it('sets a Portal name in by how many heads it stands under, once it is a table', () => {
+    const { regular, compact } = OVERVIEW_CLASSES
+    expect(regular.nameCellDepth1).toBe('@4xl:pl-14')
+    expect(regular.nameCellDepth2).toBe('@4xl:pl-20')
+    expect(compact.nameCellDepth1).toBe('@2xl:pl-16')
+    expect(compact.nameCellDepth2).toBe('@2xl:pl-20')
+  })
+
+  it('keeps a word for the table only, which a card leaves out', () => {
+    expect(OVERVIEW_CLASSES.regular.tableInline).toBe('hidden @4xl:inline')
+    expect(OVERVIEW_CLASSES.compact.tableInline).toBe('hidden @2xl:inline')
+  })
+
   it('shows Share as an icon only in the compact table', () => {
     expect(OVERVIEW_CLASSES.regular.shareLabel).toBe('')
     expect(OVERVIEW_CLASSES.compact.shareLabel).toBe('@2xl:sr-only')

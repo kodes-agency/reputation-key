@@ -2,7 +2,7 @@
 // header. A person's name is read-only here and Rename lives with Staff. A place
 // Portal's name is part of its draft, so it saves as it is typed
 // (use-portal-form-autosave.ts). What guests read is each language's welcome
-// line, below it, and the property's own name in large type; a property that
+// line, above it, and the property's own name in large type; a property that
 // has no public name yet shows this name there instead.
 
 import { useForm } from '@tanstack/react-form'

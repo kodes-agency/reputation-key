@@ -8,14 +8,25 @@ import type { Meta, StoryObj } from '@storybook/react'
 import { expect, fn, screen, userEvent, within } from 'storybook/test'
 import { StaffAccountsList, StaffAddAction } from './staff-accounts-list'
 import { StaffRemoveDialog } from './staff-member-actions'
+import { PortalGroupMenu } from '#/components/features/portal/portal-group/portal-group-menu'
+import { PortalListHeader } from '#/components/features/portal/portal-overview/portal-list-header-actions'
+import { PortalAllPropertiesTable } from '#/components/features/portal/portal-overview/portal-all-properties-table'
+import { buildAllPropertiesOverview } from '#/components/features/portal/portal-overview/portal-all-properties-view'
 import { PortalOverviewTable } from '#/components/features/portal/portal-overview/portal-overview-table'
-import { buildPortalOverview } from '#/components/features/portal/portal-overview/portal-overview-view'
+import {
+  buildPortalOverview,
+  countPortals,
+} from '#/components/features/portal/portal-overview/portal-overview-view'
+import { AddAction } from '#/components/ui/add-action'
 import {
   overviewGroup,
   overviewRow,
 } from '#/components/features/portal/portal-overview/portal-overview-fixtures'
 import { action } from '#/components/features/portal/portal-list-page-stories-data'
 import type { PortalArchiveMutations } from '#/components/features/portal/portal-overview/portal-archive-dialog'
+import { AuthedRouterDecorator } from '../../../../../../.storybook/AuthedRouterDecorator'
+import { PageGutterDecorator } from '../../../../../../.storybook/PageGutterDecorator'
+import { textBox } from '../../../../../../.storybook/text-box'
 const members = ['Ana Jones', 'Bob Smith', 'Li May', 'Zoe Park'].map(
   (displayName, i) => ({
     displayName,
@@ -34,8 +45,11 @@ const mutation: PortalArchiveMutations['archiveMutation'] = action()
 function Scene({
   scene,
   width = 1440,
-}: Readonly<{ scene: 'group' | 'other' | 'staff' | 'remove'; width?: number }>) {
-  const { folded, toggleSection } = usePortalSectionFolds()
+}: Readonly<{
+  scene: 'group' | 'other' | 'staff' | 'remove' | 'all properties' | 'page head'
+  width?: number
+}>) {
+  const { folded, toggleSection, toggleGroup } = usePortalSectionFolds()
   const rows = members.map((member) =>
     overviewRow(member.portalId, {
       kind: 'personal',
@@ -43,15 +57,12 @@ function Scene({
       group: scene === 'other' ? null : group,
     }),
   )
-  const overview = buildPortalOverview(
-    [overviewRow('place', { name: 'Front desk card', group }), ...rows],
-    {},
-    [],
-    99,
-    undefined,
-    [],
-    folded,
-  )
+  const portals = [overviewRow('place', { name: 'Front desk card', group }), ...rows]
+  const overview = buildPortalOverview(portals, {}, [], 99, undefined, [], folded)
+  const results = {
+    status: 'ready',
+    index: indexOverviewResults(staffStoryResults()),
+  } as const
   return (
     <StaffManagerStory members={members}>
       <div style={{ width, maxWidth: '100%' }}>
@@ -67,6 +78,34 @@ function Scene({
             <StaffAddAction />
             <StaffAccountsList />
           </>
+        ) : scene === 'page head' ? (
+          <PortalListHeader
+            propertyId="prop-1"
+            propertyName="Harbor Hotel"
+            counts={countPortals(portals)}
+            canCreate
+            onNewGroup={fn()}
+            addStaffButton={<StaffAddAction variant="outline" />}
+            newPortalButton={<AddAction onClick={fn()}>New portal</AddAction>}
+          />
+        ) : scene === 'all properties' ? (
+          <PortalAllPropertiesTable
+            foldedGroups={folded}
+            onToggleGroup={toggleGroup}
+            properties={
+              buildAllPropertiesOverview(
+                portals,
+                [{ id: 'prop-1', name: 'Harbor Hotel' }],
+                {},
+                [],
+              ).properties
+            }
+            results={results}
+            collapsed={[]}
+            onToggleProperty={fn()}
+            archiveMutation={mutation}
+            restoreMutation={action()}
+          />
         ) : (
           <PortalOverviewTable
             folded={folded}
@@ -74,10 +113,16 @@ function Scene({
             sections={overview.sections}
             propertyId="prop-1"
             propertyName="Harbor Hotel"
-            results={{
-              status: 'ready',
-              index: indexOverviewResults(staffStoryResults()),
-            }}
+            results={results}
+            groupActions={(shown) => (
+              <PortalGroupMenu
+                group={shown}
+                propertyId="prop-1"
+                where="overview"
+                renameMutation={action()}
+                archiveGroupMutation={action()}
+              />
+            )}
             archiveMutation={mutation}
             restoreMutation={action()}
           />
@@ -112,7 +157,86 @@ export const GroupOpen: Story = {
 export const OtherStaff: Story = {
   args: { scene: 'other' },
   play: async ({ canvasElement }) => {
-    expect(within(canvasElement).getByText('Other staff')).toBeVisible()
+    const ui = within(canvasElement)
+    expect(ui.getByText('Other staff')).toBeVisible()
+    // The page's own head adds staff; a second button here would say the same.
+    expect(ui.queryByRole('button', { name: /^Add staff/ })).toBeNull()
+  },
+}
+export const GroupMenuAddsStaff: Story = {
+  play: async ({ canvasElement }) => {
+    const ui = within(canvasElement)
+    await userEvent.click(
+      ui.getByRole('button', { name: 'More actions for group Reception' }),
+    )
+    const menu = within(await screen.findByRole('menu'))
+    await expect(menu.getByRole('menuitem', { name: 'Add staff…' })).toBeVisible()
+  },
+}
+
+const overlap = (a: DOMRect, b: DOMRect) =>
+  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+
+/** On a card the head's one control has room of its own beside who is in the group. */
+function headControlStandsClear(name: string): NonNullable<Story['play']> {
+  return async ({ canvasElement }) => {
+    const ui = within(canvasElement)
+    const control = ui.getByRole('button', { name })
+    await expect(control).toBeVisible()
+    const box = control.getBoundingClientRect()
+    await expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44)
+
+    const head = control.closest('tr')!
+    const row = head.getBoundingClientRect()
+    await expect(Math.max(row.right - box.right, box.top - row.top)).toBeLessThan(16)
+    const people = [
+      ...[...head.querySelectorAll('[data-slot="owner-disc"]')].map((disc) =>
+        disc.getBoundingClientRect(),
+      ),
+      textBox(within(head).getByText('+1')),
+      textBox(within(head).getByText(/4 people/)),
+    ]
+    await expect(people).toHaveLength(5)
+    await expect(people.filter((person) => overlap(box, person))).toEqual([])
+    const right = Math.max(...people.map((person) => person.right))
+    await expect(right).toBeLessThanOrEqual(box.left)
+  }
+}
+const narrow = { viewport: { defaultViewport: 'mobileNarrow' } }
+const phone = { viewport: { defaultViewport: 'mobileStaff' } }
+export const GroupMenuStandsClear320: Story = {
+  decorators: [PageGutterDecorator],
+  parameters: narrow,
+  play: headControlStandsClear('More actions for group Reception'),
+}
+export const GroupMenuStandsClear390: Story = {
+  ...GroupMenuStandsClear320,
+  parameters: phone,
+}
+export const AddStaffStandsClear320: Story = {
+  args: { scene: 'all properties' },
+  decorators: [PageGutterDecorator],
+  parameters: narrow,
+  play: headControlStandsClear('Add staff to Reception'),
+}
+export const AddStaffStandsClear390: Story = {
+  ...AddStaffStandsClear320,
+  parameters: phone,
+}
+/** All three controls of the Portals page's head stay in view on the narrowest phone. */
+export const PortalsPageHead320: Story = {
+  args: { scene: 'page head' },
+  decorators: [AuthedRouterDecorator, PageGutterDecorator],
+  parameters: narrow,
+  play: async ({ canvasElement }) => {
+    const ui = within(canvasElement)
+    for (const name of ['More actions for portals', 'Add staff', 'New portal']) {
+      const control = ui.getByRole('button', { name })
+      await expect(control).toBeVisible()
+      const box = control.getBoundingClientRect()
+      await expect(box.left).toBeGreaterThanOrEqual(0)
+      await expect(box.right).toBeLessThanOrEqual(window.innerWidth)
+    }
   },
 }
 export const StaffPage: Story = {

@@ -229,7 +229,6 @@ export function describePageEditLine(
   const wording = showWording ? wordingChange(detail, locale) : null
   if (wording) pieces.push(wording)
   if (detail.propertyWide) pieces.push([plain(propertyWideNote(detail.subject))])
-  if (detail.editCount > 1) pieces.push([plain(`${detail.editCount} saves`)])
   return {
     glyph: 'edit',
     actor: actor ?? 'The system',
@@ -241,5 +240,5 @@ export function describePageEditLine(
 /** Detail pieces side by side with a dot between them. */
 const joinDetail = (pieces: ReadonlyArray<Phrase>): Phrase =>
   pieces.flatMap((piece, index): Phrase =>
-    index === 0 ? piece : [plain(' · '), ...piece],
+    index === 0 ? piece : [plain('\u00a0· '), ...piece],
   )

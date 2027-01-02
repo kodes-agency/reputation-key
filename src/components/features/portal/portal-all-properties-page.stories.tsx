@@ -9,11 +9,15 @@ import {
   type PortalAllPropertiesPageProps,
 } from './portal-all-properties-page'
 import {
+  AVELA,
+  FORMA,
+  HARBOR,
   allPropertiesMembers,
   allPropertiesProperties,
   allPropertiesResults,
   allPropertiesRows,
 } from './portal-overview/portal-all-properties-fixtures'
+import { overviewRow } from './portal-overview/portal-overview-fixtures'
 import { COLLAPSED_PROPERTIES_STORAGE_KEY } from './portal-overview/collapsed-properties-store'
 import {
   indexOverviewResults,
@@ -23,6 +27,7 @@ import type { AllPropertiesSearch } from './portal-overview/portal-overview-sear
 import type { Action } from '#/components/hooks/use-action'
 import { AuthedRouterDecorator } from '../../../../.storybook/AuthedRouterDecorator'
 import { PageGutterDecorator } from '../../../../.storybook/PageGutterDecorator'
+import { textBox } from '../../../../.storybook/text-box'
 
 const action = <TInput,>(): Action<TInput> =>
   Object.assign(async (_input: TInput) => undefined, {
@@ -102,6 +107,84 @@ export const SaysWhatTheOrganizationHolds: Story = {
   },
 }
 
+/** The list ends where it ends: "Showing 1–11 of 11" would say nothing more. */
+export const AListOfOnePageHasNoPager: Story = {
+  args: withResults,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('link', { name: 'Terrace' })).toBeInTheDocument()
+    await expect(canvas.queryByText(/^Showing/)).toBeNull()
+  },
+}
+
+/** Staff and archived portals are not counted in "portals", on the page or on a head. */
+export const StaffAndArchivedPortalsAreCountedApart: Story = {
+  args: {
+    ...baseArgs,
+    rows: [
+      overviewRow('a-reception', { propertyId: AVELA, name: 'Reception' }),
+      overviewRow('a-ana', { propertyId: AVELA, name: 'Ana Jones', kind: 'personal' }),
+      overviewRow('f-old', {
+        propertyId: FORMA,
+        name: 'Old kitchen',
+        publicationState: 'archived',
+      }),
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByText('1 portal, 1 staff portal, 1 archived'),
+    ).toBeInTheDocument()
+    await expect(
+      headOf(canvas, 'Avela Resort').getByText('· 1 portal, 1 staff portal'),
+    ).toBeVisible()
+    await expect(headOf(canvas, 'Forma Kitchen').getByText('· 1 archived')).toBeVisible()
+
+    await userEvent.type(
+      canvas.getByRole('searchbox', { name: 'Search portals or properties' }),
+      'reception',
+    )
+    await expect(
+      await headOf(canvas, 'Avela Resort').findByText('· 1 of 2'),
+    ).toBeVisible()
+  },
+}
+
+/** The table clips what sticks out of it, so the longest count has to wrap on a card. */
+export const ALongCountIsReadWholeOnAPhone: Story = {
+  args: {
+    ...baseArgs,
+    rows: [
+      overviewRow('h-rooms', { propertyId: HARBOR, name: 'Rooms' }),
+      ...['Ana Jones', 'Ben Stone', 'Cara Reed', 'Dan Moss'].map((name) =>
+        overviewRow(name, { propertyId: HARBOR, name, kind: 'personal' }),
+      ),
+      overviewRow('h-old', {
+        propertyId: HARBOR,
+        name: 'Old terrace',
+        publicationState: 'archived',
+      }),
+    ],
+  },
+  parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const count = headOf(canvas, 'The Harbor Hotel').getByText(
+      '· 1 portal, 4 staff portals, 1 archived',
+    )
+    const table = canvas.getByRole('table', { name: 'Portals at all properties' })
+    await expect(textBox(count).right).toBeLessThanOrEqual(
+      table.getBoundingClientRect().right,
+    )
+    // What wraps stands under the name, not under the fold button beside it.
+    const fold = canvas.getByRole('button', { name: 'Portals in The Harbor Hotel' })
+    await expect(textBox(count).left).toBeGreaterThanOrEqual(
+      fold.getBoundingClientRect().right,
+    )
+  },
+}
+
 export const StripIsTheOrganizationTotal: Story = {
   args: withResults,
   play: async ({ canvasElement }) => {
@@ -110,7 +193,7 @@ export const StripIsTheOrganizationTotal: Story = {
     for (const text of [
       'Scans',
       '3,420',
-      '+212 vs the 30 days before',
+      '+212',
       '951',
       '28% of scans',
       'Average rating',
@@ -120,7 +203,9 @@ export const StripIsTheOrganizationTotal: Story = {
     ]) {
       await expect(strip.getByText(text)).toBeInTheDocument()
     }
-    await expect(canvas.getByText('all properties')).toBeInTheDocument()
+    await expect(
+      canvas.getByText('all properties · compared with the 30 days before'),
+    ).toBeInTheDocument()
     await expect(
       canvas.getByText(
         /Last 30 days · each property’s local time · an average needs 5 ratings · collapsed properties stay collapsed for you/,
@@ -430,6 +515,21 @@ export const AGroupShowsUnderItsProperty: Story = {
   },
 }
 
+/** On the table a name stands right of the name of what holds it. */
+export const NamesAreSetInUnderTheirHeads: Story = {
+  args: AGroupShowsUnderItsProperty.args,
+  parameters: { viewport: { defaultViewport: 'desktopManager' } },
+  play: async ({ canvasElement }) => {
+    const table = tableOf(within(canvasElement))
+    const left = (name: string) =>
+      table.getByRole('link', { name }).getBoundingClientRect().left
+    await expect(
+      left('Front of house') - left('The Harbor Hotel'),
+    ).toBeGreaterThanOrEqual(16)
+    await expect(left('Rooms') - left('Front of house')).toBeGreaterThanOrEqual(16)
+  },
+}
+
 export const NewPortalAsksWhichProperty: Story = {
   args: withResults,
   play: async ({ canvasElement }) => {
@@ -496,6 +596,29 @@ export const NoPortalsAnywhere: Story = {
   args: { ...baseArgs, rows: [] },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText('No portals yet')).toBeInTheDocument()
+  },
+}
+
+/** The longest line under a name wraps in its column and does not reach the card's edge. */
+export const AnOlderCodeIsReadWholeOnAPhone: Story = {
+  args: {
+    ...baseArgs,
+    rows: [
+      overviewRow('a-pool', {
+        propertyId: AVELA,
+        name: 'Pool',
+        token: { ...overviewRow('x').token, qualifiedScanReady: false },
+      }),
+    ],
+  },
+  parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const line = canvas.getByRole('link', { name: /open Share for Pool/ })
+    const menu = canvas.getByRole('button', { name: 'More actions for Pool' })
+    await expect(textBox(line).right).toBeLessThanOrEqual(
+      menu.getBoundingClientRect().left + 1,
+    )
   },
 }
 

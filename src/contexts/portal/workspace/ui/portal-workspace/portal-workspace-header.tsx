@@ -13,13 +13,16 @@
 // and the publish actions and "Open live page" are absent, because the page
 // below is the publish step.
 //
-// On a phone the row becomes two: the way back (an arrow), the name and
-// "Review & publish" first, then the save line, what is waiting and the live
-// page; the Property's name is left out there. Flex `order` lifts the button
-// onto the first row; the document keeps the wider order (what is waiting, then
-// the button), which is the order the Tab key and a screen reader follow. From
+// On a phone the first row is the way back (an arrow), the name, the live page (an
+// icon) and "Review & publish"; the status line and the save line stand under it.
+// What is waiting is said in the status line there, and the Property's name is left
+// out. Flex `order` drops the two lines below the actions; the document keeps the
+// wider order, which is the order the Tab key and a screen reader follow. From
 // `sm` the actions are one group, so when the row runs out of room (a tablet)
 // they wrap together and the button stays beside the note it acts on.
+//
+// On the Share tab "Review & publish" is outlined, because "Download PDF" is the
+// filled button there.
 
 import { Link } from '@tanstack/react-router'
 import { PAGE_GUTTER_X } from '#/components/layout/page-shell'
@@ -79,6 +82,7 @@ export type PortalWorkspaceHeaderProps = Readonly<{
 export function PortalWorkspaceHeader(props: PortalWorkspaceHeaderProps) {
   const { propertyId, portalId, portalName, propertyName, statusLine, mode } = props
   const reviewing = mode === 'review'
+  const phoneLine = reviewing ? undefined : 'max-sm:order-last max-sm:basis-full'
   return (
     <header
       className={cn(
@@ -114,27 +118,44 @@ export function PortalWorkspaceHeader(props: PortalWorkspaceHeaderProps) {
         />
       )}
       {/* In review the way back keeps its words ("Back to editing" is the only
-          way back on a phone), so the title takes a row of its own there. */}
+          way back on a phone), so the title takes a row of its own there. In the
+          editor the block is no box of its own on a phone: the name shares the
+          first row with the actions, and each line under it takes a full row. */}
       <div
         className={cn(
-          'min-w-0 flex-1 border-l pl-3 sm:basis-56 sm:pl-4',
-          reviewing ? 'basis-56' : 'basis-0',
+          'sm:min-w-0 sm:flex-1 sm:basis-56 sm:border-l sm:pl-4',
+          reviewing ? 'min-w-0 flex-1 basis-56' : 'max-sm:contents',
         )}
       >
-        <div className="flex flex-wrap items-baseline gap-x-2">
-          <h1 className="truncate text-base font-semibold tracking-tight">
+        <div
+          className={cn(
+            'flex flex-wrap items-baseline gap-x-2',
+            !reviewing && 'max-sm:contents',
+          )}
+        >
+          <h1
+            className={cn(
+              'truncate text-base font-semibold tracking-tight',
+              !reviewing && 'max-sm:grow max-sm:basis-16',
+            )}
+          >
             {reviewing ? `Review changes to ${portalName}` : portalName}
           </h1>
-          <p className="text-xs text-muted-foreground">
+          <p className={cn('text-xs text-muted-foreground', phoneLine)}>
             <span aria-hidden>• </span>
             {statusLine}
+            {props.pendingNote !== null && !reviewing ? (
+              <span className="sm:hidden"> · changes not live</span>
+            ) : null}
             {props.statusProblem ? (
               <StatusProblem {...props} problem={props.statusProblem} />
             ) : null}
           </p>
         </div>
         {props.publicName ? (
-          <p className="text-xs text-muted-foreground">Guests see: {props.publicName}</p>
+          <p className={cn('text-xs text-muted-foreground', phoneLine)}>
+            Guests see: {props.publicName}
+          </p>
         ) : null}
         <p className="hidden truncate text-xs text-muted-foreground sm:block">
           {propertyName}
@@ -198,7 +219,7 @@ function ReviewActions({
 }: PortalWorkspaceHeaderProps) {
   const reviewSearch = { tab: activeTab, section: activeSection }
   return (
-    // `contents` on a phone, so `order` can lift the button onto the first row;
+    // `contents` on a phone, so `order` can drop the save line under the first row;
     // one group from `sm`, so the button wraps with the note, never alone.
     <div className="contents sm:ml-auto sm:flex sm:flex-wrap sm:items-center sm:justify-end sm:gap-x-4 sm:gap-y-2">
       <div className="order-last flex basis-full flex-wrap items-center gap-x-3 gap-y-1 sm:order-none sm:basis-auto">
@@ -209,19 +230,19 @@ function ReviewActions({
             params={{ propertyId, portalId }}
             search={reviewSearch}
             className={cn(
-              'text-sm text-muted-foreground underline decoration-dotted underline-offset-4 hover:text-foreground',
+              'text-sm text-muted-foreground underline decoration-dotted underline-offset-4 hover:text-foreground max-sm:hidden',
               PHONE_LINK_TOUCH,
             )}
           >
             {pendingNote}
           </Link>
         ) : (
-          <p className="text-sm text-muted-foreground">{pendingNote}</p>
+          <p className="text-sm text-muted-foreground max-sm:hidden">{pendingNote}</p>
         )}
-        {openPage}
       </div>
+      {openPage}
       {canReview && publishWaiting ? (
-        <Button asChild>
+        <Button asChild variant={activeTab === 'share' ? 'outline' : 'default'}>
           <Link
             to="/properties/$propertyId/portals/$portalId/review"
             params={{ propertyId, portalId }}

@@ -303,10 +303,19 @@ describe('who fixes a check', () => {
       expect(line.note).toContain('You can still publish')
       expect(line.note).toContain('photo description is in Appearance')
       expect(line.note).toContain('Property look')
-      expect(line.note).toContain('“Replace photo” has no field for German')
+      expect(line.note).toContain('No German field?')
       expect(line.note).toContain('“Languages offered by default”')
     },
   )
+
+  it('explains where the photo description is when the language is not known', () => {
+    const line = described(
+      check({ code: 'copied_text', status: 'warning', locale: null, keys: ['heroAlt'] }),
+    )
+    expect(line.note).toContain(
+      'No field for this language? Add it under “Languages offered by default”.',
+    )
+  })
 
   const fixerOf = (
     code: ReviewCheck['code'],

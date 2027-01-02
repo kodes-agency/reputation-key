@@ -11,6 +11,7 @@ import {
   withRole,
   withPermissions,
 } from '../../../../../.storybook/AuthedRouterDecorator'
+import { PageGutterDecorator } from '../../../../../.storybook/PageGutterDecorator'
 import {
   PREVIEW_DRAFT,
   previewReader,
@@ -18,15 +19,11 @@ import {
 import { PORTAL_LAYOUTS } from '#/contexts/portal/application/portal-management-contracts'
 import { LAYOUT_NAMES } from './presentation-summary'
 import {
-  AVELA_MEDIA,
   AVELA_PORTALS,
+  avelaPending,
   AVELA_PROFILE,
+  propertyLookPageArgs,
   DEFAULT_PALETTE_PROFILE,
-  publishingPortals,
-  reviewingPortals,
-  savingHero,
-  savingLocales,
-  savingLogo,
   savingLook,
 } from './property-look-page-fixtures'
 import {
@@ -42,24 +39,8 @@ const meta = {
   title: 'Portal/PropertyLook/PropertyLookPage',
   component: PropertyLookPage,
   parameters: { layout: 'fullscreen' },
-  decorators: [AuthedRouterDecorator],
-  args: {
-    propertyId: 'prop-1',
-    propertyName: 'Avela Resort',
-    profile: AVELA_PROFILE,
-    canEdit: true,
-    rows: AVELA_PORTALS,
-    getPortalPreview: previewReader(),
-    getPortalReview: reviewingPortals(),
-    publishPortals: publishingPortals(),
-    canPublish: true,
-    saveLook: savingLook(),
-    saveLocales: savingLocales(),
-    saveHero: savingHero(),
-    saveLogo: savingLogo(),
-    media: AVELA_MEDIA,
-    photoDescriptions: { en: 'The colonnade pool at dusk' },
-  },
+  decorators: [PageGutterDecorator, AuthedRouterDecorator],
+  args: propertyLookPageArgs(),
 } satisfies Meta<typeof PropertyLookPage>
 
 export default meta
@@ -78,7 +59,14 @@ export const Default: Story = {
       await expect(canvas.getByRole('heading', { level: 2, name })).toBeVisible()
     }
     const readout = within(canvas.getByRole('list', { name: 'Readability' }))
-    await expect(readout.getAllByText(/Readable/)).toHaveLength(3)
+    await expect(readout.getByRole('listitem')).toHaveTextContent(
+      'Easy to read on your pages.',
+    )
+    const tint = canvas.getByRole('radiogroup', { name: 'Background tint' })
+    const label = canvas.getByText('Background tint').getBoundingClientRect()
+    await expect(tint.getBoundingClientRect().top - label.bottom).toBeGreaterThanOrEqual(
+      4,
+    )
     await expect(canvas.getByLabelText('Accent')).toHaveValue('#EAD6A8')
     await expect(canvas.getByLabelText('Wordmark')).toHaveValue('AVELA')
     await expect(canvas.getByText('5 live · 1 draft')).toBeVisible()
@@ -104,6 +92,11 @@ export const Default: Story = {
       () => expect(within(phone).getByText('How was your experience?')).toBeVisible(),
       WAIT,
     )
+    // Beside the form the preview needs no button.
+    expect(
+      phone.querySelector<HTMLElement>('.ih-root')?.offsetHeight,
+    ).toBeGreaterThanOrEqual(844)
+    expect(canvas.queryByRole('button', { name: 'Preview' })).toBeNull()
     const picker = canvas.getByRole('radiogroup', { name: 'Page layout' })
     await waitFor(
       () =>
@@ -118,43 +111,29 @@ export const Default: Story = {
   },
 }
 
-const withPending = (counts: Readonly<Record<string, number>>) =>
-  AVELA_PORTALS.map((row) => ({ ...row, pendingChangeCount: counts[row.portalId] ?? 0 }))
-
 /** Coming back later, the bar says the saved look has not reached every live portal. */
 export const SavedLookNotYetLive: Story = {
-  args: { rows: withPending({ 'p-reception': 2, 'p-pool': 1 }) },
+  args: { rows: avelaPending({ 'p-reception': 2, 'p-pool': 1 }) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
       canvas.getByText('Changes are waiting to go live on 2 of 5 portals'),
     ).toBeVisible()
-    // The count of live portals still leads the button; the plain "use" line is gone.
+    // The button counts the portals with something to publish; the plain "use" line is gone.
     expect(canvas.queryByText(/live portals use this look/)).toBeNull()
     await expect(
-      canvas.getByRole('button', { name: 'Review & publish 5 portals' }),
+      canvas.getByRole('button', { name: 'Review & publish 2 portals' }),
     ).toBeEnabled()
   },
 }
 
-/** Nothing waiting: guests already have the saved look, and the button steps back. */
+/** Nothing waiting: guests already have the saved look, and there is nothing to publish. */
 export const EveryLivePortalShowsTheLook: Story = {
-  args: { rows: withPending({}) },
+  args: { rows: avelaPending({}) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('All 5 live portals show this look')).toBeVisible()
-    const button = canvas.getByRole('button', { name: 'Review & publish 5 portals' })
-    await expect(button).toBeEnabled()
-    // The outline look, not the filled one a waiting change gets: it draws a
-    // border and is not painted in the primary fill.
-    const probe = document.createElement('div')
-    probe.style.backgroundColor = 'var(--primary)'
-    document.body.append(probe)
-    const primaryFill = getComputedStyle(probe).backgroundColor
-    probe.remove()
-    const style = getComputedStyle(button)
-    expect(parseFloat(style.borderTopWidth)).toBeGreaterThan(0)
-    expect(style.backgroundColor).not.toBe(primaryFill)
+    expect(canvas.queryByRole('button', { name: /Review & publish/ })).toBeNull()
   },
 }
 
@@ -188,6 +167,15 @@ export const AccentSavesAsADraft: Story = {
   },
 }
 
+/** The warning stands under the Accent field and describes it; no list repeats it. */
+async function expectAccentTooDark(canvas: ReturnType<typeof within>) {
+  await expect(canvas.getByText(/^This accent is too dark/)).toBeVisible()
+  await expect(canvas.getByLabelText('Accent')).toHaveAccessibleDescription(
+    'This accent is too dark for the background, so customers see a light button and light stars instead.',
+  )
+  await expect(canvas.queryByRole('list', { name: 'Readability' })).toBeNull()
+}
+
 /** An accent the field cannot show is flagged, and still written: guests see it as light text. */
 export const HardToSeeAccentIsFlaggedNotRefused: Story = {
   play: async ({ canvasElement, args }) => {
@@ -195,10 +183,7 @@ export const HardToSeeAccentIsFlaggedNotRefused: Story = {
     const accent = canvas.getByLabelText('Accent')
     await userEvent.clear(accent)
     await userEvent.type(accent, '#1A1A2E')
-    const readout = within(canvas.getByRole('list', { name: 'Readability' }))
-    await expect(
-      readout.getByText(/Hard to read · guests see it as light text/),
-    ).toBeVisible()
+    await expectAccentTooDark(canvas)
     await waitFor(
       () =>
         expect(args.saveLook).toHaveBeenCalledWith({
@@ -221,10 +206,7 @@ export const DefaultPaletteSavesAWordmark: Story = {
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
-    const readout = within(canvas.getByRole('list', { name: 'Readability' }))
-    await expect(
-      readout.getByText(/Hard to read · guests see it as light text/),
-    ).toBeVisible()
+    await expectAccentTooDark(canvas)
     await userEvent.type(canvas.getByLabelText('Wordmark'), 'AVELA')
     await waitFor(
       () =>
@@ -252,7 +234,7 @@ export const CustomStartsFromAReadableField: Story = {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('radio', { name: 'Custom' }))
     await expect(canvas.getByLabelText('Background colour')).not.toHaveValue('#FFFFFF')
-    await expect(canvas.queryByText(/cannot be read on this background/)).toBeNull()
+    await expect(canvas.queryByText(/can’t be read on this background/)).toBeNull()
     await waitFor(
       () =>
         expect(args.saveLook).toHaveBeenCalledWith({
@@ -745,8 +727,18 @@ export const PickLayoutAndQuestion: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
     await expect(
-      canvas.getByText('Suggested for this property · How was your stay?'),
+      canvas.getByText(
+        /^Customers see “How was your experience\?” now\. Suggested for this property: How was your stay\?/,
+      ),
     ).toBeVisible()
+    const warning = canvas.getByText(
+      'Your pages use the original design, which you can’t pick here. Choosing a layout or a rating question replaces it.',
+    )
+    await expect(
+      warning.compareDocumentPosition(
+        canvas.getByRole('radiogroup', { name: 'Page layout' }),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
     await expect(args.saveLook).not.toHaveBeenCalled()
     const question = canvas.getByRole('combobox', { name: 'Question on the page' })
     await expect(question).toHaveAccessibleDescription(

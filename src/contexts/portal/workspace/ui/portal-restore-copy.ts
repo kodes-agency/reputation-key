@@ -1,11 +1,9 @@
-// The words of the restore confirmation that depend on numbers, kept apart
-// from the component so each case is a plain test.
+// The words of the restore confirmation that depend on the draft and the version
+// numbers, kept apart from the component so each case is a plain test.
 import type { PortalVersionDetail } from '#/contexts/portal/application/portal-management-contracts'
 
 export const draftLine = (count: number): string =>
-  count === 0
-    ? 'Your draft stays as it is'
-    : `Your draft keeps its ${count} ${count === 1 ? 'change' : 'changes'}`
+  count === 0 ? 'Your draft stays as it is' : 'Your draft keeps its changes'
 
 /**
  * The sentence about publishing the draft later. Making a version live never

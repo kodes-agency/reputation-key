@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { describeUnsaved, unsavedPartName } from './portal-unsaved-parts'
+import {
+  describeUnsaved,
+  keepsTheOpenForm,
+  unsavedPartName,
+} from './portal-unsaved-parts'
 
 const none = { failed: [], invalid: [], explicit: [] } as const
 
@@ -72,5 +76,44 @@ describe('describeUnsaved', () => {
       line: null,
       retryable: true,
     })
+  })
+})
+
+describe('keepsTheOpenForm', () => {
+  const PORTAL = '/properties/prop-1/portals/p-1'
+  const at = (search: Readonly<Record<string, string>>, pathname = PORTAL) => ({
+    pathname,
+    search,
+  })
+
+  it('holds from the bare Page tab to the section it already shows', () => {
+    expect(
+      keepsTheOpenForm(at({ tab: 'page' }), at({ tab: 'page', section: 'welcome' })),
+    ).toBe(true)
+    expect(keepsTheOpenForm(at({}), at({ section: 'welcome' }))).toBe(true)
+  })
+
+  it.each([
+    ['another section', at({ tab: 'page' }), at({ tab: 'page', section: 'rating' })],
+    ['the same bare address', at({ tab: 'page' }), at({ tab: 'page' })],
+    [
+      'the list, which takes the form away on a phone',
+      at({ tab: 'page', section: 'welcome' }),
+      at({ tab: 'page' }),
+    ],
+    [
+      'Welcome from another section',
+      at({ tab: 'page', section: 'footer' }),
+      at({ tab: 'page', section: 'welcome' }),
+    ],
+    ['another tab', at({ tab: 'page' }), at({ tab: 'share', section: 'welcome' })],
+    ['the Page tab from another', at({ tab: 'share' }), at({ section: 'welcome' })],
+    [
+      'another portal',
+      at({ tab: 'page' }),
+      at({ tab: 'page', section: 'welcome' }, '/properties/prop-1/portals/p-2'),
+    ],
+  ])('does not hold for %s', (_name, from, to) => {
+    expect(keepsTheOpenForm(from, to)).toBe(false)
   })
 })

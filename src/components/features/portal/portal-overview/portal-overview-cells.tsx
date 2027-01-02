@@ -9,8 +9,10 @@
 import { Link } from '@tanstack/react-router'
 import { Badge } from '#/components/ui/badge'
 import { OwnerDisc } from '#/components/ui/owner-disc'
-import { PHONE_LINK_TOUCH, ROW_NAME_LINK } from '#/components/ui/row-link'
+import { ROW_NAME_LINK } from '#/components/ui/row-link'
+import { PHONE_TOUCH_PAD } from '#/components/ui/touch-pad'
 import { cn } from '#/shared/class-names/utils'
+import { useOverviewClasses } from './portal-overview-density'
 import type {
   PortalLocalesView,
   PortalManagersView,
@@ -25,9 +27,11 @@ export function PortalNameLink({ row }: Readonly<{ row: RowRef }>) {
       to="/properties/$propertyId/portals/$portalId"
       params={{ propertyId: row.propertyId, portalId: row.portalId }}
       search={{ tab: 'page' }}
-      className={cn('truncate font-medium', ROW_NAME_LINK, PHONE_LINK_TOUCH)}
+      // A pad, not a taller box, so a card stays short; the name truncates inside,
+      // where its clipping cannot cut the pad off.
+      className={cn('max-w-full min-w-0 font-medium', ROW_NAME_LINK, PHONE_TOUCH_PAD)}
     >
-      {row.name}
+      <span className="block truncate">{row.name}</span>
     </Link>
   )
 }
@@ -48,15 +52,24 @@ function PortalLocaleChips({ locales }: Readonly<{ locales: PortalLocalesView }>
   )
 }
 
-/** What the Portal has for guests, then the languages, then (flat lists only) its group. */
+/**
+ * What the Portal has for guests, then the languages, then (flat lists only) its
+ * group. A card starts the line with its figures and leaves out the code every
+ * working Portal has.
+ */
 export function PortalMetaLine({
   item,
   showGroup,
-}: Readonly<{ item: PortalOverviewItem; showGroup: boolean }>) {
+  summary,
+}: Readonly<{ item: PortalOverviewItem; showGroup: boolean; summary?: string | null }>) {
+  const classes = useOverviewClasses()
   const groupName = item.row.group?.name
   return (
     <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-      <span>{item.channel}</span>
+      {summary ? <span className={classes.cardOnly}>{summary}</span> : null}
+      <span className={item.row.token.hasActiveToken ? classes.tableInline : undefined}>
+        {item.channel}
+      </span>
       {item.row.skipPrivateRating ? <span>Skips rating</span> : null}
       <PortalLocaleChips locales={item.locales} />
       {showGroup && groupName ? <span>· {groupName}</span> : null}
