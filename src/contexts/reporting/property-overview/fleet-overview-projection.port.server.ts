@@ -28,9 +28,10 @@ export type FleetOverviewProjectionRow = Readonly<{
   slug: string
   timezone: string
   itemsToTriage: number
+  /** Open items whose escalation is not resolved; part of `itemsToTriage`. */
   escalated: number
   goalsBehindPace: number
-  /** Distinct Inbox work anchors plus goals behind pace. */
+  /** `itemsToTriage` plus `goalsBehindPace`. */
   needsAttention: number
   /**
    * The Current on Google snapshot at the Property's current binding epoch,

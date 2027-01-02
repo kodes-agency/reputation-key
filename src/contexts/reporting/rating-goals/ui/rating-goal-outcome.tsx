@@ -24,6 +24,8 @@ type Props = Readonly<{
   timezone: string
   now: Date
   onStart: (intent: RatingGoalWizardIntent) => void
+  /** No filled button, on a page with another action to lead with. */
+  quiet?: boolean
 }>
 
 const OUTCOME = {
@@ -45,11 +47,15 @@ function reachedSentence(
   return `Goal reached${on}: Google showed ${target}. It shows ${ratingText(googleShowsNow)} now.`
 }
 
-function NextSteps({ outcome, onStart }: Pick<Props, 'outcome' | 'onStart'>) {
+function NextSteps({
+  outcome,
+  onStart,
+  quiet,
+}: Pick<Props, 'outcome' | 'onStart' | 'quiet'>) {
   return ratingGoalNextIntents(outcome).map((intent) => (
     <Button
       key={intent.kind}
-      variant={intent.kind === 'keep' ? 'outline' : 'default'}
+      variant={intent.kind === 'keep' || quiet ? 'outline' : 'default'}
       onClick={() => onStart(intent)}
     >
       {intent.kind === 'keep'
@@ -68,6 +74,7 @@ export function RatingGoalOutcome({
   timezone,
   now,
   onStart,
+  quiet,
 }: Props) {
   const { can } = usePermissions()
   const day = formatShortDate(outcome.at, timezone, now)
@@ -86,7 +93,7 @@ export function RatingGoalOutcome({
         </p>
         {can('goal.create') && canSetNext ? (
           <GoalCardActions>
-            <NextSteps outcome={outcome} onStart={onStart} />
+            <NextSteps outcome={outcome} onStart={onStart} quiet={quiet} />
           </GoalCardActions>
         ) : null}
       </CardContent>

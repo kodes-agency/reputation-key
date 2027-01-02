@@ -285,12 +285,12 @@ describe.sequential('provider content writes and serving', () => {
     ).toBe(true)
     expect(await stats.getRatingTrend(ORG, PROPERTY, from, to)).toEqual([])
     expect(await stats.getReviewVolume(ORG, PROPERTY, from, to)).toEqual([])
-    expect(await stats.getReplyPerformance(ORG, PROPERTY, from, to)).toEqual({
+    expect(await stats.getReplyFigures(ORG, PROPERTY, from, to)).toEqual({
       totalReviews: 0,
       repliedCount: 0,
-      avgReplyHours: null,
+      medianReplyHours: null,
+      medianTimedCount: 0,
     })
-    expect(await stats.getRecentReviews(ORG, PROPERTY, 5)).toEqual([])
     expect(
       await ratings.getRatingSummary(ORG, PROPERTY, {
         mixWindowStart: from,

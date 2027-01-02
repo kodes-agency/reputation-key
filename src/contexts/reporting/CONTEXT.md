@@ -17,7 +17,7 @@ metric authority. Sub-maps: [monthly goals](monthly-goals/CONTEXT.md) and
 | Google rating goal: repository, evaluation, views, job and consumers                                                                                                                                                          | `rating-goals/*.server.ts`, browser-safe `rating-goals/contracts.ts`, `rating-goal.contracts.ts` (command schemas) and `rating-goal-setup-plan.contracts.ts`, screens in `rating-goals/ui/` |
 | Portal Results, the Portals overview results, link taps, time ranges and the staff self reads                                                                                                                                 | `portal-results/` (`contracts.ts`, `get-portal-analytics.server.ts`, SQL in `*.repository.server.ts`)                                                                                       |
 | Ratings check-in (`?period=&compare=`: stars, new reviews, replies, the rating Google shows; windows end yesterday): `ratings-check-in/`, its pure rules in `domain/ratings-check-in.ts` and `domain/ratings-shown-number.ts` | `ratings-check-in/` (`contracts.ts`, `get-ratings-check-in.server.ts`), screens in `ratings-check-in/ui/`                                                                                   |
-| Dashboard reads: Property overview, attention band, Properties list, Property setup, Google's own numbers, dashboard authorization                                                                                            | `property-overview/*.server.ts`, `property-overview/contracts.ts` (browser-safe), screens in `property-overview/ui/`                                                                        |
+| Dashboard reads: Property overview, attention counts, Properties list, Property setup, Google's own numbers, dashboard authorization                                                                                          | `property-overview/*.server.ts`, `property-overview/contracts.ts` (browser-safe), screens in `property-overview/ui/`                                                                        |
 | What both goal kinds share                                                                                                                                                                                                    | `goals/` (sweep failure causes; shared goal screens in `goals/ui/`)                                                                                                                         |
 | Rights executor (access export, Organization purge)                                                                                                                                                                           | `rights/`                                                                                                                                                                                   |
 | Rules without I/O                                                                                                                                                                                                             | `domain/`                                                                                                                                                                                   |
@@ -35,20 +35,24 @@ code reaches them and they type-import the port. In `infrastructure/` stay
 no place for a JSON fixture in a feature folder. Every other port sits beside its
 implementation as `<impl>.port.server.ts`.
 
-The Daily brief in `property-overview/ui/daily-brief.tsx` picks the next action
-through `daily-priority.ts`. Serious reports come from the current open cycle
-within 14 property-local days. At local midnight the open brief cancels
-yesterday’s in-flight reads (including retries) and refreshes the report,
-dashboard, portals and goals. If the loader crosses midnight, the brief catches
-up on mount using the start of the earlier dashboard read. A failed dashboard
-refresh keeps the previous figures with their date and a retry. A refusal of
-access or a missing property still withdraws the brief. The brief also checks
-cached goal cards against the start of today in the property’s timezone.
-Cards carry their request time, so a response from Goals that arrives
-after midnight cannot extend yesterday’s card into today.
+The Daily brief in `property-overview/ui/daily-brief.tsx` lists every next action
+in the fixed order of `daily-priority.ts`: the first in a box with the one filled
+button, the others in rows under it. A closed item that is still marked escalated
+is the last row and never leads, and there is no second list of actions on the
+page. Serious reports come from the current open cycle within 14 property-local
+days. At local midnight the open brief cancels yesterday’s in-flight reads
+(including retries) and refreshes the report, dashboard, portals and goals. If
+the loader crosses midnight, the brief catches up on mount using the start of the
+earlier dashboard read. A failed dashboard refresh keeps the previous figures with
+their date and a retry. A refusal of access or a missing property still withdraws
+the brief. The brief also checks cached goal cards against the start of today in
+the property’s timezone. Cards carry their request time, so a response from Goals
+that arrives after midnight cannot extend yesterday’s card into today.
 A pending or failed portal read cannot establish a quiet day. Ratings links
 to open reviews in the selected window, independent of published reply counts.
-The review pace chart and the keyboard-readable table share the same two 30-day
+Overview reads 28 whole property-local days ending yesterday and the 28 before
+them (`portalResultsWindow`, `portalResultsPrior`), the window Ratings opens on.
+The review pace chart and the keyboard-readable table share those two
 series. Ratings uses the selected Google window separately from the authorized
 private rating count for the current property month, which uses the Goals metric
 when Goals is enabled and `goal.read` reaches that property independently
@@ -103,8 +107,8 @@ verified Google numbers and rating goal end on Property archive
   active, are Google's last ones, shown with their date; none only when Google never sent
   numbers for the current binding. A snapshot is ordered and dated by when Google's numbers
   were read (`numbersObservedAt`, else `evaluatedAt`), so a slow snapshot finishing late
-  does not replace fresher numbers. RepKey's period averages stay for the Ratings page and
-  the rating drop signal. `readPropertyGoogleNumbers` (`getPropertyGoogleNumbersFn`) is the
+  does not replace fresher numbers. RepKey's period averages stay for the Ratings page.
+  `readPropertyGoogleNumbers` (`getPropertyGoogleNumbersFn`) is the
   narrow `dashboard.read` read Guest voice uses; it needs no goal permission and the
   caller isolates its failure from the page.
 
@@ -135,9 +139,9 @@ Semantics that stay fixed:
   of the month gone, in whole Property-local days with today included; behind pace is below
   90% of that (exactly 90% is on pace). Not judged in the first three days or when fewer
   than `GOAL_PACE_MINIMUM_EXPECTED` (5) are expected by today (`target × days gone < 5 ×
-  days in the month`); averages have no pace. One rule feeds the Goals list, the Overview
-  chip and the Properties list; `monthly-goals/goal-pace-parity.test.ts` holds them to one
-  verdict. The chip and list count behind-pace goals from the readings of every running
+  days in the month`); averages have no pace. One rule feeds the Goals list, the Daily
+  brief on Overview and the Properties list; `monthly-goals/goal-pace-parity.test.ts` holds them to one
+  verdict. The brief and the list count behind-pace goals from the readings of every running
   month in one statement (`property-overview/goal-running-months.server.ts`) because a
   running month stores no value; it sums what the goal's own page sums, skips only the
   outbox completeness proof, and leaves out a goal whose Portal or Portal Group was
@@ -333,10 +337,10 @@ quota, ranking, incentive or employment input.
   Average rating, Went to Google (Google review link opens only), and private notes.
   Reading floors are in `domain/portal-results-thresholds.ts`. An average private rating is
   held back below five ratings; its change on a Portal's Results page follows the shared
-  rule below (5 in each period), while the Portals overview strip and the Fleet rating-drop
-  flag keep the floor of ten in each (`ratingComparison`). Google
-  opens are `insufficient` (`destination_unattributed`) while any click in the period never
-  recorded which link opened; a funnel step that out-counts the step before it is shown as
+  rule below (5 in each period), while the Portals overview strip alone keeps the floor of
+  ten in each (`ratingComparison`). Google opens are `insufficient`
+  (`destination_unattributed`) while any click in the period never recorded which link
+  opened; a funnel step that out-counts the step before it is shown as
   counts only; qualified scans have no history before their registry `effectiveFrom`
   (`qualifiedScansSince`): a prior window that opens before it has no prior figure
   (`measure_not_yet_counted`) and a current one that does carries
@@ -349,10 +353,9 @@ quota, ranking, incentive or employment input.
   period an average or a share shows its counts only ("1 of 1 replied", "2 reviews (5★,
   4★)"): no average, no percent, no change. A Portal's Results page adopts this (private
   ratings give counts only, never their stars, below five); the Ratings page adopts it in
-  its own change. The one exception is
-  the Fleet rating-drop flag (`ratingComparison`), which keeps its floor of 10: "always shown"
-  is a display rule of Results, not of an alert. These rules apply while a page's Compare
-  switch is on; comparing is optional and off by default on the shared period control
+  its own change. The one exception is the Portals overview strip (`ratingComparison`),
+  which keeps its floor of 10. These rules apply while a page's Compare switch is on;
+  comparing is optional and off by default on the shared period control
   (owner decision 2026-12-01), and a page that adopts the control shows totals alone until
   the switch is turned on.
 - Results period (`domain/portal-results-windows.ts`, owner decisions 2026-12-01): a
@@ -430,8 +433,10 @@ quota, ranking, incentive or employment input.
 `dashboard.read` and reaches every Property named (Organization-wide holders all, managers
 only those granted). A refusal is a tagged `DashboardError` `forbidden` raised before
 anything is read. `getPropertyOverview` also needs
-`dashboard.fleet_read`, because the attention band is work state. `readDashboard` (the read under
-`getPropertyOverview`) hides reply state from a reader without `reply.manage` (`domain/reply-workflow-redaction.ts`).
+`dashboard.fleet_read`, because the attention counts are work state. `readDashboard` (the read under
+`getPropertyOverview`) hides the reply figures from a reader without `reply.manage` (`domain/reply-workflow-redaction.ts`).
+The "Waiting for a reply" rows of Overview come from Inbox's own list read: the first three of Needs reply, oldest
+first, which leaves Older out. Only the all-time read asks for them, and a reader without `inbox.read` gets null.
 Server functions still ask the execution policy first; the use case's check is the one a
 non-server caller cannot skip. Every tenant read includes Organization and Property scope or
 an explicit global authority. A Member holds no `dashboard.read`; the staff self door is

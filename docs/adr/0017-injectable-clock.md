@@ -82,3 +82,11 @@ function that reads time for domain correctness.
   existing convention used by 14 other contexts.
 - Framework timestamps remain wall-clock. Full determinism for those paths is
   deferred (only needed if a simulation invariant depends on them).
+
+## Note 2027-01-02 — the example `timeRangeToDates` is gone
+
+`timeRangeToDates(preset, now)`, the example this record names four times, no
+longer exists. The Overview was its last user and now takes its window from
+`portalResultsWindow(preset, now, timezone)`
+(`src/contexts/reporting/portal-results/portal-results-window.server.ts`), which
+receives the same injected `now`. The decision does not change.

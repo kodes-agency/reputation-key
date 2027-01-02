@@ -1,8 +1,8 @@
 import type { RatingKPIValue } from '../portal-results/contracts'
+import type { RatingsReplyFigures } from '../ratings-check-in/contracts'
 // Read-only aggregation surface. No domain rules, no events, no writes.
 
-import { ok, err, type Result } from '#/shared/domain'
-import type { InboxItemId, ReviewId } from '#/shared/domain/ids'
+import type { InboxItemId } from '#/shared/domain/ids'
 
 import type { GoogleNumbersView } from './google-numbers'
 import type { RatingGoalMode, RatingGoalStatus } from './rating-goal'
@@ -52,56 +52,21 @@ export type ReviewVolumePoint = Readonly<{
 
 // ─── Reply Performance ───
 
-export type ReplyPerformance = Readonly<{
-  /** % of reviews with a reply on Google, sent from RepKey or written there (0–100) */
-  replyRate: number
-  /**
-   * Average hours from reviewedAt to the reply: when RepKey last confirmed
-   * its reply on Google, else the time Google reports for the reply (its last
-   * edit). Null when no replied review has a time, which can happen while
-   * replyRate is above zero.
-   */
-  avgReplyHours: number | null
-}>
+/** What Ratings says about the replies of the same days, so the two never disagree. */
+export type ReplyPerformance = Omit<RatingsReplyFigures, 'onTime'>
 
-// ─── Recent Reviews ───
+// ─── Reviews waiting for a reply ───
 
-/**
- * Simplified reply status for the dashboard.
- * Maps DB reply_status_enum values:
- *   - 'published' → 'published'
- *   - 'draft' | 'pending_approval' | 'approved' → 'draft' (in-progress)
- *   - 'rejected' | 'publish_failed' | no reply → 'none'
- * SQL CASE uses ELSE 'none' catch-all — new enum variants will map here until explicitly handled.
- */
-export type DashboardReplyStatus = 'none' | 'draft' | 'published'
-
-const DASHBOARD_REPLY_STATUSES = new Set<string>(['none', 'draft', 'published'])
-
-/** Validate that a SQL CASE result is a valid DashboardReplyStatus. */
-export function toDashboardReplyStatus(
-  value: string,
-): Result<DashboardReplyStatus, string> {
-  if (!DASHBOARD_REPLY_STATUSES.has(value)) {
-    return err(`Invalid DashboardReplyStatus: "${value}"`)
-  }
-  return ok(value as DashboardReplyStatus)
-}
-
-export type RecentReview = Readonly<{
-  id: ReviewId
-  rating: number
-  snippet: string
+/** One open review of the Inbox's "Needs reply" list, as the Overview shows it. */
+export type AwaitingReply = Readonly<{
+  inboxItemId: InboxItemId
+  /** Null, with the name and the snippet, once the stored copy has expired. */
+  rating: number | null
+  reviewerName: string | null
+  snippet: string | null
+  /** Why a row has no words: the guest wrote none, or they cannot be shown. */
+  contentAvailability: 'text' | 'rating_only' | 'unavailable'
   reviewedAt: Date
-  replyStatus: DashboardReplyStatus
-  /**
-   * The Inbox item that opens this review for the reader, so the row can link
-   * to it. Reporting never reads Inbox tables: the Property overview fills it
-   * in through the Inbox's own lookup (`getReviewInboxItemIds`), and it is null
-   * where the reader has no item to open. Absent from every other read, which
-   * links nothing.
-   */
-  inboxItemId?: InboxItemId | null
 }>
 
 // ─── Full Dashboard Response ───
@@ -111,7 +76,7 @@ export type DashboardData = Readonly<{
   ratingDistribution: RatingDistribution
   ratingTrend: RatingTrendPoint[]
   reviewVolume: ReviewVolumePoint[]
-  /** Only the Overview pulse compares daily totals. Both ends can be partial days. */
+  /** Only the Overview pulse compares daily totals: whole days, both ends included. */
   volumeComparison?: Readonly<{
     start: string
     end: string
@@ -119,7 +84,6 @@ export type DashboardData = Readonly<{
     prior: ReviewVolumePoint[]
   }>
   replyPerformance: ReplyPerformance
-  recentReviews: RecentReview[]
 }>
 
 export type {
@@ -136,24 +100,34 @@ export type {
   PortalAnalyticsData,
 } from '../portal-results/contracts'
 
-// ─── Attention Band ───
+// ─── Attention counts ───
 
-/** Compact signal counts shown in the property dashboard attention band. */
+/** What waits on one property, as the Daily brief on its Overview lists it. */
 export type AttentionSignals = Readonly<{
   /** Open Google review handling cycles whose Response Target has passed. Inbox is the authority. */
   overdue: number
+  /** The overdue item that was due first, so a link can open it; null when none is overdue. */
+  oldestOverdueItemId: InboxItemId | null
   /** Current open Inbox work across Review and Private Feedback sources. */
   itemsToTriage: number
   /** Included in itemsToTriage. Only exposed to readers of private feedback. */
   privateFeedback?: number
   /** Active goals whose progress is behind the pro-rated pace. */
   goalsBehindPace: number
-  /** Avg rating dropped ≥ 0.3 vs prior period. */
-  ratingDrop: boolean
-  /** Inbox items with an active escalation, whether open or closed. */
+  /** Open Inbox items whose escalation is not resolved; included in itemsToTriage. */
   escalated: number
-  /** Distinct work anchors, plus one when the rating-drop signal is active. */
-  needsAttention: number
+  /** Closed Inbox items whose escalation is still not resolved; in no other count. */
+  closedEscalated: number
+  /**
+   * The open escalated item, when it is the only one: the brief names and opens
+   * it. Only the all-time read carries it, and only for a reader whose own Inbox
+   * list shows it, because its stars and date can be a private message's.
+   */
+  escalatedItem: Readonly<{
+    inboxItemId: InboxItemId
+    rating: number | null
+    escalatedAt: Date | null
+  }> | null
 }>
 
 // ─── Fleet Overview ───
@@ -179,8 +153,11 @@ export type FleetEntry = Readonly<{
   name: string
   slug: string
   timezone: string
-  attentionSignals: Omit<AttentionSignals, 'ratingDrop'>
-  /** Distinct attention work, never the sum of overlapping signal counts. */
+  attentionSignals: Pick<
+    AttentionSignals,
+    'overdue' | 'oldestOverdueItemId' | 'itemsToTriage' | 'escalated' | 'goalsBehindPace'
+  >
+  /** Open items plus goals behind pace, never the sum of overlapping signal counts. */
   totalAttention: number
   /**
    * Google's own rating and count, the list's headline (decision 16); null when

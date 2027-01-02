@@ -86,7 +86,9 @@ type Canvas = ReturnType<typeof within>
  * offered from 4.7, so 4.5 has no "Keep 4.5".
  */
 async function expectNextGoalDoors(canvas: Canvas, onStart: unknown) {
-  await userEvent.click(canvas.getByRole('button', { name: 'Set your next goal' }))
+  const next = canvas.getByRole('button', { name: 'Set your next goal' })
+  await expect(next).toHaveAttribute('data-variant', 'default')
+  await userEvent.click(next)
   await expect(onStart).toHaveBeenCalledWith({ kind: 'climb' })
   await expect(canvas.queryByRole('button', { name: /^Keep/ })).toBeNull()
 }

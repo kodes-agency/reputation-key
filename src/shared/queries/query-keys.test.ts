@@ -184,6 +184,13 @@ describe('dashboard query keys', () => {
     expect(dashboardKeys.fleet()).toEqual(['dashboard', 'fleet', '30d'])
     expect(dashboardKeys.fleet('90d').slice(0, -1)).toEqual(dashboardKeys.fleets())
   })
+
+  it('provides one prefix above every Property’s Overview reads', () => {
+    expect(dashboardKeys.properties()).toEqual(['dashboard', 'property'])
+    expect(dashboardKeys.property({ propertyId: 'property-1' }).slice(0, -1)).toEqual(
+      dashboardKeys.properties(),
+    )
+  })
 })
 
 describe('goal query keys', () => {

@@ -8,7 +8,6 @@ import {
   RANGE_PRESET_LABELS,
   DASHBOARD_RANGE_DEFAULT,
   bucketUnitForRange,
-  dashboardRangeComparisonLabel,
   dashboardRangeSearch,
   guestVoiceRangeSearch,
 } from './dashboard-range'
@@ -58,17 +57,6 @@ describe('adapters', () => {
 })
 
 describe('range semantics', () => {
-  it('has no comparison for the unbounded window', () => {
-    // An unbounded window has no prior window; inventing one is what produced
-    // the fabricated 0 % trend this codebase already fixed once.
-    expect(dashboardRangeComparisonLabel('all')).toBeNull()
-  })
-
-  it('compares a bounded window with one of the same length', () => {
-    expect(dashboardRangeComparisonLabel('30d')).toBe('vs the previous 30 days')
-    expect(dashboardRangeComparisonLabel('180d')).toBe('vs the previous 6 months')
-  })
-
   it('widens the bucket as the window grows', () => {
     expect(bucketUnitForRange('30d')).toBe('day')
     expect(bucketUnitForRange('90d')).toBe('week')

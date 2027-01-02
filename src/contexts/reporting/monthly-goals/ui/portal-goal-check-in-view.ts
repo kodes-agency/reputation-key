@@ -12,7 +12,7 @@ import { dayWords, monthName, portalGoalCount, portalGoalUnit } from './portal-g
 
 /**
  * The strip's headline, the month before. While it is read: what it
- * has so far, and the day its final figure is due (until that day has gone); with
+ * has, and the day its final figure is due (until that day has gone); with
  * no figure to say yet, the card's own line. Once it has closed, met
  * or not met, as the card says it, without a check: the strip has its own
  * icon. None where the month before has nothing to say.
@@ -23,8 +23,8 @@ function checkInHeadline(lastMonth: PortalGoalLastMonth | null): string | null {
   if (outcome !== 'updating' || value === null) {
     return lastMonthWords(lastMonth)?.text ?? null
   }
-  const soFar = `${monthName(key)}: ${formatNumber(value)} of ${formatNumber(target)} so far.`
-  return finalOn === null ? soFar : `${soFar} Final figure on ${dayWords(finalOn)}.`
+  const counted = `${monthName(key)}: ${formatNumber(value)} of ${formatNumber(target)}.`
+  return finalOn === null ? counted : `${counted} Final figure on ${dayWords(finalOn)}.`
 }
 
 /** "45" for private ratings, "55 scans" for scans: as the ready card's Use says it. */

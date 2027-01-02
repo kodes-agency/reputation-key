@@ -8,6 +8,8 @@ type InlineLinkOptions = Readonly<{
   underline?: 'hover' | 'always'
   /** An independent action gets its own full-height phone target. */
   standalone?: boolean
+  /** A link that stands alone names its size; in a sentence it takes the words' size. */
+  size?: 'sm'
   className?: string
 }>
 
@@ -15,12 +17,14 @@ type InlineLinkOptions = Readonly<{
 function inlineLinkClass({
   underline = 'hover',
   standalone = false,
+  size,
   className,
 }: InlineLinkOptions = {}): string {
   return cn(
     'font-medium text-link underline-offset-4 focus-ring',
     underline === 'always' ? 'underline' : 'hover:underline',
     standalone && 'inline-block wrap-anywhere max-md:min-h-(--control-touch) max-md:py-3',
+    size === 'sm' && 'text-sm',
     className,
   )
 }

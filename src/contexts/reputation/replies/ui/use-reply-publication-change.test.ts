@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { QueryClient } from '@tanstack/react-query'
-import { inboxKeys } from '#/shared/queries/query-keys'
+import { dashboardKeys, inboxKeys } from '#/shared/queries/query-keys'
 import {
   inboxCachePolicy,
   observeReplyPublication,
@@ -91,6 +91,11 @@ describe('inboxCachePolicy.onPolledReplyChanged', () => {
 
     inboxCachePolicy.onPolledReplyChanged(qc)
 
-    expect(invalidated).toEqual([inboxKeys.lists(), inboxKeys.counts()])
+    expect(invalidated).toEqual([
+      inboxKeys.lists(),
+      inboxKeys.counts(),
+      dashboardKeys.properties(),
+      dashboardKeys.fleets(),
+    ])
   })
 })

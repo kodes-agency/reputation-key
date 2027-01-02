@@ -1,9 +1,10 @@
 import type {
   AttentionSignals,
+  AwaitingReply,
   DashboardData,
   RatingKPIValue,
 } from '#/contexts/reporting/public-api'
-import { inboxItemId, reviewId } from '#/shared/domain/ids'
+import { inboxItemId } from '#/shared/domain/ids'
 
 // Seed data for property-dashboard.stories.tsx — extracted for line-count compliance.
 export const property = {
@@ -62,35 +63,51 @@ export const populatedDashboard: DashboardData = {
     { date: '2026-06-15', count: 18 },
     { date: '2026-07-01', count: 15 },
   ],
-  replyPerformance: { replyRate: 78, avgReplyHours: 6.5 },
-  recentReviews: [
-    {
-      id: reviewId('rev-00000000-0000-0000-0000-000000000001'),
-      rating: 5,
-      snippet: 'Amazing service and spotless rooms!',
-      reviewedAt: new Date('2026-07-01T10:00:00Z'),
-      replyStatus: 'published',
-      // Opens its own item in the Inbox; the second review has none for this reader.
-      inboxItemId: inboxItemId('30000000-0000-4000-8000-000000000001'),
-    },
-    {
-      id: reviewId('rev-00000000-0000-0000-0000-000000000002'),
-      rating: 2,
-      snippet: 'Slow response from the front desk.',
-      reviewedAt: new Date('2026-06-28T14:30:00Z'),
-      replyStatus: 'none',
-      inboxItemId: null,
-    },
-  ],
+  replyPerformance: {
+    reviews: 142,
+    replied: 111,
+    medianReplyHours: 6.5,
+    timedReplies: 108,
+  },
 }
+
+/** Three reviews that wait for a reply, the longest wait first, as Inbox lists them. */
+export const waitingReviews: readonly AwaitingReply[] = [
+  {
+    inboxItemId: inboxItemId('30000000-0000-4000-8000-000000000001'),
+    rating: 2,
+    reviewerName: 'Jane Doe',
+    snippet:
+      'Slow response from the front desk. We waited forty minutes for a second key, and nobody called to say the room was ready.',
+    contentAvailability: 'text',
+    reviewedAt: new Date('2026-06-28T14:30:00Z'),
+  },
+  {
+    inboxItemId: inboxItemId('30000000-0000-4000-8000-000000000004'),
+    rating: 1,
+    reviewerName: null,
+    snippet: null,
+    contentAvailability: 'rating_only',
+    reviewedAt: new Date('2026-06-30T08:00:00Z'),
+  },
+  {
+    inboxItemId: inboxItemId('30000000-0000-4000-8000-000000000005'),
+    rating: 5,
+    reviewerName: 'John Doe',
+    snippet: 'Amazing service and spotless rooms!',
+    contentAvailability: 'text',
+    reviewedAt: new Date('2026-07-01T10:00:00Z'),
+  },
+]
 
 export const activeSignals: AttentionSignals = {
   overdue: 3,
+  oldestOverdueItemId: inboxItemId('30000000-0000-4000-8000-000000000002'),
   itemsToTriage: 7,
   goalsBehindPace: 1,
-  ratingDrop: false,
   escalated: 2,
-  needsAttention: 8,
+  closedEscalated: 0,
+  escalatedItem: null,
 }
 
 export const noDataDashboard: DashboardData = {
@@ -108,15 +125,20 @@ export const noDataDashboard: DashboardData = {
   ratingDistribution: [],
   ratingTrend: [],
   reviewVolume: [],
-  replyPerformance: { replyRate: 0, avgReplyHours: null },
-  recentReviews: [],
+  replyPerformance: {
+    reviews: 0,
+    replied: 0,
+    medianReplyHours: null,
+    timedReplies: 0,
+  },
 }
 
 export const calmSignals: AttentionSignals = {
   overdue: 0,
+  oldestOverdueItemId: null,
   itemsToTriage: 0,
   goalsBehindPace: 0,
-  ratingDrop: false,
   escalated: 0,
-  needsAttention: 0,
+  closedEscalated: 0,
+  escalatedItem: null,
 }

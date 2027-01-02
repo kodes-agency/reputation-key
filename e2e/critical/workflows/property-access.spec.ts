@@ -126,7 +126,8 @@ test.describe('Critical workflow: property access (operator allowlist)', () => {
       slug: `${PREFIX}b-${e2eRunId}`,
     })
     await signIn(page)
-    await page.goto('/properties?sort=name&dir=desc')
+    // A short list has a search field only while its address holds a search.
+    await page.goto('/properties?sort=name&dir=desc&q=E2E')
     const list = page.getByRole('region', { name: 'Property list' })
     const granted = list.getByRole('link', { name: seed.propertyName, exact: true })
     const second = list.getByRole('link', { name: PROPERTY_B_NAME, exact: true })

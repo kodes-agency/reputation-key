@@ -20,7 +20,7 @@ type CheckInProps = Readonly<{
     Readonly<{
       key: string
       label: string
-      /** The one to take; drawn as the filled button. */
+      /** The one to take; drawn as the filled button, unless the strip is quiet. */
       primary?: boolean
       /** This choice is on its way: its button shows it and says so. */
       pending?: boolean
@@ -33,6 +33,8 @@ type CheckInProps = Readonly<{
   note: string
   /** A refusal to say in the strip; left out where the goal says it elsewhere. */
   error?: unknown
+  /** No choice is filled: the page has another action to lead with. */
+  quiet?: boolean
 }>
 
 export function GoalCheckIn({
@@ -44,6 +46,7 @@ export function GoalCheckIn({
   busy,
   note,
   error,
+  quiet = false,
 }: CheckInProps) {
   const labelId = useId()
   return (
@@ -58,7 +61,7 @@ export function GoalCheckIn({
           {choices.map((choice) => (
             <Button
               key={choice.key}
-              variant={choice.primary ? 'default' : 'outline'}
+              variant={choice.primary && !quiet ? 'default' : 'outline'}
               touch
               pending={choice.pending}
               pendingLabel="Saving…"

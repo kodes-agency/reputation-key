@@ -181,14 +181,27 @@ describe.sequential('Response Target readers skip excluded cycles (PostgreSQL)',
 
     expect(before).toEqual(
       new Map([
-        [PROPERTY, { activeCount: 2, overdueCount: 2 }],
-        [OTHER_PROPERTY, { activeCount: 1, overdueCount: 1 }],
+        [
+          PROPERTY,
+          { activeCount: 2, overdueCount: 2, oldestOverdueItemId: OPEN_RESTATED },
+        ],
+        [
+          OTHER_PROPERTY,
+          {
+            activeCount: 1,
+            overdueCount: 1,
+            oldestOverdueItemId: OTHER_PROPERTY_RESTATED,
+          },
+        ],
       ]),
     )
     expect(after).toEqual(
       new Map([
-        [PROPERTY, { activeCount: 1, overdueCount: 1 }],
-        [OTHER_PROPERTY, { activeCount: 0, overdueCount: 0 }],
+        [
+          PROPERTY,
+          { activeCount: 1, overdueCount: 1, oldestOverdueItemId: OPEN_SIBLING },
+        ],
+        [OTHER_PROPERTY, { activeCount: 0, overdueCount: 0, oldestOverdueItemId: null }],
       ]),
     )
   })

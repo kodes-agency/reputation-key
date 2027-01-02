@@ -31,7 +31,14 @@ const withGoogle = (numbers: GoogleNumbersView | null): PropertyComparison => ({
   timezone: 'Europe/Sofia',
   google: numbers,
   ratingGoal: null,
-  attention: { total: 0, overdue: 0, itemsToTriage: 0, escalated: 0, goalsBehindPace: 0 },
+  attention: {
+    total: 0,
+    overdue: 0,
+    oldestOverdueItemId: null,
+    itemsToTriage: 0,
+    escalated: 0,
+    goalsBehindPace: 0,
+  },
 })
 
 const HARBORLINE = property('p-harborline', 'Harborline Suites')

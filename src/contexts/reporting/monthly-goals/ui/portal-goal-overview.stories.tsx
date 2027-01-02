@@ -1,11 +1,10 @@
 // The Monthly portal goal on the Property Overview: the number ready to use in
 // one line ("See it", "Not now", which
-// hides it), the running month as the Goals page's card draws it (what is left, the
-// ruler, and each Portal's count in name order), the month-start check-in as the
-// strip above that card, and nothing for a goal that has not started. At 320,
-// 390, 820 and 1440 px and on the light theme. The Storybook Vitest project
-// compiles no Tailwind, so the plays assert words, roles, links and what is
-// sent.
+// hides it), the running month in its short form, which opens to what the Goals
+// page's card says (what is left, the ruler, and each Portal's count in name order),
+// the month-start check-in as the strip above it while another number is advised, and
+// nothing for a goal that has not started. At 320, 390, 820 and 1440 px and on the
+// light theme.
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { toast } from 'sonner'
@@ -13,7 +12,10 @@ import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import type { PortalGoalCardView } from '#/contexts/reporting/monthly-goals/contracts'
 import { ToasterDecorator } from '../../../../../.storybook/ToasterDecorator'
 import type { PortalGoalCheckInCommands } from './portal-goal-check-in'
-import { CARD_CHECK_IN } from './portal-goal-check-in.stories.fixtures'
+import {
+  CARD_CHECK_IN,
+  CARD_CHECK_IN_NOTHING,
+} from './portal-goal-check-in.stories.fixtures'
 import { PortalGoalOverview } from './portal-goal-overview'
 import { overviewPortalGoalView } from './portal-goal-overview-view'
 import { CARD_RUNNING } from './portal-goal-running.stories.fixtures'
@@ -96,6 +98,12 @@ const expectTitle = (canvas: ReturnType<typeof within>) =>
     canvas.getByRole('heading', { level: 2, name: 'Monthly portal goal' }),
   ).toBeVisible()
 
+/** The short form keeps the ruler and the Portals' counts out of the page until asked. */
+async function openFigures(canvas: ReturnType<typeof within>) {
+  await expect(canvas.queryByRole('link', { name: 'View details' })).toBeNull()
+  await userEvent.click(canvas.getByRole('button', { name: 'Progress and counts' }))
+}
+
 const PROMPT = 'Your monthly portal goal for November is ready: 40 private ratings.'
 
 /** One line, "See it" to the Goals page's card, and "Not now", which hides it. */
@@ -109,6 +117,7 @@ export const Ready: Story = {
     const href = new URL(seeIt.getAttribute('href') ?? '', 'http://localhost')
     await expect(href.pathname).toBe(`/properties/${SEAVIEW.propertyId}/goals`)
     await expect(href.hash).toBe('#portal-goals')
+    await expect(seeIt).toHaveAttribute('data-variant', 'outline')
 
     await userEvent.click(within(prompt).getByRole('button', { name: 'Not now' }))
 
@@ -118,11 +127,16 @@ export const Ready: Story = {
   },
 }
 
-/** The running month as the Goals page's card says it, and View details. */
+/** The running month in its short form; opened, it says what the Goals page's card says. */
 const playRunning: NonNullable<Story['play']> = async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   await expectTitle(canvas)
   await expect(canvas.getByText('Below pace', { exact: true })).toBeVisible()
+  await expect(canvas.getByRole('progressbar')).toHaveAttribute(
+    'aria-valuetext',
+    '23 of 40',
+  )
+  await openFigures(canvas)
   await expect(headlineOf(canvas, '17 more private ratings to reach 40')).toBeVisible()
   await expect(
     canvas.getByText('9 days left in November. About 2 a day gets you there.'),
@@ -148,14 +162,17 @@ const playRunning: NonNullable<Story['play']> = async ({ canvasElement }) => {
 
 export const Running: Story = { play: playInThemes(playRunning) }
 
-/** On Dec 1 the check-in, the strip above the card; Keep is sent once. */
+/**
+ * On Dec 1 another number is advised: the strip above the card, with no filled choice;
+ * Keep is sent once.
+ */
 export const CheckIn: Story = {
   args: { card: CARD_CHECK_IN },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expectTitle(canvas)
     await expect(
-      canvas.getByText('November: 36 of 40 so far. Final figure on Dec 2.'),
+      canvas.getByText('November: 36 of 40. Final figure on Dec 2.'),
     ).toBeVisible()
     const strip = canvas.getByRole('region', { name: 'For December' })
     // Not a heading, and right above the slot's card, which stays: December's first day.
@@ -164,11 +181,15 @@ export const CheckIn: Story = {
     await expect(card).not.toBeNull()
     await expect(card?.previousElementSibling).toBe(strip)
     await expect(card).not.toContainElement(strip)
+    await openFigures(canvas)
     await expectRunningCardUnderTheStrip(canvas)
 
     const region = within(strip)
-    await expect(region.getByRole('button', { name: 'Use 45' })).toBeVisible()
-    await expect(region.getByRole('button', { name: 'Other number' })).toBeVisible()
+    for (const name of ['Use 45', 'Keep 40', 'Other number']) {
+      const choice = region.getByRole('button', { name })
+      await expect(choice).toBeVisible()
+      await expect(choice).toHaveAttribute('data-variant', 'outline')
+    }
     await expect(
       region.getByText(
         'Nothing changes unless you choose. December counts against 40 until then.',
@@ -187,6 +208,23 @@ export const CheckIn: Story = {
       },
     })
     await expect(changeNowMock).not.toHaveBeenCalled()
+  },
+}
+
+/** Nothing counted, so no number is advised: the Goals page asks, the Overview does not. */
+export const NothingToAdvise: Story = {
+  args: { card: CARD_CHECK_IN_NOTHING },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expectTitle(canvas)
+    await expect(canvas.queryByRole('region', { name: 'For December' })).toBeNull()
+    await expect(canvas.queryByRole('button', { name: 'Keep 40' })).toBeNull()
+    await openFigures(canvas)
+    await expectRunningCardUnderTheStrip(canvas)
+    // No strip says how November went, so the card still does.
+    await expect(
+      canvas.getByText('November: counting the last ratings. Final figure on Dec 2.'),
+    ).toBeVisible()
   },
 }
 

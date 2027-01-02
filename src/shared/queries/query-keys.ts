@@ -72,8 +72,10 @@ export const dashboardKeys = {
   fleet: (timeRange = '30d') => [...dashboardKeys.fleets(), timeRange] as const,
   staff: (args: Readonly<Record<string, unknown>>) =>
     [...dashboardKeys.all, 'staff', args] as const,
+  /** Every Property's Overview reads, whichever Property and window. */
+  properties: () => [...dashboardKeys.all, 'property'] as const,
   property: (args: Readonly<Record<string, unknown>>) =>
-    [...dashboardKeys.all, 'property', args] as const,
+    [...dashboardKeys.properties(), args] as const,
   /** One period (and comparison) of a Property's Ratings check-in. */
   ratingsCheckIn: (args: Readonly<Record<string, unknown>>) =>
     [...dashboardKeys.all, 'ratings-check-in', args] as const,

@@ -120,7 +120,12 @@ async function listedGoogleNumbers(
     clock: () => NOW,
     inboxTargets: {
       getGoogleReviewTargetCountsByProperty: async (input) =>
-        new Map(input.propertyIds.map((id) => [id, { activeCount: 0, overdueCount: 0 }])),
+        new Map(
+          input.propertyIds.map((id) => [
+            id,
+            { activeCount: 0, overdueCount: 0, oldestOverdueItemId: null },
+          ]),
+        ),
     },
   })
   const fleet = await read({

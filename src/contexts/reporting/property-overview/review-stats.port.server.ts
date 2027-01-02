@@ -27,20 +27,12 @@ export type VolumeRow = Readonly<{
   count: number
 }>
 
-/** Reply performance aggregates. */
-export type ReplyPerformanceRow = Readonly<{
+/** How many reviews have a reply, and the typical (median) time one took. */
+export type ReplyFiguresRow = Readonly<{
   totalReviews: number
   repliedCount: number
-  avgReplyHours: number | null
-}>
-
-/** Recent review row with reply status. */
-export type RecentReviewRow = Readonly<{
-  id: string
-  rating: number
-  text: string | null
-  reviewedAt: Date
-  replyStatus: string
+  medianReplyHours: number | null
+  medianTimedCount: number
 }>
 
 export type ReviewStatsPort = Readonly<{
@@ -76,18 +68,11 @@ export type ReviewStatsPort = Readonly<{
     endDate: Date,
   ): Promise<readonly VolumeRow[]>
 
-  /** Reply rate + avg hours for a period. */
-  getReplyPerformance(
+  /** Reply count and typical reply time for a period, the read of the Ratings page. */
+  getReplyFigures(
     organizationId: OrganizationId,
     propertyId: PropertyId,
     startDate: Date,
     endDate: Date,
-  ): Promise<ReplyPerformanceRow>
-
-  /** Last N reviews with reply status (no date filter). */
-  getRecentReviews(
-    organizationId: OrganizationId,
-    propertyId: PropertyId,
-    limit: number,
-  ): Promise<readonly RecentReviewRow[]>
+  ): Promise<ReplyFiguresRow>
 }>

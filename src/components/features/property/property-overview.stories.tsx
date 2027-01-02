@@ -16,23 +16,31 @@ import {
   AuthedRouterDecorator,
   withRole,
 } from '../../../../.storybook/AuthedRouterDecorator'
-import type { DashboardData, GoogleNumbersView } from '#/contexts/reporting/public-api'
-import { googlePerformanceReportFixture } from '#/contexts/integration/performance/ui/google-performance-report-fixtures'
+import {
+  answering,
+  GOOGLE,
+  googleUnavailable,
+  googleViews,
+  overviewArgs,
+  property,
+} from '../../../../.storybook/property-overview-fixtures'
+import { expectNoLineStartsWithADot } from '../../../../.storybook/expect-dot-lanes'
+import type { AwaitingReply, DashboardData } from '#/contexts/reporting/public-api'
 import { formatNumber } from '#/shared/format/format'
-import type { getPropertyGooglePerformance } from '#/contexts/integration/server/google-performance'
-import { reviewId } from '#/shared/domain/ids'
+import { inboxItemId } from '#/shared/domain/ids'
 import {
   countsAnswer,
   periodCoverageText,
 } from '../../../contexts/ai/guest-voice/ui/guest-voice-coverage'
-import { PROPERTY_ID } from '../../../contexts/ai/guest-voice/ui/guest-voice-fixtures-build'
 import {
   CHECK_IN_NO_SEARCH,
   CHECK_IN_PREPARING,
   HAMPTON_READ,
 } from '../../../contexts/ai/guest-voice/ui/guest-voice-fixtures-check-in'
 import { PropertyOverview, type OverviewGuestVoiceServerFns } from './property-overview'
-import { RatingGoalCard } from '#/contexts/reporting/rating-goals/ui/rating-goal-card'
+import type { PortalGoalCardView } from '#/contexts/reporting/monthly-goals/contracts'
+import type { RatingGoalCardView } from '#/contexts/reporting/rating-goals/contracts'
+import { RatingGoalOverview } from '#/contexts/reporting/rating-goals/ui/rating-goal-overview'
 import { PortalGoalOverview } from '#/contexts/reporting/monthly-goals/ui/portal-goal-overview'
 import { overviewPortalGoalView } from '#/contexts/reporting/monthly-goals/ui/portal-goal-overview-view'
 import { CARD_RUNNING } from '#/contexts/reporting/monthly-goals/ui/portal-goal-running.stories.fixtures'
@@ -46,49 +54,8 @@ import {
   calmSignals,
   noDataDashboard,
   populatedDashboard,
-  property as dashboardProperty,
+  waitingReviews,
 } from '../../../contexts/reporting/property-overview/ui/property-dashboard-stories-data'
-
-/**
- * The dashboard property under a real UUID, as every property has: Customer voice keys and
- * checks its reads by that id (and the fixtures' Inbox links name it), so an id of
- * another shape is never trusted and the row would stay on its loading line.
- */
-const property = { ...dashboardProperty, id: PROPERTY_ID }
-
-// A lease that renews: `{ ok: false }` makes the hook clear the report as an
-// authorization loss, which is correct behaviour and the wrong fixture here.
-const renewLease = (async (input: { data: { leaseRef: string } }) => ({
-  ok: true as const,
-  lease: {
-    leaseRef: input.data.leaseRef,
-    expiresAt: '2030-08-12T12:20:30.000Z',
-    ttlSeconds: 30,
-    renewAfterMs: 10_000 as const,
-  },
-})) as never
-
-const googleUnavailable = {
-  getPerformance: (async () => ({
-    status: 'unavailable',
-    reason: 'disconnected',
-    action: 'open_integrations',
-  })) as unknown as typeof getPropertyGooglePerformance,
-  renewLease,
-}
-
-const googleReport = googlePerformanceReportFixture()
-const googleViews = googleReport.metrics.find((entry) => entry.key === 'views')?.current
-  .total
-
-const googleReady = {
-  getPerformance: (async () => ({
-    status: 'ready',
-    // The fixture's 15 minutes are the real calendar's; a story outlives them.
-    data: { ...googleReport, contentExpiresAt: '2030-08-12T12:35:00.000Z' },
-  })) as unknown as typeof getPropertyGooglePerformance,
-  renewLease,
-}
 
 /** The page's first "In short" line, which the row shows once its answer has settled. */
 function firstLineOf(page: typeof HAMPTON_READ): string {
@@ -102,11 +69,6 @@ const READY = HAMPTON_READ
 // The same figures for a reader whose Inbox search was refused.
 const SEARCH_DENIED = CHECK_IN_NO_SEARCH
 
-const answering = (page: unknown): OverviewGuestVoiceServerFns => ({
-  getGuestVoice: async () => page,
-})
-
-const aiReady = answering({ ...READY, dailyConcern: null })
 const aiOff = answering({ contract: READY.contract, status: 'disabled' })
 const aiPreparing = answering(CHECK_IN_PREPARING)
 const aiSearchDenied = answering(SEARCH_DENIED)
@@ -132,6 +94,55 @@ const coverageLine = (canvasElement: HTMLElement) =>
 const hrefOf = (link: HTMLElement) =>
   new URL(link.getAttribute('href') ?? '', 'https://example.test')
 
+/** The Daily brief: the first action in its box, the next ones in rows under it. */
+const briefOf = (canvasElement: HTMLElement) =>
+  within(within(canvasElement).getByRole('region', { name: 'Today’s priority' }))
+
+/** The goals as the route hands them over: each draws nothing until its card is read. */
+const ratingGoal = (card?: RatingGoalCardView) => (
+  <RatingGoalOverview
+    propertyId={property.id}
+    timezone={FIXTURE_TIMEZONE}
+    now={new Date(FIXTURE_NOW)}
+    card={card}
+    cardReadAt={new Date(FIXTURE_NOW)}
+    setup={undefined}
+    history={undefined}
+    notNowChosen={undefined}
+    onStart={() => undefined}
+  />
+)
+const portalGoal = (card?: PortalGoalCardView) => (
+  <PortalGoalOverview
+    view={overviewPortalGoalView({ card, canSet: true, canChange: true })}
+    propertyId={property.id}
+    onNotNow={() => undefined}
+    notNowPending={false}
+    checkIn={{
+      commands: {
+        changeMonthlyPortalGoalNowFn: async () => undefined,
+        keepMonthlyPortalGoalFn: async () => undefined,
+      },
+      onAnswered: async () => undefined,
+    }}
+  />
+)
+
+/** The four tiles and the chart under them. */
+const scorecardOf = (canvasElement: HTMLElement) =>
+  within(canvasElement).getByRole('region', { name: 'Performance' })
+
+/** The reviews waiting for a reply, the last section of the page. */
+const waitingSection = (canvasElement: HTMLElement) =>
+  within(canvasElement).getByRole('region', { name: 'Waiting for a reply' })
+
+/** The row of goals, above the waiting reviews: in the page also while it is hidden. */
+function goalsRow(canvasElement: HTMLElement) {
+  const row = waitingSection(canvasElement).previousElementSibling
+  if (row === null) throw new Error('The goals stand above the waiting reviews')
+  return row
+}
+
 /** Week one: two reviews, both this month, no Google, no AI. */
 const weekOne: DashboardData = {
   ...noDataDashboard,
@@ -147,34 +158,29 @@ const weekOne: DashboardData = {
       evidence: populatedDashboard.kpis.avgRating.evidence,
     },
   },
-  replyPerformance: { replyRate: 0, avgReplyHours: null },
-  recentReviews: [
-    {
-      id: reviewId('rev-00000000-0000-0000-0000-000000000009'),
-      rating: 5,
-      snippet: 'Great stay, easy parking.',
-      reviewedAt: new Date('2026-07-01T10:00:00Z'),
-      replyStatus: 'none',
-    },
-    {
-      id: reviewId('rev-00000000-0000-0000-0000-000000000010'),
-      rating: 5,
-      snippet: 'Friendly team.',
-      // Unparsable on purpose: a provider timestamp that never arrived used to
-      // take the whole page down with a RangeError.
-      reviewedAt: new Date('not-a-date'),
-      replyStatus: 'none',
-    },
-  ],
+  replyPerformance: { ...noDataDashboard.replyPerformance, reviews: 2 },
 }
 
-/** Google's own number and count, read an hour before the stories' clock. */
-const GOOGLE: GoogleNumbersView = {
-  shows: 4.3,
-  reviewCount: 412,
-  asOf: '2026-10-14T11:00:00.000Z',
-  current: true,
-}
+const weekOneWaiting: readonly AwaitingReply[] = [
+  {
+    inboxItemId: inboxItemId('30000000-0000-4000-8000-000000000009'),
+    rating: 5,
+    reviewerName: 'Jane Doe',
+    snippet: 'Great stay, easy parking.',
+    contentAvailability: 'text',
+    reviewedAt: new Date('2026-07-01T10:00:00Z'),
+  },
+  {
+    inboxItemId: inboxItemId('30000000-0000-4000-8000-000000000010'),
+    rating: 5,
+    reviewerName: 'John Doe',
+    snippet: 'Friendly team.',
+    contentAvailability: 'text',
+    // Unparsable on purpose: a provider timestamp that never arrived used to
+    // take the whole page down with a RangeError.
+    reviewedAt: new Date('not-a-date'),
+  },
+]
 
 const meta: Meta<typeof PropertyOverview> = {
   title: 'Property/PropertyOverview',
@@ -182,16 +188,7 @@ const meta: Meta<typeof PropertyOverview> = {
   tags: ['autodocs'],
   parameters: { layout: 'fullscreen' },
   decorators: [AuthedRouterDecorator],
-  args: {
-    property,
-    propertyId: property.id,
-    lifetime: populatedDashboard,
-    pulse: populatedDashboard,
-    google: GOOGLE,
-    signals: activeSignals,
-    guestVoiceFns: aiReady,
-    profileViewsFns: googleReady,
-  },
+  args: overviewArgs,
 }
 export default meta
 type Story = StoryObj<typeof PropertyOverview>
@@ -201,48 +198,44 @@ export const Ready: Story = {
     const canvas = within(canvasElement)
     expect(canvas.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible()
 
-    // Four rows, in order, each a real heading rather than an uppercase eyebrow.
-    for (const heading of [
-      'Next actions',
-      'Performance',
-      'Customer voice',
-      'Latest reviews',
-    ]) {
+    // Three sections, in order, each a real heading rather than an uppercase eyebrow.
+    for (const heading of ['Performance', 'Customer voice', 'Waiting for a reply']) {
       expect(canvas.getByRole('heading', { name: heading, level: 2 })).toBeVisible()
     }
 
-    // The attention chips keep their 16 px glyphs beside the 14 px label: Badge's
-    // own 12 px glyph size is replaced on the chip, not left to win on specificity.
-    const chip = canvas.getByRole('link', { name: /Overdue/ })
-    expect(chip.querySelector(':scope > svg')).not.toBeNull()
-    expect(chip.className).toContain('[&>svg]:size-4')
-    expect(chip.className).not.toContain('[&>svg]:size-3')
+    // One list says what to do next, above the sections.
+    const brief = briefOf(canvasElement)
+    expect(brief.getByRole('heading', { name: '3 replies are overdue' })).toBeVisible()
+    expect(brief.getAllByRole('listitem').map((row) => row.textContent)).toEqual([
+      '2 escalated items are still open',
+      'One goal is below pace',
+    ])
+    expect(canvas.queryByRole('heading', { name: 'Next actions' })).toBeNull()
 
     // Overdue opens All open, narrowed to Reviews: late replies sit in any reply
-    // stage, and All open is the shared view that offers the Source filter.
-    const overdue = new URL(chip.getAttribute('href') ?? '', 'http://localhost')
+    // stage, and All open is the shared view that offers the Source filter. It names
+    // the most overdue one, so that reply is open on arrival.
+    const overdue = hrefOf(brief.getByRole('link', { name: 'Open the most overdue' }))
     expect(overdue.pathname).toBe('/inbox')
     expect(overdue.searchParams.get('queue')).toBe('open')
     expect(overdue.searchParams.get('sourceType')).toBe('review')
+    expect(overdue.searchParams.get('itemId')).toBe(activeSignals.oldestOverdueItemId)
 
-    // A latest review opens its own Inbox item, by the key the Inbox reads; one
-    // the reader has no item for opens the Property's Inbox.
-    const rows = within(
-      canvas.getByRole('heading', { name: 'Latest reviews' }).closest('section')!,
+    // The longest wait first, each row opening its own item in Needs reply.
+    const rows = within(waitingSection(canvasElement))
+      .getAllByRole('link')
+      .filter((link) => link.textContent !== 'All reviews')
+    expect(rows.map((row) => hrefOf(row).searchParams.get('itemId'))).toEqual(
+      waitingReviews.map((review) => review.inboxItemId),
     )
-    const withItem = new URL(
-      rows.getByRole('link', { name: /Amazing service/ }).getAttribute('href') ?? '',
-      'http://localhost',
-    )
-    expect(withItem.searchParams.get('itemId')).toBe(
-      '30000000-0000-4000-8000-000000000001',
-    )
-    expect(withItem.searchParams.has('reviewId')).toBe(false)
-    const withoutItem = new URL(
-      rows.getByRole('link', { name: /Slow response/ }).getAttribute('href') ?? '',
-      'http://localhost',
-    )
-    expect(withoutItem.searchParams.has('itemId')).toBe(false)
+    for (const row of rows) {
+      expect(hrefOf(row).pathname).toBe('/inbox')
+      expect(hrefOf(row).searchParams.get('queue')).toBe('reply')
+      expect(hrefOf(row).searchParams.get('propertyId')).toBe(property.id)
+    }
+    expect(rows[0]).toHaveTextContent(/^2 starsJane Doe/u)
+    expect(rows[1]).toHaveTextContent(/^1 starAnonymousStars only, no written review/u)
+    expect(canvas.queryByText('Published')).toBeNull()
 
     // No range control: Overview is a reading, not a report you configure.
     expect(canvas.queryByRole('radiogroup', { name: 'Time range' })).toBeNull()
@@ -251,9 +244,19 @@ export const Ready: Story = {
     // reviews lead recent.
     expect(canvas.getByText('4.3')).toBeVisible()
     expect(canvas.getByText('412 reviews on Google')).toBeVisible()
-    expect(canvas.queryByText(/over the last 30 days/)).toBeNull()
     expect(await canvas.findByText(formatNumber(googleViews ?? 0))).toBeVisible()
-    expect(canvas.getByText(/the rating is Google’s own/)).toBeVisible()
+
+    // One window for every tile, said in the tile: no note under them explains it.
+    const reviews = canvas.getByRole('link', { name: 'Reviews — open Ratings' })
+    expect(reviews).toHaveTextContent(
+      'in the last 28 days · Up +18% vs the 28 days before',
+    )
+    const replies = canvas.getByRole('link', { name: 'Reply rate — open Ratings' })
+    expect(replies).toHaveTextContent('in the last 28 days · typically about 7 hours')
+    expectNoLineStartsWithADot(replies)
+    expect(scorecardOf(canvasElement)).not.toHaveTextContent(
+      /30 days|the rating is Google’s own/u,
+    )
 
     // Every tile is the door to the page that explains it.
     expect(canvas.getByRole('link', { name: 'Rating — open Ratings' })).toBeVisible()
@@ -290,78 +293,73 @@ export const Ready: Story = {
 export const PortalsGuestsCannotUse: Story = {
   args: { blockedPortals: 2 },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const chip = canvas.getByRole('link', { name: /2\s*portals guests can’t use/ })
-    const chips = within(
-      canvas.getByRole('region', { name: 'Next actions' }),
-    ).getAllByRole('link')
-    expect(chips.indexOf(chip)).toBeGreaterThan(
-      chips.indexOf(canvas.getByRole('link', { name: /Overdue/ })),
-    )
-    const href = new URL(chip.getAttribute('href') ?? '', 'http://localhost')
-    expect(href.pathname).toBe(`/properties/${property.id}/portals`)
-    expect(href.searchParams.get('show')).toBe('attention')
-    expect(href.searchParams.get('sort')).toBe('attention')
-    // It is not named "Next actions": the Portals toggle of that name keeps more.
-    expect(chip).not.toHaveTextContent(/needs attention/i)
+    const brief = briefOf(canvasElement)
+    expect(brief.getByRole('heading', { name: '3 replies are overdue' })).toBeVisible()
+    const row = brief.getByRole('link', { name: '2 portals are unavailable' })
+    expect(row).toBeVisible()
+    expect(hrefOf(row).pathname).toBe(`/properties/${property.id}/portals`)
+    expect(hrefOf(row).searchParams.get('show')).toBe('attention')
+    expect(hrefOf(row).searchParams.get('sort')).toBe('attention')
   },
 }
 
 export const OnePortalGuestsCannotUse: Story = {
   args: { signals: calmSignals, blockedPortals: 1 },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
+    const brief = briefOf(canvasElement)
     expect(
-      canvas.getByRole('link', { name: /1\s*portal guests can’t use/ }),
+      brief.getByRole('heading', { name: 'One portal is unavailable' }),
     ).toBeVisible()
+    expect(brief.getByRole('link', { name: 'Check portals' })).toBeVisible()
     // The calm sentence goes: something does need attention.
-    expect(canvas.queryByText('Nothing needs your attention.')).toBeNull()
+    expect(
+      brief.queryByText('No open tasks were flagged in the latest check.'),
+    ).toBeNull()
   },
 }
 
-export const NoPortalChipWhenGuestsCanUseThemAll: Story = {
+export const NoPortalActionWhenGuestsCanUseThemAll: Story = {
   args: { signals: calmSignals, blockedPortals: 0 },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    expect(canvas.queryByRole('link', { name: /guests can’t use/ })).toBeNull()
-    expect(await canvas.findByText('Nothing needs your attention.')).toBeVisible()
+    const brief = briefOf(canvasElement)
+    expect(
+      await brief.findByText('No open tasks were flagged in the latest check.'),
+    ).toBeVisible()
+    expect(brief.queryByText(/portals? (?:is|are) unavailable/u)).toBeNull()
   },
 }
 
-// One portal goal below pace is a chip of words, with no "1" in front of it;
-// two or more count. It opens the Goals page, and its words are the Properties
-// list's ("Portal goal below pace"), never "behind".
-export const PortalGoalBelowPaceChip: Story = {
-  args: { signals: { ...calmSignals, goalsBehindPace: 1, needsAttention: 1 } },
+// One portal goal below pace is words, with no "1" in front of it; two or more
+// count. It opens the Goals page, and it is never called "behind".
+export const PortalGoalBelowPace: Story = {
+  args: { signals: { ...calmSignals, goalsBehindPace: 1 } },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const chip = canvas.getByRole('link', { name: 'Portal goal below pace' })
-    expect(chip).toHaveTextContent(/^Portal goal below pace$/)
-    const href = new URL(chip.getAttribute('href') ?? '', 'http://localhost')
+    const brief = briefOf(canvasElement)
+    expect(brief.getByRole('heading', { name: 'One goal is below pace' })).toBeVisible()
+    const href = hrefOf(brief.getByRole('link', { name: 'Check progress' }))
     expect(href.pathname).toBe(`/properties/${property.id}/goals`)
     // It lands on the Portal goals section, not the top of the page (PG-16).
     expect(href.hash).toBe('#portal-goals')
-    expect(canvas.queryByText(/behind pace/)).toBeNull()
+    expect(within(canvasElement).queryByText(/behind pace/)).toBeNull()
   },
 }
 
-/** The one-goal chip on a 320 px phone and on the light surface. */
-export const PortalGoalBelowPaceChipNarrowPhone: Story = {
-  ...PortalGoalBelowPaceChip,
+/** The one-goal action on a 320 px phone and on the light surface. */
+export const PortalGoalBelowPaceNarrowPhone: Story = {
+  ...PortalGoalBelowPace,
   parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
 }
 
-export const PortalGoalBelowPaceChipLight: Story = {
-  ...PortalGoalBelowPaceChip,
+export const PortalGoalBelowPaceLight: Story = {
+  ...PortalGoalBelowPace,
   parameters: { theme: 'light' },
 }
 
-export const PortalGoalsBelowPaceChip: Story = {
-  args: { signals: { ...calmSignals, goalsBehindPace: 2, needsAttention: 2 } },
+export const PortalGoalsBelowPace: Story = {
+  args: { signals: { ...calmSignals, goalsBehindPace: 2 } },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const chip = canvas.getByRole('link', { name: /2\s*portal goals below pace/ })
-    expect(chip).toHaveTextContent(/^2\s*portal goals below pace$/)
+    const brief = briefOf(canvasElement)
+    expect(brief.getByRole('heading', { name: '2 goals are below pace' })).toBeVisible()
   },
 }
 
@@ -369,6 +367,7 @@ export const WeekOne: Story = {
   args: {
     lifetime: weekOne,
     pulse: weekOne,
+    awaitingReply: weekOneWaiting,
     signals: calmSignals,
     guestVoiceFns: aiOff,
     profileViewsFns: googleUnavailable,
@@ -383,13 +382,15 @@ export const WeekOne: Story = {
     expect(canvas.getByText('5.0')).toBeVisible()
     expect(canvas.getByText('2 reviews on Google')).toBeVisible()
     expect(canvas.getByText('2')).toBeVisible()
-    // Two reviews arrived and neither has a reply: 0% is a true figure, not a
-    // dash, and the line says what is missing rather than printing `—`.
-    expect(canvas.getByText('0%')).toBeVisible()
+    // Two reviews arrived and neither has a reply: too few for a percentage, so the
+    // tile counts them, and the line says what is missing rather than printing `—`.
+    expect(canvas.getByText('0 of 2')).toBeVisible()
     expect(canvas.getByText(/nothing replied to yet/)).toBeVisible()
 
     // A calm property says so rather than dropping the row.
-    expect(await canvas.findByText('Nothing needs your attention.')).toBeVisible()
+    expect(
+      await canvas.findByText('No open tasks were flagged in the latest check.'),
+    ).toBeVisible()
 
     // Both absent figures explain themselves and offer the action.
     expect(
@@ -398,9 +399,29 @@ export const WeekOne: Story = {
     expect(await canvas.findByRole('link', { name: 'Turn on AI analysis' })).toBeVisible()
     expect(await canvas.findByRole('link', { name: 'Connect Google' })).toBeVisible()
 
+    // No goal has anything to show, so no line stands in its place.
+    expect(goalsRow(canvasElement)).not.toBeVisible()
+
     // The unparsable review date loses its timestamp, not the page.
     expect(canvas.getByText('Friendly team.')).toBeVisible()
     expect(canvasElement.textContent).not.toMatch(/Invalid Date|NaN/)
+  },
+}
+
+/** Nothing arrived in the window: 0 is the figure, and no second total stands beside it. */
+export const QuietMonth: Story = {
+  args: { pulse: noDataDashboard },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const reviews = canvas.getByRole('link', { name: 'Reviews — open Ratings' })
+    expect(within(reviews).getByText('0')).toBeVisible()
+    expect(within(reviews).getByText('in the last 28 days')).toBeVisible()
+    expect(canvas.getByText('412 reviews on Google')).toBeVisible()
+    expect(scorecardOf(canvasElement)).not.toHaveTextContent(/all time/u)
+    // A rate needs something to reply to, so that tile keeps its sentence.
+    const replies = canvas.getByRole('link', { name: 'Reply rate — open Ratings' })
+    expect(replies).toHaveTextContent('No reviews needed a reply in the last 28 days.')
+    expect(replies).not.toHaveTextContent('%')
   },
 }
 
@@ -472,7 +493,9 @@ export const GuestVoiceUnavailable: Story = {
       'href',
       expect.stringContaining(`/properties/${property.id}/`),
     )
-    expect(canvas.getByRole('heading', { name: 'Next actions', level: 2 })).toBeVisible()
+    expect(
+      briefOf(canvasElement).getByRole('heading', { name: '3 replies are overdue' }),
+    ).toBeVisible()
   },
 }
 
@@ -536,63 +559,31 @@ export const GoogleNotLinked: Story = {
   },
 }
 
-/** The Google rating goal sits after next actions. */
+/** The Google rating goal sits after the next actions and performance, as one short card. */
 export const WithRatingGoal: Story = {
-  args: {
-    ratingGoal: (
-      <RatingGoalCard
-        card={CARD}
-        propertyId={property.id}
-        timezone={FIXTURE_TIMEZONE}
-        now={new Date(FIXTURE_NOW)}
-      />
-    ),
-  },
+  args: { ratingGoal: ratingGoal(CARD) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const goal = canvas.getByRole('heading', { name: 'Google rating goal', level: 2 })
-    const band = canvas.getByRole('heading', { name: 'Next actions', level: 2 })
+    const brief = canvas.getByRole('region', { name: 'Today’s priority' })
     const scorecard = canvas.getByRole('heading', { name: 'Performance', level: 2 })
     expect(
-      band.compareDocumentPosition(goal) & Node.DOCUMENT_POSITION_FOLLOWING,
+      brief.compareDocumentPosition(goal) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
     expect(
       scorecard.compareDocumentPosition(goal) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
+    expect(canvas.getByRole('button', { name: 'Review plan' })).toBeVisible()
+    expect(canvas.queryByRole('link', { name: 'View details' })).toBeNull()
   },
 }
 
-/** Both goals follow performance, with Google first. */
+const DESKTOP = { viewport: { defaultViewport: 'desktopManager' } }
+
+/** Both goals follow performance, side by side, with Google first and nothing filled. */
 export const WithPortalGoal: Story = {
-  args: {
-    ratingGoal: (
-      <RatingGoalCard
-        card={CARD}
-        propertyId={property.id}
-        timezone={FIXTURE_TIMEZONE}
-        now={new Date(FIXTURE_NOW)}
-      />
-    ),
-    portalGoal: (
-      <PortalGoalOverview
-        view={overviewPortalGoalView({
-          card: CARD_RUNNING,
-          canSet: true,
-          canChange: true,
-        })}
-        propertyId={property.id}
-        onNotNow={() => undefined}
-        notNowPending={false}
-        checkIn={{
-          commands: {
-            changeMonthlyPortalGoalNowFn: async () => undefined,
-            keepMonthlyPortalGoalFn: async () => undefined,
-          },
-          onAnswered: async () => undefined,
-        }}
-      />
-    ),
-  },
+  args: { ratingGoal: ratingGoal(CARD), portalGoal: portalGoal(CARD_RUNNING) },
+  parameters: DESKTOP,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const following = (a: Node, b: Node) =>
@@ -608,6 +599,43 @@ export const WithPortalGoal: Story = {
     expect(following(voice, portal)).toBe(true)
     expect(following(google, portal)).toBe(true)
     expect(following(scorecard, voice)).toBe(true)
+
+    const row = goalsRow(canvasElement)
+    const [left, right] = [...row.children].map((slot) => slot.getBoundingClientRect())
+    expect(left?.right).toBeLessThan(right?.left ?? 0)
+    expect(left?.top).toBe(right?.top)
+    expect(canvas.getByRole('button', { name: 'Review plan' })).toBeVisible()
+    expect(canvas.getByRole('button', { name: 'Progress and counts' })).toBeVisible()
+    expect(canvas.queryByRole('link', { name: 'View details' })).toBeNull()
+    expect(row.querySelector('[data-slot="button"][data-variant="default"]')).toBeNull()
+    const sizes = canvas
+      .getAllByRole('link', { name: 'View goal' })
+      .map((link) => getComputedStyle(link).fontSize)
+    expect(sizes).toEqual(['14px', '14px'])
+  },
+}
+
+/** A goal with nothing to show takes no column: the other one fills the row. */
+export const OneGoalOnly: Story = {
+  args: { ratingGoal: ratingGoal(CARD), portalGoal: portalGoal() },
+  parameters: DESKTOP,
+  play: async ({ canvasElement }) => {
+    const row = goalsRow(canvasElement)
+    const card = row.querySelector('[data-slot="rating-goal-card"]')
+    expect(card).toBeVisible()
+    expect(card?.getBoundingClientRect().width).toBeCloseTo(
+      row.getBoundingClientRect().width,
+      0,
+    )
+  },
+}
+
+/** Neither goal has anything to show: no line and no space stands in their place. */
+export const NoGoalToShow: Story = {
+  args: { ratingGoal: ratingGoal(), portalGoal: portalGoal() },
+  parameters: DESKTOP,
+  play: async ({ canvasElement }) => {
+    expect(goalsRow(canvasElement)).not.toBeVisible()
   },
 }
 
@@ -631,8 +659,7 @@ export const CheckReportsFirst: Story = {
     }),
   },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const priority = within(canvas.getByRole('region', { name: 'Today’s priority' }))
+    const priority = briefOf(canvasElement)
     expect(await priority.findByText('Needs verification')).toBeVisible()
     const report = priority.getByRole('link', { name: 'Check report' })
     const params = hrefOf(report).searchParams
@@ -643,18 +670,16 @@ export const CheckReportsFirst: Story = {
       endLocalDate,
     })
     expect(hrefOf(report).pathname).toBe(`/properties/${property.id}/guests`)
-    expect(canvas.getByRole('link', { name: /Overdue/ })).toBeVisible()
+    // The overdue replies stay in sight, in the first row under the report.
+    expect(priority.getByRole('link', { name: '3 replies are overdue' })).toBeVisible()
   },
 }
 
 export const PortalReadUnavailable: Story = {
   args: { signals: calmSignals, blockedPortals: 'unavailable', guestVoiceFns: aiOff },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const priority = within(canvas.getByRole('region', { name: 'Today’s priority' }))
-    const next = within(canvas.getByRole('region', { name: 'Next actions' }))
+    const priority = briefOf(canvasElement)
     expect(await priority.findByText('Portal status is unavailable.')).toBeVisible()
-    expect(next.getByText('Portal status is unavailable.')).toBeVisible()
     expect(priority.queryByText('No urgent actions')).toBeNull()
   },
 }
@@ -709,13 +734,11 @@ export const PrivateFeedbackFirst: Story = {
     guestVoiceFns: aiOff,
   },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const link = canvas.getByRole('link', { name: 'Read feedback' })
+    const brief = briefOf(canvasElement)
+    const link = brief.getByRole('link', { name: 'Read feedback' })
     expect(hrefOf(link).searchParams.get('queue')).toBe('feedback')
     expect(hrefOf(link).searchParams.get('propertyId')).toBe(property.id)
-    expect(
-      canvas.getByRole('link', { name: /1\s*portal guests can’t use/ }),
-    ).toBeVisible()
+    expect(brief.getByRole('link', { name: 'One portal is unavailable' })).toBeVisible()
   },
 }
 export const DailyComparison: Story = {
@@ -723,16 +746,16 @@ export const DailyComparison: Story = {
     pulse: {
       ...populatedDashboard,
       reviewVolume: [
-        { date: '2026-03-01', count: 12 },
+        { date: '2026-03-04', count: 12 },
         { date: '2026-03-29', count: 18 },
         { date: '2026-03-31', count: 112 },
       ],
       volumeComparison: {
-        start: '2026-03-01',
+        start: '2026-03-04',
         end: '2026-03-31',
-        priorStart: '2026-01-30',
+        priorStart: '2026-02-04',
         prior: [
-          { date: '2026-01-30', count: 20 },
+          { date: '2026-02-04', count: 20 },
           { date: '2026-02-28', count: 100 },
         ],
       },
@@ -741,12 +764,18 @@ export const DailyComparison: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const trigger = await canvas.findByText('Daily totals', {}, { timeout: 10_000 })
-    trigger.focus()
-    await userEvent.keyboard('{Enter}')
+    await userEvent.click(trigger)
     const table = within(canvas.getByRole('table'))
-    expect(table.getAllByRole('row')).toHaveLength(32)
+    // The head and 28 whole days.
+    expect(table.getAllByRole('row')).toHaveLength(29)
     const last = table.getAllByRole('row').at(-1)
     expect(last).toHaveTextContent('142')
     expect(last).toHaveTextContent('120')
+    expect(
+      canvas.getByText(
+        'Running total · 142 reviews against 120 in the 28 days before (dashed)',
+      ),
+    ).toBeVisible()
+    expect(canvas.getByText('Running totals by property date.')).toBeVisible()
   },
 }

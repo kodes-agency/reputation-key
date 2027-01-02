@@ -7,9 +7,9 @@
 // see them and for no one else.
 //
 // Journeys:
-//   1. the owner sets a goal (the setup's own command) and sees the card on the
-//      Property's Goals page and on its Overview: "2 new reviews to 4.0", the ruler
-//      from 3.9 to the goal and when it arrives;
+//   1. the owner sets a goal (the setup's own command) and sees the short card on the
+//      Property's Goals page and on its Overview; "Review plan" opens it: "2 new
+//      reviews to 4.0", the ruler from 3.9 to the goal and when it arrives;
 //   2. manager-one (granted the Property) sees the same card; manager-zero (no
 //      grant: `scope_denied`) and the staff Member (`beta_role_inactive`) are
 //      refused the card read;
@@ -21,11 +21,11 @@
 //   4. a 2★ review after the set is named in "What happened" with what it set the
 //      goal back, and its link opens its Inbox item; an expired 1★ review since the
 //      set is not named (D-2b, the owner’s exception);
-//   5. a goal set 15 days ago gets the Monday check-in, on manager-one's
-//      Overview too: the owner keeps the pace, and it is gone after a reload
-//      and, reloaded, from manager-one's Overview; asked again,
-//      the owner raises the pace: a pace row in the change log, and the goal
-//      is getting started again (Q3).
+//   5. a goal set 15 days ago gets the Monday check-in on the Goals page, for
+//      manager-one too (the Overview asks only to advise a lower pace): the owner
+//      keeps the pace, and it is gone after a reload and, reloaded, from
+//      manager-one's page; asked again, the owner raises the pace: a pace row in
+//      the change log, and the goal is getting started again.
 //
 // The seed's Properties have no Google binding, so a goal on them only ever
 // waits for Google. This spec seeds its own bound Property (prefix `e2e-rg-`)
@@ -145,10 +145,9 @@ async function expectClimbCard(page: Page, propertyId: string): Promise<void> {
   await expect(
     card.getByRole('heading', { level: 2, name: 'Google rating goal' }),
   ).toBeVisible()
-  if (new URL(page.url()).pathname.endsWith('/goals')) {
-    await waitForHydration(page)
-    await clickWhenReady(card.getByRole('button', { name: 'Review plan' }))
-  }
+  // The short form on both pages: the plan is in the page once it is asked for.
+  await waitForHydration(page)
+  await clickWhenReady(card.getByRole('button', { name: 'Review plan' }))
   await expect(card.getByText('2 new reviews to 4.0', { exact: true })).toBeVisible()
   // The ruler is a picture named by one sentence; Google's number leads, never the exact average.
   await expect(card.getByRole('img', { name: RULER_NAME, exact: true })).toBeVisible()
@@ -369,7 +368,7 @@ test.describe('Critical workflow: the Google rating goal card (round 5)', () => 
         WHERE organization_id = $1 AND property_id = $2 AND status = 'active'`,
       [seed.organizationId, propertyId],
     )
-    // manager-one sees the same check-in on the Overview before anyone answers it.
+    // manager-one sees the same check-in on the Goals page before anyone answers it.
     const oneContext = await browser.newContext({ baseURL: BASE_ORIGIN })
     const onePage = await oneContext.newPage()
     await signIn(
@@ -378,7 +377,7 @@ test.describe('Critical workflow: the Google rating goal card (round 5)', () => 
       seed.boundedManagerPassword,
       BASE_ORIGIN,
     )
-    await onePage.goto(`/properties/${propertyId}`)
+    await onePage.goto(`/properties/${propertyId}/goals`)
     await expect(
       onePage
         .getByRole('region', { name: 'Last week' })

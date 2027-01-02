@@ -2,14 +2,17 @@
 
 import { z } from 'zod/v4'
 
-import { timeRangePreset } from '../portal-results/contracts'
 export { timeRangePreset, getPortalAnalyticsDto } from '../portal-results/contracts'
 export type { TimeRangePreset } from '../portal-results/contracts'
+
+/** The two windows Overview reads: 28 whole days ending yesterday, and all of it. */
+export const overviewRange = z.enum(['28d', 'all'])
+export type OverviewRange = z.infer<typeof overviewRange>
 
 // GET dashboard data — query params
 export const getDashboardDataDto = z.object({
   propertyId: z.uuid(),
-  timeRange: timeRangePreset.default('30d'),
+  timeRange: overviewRange.default('28d'),
 })
 
 // GET Portals overview results — one Property's Portals, or, with no Property

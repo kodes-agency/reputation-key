@@ -43,11 +43,10 @@ import {
 /**
  * The reply-due fact's text colour. Direction colour comes from the text-grade
  * tokens and never carries meaning alone — the fact prints its own words beside
- * the tint. `warning` is `--warn` (`styles.css`), the same ink
- * the internal note's label and `attention-band.tsx` use: 4.69:1 on
- * `--background` and 4.97:1 on `--surface` light, 10.59:1 / 9.91:1 dark — over
- * 4.5:1 for this 13 px text. `--warn` is 4.44:1 on `--muted`, so this fact
- * must never move onto a muted fill.
+ * the tint. `warning` is `--warn` (`styles.css`), the same ink the internal
+ * note's label uses: 4.69:1 on `--background` and 4.97:1 on `--surface` light,
+ * 10.59:1 / 9.91:1 dark — over 4.5:1 for this 13 px text. `--warn` is 4.44:1 on
+ * `--muted`, so this fact must never move onto a muted fill.
  *
  * The fact is TEXT, not a chip: a `bg-*` tint behind a pill makes a fact wear a
  * control's clothes, so no background is drawn. `muted` has no entry because it is never rendered

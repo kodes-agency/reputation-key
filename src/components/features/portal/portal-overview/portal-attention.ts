@@ -209,7 +209,7 @@ const RANKS: Readonly<Record<PortalAttention['kind'], number>> = {
   issues: 6,
 }
 
-/** Issues that stop guests come before those that do not (the Overview's chip opens this order). */
+/** Issues that stop guests come first: the order Overview's portal action opens. */
 const BLOCKING_RANK = RANKS.issues + 1
 
 /** Higher needs a manager sooner. Archived is last: it is finished, not waiting. */
@@ -234,7 +234,7 @@ export function issuesTone(issues: readonly PortalIssue[]): PortalIssueSeverity 
   return issues.some((issue) => issue.severity === 'blocking') ? 'blocking' : 'notice'
 }
 
-/** How many of the Portals guests cannot use (the Overview's one portal chip). */
+/** How many of the Portals guests cannot use (the Overview's next action about portals). */
 export function countBlockedPortals(rows: readonly PortalAttentionInput[]): number {
   return rows.filter((row) => isBlocked(portalAttention(row))).length
 }

@@ -2,31 +2,63 @@
 import { test, expect } from './helpers/error-detection'
 import { waitForHydration } from './helpers/interaction'
 import { signIn } from './helpers/auth'
+import { cleanupE2eData } from './helpers/fixture-cleanup'
+import { e2eRunId } from './helpers/fixture-db'
+import { seedReviewInboxItemWithCycle } from './helpers/fixture-inbox-seeds'
+import { seedProperty, seedReview } from './helpers/fixture-seeds'
 import { openSeededProperty, SEEDED_PROPERTY_NAME } from './helpers/property'
 import { requireE2eSeedState } from './helpers/seed-state'
+
+const PREFIX = 'e2e-nav-'
 
 test.describe('Navigation', () => {
   test.beforeEach(async ({ page }) => {
     await signIn(page)
   })
 
-  test('the full review row stays reachable on a narrow phone', async ({ page }) => {
-    const { propertyId } = requireE2eSeedState()
-    await page.setViewportSize({ width: 320, height: 700 })
-    await page.goto(`/properties/${propertyId}`)
-    await waitForHydration(page)
-    const recent = page.getByRole('region', { name: 'Latest reviews' })
-    const links = recent.getByRole('link').filter({ hasNotText: 'All reviews' })
-    await expect(links.first()).toBeVisible()
-    await links.first().scrollIntoViewIfNeeded()
-    const outside = await links.evaluateAll(
-      (rows) =>
-        rows.filter((row) => {
-          const { left, right, height } = row.getBoundingClientRect()
-          return left < 0 || right > window.innerWidth || height < 44
-        }).length,
-    )
-    expect(outside).toBe(0)
+  test.describe('a review waiting for a reply', () => {
+    const cleanup = () =>
+      cleanupE2eData({
+        organizationId: requireE2eSeedState().organizationId,
+        prefix: PREFIX,
+      })
+    test.beforeEach(cleanup)
+    test.afterEach(cleanup)
+
+    test('the full review row stays reachable on a narrow phone', async ({ page }) => {
+      // The seeded property's reviews have no Inbox items, so none of them waits.
+      const { organizationId } = requireE2eSeedState()
+      const { propertyId } = await seedProperty({
+        organizationId,
+        name: `E2E Waiting Hotel ${e2eRunId}`,
+        slug: `${PREFIX}prop-${e2eRunId}`,
+      })
+      const { reviewId } = await seedReview({
+        organizationId,
+        propertyId,
+        externalId: `${PREFIX}review-${e2eRunId}`,
+        rating: 2,
+        text: 'We waited forty minutes for a second key, and nobody called to say the room was ready.',
+        reviewerName: 'E2E Waiting Reviewer With A Long Name',
+      })
+      await seedReviewInboxItemWithCycle({ organizationId, propertyId, reviewId })
+
+      await page.setViewportSize({ width: 320, height: 700 })
+      await page.goto(`/properties/${propertyId}`)
+      await waitForHydration(page)
+      const waiting = page.getByRole('region', { name: 'Waiting for a reply' })
+      const links = waiting.getByRole('link').filter({ hasNotText: 'All reviews' })
+      await expect(links).toHaveCount(1)
+      await links.first().scrollIntoViewIfNeeded()
+      const outside = await links.evaluateAll(
+        (rows) =>
+          rows.filter((row) => {
+            const { left, right, height } = row.getBoundingClientRect()
+            return left < 0 || right > window.innerWidth || height < 44
+          }).length,
+      )
+      expect(outside).toBe(0)
+    })
   })
 
   test('the phone bar keeps the property and More reaches Ratings and Portals', async ({

@@ -150,12 +150,22 @@ describe('DataTable parts', () => {
     expect(html).toContain('@4xl:table-cell @4xl:px-4 @4xl:py-3')
   })
 
-  it('has two or three tracks to stack into: a flexible first, then the rest as wide as they are', () => {
-    const row = (tracks: 2 | 3) =>
+  it('has two or four tracks to stack into: one takes the free width, the rest are as wide as they are', () => {
+    const row = (tracks: 2 | 4) =>
       inside(h(DataTableBody, null, h(DataTableRow, { tracks })))
 
     expect(row(2)).toContain('grid-cols-[minmax(0,1fr)_auto]')
-    expect(row(3)).toContain('grid-cols-[minmax(0,1fr)_auto_auto]')
+    expect(row(4)).toContain('grid-cols-[auto_minmax(0,1fr)_auto_auto]')
+  })
+
+  it('starts a menu that spans rows on the first line, not above it on a phone', () => {
+    const cell = (actions: true | 'spanning') =>
+      inside(h(DataTableBody, null, h(DataTableRow, null, h(DataTableCell, { actions }))))
+
+    expect(cell('spanning')).toContain('self-start')
+    expect(cell('spanning')).toContain('max-md:mt-0')
+    expect(cell(true)).toContain('self-center')
+    expect(cell(true)).not.toContain('max-md:mt-0')
   })
 
   it('keeps the last card its border, and drops the last row divider only as a table', () => {

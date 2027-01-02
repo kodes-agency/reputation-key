@@ -97,7 +97,7 @@ function AnalysisOff({ propertyId }: Readonly<{ propertyId: string }>) {
     <Row
       action={
         canManage ? (
-          <Button asChild className="shrink-0">
+          <Button asChild variant="outline" className="shrink-0">
             <Link to="/properties/$propertyId/settings/ai" params={{ propertyId }}>
               Turn on AI analysis
             </Link>

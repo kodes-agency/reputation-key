@@ -90,6 +90,13 @@ describe('GoalCheckIn', () => {
     expect(buttonOf(html, 'Leave it')).toContain('data-variant="outline"')
   })
 
+  it('outlines every choice where the page asks quietly', () => {
+    const html = strip({ quiet: true })
+
+    expect(buttonOf(html, 'Take it')).toContain('data-variant="outline"')
+    expect(buttonOf(html, 'Leave it')).toContain('data-variant="outline"')
+  })
+
   it('disables every choice while one is on its way, and none otherwise', () => {
     const idle = strip()
     const busy = strip({ busy: true })

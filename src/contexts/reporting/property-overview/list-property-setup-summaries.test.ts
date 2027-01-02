@@ -43,6 +43,19 @@ const FACTS: readonly PropertySetupFacts[] = [
   },
 ]
 
+const LINK_GOOGLE = {
+  key: 'google_linked',
+  status: 'pending',
+  asked: false,
+  section: 'google',
+}
+const CHOOSE_MANAGER = {
+  key: 'responsible_manager',
+  status: 'pending',
+  asked: true,
+  section: 'people',
+}
+
 function repository(facts: readonly PropertySetupFacts[] = FACTS) {
   return {
     readPropertyFacts: vi.fn(async () => null),
@@ -68,6 +81,7 @@ describe('listPropertySetupSummaries', () => {
         completedCount: 7,
         stepCount: 7,
         nextStep: null,
+        nextRequiredStep: null,
       },
       // Google, first sync, manager, voice, portal; the deferral counts as decided.
       {
@@ -75,12 +89,8 @@ describe('listPropertySetupSummaries', () => {
         attentionCount: 5,
         completedCount: 2,
         stepCount: 7,
-        nextStep: {
-          key: 'google_linked',
-          status: 'pending',
-          asked: false,
-          section: 'google',
-        },
+        nextStep: LINK_GOOGLE,
+        nextRequiredStep: LINK_GOOGLE,
       },
     ])
     expect(repo.listPropertyFacts).toHaveBeenCalledWith({
@@ -106,12 +116,8 @@ describe('listPropertySetupSummaries', () => {
         completedCount: 2,
         stepCount: 7,
         // Google is an AccountAdmin's; the first sync has no section to open.
-        nextStep: {
-          key: 'responsible_manager',
-          status: 'pending',
-          asked: true,
-          section: 'people',
-        },
+        nextStep: CHOOSE_MANAGER,
+        nextRequiredStep: CHOOSE_MANAGER,
       },
     ])
     expect(repo.listPropertyFacts).toHaveBeenCalledWith({
@@ -146,5 +152,48 @@ describe('listPropertySetupSummaries', () => {
       }),
     ).rejects.toMatchObject({ _tag: 'DashboardError', code: 'forbidden' })
     expect(repo.listPropertyFacts).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [
+      'the manager, ahead of an optional step that stands before it',
+      'AccountAdmin',
+      {
+        merchantAiState: 'disabled',
+        responsibleManagerAssigned: false,
+        replyVoiceConfigured: false,
+      },
+      { nextStep: { key: 'ai_decision' }, nextRequiredStep: CHOOSE_MANAGER },
+    ],
+    [
+      'the Google link only an account admin can make',
+      'PropertyManager',
+      { googleBindingActive: false },
+      { nextRequiredStep: { key: 'google_linked', status: 'needs_admin' } },
+    ],
+    [
+      'nothing once the required four are done',
+      'AccountAdmin',
+      { portalPublished: false },
+      { nextStep: { key: 'portal_published' }, nextRequiredStep: null },
+    ],
+    [
+      'the first sync while it runs',
+      'PropertyManager',
+      { reviewsSyncedForCurrentSource: false },
+      { nextRequiredStep: { key: 'reviews_synced', status: 'waiting' } },
+    ],
+  ] as const)('names as the required step %s', async (_what, role, missing, expected) => {
+    const repo = repository([{ ...FACTS[0]!, ...missing }])
+
+    const summaries = await listPropertySetupSummaries({ repository: repo })({
+      organizationId: ORG,
+      role,
+      accessiblePropertyIds: null,
+      ratingGoalsEnabled: false,
+    })
+
+    expect(summaries).toHaveLength(1)
+    expect(summaries[0]).toMatchObject(expected)
   })
 })

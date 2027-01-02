@@ -37,21 +37,11 @@ export type ServingVolumeRow = Readonly<{
 }>
 
 /**
- * Reply performance aggregates. `repliedCount` counts reviews with a reply on
- * Google (Google shows one, or RepKey published one), each once.
- * `avgReplyHours` is null when no replied review has a reply time.
- */
-export type ServingReplyPerformanceRow = Readonly<{
-  totalReviews: number
-  repliedCount: number
-  avgReplyHours: number | null
-}>
-
-/**
- * The Ratings page's reply figures: the same replied count as
- * `ServingReplyPerformanceRow`, and the typical (median) time. The median is
- * of replies that came at or after their review; `medianTimedCount` says how
- * many that is, and `medianReplyHours` is null when none did.
+ * The reply figures of Overview and of the Ratings page. `repliedCount` counts
+ * reviews with a reply on Google (Google shows one, or RepKey published one),
+ * each once. The typical (median) time is of replies that came at or after their
+ * review; `medianTimedCount` says how many that is, and `medianReplyHours` is null
+ * when none did.
  */
 export type ServingReplyFiguresRow = Readonly<{
   totalReviews: number
@@ -67,15 +57,6 @@ export type ServingStarDayRow = Readonly<{
   date: string
   stars: number
   count: number
-}>
-
-/** Recent review row with reply status ('published' when Google shows a reply). */
-export type ServingRecentReviewRow = Readonly<{
-  id: string
-  rating: number
-  text: string | null
-  reviewedAt: Date
-  replyStatus: string
 }>
 
 export type ReviewServingStats = Readonly<{
@@ -112,19 +93,11 @@ export type ReviewServingStats = Readonly<{
   ): Promise<readonly ServingVolumeRow[]>
 
   /**
-   * Reply rate + avg hours for a period (eligible reviews only). A reply's
-   * time is when RepKey last confirmed its reply on Google, else the time
-   * Google reports for the reply (its last edit); a replied review with
-   * neither is left out of the average only.
+   * Reply count and typical reply time for a period (eligible reviews only). A
+   * reply's time is when RepKey last confirmed its reply on Google, else the time
+   * Google reports for the reply (its last edit); a replied review with neither is
+   * left out of the typical time only.
    */
-  getReplyPerformance(
-    organizationId: OrganizationId,
-    propertyId: PropertyId,
-    startDate: Date,
-    endDate: Date,
-  ): Promise<ServingReplyPerformanceRow>
-
-  /** Reply count and typical reply time for a period (eligible reviews only). */
   getReplyFigures(
     organizationId: OrganizationId,
     propertyId: PropertyId,
@@ -148,11 +121,4 @@ export type ReviewServingStats = Readonly<{
     organizationId: OrganizationId,
     propertyId: PropertyId,
   ): Promise<string | null>
-
-  /** Last N eligible reviews with reply status (no date filter). */
-  getRecentReviews(
-    organizationId: OrganizationId,
-    propertyId: PropertyId,
-    limit: number,
-  ): Promise<readonly ServingRecentReviewRow[]>
 }>

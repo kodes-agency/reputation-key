@@ -4,7 +4,6 @@ import type {
   RatingTrendPoint,
   ReviewVolumePoint,
   ReplyPerformance,
-  RecentReview,
 } from '../domain/dashboard-types'
 import type { OrganizationId, PropertyId } from '#/shared/domain/ids'
 
@@ -30,18 +29,10 @@ export type DashboardComparisonPeriod = Readonly<{
   priorEndDate: Date
 }>
 
-/** Query for recent reviews (no date range — always last N). */
-export type DashboardRecentReviewsQuery = Readonly<{
-  organizationId: OrganizationId
-  propertyId: PropertyId
-  limit?: number
-}>
-
 export type DashboardRepository = Readonly<{
   getKPIs(input: DashboardKPIQuery): Promise<KPIs>
   getRatingDistribution(input: DashboardPeriodQuery): Promise<RatingDistribution>
   getRatingTrend(input: DashboardPeriodQuery): Promise<RatingTrendPoint[]>
   getReviewVolume(input: DashboardPeriodQuery): Promise<ReviewVolumePoint[]>
   getReplyPerformance(input: DashboardPeriodQuery): Promise<ReplyPerformance>
-  getRecentReviews(input: DashboardRecentReviewsQuery): Promise<RecentReview[]>
 }>

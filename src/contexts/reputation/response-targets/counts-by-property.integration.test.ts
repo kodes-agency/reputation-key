@@ -43,6 +43,8 @@ const PRIVATE_FEEDBACK = feedbackId('7a100000-0000-4000-8000-000000000301')
 const NOW = new Date('2026-09-03T12:00:00.000Z')
 const STARTED_AT = new Date('2026-09-03T10:00:00.000Z')
 const OVERDUE_AT = new Date('2026-09-03T11:00:00.000Z')
+const EARLIER_STARTED_AT = new Date('2026-09-03T09:00:00.000Z')
+const EARLIER_OVERDUE_AT = new Date('2026-09-03T10:00:00.000Z')
 const ACTIVE_STARTED_AT = new Date('2026-09-03T11:30:00.000Z')
 const ACTIVE_DUE_AT = new Date('2026-09-03T12:30:00.000Z')
 const COMPLETED_AT = new Date('2026-09-03T10:30:00.000Z')
@@ -326,14 +328,70 @@ describe.sequential('Google Review Response Target counts by Property (PostgreSQ
       expect(execute).toHaveBeenCalledTimes(1)
       expect(counts).toEqual(
         new Map([
-          [OVERDUE_PROPERTY, { activeCount: 1, overdueCount: 1 }],
-          [ACTIVE_PROPERTY, { activeCount: 1, overdueCount: 0 }],
-          [EMPTY_PROPERTY, { activeCount: 0, overdueCount: 0 }],
+          [
+            OVERDUE_PROPERTY,
+            { activeCount: 1, overdueCount: 1, oldestOverdueItemId: OVERDUE_ITEM },
+          ],
+          [
+            ACTIVE_PROPERTY,
+            { activeCount: 1, overdueCount: 0, oldestOverdueItemId: null },
+          ],
+          [
+            EMPTY_PROPERTY,
+            { activeCount: 0, overdueCount: 0, oldestOverdueItemId: null },
+          ],
         ]),
       )
     } finally {
       execute.mockRestore()
     }
+  })
+
+  it('names the overdue item that was due first, and the lower id when two were due together', async () => {
+    // Arrange: on the tie the higher id is written first.
+    await seedScope()
+    for (const [itemId, review, property, startAt, dueAt] of [
+      [OVERDUE_ITEM, OVERDUE_REVIEW, OVERDUE_PROPERTY, STARTED_AT, OVERDUE_AT],
+      [
+        ACTIVE_ITEM,
+        ACTIVE_REVIEW,
+        OVERDUE_PROPERTY,
+        EARLIER_STARTED_AT,
+        EARLIER_OVERDUE_AT,
+      ],
+      [COMPLETED_ITEM, COMPLETED_REVIEW, ACTIVE_PROPERTY, STARTED_AT, OVERDUE_AT],
+      [CLOSED_ITEM, CLOSED_REVIEW, ACTIVE_PROPERTY, STARTED_AT, OVERDUE_AT],
+    ] as const) {
+      await seedReviewTarget({
+        itemId,
+        reviewId: review,
+        propertyId: property,
+        eligibility: 'measured',
+        startAt,
+        dueAt,
+      })
+    }
+
+    // Act
+    const counts = await createResponseTargetStore(
+      db,
+    ).getGoogleReviewTargetCountsByProperty({
+      organizationId: ORG,
+      propertyIds: [OVERDUE_PROPERTY, ACTIVE_PROPERTY],
+      now: NOW,
+    })
+
+    // Assert
+    expect(counts.get(OVERDUE_PROPERTY)).toEqual({
+      activeCount: 2,
+      overdueCount: 2,
+      oldestOverdueItemId: ACTIVE_ITEM,
+    })
+    expect(counts.get(ACTIVE_PROPERTY)).toEqual({
+      activeCount: 2,
+      overdueCount: 2,
+      oldestOverdueItemId: CLOSED_ITEM,
+    })
   })
 
   it('Older rule: leaves an overdue older Review out of the counts, not out of the report', async () => {
@@ -363,9 +421,15 @@ describe.sequential('Google Review Response Target counts by Property (PostgreSQ
 
     await setInboxStart(pool, OVERDUE_PROPERTY, ACTIVE_STARTED_AT)
 
-    // The escalated and the urgent Review are work at any age.
+    // The escalated and the urgent Review are work at any age. The older one has
+    // the lowest id of the three, all due together, and is not the one named.
     expect(await store.getGoogleReviewTargetCountsByProperty(scope)).toEqual(
-      new Map([[OVERDUE_PROPERTY, { activeCount: 2, overdueCount: 2 }]]),
+      new Map([
+        [
+          OVERDUE_PROPERTY,
+          { activeCount: 2, overdueCount: 2, oldestOverdueItemId: ACTIVE_ITEM },
+        ],
+      ]),
     )
     expect(reportBefore).toMatchObject({ activeCount: 3, currentOverdueCount: 3 })
     expect(await store.getGoogleReviewAnalytics(scope)).toEqual(reportBefore)

@@ -1,7 +1,7 @@
 // The three places that call a portal goal behind pace must say the same thing.
 //
 // The Goals list judges one subject's month through `createGoalListProgressReader`
-// (`belowPace`). The Overview chip and the Properties list both count
+// (`belowPace`). The Daily brief on Overview and the Properties list both count
 // `goalsBehindPaceByProperty` over the running months the set-based read
 // supplies. All three rest on `goalPace`, and the small months are where its
 // guard (no pace while fewer than 5 are expected by today) decides, so this
@@ -130,7 +130,7 @@ type Verdicts = Case &
   Readonly<{
     /** The Goals list: 1 below pace, 0 keeping up, null not judged. */
     list: number | null
-    /** The Overview chip and the Properties list. */
+    /** The Daily brief on Overview and the Properties list. */
     byProperty: number
     pace: ReturnType<typeof goalPace>['state']
   }>
@@ -209,7 +209,7 @@ describe('goal pace parity', () => {
     verdicts = await everyVerdict()
   })
 
-  it('list, chip and Properties list agree on every small month', () => {
+  it('list, brief and Properties list agree on every small month', () => {
     const disagreements = verdicts.flatMap((verdict) => {
       const behind = verdict.pace === 'behind'
       const judged = behind || verdict.pace === 'on_pace'

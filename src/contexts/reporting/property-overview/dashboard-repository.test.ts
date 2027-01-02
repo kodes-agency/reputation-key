@@ -14,8 +14,7 @@ const stubReviewStats = (getPeriodStats: ReturnType<typeof vi.fn>) =>
     getRatingDistribution: vi.fn(),
     getRatingTrend: vi.fn(),
     getReviewVolume: vi.fn(),
-    getReplyPerformance: vi.fn(),
-    getRecentReviews: vi.fn(),
+    getReplyFigures: vi.fn(),
   }) as unknown as ReviewStatsPort
 
 describe('dashboardRepository (stubbed ports)', () => {

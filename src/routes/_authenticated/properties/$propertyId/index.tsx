@@ -27,19 +27,20 @@ import { portalOverviewQuery } from './portals/-portal-overview-data'
 import { OverviewRatingGoal } from './goals/-rating-goal-overview'
 import { OverviewPortalGoal } from './goals/-portal-goal-overview'
 import { useRatingGoalNotNow } from './goals/-rating-goal-not-now'
-import type { TimeRangePreset } from '#/contexts/reporting/property-overview/contracts'
+import type { OverviewRange } from '#/contexts/reporting/property-overview/contracts'
 
 /**
  * Overview has no range control and no `?range=` (redesign row 5): it reads two
  * fixed windows and shows each tile's identity beside its pulse. Two entries of
  * one read model, both cached 60 s and both primed by the loader — no new
  * contract, and the topic pages' own ranges stay separate cache entries. Only
- * the all-time read carries Google's own numbers, which have no window.
+ * the all-time read carries what has no window: Google's own numbers and the
+ * reviews waiting for a reply.
  */
-const LIFETIME: TimeRangePreset = 'all'
-const PULSE: TimeRangePreset = '30d'
+const LIFETIME: OverviewRange = 'all'
+const PULSE: OverviewRange = '28d'
 
-const overviewQuery = (propertyId: string, timeRange: TimeRangePreset) =>
+const overviewQuery = (propertyId: string, timeRange: OverviewRange) =>
   queryOptions({
     ...retainedAccess,
     queryKey: dashboardKeys.property({ propertyId, timeRange }),
@@ -138,6 +139,7 @@ function PropertyOverviewRoute() {
       // Attention is a standing count, not a windowed one — the all-time read
       // carries the same signals, so the pulse read's copy is redundant.
       signals={lifetime.data.signals}
+      awaitingReply={lifetime.data.awaitingReply}
       blockedPortals={portals.blocked}
       setupStrip={
         <PropertySetupStrip
@@ -169,13 +171,13 @@ function PropertyOverviewRoute() {
 }
 
 /**
- * How many portals guests cannot use, for the attention band, and the rating
+ * How many portals guests cannot use, for the Daily brief, and the rating
  * goal wizard's one next step: the monthly portal goal once one is live, else a
  * first Portal. A side read, never a reason to hold the page: a reader who may
  * not read portals (or whose portal read is off) is not asked, and a failed read
- * leaves the chip out rather than the page in an error; the step is then the
- * goal's card, which is never a dead end. It is the Portals page's own read, so
- * the two share one cache entry.
+ * is a note in the brief rather than an error page; the step is then the goal's
+ * card, which is never a dead end. It is the Portals page's own read, so the two
+ * share one cache entry.
  */
 function usePortalSummary(
   propertyId: string,

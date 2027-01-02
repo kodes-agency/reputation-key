@@ -47,7 +47,6 @@ function mainRows(items: readonly FleetProperty[], total: number) {
     has_more: total > 50,
     items_to_triage: '0',
     escalated: '0',
-    needs_attention: '0',
     total_attention_work: '0',
   }))
 }
@@ -88,7 +87,10 @@ const inboxTargets = {
     propertyIds: readonly ReturnType<typeof propertyId>[]
   }) =>
     new Map(
-      targetInput.propertyIds.map((id) => [id, { activeCount: 0, overdueCount: 0 }]),
+      targetInput.propertyIds.map((id) => [
+        id,
+        { activeCount: 0, overdueCount: 0, oldestOverdueItemId: null },
+      ]),
     ),
 }
 const input = {

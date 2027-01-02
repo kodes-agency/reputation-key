@@ -19,7 +19,7 @@ import type { reviewPace } from './review-pace'
 
 const config = {
   current: { label: 'Running total', color: 'var(--chart-1)' },
-  previous: { label: 'Previous 30 days', color: 'var(--chart-compared)' },
+  previous: { label: 'Previous 28 days', color: 'var(--chart-compared)' },
 } satisfies ChartConfig
 
 const short = (day: string) => formatLocalDate(day, { year: false }) ?? day
@@ -36,7 +36,7 @@ export default function ReviewPaceChart({
       <ChartFrame
         config={config}
         label="Cumulative review counts"
-        caption={`Running total · ${formatNumber(last.current)} reviews against ${formatNumber(last.previous)} in the previous 30 days (dashed)`}
+        caption={`Running total · ${formatNumber(last.current)} reviews against ${formatNumber(last.previous)} in the 28 days before (dashed)`}
         size="compact"
       >
         <LineChart data={rows} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
@@ -84,9 +84,7 @@ export default function ReviewPaceChart({
           Daily totals
         </summary>
         <Table>
-          <TableCaption>
-            Running totals by property date. The first and last days can be partial.
-          </TableCaption>
+          <TableCaption>Running totals by property date.</TableCaption>
           <TableHeader>
             <TableRow>
               <TableHead>Date</TableHead>

@@ -9,10 +9,11 @@ import {
   inboxItems,
   inboxHandlingCycleResponseTargets,
 } from '#/shared/db/schema/inbox.schema'
-import { propertyId, type PropertyId } from '#/shared/domain/ids'
+import { inboxItemId, propertyId, type PropertyId } from '#/shared/domain/ids'
 import { trace } from '#/shared/observability/trace'
 import type {
   GoogleReviewTargetAnalytics,
+  GoogleReviewTargetCounts,
   PrivateFeedbackTargetAnalytics,
   ResponseTargetStore,
   ResponseTargetWindow,
@@ -245,33 +246,29 @@ export const createResponseTargetAnalyticsStore = (db: Database): AnalyticsStore
     now,
   }) =>
     trace('inbox.responseTarget.getGoogleReviewTargetCountsByProperty', async () => {
-      const counts = new Map<
-        PropertyId,
-        Readonly<{ activeCount: number; overdueCount: number }>
-      >()
+      const counts = new Map<PropertyId, GoogleReviewTargetCounts>()
       for (const id of propertyIds) {
-        counts.set(id, { activeCount: 0, overdueCount: 0 })
+        counts.set(id, { activeCount: 0, overdueCount: 0, oldestOverdueItemId: null })
       }
       if (propertyIds.length === 0) return counts
 
+      const active = sql`target.completion_at IS NULL
+              AND item.current_cycle_number = target.cycle_number
+              AND item.status = 'open'`
+      const overdue = sql`${active}
+              AND target.due_at <= ${now}`
       const rows = await db.execute<{
         property_id: string
         active_count: number
         overdue_count: number
+        oldest_overdue_item_id: string | null
       }>(sql`
         SELECT
           target.property_id,
-          count(*) FILTER (
-            WHERE target.completion_at IS NULL
-              AND item.current_cycle_number = target.cycle_number
-              AND item.status = 'open'
-          )::integer AS active_count,
-          count(*) FILTER (
-            WHERE target.completion_at IS NULL
-              AND item.current_cycle_number = target.cycle_number
-              AND item.status = 'open'
-              AND target.due_at <= ${now}
-          )::integer AS overdue_count
+          count(*) FILTER (WHERE ${active})::integer AS active_count,
+          count(*) FILTER (WHERE ${overdue})::integer AS overdue_count,
+          (array_agg(item.id ORDER BY target.due_at, item.id)
+            FILTER (WHERE ${overdue}))[1] AS oldest_overdue_item_id
         ${targetCycles}
         WHERE target.organization_id = ${orgId}
           AND target.target_kind = 'google_review_response'
@@ -286,6 +283,10 @@ export const createResponseTargetAnalyticsStore = (db: Database): AnalyticsStore
         counts.set(propertyId(row.property_id), {
           activeCount: row.active_count,
           overdueCount: row.overdue_count,
+          oldestOverdueItemId:
+            row.oldest_overdue_item_id === null
+              ? null
+              : inboxItemId(row.oldest_overdue_item_id),
         })
       }
       return counts

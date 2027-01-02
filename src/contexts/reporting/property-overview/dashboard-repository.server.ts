@@ -9,17 +9,10 @@ import type {
   RatingTrendPoint,
   ReviewVolumePoint,
   ReplyPerformance,
-  RecentReview,
 } from '../domain/dashboard-types'
-import { toDashboardReplyStatus } from '../domain/dashboard-types'
-import { reviewId } from '#/shared/domain/ids'
 import { trace } from '#/shared/observability/trace'
 
-import {
-  computeTrend,
-  DEFAULT_RECENT_REVIEWS_LIMIT,
-  ratingComparison,
-} from '../portal-results/time-range.server'
+import { computeTrend, ratingComparison } from '../portal-results/time-range.server'
 
 /**
  * KPI assembly — the current-vs-prior composition for getKPIs.
@@ -71,25 +64,6 @@ function computeKpis(input: {
 export const createDashboardRepository = (
   reviewStats: ReviewStatsPort,
 ): DashboardRepository => ({
-  async getRecentReviews(input): Promise<RecentReview[]> {
-    return trace('dashboard.getRecentReviews', async () => {
-      const { organizationId, propertyId, limit = DEFAULT_RECENT_REVIEWS_LIMIT } = input
-
-      const rows = await reviewStats.getRecentReviews(organizationId, propertyId, limit)
-
-      return rows.map((row) => ({
-        id: reviewId(row.id),
-        rating: row.rating,
-        snippet: row.text ?? '',
-        reviewedAt: row.reviewedAt,
-        replyStatus: toDashboardReplyStatus(row.replyStatus).match(
-          (s) => s,
-          () => 'none' as const,
-        ),
-      }))
-    })
-  },
-
   async getKPIs(input): Promise<KPIs> {
     return trace('dashboard.getKPIs', async () => {
       const { organizationId, propertyId, startDate, endDate, comparisonPeriod } = input
@@ -160,17 +134,19 @@ export const createDashboardRepository = (
     return trace('dashboard.getReplyPerformance', async () => {
       const { organizationId, propertyId, startDate, endDate } = input
 
-      const { totalReviews, repliedCount, avgReplyHours } =
-        await reviewStats.getReplyPerformance(
-          organizationId,
-          propertyId,
-          startDate,
-          endDate,
-        )
+      const row = await reviewStats.getReplyFigures(
+        organizationId,
+        propertyId,
+        startDate,
+        endDate,
+      )
 
-      const replyRate = totalReviews > 0 ? (repliedCount / totalReviews) * 100 : 0
-
-      return { replyRate: Math.round(replyRate * 100) / 100, avgReplyHours }
+      return {
+        reviews: row.totalReviews,
+        replied: row.repliedCount,
+        medianReplyHours: row.medianReplyHours,
+        timedReplies: row.medianTimedCount,
+      }
     })
   },
 })

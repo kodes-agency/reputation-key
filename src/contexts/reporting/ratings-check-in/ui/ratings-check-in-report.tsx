@@ -1,6 +1,7 @@
 import { Button } from '#/components/ui/button'
 import { Link } from '@tanstack/react-router'
 import { SectionTitle } from '#/components/ui/section-title'
+import { periodLabel } from '#/components/ui/period-control-words'
 import { formatNumber } from '#/shared/format/format'
 import { ratingBandView } from './ratings-rating-view'
 import { replyBandView } from './ratings-replies-view'
@@ -65,7 +66,7 @@ function ReviewFigures({ report }: Readonly<{ report: RatingsCheckIn }>) {
         <Figure
           label="Average"
           value={rating.average ?? '–'}
-          note={rating.average === null ? 'From 5 reviews' : 'out of 5'}
+          note={rating.average === null ? 'Needs at least 5 reviews' : 'out of 5'}
         />
         <Figure
           label="Reviews"
@@ -124,21 +125,87 @@ function PrivateRatings({
   )
 }
 
+/** The windows a longer look is offered from; three months already is one. */
+const SHORT_PERIODS: readonly string[] = ['7d', '28d']
+
+/** One line in place of totals, weeks and stars that would all say nothing came. */
+function NoNewReviews({
+  report,
+  propertyId,
+}: Readonly<{ report: RatingsCheckIn; propertyId: string }>) {
+  const { key, monthInProgress } = report.period
+  return (
+    <section aria-label="New Google reviews" className="flex flex-col gap-3">
+      <p className="text-base font-semibold">
+        No new reviews in {periodLabel(key, monthInProgress)}
+      </p>
+      {SHORT_PERIODS.includes(key) && (
+        <div>
+          <Button variant="link" size="inline" touch asChild>
+            <Link
+              to="/properties/$propertyId/ratings"
+              params={{ propertyId }}
+              search={{ period: '91d', compare: 'off' }}
+              replace
+            >
+              Show last 3 months
+            </Link>
+          </Button>
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** Replies sent in the period to older reviews: the one reply figure a quiet period has. */
+function hasRepliesDue({ replies }: RatingsCheckIn): boolean {
+  if (replies.status !== 'ready') return false
+  const { onTime } = replies.current
+  return onTime.status === 'measured' && onTime.onTime + onTime.late > 0
+}
+
+function NewReviews({
+  report,
+  propertyId,
+}: Readonly<{ report: RatingsCheckIn; propertyId: string }>) {
+  // While comparing, the earlier period still has something to show beside a zero.
+  const quiet =
+    report.period.compare === 'off' && report.stars.current.every((count) => count === 0)
+  if (quiet) {
+    return (
+      <>
+        <NoNewReviews report={report} propertyId={propertyId} />
+        {hasRepliesDue(report) && (
+          <RatingsRepliesBand report={report} propertyId={propertyId} />
+        )}
+      </>
+    )
+  }
+  return (
+    <>
+      <ReviewFigures report={report} />
+      <RatingsVolumeBand report={report} />
+      <RatingsRatingBand report={report} />
+      <RatingsRepliesBand report={report} propertyId={propertyId} />
+    </>
+  )
+}
+
 export function RatingsCheckInReport({
   report,
   propertyId,
 }: Readonly<{ report: RatingsCheckIn; propertyId: string }>) {
   return (
     <div className="@container">
-      <div className="grid min-w-0 gap-6 border-t pt-5 @4xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)] @4xl:gap-8">
-        <div className="flex min-w-0 flex-col gap-5 divide-y [&>section]:pb-4">
-          <ReviewFigures report={report} />
-          <RatingsVolumeBand report={report} />
-          <RatingsRatingBand report={report} />
-          <RatingsRepliesBand report={report} propertyId={propertyId} />
-        </div>
-        <div className="flex min-w-0 flex-col gap-6 border-t pt-5 @4xl:border-t-0 @4xl:border-l @4xl:pt-0 @4xl:pl-8">
+      {/* The rating Google shows comes first, so a phone reaches it without scrolling. */}
+      <div className="grid min-w-0 gap-6 border-t pt-5 @4xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)] @4xl:grid-rows-[auto_1fr] @4xl:gap-8 @4xl:gap-y-0">
+        <div className="min-w-0 @4xl:col-start-2 @4xl:row-start-1 @4xl:border-l @4xl:pl-8">
           <RatingsShownBand report={report} />
+        </div>
+        <div className="flex min-w-0 flex-col gap-5 divide-y border-t pt-5 @4xl:col-start-1 @4xl:row-span-2 @4xl:row-start-1 @4xl:border-t-0 @4xl:pt-0 [&>section]:pb-4">
+          <NewReviews report={report} propertyId={propertyId} />
+        </div>
+        <div className="flex min-w-0 flex-col gap-6 border-t pt-5 @4xl:col-start-2 @4xl:row-start-2 @4xl:border-t-0 @4xl:border-l @4xl:pt-6 @4xl:pl-8">
           <PrivateRatings report={report} propertyId={propertyId} />
           <p className="rounded-xl bg-muted p-4 text-sm">{todaySoFarText(report)}</p>
           <AboutNumbers lines={ABOUT_LINES} />

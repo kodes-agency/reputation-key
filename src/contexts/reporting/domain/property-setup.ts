@@ -268,6 +268,24 @@ export function nextPropertySetupStep(
   )
 }
 
+/**
+ * The steps a Property needs to answer its reviews: they arrive, a reply has a
+ * language, and someone hears of each one. The others make it better.
+ */
+const REQUIRED_STEP_KEYS: ReadonlySet<PropertySetupStepKey> = new Set([
+  'google_linked',
+  'reviews_synced',
+  'reply_language',
+  'responsible_manager',
+])
+
+/** The required step to point a viewer at; `null` once only optional steps are left. */
+export function nextRequiredPropertySetupStep(
+  steps: readonly PropertySetupStep[],
+): PropertySetupStep | null {
+  return nextPropertySetupStep(steps.filter((step) => REQUIRED_STEP_KEYS.has(step.key)))
+}
+
 export function derivePropertySetup(
   facts: PropertySetupFacts,
   viewer: PropertySetupViewer,

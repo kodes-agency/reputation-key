@@ -260,9 +260,9 @@ const BAR_CLASS =
  *
  * Every colour the outline variant sets is re-set here, each against its own
  * twin, so `cn` drops the variant's: the hover moves the BORDER to full warn
- * rather than washing the fill purple (`attention-band.tsx`'s rule — on the
- * track the fill already fails 4.5:1 for warn text), and the `dark:` fills
- * would otherwise paint `bg-input/30` over the amber.
+ * rather than washing the fill purple (on the track the fill already fails
+ * 4.5:1 for warn text), and the `dark:` fills would otherwise paint
+ * `bg-input/30` over the amber.
  */
 const PRIVATE_BAR_CLASS =
   'border-dashed border-warn-line bg-warn-muted text-warn hover:border-warn hover:bg-warn-muted hover:text-warn dark:border-warn-line dark:bg-warn-muted dark:hover:bg-warn-muted'

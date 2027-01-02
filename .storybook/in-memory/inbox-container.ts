@@ -170,7 +170,12 @@ const emptyFeedbackHandlingStore: FeedbackHandlingStore = {
 const emptyResponseTargetStore: ResponseTargetStore = {
   getCycleTarget: async () => null,
   getGoogleReviewTargetCountsByProperty: async ({ propertyIds }) =>
-    new Map(propertyIds.map((id) => [id, { activeCount: 0, overdueCount: 0 }])),
+    new Map(
+      propertyIds.map((id) => [
+        id,
+        { activeCount: 0, overdueCount: 0, oldestOverdueItemId: null },
+      ]),
+    ),
   getPrivateFeedbackAnalytics: async () => ({
     targetKind: 'private_feedback_handling',
     measuredCycleCount: 0,

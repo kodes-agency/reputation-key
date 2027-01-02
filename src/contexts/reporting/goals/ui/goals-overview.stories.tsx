@@ -119,6 +119,9 @@ export const November: Story = {
     await expect(
       canvas.getAllByRole('button', { name: 'Add a portal goal' }),
     ).toHaveLength(1)
+    // The two cards stand side by side, so their links read at one size.
+    for (const link of canvas.getAllByRole('link', { name: 'View goal' }))
+      await expect(link).toHaveStyle({ fontSize: '14px' })
   },
 }
 

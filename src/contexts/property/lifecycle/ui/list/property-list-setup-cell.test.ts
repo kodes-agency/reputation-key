@@ -29,7 +29,7 @@ function render(props: Partial<Props>): string {
       setup: undefined,
       state: 'ready',
       propertyId: 'prop-1',
-      propertyName: 'Hotel Elegance',
+      propertyName: 'Hotel Elmwood',
       ...props,
     }),
   )
@@ -39,6 +39,8 @@ const STEP_IN_PROGRESS: NonNullable<Props['setup']> = {
   completedCount: 5,
   stepCount: 7,
   nextStep: { key: 'reply_voice', section: 'replies', status: 'pending', asked: false },
+  // The reply voice is optional, so no required step is left here.
+  nextRequiredStep: null,
 }
 
 describe('setup cell', () => {
@@ -68,11 +70,31 @@ describe('setup cell', () => {
 
     expect(html).toContain('truncate')
     expect(html).toContain('title="Next: Set the reply voice"')
-    expect(html).toContain('aria-label="Setup 5 of 7 at Hotel Elegance. Next:')
+    expect(html).toContain('aria-label="Setup 5 of 7 at Hotel Elmwood. Next:')
+  })
+
+  it('names the required step that is open, not the optional one before it', () => {
+    const html = render({
+      setup: {
+        ...STEP_IN_PROGRESS,
+        nextRequiredStep: {
+          key: 'responsible_manager',
+          section: 'people',
+          status: 'pending',
+          asked: true,
+        },
+      },
+    })
+
+    expect(html).toContain('5 of 7')
+    expect(html).toContain('Next: Choose who gets review alerts')
+    expect(html).not.toContain('Set the reply voice')
   })
 
   it('is one line when setup is done', () => {
-    const html = render({ setup: { ...STEP_IN_PROGRESS, nextStep: null } })
+    const html = render({
+      setup: { ...STEP_IN_PROGRESS, nextStep: null, nextRequiredStep: null },
+    })
 
     expect(html).toContain('Done')
     expect(html).not.toContain('Next:')

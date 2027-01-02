@@ -1,4 +1,4 @@
-// Count queries for the property "attention band" — what needs a manager's eye.
+// Attention counts of one Property: what needs a manager's eye on its Overview.
 // Dashboard never imports review/inbox/goal tables directly — this port is the boundary.
 
 import type { OrganizationId, PropertyId } from '#/shared/domain/ids'
@@ -8,10 +8,11 @@ export type AttentionCounts = Readonly<{
   itemsToTriage: number
   /** Included in itemsToTriage. Only exposed to readers of private feedback. */
   privateFeedback?: number
+  /** Open items whose escalation is not resolved; part of itemsToTriage. */
   escalated: number
+  /** Closed items whose escalation is still not resolved. */
+  closedEscalated: number
   goalsBehindPace: number
-  /** Distinct Inbox-source anchors plus goals behind pace. */
-  attentionWork: number
 }>
 
 /** Atomic property attention projection; overlapping reasons share one snapshot. */

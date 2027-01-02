@@ -38,9 +38,11 @@ export type PropertyAttention = Readonly<{
   total: number
   /** Replies past their due time; always part of `itemsToTriage`. */
   overdue: number
+  /** The overdue item that was due first; null when none is overdue. */
+  oldestOverdueItemId: string | null
   /** Every open inbox item — exactly the Inbox's `open` queue. */
   itemsToTriage: number
-  /** Unresolved escalations, open or closed. */
+  /** Open items whose escalation is not resolved; always part of `itemsToTriage`. */
   escalated: number
   goalsBehindPace: number
 }>
@@ -63,6 +65,8 @@ export type PropertySetupProgress = Readonly<{
   completedCount: number
   stepCount: number
   nextStep: PropertySetupStep | null
+  /** The next of the required steps; null once only optional ones are left. */
+  nextRequiredStep: PropertySetupStep | null
 }>
 
 export type PropertyListRow = Readonly<{
@@ -224,10 +228,11 @@ function compareKeys(a: SortKey, b: SortKey, dir: SortDirection): number {
   return dir === 'asc' ? a - b : b - a
 }
 
-function keyOf(row: PropertyListRow, sort: Exclude<PropertyListSort, 'name'>): SortKey {
+function keyOf(
+  row: PropertyListRow,
+  sort: Exclude<PropertyListSort, 'name' | 'attention'>,
+): SortKey {
   switch (sort) {
-    case 'attention':
-      return row.comparison?.attention.total ?? null
     case 'rating':
       return row.comparison?.google?.shows ?? null
     case 'reviews':
@@ -235,6 +240,21 @@ function keyOf(row: PropertyListRow, sort: Exclude<PropertyListSort, 'name'>): S
     case 'setup':
       return row.setup?.completedCount ?? null
   }
+}
+
+/** What makes a Property urgent, first to last: one late reply outranks any amount of work. */
+const URGENCY = ['overdue', 'escalated', 'total'] as const
+
+function compareUrgency(a: PropertyListRow, b: PropertyListRow, dir: SortDirection) {
+  for (const signal of URGENCY) {
+    const order = compareKeys(
+      a.comparison?.attention[signal] ?? null,
+      b.comparison?.attention[signal] ?? null,
+      dir,
+    )
+    if (order !== 0) return order
+  }
+  return 0
 }
 
 function byName(a: PropertyListRow, b: PropertyListRow): number {
@@ -260,7 +280,11 @@ export function sortPropertyListRows(
 ): PropertyListRow[] {
   return [...rows].sort((a, b) => {
     if (sort === 'name') return dir === 'asc' ? byName(a, b) : byName(b, a)
-    return compareKeys(keyOf(a, sort), keyOf(b, sort), dir) || tieBreak(a, b, sort)
+    const order =
+      sort === 'attention'
+        ? compareUrgency(a, b, dir)
+        : compareKeys(keyOf(a, sort), keyOf(b, sort), dir)
+    return order || tieBreak(a, b, sort)
   })
 }
 
@@ -316,14 +340,14 @@ export function summarizePropertyList(
 
 export type AttentionQualifier = Readonly<{ text: string; urgent: boolean }>
 
-/** Facts about the total, in urgency order. "To triage" is the total itself. */
+/**
+ * Facts that follow the open items, in urgency order. Late replies are not among
+ * them: they are a link of their own.
+ */
 export function attentionQualifiers(attention: PropertyAttention): AttentionQualifier[] {
   const qualifiers: AttentionQualifier[] = []
-  if (attention.overdue > 0) {
-    qualifiers.push({ text: `${attention.overdue} overdue`, urgent: true })
-  }
   if (attention.escalated > 0) {
-    qualifiers.push({ text: `${attention.escalated} escalated`, urgent: false })
+    qualifiers.push({ text: `${attention.escalated} escalated`, urgent: true })
   }
   if (attention.goalsBehindPace > 0) {
     const goals = attention.goalsBehindPace
@@ -333,16 +357,6 @@ export function attentionQualifiers(attention: PropertyAttention): AttentionQual
     })
   }
   return qualifiers
-}
-
-/** Where the count leads: the Inbox queue holding it, else the goals page. */
-export function attentionTarget(
-  attention: PropertyAttention,
-): 'open' | 'escalated' | 'goals' | null {
-  if (attention.itemsToTriage > 0) return 'open'
-  if (attention.escalated > 0) return 'escalated'
-  if (attention.goalsBehindPace > 0) return 'goals'
-  return null
 }
 
 /** What a row says about Google when it is not linked; linked says nothing. */

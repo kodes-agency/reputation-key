@@ -31,6 +31,11 @@ describe('inlineLinkClass', () => {
     expect(inlineLinkClass().split(' ')).not.toContain(target)
   })
 
+  it('takes the size of the words around it, unless it names its own', () => {
+    expect(inlineLinkClass()).not.toContain('text-sm')
+    expect(inlineLinkClass({ size: 'sm' }).split(' ')).toContain('text-sm')
+  })
+
   it('takes the caller size and spacing, and lets it win a conflict', () => {
     const classes = inlineLinkClass({ className: 'text-sm font-semibold' }).split(' ')
 

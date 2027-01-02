@@ -1,6 +1,6 @@
 // ReviewServingStats daily series (rating trend, review volume) are bucketed by
 // the PROPERTY's calendar day, the same calendar the window is opened in
-// (`resolvePropertyPeriod` -> `shiftPropertyLocalDays`) and the one Portal
+// (`resolvePropertyPeriod` -> `portalResultsWindow`) and the one Portal
 // Results use (S14-03). A review written at 18:30 on 10 Oct in Los Angeles is
 // 01:30 UTC on 11 Oct; bucketed by the UTC day it lands a day after the guest
 // wrote it, and the week and month buckets built from the series inherit it.
