@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import { eq, inArray, sql } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { createDatabase, type Database } from '#/shared/db'
-import { properties } from '#/shared/db/schema/property.schema'
 import { reviews } from '#/shared/db/schema/review.schema'
 import { withDatabaseBeforeMigration } from '#/shared/testing/database-before-migration'
 import { holdTransaction } from '#/shared/db/testing/held-transaction'
@@ -13,15 +12,11 @@ import { backfillReplyInputs } from './reply-input-maintenance.server'
 async function seedOutsideSource(db: Database, organizationId: string, now: Date) {
   const propertyId = randomUUID()
   const reviewId = randomUUID()
-  await db.insert(properties).values({
-    id: propertyId,
-    organizationId,
-    name: 'Unlisted synthetic Property',
-    slug: `unlisted-synthetic-${propertyId}`,
-    timezone: 'Europe/Sofia',
-    countryCode: 'BG',
-    sourceEpoch: 1,
-  })
+  // Plain SQL: this database is older than the newest columns in the table's schema.
+  await db.execute(sql`INSERT INTO properties
+      (id, organization_id, name, slug, timezone, country_code, source_epoch)
+    VALUES (${propertyId}, ${organizationId}, 'Unlisted synthetic Property',
+      ${`unlisted-synthetic-${propertyId}`}, 'Europe/Sofia', 'BG', 1)`)
   await db.insert(reviews).values({
     id: reviewId,
     organizationId,

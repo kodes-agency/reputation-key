@@ -306,16 +306,12 @@ export async function installAiOperationFixture(
     INSERT INTO organization (id, name, slug, "createdAt")
     VALUES (${organizationId}, 'AI operation fixture', ${organizationId}, ${now})
   `)
-  await db.insert(properties).values({
-    id: propertyId,
-    organizationId,
-    name: 'AI operation fixture property',
-    slug: `ai-operation-fixture-${propertyId.slice(0, 8)}`,
-    timezone: 'America/New_York',
-    countryCode: 'US',
-    profileVersion: 1,
-    sourceEpoch: 1,
-  })
+  // Plain SQL: a migration test runs this on a database older than the newest columns
+  // in the table's schema.
+  await db.execute(sql`INSERT INTO properties
+      (id, organization_id, name, slug, timezone, country_code, profile_version, source_epoch)
+    VALUES (${propertyId}, ${organizationId}, 'AI operation fixture property',
+      ${`ai-operation-fixture-${propertyId.slice(0, 8)}`}, 'America/New_York', 'US', 1, 1)`)
   const authorizationLineageId = randomUUID()
   await seedReplyDraftingConsent(db, {
     organizationId,
