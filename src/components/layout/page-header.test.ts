@@ -19,11 +19,11 @@ import {
   RouterContextProvider,
 } from '@tanstack/react-router'
 import { describe, expect, it } from 'vitest'
-import { PageHeader } from './page-header'
+import { PageHeader, PhoneBarContext } from './page-header'
 
 type Props = Parameters<typeof PageHeader>[0]
 
-function render(props: Props): string {
+function render(props: Props, barNamesPage = false): string {
   const router = createRouter({
     routeTree: createRootRoute(),
     history: createMemoryHistory({ initialEntries: ['/'] }),
@@ -31,7 +31,10 @@ function render(props: Props): string {
   return renderToStaticMarkup(
     createElement(RouterContextProvider, {
       router,
-      children: createElement(PageHeader, props),
+      children: createElement(PhoneBarContext, {
+        value: barNamesPage,
+        children: createElement(PageHeader, props),
+      }),
     }),
   )
 }
@@ -193,4 +196,53 @@ it('drops absent meta entries before drawing separators', () => {
   expect(render({ title: 'Guest voice', meta: ['Hotel', null, false] })).not.toContain(
     '·',
   )
+})
+
+describe('PageHeader under a phone bar that names the page', () => {
+  const h1 = (html: string) => html.match(/<h1[^>]*>/gu) ?? []
+  const root = (html: string) => /^<div class="([^"]*)"/u.exec(html)?.[1] ?? ''
+
+  it('keeps one h1 for screen readers and draws neither it nor the trail on a phone', () => {
+    const html = render(
+      {
+        title: 'Ratings',
+        breadcrumbs: [{ label: 'Properties', to: '/properties' }, { label: 'Ratings' }],
+      },
+      true,
+    )
+
+    expect(h1(html)).toHaveLength(1)
+    expect(h1(html)[0]).toContain('max-md:sr-only')
+    expect(/<nav[^>]*>/u.exec(html)?.[0]).toContain('max-md:hidden')
+  })
+
+  it('leaves no gap behind a header that holds only a title', () => {
+    expect(root(render({ title: 'Ratings' }, true))).toContain('max-md:sr-only')
+  })
+
+  it('keeps the header in the page when it says more than the title', () => {
+    const withMeta = render({ title: 'Overview', meta: ['Hotel Aurora'] }, true)
+    const withActions = render(
+      { title: 'Goals', actions: createElement('button', null, 'New goal') },
+      true,
+    )
+
+    expect(root(withMeta)).not.toContain('max-md:sr-only')
+    expect(root(withActions)).not.toContain('max-md:sr-only')
+  })
+
+  it('draws a title that says more than the bar, and still no trail', () => {
+    const html = render(
+      {
+        title: 'Pool side',
+        titleOnPhone: true,
+        breadcrumbs: [{ label: 'Portals', to: '/portals' }, { label: 'Pool side' }],
+      },
+      true,
+    )
+
+    expect(h1(html)[0]).not.toContain('max-md:sr-only')
+    expect(/<nav[^>]*>/u.exec(html)?.[0]).toContain('max-md:hidden')
+    expect(root(html)).not.toContain('max-md:sr-only')
+  })
 })

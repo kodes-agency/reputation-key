@@ -89,7 +89,7 @@ export const PRODUCT_UPDATES: readonly ProductUpdate[] = [
     audience: 'everyone',
     requires: { capability: 'staff.accounts' },
     title: 'Give each staff member their own QR code',
-    body: 'Add someone under Staff and they get a sign-in and their own code to show guests. They see their own scans and ratings, and so do you.',
+    body: 'Add someone on your Team page and they get a sign-in and their own code to show customers. They see their own scans and ratings, and so do you.',
     icon: 'QrCode',
     showMe: { to: '/properties/$propertyId/people', needsProperty: true },
   },

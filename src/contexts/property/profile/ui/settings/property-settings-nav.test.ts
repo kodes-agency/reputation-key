@@ -96,10 +96,10 @@ describe('Property settings in the workspace menu', () => {
     )
   })
 
-  it('keeps the property Team separate from the account directory and personal settings', async () => {
+  it('leaves the property Team to the main menu', async () => {
     const html = await renderAt('profile')
 
-    expect(html).toContain(`href="/properties/${PROPERTY_ID}/people"`)
+    expect(html).not.toContain(`href="/properties/${PROPERTY_ID}/people"`)
     expect(html).toContain('href="/settings/members"')
     expect(html).toContain('href="/settings/profile"')
     expect(html).toContain('Harbor')

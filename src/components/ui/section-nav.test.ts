@@ -215,6 +215,25 @@ describe('SectionNav', () => {
     })
   })
 
+  describe('as a plain list', () => {
+    const chevrons = (html: string) => html.match(/lucide-chevron-right/gu) ?? []
+
+    it('ends each row with a chevron, at the touch height, with a given summary', () => {
+      const html = nav({ frame: 'list' })
+
+      expect(tagWith(html, 'settings/profile')).toMatch(
+        /(?:^|\s|")min-h-\(--control-touch\)/u,
+      )
+      expect(html).toContain('Name, country and timezone')
+      expect(chevrons(html)).toHaveLength(ITEMS.length)
+    })
+
+    it('draws no chevron in the other frames', () => {
+      expect(chevrons(nav({ frame: 'rail' }))).toHaveLength(0)
+      expect(chevrons(nav({ frame: 'inline' }))).toHaveLength(0)
+    })
+  })
+
   describe('groups', () => {
     it('heads each named group and names its list after it', () => {
       const html = nav({

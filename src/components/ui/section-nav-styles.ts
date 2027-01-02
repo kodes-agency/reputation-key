@@ -1,16 +1,19 @@
 // The class lists of a SectionNav, per frame and per slot.
 //
 // A nav is a strip (one scrolling row) that becomes a list (a column) once its
-// container is wide enough. Tailwind finds a class only when it is written out
+// container is wide enough, or, in the `list` frame, a list at every width. Tailwind finds a class only when it is written out
 // whole, so each slot is one string: the row's classes, then each list class
 // behind the container variant.
 //
 // Frames: `rail` is a full-bleed workspace (bordered 18rem column that stays in
 // view, from an 80rem container); `inline` is a page's own content (14rem column
-// beside the content, from a 48rem container; the strip scrolls to the screen edge).
+// beside the content, from a 48rem container; the strip scrolls to the screen edge);
+// `list` (a page that is itself the list, with no content beside it and no strip).
 import { PAGE_GUTTER_BLEED_PHONE, PAGE_GUTTER_X } from '#/components/layout/page-shell'
 
-export type SectionNavFrame = 'rail' | 'inline'
+export type SectionNavFrame = 'rail' | 'inline' | 'list'
+/** The frames with content beside the nav, which a `SectionNavLayout` lays out. */
+export type SectionNavLayoutFrame = Exclude<SectionNavFrame, 'list'>
 export type SectionNavSlot =
   | 'nav'
   | 'scroller'
@@ -50,6 +53,15 @@ export const SECTION_NAV_STYLES: Readonly<Record<SectionNavFrame, FrameStyles>> 
     marker: 'flex shrink-0 items-center @3xl:hidden',
     footer: 'text-xs text-muted-foreground hidden @3xl:block',
   },
+  list: {
+    nav: 'min-w-0',
+    scroller: 'flex flex-col gap-5',
+    heading: SHARED.heading,
+    list: 'flex flex-col gap-1',
+    summary: 'flex items-center gap-1 truncate text-xs font-normal text-muted-foreground',
+    marker: 'hidden',
+    footer: 'px-3 text-xs text-muted-foreground',
+  },
 }
 
 /**
@@ -58,7 +70,7 @@ export const SECTION_NAV_STYLES: Readonly<Record<SectionNavFrame, FrameStyles>> 
  * its width. The nav's classes wait for the same width.
  */
 export const SECTION_NAV_LAYOUT: Readonly<
-  Record<SectionNavFrame, Readonly<{ outer: string; inner: string }>>
+  Record<SectionNavLayoutFrame, Readonly<{ outer: string; inner: string }>>
 > = {
   rail: {
     outer: 'flex min-h-full flex-col',
@@ -89,6 +101,7 @@ export const SECTION_NAV_ROW =
 export const SECTION_NAV_ROW_HEIGHT: Readonly<Record<SectionNavFrame, string>> = {
   rail: 'min-h-(--control-touch) min-w-(--control-touch)',
   inline: 'min-h-9 max-md:min-h-(--control-touch) max-md:min-w-(--control-touch)',
+  list: 'min-h-(--control-touch) min-w-(--control-touch)',
 }
 
 export const SECTION_NAV_ICON =

@@ -65,5 +65,5 @@ it('counts the visible Group roster in the page header after a person is removed
       removePortalMutation: action(),
     }),
   )
-  expect(header.mock.lastCall![0].meta).toContain('1 portal at Avela Resort')
+  expect(header.mock.lastCall![0].meta).toContain('1 portal')
 })

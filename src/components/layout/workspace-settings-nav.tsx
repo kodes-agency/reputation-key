@@ -1,8 +1,6 @@
 import { BackLink } from '#/components/ui/back-link'
 import { SectionNav } from '#/components/ui/section-nav'
 import type { SectionNavItem } from '#/components/ui/section-nav-types'
-import { canOpenPropertyTeam } from './manager-nav-items'
-import { useCapabilities } from '#/shared/hooks/useCapabilities'
 import { usePermissions } from '#/shared/hooks/usePermissions'
 import { useRenderedPathname } from './rendered-location'
 import {
@@ -22,12 +20,14 @@ import {
 export function WorkspaceSettingsNav({
   property,
   propertyCount,
+  list = false,
 }: Readonly<{
   property: Readonly<{ id: string; name: string }> | undefined
   propertyCount: number
+  /** The menu as a page of its own, with nothing beside it. */
+  list?: boolean
 }>) {
   const { can } = usePermissions()
-  const { has } = useCapabilities()
   const pathname = useRenderedPathname()
   const origin = appLocationStore.get(useAppLocationOwner())
   const back =
@@ -39,19 +39,31 @@ export function WorkspaceSettingsNav({
   if (property) {
     const sections = visiblePropertySettingsSections(can)
     for (const entry of propertySettingsNavItems(property.id, sections)) {
-      if (entry.key === 'people' && !canOpenPropertyTeam(can, has)) continue
       if (entry.key === 'danger' && !can('organization.update')) continue
       items.push({
         ...entry,
-        group: property.name,
+        // On the list the bar above already names the property.
+        group: list ? 'This property' : property.name,
         summary: undefined,
       })
     }
   }
   items.push(...accounts)
+  if (list) {
+    return (
+      <SectionNav
+        aria-label="Settings navigation"
+        frame="list"
+        items={items}
+        current={null}
+      />
+    )
+  }
+  // A phone moves between settings pages through the bar, so the menu is not drawn.
   return (
-    <div className="min-w-0 @3xl:self-stretch">
+    <div className="min-w-0 max-md:hidden @3xl:self-stretch">
       <BackLink
+        flush
         label="Back to app"
         to={back?.pathname ?? '/properties'}
         search={back?.search}

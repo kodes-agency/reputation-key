@@ -150,6 +150,7 @@ export function PortalGoalAveragePage(props: Props) {
       <div id={PAGE_HEADER_ID}>
         <PageHeader
           title={title}
+          titleOnPhone
           breadcrumbs={trailCrumbs('goals', { propertyId, propertyName }, title)}
           actions={actions}
         />

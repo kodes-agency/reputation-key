@@ -3,7 +3,11 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { PageShell } from '#/components/layout/page-shell'
 import { SectionNavLayout } from '#/components/ui/section-nav-layout'
 import { WorkspaceSettingsNav } from '#/components/layout/workspace-settings-nav'
-import { useWorkspaceProperty } from '#/components/layout/workspace-property'
+import {
+  isSettingsList,
+  useWorkspaceProperty,
+} from '#/components/layout/workspace-property'
+import { useRenderedPathname } from '#/components/layout/rendered-location'
 import { partitionWorkspaceProperties } from '#/contexts/property/lifecycle/ui/property-workspace'
 import { propertiesQuery } from '#/routes/-queries/route-queries'
 import { hasRole } from '#/shared/domain/roles'
@@ -14,7 +18,9 @@ export const Route = createFileRoute('/_authenticated/settings')({
 
 function SettingsLayout() {
   const { role } = Route.useRouteContext()
-  if (!hasRole(role, 'PropertyManager'))
+  const pathname = useRenderedPathname()
+  // The list is the menu itself, so none stands beside it.
+  if (!hasRole(role, 'PropertyManager') || isSettingsList(pathname))
     return (
       <PageShell tier="narrow">
         <Outlet />
@@ -32,7 +38,7 @@ function ManagerSettings() {
       <SectionNavLayout frame="inline">
         <WorkspaceSettingsNav property={property} propertyCount={properties.length} />
         <div className="min-w-0">
-          <PageShell tier="narrow">
+          <PageShell tier="narrow" align="start">
             <Outlet />
           </PageShell>
         </div>

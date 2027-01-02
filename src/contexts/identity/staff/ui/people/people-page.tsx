@@ -5,6 +5,8 @@ import { StaffAccountsProvider } from '../accounts/staff-accounts-provider'
 import { StaffAccountsList } from '../accounts/staff-accounts-list'
 import { useStaffAccounts } from '../accounts/staff-accounts-context'
 import { PageHeader } from '#/components/layout/page-header'
+import { NAV_LABEL } from '#/components/layout/nav-labels'
+import { trailCrumbs } from '#/components/layout/page-identity'
 import { PageShell } from '#/components/layout/page-shell'
 import { AddAction } from '#/components/ui/add-action'
 import { Button } from '#/components/ui/button'
@@ -28,7 +30,41 @@ export type PeoplePageProps = Readonly<{
   onInvite?: (role: BetaInteractiveRole) => void
 }>
 
+function TeamHeader({
+  propertyId,
+  propertyName,
+  allProperties,
+  onAdd,
+}: Pick<PeoplePageProps, 'propertyId' | 'propertyName' | 'allProperties'> &
+  Readonly<{ onAdd: (() => void) | undefined }>) {
+  return (
+    <PageHeader
+      title="Team"
+      breadcrumbs={trailCrumbs('property', { propertyId, propertyName }, NAV_LABEL.staff)}
+      titleAside={
+        <span className="hidden min-w-0 items-center gap-2 text-sm md:flex">
+          <Hotel aria-hidden className="size-4 shrink-0" />
+          People at {propertyName}
+        </span>
+      }
+      actions={
+        <>
+          {allProperties ? (
+            <Button asChild variant="ghost">
+              <Link to="/settings/members">
+                Team, all properties <ArrowRight aria-hidden />
+              </Link>
+            </Button>
+          ) : null}
+          {onAdd ? <AddAction onClick={onAdd}>Add person</AddAction> : null}
+        </>
+      }
+    />
+  )
+}
+
 function PeoplePageBody({
+  propertyId,
   startWithRoles = false,
   propertyName,
   managers,
@@ -66,28 +102,11 @@ function PeoplePageBody({
         />
       ) : (
         <>
-          <PageHeader
-            title="Team"
-            titleAside={
-              <span className="hidden min-w-0 items-center gap-2 text-sm md:flex">
-                <Hotel aria-hidden className="size-4 shrink-0" />
-                People at {propertyName}
-              </span>
-            }
-            actions={
-              <>
-                {allProperties ? (
-                  <Button asChild variant="ghost">
-                    <Link to="/settings/members">
-                      Team, all properties <ArrowRight aria-hidden />
-                    </Link>
-                  </Button>
-                ) : null}
-                {canAdd ? (
-                  <AddAction onClick={() => setChoosing(true)}>Add person</AddAction>
-                ) : null}
-              </>
-            }
+          <TeamHeader
+            propertyId={propertyId}
+            propertyName={propertyName}
+            allProperties={allProperties}
+            onAdd={canAdd ? () => setChoosing(true) : undefined}
           />
           {managers}
           {accounts ? (

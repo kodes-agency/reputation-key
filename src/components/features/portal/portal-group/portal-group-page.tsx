@@ -89,15 +89,13 @@ function PortalGroupPageBody(props: PortalGroupPageProps) {
     ? staffRows
     : rows.filter((row) => row.kind !== 'personal')
   const inGroup = visibleRows.filter((row) => row.group?.id === group.id)
-  const meta = [
-    'Group',
-    `${inGroup.length === 1 ? '1 portal' : `${inGroup.length} portals`} at ${propertyName}`,
-  ]
+  const meta = ['Group', inGroup.length === 1 ? '1 portal' : `${inGroup.length} portals`]
 
   return (
     <PageShell tier="dashboard">
       <PageHeader
         title={group.name}
+        titleOnPhone
         meta={meta}
         description="Shared results and goals for the portals in this group."
         breadcrumbs={trailCrumbs('portals', { propertyId, propertyName }, group.name)}

@@ -27,7 +27,8 @@ export function useViewportBelow(breakpointPx: number): boolean {
   const hint = useContext(ViewportHintContext)
   return useSyncExternalStore(
     subscribeToResize,
-    () => window.matchMedia(`(max-width: ${breakpointPx - 1}px)`).matches,
+    // In rem, as the CSS breakpoints are, so the two agree under larger text too.
+    () => window.matchMedia(`(width < ${breakpointPx / 16}rem)`).matches,
     () => isHintBelow(hint, breakpointPx),
   )
 }

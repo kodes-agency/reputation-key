@@ -58,6 +58,60 @@ test.describe('Navigation', () => {
     await expect(nav).toHaveCount(0)
   })
 
+  test('the phone bar names the page and holds the one way up', async ({ page }) => {
+    const { propertyId } = requireE2eSeedState()
+    await page.setViewportSize({ width: 390, height: 844 })
+    const bar = page.getByRole('banner')
+
+    await page.goto(`/properties/${propertyId}/ratings`)
+    await waitForHydration(page)
+    await expect(bar.getByText('Ratings', { exact: true })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'breadcrumb' })).toBeHidden()
+    await expect(page.getByRole('link', { name: /^Back to/ })).toHaveCount(0)
+
+    await page.goto(`/properties/${propertyId}/portals/look`)
+    await waitForHydration(page)
+    await expect(bar.getByRole('button', { name: 'Toggle sidebar' })).toHaveCount(0)
+    await bar.getByRole('link', { name: 'Back to portals' }).click()
+    await expect(page).toHaveURL(new RegExp(`/properties/${propertyId}/portals$`))
+    await expect(page.getByRole('heading', { level: 1, name: 'Portals' })).toBeAttached()
+  })
+
+  test('on a phone, Settings is one list that every settings page returns to', async ({
+    page,
+  }) => {
+    const { propertyId } = requireE2eSeedState()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(`/properties/${propertyId}`)
+    await waitForHydration(page)
+    await page
+      .getByRole('navigation', { name: 'Quick navigation' })
+      .getByRole('button', { name: 'More' })
+      .click()
+    await page
+      .getByRole('navigation', { name: 'Primary navigation' })
+      .getByRole('link', { name: 'Settings', exact: true })
+      .click()
+    await expect(page).toHaveURL(/\/settings$/)
+    const list = page.getByRole('navigation', { name: 'Settings navigation' })
+    for (const heading of ['This property', 'Only you', 'All properties']) {
+      await expect(list.getByText(heading, { exact: true })).toBeVisible()
+    }
+
+    await list.getByRole('link', { name: 'Replies', exact: true }).click()
+    await expect(page).toHaveURL(
+      new RegExp(`/properties/${propertyId}/settings/replies$`),
+    )
+    const bar = page.getByRole('banner')
+    await expect(bar.getByText('Replies', { exact: true })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Back to app' })).toHaveCount(0)
+    await expect(list).toBeHidden()
+
+    await bar.getByRole('link', { name: 'Back to settings' }).click()
+    await expect(page).toHaveURL(/\/settings$/)
+    await expect(list.getByText('This property', { exact: true })).toBeVisible()
+  })
+
   test('a manager can return to setup, read a guide and keep the selected property on reload', async ({
     page,
   }) => {

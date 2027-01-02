@@ -133,6 +133,8 @@ describe('Setup & guides', () => {
     expect(page).toContain('href="/properties/a/reviews?queue=reply"')
     expect(page).toContain('href="/properties/a/people"')
     expect(page).toContain('Invite teammates')
+    expect(page).toContain('Open Overview')
+    expect(page).not.toMatch(/daily brief/iu)
     expect(page).not.toContain('href="/properties/a/portals"')
     expect(page).not.toContain('href="/properties/a/settings/ai"')
   })

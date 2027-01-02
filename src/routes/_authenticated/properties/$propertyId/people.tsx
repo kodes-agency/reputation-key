@@ -47,7 +47,13 @@ import { responsibleManagersQuery } from './-settings-queries'
 
 export const Route = createFileRoute('/_authenticated/properties/$propertyId/people')({
   staticData: {
-    page: { title: 'Team', tier: 'dashboard', under: 'property', loading: 'list' },
+    page: {
+      title: 'Team',
+      tier: 'dashboard',
+      under: 'property',
+      loading: 'list',
+      headerLines: 0,
+    },
   },
   beforeLoad: async ({ context }) => {
     // Manager access remains available when the staff capability is paused.

@@ -188,9 +188,33 @@ function parentCrumbs(under: PageTrail, where: PageWhere): readonly Crumb[] {
     case 'propertySettings':
       return [...base, placeCrumb(NAV_LABEL.propertySettings, 'settings', where)]
     case 'settings':
-      // The first page of the area, not `/settings`, which only redirects there.
+      // The first page of the area. On a computer the settings menu stands beside it;
+      // the list at /settings is where the phone arrow goes.
       return [{ label: NAV_LABEL.settings, to: '/settings/profile' }]
   }
+}
+
+/** A page of the account and Organization settings. */
+export const ACCOUNT_SETTINGS_PAGE = /^\/settings\/[^/]/u
+const PROPERTY_SETTINGS_PAGE = /^\/properties\/[^/]+\/settings\/[^/]/u
+
+/**
+ * Where the one back arrow of the phone bar leads: the place above the page, the
+ * last of its trail. Null where the page is opened from the main menu.
+ */
+export function phoneBack(
+  under: PageTrail | undefined,
+  pathname: string,
+  propertyId: string | undefined,
+): Readonly<{ to: string; label: string }> | null {
+  // The trail of an account page ends on a page of the area, not on its list.
+  if (ACCOUNT_SETTINGS_PAGE.test(pathname) || PROPERTY_SETTINGS_PAGE.test(pathname)) {
+    return { to: '/settings', label: 'Back to settings' }
+  }
+  if (under === undefined || under === 'property') return null
+  const parent = parentCrumbs(under, { propertyId }).at(-1)
+  if (!parent?.to) return null
+  return { to: parent.to, label: `Back to ${parent.label.toLowerCase()}` }
 }
 
 /**

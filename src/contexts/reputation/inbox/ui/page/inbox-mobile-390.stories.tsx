@@ -20,9 +20,9 @@
 //    where `.storybook/preview.tsx`'s `mobileStaff` comes from. Probed in this
 //    runner on 2026-09-12:
 //
-//      no viewport param  → 1200 x 900,  matchMedia('(max-width: 767px)') false
-//      mobileStaff        →  390 x 844,  matchMedia('(max-width: 767px)') TRUE
-//      mobileNarrow       →  320 x 900,  matchMedia('(max-width: 767px)') TRUE
+//      no viewport param  → 1200 x 900,  matchMedia('(width < 48rem)') false
+//      mobileStaff        →  390 x 844,  matchMedia('(width < 48rem)') TRUE
+//      mobileNarrow       →  320 x 900,  matchMedia('(width < 48rem)') TRUE
 //
 //    Two consequences. `useIsMobile()` answers honestly here, so the mobile
 //    branch needs no `matchMedia` patch — the stories below take the same

@@ -118,6 +118,10 @@ describe('route permission checks', () => {
       uses: 1,
       decides: 'which settings navigation the shell draws',
     },
+    '_authenticated/settings/index.tsx': {
+      uses: 1,
+      decides: 'who has the list of settings pages, as the settings navigation does',
+    },
     '_authenticated/settings/members.tsx': {
       uses: 1,
       decides: 'which roles an inviter may assign (at or below their own)',

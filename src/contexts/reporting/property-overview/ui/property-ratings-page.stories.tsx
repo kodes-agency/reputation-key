@@ -54,6 +54,8 @@ export const CompareOff: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     expect(canvas.getByRole('heading', { name: 'Ratings', level: 1 })).toBeVisible()
+    const trail = within(canvas.getByRole('navigation', { name: 'breadcrumb' }))
+    expect(trail.getAllByRole('listitem').at(-1)).toHaveTextContent(/^Ratings$/u)
     for (const title of BAND_TITLES) {
       expect(canvas.getByRole('heading', { name: title })).toBeVisible()
     }

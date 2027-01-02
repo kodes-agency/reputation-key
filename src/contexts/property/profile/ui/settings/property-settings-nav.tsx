@@ -1,6 +1,5 @@
 import {
   Building2,
-  Users,
   Unplug,
   MessageSquareReply,
   BrainCircuit,
@@ -19,7 +18,6 @@ const SECTION_ICON = {
   google: Unplug,
   replies: MessageSquareReply,
   ai: BrainCircuit,
-  people: Users,
   targets: Timer,
   danger: Archive,
 }
@@ -29,7 +27,6 @@ const SECTION_PATH = {
   google: '/properties/$propertyId/settings/google',
   replies: '/properties/$propertyId/settings/replies',
   ai: '/properties/$propertyId/settings/ai',
-  people: '/properties/$propertyId/people',
   targets: '/properties/$propertyId/settings/targets',
   danger: '/properties/$propertyId/settings/danger',
 } as const satisfies Record<PropertySettingsSectionKey, string>

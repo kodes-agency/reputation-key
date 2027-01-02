@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { formatNumber, formatSignedPercent } from '#/shared/format/format'
 import { cn } from '#/shared/class-names/utils'
@@ -167,16 +166,6 @@ const DIRECTION_STYLE = {
   down: { Icon: ArrowDown, word: 'Down' },
 } as const
 
-/** The compared window moves to the next line whole, so a date is never split. */
-const withLabel = (text: string, label: string): ReactNode =>
-  label === '' ? (
-    text
-  ) : (
-    <>
-      {text} <span className="inline-block">{label}</span>
-    </>
-  )
-
 const inkOf = (noise: boolean, isGood: boolean): string =>
   noise ? 'text-muted-foreground' : isGood ? 'text-positive' : 'text-negative'
 
@@ -214,7 +203,13 @@ export function MetricDelta({
   if (direction === 'flat') {
     return (
       <span data-slot="metric-delta" data-direction="flat" className={className}>
-        {withLabel('No change', comparisonLabel)}
+        No change
+        {comparisonLabel === '' ? null : (
+          <>
+            {' '}
+            <span className="inline-block">{comparisonLabel}</span>
+          </>
+        )}
       </span>
     )
   }
@@ -222,21 +217,35 @@ export function MetricDelta({
   const { Icon, word } = DIRECTION_STYLE[direction]
   const ink = inkOf(noise, riseIsBad && unit !== 'time' ? !good : good)
   const showsArrow = !noise && unit !== 'time'
+  // "none in <window>" already names the window; saying it again would repeat it.
+  const label = unit === 'count' && percent === null ? '' : comparisonLabel
   return (
     <span
       data-slot="metric-delta"
       data-direction={direction}
       data-noise={noise || undefined}
-      className={cn('inline-flex items-baseline gap-1 tabular-nums', ink, className)}
+      className={cn(
+        'inline-flex flex-wrap items-baseline gap-x-1 tabular-nums',
+        ink,
+        className,
+      )}
     >
-      {showsArrow ? (
-        <Icon aria-hidden="true" className="size-3.5 shrink-0 self-center" />
-      ) : null}
-      <span>
-        {unit === 'time' ? null : <span className="sr-only">{word} </span>}
-        {/* "none in <window>" already names the window; saying it again would repeat it. */}
-        {withLabel(text, unit === 'count' && percent === null ? '' : comparisonLabel)}
+      <span className="inline-flex items-baseline gap-1">
+        {showsArrow ? (
+          <Icon aria-hidden="true" className="size-3.5 shrink-0 self-center" />
+        ) : null}
+        <span>
+          {unit === 'time' ? null : <span className="sr-only">{word} </span>}
+          {text}
+        </span>
       </span>
+      {label === '' ? null : (
+        <>
+          {' '}
+          {/* Moves to the next line whole, under the arrow, so a date is never split. */}
+          <span>{label}</span>
+        </>
+      )}
     </span>
   )
 }
