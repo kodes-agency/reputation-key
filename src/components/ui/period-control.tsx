@@ -336,7 +336,7 @@ export function CompareSwitch({
   onToggle,
 }: Readonly<{ on: boolean; isLoading: boolean; onToggle: (on: boolean) => void }>) {
   return (
-    <Label className="flex min-h-11 items-center gap-2 pr-1 text-sm font-semibold md:self-end">
+    <Label className="flex min-h-11 items-center gap-2 pr-1 text-sm font-semibold md:min-h-9 md:self-end">
       {isLoading ? SPIN : null}
       {COMPARE_SWITCH_LABEL}
       <Switch checked={on} onCheckedChange={onToggle} />

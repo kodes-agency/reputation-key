@@ -32,14 +32,27 @@ const rowOf = (canvas: ReturnType<typeof within>, name: string) => {
   return within(row)
 }
 
+/** `lower` comes after `upper`, on screen and in the order a keyboard takes. */
+function expectBelow(lower: HTMLElement, upper: HTMLElement) {
+  expect(lower.getBoundingClientRect().top).toBeGreaterThan(
+    upper.getBoundingClientRect().bottom,
+  )
+  expect(upper.compareDocumentPosition(lower)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+}
+
 export const Default: Story = {
   args: withResults,
+  parameters: { viewport: { defaultViewport: 'desktopManager' } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('region', { name: 'Results' })).toBeVisible()
     await expect(
       canvas.getByRole('table', { name: /portals at avela resort/i }),
     ).toBeVisible()
+    expectBelow(
+      canvas.getByRole('region', { name: 'Portal list' }),
+      canvas.getByRole('region', { name: 'Results' }),
+    )
   },
 }
 
@@ -61,6 +74,9 @@ export const ArchivedRowSaysViewAndKeepsTheSharePlace: Story = {
     await expect(
       archived.getByRole('link', { name: 'View Archived Lobby' }),
     ).toBeVisible()
+    await expect(
+      archived.getByRole('link', { name: 'View Archived Lobby' }).querySelector('svg'),
+    ).toHaveClass('lucide-eye')
     await expect(archived.queryByRole('link', { name: 'Edit Archived Lobby' })).toBeNull()
     await expect(archived.queryByRole('link', { name: /^Share / })).toBeNull()
     await expect(
@@ -367,5 +383,10 @@ export const Phone: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('412 scans · 4.4 ★ from 118')).toBeVisible()
     await expect(canvas.getByText('698 scans · 4.5 ★ from 209')).toBeVisible()
+    // The portals come first here, on screen and in the document.
+    expectBelow(
+      canvas.getByRole('region', { name: 'Results' }),
+      canvas.getByRole('region', { name: 'Portal list' }),
+    )
   },
 }

@@ -13,8 +13,9 @@ import { useCapabilities } from '#/shared/hooks/useCapabilities'
 //
 // Presentational: the route owns the reads and the URL; this page receives the
 // search and reports changes through `onSearchChange`. The results (the strip
-// above the table and the measure columns in it) arrive as a separate read and
-// are optional: a role that may not read results gets the list without them.
+// above the table, on a phone below it, and the measure columns in it) arrive as
+// a separate read and are optional: a role that may not read results gets the
+// list without them.
 // Groups are made in the New group dialog and managed on each group's page; the
 // head of a group in the table links there and carries the group's actions.
 import { useState, type ReactNode } from 'react'
@@ -39,6 +40,7 @@ import { PortalOverviewPager } from './portal-overview/portal-overview-pager'
 import {
   PortalOverviewResultsFooter,
   PortalOverviewResultsStrip,
+  PortalResultsAndList,
   type PortalOverviewResultsControls,
 } from './portal-overview/portal-overview-results-strip'
 import type { PortalOverviewResultsState } from './portal-overview/portal-overview-results'
@@ -126,72 +128,76 @@ function PortalListBody({
   return isEmpty ? (
     <PortalOverviewEmpty action={newPortalButton} />
   ) : (
-    <>
-      {results ? (
-        <PortalOverviewResultsStrip
-          controls={results}
-          propertyId={propertyId}
-          inboxWaiting={inboxWaiting}
-          uncounted={uncounted}
-        />
-      ) : null}
-      <section aria-label="Portal list" className="flex flex-col gap-4">
-        <PortalOverviewToolbar
-          hasGroups={hasGroups}
-          search={listSearch}
-          matched={overview.matched}
-          total={overview.total}
-          needingAttention={overview.needingAttention}
-          canSortByScans={resultsState.status !== 'off'}
-          onChange={onChange}
-        />
-        {overview.matched === 0 && overview.sections.length === 0 ? (
-          <PortalOverviewNoMatch
-            searching={(listSearch.q ?? '').trim() !== ''}
-            onClear={() => onChange({ q: undefined, show: undefined })}
+    <PortalResultsAndList
+      results={
+        results ? (
+          <PortalOverviewResultsStrip
+            controls={results}
+            propertyId={propertyId}
+            inboxWaiting={inboxWaiting}
+            uncounted={uncounted}
           />
-        ) : (
-          <>
-            <PortalOverviewTable
-              folded={folded}
-              onToggleSection={onToggleSection}
-              sections={overview.sections}
-              propertyId={propertyId}
-              propertyName={propertyName}
-              archiveMutation={archiveMutation}
-              restoreMutation={restoreMutation}
-              disableMutation={disableMutation}
-              results={resultsState}
-              busy={results?.busy}
-              groupActions={(group) => (
-                <PortalGroupMenu
-                  group={group}
-                  propertyId={propertyId}
-                  where="overview"
-                  renameMutation={renameMutation}
-                  archiveGroupMutation={archiveGroupMutation}
-                />
-              )}
-              scansOrder={
-                listSearch.sort === 'scans'
-                  ? (listSearch.dir ?? defaultSortDirection('scans'))
-                  : undefined
-              }
+        ) : null
+      }
+      list={
+        <section aria-label="Portal list" className="flex flex-col gap-4">
+          <PortalOverviewToolbar
+            hasGroups={hasGroups}
+            search={listSearch}
+            matched={overview.matched}
+            total={overview.total}
+            needingAttention={overview.needingAttention}
+            canSortByScans={resultsState.status !== 'off'}
+            onChange={onChange}
+          />
+          {overview.matched === 0 && overview.sections.length === 0 ? (
+            <PortalOverviewNoMatch
+              searching={(listSearch.q ?? '').trim() !== ''}
+              onClear={() => onChange({ q: undefined, show: undefined })}
             />
-            {/* "Showing 1–5 of 5" says nothing a short list does not already show. */}
-            {overview.lastPage > 1 || overview.total >= PORTAL_OVERVIEW_LONG_LIST ? (
-              <PortalOverviewPager
-                overview={{ ...overview, matched: overview.listed }}
-                onPage={(page) => onChange({ page })}
+          ) : (
+            <>
+              <PortalOverviewTable
+                folded={folded}
+                onToggleSection={onToggleSection}
+                sections={overview.sections}
+                propertyId={propertyId}
+                propertyName={propertyName}
+                archiveMutation={archiveMutation}
+                restoreMutation={restoreMutation}
+                disableMutation={disableMutation}
+                results={resultsState}
+                busy={results?.busy}
+                groupActions={(group) => (
+                  <PortalGroupMenu
+                    group={group}
+                    propertyId={propertyId}
+                    where="overview"
+                    renameMutation={renameMutation}
+                    archiveGroupMutation={archiveGroupMutation}
+                  />
+                )}
+                scansOrder={
+                  listSearch.sort === 'scans'
+                    ? (listSearch.dir ?? defaultSortDirection('scans'))
+                    : undefined
+                }
               />
-            ) : null}
-            {results ? (
-              <PortalOverviewResultsFooter controls={results} propertyId={propertyId} />
-            ) : null}
-          </>
-        )}
-      </section>
-    </>
+              {/* "Showing 1–5 of 5" says nothing a short list does not already show. */}
+              {overview.lastPage > 1 || overview.total >= PORTAL_OVERVIEW_LONG_LIST ? (
+                <PortalOverviewPager
+                  overview={{ ...overview, matched: overview.listed }}
+                  onPage={(page) => onChange({ page })}
+                />
+              ) : null}
+              {results ? (
+                <PortalOverviewResultsFooter controls={results} propertyId={propertyId} />
+              ) : null}
+            </>
+          )}
+        </section>
+      }
+    />
   )
 }
 

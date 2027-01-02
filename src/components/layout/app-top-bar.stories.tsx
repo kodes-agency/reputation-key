@@ -428,3 +428,20 @@ export const PhoneWithoutPropertyLine: Story = {
     expect(canvas.queryByText('All properties')).toBeNull()
   },
 }
+
+// With no property line under it, a long title takes the second line and is not cut.
+export const PhoneLongTitleAlone: Story = {
+  parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
+  args: phoneWorkspace(
+    { title: 'Import Google properties', back: { to: '/properties', label: 'Back' } },
+    null,
+  ),
+  play: async ({ canvasElement }) => {
+    const title = await within(canvasElement).findByText('Import Google properties')
+    expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth)
+    expect(title.scrollHeight).toBeLessThanOrEqual(title.clientHeight)
+    const bar = title.closest('header')?.getBoundingClientRect()
+    expect(title.getBoundingClientRect().top).toBeGreaterThanOrEqual(bar?.top ?? 0)
+    expect(title.getBoundingClientRect().bottom).toBeLessThanOrEqual(bar?.bottom ?? 0)
+  },
+}

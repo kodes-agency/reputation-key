@@ -5,8 +5,10 @@
 // choice from the shared presets (the Results page keeps its period in its
 // address, so the two are separate). There is no All Time: a lifetime figure
 // comes from the lifetime aggregate, not from readings.
+import { Fragment, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ArrowRight } from 'lucide-react'
+import { useIsMobile } from '#/components/hooks/use-mobile'
 import { buttonVariants } from '#/components/ui/button'
 import { RegionError } from '#/components/ui/region-error'
 import { RangeControl } from '#/components/ui/range-control'
@@ -146,7 +148,7 @@ export function PortalOverviewResultsStrip({
         <RegionError
           size="compact"
           message="Results couldn’t be loaded."
-          description="The portals below are unaffected."
+          description="The list of portals is unaffected."
           onRetry={onRetry}
           retrying={state.retrying === true}
         />
@@ -166,6 +168,21 @@ export function PortalOverviewResultsStrip({
       {strip ? <UncountedScansNote portals={uncounted} /> : null}
     </section>
   )
+}
+
+/**
+ * The two parts of a Portals page: the results above the list, and on a phone, where
+ * they would fill the first screen, below it. The document has the order of the screen,
+ * so a keyboard and a screen reader follow it.
+ */
+export function PortalResultsAndList({
+  results,
+  list,
+}: Readonly<{ results: ReactNode; list: ReactNode }>) {
+  const isMobile = useIsMobile()
+  const resultsPart = <Fragment key="results">{results}</Fragment>
+  const listPart = <Fragment key="list">{list}</Fragment>
+  return isMobile ? [listPart, resultsPart] : [resultsPart, listPart]
 }
 
 /** The footer line under the table: the window, the zone and the floor for an average. */

@@ -95,6 +95,21 @@ const headOf = (canvas: ReturnType<typeof within>, property: string) => {
 
 export const Default: Story = { args: withResults }
 
+/** On a phone the portals come before the Organization's results. */
+export const PortalsFirstOnAPhone: Story = {
+  args: withResults,
+  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const list = canvas.getByRole('region', { name: 'All portals, by property' })
+    const results = canvas.getByRole('region', { name: 'Results' })
+    expect(results.getBoundingClientRect().top).toBeGreaterThan(
+      list.getBoundingClientRect().bottom,
+    )
+    expect(list.compareDocumentPosition(results)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  },
+}
+
 export const SaysWhatTheOrganizationHolds: Story = {
   args: withResults,
   play: async ({ canvasElement }) => {

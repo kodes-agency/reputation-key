@@ -5,7 +5,7 @@
 // archived Portal's Edit says View, as it opens a page that cannot be changed.
 import { useState, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Pencil, QrCode } from 'lucide-react'
+import { Eye, Pencil, QrCode } from 'lucide-react'
 import { usePermissions } from '#/shared/hooks/usePermissions'
 import { useCapabilities } from '#/shared/hooks/useCapabilities'
 import { Button, buttonVariants } from '#/components/ui/button'
@@ -39,6 +39,7 @@ export function PortalRowButtons({ item, propertyId }: RowProps) {
   const params = { propertyId, portalId: row.portalId }
   // The role may update portals only while the organisation's portal writes are on.
   const { verb, canShare } = portalRowButtons(row, canEdit)
+  const VerbIcon = verb === 'View' ? Eye : Pencil
   return (
     <>
       <Button variant="outline" size="sm" asChild>
@@ -48,7 +49,7 @@ export function PortalRowButtons({ item, propertyId }: RowProps) {
           search={{ tab: 'page' }}
           aria-label={`${verb} ${row.name}`}
         >
-          <Pencil aria-hidden="true" className={classes.cardOnly} />
+          <VerbIcon aria-hidden="true" className={classes.cardOnly} />
           {verb}
         </Link>
       </Button>
