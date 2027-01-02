@@ -22,6 +22,8 @@ type PropertyRow = Omit<
   | 'googleReviewDestinationProfileVersion'
   | 'googlePrimaryCategory'
   | 'googlePrimaryCategoryUpdatedAt'
+  | 'inboxStartsAt'
+  | 'inboxHistory'
 > &
   Readonly<{
     defaultReplyLanguage?: string | null
@@ -35,6 +37,8 @@ type PropertyRow = Omit<
     googleReviewDestinationProfileVersion?: number | null
     googlePrimaryCategory?: string | null
     googlePrimaryCategoryUpdatedAt?: Date | null
+    inboxStartsAt?: Date | null
+    inboxHistory?: string | null
   }>
 type PropertyInsertRow = typeof properties.$inferInsert
 
@@ -133,6 +137,8 @@ const PROPERTY_FIELDS: { readonly [K in keyof Required<Property>]: PropertyField
   googleReviewDestination: destinationField,
   googlePrimaryCategory: nullableColumn('googlePrimaryCategory', false),
   googlePrimaryCategoryUpdatedAt: nullableColumn('googlePrimaryCategoryUpdatedAt', false),
+  inboxStartsAt: nullableColumn('inboxStartsAt', true),
+  inboxHistory: nullableColumn('inboxHistory', true),
   profileSource: column('profileSource', true),
   profileConfirmedAt: column('profileConfirmedAt', true),
   profileConfirmedBy: column('profileConfirmedBy', true),

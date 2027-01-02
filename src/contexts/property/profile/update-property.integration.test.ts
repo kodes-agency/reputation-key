@@ -448,6 +448,118 @@ describe('updateProperty', () => {
     expect(updated.googleBindingState).toBe('account_confirmation_required')
   })
 
+  describe('how far back the Inbox goes', () => {
+    const CREATED_AT = new Date('2026-08-12T12:00:00Z')
+    const LINE_30_DAYS = new Date('2026-07-13T04:00:00.000Z')
+    const imported = (overrides: Parameters<typeof build>[0] = {}) =>
+      build({
+        timezone: 'America/New_York',
+        createdAt: CREATED_AT,
+        inboxStartsAt: LINE_30_DAYS,
+        inboxHistory: null,
+        ...overrides,
+      })
+
+    it('writes the answer and the date counted from creation, moving no version or epoch', async () => {
+      const { useCase, propertyRepo } = setup()
+      const ctx = manager()
+      const prop = imported()
+      await seed(prop)
+
+      await useCase({ propertyId: prop.id, inboxHistory: '3_months' }, ctx)
+
+      await expect(
+        propertyRepo.findById(ctx.organizationId, prop.id),
+      ).resolves.toMatchObject({
+        inboxHistory: '3_months',
+        inboxStartsAt: new Date('2026-05-14T04:00:00.000Z'),
+        profileVersion: prop.profileVersion,
+        sourceEpoch: prop.sourceEpoch,
+      })
+    })
+
+    it('stores no date for all reviews', async () => {
+      const { useCase } = setup()
+      const prop = imported()
+      await seed(prop)
+
+      const updated = await useCase(
+        { propertyId: prop.id, inboxHistory: 'all' },
+        manager(),
+      )
+
+      expect(updated.inboxHistory).toBe('all')
+      expect(updated.inboxStartsAt).toBeNull()
+    })
+
+    it('records 30 days as an answer although the line is already there', async () => {
+      const { useCase, updates } = setup()
+      const prop = imported()
+      await seed(prop)
+
+      await useCase({ propertyId: prop.id, inboxHistory: '30_days' }, manager())
+
+      expect(updates.map((command) => command.patch)).toEqual([
+        { inboxHistory: '30_days', inboxStartsAt: LINE_30_DAYS, updatedAt: FIXED_TIME },
+      ])
+    })
+
+    it('writes nothing and records no fact for the same answer again', async () => {
+      const { useCase, updates } = setup()
+      const prop = imported({ inboxHistory: '12_months' })
+      await seed(prop)
+
+      await useCase({ propertyId: prop.id, inboxHistory: '12_months' }, manager())
+
+      expect(updates).toEqual([])
+      await expect(recordedUpdates()).resolves.toHaveLength(0)
+    })
+
+    it('leaves the line where it is when only the timezone is saved', async () => {
+      const { useCase } = setup()
+      const prop = imported()
+      await seed(prop)
+
+      const updated = await useCase(
+        { propertyId: prop.id, timezone: 'Europe/London' },
+        manager(),
+      )
+
+      expect(updated.inboxStartsAt).toEqual(LINE_30_DAYS)
+      expect(updated.inboxHistory).toBeNull()
+    })
+
+    it('counts in the new timezone when one save changes it with the answer', async () => {
+      const { useCase } = setup()
+      const prop = imported()
+      await seed(prop)
+
+      const updated = await useCase(
+        { propertyId: prop.id, inboxHistory: '3_months', timezone: 'Europe/London' },
+        manager(),
+      )
+
+      expect(updated.inboxStartsAt).toEqual(new Date('2026-05-13T23:00:00.000Z'))
+    })
+
+    it('refuses a role that cannot edit the Property', async () => {
+      const { useCase, updates } = setup()
+      const prop = imported()
+      await seed(prop)
+
+      await expect(
+        useCase(
+          { propertyId: prop.id, inboxHistory: 'all' },
+          buildTestAuthContext({ role: 'Member', organizationId: ORG_A }),
+        ),
+      ).rejects.toSatisfy(
+        (e: unknown) =>
+          isPropertyError(e) && (e as { code: string }).code === 'forbidden',
+      )
+      expect(updates).toEqual([])
+    })
+  })
+
   it('returns existing property unchanged when no fields are different', async () => {
     const { useCase } = setup()
     const ctx = manager()

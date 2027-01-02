@@ -126,6 +126,23 @@ describe('propertyFromRow', () => {
     expect(property.googlePrimaryCategoryUpdatedAt).toBeNull()
   })
 
+  it('maps where the Inbox starts and the answer that was given', () => {
+    const inboxStartsAt = new Date('2026-07-13T04:00:00Z')
+    const property = propertyFromRow(
+      makePropertyRow({ inboxStartsAt, inboxHistory: '30_days' }),
+    )
+
+    expect(property.inboxStartsAt).toEqual(inboxStartsAt)
+    expect(property.inboxHistory).toBe('30_days')
+  })
+
+  it('reads a row without the Inbox columns as no line and no answer', () => {
+    const property = propertyFromRow(makePropertyRow())
+
+    expect(property.inboxStartsAt).toBeNull()
+    expect(property.inboxHistory).toBeNull()
+  })
+
   it('maps a null canonical location ID correctly', () => {
     const row = makePropertyRow({ gbpLocationId: null })
     const property = propertyFromRow(row)
@@ -175,6 +192,18 @@ describe('propertyToRow', () => {
     expect(propertyToRow(makeProperty())).toMatchObject({
       googlePrimaryCategory: null,
       googlePrimaryCategoryUpdatedAt: null,
+    })
+  })
+
+  it('writes where the Inbox starts and the answer, or nulls', () => {
+    const inboxStartsAt = new Date('2026-07-13T04:00:00Z')
+
+    expect(
+      propertyToRow(makeProperty({ inboxStartsAt, inboxHistory: '3_months' })),
+    ).toMatchObject({ inboxStartsAt, inboxHistory: '3_months' })
+    expect(propertyToRow(makeProperty())).toMatchObject({
+      inboxStartsAt: null,
+      inboxHistory: null,
     })
   })
 
@@ -234,6 +263,13 @@ describe('buildPropertySetClause', () => {
     expect(
       buildPropertySetClause({ name: 'Renamed', slug: undefined, address: null }),
     ).toEqual({ name: 'Renamed', address: null })
+  })
+
+  it('writes both Inbox columns from a patch, a null line included', () => {
+    expect(buildPropertySetClause({ inboxStartsAt: null, inboxHistory: 'all' })).toEqual({
+      inboxStartsAt: null,
+      inboxHistory: 'all',
+    })
   })
 
   it('never sets identity, lifecycle or destination columns', () => {

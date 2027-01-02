@@ -69,6 +69,11 @@ export const properties = pgTable(
     }),
     // Erasure clears the request, fencing late discovery and its redelivery.
     googlePrimaryCategoryRefreshEventId: uuid('google_primary_category_refresh_event_id'),
+    // Where this Property's Inbox starts, and the answer that was given about it.
+    // A null line means every review counts as new work. A null answer means the
+    // question is not answered yet, and the line of 30 days applies.
+    inboxStartsAt: timestamp('inbox_starts_at', { withTimezone: true }),
+    inboxHistory: varchar('inbox_history', { length: 16 }),
     profileSource: varchar('profile_source', { length: 32 }).notNull().default('legacy'),
     profileConfirmedAt: timestamp('profile_confirmed_at', { withTimezone: true }),
     profileConfirmedBy: varchar('profile_confirmed_by', { length: 255 }),

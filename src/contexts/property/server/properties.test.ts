@@ -160,6 +160,24 @@ describe('updateProperty input validation', () => {
     ).toBe(true)
   })
 
+  it('accepts each answer on how far back the Inbox goes', () => {
+    for (const inboxHistory of ['30_days', '3_months', '12_months', 'all']) {
+      expect(
+        updatePropertyInputSchema.safeParse({ propertyId: 'abc-123', inboxHistory })
+          .success,
+      ).toBe(true)
+    }
+  })
+
+  it('rejects an unknown Inbox answer, and null: an answer cannot be taken back', () => {
+    for (const inboxHistory of ['6_months', null]) {
+      expect(
+        updatePropertyInputSchema.safeParse({ propertyId: 'abc-123', inboxHistory })
+          .success,
+      ).toBe(false)
+    }
+  })
+
   it('rejects inferred-looking or unsupported reply-language values', () => {
     for (const defaultReplyLanguage of ['bg', 'BG', 'xx-Latn', 'bg-Cyrl-XX']) {
       expect(
