@@ -72,3 +72,24 @@ export const DefaultLight: Story = {
   ...Default,
   parameters: { theme: 'light' },
 }
+
+/** Beside the edge of the window the explanation keeps a small gap to it. */
+export const KeepsOffTheEdge: Story = {
+  render: () => (
+    <div className="flex justify-end">
+      <Popover>
+        <ExplainTrigger aria-label="What late means">late</ExplainTrigger>
+        <PopoverContent aria-label="Late">After the reply target.</PopoverContent>
+      </Popover>
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'What late means' }))
+    const explanation = await screen.findByRole('dialog', { name: 'Late' })
+    await waitFor(() =>
+      expect(
+        window.innerWidth - explanation.getBoundingClientRect().right,
+      ).toBeGreaterThanOrEqual(7.5),
+    )
+  },
+}

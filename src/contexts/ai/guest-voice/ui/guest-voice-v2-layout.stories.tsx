@@ -202,5 +202,14 @@ export const TopicColumns: Story = {
     expect(left(badge)).toBeCloseTo(left(within(header).getByText('Assessment')), 0)
     const counts = within(row).getByText('with complaints').closest('.tabular-nums')!
     expect(left(counts)).toBeCloseTo(left(within(header).getByText('Complaints')), 0)
+
+    // One line: the picture, the name, the badge and the arrow share a middle.
+    const middle = (element: Element) => {
+      const box = element.getBoundingClientRect()
+      return box.top + box.height / 2
+    }
+    const name = within(row).getByText(topicLabel(HAMPTON_READ.everyTopic[0]!.topic))
+    for (const cell of [cells.querySelector('img')!, name, cells.querySelector('svg')!])
+      expect(Math.abs(middle(cell) - middle(badge))).toBeLessThanOrEqual(2)
   },
 }

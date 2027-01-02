@@ -236,3 +236,17 @@ export const ReadingNextRange: Story = {
     expect(focusRange(canvas)).toHaveFocus()
   },
 }
+
+/** On a phone it starts the page's first row, so its words stand on the page's edge. */
+export const HowWeCountStartsAtTheEdge: Story = {
+  args: { content: readOf(HAMPTON_READ) },
+  play: async ({ canvas }) => {
+    const button = await canvas.findByRole('button', { name: 'How we count' })
+    const words = document.createRange()
+    words.selectNodeContents(button)
+    expect(words.getBoundingClientRect().left).toBeCloseTo(
+      button.getBoundingClientRect().left,
+      0,
+    )
+  },
+}

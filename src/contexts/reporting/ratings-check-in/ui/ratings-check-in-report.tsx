@@ -110,7 +110,7 @@ function PrivateRatings({
         Only your team sees this feedback. It does not affect the Google score.
       </p>
       <div>
-        <Button variant="link" asChild>
+        <Button variant="link" size="inline" touch asChild>
           <Link
             to="/properties/$propertyId/goals"
             params={{ propertyId }}

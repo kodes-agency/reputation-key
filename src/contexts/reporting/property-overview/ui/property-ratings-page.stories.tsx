@@ -66,7 +66,10 @@ export const CompareOff: Story = {
     expect(totals.getByText('27')).toBeVisible()
     expect(totals.getByText('24 replied')).toBeVisible()
     expect(totals.getByText('17 written')).toBeVisible()
-    expect(canvas.getByRole('link', { name: 'See portal goals' })).toBeVisible()
+    const goals = canvas.getByRole('link', { name: 'See portal goals' })
+    expect(goals).toBeVisible()
+    // It stands under the text, so its words start where the text starts.
+    expect(getComputedStyle(goals).paddingLeft).toBe('0px')
     expect(canvas.getByText('Replied to 24 of 27')).toBeVisible()
     const open = canvas.getByRole('link', { name: 'Open reviews from this period' })
     const url = new URL(open.getAttribute('href') ?? '', document.baseURI)
