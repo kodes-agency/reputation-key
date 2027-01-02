@@ -125,11 +125,12 @@ export function InboxReopenDialog({
       <DialogContent showCloseButton={false} onEscapeKeyDown={guardInboxEditorEscape}>
         <DialogHeader>
           <DialogTitle>
-            {itemCount === 1 ? 'Reopen work' : `Reopen ${itemCount} items`}
+            {itemCount === 1 ? 'Open this again?' : `Open ${itemCount} items again?`}
           </DialogTitle>
           <DialogDescription>
-            Choose a neutral reason. Earlier handling decisions and timing results stay
-            unchanged.
+            {itemCount === 1
+              ? 'It goes back to your open items.'
+              : 'They go back to your open items.'}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">
@@ -147,9 +148,7 @@ export function InboxReopenDialog({
               <SelectTrigger
                 id="inbox-reopen-reason"
                 aria-label="Reason for reopening"
-                // No class: the trigger is 44 px below `md`, the Button's
-                // touch height. The bulk `Reopen` in the list wraps its toolbar
-                // button in this same dialog (`inbox-bulk-actions.tsx`).
+                className="w-full"
               >
                 <SelectValue placeholder="Choose a reason" />
               </SelectTrigger>

@@ -180,9 +180,9 @@ async function assertPropertyAcceptsPublication(
  * the next step differs. */
 const STALE_AI_DRAFT = {
   submit:
-    'This AI draft is no longer current, so RepKey will not submit it as it is. Edit it, then submit it again.',
+    'This AI draft is no longer current, so RepKey will not send it as it is. Edit it, then send it again.',
   approve:
-    'This AI draft is no longer current, so RepKey will not publish it as it is. Reject it so it can be edited and submitted again.',
+    'This AI draft is no longer current, so RepKey will not publish it as it is. Reject it so it can be edited and sent again.',
   restore: STALE_AI_RESTORE,
 } as const
 

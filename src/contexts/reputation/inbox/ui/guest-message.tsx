@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { UserRound } from 'lucide-react'
+import { ChevronRight, UserRound } from 'lucide-react'
 import { StarRating } from '#/components/ui/star-rating'
 import {
   TimelineConnector,
@@ -143,7 +143,7 @@ function GuestNode({
   children,
 }: Readonly<{ indicator: ReactNode; children: ReactNode }>): ReactNode {
   return (
-    <TimelineItem className="pb-5">
+    <TimelineItem rail="none-below-md" className="pb-5">
       {indicator}
       <TimelineConnector />
       <TimelineContent>{children}</TimelineContent>
@@ -272,8 +272,13 @@ function ReviewDisclosure({
   evidence: ReviewEvidence | null
 }>): ReactNode {
   return (
-    <details className="w-fit max-w-full text-muted-foreground">
-      <summary className="flex min-h-9 cursor-pointer max-md:min-h-11 items-center text-sm font-medium focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1 focus-visible:outline-ring">
+    <details className="group w-fit max-w-full text-muted-foreground">
+      <summary className="flex min-h-9 cursor-pointer max-md:min-h-11 items-center gap-1 text-sm font-medium text-link focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1 focus-visible:outline-ring">
+        {/* `flex` drops the native marker, so the row draws its own. */}
+        <ChevronRight
+          aria-hidden="true"
+          className="size-4 shrink-0 group-open:rotate-90"
+        />
         {disclosure.label}
       </summary>
       <p
@@ -336,7 +341,7 @@ type Props = Readonly<{
   item: InboxItem
   detail: InboxItemDetailResult | null
   reviewReplyLanguage?: string | null
-  /** "Not right?": absent where the Inbox offers no corrections. */
+  /** "Correct topics": absent where the Inbox offers no corrections. */
   correctReviewMention?: InboxServerFns['correctReviewMention']
 }>
 

@@ -510,7 +510,7 @@ describe('submitReply', () => {
       ).rejects.toMatchObject({
         code: 'invalid_transition',
         _tag: 'ReviewError',
-        message: 'Only a draft can be submitted for approval',
+        message: 'Only a draft can be sent for approval',
       })
       expect(deps.replyRepo.conditionalUpdate).not.toHaveBeenCalled()
       expect(deps.outbox.facts).toHaveLength(0)

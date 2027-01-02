@@ -108,11 +108,11 @@ const mayBeTriedAgainNowOrOnProof = (reply: ReplyCommandSubject): boolean =>
   isAtCommandStart('retry_publication', reply)
 
 const REPLY_KEPT_WITH_ITS_RECORD =
-  'This reply was confirmed for publishing before, so RepKey keeps it with its publication record. Edit it and submit it again, or leave it as a draft.'
+  'This reply was confirmed for publishing before, so RepKey keeps it with its publication record. Edit it and send it again, or leave it as a draft.'
 
 const REPLY_COMMAND_REFUSALS: Readonly<Record<ReplyCommand, string>> = {
   save_draft: 'Only a draft or a rejected reply can be edited',
-  submit: 'Only a draft can be submitted for approval',
+  submit: 'Only a draft can be sent for approval',
   approve: 'Only a reply that is waiting for approval can be confirmed and published',
   reject: 'Only a reply that is waiting for approval can be rejected',
   retry_publication: 'Only a reply that failed to publish can be sent again',

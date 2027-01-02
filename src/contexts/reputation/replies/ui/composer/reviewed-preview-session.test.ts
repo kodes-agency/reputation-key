@@ -92,19 +92,20 @@ function testSession(ordinary = false) {
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 describe('one preview per reviewed draft intent', () => {
-  it('requires a new full dwell after a visible written notice is hidden', async () => {
+  it('requires a new full two seconds after the reply box is closed', async () => {
     const h = testSession()
     h.session.observe(editorRead(), true)
-    h.session.setDraftNoticeVisibility(() => true)
+    h.session.setReplyOpen(true)
     await vi.advanceTimersByTimeAsync(1500)
-    h.session.setDraftNoticeVisibility(null)
+    h.session.setReplyOpen(false)
     await vi.advanceTimersByTimeAsync(2000)
     expect(h.calls).toEqual([])
 
-    h.session.setDraftNoticeVisibility(() => true)
+    h.session.setReplyOpen(true)
     await vi.advanceTimersByTimeAsync(1999)
     expect(h.calls).toEqual([])
     await vi.advanceTimersByTimeAsync(1)
+    expect(h.calls).toHaveLength(1)
     expect(h.calls[0]).toMatchObject({ preparation: 'automatic', kind: 'start' })
   })
 
@@ -118,28 +119,16 @@ describe('one preview per reviewed draft intent', () => {
     },
   )
 
-  it('only prepares a written reply while its notice is visible', async () => {
+  it('never prepares a written reply while the reply box is closed', async () => {
     const h = testSession()
     h.session.observe(editorRead(), true)
     await vi.advanceTimersByTimeAsync(2000)
     expect(h.calls).toEqual([])
-
-    let visible = true
-    h.session.setDraftNoticeVisibility(() => visible)
-    await vi.advanceTimersByTimeAsync(1999)
-    visible = false
-    await vi.advanceTimersByTimeAsync(1)
-    expect(h.calls).toEqual([])
-
-    visible = true
-    h.session.setDraftNoticeVisibility(() => visible)
-    await vi.advanceTimersByTimeAsync(2000)
-    expect(h.calls[0]).toMatchObject({ preparation: 'automatic', kind: 'start' })
   })
 
   it('prepares after two seconds, promotes once, and counts the visible suggestion only once', async () => {
     const h = testSession()
-    h.session.setDraftNoticeVisibility(() => true)
+    h.session.setReplyOpen(true)
     h.session.observe(editorRead(), true)
     await vi.advanceTimersByTimeAsync(1999)
     expect(h.calls).toEqual([])

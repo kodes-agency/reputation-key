@@ -835,7 +835,7 @@ export const PreserveTypingAfterGuestEdit: Story = scenarioStory(
     )
     await canvas.findByText(/These words are for review only/)
     expect(reply).toHaveValue(text)
-    expect(canvas.getByRole('button', { name: /Submit for approval/ })).toBeDisabled()
+    expect(canvas.getByRole('button', { name: /Send for approval/ })).toBeDisabled()
     scenario.revoke()
     expect((await refresh(scenario, PRAISED)).errorCode).toBe('forbidden')
     await waitFor(() => expect(reply).not.toBeInTheDocument())

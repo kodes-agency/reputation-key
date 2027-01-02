@@ -227,7 +227,7 @@ describe('reply autosave coordinator', () => {
 
     expect(observed.map((state) => state.status)).toEqual(['pending', 'saving', 'error'])
     expect(observed.at(-1)?.error).toBe(
-      'Draft could not be saved. Retry before submitting.',
+      'Draft could not be saved. Try saving again before sending.',
     )
 
     await coordinator.retry()

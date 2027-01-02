@@ -258,7 +258,7 @@ async function confirmIn(
 }
 
 const confirmAndPublish = (canvasElement: HTMLElement): Promise<HTMLElement> =>
-  confirmIn(canvasElement, 'Confirm & publish', 'Confirm & publish')
+  confirmIn(canvasElement, 'Review & publish', 'Confirm & publish')
 
 export const ReviewTheReplacementBeforePublishing: Story = {
   beforeEach: () => {
@@ -281,7 +281,7 @@ export const ReviewTheReplacementBeforePublishing: Story = {
     await findReplyMessage(canvasElement)
     const dialog = await openConfirmation(
       canvasElement,
-      'Confirm & publish',
+      'Review & publish',
       /replace the live reply on Google/i,
     )
     expect(within(dialog).getByText(AWAITING_APPROVAL.text)).toBeVisible()
@@ -329,7 +329,7 @@ export const ARefusedConfirmationIsStillSaidAfterTheReRead: Story = {
     await dismiss(dialog, 'Keep reviewing')
     expect(await message.findByText(REPLY_CHIP_WORDS.rejected)).toBeVisible()
     expect(message.getByText(REJECTION_REASON)).toBeVisible()
-    expect(message.queryByRole('button', { name: 'Confirm & publish' })).toBeNull()
+    expect(message.queryByRole('button', { name: 'Review & publish' })).toBeNull()
   },
 }
 
@@ -470,6 +470,6 @@ export const AConfirmationThatGoesThroughLetsThePaneFollow: Story = {
 
     await expectNoDialog()
     expect(await message.findByText(REPLY_CHIP_WORDS.waitingForGoogle)).toBeVisible()
-    expect(message.queryByRole('button', { name: 'Confirm & publish' })).toBeNull()
+    expect(message.queryByRole('button', { name: 'Review & publish' })).toBeNull()
   },
 }

@@ -552,7 +552,7 @@ test.describe('Critical workflow: Inbox handling cycle journeys', () => {
     // (role `menuitem`, not `option`) — see inbox-triage.spec.ts.
     await page.getByRole('button', { name: 'Work status' }).click()
     await page.getByRole('menuitem', { name: 'Reopen' }).click()
-    await expect(page.getByRole('dialog').getByText('Reopen work')).toBeVisible()
+    await expect(page.getByRole('dialog').getByText('Open this again?')).toBeVisible()
     await page.getByRole('combobox', { name: 'Reason for reopening' }).click()
     await page.getByRole('option', { name: 'Other', exact: true }).click()
     await page

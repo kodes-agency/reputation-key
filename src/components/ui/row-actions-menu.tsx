@@ -2,6 +2,8 @@
 //
 // - The trigger is a ghost `IconButton` named "More actions for {name}" with no
 //   tooltip, because the menu it opens says what it is.
+// - `triggerLabel` swaps the glyph for a word, for a menu that stands in a tool
+//   row among worded buttons. The accessible name follows the same rule.
 // - `destructive` marks an action the person cannot take back; `opensDialog` one
 //   that asks for more first, which ends its label in an ellipsis. A link item
 //   (`asChild`) spells its own ellipsis.
@@ -17,9 +19,10 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  MENU_COLLISION_PADDING_PX,
 } from '#/components/ui/dropdown-menu'
 import { IconButton, type IconButtonProps } from '#/components/ui/icon-button'
-import { Spinner } from '#/components/ui/button'
+import { Button, Spinner } from '#/components/ui/button'
 import { cn } from '#/shared/class-names/utils'
 
 const ELLIPSIS = '…'
@@ -53,6 +56,8 @@ type Props = TriggerProps &
     /** `ghost` in a row; `outline` when the menu sits among outline controls. */
     variant?: 'ghost' | 'outline'
     size?: keyof typeof TRIGGER_SIZE
+    /** A worded trigger (a text Button) in place of the three dots. */
+    triggerLabel?: string
     width?: keyof typeof CONTENT_WIDTH
     /** Runs after the menu has closed, to hand focus to something it opened. */
     onCloseAutoFocus?: ComponentProps<typeof DropdownMenuContent>['onCloseAutoFocus']
@@ -70,6 +75,7 @@ export function RowActionsMenu({
   name,
   variant = 'ghost',
   size = 'default',
+  triggerLabel,
   width = 'default',
   onCloseAutoFocus,
   open,
@@ -82,19 +88,33 @@ export function RowActionsMenu({
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       {/* The trigger is told it is disabled too: Radix opens on pointer down, which a disabled button can still receive. */}
       <DropdownMenuTrigger asChild disabled={trigger.disabled}>
-        <IconButton
-          {...trigger}
-          {...TRIGGER_SIZE[size]}
-          variant={variant}
-          tooltip={false}
-          label={rowActionsLabel(name)}
-          className={cn(variant === 'ghost' && 'text-muted-foreground', className)}
-        >
-          <Ellipsis aria-hidden="true" />
-        </IconButton>
+        {triggerLabel === undefined ? (
+          <IconButton
+            {...trigger}
+            {...TRIGGER_SIZE[size]}
+            variant={variant}
+            tooltip={false}
+            label={rowActionsLabel(name)}
+            className={cn(variant === 'ghost' && 'text-muted-foreground', className)}
+          >
+            <Ellipsis aria-hidden="true" />
+          </IconButton>
+        ) : (
+          <Button
+            {...trigger}
+            type="button"
+            size="sm"
+            variant={variant}
+            aria-label={rowActionsLabel(name)}
+            className={cn(variant === 'ghost' && 'text-muted-foreground', className)}
+          >
+            {triggerLabel}
+          </Button>
+        )}
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
+        collisionPadding={MENU_COLLISION_PADDING_PX}
         onCloseAutoFocus={onCloseAutoFocus}
         className={CONTENT_WIDTH[width]}
       >

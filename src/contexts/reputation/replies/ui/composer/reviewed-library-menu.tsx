@@ -6,19 +6,16 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
-import { ChevronDown, ShieldCheck } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { ConfirmationDialog } from '#/components/ui/confirmation-dialog'
 import {
-  DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSegment,
   DropdownMenuSegmentedGroup,
-  DropdownMenuTrigger,
 } from '#/components/ui/dropdown-menu'
+import { cn } from '#/shared/class-names/utils'
 import type { ReplyLanguageChoices } from '#/contexts/reputation/replies/ui/use-reply-composer'
 import type { ReplyTemplateLanguageTarget } from '../../../library/contracts'
 import {
@@ -28,9 +25,7 @@ import {
   templateLanguageOptions,
 } from './reply-assist-language'
 import {
-  ASSIST_LABEL_CLASS,
   AssistSectionLabel,
-  MENU_COLLISION_PADDING_PX,
   PropertyLanguageMissingItem,
 } from './reply-assist-menu-parts'
 import {
@@ -95,8 +90,14 @@ function useLibrary(props: ReviewedLibraryMenuProps, loaded: () => void) {
 
 function TemplateLanguages({
   choices,
+  disabled,
   onSwitch,
-}: Readonly<{ choices: ReplyLanguageChoices; onSwitch: (tag: string) => void }>) {
+}: Readonly<{
+  choices: ReplyLanguageChoices
+  /** A switch supersedes a running draft, so it waits like the templates below. */
+  disabled: boolean
+  onSwitch: (tag: string) => void
+}>) {
   const labelId = useId()
   const entries = replyLanguageMenuEntries(
     templateLanguageOptions(choices.options, choices.isReviewLanguageRecorded),
@@ -115,7 +116,7 @@ function TemplateLanguages({
           <DropdownMenuSegment
             key={entry.tag}
             value={entry.tag}
-            disabled={entry.disabledReason !== null}
+            disabled={disabled || entry.disabledReason !== null}
             aria-label={replyLanguageEntryText(entry)}
             // The point of switching is to watch the list re-scope.
             onSelect={(event) => event.preventDefault()}
@@ -156,7 +157,7 @@ function PreviewBody({
       </section>
       {value.unfinished.length > 0 && (
         <Alert variant="warning">
-          <AlertTitle wrap>Fill these in before you submit</AlertTitle>
+          <AlertTitle wrap>Fill these in before you send</AlertTitle>
           <AlertDescription>
             <ul className="list-disc pl-4">
               {value.unfinished.map((field) => (
@@ -186,17 +187,42 @@ function PreviewBody({
 }
 
 /**
- * `Template ▾` for the reviewed editor (property-reply-voice, D: "Review the
- * wording before saving"). Opening the menu lists the library for the current
- * target; choosing a template saves earlier typing, freezes the displayed base
- * and reads the strict `preview_library` wording. Nothing is written until the
- * manager confirms the exact words shown, and then `editor.load` runs once.
- * Cancelling, typing, a target change or a new base drops the preview.
+ * One region, always mounted, so each message is also announced. The menu has closed on
+ * the chosen template, so its loading and its failure are in view here; the other
+ * messages repeat what the page already shows.
  */
-export function ReviewedLibraryMenu(props: ReviewedLibraryMenuProps) {
+function LibraryStatusLine({ view }: { view: ReturnType<typeof useLibrary>['view'] }) {
+  // The editor's own notice says what became of a load, and what to do about it.
+  const failed = view.problem !== null && view.problem !== LIBRARY_WORDS.notLoaded
+  const isInView = failed || view.phase.kind === 'previewing'
+  return (
+    <p
+      role="status"
+      className={cn(
+        isInView ? 'basis-full px-1.5 text-xs' : 'sr-only',
+        failed ? 'text-negative' : 'text-muted-foreground',
+      )}
+    >
+      {view.status ?? ''}
+    </p>
+  )
+}
+
+/**
+ * The reviewed editor's templates in the reply's More menu (property-reply-voice,
+ * D: "Review the wording before saving"). Opening the menu lists the library for
+ * the current target; choosing a template saves earlier typing, freezes the
+ * displayed base and reads the strict `preview_library` wording. Nothing is
+ * written until the manager confirms the exact words shown, and then
+ * `editor.load` runs once. Cancelling, typing, a target change or a new base
+ * drops the preview.
+ *
+ * `items` go inside the menu; `outside` is the confirmation and the status line,
+ * which must stay when the menu closes.
+ */
+export function useReviewedLibraryMenu(props: ReviewedLibraryMenuProps) {
   const listLabelId = useId()
   const pendingFocus = useRef(false)
-  const [open, setOpen] = useState(false)
   const { library, view } = useLibrary(props, () => {
     pendingFocus.current = true
   })
@@ -208,68 +234,47 @@ export function ReviewedLibraryMenu(props: ReviewedLibraryMenuProps) {
   const { phase } = view
   const working = phase.kind === 'previewing' || phase.kind === 'loading'
   const shown = phase.kind === 'confirm' || phase.kind === 'loading' ? phase : null
+  const disabled = props.disabled || working
   const emptyRow = view.listing
     ? LIBRARY_WORDS.listing
     : (view.problem ?? list?.unavailableReason ?? 'No library templates for this review')
 
-  const changeOpen = (next: boolean) => {
-    setOpen(next)
-    if (next) void library.openMenu(target)
-  }
-
-  return (
+  const items = (
     <>
-      <DropdownMenu open={open} onOpenChange={changeOpen}>
-        <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            iconBelow="md"
-            disabled={props.disabled || working}
-            aria-label="Choose a reply template"
+      <TemplateLanguages
+        choices={languageChoices}
+        disabled={disabled}
+        onSwitch={(tag) =>
+          void library.openMenu(languageChoices.updateLanguage(tag).target)
+        }
+      />
+      {!hasPropertyDefaultOption(languageChoices.options) && (
+        <PropertyLanguageMissingItem
+          propertyId={state.base.screen.propertyId}
+          reviewLanguageReadiness={props.reviewLanguageReadiness}
+          isAutoDetecting={languageChoices.isAutoDetecting}
+        />
+      )}
+      <DropdownMenuGroup aria-labelledby={listLabelId}>
+        <AssistSectionLabel id={listLabelId}>{listName}</AssistSectionLabel>
+        {templates.map((template) => (
+          <DropdownMenuItem
+            key={template.id}
+            disabled={disabled}
+            onSelect={() => void library.choose(template.id, template.title, target)}
           >
-            <ShieldCheck aria-hidden="true" />
-            <span className={ASSIST_LABEL_CLASS}>
-              {working ? 'Loading…' : 'Template'}
-            </span>
-            <ChevronDown aria-hidden="true" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="start"
-          collisionPadding={MENU_COLLISION_PADDING_PX}
-          className="w-72 max-w-[calc(100vw-1rem)]"
-        >
-          <TemplateLanguages
-            choices={languageChoices}
-            onSwitch={(tag) =>
-              void library.openMenu(languageChoices.updateLanguage(tag).target)
-            }
-          />
-          {!hasPropertyDefaultOption(languageChoices.options) && (
-            <PropertyLanguageMissingItem
-              propertyId={state.base.screen.propertyId}
-              reviewLanguageReadiness={props.reviewLanguageReadiness}
-              isAutoDetecting={languageChoices.isAutoDetecting}
-            />
-          )}
-          <DropdownMenuGroup aria-labelledby={listLabelId}>
-            <AssistSectionLabel id={listLabelId}>{listName}</AssistSectionLabel>
-            {templates.map((template) => (
-              <DropdownMenuItem
-                key={template.id}
-                onSelect={() => void library.choose(template.id, template.title, target)}
-              >
-                {template.title}
-              </DropdownMenuItem>
-            ))}
-            {templates.length === 0 && (
-              <DropdownMenuItem disabled>{emptyRow}</DropdownMenuItem>
-            )}
-          </DropdownMenuGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
+            {template.title}
+          </DropdownMenuItem>
+        ))}
+        {templates.length === 0 && (
+          <DropdownMenuItem disabled>{emptyRow}</DropdownMenuItem>
+        )}
+      </DropdownMenuGroup>
+    </>
+  )
+
+  const outside = (
+    <>
       <ConfirmationDialog
         open={shown !== null}
         onOpenChange={(next) => {
@@ -295,9 +300,9 @@ export function ReviewedLibraryMenu(props: ReviewedLibraryMenuProps) {
       >
         {shown && <PreviewBody phase={shown} library={library} />}
       </ConfirmationDialog>
-      <span role="status" className="sr-only">
-        {view.status ?? ''}
-      </span>
+      <LibraryStatusLine view={view} />
     </>
   )
+
+  return { items, outside, openList: () => void library.openMenu(target) }
 }

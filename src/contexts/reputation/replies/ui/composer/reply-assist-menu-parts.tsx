@@ -17,29 +17,6 @@ import type { ReplyLanguageChoices } from '#/contexts/reputation/replies/ui/use-
  */
 
 /**
- * A split button's word, hidden below `md` (row 20: on a phone the two assist
- * controls are 36 px glyph squares — sparkle, shield — because the language
- * now lives inside their menus and nothing else in the dock's foot needs the
- * room). `sr-only`, not `hidden` and not an `aria-label`: the word stays the
- * accessible name at every width, and it stays the SAME word the button
- * prints. An `aria-label="Draft with AI"` would override the visible
- * `Drafting…` while a draft is generating, and a screen reader would announce
- * an action the button is not offering. `inbox-owner-control.tsx` collapses its
- * trigger the same way.
- */
-export const ASSIST_LABEL_CLASS = 'max-md:sr-only'
-
-/**
- * Both menus are 288 px (`w-72`) and open from the start edge of a trigger that
- * can sit near the right edge of a phone. Radix's default collision padding is
- * 0, so the menu was measured flush with the viewport — right edge 390 of 390
- * in Chromium at 390 px — its border on the glass. 8 px keeps a visible gutter,
- * and `max-w-[calc(100vw-1rem)]` on the content is the same 8 px either side,
- * so a 320 px phone (288 + 16 = 304) still fits without clipping.
- */
-export const MENU_COLLISION_PADDING_PX = 8
-
-/**
  * A section heading inside a menu (`Tone`, `Write in`, `Templates in`) — the
  * canvas's `.msec`: 11 px, medium, tracked caps, tertiary ink. It is text, not
  * an item, so it takes no role of its own; the `DropdownMenuGroup` it heads

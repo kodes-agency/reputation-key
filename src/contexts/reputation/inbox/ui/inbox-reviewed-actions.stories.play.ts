@@ -165,7 +165,7 @@ export function reviewedActionStory<A, D>(
         await advance()
         const field = await canvas.findByRole('textbox', { name: 'Public reply' })
         expect(field).toHaveValue(original)
-        const submit = canvas.getByRole('button', { name: 'Submit for approval' })
+        const submit = canvas.getByRole('button', { name: 'Send for approval' })
         if (test === 'stale') {
           expect(submit).toBeDisabled()
           expect(submitted).toEqual([])
@@ -184,8 +184,8 @@ export function reviewedActionStory<A, D>(
         await waitFor(() => expect(issued).toEqual([{ data: proof }]))
         return
       }
-      const name = test === 'return' ? 'Return to draft' : 'Confirm & publish'
-      await click(name)
+      const returning = test === 'return'
+      await click(returning ? 'Return to draft' : 'Review & publish')
       const dialog = await within(document.body).findByRole('alertdialog')
       if (test === 'edit') {
         await advance()
@@ -196,6 +196,7 @@ export function reviewedActionStory<A, D>(
         expect(issued).toEqual([])
         return
       }
+      const name = returning ? 'Return to draft' : 'Confirm & publish'
       await userEvent.click(within(dialog).getByRole('button', { name }))
       await waitFor(() =>
         expect(issued).toEqual([

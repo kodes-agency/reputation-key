@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Button } from '#/components/ui/button'
+import { RowActionsItem, RowActionsMenu } from '#/components/ui/row-actions-menu'
 import { ReviewCauseForm } from './review-cause-form'
 import { chipSentence, correctionWord } from './review-cause-view'
 import {
@@ -14,15 +15,13 @@ import type { useReviewCorrection } from './use-review-correction'
 
 type Correction = ReturnType<typeof useReviewCorrection>
 
-/** A button that says a thing about one reading, and names the reading it is about. */
-function RowAction({
-  label,
+/** Gives the AI's reading back, and names what it gives back. */
+function UndoButton({
   reading,
   pending,
   disabled,
   onClick,
 }: Readonly<{
-  label: string
   reading: string
   pending: boolean
   disabled: boolean
@@ -33,19 +32,19 @@ function RowAction({
       type="button"
       size="sm"
       variant="outline"
-      aria-label={`${label}: ${reading}`}
+      aria-label={`Undo: ${reading}`}
       pending={pending}
       disabled={disabled}
       onClick={onClick}
     >
-      {label}
+      Undo
     </Button>
   )
 }
 
 /**
- * What can be said of one reading: set its topic aside, call a complaint no problem,
- * change its cause, or give the AI's reading back. Each is a click that takes effect at
+ * What can be said of one reading: set its topic aside, call a complaint no problem or
+ * change its cause, all in its menu, and give the AI's reading back. Each takes effect at
  * once, except the cause, which opens its form under the line.
  */
 function ReadingRow({
@@ -61,30 +60,49 @@ function ReadingRow({
   editing: boolean
   onEdit: (ordinal: number | null) => void
 }>): ReactNode {
-  const [busy, setBusy] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
   const reading = chipSentence(mention)
   const word = correctionWord(mention)
-  const run = async (key: string, action: MentionCorrectionAction) => {
-    setBusy(key)
-    await correction.apply({ mentionOrdinal: mention.mentionOrdinal, action })
-    setBusy(null)
-  }
-  const action = (key: string, label: string, said: MentionCorrectionAction) => (
-    <RowAction
-      label={label}
-      reading={reading}
-      pending={busy === key}
-      disabled={correction.isPending}
-      onClick={() => void run(key, said)}
-    />
+  const apply = (action: MentionCorrectionAction) =>
+    correction.apply({ mentionOrdinal: mention.mentionOrdinal, action })
+  const item = (label: string, onSelect: () => void) => (
+    <RowActionsItem disabled={correction.isPending} onSelect={onSelect}>
+      {label}
+    </RowActionsItem>
   )
 
   return (
     <li className="grid gap-2 border-b pb-3 last:border-b-0 last:pb-0">
-      <p className="text-sm font-medium">{reading}</p>
-      <p className="text-xs text-muted-foreground">
-        {word === null ? topic : `${topic} · ${word}`}
-      </p>
+      <div className="flex items-start justify-between gap-2">
+        <div className="grid min-w-0 flex-1 gap-2">
+          <p className="text-sm font-medium">{reading}</p>
+          <p className="text-xs text-muted-foreground">
+            {word === null ? topic : `${topic} · ${word}`}
+          </p>
+        </div>
+        {editing ? null : (
+          <div className="flex shrink-0 items-center gap-2">
+            {mention.correction === null ? null : (
+              <UndoButton
+                reading={reading}
+                pending={busy}
+                disabled={correction.isPending}
+                onClick={() => {
+                  setBusy(true)
+                  void apply({ kind: 'undo' }).then(() => setBusy(false))
+                }}
+              />
+            )}
+            <RowActionsMenu name={reading}>
+              {item('Remove topic', () => void apply({ kind: 'remove_topic' }))}
+              {mayBeNoProblem(mention)
+                ? item('Not a problem', () => void apply({ kind: 'not_a_problem' }))
+                : null}
+              {item('Change cause', () => onEdit(mention.mentionOrdinal))}
+            </RowActionsMenu>
+          </div>
+        )}
+      </div>
       {editing ? (
         <ReviewCauseForm
           mention={mention}
@@ -99,22 +117,7 @@ function ReadingRow({
             return outcome
           }}
         />
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          {action('remove', 'Remove topic', { kind: 'remove_topic' })}
-          {mayBeNoProblem(mention)
-            ? action('no-problem', 'Not a problem', { kind: 'not_a_problem' })
-            : null}
-          <RowAction
-            label="Change cause"
-            reading={reading}
-            pending={false}
-            disabled={correction.isPending}
-            onClick={() => onEdit(mention.mentionOrdinal)}
-          />
-          {mention.correction === null ? null : action('undo', 'Undo', { kind: 'undo' })}
-        </div>
-      )}
+      ) : null}
     </li>
   )
 }
@@ -135,8 +138,7 @@ function RemovedRow({
       <p className="text-sm font-medium">{topic}</p>
       <p className="text-xs text-muted-foreground">Removed from this review</p>
       <div className="flex flex-wrap gap-2">
-        <RowAction
-          label="Undo"
+        <UndoButton
           reading={topic}
           pending={busy}
           disabled={correction.isPending}

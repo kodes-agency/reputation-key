@@ -27,7 +27,7 @@ function refusalError(sentence: string): ServerFunctionError {
 }
 
 /**
- * "Not right?": the corrections a manager makes to one review's reading.
+ * "Correct topics": the corrections a manager makes to one review's reading.
  *
  * A correction counts at once, wherever the reading is shown, so a success refreshes the
  * open review, the Inbox list (an issue filter may no longer hold it) and the Property's

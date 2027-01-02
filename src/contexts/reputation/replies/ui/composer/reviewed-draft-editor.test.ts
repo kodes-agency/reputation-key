@@ -109,9 +109,52 @@ function harness(reply: SavedReply | null = savedReply()) {
     },
   }
 }
+
+/** Starts a save of `text` and keeps its answer back until `finish`. */
+function heldSave(h: ReturnType<typeof harness>, text: string) {
+  const answer = h.send.getMockImplementation()!
+  const gate = Promise.withResolvers<void>()
+  h.send.mockImplementationOnce(async (command) => {
+    await gate.promise
+    return answer(command)
+  })
+  h.store.type(text)
+  return { saving: h.store.flush(), finish: gate.resolve }
+}
 describe('one acknowledged editor', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
+  it('undoes with one press while the typed words are still being saved', async () => {
+    const h = harness()
+    const before = h.read().text
+    const { saving, finish } = heldSave(h, 'Words the manager takes back.')
+    const undoing = h.store.undo()
+    expect(h.read()).toMatchObject({
+      busy: 'save',
+      text: 'Words the manager takes back.',
+    })
+    finish()
+    await Promise.all([saving, undoing])
+    expect(h.send.mock.calls.map(([command]) => command.kind)).toEqual([
+      'text',
+      'restore',
+    ])
+    expect(h.read()).toMatchObject({
+      text: before,
+      dirty: false,
+      busy: null,
+      problem: null,
+    })
+  })
+  it('keeps words typed after Undo was pressed during a save', async () => {
+    const h = harness()
+    const { saving, finish } = heldSave(h, 'Words being saved.')
+    const undoing = h.store.undo()
+    h.store.type('Newer words.')
+    finish()
+    await Promise.all([saving, undoing])
+    expect(h.read()).toMatchObject({ text: 'Newer words.', dirty: true, problem: null })
+  })
   it('flushes pending text before submission and uses the save pair and reviewed guest only', async () => {
     const h = harness(null)
     h.store.type('Thank you for staying with us.')

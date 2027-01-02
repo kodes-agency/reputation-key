@@ -64,13 +64,24 @@ const RAIL_ENDS_CLASS = [
   '[&:has(+[data-slot=timeline-item]>[data-slot=timeline-indicator][data-size=sm])>[data-slot=timeline-connector]]:-bottom-1',
 ]
 
-function TimelineItem({ className, ...props }: React.ComponentProps<'div'>) {
+/** An entry without its disc and connector on a phone, so its content starts at the edge. */
+const RAIL_NONE_BELOW_MD_CLASS = [
+  '[&>[data-slot=timeline-indicator]]:max-md:hidden',
+  '[&>[data-slot=timeline-connector]]:max-md:hidden',
+]
+
+function TimelineItem({
+  className,
+  rail,
+  ...props
+}: React.ComponentProps<'div'> & { rail?: 'none-below-md' }) {
   return (
     <div
       data-slot="timeline-item"
       className={cn(
         'group/timeline-item relative flex min-w-0 gap-3 pb-3 last:pb-0',
         RAIL_ENDS_CLASS,
+        rail === 'none-below-md' && RAIL_NONE_BELOW_MD_CLASS,
         className,
       )}
       {...props}

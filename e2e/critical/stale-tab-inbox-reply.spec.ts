@@ -61,7 +61,8 @@ for (const state of ['Back to draft', 'Preview open'] as const) {
   }) => {
     await page.clock.install()
     const { tab, editor } = await unsavedReply(page)
-    await page.getByRole('button', { name: 'Preview', exact: true }).press('Enter')
+    await page.getByRole('button', { name: 'More actions for this reply' }).press('Enter')
+    await page.getByRole('menuitem', { name: 'Preview', exact: true }).press('Enter')
     const preview = page.getByRole('region', { name: 'Draft preview' })
     await expect(preview).toContainText(words)
     const back = page.getByRole('button', { name: 'Back to draft' })

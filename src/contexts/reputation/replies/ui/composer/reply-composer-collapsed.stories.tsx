@@ -35,7 +35,7 @@
 // comment; see `inbox-mobile-390.stories.tsx` for the full measurement.
 import type { Meta, StoryObj } from '@storybook/react'
 import { useEffect, useRef, useState } from 'react'
-import { expect, fireEvent, userEvent, within } from 'storybook/test'
+import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
 import { Button } from '#/components/ui/button'
 import { ReplyComposer } from './reply-composer'
 import type { ComposerMode } from './reply-composer'
@@ -63,6 +63,21 @@ function Field({
     if (caretRequest > 0) ref.current?.focus()
   }, [caretRequest])
   return <textarea ref={ref} aria-label={label} rows={3} />
+}
+
+/** The bar, tapped, with the reply box it opens on screen. */
+async function openTheReply(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement)
+  await userEvent.click(canvas.getByRole('button', { name: BAR_REPLY }))
+  await expect(canvas.getByLabelText(REPLY_FIELD)).toBeVisible()
+  return canvas
+}
+
+/** The keyboard resting on the bar. */
+function focusTheReplyBar(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement)
+  canvas.getByRole('button', { name: BAR_REPLY }).focus()
+  return canvas
 }
 
 type HarnessProps = Readonly<{
@@ -99,6 +114,7 @@ function Harness({
   replySurface = true,
 }: HarnessProps): ReactNode {
   const [mode, setMode] = useState<ComposerMode>(initialMode)
+  const [surface, setSurface] = useState(replySurface)
   const [itemId, setItemId] = useState('item-a')
   const [caret, setCaret] = useState({ itemId: 'item-a', mode: initialMode, seq: 0 })
   /**
@@ -118,6 +134,9 @@ function Harness({
   return (
     <div className="flex h-[36rem] flex-col overflow-hidden border">
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        <Button variant="outline" onClick={() => setSurface(false)}>
+          Take the reply panel away
+        </Button>
         <Button variant="outline" onClick={() => setItemId('item-b')}>
           Select next item
         </Button>
@@ -129,10 +148,10 @@ function Harness({
         mode={mode}
         onModeChange={setMode}
         modes={modes}
-        hideUnavailableModesOnMobile={!replySurface}
+        hideUnavailableModesOnMobile={!surface}
         editTarget={editTarget}
         replySlot={
-          replySurface ? (
+          surface ? (
             <Field key={itemId} label={REPLY_FIELD} caretRequest={caretFor('reply')} />
           ) : null
         }
@@ -164,10 +183,9 @@ const mobile = {
 } as const
 
 /**
- * What a manager sees on opening an item on a phone: the bar, the toggle, and
- * no writing surface. Both mode names survive the collapse — they are the same
- * Radix tab set in both states, which is what keeps the e2e selectors at
- * `inbox-triage.spec.ts:166, 213` addressing one control rather than two.
+ * What a manager sees on opening an item on a phone: the Reply button, the Note
+ * tab beside it, and no writing surface. The button is the reply's way in, so a
+ * Reply tab beside it would be the same choice twice.
  */
 export const MobileOpensCollapsed: Story = {
   ...mobile,
@@ -176,8 +194,11 @@ export const MobileOpensCollapsed: Story = {
     const canvas = within(canvasElement)
     const bar = canvas.getByRole('button', { name: BAR_REPLY })
     await expect(bar).toHaveAttribute('aria-expanded', 'false')
-    await expect(canvas.getByRole('tab', { name: 'Public reply' })).toBeVisible()
+    await expect(bar).toHaveAttribute('data-variant', 'default')
+    await expect(bar).toHaveTextContent(/^Reply$/)
+    await expect(canvas.getAllByRole('tab')).toHaveLength(1)
     await expect(canvas.getByRole('tab', { name: 'Internal note' })).toBeVisible()
+    await expect(canvas.queryByRole('tab', { name: 'Public reply' })).toBeNull()
     await expect(canvas.queryByLabelText(REPLY_FIELD)).not.toBeVisible()
     await expect(canvas.queryByLabelText(NOTE_FIELD)).not.toBeVisible()
   },
@@ -188,10 +209,8 @@ export const MobileBarExpandsOntoReply: Story = {
   ...mobile,
   render: () => <Harness />,
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole('button', { name: BAR_REPLY }))
+    const canvas = await openTheReply(canvasElement)
     await expect(canvas.queryByRole('button', { name: BAR_REPLY })).toBeNull()
-    await expect(canvas.getByLabelText(REPLY_FIELD)).toBeVisible()
     await expect(canvas.getByLabelText(REPLY_FIELD)).toHaveFocus()
   },
 }
@@ -227,7 +246,9 @@ export const MobileReadOnlyReplyBarOffersTheNote: Story = {
     // as a phone mode at all.
     await expect(canvas.queryByRole('tablist')).toBeNull()
     await expect(canvas.queryByRole('button', { name: BAR_REPLY })).toBeNull()
-    await userEvent.click(canvas.getByRole('button', { name: BAR_NOTE }))
+    const bar = canvas.getByRole('button', { name: BAR_NOTE })
+    await expect(bar).toHaveAttribute('data-variant', 'outline')
+    await userEvent.click(bar)
     // Expanded onto a real surface, with the caret in it — rather than onto the
     // `null` slot, which is what emptied the region.
     await expect(canvas.getByLabelText(NOTE_FIELD)).toBeVisible()
@@ -264,8 +285,7 @@ export const MobileBarOpensFromTheKeyboard: Story = {
   ...mobile,
   render: () => <Harness />,
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    canvas.getByRole('button', { name: BAR_REPLY }).focus()
+    const canvas = focusTheReplyBar(canvasElement)
     await userEvent.keyboard('{Enter}')
     await expect(canvas.getByLabelText(REPLY_FIELD)).toHaveFocus()
   },
@@ -331,12 +351,12 @@ export const MobileModeExpandsOnClickNotMouseDown: Story = {
     const canvas = within(canvasElement)
     const noteTab = canvas.getByRole('tab', { name: 'Internal note' })
     fireEvent.mouseDown(noteTab)
-    // Radix has moved the selection — and the bar has followed it onto the
-    // surface it will open — but nothing has expanded yet.
-    await expect(canvas.getByRole('button', { name: BAR_NOTE })).toBeVisible()
+    // Radix has moved the selection, but nothing has expanded yet and the bar
+    // still offers the reply.
+    await expect(canvas.getByRole('button', { name: BAR_REPLY })).toBeVisible()
     await expect(canvas.getByLabelText(NOTE_FIELD)).not.toBeVisible()
     fireEvent.click(noteTab)
-    await expect(canvas.queryByRole('button', { name: BAR_NOTE })).toBeNull()
+    await expect(canvas.queryByRole('button', { name: BAR_REPLY })).toBeNull()
     await expect(canvas.getByLabelText(NOTE_FIELD)).toBeVisible()
   },
 }
@@ -357,14 +377,31 @@ export const MobileModeExpandsOnClickNotMouseDown: Story = {
  */
 export const MobileSelectedModeExpands: Story = {
   ...mobile,
-  render: () => <Harness />,
+  render: () => <Harness initialMode="note" />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const replyTab = canvas.getByRole('tab', { name: 'Public reply' })
-    await expect(replyTab).toHaveAttribute('aria-selected', 'true')
-    await userEvent.click(replyTab)
+    await expect(canvas.getByRole('button', { name: BAR_REPLY })).toBeVisible()
+    const noteTab = canvas.getByRole('tab', { name: 'Internal note' })
+    await expect(noteTab).toHaveAttribute('aria-selected', 'true')
+    await userEvent.click(noteTab)
     await expect(canvas.queryByRole('button', { name: BAR_REPLY })).toBeNull()
-    await expect(canvas.getByLabelText(REPLY_FIELD)).toBeVisible()
+    await expect(canvas.getByLabelText(NOTE_FIELD)).toBeVisible()
+  },
+}
+
+/** Moving the keyboard onto the Note tab selects it without taking Reply away. */
+export const MobileKeyboardKeepsTheReplyButton: Story = {
+  ...mobile,
+  render: () => <Harness />,
+  play: async ({ canvasElement }) => {
+    const canvas = focusTheReplyBar(canvasElement)
+    await userEvent.tab()
+    const noteTab = canvas.getByRole('tab', { name: 'Internal note' })
+    await waitFor(() => expect(noteTab).toHaveFocus())
+    await expect(noteTab).toHaveAttribute('aria-selected', 'true')
+    await expect(canvas.getByRole('button', { name: BAR_REPLY })).toBeVisible()
+    await userEvent.keyboard('{Enter}')
+    await expect(canvas.getByLabelText(NOTE_FIELD)).toHaveFocus()
   },
 }
 
@@ -376,8 +413,7 @@ export const MobileStaysExpandedForTheItem: Story = {
   ...mobile,
   render: () => <Harness />,
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole('button', { name: BAR_REPLY }))
+    const canvas = await openTheReply(canvasElement)
     await userEvent.click(canvas.getByRole('tab', { name: 'Internal note' }))
     await userEvent.click(canvas.getByRole('tab', { name: 'Public reply' }))
     await expect(canvas.queryByRole('button', { name: BAR_REPLY })).toBeNull()
@@ -390,9 +426,7 @@ export const MobileNextItemStartsCollapsed: Story = {
   ...mobile,
   render: () => <Harness />,
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole('button', { name: BAR_REPLY }))
-    await expect(canvas.getByLabelText(REPLY_FIELD)).toBeVisible()
+    const canvas = await openTheReply(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: 'Select next item' }))
     await expect(canvas.getByRole('button', { name: BAR_REPLY })).toBeVisible()
     await expect(canvas.getByLabelText(REPLY_FIELD)).not.toBeVisible()
@@ -463,6 +497,34 @@ export const MobileCollapsesAgainIfNothingWasTouched: Story = {
     await expect(canvas.queryByRole('button', { name: BAR_REPLY })).toBeNull()
     await userEvent.click(canvas.getByRole('button', { name: 'Clear the saved draft' }))
     await expect(canvas.getByRole('button', { name: BAR_REPLY })).toBeVisible()
+  },
+}
+
+/** Once the reply is sent there is nothing left to write, so the dock folds. */
+export const MobileFoldsWhenTheReplyPanelGoes: Story = {
+  ...mobile,
+  render: () => <Harness />,
+  play: async ({ canvasElement }) => {
+    const canvas = await openTheReply(canvasElement)
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Take the reply panel away' }),
+    )
+    await expect(canvas.getByRole('button', { name: BAR_NOTE })).toBeVisible()
+    await expect(canvas.getByLabelText(NOTE_FIELD)).not.toBeVisible()
+  },
+}
+
+/** A typed note is work the bar would hide. */
+export const MobileStaysOpenOnPendingWorkWhenTheReplyPanelGoes: Story = {
+  ...mobile,
+  render: () => <Harness hasPendingWork />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Take the reply panel away' }),
+    )
+    await expect(canvas.queryByRole('button', { name: BAR_NOTE })).toBeNull()
+    await expect(canvas.getByLabelText(NOTE_FIELD)).toBeVisible()
   },
 }
 

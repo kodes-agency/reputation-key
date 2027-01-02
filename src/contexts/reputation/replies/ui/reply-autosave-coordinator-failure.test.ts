@@ -78,7 +78,7 @@ describe('reply autosave coordinator — after a failed save', () => {
     expect(save).toHaveBeenCalledWith(changed)
     expect(observed.at(-1)).toEqual({
       status: 'error',
-      error: 'Draft could not be saved. Retry before submitting.',
+      error: 'Draft could not be saved. Try saving again before sending.',
     })
   })
 
@@ -111,7 +111,7 @@ describe('reply autosave coordinator — after a failed save', () => {
 
     expect(observed.at(-1)).toEqual({
       status: 'error',
-      error: 'Draft could not be saved. Retry before submitting.',
+      error: 'Draft could not be saved. Try saving again before sending.',
     })
   })
 

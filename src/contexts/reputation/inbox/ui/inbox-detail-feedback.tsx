@@ -4,7 +4,6 @@ import {
   FeedbackHandlingPrimary,
   type OpenFeedbackDecision,
 } from './feedback-handling-primary'
-import { feedbackHandlingAction } from './feedback-handling-presentation'
 import type { InboxDetailState } from './use-inbox-detail'
 import { isHeaderCommandPending } from './page/inbox-header-command-pending'
 
@@ -22,17 +21,13 @@ export function inboxDetailFeedbackPresentation({
   canHandleFeedback: boolean
   commands: InboxDetailState
   onDecision: OpenFeedbackDecision
-}>): Readonly<{
-  action: 'mark' | 'correct' | null
-  primary: ReactNode
-}> {
+}>): Readonly<{ primary: ReactNode }> {
   const state =
     item.sourceType === 'feedback' && canAddNotes && canHandleFeedback
       ? (detail?.feedbackHandling ?? null)
       : null
-  if (!state) return { action: null, primary: null }
+  if (!state) return { primary: null }
   return {
-    action: feedbackHandlingAction(state),
     primary: (
       <FeedbackHandlingPrimary
         key={`${item.id}:${state.cycleNumber}:${state.sourceRevision}`}

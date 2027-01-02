@@ -21,6 +21,7 @@ import {
 import { putCaretIn } from './composer-caret'
 import {
   DOCK_FOOT_ROW_CLASS,
+  REPLY_COUNTER_FROM_BYTES,
   DOCK_SURFACE_CLASS,
   DOCK_TEXT_ROW_CLASS,
   DOCK_TEXTAREA_CLASS,
@@ -89,11 +90,13 @@ export function PublishedReplyFooter({
   const isOverLimit = byteCount > GOOGLE_REPLY_COMMENT_MAX_BYTES
   return (
     <div className={DOCK_FOOT_ROW_CLASS}>
-      <span
-        className={`px-1.5 text-xs tabular-nums ${isOverLimit ? 'text-negative' : 'text-muted-foreground'}`}
-      >
-        {byteCount}/{GOOGLE_REPLY_COMMENT_MAX_BYTES}
-      </span>
+      {byteCount >= REPLY_COUNTER_FROM_BYTES && (
+        <span
+          className={`px-1.5 text-xs tabular-nums ${isOverLimit ? 'text-negative' : 'text-muted-foreground'}`}
+        >
+          {byteCount}/{GOOGLE_REPLY_COMMENT_MAX_BYTES}
+        </span>
+      )}
       <div className="ml-auto flex gap-2">
         <Button size="sm" variant="ghost" disabled={isSaving} onClick={onCancel}>
           Cancel

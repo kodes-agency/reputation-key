@@ -52,19 +52,12 @@ const noOutcomeSentence = (closeReason: FeedbackHandlingState['closeReason']): s
  * The action, at the foot of region 4 and right-aligned under the note form's
  * own submit, so the two read as one column of controls.
  *
- * `variant="default"`: the primary action, the one
- * the manager opened the item to take. Whether `Add note` is demoted to
- * `outline` beside it is NOT this file's call: `InboxNotesThread` is shared
- * with review items, where the note submit is the only action in note mode and
- * must stay the accent. So the host that pairs the two nodes decides, off the
- * same `feedbackHandlingAction` predicate this file branches on — see
- * `inbox-detail-content.tsx`, which demotes for `correct` only. `mark` is
- * offered off the CURRENT cycle while the server's refusal scans every cycle
- * of the item (the caveat on `CLOSED_WITHOUT_OUTCOME` above, from the other
- * side), so it can be an action that is refused every time it is taken, and
- * the host will not let such an action hold the region's only accent. A state
- * with no action below leaves `Add note` primary for the plainer reason that
- * there is nothing else for the accent to be.
+ * `Mark as handled` is what the manager opened an open item to do, so it is
+ * `default`. `Correct outcome` is an occasional repair of a finished item, so
+ * it is `outline` and `Add note` stays the one primary. `Add note` is primary
+ * beside `Mark as handled` too: the server refuses an outcome item-wide once
+ * any cycle closed as withdrawn or ineligible (see `CLOSED_WITHOUT_OUTCOME`),
+ * so marking can be refused while a note always works.
  *
  * Below `md` it is 44 px, the Button's touch height, so it matches the note
  * form's `Add note` directly above it (`inbox-notes-thread.tsx`) and the reply
@@ -73,12 +66,18 @@ const noOutcomeSentence = (closeReason: FeedbackHandlingState['closeReason']): s
  */
 function ActionFoot({
   label,
+  variant,
   disabled,
   onClick,
-}: Readonly<{ label: string; disabled: boolean; onClick: () => void }>): ReactNode {
+}: Readonly<{
+  label: string
+  variant: 'default' | 'outline'
+  disabled: boolean
+  onClick: () => void
+}>): ReactNode {
   return (
     <div className="flex shrink-0 justify-end">
-      <Button size="sm" variant="default" disabled={disabled} onClick={onClick}>
+      <Button size="sm" variant={variant} disabled={disabled} onClick={onClick}>
         {label}
       </Button>
     </div>
@@ -105,9 +104,8 @@ type Props = Readonly<{
  *
  * There are four states and, by exception, the one sentence a state needs
  * when it has no action. Which action a state offers is `feedbackHandlingAction`
- * and lives next door, because the host that pairs this node with the note form
- * has to ask the same question to place the region's accent; the branch order
- * and the reason it is load-bearing are documented there.
+ * and lives next door, because the dialog's wrapper asks the same question; the
+ * branch order and the reason it is load-bearing are documented there.
  */
 export function FeedbackHandlingBody({
   state,
@@ -128,11 +126,25 @@ export function FeedbackHandlingBody({
 
   const action = feedbackHandlingAction(state)
   if (action === 'mark') {
-    return <ActionFoot label="Mark as handled" disabled={pending} onClick={onMark} />
+    return (
+      <ActionFoot
+        label="Mark as handled"
+        variant="default"
+        disabled={pending}
+        onClick={onMark}
+      />
+    )
   }
 
   if (action === 'correct') {
-    return <ActionFoot label="Correct outcome" disabled={pending} onClick={onCorrect} />
+    return (
+      <ActionFoot
+        label="Correct outcome"
+        variant="outline"
+        disabled={pending}
+        onClick={onCorrect}
+      />
+    )
   }
 
   return (

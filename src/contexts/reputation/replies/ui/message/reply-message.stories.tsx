@@ -22,7 +22,7 @@
 //     is in words underneath it;
 //   · a rejection reason is attributed to the colleague who wrote it, never
 //     left as muted prose beside RepKey's own sentences;
-//   · the author is a span, not a heading;
+//   · the title is a span, not a heading;
 //   · the reject panel outlives neither the rejection it performed nor the
 //     reply it was opened on, and the rejection hands focus to Edit &
 //     resubmit rather than dropping it to <body>;
@@ -239,41 +239,42 @@ function RefocusedPaneHost({
 }
 
 /**
- * The meta line, pinned to exactly two parts: the milestone and when it
- * happened. There is no third clause because nothing in `ReplyData` could fill
- * one — so a name appearing here would have to have been invented.
- *
- * `getByText` matches an element's OWN text nodes, so querying the label lands
- * on the paragraph itself rather than on an ancestor.
+ * The meta line: when it happened, after the milestone's word only where the
+ * chip does not already say it (`label` null). There is no third clause because
+ * nothing in `ReplyData` could fill one — so a name appearing here would have
+ * to have been invented.
  */
-function expectTimestampOnlyMeta(article: HTMLElement, label: string, at: Date): void {
-  const line = within(article).getByText(`${label} ·`)
+function expectTimestampOnlyMeta(
+  article: HTMLElement,
+  label: string | null,
+  at: Date,
+): void {
+  // The machine-readable half is the same instant, not a re-rounded one.
+  const time = article.querySelector('time')
+  expect(time).toHaveAttribute('datetime', at.toISOString())
+  const line = time?.closest('p')
   expect(line).toBeVisible()
 
-  const [milestone, ...rest] = (line.textContent ?? '').replace(/\s+/gu, ' ').split(' · ')
-  expect(milestone).toBe(label)
-  expect(rest).toHaveLength(1)
-  expect(rest[0]?.trim()).not.toBe('')
-  expect(line.textContent ?? '').not.toContain(RAW_ID_MARKER)
-
-  // The machine-readable half is the same instant, not a re-rounded one.
-  const time = line.querySelector('time')
-  expect(time).not.toBeNull()
-  expect(time).toHaveAttribute('datetime', at.toISOString())
+  const words = (line?.textContent ?? '').replace(/\s+/gu, ' ')
+  const parts = words.split(' · ')
+  expect(parts).toHaveLength(label === null ? 1 : 2)
+  if (label !== null) expect(parts[0]).toBe(label)
+  expect(parts.at(-1)?.trim()).not.toBe('')
+  expect(words).not.toContain(RAW_ID_MARKER)
 }
 
 /** The rendered message, with the two rules that hold in every state checked. */
 function expectMessage(
   canvasElement: HTMLElement,
-  metaLabel: string,
+  metaLabel: string | null,
   metaAt: Date,
 ): HTMLElement {
   const article = within(canvasElement).getByRole('article', { name: AUTHOR_LABEL })
-  // The author is a span, not a heading. In a single-property inbox this name
-  // is identical on every message in the thread, so as an `h2` it added an
-  // outline level that could not tell one entry from another; the article's
-  // own accessible name is what makes this region findable.
-  expect(within(article).getByText(PROPERTY_NAME)).toBeVisible()
+  // The title is a span, not a heading: as an `h2` it added an outline level
+  // that could not tell one entry from another. The property's name is spoken
+  // by the article only.
+  expect(within(article).getByText('Your reply')).toBeVisible()
+  expect(within(article).queryByText(PROPERTY_NAME)).toBeNull()
   expect(within(article).queryAllByRole('heading')).toHaveLength(0)
   expect(within(article).getByText(REPLY_TEXT)).toBeVisible()
   expectTimestampOnlyMeta(article, metaLabel, metaAt)
@@ -297,7 +298,7 @@ function expectConfirmedStatus(
 const openPublishConfirmation = (canvasElement: HTMLElement): Promise<HTMLElement> =>
   openConfirmation(
     canvasElement,
-    'Confirm & publish',
+    'Review & publish',
     /keeps it pending until google confirms/i,
   )
 
@@ -330,7 +331,7 @@ export const AwaitingApproval: Story = {
     const article = expectMessage(canvasElement, 'Submitted', SUBMITTED_AT)
     const message = within(article)
     expect(message.getByText('Awaiting approval')).toBeVisible()
-    expect(message.getByRole('button', { name: 'Confirm & publish' })).toBeEnabled()
+    expect(message.getByRole('button', { name: 'Review & publish' })).toBeEnabled()
     expect(message.getByRole('button', { name: 'Reject' })).toBeEnabled()
     // Nothing else: publishing and refusing are the only two moves here.
     expect(message.getAllByRole('button')).toHaveLength(2)
@@ -411,7 +412,7 @@ export const PublishBlockedByTemplateSlot: Story = {
   play: async ({ canvasElement }) => {
     resetSpies()
     const canvas = within(canvasElement)
-    const publish = canvas.getByRole('button', { name: 'Confirm & publish' })
+    const publish = canvas.getByRole('button', { name: 'Review & publish' })
     const reason = canvas.getByText(UNFILLED_SLOT_MESSAGE)
 
     // Blocked, and still a control a keyboard can land on.
@@ -571,7 +572,7 @@ export const ADifferentReplyGetsACleanPanel: Story = {
 export const AwaitingApprovalWhileSaving: Story = {
   args: { reply: makeReply(), isSaving: true },
   play: async ({ canvas }) => {
-    expect(canvas.getByRole('button', { name: 'Confirm & publish' })).toBeDisabled()
+    expect(canvas.getByRole('button', { name: 'Review & publish' })).toBeDisabled()
     expect(canvas.getByRole('button', { name: 'Reject' })).toBeDisabled()
   },
 }
@@ -661,8 +662,10 @@ export const LiveOnGoogle: Story = {
   },
   play: async ({ canvasElement }) => {
     resetSpies()
-    const article = expectMessage(canvasElement, 'Live on Google', PUBLISHED_AT)
+    const article = expectMessage(canvasElement, null, PUBLISHED_AT)
     const message = within(article)
+    // The chip says it, so the meta line does not say it again.
+    expect(article.textContent?.match(/Live on Google/gu)).toHaveLength(1)
     expect(message.getByText('Live on Google')).toBeVisible()
 
     const edit = message.getByRole('button', { name: 'Edit reply' })
@@ -1432,8 +1435,9 @@ export const Rejected: Story = {
   },
   play: async ({ canvasElement }) => {
     resetSpies()
-    const article = expectMessage(canvasElement, 'Rejected', REJECTED_AT)
+    const article = expectMessage(canvasElement, null, REJECTED_AT)
     const message = within(article)
+    expect(article.textContent?.match(/Rejected/gu)).toHaveLength(1)
     expect(message.getByText('Rejected')).toBeVisible()
 
     // A colleague's words, LABELLED as such and in the same line as them.
@@ -1472,8 +1476,9 @@ export const RejectedWithoutReason: Story = {
     }),
   },
   play: async ({ canvasElement }) => {
-    const article = expectMessage(canvasElement, 'Rejected', REJECTED_AT)
+    const article = expectMessage(canvasElement, null, REJECTED_AT)
     const message = within(article)
+    expect(article.textContent?.match(/Rejected/gu)).toHaveLength(1)
     expect(message.getByText('Rejected')).toBeVisible()
     // No reason, so no label either — a bare `Reason:` would read as a redaction.
     expect(message.queryByText('Reason:')).toBeNull()
@@ -1548,9 +1553,8 @@ export const UnknownStatusIsReadOnly: Story = {
 // ── author fallback ──────────────────────────────────────────────────────────
 
 /**
- * The item carries the property's name or nothing. The author settles on the
- * same neutral noun the pane header uses rather than leaving the line blank —
- * and never falls back to an id.
+ * The item carries the property's name or nothing. Without one the article's name
+ * settles on a neutral noun and never falls back to an id.
  */
 export const UnnamedProperty: Story = {
   args: { reply: makeReply(), propertyName: null },
@@ -1558,7 +1562,8 @@ export const UnnamedProperty: Story = {
     const article = within(canvasElement).getByRole('article', {
       name: 'Reply from Property',
     })
-    expect(within(article).getByText('Property')).toBeVisible()
+    expect(within(article).getByText('Your reply')).toBeVisible()
+    expect(within(article).queryByText('Property')).toBeNull()
     expect(within(article).queryAllByRole('heading')).toHaveLength(0)
     expect(article.textContent ?? '').not.toContain(RAW_ID_MARKER)
   },

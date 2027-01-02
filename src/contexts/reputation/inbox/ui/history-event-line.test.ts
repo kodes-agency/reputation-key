@@ -198,7 +198,7 @@ describe('historyEventLine — every sentence in both leads', () => {
 describe('historyEventLine — cycle_opened', () => {
   it.each([
     ['legacy_backfill', 'Earlier handling'],
-    ['review_observed', 'Opened from Google'],
+    ['review_observed', 'Imported from Google'],
     ['feedback_submitted', 'Opened from customer feedback'],
     ['material_revision_changed', 'Reopened — the review was edited'],
     ['provider_reply_deleted', 'Reopened — the reply was removed from Google'],
@@ -207,7 +207,7 @@ describe('historyEventLine — cycle_opened', () => {
     const expected = { actor: null, verb: words, object: null, body: null }
     expect(lineFor(opened({ openedReason }), NO_ACTOR)).toEqual(expected)
     // The writer stores `openedBy: null` for each of these; a row that still
-    // carries a name must not read `Maria Petrova opened from Google`.
+    // carries a name must not read `Maria Petrova imported from Google`.
     expect(lineFor(opened({ openedReason }))).toEqual(expected)
   })
 

@@ -51,8 +51,8 @@ export { assistTargetFor, draftInLanguage } from './reply-composer-transitions'
  * detection the draft is never autosaved and never submitted (`canSubmit`,
  * `flushOnBlur`, `updateDraft` below — an unresolved draft must not persist a
  * stale tag, which `reply-operations.server.ts:325` would keep). So the choice is
- * shown, not only held: `Draft with AI ▾` (`Write in`) and `Template ▾` (its
- * switch) both take this value, and Submit carries
+ * shown, not only held: `Draft with AI ▾` (`Write in`) and the templates in More
+ * (`Templates in`) both take this value, and Submit carries
  * `unresolvedLanguageSubmitReason` while detection is pending.
  */
 export type ReplyLanguageChoices = Readonly<{
@@ -166,7 +166,7 @@ export function useReplyComposer(
   // already refused by `isValidReplyDraft`, and a reason under it would be noise.
   const submitBlockedReason =
     (draftChecks && draftChecks.blocks.length > 0
-      ? 'Fix the blocked reply checks before submitting.'
+      ? 'Fix the blocked reply checks before sending.'
       : null) ??
     replyRules.unfilledReplySlotsMessage(draft.text) ??
     (isAutoDetectingLanguage && isValidReplyDraft(draft)

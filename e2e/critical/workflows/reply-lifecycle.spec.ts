@@ -78,6 +78,40 @@ type ProviderScenario = Readonly<{
   replyBehavior?: Parameters<typeof gbpStubControl.putScope>[0]['replyBehavior']
 }>
 
+/** An adopted AI draft is rewritten from the AI menu. */
+async function expectDraftRewrites(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /^AI tone and language:/ }).click()
+  await expect(page.getByRole('menuitem', { name: 'Shorter', exact: true })).toBeVisible()
+  await expect(
+    page.getByRole('menuitem', { name: 'Try again', exact: true }),
+  ).toBeVisible()
+  await page.keyboard.press('Escape')
+}
+
+/** On a phone the tools stand in one row and nothing runs off the screen. */
+async function expectPhoneToolRow(page: Page): Promise<void> {
+  const size = page.viewportSize()!
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(size.width)
+  const centers = await Promise.all(
+    ['Draft with AI', 'How AI drafting works', 'More actions for this reply'].map(
+      async (name) => {
+        const box = (await page.getByRole('button', { name, exact: true }).boundingBox())!
+        return Math.round(box.y + box.height / 2)
+      },
+    ),
+  )
+  expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(1)
+  const send = (await page
+    .getByRole('button', { name: 'Send for approval', exact: true })
+    .boundingBox())!
+  expect(send.x).toBeGreaterThanOrEqual(0)
+  expect(send.y).toBeGreaterThanOrEqual(0)
+  expect(send.x + send.width).toBeLessThanOrEqual(size.width)
+  expect(send.y + send.height).toBeLessThanOrEqual(size.height)
+}
+
 test.describe('Critical workflow: reply lifecycle', () => {
   test.afterAll(async () => {
     // The last scenario can leave an uncertain send due for reconciliation; it
@@ -279,13 +313,17 @@ test.describe('Critical workflow: reply lifecycle', () => {
         // composer, so opening it joins the running draft instead of starting one.
         if (width < 768)
           await page.getByRole('button', { name: 'Reply…', exact: true }).click()
+        await expect(
+          page.getByRole('button', { name: 'How AI drafting works', exact: true }),
+        ).toBeVisible()
+        if (width < 768) await expectPhoneToolRow(page)
         await page.getByRole('button', { name: 'Draft with AI', exact: true }).click()
         await expect(
           page.getByRole('button', { name: 'Stop', exact: true }),
         ).toBeVisible()
         await expect(page.getByRole('textbox', { name: 'Public reply' })).toBeEnabled()
         await expect(
-          page.getByRole('button', { name: 'Choose a reply template' }),
+          page.getByRole('button', { name: 'More actions for this reply' }),
         ).toBeEnabled()
         await expect(
           page.getByText('Personalized AI suggestion', { exact: true }),
@@ -294,12 +332,7 @@ test.describe('Critical workflow: reply lifecycle', () => {
         await expect(page.getByRole('textbox', { name: 'Public reply' })).toHaveValue(
           /long check-in/,
         )
-        await expect(
-          page.getByRole('button', { name: 'Shorter', exact: true }),
-        ).toBeVisible()
-        await expect(
-          page.getByRole('button', { name: 'Tone', exact: true }),
-        ).toBeVisible()
+        await expectDraftRewrites(page)
         const frame = await dbQuery<{ prefix: number; suffix: number }>(
           `SELECT (voice_choices->>'bodyPrefixLength')::integer AS prefix, (voice_choices->>'bodySuffixLength')::integer AS suffix FROM replies WHERE review_id = $1::uuid AND source = 'internal'`,
           [s.reviewId],
@@ -307,12 +340,8 @@ test.describe('Critical workflow: reply lifecycle', () => {
         expect(frame[0]!.prefix).toBeGreaterThan(0)
         expect(frame[0]!.suffix).toBeGreaterThan(0)
         await page.reload()
-        await expect(
-          page.getByRole('button', { name: 'Shorter', exact: true }),
-        ).toBeVisible()
-        await page
-          .getByRole('button', { name: 'Submit for approval', exact: true })
-          .click()
+        await expectDraftRewrites(page)
+        await page.getByRole('button', { name: 'Send for approval', exact: true }).click()
         await waitFor(
           async () => {
             const reply = await getReplyForReview(s.reviewId)
@@ -384,9 +413,9 @@ test.describe('Critical workflow: reply lifecycle', () => {
     // menu before submitting. (No AI draft is generated: this spec
     // configures no AI provider for the property, so the result tag — which
     // only an adopted assist action prints — is covered in Storybook.)
-    const submit = page.getByRole('button', { name: 'Submit for approval' })
+    const submit = page.getByRole('button', { name: 'Send for approval' })
     const unresolved =
-      'This reply has no language yet. Choose a reply language to save and submit it.'
+      'This reply has no language yet. Choose a reply language to save and send it.'
     await expect(
       page.getByRole('button', { name: 'AI tone and language: Professional, English' }),
     ).toBeVisible()
@@ -419,7 +448,7 @@ test.describe('Critical workflow: reply lifecycle', () => {
     ).toBeVisible()
     await expect(submit).toBeEnabled()
 
-    // Submit for approval.
+    // Send for approval.
     await submit.click()
     await waitFor(
       async () => {
@@ -433,18 +462,16 @@ test.describe('Critical workflow: reply lifecycle', () => {
     })
     await expect(awaitingApprovalQueue).toBeVisible()
 
-    // Submitting moves the item out of Needs reply, so the workspace closes
-    // the detail instead of pinning an item that no longer belongs to its list.
-    // Follow the same queue transition a manager does before approving it.
-    await awaitingApprovalQueue.click()
-    await page
-      .getByRole('button', { name: /^Open review from Reply Reviewer happy/ })
-      .click()
+    // The review stays open after sending, with the next step in view and
+    // holding the focus.
+    const review = page.getByRole('button', { name: 'Review & publish', exact: true })
+    await expect(review).toBeVisible()
+    await expect(review).toBeFocused()
 
     // Approve → the publish job runs (worker) → published.
     // Approval is a two-step confirmation now: the trigger opens a dialog that
     // states what publishing does, and the dialog's own action is what commits.
-    await page.getByRole('button', { name: 'Confirm & publish', exact: true }).click()
+    await review.click()
     await page
       .getByRole('alertdialog')
       .getByRole('button', { name: 'Confirm & publish', exact: true })

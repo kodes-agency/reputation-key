@@ -40,6 +40,9 @@ function Probe() {
     ? createElement(ReviewProse, { text: 'Original words.', evidence: null })
     : null
 }
+function DraftingProbe() {
+  return String(useReplyDraftSession()?.draftingAvailable)
+}
 describe('background drafting admission in the detail', () => {
   it('waits two seconds and only admits text, no reply, supported language and current user/property consent', () => {
     expect(BACKGROUND_DRAFT_DWELL_MILLIS).toBe(2000)
@@ -52,6 +55,29 @@ describe('background drafting admission in the detail', () => {
       expect(backgroundDraftTarget({ ...detail, ...patch })).toBeNull()
     }
     expect(backgroundDraftTarget(null)).toBeNull()
+  })
+  it('tells the editor whether drafting is on for the item in front of it', () => {
+    const otherItem = makeInboxItem({
+      id: '750e8400-e29b-41d4-a716-446655440099',
+      sourceType: 'review',
+    })
+    const available = (next: InboxItemDetailResult | null) =>
+      renderToStaticMarkup(
+        createElement(ReplyDraftSessionProvider, {
+          item,
+          detail: next,
+          children: createElement(DraftingProbe),
+        }),
+      )
+    expect(available(detail)).toBe('true')
+    for (const next of [
+      { ...detail, replyDraftingAvailable: false },
+      { ...detail, replyEditor: {} as InboxItemDetailResult['replyEditor'] },
+      null,
+      { ...detail, item: otherItem },
+    ]) {
+      expect(available(next)).toBe('false')
+    }
   })
   it('owns the stream above the editor without showing hidden state or altering original prose', () => {
     const markup = renderToStaticMarkup(

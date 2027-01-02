@@ -80,6 +80,7 @@ export type ReplyActions = Readonly<{
   screen?: ReturnType<typeof readReviewedScreen>
   outdated?: boolean
   isSaving: boolean
+  isSubmitting: boolean
   measureDraft: (
     event: import('#/shared/domain/draft-measurement').DraftMeasurementEvent,
   ) => void
@@ -133,7 +134,8 @@ type Input = Readonly<{
  * returns what it found, while `retryPublishFn` starts a new publication cycle
  * and refuses any reply Google may already have (plan D5). `isSaving`
  * deliberately excludes the draft, template-list and template-load mutations so
- * an autosave in flight never disables the action row.
+ * an autosave in flight never disables the action row. `isSubmitting` is the
+ * submit alone: the one command that may say it is sending the reply.
  *
  * Every command a manager issues re-reads the reply when it is refused or
  * fails (`reread`, `inboxCachePolicy.onReplyCommandFailed`): a refusal usually
@@ -229,11 +231,10 @@ export function useReplyActions(input: Input): ReplyActions {
   const submit = useActionMutation(submitReplyFn, {
     // Plan v2.1 row 14: the line under the composer that said a reply
     // "publishes only after approval" is gone. The guarantee now lives on
-    // `Submit for approval`'s tooltip (`reply-composer-footer.tsx`) and HERE —
+    // `Send for approval`'s tooltip (`reply-composer-footer.tsx`) and HERE —
     // a phone never opens a tooltip, and this toast fires on every device at
     // the one moment the sentence is true of what the manager just did.
-    successMessage:
-      'Submitted for approval — nothing publishes until a manager approves it',
+    successMessage: 'Sent for approval. Nothing is published until you confirm it.',
     errorMessage: actionErrorMessage,
     // Keep this draft paused until it can be compared with the re-read.
     // Otherwise an edit can clear the refusal before the new reply arrives.
@@ -465,6 +466,7 @@ export function useReplyActions(input: Input): ReplyActions {
 
   return {
     isSaving,
+    isSubmitting: submit.isPending,
     reviewed,
     ...(reviewed
       ? {

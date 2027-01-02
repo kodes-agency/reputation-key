@@ -130,3 +130,8 @@ export function evidenceSegments(
   if (cursor < text.length) segments.push({ text: text.slice(cursor), cited: null })
   return segments
 }
+
+/** Whether every stretch with words is cited: then an underline would mark nothing out. */
+export function coversWholeText(segments: readonly EvidenceSegment[]): boolean {
+  return segments.every((segment) => segment.cited !== null || segment.text.trim() === '')
+}

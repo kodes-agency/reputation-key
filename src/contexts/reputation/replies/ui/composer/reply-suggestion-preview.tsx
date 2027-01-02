@@ -31,7 +31,7 @@ type Props = Readonly<{
  *
  * What that costs is now VISIBILITY, not reachability: the region bounds itself
  * against the column and scrolls (`REGION_CLASS`), so an uncapped proposal
- * pushes `Use draft` and the footer's `Submit for approval` below the fold of
+ * pushes `Use draft` and the footer's `Send for approval` below the fold of
  * the region's own scroller — one scroll away rather than clipped by an
  * `overflow-hidden` column with no way back. That is the same distinction the
  * region draws for the draft box, and the same bargain: the text scrolls inside
@@ -98,7 +98,7 @@ export const ReplySuggestionPreview = (props: Props) => {
         <p className="mt-2 text-xs text-muted-foreground">{templateLoadedMessage}</p>
       )}
       <div className="mt-3 flex gap-2">
-        {/* `outline`, never the default. `Submit for approval` is region 4's
+        {/* `outline`, never the default. `Send for approval` is region 4's
             ONLY primary (row 7, and `reply-composer.tsx`'s own doc comment
             claims it), and this preview mounts a few pixels above it — so the
             default variant put two purple buttons in one pinned region, asking
@@ -110,7 +110,7 @@ export const ReplySuggestionPreview = (props: Props) => {
           variant="outline"
           // 44 px on mobile (the Button's touch height), matching the mode
           // segment (`composer-mode-row.tsx`), the note submit and
-          // `Submit for approval` below.
+          // `Send for approval` below.
           disabled={props.disabled}
           pending={props.isAdopting}
           pendingLabel="Saving…"

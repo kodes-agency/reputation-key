@@ -156,7 +156,7 @@ export function createPreviewSession(ports: Ports, activity = createDraftActivit
   let state = idle
   let detected: { input: string; tag: string } | null = null
   let automatic: ReturnType<typeof setTimeout> | undefined
-  let draftNoticeVisible: (() => boolean) | null = null
+  let replyOpen = false
   let expiry: ReturnType<typeof setTimeout> | undefined
   let attempted = false
   let retired = false
@@ -371,7 +371,7 @@ export function createPreviewSession(ports: Ports, activity = createDraftActivit
       !screen.expectedReply &&
       screen.route !== 'manual' &&
       !screen.localReason &&
-      (screen.route !== 'written' || draftNoticeVisible?.() === true)
+      (screen.route !== 'written' || replyOpen)
     )
   }
   function scheduleAutomatic() {
@@ -411,8 +411,9 @@ export function createPreviewSession(ports: Ports, activity = createDraftActivit
   }
   return {
     observe,
-    setDraftNoticeVisibility(visible: (() => boolean) | null) {
-      draftNoticeVisible = visible
+    /** The reply box is on screen: its tab selected, unfolded, in a visible tab. */
+    setReplyOpen(open: boolean) {
+      replyOpen = open
       scheduleAutomatic()
     },
     request,
@@ -471,7 +472,7 @@ export function createPreviewSession(ports: Ports, activity = createDraftActivit
       retired = true
       detected = null
       screen = null
-      draftNoticeVisible = null
+      replyOpen = false
       listeners.clear()
       stop('superseded')
       activity.clear()

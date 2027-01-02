@@ -1,4 +1,4 @@
-// "Not right?" corrections to a review's analysis, made as signed-in members
+// "Correct topics" corrections to a review's analysis, made as signed-in members
 // over PostgreSQL with the real tenant resolution, execution policy and stores.
 
 import { GOOGLE_LOCATION_PRIMARY_RESOURCE } from '#/shared/testing/google-provider-identifiers-v1'

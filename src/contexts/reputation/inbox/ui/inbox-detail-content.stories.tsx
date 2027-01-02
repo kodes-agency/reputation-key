@@ -1184,10 +1184,16 @@ const REPLY_REJECTED: PaneRead = {
   detail: { ...reviewDetail, reply: rejectedReply },
 }
 
+const REPLY_REOPENED = {
+  ...REPLY_REJECTED,
+  label: 'Read again: the rejected reply is a draft',
+  detail: { ...reviewDetail, reply: { ...rejectedReply, status: 'draft' as const } },
+} satisfies PaneRead
+
 const openPublishConfirmation = (canvasElement: HTMLElement): Promise<HTMLElement> =>
   openConfirmation(
     canvasElement,
-    'Confirm & publish',
+    'Review & publish',
     /keeps it pending until google confirms/i,
   )
 
@@ -1299,6 +1305,40 @@ export const AHoldDoesNotOutliveItsDialog: Story = {
     const message = within(await canvas.findByRole('article', { name: /^Reply from/ }))
     expect(message.getByText('Rejected')).toBeVisible()
     expect(message.getByText(REJECTION_REASON)).toBeVisible()
-    expect(message.queryByRole('button', { name: 'Confirm & publish' })).toBeNull()
+    expect(message.queryByRole('button', { name: 'Review & publish' })).toBeNull()
+  },
+}
+
+/** The server's answer to the reopen, held until the play lets it go. */
+let reopening = Promise.withResolvers<unknown>()
+const reopenDraft = fn(() => reopening.promise)
+
+/** On a phone a rejected reply has no reply control until its card opens one. */
+export const RejectedReplyReopensFromItsCardOnAPhone: Story = {
+  decorators: [withRole('PropertyManager')],
+  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
+  args: { currentItem: reviewItem, detailFns, detailState: mkDetailState({ notes }) },
+  render: (args) => (
+    <PaneAcrossReads {...args} reads={[REPLY_REJECTED, REPLY_REOPENED]} />
+  ),
+  beforeEach: () => {
+    reopening = Promise.withResolvers<unknown>()
+    reopenDraft.mockClear()
+    return scriptReplyCommand('draftReplyFn', reopenDraft)
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByRole('button', { name: 'Add a note…' })).toBeVisible()
+    expect(canvas.queryByRole('tab', { name: 'Public reply' })).toBeNull()
+    expect(canvas.queryByRole('button', { name: 'Reply…' })).toBeNull()
+    await userEvent.click(canvas.getByRole('button', { name: 'Edit & resubmit' }))
+    await waitFor(() => expect(reopenDraft).toHaveBeenCalled())
+    // The note must not open in the reply's place while the answer is on its way.
+    expect(canvas.queryByRole('textbox', { name: 'Add a note' })).toBeNull()
+    giveThePaneItsNextRead()
+    reopening.resolve(REPLY_REOPENED.detail.reply)
+    await expect(
+      await canvas.findByRole('textbox', { name: 'Public reply' }),
+    ).toBeVisible()
   },
 }

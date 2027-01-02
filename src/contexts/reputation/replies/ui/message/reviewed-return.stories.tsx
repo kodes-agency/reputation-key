@@ -198,7 +198,7 @@ export const ApprovalForAMatchingDecision: Story = {
     reviewed: thread(decided(makeReply(), { kind: 'approve' })),
   },
   play: async ({ canvasElement }) => {
-    expect(buttonNames(canvasElement)).toEqual(['Confirm & publish', 'Reject'])
+    expect(buttonNames(canvasElement)).toEqual(['Review & publish', 'Reject'])
   },
 }
 

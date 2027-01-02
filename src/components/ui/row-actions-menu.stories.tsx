@@ -171,3 +171,26 @@ export const WithLabelAndDisabledItem: Story = {
     await closeMenu(canvasElement)
   },
 }
+
+/** Opened at the right edge of a phone, the menu keeps a gutter beside the glass. */
+export const KeepsAGutterAtTheScreenEdge: Story = {
+  args: { width: 'wide' },
+  parameters: { layout: 'fullscreen' },
+  decorators: [
+    (Story) => (
+      <div className="flex justify-end">
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    await userEvent.click(trigger(canvasElement))
+    const menu = await screen.findByRole('menu')
+    await waitFor(() => {
+      const { left, right } = menu.getBoundingClientRect()
+      expect(left).toBeGreaterThanOrEqual(8)
+      expect(document.documentElement.clientWidth - right).toBeGreaterThanOrEqual(8)
+    })
+    await closeMenu(canvasElement)
+  },
+}

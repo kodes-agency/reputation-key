@@ -414,9 +414,8 @@ function composerRegion(canvasElement: HTMLElement, actionName: string): HTMLEle
  *
  * Which controls are accented is decided by state, in three groups:
  *
- *   * `correct` — ONE accent, on the action. A correction supersedes an
- *     outcome the server has already accepted for this item, so the action is
- *     known to be permitted and `Add note` is demoted to `outline` beside it;
+ *   * `correct` — ONE accent, on `Add note`. A correction is an occasional
+ *     repair of a finished item, so its button is `outline`;
  *   * `mark` — TWO. `feedbackHandlingAction` reads the current cycle alone,
  *     while `handling-outcome-authority.ts` refuses an outcome forever and
  *     item-wide once any cycle closed as `guest_withdrawn` or
@@ -702,7 +701,7 @@ export const FeedbackOpen: Story = {
     // after the dialog has collected an outcome and an internal note that are
     // discarded with it. `Add note` always works, so it keeps its own accent
     // beside a button that might not. `FeedbackHandled` below is the `correct`
-    // branch, where one control really does take the whole region.
+    // branch, where the note submit is the only accent.
     const region = composerRegion(canvasElement, MARK)
     expectAccents(region, [NOTE_SUBMIT, MARK])
     await expect(mark).toHaveAttribute('data-variant', 'default')
@@ -842,12 +841,8 @@ export const FeedbackHandled: Story = {
     await expect(canvas.queryByRole('button', { name: MARK })).toBeNull()
 
     const region = composerRegion(canvasElement, CORRECT)
-    expectSolePrimary(region, CORRECT)
-    await expect(correct).toHaveAttribute('data-variant', 'default')
-    await expect(canvas.getByRole('button', { name: NOTE_SUBMIT })).toHaveAttribute(
-      'data-variant',
-      'outline',
-    )
+    expectSolePrimary(region, NOTE_SUBMIT)
+    await expect(correct).toHaveAttribute('data-variant', 'outline')
 
     expectCardChromeGone(canvasElement, canvas)
     expectNoRawIds(canvasElement)
@@ -935,13 +930,19 @@ export const FeedbackCorrected: Story = {
     await expect(linesMatching(canvas, ANY_CORRECTION_LINE)).toHaveLength(1)
 
     // A corrected cycle can be corrected again — and still never re-marked.
-    await expect(canvas.getByRole('button', { name: CORRECT })).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: MARK })).toBeNull()
-    expectSolePrimary(composerRegion(canvasElement, CORRECT), CORRECT)
+    await expectCorrectableOnly(canvasElement)
 
     expectCardChromeGone(canvasElement, canvas)
     expectNoRawIds(canvasElement)
   },
+}
+
+/** A recorded outcome can be corrected, never marked again; the note keeps the accent. */
+async function expectCorrectableOnly(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement)
+  await expect(canvas.getByRole('button', { name: CORRECT })).toBeVisible()
+  await expect(canvas.queryByRole('button', { name: MARK })).toBeNull()
+  expectSolePrimary(composerRegion(canvasElement, CORRECT), NOTE_SUBMIT)
 }
 
 /**
@@ -1162,9 +1163,7 @@ export const FeedbackOutcomeThisBuildCannotRead: Story = {
     // Region 4 is unchanged: a value we cannot NAME is still a recorded
     // outcome, so `feedbackHandlingAction` answers `correct` and the manager
     // can replace it with one this build does have a word for.
-    await expect(canvas.getByRole('button', { name: CORRECT })).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: MARK })).toBeNull()
-    expectSolePrimary(composerRegion(canvasElement, CORRECT), CORRECT)
+    await expectCorrectableOnly(canvasElement)
 
     expectCardChromeGone(canvasElement, canvas)
     expectNoRawIds(canvasElement)
@@ -1417,7 +1416,7 @@ export const HandlingPrimaryAloneWithPermission: Story = {
     const canvas = within(canvasElement)
     const correct = canvas.getByRole('button', { name: CORRECT })
     await expect(correct).toBeVisible()
-    await expect(correct).toHaveAttribute('data-variant', 'default')
+    await expect(correct).toHaveAttribute('data-variant', 'outline')
     await expect(canvas.queryByRole('button', { name: MARK })).toBeNull()
   },
 }

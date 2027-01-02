@@ -1,18 +1,17 @@
 import { stopReplyDraft } from './reply-ai-menu'
 import { ReplyDraftWaiting, draftStepText } from './reply-draft-waiting'
 import { replyBodyWords, shorterReplyMaxWords } from '#/shared/domain/reply-frame'
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ReplyRecoveryContext } from '../reply-draft-session-context'
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import {
+  ReplyRecoveryContext,
+  useReplyDraftSession,
+} from '../reply-draft-session-context'
 import type { RecoveredReplyDraft } from '../../contracts'
 import { staleTab } from '#/shared/stale-tab/stale-tab'
 import { Textarea } from '#/components/ui/textarea'
 import type { ReplyTemplateListResultDto as ReplyTemplateListResult } from '#/contexts/reputation/library/contracts'
 import { cn } from '#/shared/class-names/utils'
-import {
-  DOCK_FOOT_ROW_CLASS,
-  DOCK_TEXT_ROW_CLASS,
-  DOCK_TEXTAREA_CLASS,
-} from './composer-dock-rows'
+import { DOCK_TEXT_ROW_CLASS, DOCK_TEXTAREA_CLASS } from './composer-dock-rows'
 import { useComposerSaveStateReport } from './composer-mode-row'
 import { ReplyComposerFooter, useReplyPreview } from './reply-composer-footer'
 import { ReplyDraftOriginTag } from './reply-draft-origin-tag'
@@ -20,7 +19,12 @@ import type {
   ReplyLanguageTarget,
   ReviewLanguageReadiness,
 } from './reply-language-options'
-import { ReplySuggestionControls } from './reply-suggestion-controls'
+import {
+  ReplySuggestionMoreItems,
+  ReplySuggestionNotices,
+  ReplySuggestionTool,
+  type ReplySuggestionProps,
+} from './reply-suggestion-controls'
 import { ReplySuggestionPreview } from './reply-suggestion-preview'
 import { useReplyComposer } from '#/contexts/reputation/replies/ui/use-reply-composer'
 import type {
@@ -48,7 +52,10 @@ export type ReplyComposeProps = Readonly<{
   reviewReplyLanguage: string | null
   /** Whether the original review contains enough text for governed detection. */
   reviewLanguageReadiness: ReviewLanguageReadiness
+  /** Any command on this reply is in flight: the text and the row wait for it. */
   isSaving: boolean
+  /** That command is the submit, so the main button says it is sending. */
+  isSubmitting: boolean
   onSaveDraft: (
     text: string,
     provenanceToken?: string,
@@ -96,19 +103,26 @@ function aiUnavailableReason(
   canGenerate: boolean,
   readiness: ReviewLanguageReadiness,
 ): string | null {
-  if (!hasTarget) {
-    return 'Choose a supported reply language before drafting with AI.'
-  }
-  if (!canGenerate) {
-    return 'AI drafting is unavailable.'
-  }
+  // No language makes AI possible for these reviews, so they never ask for one.
   if (readiness === 'no_review_text') {
     return 'AI drafting needs review text.'
   }
   if (readiness === 'insufficient_language_evidence') {
     return 'AI drafting needs enough review text to verify its language.'
   }
-  return null
+  if (!hasTarget) {
+    return 'Choose a supported reply language before drafting with AI.'
+  }
+  return canGenerate ? null : 'AI drafting is unavailable.'
+}
+
+/** Only where a press on `Draft with AI` sends this review to the AI service. */
+function explainsDrafting(
+  readiness: ReviewLanguageReadiness,
+  canGenerate: boolean,
+  draftingOn: boolean,
+): boolean {
+  return readiness === 'detectable' && canGenerate && draftingOn
 }
 
 // The dock's TEXT and FOOT rows, and the borderless textarea, live in
@@ -192,11 +206,13 @@ export function ReplyCompose(props: ReplyComposeProps) {
     if (recovery?.restore && textarea.current) staleTab.noteEdit(textarea.current)
   }, [recovery?.restore])
   const returnCaretAfterAdopt = useRef(false)
-  const [templateMenuOpen, setTemplateMenuOpen] = useState(false)
-  const openTemplates = () => {
-    state.templates.prepareMenu()
-    setTemplateMenuOpen(true)
+  const [moreOpen, setMoreOpen] = useState(false)
+  // Opening More prepares the template list it holds.
+  const changeMoreOpen = (open: boolean) => {
+    if (open) state.templates.prepareMenu()
+    setMoreOpen(open)
   }
+  const unavailableReasonId = useId()
   const { isAdopting, suggestion } = state.ai
   useEffect(() => {
     if (!returnCaretAfterAdopt.current || isAdopting) return
@@ -213,15 +229,30 @@ export function ReplyCompose(props: ReplyComposeProps) {
       maxWords: Math.min(80, shorterReplyMaxWords(bodyWords)),
     })
   const usesTemplatePath = props.reviewLanguageReadiness !== 'detectable'
+  // Without an AI button nothing else shows that the safe template's preview is
+  // on its way; a draft session draws its own waiting box.
+  const isLoadingTemplate =
+    state.templates.isLoading || (usesTemplatePath && state.ai.isGenerating && !waiting)
   const templateBlockedReason = templateUnavailableReason(
     state.target !== null,
     Boolean(props.onListTemplates && props.onLoadTemplate),
   )
+  const canGenerate = Boolean(props.onGenerateSuggestion || state.ai.stream.session)
   const aiBlockedReason = aiUnavailableReason(
     state.target !== null,
-    Boolean(props.onGenerateSuggestion || state.ai.stream.session),
+    canGenerate,
     props.reviewLanguageReadiness,
   )
+  // Outside the provider nothing says drafting is off.
+  const draftingOn = useReplyDraftSession()?.draftingAvailable ?? true
+  const noticeId = useId()
+  const draftDescriptionId = explainsDrafting(
+    props.reviewLanguageReadiness,
+    canGenerate,
+    draftingOn,
+  )
+    ? noticeId
+    : undefined
   const primaryExplanation = PRIMARY_EXPLANATIONS[props.reviewLanguageReadiness]
   const { draftOrigin, languageChoices } = state
   const preview = useReplyPreview({
@@ -231,6 +262,46 @@ export function ReplyCompose(props: ReplyComposeProps) {
     caretRequest: props.caretRequest,
     suggestionVisible: waiting || state.ai.isGenerating || !!suggestion,
   })
+
+  const suggestionProps: ReplySuggestionProps = {
+    draftButtonRef: draftButton,
+    draftDescriptionId,
+    primaryMode: usesTemplatePath ? 'template' : 'ai',
+    primaryExplanation,
+    tone: state.ai.tone,
+    disabled: busy,
+    templateDisabled: templateBlockedReason !== null,
+    aiDisabled: aiBlockedReason !== null,
+    templateUnavailableReason: templateBlockedReason,
+    aiUnavailableReason: aiBlockedReason,
+    isGenerating: state.ai.isGenerating || waiting,
+    isLoadingTemplate,
+    isListingTemplates: state.templates.isListing,
+    hasTarget: state.target !== null,
+    hasAiDraft: state.hasAiDraft,
+    aiError: state.ai.error,
+    aiBusyUntil: state.ai.busyUntil,
+    onRetryAi: state.ai.retry,
+    aiOffersTemplate: state.ai.offersTemplate,
+    onUseTemplateInstead: () => void state.ai.requestTemplate(),
+    bodyWordCount: bodyWords,
+    onShorter: requestShorter,
+    templateError: state.templates.error,
+    errorFixTarget: state.ai.errorFixTarget,
+    propertyId: props.propertyId,
+    templates: state.templates.templates,
+    recommendedTemplateId: state.templates.library?.recommendedTemplateId ?? null,
+    recommendedReason: state.templates.library?.recommendedReason ?? null,
+    templateLanguageTag: state.templates.library?.groups[0]?.languageGroup ?? null,
+    languageChoices,
+    reviewLanguageReadiness: props.reviewLanguageReadiness,
+    onToneChange: state.ai.changeTone,
+    onRequestAi: state.ai.requestAi,
+    onPrepareTemplateMenu: state.templates.prepareMenu,
+    onLoadRecommended: state.templates.loadRecommended,
+    onLoadTemplate: state.templates.load,
+    onLoadLocalSafe: state.templates.loadLocalSafe,
+  }
 
   return (
     // The slot's column, transparent to the region's bound: `min-h-0 grow
@@ -246,9 +317,9 @@ export function ReplyCompose(props: ReplyComposeProps) {
     // template stamps `replyLanguageTag` (`:304`); an AI draft is stamped the
     // same way (`ai-suggested-draft-store.server.ts:360`); a hand-typed draft only
     // records it (`reply-operations.server.ts:325`) and nothing reads it at publish.
-    // So the choice rides inside `Draft with AI ▾` (`Write in`) and `Template
-    // ▾` (`Templates in`), and the result tag at the top of the text names the
-    // language the assist action actually used.
+    // So the choice rides inside `Draft with AI ▾` (`Write in`) and above the
+    // templates in More (`Templates in`), and the result tag at the top of the
+    // text names the language the assist action actually used.
     //
     // The client does read it for a hand-typed reply — automatic detection
     // stops autosave and Submit. The menus keep the selection available, the
@@ -264,7 +335,7 @@ export function ReplyCompose(props: ReplyComposeProps) {
             <ReplyDraftWaiting
               state={state.ai.stream.state}
               onStop={() => stopReplyDraft(state.ai.stop, draftButton)}
-              onTemplates={openTemplates}
+              onTemplates={() => changeMoreOpen(true)}
             />
           </div>
         )}
@@ -329,71 +400,35 @@ export function ReplyCompose(props: ReplyComposeProps) {
           </div>
         ) : null}
       </div>
-      <div className={DOCK_FOOT_ROW_CLASS}>
-        <div
-          hidden={preview.open && !state.ai.error && !state.templates.error}
-          className="flex w-full min-w-0 px-1 py-1"
-        >
-          <ReplySuggestionControls
-            draftButtonRef={draftButton}
-            primaryMode={usesTemplatePath ? 'template' : 'ai'}
-            primaryExplanation={primaryExplanation}
-            tone={state.ai.tone}
-            disabled={busy}
-            templateDisabled={templateBlockedReason !== null}
-            aiDisabled={aiBlockedReason !== null}
-            templateUnavailableReason={templateBlockedReason}
-            aiUnavailableReason={aiBlockedReason}
-            isGenerating={state.ai.isGenerating || waiting}
-            isLoadingTemplate={state.templates.isLoading}
-            hasAiDraft={state.hasAiDraft}
-            canUndo={state.historyCount > 0}
-            aiError={state.ai.error}
-            aiBusyUntil={state.ai.busyUntil}
-            onRetryAi={state.ai.retry}
-            aiOffersTemplate={state.ai.offersTemplate}
-            onUseTemplateInstead={() => void state.ai.requestTemplate()}
-            menuOpen={templateMenuOpen}
-            onMenuOpenChange={setTemplateMenuOpen}
-            bodyWordCount={bodyWords}
-            onShorter={requestShorter}
-            templateError={state.templates.error}
-            errorFixTarget={state.ai.errorFixTarget}
-            propertyId={props.propertyId}
-            templates={state.templates.templates}
-            recommendedTemplateId={state.templates.library?.recommendedTemplateId ?? null}
-            recommendedReason={state.templates.library?.recommendedReason ?? null}
-            templateLanguageTag={
-              state.templates.library?.groups[0]?.languageGroup ?? null
-            }
-            languageChoices={languageChoices}
-            reviewLanguageReadiness={props.reviewLanguageReadiness}
-            onToneChange={state.ai.changeTone}
-            onRequestAi={state.ai.requestAi}
-            onPrepareTemplateMenu={state.templates.prepareMenu}
-            onLoadRecommended={state.templates.loadRecommended}
-            onLoadTemplate={state.templates.load}
-            onLoadLocalSafe={state.templates.loadLocalSafe}
-            onUndo={state.undo}
+      <ReplyComposerFooter
+        preview={preview}
+        status={state.autosave.status}
+        error={state.autosave.error}
+        canSubmit={state.canSubmit}
+        submitBlockedReason={state.submitBlockedReason}
+        disabled={busy}
+        isSubmitting={props.isSubmitting}
+        onRetrySave={state.autosave.retry}
+        onSubmit={state.submit}
+        tools={
+          <ReplySuggestionTool
+            {...suggestionProps}
+            unavailableReasonId={unavailableReasonId}
           />
-        </div>
-        <div className="w-full min-w-0 border-t px-1 pt-2">
-          <ReplyComposerFooter
-            preview={preview}
-            status={state.autosave.status}
-            error={state.autosave.error}
-            canSubmit={state.canSubmit}
-            submitBlockedReason={state.submitBlockedReason}
-            disabled={busy}
-            isSubmitting={props.isSaving}
-            onRetrySave={state.autosave.retry}
-            onSubmit={state.submit}
-            onDelete={
-              props.onDelete ? () => state.deleteDraft(props.onDelete!) : undefined
-            }
+        }
+        moreItems={<ReplySuggestionMoreItems {...suggestionProps} />}
+        notices={
+          <ReplySuggestionNotices
+            {...suggestionProps}
+            unavailableReasonId={unavailableReasonId}
+            showUnavailableReason={!preview.open}
           />
-        </div>
-      </div>
+        }
+        moreOpen={moreOpen}
+        onMoreOpenChange={changeMoreOpen}
+        undo={state.historyCount > 0 ? { run: state.undo, opensDialog: false } : null}
+        onDelete={props.onDelete ? () => state.deleteDraft(props.onDelete!) : undefined}
+      />
     </div>
   )
 }

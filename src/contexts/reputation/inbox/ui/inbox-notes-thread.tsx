@@ -35,23 +35,6 @@ type Props = Readonly<{
    * edge. `0` means never asked.
    */
   caretRequest?: number
-  /**
-   * Whether this form's submit is the composer region's accent.
-   *
-   * `default` — the accent — is the right answer almost everywhere: in note
-   * mode on a review item there is no other action in the region, and exactly
-   * one primary is visible. The exception is a
-   * feedback item, whose region also hosts `Mark as handled` / `Correct
-   * outcome`: THAT is the action the manager came for, so it takes
-   * the accent and this one steps back to `outline`.
-   *
-   * The caller decides, because only the caller can see both controls; it
-   * decides off `feedbackHandlingAction`, so the pairing cannot drift. Nothing
-   * else about the button moves — the name `Add note` is pinned by two e2e
-   * journeys (`inbox-triage.spec.ts:183-184`,
-   * `activity-notification-facts.spec.ts:168-169`) and stays verbatim.
-   */
-  submitVariant?: 'default' | 'outline'
 }>
 
 /**
@@ -65,7 +48,7 @@ type Props = Readonly<{
  * The accessible names below are pinned by two e2e specs (`Add a note…`,
  * `Add note` — `inbox-triage.spec.ts:182-184`,
  * `activity-notification-facts.spec.ts:167-169`); the composer rebuild kept
- * both verbatim, and so does the variant knob below.
+ * both verbatim.
  */
 export function InboxNotesThread({
   inboxItemId,
@@ -76,7 +59,6 @@ export function InboxNotesThread({
   onDraftChange,
   setFocusedNote,
   caretRequest = 0,
-  submitVariant = 'default',
 }: Props) {
   const formRef = useRef<HTMLFormElement>(null)
   const [failure, setFailure] = useState<unknown>(null)
@@ -196,13 +178,12 @@ export function InboxNotesThread({
               />
             </div>
             {/* `justify-end`: the primary keeps the trailing edge, where
-                `Submit for approval` sits in reply mode. The button keeps
+                `Send for approval` sits in reply mode. The button keeps
                 its own default height (36 px). */}
             <div className={`${DOCK_FOOT_ROW_CLASS} justify-end`}>
               <SubmitButton
                 mutation={{ isPending: saving, error: addNote.error }}
                 form={form}
-                variant={submitVariant}
                 disabled={!field.state.value?.trim()}
               >
                 <Send className="size-3.5" />

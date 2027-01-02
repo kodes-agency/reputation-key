@@ -627,9 +627,9 @@ export const ReviewOpen: Story = {
     await expect(rating?.previousElementSibling).toHaveTextContent(
       reviewItem.reviewerName ?? '',
     )
-    // Region 4, both surfaces offered — the segment's two names are the ones
-    // three e2e journeys address.
-    await expect(canvas.getByRole('tab', { name: REPLY_TAB })).toBeVisible()
+    // Region 4, both surfaces offered: the Reply button, and the Note tab
+    // under the name three e2e journeys address.
+    await expect(canvas.queryByRole('tab', { name: REPLY_TAB })).toBeNull()
     await expect(canvas.getByRole('tab', { name: NOTE_TAB })).toBeVisible()
     expectNoRawIds()
   }),
@@ -812,7 +812,7 @@ export const ThreadWithEvents: Story = {
   play: async () => {
     const canvas = pane()
     expectTheMobileFrame(canvas)
-    await expect(await canvas.findByText('Opened from Google')).toBeVisible()
+    await expect(await canvas.findByText('Imported from Google')).toBeVisible()
     // Plan v2.1 row 11: actor · verb · object. The assignment and the
     // escalation were Ada's, so each line leads with her name; the opening was
     // Google's and names nobody. The parts are separate spans, so the lines are
@@ -865,7 +865,7 @@ export const ThreadReplyAwaitingApproval: Story = {
     const canvas = pane()
     expectTheMobileFrame(canvas)
     await expect(canvas.getByText('Awaiting approval')).toBeVisible()
-    await expect(canvas.getByRole('button', { name: /Confirm & publish/i })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: /Review & publish/i })).toBeVisible()
     await expect(canvas.getByRole('button', { name: /^Reject$/i })).toBeVisible()
     expectNoRawIds()
   },

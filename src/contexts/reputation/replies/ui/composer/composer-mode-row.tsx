@@ -105,8 +105,9 @@ const MODE_KEY: Readonly<Record<ComposerMode, string>> = {
  * What the collapsed bar says, keyed by the surface it opens onto (row 15).
  *
  * Beside `MODE_LABEL` because it is the same axis and the same kind of copy:
- * while the composer is collapsed this string is the ONLY accessible name the
- * region has, so a reader hears `Reply…` or `Add a note…` and nothing else.
+ * while the composer is collapsed this string is the bar's accessible name, so
+ * a reader hears `Reply…` or `Add a note…`. The reply button prints the shorter
+ * `Reply`, which the name contains.
  *
  * Keyed by the surface, never by the item: `mode` is what the REGION resolved
  * against the slots it was actually given (`reply-composer.tsx`), so a review
@@ -233,26 +234,15 @@ const HEAD_CLASS =
   'flex min-h-12 min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b py-1 pr-3 pl-1.5'
 
 /**
- * The bar itself: 44 px, left-aligned, and shaped like the box it opens.
- *
- * `variant="outline"` rather than a bare `div` with a click handler — it is a
- * real button, so it keeps the primitive's focus ring, its hover and active
- * states and its `data-variant` (which the stories read to prove the region's
- * one-primary rule is not quietly broken by an `outline` bar). `justify-start`
- * and `font-normal` are the two overrides that make a button read as an empty
- * field rather than as an action; `h-11` stays, and is not what row 20 lowered:
- * a bare pill standing in for a whole composer is a different target from a
- * control in a toolbar, and it is not what inflated anything.
- *
- * Keep the bar and segment side by side where the label fits.
+ * The bar itself: 44 px, taking the row's free width. With a reply to write it
+ * is the region's one filled button, so answering reads as the next step.
  */
-const BAR_CLASS =
-  'h-11 min-w-fit flex-1 justify-start px-3 font-normal text-muted-foreground'
+const BAR_CLASS = 'h-11 min-w-fit flex-1'
 
 /**
  * The bar when it opens onto the note (row 20: "amber when the only mode is
- * Note") — the dock's note-mode surface, edge and ink, so the bar looks like
- * the box it is about to become.
+ * Note") — quiet and left-aligned like an empty field, in the dock's note-mode
+ * surface, edge and ink, so the bar looks like the box it is about to become.
  *
  * DASHED for the reason the dock is: the amber edge is 1.47:1 and cannot be the
  * only thing that says private. The bar's own words (`Add a note…`) are the
@@ -265,7 +255,7 @@ const BAR_CLASS =
  * `bg-input/30` over the amber.
  */
 const PRIVATE_BAR_CLASS =
-  'border-dashed border-warn-line bg-warn-muted text-warn hover:border-warn hover:bg-warn-muted hover:text-warn dark:border-warn-line dark:bg-warn-muted dark:hover:bg-warn-muted'
+  'justify-start px-3 font-normal border-dashed border-warn-line bg-warn-muted text-warn hover:border-warn hover:bg-warn-muted hover:text-warn dark:border-warn-line dark:bg-warn-muted dark:hover:bg-warn-muted'
 
 /**
  * What the head slot says about the reply's autosave (row 16), in three words.
@@ -273,7 +263,7 @@ const PRIVATE_BAR_CLASS =
  * The line under the box used to carry these six states AND the publication
  * guarantee (`publishes only after approval`) in one sentence. Row 14 deletes
  * that line; the guarantee moves to the moment it matters — a tooltip on
- * `Submit for approval` (`reply-composer-footer.tsx`) and the submit toast —
+ * `Send for approval` (`reply-composer-footer.tsx`) and the submit toast —
  * and the state keeps only what is true of the draft.
  *
  * `idle` prints nothing. It is the coordinator's state before anything was
@@ -318,15 +308,33 @@ type SaveStateReporter = (status: ReplyAutosaveStatus | null) => void
 
 const SaveStateReport = createContext<SaveStateReporter | null>(null)
 
+/** True outside a dock: a reply box drawn on its own is open. */
+const ReplyOpen = createContext(true)
+
 /**
  * The region's end of the channel: everything under it reports to
- * `onSaveStateChange` — `null` meaning "no autosaving surface is mounted".
+ * `onSaveStateChange` — `null` meaning "no autosaving surface is mounted" — and
+ * reads whether the reply box is the surface on screen.
  */
 export function ComposerSaveStateScope({
   onSaveStateChange,
+  replyOpen,
   children,
-}: Readonly<{ onSaveStateChange: SaveStateReporter; children: ReactNode }>): ReactNode {
-  return <SaveStateReport value={onSaveStateChange}>{children}</SaveStateReport>
+}: Readonly<{
+  onSaveStateChange: SaveStateReporter
+  replyOpen: boolean
+  children: ReactNode
+}>): ReactNode {
+  return (
+    <ReplyOpen value={replyOpen}>
+      <SaveStateReport value={onSaveStateChange}>{children}</SaveStateReport>
+    </ReplyOpen>
+  )
+}
+
+/** A hidden or folded reply box stays mounted, so it has to be told. */
+export function useReplyOpen(): boolean {
+  return useContext(ReplyOpen)
 }
 
 /**
@@ -403,7 +411,7 @@ function ComposerHeadState({
     <p
       aria-live="polite"
       className={cn(
-        'flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground empty:sr-only @max-md/reply-workspace:ml-auto',
+        'flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground empty:sr-only',
         saveState === 'error' && 'text-negative',
       )}
     >
@@ -536,12 +544,7 @@ export function ComposerModeRow({
         />
       ) : null}
       {active === 'reply' && saveState !== null && (
-        <span
-          className={cn(
-            'ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground',
-            saveState !== 'idle' && '@max-md/reply-workspace:sr-only',
-          )}
-        >
+        <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
           <Globe2 aria-hidden="true" className="size-3.5" />
           Public on Google
         </span>
@@ -574,9 +577,9 @@ export type ComposerCollapsedRowProps = Readonly<{
  * The whole of region 4 while it is collapsed (row 15): one bar and, when there
  * is a choice to make, the segment beside it.
  *
- * The segment is the SAME control in both states — same roles, same accessible
- * names, same Radix tab set — so nothing that addresses it has to know which
- * state the region is in. It carries no `lockedTo` here because it cannot be
+ * Beside the Reply button the segment holds only the Note tab, since a Reply
+ * tab would repeat the button. The tabs it does hold keep the roles and names
+ * they have when the region is open. It carries no `lockedTo` here because it cannot be
  * locked: row 9's edit target forces the region open, so a collapsed composer
  * is by construction one with no edit in it. It carries no state slot either:
  * the bar is not the dock, and a collapsed composer has nothing in flight a
@@ -614,11 +617,13 @@ export function ComposerCollapsedRow({
   onExpand,
 }: ComposerCollapsedRowProps): ReactNode {
   const isPrivate = mode === 'note'
+  const isReply = mode === 'reply'
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-3">
       <Button
         type="button"
-        variant="outline"
+        variant={isReply ? 'default' : 'outline'}
+        aria-label={isReply ? MODE_PLACEHOLDER.reply : undefined}
         // The bar is the disclosure, and it is the only one: there is no
         // control that collapses the region again, because a composer that
         // could shut over a half-written reply is the defect row 15's bar is
@@ -629,10 +634,14 @@ export function ComposerCollapsedRow({
         onClick={() => onExpand(mode)}
         className={cn(BAR_CLASS, isPrivate && PRIVATE_BAR_CLASS)}
       >
-        {MODE_PLACEHOLDER[mode]}
+        {isReply ? MODE_SHORT_LABEL.reply : MODE_PLACEHOLDER[mode]}
       </Button>
       {modes.length > 1 ? (
-        <ComposerSegment modes={modes} active={active} onSelect={onExpand} />
+        <ComposerSegment
+          modes={isReply ? modes.filter((offered) => offered !== 'reply') : modes}
+          active={active}
+          onSelect={onExpand}
+        />
       ) : null}
     </div>
   )

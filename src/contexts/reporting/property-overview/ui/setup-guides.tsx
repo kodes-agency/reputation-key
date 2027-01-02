@@ -88,7 +88,7 @@ function InboxRow({
         <SectionTitle>{reply ? 'Answer a review' : 'Reviews Inbox'}</SectionTitle>
         <p className="text-sm text-muted-foreground">
           {reply
-            ? 'Write a reply manually in Needs reply. Check your draft before you submit it.'
+            ? 'Write a reply manually in Needs reply. Check your draft before you send it.'
             : 'See what needs attention at this property.'}
         </p>
       </div>

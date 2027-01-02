@@ -107,6 +107,7 @@ type ReplyStatusViewProps = Readonly<{
    */
   caretRequest: number
   isSaving: boolean
+  isSubmitting: boolean
   propertyDefaultReplyLanguage: string | null
   reviewReplyLanguage: string | null
   reviewLanguageReadiness: ReviewLanguageReadiness
@@ -137,6 +138,7 @@ export function ReplyStatusView({
   editTarget,
   caretRequest,
   isSaving,
+  isSubmitting,
   propertyDefaultReplyLanguage,
   reviewReplyLanguage,
   reviewLanguageReadiness,
@@ -182,7 +184,7 @@ export function ReplyStatusView({
         // `min-height: auto`, which a flex item cannot shrink below its
         // content. Dropped into region 4's chain it was the one link that
         // refused to give, so the composer's own scroller never absorbed
-        // anything and `Submit for approval` was pushed out of the region:
+        // anything and `Send for approval` was pushed out of the region:
         // measured at 390x844 with the language-readiness alert showing (an
         // alert plan v2.1 row 18 has since folded into the assist menus), the
         // primary sat 46-90 px BELOW the fold. `flex min-h-0 grow basis-auto
@@ -204,6 +206,7 @@ export function ReplyStatusView({
             initialAiGenerated={view.reply?.aiGenerated ?? false}
             {...languageProps}
             isSaving={isSaving}
+            isSubmitting={isSubmitting}
             onSaveDraft={onSaveDraft}
             onSubmit={onSubmitReply}
             onDelete={onDeleteDraft}

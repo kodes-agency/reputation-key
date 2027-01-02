@@ -29,7 +29,7 @@ import {
   useReplyFocusReturn,
 } from '#/contexts/reputation/replies/ui/use-reply-check-run'
 import { formatExactTime, formatRelativeTime } from '../../../inbox/ui/page/utils'
-import { useRef, type ReactNode, type RefObject } from 'react'
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 
 // The approval chip names the pending decision. Its solid property disc
 // stays distinct from a teammate’s amber note, even with the same initial.
@@ -95,28 +95,42 @@ function reviewedShown(reply: ReplyData): ReviewedShown | null {
     : null
 }
 
-function ReplyHeader({
-  author,
-  view,
-}: Readonly<{ author: string; view: ReplyMessageView }>): ReactNode {
+/**
+ * One wrapping line, flowed as text so a long milestone starts beside the chip
+ * and a phone needs two lines at most. The property is named by the article,
+ * not printed.
+ */
+function ReplyHeader({ view }: Readonly<{ view: ReplyMessageView }>): ReactNode {
   return (
-    <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
-      <span className="min-w-0 text-sm font-semibold wrap-anywhere text-foreground">
-        {author}
-      </span>
-      <Badge variant={CHIP_VARIANT[view.tone]} className={INBOX_CHIP_STATIC_CLASS}>
-        {view.chip}
-      </Badge>
+    <div className="min-w-0 text-xs leading-7 text-muted-foreground">
+      <span className="text-sm font-semibold text-foreground">Your reply</span>{' '}
+      <span className="mx-1 inline-block">
+        <Badge variant={CHIP_VARIANT[view.tone]} className={INBOX_CHIP_STATIC_CLASS}>
+          {view.chip}
+        </Badge>
+      </span>{' '}
+      <ReplyMeta chip={view.chip} meta={view.meta} />
     </div>
   )
 }
 
-function ReplyMeta({ meta }: Readonly<{ meta: ReplyMessageView['meta'] }>): ReactNode {
+/**
+ * The milestone's word is left out where the chip already says it. The spaces
+ * around the dot do not break, so the time never starts a line on its own.
+ */
+function ReplyMeta({
+  chip,
+  meta,
+}: Readonly<{ chip: string; meta: ReplyMessageView['meta'] }>): ReactNode {
   if (!meta) return null
   return (
-    <p className="mt-0.5 text-xs text-muted-foreground">
-      {meta.label} ·{' '}
-      <time dateTime={meta.at.toISOString()} title={formatExactTime(meta.at)}>
+    <p className="inline">
+      {meta.label === chip ? null : `${meta.label}\u00a0·\u00a0`}
+      <time
+        className="whitespace-nowrap"
+        dateTime={meta.at.toISOString()}
+        title={formatExactTime(meta.at)}
+      >
         {formatRelativeTime(meta.at)}
       </time>
     </p>
@@ -205,6 +219,39 @@ function useReplyRejection(
   }
 }
 
+/**
+ * A sent reply appears here while the reply box that sent it goes away, so the
+ * card takes the lost focus to the next step. Asked for while the reply is
+ * still a draft, and held until approval is on offer: before that the first
+ * control would be Reject.
+ */
+function useSentReplyFocus(
+  reply: ReplyData,
+  isSaving: boolean,
+  approvable: boolean,
+  articleRef: RefObject<HTMLElement | null>,
+): void {
+  const focus = useReplyFocusReturn(
+    articleRef,
+    reply?.id ?? null,
+    reply ? actionRowKey(reply.id, reply.status) : null,
+    isSaving || !approvable,
+  )
+  useEffect(() => {
+    if (reply?.status !== 'draft') return
+    focus.request(reply.id, actionRowKey(reply.id, 'pending_approval'))
+  })
+}
+
+/** Draft checks matter only while this message can approve the draft. */
+function useApprovalDraftChecks(
+  reply: ReplyData,
+  approvable: boolean,
+  onCheckDraft: Props['onCheckDraft'],
+) {
+  return useReplyDraftChecks(reply?.text ?? '', approvable ? onCheckDraft : undefined)
+}
+
 function messageActionGate(
   view: ReturnType<typeof presentReplyMessage>,
   reply: Props['reply'],
@@ -228,7 +275,7 @@ function publicationIdentity(
 
 /**
  * The property's reply as ONE message in the thread (plan row 6), in the same
- * grammar as the guest's message and an internal note: avatar slot, author,
+ * grammar as the guest's message and an internal note: avatar slot, title,
  * one prose measure. It replaced seven components across eight branches, each
  * of which had invented its own heading, badge placement and action row.
  *
@@ -245,10 +292,10 @@ function publicationIdentity(
  * in the payload, so "Submitted by <name>" has no data source without a server
  * change. A raw id is never rendered and a name is never invented.
  *
- * The author is a `span`, exactly as in `NoteMessage`: as an `h2` the property
- * name is identical on every item in a single-property inbox, so it added a
- * level to the outline that could not tell one entry from another. The
- * article's `aria-label` already names this region.
+ * The title is a `span`, exactly as the author in `NoteMessage`: as an `h2` it
+ * is identical on every reply, so it added a level to the outline that could
+ * not tell one entry from another. The article's `aria-label` already names
+ * this region, with the property.
  *
  * `ReplyMessageActions` is keyed by reply identity because this message sits at
  * a fixed position under a thread row keyed by the constant `'reply'`: without
@@ -280,18 +327,16 @@ export function ReplyMessage({
   const view = presentReplyMessage(resolveReplyView(reply))
   const gate = messageActionGate(view, reply, reviewed)
   const approvable = gate?.actions.includes('approve') === true
-  const draftChecks = useReplyDraftChecks(
-    reply?.text ?? '',
-    approvable ? onCheckDraft : undefined,
-  )
+  const draftChecks = useApprovalDraftChecks(reply, approvable, onCheckDraft)
   const articleRef = useRef<HTMLElement>(null)
   const checkRun = useReplyCheckRun(reply, onCheck, articleRef)
   const reject = useReplyRejection(reply, isSaving, onReject, articleRef)
+  useSentReplyFocus(reply, isSaving, approvable, articleRef)
   // A draft lives in the composer, so it is not a thread message at all.
   if (!view || !gate || !reply) return null
 
-  // The item carries the property's name or nothing; the pane header settles
-  // on the same neutral noun rather than leaving the author blank.
+  // The item carries the property's name or nothing; without one the author is
+  // the neutral noun rather than a blank.
   const { author, reviewName, reviewTime } = publicationIdentity(propertyName, review)
 
   return (
@@ -306,8 +351,7 @@ export function ReplyMessage({
           aria-label={`Reply from ${author}`}
           className="min-w-0 rounded-xl border bg-card p-3 md:p-4"
         >
-          <ReplyHeader author={author} view={view} />
-          <ReplyMeta meta={view.meta} />
+          <ReplyHeader view={view} />
 
           {/* `text-sm` carries its own line-height, so the caller that sets the
             type scale restates the leading the shared measure asks for. */}

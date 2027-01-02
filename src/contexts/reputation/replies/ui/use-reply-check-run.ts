@@ -5,6 +5,7 @@ import {
   replyCheckLineKey,
   type ReplyCheckLineSubject,
 } from '#/contexts/reputation/replies/ui/message/reply-check-feedback'
+import { putCaretIn } from './composer/composer-caret'
 
 /**
  * A status sentence, the reply state (`replyCheckLineKey`) it describes, and
@@ -48,20 +49,29 @@ function primaryAction(message: HTMLElement | null): HTMLElement | null {
   )
 }
 
-/** True when the page has no focused element left: it fell back to <body>. */
+/**
+ * True when nothing the manager chose holds the focus. It falls to a container
+ * around the message (the page, a sheet, the thread's scroller) or, in Safari
+ * after a click, to the tab panel the clicked button sat in.
+ */
 function isFocusLost(message: HTMLElement): boolean {
   const active = message.ownerDocument.activeElement
-  return active === null || active === message.ownerDocument.body || !active.isConnected
+  return (
+    active === null ||
+    !active.isConnected ||
+    active.contains(message) ||
+    active.matches('[role="tabpanel"]')
+  )
 }
 
 /**
  * Puts focus back in a reply message after an action's answer took it away.
  *
  * An answer that changes the view (a check: never sent → Try publishing again,
- * live → Edit reply; a reject: → Edit & resubmit) unmounts the focused button,
- * and focus falls to <body>: a keyboard user's next Tab restarts at the top of
- * the page. After the answer has rendered, a lost focus moves to the new
- * primary action. Callers hold this above the action row, which `ReplyMessage`
+ * live → Edit reply; a reject: → Edit & resubmit; a reply sent for approval)
+ * unmounts the focused button, and the focus is lost: a keyboard user's next
+ * Tab restarts elsewhere. After the answer has rendered, a lost focus moves to
+ * the new primary action, scrolling the thread only as far as showing it needs. Callers hold this above the action row, which `ReplyMessage`
  * keys by `${reply.id}:${reply.status}`, so a request survives the remount a
  * new status causes.
  *
@@ -95,7 +105,7 @@ export function useReplyFocusReturn(
     const action = primaryAction(message)
     if (!action) return
     pending.current = null
-    action.focus()
+    putCaretIn(action)
   })
 
   return {

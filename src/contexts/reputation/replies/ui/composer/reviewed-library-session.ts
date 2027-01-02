@@ -62,9 +62,9 @@ export type LibraryView = Readonly<{
   list: ListEntry | null
   listing: boolean
   phase: LibraryPhase
-  /** Polite announcement of the last outcome. */
+  /** The last step or outcome, announced; the menu decides which are in view. */
   status: string | null
-  /** What stopped the last attempt, shown in the menu until the next one. */
+  /** What stopped the last attempt, shown until the next one. */
   problem: string | null
 }>
 
@@ -72,7 +72,7 @@ export const LIBRARY_WORDS = {
   listing: 'Loading property templates…',
   listFailed: 'Templates could not be loaded. Try again.',
   refreshList: 'Refresh the template list to review this wording.',
-  previewing: 'Preparing the template preview…',
+  previewing: 'Loading template…',
   saveFirst: 'Save or finish your draft before choosing a template.',
   templateChanged: 'The template changed. Review it again.',
   previewFailed: 'The preview is unavailable. Check the latest templates.',

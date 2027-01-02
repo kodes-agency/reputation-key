@@ -590,7 +590,7 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
         timeout: 20_000,
       })
       await expect(page.getByRole('list', { name: 'Review topics' })).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Not right?' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Correct topics' })).toBeVisible()
       await assertNoAxeViolations(page, 'Inbox item with a v3 reading')
     } finally {
       await urgentFixture.tearDown()
@@ -697,11 +697,14 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
     await page.goto(`/inbox?itemId=${namedItemId}`)
     const topics = page.getByRole('list', { name: 'Review topics' })
     await expect(topics).toBeVisible({ timeout: 20_000 })
-    await clickWhenReady(page.getByRole('button', { name: 'Not right?' }))
+    await clickWhenReady(page.getByRole('button', { name: 'Correct topics' }))
     const correction = page.getByRole('dialog')
     await clickWhenReady(
-      correction.getByRole('button', { name: /Remove.*(staff|team|service)/iu }).first(),
+      correction
+        .getByRole('button', { name: /^More actions for .*(staff|team|service)/iu })
+        .first(),
     )
+    await page.getByRole('menuitem', { name: 'Remove topic' }).click()
     await clickWhenReady(
       correction.getByRole('button', { name: /^(Save|Done|Apply|Confirm)/u }).first(),
     )

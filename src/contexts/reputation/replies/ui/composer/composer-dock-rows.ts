@@ -1,3 +1,5 @@
+import { GOOGLE_REPLY_COMMENT_MAX_BYTES } from '#/shared/google-provider-control/reply-comment'
+
 // The dock's writing rows (plan v2.1 row 14), spelled once for every surface
 // that writes inside it.
 //
@@ -18,7 +20,7 @@
 //     (bottom 621.5 of 568) and a long live edit put `Review update` 57 px
 //     below it, both behind region 4's `overflow-y-auto` backstop — v1's worst
 //     defect again, in the two states nobody had re-measured. The same text in
-//     reply mode kept `Submit for approval` at bottom 545, because that surface
+//     reply mode kept `Send for approval` at bottom 545, because that surface
 //     already had these rows.
 //   - They sat on the dock's edge. The note's `Add a note` label touched the
 //     dashed border, its textarea drew a second box inside the dock, and both
@@ -46,30 +48,30 @@ export const DOCK_SURFACE_CLASS = 'flex min-h-0 grow basis-auto flex-col'
  *
  * No box of its own. The reply composer's used to be an `InputGroup` — border,
  * radius, shadow — which inside the dock would be a box in a box; the dock
- * draws the only edge. The focus indicator that the box's border carried moves
- * to the row: an INSET ring on the scroller while the textarea has focus, inset
- * so the scrollport cannot clip it and so it sits inside the dock's rules
- * rather than over them. A textarea keeps `aria-invalid`; with no border to
- * turn red, an over-limit state is carried by the count's own words and ink
- * (`5000/4096`, destructive) — colour never alone.
+ * draws the only edge. The focus ring belongs to the textarea, not to this
+ * scroller, which also holds what is not being typed in. A textarea keeps
+ * `aria-invalid`; with no border to turn red, an over-limit state is carried by
+ * the count's own words and ink (`5000/4096`, destructive) — colour never alone.
  *
  * It draws no rule: the head above and the foot below each draw their own.
  * And no bleed either — the scroller used to be pulled 4 px out (`-mx-1 -my-1
- * p-1`) so a focus ring on the old box was not clipped; with the ring inset
- * on the row itself there is nothing to make room for, and a scrollport pulled
- * over the head's rule would paint scrolled text across it.
+ * p-1`) so a focus ring on the old box was not clipped; with the textarea's ring
+ * inset there is nothing to make room for, and a scrollport pulled over the
+ * head's rule would paint scrolled text across it.
  */
 export const DOCK_TEXT_ROW_CLASS =
-  'flex min-h-0 grow basis-auto flex-col overflow-y-auto overscroll-contain has-[textarea:focus-visible]:ring-[3px] has-[textarea:focus-visible]:ring-ring/50 has-[textarea:focus-visible]:ring-inset'
+  'flex min-h-0 grow basis-auto flex-col overflow-y-auto overscroll-contain'
 
 /**
  * The canvas's `.ta`: 10 px / 12 px of inset, 15 px text at 1.55. A
  * touch screen keeps 16 px at every width, or an iPhone zooms in on focus.
+ * The focus ring is inset so the scroller cannot clip it and it stays inside the
+ * dock's rules; over the limit it keeps the same colour.
  * `resize-none` because the region's `[&_textarea]:max-h-80` cap (`reply-composer.tsx`,
  * `SLOT_CLASS`) is what bounds the box, and a drag handle would argue with it.
  */
 export const DOCK_TEXTAREA_CLASS =
-  'min-h-[72px] resize-none rounded-none border-0 bg-transparent px-3 py-2.5 text-base leading-relaxed shadow-none focus-visible:ring-0 aria-invalid:ring-0 md:pointer-fine:text-[15px] dark:bg-transparent'
+  'min-h-[72px] resize-none rounded-none border-0 bg-transparent px-3 py-2.5 text-base leading-relaxed shadow-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset aria-invalid:ring-ring/50 dark:aria-invalid:ring-ring/50 md:pointer-fine:text-[15px] dark:bg-transparent'
 
 /**
  * The canvas's `.dock-foot`: tools at the leading edge, then `count` and the
@@ -79,13 +81,16 @@ export const DOCK_TEXTAREA_CLASS =
  * region's bound: the scroller above is the only thing with `min-h-0`, so when
  * the region's 60 % cap bites, all of the deficit lands there and the foot —
  * with the primary in it — keeps its content height at the bottom of the dock.
- * Before PR 3's fix `Submit for approval` sat 256 px below a clip; the foot has
+ * Before PR 3's fix `Send for approval` sat 256 px below a clip; the foot has
  * been outside the scroller since, and every surface in the dock now shares it.
  *
- * It WRAPS. On a 390 px phone the reply's tools, count and `Submit for
- * approval` do not fit one line; a wrapped foot is two short rows, a scrolled
+ * It WRAPS. On a 390 px phone the reply's tools, count and `Send for approval`
+ * do not fit one line; a wrapped foot is two short rows, a scrolled
  * one hides its primary (PR 2's measured lesson about rows behind hidden
  * scrollbars).
  */
 export const DOCK_FOOT_ROW_CLASS =
   'flex shrink-0 flex-wrap items-center gap-1.5 border-t p-1.5'
+
+/** A reply shows its byte count only once it is near Google's limit. */
+export const REPLY_COUNTER_FROM_BYTES = Math.ceil(GOOGLE_REPLY_COMMENT_MAX_BYTES * 0.8)

@@ -4,8 +4,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  MENU_COLLISION_PADDING_PX,
 } from '#/components/ui/dropdown-menu'
-import { MENU_COLLISION_PADDING_PX } from './reply-assist-menu-parts'
 import { replyLanguageMenuEntries } from './reply-assist-language'
 import type { ReplyDraftOrigin } from './reply-draft-origin'
 import {
@@ -81,7 +81,7 @@ function TagWords({ parts }: Readonly<{ parts: ReplyDraftOriginParts }>) {
  * names its own) is open. `Template · <title> · Bulgarian` is
  * plain text: a template has no "other language" of the same template — the
  * list is per-language (`reply-template-operations.ts:137`) — so the way to a
- * Turkish template is `Template ▾`'s own `Templates in` switch.
+ * Turkish template is the `Templates in` switch above the templates in More.
  *
  * Colour follows the contract's rule that purple is interactive-only: the AI
  * trigger takes the accent ink because it IS a control; the template tag, and

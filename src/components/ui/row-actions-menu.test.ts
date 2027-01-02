@@ -89,6 +89,16 @@ describe('RowActionsMenu trigger', () => {
     )
   })
 
+  it('draws a worded trigger under the same accessible name', () => {
+    const html = render({ name: 'this reply', triggerLabel: 'More', variant: 'outline' })
+
+    expect(html).toMatch(/<button[^>]*>More<\/button>/u)
+    expect(html).toContain('aria-label="More actions for this reply"')
+    expect(html).toContain('aria-haspopup="menu"')
+    expect(html).toContain('data-size="sm"')
+    expect(html).not.toContain('lucide-ellipsis')
+  })
+
   it('cannot be built without a name', () => {
     // @ts-expect-error the name is required: it is the trigger's accessible name
     const nameless: Props = { children: null }

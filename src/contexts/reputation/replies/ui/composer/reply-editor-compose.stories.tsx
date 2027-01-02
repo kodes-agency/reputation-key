@@ -9,9 +9,9 @@
 // rows now, rendered here without the dock around them (the region and its
 // head are `reply-composer.stories.tsx` / `composer-dock.stories.tsx`). The
 // reply language is no longer a combobox: it is the `Write in` group inside
-// `Draft with AI ▾` and the `Templates in` switch inside `Template ▾`, and the
-// language an assist action actually used is printed by the result tag at the
-// top of the text (`AI draft · English`, `Template · <title> · English`).
+// `Draft with AI ▾` and the `Templates in` switch above the templates in More,
+// and the language an assist action actually used is printed by the result tag at
+// the top of the text (`AI draft · English`, `Template · <title> · English`).
 // Every language assertion below therefore OPENS a menu — a story that only
 // checked the old combobox was gone would pass with the language deleted.
 //
@@ -23,6 +23,12 @@
 // review language surviving a template load.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
+import {
+  chooseFromMore,
+  closeMenu,
+  expectNoTemplateSwitch,
+  openMore,
+} from './reply-tools.stories.play'
 import { ReplyCompose, type ReplySuggestionResult } from './reply-editor-compose'
 import {
   expectNeutralCounterAtTheByteLimit,
@@ -160,17 +166,11 @@ const resolveDelayed = (result: ReplySuggestionResult): void => {
 const page = () => within(document.body)
 
 const AI_TRIGGER = /^AI tone and language:/
-const TEMPLATE_TRIGGER = 'Choose a reply template'
 
 async function openMenu(trigger: string | RegExp): Promise<void> {
   await userEvent.click(page().getByRole('button', { name: trigger }))
   const menu = await page().findByRole('menu')
   await waitFor(() => expect(menu).toBeVisible())
-}
-
-async function closeMenu(): Promise<void> {
-  await userEvent.keyboard('{Escape}')
-  await waitFor(() => expect(page().queryByRole('menu')).toBeNull())
 }
 
 /** The `Write in` rows of the open AI menu. */
@@ -186,24 +186,16 @@ const tagText = (text: string) => (_: string, element: Element | null) =>
   element.textContent === text
 
 /**
- * A review whose language cannot be detected: `Detect automatically` is
- * listed in `Write in` but disabled, and says why in its own name — the
- * reason a screen reader could never have hovered a tooltip for. When a
- * property default exists it is the checked row.
+ * Where the template is the path, no AI button is drawn: the template is one
+ * tap and the reason AI cannot draft is printed under the row.
  */
-async function expectDisabledAutomaticDetection(
-  optionName: RegExp,
-  propertyDefaultSelected: boolean,
+async function expectTemplatePath(
+  canvas: ReturnType<typeof within>,
+  reason: string,
 ): Promise<void> {
-  await openMenu(AI_TRIGGER)
-  if (propertyDefaultSelected) {
-    await expect(
-      writeIn().getByRole('menuitem', { name: 'Bulgarian · property default' }),
-    ).toHaveAttribute('aria-current', 'true')
-  }
-  const autoDetect = writeIn().getByRole('menuitem', { name: optionName })
-  await expect(autoDetect).toHaveAttribute('aria-disabled', 'true')
-  await closeMenu()
+  await expect(canvas.queryByRole('button', { name: /draft with ai/i })).toBeNull()
+  await expect(canvas.queryByRole('button', { name: 'How AI drafting works' })).toBeNull()
+  await expect(canvas.getByText(reason)).toBeVisible()
 }
 
 const meta: Meta<typeof ReplyCompose> = {
@@ -220,6 +212,7 @@ const meta: Meta<typeof ReplyCompose> = {
     reviewReplyLanguage: 'en-Latn-US',
     reviewLanguageReadiness: 'detectable',
     isSaving: false,
+    isSubmitting: false,
     onSaveDraft,
     onSubmit,
     onGenerateSuggestion,
@@ -229,6 +222,14 @@ const meta: Meta<typeof ReplyCompose> = {
 }
 export default meta
 type Story = StoryObj<typeof ReplyCompose>
+
+/** Presses `Draft with AI`; while the request runs the button reads `Drafting…`. */
+async function startDrafting(canvas: ReturnType<typeof within>): Promise<void> {
+  await userEvent.click(canvas.getByRole('button', { name: /draft with ai/i }))
+  await expect(
+    canvas.findByRole('button', { name: 'Drafting…' }),
+  ).resolves.toHaveAttribute('aria-disabled', 'true')
+}
 
 // No existing reply → bare composer (no Delete, no "Draft" badge).
 export const NewReply: Story = {}
@@ -261,7 +262,7 @@ export const DraftChecksCallouts: Story = {
     )
     await canvas.findByText('Similar to a recent reply on your Google profile (86%).')
     // Disabled with its reason announced: the house pattern is aria-disabled.
-    expect(canvas.getByRole('button', { name: /submit for approval/i })).toHaveAttribute(
+    expect(canvas.getByRole('button', { name: /send for approval/i })).toHaveAttribute(
       'aria-disabled',
       'true',
     )
@@ -273,13 +274,23 @@ export const EditingDraft: Story = {
   args: { initialText: 'Thank you for your feedback!', onDelete },
 }
 
-// A mutation is in flight → textarea + every action disabled (isSaving surface).
+// Any command in flight disables the text and every action. Only the submit
+// itself says it is sending: a delete or an approval sends nothing from here.
 export const Saving: Story = {
   args: { initialText: 'Thanks!', isSaving: true },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
+  play: async ({ canvas }) => {
     expect(canvas.getByRole('textbox')).toBeDisabled()
-    expect(canvas.getByRole('button', { name: /submitting/i })).toBeDisabled()
+    expect(canvas.getByRole('button', { name: 'Send for approval' })).toBeDisabled()
+    expect(canvas.queryByText('Sending…')).toBeNull()
+    expect(canvas.queryByText(/\/4096$/)).toBeNull()
+  },
+}
+
+export const Sending: Story = {
+  args: { initialText: 'Thanks!', isSaving: true, isSubmitting: true },
+  play: async ({ canvas }) => {
+    expect(canvas.getByRole('textbox')).toBeDisabled()
+    expect(canvas.getByRole('button', { name: 'Sending…' })).toBeDisabled()
   },
 }
 
@@ -289,7 +300,7 @@ export const OverLimit: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     expect(canvas.getByText(/5000\/4096/)).toHaveClass('text-negative')
-    expect(canvas.getByRole('button', { name: /submit for approval/i })).toBeDisabled()
+    expect(canvas.getByRole('button', { name: /send for approval/i })).toBeDisabled()
   },
 }
 
@@ -304,7 +315,7 @@ export const OverLimitInBytes: Story = {
   args: { initialText: CYRILLIC_OVER_LIMIT },
   play: async ({ canvas }) => {
     expect(canvas.getByText('4098/4096')).toHaveClass('text-negative')
-    expect(canvas.getByRole('button', { name: /submit for approval/i })).toBeDisabled()
+    expect(canvas.getByRole('button', { name: /send for approval/i })).toBeDisabled()
   },
 }
 
@@ -312,7 +323,7 @@ export const AtTheByteLimit: Story = {
   args: { initialText: CYRILLIC_AT_LIMIT },
   play: async ({ canvas }) => {
     expectNeutralCounterAtTheByteLimit(canvas)
-    expect(canvas.getByRole('button', { name: /submit for approval/i })).toBeEnabled()
+    expect(canvas.getByRole('button', { name: /send for approval/i })).toBeEnabled()
   },
 }
 
@@ -383,7 +394,7 @@ export const UnfilledTemplateSlotBlocksSubmit: Story = {
         'Fill every template placeholder before publishing: {guest_name}.',
       ),
     ).toBeVisible()
-    expect(canvas.getByRole('button', { name: /submit for approval/i })).toHaveAttribute(
+    expect(canvas.getByRole('button', { name: /send for approval/i })).toHaveAttribute(
       'aria-disabled',
       'true',
     )
@@ -397,7 +408,7 @@ export const SubmitFlow: Story = {
     onSubmit.mockClear()
     const canvas = within(canvasElement)
     await userEvent.type(canvas.getByPlaceholderText(/write a reply/i), 'Thanks!')
-    await userEvent.click(canvas.getByRole('button', { name: /submit for approval/i }))
+    await userEvent.click(canvas.getByRole('button', { name: /send for approval/i }))
     await waitFor(() => expect(onSubmit).toHaveBeenCalled())
   },
 }
@@ -421,16 +432,16 @@ export const SaveFailureBeforeSubmitIsAnnounced: Story = {
     onSubmit.mockClear()
     const canvas = within(canvasElement)
     await userEvent.type(canvas.getByPlaceholderText(/write a reply/i), 'Thanks!')
-    await userEvent.click(canvas.getByRole('button', { name: /submit for approval/i }))
+    await userEvent.click(canvas.getByRole('button', { name: /send for approval/i }))
 
     const line = await canvas.findByText(
-      'Draft could not be saved. Retry before submitting.',
+      'Draft could not be saved. Try saving again before sending.',
     )
     expect(onSaveBeforeSubmitRefused).toHaveBeenCalled()
     expect(line).toHaveAttribute('role', 'status')
     await waitFor(() =>
       expect(
-        canvas.getByRole('button', { name: /submit for approval/i }),
+        canvas.getByRole('button', { name: /send for approval/i }),
       ).toHaveAccessibleDescription(expect.stringContaining('Draft could not be saved')),
     )
     expect(onSubmit).not.toHaveBeenCalled()
@@ -448,7 +459,7 @@ export const LegacyDraftKeepsItsMissingTagOnSubmit: Story = {
     onSubmit.mockClear()
     const canvas = within(canvasElement)
 
-    await userEvent.click(canvas.getByRole('button', { name: /submit for approval/i }))
+    await userEvent.click(canvas.getByRole('button', { name: /send for approval/i }))
 
     // The property default is a choice for new writing. An ordinary save
     // cannot add a tag to words the manager has left unchanged.
@@ -468,7 +479,7 @@ export const EditedLegacyDraftSavesDefaultLanguageBeforeSubmit: Story = {
     onSubmit.mockClear()
     const canvas = within(canvasElement)
     await userEvent.type(canvas.getByRole('textbox'), '!')
-    await userEvent.click(canvas.getByRole('button', { name: /submit for approval/i }))
+    await userEvent.click(canvas.getByRole('button', { name: /send for approval/i }))
     await waitFor(() =>
       expect(onSaveDraft).toHaveBeenCalledWith(
         'Благодарим Ви за отзива!',
@@ -547,7 +558,7 @@ export const LocalSafeMenuUsesCataloguePath: Story = {
     // One language here (the review's folds into the property default), so
     // there is nothing to switch between and no switch is drawn.
     expect(canvas.queryByRole('button', { name: /^Reply language:/ })).toBeNull()
-    await openMenu(TEMPLATE_TRIGGER)
+    await openMore(page())
     expect(page().queryByRole('group', { name: 'Templates in' })).toBeNull()
     await userEvent.click(page().getByRole('menuitem', { name: 'Local safe template' }))
 
@@ -626,7 +637,7 @@ export const AiDetectsMissingReviewLanguage: Story = {
     ).toHaveAttribute('aria-current', 'true')
     await closeMenu()
 
-    await userEvent.click(canvas.getByRole('button', { name: /^undo$/i }))
+    await chooseFromMore(canvas, 'Undo')
     await waitFor(() =>
       expect(canvas.getByRole('textbox')).toHaveValue(
         'Thank you for sharing your experience.',
@@ -782,17 +793,10 @@ export const RatingOnlyUsesPropertyTemplate: Story = {
     onGenerateNoTextTemplate.mockClear()
     onSaveDraft.mockClear()
     const canvas = within(canvasElement)
-    await expectDisabledAutomaticDetection(
-      /^Detect automatically — This review has no text to detect\.$/,
-      true,
-    )
+    await expectTemplatePath(canvas, 'AI drafting needs review text.')
 
     const templateButton = canvas.getByRole('button', { name: 'Template' })
     expect(templateButton).toBeEnabled()
-    expect(canvas.getByRole('button', { name: /draft with ai/i })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    )
     await userEvent.click(templateButton)
     await waitFor(() =>
       expect(onListNoTextTemplate).toHaveBeenCalledWith({
@@ -839,9 +843,9 @@ export const ShortReviewUsesPropertyTemplate: Story = {
     onListShortTemplate.mockClear()
     onGenerateShortTemplate.mockClear()
     const canvas = within(canvasElement)
-    await expectDisabledAutomaticDetection(
-      /^Detect automatically — This review is too short to detect its language\.$/,
-      true,
+    await expectTemplatePath(
+      canvas,
+      'AI drafting needs enough review text to verify its language.',
     )
 
     await userEvent.click(canvas.getByRole('button', { name: 'Template' }))
@@ -879,13 +883,12 @@ export const LibraryTemplateLoadsAsManualDraft: Story = {
     onSaveDraft.mockClear()
 
     expect(canvas.getByRole('button', { name: 'Template' })).toBeEnabled()
-    expect(canvas.getByRole('button', { name: /draft with ai/i })).toBeVisible()
-    await openMenu(TEMPLATE_TRIGGER)
+    expect(canvas.queryByRole('button', { name: /draft with ai/i })).toBeNull()
+    await openMore(page())
     // Detection can never filter the library, so the template menu does not
     // list it — refused or otherwise — and with the property default left
-    // alone there is no switch. `Write in` still lists it with its reason.
-    expect(page().queryByRole('group', { name: 'Templates in' })).toBeNull()
-    expect(page().queryByRole('menuitem', { name: /^Detect automatically/ })).toBeNull()
+    // alone there is no switch.
+    await expectNoTemplateSwitch()
     // The list is headed, in words, by the language the server returned it in.
     const listGroup = await page().findByRole('group', { name: 'Templates in English' })
     await expect(
@@ -942,12 +945,12 @@ export const ShortReviewNeedsPropertyLanguage: Story = {
     // printed in the composer at all until a menu is opened.
     expect(canvas.queryByText(reason)).toBeNull()
     expect(canvas.queryByText('Property reply language not set')).toBeNull()
-    await expectDisabledAutomaticDetection(
-      /^Detect automatically — This review is too short to detect its language\.$/,
-      false,
+    await expectTemplatePath(
+      canvas,
+      'AI drafting needs enough review text to verify its language.',
     )
-    // ...and it is a row in BOTH menus, beside the language it explains.
-    await openMenu(TEMPLATE_TRIGGER)
+    // ...and it is a row in More, beside the language it explains.
+    await openMore(page())
     await expect(
       page().getByRole('menuitem', { name: 'Set property language' }),
     ).toHaveAccessibleDescription(reason)
@@ -1013,11 +1016,10 @@ export const TypingDuringGenerationDoesNotLockTheComposer: Story = {
   play: async ({ canvas }) => {
     resolveDelayedSuggestion = undefined
 
-    await userEvent.click(canvas.getByRole('button', { name: /draft with ai/i }))
-    // While the request runs the button reads `Drafting…` and is disabled.
     await expect(
-      canvas.findByRole('button', { name: /drafting/i }),
-    ).resolves.toHaveAttribute('aria-disabled', 'true')
+      canvas.getByRole('button', { name: 'How AI drafting works' }),
+    ).toBeVisible()
+    await startDrafting(canvas)
     await userEvent.type(canvas.getByRole('textbox'), 'x')
     resolveDelayed(readySuggestion())
 
@@ -1060,16 +1062,13 @@ export const SaveFailureBeforeDraftingIsNotAGenerationFailure: Story = {
     onGenerateAfterRefusedSave.mockClear()
     await userEvent.type(canvas.getByRole('textbox'), 'Thanks!')
 
-    await userEvent.click(canvas.getByRole('button', { name: /draft with ai/i }))
-    await expect(
-      canvas.findByRole('button', { name: /drafting/i }),
-    ).resolves.toHaveAttribute('aria-disabled', 'true')
+    await startDrafting(canvas)
     await waitFor(() =>
       expect(canvas.getByRole('button', { name: /draft with ai/i })).toBeEnabled(),
     )
 
     expect(
-      canvas.getByText('Draft could not be saved. Retry before submitting.'),
+      canvas.getByText('Draft could not be saved. Try saving again before sending.'),
     ).toBeVisible()
     expect(canvas.getByRole('button', { name: 'Try saving again' })).toBeVisible()
     expect(canvas.queryByText(/could not be generated/i)).toBeNull()
@@ -1094,10 +1093,7 @@ export const GenerationFailureAfterTypingIsQuiet: Story = {
   args: { onGenerateSuggestion: onGenerateDelayedFailure },
   play: async ({ canvas }) => {
     rejectDelayedSuggestion = undefined
-    await userEvent.click(canvas.getByRole('button', { name: /draft with ai/i }))
-    await expect(
-      canvas.findByRole('button', { name: /drafting/i }),
-    ).resolves.toHaveAttribute('aria-disabled', 'true')
+    await startDrafting(canvas)
     await userEvent.type(canvas.getByRole('textbox'), 'x')
     rejectDelayed(new Error('provider timeout'))
 
@@ -1457,7 +1453,7 @@ export const DetectedLanguageSurvivesATemplate: Story = {
       canvas.findByRole('button', { name: 'AI draft · Turkish' }),
     ).resolves.toBeVisible()
 
-    await openMenu(TEMPLATE_TRIGGER)
+    await openMore(page())
     expect(page().queryByRole('group', { name: 'Templates in' })).toBeNull()
     expect(page().queryByRole('group', { name: 'Templates in Turkish' })).toBeNull()
     const list = within(
@@ -1496,12 +1492,12 @@ export const UndoAfterATemplateDropsItsTag: Story = {
     onLoadTemplate: onLoadLibraryTemplate,
   },
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole('button', { name: 'Template' }))
+    await chooseFromMore(canvas, /^Guest appreciation/)
     await waitFor(() => expect(canvas.getByRole('textbox')).toHaveValue(LIBRARY_REPLY))
     const templateTag = tagText('Template · Guest appreciation · English')
     await expect(canvas.findByText(templateTag)).resolves.toBeVisible()
 
-    await userEvent.click(canvas.getByRole('button', { name: /^undo$/i }))
+    await chooseFromMore(canvas, 'Undo')
     await waitFor(() => expect(canvas.getByRole('textbox')).toHaveValue(TYPED_REPLY))
     expect(canvas.queryByText(templateTag)).toBeNull()
   },
@@ -1605,7 +1601,7 @@ const resolveEnglish = (result: ReplyTemplateListResult): void => {
 }
 
 /**
- * Finding 1. Inside `Template ▾`: the Bulgarian list loads; `English` starts
+ * Finding 1. Among the templates in More: the Bulgarian list loads; `English` starts
  * the review-language fetch; a tap back on `Bulgarian` is answered from the
  * cache before English returns. The English fetch is discarded — and the
  * loading state with it. It used to stay `true` for good, which disabled the
@@ -1621,7 +1617,7 @@ export const TemplateSwitchBackWhileLoadingKeepsTheComposerLive: Story = {
     onListTemplates: onListEnglishLater,
   },
   play: async ({ canvas }) => {
-    await openMenu(TEMPLATE_TRIGGER)
+    await openMore(page())
     await expect(
       page().findByRole('menuitem', { name: BULGARIAN_LIBRARY_TITLE }),
     ).resolves.toBeVisible()
@@ -1647,7 +1643,9 @@ export const TemplateSwitchBackWhileLoadingKeepsTheComposerLive: Story = {
     await closeMenu()
 
     await waitFor(() => expect(canvas.getByRole('textbox')).toBeEnabled())
-    expect(canvas.getByRole('button', { name: 'Template' })).toBeEnabled()
+    expect(
+      canvas.getByRole('button', { name: 'More actions for this reply' }),
+    ).toBeEnabled()
     expect(canvas.getByRole('button', { name: /^AI tone and language/ })).toBeEnabled()
     expect(canvas.queryByRole('button', { name: /^Reply language:/ })).toBeNull()
   },

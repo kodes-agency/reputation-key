@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import { usePageVisible } from '#/components/hooks/use-page-visible'
 import type { InboxItemDetailResult } from '#/contexts/reputation/public-api'
+import { useReplyOpen } from './composer-mode-row'
 import { createReviewedDraftEditor, lostAccess } from './reviewed-draft-editor'
 import { createPreviewSession } from './reviewed-preview-session'
 import { fromDetail, type ReviewedBase } from './reviewed-acknowledgement'
@@ -72,6 +74,12 @@ export function useReviewedEditor(
     state.problem === 'preview' ||
     state.problem === 'submit'
   const available = detail.replyDraftingAvailable === true
+  const dockOpen = useReplyOpen()
+  const pageVisible = usePageVisible()
+  useEffect(() => {
+    session.setReplyOpen(dockOpen && pageVisible)
+    return () => session.setReplyOpen(false)
+  }, [session, dockOpen, pageVisible])
   useLayoutEffect(() => {
     session.observe(canChoose ? state.base.screen : null, available)
     if (state.dirty && state.problem !== 'review_only') session.supersede()

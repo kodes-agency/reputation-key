@@ -439,7 +439,7 @@ export function refusedSubmission(
   async function play(root: HTMLElement) {
     const canvas = within(root)
     const submit = () =>
-      userEvent.click(canvas.getByRole('button', { name: 'Submit for approval' }))
+      userEvent.click(canvas.getByRole('button', { name: 'Send for approval' }))
     const submission = (stateRevision: number) => ({
       data: {
         reviewId: original.reviewId,
@@ -464,7 +464,7 @@ export function refusedSubmission(
       // The refusal has arrived and the new revision is still being read.
       // Keep stale controls paused until the editor can compare both drafts.
       expect(canvas.getByRole('textbox', publicReply)).toBeDisabled()
-      expect(canvas.getByRole('button', { name: 'Submitting…' })).toBeDisabled()
+      expect(canvas.getByRole('button', { name: 'Sending…' })).toBeDisabled()
       release.resolve()
     }
     const open = await canvas.findByRole('button', { name: 'Open latest reply' })

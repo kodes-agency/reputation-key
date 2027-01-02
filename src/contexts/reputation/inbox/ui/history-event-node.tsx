@@ -134,7 +134,11 @@ export function HistoryEventNode({
           ) : null}
           {line.clause ? <span>{` · ${line.clause}`}</span> : null}
           <span>{' · '}</span>
-          <time dateTime={at.toISOString()} title={formatExactTime(at)}>
+          <time
+            className="whitespace-nowrap"
+            dateTime={at.toISOString()}
+            title={formatExactTime(at)}
+          >
             {formatRelativeTime(at)}
           </time>
         </p>

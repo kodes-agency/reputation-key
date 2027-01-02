@@ -94,7 +94,7 @@ type Props = Readonly<{
   currentUserId?: string
   getInboxItemHistory: InboxDetailFns['getInboxItemHistory']
   replyActions: ThreadReplyActions
-  /** "Not right?" on the review's reading; absent where the Inbox offers no corrections. */
+  /** "Correct topics" on the review's reading; absent where the Inbox offers no corrections. */
   correctReviewMention?: InboxDetailFns['correctReviewMention']
 }>
 

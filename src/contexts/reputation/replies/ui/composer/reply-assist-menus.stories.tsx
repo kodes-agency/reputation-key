@@ -1,10 +1,10 @@
-// The dock's assist tools — `Draft with AI ▾`, `Template ▾`, the quick AI
-// actions, `Undo` and the error line — rendered through
-// `ReplySuggestionControls` on their own.
+// The dock's assist tools — `Draft with AI ▾`, the `Template` button, the
+// template items of More and the error line — rendered in the reply's footer
+// without the composer around them.
 //
 // Plan v2.1 rows 17-18: the reply language left the composer chrome and lives
 // inside both menus (`Write in` under `Tone`; `Templates in` at the top of the
-// template list), and the `Property reply language not set` alert became a row
+// template list in More), and the `Property reply language not set` alert became a row
 // in each. The template switch is narrowed to languages the library can
 // actually filter (`templateLanguageOptions`). These stories prove the menus'
 // STRUCTURE and BEHAVIOUR — roles,
@@ -23,16 +23,30 @@
 // real `replyLanguageOptions`, a selected tag in state, and an `updateLanguage`
 // that returns the scope it committed, built from the real
 // `targetForReplyLanguage`.
-import { useState, type ComponentProps } from 'react'
+import { useId, useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { withPermissions } from '../../../../../../.storybook/AuthedRouterDecorator'
+import { paneWidthDecorator } from '../../../../../../.storybook/PaneWidthDecorator'
 import {
   AUTO_DETECT_REVIEW_LANGUAGE,
   replyLanguageOptions,
   targetForReplyLanguage,
 } from './reply-language-options'
-import { ReplySuggestionControls } from './reply-suggestion-controls'
+import { ReplyComposerFooter } from './reply-composer-footer'
+import {
+  ReplySuggestionMoreItems,
+  ReplySuggestionNotices,
+  ReplySuggestionTool,
+  type ReplySuggestionProps,
+} from './reply-suggestion-controls'
+import {
+  chooseFromMore,
+  closeMenu,
+  expectReadable,
+  openAiMenu,
+  openMore,
+} from './reply-tools.stories.play'
 import type { ReplyLanguageChoices } from '#/contexts/reputation/replies/ui/use-reply-composer'
 
 const PANE_WIDTH_PX = 720
@@ -59,7 +73,7 @@ const TEMPLATES_BY_TAG: Readonly<Record<string, ReadonlyArray<TemplateOption>>> 
 }
 
 type HarnessProps = Omit<
-  ComponentProps<typeof ReplySuggestionControls>,
+  ReplySuggestionProps,
   'languageChoices' | 'templates' | 'templateLanguageTag'
 > &
   Readonly<{
@@ -70,6 +84,8 @@ type HarnessProps = Omit<
     initialTag: string | null
     /** Spy: every tag `updateLanguage` was called with. */
     onUpdateLanguage: (languageTag: string) => void
+    canUndo: boolean
+    onUndo: () => void
   }>
 
 function Harness({
@@ -78,8 +94,12 @@ function Harness({
   isReviewLanguageRecorded,
   initialTag,
   onUpdateLanguage,
+  canUndo,
+  onUndo,
   ...controls
 }: HarnessProps) {
+  const [moreOpen, setMoreOpen] = useState(false)
+  const reasonId = useId()
   const [selectedTag, setSelectedTag] = useState<string | null>(initialTag)
   const readiness = controls.reviewLanguageReadiness
   const languageChoices: ReplyLanguageChoices = {
@@ -103,12 +123,37 @@ function Harness({
     },
   }
   const templates = selectedTag === null ? [] : (TEMPLATES_BY_TAG[selectedTag] ?? [])
+  const props: ReplySuggestionProps = {
+    ...controls,
+    languageChoices,
+    templates,
+    templateLanguageTag: templates.length > 0 ? selectedTag : null,
+  }
   return (
-    <ReplySuggestionControls
-      {...controls}
-      languageChoices={languageChoices}
-      templates={templates}
-      templateLanguageTag={templates.length > 0 ? selectedTag : null}
+    <ReplyComposerFooter
+      status="idle"
+      error={null}
+      canSubmit
+      submitBlockedReason={null}
+      disabled={controls.disabled}
+      isSubmitting={false}
+      onRetrySave={async () => undefined}
+      onSubmit={async () => undefined}
+      tools={<ReplySuggestionTool {...props} unavailableReasonId={reasonId} />}
+      moreItems={<ReplySuggestionMoreItems {...props} />}
+      notices={
+        <ReplySuggestionNotices
+          {...props}
+          unavailableReasonId={reasonId}
+          showUnavailableReason
+        />
+      }
+      moreOpen={moreOpen}
+      onMoreOpenChange={(open) => {
+        if (open) controls.onPrepareTemplateMenu()
+        setMoreOpen(open)
+      }}
+      undo={canUndo ? { run: onUndo, opensDialog: false } : null}
     />
   )
 }
@@ -117,21 +162,7 @@ const meta: Meta<typeof Harness> = {
   title: 'Inbox/Composer/Assist menus',
   component: Harness,
   parameters: { layout: 'fullscreen', paneWidth: PANE_WIDTH_PX },
-  decorators: [
-    (Story, { parameters }) => (
-      <div
-        style={{
-          width:
-            typeof parameters.paneWidth === 'number'
-              ? parameters.paneWidth
-              : PANE_WIDTH_PX,
-          maxWidth: '100%',
-        }}
-      >
-        <Story />
-      </div>
-    ),
-  ],
+  decorators: [paneWidthDecorator(PANE_WIDTH_PX)],
   args: {
     // Hotel Elegance: a Turkish review, a Bulgarian property default.
     propertyTag: BULGARIAN,
@@ -150,6 +181,8 @@ const meta: Meta<typeof Harness> = {
     templateDisabled: false,
     templateUnavailableReason: null,
     isLoadingTemplate: false,
+    isListingTemplates: false,
+    hasTarget: true,
     propertyId: 'prop-elegance',
     hasAiDraft: false,
     canUndo: false,
@@ -175,18 +208,7 @@ type Story = StoryObj<typeof Harness>
 const page = () => within(document.body)
 
 const AI_TRIGGER = /^AI tone and language:/
-const TEMPLATE_TRIGGER = 'Choose a reply template'
-
-async function openMenu(trigger: string | RegExp): Promise<void> {
-  await userEvent.click(page().getByRole('button', { name: trigger }))
-  const menu = await page().findByRole('menu')
-  await waitFor(() => expect(menu).toBeVisible())
-}
-
-async function closeMenu(): Promise<void> {
-  await userEvent.keyboard('{Escape}')
-  await waitFor(() => expect(page().queryByRole('menu')).toBeNull())
-}
+const MORE = 'More actions for this reply'
 
 const item = (name: string | RegExp) => page().getByRole('menuitem', { name })
 
@@ -203,21 +225,15 @@ const item = (name: string | RegExp) => page().getByRole('menuitem', { name })
 export const WriteInSwitchesWithoutDrafting: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
-    const primaries = canvas
-      .getAllByRole('button')
-      .filter((button) =>
-        ['Draft with AI', 'Template'].includes(button.textContent ?? ''),
-      )
-    await expect(primaries.map((button) => button.textContent)).toEqual([
-      'Draft with AI',
-      'Template',
-    ])
+    await expect(canvas.queryByRole('button', { name: 'Template' })).toBeNull()
+    // The chevron draws no word; the tone and language are in its name.
+    await expect(canvas.getByRole('button', { name: AI_TRIGGER }).textContent).toBe('')
     await expect(canvas.getByRole('button', { name: 'Draft with AI' })).toHaveAttribute(
       'title',
       args.primaryExplanation,
     )
 
-    await openMenu('AI tone and language: Professional, Bulgarian')
+    await openAiMenu(canvas)
     await expect(page().getByRole('group', { name: 'Tone' })).toBeVisible()
     const writeIn = within(page().getByRole('group', { name: 'Write in' }))
     await expect(writeIn.getAllByRole('menuitem').map((row) => row.textContent)).toEqual([
@@ -240,7 +256,12 @@ export const WriteInSwitchesWithoutDrafting: Story = {
     await expect(args.onUpdateLanguage).toHaveBeenCalledWith(TURKISH)
     await expect(args.onRequestAi).not.toHaveBeenCalled()
 
-    await openMenu('AI tone and language: Professional, Turkish')
+    await expect(
+      canvas.getByRole('button', {
+        name: 'AI tone and language: Professional, Turkish',
+      }),
+    ).toBeVisible()
+    await openAiMenu(canvas)
     await expect(item('Turkish · review language')).toHaveAttribute(
       'aria-current',
       'true',
@@ -259,8 +280,8 @@ export const WriteInSwitchesWithoutDrafting390: Story = {
  * A tone pick calls `onToneChange` and, like a language pick, drafts nothing.
  */
 export const TonePickDraftsNothing: Story = {
-  play: async ({ args }) => {
-    await openMenu(AI_TRIGGER)
+  play: async ({ args, canvasElement }) => {
+    await openAiMenu(within(canvasElement))
     await userEvent.click(item('Friendly'))
     await expect(args.onToneChange).toHaveBeenCalledOnce()
     await expect(args.onToneChange).toHaveBeenCalledWith('friendly')
@@ -269,53 +290,37 @@ export const TonePickDraftsNothing: Story = {
 }
 
 /**
- * AI drafting is blocked on the language itself. The PRIMARY half is
- * disabled and described by the reason; the CHEVRON stays enabled, because
- * the fix — a language — is inside its menu. Disabling both would lock the
- * only door to the fix.
+ * AI drafting is blocked on the language itself. The PRIMARY half is disabled
+ * and described by the reason printed under the row; the CHEVRON stays
+ * enabled, because the fix — a language — is inside its menu. Disabling both
+ * would lock the only door to the fix.
  */
 export const LanguageBlockKeepsMenuReachable: Story = {
   args: {
     initialTag: null,
     aiDisabled: true,
     aiUnavailableReason: 'Choose a supported reply language before drafting with AI.',
-    templateDisabled: true,
-    templateUnavailableReason:
-      'Choose a supported reply language before loading a template.',
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
     const draft = canvas.getByRole('button', { name: 'Draft with AI' })
+    const reason = 'Choose a supported reply language before drafting with AI.'
     // Blocked with a reason is `aria-disabled`: it stays focusable so the
     // description below can be reached, and refuses the click.
     await expect(draft).toHaveAttribute('aria-disabled', 'true')
-    await expect(draft).toHaveAccessibleDescription(
-      'Choose a supported reply language before drafting with AI.',
-    )
-    const template = canvas.getByRole('button', { name: 'Template' })
-    await expect(template).toHaveAttribute('aria-disabled', 'true')
-
-    // Both stay in the tab order — that is the point of `aria-disabled` — and
-    // both still refuse the click: the early return in each onClick is the only
-    // thing standing between a blocked tool and its request.
+    await expect(draft).toHaveAccessibleDescription(reason)
+    await expect(canvas.getByText(reason)).toBeVisible()
     draft.focus()
     await expect(draft).toHaveFocus()
     await userEvent.click(draft)
     await expect(args.onRequestAi).not.toHaveBeenCalled()
-    template.focus()
-    await expect(template).toHaveFocus()
-    await userEvent.click(template)
-    await expect(args.onLoadRecommended).not.toHaveBeenCalled()
 
-    const chevron = canvas.getByRole('button', {
-      name: 'AI tone and language: Professional',
-    })
-    await expect(chevron).toBeEnabled()
-    await openMenu(chevron.getAttribute('aria-label') ?? '')
+    await expect(canvas.getByRole('button', { name: AI_TRIGGER })).toBeEnabled()
+    await openAiMenu(canvas)
     await userEvent.click(item('Bulgarian · property default'))
     await expect(args.onUpdateLanguage).toHaveBeenCalledOnce()
     await expect(args.onUpdateLanguage).toHaveBeenCalledWith(BULGARIAN)
-    await expect(canvas.getByRole('button', { name: TEMPLATE_TRIGGER })).toBeEnabled()
+    await expect(canvas.getByRole('button', { name: MORE })).toBeEnabled()
   },
 }
 export const LanguageBlockKeepsMenuReachable390: Story = {
@@ -323,15 +328,55 @@ export const LanguageBlockKeepsMenuReachable390: Story = {
   parameters: PHONE,
 }
 
-/** Busy: both halves of both split buttons are disabled. */
+/** Busy: both halves of the split button and More are disabled. */
 export const Busy: Story = {
   args: { disabled: true, isGenerating: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('button', { name: 'Drafting…' })).toBeDisabled()
     await expect(canvas.getByRole('button', { name: AI_TRIGGER })).toBeDisabled()
-    await expect(canvas.getByRole('button', { name: 'Template' })).toBeDisabled()
-    await expect(canvas.getByRole('button', { name: TEMPLATE_TRIGGER })).toBeDisabled()
+    await expect(canvas.getByRole('button', { name: MORE })).toBeDisabled()
+  },
+}
+
+// ─── the explanation beside `Draft with AI` ─────────────────────────────────
+
+const EXPLANATION =
+  'The AI service that can also analyze your reviews reads this one, with contact details and the customer’s name removed. It may write a draft and fix it once. If that fails, or for some serious or unclear reviews, it may offer a template or leave the reply to you. Nothing is published on its own.'
+const EXPLAIN = 'How AI drafting works'
+
+/** The (i) follows the AI split button and its words describe `Draft with AI`. */
+export const ExplainsHowAiDraftingWorks: Story = {
+  args: { draftDescriptionId: 'draft-explained' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const info = canvas.getByRole('button', { name: EXPLAIN })
+    const tone = canvas.getByRole('button', { name: AI_TRIGGER })
+    await expect(
+      tone.compareDocumentPosition(info) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    await expect(
+      canvas.getByRole('button', { name: 'Draft with AI' }),
+    ).toHaveAccessibleDescription(EXPLANATION)
+    await userEvent.click(info)
+    const text = await page().findByRole('dialog', { name: EXPLAIN })
+    await expect(text).toHaveTextContent(EXPLANATION)
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() =>
+      expect(page().queryByRole('dialog', { name: EXPLAIN })).toBeNull(),
+    )
+  },
+}
+export const ExplainsHowAiDraftingWorks390: Story = {
+  ...ExplainsHowAiDraftingWorks,
+  parameters: PHONE,
+}
+
+export const NoExplanationWithoutAnId: Story = {
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).queryByRole('button', { name: EXPLAIN }),
+    ).toBeNull()
   },
 }
 
@@ -349,10 +394,10 @@ export const Busy: Story = {
  * No default and nothing selected: the control says so in words and carries
  * the fix — the same `Set property language` row the two tool menus carry.
  */
-// ─── Template ▾ ──────────────────────────────────────────────────────────────
+// ─── the templates in More ──────────────────────────────────────────────────────────────
 
 /**
- * The template menu opens on its `Templates in` switch, then the list for the
+ * More opens on its `Templates in` switch, then the list for the
  * selected language, then `Local safe template`. Opening fetches the list for
  * the current target (bare `onPrepareTemplateMenu()`). Switching to Turkish
  * calls `updateLanguage` and then `onPrepareTemplateMenu` WITH the scope it
@@ -364,8 +409,8 @@ export const TemplateSwitchReloadsTheList: Story = {
     reviewLanguageReadiness: 'detectable',
     primaryMode: 'ai',
   },
-  play: async ({ args }) => {
-    await openMenu(TEMPLATE_TRIGGER)
+  play: async ({ args, canvasElement }) => {
+    await openMore(within(canvasElement))
     await expect(args.onPrepareTemplateMenu).toHaveBeenCalledOnce()
     await expect(args.onPrepareTemplateMenu).toHaveBeenCalledWith()
 
@@ -427,8 +472,8 @@ export const TemplateSwitchReloadsTheList390: Story = {
  */
 export const TemplateSwitchOnlyForListableLanguages: Story = {
   args: { isReviewLanguageRecorded: false },
-  play: async () => {
-    await openMenu(TEMPLATE_TRIGGER)
+  play: async ({ canvasElement }) => {
+    await openMore(within(canvasElement))
     await expect(page().queryByRole('group', { name: 'Templates in' })).toBeNull()
     await expect(page().queryByRole('menuitem', { name: /^Turkish/ })).toBeNull()
     const list = page().getByRole('group', { name: 'Templates in Bulgarian' })
@@ -444,14 +489,17 @@ export const TemplateSwitchOnlyForListableLanguages390: Story = {
   parameters: PHONE,
 }
 
-/** The loading row and the empty row survive the move. */
-export const TemplateLoadingAndEmpty: Story = {
-  args: { reviewTag: null, initialTag: 'de-Latn', isLoadingTemplate: true },
-  play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).getByRole('button', { name: 'Loading…' }),
-    ).toBeVisible()
-    await openMenu(TEMPLATE_TRIGGER)
+/** While the list is read only the menu says so: the one-tap button stays ready. */
+export const TemplateListLoading: Story = {
+  args: {
+    reviewTag: null,
+    initialTag: 'de-Latn',
+    isListingTemplates: true,
+    primaryMode: 'template',
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('button', { name: 'Template' })).toBeEnabled()
+    await openMore(canvas)
     await expect(item('Loading property templates…')).toHaveAttribute(
       'aria-disabled',
       'true',
@@ -460,15 +508,24 @@ export const TemplateLoadingAndEmpty: Story = {
   },
 }
 
+/** A template on its way is said on the button it came from and under the row. */
+export const TemplateLoading: Story = {
+  args: { disabled: true, isLoadingTemplate: true, primaryMode: 'template' },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('button', { name: 'Loading…' })).toBeDisabled()
+    expectReadable(canvas.getByText('Loading template…'))
+  },
+}
+
 // ─── no property default (row 18) ────────────────────────────────────────────
 
 /**
  * No property default, a review too short to detect. The template path leads.
- * The standing alert is gone; its content is a row in BOTH menus. A manager
+ * The standing alert is gone; its content is a row in More. A manager
  * (`property.update`, the default AccountAdmin role here) gets `Set property
  * language`, a link to the Replies settings for this property, described by the
  * readiness sentence that explains why the default matters in this state.
- * `Detect automatically` is disabled with its reason in its own name.
+ * No AI button is drawn on this path.
  */
 export const NoDefaultManagerGetsTheFix: Story = {
   args: {
@@ -483,32 +540,18 @@ export const NoDefaultManagerGetsTheFix: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
     await expect(canvas.queryByText('Property reply language not set')).toBeNull()
-    const primaries = canvas
-      .getAllByRole('button')
-      .filter((button) =>
-        ['Draft with AI', 'Template'].includes(button.textContent ?? ''),
-      )
-    await expect(primaries.map((button) => button.textContent)).toEqual([
-      'Template',
-      'Draft with AI',
-    ])
+    await expect(canvas.getByRole('button', { name: 'Template' })).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: 'Draft with AI' })).toBeNull()
+    await expect(canvas.queryByRole('button', { name: EXPLAIN })).toBeNull()
 
     const reason =
       'This review is too short to detect its language. Set a property default to load a local template.'
 
-    await openMenu(TEMPLATE_TRIGGER)
+    await openMore(canvas)
     const fixInTemplates = item('Set property language')
     await expect(fixInTemplates).toHaveAccessibleDescription(reason)
     await expect(fixInTemplates.getAttribute('href')).toContain('/settings/replies')
     await expect(fixInTemplates.getAttribute('href')).toContain(args.propertyId)
-    await closeMenu()
-
-    await openMenu(AI_TRIGGER)
-    await expect(item('Set property language')).toHaveAccessibleDescription(reason)
-    const auto = item(
-      'Detect automatically — This review is too short to detect its language.',
-    )
-    await expect(auto).toHaveAttribute('aria-disabled', 'true')
     await closeMenu()
   },
 }
@@ -527,8 +570,8 @@ export const NoDefaultReaderReadsTheSentence: Story = {
   decorators: [
     withPermissions(['inbox.read', 'inbox.write', 'review.read', 'feedback.read']),
   ],
-  play: async () => {
-    await openMenu(TEMPLATE_TRIGGER)
+  play: async ({ canvasElement }) => {
+    await openMore(within(canvasElement))
     await expect(
       page().queryByRole('menuitem', { name: 'Set property language' }),
     ).toBeNull()
@@ -558,8 +601,8 @@ export const NoDefaultWhileAutoDetecting: Story = {
     initialTag: AUTO_DETECT_REVIEW_LANGUAGE,
     reviewLanguageReadiness: 'detectable',
   },
-  play: async () => {
-    await openMenu(AI_TRIGGER)
+  play: async ({ canvasElement }) => {
+    await openAiMenu(within(canvasElement))
     await expect(item('Detect automatically')).toHaveAttribute('aria-current', 'true')
     await expect(item('Set property language')).toHaveAccessibleDescription(
       'We’ll detect this review’s language for this draft. Set a property default so future replies start in your local language.',
@@ -571,32 +614,34 @@ export const NoDefaultWhileAutoDetecting: Story = {
 // ─── the row ─────────────────────────────────────────────────────────────────
 
 /**
- * An adopted AI draft restores the two one-click rewrites beside the menus.
- * Undo and the actionable error line remain in the same row.
+ * An adopted AI draft puts its two rewrites in the AI menu, where a tone also
+ * rewrites at once. Undo is in More and the actionable error line stays under
+ * the row.
  */
 export const UndoAndError: Story = {
   args: {
     canUndo: true,
     hasAiDraft: true,
+    bodyWordCount: 40,
+    onShorter: fn(),
     aiError: 'AI is off for this property.',
     errorFixTarget: 'ai_settings',
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole('button', { name: 'Tone' }))
-    await userEvent.click(
-      within(document.body).getByRole('menuitem', { name: 'Friendly' }),
-    )
+    const pick = async (name: string) =>
+      userEvent.click((await openAiMenu(canvas)).getByRole('menuitem', { name }))
+    await pick('Friendly')
     await expect(args.onRequestAi).toHaveBeenCalledWith('friendly', 'tone')
-    await userEvent.click(canvas.getByRole('button', { name: 'Try again' }))
+    await pick('Try again')
     await expect(args.onRequestAi).toHaveBeenCalledWith(undefined, 'try_again')
-    await userEvent.click(canvas.getByRole('button', { name: 'Undo' }))
+    await pick('Shorter')
+    await expect(args.onShorter).toHaveBeenCalledOnce()
+    await chooseFromMore(canvas, 'Undo')
     await expect(args.onUndo).toHaveBeenCalledOnce()
-    const status = canvas.getByRole('status')
-    await expect(status).toHaveTextContent('AI is off for this property.')
-    await expect(
-      within(status).getByRole('link', { name: 'Turn on AI replies' }),
-    ).toBeVisible()
+    const line = canvas.getByText('AI is off for this property.')
+    await expect(line).toBeVisible()
+    await expect(canvas.getByRole('link', { name: 'Turn on AI replies' })).toBeVisible()
   },
 }
 export const UndoAndError390: Story = { ...UndoAndError, parameters: PHONE }

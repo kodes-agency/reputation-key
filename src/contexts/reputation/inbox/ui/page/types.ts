@@ -81,7 +81,7 @@ export type InboxServerFns = Readonly<{
   requestDraft?: SuggestionCall
   requestReviewAnalysisNow?: typeof requestReviewAnalysisNowFn
   /**
-   * "Not right?": a manager's word on what the analysis said of one review. A plain
+   * "Correct topics": a manager's word on what the analysis said of one review. A plain
    * function, not a server function's type, because the route fetches the server
    * function with its first use (`routes/_authenticated/-inbox-fns.ts` says why).
    * Absent where the Inbox offers no corrections.

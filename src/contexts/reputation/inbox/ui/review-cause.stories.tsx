@@ -1,6 +1,6 @@
 // A review's reading in the Inbox: the specific causes it names as chips, the
 // sentences it cites underlined in the guest's own words, the chips an issue link was
-// about, and "Not right?" — a manager's corrections, which take effect as they are clicked.
+// about, and "Correct topics" — a manager's corrections, which take effect as they are clicked.
 //
 // The Vitest Storybook project compiles no Tailwind, so every utility class is inert
 // here. Nothing below asserts geometry or colour — only content, roles, accessible names
@@ -33,6 +33,7 @@ const CORRECTED_AT = Date.parse('2026-10-30T09:00:00Z')
 // second, the remark the third.
 const REVIEW_TEXT =
   'Lovely room with a beautiful view. The air conditioning broke on the second night and nobody came to fix it. Breakfast was fine.'
+const TRANSLATION = 'A translation of the words above, as Google gave it.'
 
 const reviewItem = {
   ...makeInboxItem({ id: REVIEW_ID, sourceType: 'review' }),
@@ -175,30 +176,83 @@ export default meta
 
 type Story = StoryObj<typeof InboxThread>
 
+const PHONE = { viewport: { defaultViewport: 'mobileStaff' } } as const
+
+/** A chip is read by its cause; the sense after it is for a screen reader. */
+async function expectChip(
+  chips: ReturnType<typeof within>,
+  cause: string,
+  sense: 'Complaint' | 'Praise' | 'Neutral',
+) {
+  const chip = chips.getByText(cause)
+  await expect(chip).toBeVisible()
+  await expect(chip.textContent).toBe(`${cause} · ${sense}`)
+}
+
 const marksOf = (root: HTMLElement) =>
   Array.from(root.querySelectorAll('mark')).map((mark) => mark.textContent)
 
 // ─── the chips and the evidence ──────────────────────────────────────────────
 
 // A chip says the cause, not the topic alone, and the way the guest felt about it in
-// words; the sentences that state them are underlined in the guest's own words.
+// words.
 export const SpecificCausesAndTheirEvidence: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const chips = within(await canvas.findByRole('list', { name: 'Review topics' }))
 
-    await expect(chips.getAllByRole('listitem')).toHaveLength(3)
-    await expect(
-      chips.getByText(/Air conditioning, not working · Complaint/),
-    ).toBeVisible()
-    await expect(chips.getByText(/View, beautiful · Praise/)).toBeVisible()
-    await expect(chips.getByText(/Breakfast, fine · Neutral/)).toBeVisible()
+    // Three groups and their three chips.
+    await expect(chips.getAllByRole('listitem')).toHaveLength(6)
+    for (const word of ['Complaint', 'Praise', 'Neutral']) {
+      await expect(chips.getByText(word)).toBeVisible()
+    }
+    await expectChip(chips, 'Air conditioning, not working', 'Complaint')
+    await expectChip(chips, 'View, beautiful', 'Praise')
+    await expectChip(chips, 'Breakfast, fine', 'Neutral')
 
-    await expect(marksOf(canvasElement)).toEqual([
-      'Lovely room with a beautiful view.',
-      'The air conditioning broke on the second night and nobody came to fix it.',
-      'Breakfast was fine.',
-    ])
+    // Every sentence is cited, so an underline would mark nothing out.
+    await expect(marksOf(canvasElement)).toEqual([])
+  },
+}
+
+// The translation folds under the guest's words; a chevron says the row opens.
+export const TranslationFoldShowsAChevron: Story = {
+  args: { detail: { ...detailOf(MENTIONS), reviewTranslatedText: TRANSLATION } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const summary = (await canvas.findByText('Google translation')).closest('summary')
+
+    await expect(summary?.querySelector('svg')).toBeVisible()
+    await userEvent.click(canvas.getByText('Google translation'))
+    await expect(canvas.getByText(TRANSLATION)).toBeVisible()
+  },
+}
+
+// Each sense is said once, over its chips: complaints first, and no empty group.
+export const OneWordForEachSense: Story = {
+  args: {
+    detail: detailOf([
+      MENTIONS[1]!,
+      MENTIONS[0]!,
+      mention({
+        mentionOrdinal: 2,
+        topic: 'cleanliness',
+        thing: 'shower',
+        issue: 'mouldy',
+        issueGroupId: null,
+        sentenceNumbers: [3],
+      }),
+    ]),
+  },
+  parameters: PHONE,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const list = await canvas.findByRole('list', { name: 'Review topics' })
+
+    await expect(
+      Array.from(list.children).map((group) => group.firstElementChild?.textContent),
+    ).toEqual(['Complaints', 'Praise'])
+    await expect(within(list).queryByText('Neutral')).toBeNull()
   },
 }
 
@@ -219,8 +273,6 @@ export const OpenedFromAnIssue: Story = {
 }
 
 // ─── an Urgent reading ───────────────────────────────────────────────────────
-
-const PHONE = { viewport: { defaultViewport: 'mobileStaff' } } as const
 
 function urgentDetail(
   mentions: readonly InboxMentionV3[],
@@ -248,7 +300,7 @@ export const UrgentReadingSaysWhy: Story = {
       within(canvas.getByRole('list', { name: 'Review topics' })).getAllByRole(
         'listitem',
       ),
-    ).toHaveLength(3)
+    ).toHaveLength(6)
   },
 }
 
@@ -331,10 +383,10 @@ export const AfterCorrections: Story = {
     const canvas = within(canvasElement)
     const chips = within(await canvas.findByRole('list', { name: 'Review topics' }))
 
-    await expect(chips.getByText(/Air conditioning, not working · Neutral/)).toBeVisible()
+    await expectChip(chips, 'Air conditioning, not working', 'Neutral')
     await expect(chips.getByText('Not a problem')).toBeVisible()
     await expect(chips.getByText('Removed')).toBeVisible()
-    await expect(chips.getByText(/Buffet, cold · Neutral/)).toBeVisible()
+    await expectChip(chips, 'Buffet, cold', 'Neutral')
     await expect(chips.getByText('Cause changed')).toBeVisible()
 
     // The set-aside topic's sentence is plain; the other two are still cited.
@@ -345,15 +397,34 @@ export const AfterCorrections: Story = {
   },
 }
 
-// ─── "Not right?" ────────────────────────────────────────────────────────────
+// ─── "Correct topics" ────────────────────────────────────────────────────────────
 
 const AIR_CON_READING = 'Air conditioning, not working · Complaint'
 
 async function openDialog(canvasElement: HTMLElement) {
   await userEvent.click(
-    await within(canvasElement).findByRole('button', { name: 'Not right?' }),
+    await within(canvasElement).findByRole('button', { name: 'Correct topics' }),
   )
-  return within(await within(document.body).findByRole('dialog', { name: 'Not right?' }))
+  return within(
+    await within(document.body).findByRole('dialog', { name: 'Correct topics' }),
+  )
+}
+
+/** Opens one reading's menu; the menu is drawn outside the dialog. */
+async function openMenu(dialog: ReturnType<typeof within>, reading: string) {
+  await userEvent.click(
+    dialog.getByRole('button', { name: `More actions for ${reading}` }),
+  )
+  return within(await within(document.body).findByRole('menu'))
+}
+
+async function choose(
+  dialog: ReturnType<typeof within>,
+  reading: string,
+  action: string,
+) {
+  const menu = await openMenu(dialog, reading)
+  await userEvent.click(menu.getByRole('menuitem', { name: action }))
 }
 
 // Every line takes effect as it is clicked, and the request names the reading on screen.
@@ -361,9 +432,7 @@ export const SetsATopicAside: Story = {
   play: async ({ canvasElement, args }) => {
     const dialog = await openDialog(canvasElement)
 
-    await userEvent.click(
-      dialog.getByRole('button', { name: `Remove topic: ${AIR_CON_READING}` }),
-    )
+    await choose(dialog, AIR_CON_READING, 'Remove topic')
 
     await waitFor(() =>
       expect(args.correctReviewMention).toHaveBeenCalledWith({
@@ -383,12 +452,28 @@ export const OffersNoProblemOnlyForAComplaint: Story = {
   play: async ({ canvasElement, args }) => {
     const dialog = await openDialog(canvasElement)
 
-    await expect(dialog.getAllByRole('button', { name: /^Not a problem:/ })).toHaveLength(
-      1,
-    )
-    await userEvent.click(
-      dialog.getByRole('button', { name: `Not a problem: ${AIR_CON_READING}` }),
-    )
+    const items = async (reading: string) => {
+      const menu = await openMenu(dialog, reading)
+      const names = menu.getAllByRole('menuitem').map((item) => item.textContent)
+      await userEvent.keyboard('{Escape}')
+      await waitFor(() => expect(within(document.body).queryByRole('menu')).toBeNull())
+      return names
+    }
+
+    await expect(await items('View, beautiful · Praise')).toEqual([
+      'Remove topic',
+      'Change cause',
+    ])
+    await expect(await items('Breakfast, fine · Neutral')).toEqual([
+      'Remove topic',
+      'Change cause',
+    ])
+    await expect(await items(AIR_CON_READING)).toEqual([
+      'Remove topic',
+      'Not a problem',
+      'Change cause',
+    ])
+    await choose(dialog, AIR_CON_READING, 'Not a problem')
     await waitFor(() =>
       expect(args.correctReviewMention).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -405,11 +490,11 @@ export const ChangesACause: Story = {
   play: async ({ canvasElement, args }) => {
     const dialog = await openDialog(canvasElement)
 
-    await userEvent.click(
-      dialog.getByRole('button', { name: `Change cause: ${AIR_CON_READING}` }),
-    )
+    await choose(dialog, AIR_CON_READING, 'Change cause')
     const form = within(await dialog.findByRole('form', { name: 'Change the cause' }))
-    await expect(form.getByLabelText(/What it is about/)).toHaveValue('air conditioning')
+    const about = form.getByLabelText(/What it is about/)
+    await expect(about).toHaveValue('air conditioning')
+    await waitFor(() => expect(about).toHaveFocus())
     const said = form.getByLabelText(/What was wrong/)
     await expect(said).toHaveValue('not working')
 
@@ -436,15 +521,58 @@ export const RefusesWordsItCannotKeep: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement)
 
-    await userEvent.click(
-      dialog.getByRole('button', { name: `Change cause: ${AIR_CON_READING}` }),
-    )
+    await choose(dialog, AIR_CON_READING, 'Change cause')
     const form = within(await dialog.findByRole('form', { name: 'Change the cause' }))
     await userEvent.click(form.getByRole('button', { name: 'Save cause' }))
 
     const banner = within(await dialog.findByRole('alert'))
     await expect(banner.getByText(/letters a to z and hyphens only/)).toBeVisible()
+    // The banner says the rule, so the hint under the box steps aside.
+    await expect(dialog.getAllByText(/letters a to z and hyphens/)).toHaveLength(1)
     await expect(form.getByRole('button', { name: 'Save cause' })).toBeInTheDocument()
+  },
+}
+
+// One menu for each reading: the dialog is read as a list, not as a wall of buttons.
+export const OneControlForEachReading: Story = {
+  play: async ({ canvasElement }) => {
+    const dialog = await openDialog(canvasElement)
+
+    await expect(dialog.getAllByRole('button')).toHaveLength(4)
+    await expect(
+      dialog.getAllByRole('button', { name: /^More actions for / }),
+    ).toHaveLength(3)
+    await expect(dialog.getByRole('button', { name: 'Done' })).toBeVisible()
+  },
+}
+
+// A corrected reading also keeps its way back in view.
+export const ACorrectedReadingKeepsUndo: Story = {
+  args: {
+    detail: detailOf([
+      mention({
+        correction: {
+          kind: 'change_cause',
+          thing: 'shower',
+          issue: 'cold',
+          correctedAtEpochMillis: CORRECTED_AT,
+        },
+      }),
+      ...MENTIONS.slice(1),
+    ]),
+  },
+  play: async ({ canvasElement }) => {
+    const dialog = await openDialog(canvasElement)
+
+    await expect(dialog.getAllByRole('button')).toHaveLength(5)
+    await expect(
+      dialog.getByRole('button', { name: 'Undo: Shower, cold · Complaint' }),
+    ).toBeVisible()
+    await expect(
+      dialog.getByRole('button', {
+        name: 'More actions for Shower, cold · Complaint',
+      }),
+    ).toBeVisible()
   },
 }
 
@@ -479,26 +607,23 @@ export const GivesATopicBack: Story = {
 
 // ─── who is offered it ───────────────────────────────────────────────────────
 
+const showsChipsAlone: Story['play'] = async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+
+  await expect(await canvas.findByRole('list', { name: 'Review topics' })).toBeVisible()
+  await expect(canvas.queryByRole('button', { name: 'Correct topics' })).toBeNull()
+}
+
 // A restricted reader may add notes but is not a manager of the Inbox: no way to correct the reading.
 export const NotOfferedToAReader: Story = {
   decorators: [
     withPermissions(['inbox.read', 'inbox.write', 'review.read', 'feedback.read']),
   ],
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-
-    await expect(await canvas.findByRole('list', { name: 'Review topics' })).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: 'Not right?' })).toBeNull()
-  },
+  play: showsChipsAlone,
 }
 
 // Where the Inbox was not given the means, the chips stand alone.
 export const NotOfferedWithoutTheMeans: Story = {
   args: { correctReviewMention: undefined },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-
-    await expect(await canvas.findByRole('list', { name: 'Review topics' })).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: 'Not right?' })).toBeNull()
-  },
+  play: showsChipsAlone,
 }

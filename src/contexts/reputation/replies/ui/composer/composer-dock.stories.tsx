@@ -32,7 +32,7 @@ const REPLY_FIELD = 'Reply text'
 const NOTE_FIELD = 'Note text'
 const NOT_VISIBLE = 'Not visible to the customer'
 const NOTE_SURFACE_NAME = 'Internal note, not visible to the customer'
-const GUARANTEE = 'Nothing publishes until a manager approves it'
+const GUARANTEE = 'Nothing is published until you confirm it'
 const STATUSES: readonly ReplyAutosaveStatus[] = [
   'idle',
   'pending',
@@ -89,7 +89,7 @@ function TallReplySurface(): ReactNode {
         <div className="shrink-0" style={{ height: 1200 }} />
       </div>
       <div className="flex justify-end p-1.5">
-        <Button size="sm">Submit for approval</Button>
+        <Button size="sm">Send for approval</Button>
       </div>
     </div>
   )
@@ -346,6 +346,15 @@ export const SaveStateTravelsUpAt720: Story = {
     await expectState('pending', 'Saving…')
     await expectState('saving', 'Saving…')
     await expectState('saved', 'Saved')
+    // Both facts stay on screen: the state sits beside the guarantee, not in its place.
+    // Measured, because a screen-reader-only box still counts as visible.
+    for (const fact of [
+      within(headOf(canvasElement)).getByText('Public on Google'),
+      saveStateOf(canvasElement),
+    ]) {
+      expect(fact).toBeVisible()
+      expect(fact.getBoundingClientRect().width).toBeGreaterThan(1)
+    }
     expect(saveStateOf(canvasElement).className).not.toMatch(/text-negative/)
     await expectState('unsaved', 'Not saved')
     expect(saveStateOf(canvasElement).className).not.toMatch(/text-negative/)
@@ -450,7 +459,7 @@ export const TallReplyKeepsItsPrimaryAt720: Story = {
       canvasElement.querySelectorAll('button[data-variant="default"]'),
     ).filter((button) => button.closest('[data-slot="tabs-content"][hidden]') === null)
     expect(primaries).toHaveLength(1)
-    expect(primaries[0]).toHaveAccessibleName('Submit for approval')
+    expect(primaries[0]).toHaveAccessibleName('Send for approval')
     await waitFor(() => expect(saveStateOf(canvasElement).textContent).toBe('Saved'))
     expect(canvas.getByTestId('surface-scroller')).toBeVisible()
   },
@@ -525,6 +534,12 @@ const footerArgs = {
   disabled: false,
   isSubmitting: false,
   onRetrySave: async () => undefined,
+  tools: null,
+  moreItems: null,
+  notices: null,
+  undo: null,
+  moreOpen: false,
+  onMoreOpenChange: () => undefined,
   onSubmit: async () => undefined,
 } as const
 
@@ -544,7 +559,7 @@ export const SubmitCarriesTheGuaranteeAt720: Story = {
     expect(canvasElement.querySelectorAll('[aria-live="polite"]')).toHaveLength(0)
     expect(canvasElement.textContent ?? '').not.toMatch(/publishes only after approval/)
     expect(canvasElement.textContent ?? '').not.toMatch(/Draft saved/)
-    const submit = canvas.getByRole('button', { name: 'Submit for approval' })
+    const submit = canvas.getByRole('button', { name: 'Send for approval' })
     expect(submit).toHaveAttribute('data-variant', 'default')
     await userEvent.hover(submit)
     const tooltip = await within(document.body).findByRole('tooltip')
@@ -571,7 +586,7 @@ export const BlockedSubmitKeepsItsReasonAt720: Story = {
   ),
   play: async ({ canvasElement }) => {
     const submit = within(canvasElement).getByRole('button', {
-      name: 'Submit for approval',
+      name: 'Send for approval',
     })
     expect(submit).toHaveAttribute('aria-disabled', 'true')
     expect(submit).toHaveAccessibleDescription(

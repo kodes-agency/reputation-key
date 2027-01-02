@@ -1,12 +1,14 @@
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { ChevronDown, ShieldCheck, Sparkles } from 'lucide-react'
 import { Button } from '#/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '#/components/ui/dropdown-menu'
+import { AssistSectionLabel } from './reply-assist-menu-parts'
 import { SITUATION_LABEL } from '../../../library/ui/reply-scenario-situations'
 import { languageDisplayName } from './reply-language-options'
 import type { PreviewState } from './reviewed-preview-session'
@@ -43,54 +45,65 @@ const reason: Record<NonNullable<PreviewState['reason']>, string> = {
   review_required: 'Review the current reply before trying again.',
 }
 
+function localScreen(live: ReviewedSession) {
+  const { screen } = live.state.base
+  return screen.route === 'rating' || screen.route === 'short_phrase' ? screen : null
+}
+
+type Language = ReviewedSession['state']['base']['screen']['targets'][number]
+
+const inLanguage = (assist: ReviewedSuggestions, tag: Language) => () =>
+  void assist.request({ trigger: 'language', target: { kind: 'explicit', tag } })
+
+/**
+ * Where a language must be chosen first nothing else on the screen asks for it,
+ * so this stays a button in the tool row.
+ */
 export function LocalReplyControl({ live, assist, disabled }: Controls) {
-  const screen = live.state.base.screen
-  if (screen.route !== 'rating' && screen.route !== 'short_phrase') return null
-  const choose = !!screen.localReason
-  const languages = screen.targets
-  if (choose && languages.length === 0) return null
+  const screen = localScreen(live)
+  if (!screen?.localReason || screen.targets.length === 0) return null
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" size="sm" variant="outline" disabled={disabled}>
+          Choose language
+          <ChevronDown aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        {screen.targets.map((tag) => (
+          <DropdownMenuItem key={tag} onSelect={inLanguage(assist, tag)}>
+            {languageDisplayName(tag)}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** `Preview reply` and `Preview in`, in the reply's More menu. */
+export function LocalReplyItems({ live, assist, disabled }: Controls) {
+  const labelId = useId()
+  const screen = localScreen(live)
+  if (!screen || screen.localReason) return null
   return (
     <>
-      {!choose && (
-        <Button
-          size="sm"
-          variant="outline"
-          type="button"
-          disabled={disabled}
-          onClick={() => void assist.request()}
-        >
-          Preview reply
-        </Button>
-      )}
-      {languages.length > 0 && (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              size="sm"
-              variant={choose ? 'outline' : 'ghost'}
+      <DropdownMenuItem disabled={disabled} onSelect={() => void assist.request()}>
+        Preview reply
+      </DropdownMenuItem>
+      {screen.targets.length > 0 && (
+        <DropdownMenuGroup aria-labelledby={labelId}>
+          <AssistSectionLabel id={labelId}>Preview in</AssistSectionLabel>
+          {screen.targets.map((tag) => (
+            <DropdownMenuItem
+              key={tag}
               disabled={disabled}
+              onSelect={inLanguage(assist, tag)}
             >
-              {choose ? 'Choose language' : 'Preview in'}
-              <ChevronDown aria-hidden="true" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
-            {languages.map((tag) => (
-              <DropdownMenuItem
-                key={tag}
-                onSelect={() =>
-                  void assist.request({
-                    trigger: 'language',
-                    target: { kind: 'explicit', tag },
-                  })
-                }
-              >
-                {languageDisplayName(tag)}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+              {languageDisplayName(tag)}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
       )}
     </>
   )

@@ -474,6 +474,11 @@ export function createReviewedDraftEditor(
     }
   }
   async function undo() {
+    // Undo is offered while a save runs, which it cannot take back half done.
+    const pressed = edits
+    while (writing) await writing
+    // Words typed since the press are the newest wish: they stay.
+    if (pressed !== edits) return
     if (retired || state.busy || !usable(state.problem)) return
     const entry = previous
     if (state.dirty) return undoTyping()

@@ -5,7 +5,7 @@
 import type { Meta, StoryObj } from '@storybook/react'
 import { expect, screen, userEvent, waitFor, within } from 'storybook/test'
 import { Popover, PopoverContent } from './popover'
-import { ExplainTrigger } from './explain-trigger'
+import { ExplainInfo, ExplainTrigger } from './explain-trigger'
 
 function Demo() {
   return (
@@ -96,4 +96,76 @@ export const KeepsOffTheEdge: Story = {
       ).toBeGreaterThanOrEqual(7.5),
     )
   },
+}
+
+const INFO_LABEL = 'How drafting works'
+const INFO_TEXT = 'A draft is written for you to check. Nothing is published on its own.'
+
+function InfoDemo() {
+  return (
+    <div className="flex max-w-sm flex-col items-start gap-24 pt-32 text-sm">
+      <ExplainInfo label={INFO_LABEL} descriptionId="drafting-explained">
+        {INFO_TEXT}
+      </ExplainInfo>
+      <p>Outside the explanation</p>
+    </div>
+  )
+}
+
+const info = (canvasElement: HTMLElement) =>
+  within(canvasElement).getByRole('button', { name: INFO_LABEL })
+const opened = () => screen.findByRole('dialog', { name: INFO_LABEL })
+const expectClosed = () =>
+  waitFor(() => expect(screen.queryByRole('dialog', { name: INFO_LABEL })).toBeNull())
+
+/** An (i) beside a control: its words are the button's description while it is closed. */
+export const Info: Story = {
+  render: () => <InfoDemo />,
+  play: async ({ canvasElement }) => {
+    const trigger = info(canvasElement)
+    expect(trigger).toHaveAccessibleDescription(INFO_TEXT)
+    await expectClosed()
+
+    await userEvent.hover(trigger)
+    expect(await opened()).toHaveTextContent(INFO_TEXT)
+    // A pointer that rests in the text keeps it open; leaving both closes it.
+    await userEvent.hover(await opened())
+    await userEvent.unhover(await opened())
+    await expectClosed()
+
+    await userEvent.click(trigger)
+    await userEvent.unhover(trigger)
+    // Pinned by the click, so it outlasts the pointer.
+    await new Promise<void>((resolve) => setTimeout(resolve, 300))
+    expect(await opened()).toBeVisible()
+    await userEvent.click(within(canvasElement).getByText('Outside the explanation'))
+    await expectClosed()
+  },
+}
+
+/** Tab focus opens it, Escape closes it and the focus that stays does not reopen it. */
+export const InfoByKeyboard: Story = {
+  render: () => <InfoDemo />,
+  play: async ({ canvasElement }) => {
+    await userEvent.tab()
+    const trigger = info(canvasElement)
+    expect(trigger).toHaveFocus()
+    expect(await opened()).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    await expectClosed()
+    expect(trigger).toHaveFocus()
+    await new Promise<void>((resolve) => setTimeout(resolve, 300))
+    await expectClosed()
+
+    await userEvent.keyboard('{Enter}')
+    expect(await opened()).toBeVisible()
+    await userEvent.tab()
+    await expectClosed()
+  },
+}
+
+export const InfoLight: Story = { ...Info, parameters: { theme: 'light' } }
+export const InfoByKeyboardLight: Story = {
+  ...InfoByKeyboard,
+  parameters: { theme: 'light' },
 }

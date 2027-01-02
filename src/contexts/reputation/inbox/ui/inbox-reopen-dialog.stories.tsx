@@ -35,6 +35,14 @@ export const Confirms: Story = {
   args: { onConfirm: fn(async () => undefined) },
   play: async ({ args }) => {
     const body = within(document.body)
+    await expect(
+      body.getByRole('dialog', { name: 'Open this again?' }),
+    ).toHaveAccessibleDescription('It goes back to your open items.')
+    // The reason is as wide as the dialog's content.
+    const reason = body.getByRole('combobox', { name: 'Reason for reopening' })
+    await waitFor(() =>
+      expect(reason.offsetWidth).toBe(reason.parentElement?.offsetWidth),
+    )
     await pickReason(body)
     await userEvent.click(body.getByRole('button', { name: 'Reopen' }))
     await waitFor(() => expect(args.onConfirm).toHaveBeenCalledOnce())
@@ -53,7 +61,19 @@ export const Refused: Story = {
     await pickReason(body)
     await userEvent.click(body.getByRole('button', { name: 'Reopen' }))
     await expect(await body.findByText(REFUSAL)).toBeInTheDocument()
-    await expect(body.getByRole('dialog', { name: 'Reopen work' })).toBeInTheDocument()
+    await expect(
+      body.getByRole('dialog', { name: 'Open this again?' }),
+    ).toBeInTheDocument()
     await expect(args.onOpenChange).not.toHaveBeenCalledWith(false)
+  },
+}
+
+export const Bulk: Story = {
+  args: { itemCount: 2, onConfirm: fn(async () => undefined) },
+  play: async () => {
+    const body = within(document.body)
+    await expect(
+      body.getByRole('dialog', { name: 'Open 2 items again?' }),
+    ).toHaveAccessibleDescription('They go back to your open items.')
   },
 }

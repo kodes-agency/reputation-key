@@ -1,4 +1,4 @@
-// "Not right?": a manager corrects what the AI said of a review, in the Inbox, and the
+// "Correct topics": a manager corrects what the AI said of a review, in the Inbox, and the
 // correction takes effect at once (decision Q11). It is stored beside the kept answer
 // (`AiMentionCorrectionStorePort`) and overlaid by the reads, so Guest voice and the Inbox
 // change without waiting for anything; a new revision of the review is a new analysis and

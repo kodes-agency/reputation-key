@@ -276,3 +276,55 @@ export const MixedLight: Story = {
   parameters: { theme: 'light' },
   play: playMixedRail,
 }
+
+/** An entry that gives up its rail on a phone, above one that keeps it. */
+function RaillessFirst() {
+  return (
+    <Timeline>
+      <TimelineItem rail="none-below-md">
+        <TimelineIndicator>MP</TimelineIndicator>
+        <TimelineConnector />
+        <TimelineContent>The room was quiet.</TimelineContent>
+      </TimelineItem>
+      <TimelineItem>
+        <TimelineIndicator size="sm">
+          <CircleCheck />
+        </TimelineIndicator>
+        <TimelineConnector />
+        <TimelineContent>Closed</TimelineContent>
+      </TimelineItem>
+    </Timeline>
+  )
+}
+
+function railOf(canvasElement: HTMLElement) {
+  const [first, second] = slots(canvasElement, 'timeline-item')
+  if (!first || !second) throw new Error('two entries expected')
+  const parts = (item: HTMLElement) => ({
+    indicator: slots(item, 'timeline-indicator')[0]?.getClientRects().length,
+    connector: slots(item, 'timeline-connector')[0]?.getClientRects().length,
+    inset:
+      (slots(item, 'timeline-content')[0]?.getBoundingClientRect().left ?? NaN) -
+      item.getBoundingClientRect().left,
+  })
+  return { first: parts(first), second: parts(second) }
+}
+
+export const NoRailOnPhone: Story = {
+  parameters: PHONE,
+  render: () => <RaillessFirst />,
+  play: async ({ canvasElement }) => {
+    const { first, second } = railOf(canvasElement)
+    await expect(first).toEqual({ indicator: 0, connector: 0, inset: 0 })
+    await expect(second.indicator).toBe(1)
+  },
+}
+
+export const RailFromMd: Story = {
+  parameters: { viewport: { defaultViewport: 'desktopManager' } },
+  render: () => <RaillessFirst />,
+  play: async ({ canvasElement }) => {
+    const { first } = railOf(canvasElement)
+    await expect(first).toEqual({ indicator: 1, connector: 1, inset: 44 })
+  },
+}

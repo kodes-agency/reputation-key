@@ -1118,7 +1118,7 @@ are never reached; a keyset page over the due set (consent filtered before the p
 The trigger is 250 Properties enabled for the summary, half the limit; the beta has two
 Organizations, so nobody is missed today.
 
-A manager corrects what the AI said of a review in the Inbox ("Not right?", `correctReviewMention`,
+A manager corrects what the AI said of a review in the Inbox ("Correct topics", `correctReviewMention`,
 migration 0080, decision Q11), and the correction takes effect at once. The kept answer is never
 changed: a correction is one row beside a mention (`ai_review_analysis_mention_corrections`, at most
 one per mention) that every read lays over the answer before it counts anything

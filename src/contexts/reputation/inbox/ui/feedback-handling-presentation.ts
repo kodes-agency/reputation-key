@@ -34,22 +34,9 @@ export const feedbackHandlingOutcomeLabel = (
 /**
  * Which action, if any, a handling cycle offers — the one place that decides it.
  *
- * `feedback-handling-body.tsx` renders it, and the host that pairs that node
- * with the note form reads it to place the region's accents
- * (`inbox-detail-content.tsx`). Those readers must never disagree, which is why
- * this is a shared predicate and not an `if` in each of them.
- *
- * Offering an action and TAKING the region's only accent are two different
- * questions, and only `correct` answers both. A correction supersedes an
- * outcome the server has already accepted for this item, so it is known to be
- * permitted. `mark` is not: this function reads the current cycle alone
- * (`status === 'open'`), while `handling-outcome-authority.ts` refuses an
- * outcome forever, ITEM-wide, once any cycle has closed as `guest_withdrawn` or
- * `source_ineligible` — and such an item can still acquire a later open cycle.
- * So `mark` can be an action refused every time it is taken, and the host
- * leaves `Add note` its own accent beside it rather than steering every manager
- * into the one button that cannot complete. The split is the host's; this
- * function only says which action exists.
+ * `feedback-handling-body.tsx` renders it and `feedback-handling-primary.tsx`
+ * picks its dialog by it. Those readers must never disagree, which is why this
+ * is a shared predicate and not an `if` in each of them.
  *
  * Branch order is load-bearing. `open`
  * first: a reopened cycle carries no outcome of its own (history is scoped to

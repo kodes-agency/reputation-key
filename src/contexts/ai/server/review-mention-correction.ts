@@ -33,7 +33,7 @@ async function reviewTextAtRevision(
 }
 
 /**
- * "Not right?": a manager reading a review in the Inbox says what the AI got wrong about
+ * "Correct topics": a manager reading a review in the Inbox says what the AI got wrong about
  * it. Reading the review's current source is the authority for which analysis the
  * correction sits beside (a review that has changed since is another analysis, and the
  * use case answers not found); the Inbox's own write permission and the Property's scope

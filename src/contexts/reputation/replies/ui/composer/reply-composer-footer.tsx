@@ -1,14 +1,19 @@
-import { useId, useRef, useState, type RefObject } from 'react'
+import { useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { putCaretIn } from './composer-caret'
-import { Eye, Globe2, Trash2, Undo2 } from 'lucide-react'
+import { Globe2, Undo2 } from 'lucide-react'
 import { Badge } from '#/components/ui/badge'
-import { IconButton } from '#/components/ui/icon-button'
+import {
+  RowActionsItem,
+  RowActionsMenu,
+  RowActionsSeparator,
+} from '#/components/ui/row-actions-menu'
 import {
   GOOGLE_REPLY_COMMENT_MAX_BYTES,
   replyCommentByteLength,
 } from '#/shared/google-provider-control/reply-comment'
 import { Button } from '#/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '#/components/ui/tooltip'
+import { DOCK_FOOT_ROW_CLASS, REPLY_COUNTER_FROM_BYTES } from './composer-dock-rows'
 import type { ReplyAutosaveStatus } from '#/contexts/reputation/replies/ui/use-reply-autosave'
 
 // Preview is local to this draft. The same Submit control, checks and
@@ -33,16 +38,24 @@ export function useReplyPreview({
   const [shownFor, setShownFor] = useState<number | null>(null)
   const available = !suggestionVisible && text.trim().length > 0
   const open = available && shownFor === caretRequest
+  const focusPreview = () => panel.current?.focus()
+  const focusText = () => {
+    if (field.current) putCaretIn(field.current)
+  }
   return {
     id,
     text,
     open,
     available,
+    /** Opens the preview and leaves the focus where it is. */
+    show: () => setShownFor(caretRequest),
+    focusPreview,
+    focusText,
     toggle: () => {
       setShownFor(open ? null : caretRequest)
       requestAnimationFrame(() => {
-        if (!open) panel.current?.focus()
-        else if (field.current) putCaretIn(field.current)
+        if (!open) focusPreview()
+        else focusText()
       })
     },
     body: open ? (
@@ -72,6 +85,8 @@ export function useReplyPreview({
   }
 }
 
+type Undo = Readonly<{ run: () => void; opensDialog: boolean }>
+
 type Props = Readonly<{
   preview?: ReturnType<typeof useReplyPreview>
   /** Read for `Try saving again` only; the status itself is printed in the dock's head. */
@@ -83,48 +98,106 @@ type Props = Readonly<{
   isSubmitting: boolean
   onRetrySave: () => Promise<void>
   onSubmit: () => Promise<void>
+  /** The controls at the start of the row. */
+  tools: ReactNode
+  /** The caller's items of More; `Preview`, `Undo` and `Delete draft` follow. */
+  moreItems: ReactNode
+  /** Full-width lines under the row. */
+  notices: ReactNode
+  moreOpen: boolean
+  onMoreOpenChange: (open: boolean) => void
+  undo: Undo | null
   onDelete?: () => Promise<unknown>
+  /** `Delete draft` asks before it deletes. */
+  deleteOpensDialog?: boolean
 }>
 
-function DraftPreviewControls({
-  preview,
-  disabled,
-}: Readonly<{ preview: ReturnType<typeof useReplyPreview>; disabled: boolean }>) {
-  const bytes = replyCommentByteLength(preview.text)
+type MoreProps = Pick<
+  Props,
+  | 'preview'
+  | 'disabled'
+  | 'moreItems'
+  | 'moreOpen'
+  | 'onMoreOpenChange'
+  | 'undo'
+  | 'onDelete'
+  | 'deleteOpensDialog'
+>
+
+function MoreMenu(props: MoreProps) {
+  // A closing menu gives the focus back to its own button. An item that moves it
+  // somewhere else leaves the move here, to run once the menu has closed.
+  const afterClose = useRef<(() => void) | null>(null)
+  const { preview, undo, onDelete } = props
+  const canPreview = preview?.available ?? false
+  const hasActions = canPreview || undo !== null || onDelete !== undefined
+  if (!props.moreItems && !hasActions) return null
   return (
-    <>
-      {!preview.open && (
-        <span
-          className={
-            bytes > GOOGLE_REPLY_COMMENT_MAX_BYTES
-              ? 'mr-auto text-xs text-negative tabular-nums'
-              : 'mr-auto text-xs text-muted-foreground tabular-nums'
-          }
+    <RowActionsMenu
+      name="this reply"
+      triggerLabel="More"
+      variant="outline"
+      width="wide"
+      disabled={props.disabled}
+      open={props.moreOpen}
+      onOpenChange={props.onMoreOpenChange}
+      onCloseAutoFocus={(event) => {
+        const run = afterClose.current
+        if (!run) return
+        afterClose.current = null
+        event.preventDefault()
+        run()
+      }}
+    >
+      {props.moreItems}
+      {props.moreItems && hasActions ? <RowActionsSeparator /> : null}
+      {preview && canPreview && (
+        <RowActionsItem
+          onSelect={() => {
+            preview.show()
+            afterClose.current = preview.focusPreview
+          }}
         >
-          {bytes}/{GOOGLE_REPLY_COMMENT_MAX_BYTES}
-        </span>
+          Preview
+        </RowActionsItem>
       )}
-      {preview.available && (
-        <Button
-          type="button"
-          variant="ghost"
-          size={preview.open ? 'sm' : 'xs'}
-          touch
-          disabled={disabled}
-          aria-expanded={preview.open}
-          aria-controls={preview.open ? preview.id : undefined}
-          onClick={preview.toggle}
-          className={preview.open ? 'mr-auto' : undefined}
+      {undo && (
+        <RowActionsItem
+          opensDialog={undo.opensDialog}
+          onSelect={() => {
+            undo.run()
+            if (!undo.opensDialog) afterClose.current = preview?.focusText ?? null
+          }}
         >
-          {preview.open ? (
-            <Undo2 aria-hidden="true" className="max-md:hidden" />
-          ) : (
-            <Eye aria-hidden="true" className="max-md:hidden" />
-          )}
-          {preview.open ? 'Back to draft' : 'Preview'}
-        </Button>
+          Undo
+        </RowActionsItem>
       )}
-    </>
+      {onDelete && (
+        <RowActionsItem
+          destructive
+          opensDialog={props.deleteOpensDialog}
+          onSelect={() => void onDelete().catch(() => undefined)}
+        >
+          Delete draft
+        </RowActionsItem>
+      )}
+    </RowActionsMenu>
+  )
+}
+
+function ByteCount({ text }: Readonly<{ text: string }>) {
+  const bytes = replyCommentByteLength(text)
+  if (bytes < REPLY_COUNTER_FROM_BYTES) return null
+  return (
+    <span
+      className={
+        bytes > GOOGLE_REPLY_COMMENT_MAX_BYTES
+          ? 'text-xs text-negative tabular-nums'
+          : 'text-xs text-muted-foreground tabular-nums'
+      }
+    >
+      {bytes}/{GOOGLE_REPLY_COMMENT_MAX_BYTES}
+    </span>
   )
 }
 
@@ -140,57 +213,62 @@ function DraftPreviewControls({
  * (`use-reply-actions.ts`), which is the half a phone — which never shows a
  * tooltip — reads.
  */
-const PUBLICATION_GUARANTEE = 'Nothing publishes until a manager approves it'
+const PUBLICATION_GUARANTEE = 'Nothing is published until you confirm it'
 
-export function ReplyComposerFooter({
-  preview,
-  status,
-  error,
-  canSubmit,
-  submitBlockedReason,
-  disabled,
-  isSubmitting,
-  onRetrySave,
-  onSubmit,
-  onDelete,
-}: Props) {
+export function ReplyComposerFooter(props: Props) {
+  const {
+    preview,
+    status,
+    error,
+    canSubmit,
+    submitBlockedReason,
+    disabled,
+    isSubmitting,
+    onRetrySave,
+    onSubmit,
+  } = props
   const submitBlockedReasonId = useId()
   const errorId = useId()
   const guaranteeId = useId()
   return (
-    // `flex flex-col gap-3`, not `space-y-3`. Tailwind compiles `space-y-*` to
-    // a margin on `:not(:last-child)`, which is a STRUCTURAL selector: the
-    // always-mounted reason below is still the last child when it is empty and
-    // `sr-only`-positioned, so `space-y-3` gave the action row 12 px of margin
-    // in the ordinary submittable state. A flex `gap` ignores an absolutely
-    // positioned child outright, which is what the two sibling regions
-    // (`inbox-thread.tsx`, `reply-suggestion-controls.tsx`) already rely on.
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-end gap-1 @md/reply-workspace:gap-2">
-        {status === 'error' && (
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={disabled}
-            // Settled only so a retry that fails again is not an unhandled
-            // rejection: the coordinator has already put the failure back on
-            // the error line below before it rejects.
-            onClick={() => void onRetrySave().catch(() => undefined)}
-          >
-            Try saving again
-          </Button>
-        )}
-        {onDelete && !preview?.open && (
-          <IconButton
-            label="Delete draft"
-            disabled={disabled}
-            onClick={() => void onDelete().catch(() => undefined)}
-          >
-            <Trash2 aria-hidden="true" />
-          </IconButton>
-        )}
-        {preview && <DraftPreviewControls preview={preview} disabled={disabled} />}
-        {/* Its own provider: nothing above this footer is guaranteed to mount
+    // One wrapping row. Wrapping is the only answer to a narrow screen: no word
+    // is hidden or cut to save width. The lines below it take a full row each,
+    // and an empty one is `sr-only`, out of the flow, so it costs no gap.
+    <div className={DOCK_FOOT_ROW_CLASS}>
+      {preview?.open ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={disabled}
+          aria-expanded
+          aria-controls={preview.id}
+          onClick={preview.toggle}
+        >
+          <Undo2 aria-hidden="true" className="max-md:hidden" />
+          Back to draft
+        </Button>
+      ) : (
+        <>
+          {props.tools}
+          <MoreMenu {...props} />
+          {preview && <ByteCount text={preview.text} />}
+        </>
+      )}
+      {status === 'error' && (
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={disabled}
+          // Settled only so a retry that fails again is not an unhandled
+          // rejection: the coordinator has already put the failure back on
+          // the error line below before it rejects.
+          onClick={() => void onRetrySave().catch(() => undefined)}
+        >
+          Try saving again
+        </Button>
+      )}
+      {/* Its own provider: nothing above this footer is guaranteed to mount
             one (the app shell's lives in `ui/sidebar.tsx`, and no story or
             standalone render has it), and Radix's `Tooltip` throws without.
 
@@ -214,44 +292,45 @@ export function ReplyComposerFooter({
             the tooltip too and both descriptions are live at once — which is
             why `aria-describedby` is spelled out below rather than left to
             either party. */}
-        <Tooltip delayDuration={0}>
-          <TooltipTrigger asChild>
-            <Button
-              size="sm"
-              disabled={disabled || (!canSubmit && submitBlockedReason === null)}
-              pending={isSubmitting}
-              pendingLabel="Submitting…"
-              aria-disabled={submitBlockedReason !== null}
-              // Both descriptions, spelled here rather than left to Radix.
-              // `TooltipTrigger asChild` merges through `Slot`, where the
-              // CHILD wins a non-handler prop — so a bare
-              // `aria-describedby={submitBlockedReasonId}` overwrote the id
-              // Radix points at the open tooltip, and the publication
-              // guarantee became unreachable in exactly the state that also
-              // shows a blocking reason. An id whose element is not mounted
-              // is ignored, so listing both is safe while the tooltip is shut.
-              aria-describedby={[
-                submitBlockedReason !== null ? submitBlockedReasonId : null,
-                error ? errorId : null,
-                guaranteeId,
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              // The early return is the guard: there is no form and no
-              // `AlertDialogTrigger` here, so nothing downstream reads a
-              // prevented default (unlike `reply-message-actions.tsx`, where
-              // the trigger honours one).
-              onClick={() => {
-                if (!canSubmit) return
-                void onSubmit()
-              }}
-            >
-              Submit for approval
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent id={guaranteeId}>{PUBLICATION_GUARANTEE}</TooltipContent>
-        </Tooltip>
-      </div>
+      <Tooltip delayDuration={0}>
+        <TooltipTrigger asChild>
+          <Button
+            size="sm"
+            className="ml-auto"
+            disabled={disabled || (!canSubmit && submitBlockedReason === null)}
+            pending={isSubmitting}
+            pendingLabel="Sending…"
+            aria-disabled={submitBlockedReason !== null}
+            // Both descriptions, spelled here rather than left to Radix.
+            // `TooltipTrigger asChild` merges through `Slot`, where the
+            // CHILD wins a non-handler prop — so a bare
+            // `aria-describedby={submitBlockedReasonId}` overwrote the id
+            // Radix points at the open tooltip, and the publication
+            // guarantee became unreachable in exactly the state that also
+            // shows a blocking reason. An id whose element is not mounted
+            // is ignored, so listing both is safe while the tooltip is shut.
+            aria-describedby={[
+              submitBlockedReason !== null ? submitBlockedReasonId : null,
+              error ? errorId : null,
+              guaranteeId,
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            // The early return is the guard: there is no form and no
+            // `AlertDialogTrigger` here, so nothing downstream reads a
+            // prevented default (unlike `reply-message-actions.tsx`, where
+            // the trigger honours one).
+            onClick={() => {
+              if (!canSubmit) return
+              void onSubmit()
+            }}
+          >
+            Send for approval
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent id={guaranteeId}>{PUBLICATION_GUARANTEE}</TooltipContent>
+      </Tooltip>
+      {props.notices}
       {/* One region, always mounted, holding its message conditionally.
           A live region has to be in the document — and in the accessibility
           tree — BEFORE its text changes, or the first message is announced by
@@ -263,7 +342,7 @@ export function ReplyComposerFooter({
       <p
         id={submitBlockedReasonId}
         role="status"
-        className="text-xs text-negative empty:sr-only"
+        className="basis-full px-1.5 text-xs text-negative empty:sr-only"
       >
         {submitBlockedReason}
       </p>
@@ -284,7 +363,11 @@ export function ReplyComposerFooter({
           empties the line, so a second failure is a fresh change and is
           announced again. Submit points `aria-describedby` at it while it has
           something to say. */}
-      <p id={errorId} role="status" className="text-xs text-negative empty:sr-only">
+      <p
+        id={errorId}
+        role="status"
+        className="basis-full px-1.5 text-xs text-negative empty:sr-only"
+      >
         {error}
       </p>
     </div>
