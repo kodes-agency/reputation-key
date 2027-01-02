@@ -23,7 +23,6 @@
 // surface: in this pane it means only "private".
 
 import { useId, useState } from 'react'
-import { PenLine } from 'lucide-react'
 import { useIsMobile } from '#/components/hooks/use-mobile'
 import { Tabs, TabsContent } from '#/components/ui/tabs'
 import { cn } from '#/shared/class-names/utils'
@@ -31,9 +30,17 @@ import {
   ComposerCollapsedRow,
   ComposerModeRow,
   ComposerSaveStateScope,
+  EditingBand,
   NOTE_SURFACE_NAME,
+  resolveMode,
 } from './composer-mode-row'
+import { ComposerPresentationScope } from './composer-presentation'
+import { WritingTitle } from './composer-writing-title'
+import { ReviewChangeScope } from './review-change-channel'
+import { useComposerCollapse } from './use-composer-collapse'
 import type { ComposerMode } from './composer-mode-row'
+import type { ComposerPresentation } from './composer-presentation'
+import type { ComposerCollapse } from './use-composer-collapse'
 import type { ReplyEditTarget } from './reply-status-view'
 import type { ReplyAutosaveStatus } from '#/contexts/reputation/replies/ui/use-reply-autosave'
 import type { ReactNode } from 'react'
@@ -115,6 +122,28 @@ const REGION_CLASS =
  */
 const COLLAPSED_REGION_CLASS =
   'flex shrink-0 flex-col border-t px-4 py-3 max-md:py-2.5 @container/reply-workspace'
+
+/**
+ * What each presentation changes in the open region. `writing` is the whole sheet, edge to
+ * edge, one surface with no box drawn inside it. With a keyboard open every row counts, so
+ * the text keeps one scroller and no height of its own: a field that grows with its text
+ * leaves the scrolling to the row around it, and one that cannot scrolls itself.
+ *
+ * `min-h-35` is three lines of text and the row of buttons. A very low view has no room
+ * for them under the title and the review, so nothing shrinks there and the region scrolls
+ * all of it behind the buttons, which stay (`WRITING_FOOT`). `scroll-pb-15` is their
+ * height, for a browser that brings the caret into view by itself.
+ */
+export const PRESENTATION_CLASS = {
+  dock: { region: REGION_CLASS, column: 'gap-4', box: '', slot: '' },
+  writing: {
+    region:
+      'flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain bg-card scroll-pb-15 @container/reply-workspace',
+    column: 'grow in-data-[view-height=very-low]:shrink-0',
+    box: 'grow rounded-none border-0 shadow-none in-data-[view-height=very-low]:shrink-0',
+    slot: 'min-h-35 grow rounded-none in-data-[view-height=very-low]:shrink-0 [&_textarea]:max-h-none supports-[field-sizing:content]:[&_textarea]:shrink-0 [&_textarea]:grow',
+  },
+} as const
 
 /**
  * The slot: a flex column that is allowed to SHRINK, plus the textarea's cap.
@@ -230,27 +259,15 @@ const NOTE_PANEL_NAMING = {
   'aria-label': NOTE_SURFACE_NAME,
 } as const
 
+/** A panel with no tab to name it is a plain group. */
+const UNTABBED_PANEL = {
+  role: 'group',
+  'aria-labelledby': undefined,
+  tabIndex: undefined,
+} as const
+
 const isComposerMode = (value: string): value is ComposerMode =>
   value === 'reply' || value === 'note'
-
-/**
- * Which mode is actually on screen.
- *
- * `mode` is the pane's, and the pane keeps one for the whole session, so it can
- * arrive pointing at a mode this composer does not offer — a feedback item is
- * note-only (row 10) and the previous selection may well have left `mode` on
- * `reply`. A live edit outranks both: row 9's editor is in the reply slot, and
- * nothing else may be shown while it is open.
- */
-function resolveMode(
-  mode: ComposerMode,
-  modes: readonly ComposerMode[],
-  lockedTo: ComposerMode | undefined,
-): ComposerMode {
-  if (lockedTo !== undefined && modes.includes(lockedTo)) return lockedTo
-  if (modes.includes(mode)) return mode
-  return modes.includes('reply') ? 'reply' : 'note'
-}
 
 /**
  * A slot that renders nothing is not a surface.
@@ -265,141 +282,17 @@ const hasSurface = (slot: ReactNode): boolean =>
   slot !== null && slot !== undefined && slot !== false
 
 /**
- * Which surface the collapsed bar names and opens onto — or `null` when this
- * region has none, in which case there is nothing to disclose and no bar.
- *
- * The reply whenever it can be written, whichever mode is selected: a tab is
- * selected on mouse down or by the keyboard moving onto it, and neither may
- * take the Reply button away. Otherwise the active mode, then the first offered
- * mode that HAS a slot: a read-only reply has no panel, and a bar reading
- * `Reply…` over it would expand the region onto nothing.
- *
- * On a phone, when the reply cannot be written here (sent, live, failed or
- * rejected), modes without a surface are removed before this function is called,
- * so the bar and the segment always describe the same real surface.
+ * Modes without a rendered writing surface are not phone controls the manager can use.
+ * The caller opts in when the reply cannot be written here (sent, live, failed or
+ * rejected). Desktop keeps the two-tab workflow.
  */
-function resolveBarSurface(
-  active: ComposerMode,
+function modesOnScreen(
   modes: readonly ComposerMode[],
   hasSlot: (mode: ComposerMode) => boolean,
-): ComposerMode | null {
-  if (modes.includes('reply') && hasSlot('reply')) return 'reply'
-  if (hasSlot(active)) return active
-  return modes.find((mode) => hasSlot(mode)) ?? null
+  when: Readonly<{ isMobile: boolean; hideUnavailable: boolean }>,
+): readonly ComposerMode[] {
+  return when.isMobile && when.hideUnavailable ? modes.filter(hasSlot) : modes
 }
-
-function useComposerCollapse({
-  active,
-  availableModes,
-  collapse,
-  hasSlot,
-  isMobile,
-  lockedTo,
-  saveState,
-}: Readonly<{
-  saveState: ReplyAutosaveStatus | null
-  active: ComposerMode
-  availableModes: readonly ComposerMode[]
-  collapse: ComposerCollapse | undefined
-  hasSlot: (mode: ComposerMode) => boolean
-  isMobile: boolean
-  lockedTo: ComposerMode | undefined
-}>) {
-  const [expandedFor, setExpandedFor] = useState<string | null>(null)
-  // A sent reply leaves no panel to keep open, so the dock folds again. The
-  // mode from the render before says whether the reply was what was open: the
-  // phone drops the Reply mode in the same render as its panel.
-  const replyHasSurface = hasSlot('reply')
-  const [before, setBefore] = useState({ replyHasSurface, active })
-  if (before.replyHasSurface !== replyHasSurface || before.active !== active) {
-    setBefore({ replyHasSurface, active })
-    if (before.replyHasSurface && !replyHasSurface && before.active === 'reply') {
-      setExpandedFor(null)
-    }
-  }
-  const forcedOpen =
-    lockedTo !== undefined ||
-    saveState === 'unsaved' ||
-    saveState === 'error' ||
-    (collapse?.hasPendingWork ?? false)
-  const collapsedBar =
-    isMobile && collapse !== undefined && !forcedOpen && expandedFor !== collapse.itemId
-      ? resolveBarSurface(active, availableModes, hasSlot)
-      : null
-  const collapsed = collapsedBar !== null
-  const expand = (surface: ComposerMode) => {
-    if (collapse === undefined || !hasSlot(surface)) return
-    setExpandedFor(collapse.itemId)
-    collapse.onExpand(surface)
-  }
-  const latchOpen = () => {
-    if (collapse !== undefined && !collapsed) setExpandedFor(collapse.itemId)
-  }
-
-  return { collapsed, collapsedBar, expand, latchOpen }
-}
-
-/**
- * Row 9's band. One line, and deliberately not a heading: the editor in the
- * slot below titles itself, and a second `h2` saying the same thing would read
- * as two sections. One text node, because the sentence is pinned copy.
- */
-function EditingBand({
-  id,
-  googleReplyAbsent,
-}: Readonly<{ id: string; googleReplyAbsent: boolean }>): ReactNode {
-  return (
-    <p
-      id={id}
-      className="flex shrink-0 items-center gap-2 rounded-md bg-muted px-3 py-2 text-xs font-medium"
-    >
-      <PenLine aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
-      {googleReplyAbsent
-        ? 'Editing a removed reply · republishes to Google'
-        : 'Editing a live reply · republishes to Google'}
-    </p>
-  )
-}
-
-/**
- * What region 4 needs in order to open COLLAPSED on a phone (row 15), as one
- * object so it can only ever arrive whole.
- *
- * All three or none. Half of this wiring is worse than none of it: an
- * `itemId` with no `onExpand` is a composer that opens and drops the caret on
- * the floor, and an `onExpand` with no `itemId` is a composer that stays open
- * for every item the manager visits afterwards because there is nothing to
- * fence the expansion against. Omit the prop and the region is exactly what it
- * was — expanded everywhere, at every width — which is what the desktop panel
- * passes and what every existing caller gets for free.
- */
-export type ComposerCollapse = Readonly<{
-  /**
-   * What the expansion is fenced on. The region outlives a change of
-   * selection (only the two slots are keyed by item), so without this the
-   * manager's tap on one item's bar would leave the next item's composer open.
-   */
-  itemId: string
-  /**
-   * Content belonging to THIS item that a bar reading `Reply…` would hide: a
-   * saved draft reply, a note carried over from an earlier visit, a reopen in
-   * flight. The region ORs `editTarget` in itself — that one it can see.
-   *
-   * It is deliberately about the item's state on ARRIVAL and nothing more.
-   * Anything the manager types has to be typed into an expanded composer, and
-   * the region latches expanded on the first focus that lands inside it, so a
-   * half-written reply cannot be behind the bar in the first place. That is
-   * also why nothing below the region has to report its draft upward.
-   */
-  hasPendingWork: boolean
-  /**
-   * Open the composer on this surface and put the caret in its field — the
-   * pane's `focusComposer`, the same callback the `r` / `n` shortcuts use.
-   * The region cannot do the second half itself: the caret is a counter the
-   * pane owns, and both slots read it as a prop.
-   */
-  onExpand: (mode: ComposerMode) => void
-}>
 
 export type ReplyComposerProps = Readonly<{
   mode: ComposerMode
@@ -453,6 +346,13 @@ export type ReplyComposerProps = Readonly<{
    * accessible name is, none of which a `max-md:` class can answer.
    */
   collapse?: ComposerCollapse
+  presentation?: ComposerPresentation
+  /** Whom the writing view's title names: the customer, or our words without a name. */
+  recipient?: string
+  /** The review being answered, between the writing view's title and the text. */
+  reviewSlot?: ReactNode
+  /** Asks for the writing view when a phone starts on the reply, and ends it on the way back. */
+  onWritingChange?: (writing: boolean) => void
 }>
 
 type ComposerLayoutProps = Readonly<{
@@ -467,24 +367,26 @@ type ComposerLayoutProps = Readonly<{
   noteSlot: ReactNode
   onModeChange: (mode: ComposerMode) => void
   onSaveStateChange: (status: ReplyAutosaveStatus | null) => void
+  presentation: ComposerPresentation
+  replyEntry: ReturnType<typeof useComposerCollapse>['replyEntry']
   replySlot: ReactNode
+  review: ReactNode
   lockedTo: ComposerMode | undefined
 }>
 
-function SingleModeComposerLayout({
+/** The landmark, which both shapes stand in. */
+function ComposerRegion({
   active,
-  band,
   collapsed,
-  collapsedRow,
-  head,
-  isPrivate,
   latchOpen,
-  noteSlot,
   onSaveStateChange,
-  replySlot,
-  primary,
-}: Omit<ComposerLayoutProps, 'availableModes' | 'lockedTo' | 'onModeChange'> &
-  Readonly<{ primary: ReactNode }>): ReactNode {
+  presentation,
+  children,
+}: Pick<
+  ComposerLayoutProps,
+  'active' | 'collapsed' | 'latchOpen' | 'onSaveStateChange' | 'presentation'
+> &
+  Readonly<{ children: ReactNode }>): ReactNode {
   return (
     <ComposerSaveStateScope
       onSaveStateChange={onSaveStateChange}
@@ -492,51 +394,84 @@ function SingleModeComposerLayout({
     >
       <section
         aria-label={COMPOSER_REGION_NAME}
-        className={collapsed ? COLLAPSED_REGION_CLASS : REGION_CLASS}
+        data-writing={presentation === 'writing' ? '' : undefined}
+        className={
+          collapsed ? COLLAPSED_REGION_CLASS : PRESENTATION_CLASS[presentation].region
+        }
         onFocus={latchOpen}
       >
-        <div className="flex min-h-0 min-w-0 flex-col gap-4">
-          {collapsedRow ?? band}
-          <div
-            hidden={collapsed}
-            data-private={isPrivate ? '' : undefined}
-            className={cn(
-              SINGLE_DOCK_CLASS,
-              primary !== null && 'grow',
-              isPrivate && PRIVATE_DOCK_CLASS,
-            )}
-          >
-            {head}
-            <div
-              role={isPrivate ? 'group' : undefined}
-              aria-label={isPrivate ? NOTE_SURFACE_NAME : undefined}
-              className={primary === null ? SLOT_CLASS : SCROLLED_SLOT_CLASS}
-            >
-              {active === 'reply' ? replySlot : noteSlot}
-            </div>
-          </div>
-          {primary}
-        </div>
+        {children}
       </section>
     </ComposerSaveStateScope>
   )
 }
 
-function TabbedComposerLayout({
-  active,
-  availableModes,
+function SingleModeComposerLayout({
   band,
-  collapsed,
   collapsedRow,
   head,
   isPrivate,
-  latchOpen,
+  noteSlot,
+  replyEntry,
+  replySlot,
+  review,
+  primary,
+  ...region
+}: Omit<ComposerLayoutProps, 'availableModes' | 'lockedTo' | 'onModeChange'> &
+  Readonly<{ primary: ReactNode }>): ReactNode {
+  const { active, collapsed, presentation } = region
+  const drawn = PRESENTATION_CLASS[presentation]
+  return (
+    <ComposerRegion {...region}>
+      <div className={cn('flex min-h-0 min-w-0 flex-col', drawn.column)}>
+        {collapsedRow ?? band}
+        <div
+          hidden={collapsed}
+          data-private={isPrivate ? '' : undefined}
+          className={cn(
+            SINGLE_DOCK_CLASS,
+            primary !== null && 'grow',
+            isPrivate && PRIVATE_DOCK_CLASS,
+            drawn.box,
+          )}
+        >
+          {head}
+          {review}
+          <div
+            role={isPrivate ? 'group' : undefined}
+            aria-label={isPrivate ? NOTE_SURFACE_NAME : undefined}
+            className={cn(
+              primary === null ? SLOT_CLASS : SCROLLED_SLOT_CLASS,
+              drawn.slot,
+            )}
+            {...replyEntry}
+          >
+            {active === 'reply' ? replySlot : noteSlot}
+          </div>
+        </div>
+        {primary}
+      </div>
+    </ComposerRegion>
+  )
+}
+
+function TabbedComposerLayout({
+  availableModes,
+  band,
+  collapsedRow,
+  head,
+  isPrivate,
   lockedTo,
   noteSlot,
   onModeChange,
-  onSaveStateChange,
+  replyEntry,
   replySlot,
+  review,
+  ...region
 }: ComposerLayoutProps): ReactNode {
+  const { active, collapsed, presentation } = region
+  const drawn = PRESENTATION_CLASS[presentation]
+  const untabbed = availableModes.length === 1 || presentation === 'writing'
   const handleModeChange = (next: string) => {
     if (lockedTo !== undefined) return
     if (!isComposerMode(next) || !availableModes.includes(next)) return
@@ -544,45 +479,57 @@ function TabbedComposerLayout({
   }
 
   return (
-    <ComposerSaveStateScope
-      onSaveStateChange={onSaveStateChange}
-      replyOpen={active === 'reply' && !collapsed}
-    >
-      <section
-        aria-label={COMPOSER_REGION_NAME}
-        className={collapsed ? COLLAPSED_REGION_CLASS : REGION_CLASS}
-        onFocus={latchOpen}
+    <ComposerRegion {...region}>
+      {band}
+      <Tabs
+        value={active}
+        onValueChange={handleModeChange}
+        data-private={!collapsed && isPrivate ? '' : undefined}
+        className={
+          collapsed
+            ? 'min-h-0 grow basis-auto gap-4'
+            : cn(DOCK_CLASS, isPrivate && PRIVATE_DOCK_CLASS, drawn.box)
+        }
       >
-        {band}
-        <Tabs
-          value={active}
-          onValueChange={handleModeChange}
-          data-private={!collapsed && isPrivate ? '' : undefined}
-          className={
-            collapsed
-              ? 'min-h-0 grow basis-auto gap-4'
-              : cn(DOCK_CLASS, isPrivate && PRIVATE_DOCK_CLASS)
-          }
-        >
-          {collapsedRow ?? head}
-          {availableModes.map((composerMode) => (
-            <TabsContent
-              key={composerMode}
-              value={composerMode}
-              forceMount
-              hidden={collapsed || composerMode !== active}
-              className={SLOT_CLASS}
-              {...(composerMode === 'note' ? NOTE_PANEL_NAMING : {})}
-              {...(availableModes.length === 1
-                ? { role: 'group', 'aria-labelledby': undefined, tabIndex: undefined }
-                : {})}
-            >
-              {composerMode === 'reply' ? replySlot : noteSlot}
-            </TabsContent>
-          ))}
-        </Tabs>
-      </section>
-    </ComposerSaveStateScope>
+        {collapsedRow ?? head}
+        {review}
+        {availableModes.map((composerMode) => (
+          <TabsContent
+            key={composerMode}
+            value={composerMode}
+            forceMount
+            hidden={collapsed || composerMode !== active}
+            className={cn(SLOT_CLASS, drawn.slot)}
+            {...(composerMode === 'note' ? NOTE_PANEL_NAMING : replyEntry)}
+            {...(untabbed ? UNTABBED_PANEL : undefined)}
+          >
+            {composerMode === 'reply' ? replySlot : noteSlot}
+          </TabsContent>
+        ))}
+      </Tabs>
+    </ComposerRegion>
+  )
+}
+
+/**
+ * Chosen from the offered modes, not from those on screen: a live answer can hide the
+ * reply tab on a phone, but the keyed note field must keep its focus and selection. With
+ * no tab switcher its panel is a plain group.
+ */
+function ComposerLayout({
+  single,
+  primary,
+  ...layout
+}: ComposerLayoutProps & Readonly<{ single: boolean; primary: ReactNode }>): ReactNode {
+  // Beside the thread the review is on screen itself.
+  const review = layout.presentation === 'writing' ? layout.review : null
+  if (!single) return <TabbedComposerLayout {...layout} review={review} />
+  return (
+    <SingleModeComposerLayout
+      {...layout}
+      review={review}
+      primary={layout.active === 'reply' ? null : primary}
+    />
   )
 }
 
@@ -629,15 +576,18 @@ export function ReplyComposer({
   hideUnavailableModesOnMobile = false,
   singleModePrimarySlot,
   collapse,
+  presentation = 'dock',
+  recipient = 'this review',
+  reviewSlot,
+  onWritingChange,
 }: ReplyComposerProps): ReactNode {
-  /** Modes without a rendered writing surface are not phone controls the manager can use. */
   const hasSlot = (surface: ComposerMode): boolean =>
     hasSurface(surface === 'reply' ? replySlot : noteSlot)
   const isMobile = useIsMobile()
-  // The caller opts in when the reply cannot be written here (sent, live, failed
-  // or rejected). Desktop keeps the two-tab workflow.
-  const availableModes =
-    isMobile && hideUnavailableModesOnMobile ? modes.filter(hasSlot) : modes
+  const availableModes = modesOnScreen(modes, hasSlot, {
+    isMobile,
+    hideUnavailable: hideUnavailableModesOnMobile,
+  })
   // The lock is derived, never stored: `editTarget` is the pane's, and the one
   // thing that clears it is the editor closing (see the PR report on cancel).
   const lockedTo: ComposerMode | undefined = editTarget !== null ? 'reply' : undefined
@@ -652,8 +602,8 @@ export function ReplyComposer({
    * and not a threaded callback), and it is a copy of a CLIENT lifecycle —
    * `idle` → `pending` → `saving` → `saved` / `unsaved` / `error`, the
    * coordinator's own states — never of a server record: whether the draft
-   * exists on the server stays in the detail query, and nothing reads this to
-   * decide anything but three words of copy.
+   * exists on the server stays in the detail query. All it decides is three
+   * words of copy and whether a phone may fold the region.
    *
    * `null` is "no autosaving surface is mounted" — a read-only reply, a live
    * edit, a note-only item, a selection change mid-remount — and prints
@@ -661,23 +611,27 @@ export function ReplyComposer({
    * on saying `Saved` about a draft that has left the region.
    */
   const [saveState, setSaveState] = useState<ReplyAutosaveStatus | null>(null)
-  const { collapsed, collapsedBar, expand, latchOpen } = useComposerCollapse({
+  const fold = useComposerCollapse({
     active,
     availableModes,
     collapse,
     hasSlot,
     isMobile,
     lockedTo,
+    onWritingChange,
+    presentation,
     saveState,
   })
+  const { collapsed, collapsedBar } = fold
   // Per instance, not a module constant: the desktop panel is `hidden md:flex`
   // rather than unmounted, so it and the mobile sheet can both be in the
   // document at once and a fixed id would point the second band's
   // `aria-describedby` at the first band.
   const bandId = useId()
   if (availableModes.length === 0) return null
+  // The writing view's title says it instead.
   const band =
-    lockedTo !== undefined ? (
+    lockedTo !== undefined && presentation === 'dock' ? (
       <EditingBand id={bandId} googleReplyAbsent={googleReplyAbsent} />
     ) : null
   // Built once and used by both shapes below, so the single-mode and two-mode
@@ -688,7 +642,7 @@ export function ReplyComposer({
         mode={collapsedBar}
         active={active}
         modes={availableModes}
-        onExpand={expand}
+        onExpand={fold.expand}
       />
     )
 
@@ -704,6 +658,14 @@ export function ReplyComposer({
       saveState={saveState}
       lockedTo={lockedTo}
       lockedById={bandId}
+      onBack={fold.onBack}
+      title={
+        <WritingTitle
+          recipient={recipient}
+          editing={lockedTo !== undefined}
+          googleReplyAbsent={googleReplyAbsent}
+        />
+      }
     />
   )
   const layoutProps: ComposerLayoutProps = {
@@ -714,21 +676,26 @@ export function ReplyComposer({
     collapsedRow,
     head,
     isPrivate,
-    latchOpen,
+    latchOpen: fold.latchOpen,
     lockedTo,
     noteSlot,
     onModeChange,
     onSaveStateChange: setSaveState,
+    presentation,
+    replyEntry: fold.replyEntry,
     replySlot,
+    review: reviewSlot,
   }
 
-  // Choose the layout from the offered modes. A live answer can hide the
-  // reply tab on a phone, but the keyed note field must keep its focus and
-  // selection. With no tab switcher its panel is a plain group.
-  if (modes.length < 2) {
-    const primary = active === 'reply' ? null : (singleModePrimarySlot ?? null)
-    return <SingleModeComposerLayout {...layoutProps} primary={primary} />
-  }
-
-  return <TabbedComposerLayout {...layoutProps} />
+  return (
+    <ComposerPresentationScope value={presentation}>
+      <ReviewChangeScope>
+        <ComposerLayout
+          {...layoutProps}
+          single={modes.length < 2}
+          primary={singleModePrimarySlot ?? null}
+        />
+      </ReviewChangeScope>
+    </ComposerPresentationScope>
+  )
 }

@@ -88,28 +88,34 @@ async function expectDraftRewrites(page: Page): Promise<void> {
   await page.keyboard.press('Escape')
 }
 
-/** On a phone the tools stand in one row and nothing runs off the screen. */
+/**
+ * On a phone the tools of an empty reply stand in one row, inside the screen. There is
+ * nothing to send yet.
+ */
 async function expectPhoneToolRow(page: Page): Promise<void> {
   const size = page.viewportSize()!
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(size.width)
-  const centers = await Promise.all(
-    ['Draft with AI', 'How AI drafting works', 'More actions for this reply'].map(
-      async (name) => {
-        const box = (await page.getByRole('button', { name, exact: true }).boundingBox())!
-        return Math.round(box.y + box.height / 2)
-      },
+  await expect(page.getByRole('button', { name: 'Send for approval' })).toHaveCount(0)
+  const boxes = await Promise.all(
+    [
+      'Draft with AI',
+      /^AI tone and language:/,
+      'How AI drafting works',
+      'More actions for this reply',
+    ].map(
+      async (name) =>
+        (await page.getByRole('button', { name, exact: true }).boundingBox())!,
     ),
   )
+  const centers = boxes.map((box) => Math.round(box.y + box.height / 2))
   expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(1)
-  const send = (await page
-    .getByRole('button', { name: 'Send for approval', exact: true })
-    .boundingBox())!
-  expect(send.x).toBeGreaterThanOrEqual(0)
-  expect(send.y).toBeGreaterThanOrEqual(0)
-  expect(send.x + send.width).toBeLessThanOrEqual(size.width)
-  expect(send.y + send.height).toBeLessThanOrEqual(size.height)
+  for (const box of boxes) {
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(size.width)
+    expect(box.y + box.height).toBeLessThanOrEqual(size.height)
+  }
 }
 
 test.describe('Critical workflow: reply lifecycle', () => {
@@ -325,9 +331,10 @@ test.describe('Critical workflow: reply lifecycle', () => {
         await expect(
           page.getByRole('button', { name: 'More actions for this reply' }),
         ).toBeEnabled()
-        await expect(
-          page.getByText('Personalized AI suggestion', { exact: true }),
-        ).toBeVisible({ timeout: 20_000 })
+        // A phone's writing view has the shorter label.
+        await expect(page.getByText(/^(Personalized )?AI suggestion$/)).toBeVisible({
+          timeout: 20_000,
+        })
         await page.getByRole('button', { name: 'Use draft', exact: true }).click()
         await expect(page.getByRole('textbox', { name: 'Public reply' })).toHaveValue(
           /long check-in/,

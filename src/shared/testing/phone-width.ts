@@ -256,23 +256,34 @@ export async function measurePhoneWidths(
 }
 
 /**
- * Runs `act` with the window at a common phone's width, then puts the window back: a
- * page that is open while its screen becomes narrower, as when a phone is turned
- * upright. Without a runner to resize the window (the Storybook UI), it does nothing.
+ * Runs `act` in a window of this size, then puts the window back. Without a runner to
+ * resize the window (the Storybook UI), it does nothing.
  */
-export async function atPhoneWidth(
+export async function atWindowSize(
+  size: Readonly<{ width: number; height: number }>,
   act: () => Promise<void>,
   view: Window = window,
 ): Promise<void> {
   const setViewport = registry[VIEWPORT_SETTER]
   if (!setViewport) return
   const original = { width: view.innerWidth, height: view.innerHeight }
-  await setViewport(PHONE_WIDTHS[1], PHONE_HEIGHT_PX)
+  await setViewport(size.width, size.height)
   try {
     await act()
   } finally {
     await setViewport(original.width, original.height)
   }
+}
+
+/**
+ * The same at a common phone's width: a page that is open while its screen becomes
+ * narrower, as when a phone is turned upright.
+ */
+export async function atPhoneWidth(
+  act: () => Promise<void>,
+  view: Window = window,
+): Promise<void> {
+  await atWindowSize({ width: PHONE_WIDTHS[1], height: PHONE_HEIGHT_PX }, act, view)
 }
 
 /**

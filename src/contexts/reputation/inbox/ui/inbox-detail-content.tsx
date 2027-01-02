@@ -12,6 +12,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useState,
   type Dispatch,
   type SetStateAction,
@@ -76,6 +77,9 @@ export type DetailContentProps = Readonly<{
    * non-null fallback item while the state's is `InboxItem | null`.
    */
   detailState: InboxDetailState
+  /** The phone sheet's writing view: the reply alone, under its title and the review. */
+  writing?: boolean
+  onWritingChange?: (writing: boolean) => void
 }>
 
 function UnavailableDetail({
@@ -307,6 +311,24 @@ function ItemCaseToolbar(input: Omit<InboxCaseToolbarInput, 'onReopen'>) {
 }
 
 /**
+ * Whether the writing view is on screen. It needs a reply to write, so the render that
+ * takes the reply box away after a send already shows the thread, and it ends with this
+ * detail, so the way back to the list is there beside an error or another review.
+ */
+function useWritingView(
+  { writing = false, onWritingChange }: DetailContentProps,
+  canWrite: boolean,
+): boolean {
+  const ended = writing && !canWrite
+  // Before paint: the sheet's header returns together with the thread.
+  useLayoutEffect(() => {
+    if (ended) onWritingChange?.(false)
+  }, [ended, onWritingChange])
+  useLayoutEffect(() => () => onWritingChange?.(false), [onWritingChange])
+  return writing && canWrite
+}
+
+/**
  * Regions 2, 3 and 4 of the pane: the case toolbar, the thread's scroller, and
  * the pinned composer as a sibling below it. The panel and the sheet supply
  * region 1 (the header) and the bounded flex column all three sit in —
@@ -316,20 +338,23 @@ function ItemCaseToolbar(input: Omit<InboxCaseToolbarInput, 'onReopen'>) {
  * inside that (`reply-composer.tsx`), so the column's own content never
  * exceeds it: nothing can scroll the header or the toolbar out of the pane.
  */
-function LoadedDetail({
-  currentItem,
-  detailState,
-  noteDraft,
-  setNoteDraft,
-  setFocusedNote,
-  onDecision,
-}: DetailContentProps &
-  Readonly<{
-    onDecision: OpenFeedbackDecision
-    noteDraft: NoteDraft
-    setNoteDraft: Dispatch<SetStateAction<NoteDraft>>
-    setFocusedNote: (id: string | undefined) => void
-  }>) {
+function LoadedDetail(
+  props: DetailContentProps &
+    Readonly<{
+      onDecision: OpenFeedbackDecision
+      noteDraft: NoteDraft
+      setNoteDraft: Dispatch<SetStateAction<NoteDraft>>
+      setFocusedNote: (id: string | undefined) => void
+    }>,
+) {
+  const {
+    currentItem,
+    detailState,
+    noteDraft,
+    setNoteDraft,
+    setFocusedNote,
+    onDecision,
+  } = props
   const {
     detailFns,
     currentUser,
@@ -411,6 +436,8 @@ function LoadedDetail({
     replyActions,
     composerFocusRef,
   })
+  const showReplyEditor = replyView.kind === 'compose' || editTarget !== null
+  const writing = useWritingView(props, mode === 'reply' && showReplyEditor)
 
   /**
    * Region 4's action for a feedback item.
@@ -441,35 +468,38 @@ function LoadedDetail({
   return (
     <ReplyDraftSessionProvider item={currentItem} detail={detailState.detail}>
       <ReplyConfirmationHold value={onConfirmationOpenChange}>
-        {/* Region 2. The bag is built by a pure selector rather than inline;
+        {/* Hidden while a phone writes, never unmounted: the thread keeps its place. */}
+        <div className={writing ? 'hidden' : 'contents'}>
+          {/* Region 2. The bag is built by a pure selector rather than inline;
           `escalate` / `resolveEscalation` are routed here from the header. */}
-        <ItemCaseToolbar
-          key={currentItem.id}
-          item={currentItem}
-          detail={detail}
-          assignmentOptions={assignmentOptions}
-          currentUser={currentUser}
-          updateStatus={updateStatus}
-          escalate={escalate}
-          resolveEscalation={resolveEscalation}
-          assign={assign}
-          setPriority={setPriority}
-          markFeedbackHandled={markFeedbackHandled}
-          correctFeedbackHandlingOutcome={correctFeedbackHandlingOutcome}
-          priorityMenu={detailState.priorityMenu}
-        />
+          <ItemCaseToolbar
+            key={currentItem.id}
+            item={currentItem}
+            detail={detail}
+            assignmentOptions={assignmentOptions}
+            currentUser={currentUser}
+            updateStatus={updateStatus}
+            escalate={escalate}
+            resolveEscalation={resolveEscalation}
+            assign={assign}
+            setPriority={setPriority}
+            markFeedbackHandled={markFeedbackHandled}
+            correctFeedbackHandlingOutcome={correctFeedbackHandlingOutcome}
+            priorityMenu={detailState.priorityMenu}
+          />
 
-        <DetailThreadRegion
-          currentItem={currentItem}
-          detail={detail}
-          notes={notes}
-          notesUnavailable={notesUnavailable}
-          currentUserId={currentUser?.id}
-          getInboxItemHistory={detailFns.getInboxItemHistory}
-          replyActions={threadReplyActions}
-          correctReviewMention={detailFns.correctReviewMention}
-          reopen={edit.reopen}
-        />
+          <DetailThreadRegion
+            currentItem={currentItem}
+            detail={detail}
+            notes={notes}
+            notesUnavailable={notesUnavailable}
+            currentUserId={currentUser?.id}
+            getInboxItemHistory={detailFns.getInboxItemHistory}
+            replyActions={threadReplyActions}
+            correctReviewMention={detailFns.correctReviewMention}
+            reopen={edit.reopen}
+          />
+        </div>
 
         <DetailComposerRegion
           currentItem={currentItem}
@@ -481,6 +511,9 @@ function LoadedDetail({
           editTarget={editTarget}
           reopen={edit.reopen}
           replyView={replyView}
+          showReplyEditor={showReplyEditor}
+          presentation={writing ? 'writing' : 'dock'}
+          onWritingChange={props.onWritingChange}
           replyActions={replyActions}
           noteDraft={noteDraft}
           setNoteDraft={setNoteDraft}

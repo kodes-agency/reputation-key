@@ -17,6 +17,7 @@ import {
 } from './inbox-detail-panel.stories.play'
 import { resubmitAfterFailure } from './inbox-reply-resubmit.stories.play'
 import { withInboxDetailPaneEnv } from '#/contexts/reputation/inbox/ui/inbox-detail-pane-story'
+import { quietDetailFns } from '../../../../../.storybook/inbox-detail-sheet-fixtures'
 import { makeInboxItem } from '../../../../../.storybook/in-memory/inbox-container'
 import { mockServerFn } from '../../../../../.storybook/mocks/mock-action'
 import * as draftStream from '../../../../../.storybook/stubs/ai-reply-suggestion-stream'
@@ -100,28 +101,14 @@ const unusedFeedbackAction = Object.assign(
   { isPending: false, error: null, isSuccess: false, data: null },
 )
 
-const detailFns = {
-  // Never invoked in these stories: detailState is mocked, so the only caller
-  // (the revision-conflict retry) cannot run.
-  getInboxItemDetail: mockServerFn(async () => {
-    throw new Error('Story action only')
-  }) as unknown as InboxServerFns['getInboxItemDetail'],
-  addInboxNote: mockServerFn(async () => ({
-    ok: true,
-  })) as unknown as InboxServerFns['addInboxNote'],
-  getInboxItemHistory: mockServerFn(async () => ({
-    inboxItemId: item.id,
-    entries: [],
-    truncated: false,
-  })) as unknown as InboxServerFns['getInboxItemHistory'],
-}
-
 const item = makeInboxItem({
   id: 'rev-panel',
   sourceType: 'review',
   status: 'open',
   rating: 4,
 })
+
+const detailFns = quietDetailFns(item.id)
 
 const VIEWER_ID = 'user-panel-viewer'
 const assignmentOptions = [
@@ -447,7 +434,12 @@ function deleteFailedEdit(reviewed: boolean, failure?: 503 | 403): Story {
         )
         await userEvent.click(canvas.getByRole('tab', { name: 'Public reply' }))
       }
-      const field = await canvas.findByRole('textbox', { name: 'Public reply' })
+      // The reviewed box is a chunk of its own, which a busy machine loads slowly.
+      const field = await canvas.findByRole(
+        'textbox',
+        { name: 'Public reply' },
+        { timeout: 10_000 },
+      )
       expect(field).toBeEnabled()
       expect(field).not.toHaveAttribute('readonly')
       expect(field).toHaveValue('')

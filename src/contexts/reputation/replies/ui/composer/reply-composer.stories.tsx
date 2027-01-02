@@ -1066,7 +1066,7 @@ export const NoPropertyDefaultAt720: Story = atPane({
     const reason =
       'We’ll detect this review’s language for this draft. Set a property default so future replies start in your local language.'
     const blocked =
-      'This reply has no language yet. Draft with AI to detect the review’s language, or set a property reply language, to save and send it.'
+      'This reply has no language yet. Draft with AI or set the property’s reply language.'
     await arrive(canvasElement, args.phone, 'Reply…')
     expect(canvas.queryByText(LANGUAGE_ALERT)).toBeNull()
     expect(canvas.queryByText(reason)).toBeNull()

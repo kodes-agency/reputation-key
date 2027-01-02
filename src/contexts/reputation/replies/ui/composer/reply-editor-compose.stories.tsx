@@ -1177,7 +1177,10 @@ export const AiNoticeNeedsConfirming: Story = {
   play: async ({ canvas }) => {
     onGenerateConsentRenewalRequired.mockClear()
 
-    await expectDraftRefusedWith(canvas, /the ai notice for this property was updated/i)
+    await expectDraftRefusedWith(
+      canvas,
+      /paused until the updated AI notice is confirmed/i,
+    )
     expect(canvas.getByRole('link', { name: 'Review the AI notice' })).toHaveAttribute(
       'href',
       expect.stringContaining(
@@ -1198,10 +1201,11 @@ export const AiNoticeNeedsConfirmingForManager: Story = {
   play: async ({ canvas }) => {
     onGenerateConsentRenewalRequired.mockClear()
 
-    await expectDraftRefusedWith(canvas, /the ai notice for this property was updated/i)
-    expect(
-      canvas.getByText('Ask an account admin to confirm the updated AI notice.'),
-    ).toBeVisible()
+    await expectDraftRefusedWith(
+      canvas,
+      /paused until the updated AI notice is confirmed/i,
+    )
+    expect(canvas.getByText('Ask an account admin to confirm it.')).toBeVisible()
     expect(canvas.queryByRole('link', { name: 'Review the AI notice' })).toBeNull()
   },
 }

@@ -16,6 +16,7 @@ import { useReplySuggestion, type ReplyAssistScope } from './use-reply-suggestio
 import { useReplyTemplate } from './use-reply-template'
 import { useReplyDraftChecks } from './use-reply-draft-checks'
 import { replyDraftOrigin } from '#/contexts/reputation/replies/ui/composer/reply-draft-origin'
+import { replyTextProblem } from '#/contexts/reputation/replies/ui/composer/reply-text-problem'
 import {
   hasPropertyDefaultOption,
   unresolvedLanguageSubmitReason,
@@ -209,6 +210,8 @@ export function useReplyComposer(
       autosave.status !== 'error' &&
       !ai.isAdopting,
     submitBlockedReason,
+    /** Over the limit, or a character Google refuses. The dock says the first with its count. */
+    textProblem: replyTextProblem(draft.text),
     updateText: controller.typeText,
     flushOnBlur: controller.blur,
     undo: controller.undo,

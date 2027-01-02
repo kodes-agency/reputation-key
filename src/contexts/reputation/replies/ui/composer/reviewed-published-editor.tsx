@@ -13,13 +13,22 @@
 // dialog closes, and when the caller reports the screen `invalidated`. A scope
 // change unmounts the editor in the caller.
 
-import { useEffect, useId, useReducer, useRef, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useId,
+  useReducer,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import { ConsentCheckbox } from '#/components/forms/consent-checkbox'
 import { FormErrorBanner } from '#/components/forms/form-error-banner'
 import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { ConfirmationDialog } from '#/components/ui/confirmation-dialog'
 import { Textarea } from '#/components/ui/textarea'
+import { ReplyVoiceLeavePrompt } from '#/contexts/reputation/library/ui/reply-voice-scope'
 import { unfilledReplySlotsMessage } from '#/contexts/reputation/replies/contracts'
 import type { ReplyDetailWarningGroup } from '#/contexts/reputation/replies/reply-detail.contracts'
 import type {
@@ -27,16 +36,15 @@ import type {
   ReviewedCycle,
 } from '#/contexts/reputation/replies/reviewed-reply.contracts'
 import { useReplyConfirmationHold } from '#/contexts/reputation/replies/ui/use-reply-confirmation-hold'
-import {
-  replyCommentByteLength,
-  replyCommentProblem,
-} from '#/shared/google-provider-control/reply-comment'
-import { putCaretIn } from './composer-caret'
+import { replyCommentProblem } from '#/shared/google-provider-control/reply-comment'
+import { actionErrorMessage } from '#/components/hooks/use-action-mutation'
+import { putCaretIn, returnCaretTo } from './composer-caret'
 import {
   DOCK_SURFACE_CLASS,
-  DOCK_TEXT_ROW_CLASS,
-  DOCK_TEXTAREA_CLASS,
+  useDockTextareaClass,
+  useDockTextRowClass,
 } from './composer-dock-rows'
+import { useIsWritingView } from './composer-presentation'
 import { PublishedReplyFooter, publishedReplyConfirmation } from './reply-editor-views'
 import { ReplyDetailHighlights } from './reply-detail-highlights'
 import {
@@ -88,15 +96,15 @@ function useOpenFocus() {
  * Focus back on Review changes once a comparison settles without a dialog: the
  * button was natively disabled while it ran, which dropped focus to `<body>`.
  */
-function useFocusAfterReview(review: EditorReview) {
+function useFocusAfterReview(review: EditorReview, box: RefObject<HTMLElement | null>) {
   const button = useRef<HTMLButtonElement>(null)
   const previous = useRef(review.status)
   useEffect(() => {
     const was = previous.current
     previous.current = review.status
     if (was === 'pending' && review.status !== 'ready' && review.status !== 'pending')
-      button.current?.focus({ preventScroll: true })
-  }, [review.status])
+      returnCaretTo(button.current, box.current)
+  }, [review.status, box])
   return button
 }
 
@@ -126,12 +134,12 @@ export function ReviewedPublishedEditor({
   const headingId = useId()
   const slotsReasonId = useId()
   const openRef = useOpenFocus()
-  const reviewButton = useFocusAfterReview(state.review)
+  const reviewButton = useFocusAfterReview(state.review, openRef)
   const dialogOpen = state.review.status === 'ready'
+  const textClass = useDockTextareaClass()
+  const textRowClass = useDockTextRowClass()
   useHoldWhileOpen(dialogOpen)
 
-  // Bytes, not characters: Google's limit is 4096 UTF-8 bytes (`reply-comment.ts`).
-  const byteCount = replyCommentByteLength(state.text)
   const slotsReason = unfilledReplySlotsMessage(state.text)
   // Reasons the manager can act on keep the trigger focusable (aria-disabled),
   // as in `ReviewReplyPublishedEditor`; saving and reviewing disable it natively.
@@ -152,14 +160,20 @@ export function ReviewedPublishedEditor({
 
   return (
     <div ref={openRef} className={DOCK_SURFACE_CLASS}>
-      <div className={DOCK_TEXT_ROW_CLASS}>
+      {/* Saved nowhere until the update is confirmed, as in `ReviewReplyPublishedEditor`. */}
+      <ReplyVoiceLeavePrompt
+        dirty={state.text !== text}
+        description="Your changes to the published reply will be lost."
+      />
+      <div className={textRowClass}>
         <h2 id={headingId} className="sr-only">
           Edit published reply
         </h2>
         <EditorNotice review={state.review} invalidated={invalidated} />
         <Textarea
           aria-labelledby={headingId}
-          className={DOCK_TEXTAREA_CLASS}
+          dir="auto"
+          className={textClass}
           value={state.text}
           onChange={(event) => dispatch({ type: 'typed', text: event.target.value })}
           rows={4}
@@ -167,11 +181,14 @@ export function ReviewedPublishedEditor({
         />
       </div>
       <PublishedReplyFooter
-        byteCount={byteCount}
+        text={state.text}
         isSaving={isSaving}
         onCancel={onCancel}
         blockedReason={slotsReason}
         blockedReasonId={slotsReasonId}
+        problem={
+          state.review.status === 'failed' ? actionErrorMessage(state.review.error) : null
+        }
         action={
           <Button
             ref={reviewButton}
@@ -180,7 +197,7 @@ export function ReviewedPublishedEditor({
             pending={state.review.status === 'pending'}
             pendingLabel="Reviewing…"
             aria-disabled={isBlocked}
-            aria-describedby={slotsReason !== null ? slotsReasonId : undefined}
+            aria-describedby={isBlocked ? slotsReasonId : undefined}
             onClick={() => {
               if (!isBlocked) void requestPreview()
             }}
@@ -253,8 +270,9 @@ function Notice({
   description: string
   children?: ReactNode
 }>) {
+  const isWriting = useIsWritingView()
   return (
-    <div className="shrink-0 px-2 pt-2">
+    <div className={isWriting ? 'shrink-0 px-4 pt-2' : 'shrink-0 px-2 pt-2'}>
       <Alert variant={tone}>
         <AlertTitle wrap>{title}</AlertTitle>
         <AlertDescription spaced>

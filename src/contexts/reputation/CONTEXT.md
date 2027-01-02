@@ -155,6 +155,27 @@ and AI server functions as values and the second a type from an AI `*.server`
 module, which the feature-UI import rules refuse, and the Storybook stubs and
 the draft session import them from there.
 
+On a phone, writing a reply takes the whole detail sheet, sized to the visible
+viewport so that an open keyboard covers neither the text nor the buttons. The
+line with the caret stays on screen when the keyboard opens and when a message
+appears. From the top stand the title, the review in two lines that open to its
+full text, the reply, and one row of buttons with at most one of them filled: drafting
+while the box is empty, sending once it has words, `Use draft` while a suggestion
+stands in the place of the text. What stops the reply is one message above the
+row, by priority. A low view shortens the title and the review first.
+
+The dock and this writing view are two presentations of one mounted editor: a
+component asks `useIsWritingView()` (`composer-presentation.ts`), never the width
+of the screen, and the text field stays the same element in both.
+`inbox-detail-sheet-writing-states.stories.tsx` measures the main states in the whole
+sheet; `reply-writing-row.stories.tsx` and `reviewed-writing-row.stories.tsx` cover the
+rest of the row.
+
+Sending the reply or going back to the review returns to the thread. An internal
+note is written beside the thread, and its sheet keeps the full height. Browser
+Back closes the sheet: the words of a draft are saved on the way out, and an
+unsaved edit of a published reply asks first.
+
 `inbox/ui/` also owns the Inbox detail: the panel and sheet, case toolbar,
 conversation thread, notes, history lines, feedback handling, review cause and
 correction, the Google check, and the `use-inbox-detail*` hooks, with their

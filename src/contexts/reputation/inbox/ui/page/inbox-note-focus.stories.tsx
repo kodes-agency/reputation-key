@@ -120,8 +120,7 @@ function noteStory(end: 'rewrite' | 'leave' | 'revoke'): Story {
         expect(conversation).toHaveFocus()
         await test.close()
       } else {
-        await userEvent.click(await sheet.findByRole('button', { name: 'Reply…' }))
-        await userEvent.click(sheet.getByRole('tab', { name: 'Internal note' }))
+        await userEvent.click(await sheet.findByRole('tab', { name: 'Internal note' }))
         const field = sheet.getByRole('textbox', { name: 'Add a note' })
         await userEvent.type(field, 'Draft')
         if (end === 'revoke') {

@@ -1,31 +1,26 @@
 import { useState, type ComponentProps } from 'react'
 import type { Meta, StoryObj } from '@storybook/react'
-import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import {
   chooseFromMore,
   closeMenu,
   expectReadable,
-  heldAnswer,
+  fillAndStay,
   openAiMenu,
   openMore,
 } from './reply-tools.stories.play'
-import type { InboxItemDetailResult } from '#/contexts/reputation/public-api'
-import type { DraftCommand, DraftResult } from '#/shared/reply/draft-session'
 import { withRole } from '../../../../../../.storybook/AuthedRouterDecorator'
 import { ReplyComposer, type ComposerMode } from './reply-composer'
 import { ReviewedReplyCompose } from './reviewed-reply-compose'
+import { scenario, type Mode } from './reviewed-compose-fixtures'
 import {
   scope,
   pair,
-  editorRead,
   savedReply,
   previewDraft,
   generation,
 } from './reviewed-editor-fixtures'
-import type { ReviewedEditorActions, SubmitReviewed } from './reviewed-editor-actions'
-import type { DraftDeliveryCommand } from '../../reply-delivery.contracts'
-import type { SavedReply } from '../../saved-reply.contracts'
-import { TITLE, FIRST, LIST, loadedFrom, preview } from './reviewed-library-fixtures'
+import { TITLE, FIRST } from './reviewed-library-fixtures'
 
 const meta: Meta<typeof ReviewedReplyCompose> = {
   title: 'Inbox/ReviewedReplyCompose',
@@ -36,261 +31,6 @@ const meta: Meta<typeof ReviewedReplyCompose> = {
 export default meta
 type Story = StoryObj<typeof ReviewedReplyCompose>
 const manual = 'Thank you for telling us about the noise at breakfast.'
-const noData = async (): Promise<never> => {
-  throw Error('Unexpected request')
-}
-type Mode =
-  | 'manual'
-  | 'save_held'
-  | 'unidentified'
-  | 'lost'
-  | 'local'
-  | 'rating_es'
-  | 'phrase_es'
-  | 'no_phrase'
-  | 'no_opening'
-  | 'no_style'
-  | 'detected'
-  | 'same_tag'
-  | 'provider'
-  | 'missing_receipt'
-  | 'provider_refused'
-  | 'provider_held'
-  | 'stale'
-function storyReplySettings(
-  mode: Mode,
-  local: boolean,
-  missing: boolean,
-  explicit: boolean,
-): Parameters<typeof editorRead>[1] {
-  return {
-    route: mode === 'rating_es' ? 'rating' : local ? 'short_phrase' : 'written',
-    ...(missing
-      ? {
-          guestLanguage: mode === 'no_phrase' ? null : 'en-Latn',
-          localReason:
-            mode === 'no_phrase'
-              ? ('choose_language' as const)
-              : mode === 'no_opening'
-                ? ('phrase_opening_unavailable' as const)
-                : ('phrase_style_unavailable' as const),
-          targets: [] as const,
-        }
-      : {}),
-    ...(explicit
-      ? {
-          guestLanguage: null,
-          propertyDefault: null,
-          localReason: 'choose_language' as const,
-          targets: ['en-Latn', 'es-Latn'] as const,
-        }
-      : mode === 'detected'
-        ? { guestLanguage: null, propertyDefault: 'en-Latn' }
-        : mode === 'same_tag'
-          ? { propertyDefault: 'en-Latn' }
-          : {}),
-  }
-}
-
-function storyReviewText(mode: Mode, local: boolean) {
-  if (mode === 'rating_es') return null
-  if (local) return 'Thank you!'
-  if (mode === 'detected') return 'Kahvaltı ve bahçeniz çok güzeldi. Teşekkürler!'
-  return 'We enjoyed breakfast and the lovely garden.'
-}
-
-function storySavedLanguage(
-  command: Extract<DraftDeliveryCommand, { text: string }>,
-  start: SavedReply | null,
-  explicit: boolean,
-) {
-  if (command.kind === 'text') return command.replyLanguageTag
-  if (command.kind === 'restore') return start?.replyLanguageTag ?? null
-  return explicit ? 'es-Latn' : 'en-Latn'
-}
-
-function scenario(mode: Mode) {
-  const explicit = mode === 'rating_es' || mode === 'phrase_es'
-  const missing = mode === 'no_phrase' || mode === 'no_opening' || mode === 'no_style'
-  const local = mode === 'local' || explicit || missing
-  const provider =
-    mode === 'provider' ||
-    mode === 'lost' ||
-    mode === 'detected' ||
-    mode === 'same_tag' ||
-    mode === 'provider_refused' ||
-    mode === 'provider_held'
-  const start =
-    mode === 'detected'
-      ? savedReply({ replyLanguageTag: 'bg-Cyrl' })
-      : explicit
-        ? savedReply({ replyLanguageTag: null })
-        : mode === 'missing_receipt' || mode === 'stale'
-          ? savedReply()
-          : null
-  const loads: Parameters<ReviewedEditorActions['load']>[0][] = []
-  const requests: DraftCommand[] = []
-  const writes: DraftDeliveryCommand[] = []
-  const submits: SubmitReviewed[] = []
-  const order: string[] = []
-  const measurements: string[] = []
-  let saved: SavedReply | null = start
-  const save = heldAnswer<void>()
-  const detail = () => {
-    const read = editorRead(saved, storyReplySettings(mode, local, missing, explicit))
-    const action = read.action
-    return {
-      item: {
-        sourceType: 'review',
-        sourceId: scope.reviewId,
-        propertyId: scope.propertyId,
-      },
-      reviewRating: 5,
-      reviewText: storyReviewText(mode, local),
-      replyInputVersion: scope.replyInputVersion,
-      replyEditor: {
-        ...read,
-        action: action && {
-          ...action,
-          staleSelection: mode === 'stale',
-          shorter: saved?.origin === 'provider',
-          ...(saved?.origin === 'provider'
-            ? { shorterTarget: 'review_language' as const }
-            : {}),
-        },
-      },
-      reply: saved,
-      replyDraftingAvailable: provider || mode === 'missing_receipt',
-    } as InboxItemDetailResult
-  }
-  const actions: ReviewedEditorActions = {
-    refresh: async () => detail(),
-    check: async () => ({ blocks: [], warnings: [], similar: false, maxSimilarity: 0 }),
-    transport: noData,
-    list: async (input) => {
-      if (mode !== 'detected') return noData()
-      return 'kind' in input ? preview('w1', FIRST) : LIST
-    },
-    load: async (input) => {
-      if (mode !== 'detected') return noData()
-      loads.push(input)
-      return loadedFrom(input)
-    },
-    previewEdit: noData,
-    commitEdit: noData,
-    measure: (data) => {
-      measurements.push(data.event)
-    },
-    ordinary: async (command, signal): Promise<DraftResult> => {
-      requests.push(command)
-      if (mode === 'provider_held' && command.kind === 'start' && requests.length === 1)
-        await new Promise<never>((_, reject) => {
-          signal.addEventListener('abort', () => reject(signal.reason), { once: true })
-        })
-      if (mode === 'provider_refused')
-        return { status: 'unavailable', reason: 'unavailable' }
-      if (explicit && command.target.kind === 'explicit') {
-        const draft = previewDraft(true)
-        if (draft.status !== 'local_preview') return noData()
-        return {
-          ...draft,
-          target: command.target,
-          reason: mode === 'rating_es' ? 'rating' : 'short_phrase',
-          scenario: mode === 'rating_es' ? 'stars_4_5' : 'praise',
-          languageTag: command.target.tag,
-          guestLanguage: null,
-          text: 'Muchas gracias por su valoración.',
-        }
-      }
-      if (command.target.kind === 'property_default' && command.targetTag === 'bg-Cyrl')
-        return {
-          ...previewDraft(),
-          target: command.target,
-          languageTag: command.targetTag,
-          guestLanguage: null,
-          text: 'Благодарим Ви за отзива за закуската и градината.',
-        }
-      if (mode === 'detected')
-        return {
-          ...previewDraft(),
-          languageTag: 'tr-Latn-TR',
-          guestLanguage: 'tr-Latn-TR',
-          text: 'Kahvaltıyı beğenmenize çok sevindik.',
-        }
-      return previewDraft(local)
-    },
-    send: async (command) => {
-      writes.push(command)
-      order.push(command.kind)
-      if (!('text' in command)) return noData()
-      if (mode === 'lost' && writes.length === 1) throw Error('Lost acknowledgement')
-      if (mode === 'save_held') await save.request()
-      const writer = command.kind === 'accept_provider'
-      const next = savedReply({
-        stateRevision:
-          mode === 'unidentified' ? 0 : (command.expectedReply?.stateRevision ?? 0) + 1,
-        text: command.text,
-        replyLanguageTag: storySavedLanguage(command, start, explicit),
-        origin: writer
-          ? 'provider'
-          : command.kind === 'accept_local'
-            ? 'local'
-            : 'manual',
-        aiGenerated: writer,
-        measurementGenerationId: writer ? generation : null,
-      })
-      return {
-        status: 'saved',
-        reply: next,
-        predecessor: command.kind === 'restore' ? 'none' : saved ? 'saved' : 'absent',
-        restoreReceipt:
-          explicit && command.kind === 'accept_local'
-            ? 'rv1.reply-restore-v1.previous'
-            : null,
-      }
-    },
-    acknowledge: (_before, next) => {
-      order.push('acknowledge')
-      saved = next
-    },
-    remove: async () => {
-      order.push('remove')
-    },
-    submit: async (data) => {
-      order.push('submit')
-      submits.push(data)
-    },
-  }
-  const reset = () => {
-    loads.length = 0
-    requests.length =
-      writes.length =
-      submits.length =
-      order.length =
-      measurements.length =
-        0
-    saved = start
-  }
-  const args = {
-    detail: detail(),
-    actions,
-    caretRequest: 1,
-    isSaving: false,
-    useStream: false,
-  }
-  return {
-    requests,
-    writes,
-    submits,
-    order,
-    measurements,
-    reset,
-    args,
-    loads,
-    finishSave: () => save.resolve(),
-    current: () => saved,
-  }
-}
 function story(
   mode: Mode,
   play: (
@@ -313,18 +53,6 @@ const draftingNotice =
   /the AI service that can also analyze your reviews reads this one, with contact details and the customer’s name removed/i
 const explain = { name: 'How AI drafting works' }
 const wait = (millis: number) => new Promise<void>((done) => setTimeout(done, millis))
-
-/**
- * Fills the field and leaves the focus in it, for a play that opens a menu
- * straight from there. Not typed with `userEvent`: that sends a `change` event of
- * its own when a field it typed in loses the focus, and a menu takes the focus
- * while React is still mounting it, where the nested event is an `act` warning.
- */
-async function fillAndStay(field: HTMLElement, value: string) {
-  await userEvent.click(field)
-  await fireEvent.change(field, { target: { value } })
-  expect(field).toHaveFocus()
-}
 
 function ComposerInNoteMode(props: ComponentProps<typeof ReviewedReplyCompose>) {
   const [mode, setMode] = useState<ComposerMode>('note')
@@ -697,6 +425,7 @@ export const DetectionSurvivesLibraryAndUndo = story('detected', async (canvas, 
   const dialog = within(await page.findByRole('alertdialog'))
   await userEvent.click(dialog.getByRole('button', { name: 'Load template' }))
   await waitFor(() => expect(field).toHaveValue(FIRST))
+  await waitFor(() => expect(field).toHaveFocus())
   expect(log.loads).toHaveLength(1)
   expect(log.loads[0]).toMatchObject({
     expectedReply: pair,

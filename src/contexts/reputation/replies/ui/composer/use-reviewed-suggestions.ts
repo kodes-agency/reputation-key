@@ -205,9 +205,10 @@ export function useReviewedSuggestions(
   }
   async function start(options: DraftOptions = {}) {
     const before = editor.read()
-    if (before.busy || !live.canChoose) return
-    if (before.dirty && before.problem !== 'review_only' && !(await editor.flush()))
-      return
+    const isSaving = before.busy === 'save'
+    if ((before.busy && !isSaving) || !live.canChoose) return
+    const hasToSave = isSaving || (before.dirty && before.problem !== 'review_only')
+    if (hasToSave && !(await editor.flush())) return
     const after = editor.read()
     if (!draftStartStillCurrent(editor, screen, identity, before, after)) return
     session.observe(after.base.screen, available)

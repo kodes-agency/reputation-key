@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '#/components/ui/button'
+import { cn } from '#/shared/class-names/utils'
+import { useIsWritingView } from './composer-presentation'
 import { ReviewedPublishedEditor } from './reviewed-published-editor'
 import { ReviewedReplyCompose } from './reviewed-reply-compose'
 import { cycleOnScreen, readReviewedScreen, sameAction } from './reviewed-screen'
@@ -15,6 +17,7 @@ type Props = ReviewedComposeProps &
   }>
 
 function Published({ detail, actions, isSaving, invalidated, onEditDone }: Props) {
+  const isWriting = useIsWritingView()
   const current = readReviewedScreen(detail)?.action
   const removalRevision =
     detail.reply?.source === 'internal'
@@ -27,7 +30,12 @@ function Published({ detail, actions, isSaving, invalidated, onEditDone }: Props
   )
   if (!initial)
     return (
-      <div className="flex items-center gap-2 p-3 text-sm">
+      <div
+        className={cn(
+          'flex items-center gap-2 p-3 text-sm',
+          isWriting && 'flex-wrap px-4',
+        )}
+      >
         <p role="status">Refresh the review before editing this reply.</p>
         <Button type="button" size="sm" variant="outline" onClick={onEditDone}>
           Close editor

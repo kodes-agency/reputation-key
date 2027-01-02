@@ -279,7 +279,7 @@ describe('unresolvedLanguageSubmitReason', () => {
 
   it('names both ways out when the property has no default', () => {
     expect(unresolvedLanguageSubmitReason(false)).toBe(
-      'This reply has no language yet. Draft with AI to detect the review’s language, or set a property reply language, to save and send it.',
+      'This reply has no language yet. Draft with AI or set the property’s reply language.',
     )
   })
 })

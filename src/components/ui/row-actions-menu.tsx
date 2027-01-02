@@ -3,7 +3,8 @@
 // - The trigger is a ghost `IconButton` named "More actions for {name}" with no
 //   tooltip, because the menu it opens says what it is.
 // - `triggerLabel` swaps the glyph for a word, for a menu that stands in a tool
-//   row among worded buttons. The accessible name follows the same rule.
+//   row among worded buttons. The accessible name follows the same rule. With
+//   `iconBelow` the glyph comes back where the row has no room for the word.
 // - `destructive` marks an action the person cannot take back; `opensDialog` one
 //   that asks for more first, which ends its label in an ellipsis. A link item
 //   (`asChild`) spells its own ellipsis.
@@ -58,6 +59,8 @@ type Props = TriggerProps &
     size?: keyof typeof TRIGGER_SIZE
     /** A worded trigger (a text Button) in place of the three dots. */
     triggerLabel?: string
+    /** The worded trigger is the three dots again in a container below this width. */
+    iconBelow?: '@narrow'
     width?: keyof typeof CONTENT_WIDTH
     /** Runs after the menu has closed, to hand focus to something it opened. */
     onCloseAutoFocus?: ComponentProps<typeof DropdownMenuContent>['onCloseAutoFocus']
@@ -76,6 +79,7 @@ export function RowActionsMenu({
   variant = 'ghost',
   size = 'default',
   triggerLabel,
+  iconBelow,
   width = 'default',
   onCloseAutoFocus,
   open,
@@ -105,10 +109,18 @@ export function RowActionsMenu({
             type="button"
             size="sm"
             variant={variant}
+            iconBelow={iconBelow}
             aria-label={rowActionsLabel(name)}
             className={cn(variant === 'ghost' && 'text-muted-foreground', className)}
           >
-            {triggerLabel}
+            {iconBelow === undefined ? (
+              triggerLabel
+            ) : (
+              <>
+                <Ellipsis aria-hidden="true" className="hidden @max-[23.75rem]:block" />
+                <span className="@max-[23.75rem]:hidden">{triggerLabel}</span>
+              </>
+            )}
           </Button>
         )}
       </DropdownMenuTrigger>

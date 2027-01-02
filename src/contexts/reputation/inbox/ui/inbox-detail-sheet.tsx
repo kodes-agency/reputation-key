@@ -4,6 +4,7 @@
 // the three-panel `Group` is not rendered at all, and the desktop
 // `InboxDetailPanel` is `hidden md:flex`. There is no second instance.
 import { useState } from 'react'
+import { useIsMobile } from '#/components/hooks/use-mobile'
 import {
   Sheet,
   SheetContent,
@@ -16,6 +17,8 @@ import { guardInboxEditorEscape } from './page/use-inbox-keyboard-shortcuts'
 import type { InboxItem } from '#/contexts/reputation/public-api'
 import { InboxDetailHeader } from './inbox-detail-header'
 import type { InboxDetailState } from './use-inbox-detail'
+import { useCaretLineInView } from './use-caret-line-in-view'
+import { useVisualViewport, viewHeight } from './use-visual-viewport'
 
 type Props = Readonly<{
   open: boolean
@@ -52,6 +55,16 @@ export function InboxDetailSheet({
   const [lastItem, setLastItem] = useState(item)
   if (item !== null && item !== lastItem) setLastItem(item)
   const shownItem = item ?? lastItem
+  // Writing a reply takes the whole sheet of a phone. A wider sheet has room for the
+  // review and the reply together, also after a phone is turned.
+  const isMobile = useIsMobile()
+  const [startedWriting, setStartedWriting] = useState(false)
+  const writing = startedWriting && isMobile
+  // An internal note keeps the whole sheet under an open keyboard: beside the thread it
+  // would be left with about one line of its text.
+  const viewport = useVisualViewport()
+  const keyboard = writing ? viewport : null
+  useCaretLineInView(writing, keyboard?.height)
   if (shownItem === null) return null
 
   const currentItem = detailState.currentItem ?? shownItem
@@ -86,9 +99,27 @@ export function InboxDetailSheet({
           event.preventDefault()
           if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus()
         }}
+        // An open keyboard covers the bottom of a fixed sheet, and the send button with it.
+        // Its rows read how much is left, as a length and as a name.
+        data-view-height={keyboard ? viewHeight(keyboard.height) : undefined}
+        style={
+          keyboard
+            ? {
+                ['--view-height' as string]: `${keyboard.height}px`,
+                top: keyboard.offsetTop,
+                height: keyboard.height,
+                bottom: 'auto',
+                // Safari reports a closing keyboard only once it has gone, so the screen
+                // below the sheet is painted like the writing view and the list does not flash.
+                boxShadow: `0 ${keyboard.height}px var(--card)`,
+              }
+            : undefined
+        }
         className="flex w-full flex-col gap-0 overflow-hidden max-sm:border-l-0 sm:max-w-lg"
       >
-        <SheetHeader className="sr-only">
+        {/* Still the dialog's name while a reply is written, but no longer a heading to
+            read: the writing view has its own title. */}
+        <SheetHeader className="sr-only" hidden={writing}>
           <SheetTitle>
             {currentItem.sourceType === 'review' ? 'Review' : 'Feedback'} detail
           </SheetTitle>
@@ -103,16 +134,23 @@ export function InboxDetailSheet({
             (`inbox-state-helpers.ts:28`), so leaving is going back to the list,
             and the arrow's glyph sits on the 16 px gutter, the x the list's own
             glyphs and text start at. Nothing here is ever named exactly `Close`. */}
-        <InboxDetailHeader
-          item={currentItem}
-          showPropertyName={showPropertyName}
-          detail={detailState.detail}
-          googleCheck={detailState.googleCheck}
-          dismiss="back"
-          onClose={() => onOpenChange(false)}
-        />
+        <div className={writing ? 'hidden' : 'contents'}>
+          <InboxDetailHeader
+            item={currentItem}
+            showPropertyName={showPropertyName}
+            detail={detailState.detail}
+            googleCheck={detailState.googleCheck}
+            dismiss="back"
+            onClose={() => onOpenChange(false)}
+          />
+        </div>
 
-        <InboxDetailContent currentItem={currentItem} detailState={detailState} />
+        <InboxDetailContent
+          currentItem={currentItem}
+          detailState={detailState}
+          writing={writing}
+          onWritingChange={setStartedWriting}
+        />
       </SheetContent>
     </Sheet>
   )

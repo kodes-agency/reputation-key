@@ -64,12 +64,21 @@ const FEEDBACK_AUTHOR = 'Customer'
  * the name is missing, in the same register as the unavailable-content lines
  * below, and asserts nothing about the person.
  */
-function resolveReviewerName(detail: InboxItemDetailResult): string {
+export function resolveReviewerName(detail: InboxItemDetailResult): string {
   const { reviewerName } = detail.item
   if (reviewerName !== null) return reviewerName
   return detail.reviewContentStatus === 'available'
     ? 'Anonymous customer'
     : 'Reviewer name unavailable'
+}
+
+/** Whom a reply answers, as the end of `Reply to …`: the same three cases as above. */
+export function replyRecipient(
+  { reviewerName }: Pick<InboxItem, 'reviewerName'>,
+  reviewContentStatus: InboxItemDetailResult['reviewContentStatus'] | undefined,
+): string {
+  if (reviewerName !== null) return reviewerName
+  return reviewContentStatus === 'available' ? 'anonymous customer' : 'this review'
 }
 
 /**
@@ -273,8 +282,9 @@ function ReviewDisclosure({
 }>): ReactNode {
   return (
     <details className="group w-fit max-w-full text-muted-foreground">
-      <summary className="flex min-h-9 cursor-pointer max-md:min-h-11 items-center gap-1 text-sm font-medium text-link focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1 focus-visible:outline-ring">
-        {/* `flex` drops the native marker, so the row draws its own. */}
+      <summary className="flex min-h-9 cursor-pointer max-md:min-h-11 items-center gap-1 text-sm font-medium text-link focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+        {/* The row draws its own arrow. `flex` alone leaves the native one in Safari
+            before 18.4, so that one is hidden too. */}
         <ChevronRight
           aria-hidden="true"
           className="size-4 shrink-0 group-open:rotate-90"

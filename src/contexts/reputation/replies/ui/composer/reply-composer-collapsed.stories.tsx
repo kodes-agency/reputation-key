@@ -38,6 +38,7 @@ import { useEffect, useRef, useState } from 'react'
 import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
 import { Button } from '#/components/ui/button'
 import { ReplyComposer } from './reply-composer'
+import type { ComposerPresentation } from './composer-presentation'
 import type { ComposerMode } from './reply-composer'
 import type { ReplyEditTarget } from './reply-status-view'
 import type { ReactNode } from 'react'
@@ -97,6 +98,7 @@ type HarnessProps = Readonly<{
    * state, so a boolean here reproduces every read-only state exactly.
    */
   replySurface?: boolean
+  presentation?: ComposerPresentation
 }>
 
 /**
@@ -112,6 +114,7 @@ function Harness({
   editTarget = null,
   primary,
   replySurface = true,
+  presentation,
 }: HarnessProps): ReactNode {
   const [mode, setMode] = useState<ComposerMode>(initialMode)
   const [surface, setSurface] = useState(replySurface)
@@ -150,6 +153,7 @@ function Harness({
         modes={modes}
         hideUnavailableModesOnMobile={!surface}
         editTarget={editTarget}
+        presentation={presentation}
         replySlot={
           surface ? (
             <Field key={itemId} label={REPLY_FIELD} caretRequest={caretFor('reply')} />
@@ -433,17 +437,24 @@ export const MobileNextItemStartsCollapsed: Story = {
   },
 }
 
+const pendingWork = { ...mobile, render: () => <Harness hasPendingWork /> }
+
+/** Work waits on the item, so there is no bar on arrival. */
+async function arrivesOpen(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement)
+  await expect(canvas.queryByRole('button', { name: BAR_REPLY })).toBeNull()
+  return canvas
+}
+
 /**
  * A saved draft, a note carried over, a reopen in flight: anything the bar
  * would hide opens the composer instead. Collapsing over half a reply would
  * file it behind a control that says `Reply…`.
  */
 export const MobilePendingWorkOpensExpanded: Story = {
-  ...mobile,
-  render: () => <Harness hasPendingWork />,
+  ...pendingWork,
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await expect(canvas.queryByRole('button', { name: BAR_REPLY })).toBeNull()
+    const canvas = await arrivesOpen(canvasElement)
     await expect(canvas.getByLabelText(REPLY_FIELD)).toBeVisible()
   },
 }
@@ -466,12 +477,9 @@ export const MobilePendingWorkOpensExpanded: Story = {
  * assertion would hold for the wrong reason.
  */
 export const MobileStaysOpenAfterTheDraftIsCleared: Story = {
-  ...mobile,
-  render: () => <Harness hasPendingWork />,
+  ...pendingWork,
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    // Arrives open, on the work.
-    await expect(canvas.queryByRole('button', { name: BAR_REPLY })).toBeNull()
+    const canvas = await arrivesOpen(canvasElement)
     // The manager puts the caret in the box — the latch.
     canvas.getByLabelText(REPLY_FIELD).focus()
     // …and then clears what was saved, which is what would otherwise collapse
@@ -490,13 +498,27 @@ export const MobileStaysOpenAfterTheDraftIsCleared: Story = {
  * exactly the case row 15's bar exists for.
  */
 export const MobileCollapsesAgainIfNothingWasTouched: Story = {
-  ...mobile,
-  render: () => <Harness hasPendingWork />,
+  ...pendingWork,
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await expect(canvas.queryByRole('button', { name: BAR_REPLY })).toBeNull()
+    const canvas = await arrivesOpen(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: 'Clear the saved draft' }))
     await expect(canvas.getByRole('button', { name: BAR_REPLY })).toBeVisible()
+  },
+}
+
+/**
+ * In the writing view the thread and the way back to the list are hidden, so a bar
+ * would leave a manager with an almost empty sheet.
+ */
+export const MobileWritingViewNeverFolds: Story = {
+  ...mobile,
+  render: () => <Harness hasPendingWork presentation="writing" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: 'Clear the saved draft' }))
+    await expect(canvas.getByRole('button', { name: 'Back to review' })).toBeVisible()
+    await expect(canvas.getByLabelText(REPLY_FIELD)).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: BAR_REPLY })).toBeNull()
   },
 }
 

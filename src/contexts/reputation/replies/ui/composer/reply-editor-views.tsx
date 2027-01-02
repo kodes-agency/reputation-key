@@ -12,6 +12,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Button } from '#/components/ui/button'
 import { Textarea } from '#/components/ui/textarea'
 import { ConfirmationDialog } from '#/components/ui/confirmation-dialog'
+import { ReplyVoiceLeavePrompt } from '#/contexts/reputation/library/ui/reply-voice-scope'
 import { unfilledReplySlotsMessage } from '#/contexts/reputation/replies/contracts'
 import {
   GOOGLE_REPLY_COMMENT_MAX_BYTES,
@@ -20,12 +21,14 @@ import {
 } from '#/shared/google-provider-control/reply-comment'
 import { putCaretIn } from './composer-caret'
 import {
-  DOCK_FOOT_ROW_CLASS,
   REPLY_COUNTER_FROM_BYTES,
   DOCK_SURFACE_CLASS,
-  DOCK_TEXT_ROW_CLASS,
-  DOCK_TEXTAREA_CLASS,
+  useDockTextareaClass,
+  useDockTextRowClass,
 } from './composer-dock-rows'
+import { useIsWritingView } from './composer-presentation'
+import { replyTextProblem } from './reply-text-problem'
+import { ReplyFoot } from './writing-foot'
 import { useReplyConfirmationHold } from '#/contexts/reputation/replies/ui/use-reply-confirmation-hold'
 
 /**
@@ -71,45 +74,66 @@ function useEditorOpenFocus(active = true) {
 }
 
 export function PublishedReplyFooter({
-  byteCount,
+  text,
   isSaving,
   onCancel,
   blockedReason,
   blockedReasonId,
+  problem = null,
   action,
   children,
 }: Readonly<{
-  byteCount: number
+  text: string
   isSaving: boolean
   onCancel: () => void
   blockedReason: string | null
   blockedReasonId: string
+  /** What the last attempt came to. The dock draws it as `children`. */
+  problem?: string | null
   action: ReactNode
   children?: ReactNode
 }>) {
+  const isWriting = useIsWritingView()
+  const byteCount = replyCommentByteLength(text)
   const isOverLimit = byteCount > GOOGLE_REPLY_COMMENT_MAX_BYTES
   return (
-    <div className={DOCK_FOOT_ROW_CLASS}>
-      {byteCount >= REPLY_COUNTER_FROM_BYTES && (
+    <ReplyFoot
+      bytes={byteCount}
+      messages={[
+        {
+          key: 'blocked',
+          id: blockedReasonId,
+          text: blockedReason ?? replyTextProblem(text),
+        },
+        { key: 'problem', text: problem },
+      ]}
+    >
+      {byteCount >= REPLY_COUNTER_FROM_BYTES && !isWriting && (
         <span
           className={`px-1.5 text-xs tabular-nums ${isOverLimit ? 'text-negative' : 'text-muted-foreground'}`}
         >
           {byteCount}/{GOOGLE_REPLY_COMMENT_MAX_BYTES}
         </span>
       )}
-      <div className="ml-auto flex gap-2">
+      {/* On a phone they take the two ends of the row, and `Cancel` has its words on the
+          edge. */}
+      <div
+        className={
+          isWriting ? '-ml-3 flex grow justify-between gap-2' : 'ml-auto flex gap-2'
+        }
+      >
         <Button size="sm" variant="ghost" disabled={isSaving} onClick={onCancel}>
           Cancel
         </Button>
         {action}
       </div>
-      {blockedReason !== null && (
+      {blockedReason !== null && !isWriting && (
         <p id={blockedReasonId} className="basis-full px-1.5 text-xs text-negative">
           {blockedReason}
         </p>
       )}
-      {children}
-    </div>
+      {!isWriting && children}
+    </ReplyFoot>
   )
 }
 
@@ -168,9 +192,6 @@ export function ReviewReplyPublishedEditor({
   // into permission to restore or substitute a different removal.
   const [confirmation, setConfirmation] = useState<ReplyView | null>(null)
   const shown = confirmation ?? reply
-  // Bytes, not characters: Google's limit is 4096 UTF-8 bytes, and a Cyrillic
-  // letter is two of them (`reply-comment.ts`).
-  const byteCount = replyCommentByteLength(text)
   const publishBlockedReason =
     shown.googleReplyAbsent && shown.googleReplyRemovalRevision === undefined
       ? 'Refresh this review before publishing the reply again.'
@@ -182,7 +203,7 @@ export function ReviewReplyPublishedEditor({
   const headingId = useId()
   // Split from `isSaving` on purpose: these are the reasons the manager can do
   // something about, and the trigger has to stay reachable to say so.
-  // Untrimmed, like the counter: `onSave(text)` sends the text as typed and
+  // Untrimmed, like the counter of bytes: `onSave(text)` sends the text as typed and
   // `editPublishedReplyFn`'s DTO applies the rule before the use case trims
   // (reply-read.ts `draftReplyDto`). Gating on the trimmed text enabled a save
   // the server refused for a trailing line feed, behind a red counter.
@@ -191,6 +212,8 @@ export function ReviewReplyPublishedEditor({
   // This editor exists only because someone pressed Edit reply, so it always
   // takes the focus on mount.
   const openRef = useEditorOpenFocus()
+  const textClass = useDockTextareaClass()
+  const textRowClass = useDockTextRowClass()
   const holdReply = useReplyConfirmationHold()
 
   return (
@@ -202,6 +225,11 @@ export function ReviewReplyPublishedEditor({
     // primary on screen. The textarea also drops its own box: inside the dock
     // it drew a second edge, and the count sat on the dock's left border.
     <div ref={openRef} className={DOCK_SURFACE_CLASS}>
+      {/* Unlike a draft, these words are saved nowhere until the update is confirmed. */}
+      <ReplyVoiceLeavePrompt
+        dirty={text !== reply.text}
+        description="Your changes to the published reply will be lost."
+      />
       {/* No `border-t pt-4`, no visible heading and no `Republishes to Google`
           badge any more. This editor opens INSIDE region 4
           (`reply-composer.tsx`), whose `REGION_CLASS` already draws the rule
@@ -223,13 +251,14 @@ export function ReviewReplyPublishedEditor({
           reader ever sees. It also keeps the field's accessible name exactly
           `Edit published reply`, which `reply-composer.stories.tsx` and
           `reply-form.stories.tsx` both query by. */}
-      <div className={DOCK_TEXT_ROW_CLASS}>
+      <div className={textRowClass}>
         <h2 id={headingId} className="sr-only">
           Edit published reply
         </h2>
         <Textarea
           aria-labelledby={headingId}
-          className={DOCK_TEXTAREA_CLASS}
+          dir="auto"
+          className={textClass}
           value={text}
           onChange={(e) => setText(e.target.value)}
           rows={4}
@@ -237,7 +266,7 @@ export function ReviewReplyPublishedEditor({
         />
       </div>
       <PublishedReplyFooter
-        byteCount={byteCount}
+        text={text}
         isSaving={isSaving}
         onCancel={onCancel}
         blockedReason={publishBlockedReason}
@@ -256,9 +285,7 @@ export function ReviewReplyPublishedEditor({
                 // to explain and nothing the reader can act on.
                 disabled={isSaving}
                 aria-disabled={isBlocked}
-                aria-describedby={
-                  publishBlockedReason !== null ? publishBlockedReasonId : undefined
-                }
+                aria-describedby={isBlocked ? publishBlockedReasonId : undefined}
                 // `AlertDialogTrigger` composes this ahead of its own handler
                 // and honours a prevented default, so the dialog stays shut.
                 onClick={(event) => {

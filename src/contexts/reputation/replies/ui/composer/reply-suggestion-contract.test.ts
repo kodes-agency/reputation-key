@@ -28,8 +28,7 @@ describe('replySuggestionUnavailableMessage', () => {
       fix: replySuggestionFixTarget('consent_renewal_required'),
       offersTemplate: replySuggestionOffersTemplate('consent_renewal_required'),
     }).toEqual({
-      message:
-        'The AI notice for this property was updated. AI drafting is paused until it is confirmed.',
+      message: 'AI drafting is paused until the updated AI notice is confirmed.',
       fix: 'ai_notice',
       offersTemplate: true,
     })

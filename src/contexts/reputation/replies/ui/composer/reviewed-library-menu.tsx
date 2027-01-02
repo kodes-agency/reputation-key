@@ -187,14 +187,23 @@ function PreviewBody({
 }
 
 /**
- * One region, always mounted, so each message is also announced. The menu has closed on
- * the chosen template, so its loading and its failure are in view here; the other
- * messages repeat what the page already shows.
+ * What the menu did last. It has closed on the chosen template, so its loading and its
+ * failure are in view; the other messages repeat what the page already shows.
  */
-function LibraryStatusLine({ view }: { view: ReturnType<typeof useLibrary>['view'] }) {
+function libraryStatus(view: ReturnType<typeof useLibrary>['view']) {
   // The editor's own notice says what became of a load, and what to do about it.
   const failed = view.problem !== null && view.problem !== LIBRARY_WORDS.notLoaded
-  const isInView = failed || view.phase.kind === 'previewing'
+  return {
+    text: view.status,
+    failed,
+    isInView: failed || view.phase.kind === 'previewing',
+  }
+}
+
+/** One region, always mounted, so each message is also announced. */
+export function LibraryStatusLine({
+  status: { text, failed, isInView },
+}: Readonly<{ status: ReturnType<typeof libraryStatus> }>) {
   return (
     <p
       role="status"
@@ -203,7 +212,7 @@ function LibraryStatusLine({ view }: { view: ReturnType<typeof useLibrary>['view
         failed ? 'text-negative' : 'text-muted-foreground',
       )}
     >
-      {view.status ?? ''}
+      {text ?? ''}
     </p>
   )
 }
@@ -217,8 +226,8 @@ function LibraryStatusLine({ view }: { view: ReturnType<typeof useLibrary>['view
  * `editor.load` runs once. Cancelling, typing, a target change or a new base
  * drops the preview.
  *
- * `items` go inside the menu; `outside` is the confirmation and the status line,
- * which must stay when the menu closes.
+ * `items` go inside the menu; the confirmation and the status must stay when the menu
+ * closes.
  */
 export function useReviewedLibraryMenu(props: ReviewedLibraryMenuProps) {
   const listLabelId = useId()
@@ -273,36 +282,38 @@ export function useReviewedLibraryMenu(props: ReviewedLibraryMenuProps) {
     </>
   )
 
-  const outside = (
-    <>
-      <ConfirmationDialog
-        open={shown !== null}
-        onOpenChange={(next) => {
-          if (!next) library.cancel()
-        }}
-        title={shown ? `Load “${shown.preview.title}”?` : 'Load template?'}
-        description={
-          state.base.reply
-            ? 'Check the exact wording. Loading it replaces the words in your draft.'
-            : 'Check the exact wording. Loading it starts your draft with these words.'
-        }
-        cancelLabel="Cancel"
-        confirmLabel="Load template"
-        pendingLabel="Loading…"
-        confirmDisabled={phase.kind === 'confirm' && phase.refreshing}
-        onConfirm={() => library.confirm()}
-        onCloseAutoFocus={(event) => {
-          if (!pendingFocus.current) return
-          pendingFocus.current = false
-          event.preventDefault()
-          props.onLoaded()
-        }}
-      >
-        {shown && <PreviewBody phase={shown} library={library} />}
-      </ConfirmationDialog>
-      <LibraryStatusLine view={view} />
-    </>
+  const confirmation = (
+    <ConfirmationDialog
+      open={shown !== null}
+      onOpenChange={(next) => {
+        if (!next) library.cancel()
+      }}
+      title={shown ? `Load “${shown.preview.title}”?` : 'Load template?'}
+      description={
+        state.base.reply
+          ? 'Check the exact wording. Loading it replaces the words in your draft.'
+          : 'Check the exact wording. Loading it starts your draft with these words.'
+      }
+      cancelLabel="Cancel"
+      confirmLabel="Load template"
+      pendingLabel="Loading…"
+      confirmDisabled={phase.kind === 'confirm' && phase.refreshing}
+      onConfirm={() => library.confirm()}
+      onCloseAutoFocus={(event) => {
+        if (!pendingFocus.current) return
+        pendingFocus.current = false
+        event.preventDefault()
+        props.onLoaded()
+      }}
+    >
+      {shown && <PreviewBody phase={shown} library={library} />}
+    </ConfirmationDialog>
   )
 
-  return { items, outside, openList: () => void library.openMenu(target) }
+  return {
+    items,
+    confirmation,
+    status: libraryStatus(view),
+    openList: () => void library.openMenu(target),
+  }
 }

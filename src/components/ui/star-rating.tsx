@@ -46,10 +46,15 @@ type Props = Readonly<{
    * is a glyph count, not a scale.
    */
   showValue?: boolean
+  /**
+   * One lit star and the printed value, for a row with no room for the scale. The number
+   * is always printed: alone, one star would say nothing.
+   */
+  compact?: boolean
   className?: string
   /**
    * Accessible sentence, visually hidden by default. Ignored when `showValue`
-   * is on: the hidden span then narrows to the unit so a screen reader says
+   * or `compact` is on: the hidden span then narrows to the unit so a screen reader says
    * "4.0 out of 5 stars" rather than repeating the rating.
    */
   label?: string
@@ -66,33 +71,35 @@ export function StarRating({
   size = 'xs',
   tone = 'foreground',
   showValue = false,
+  compact = false,
   className,
   label,
 }: Props) {
   const filled = Math.max(0, Math.min(max, Math.round(value)))
+  const printsValue = showValue || compact
 
   return (
     <span
       data-slot="star-rating"
       className={cn('inline-flex items-center gap-px align-middle', className)}
     >
-      {Array.from({ length: max }, (_, index) => (
+      {Array.from({ length: compact ? 1 : max }, (_, index) => (
         <Star
           key={index}
           aria-hidden="true"
           className={cn(
             SIZE_CLASS[size],
-            index < filled ? TONE_CLASS[tone] : EMPTY_CLASS,
+            compact || index < filled ? TONE_CLASS[tone] : EMPTY_CLASS,
           )}
         />
       ))}
-      {showValue && (
+      {printsValue && (
         <span data-slot="star-rating-value" className="ml-1 tabular-nums">
           {value.toFixed(1)}
         </span>
       )}
       <span className="sr-only">
-        {showValue ? `out of ${max} stars` : (label ?? `${filled} out of ${max} stars`)}
+        {printsValue ? `out of ${max} stars` : (label ?? `${filled} out of ${max} stars`)}
       </span>
     </span>
   )

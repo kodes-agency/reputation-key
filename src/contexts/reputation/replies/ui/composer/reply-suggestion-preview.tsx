@@ -2,12 +2,14 @@ import type { DraftSessionSnapshot } from '#/contexts/reputation/replies/ui/repl
 import { framedReplyParts } from '#/shared/domain/reply-frame'
 import { ShieldCheck, Sparkles } from 'lucide-react'
 import { Button } from '#/components/ui/button'
+import { useIsWritingView } from './composer-presentation'
 import { languageDisplayName } from './reply-language-options'
 import { INBOX_SCROLL_REGION } from '../../../inbox/ui/page/use-inbox-keyboard-shortcuts'
 import {
   replyTemplateLoadedMessage,
   type PendingReplySuggestion,
 } from './reply-suggestion-contract'
+import { WritingSuggestion } from './writing-suggestion'
 
 type Props = Readonly<{
   frame?: DraftSessionSnapshot['frame']
@@ -15,6 +17,8 @@ type Props = Readonly<{
   propertyLanguage: string | null
   disabled: boolean
   isAdopting: boolean
+  /** The box holds words that `Use draft` replaces. */
+  replaces: boolean
   onAdopt: () => void
   onDismiss: () => void
 }>
@@ -46,21 +50,52 @@ type Props = Readonly<{
 const PROPOSAL_CLASS =
   'mt-2 max-h-[28svh] overflow-y-auto overscroll-contain whitespace-pre-wrap text-sm focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
 
+/** Why a template stands where the manager asked for a draft. */
+export function templateInsteadReason(
+  suggestion: PendingReplySuggestion | null,
+  propertyLanguage: string | null,
+): string | null {
+  const concreteLanguageTag = suggestion?.draft.languageTag ?? null
+  if (suggestion?.kind !== 'local_fallback' || concreteLanguageTag === null) return null
+  return replyTemplateLoadedMessage(
+    {
+      reason: suggestion.reason,
+      languageSource: suggestion.languageSource,
+      concreteLanguageTag,
+    },
+    propertyLanguage,
+  )
+}
+
 export const ReplySuggestionPreview = (props: Props) => {
+  const isWriting = useIsWritingView()
   const parts = framedReplyParts(props.suggestion.draft.text, props.frame ?? null)
   const languageTag = props.suggestion.draft.languageTag
   const languageName = languageDisplayName(languageTag)
-  const templateLoadedMessage =
-    props.suggestion.kind === 'local_fallback' && languageTag !== null
-      ? replyTemplateLoadedMessage(
-          {
-            reason: props.suggestion.reason,
-            languageSource: props.suggestion.languageSource,
-            concreteLanguageTag: languageTag,
-          },
-          props.propertyLanguage,
-        )
-      : null
+  const templateLoadedMessage = templateInsteadReason(
+    props.suggestion,
+    props.propertyLanguage,
+  )
+  const words = (
+    <>
+      {parts.prefix && `${parts.prefix}\n\n`}
+      <span className="animate-in fade-in duration-200 motion-reduce:animate-none">
+        {parts.body}
+      </span>
+      {parts.suffix && `\n\n${parts.suffix}`}
+    </>
+  )
+  if (isWriting)
+    return (
+      <WritingSuggestion
+        isAi={props.suggestion.kind === 'personalized'}
+        language={languageName}
+        languageTag={languageTag}
+        replaces={props.replaces}
+      >
+        {words}
+      </WritingSuggestion>
+    )
 
   return (
     <section aria-label="Draft suggestion" className="rounded-lg border bg-muted/30 p-3">
@@ -88,11 +123,7 @@ export const ReplySuggestionPreview = (props: Props) => {
         )}
       </div>
       <p className={PROPOSAL_CLASS} tabIndex={0} {...{ [INBOX_SCROLL_REGION]: '' }}>
-        {parts.prefix && `${parts.prefix}\n\n`}
-        <span className="animate-in fade-in duration-200 motion-reduce:animate-none">
-          {parts.body}
-        </span>
-        {parts.suffix && `\n\n${parts.suffix}`}
+        {words}
       </p>
       {templateLoadedMessage !== null && (
         <p className="mt-2 text-xs text-muted-foreground">{templateLoadedMessage}</p>

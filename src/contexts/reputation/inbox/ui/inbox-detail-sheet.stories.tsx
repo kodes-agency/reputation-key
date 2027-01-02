@@ -3,133 +3,20 @@
 // a Sheet. Renders InboxDetailContent when loaded, which is permission-gated.
 // The sheet is a Radix portal, so its markup lives on document.body rather than
 // in the story canvas — queries below are scoped accordingly.
+// Its writing view has its own stories (`inbox-detail-sheet-writing.stories.tsx`).
 import type { Meta, StoryObj } from '@storybook/react'
-import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { InboxDetailSheet as BareInboxDetailSheet } from '#/contexts/reputation/inbox/ui/inbox-detail-sheet'
-import { withInboxDetailPaneEnv } from '#/contexts/reputation/inbox/ui/inbox-detail-pane-story'
-import { pendingReplyFixture } from '#/contexts/reputation/replies/ui/composer/reply-editor.stories.play'
-import { makeInboxItem } from '../../../../../.storybook/in-memory/inbox-container'
-import { mockServerFn } from '../../../../../.storybook/mocks/mock-action'
+import { expect, waitFor, userEvent, within } from 'storybook/test'
 import { withRole } from '../../../../../.storybook/AuthedRouterDecorator'
-import type { Action } from '#/components/hooks/use-action'
-import type { InboxDetailState } from './use-inbox-detail'
-import type { InboxServerFns } from '#/contexts/reputation/inbox/ui/page/types'
+import {
+  detailFns,
+  InboxDetailSheet,
+  item,
+  makeDetailState,
+  openArgs,
+  reviewDetail,
+  waitingReply,
+} from '../../../../../.storybook/inbox-detail-sheet-fixtures'
 import type { InboxItem } from '#/contexts/reputation/public-api'
-
-// Mirrors the server fns' { data } payloads (same as the detail-content
-// stories): updateStatus takes a status, escalate/resolveEscalation take only
-// the id. Output is InboxItem, matching the use-case returns.
-type StatusInput = {
-  data: {
-    inboxItemId: string
-    status: 'open' | 'closed'
-    expectedCommandRevision: number
-  }
-}
-type IdInput = { data: { inboxItemId: string; expectedCommandRevision: number } }
-type AssignInput = {
-  data: {
-    inboxItemId: string
-    assignedToUserId: string | null
-    expectedCommandRevision: number
-  }
-}
-
-function makeStatusAction(
-  overrides: { isPending?: boolean; error?: unknown; isSuccess?: boolean } = {},
-): Action<StatusInput, InboxItem> {
-  const impl = async (_input: StatusInput): Promise<InboxItem> => item
-  return Object.assign(impl, {
-    isPending: overrides.isPending ?? false,
-    error: overrides.error ?? null,
-    isSuccess: overrides.isSuccess ?? false,
-    data: null,
-  })
-}
-
-function makeIdAction(
-  overrides: { isPending?: boolean; error?: unknown; isSuccess?: boolean } = {},
-): Action<IdInput, InboxItem> {
-  const impl = async (_input: IdInput): Promise<InboxItem> => item
-  return Object.assign(impl, {
-    isPending: overrides.isPending ?? false,
-    error: overrides.error ?? null,
-    isSuccess: overrides.isSuccess ?? false,
-    data: null,
-  })
-}
-
-function makeAssignAction(
-  overrides: { isPending?: boolean; error?: unknown; isSuccess?: boolean } = {},
-): Action<AssignInput, InboxItem> {
-  const impl = async (_input: AssignInput): Promise<InboxItem> => item
-  return Object.assign(impl, {
-    isPending: overrides.isPending ?? false,
-    error: overrides.error ?? null,
-    isSuccess: overrides.isSuccess ?? false,
-    data: null,
-  })
-}
-
-const unusedFeedbackAction = Object.assign(
-  async () => {
-    throw new Error('Story action only')
-  },
-  { isPending: false, error: null, isSuccess: false, data: null },
-)
-
-const detailFns = {
-  // Never invoked in these stories: detailState is mocked, so the only caller
-  // (the revision-conflict retry) cannot run.
-  getInboxItemDetail: mockServerFn(async () => {
-    throw new Error('Story action only')
-  }) as unknown as InboxServerFns['getInboxItemDetail'],
-  addInboxNote: mockServerFn(async () => ({
-    ok: true,
-  })) as unknown as InboxServerFns['addInboxNote'],
-  getInboxItemHistory: mockServerFn(async () => ({
-    inboxItemId: item.id,
-    entries: [],
-    truncated: false,
-  })) as unknown as InboxServerFns['getInboxItemHistory'],
-}
-
-const item = makeInboxItem({
-  id: 'rev-sheet',
-  sourceType: 'review',
-  status: 'open',
-  rating: 4,
-})
-
-const VIEWER_ID = 'user-sheet-viewer'
-const assignmentOptions = [{ userId: 'user-grace', name: 'Grace Hopper' }]
-
-// Faithful InboxDetailState (the useInboxDetail return shape) —
-// every key the hook returns, no dead keys, no casts.
-function makeDetailState(overrides: Partial<InboxDetailState> = {}): InboxDetailState {
-  return {
-    detail: null,
-    notes: [],
-    notesUnavailable: false,
-    isLoading: false,
-    currentItem: item,
-    updateStatus: makeStatusAction(),
-    escalate: makeIdAction(),
-    resolveEscalation: makeIdAction(),
-    assign: makeAssignAction(),
-    setPriority: makeIdAction(),
-    markFeedbackHandled: unusedFeedbackAction,
-    correctFeedbackHandlingOutcome: unusedFeedbackAction,
-    refetch: () => {},
-    retrying: false,
-    onReplyMutated: () => {},
-    error: null,
-    lastMarkedId: null,
-    ...overrides,
-  }
-}
-
-const InboxDetailSheet = withInboxDetailPaneEnv(BareInboxDetailSheet)
 
 const meta: Meta<typeof InboxDetailSheet> = {
   title: 'Inbox/Detail Sheet',
@@ -147,36 +34,7 @@ type Story = StoryObj<typeof InboxDetailSheet>
 // reply.manage, so the editor renders).
 export const Open: Story = {
   decorators: [withRole('PropertyManager')],
-  args: {
-    open: true,
-    onOpenChange: () => {},
-    item,
-    showPropertyName: false,
-    detailState: makeDetailState({
-      detail: {
-        item,
-        reviewText: 'Quick and friendly check-in.',
-        reviewTranslatedText: null,
-        reviewerProfilePhotoUrl: null,
-        googleReviewUrl: null,
-        googlePropertyReviewsUrl: null,
-        reviewContentStatus: 'available',
-        // The stars come from the detail payload, not the item row.
-        reviewRating: 4,
-        feedbackComment: null,
-        feedbackRatingValue: null,
-        reply: null,
-        analysis: null,
-        feedbackHandling: null,
-        responseTarget: null,
-      },
-      notes: [],
-      notesUnavailable: false,
-    }),
-    detailFns,
-    currentUser: { id: VIEWER_ID },
-    assignmentOptions,
-  },
+  args: openArgs,
   play: async () => {
     const body = within(document.body)
     // The case toolbar rides inside the sheet's bounded column, above the
@@ -337,36 +195,7 @@ export const WaitingReplyOffersOnlyTheNote: Story = {
   ...Open,
   args: {
     ...Open.args,
-    detailState: makeDetailState({
-      detail: {
-        item,
-        reviewText: 'Quick and friendly check-in.',
-        reviewTranslatedText: null,
-        reviewerProfilePhotoUrl: null,
-        googleReviewUrl: null,
-        googlePropertyReviewsUrl: null,
-        reviewContentStatus: 'available',
-        reviewRating: 4,
-        feedbackComment: null,
-        feedbackRatingValue: null,
-        reply: pendingReplyFixture(
-          {
-            reply: '22222222-2222-4222-8222-222222222222',
-            review: 'rev-sheet',
-            organization: '77777777-7777-4777-8777-777777777777',
-            author: '88888888-8888-4888-8888-888888888888',
-          },
-          'Thank you for the kind words.',
-          new Date('2025-06-01T09:00:00Z'),
-          {},
-        ),
-        analysis: null,
-        feedbackHandling: null,
-        responseTarget: null,
-      },
-      notes: [],
-      notesUnavailable: false,
-    }),
+    detailState: makeDetailState({ detail: { ...reviewDetail, reply: waitingReply } }),
   },
   play: async () => {
     const body = within(document.body)

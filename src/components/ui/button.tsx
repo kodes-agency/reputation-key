@@ -14,7 +14,8 @@ import { PHONE_TOUCH_PAD } from './touch-pad'
 // leaving a square as wide as the touch height. `sm` and `md` are window
 // breakpoints; `@lg` is the width of the nearest `@container` ancestor, for a bar in
 // a pane the window does not size, and whoever sets `@lg` also hides the label under
-// the same `@max-lg:`.
+// the same `@max-lg:`. `@narrow` and `@tight` are two steps of a phone's own width, for
+// a row that must stay one row: its label hides under `@max-[23.75rem]:` or `@max-[22.5rem]:`.
 const buttonVariants = cva(
   "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-all focus-ring disabled:pointer-events-none disabled:opacity-50 aria-busy:disabled:opacity-100 aria-disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
@@ -58,12 +59,17 @@ const buttonVariants = cva(
       },
       touch: { true: 'max-md:min-h-(--control-touch)' },
       // For a link set in small print, so the link and its sentence are one size.
-      textSize: { xs: 'text-xs' },
+      // `inherit` takes the size of the line, for print between two sizes.
+      textSize: { xs: 'text-xs', inherit: 'text-[1em]' },
       wrap: { true: 'h-auto min-h-9 whitespace-normal text-balance' },
       iconBelow: {
         sm: 'max-sm:w-(--control-touch) max-sm:px-0 max-sm:has-[>svg]:px-0',
         md: 'max-md:w-(--control-touch) max-md:px-0 max-md:has-[>svg]:px-0',
         '@lg': '@max-lg:w-(--control-touch) @max-lg:px-0 @max-lg:has-[>svg]:px-0',
+        '@narrow':
+          '@max-[23.75rem]:w-(--control-touch) @max-[23.75rem]:px-0 @max-[23.75rem]:has-[>svg]:px-0',
+        '@tight':
+          '@max-[22.5rem]:w-(--control-touch) @max-[22.5rem]:gap-0.5 @max-[22.5rem]:px-0 @max-[22.5rem]:has-[>svg]:px-0',
       },
     },
     compoundVariants: [
