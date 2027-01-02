@@ -288,15 +288,26 @@ export const MoreOptionsHoldsTheRest: Story = {
     await expect(firstName()).not.toBeChecked()
 
     const preview = within(canvas.getByRole('radiogroup', { name: 'Preview review' }))
-    await expect(
-      preview.getByRole('radio', { name: '5 stars · with text' }),
-    ).toBeChecked()
-    await userEvent.click(preview.getByRole('radio', { name: '1 star · with text' }))
+    await expect(preview.getByRole('radio', { name: '5 stars' })).toBeChecked()
+    await userEvent.click(preview.getByRole('radio', { name: '1 star' }))
     await expect(canvas.getByText(/Marco Diaz/u)).toBeVisible()
     await expect(canvas.getByText(/guests@harbor\.example/u)).toBeVisible()
-    await userEvent.click(preview.getByRole('radio', { name: '5 stars · with text' }))
+    await userEvent.click(preview.getByRole('radio', { name: '5 stars' }))
     await expect(canvas.queryByText(/Marco Diaz/u)).toBeNull()
     await expect(canvas.queryByText(/guests@harbor\.example/u)).toBeNull()
+  },
+}
+
+/** The names of the three samples are short enough for one line on a phone. */
+export const PreviewSamplesOnOneLine: Story = {
+  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
+  play: async ({ canvasElement }) => {
+    const samples = within(
+      within(canvasElement).getByRole('radiogroup', { name: 'Preview review' }),
+    ).getAllByRole('radio')
+    await expect(samples).toHaveLength(3)
+    const tops = samples.map((sample) => Math.round(sample.getBoundingClientRect().top))
+    await expect(new Set(tops).size).toBe(1)
   },
 }
 

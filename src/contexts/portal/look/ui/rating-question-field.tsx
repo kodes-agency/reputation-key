@@ -68,8 +68,8 @@ export function RatingQuestionField(props: Props) {
     )
   }
   const suggestion = props.businessFamily
-    ? SUGGESTIONS[props.businessFamily]
-    : 'experience'
+    ? ` Suggested for this property: ${LABELS[SUGGESTIONS[props.businessFamily]]}`
+    : ''
   return (
     <FormSelectField
       {...common}
@@ -82,7 +82,7 @@ export function RatingQuestionField(props: Props) {
       description={
         <>
           {props.question === null
-            ? `Customers see “${LABELS.experience}” now. Suggested for this property: ${LABELS[suggestion]}`
+            ? `Customers see “${LABELS.experience}” now.${suggestion}`
             : 'Shown above the stars in each customer language.'}
           {layoutHint}
         </>

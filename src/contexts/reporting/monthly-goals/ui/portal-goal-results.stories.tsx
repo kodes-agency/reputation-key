@@ -99,7 +99,7 @@ export const MonthlyComparison: Story = {
     )
     await expect(
       table.getByRole('button', {
-        name: /Reception.*November 2026, 3 of 5, Still counting/,
+        name: /Reception.*November 2026, 3 of 5, So far/,
       }),
     ).toBeVisible()
     await expect(
@@ -315,10 +315,17 @@ export const ComparisonOnAPhone: Story = {
   ...MonthlyComparison,
   parameters: { viewport: { defaultViewport: 'mobileStaff' } },
   play: async ({ canvasElement }) => {
-    await expectCellsOnAPhone(canvasElement, [
-      'Still counting',
-      'More ratings needed: 4 of 10',
-    ])
+    await expectCellsOnAPhone(canvasElement, ['So far', 'More ratings needed: 4 of 10'])
+    // Short words have air on both sides and stay on one line.
+    for (const cell of within(canvasElement).getAllByText(/^(So far|Missed by 1)$/)) {
+      const button = cell.closest('button')?.getBoundingClientRect()
+      const words = document.createRange()
+      words.selectNodeContents(cell)
+      const line = words.getBoundingClientRect()
+      await expect(line.height).toBeLessThan(20)
+      await expect(line.left - (button?.left ?? 0)).toBeGreaterThanOrEqual(5)
+      await expect((button?.right ?? 0) - line.right).toBeGreaterThanOrEqual(5)
+    }
   },
 }
 

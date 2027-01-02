@@ -140,7 +140,7 @@ describe('GoalWithCheckIn', () => {
     const html = withStrip(createElement('aside', null, 'the strip'))
 
     expect(html).toBe(
-      '<div class="flex flex-col gap-3"><aside>the strip</aside><section>the card</section></div>',
+      '<div class="flex flex-col gap-6"><aside>the strip</aside><section>the card</section></div>',
     )
   })
 
@@ -154,7 +154,7 @@ describe('GoalWithCheckIn', () => {
   // focus would otherwise be dropped with the old tree).
   it('keeps the wrapper, and the card in it, when the strip is an empty fragment', () => {
     expect(withStrip(createElement(Fragment))).toBe(
-      '<div class="flex flex-col gap-3"><section>the card</section></div>',
+      '<div class="flex flex-col gap-6"><section>the card</section></div>',
     )
   })
 })

@@ -21,6 +21,7 @@ import type {
   SubmitBetaFeedback,
 } from '#/contexts/identity/feedback/ui/beta-feedback-form-context'
 import { IconButton } from '#/components/ui/icon-button'
+import { cn } from '#/shared/class-names/utils'
 import { lazy, Suspense, useEffect, useId, useState } from 'react'
 import type { ProductUpdatesClientGetter } from '#/shared/whats-new/types'
 import {
@@ -122,7 +123,11 @@ export function AppTopBar({
 
       <div className="flex min-w-0 flex-1 flex-col justify-center lg:flex-row lg:items-center lg:gap-4">
         <BarLine
-          className="truncate text-sm font-semibold lg:flex-1"
+          // Alone in the bar, a long title takes the second line.
+          className={cn(
+            'text-sm font-semibold lg:flex-1',
+            workspace?.propertyName === null ? 'line-clamp-2 leading-tight' : 'truncate',
+          )}
           text={workspace?.title ?? ''}
           phoneText={phone?.title}
         />

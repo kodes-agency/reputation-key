@@ -76,6 +76,7 @@ function ResultCell({
       </span>
     )
   const { actual, target, verdict } = cell
+  const words = verdict.short ?? verdict.text
   const result =
     actual === null ? 'No figure, target ' + target : actual + ' of ' + target
   return (
@@ -84,7 +85,7 @@ function ResultCell({
       variant="outline"
       size="cell"
       id={'result-' + cell.id}
-      aria-label={label + ', ' + result + ', ' + verdict.text}
+      aria-label={label + ', ' + result + ', ' + words}
       onClick={() => select(cell.id)}
     >
       <span className="flex flex-col items-center gap-0.5 text-xs tabular-nums sm:text-sm">
@@ -109,7 +110,7 @@ function ResultCell({
         </span>
         {verdict.kind !== 'met' ? (
           <span className="text-xs font-normal whitespace-normal text-muted-foreground">
-            {verdict.text}
+            {words}
           </span>
         ) : null}
       </span>
@@ -129,7 +130,7 @@ export function PortalGoalResultsGrid({
           <TableRow className="border-0 bg-muted/50 hover:bg-muted/50">
             <TableHead
               scope="col"
-              className="w-[36%] rounded-l-md px-1 text-xs text-muted-foreground @xl:px-3"
+              className="w-[28%] rounded-l-md px-1 text-xs text-muted-foreground @xl:w-[36%] @xl:px-3"
             >
               Goal
             </TableHead>

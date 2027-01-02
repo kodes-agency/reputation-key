@@ -57,6 +57,23 @@ export const CompareOff: Story = {
   }),
 }
 
+/** From `md` the switch stands on the middle line of the period beside it. */
+export const SwitchInLineWithThePeriod: Story = {
+  args: { compare: 'off' },
+  parameters: { viewport: { defaultViewport: 'desktopManager' } },
+  render: (args) => <SelectedControl Control={PeriodControl} props={args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const middle = (element: HTMLElement) => {
+      const box = element.getBoundingClientRect()
+      return box.top + box.height / 2
+    }
+    const period = canvas.getByRole('button', { name: /Change$/ })
+    const toggle = canvas.getByRole('switch', { name: 'Compare' })
+    expect(Math.abs(middle(period) - middle(toggle))).toBeLessThanOrEqual(1)
+  },
+}
+
 /** The switch turns comparing on and opens the period's default comparison with its dates. */
 export const CompareTurnedOn: Story = {
   args: { compare: 'off' },

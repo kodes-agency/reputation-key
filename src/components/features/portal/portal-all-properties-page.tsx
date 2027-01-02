@@ -3,8 +3,9 @@ import { useStaffOverviewRows } from '#/contexts/identity/staff/ui/accounts/staf
 import { useCapabilities } from '#/shared/hooks/useCapabilities'
 // Portals across the whole Organization: the Organization's results strip, then
 // every Portal under the Property it belongs to, each Property headed by its own
-// subtotal. The page of one Property stays the place to work with groups; here a
-// Property's groups show only when it has them.
+// subtotal (on a phone the Portals come first). The page of one Property stays
+// the place to work with groups; here a Property's groups show only when it has
+// them.
 //
 // Presentational, like `PortalListPage`: the route owns the reads and the URL.
 // The results arrive as a separate read and are optional: a role that may not
@@ -35,6 +36,7 @@ import { PortalOverviewPager } from './portal-overview/portal-overview-pager'
 import {
   PortalOverviewResultsFooter,
   PortalOverviewResultsStrip,
+  PortalResultsAndList,
   type PortalOverviewResultsControls,
 } from './portal-overview/portal-overview-results-strip'
 import type { PortalOverviewResultsState } from './portal-overview/portal-overview-results'
@@ -197,49 +199,56 @@ function PortalAllPropertiesPageBody({
       {rows.length === 0 ? (
         <PortalOverviewEmpty action={newPortal} />
       ) : (
-        <>
-          {results ? (
-            <PortalOverviewResultsStrip
-              controls={results}
-              propertyId={null}
-              propertiesListed={overview.propertyCount}
-              uncounted={uncountedScanPortals(rows)}
-            />
-          ) : null}
-          <section aria-label="All portals, by property" className="flex flex-col gap-4">
-            <PortalOverviewToolbar
-              scope="organization"
-              search={listSearch}
-              matched={overview.matched}
-              total={overview.total}
-              needingAttention={overview.needingAttention}
-              canSortByScans={resultsState.status !== 'off'}
-              onChange={update}
-            />
-            {overview.matched === 0 ? (
-              <PortalOverviewNoMatch
-                searching={(listSearch.q ?? '').trim() !== ''}
-                filters={overview.needingAttention > 0 || listSearch.show !== undefined}
-                onClear={() => update({ q: undefined, show: undefined })}
+        <PortalResultsAndList
+          results={
+            results ? (
+              <PortalOverviewResultsStrip
+                controls={results}
+                propertyId={null}
+                propertiesListed={overview.propertyCount}
+                uncounted={uncountedScanPortals(rows)}
               />
-            ) : (
-              <PortalAllPropertiesList
-                foldedGroups={foldedGroups}
-                onToggleGroup={toggleGroup}
-                overview={overview}
-                results={results}
-                resultsState={resultsState}
+            ) : null
+          }
+          list={
+            <section
+              aria-label="All portals, by property"
+              className="flex flex-col gap-4"
+            >
+              <PortalOverviewToolbar
+                scope="organization"
                 search={listSearch}
-                collapsed={collapsed}
-                onToggleProperty={toggle}
-                onPage={(page) => update({ page })}
-                archiveMutation={archiveMutation}
-                restoreMutation={restoreMutation}
-                disableMutation={disableMutation}
+                matched={overview.matched}
+                total={overview.total}
+                needingAttention={overview.needingAttention}
+                canSortByScans={resultsState.status !== 'off'}
+                onChange={update}
               />
-            )}
-          </section>
-        </>
+              {overview.matched === 0 ? (
+                <PortalOverviewNoMatch
+                  searching={(listSearch.q ?? '').trim() !== ''}
+                  filters={overview.needingAttention > 0 || listSearch.show !== undefined}
+                  onClear={() => update({ q: undefined, show: undefined })}
+                />
+              ) : (
+                <PortalAllPropertiesList
+                  foldedGroups={foldedGroups}
+                  onToggleGroup={toggleGroup}
+                  overview={overview}
+                  results={results}
+                  resultsState={resultsState}
+                  search={listSearch}
+                  collapsed={collapsed}
+                  onToggleProperty={toggle}
+                  onPage={(page) => update({ page })}
+                  archiveMutation={archiveMutation}
+                  restoreMutation={restoreMutation}
+                  disableMutation={disableMutation}
+                />
+              )}
+            </section>
+          }
+        />
       )}
     </PageShell>
   )

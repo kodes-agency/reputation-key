@@ -57,9 +57,9 @@ const buttonVariants = cva(
         // flex box with the touch size instead, for one that stands alone: no pad,
         // so a list of such rows is not a positioned layer per row.
         inline: 'h-auto p-0',
-        // A result in a table cell: a tap target tall at every width, and from `md`
-        // its border stands clear of the figure.
-        cell: 'h-auto min-h-(--control-touch) p-0 max-md:min-w-(--control-touch) md:px-2',
+        // A result in a table cell: a tap target tall at every width. Below `md` it
+        // fills its column; from `md` its border stands clear of the figure.
+        cell: 'h-auto min-h-(--control-touch) p-0 max-md:w-full max-md:min-w-(--control-touch) md:px-2',
       },
       touch: { true: 'max-md:min-h-(--control-touch)' },
       // For a link set in small print, so the link and its sentence are one size.

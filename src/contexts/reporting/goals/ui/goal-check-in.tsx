@@ -92,7 +92,7 @@ export function GoalWithCheckIn({
 }: Readonly<{ checkIn: ReactNode; children: ReactNode }>) {
   if (checkIn === null) return <>{children}</>
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-6">
       {checkIn}
       {children}
     </div>

@@ -20,6 +20,8 @@ import { goalTargetMarkerLine } from './goal-target-marker'
 export type ResultVerdict = Readonly<{
   kind: 'met' | 'missed' | 'open'
   text: string
+  /** What the month's cell in the comparison says in place of `text`. */
+  short?: string
 }>
 
 export type ResultRow = Readonly<{
@@ -93,7 +95,8 @@ export function verdictOf(row: GoalResultsMatrixRow): ResultVerdict {
     return { kind: 'open', text: 'No result for this month' }
   }
   if (outcome === 'met') return { kind: 'met', text: 'Met' }
-  if (outcome === 'pending') return { kind: 'open', text: 'Still counting' }
+  if (outcome === 'pending')
+    return { kind: 'open', text: 'Still counting', short: 'So far' }
   return {
     kind: 'missed',
     text:

@@ -16,9 +16,9 @@ import {
 const MISSING_BODY = '…'
 
 const PREVIEWS = [
-  { key: 'P-GEN', label: '5 stars · with text', rating: 5, hasText: true, wording: 0 },
-  { key: 'RO5', label: '5 stars · star-only', rating: 5, hasText: false, wording: 2 },
-  { key: 'N-SPEED', label: '1 star · with text', rating: 1, hasText: true, wording: 0 },
+  { key: 'P-GEN', label: '5 stars', rating: 5, hasText: true, wording: 0 },
+  { key: 'RO5', label: '5 stars, no text', rating: 5, hasText: false, wording: 2 },
+  { key: 'N-SPEED', label: '1 star', rating: 1, hasText: true, wording: 0 },
 ] as const
 
 function previewParts(

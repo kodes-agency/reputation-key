@@ -244,6 +244,7 @@ describe('resultGoals: a month’s figure and verdict', () => {
     expect(rowOf({ outcome: 'pending' }).verdict).toEqual({
       kind: 'open',
       text: 'Still counting',
+      short: 'So far',
     })
   })
 })
