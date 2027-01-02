@@ -25,13 +25,13 @@ export const WORDING_NAME: Readonly<Record<PublicationWordingField, string>> = {
   description: 'description',
   link_preview: 'link preview text',
   photo_description: 'photo description',
-  linktree_title: 'Linktree title',
+  linktree_title: 'customer links title',
 }
 
 const LOOK_NAME: Readonly<Record<PublicationLookFacet, string>> = {
-  colours: 'colours',
+  colours: 'colors',
   name: 'name',
-  wordmark: 'wordmark',
+  wordmark: 'short name',
   logo: 'logo',
   photo: 'photo',
   photo_focus: 'photo position',
@@ -120,7 +120,7 @@ function clauseOf(
     case 'linktree_switched':
       return {
         verb: 'changed',
-        item: [plain(`turned the Linktree ${change.enabled ? 'on' : 'off'}`)],
+        item: [plain(`turned customer links ${change.enabled ? 'on' : 'off'}`)],
       }
     case 'wording_changed':
       return {
@@ -139,8 +139,8 @@ function clauseOf(
         item: [
           plain(
             change.to === 'immersive'
-              ? 'moved to the new guest page design'
-              : 'went back to the earlier guest page design',
+              ? 'moved to the new customer page design'
+              : 'went back to the earlier customer page design',
           ),
         ],
       }
@@ -175,7 +175,7 @@ export function summarizeChanges(
   options: Readonly<{ capitalised?: boolean }> = {},
 ): Phrase {
   if (changes.length === 0) {
-    const none: Phrase = [plain('nothing changed on the guest page')]
+    const none: Phrase = [plain('nothing changed on the customer page')]
     return options.capitalised ? capitalise(none) : none
   }
   const clauses = changes.map((change): Clause =>

@@ -2,7 +2,7 @@
 // The editor's live preview (board A8) in the third column it lives in: the
 // toolbar, the phone, the line over it and the filmstrip of guest states. The
 // reader is a stand-in for the server function and records what it was asked,
-// so the stories can prove that "Try as guest" asks for nothing more.
+// so the stories can prove that "Try the page" asks for nothing more.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import type { PortalPreviewSource } from '#/contexts/portal/application/portal-management-contracts'
@@ -40,7 +40,9 @@ const WAIT = { timeout: 5000 }
 const phone = (canvas: ReturnType<typeof within>, caption: string) =>
   canvas.findByRole(
     'region',
-    { name: (name: string) => name.startsWith(`Preview of the guest page: ${caption}`) },
+    {
+      name: (name: string) => name.startsWith(`Preview of the customer page: ${caption}`),
+    },
     WAIT,
   )
 
@@ -191,35 +193,35 @@ export const NoteSent: Story = {
 
 const asked: PortalPreviewSource[] = []
 
-/** Choosing a state while trying leaves "Try as guest" and shows that state. */
+/** Choosing a state while trying leaves "Try the page" and shows that state. */
 export const FilmstripLeavesTrying: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await phone(canvas, 'Draft')
-    await userEvent.click(canvas.getByRole('button', { name: 'Try as guest' }))
-    await canvas.findByRole('region', { name: 'Guest page you can try' }, WAIT)
+    await userEvent.click(canvas.getByRole('button', { name: 'Try the page' }))
+    await canvas.findByRole('region', { name: 'Customer page you can try' }, WAIT)
     await userEvent.click(canvas.getByRole('button', { name: 'After a 5 star rating' }))
     await phone(canvas, 'Draft · After 5★ · English')
-    await expect(canvas.getByRole('button', { name: 'Try as guest' })).toHaveAttribute(
+    await expect(canvas.getByRole('button', { name: 'Try the page' })).toHaveAttribute(
       'aria-pressed',
       'false',
     )
   },
 }
 
-/** "Try as guest" clicks through the page locally and asks the server for nothing. */
+/** "Try the page" clicks through the page locally and asks the server for nothing. */
 export const TryAsGuest: Story = {
   args: { getPortalPreview: previewReader({}, asked) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await phone(canvas, 'Draft')
     const before = asked.length
-    await userEvent.click(canvas.getByRole('button', { name: 'Try as guest' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Try the page' }))
     await expect(
       canvas.getByText(/Nothing is saved or counted, and links don’t open/),
     ).toBeVisible()
     const page = within(
-      await canvas.findByRole('region', { name: 'Guest page you can try' }, WAIT),
+      await canvas.findByRole('region', { name: 'Customer page you can try' }, WAIT),
     )
     // Nothing is chosen yet: sending asks for a star, as the guest page does.
     await userEvent.click(page.getByRole('button', { name: 'Send' }))
@@ -238,7 +240,7 @@ export const TryAsGuest: Story = {
     await expect(asked).toHaveLength(before)
     await userEvent.click(canvas.getByRole('button', { name: 'Stop trying' }))
     await expect(
-      await canvas.findByRole('region', { name: /Preview of the guest page/ }, WAIT),
+      await canvas.findByRole('region', { name: /Preview of the customer page/ }, WAIT),
     ).toBeVisible()
   },
 }
@@ -269,7 +271,7 @@ export const LiveEarlierDesign: Story = {
     await expect(
       await canvas.findByText('The live page uses the earlier design', undefined, WAIT),
     ).toBeVisible()
-    await expect(canvas.getByRole('button', { name: 'Try as guest' })).toBeDisabled()
+    await expect(canvas.getByRole('button', { name: 'Try the page' })).toBeDisabled()
   },
 }
 

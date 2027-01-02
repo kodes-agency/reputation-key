@@ -17,12 +17,12 @@ function definitions(data: PortalAnalyticsData): readonly Definition[] {
   return [
     {
       term: 'Scans',
-      meaning: `A guest who opens the page from your code, checked by our server and counted once a day. Refreshes and bots are left out. Counted from ${formatLongDate(data.qualifiedScansSince) ?? 'the first recorded day'}.`,
+      meaning: `A customer who opens the page from your code, checked by our server and counted once a day. Refreshes and bots are left out. Counted from ${formatLongDate(data.qualifiedScansSince) ?? 'the first recorded day'}.`,
     },
     {
       term: 'Ratings',
       meaning:
-        'Stars guests gave on the page that passed the automatic checks. One rating is one response, not one unique guest.',
+        'Stars customers gave on the page that passed the automatic checks. One rating is one response, not one unique customer.',
     },
     {
       term: 'Average rating',
@@ -31,15 +31,15 @@ function definitions(data: PortalAnalyticsData): readonly Definition[] {
     {
       term: 'Went to Google',
       meaning:
-        'Guests who opened your Google review link. We can’t see whether they posted a review.',
+        'Customers who opened your Google review link. We can’t see whether they posted a review.',
     },
     {
       term: 'Private notes',
-      meaning: 'Notes guests left for the team, which are not published on Google.',
+      meaning: 'Notes customers left for the team, which are not published on Google.',
     },
     {
       term: 'Link taps',
-      meaning: `A guest tapping one of your links, counted once per link per visit, before or after rating. Counted from ${data.linkTaps ? formatDayRange(data.linkTaps.countedSince, data.linkTaps.countedSince) : formatDayRange(PORTAL_LINK_TAPS_COUNTED_SINCE, PORTAL_LINK_TAPS_COUNTED_SINCE)}.`,
+      meaning: `A customer tapping one of your links, counted once per link per visit, before or after rating. Counted from ${data.linkTaps ? formatDayRange(data.linkTaps.countedSince, data.linkTaps.countedSince) : formatDayRange(PORTAL_LINK_TAPS_COUNTED_SINCE, PORTAL_LINK_TAPS_COUNTED_SINCE)}.`,
     },
     { term: 'QR code or NFC tag', meaning: 'Which of your codes a scan came through.' },
     {
@@ -49,7 +49,7 @@ function definitions(data: PortalAnalyticsData): readonly Definition[] {
     {
       term: 'Languages',
       meaning:
-        'Ratings counted by the language of the page the guest saw when they rated. The languages are read from the responses themselves, so for a short while after new ratings arrive they can run ahead of the ratings figure above; the list waits while that figure is updating.',
+        'Ratings counted by the language of the page the customer saw when they rated. The languages are read from the responses themselves, so for a short while after new ratings arrive they can run ahead of the ratings figure above; the list waits while that figure is updating.',
     },
     {
       term: 'Days and weeks',

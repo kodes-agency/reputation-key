@@ -107,7 +107,7 @@ export function assertPersonalPortalPublicText(
   if (personalPortalNameField(portal, value))
     throw portalError(
       'personal_portal_name_private',
-      'Remove the staff name from the guest wording before saving or publishing',
+      'Remove the staff name from the customer wording before saving or publishing',
     )
 }
 

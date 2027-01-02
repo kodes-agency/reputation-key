@@ -1,5 +1,5 @@
 // The guest page states the preview can show, and the small state machine
-// behind "Try as guest". Pure: no React, no server. The static states are
+// behind "Try the page". Pure: no React, no server. The static states are
 // what the filmstrip draws; the machine moves between the same states when a
 // manager clicks through the page, and writes nothing anywhere.
 import type {

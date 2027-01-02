@@ -183,7 +183,7 @@ export function LinkTree({
       />
       {view.enabled ? null : (
         <p className="text-sm text-muted-foreground">
-          The Linktree is hidden from the page. Your links are kept.
+          Customer links are hidden from the page. Your links are kept.
         </p>
       )}
       {links.length === 0 ? (

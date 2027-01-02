@@ -66,7 +66,7 @@ type Story = StoryObj<typeof meta>
 type Canvas = ReturnType<typeof within>
 
 const ASK_EVERY_GUEST =
-  'Ask every guest, not only happy ones. Low and high ratings count the same.'
+  'Ask every customer, not only happy ones. Low and high ratings count the same.'
 const TITLE_ID = 'portal-goal-title'
 
 /** A toast in the page, once it has faded in. */

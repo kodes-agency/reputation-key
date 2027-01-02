@@ -24,7 +24,7 @@ export const INVITATION_PAUSED_MESSAGE =
 
 /** Resend on an invitation that is no longer open. */
 export const INVITATION_CONSUMED_MESSAGE =
-  'This invitation was already accepted or cancelled.'
+  'This invitation was already accepted or canceled.'
 
 /** A Member or custom role: no beta login may hold it. */
 export const INELIGIBLE_ROLE_MESSAGE =

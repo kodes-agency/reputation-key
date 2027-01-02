@@ -82,13 +82,14 @@ function CadenceSelect({
   savePreference,
   cadence,
 }: CategoryControlProps & Readonly<{ cadence: NotificationCadence | undefined }>) {
+  const chosen = effectiveEmailCadence(category, cadence)
   return (
     <Field className="w-auto">
       <FieldLabel className="@[48rem]:sr-only" htmlFor={`${category}-cadence`}>
         Email timing
       </FieldLabel>
       <Select
-        value={effectiveEmailCadence(category, cadence)}
+        value={chosen}
         onValueChange={(value) =>
           void savePreference(category, 'email', {
             cadence: value as NotificationCadence,
@@ -100,7 +101,7 @@ function CadenceSelect({
           aria-label={named(categoryLabel, 'Email timing')}
           className="w-full min-w-0"
         >
-          <SelectValue />
+          <SelectValue>{cadenceLabel(category, chosen)}</SelectValue>
         </SelectTrigger>
         <SelectContent>
           <SelectGroup>

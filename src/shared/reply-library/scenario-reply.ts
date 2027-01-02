@@ -112,7 +112,7 @@ function libraryBody(input: ScenarioRenderInput, body: string): ChosenBody {
 const LOCAL_REASONS: Partial<Record<LocalBodyUnavailableReason, string>> = {
   invalid_request: 'This reply cannot be prepared from these settings.',
   language_unavailable: 'No reviewed wording exists in this language.',
-  phrase_not_recognised: 'The guest’s words do not match a reviewed short reply.',
+  phrase_not_recognised: 'The customer’s words do not match a reviewed short reply.',
   case_mismatch: 'This reply does not match the kind of review.',
   wording_unavailable: 'The chosen wording is no longer available.',
 }

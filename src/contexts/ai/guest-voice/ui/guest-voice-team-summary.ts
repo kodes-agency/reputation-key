@@ -75,7 +75,7 @@ export function guestVoiceTeamSummary(read: TeamSummaryInput): string {
     `Customer voice · ${windowDates(period.startLocalDate, period.endLocalDate) ?? `${period.startLocalDate} to ${period.endLocalDate}`}`,
     periodCoverageText(period),
     ...(period.starOnlyCount > 0 ? [starOnlyText(period.starOnlyCount)] : []),
-    ...(praise ? [`What guests praised: ${praise}.`] : []),
+    ...(praise ? [`What customers praised: ${praise}.`] : []),
     ...(fix ? [`What to work on: ${fix}.`] : []),
     seriousLine(period, read.seriousConcerns),
     ...(pending ? ['Figures can change while comments are still being assessed.'] : []),

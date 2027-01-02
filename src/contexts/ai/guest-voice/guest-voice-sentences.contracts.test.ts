@@ -13,7 +13,7 @@ const NUMBERS = [4, 20]
 describe('isApprovedGuestVoiceSentence', () => {
   it.each([
     'Bathroom is the top problem: 4 of 20 assessed reviews.',
-    'Bathroom is what guests praise most: 4 of 20 assessed reviews.',
+    'Bathroom is what customers praise most: 4 of 20 assessed reviews.',
     'Bathroom complaints are rising: 4 of 20 assessed reviews now, more often than in the 12 months before.',
     'Bathroom complaints are falling: 4 of 20 assessed reviews now, less often than in the 12 months before.',
     'Praise for Bathroom is rising: 4 of 20 assessed reviews now, more often than in the 12 months before.',

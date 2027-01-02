@@ -1294,7 +1294,7 @@ export const NeedsCheckCancelled = checkStory(
   async ({ canvasElement }) => {
     await clickCheck(canvasElement)
 
-    await expectToast('Publishing was cancelled.')
+    await expectToast('Publishing was canceled.')
     await waitFor(() =>
       expect(
         within(canvasElement).queryByRole('article', { name: AUTHOR_LABEL }),

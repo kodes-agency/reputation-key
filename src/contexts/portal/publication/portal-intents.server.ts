@@ -162,7 +162,7 @@ export const changePortalLanguages =
     ) {
       throw portalError(
         'publication_snapshot_unavailable',
-        'Additional guest locales must be unique and must not repeat the primary locale',
+        'Additional customer locales must be unique and must not repeat the primary locale',
       )
     }
     return commitPortalChange(deps, ctx, existing, {

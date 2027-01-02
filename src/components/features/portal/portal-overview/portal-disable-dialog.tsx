@@ -32,7 +32,7 @@ export function PortalDisableDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={`Disable the public page of ${portalName}?`}
-      description="Guests who scan its code or open its link will see that the page is unavailable. Its codes, draft and results stay as they are. To bring the page back, publish it again from Review & publish."
+      description="Customers who scan its code or open its link will see that the page is unavailable. Its codes, draft and results stay as they are. To bring the page back, publish it again from Review & publish."
       cancelLabel="Cancel"
       confirmLabel="Disable public page"
       pendingLabel="Disabling…"

@@ -33,9 +33,9 @@ describe('describeReviewLanguage', () => {
     expect(line.english).toBeNull()
   })
 
-  it('tags the fallback language', () => {
+  it('tags the main language', () => {
     expect(describeReviewLanguage(row({ locale: 'en', isFallback: true })).tag).toBe(
-      'Fallback',
+      'Main language',
     )
   })
 

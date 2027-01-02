@@ -1,4 +1,4 @@
-// "Changes guests will see": every change since the live version, in plain
+// "Changes customers will see": every change since the live version, in plain
 // words, each with who made it and when, and "Show" to bring it into view in
 // the phones. A portal that is not live has no list: nothing is public yet, so
 // the heading says what publishing does instead.
@@ -60,7 +60,7 @@ export function ReviewChanges({
         id="review-changes-heading"
         className="flex items-baseline gap-2 text-lg font-semibold"
       >
-        Changes guests will see
+        Changes customers will see
         {lines.length === 0 ? null : (
           <span className="text-sm font-normal text-muted-foreground">
             {lines.length}
@@ -145,11 +145,11 @@ function NotLive({ onSeeGuestPage }: Readonly<{ onSeeGuestPage: () => void }>) {
   return (
     <section aria-labelledby="review-changes-heading" className="space-y-2">
       <h2 id="review-changes-heading" className="text-lg font-semibold">
-        What guests will see
+        What customers will see
       </h2>
       <p className="text-sm text-muted-foreground">
-        Nothing is public yet. Publishing opens the guest page in the preview to guests
-        who use this portal’s code.
+        Nothing is public yet. Publishing opens the customer page in the preview to
+        customers who use this portal’s code.
       </p>
       {/* Beside the lists from `lg`; under them on a smaller screen. */}
       <Button
@@ -160,7 +160,7 @@ function NotLive({ onSeeGuestPage }: Readonly<{ onSeeGuestPage: () => void }>) {
         className="lg:hidden"
         onClick={onSeeGuestPage}
       >
-        See the guest page
+        See the customer page
       </Button>
     </section>
   )

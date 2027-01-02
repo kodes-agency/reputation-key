@@ -53,7 +53,7 @@ export function ImmersiveFooterView({
 /**
  * The footer as the admin's preview draws it: the same layout, but a picture. The
  * privacy link goes nowhere and "Got it" acknowledges nothing, so a manager
- * clicking through "Try as guest" neither leaves the editor nor sets the guest's
+ * clicking through "Try the page" neither leaves the editor nor sets the guest's
  * acknowledgement.
  */
 export function InertImmersiveFooterView({

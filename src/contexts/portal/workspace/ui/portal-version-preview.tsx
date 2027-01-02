@@ -1,7 +1,7 @@
 // The guest page of one published version, in the History's "View" dialog: the
 // real page the preview draws (slice 47a), fed by a verified snapshot of the
 // version chosen, in any of its languages and guest states. It is the editor
-// preview's body and stage with no source switch and no "Try as guest": a past
+// preview's body and stage with no source switch and no "Try the page": a past
 // version is looked at, not played. Reads one server function and writes nothing.
 
 import { useState } from 'react'
@@ -69,7 +69,7 @@ export function PortalVersionPreview({
   return (
     <section
       ref={ref}
-      aria-label={`Version ${version} as guests see it`}
+      aria-label={`Version ${version} as customers see it`}
       // An earlier design has no page, only a note: it wraps instead of
       // taking the width of one line from the words beside it.
       className={`flex min-w-0 flex-col items-center gap-3${

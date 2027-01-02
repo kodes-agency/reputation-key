@@ -55,7 +55,7 @@ export function PhotoTakedown({ onTakeDown, onDone, onBusyChange, disabled }: Pr
   return (
     <div role="group" aria-label="Take this photo down" className="min-w-0 space-y-2">
       <p className="text-sm text-muted-foreground break-words">
-        Guests stop seeing it everywhere, published pages included, and the file is
+        Customers stop seeing it everywhere, published pages included, and the file is
         deleted. This cannot be undone.
       </p>
       <div className="flex min-w-0 flex-wrap gap-2">

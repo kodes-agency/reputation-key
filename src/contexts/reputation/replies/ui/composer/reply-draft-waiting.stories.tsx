@@ -205,7 +205,12 @@ export const Slow: Story = {
         timeout: 12_000,
       },
     )
-    await userEvent.click(c.getByRole('button', { name: 'use a template' }))
+    const link = c.getByRole('button', { name: 'use a template' })
+    // The link reads as a word of its sentence.
+    expect(getComputedStyle(link).fontSize).toBe(
+      getComputedStyle(link.parentElement!).fontSize,
+    )
+    await userEvent.click(link)
     await within(document.body).findByRole('menu')
   },
 }

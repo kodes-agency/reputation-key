@@ -43,7 +43,7 @@ type Story = StoryObj<typeof meta>
 async function openTheQuestion(canvasElement: HTMLElement) {
   const canvas = within(canvasElement)
   await expect(canvas.findByText('Question 1 of 5')).resolves.toBeVisible()
-  await expect(canvas.getByText(/^Which names? should guests see/)).toBeVisible()
+  await expect(canvas.getByText(/^Which names? should customers see/)).toBeVisible()
   await next(canvasElement)
   await expect(canvas.getByText('How far back should your Inbox go?')).toBeVisible()
   await expect(canvas.getByRole('radio', { name: 'Last 30 days' })).toBeChecked()

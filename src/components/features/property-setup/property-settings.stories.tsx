@@ -314,8 +314,8 @@ export const AnalysisRunning: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    expect(canvas.getByText('Analysing')).toBeVisible()
-    expect(canvas.getByRole('progressbar', { name: 'Reviews analysed' })).toHaveAttribute(
+    expect(canvas.getByText('Analyzing')).toBeVisible()
+    expect(canvas.getByRole('progressbar', { name: 'Reviews analyzed' })).toHaveAttribute(
       'aria-valuenow',
       '38',
     )

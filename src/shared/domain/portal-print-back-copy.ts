@@ -12,7 +12,7 @@ import { PRINT_PIECE_FACTS, printTrimLabel } from './portal-print-share'
 export const PRINT_BACK_LABEL = 'Print a back page'
 
 export const PRINT_BACK_HELP =
-  'The logo and the property name on the back, for a holder guests see from both sides. No code on it.'
+  'The logo and the property name on the back, for a holder customers see from both sides. No code on it.'
 
 /** The side of the card the preview shows. */
 export type PrintSide = 'front' | 'back'

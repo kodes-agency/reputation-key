@@ -192,11 +192,11 @@ export function PortalEditor({ resources: loaded, requestedSection, guided }: Pr
 }
 
 const guide = [
-  ['look', 'Choose the layout, cover and colours guests will see.'],
+  ['look', 'Choose the layout, cover and colors customers will see.'],
   ['welcome', 'Check the name and welcome message.'],
-  ['rating', 'Check how guests can rate their visit and reach Google.'],
-  ['private-note', 'Check what guests can share directly with your team.'],
-  ['linktree', 'Add the links guests need, or continue without links.'],
+  ['rating', 'Check how customers can rate their visit and reach Google.'],
+  ['private-note', 'Check what customers can share directly with your team.'],
+  ['linktree', 'Add the links customers need, or continue without links.'],
   [
     'languages',
     'Check each language in the phone preview. When ready, choose Review & publish above.',

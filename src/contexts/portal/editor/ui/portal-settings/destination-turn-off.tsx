@@ -27,7 +27,7 @@ export function DestinationTurnOff({
         </ConfirmationTrigger>
       }
       title={`Turn off ${hostname}?`}
-      description="Links to it stop showing to guests on every portal at this property, and it cannot be approved again."
+      description="Links to it stop showing to customers on every portal at this property, and it cannot be approved again."
       cancelLabel="Keep it on"
       confirmLabel="Turn off site"
       pendingLabel="Turning off…"

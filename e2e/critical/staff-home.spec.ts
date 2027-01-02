@@ -63,7 +63,7 @@ test('a staff invitation, a guest scan, closed manager routes and removal', asyn
     add.getByRole('textbox', { name: 'Email', exact: true }).nth(1),
   ).toHaveValue(sam)
   // This Property has two published Portals, so nothing is preselected.
-  await add.getByRole('combobox', { name: 'Guests see the same page as' }).click()
+  await add.getByRole('combobox', { name: 'Customers see the same page as' }).click()
   await page.getByRole('option').first().click()
   await add.getByRole('button', { name: /^Add \d+ (?:person|people)$/u }).click()
   const result = page.getByRole('dialog', { name: '2 of 2 added', exact: true })
@@ -106,15 +106,15 @@ test('a staff invitation, a guest scan, closed manager routes and removal', asyn
       staffPage.getByRole('heading', { name: 'Before you start' }),
     ).toBeVisible()
     await expect(
-      staffPage.getByRole('img', { name: 'Code for guests to scan' }),
+      staffPage.getByRole('img', { name: 'Code for customers to scan' }),
     ).toHaveCount(0)
     await staffPage.getByRole('button', { name: 'Got it' }).click()
     const skip = staffPage.getByRole('button', { name: /^(?:Done|Not now)$/u })
-    const symbol = staffPage.getByRole('img', { name: 'Code for guests to scan' })
+    const symbol = staffPage.getByRole('img', { name: 'Code for customers to scan' })
     await expect(skip.or(symbol)).toBeVisible()
     if (await skip.isVisible()) await skip.click()
     await expect(
-      staffPage.getByRole('img', { name: 'Code for guests to scan' }),
+      staffPage.getByRole('img', { name: 'Code for customers to scan' }),
     ).toHaveAttribute('src', /^data:image\/png;base64,/u)
     await staffPage.reload()
     await expect(
@@ -158,8 +158,8 @@ test('a staff invitation, a guest scan, closed manager routes and removal', asyn
       { description: 'guest scan reaches own staff results' },
     )
     await expect(
-      staffPage.getByRole('region', { name: 'Are guests scanning your code?' }),
-    ).toContainText(`${before.scans + 1} guest`, { timeout: 45_000 })
+      staffPage.getByRole('region', { name: 'Are customers scanning your code?' }),
+    ).toContainText(`${before.scans + 1} customer`, { timeout: 45_000 })
     for (const path of ['/dashboard', '/inbox', `/properties/${seed.propertyId}`]) {
       await staffPage.goto(path)
       await expect(staffPage).toHaveURL(/\/my(?:\?|$)/u)
@@ -175,11 +175,13 @@ test('a staff invitation, a guest scan, closed manager routes and removal', asyn
     // The person's guest page takes over the other Portal's content and stays live,
     // at the same code.
     await page.getByRole('checkbox', { name: `Select ${name}` }).click()
-    await page.getByRole('combobox', { name: 'Guests see the same page as' }).click()
+    await page.getByRole('combobox', { name: 'Customers see the same page as' }).click()
     await page.getByRole('option').nth(1).click()
     await page.getByRole('button', { name: 'Update', exact: true }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Update' }).click()
-    await expect(page.getByText('1 guest page updated.')).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText('1 customer page updated.')).toBeVisible({
+      timeout: 30_000,
+    })
     await guest.goto(code.qr)
     await expect(guest.getByRole('radio').first()).toBeVisible()
     await page.getByRole('checkbox', { name: `Select ${name}` }).click()

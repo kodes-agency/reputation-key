@@ -85,7 +85,7 @@ describe('portalEditorNavItems', () => {
 
     expect(list.map((item) => item.key)).toEqual([...PORTAL_EDITOR_SECTIONS])
     expect([...new Set(list.map((item) => item.group))]).toEqual([
-      'Guest page',
+      'Customer page',
       'Management',
     ])
   })
@@ -94,7 +94,7 @@ describe('portalEditorNavItems', () => {
     const list = items(['look', 'welcome'])
 
     expect(list.map((item) => item.key)).toEqual(['look', 'welcome'])
-    expect(new Set(list.map((item) => item.group))).toEqual(new Set(['Guest page']))
+    expect(new Set(list.map((item) => item.group))).toEqual(new Set(['Customer page']))
   })
 
   it('links each section to the same route with its own ?section=', () => {
@@ -129,7 +129,7 @@ describe('PortalEditorNav', () => {
   it('prints the two group headings and names each list after its heading', () => {
     const html = render('welcome')
 
-    expect(html).toContain('>Guest page</p>')
+    expect(html).toContain('>Customer page</p>')
     expect(html).toContain('>Management</p>')
     expect(html.match(/<ul [^>]*aria-labelledby=/gu)).toHaveLength(2)
   })

@@ -168,7 +168,7 @@ export const NoWordingAdmin: Story = {
   play: async () => {
     const ui = within(await screen.findByRole('dialog'))
     await expect(
-      ui.getByText('First, what guests will read at this property'),
+      ui.getByText('First, what customers will read at this property'),
     ).toBeVisible()
     await expect(ui.getByRole('textbox', { name: 'Title' })).toHaveValue('Harbor Hotel')
   },

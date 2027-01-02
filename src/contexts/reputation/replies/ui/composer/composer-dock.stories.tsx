@@ -30,8 +30,8 @@ import type { ReactNode } from 'react'
 
 const REPLY_FIELD = 'Reply text'
 const NOTE_FIELD = 'Note text'
-const NOT_VISIBLE = 'Not visible to the guest'
-const NOTE_SURFACE_NAME = 'Internal note, not visible to the guest'
+const NOT_VISIBLE = 'Not visible to the customer'
+const NOTE_SURFACE_NAME = 'Internal note, not visible to the customer'
 const GUARANTEE = 'Nothing publishes until a manager approves it'
 const STATUSES: readonly ReplyAutosaveStatus[] = [
   'idle',
@@ -272,7 +272,7 @@ function expectReplySurfaceNeutral(canvasElement: HTMLElement): void {
 
 /**
  * Note mode says private three ways, none of them the amber alone (row 19 and
- * PR 3's measurement): a DASHED edge, the printed `Not visible to the guest`,
+ * PR 3's measurement): a DASHED edge, the printed `Not visible to the customer`,
  * and the note surface's accessible name. And the only lock is the tab's.
  */
 function expectNoteSurfacePrivate(canvasElement: HTMLElement): void {
@@ -401,7 +401,7 @@ export const NoteModeIsPrivateAt720: Story = {
 }
 
 /**
- * Row 19 at the phone's width — and `Not visible to the guest` still printed.
+ * Row 19 at the phone's width — and `Not visible to the customer` still printed.
  * The plan scoped the sentence to the desktop on the belief that the amber
  * carries it on a phone; PR 3 measured the amber edge at 1.47:1, and nothing
  * else visible on the phone's note dock says the guest will not see it.

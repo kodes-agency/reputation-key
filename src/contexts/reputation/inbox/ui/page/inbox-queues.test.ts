@@ -149,7 +149,7 @@ describe('empty states', () => {
     const copy = inboxEmptyCopy('feedback', false)
 
     expect(copy.title).toBe('No feedback to handle')
-    expect(copy.description).toMatch(/private note from your guest page/)
+    expect(copy.description).toMatch(/private note from your customer page/)
   })
 
   it('speaks of open reviews, not of replies, when the reply row is "Open"', () => {

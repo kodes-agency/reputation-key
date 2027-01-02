@@ -584,7 +584,7 @@ test.describe('Critical workflow: Inbox handling cycle journeys', () => {
     await page.goto(`/inbox?queue=handled&itemId=${withdrawn.inboxItemId}`)
     await expect(
       page.getByText(
-        'This feedback was withdrawn by the guest. No manager outcome was recorded.',
+        'This feedback was withdrawn by the customer. No manager outcome was recorded.',
       ),
     ).toBeVisible({ timeout: 15_000 })
     await expect(page.getByRole('button', { name: 'Mark as handled' })).toHaveCount(0)

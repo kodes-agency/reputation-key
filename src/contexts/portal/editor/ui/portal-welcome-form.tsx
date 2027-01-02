@@ -60,7 +60,7 @@ export function PortalWelcomeForm({
                 ? undefined
                 : propertyHasName
                   ? 'Your team sees it in lists and menus.'
-                  : 'Your team sees it in lists and menus. Until the property has a public name, guests read it in large type too.'
+                  : 'Your team sees it in lists and menus. Until the property has a public name, customers read it in large type too.'
             }
           />
         )}

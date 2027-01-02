@@ -508,7 +508,7 @@ export const EmptyFeedbackQueue: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(await canvas.findByText('No feedback to handle')).toBeVisible()
-    await expect(canvas.getByText(/private note from your guest page/)).toBeVisible()
+    await expect(canvas.getByText(/private note from your customer page/)).toBeVisible()
     const setup = await canvas.findByRole('link', { name: 'Set up a feedback page' })
     // No Property is chosen here, so the organization's Portals page opens and
     // asks which Property the new page is for.

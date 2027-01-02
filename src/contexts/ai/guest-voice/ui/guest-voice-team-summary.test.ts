@@ -101,7 +101,7 @@ describe('team summary', () => {
         'Customer voice · Oct 1 to Oct 30, 2026',
         '10 of 12 comments assessed · 2 pending',
         '1 star-only rating without a comment',
-        `What guests praised: ${LABEL.cleanliness} — 3 reviews; ${LABEL.staff_service} — 5 reviews.`,
+        `What customers praised: ${LABEL.cleanliness} — 3 reviews; ${LABEL.staff_service} — 5 reviews.`,
         `What to work on: ${LABEL.cleanliness} — 4 reviews; ${LABEL.price_billing} — 1 review.`,
         'Serious reports: 9 reviews in 2 groups.',
         'Figures can change while comments are still being assessed.',

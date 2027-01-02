@@ -122,7 +122,7 @@ export function NoteMessage({ note, currentUserId }: NoteProps): ReactNode {
 
   return (
     <article
-      aria-label={`Internal note from ${author}, not visible to the guest`}
+      aria-label={`Internal note from ${author}, not visible to the customer`}
       className="min-w-0 rounded-lg border border-dashed border-warn-line bg-warn-muted px-4 py-3"
     >
       <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs">

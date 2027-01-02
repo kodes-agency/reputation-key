@@ -58,9 +58,9 @@ describe('summarizeChanges', () => {
   })
 
   it('says plainly that a version changed nothing guests see', () => {
-    expect(phraseText(summarizeChanges([]))).toBe('nothing changed on the guest page')
+    expect(phraseText(summarizeChanges([]))).toBe('nothing changed on the customer page')
     expect(phraseText(summarizeChanges([], { capitalised: true }))).toBe(
-      'Nothing changed on the guest page',
+      'Nothing changed on the customer page',
     )
   })
 
@@ -79,16 +79,25 @@ describe('summarizeChanges', () => {
     )
     expect(words({ kind: 'links_reordered' })).toBe('reordered the tiles')
     expect(words({ kind: 'linktree_switched', enabled: false })).toBe(
-      'turned the Linktree off',
+      'turned customer links off',
+    )
+    expect(words({ kind: 'linktree_switched', enabled: true })).toBe(
+      'turned customer links on',
+    )
+    expect(
+      words({ kind: 'wording_changed', field: 'linktree_title', locale: 'es' }),
+    ).toBe('reworded the Spanish customer links title')
+    expect(words({ kind: 'look_changed', facets: ['wordmark'] })).toBe(
+      'changed the short name',
     )
     expect(words({ kind: 'wording_changed', field: 'title', locale: 'es' })).toBe(
       'reworded the Spanish title',
     )
     expect(words({ kind: 'look_changed', facets: ['colours', 'photo'] })).toBe(
-      'changed the colours and photo',
+      'changed the colors and photo',
     )
     expect(words({ kind: 'design_changed', to: 'immersive' })).toBe(
-      'moved to the new guest page design',
+      'moved to the new customer page design',
     )
     expect(words({ kind: 'feedback_threshold_changed', from: 3, to: 4 })).toBe(
       'changed the private feedback threshold to 4',

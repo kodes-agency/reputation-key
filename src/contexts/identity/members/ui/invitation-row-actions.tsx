@@ -84,7 +84,7 @@ export function InvitationRowActions({
           description="The invitation link will no longer work. You can always send a new invitation later."
           cancelLabel="Keep invitation"
           confirmLabel="Cancel invitation"
-          pendingLabel="Cancelling…"
+          pendingLabel="Canceling…"
           onConfirm={() => cancelAction({ data: { invitationId } }).catch(onFailure)}
         />
       ) : null}

@@ -58,7 +58,7 @@ export const IMPACT_FIELD_LABEL: Readonly<Record<ScenarioField | 'split', string
   length: 'Length',
   variety: 'Varied wording',
   emojiMode: 'Emoji',
-  useFirstName: 'Guest’s first name',
+  useFirstName: 'Customer’s first name',
   namePlacement: 'Where the name goes',
   greeting: 'Greeting',
   contact: 'Contact',

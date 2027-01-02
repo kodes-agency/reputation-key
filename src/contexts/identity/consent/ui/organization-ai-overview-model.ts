@@ -69,9 +69,9 @@ export function analysisSummary(progress: ReviewAnalysisProgress | undefined): s
   if (progress === undefined) return '…'
   if (progress.status === 'disabled') return 'Analysis off'
   if (progress.status === 'needs_attention') return 'Analysis needs attention'
-  if (progress.status === 'caught_up') return `${progress.analysed} analysed`
+  if (progress.status === 'caught_up') return `${progress.analysed} analyzed`
   const waiting = progress.queued + progress.inProgress
-  return `${progress.analysed} analysed · ${waiting} to go`
+  return `${progress.analysed} analyzed · ${waiting} to go`
 }
 
 /** A paused Property needs a practical next step, never a new consent ceremony. */

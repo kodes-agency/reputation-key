@@ -140,15 +140,16 @@ function RowSignal({ signal }: Readonly<{ signal: string }>) {
   const tone = inboxRowSignalTone(signal)
   const Icon = tone?.Icon
   return (
-    <span className={cn('mr-1.5 font-medium', tone?.ink ?? 'text-foreground')}>
+    <span className={cn('font-medium', tone?.ink ?? 'text-foreground')}>
       {Icon && <Icon className="mr-0.5 inline size-3" aria-hidden="true" />}
-      {signal} ·
+      {/* The dot has one space on each side, so the words that follow can wrap after it. */}
+      {signal} ·{' '}
     </span>
   )
 }
 
 function RowSummary({ view }: Readonly<{ view: RowView }>) {
-  // The fallback copy ("Rating only — …", "Review text is not available") prints
+  // The fallback copy ("Rating only", "Review text is not available") prints
   // in the summary's own ink. It used to be dimmed to 70% of it, which read 2.9 to
   // 3.2:1 in the light theme and under 4.5:1 in the dark on every row fill.
   return (

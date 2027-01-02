@@ -48,7 +48,7 @@ describe('workspaceStatusProblem — what stops guests opening a live portal', (
       fix: null,
     })
     expect(problem({ hasLiveVersion: false, token: NO_CODE })).toEqual({
-      text: 'no version guests can open',
+      text: 'no version customers can open',
       fix: 'review',
     })
   })

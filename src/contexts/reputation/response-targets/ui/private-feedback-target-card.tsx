@@ -83,8 +83,8 @@ function PrivateFeedbackTargetFormCard({
         <CardHeader>
           <CardTitle as="h2">Private feedback handling target</CardTitle>
           <CardDescription>
-            Use the Organization target or save a different target for new handling cycles
-            at this Property. Existing cycles keep their original target.
+            Use the Organization target, or set a different one for this Property.
+            Feedback already open keeps its current target.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

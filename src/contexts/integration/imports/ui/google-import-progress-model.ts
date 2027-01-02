@@ -14,7 +14,7 @@ const ITEM_STATUS_MESSAGES: Record<GbpImportItemStatus, string> = {
   relinked: 'Existing property linked',
   already_exists: 'Property already exists',
   failed: 'Import failed',
-  cancelled: 'Import cancelled',
+  cancelled: 'Import canceled',
 }
 
 const OUTCOME_MESSAGES: Record<ImportOutcomeCode, string> = {
@@ -28,7 +28,7 @@ const OUTCOME_MESSAGES: Record<ImportOutcomeCode, string> = {
   reconnect_required:
     'Google access was lost during import. Reconnect if needed, then import again.',
   authorization_changed: 'Import stopped because access changed.',
-  user_cancelled: 'Import cancelled.',
+  user_cancelled: 'Import canceled.',
   policy_disabled: 'Import stopped because this feature is unavailable.',
   organization_suspended: 'Import stopped because the organization is suspended.',
   property_suspended: 'Import stopped because the property is suspended.',
@@ -48,13 +48,17 @@ const PROFILE_FIELD_MESSAGES: Record<ImportProfileField, string> = {
     'The country was rejected. Choose a valid country and import this location again.',
 }
 
-const PARENT_MESSAGES: Record<ImportParentStatus, string> = {
+/** How the import reads to the person: the server's status, or one they stopped. */
+export type ImportStanding = ImportParentStatus | 'stopped'
+
+const PARENT_MESSAGES: Record<ImportStanding, string> = {
   queued: 'Import queued',
   processing: 'Import in progress',
   completed: 'Import complete',
   completed_with_issues: 'Import complete with issues',
   failed: 'Import failed',
-  cancelled: 'Import cancelled',
+  cancelled: 'Import canceled',
+  stopped: 'Import stopped',
 }
 
 export function importItemMessage(
@@ -79,7 +83,7 @@ export function importItemNeedsReimport(
   return item.outcomeCode === 'tenant_profile_invalid'
 }
 
-export function parentStatusMessage(status: ImportParentStatus): string {
+export function parentStatusMessage(status: ImportStanding): string {
   return PARENT_MESSAGES[status]
 }
 
@@ -151,4 +155,12 @@ export function importedPropertiesForAi(
       ? []
       : [{ propertyId: item.propertyId, propertyName: item.propertyName }],
   )
+}
+
+/** Issues that are only the person's own cancel are no warning: they stopped it. */
+export function importStanding(progress: ImportProgressDto): ImportStanding {
+  const { issues, cancelled } = importProgressSummary(progress)
+  return progress.status === 'completed_with_issues' && cancelled > 0 && issues === 0
+    ? 'stopped'
+    : progress.status
 }

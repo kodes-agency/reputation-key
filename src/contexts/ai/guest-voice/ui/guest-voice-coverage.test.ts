@@ -33,7 +33,7 @@ import {
 // The journeys' own patterns (e2e/critical/workflows/guest-voice-coverage.spec.ts): a
 // state must explain itself and never read as another one.
 const EMPTY_WORDS =
-  /no (guest )?(reviews|comments)[^.\n]*(this|the|that) (period|range|time)/iu
+  /no (customer )?(reviews|comments)[^.\n]*(this|the|that) (period|range|time)/iu
 const STAR_ONLY_WORDS =
   /\b4\b[^.\n]*(ratings?|stars?)[^.\n]*(without|no|with no) (words|text|comments?)/iu
 const ALL_CLEAR =

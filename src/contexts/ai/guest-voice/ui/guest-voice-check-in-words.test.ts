@@ -97,10 +97,10 @@ describe('friendly check-in answers', () => {
     expect(remainingSeriousText({ groupCount: 3, reviewCount: 5 })).toBe(
       '3 more groups · 5 reports',
     )
-    expect(otherConcernsLabel(1)).toBe('1 other concern guests raised')
-    expect(otherConcernsLabel(5)).toBe('5 other concerns guests raised')
-    expect(morePraiseLabel(1)).toBe('1 more thing guests love')
-    expect(morePraiseLabel(4)).toBe('4 more things guests love')
+    expect(otherConcernsLabel(1)).toBe('1 other concern customers raised')
+    expect(otherConcernsLabel(5)).toBe('5 other concerns customers raised')
+    expect(morePraiseLabel(1)).toBe('1 more thing customers love')
+    expect(morePraiseLabel(4)).toBe('4 more things customers love')
   })
   it('gives an all-clear for zero reports only when every selected comment is assessed', () => {
     expect(seriousNoneText({ coverage: coverage(12, 0, 0), window: '365d' })).toBe(

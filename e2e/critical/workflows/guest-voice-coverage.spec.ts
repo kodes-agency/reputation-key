@@ -59,7 +59,7 @@ function seriousReport(position: number): (typeof SERIOUS_REPORTS)[number] {
  * be assessed, and a read that failed are four different answers.
  */
 const EXPLANATION = {
-  empty: /no (guest )?(reviews|comments)[^.\n]*(this|the|that) (period|range|time)/iu,
+  empty: /no (customer )?(reviews|comments)[^.\n]*(this|the|that) (period|range|time)/iu,
   pending: /[1-9]\d* pending/u,
   unavailable: /[1-9]\d* unavailable/u,
   failed: /(couldn.t|could not|can.t|cannot) (be )?(load|read)/iu,
@@ -69,10 +69,10 @@ type Explanation = keyof typeof EXPLANATION
 /** An all-clear, a progress claim or a change claim: none may rest on missing comments. */
 const ALL_CLEAR =
   /all clear|nothing (urgent|to worry)|no (problems|issues|concerns) (found|reported)/iu
-const IN_PROGRESS = /provisional|processing|still (reading|working|analys)/iu
+const IN_PROGRESS = /provisional|processing|still (reading|working|analy[sz])/iu
 const CHANGE_CLAIM = /(happier|less happy|better|worse) than|[+−]\d+(\.\d+)?\s?★/u
 const PRAISE =
-  /doing well|what guests (like|liked|love)|guests (like|liked|love|praised)|praise/iu
+  /doing well|what customers (like|liked|love)|customers (like|liked|love|praised)|praise/iu
 
 const NO_EXAMPLE_WORDS = [
   'Rowan Ashdown at the desk said the air conditioning was fine; it was not',
@@ -413,7 +413,7 @@ test.describe('Critical workflow: Guest voice counts and missing results', () =>
       },
     )
     await expect(
-      detail.getByText(/\b1\b[^.\n]*\b(report|review|guest)\b/iu).first(),
+      detail.getByText(/\b1\b[^.\n]*\b(report|review|customer)\b/iu).first(),
     ).toBeVisible()
     await expect(
       detail.locator(`a[href*="${seriousItems.get(eleventh.index)}"]`).first(),
@@ -425,7 +425,7 @@ test.describe('Critical workflow: Guest voice counts and missing results', () =>
     const first = seriousReport(0)
     await groups.first().click()
     await expect(
-      detail.getByText(/\b2\b[^.\n]*\b(reports|reviews|guests)\b/iu).first(),
+      detail.getByText(/\b2\b[^.\n]*\b(reports|reviews|customers)\b/iu).first(),
     ).toBeVisible({
       timeout: 20_000,
     })

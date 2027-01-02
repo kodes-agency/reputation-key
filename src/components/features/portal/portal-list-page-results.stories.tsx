@@ -109,7 +109,7 @@ export const ScansLabelInLine390: Story = {
     await expect(pad.height).toBe('44px')
     await userEvent.click(scans)
     await expect(
-      await screen.findByText(/counted once per guest in 24 hours/),
+      await screen.findByText(/counted once per customer in 24 hours/),
     ).toBeVisible()
   },
 }
@@ -244,7 +244,7 @@ export const QualifiedScansIsExplained: Story = {
     const table = within(canvas.getByRole('table', { name: /portals at avela resort/i }))
     await userEvent.click(table.getByRole('button', { name: 'What scans means' }))
     await expect(
-      await screen.findByText(/counted once per guest in 24 hours/),
+      await screen.findByText(/counted once per customer in 24 hours/),
     ).toBeVisible()
     await userEvent.keyboard('{Escape}')
     const strip = within(canvas.getByLabelText('Portal results'))

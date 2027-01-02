@@ -52,7 +52,7 @@ export const Default: Story = {
     const canvas = within(canvasElement)
     for (const name of [
       'Photo',
-      'Colours',
+      'Colors',
       'Name and logo',
       'Languages offered by default',
     ]) {
@@ -68,13 +68,13 @@ export const Default: Story = {
       4,
     )
     await expect(canvas.getByLabelText('Accent')).toHaveValue('#EAD6A8')
-    await expect(canvas.getByLabelText('Wordmark')).toHaveValue('AVELA')
+    await expect(canvas.getByLabelText('Short name at the top')).toHaveValue('AVELA')
     await expect(canvas.getByText('5 live · 1 draft')).toBeVisible()
     await expect(canvas.getByText('5 live portals use this look')).toBeVisible()
     // A second portal is enough for the page to tell that a portal can have its own look.
     await expect(
       canvas.getByText(
-        'The look every portal at Avela Resort starts with. Portals can use their own layout, photo, colours, branding or rating question.',
+        'The look every portal at Avela Resort starts with. Portals can use their own layout, photo, colors, branding or rating question.',
       ),
     ).toBeVisible()
     expect(
@@ -85,7 +85,7 @@ export const Default: Story = {
     // The page, drawn from the first live portal's draft, in the draft colours.
     const phone = await canvas.findByRole(
       'region',
-      { name: 'Preview of the guest page: Reception, arrival' },
+      { name: 'Preview of the customer page: Reception, arrival' },
       WAIT,
     )
     await waitFor(
@@ -207,7 +207,7 @@ export const DefaultPaletteSavesAWordmark: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
     await expectAccentTooDark(canvas)
-    await userEvent.type(canvas.getByLabelText('Wordmark'), 'AVELA')
+    await userEvent.type(canvas.getByLabelText('Short name at the top'), 'AVELA')
     await waitFor(
       () =>
         expect(args.saveLook).toHaveBeenCalledWith({
@@ -233,7 +233,7 @@ export const CustomStartsFromAReadableField: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('radio', { name: 'Custom' }))
-    await expect(canvas.getByLabelText('Background colour')).not.toHaveValue('#FFFFFF')
+    await expect(canvas.getByLabelText('Background color')).not.toHaveValue('#FFFFFF')
     await expect(canvas.queryByText(/can’t be read on this background/)).toBeNull()
     await waitFor(
       () =>
@@ -250,7 +250,7 @@ export const CustomBackground: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('radio', { name: 'Custom' }))
-    const field = canvas.getByLabelText('Background colour')
+    const field = canvas.getByLabelText('Background color')
     await userEvent.clear(field)
     await userEvent.type(field, '#1B1410')
     await waitFor(
@@ -270,14 +270,19 @@ export const CustomBackground: Story = {
 export const WordmarkClearsAndIsBounded: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
-    const wordmark = canvas.getByLabelText('Wordmark')
+    const wordmark = canvas.getByLabelText('Short name at the top')
     await userEvent.type(wordmark, 'X'.repeat(30))
     await expect(canvas.getByText('At most 24 characters')).toBeVisible()
     // Coming back to the field reads why it is refused, not only the alert that appeared.
     await expect(wordmark).toHaveAccessibleDescription('At most 24 characters')
     await expect(
-      (await canvas.findAllByText(/Not saved · The wordmark can be at most 24/, {}, WAIT))
-        .length,
+      (
+        await canvas.findAllByText(
+          /Not saved · The short name can be at most 24/,
+          {},
+          WAIT,
+        )
+      ).length,
     ).toBeGreaterThan(0)
     await expect(args.saveLook).not.toHaveBeenCalled()
     await userEvent.clear(wordmark)
@@ -295,7 +300,7 @@ export const WordmarkClearsAndIsBounded: Story = {
 export const PreviewWithoutAPhoto: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await canvas.findByRole('region', { name: /Preview of the guest page/ }, WAIT)
+    await canvas.findByRole('region', { name: /Preview of the customer page/ }, WAIT)
     await expect(canvas.getByRole('radio', { name: 'With photo' })).toBeChecked()
     await userEvent.click(canvas.getByRole('button', { name: 'Preview without a photo' }))
     await expect(canvas.getByRole('radio', { name: 'Without photo' })).toBeChecked()
@@ -310,7 +315,7 @@ export const ChoosingAPortalToPreview: Story = {
     await expect(
       await canvas.findByRole(
         'region',
-        { name: 'Preview of the guest page: Pool bar, arrival' },
+        { name: 'Preview of the customer page: Pool bar, arrival' },
         WAIT,
       ),
     ).toBeVisible()
@@ -321,19 +326,22 @@ export const ChoosingAPortalToPreview: Story = {
   },
 }
 
-/** A language that only one is left of cannot be removed; another can become the fallback. */
+/** A language that only one is left of cannot be removed; another can become the main language. */
 export const DefaultLanguages: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
     const list = within(canvas.getByRole('list', { name: 'Default languages' }))
-    await expect(list.getByText('Fallback')).toBeVisible()
+    await expect(list.getByText('Main language')).toBeVisible()
+    await expect(
+      canvas.getByText(/^English is the main language\. Each portal can add/),
+    ).toBeVisible()
     // On a phone both controls are tap targets, not small marks side by side.
     const undersized = (await phoneTargetFindings(canvasElement.ownerDocument)).filter(
-      (finding) => /Make Bulgarian the fallback|Remove Bulgarian/.test(finding),
+      (finding) => /Make Bulgarian the main language|Remove Bulgarian/.test(finding),
     )
     expect(undersized).toEqual([])
     await userEvent.click(
-      list.getByRole('button', { name: 'Make Bulgarian the fallback' }),
+      list.getByRole('button', { name: 'Make Bulgarian the main language' }),
     )
     await waitFor(
       () =>
@@ -386,7 +394,7 @@ export const PortalsWithTheirOwnLook: Story = {
     const canvas = within(canvasElement)
     await expect(
       canvas.getByText(
-        'The look every portal at Avela Resort starts with. Portals can use their own layout, photo, colours, branding or rating question.',
+        'The look every portal at Avela Resort starts with. Portals can use their own layout, photo, colors, branding or rating question.',
       ),
     ).toBeVisible()
     await expect(
@@ -395,14 +403,14 @@ export const PortalsWithTheirOwnLook: Story = {
     await expect(canvas.getByText('5 live · 1 draft')).toBeVisible()
     await expect(
       canvas.getByText(
-        '5 live portals use this look · 5 portals have their own layout, photo, colours, name and logo or rating question',
+        '5 live portals use this look · 5 portals have their own layout, photo, colors, name and logo or rating question',
       ),
     ).toBeVisible()
 
     // Text chips name the parts a portal has of its own; there are no thumbnails.
     const spa = within(canvas.getByRole('button', { name: /Spa & thermal pools/ }))
     await expect(spa.getByText('Own photo')).toBeVisible()
-    await expect(spa.getByText('Own colours')).toBeVisible()
+    await expect(spa.getByText('Own colors')).toBeVisible()
     expect(spa.queryByText('Own name and logo')).toBeNull()
     const reception = within(canvas.getByRole('button', { name: /Reception/ }))
     expect(reception.queryByText(/^Own /)).toBeNull()
@@ -426,7 +434,7 @@ export const PortalsWithTheirOwnLook: Story = {
     await expect(
       await canvas.findByRole(
         'region',
-        { name: 'Preview of the guest page: Reception, arrival' },
+        { name: 'Preview of the customer page: Reception, arrival' },
         WAIT,
       ),
     ).toBeVisible()
@@ -444,7 +452,7 @@ export const APortalsOwnPhotoIsNotThePropertys: Story = {
     await expect(
       await canvas.findByRole(
         'region',
-        { name: 'Preview of the guest page: Spa & thermal pools, arrival' },
+        { name: 'Preview of the customer page: Spa & thermal pools, arrival' },
         WAIT,
       ),
     ).toBeVisible()
@@ -518,7 +526,7 @@ export const ReadOnly: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.getByText(/An account admin manages the look/)).toBeVisible()
     await expect(canvas.getByLabelText('Accent')).toBeDisabled()
-    await expect(canvas.getByLabelText('Wordmark')).toBeDisabled()
+    await expect(canvas.getByLabelText('Short name at the top')).toBeDisabled()
     await expect(canvas.queryByRole('button', { name: 'Add language' })).toBeNull()
   },
 }
@@ -681,7 +689,7 @@ export const GoogleFirstLayouts: Story = {
     const picker = canvas.getByRole('radiogroup', { name: 'Page layout' })
     const phone = await canvas.findByRole(
       'region',
-      { name: 'Preview of the guest page: Reception, Google review' },
+      { name: 'Preview of the customer page: Reception, Google review' },
       WAIT,
     )
     for (const layout of PORTAL_LAYOUTS) {
@@ -710,7 +718,7 @@ export const GoogleFirstWithoutDestination: Story = {
     const picker = canvas.getByRole('radiogroup', { name: 'Page layout' })
     const phone = await canvas.findByRole(
       'region',
-      { name: 'Preview of the guest page: Reception, arrival' },
+      { name: 'Preview of the customer page: Reception, arrival' },
       WAIT,
     )
     await waitFor(() => {

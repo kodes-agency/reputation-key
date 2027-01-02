@@ -80,17 +80,17 @@ export function PortalPrivateNoteForm({
             {(field) => (
               <SettingSwitchRow
                 id="edit-skip-private-rating"
-                label="How guests reach Google"
+                label="How customers reach Google"
                 layout="choices"
                 choices={{
                   off: {
                     label: 'Start with a private rating',
-                    description: 'Then offer a Google review to every guest.',
+                    description: 'Then offer a Google review to every customer.',
                     icon: <Star className="size-4" />,
                   },
                   on: {
                     label: 'Go straight to the Google button',
-                    description: 'Guests skip private ratings and notes.',
+                    description: 'Customers skip private ratings and notes.',
                     icon: <ArrowUpRight className="size-4" />,
                   },
                 }}
@@ -117,7 +117,7 @@ export function PortalPrivateNoteForm({
                 invalid={!field.state.meta.isValid}
                 errors={field.state.meta.errors}
                 disabled={disabled}
-                description="Guests who rate this low are offered a private note to the team. Every guest is still offered a Google review."
+                description="Customers who rate this low are offered a private note to the team. Every customer is still offered a Google review."
               />
             )}
           </form.Field>

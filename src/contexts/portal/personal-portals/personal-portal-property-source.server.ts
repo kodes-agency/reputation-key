@@ -73,12 +73,12 @@ export function assertPersonalPublicationReady(
   if (blocker.code === 'primary_text_missing')
     throw portalError(
       'guest_wording_missing',
-      'Write this property’s guest title and description before adding staff.',
+      'Write this property’s customer title and description before adding staff.',
     )
   if (blocker.code === 'language_pack_missing')
     throw portalError(
       'language_pack_missing',
-      'This guest language is unavailable. Ask an account admin to choose another language.',
+      'This customer language is unavailable. Ask an account admin to choose another language.',
     )
   throw portalError(
     'time_zone_invalid',

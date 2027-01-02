@@ -51,7 +51,7 @@ const PROBLEMS: Readonly<Record<string, string>> = {
   already_invited:
     "This address already has an open invitation. Add them here once they've accepted.",
   cannot_add: "This email can't be added.",
-  other_organization: 'This email belongs to another organisation.',
+  other_organization: 'This email belongs to another organization.',
   source_archived: 'This portal is archived. Pick another portal.',
   brand_profile_missing:
     'This property has no public name yet. Set it in Property settings, or pick a portal to copy.',
@@ -61,14 +61,14 @@ const PROBLEMS: Readonly<Record<string, string>> = {
     'Codes cannot be recovered yet. Ask your account admin to set up code recovery.',
   rate_limited: INVITATION_BUDGET_MESSAGE,
   guest_wording_missing:
-    'Write this property’s guest title and description before adding staff.',
+    'Write this property’s customer title and description before adding staff.',
   language_pack_missing:
-    'This guest language is unavailable. Ask an account admin to choose another language.',
+    'This customer language is unavailable. Ask an account admin to choose another language.',
   time_zone_invalid: 'Set a valid time zone in Property settings before adding staff.',
   publication_snapshot_unavailable:
-    'The guest page could not go live. Check its wording and languages, then try again.',
+    'The customer page could not go live. Check its wording and languages, then try again.',
   primary_text_missing:
-    'The guest page needs a title and description in its primary language.',
+    'The customer page needs a title and description in its main language.',
   responsible_manager_ineligible:
     'Choose a responsible manager who can work at this property.',
   google_review_destination_unavailable:
@@ -90,8 +90,8 @@ const PROBLEMS: Readonly<Record<string, string>> = {
     'Review and publish the personal portal before retrying setup.',
   slug_taken: 'The code address was taken during setup. Try again.',
   personal_portal_name_private:
-    'Remove this person’s name from the guest wording before trying again.',
-  locale_not_offered: 'Choose a guest language that is available.',
+    'Remove this person’s name from the customer wording before trying again.',
+  locale_not_offered: 'Choose a customer language that is available.',
   participation_not_found: 'This staff participation has ended. Refresh Staff.',
   removal_incomplete: 'Removal did not finish. Try again to stop this code.',
   invitation_delivery_failed: "The invitation email couldn't be sent.",

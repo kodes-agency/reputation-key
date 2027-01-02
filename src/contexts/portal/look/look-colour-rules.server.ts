@@ -30,7 +30,7 @@ function assertReadableLook(
   }>,
 ): void {
   const readout = readLookContrast(colours)
-  if (readout === null) throw portalError(INVALID_LOOK, 'Choose valid colours')
+  if (readout === null) throw portalError(INVALID_LOOK, 'Choose valid colors')
   if (!readout.smallText.isReadable) {
     throw portalError(INVALID_LOOK, 'Page text cannot be read on this background')
   }

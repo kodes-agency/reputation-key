@@ -190,25 +190,25 @@ export function todoBand(detail: Detail): BandWords {
     return {
       ...flag,
       title: WEEK_ROWS_TITLE,
-      answer: 'Fix what guests complain about',
+      answer: 'Fix what customers complain about',
       hint: PLAN_POLICY_LINE,
     }
   }
   if (detail.status === 'below_pace') {
-    return { ...flag, title: WEEK_ROWS_TITLE, answer: 'Ask more guests', hint: week }
+    return { ...flag, title: WEEK_ROWS_TITLE, answer: 'Ask more customers', hint: week }
   }
   if (detail.justSet || detail.status === 'getting_started') {
     return {
       ...flag,
       title: WEEK_ROWS_TITLE,
-      answer: 'Start asking every guest',
+      answer: 'Start asking every customer',
       hint: week,
     }
   }
   return {
     ...flag,
     title: WEEK_ROWS_TITLE,
-    answer: 'Keep asking every guest',
+    answer: 'Keep asking every customer',
     hint: week,
   }
 }
@@ -232,7 +232,7 @@ export function keepBand(detail: Detail, context: BandContext): BandWords {
       title,
       icon: 'down',
       answer: `Not right now. Google shows ${ratingText(shows)}`,
-      hint: `You’re keeping ${target}. Asking every guest, not only the ones who would write anyway, and better stays are what move this number.`,
+      hint: `You’re keeping ${target}. Asking every customer, not only the ones who would write anyway, and better stays are what move this number.`,
       tone: 'warn',
     }
   }

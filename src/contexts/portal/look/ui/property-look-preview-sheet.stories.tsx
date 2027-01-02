@@ -14,7 +14,7 @@ import { PropertyLookPage } from './property-look-page'
 import { propertyLookPageArgs } from './property-look-page-fixtures'
 
 const WAIT = { timeout: 5000 }
-const PREVIEW_REGION = /Preview of the guest page/
+const PREVIEW_REGION = /Preview of the customer page/
 
 const meta = {
   title: 'Portal/PropertyLook/PropertyLookPreviewSheet',
@@ -101,7 +101,7 @@ export const OpensFromAPortalInTheList: Story = {
     await expect(
       await sheet.findByRole(
         'region',
-        { name: 'Preview of the guest page: Pool bar, arrival' },
+        { name: 'Preview of the customer page: Pool bar, arrival' },
         WAIT,
       ),
     ).toBeVisible()

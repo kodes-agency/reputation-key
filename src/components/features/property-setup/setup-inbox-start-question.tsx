@@ -52,7 +52,7 @@ function InboxStartOverride({
           aria-label={`Inbox start for ${property.propertyName}`}
           className="w-full"
         >
-          <SelectValue />
+          <SelectValue>{INBOX_HISTORY_LABEL[value]}</SelectValue>
         </SelectTrigger>
         <SelectContent>
           {INBOX_HISTORY_CHOICES.map((choice) => (

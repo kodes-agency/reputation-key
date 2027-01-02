@@ -23,11 +23,11 @@ const kpis = data.kpis
 
 describe('Are guests using it?', () => {
   it.each([
-    [1, '1 guest scanned the code'],
-    [3, '3 guests scanned the code'],
-    [9, '9 guests scanned the code'],
-    [10, 'Yes, 10 guests scanned the code'],
-    [412, 'Yes, 412 guests scanned the code'],
+    [1, '1 customer scanned the code'],
+    [3, '3 customers scanned the code'],
+    [9, '9 customers scanned the code'],
+    [10, 'Yes, 10 customers scanned the code'],
+    [412, 'Yes, 412 customers scanned the code'],
   ])('%i scans', (n, answer) =>
     expect(read({ kpis: { ...kpis, scans: resultsCount(n, null) } }).using.answer).toBe(
       answer,
@@ -67,7 +67,7 @@ describe('Are guests using it?', () => {
         kpis: { ...kpis, scans: resultsCount(1, null) },
         scanPatterns: { channels: { qr: 0, nfc: 1 }, busiest: null },
       }).using.answer,
-    ).toBe('1 guest tapped the NFC tag'))
+    ).toBe('1 customer tapped the NFC tag'))
   it.each([
     [0, 'neutral'],
     [5, 'warn'],
@@ -82,7 +82,7 @@ describe('Are guests using it?', () => {
           scans: resultsCount(0, prior),
         },
       }).using,
-    ).toMatchObject({ answer: 'No guests scanned in these days', tone }),
+    ).toMatchObject({ answer: 'No customers scanned in these days', tone }),
   )
   it('does not call an uncounted code zero', () =>
     expect(
@@ -101,8 +101,8 @@ describe('Are guests using it?', () => {
 })
 describe('Are they happy?', () => {
   it.each([
-    [1, '1 guest rated their visit'],
-    [3, '3 guests rated their visit'],
+    [1, '1 customer rated their visit'],
+    [3, '3 customers rated their visit'],
   ])('withholds the average for %i', (count, answer) => {
     const happy = read({
       kpis: {
@@ -117,7 +117,7 @@ describe('Are they happy?', () => {
     }).happy
     expect(happy.answer).toBe(answer)
     expect(happy.lines).toEqual([
-      'An average shows from 5 ratings, so it can’t give one guest’s rating away.',
+      'An average shows from 5 ratings, so it can’t give one customer’s rating away.',
     ])
     expect(happy.answer).not.toContain('★')
   })
@@ -186,12 +186,12 @@ describe('Are they happy?', () => {
     }))
   it('keeps notes independent from low ratings', () => {
     expect(read().happy.lines).toEqual([
-      '100 guests gave 4 or 5★.',
+      '100 customers gave 4 or 5★.',
       '18 gave 3★ or less.',
     ])
-    expect(read().notes).toBe('9 guests left a private note')
+    expect(read().notes).toBe('9 customers left a private note')
     expect(read({ kpis: { ...kpis, feedback: resultsCount(1, null) } }).notes).toBe(
-      '1 guest left a private note',
+      '1 customer left a private note',
     )
     expect(
       read({ kpis: { ...kpis, feedback: { ...kpis.feedback, value: null } } }).notes,
@@ -199,8 +199,8 @@ describe('Are they happy?', () => {
   })
   it('zero ratings', () =>
     expect(read({ kpis: { ...kpis, ratings: resultsCount(0, 0) } }).happy).toMatchObject({
-      answer: 'No guest rated in these days',
-      lines: ['Guests rate on your page after they scan.'],
+      answer: 'No customer rated in these days',
+      lines: ['Customers rate on your page after they scan.'],
     }))
   it('updating ratings', () =>
     expect(
@@ -209,9 +209,9 @@ describe('Are they happy?', () => {
 })
 describe('Are they going on to Google?', () => {
   it.each([
-    [0, 'No guest went on to Google'],
-    [1, '1 guest went on to Google'],
-    [64, '64 guests went on to Google'],
+    [0, 'No customer went on to Google'],
+    [1, '1 customer went on to Google'],
+    [64, '64 customers went on to Google'],
     [null, 'Google opens are updating'],
   ])('%s opens', (value, answer) =>
     expect(
@@ -220,9 +220,9 @@ describe('Are they going on to Google?', () => {
     ).toBe(answer),
   )
   it.each([
-    [118, 64, 'That’s 54% of the guests who rated.'],
-    [3, 1, '1 of the 3 guests who rated.'],
-    [20, 10, 'That’s 50% of the guests who rated.'],
+    [118, 64, 'That’s 54% of the customers who rated.'],
+    [3, 1, '1 of the 3 customers who rated.'],
+    [20, 10, 'That’s 50% of the customers who rated.'],
   ])('%i ratings and %i opens', (ratings, opens, line) =>
     expect(
       read({
@@ -296,7 +296,7 @@ it('says three quiet observations in plain English', () =>
   expect(portalResultsQuietLines(data, true)).toEqual({
     channel: '380 scans came from the QR code and 32 from the NFC tag.',
     language:
-      'Guests who rated read the page mostly in English (58%), then Bulgarian (24%).',
+      'Customers who rated read the page mostly in English (58%), then Bulgarian (24%).',
     busiest: 'Busiest around 12–2 pm and 7–9 pm, and on Saturdays.',
   }))
 

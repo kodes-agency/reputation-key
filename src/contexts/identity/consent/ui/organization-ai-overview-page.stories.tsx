@@ -81,7 +81,7 @@ export const MixedOrganization: Story = {
     expect(canvas.getByText('Paused — needs attention')).toBeVisible()
     expect(canvas.getByText('Not now')).toBeVisible()
     expect(canvas.getByText('Google not linked')).toBeVisible()
-    expect(canvas.queryByText('54 analysed · 42 to go')).not.toBeInTheDocument()
+    expect(canvas.queryByText('54 analyzed · 42 to go')).not.toBeInTheDocument()
     expect(canvas.getByRole('link', { name: /pine lodge/i })).toHaveAttribute(
       'href',
       `/properties/${PINE}/settings/ai`,

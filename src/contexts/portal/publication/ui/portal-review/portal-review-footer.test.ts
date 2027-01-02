@@ -10,7 +10,6 @@ const facts = (over: Partial<Facts> = {}): Facts => ({
   reviewDigest: 'draft-6',
   previewStatus: 'ready',
   nothingToPublish: false,
-  publishesAsVersion: 6,
   checkCounts: { blocked: 0, warning: 0, passed: 7 },
   live: { version: 5 },
   ...over,
@@ -34,9 +33,9 @@ describe('describeReviewFooter', () => {
     )
   })
 
-  it('offers to publish changes to a live portal as the next version', () => {
+  it('offers to publish changes to a live portal without naming a version', () => {
     expect(describeReviewFooter(facts())).toEqual({
-      versionLine: 'Publishes as version 6',
+      versionLine: null,
       note: 'Printed codes keep working',
       primary: { label: 'Publish changes', pendingLabel: 'Publishing…', disabled: false },
       backIsPrimary: false,
@@ -44,13 +43,9 @@ describe('describeReviewFooter', () => {
     })
   })
 
-  it('offers to publish a portal that is not live yet as its first version', () => {
-    expect(
-      describeReviewFooter(
-        facts({ action: 'publish', publishesAsVersion: 1, live: null }),
-      ),
-    ).toEqual({
-      versionLine: 'Publishes as version 1',
+  it('offers to publish a portal that is not live yet without naming a version', () => {
+    expect(describeReviewFooter(facts({ action: 'publish', live: null }))).toEqual({
+      versionLine: null,
       note: 'Printed codes start working',
       primary: { label: 'Publish portal', pendingLabel: 'Publishing…', disabled: false },
       backIsPrimary: false,

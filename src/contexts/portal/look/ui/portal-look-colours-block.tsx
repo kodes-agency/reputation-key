@@ -1,11 +1,11 @@
 // Colours (a portal's own look, group two): the accent and the background tint,
 // kept together because their contrast is checked as a pair. The portal follows
-// the property's, or has a pair of its own: "Set colours for this portal" starts
+// the property's, or has a pair of its own: "Set colors for this portal" starts
 // from the property's values, so nothing a guest sees moves until they are
 // edited, and the edits autosave to the draft once they can be read.
 // Colours (a portal's own look, group two): the accent and the background tint,
 // kept together because their contrast is checked as a pair. The portal follows
-// the property's, or has a pair of its own: "Set colours for this portal" starts
+// the property's, or has a pair of its own: "Set colors for this portal" starts
 // from the property's values, so nothing a guest sees moves until they are
 // edited, and the edits autosave to the draft once they can be read.
 import type {
@@ -43,14 +43,14 @@ export function PortalLookColoursBlock({ target, view, propertyColours, save }: 
   const send = (colours: PortalLookColoursInput['colours']) =>
     save({ data: { ...target, colours } })
   return (
-    <PortalLookBlock title="Colours" hint="Checked for readability on every page.">
+    <PortalLookBlock title="Colors" hint="Checked for readability on every page.">
       <PortalLookGroupSetting
         propertyId={target.propertyId}
         draftKey={COLOURS_KEY}
         value={coloursFollowedValue(propertyColours)}
         isOwn={view.mode === 'own'}
-        inheritLabel="Use the property’s colours"
-        overrideLabel="Set colours for this portal"
+        inheritLabel="Use the property’s colors"
+        overrideLabel="Set colors for this portal"
         onSwitch={(mode) => send({ mode })}
       />
       {view.mode === 'own' ? (

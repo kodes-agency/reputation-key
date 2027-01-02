@@ -394,7 +394,7 @@ export const WeekOne: Story = {
 
     // Both absent figures explain themselves and offer the action.
     expect(
-      await canvas.findByText(/Turn on AI analysis to see what guests praise/),
+      await canvas.findByText(/Turn on AI analysis to see what customers praise/),
     ).toBeVisible()
     expect(await canvas.findByRole('link', { name: 'Turn on AI analysis' })).toBeVisible()
     expect(await canvas.findByRole('link', { name: 'Connect Google' })).toBeVisible()

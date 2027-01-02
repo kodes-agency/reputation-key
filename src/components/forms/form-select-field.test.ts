@@ -8,6 +8,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { selectValues } from '#/shared/testing/select-values'
 import { FormSelectField } from './form-select-field'
 
 type Props = Parameters<typeof FormSelectField>[0]
@@ -38,6 +39,22 @@ describe('FormSelectField', () => {
     expect(html).toContain('id="goal-metric"')
     expect(html).toMatch(/<label[^>]*for="goal-metric"[^>]*>Metric<\/label>/u)
     expect(html).toContain('data-slot="select-trigger"')
+  })
+
+  it('prints the chosen label before the list has mounted', () => {
+    expect(selectValues(render({ value: 'portal_rating_count' }))).toEqual([
+      'Private rating count',
+    ])
+  })
+
+  it('keeps its placeholder while nothing is chosen', () => {
+    expect(selectValues(render({ value: '', placeholder: 'Choose a metric…' }))).toEqual([
+      'Choose a metric…',
+    ])
+  })
+
+  it('stays empty for a value that is not on the list', () => {
+    expect(selectValues(render({ value: 'retired_metric' }))).toEqual([''])
   })
 
   it('names its help as the select description', () => {

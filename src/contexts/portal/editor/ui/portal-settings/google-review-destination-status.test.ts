@@ -28,7 +28,7 @@ describe('presentGoogleReviewDestination', () => {
       label: 'On hold',
       tone: 'neutral',
       description:
-        'The property’s Google review link is on hold, so guests cannot continue to Google and publishing is blocked. Private ratings and feedback are not affected. Restoring an archived property that is still linked to Google brings the link back; a property disconnected from Google has to be relinked, and this portal published again.',
+        'The property’s Google review link is on hold, so customers cannot continue to Google and publishing is blocked. Private ratings and feedback are not affected. Restoring an archived property that is still linked to Google brings the link back; a property disconnected from Google has to be relinked, and this portal published again.',
       confirmedAt: 'Aug 19, 2026',
     })
   })
@@ -60,7 +60,7 @@ describe('presentGoogleReviewDestination', () => {
       tone: 'warn',
       confirmedAt: null,
     })
-    expect(result.description).toContain('Guests cannot continue to Google')
+    expect(result.description).toContain('Customers cannot continue to Google')
     expect(result.description).toContain('Publishing is also blocked')
   })
 })

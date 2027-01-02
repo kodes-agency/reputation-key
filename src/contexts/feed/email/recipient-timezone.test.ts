@@ -65,7 +65,7 @@ describe('local date keys', () => {
   })
 
   it('produces a human date label for the subject line', () => {
-    expect(localDateLabel('2026-08-21')).toBe('Friday 21 August')
+    expect(localDateLabel('2026-08-21')).toBe('Friday, August 21')
   })
 
   it('labels the day the digest was keyed for, not the day a retry runs', () => {
@@ -73,6 +73,6 @@ describe('local date keys', () => {
     // clock instead changed the content of a retry that crossed midnight.
     const key = localDateKey(new Date('2026-08-21T05:30:00Z'), 'America/Denver')
 
-    expect(localDateLabel(key)).toBe('Thursday 20 August')
+    expect(localDateLabel(key)).toBe('Thursday, August 20')
   })
 })

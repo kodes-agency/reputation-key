@@ -31,7 +31,7 @@ export function GuestVoiceNotEnough({
   return (
     <div className="flex flex-col gap-4">
       <GuestVoiceSection
-        title="What are guests saying?"
+        title="What are customers saying?"
         icon="reviews"
         answer={answer}
         hint={hint}
@@ -75,14 +75,15 @@ export function GuestVoiceNotEnough({
       has('portal.read') ? (
         <div className="rounded-xl border bg-muted/30 px-4 py-3 text-sm">
           <p>
-            Invite more guests to review to see what’s working and what needs attention.
+            Invite more customers to review to see what’s working and what needs
+            attention.
           </p>
           <InlineLink
             underline="always"
             to="/properties/$propertyId/portals"
             params={{ propertyId }}
           >
-            Invite guests to review
+            Invite customers to review
           </InlineLink>
         </div>
       ) : null}

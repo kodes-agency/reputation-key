@@ -88,7 +88,7 @@ describe('ownPartsOf and ownChipsOf', () => {
     expect(ownChipsOf(OWNS_ALL)).toEqual([
       'Own layout',
       'Own photo',
-      'Own colours',
+      'Own colors',
       'Own name and logo',
       'Own question',
     ])
@@ -108,7 +108,7 @@ describe('describeOwnLooks', () => {
         portal('Reception'),
         portal('Spa', sources({ photo: 'portal', colours: 'portal' })),
       ]),
-    ).toBe('Spa has its own photo and colours')
+    ).toBe('Spa has its own photo and colors')
     expect(describeOwnLooks([portal('Spa', sources({ identity: 'portal' }))])).toBe(
       'Spa has its own name and logo',
     )
@@ -130,13 +130,13 @@ describe('describeOwnLooks', () => {
         portal('Spa', sources({ photo: 'portal', colours: 'portal' })),
         portal('Bar', sources({ identity: 'portal' })),
       ]),
-    ).toBe('2 portals have their own photo, colours or name and logo')
+    ).toBe('2 portals have their own photo, colors or name and logo')
     expect(
       describeOwnLooks([
         portal('Spa', sources({ photo: 'portal' })),
         portal('Bar', sources({ colours: 'portal' })),
       ]),
-    ).toBe('2 portals have their own photo or colours')
+    ).toBe('2 portals have their own photo or colors')
   })
 })
 
@@ -190,7 +190,7 @@ describe('describeLookHeader', () => {
 
   it('describes the look every portal starts with once portals can have their own', () => {
     expect(describeLookHeader('Avela Resort', true)).toBe(
-      'The look every portal at Avela Resort starts with. Portals can use their own layout, photo, colours, branding or rating question.',
+      'The look every portal at Avela Resort starts with. Portals can use their own layout, photo, colors, branding or rating question.',
     )
   })
 })

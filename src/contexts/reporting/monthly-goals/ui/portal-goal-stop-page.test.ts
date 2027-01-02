@@ -129,7 +129,7 @@ describe.each(shapes)('Stop on the $subject $metric page', (shape) => {
     const { goal, kind } = await pageGoal(deps, false)
 
     expect(stopWords(goal, kind).description).toBe(
-      'November has not started, so nothing has counted yet. You can set a new goal straight away.',
+      'November has not started, so nothing has counted yet. You can set a new goal right away.',
     )
   })
 

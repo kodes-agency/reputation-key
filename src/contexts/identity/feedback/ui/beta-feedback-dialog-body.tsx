@@ -31,8 +31,8 @@ function PrivacyNotice({ staff }: Readonly<{ staff: boolean }>) {
             : 'Only the text you enter, a screenshot if you add one, controlled diagnostic categories, and an opaque receipt are sent.'}
         </p>
         <p>
-          Please don&apos;t type guest names, review text, contact details, passwords, or
-          access codes. RepKey never records your screen on its own.
+          Please don&apos;t type customer names, review text, contact details, passwords,
+          or access codes. RepKey never records your screen on its own.
         </p>
       </div>
     </div>

@@ -9,7 +9,7 @@ import {
   DataTableRow,
   DataTableCell,
 } from '#/components/ui/data-table'
-import { formatDayMonthYear } from '#/shared/format/format'
+import { formatDate } from '#/shared/format/format'
 import { usePermissions } from '#/shared/hooks/usePermissions'
 import {
   managerReplacement,
@@ -196,7 +196,7 @@ export function TeamManagers({
                     className="col-span-2 text-sm text-muted-foreground"
                   >
                     {expired ? 'Expired' : 'Invited'} ·{' '}
-                    {formatDayMonthYear(expired ? invite.expiresAt : invite.createdAt)}
+                    {formatDate(expired ? invite.expiresAt : invite.createdAt)}
                   </DataTableCell>
                   <DataTableCell actions className="col-start-2 row-start-1">
                     {can('invitation.resend') || can('invitation.cancel') ? (

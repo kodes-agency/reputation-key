@@ -54,7 +54,7 @@ export function identityFollowedValue(
 ): string {
   if (hasLogo) return 'the property’s logo'
   const name = wordmark?.trim() ?? ''
-  return name === '' ? 'the business name' : `the wordmark ${name}`
+  return name === '' ? 'the business name' : `the short name ${name}`
 }
 
 // ── Languages and descriptions ───────────────────────────────────────────────
@@ -130,7 +130,7 @@ export function coloursAreUnchanged(saved: ColoursDraft, draft: ColoursDraft): b
 /** Why a wordmark cannot be saved; null when it can. */
 export function wordmarkProblemOf(wordmark: string): string | null {
   return wordmark.trim().length > WORDMARK_MAX
-    ? `The wordmark can be at most ${WORDMARK_MAX} characters`
+    ? `The short name can be at most ${WORDMARK_MAX} characters`
     : null
 }
 

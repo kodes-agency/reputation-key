@@ -44,7 +44,7 @@ export function presentGoogleReviewDestination(
       label: 'On hold',
       tone: 'neutral',
       description:
-        'The property’s Google review link is on hold, so guests cannot continue to Google and publishing is blocked. Private ratings and feedback are not affected. Restoring an archived property that is still linked to Google brings the link back; a property disconnected from Google has to be relinked, and this portal published again.',
+        'The property’s Google review link is on hold, so customers cannot continue to Google and publishing is blocked. Private ratings and feedback are not affected. Restoring an archived property that is still linked to Google brings the link back; a property disconnected from Google has to be relinked, and this portal published again.',
       confirmedAt: formatConfirmedAt(destination.retrievedAt),
     }
   }
@@ -52,7 +52,7 @@ export function presentGoogleReviewDestination(
     label: 'Needs connection',
     tone: 'warn',
     description:
-      'Guests cannot continue to Google while this property has no verified destination. Publishing is also blocked.',
+      'Customers cannot continue to Google while this property has no verified destination. Publishing is also blocked.',
     confirmedAt: null,
   }
 }

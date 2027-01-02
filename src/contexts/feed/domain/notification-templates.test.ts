@@ -49,12 +49,12 @@ describe('renderNotification — portal, property and integration notices', () =
 
     it('names the site, the Portal to approve it in and the Property', () => {
       expect(renderNotification('portal.link_approval', waiting)).toEqual({
-        title: 'A Linktree link at Riverside Hotel is waiting for approval',
-        body: 'Guests will not see links to menu.example.com until an account admin approves it. Approve it in the Linktree of the Lobby portal.',
+        title: 'A customer link at Riverside Hotel is waiting for approval',
+        body: 'Customers will not see links to menu.example.com until an account admin approves it. Approve it under Customer links of the Lobby portal.',
         detail:
-          'Guests will not see links to menu.example.com until an account admin approves it. Approve it in the Linktree of the Lobby portal.',
+          'Customers will not see links to menu.example.com until an account admin approves it. Approve it under Customer links of the Lobby portal.',
         actionLabel: 'Review link',
-        summary: 'Riverside Hotel · Linktree link waiting for approval',
+        summary: 'Riverside Hotel · Customer link waiting for approval',
       })
     })
 
@@ -69,15 +69,15 @@ describe('renderNotification — portal, property and integration notices', () =
 
     it('shortens rather than guessing when the facts are missing', () => {
       expect(renderNotification('portal.link_approval', {})).toMatchObject({
-        title: 'A Linktree link is waiting for approval',
-        body: 'Guests will not see links to this site until an account admin approves it.',
+        title: 'A customer link is waiting for approval',
+        body: 'Customers will not see links to this site until an account admin approves it.',
       })
       expect(
         renderNotification('portal.link_approval', {
           siteHost: 'menu.example.com',
         }).body,
       ).toBe(
-        'Guests will not see links to menu.example.com until an account admin approves it.',
+        'Customers will not see links to menu.example.com until an account admin approves it.',
       )
     })
 

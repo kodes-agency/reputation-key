@@ -133,7 +133,7 @@ export const PhoneTileShowsTheNumberPlainly: Story = {
     // Guests see both tiles: neither collapsed row warns.
     for (const name of [/^Call reception/, /^Write to us/]) {
       await expect(canvas.getByRole('button', { name })).not.toHaveTextContent(
-        'Hidden from guests',
+        'Hidden from customers',
       )
     }
     await expect(canvas.getByText('2 of 4 tiles in use')).toBeVisible()
@@ -142,10 +142,10 @@ export const PhoneTileShowsTheNumberPlainly: Story = {
     const address = canvas.getByLabelText(ADDRESS_LABEL)
     await expect(address).toHaveValue('+15551234567')
     await expect(address).toHaveAccessibleDescription(
-      'A website starting with https://, a phone number guests can call, or an email address they can write to.',
+      'A website starting with https://, a phone number customers can call, or an email address they can write to.',
     )
     await expect(
-      canvas.getByText('No approval needed · guests tap it to call or write'),
+      canvas.getByText('No approval needed · customers tap it to call or write'),
     ).toBeVisible()
     await expect(canvas.queryByRole('button', { name: 'Approve' })).toBeNull()
     await expect(canvas.queryByRole('button', { name: 'Turn off' })).toBeNull()

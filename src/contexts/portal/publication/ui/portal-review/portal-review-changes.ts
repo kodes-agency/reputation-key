@@ -25,7 +25,7 @@ export type ReviewChangeLine = Readonly<{
   /** Stable within one list, for React. */
   id: string
   glyph: ReviewChangeGlyph
-  /** The part of the page, then what was done: "Linktree · renamed ‘Dinner menu’ to ‘Olive Terrace menu’". */
+  /** The part of the page, then what was done: "Customer links · renamed ‘Dinner menu’ to ‘Olive Terrace menu’". */
   headline: Phrase
   /** The wording before and after, or why the change matters; null when there is none. */
   detail: Phrase | null
@@ -45,7 +45,7 @@ type Place = Readonly<{
   part: ReviewPreviewPart
 }>
 
-const LINKTREE: Place = { area: 'Linktree', glyph: 'linktree', part: 'linktree' }
+const LINKTREE: Place = { area: 'Customer links', glyph: 'linktree', part: 'linktree' }
 const WELCOME: Place = { area: 'Welcome', glyph: 'text', part: 'welcome' }
 const WORDING: Place = { area: 'Page wording', glyph: 'text', part: 'welcome' }
 const LOOK: Place = { area: 'Look', glyph: 'look', part: 'top' }
@@ -106,7 +106,7 @@ function localeOfSubject(subject: PortalPageEditSubject): GuestLocale | null {
 const actorName = (actor: Readonly<{ displayName: string | null }> | null) =>
   actor === null ? null : (actor.displayName ?? 'Someone')
 
-/** "Linktree · " then the action, whose first word the sentence builder leaves lower case. */
+/** "Customer links · " then the action, whose first word the sentence builder leaves lower case. */
 const withArea = (area: string, action: Phrase): Phrase => [
   strong(area),
   plain(' · '),
@@ -186,13 +186,13 @@ export function describeReviewChange(
       return reason(
         id,
         'The live page is the earlier design',
-        'Publishing moves guests to the new design. You cannot restore the earlier design.',
+        'Publishing moves customers to the new design. You cannot restore the earlier design.',
       )
     case 'google_destination_moved':
       return reason(
         id,
         'The Google address changed',
-        'The live page still sends guests to the old address. Publishing updates it.',
+        'The live page still sends customers to the old address. Publishing updates it.',
       )
     case 'unlisted':
       return reason(
@@ -203,7 +203,7 @@ export function describeReviewChange(
     case 'no_visible_change':
       return reason(
         id,
-        'Nothing guests would notice',
+        'Nothing customers would notice',
         'Changes were saved, but the page reads the same as the live version.',
       )
   }

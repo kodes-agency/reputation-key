@@ -51,7 +51,7 @@ export function PortalLookOwnPhoto({
           removeLabel="Remove photo"
           removal={{
             title: 'Remove the photo?',
-            description: `${portalName} will have no photo, and its pages will use the colour field. You’ll need the file again to put it back.`,
+            description: `${portalName} will have no photo, and its pages will use the background color. You’ll need the file again to put it back.`,
             confirmLabel: 'Remove photo',
             cancelLabel: 'Keep photo',
             run: onRemove,
@@ -59,7 +59,8 @@ export function PortalLookOwnPhoto({
           onReplace={onReplace}
         />
         <p className="text-sm text-muted-foreground">
-          Drag the circle onto what guests should always see. Every page crops around it.
+          Drag the circle onto what customers should always see. Every page crops around
+          it.
         </p>
         <p className="text-sm text-muted-foreground">
           A description is optional. Without one, screen readers skip the photo.

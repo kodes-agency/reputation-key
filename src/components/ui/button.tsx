@@ -57,6 +57,8 @@ const buttonVariants = cva(
         cell: 'h-auto min-h-(--control-touch) p-0 max-md:min-w-(--control-touch) md:px-2',
       },
       touch: { true: 'max-md:min-h-(--control-touch)' },
+      // For a link set in small print, so the link and its sentence are one size.
+      textSize: { xs: 'text-xs' },
       wrap: { true: 'h-auto min-h-9 whitespace-normal text-balance' },
       iconBelow: {
         sm: 'max-sm:w-(--control-touch) max-sm:px-0 max-sm:has-[>svg]:px-0',
@@ -101,6 +103,7 @@ function Button({
   variant = 'default',
   size = 'default',
   touch,
+  textSize,
   wrap,
   iconBelow,
   asChild = false,
@@ -120,7 +123,15 @@ function Button({
       data-variant={variant}
       data-size={size}
       className={cn(
-        buttonVariants({ variant, size, touch, wrap, iconBelow, className }),
+        buttonVariants({
+          variant,
+          size,
+          touch,
+          textSize,
+          wrap,
+          iconBelow,
+          className,
+        }),
         fullSize &&
           (size !== 'inline' || touch) &&
           'min-h-(--control-touch) min-w-(--control-touch) max-w-full',

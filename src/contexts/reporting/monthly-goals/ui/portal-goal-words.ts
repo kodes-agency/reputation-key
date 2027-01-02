@@ -204,7 +204,7 @@ export function nothingCountedWords(weeks: number): Readonly<{
   action: PortalGoalGateAction
 }> {
   return {
-    text: `No scans in the last ${weeks} weeks. Check that each code is where guests can see it.`,
+    text: `No scans in the last ${weeks} weeks. Check that each code is where customers can see it.`,
     action: OPEN_PORTALS,
   }
 }

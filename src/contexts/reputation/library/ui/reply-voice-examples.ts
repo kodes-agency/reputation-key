@@ -186,8 +186,8 @@ function differences(from: ResolvedScenarioVoice, to: ResolvedScenarioVoice): st
         : 'Leaves out emoji.'),
     from.useFirstName !== to.useFirstName &&
       (to.useFirstName
-        ? 'Uses the guest’s first name.'
-        : 'Leaves out the guest’s first name.'),
+        ? 'Uses the customer’s first name.'
+        : 'Leaves out the customer’s first name.'),
     from.namePlacement !== to.namePlacement &&
       (to.namePlacement === 'in_sentence'
         ? 'Puts the first name in the sentence.'

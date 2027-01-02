@@ -112,7 +112,7 @@ export function PortalResultsCards({ data, place }: CardsProps) {
   return (
     <>
       <CheckInSection
-        title="Are guests using it?"
+        title="Are customers using it?"
         icon={<QrCode aria-hidden="true" className="size-4" />}
         answer={cards.using.answer}
         tone={cards.using.tone}

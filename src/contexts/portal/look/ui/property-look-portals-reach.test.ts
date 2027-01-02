@@ -82,7 +82,7 @@ describe('a property whose portals have parts of their own', () => {
     expect(waiting.waiting).toBe(2)
     expect(waiting.following.waiting).toBe(1)
     expect(describeLookStatus({ status: 'idle' }, waiting).text).toBe(
-      'Changes are waiting to go live on 1 of 2 portals · 2 portals have their own layout, photo, colours, name and logo or rating question',
+      'Changes are waiting to go live on 1 of 2 portals · 2 portals have their own layout, photo, colors, name and logo or rating question',
     )
   })
 
@@ -95,7 +95,7 @@ describe('a property whose portals have parts of their own', () => {
     ])
 
     expect(describeLookStatus({ status: 'saved' }, three).text).toBe(
-      'Saved as a draft · 3 live portals use this look · Spa has its own photo and colours',
+      'Saved as a draft · 3 live portals use this look · Spa has its own photo and colors',
     )
   })
 

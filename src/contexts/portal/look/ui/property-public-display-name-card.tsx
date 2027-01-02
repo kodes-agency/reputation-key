@@ -80,7 +80,7 @@ export function PropertyPublicDisplayNameCard({
             {showLookLink ? (
               <>
                 {' '}
-                The colours, photo and logo every portal starts with are in{' '}
+                The colors, photo and logo every portal starts with are in{' '}
                 <InlineLink
                   to="/properties/$propertyId/portals/look"
                   params={{ propertyId }}

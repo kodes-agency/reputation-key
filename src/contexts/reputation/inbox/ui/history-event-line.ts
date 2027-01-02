@@ -119,7 +119,7 @@ const OPENED_SENTENCES = {
   // not name a source it does not know.
   legacy_backfill: 'Earlier handling',
   review_observed: 'Opened from Google',
-  feedback_submitted: 'Opened from guest feedback',
+  feedback_submitted: 'Opened from customer feedback',
   material_revision_changed: 'Reopened — the review was edited',
   manual_reopen: 'Reopened',
   provider_reply_deleted: 'Reopened — the reply was removed from Google',
@@ -127,7 +127,7 @@ const OPENED_SENTENCES = {
 } as const satisfies Readonly<Record<DetailOf<'cycle_opened'>['openedReason'], string>>
 
 const MANUAL_REOPEN_WORDS = {
-  guest_follow_up_still_needed: 'guest follow-up still needed',
+  guest_follow_up_still_needed: 'customer follow-up still needed',
   internal_follow_up_still_needed: 'internal follow-up still needed',
   new_information: 'new information',
   correcting_handling_status: 'correcting the handling status',
@@ -139,7 +139,7 @@ const MANUAL_REOPEN_WORDS = {
 const CLOSE_REASON_WORDS: Readonly<Record<string, string>> = {
   confirmed_on_google: 'the reply is confirmed on Google',
   external_reply_observed: 'a reply was already on Google',
-  guest_withdrawn: 'the guest withdrew',
+  guest_withdrawn: 'the customer withdrew',
   private_feedback_handled: 'the feedback was handled',
   source_ineligible: 'the source is no longer eligible',
   superseded_by_source_revision: 'a newer version superseded it',

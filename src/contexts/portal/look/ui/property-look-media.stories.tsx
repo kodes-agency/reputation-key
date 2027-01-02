@@ -209,7 +209,7 @@ export const ReplacePhotoShowsAPhone: Story = {
     await expect(
       await photo.findByRole(
         'region',
-        { name: 'Preview of the guest page: Reception, arrival' },
+        { name: 'Preview of the customer page: Reception, arrival' },
         WAIT,
       ),
     ).toBeInTheDocument()
@@ -232,7 +232,7 @@ export const ReplacePhotoOnAPortalWithItsOwnPhoto: Story = {
     await expect(
       await photo.findByRole(
         'region',
-        { name: 'Preview of the guest page: Spa & thermal pools, arrival' },
+        { name: 'Preview of the customer page: Spa & thermal pools, arrival' },
         WAIT,
       ),
     ).toBeInTheDocument()
@@ -482,7 +482,9 @@ export const RemovingThePhoto: Story = {
     // Nothing is written by the question itself, and it says what putting it back costs.
     expect(args.saveHero).not.toHaveBeenCalled()
     await expect(confirm.getByText('Remove the photo?')).toBeVisible()
-    await expect(confirm.getByText(/You’ll need the file again/)).toBeVisible()
+    await expect(
+      confirm.getByText(/^Pages will use the background color instead\./),
+    ).toBeVisible()
     await userEvent.click(confirm.getByRole('button', { name: 'Remove photo' }))
     await waitFor(
       () =>
@@ -543,7 +545,7 @@ export const NoLogoYet: Story = {
       canvas.getByText(
         /A light logo, best as a PNG or WebP with a transparent background/,
       ),
-    ).toBeVisible()
+    ).toHaveTextContent(/It replaces the short name on every customer page\.$/)
     await expect(canvas.getByRole('button', { name: 'Upload logo' })).toBeVisible()
   },
 }
@@ -556,6 +558,9 @@ export const UploadingALogo: Story = {
     const logo = within(
       await within(document.body).findByRole('dialog', { name: 'Upload logo' }, WAIT),
     )
+    await expect(
+      logo.getByText('Replaces the short name at the top of every customer page.'),
+    ).toBeVisible()
     const use = logo.getByRole('button', { name: 'Use logo' })
     await expect(use).toBeDisabled()
     await userEvent.upload(
@@ -632,6 +637,9 @@ export const RemovingTheLogo: Story = {
     const confirm = await openAlertDialog(canvasElement, 'Remove logo')
     expect(args.saveLogo).not.toHaveBeenCalled()
     await expect(confirm.getByText('Remove the logo?')).toBeVisible()
+    await expect(
+      confirm.getByText(/^Pages will show the short name again\./),
+    ).toBeVisible()
     await userEvent.click(confirm.getByRole('button', { name: 'Remove logo' }))
     await waitFor(
       () =>

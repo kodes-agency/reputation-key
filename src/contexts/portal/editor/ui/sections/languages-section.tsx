@@ -10,7 +10,7 @@ export function LanguagesSection({ resources, canEdit }: PortalEditorSectionProp
   return (
     <PortalEditorSectionFrame
       section="languages"
-      description="Guests see a language switch when you offer more than one."
+      description="Customers see a language switch when you offer more than one."
     >
       <PortalLanguagesSection
         portal={portal}

@@ -86,8 +86,8 @@ function completedDescription(target: ResponseTargetView, onTime: boolean): stri
       : 'A current response was on Google after the saved target, counted at its time on Google, and remains included in reporting.'
   }
   return onTime
-    ? 'The feedback handling cycle was completed within its saved target.'
-    : 'The feedback handling cycle was completed and remains included in reporting.'
+    ? 'The feedback was handled within its target.'
+    : 'The feedback was handled. It still counts in reports.'
 }
 
 function completedChip(target: ResponseTargetView): ResponseTargetChip {

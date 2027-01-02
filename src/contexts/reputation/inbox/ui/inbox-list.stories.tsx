@@ -679,7 +679,7 @@ async function expectUrgentRows(canvasElement: HTMLElement) {
   expect(
     canvas.getByRole('button', { name: 'Open review from Silent Reviewer, Urgent' }),
   ).toBeVisible()
-  expect(canvas.getByText('Rating only — the guest left no text')).toBeVisible()
+  expect(canvas.getByText('Rating only')).toBeVisible()
   expect(
     canvas.getByRole('button', { name: 'Open review from Flagged Reviewer, Escalated' }),
   ).toBeVisible()
@@ -756,6 +756,22 @@ const priorityItems: ReadonlyArray<InboxItem> = [
   }),
 ]
 
+/** The room on each side of a signal's dot: to its own word, and to what follows it. */
+function roomAroundTheDot(signal: HTMLElement) {
+  const box = (node: Node, start: number) => {
+    const range = document.createRange()
+    range.setStart(node, start)
+    range.setEnd(node, start + 1)
+    return range.getBoundingClientRect()
+  }
+  const dot = [...signal.childNodes].find((node) => node.textContent?.includes('·'))!
+  const at = dot.textContent!.indexOf('·')
+  return {
+    before: box(dot, at - 1).width,
+    after: box(signal.nextSibling!, 0).left - box(dot, at).right,
+  }
+}
+
 export const PriorityRows: Story = {
   args: { ...baseArgs, items: priorityItems },
   decorators: [UrgentPane],
@@ -764,6 +780,9 @@ export const PriorityRows: Story = {
     const canvas = within(canvasElement)
     const high = canvas.getByText('High priority ·')
     expect(high.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+    const room = roomAroundTheDot(high)
+    expect(room.before).toBeGreaterThan(0)
+    expect(Math.abs(room.after - room.before)).toBeLessThanOrEqual(0.5)
     expect(
       canvas.getByRole('button', {
         name: 'Open review from Suggested Reviewer, High priority',

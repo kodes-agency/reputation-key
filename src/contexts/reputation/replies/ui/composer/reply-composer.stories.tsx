@@ -133,14 +133,14 @@ const SAVED_STATE = 'Saved'
 const NOT_SAVED_STATE = 'Not saved'
 const AUTOSAVE_ERROR = 'Draft could not be saved. Retry before submitting.'
 /** Note mode's head slot and the note surface's name (rows 16, 19). */
-const NOT_VISIBLE = 'Not visible to the guest'
-const NOTE_SURFACE_NAME = 'Internal note, not visible to the guest'
+const NOT_VISIBLE = 'Not visible to the customer'
+const NOTE_SURFACE_NAME = 'Internal note, not visible to the customer'
 
 const EDITING_BAND = 'Editing a live reply · republishes to Google'
 /** The standing alert row 18 turned into a menu row. It must not come back. */
 const LANGUAGE_ALERT = 'Property reply language not set'
 
-// ── Hotel Elegance: a Turkish review at a Bulgarian property ────────────────
+// ── Hotel Elmwood: a Turkish review at a Bulgarian property ────────────────
 //
 // The matrix's fixtures. Two languages that are NOT equivalent, so both
 // `Write in` rows exist and a regenerate has somewhere else to go — the meta's
@@ -155,9 +155,9 @@ const HOTEL_LANGUAGES = {
   reviewReplyLanguage: TURKISH,
 } as const
 
-const BG_AI_TEXT = 'Благодарим Ви за чудесния отзив! Очакваме Ви отново в Hotel Elegance.'
+const BG_AI_TEXT = 'Благодарим Ви за чудесния отзив! Очакваме Ви отново в Hotel Elmwood.'
 const TR_AI_TEXT =
-  'Harika yorumunuz için teşekkür ederiz! Sizi yeniden Hotel Elegance’ta bekleriz.'
+  'Harika yorumunuz için teşekkür ederiz! Sizi yeniden Hotel Elmwood’ta bekleriz.'
 const BG_SAFE_TEXT =
   'Благодарим Ви, че споделихте мнението си. Ценим обратната Ви връзка.'
 const BG_TEMPLATE = { id: 'tpl-bg-praise', title: 'Thank-you, praise' } as const
@@ -247,7 +247,7 @@ const onGenerateSuggestion = fn(async (): Promise<ReplySuggestionResult> => ({
 })).mockName('onGenerateSuggestion')
 
 /**
- * The Hotel Elegance generator: answers in the language of the TARGET it was
+ * The Hotel Elmwood generator: answers in the language of the TARGET it was
  * asked for, which is what the governed AI boundary does — so a regenerate in
  * the other target visibly produces the other language, and the composer's own
  * verification (`resolveSuggestedReplyLanguageTag`) accepts it. A template-only
@@ -331,7 +331,7 @@ type ComposerInPaneProps = Readonly<{
       ) => Promise<ReplySuggestionResult>)
     | undefined
   /**
-   * Hand the composer Hotel Elegance's per-language library
+   * Hand the composer Hotel Elmwood's per-language library
    * (`onListByTarget` / `onLoadByTarget`) instead of an empty one.
    */
   library?: boolean
@@ -967,7 +967,7 @@ export const ReplyWithTextAt390: Story = onPhone(ReplyWithTextAt720)
  * is the tag the AI store stamped (`ai-suggested-draft-store.server.ts:360`), so the
  * tag survives the reload.
  *
- * It is a MENU here, because Hotel Elegance has a second target — the tag's
+ * It is a MENU here, because Hotel Elmwood has a second target — the tag's
  * one row regenerates in Turkish. `Tone` and `Try again` remain available
  * as one-click rewrites beside the menus.
  */
@@ -1365,7 +1365,7 @@ export const EditingBandAt390: Story = onPhone(EditingBandAt720)
  * they go with it — there is nothing to choose a language for — and the note
  * form's own submit is the region's single primary.
  *
- * Row 19: the head says `Not visible to the guest` and prints no save state
+ * Row 19: the head says `Not visible to the customer` and prints no save state
  * (no live region at all), and the note panel is NAMED for what it is.
  */
 export const NoteModeEmptyAt720: Story = atPane({
@@ -1661,7 +1661,7 @@ export const FeedbackPrimaryRefusedForWithdrawn: Story = {
     expect(canvas.queryAllByRole('button', { name: 'Correct outcome' })).toHaveLength(0)
     expect(
       canvas.getByText(
-        'This feedback was withdrawn by the guest. No manager outcome was recorded.',
+        'This feedback was withdrawn by the customer. No manager outcome was recorded.',
       ),
     ).toBeVisible()
     expect(canvas.getByPlaceholderText('Add a note…')).toBeVisible()

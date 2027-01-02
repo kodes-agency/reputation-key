@@ -115,7 +115,7 @@ describe('language choices', () => {
     // first is still English, so the fallback is marked rather than implied.
     expect(choices.chips).toEqual(['en', 'bg'])
     expect(choices.fallback).toBe('bg')
-    expect(languageNote(back)).toContain('Bulgarian is the fallback')
+    expect(languageNote(back)).toContain('Bulgarian is the main language')
   })
 
   it('has no fallback to mark when only one language is chosen', () => {
@@ -133,10 +133,10 @@ describe('language choices', () => {
 
   it('says what guests will get', () => {
     expect(languageNote(['en', 'bg'])).toBe(
-      'Guests can switch between these. English is the fallback.',
+      'Customers can switch between these. English is the main language.',
     )
     expect(languageNote(['bg'])).toBe(
-      'Guests see the page in Български. No language switch.',
+      'Customers see the page in Български. No language switch.',
     )
   })
 })

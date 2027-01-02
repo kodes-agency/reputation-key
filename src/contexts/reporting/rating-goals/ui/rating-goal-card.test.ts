@@ -172,7 +172,7 @@ describe('RatingGoalCard', () => {
     expect(text).toContain(
       'Since you set the goal, new reviews average below what 4.1 needs.',
     )
-    expect(text).toContain('Asking every guest')
+    expect(text).toContain('Asking every customer')
     expect(text).not.toContain('likely')
     expect(picturesOf(html)).toHaveLength(1)
   })

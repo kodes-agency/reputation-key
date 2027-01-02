@@ -28,6 +28,15 @@ describe('honest chart scales and unavailable averages', () => {
     expect(markup).toContain('tabindex="0"')
     expect(markup).not.toContain('role="slider"')
   })
+  it('names the ink of the months before the recent ones', () => {
+    const markup = renderToStaticMarkup(
+      createElement(GuestVoiceRatingChart, {
+        months: HAMPTON_READ.ratingTrend.months,
+        recentStart: '2026-07-01',
+      }),
+    )
+    expect(markup).toContain('earlier months in gray')
+  })
   it('shows a one-star month as a bar and counts only reviews with a comment', () => {
     const month = (id: string, reviewCount: number, averageStars: number | null) => ({
       month: id,

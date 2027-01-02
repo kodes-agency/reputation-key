@@ -133,7 +133,7 @@ describe('the schema version 3 writer', () => {
             wording: { en: { ...base.wording.en!, title: null }, bg: base.wording.bg! },
           }),
         ),
-      ).toThrow(/title.*primary language \(English\)/u)
+      ).toThrow(/title.*main language \(English\)/u)
     })
 
     it('tells the manager what to fix in plain words, never a key or a locale code', () => {
@@ -151,7 +151,7 @@ describe('the schema version 3 writer', () => {
         messageFor({
           wording: { en: { ...base.wording.en!, title: null }, bg: base.wording.bg! },
         }),
-      ).toBe('Write the title in the primary language (English) before publishing')
+      ).toBe('Write the title in the main language (English) before publishing')
       expect(
         messageFor({
           wording: {
@@ -160,11 +160,11 @@ describe('the schema version 3 writer', () => {
           },
         }),
       ).toBe(
-        'Write the short description in the primary language (English) before publishing',
+        'Write the short description in the main language (English) before publishing',
       )
       expect(
         messageFor({ links: [{ ...base.links[0]!, texts: {} }, ...base.links.slice(1)] }),
-      ).toBe('Write the link wording in the primary language (English) before publishing')
+      ).toBe('Write the link wording in the main language (English) before publishing')
     })
 
     it('publishes German beside English, copying the English text where German has none', () => {

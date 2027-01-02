@@ -385,7 +385,7 @@ describe('a Low ratings notice', () => {
         guestRating: 2,
         lowRating: true,
       }).title,
-    ).toBe('Low-rated guest feedback at Harbour View Suites')
+    ).toBe('Low-rated customer feedback at Harbour View Suites')
   })
 
   it('keeps the plain copy without the flag', () => {

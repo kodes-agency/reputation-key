@@ -128,7 +128,7 @@ export const getPropertyPortalExperience =
     const portal = input.portalId
       ? await loadPortalOrThrow(deps, ctx, portalId(input.portalId), {
           permission: 'portal.read',
-          forbiddenMessage: 'Insufficient permissions to read Portal guest content',
+          forbiddenMessage: 'Insufficient permissions to read Portal customer content',
         })
       : null
     if (portal && portal.propertyId !== pid) {
@@ -248,10 +248,10 @@ export const savePropertyPortalBrandContent =
       propertyId: pid,
       locale: input.locale,
       content: {
-        title: normalizedRequired(input.title, 'Guest title', 120),
+        title: normalizedRequired(input.title, 'Customer title', 120),
         shortDescription: normalizedRequired(
           input.shortDescription,
-          'Guest description',
+          'Customer description',
           500,
         ),
         ...(input.heroAltText === undefined
@@ -276,7 +276,7 @@ export const savePortalLocalizedOverride =
   ) => {
     const portal = await loadPortalOrThrow(deps, ctx, portalId(input.portalId), {
       permission: 'portal.update',
-      forbiddenMessage: 'Insufficient permissions to change Portal guest content',
+      forbiddenMessage: 'Insufficient permissions to change Portal customer content',
     })
     if (portal.publicationState === 'archived') {
       throw portalError('portal_inactive', 'Restore this Portal before changing content')
@@ -292,11 +292,15 @@ export const savePortalLocalizedOverride =
         title:
           input.title === null
             ? null
-            : normalizedRequired(input.title, 'Portal guest title', 120),
+            : normalizedRequired(input.title, 'Portal customer title', 120),
         shortDescription:
           input.shortDescription === null
             ? null
-            : normalizedRequired(input.shortDescription, 'Portal guest description', 500),
+            : normalizedRequired(
+                input.shortDescription,
+                'Portal customer description',
+                500,
+              ),
       },
       updatedBy: ctx.userId,
       at: deps.clock(),

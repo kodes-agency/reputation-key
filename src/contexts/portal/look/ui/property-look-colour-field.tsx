@@ -38,7 +38,7 @@ export function PropertyLookColourField({
       <div className="flex items-center gap-2">
         <input
           type="color"
-          aria-label={`${label}, colour picker`}
+          aria-label={`${label}, color picker`}
           value={value.toLowerCase()}
           disabled={disabled}
           onChange={(event) => commit(event.target.value.toUpperCase())}

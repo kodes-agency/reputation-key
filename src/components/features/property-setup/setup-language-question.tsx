@@ -52,7 +52,9 @@ function LanguageSelect({
   return (
     <Select value={value} onValueChange={onValueChange} disabled={disabled}>
       <SelectTrigger id={id} aria-label={label} className="w-full">
-        <SelectValue />
+        <SelectValue>
+          {SETUP_REPLY_LANGUAGE_OPTIONS.find(({ tag }) => tag === value)?.label}
+        </SelectValue>
       </SelectTrigger>
       <SelectContent>
         {SETUP_REPLY_LANGUAGE_OPTIONS.map((option) => (
@@ -98,7 +100,7 @@ export function SetupLanguageQuestion({
       </QuestionnaireTitle>
       <QuestionnaireDescription>
         The default for public replies and AI drafts. A review can still be answered in
-        the guest&apos;s language.
+        the customer&apos;s language.
       </QuestionnaireDescription>
       <QuestionnaireChoices>
         <QuestionnaireChoice

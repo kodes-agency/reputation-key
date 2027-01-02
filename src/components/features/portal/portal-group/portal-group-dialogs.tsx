@@ -41,7 +41,7 @@ export function PortalGroupDialog({
         <DialogHeader>
           <DialogTitle>New group</DialogTitle>
           <DialogDescription>
-            Group portals to see their results together and to set shared goals. Guests
+            Group portals to see their results together and to set shared goals. Customers
             never see groups.
           </DialogDescription>
         </DialogHeader>

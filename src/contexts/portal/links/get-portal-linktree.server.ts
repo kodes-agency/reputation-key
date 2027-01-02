@@ -39,7 +39,7 @@ export const getPortalLinktree =
   ): Promise<PortalLinktreeView> => {
     const portal = await loadPortalOrThrow(deps, ctx, portalId(input.portalId), {
       permission: 'portal.read',
-      forbiddenMessage: 'Insufficient permissions to read the Linktree',
+      forbiddenMessage: 'Insufficient permissions to read the customer links',
     })
     const [categories, links, texts, overrides, destinations] = await Promise.all([
       deps.portalLinkRepo.listCategories(ctx.organizationId, portal.id),

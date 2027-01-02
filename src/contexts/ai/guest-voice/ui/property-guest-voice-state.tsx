@@ -21,11 +21,14 @@ export function GuestVoiceDisabled({ propertyId }: Readonly<{ propertyId: string
           enabled.
         </p>
         {can('ai.manage') ? (
-          <Button asChild size="sm">
-            <Link to="/properties/$propertyId/settings/ai" params={{ propertyId }}>
-              Turn on AI analysis
-            </Link>
-          </Button>
+          // The column stretches its children; one action keeps its own width.
+          <div>
+            <Button asChild size="sm">
+              <Link to="/properties/$propertyId/settings/ai" params={{ propertyId }}>
+                Turn on AI analysis
+              </Link>
+            </Button>
+          </div>
         ) : (
           <p>An account admin can enable it from this property&rsquo;s AI settings.</p>
         )}

@@ -30,18 +30,18 @@ describe('what can you do this week?', () => {
   const todo = (detail: Detail) => todoBand(detail)
 
   it.each([
-    ['on pace', DETAIL_HARBORLINE, 'Keep asking every guest'],
-    ['below its pace', DETAIL_BELOW_PACE, 'Ask more guests'],
-    ['just set', DETAIL_JUST_SET, 'Start asking every guest'],
+    ['on pace', DETAIL_HARBORLINE, 'Keep asking every customer'],
+    ['below its pace', DETAIL_BELOW_PACE, 'Ask more customers'],
+    ['just set', DETAIL_JUST_SET, 'Start asking every customer'],
     [
       'getting started',
       { ...DETAIL_JUST_SET, justSet: false },
-      'Start asking every guest',
+      'Start asking every customer',
     ],
     [
       'waiting for Google',
       { ...DETAIL_HARBORLINE, status: 'waiting_for_google' as const },
-      'Keep asking every guest',
+      'Keep asking every customer',
     ],
   ])('answers for a goal %s: %s', (_, detail, answer) => {
     expect(todo(detail)).toMatchObject({
@@ -56,7 +56,7 @@ describe('what can you do this week?', () => {
     expect(todo(DETAIL_TOO_LOW)).toEqual({
       title: 'What can you do this week?',
       icon: 'flag',
-      answer: 'Fix what guests complain about',
+      answer: 'Fix what customers complain about',
       hint: PLAN_POLICY_LINE,
       tone: 'neutral',
     })
@@ -64,7 +64,7 @@ describe('what can you do this week?', () => {
 
   it('puts new reviews that are too low before a goal that is also just set', () => {
     expect(todo({ ...DETAIL_JUST_SET, status: 'reviews_too_low' }).answer).toBe(
-      'Fix what guests complain about',
+      'Fix what customers complain about',
     )
   })
 
@@ -127,7 +127,7 @@ describe('is it holding?', () => {
       title: 'Is it holding?',
       icon: 'down',
       answer: 'Not right now. Google shows 4.7',
-      hint: 'You’re keeping 4.8. Asking every guest, not only the ones who would write anyway, and better stays are what move this number.',
+      hint: 'You’re keeping 4.8. Asking every customer, not only the ones who would write anyway, and better stays are what move this number.',
       tone: 'warn',
     })
   })

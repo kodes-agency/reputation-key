@@ -112,7 +112,7 @@ test.describe('Critical workflow: review expiry and the report-only purge', () =
     // Its row in the list gives the same sentence, so the open item is asked.
     await expect(
       page
-        .getByRole('article', { name: 'Guest review' })
+        .getByRole('article', { name: 'Customer review' })
         .getByText('Our saved copy of this review has expired'),
     ).toBeVisible({ timeout: 15_000 })
     await expectPhoneLayout(page)

@@ -49,7 +49,7 @@ export function invitationStateCopy(input: StateInput): InvitationStateCopy {
       }
     case 'canceled':
       return {
-        title: 'This invitation was cancelled',
+        title: 'This invitation was canceled',
         description: `Ask ${whoToAsk(input)} to send you a new invitation.`,
         action,
       }

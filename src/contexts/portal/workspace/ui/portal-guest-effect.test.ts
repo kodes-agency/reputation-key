@@ -8,7 +8,9 @@ describe('describeGuestEffect', () => {
     const effect = describeGuestEffect({ kind: 'language_removed', locale: 'de' }, 'en')
 
     expect(effect.topic).toBe('Languages')
-    expect(phraseText(effect.text)).toBe('Deutsch goes away; German guests see English')
+    expect(phraseText(effect.text)).toBe(
+      'Deutsch goes away; German customers see English',
+    )
   })
 
   it('says a tile goes away or comes back', () => {
@@ -41,7 +43,7 @@ describe('describeGuestEffect', () => {
     )
     expect(forward({ kind: 'language_added', locale: 'de' })).toBe('Deutsch is added')
     expect(forward({ kind: 'look_changed', facets: ['colours'] })).toBe(
-      'The colours change',
+      'The colors change',
     )
     expect(forward({ kind: 'wording_changed', field: 'title', locale: 'en' })).toBe(
       'The English title reads as it does in version 5',
@@ -97,18 +99,18 @@ describe('describeGuestEffect', () => {
 
     expect(topics).toEqual([
       'Languages',
-      'Linktree',
-      'Linktree',
-      'Linktree',
-      'Linktree',
-      'Linktree',
+      'Customer links',
+      'Customer links',
+      'Customer links',
+      'Customer links',
+      'Customer links',
       'Wording',
       'Look',
       'Page design',
       'Settings',
       'Settings',
-      'Linktree',
-      'Linktree',
+      'Customer links',
+      'Customer links',
       'Wording',
       'Look',
     ])

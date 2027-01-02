@@ -30,7 +30,7 @@ type BlockingCode = Extract<
 
 const BLOCKING: Readonly<Record<BlockingCode, WorkspaceStatusProblem>> = {
   property_unavailable: { text: 'property unavailable', fix: null },
-  no_live_version: { text: 'no version guests can open', fix: 'review' },
+  no_live_version: { text: 'no version customers can open', fix: 'review' },
   no_code: { text: 'no working code', fix: 'share' },
 }
 

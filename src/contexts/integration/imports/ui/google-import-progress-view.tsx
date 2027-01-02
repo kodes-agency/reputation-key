@@ -20,6 +20,7 @@ import {
   importItemNeedsAttention,
   importProgressPercent,
   importProgressSummary,
+  importStanding,
   importedPropertiesForAi,
   isImportParentTerminal,
   parentStatusMessage,
@@ -165,7 +166,8 @@ function ImportHeader({
   onCancel,
 }: HeaderProps) {
   const terminal = isImportParentTerminal(progress.status)
-  const message = parentStatusMessage(progress.status)
+  const standing = importStanding(progress)
+  const message = parentStatusMessage(standing)
   const heading = useRef<HTMLHeadingElement>(null)
   // The buttons of a running import go when it ends. Focus that was on one of
   // them goes to the heading, which then says how it ended; any other stays.
@@ -187,7 +189,7 @@ function ImportHeader({
           >
             {message}
           </h2>
-          <StatusBadge status={progress.status} map={PARENT_STATUS} />
+          <StatusBadge status={standing} map={PARENT_STATUS} />
         </div>
         <p className="mt-1 text-sm text-muted-foreground">
           {terminal
@@ -214,7 +216,7 @@ function ImportHeader({
             variant="outline"
             onClick={onCancel}
             pending={isCancelling}
-            pendingLabel="Cancelling…"
+            pendingLabel="Canceling…"
           >
             Cancel import
           </Button>
@@ -250,7 +252,7 @@ function finishedSummary(summary: ImportProgressSummary): string {
     broughtIn,
     completed > 0 && alreadyLinked > 0 ? `${alreadyLinked} already linked` : null,
     issues > 0 ? `${issues} ${issues === 1 ? 'needs' : 'need'} attention` : null,
-    cancelled > 0 ? `${cancelled} cancelled` : null,
+    cancelled > 0 ? `${cancelled} canceled` : null,
   ]
     .filter((part) => part !== null)
     .join(' · ')

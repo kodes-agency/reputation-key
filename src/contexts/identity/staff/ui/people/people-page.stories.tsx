@@ -68,14 +68,38 @@ export const Empty: Story = {
 export const Narrow320: Story = {
   globals: { viewport: { value: 'narrow', isRotated: false } },
 }
+
+/** The two filters of the staff list, and the row they stand in. */
+function staffFilters(canvasElement: HTMLElement) {
+  const ui = within(canvasElement)
+  const joined = ui.getByRole('radiogroup', { name: 'Show staff' })
+  const group = ui.getByRole('combobox', { name: 'Group' })
+  const [row, joining, grouping] = [joined.parentElement!, joined, group].map((part) =>
+    part.getBoundingClientRect(),
+  )
+  return { row: row!, joining: joining!, grouping: grouping! }
+}
+/** A phone gives each filter a line of its own, and Group the whole of it. */
 export const Phone375: Story = {
   globals: { viewport: { value: 'phone', isRotated: false } },
+  play: async ({ canvasElement }) => {
+    const { row, joining, grouping } = staffFilters(canvasElement)
+    await expect(grouping.top).toBeGreaterThan(joining.bottom)
+    await expect(grouping.width).toBe(row.width)
+  },
 }
 export const Tablet768: Story = {
   globals: { viewport: { value: 'tablet', isRotated: false } },
 }
+/** On a computer Group stands beside the joining filter, at most 16rem wide. */
 export const Desktop1440: Story = {
   globals: { viewport: { value: 'desktop', isRotated: false } },
+  play: async ({ canvasElement }) => {
+    const { joining, grouping } = staffFilters(canvasElement)
+    await expect(grouping.width).toBeLessThanOrEqual(256)
+    await expect(grouping.left).toBeGreaterThan(joining.right)
+    await expect(Math.abs(grouping.bottom - joining.bottom)).toBeLessThanOrEqual(1)
+  },
 }
 
 const LONG_GROUP = 'Restaurant, Terrace Bar and Room Service Evening Team'

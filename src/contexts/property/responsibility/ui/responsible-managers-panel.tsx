@@ -182,7 +182,7 @@ export function ResponsibleManagersPanel({
                 )}
                 {!eligible && checked && (
                   <span className="text-xs text-muted-foreground">
-                    This manager can no longer be chosen. Untick to remove.
+                    This manager can no longer be chosen. Clear the checkbox to remove.
                   </span>
                 )}
               </Label>

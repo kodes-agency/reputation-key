@@ -119,7 +119,7 @@ export const ThreePropertiesOneCeremony: Story = {
       data: { propertyId: LISBON, displayName: 'Casa Lisboa' },
     })
     await expect(
-      canvas.findByRole('progressbar', { name: /reviews analysed at casa lisboa/i }),
+      canvas.findByRole('progressbar', { name: /reviews analyzed at casa lisboa/i }),
     ).resolves.toBeVisible()
     await expect(canvasElement.scrollWidth).toBeLessThanOrEqual(canvasElement.clientWidth)
   },

@@ -42,7 +42,7 @@ export function ReviewCorrectionDialog({
         <DialogHeader>
           <DialogTitle>Not right?</DialogTitle>
           <DialogDescription>
-            Tell RepKey what it got wrong in this review. Guest voice for this property
+            Tell RepKey what it got wrong in this review. Customer voice for this property
             changes at once. The review itself is not changed.
           </DialogDescription>
         </DialogHeader>

@@ -45,7 +45,7 @@ function topStrengthLine(item: GuestsLoveItem): InShortLine {
     kind: 'protect',
     issueId: item.issueId,
     topic: item.topic,
-    text: `${item.title} is what guests praise most: ${item.statistics.shareText} reviews.`,
+    text: `${item.title} is what customers praise most: ${item.statistics.shareText} reviews.`,
   }
 }
 
@@ -167,7 +167,7 @@ export function interactiveInShortLines(
       interactiveLine(
         'protect',
         name,
-        `${name.label.text} is what guests praise most: ${assessedShare(strength.statistics)}.`,
+        `${name.label.text} is what customers praise most: ${assessedShare(strength.statistics)}.`,
       ),
     )
   }

@@ -77,7 +77,7 @@ const REPLY_EXAMPLES: readonly OutcomeExample[] = [
     type: 'reply.published',
     category: 'workflow_collaboration',
     title: 'Your reply is live on Google at Riverside Hotel',
-    body: 'Guests can see it now. No further action needed.',
+    body: 'Customers can see it now. No further action needed.',
   },
   {
     eventType: 'review.reply.publish_failed',
@@ -177,7 +177,7 @@ describe('other notification family routes', () => {
       type: 'review.updated',
       category: 'arrivals',
       title: 'Review updated at Riverside Hotel',
-      body: 'The guest changed their review. Open it to check the latest details.',
+      body: 'The customer changed their review. Open it to check the latest details.',
     },
     {
       eventType: 'review.property_history_import.finished',

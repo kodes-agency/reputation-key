@@ -11,6 +11,7 @@ import { staffProblem } from './staff-batch'
 import {
   staffQuietWords,
   staffLastScanWords,
+  staffLastScanInSentence,
   staffDaysSince,
 } from './staff-no-scans-lately'
 import { StaffInvitationRepair } from './staff-member-actions'
@@ -149,8 +150,9 @@ function LastScan({
   }
   return (
     <>
-      <span className="@4xl:hidden">Last scan </span>
-      {words ?? '—'}
+      {/* The card says it as a sentence; the table has the column's head. */}
+      <span className="@4xl:hidden">{`Last scan ${staffLastScanInSentence(words ?? '—')}`}</span>
+      <span className="@max-4xl:hidden">{words ?? '—'}</span>
     </>
   )
 }

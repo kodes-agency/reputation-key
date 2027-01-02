@@ -35,8 +35,8 @@ export function ResponsibleSection({ resources, canEdit }: PortalEditorSectionPr
       section="responsible"
       description={
         canEdit
-          ? 'The people told when a guest leaves private feedback on this portal, or when it needs attention. Changes apply when you save them.'
-          : 'The people told when a guest leaves private feedback on this portal, or when it needs attention.'
+          ? 'The people told when a customer leaves private feedback on this portal, or when it needs attention. Changes apply when you save them.'
+          : 'The people told when a customer leaves private feedback on this portal, or when it needs attention.'
       }
     >
       <ResponsibleManagersCard

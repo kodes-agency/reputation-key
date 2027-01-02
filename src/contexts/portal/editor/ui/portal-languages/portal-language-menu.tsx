@@ -1,5 +1,5 @@
-// The "more actions" menu of one language row: make it the fallback, or remove
-// it. The fallback language is never removed; another one has to take over first.
+// The "more actions" menu of one language row: make it the main one, or remove
+// it. The main language is never removed; another one has to take over first.
 
 import {
   RowActionsItem,
@@ -28,7 +28,7 @@ export function PortalLanguageMenu({
       {isFallback ? (
         <>
           <RowActionsLabel className="text-xs font-normal text-muted-foreground">
-            Make another language the fallback to remove this one.
+            Make another language the main one to remove this one.
           </RowActionsLabel>
           <RowActionsSeparator />
           <RowActionsItem disabled>Remove language</RowActionsItem>
@@ -36,7 +36,7 @@ export function PortalLanguageMenu({
       ) : (
         <>
           <RowActionsItem onSelect={() => onChange({ kind: 'make_fallback', locale })}>
-            Make fallback language
+            Make main language
           </RowActionsItem>
           <RowActionsSeparator />
           {/* A draft's language comes back with "Add language", so it needs no dialog. */}

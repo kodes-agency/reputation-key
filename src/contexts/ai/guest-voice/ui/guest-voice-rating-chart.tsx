@@ -167,7 +167,7 @@ function RatingChartCaption({
           <span className={TONE_INK[tone]}>
             Since {formatLocalDate(recentStart, { year: false })}
           </span>{' '}
-          · earlier months in grey · dashed months cover part of a month
+          · earlier months in gray · dashed months cover part of a month
         </p>
       ) : null}
       <p id={valueId} aria-live="polite" className="text-sm text-muted-foreground">

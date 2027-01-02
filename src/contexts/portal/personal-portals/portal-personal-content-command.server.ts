@@ -33,7 +33,7 @@ import { lockPortalPublicationWorkingCopy } from '../publication/portal-publicat
 import { reviewedPublicationDigest } from '../publication/portal-publication-snapshot.server'
 import { readPortalWorkingCopy } from '../publication/portal-working-copy-reader.server'
 
-const CHANGED = 'This guest page changed. Refresh Staff and try again.'
+const CHANGED = 'This customer page changed. Refresh Staff and try again.'
 
 /** A copied look stays above the version this page has already had. */
 async function lookAboveCurrent(
@@ -156,7 +156,7 @@ async function commit(
       propertyId,
       portalId,
     )
-    if (!found) throw portalError('portal_not_found', 'This guest page is unavailable')
+    if (!found) throw portalError('portal_not_found', 'This customer page is unavailable')
     const [updated] = await tx
       .update(portals)
       .set({

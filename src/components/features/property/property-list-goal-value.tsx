@@ -80,7 +80,7 @@ export function GoogleGoalValue({
           search={RATING_GOAL_ARRIVAL_SEARCH}
           aria-label={`Set goal: Google rating goal for ${propertyName}`}
           className={cn(
-            'inline-flex items-center gap-1 align-middle font-medium',
+            'inline-flex items-center gap-1 align-middle font-medium whitespace-nowrap',
             PHONE_TAP_AREA,
             ROW_FIGURE_LINK,
           )}

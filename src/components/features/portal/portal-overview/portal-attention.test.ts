@@ -144,7 +144,7 @@ describe('portalAttention', () => {
           title: 'The Google link is on hold',
           short: 'Google link on hold',
           detail:
-            'Guests are not sent to Google. Relink the property to Google, then publish this portal again.',
+            'Customers are not sent to Google. Relink the property to Google, then publish this portal again.',
           fix: 'google',
           severity: 'blocking',
         },
@@ -282,7 +282,9 @@ describe('uncounted scans', () => {
 describe('attentionLine', () => {
   it('words each state in one short phrase', () => {
     expect(attentionLine({ kind: 'draft' })).toBe('Draft · not published')
-    expect(attentionLine({ kind: 'disabled' })).toBe('Disabled · guests cannot open it')
+    expect(attentionLine({ kind: 'disabled' })).toBe(
+      'Disabled · customers cannot open it',
+    )
     expect(attentionLine({ kind: 'archived' })).toBe('Archived')
     expect(attentionLine({ kind: 'none' })).toBeNull()
   })

@@ -110,7 +110,10 @@ describe('validateLinktreeTitle', () => {
 
   it('refuses a title over the limit', () => {
     const result = validateLinktreeTitle('x'.repeat(LINKTREE_TITLE_MAX_LENGTH + 1))
-    expect(result.isErr() && result.error.code).toBe('invalid_title')
+    expect(result.isErr() && result.error).toMatchObject({
+      code: 'invalid_title',
+      message: `Customer links title must be at most ${LINKTREE_TITLE_MAX_LENGTH} characters`,
+    })
   })
 })
 

@@ -56,13 +56,13 @@ describe('a language whose generation 2 pack is not registered', () => {
         createdAt: new Date('2026-10-01T10:00:00.000Z'),
       }),
     ).toThrow(
-      'The guest wording for German isn’t ready yet, so that language can’t be published',
+      'The customer wording for German isn’t ready yet, so that language can’t be published',
     )
   })
 })
 
 it('refuses a missing language pack before staff creation, with its own plain reason', () => {
   expect(() => assertPersonalPublicationReady(withoutPack())).toThrow(
-    'This guest language is unavailable.',
+    'This customer language is unavailable.',
   )
 })

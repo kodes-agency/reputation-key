@@ -244,7 +244,7 @@ test.describe('Critical workflow: inbox triage persists', () => {
     await page.getByRole('menuitem', { name: 'Reopen' }).click()
     await expect(page.getByRole('dialog').getByText('Reopen work')).toBeVisible()
     await page.getByRole('combobox', { name: 'Reason for reopening' }).click()
-    await page.getByRole('option', { name: 'Guest follow-up is still needed' }).click()
+    await page.getByRole('option', { name: 'Customer follow-up is still needed' }).click()
     await page.getByRole('button', { name: 'Reopen', exact: true }).click()
     await waitFor(
       async () => {

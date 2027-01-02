@@ -240,7 +240,9 @@ export const UrgentReadingSaysWhy: Story = {
     const canvas = within(canvasElement)
 
     await expect(await canvas.findByText('Urgent')).toBeVisible()
-    await expect(canvas.getByText(/The guest reports a risk to safety\./)).toBeVisible()
+    await expect(
+      canvas.getByText(/The customer reports a risk to safety\./),
+    ).toBeVisible()
     // The causes are still there, after it.
     await expect(
       within(canvas.getByRole('list', { name: 'Review topics' })).getAllByRole(
@@ -263,7 +265,7 @@ export const UrgentReadingWithNoCauses: Story = {
 
     await expect(
       await canvas.findByText(
-        /The guest says they will take legal action or report the business\./,
+        /The customer says they will take legal action or report the business\./,
       ),
     ).toBeVisible()
     await expect(canvas.queryByRole('list', { name: 'Review topics' })).toBeNull()
@@ -286,7 +288,7 @@ export const UrgentReasonStaysAfterACorrection: Story = {
     const canvas = within(canvasElement)
 
     await expect(
-      await canvas.findByText(/The guest reports a risk to health\./),
+      await canvas.findByText(/The customer reports a risk to health\./),
     ).toBeVisible()
     await expect(canvas.getByText('Removed')).toBeVisible()
   },

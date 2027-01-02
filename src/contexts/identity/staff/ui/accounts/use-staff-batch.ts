@@ -161,7 +161,7 @@ async function saveGuestWording(
   shortDescription: string,
 ) {
   if (!needed || !props.wording) return
-  if (!props.saveWording) throw new Error('Guest wording could not be saved.')
+  if (!props.saveWording) throw new Error('Customer wording could not be saved.')
   await props.saveWording({
     data: {
       propertyId: props.propertyId,

@@ -201,7 +201,7 @@ export const StopScheduled: Story = {
     const { in: dialog } = await openStop(canvasElement)
     await expect(
       dialog.getByText(
-        'November has not started, so nothing has counted yet. You can set a new goal straight away.',
+        'November has not started, so nothing has counted yet. You can set a new goal right away.',
       ),
     ).toBeVisible()
     await userEvent.click(dialog.getByRole('button', { name: 'Stop the goal' }))

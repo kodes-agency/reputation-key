@@ -155,7 +155,7 @@ const ABOUT_LINES: readonly AboutLine[] = [
   },
   {
     term: 'Red and green',
-    text: 'mark only moves bigger than ordinary ups and downs. Smaller moves keep their numbers in grey and never lead a headline.',
+    text: 'mark only moves bigger than ordinary ups and downs. Smaller moves keep their numbers in gray and never lead a headline.',
   },
   {
     term: 'Late days',

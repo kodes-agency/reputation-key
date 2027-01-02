@@ -115,7 +115,7 @@ function earlierOf(data: PortalAnalyticsData): Earlier {
     days: { shown, compared },
   }
 }
-const guests = (n: number) => `${formatNumber(n)} ${n === 1 ? 'guest' : 'guests'}`
+const guests = (n: number) => `${formatNumber(n)} ${n === 1 ? 'customer' : 'customers'}`
 
 /** The change of a count against the earlier period; null while comparing is off. */
 function countChange(
@@ -208,7 +208,7 @@ function using(
   if (scans.value === 0) {
     const quiet = quietLine(data)
     return card(
-      'No guests scanned in these days',
+      'No customers scanned in these days',
       [quiet ?? 'If the code is out already, check it is still in place.'],
       null,
       quiet ? 'warn' : 'neutral',
@@ -269,8 +269,8 @@ function happy(data: PortalAnalyticsData, earlier: Earlier): Card {
     return card('Ratings are updating', [evidence(ratings, data, 'ratings')])
   if (ratings.value === 0)
     return card(
-      'No guest rated in these days',
-      ['Guests rate on your page after they scan.'],
+      'No customer rated in these days',
+      ['Customers rate on your page after they scan.'],
       null,
       'neutral',
       countChange((kpis) => kpis.ratings, earlier, 'Ratings'),
@@ -280,7 +280,7 @@ function happy(data: PortalAnalyticsData, earlier: Earlier): Card {
       return card(
         `${guests(ratings.value)} rated their visit`,
         [
-          `An average shows from ${data.thresholds.averageMinSample} ratings, so it can’t give one guest’s rating away.`,
+          `An average shows from ${data.thresholds.averageMinSample} ratings, so it can’t give one customer’s rating away.`,
         ],
         null,
         'neutral',
@@ -317,8 +317,8 @@ function google(
     return card('Google opens are updating', [evidence(opens, data, 'google_opens')])
   if (opens.value === 0)
     return card(
-      'No guest went on to Google',
-      skipPrivateRating ? [] : ['Every guest sees the Google button after they rate.'],
+      'No customer went on to Google',
+      skipPrivateRating ? [] : ['Every customer sees the Google button after they rate.'],
       null,
       'neutral',
       countChange((kpis) => kpis.googleOpens, earlier, 'Google opens'),
@@ -333,8 +333,8 @@ function google(
   ) {
     lines.push(
       funnel.ratings >= 20
-        ? `That’s ${Math.round((opens.value / funnel.ratings) * 100)}% of the guests who rated.`
-        : `${formatNumber(opens.value)} of the ${formatNumber(funnel.ratings)} ${funnel.ratings === 1 ? 'guest' : 'guests'} who rated.`,
+        ? `That’s ${Math.round((opens.value / funnel.ratings) * 100)}% of the customers who rated.`
+        : `${formatNumber(opens.value)} of the ${formatNumber(funnel.ratings)} ${funnel.ratings === 1 ? 'customer' : 'customers'} who rated.`,
     )
   }
   lines.push('We can’t see whether they posted a review.')
@@ -385,7 +385,7 @@ export function portalResultsCheckIn(
     using: using(data, earlier, place),
     happy:
       place?.skipPrivateRating && data.kpis.ratings.value === 0
-        ? card('No guest rated in these days', [])
+        ? card('No customer rated in these days', [])
         : happy(data, earlier),
     google: google(data, earlier, place?.skipPrivateRating),
     links: links(data),

@@ -54,7 +54,7 @@ describe('inboxRowView', () => {
       { ...item, snippet: null, contentAvailability: 'rating_only' },
       { assignmentOptions: [], viewedUpTo: null },
     )
-    expect(view.content).toBe('Rating only — the guest left no text')
+    expect(view.content).toBe('Rating only')
     expect(view.isNew).toBe(false)
   })
 
@@ -101,7 +101,7 @@ describe('inboxRowView', () => {
     it('leaves a rating-only review without a name Anonymous', () => {
       const row = view({ rating: 4, contentAvailability: 'rating_only' })
 
-      expect(row.content).toBe('Rating only — the guest left no text')
+      expect(row.content).toBe('Rating only')
       expect(row.name).toBe('Anonymous')
     })
 
@@ -109,7 +109,7 @@ describe('inboxRowView', () => {
       const row = view({ sourceType: 'feedback' })
 
       expect(row.content).toBe('The feedback text is not available')
-      expect(row.name).toBe('Guest feedback')
+      expect(row.name).toBe('Customer feedback')
     })
   })
 

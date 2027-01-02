@@ -79,12 +79,15 @@ export const updatePersonalGuestPage =
     const pid = toPortalId(input.portalId)
     const page = await loadPortalOrThrow(deps, ctx, pid, {
       permission: 'portal.update',
-      forbiddenMessage: 'Insufficient permissions to change this guest page',
+      forbiddenMessage: 'Insufficient permissions to change this customer page',
     })
     if (page.kind !== 'personal')
-      throw portalError('forbidden', 'Only a person’s guest page can be updated this way')
+      throw portalError(
+        'forbidden',
+        'Only a person’s customer page can be updated this way',
+      )
     if (page.publicationState === 'archived')
-      throw portalError('portal_inactive', 'This guest page has been removed')
+      throw portalError('portal_inactive', 'This customer page has been removed')
     if (input.sourcePortalId === input.portalId) return { outcome: 'unchanged' }
     const live = page.publicationState === 'published'
     const occurredAt = deps.clock()
@@ -171,7 +174,7 @@ export const updatePersonalGuestPage =
     if (!reviewedDigest) {
       return {
         outcome: 'not_live',
-        message: 'Review the saved guest page before publishing',
+        message: 'Review the saved customer page before publishing',
       }
     }
     try {

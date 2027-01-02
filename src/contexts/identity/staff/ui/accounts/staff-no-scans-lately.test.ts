@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { staffQuietWords, staffDaysSince } from './staff-no-scans-lately'
+import {
+  staffQuietWords,
+  staffDaysSince,
+  staffLastScanInSentence,
+} from './staff-no-scans-lately'
 const now = new Date('2026-11-03T00:30:00Z')
 const base = {
   access: 'active',
@@ -30,4 +34,10 @@ describe('A person who has gone quiet', () => {
     expect(after('2026-10-20T22:00:00Z')).toBeNull()
     expect(after(now)).toBeNull()
   })
+})
+
+it('starts a day word small after a label and leaves a date as it is', () => {
+  expect(
+    ['Today', 'Yesterday', '3 days ago', 'Jan 2'].map(staffLastScanInSentence),
+  ).toEqual(['today', 'yesterday', '3 days ago', 'Jan 2'])
 })

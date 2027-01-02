@@ -11,7 +11,7 @@ const propertyIdSchema = z.string().min(1, 'Property ID is required')
 
 export const colourSchema = z
   .string()
-  .regex(/^#[0-9a-f]{6}$/iu, 'Choose a valid six-digit colour')
+  .regex(/^#[0-9a-f]{6}$/iu, 'Choose a valid six-digit color')
 
 const layout = z.enum(PORTAL_LAYOUTS)
 const question = z.enum(PORTAL_RATING_QUESTIONS)

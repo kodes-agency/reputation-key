@@ -374,7 +374,7 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
     ).toBeVisible()
     await expect(
       card.getByText(
-        'Ask every guest, not only happy ones. Low and high ratings count the same.',
+        'Ask every customer, not only happy ones. Low and high ratings count the same.',
       ),
     ).toBeVisible()
     if (current) {
@@ -778,7 +778,7 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
     await openCounts()
     await expect(
       page.getByText(
-        /^Counts the 1–5 star private ratings guests give at any of your portals\./u,
+        /^Counts the 1–5 star private ratings customers give at any of your portals\./u,
       ),
     ).toBeVisible()
 
@@ -1638,7 +1638,9 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
     // What it counts, and where, is closed until asked: Reception's ratings alone.
     await clickWhenReady(page.getByRole('button', { name: 'How this goal counts' }))
     await expect(
-      page.getByText(/^Counts the 1–5 star private ratings guests give at Reception\./u),
+      page.getByText(
+        /^Counts the 1–5 star private ratings customers give at Reception\./u,
+      ),
     ).toBeVisible()
     // Its own page has no portals' rows and no other goals.
     await expect(page.getByRole('list', { name: 'From your portals' })).toHaveCount(0)

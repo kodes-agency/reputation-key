@@ -51,7 +51,7 @@ const completed: ImportProgressDto = {
   items: [
     {
       itemId: '10000000-0000-4000-8000-000000000010',
-      propertyName: 'Studio Priority',
+      propertyName: 'Studio Poplar',
       action: 'create',
       status: 'imported',
       outcomeCode: 'imported',
@@ -98,7 +98,7 @@ const meta = {
     importFns,
     setupFns: createSetupFnsFixture({
       properties: [
-        { propertyId: IMPORTED_PROPERTY_ID, name: 'Studio Priority', countryCode: 'FR' },
+        { propertyId: IMPORTED_PROPERTY_ID, name: 'Studio Poplar', countryCode: 'FR' },
       ],
     }),
     viewerUserId: STORY_ADMIN.userId,
@@ -139,9 +139,9 @@ export const ProgressRoute: Story = {
     await expect(currentStep(canvasElement)).toHaveTextContent(/set up properties/i)
     await expect(
       canvas.findByRole('textbox', { name: 'Public display name' }, { timeout: 5_000 }),
-    ).resolves.toHaveValue('Studio Priority')
+    ).resolves.toHaveValue('Studio Poplar')
     // The finished import folds away; its rows are one click from the setup.
-    await openImportDetailsForProperty(canvasElement, /view property studio priority/i)
+    await openImportDetailsForProperty(canvasElement, /view property studio poplar/i)
   },
 }
 
@@ -202,7 +202,7 @@ export const SingleImportOffersTheRatingGoal: Story = {
   args: {
     initialProgress: completed,
     setupFns: createSetupFnsFixture({
-      properties: [configured(IMPORTED_PROPERTY_ID, 'Studio Priority')],
+      properties: [configured(IMPORTED_PROPERTY_ID, 'Studio Poplar')],
     }),
     ratingGoalStep: fn(ratingGoalStep),
   },
@@ -232,7 +232,7 @@ export const SeveralImportsSkipTheRatingGoal: Story = {
     } as unknown as GoogleImportFns,
     setupFns: createSetupFnsFixture({
       properties: [
-        configured(IMPORTED_PROPERTY_ID, 'Studio Priority'),
+        configured(IMPORTED_PROPERTY_ID, 'Studio Poplar'),
         configured(SECOND_PROPERTY_ID, 'Studio Seconde'),
       ],
     }),
@@ -474,7 +474,7 @@ export const CallbackWithoutBusinessProfileAccess: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
-      canvas.findByText(/tick the business profile permission on google’s screen/i),
+      canvas.findByText(/check the business profile permission on google’s screen/i),
     ).resolves.toBeVisible()
     await expect(canvas.getAllByText(/didn’t give repkey access/i)).toHaveLength(1)
     await expect(canvas.queryByText('Import unavailable')).toBeNull()

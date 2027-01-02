@@ -193,7 +193,7 @@ describe('describeHistoryEntry: page edits', () => {
     expect(
       line(edited({ area: 'look', facet: 'accent' }, { propertyWide: true })),
     ).toMatchObject({
-      action: 'changed the accent colour',
+      action: 'changed the accent color',
       detail: 'on the property look',
     })
   })
@@ -229,6 +229,9 @@ describe('describeHistoryEntry: page edits', () => {
     expect(line(edited({ area: 'look', facet: 'logo' }))).toMatchObject({
       action: 'changed the logo',
     })
+    expect(line(edited({ area: 'look', facet: 'wordmark' }))).toMatchObject({
+      action: 'changed the short name',
+    })
     expect(line(edited({ area: 'look', facet: 'images' }))).toMatchObject({
       action: 'changed the logo or photo',
     })
@@ -242,7 +245,7 @@ describe('describeHistoryEntry: page edits', () => {
           { previousText: 'ignored', newText: 'ignored' },
         ),
       ),
-    ).toMatchObject({ action: 'changed this portal’s accent colour', detail: null })
+    ).toMatchObject({ action: 'changed this portal’s accent color', detail: null })
     expect(line(edited({ area: 'portal_look', facet: null }))).toMatchObject({
       action: 'changed this portal’s look',
     })
@@ -253,10 +256,10 @@ describe('describeHistoryEntry: page edits', () => {
       line(edited({ area: 'portal_look', facet })).action
 
     expect(action('photo')).toBe('changed this portal’s photo')
-    expect(action('accent')).toBe('changed this portal’s accent colour')
-    expect(action('field')).toBe('changed this portal’s background colour')
+    expect(action('accent')).toBe('changed this portal’s accent color')
+    expect(action('field')).toBe('changed this portal’s background color')
     expect(action('logo')).toBe('changed this portal’s logo')
-    expect(action('wordmark')).toBe('changed this portal’s name')
+    expect(action('wordmark')).toBe('changed this portal’s short name')
   })
 
   it('does not add the property-wide suffix to a portal’s own look, which belongs to the portal alone', () => {
@@ -286,10 +289,10 @@ describe('describeHistoryEntry: page edits', () => {
     const action = (subject: Parameters<typeof edited>[0]) => line(edited(subject)).action
 
     expect(action({ area: 'link_section_title', locale: 'de' })).toBe(
-      'reworded the German Linktree title',
+      'reworded the German customer links title',
     )
     expect(action({ area: 'link_section_switch' })).toBe(
-      'changed whether the Linktree shows',
+      'changed whether customer links show',
     )
     expect(action({ area: 'links_reordered', categoryId: 'c' })).toBe(
       'reordered the tiles',

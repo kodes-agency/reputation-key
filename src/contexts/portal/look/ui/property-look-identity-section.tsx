@@ -34,7 +34,7 @@ export function PropertyLookIdentitySection({
   return (
     <PropertyLookSection
       title="Name and logo"
-      hint="Guests see it at the top of every page."
+      hint="Customers see it at the top of every page."
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <DescriptionList stacked aria-label="Display name">

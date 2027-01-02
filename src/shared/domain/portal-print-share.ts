@@ -205,7 +205,7 @@ export function printLookFacts(
   if (chosen.printer === 'print_shop') {
     return look === 'paper'
       ? 'White, little ink.'
-      : 'Your photo, like your guest page, to the edge of the card.'
+      : 'Your photo, like your customer page, to the edge of the card.'
   }
   const { noun } = PRINT_PIECE_FACTS[piece]
   const perSheet = PRINT_PER_SHEET[piece][look][paper]
@@ -217,9 +217,9 @@ export function printLookFacts(
     return `White, little ink. ${perSheet} ${noun} a sheet, ${cut}.`
   }
   if (!isChosen)
-    return `Your photo, like your guest page. ${perSheet} ${noun} a sheet, more toner.`
+    return `Your photo, like your customer page. ${perSheet} ${noun} a sheet, more toner.`
   const cuts = printSheetCutCount({ piece, orientation, look, paper })
-  return `Your photo, like your guest page. ${perSheet} ${noun} a sheet, ${cuts} cuts, more toner.`
+  return `Your photo, like your customer page. ${perSheet} ${noun} a sheet, ${cuts} cuts, more toner.`
 }
 
 /** "the United States": the countries English names with "the". */

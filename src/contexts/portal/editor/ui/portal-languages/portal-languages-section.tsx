@@ -104,7 +104,7 @@ function MissingTextNote({
         When a text is missing
       </h3>
       <p className="text-sm">
-        Guests whose language is missing a text read it in {fallback}, the fallback
+        Customers whose language is missing a text read it in {fallback}, the main
         language. {fallback} needs every text before the portal can be published.
       </p>
       {coverage !== undefined ? (
@@ -129,7 +129,7 @@ function MissingTextNote({
           params={{ propertyId, portalId }}
           search={{ tab: 'page', section: 'linktree' }}
         >
-          Linktree
+          Customer links
         </InlineLink>
         . A welcome line and a link preview start from the property&rsquo;s wording, which
         an account admin writes.

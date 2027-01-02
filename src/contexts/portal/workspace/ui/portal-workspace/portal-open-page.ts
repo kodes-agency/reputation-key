@@ -11,7 +11,7 @@
 // - live with no code: nothing here, because the header's status line already
 //   says "no working code" and links to Share;
 // - a draft, a disabled or an archived portal: nothing, because guests cannot
-//   open it; the preview beside the editor shows the draft ("Try as guest").
+//   open it; the preview beside the editor shows the draft ("Try the page").
 import type { PortalTokenStatus } from '#/contexts/portal/application/portal-management-contracts'
 import { actionErrorMessage } from '#/components/hooks/use-action-mutation'
 import { isServerFunctionError } from '#/shared/auth/server-function-error'

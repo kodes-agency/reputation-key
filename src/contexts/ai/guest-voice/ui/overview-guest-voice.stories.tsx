@@ -223,7 +223,7 @@ export const AnalysisOffWithAction: Story = {
   },
   play: async ({ canvas }) => {
     expect(
-      await canvas.findByText(/Turn on AI analysis to see what guests praise/),
+      await canvas.findByText(/Turn on AI analysis to see what customers praise/),
     ).toBeVisible()
     const turnOn = canvas.getByRole('link', { name: 'Turn on AI analysis' })
     expect(turnOn).toBeVisible()

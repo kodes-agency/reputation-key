@@ -251,6 +251,39 @@ export const ResumedWithMixedOutcomes: Story = {
   },
 }
 
+/** The person stopped the import: nothing went wrong, so the heading does not warn. */
+export const StoppedByThePerson: Story = {
+  render: () => (
+    <ProgressHarness
+      snapshot={{
+        ...completedWithIssues,
+        totalCount: 2,
+        processedCount: 2,
+        canRetry: false,
+        counts: { ...completedWithIssues.counts, imported: 1, failed: 0, cancelled: 1 },
+        items: [
+          items[0]!,
+          {
+            ...items[1]!,
+            status: 'cancelled',
+            outcomeCode: 'user_cancelled',
+            messageKey: 'property_import.user_cancelled',
+            retryable: false,
+            userAction: 'none',
+          },
+        ],
+      }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('heading', { name: 'Import stopped' })).toBeVisible()
+    await expect(canvas.getByText('Stopped')).toBeVisible()
+    await expect(canvas.getByText('1 property ready · 1 canceled')).toBeVisible()
+    await expectSettled(canvasElement)
+  },
+}
+
 /** The rows that are fine fold away behind "Import details". */
 export const ImportDetailsFolded: Story = {
   render: () => (

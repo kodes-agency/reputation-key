@@ -204,11 +204,11 @@ export const PortalOffline: Story = rowSays({
       portalHealthReason: 'public_address_unavailable',
     },
   },
-  title: 'Guest portal is offline',
+  title: 'Customer portal is offline',
   facts: ['Harbour Lodge'],
   detail:
-    'Its web address no longer resolves, so guests cannot reach it. Check the address.',
-  name: /^Guest portal is offline at Harbour Lodge, \d+ minutes? ago, unread$/,
+    'Its web address no longer resolves, so customers cannot reach it. Check the address.',
+  name: /^Customer portal is offline at Harbour Lodge, \d+ minutes? ago, unread$/,
   neverSays: /may need attention/,
 })
 
@@ -230,11 +230,11 @@ export const LinktreeLinkWaiting: Story = rowSays({
       otherPortalCount: 1,
     },
   },
-  title: 'A Linktree link is waiting for approval',
+  title: 'A customer link is waiting for approval',
   facts: ['Harbour Lodge'],
   detail:
-    'Guests will not see links to menu.example.com until an account admin approves it. Approve it in the Linktree of the Lobby portal and 1 other portal.',
-  name: /^A Linktree link at Harbour Lodge is waiting for approval, \d+ minutes? ago, unread$/,
+    'Customers will not see links to menu.example.com until an account admin approves it. Approve it under Customer links of the Lobby portal and 1 other portal.',
+  name: /^A customer link at Harbour Lodge is waiting for approval, \d+ minutes? ago, unread$/,
   neverSays: /please|https:/i,
 })
 
@@ -925,11 +925,11 @@ export const GuestVoiceSummary: Story = rowSays({
       ],
     },
   },
-  title: 'Your Guest voice this week',
+  title: 'Your Customer voice this week',
   facts: ['Harbour Lodge'],
   detail:
-    'Fix first: Facilities and equipment, in 19 of 128 reviews, worth up to about 0.2★ on your 90-day average. Guests love: Staff and service, in 61 of 128 reviews.',
-  name: /^Your Guest voice this week at Harbour Lodge, \d+ minutes? ago, unread$/,
+    'Fix first: Facilities and equipment, in 19 of 128 reviews, worth up to about 0.2★ on your 90-day average. Customers love: Staff and service, in 61 of 128 reviews.',
+  name: /^Your Customer voice this week at Harbour Lodge, \d+ minutes? ago, unread$/,
   neverSays: /air conditioning|not working|quote/i,
 })
 

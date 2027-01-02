@@ -42,7 +42,7 @@ export const renderReplyRejected = (p: NotificationPayload): RendererCopy => {
 
 export const renderReplyPublished = (p: NotificationPayload): RendererCopy => ({
   title: `Your reply is live on Google${atProperty(p)}`,
-  body: 'Guests can see it now. No further action needed.',
+  body: 'Customers can see it now. No further action needed.',
   actionLabel: 'View reply',
   summary: factsAt(p, 'review'),
 })
@@ -124,7 +124,7 @@ const PUBLICATION_CANCELLATION_BODIES = {
   policy:
     'This property can no longer publish to Google, so it was never sent. The draft is saved.',
   source_changed:
-    'The guest changed their review, so RepKey stopped the reply that was written before the change. Open it to check what Google shows, then reply to the new review.',
+    'The customer changed their review, so RepKey stopped the reply that was written before the change. Open it to check what Google shows, then reply to the new review.',
   provider_truth:
     'A different reply is live on Google, so this one is not. Open it to check.',
   ai_draft_withdrawn:

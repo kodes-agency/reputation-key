@@ -48,7 +48,7 @@ type Props = Readonly<{
 const PHOTO_REMOVAL = {
   title: 'Remove the photo?',
   description:
-    'Pages will use the colour field instead. You’ll need the file again to put it back.',
+    'Pages will use the background color instead. You’ll need the file again to put it back.',
   confirmLabel: 'Remove photo',
   cancelLabel: 'Keep photo',
 } as const
@@ -63,7 +63,7 @@ export function PropertyLookPhotoSection({ photo, onPreviewWithoutPhoto }: Props
   return (
     <PropertyLookSection
       title="Photo"
-      hint="Fills the top of every page and tints the colour field."
+      hint="Fills the top of every page and tints the background color."
     >
       {hero ? (
         <div className="flex flex-wrap items-start gap-4">
@@ -88,7 +88,7 @@ export function PropertyLookPhotoSection({ photo, onPreviewWithoutPhoto }: Props
                 onReplace={() => setIsOpen(true)}
               />
               <p className="text-sm text-muted-foreground">
-                Drag the circle onto what guests should always see. Every page crops
+                Drag the circle onto what customers should always see. Every page crops
                 around it.
               </p>
             </div>
@@ -101,7 +101,7 @@ export function PropertyLookPhotoSection({ photo, onPreviewWithoutPhoto }: Props
       ) : null}
       <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-muted-foreground">
         <ImageOff className="size-4 shrink-0" aria-hidden />
-        <span>No photo? Pages use the colour field.</span>
+        <span>No photo? Pages use the background color.</span>
         {onPreviewWithoutPhoto && hero ? (
           <Button
             type="button"

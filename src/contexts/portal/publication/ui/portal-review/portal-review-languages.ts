@@ -16,7 +16,7 @@ export type ReviewLanguageLine = Readonly<{
   native: string
   /** The English name beside the language's own; null when the two are the same. */
   english: string | null
-  /** "Fallback" for the language that stands in where another has a gap. */
+  /** "Main language" for the language that stands in where another has a gap. */
   tag: string | null
   coverage: CoverageDescription
   /** "2 AI drafts not checked"; null when every text is written by a person. */
@@ -30,7 +30,7 @@ export function describeReviewLanguage(row: ReviewLanguageRow): ReviewLanguageLi
     chip: name.chip,
     native: name.native,
     english: englishNameBeside(row.locale),
-    tag: row.isFallback ? 'Fallback' : null,
+    tag: row.isFallback ? 'Main language' : null,
     coverage: describeCoverage(row),
     aiDrafts:
       row.aiDraftCount === 0

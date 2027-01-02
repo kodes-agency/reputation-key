@@ -6,7 +6,6 @@ import { describe, expect, it } from 'vitest'
 import {
   formatClock,
   formatDate,
-  formatDayMonthYear,
   formatDayKey,
   formatLocalDate,
   formatLongDate,
@@ -237,22 +236,6 @@ describe('formatNumber', () => {
 
   it('prints money in dollars', () => {
     expect(formatNumber(1234.5, { style: 'currency', currency: 'USD' })).toBe('$1,234.50')
-  })
-})
-
-describe('dated AI update announcements', () => {
-  it('uses day, short month and year in UTC with a safe missing-date result', () => {
-    expect(formatDayMonthYear('2026-10-31T23:30:00Z')).toBe('31 Oct 2026')
-    expect(formatDayMonthYear('2026-10-31T23:30:00Z', 'Europe/Sofia')).toBe('1 Nov 2026')
-    expect(formatDayMonthYear(null)).toBeNull()
-    expect(formatDayMonthYear('invalid')).toBeNull()
-  })
-
-  it('prints the UTC calendar day with a three-letter month, whatever zone the viewer is in', () => {
-    expect(formatDayMonthYear(new Date('2026-09-29T09:00:00Z'))).toBe('29 Sep 2026')
-    expect(formatDayMonthYear(new Date('2026-01-05T00:00:00Z'))).toBe('5 Jan 2026')
-    expect(formatDayMonthYear(new Date('2026-10-06T23:59:59Z'))).toBe('6 Oct 2026')
-    expect(formatDayMonthYear(new Date('2026-10-07T00:00:00Z'))).toBe('7 Oct 2026')
   })
 })
 

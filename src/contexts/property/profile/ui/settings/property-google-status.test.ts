@@ -114,7 +114,7 @@ describe("a Property's Google link as a pill", () => {
     expect(pillsOf(page)).toEqual([{ label: 'Paused', tone: 'warn' }])
     expect(page).toContain('Paused while suspended')
     expect(page).not.toMatch(
-      /Linked to Google|Reviews sync from|guests can leave|Relink with Google import/u,
+      /Linked to Google|Reviews sync from|customers can leave|Relink with Google import/u,
     )
   })
 

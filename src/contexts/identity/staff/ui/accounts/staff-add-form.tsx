@@ -130,8 +130,8 @@ export function StaffAddForm(props: StaffAddFormProps) {
         <>
           <FormSelectField
             id="staff-source"
-            label="Guests see the same page as"
-            description="Its wording, look and links. Its managers hear from guests."
+            label="Customers see the same page as"
+            description="Its wording, look and links. Its managers hear from customers."
             placeholder="Choose a portal…"
             value={source}
             onValueChange={setSource}

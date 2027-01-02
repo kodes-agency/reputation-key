@@ -49,7 +49,13 @@ export function ReplyDraftWaiting({
         {state.slow ? (
           <>
             Taking longer than usual. Keep waiting, press Stop, or{' '}
-            <Button type="button" variant="link" size="inline" onClick={onTemplates}>
+            <Button
+              type="button"
+              variant="link"
+              size="inline"
+              textSize="xs"
+              onClick={onTemplates}
+            >
               use a template
             </Button>
             .

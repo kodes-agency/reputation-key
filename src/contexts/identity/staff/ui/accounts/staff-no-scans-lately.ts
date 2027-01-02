@@ -41,3 +41,8 @@ export function staffLastScanWords(days: number | null): string | null {
   if (days <= 0) return 'Today'
   return days === 1 ? 'Yesterday' : `${days} days ago`
 }
+
+/** The same words after a label, where "Today" and "Yesterday" are mid-sentence. */
+export function staffLastScanInSentence(words: string): string {
+  return words === 'Today' || words === 'Yesterday' ? words.toLowerCase() : words
+}

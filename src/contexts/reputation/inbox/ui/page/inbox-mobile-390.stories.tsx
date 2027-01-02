@@ -115,7 +115,7 @@ const FEEDBACK_COMMENT = 'The shower in room 402 ran cold for two mornings.'
 const REPLY_TEXT = 'Thank you — we have passed this to the housekeeping team.'
 const NOTE_TEXT = 'Called the guest; they accepted a partial refund.'
 const WITHDRAWN_SENTENCE =
-  'This feedback was withdrawn by the guest. No manager outcome was recorded.'
+  'This feedback was withdrawn by the customer. No manager outcome was recorded.'
 
 // ─── clock ───────────────────────────────────────────────────────────────────
 
@@ -621,7 +621,7 @@ export const ReviewOpen: Story = {
     expectTheMobileFrame(canvas)
     await expect(canvas.getByText('Open')).toBeVisible()
     await expect(canvas.getByText('Reply due in 31 h')).toBeVisible()
-    expectGuestMessage(canvas, 'Guest review', REVIEW_TEXT)
+    expectGuestMessage(canvas, 'Customer review', REVIEW_TEXT)
     const rating = canvas.getByText('4.0').closest('[data-slot="star-rating"]')
     await expect(rating).toBeVisible()
     await expect(rating?.previousElementSibling).toHaveTextContent(
@@ -731,7 +731,7 @@ export const FeedbackOpen: Story = {
     const canvas = pane()
     expectTheMobileFrame(canvas)
     await expect(canvas.getByText('To handle')).toBeVisible()
-    expectGuestMessage(canvas, 'Guest feedback', FEEDBACK_COMMENT)
+    expectGuestMessage(canvas, 'Customer feedback', FEEDBACK_COMMENT)
     // One mode is not a choice, so region 4 drops the segment.
     await expect(canvas.queryAllByRole('tab')).toHaveLength(0)
     // Collapsed (row 15), the bar reads for the one surface there is — and
@@ -843,7 +843,7 @@ export const ThreadWithNotes: Story = {
     const canvas = pane()
     expectTheMobileFrame(canvas)
     const note = canvas.getByRole('article', {
-      name: 'Internal note from Ada Lovelace, not visible to the guest',
+      name: 'Internal note from Ada Lovelace, not visible to the customer',
     })
     await expect(note).toBeVisible()
     await expect(within(note).getByText(NOTE_TEXT)).toBeVisible()

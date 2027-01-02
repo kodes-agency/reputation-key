@@ -298,7 +298,7 @@ export const StackKeepsADifferentCategoryApart: Story = {
     expect(lowRating).not.toHaveAttribute('data-notification-stack')
     expect(lowRating).toHaveAttribute('data-notification-id', feedbackAt(2, 2).id)
     expect(within(lowRating!).getByRole('link')).toHaveAccessibleName(
-      /^New guest feedback at Harbour View Suites, rated 2 of 5, /,
+      /^New customer feedback at Harbour View Suites, rated 2 of 5, /,
     )
   },
 }
@@ -309,7 +309,7 @@ export const StackAndRowTitlesStartTogether: Story = {
   play: async ({ canvasElement }) => {
     const titleStart = (title: string) =>
       within(canvasElement).getByText(title).getBoundingClientRect().left
-    expect(titleStart('2 new feedback items')).toBe(titleStart('New guest feedback'))
+    expect(titleStart('2 new feedback items')).toBe(titleStart('New customer feedback'))
   },
 }
 

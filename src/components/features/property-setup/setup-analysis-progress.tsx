@@ -54,7 +54,7 @@ function AnalysisRow({
       </div>
       <div
         role="progressbar"
-        aria-label={`Reviews analysed at ${property.propertyName}`}
+        aria-label={`Reviews analyzed at ${property.propertyName}`}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={counted ? Math.round(share * 100) : undefined}
@@ -67,7 +67,7 @@ function AnalysisRow({
       </div>
       {counted ? (
         <p className="text-xs text-muted-foreground tabular-nums">
-          {formatNumber(counted.analysed)} analysed · {formatNumber(counted.queued)}{' '}
+          {formatNumber(counted.analysed)} analyzed · {formatNumber(counted.queued)}{' '}
           waiting · {formatNumber(counted.inProgress)} running
         </p>
       ) : null}

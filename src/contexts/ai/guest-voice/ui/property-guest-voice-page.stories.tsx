@@ -109,6 +109,12 @@ export const AnalysisOff: Story = {
       'href',
       expect.stringMatching(/\/properties\/[^/]+\/settings\/ai$/),
     )
+    // One action keeps its own width; it does not run across the notice.
+    const turnOn = canvas.getByRole('link', { name: 'Turn on AI analysis' })
+    const notice = turnOn.closest('[data-slot="alert"]')
+    expect(turnOn.getBoundingClientRect().width).toBeLessThan(
+      (notice?.getBoundingClientRect().width ?? 0) * 0.8,
+    )
     // Nothing to choose a window for; the goal is its own read and stays.
     expect(canvas.queryByRole('radiogroup', { name: RANGE_CONTROL_LABEL })).toBeNull()
     expect(canvas.queryByRole('combobox', { name: RANGE_CONTROL_LABEL })).toBeNull()
@@ -248,5 +254,9 @@ export const HowWeCountStartsAtTheEdge: Story = {
       button.getBoundingClientRect().left,
       0,
     )
+    await userEvent.click(button)
+    await expect(
+      within(document.body).findByText(/praise one thing and criticize another/),
+    ).resolves.toBeVisible()
   },
 }

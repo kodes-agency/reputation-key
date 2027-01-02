@@ -59,12 +59,13 @@ export function SetupDisplayNameQuestion({
     >
       <QuestionnaireTitle>
         {properties.length > 1
-          ? 'Which names should guests see?'
-          : 'Which name should guests see?'}
+          ? 'Which names should customers see?'
+          : 'Which name should customers see?'}
       </QuestionnaireTitle>
       <QuestionnaireDescription>
-        AI reply drafts use it for the business, and the guest portal shows it. It starts
-        as the property name; change it if guests know the business by another name.
+        AI reply drafts use it for the business, and the customer portal shows it. It
+        starts as the property name; change it if customers know the business by another
+        name.
       </QuestionnaireDescription>
       {properties.length > 1 ? (
         <ul

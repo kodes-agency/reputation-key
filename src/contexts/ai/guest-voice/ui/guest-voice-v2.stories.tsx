@@ -190,14 +190,14 @@ const coverageLines = (canvas: Canvas, read: GuestVoicePageRead) => {
 const seriousGroupRow = (title: string, reviewCount: number) => (name: string) =>
   name.startsWith(`${title} ${reviewsPhrase(reviewCount)} `)
 const expectNoQuotation = (root: Canvas) => {
-  expect(root.queryByText('In guests’ own words')).toBeNull()
+  expect(root.queryByText('In customers’ own words')).toBeNull()
   expect(document.querySelector('mark, blockquote, q')).toBeNull()
 }
 
 /** Each side of the rating comparison says its stars, then its own dates. */
 const expectTwoDatedSides = (canvas: Canvas, read: GuestVoicePageRead) => {
   if (!('ratingTrend' in read)) throw new Error('Story needs a period read')
-  const comparison = canvas.getByText('Guests who left a comment gave').parentElement
+  const comparison = canvas.getByText('Customers who left a comment gave').parentElement
   for (const period of [read.ratingTrend.before, read.ratingTrend.recent]) {
     if (period.averageStars === null) throw new Error('Story needs both averages')
     const dates = windowDates(period.startLocalDate, period.endLocalDate)
@@ -361,7 +361,7 @@ export const CollidingTitles: Story = {
     expect(new Set(texts).size).toBe(texts.length)
     // Fix first shows three; the rest wait behind its "other concerns" disclosure.
     await userEvent.click(
-      canvas.getByRole('button', { name: /^\d+ other concerns? guests raised$/u }),
+      canvas.getByRole('button', { name: /^\d+ other concerns? customers raised$/u }),
     )
     for (const text of texts)
       expect(within(canvasElement).getAllByText(text)[0]).toBeVisible()

@@ -84,7 +84,7 @@ describe('what the parts say when the editor cannot change them', () => {
   it('invites an editor to edit and a reader to look', () => {
     expect(partActionName(true, 'Welcome')).toBe('Edit Welcome')
     expect(partActionName(false, 'Welcome')).toBe('Open Welcome')
-    expect(selectionHint(true)).toBe('Click any part of the page to edit it')
-    expect(selectionHint(false)).toBe('Click any part of the page to see its settings')
+    expect(selectionHint(true)).toBe('Choose a part of the page to edit it')
+    expect(selectionHint(false)).toBe('Choose a part of the page to see its settings')
   })
 })

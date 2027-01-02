@@ -71,14 +71,14 @@ describe('the Guest voice summary copy', () => {
       guestVoiceLines: lines,
     })
 
-    expect(rendered.title).toBe('Your Guest voice this week at Seaview Hotel')
+    expect(rendered.title).toBe('Your Customer voice this week at Seaview Hotel')
     expect(rendered.lines).toEqual([
       'Fix first: Facilities and equipment, in 19 of 128 reviews, worth up to about 0.2★ on your 90-day average.',
-      'Guests love: Staff and service, in 61 of 128 reviews.',
+      'Customers love: Staff and service, in 61 of 128 reviews.',
       'Cleanliness complaints are rising.',
     ])
     expect(rendered.body).toBe(rendered.lines?.join(' '))
-    expect(rendered.actionLabel).toBe('Open Guest voice')
+    expect(rendered.actionLabel).toBe('Open Customer voice')
     expect(rendered.summary).toBe('Seaview Hotel · weekly summary')
   })
 
@@ -90,7 +90,7 @@ describe('the Guest voice summary copy', () => {
       guestVoiceLines: lines.slice(0, 1),
     })
 
-    expect(rendered.title).toBe('Your Guest voice this month at Seaview Hotel')
+    expect(rendered.title).toBe('Your Customer voice this month at Seaview Hotel')
     expect(rendered.summary).toBe('Seaview Hotel · monthly roundup')
   })
 
@@ -100,7 +100,7 @@ describe('the Guest voice summary copy', () => {
       guestVoiceLines: [],
     })
 
-    expect(rendered.title).toBe('Your Guest voice this month')
+    expect(rendered.title).toBe('Your Customer voice this month')
     expect(rendered.body).toBe('Nothing stands out. Open it for every topic.')
     expect(rendered.lines).toBeUndefined()
   })

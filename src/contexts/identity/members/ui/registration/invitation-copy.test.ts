@@ -39,7 +39,7 @@ describe('invitationStateCopy', () => {
       signedIn: false,
     })
 
-    expect(copy.title).toBe('This invitation was cancelled')
+    expect(copy.title).toBe('This invitation was canceled')
     expect(copy.description).toContain('Ask Dana Whitfield to send you a new invitation')
   })
 

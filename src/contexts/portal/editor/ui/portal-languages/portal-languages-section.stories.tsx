@@ -97,15 +97,21 @@ export const WithGaps: Story = {
     await expect(
       within(canvas.getByRole('list', { name: 'Languages' })).getByText('English'),
     ).toBeVisible()
-    await expect(canvas.getByText('Fallback')).toBeVisible()
+    await expect(canvas.getByText('Main language')).toBeVisible()
     await expect(canvas.getByText('Used when a text is missing')).toBeVisible()
     await expect(canvas.getByText('All 5 texts')).toBeVisible()
     await expect(canvas.getByText('3 of 5 · 2 missing')).toBeVisible()
     await expect(
       canvas.getByText(
-        'Now: Bulgarian guests see the link preview and 1 link label in English.',
+        'Now: Bulgarian customers see the link preview and 1 link label in English.',
       ),
     ).toBeVisible()
+    await expect(
+      canvas.getByText(
+        /^Customers whose language is missing a text read it in English, the main language\./,
+      ),
+    ).toBeVisible()
+    await expect(canvas.getByRole('link', { name: 'Customer links' })).toBeVisible()
     // There is no AI translation control.
     await expect(canvas.queryByText(/translate with ai/i)).not.toBeInTheDocument()
   },
@@ -128,7 +134,7 @@ export const ShowMissingNamesEachGap: Story = {
     await expect(within(list).getByText('Link preview')).toBeVisible()
     await expect(within(list).getByText('Label for “Spa”')).toBeVisible()
     await expect(
-      within(list).getByRole('link', { name: 'Write it in Linktree' }),
+      within(list).getByRole('link', { name: 'Write it in Customer links' }),
     ).toBeVisible()
     // An account admin writes the property's wording, so the gap links to Welcome.
     await expect(
@@ -155,7 +161,7 @@ export const ManagerIsToldWhoWritesThePropertyWording: Story = {
     ).toBeNull()
     // The link label is theirs to write.
     await expect(
-      within(list).getByRole('link', { name: 'Write it in Linktree' }),
+      within(list).getByRole('link', { name: 'Write it in Customer links' }),
     ).toBeVisible()
   },
 }
@@ -207,7 +213,7 @@ async function chooseForBulgarian(canvasElement: HTMLElement, entry: string) {
 export const MakeFallbackSwapsTheLanguages: Story = {
   args: { ...WithGaps.args, update: update() },
   play: async ({ canvasElement, args }) => {
-    await chooseForBulgarian(canvasElement, 'Make fallback language')
+    await chooseForBulgarian(canvasElement, 'Make main language')
     await waitFor(() =>
       expect(args.update).toHaveBeenCalledWith({
         data: {
@@ -247,6 +253,11 @@ export const FallbackLanguageCannotBeRemoved: Story = {
       name: 'Remove language',
     })
     await expect(remove).toHaveAttribute('aria-disabled', 'true')
+    await expect(
+      within(document.body).getByText(
+        'Make another language the main one to remove this one.',
+      ),
+    ).toBeVisible()
     await expect(args.update).not.toHaveBeenCalled()
   },
 }
@@ -265,7 +276,7 @@ export const BeforeCoverageArrives: Story = {
   args: { ...WithGaps.args, coverage: undefined, update: update() },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText('Fallback')).toBeVisible()
+    await expect(canvas.getByText('Main language')).toBeVisible()
     await expect(canvas.queryByText(/\d+ missing/)).toBeNull()
   },
 }

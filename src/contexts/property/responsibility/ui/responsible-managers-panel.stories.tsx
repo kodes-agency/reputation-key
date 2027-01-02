@@ -215,7 +215,7 @@ export const AssignedButNoLongerEligible: Story = {
     const staleAssignee = canvas.getByRole('checkbox', { name: /Jordan Blake/i })
     await expect(staleAssignee).toBeChecked()
     await expect(
-      canvas.getByText(/can no longer be chosen\. untick to remove/i),
+      canvas.getByText(/can no longer be chosen\. clear the checkbox to remove/i),
     ).toBeInTheDocument()
 
     await userEvent.click(staleAssignee)

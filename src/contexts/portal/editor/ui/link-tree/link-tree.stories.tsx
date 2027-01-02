@@ -333,7 +333,7 @@ export const OpenTileShowsTheApproval: Story = {
     // Bulgarian has no text yet: the tab says so, and so does the field.
     await userEvent.click(canvas.getByRole('radio', { name: 'BG missing Bulgarian' }))
     await expect(
-      canvas.getByText(/Bulgarian-speaking guests see it in English/),
+      canvas.getByText(/Bulgarian-speaking customers see it in English/),
     ).toBeVisible()
   },
 }
@@ -469,15 +469,15 @@ export const CollapsedTilesSayWhenGuestsCannotSeeThem: Story = {
     const canvas = within(canvasElement)
     await expect(
       canvas.getByRole('button', { name: /^Partner offer/ }),
-    ).toHaveTextContent('Hidden from guests · waiting for approval')
+    ).toHaveTextContent('Hidden from customers · waiting for approval')
     await expect(
       canvas.getByRole('button', { name: /^Olive Terrace menu/ }),
-    ).toHaveTextContent('Hidden from guests · turned off')
+    ).toHaveTextContent('Hidden from customers · turned off')
     await expect(
       canvas.getByRole('button', { name: /^Discover the resort/ }),
-    ).not.toHaveTextContent('Hidden from guests')
+    ).not.toHaveTextContent('Hidden from customers')
     await expect(
-      canvas.getByText('3 of 4 tiles in use · 2 hidden from guests'),
+      canvas.getByText('3 of 4 tiles in use · 2 hidden from customers'),
     ).toBeVisible()
   },
 }
@@ -682,7 +682,7 @@ export const HiddenFromThePage: Story = {
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByText(
-        'The Linktree is hidden from the page. Your links are kept.',
+        'Customer links are hidden from the page. Your links are kept.',
       ),
     ).toBeVisible()
   },

@@ -48,11 +48,11 @@ export type PortalEditorSectionSummary = Readonly<{
 }>
 
 // A hidden tile is named here as it is in the links list, so a manager who sees
-// "1 hidden from guests" here finds the same words once the section opens.
+// "1 hidden from customers" here finds the same words once the section opens.
 function linktreeLine(linkCount: number, hiddenLinkCount: number): string {
   if (linkCount === 0) return 'No links yet'
   const line = plural(linkCount, 'link', 'links')
-  return hiddenLinkCount > 0 ? `${line} · ${hiddenLinkCount} hidden from guests` : line
+  return hiddenLinkCount > 0 ? `${line} · ${hiddenLinkCount} hidden from customers` : line
 }
 
 /**
@@ -63,7 +63,7 @@ function linktreeLine(linkCount: number, hiddenLinkCount: number): string {
 export function lookSummaryOf(sources: PortalLookSources): string {
   const owned = [
     sources.photo === 'portal' ? 'photo' : null,
-    sources.colours === 'portal' ? 'colours' : null,
+    sources.colours === 'portal' ? 'colors' : null,
     sources.identity === 'portal' ? 'name and logo' : null,
   ].filter((part): part is string => part !== null)
   if (sources.photo === 'none') return noPhotoLine(owned)

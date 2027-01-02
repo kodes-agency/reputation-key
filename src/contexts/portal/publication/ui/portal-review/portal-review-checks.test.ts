@@ -40,9 +40,9 @@ describe('describeReviewCheck: warnings', () => {
       check({ code: 'omitted_links', status: 'warning', omittedLabels: ['Spa', 'Menu'] }),
     )
     expect(line).toMatchObject({
-      title: '2 guest links will be left out',
+      title: '2 customer links will be left out',
       detail: '‘Spa’ and ‘Menu’ need approved addresses.',
-      note: 'Change the addresses in Guest links, then publish to include these links.',
+      note: 'Change the addresses in Customer links, then publish to include these links.',
       fix: { tab: 'page', section: 'linktree' },
       fixer: 'portal_managers',
     })
@@ -52,10 +52,10 @@ describe('describeReviewCheck: warnings', () => {
     const line = described(
       check({ code: 'omitted_links', status: 'warning', omittedLabels: [null] }),
     )
-    expect(line.title).toBe('1 guest link will be left out')
+    expect(line.title).toBe('1 customer link will be left out')
     expect(line.detail).toBe('This link needs an approved address.')
     expect(line.note).toBe(
-      'Change the address in Guest links, then publish to include this link.',
+      'Change the address in Customer links, then publish to include this link.',
     )
     expect(line.fixer).toBe('portal_managers')
   })
@@ -80,7 +80,7 @@ describe('describeReviewCheck: warnings', () => {
     expect(line).toMatchObject({
       status: 'warning',
       title: 'Deutsch · 1 label missing.',
-      detail: 'German guests see ‘Olive Terrace menu’ in English.',
+      detail: 'German customers see ‘Olive Terrace menu’ in English.',
       note: 'You can publish without it.',
     })
   })
@@ -97,7 +97,7 @@ describe('describeReviewCheck: warnings', () => {
 
     expect(line.title).toBe('Español · 2 texts missing.')
     expect(line.detail).toBe(
-      'Spanish guests see the welcome line and the link preview in English.',
+      'Spanish customers see the welcome line and the link preview in English.',
     )
   })
 
@@ -109,7 +109,7 @@ describe('describeReviewCheck: warnings', () => {
     )
 
     expect(line.title).toBe('Italiano · 4 labels missing.')
-    expect(line.detail).toBe('Italian guests see 4 labels in English.')
+    expect(line.detail).toBe('Italian customers see 4 labels in English.')
   })
 
   it('falls back to a plain word for a link label it cannot name', () => {
@@ -122,7 +122,7 @@ describe('describeReviewCheck: warnings', () => {
       }),
     )
 
-    expect(line.detail).toBe('German guests see a link label in English.')
+    expect(line.detail).toBe('German customers see a link label in English.')
   })
 
   it('names the fallback language the guests read instead', () => {
@@ -132,15 +132,16 @@ describe('describeReviewCheck: warnings', () => {
       'bg',
     )
 
-    expect(line.detail).toBe('English guests see the welcome line in Bulgarian.')
+    expect(line.detail).toBe('English customers see the welcome line in Bulgarian.')
   })
 })
 
 describe('describeReviewCheck: blocked', () => {
   it.each([
     ['label', 'a link label', 'linktree', 'portal_managers'],
+    ['linktreeTitle', 'the customer links heading', 'linktree', 'portal_managers'],
     ['title', 'the welcome line', 'welcome', 'portal_managers'],
-    ['wordmark', 'the wordmark', 'look', 'account_admin'],
+    ['wordmark', 'the short name', 'look', 'account_admin'],
     ['heroAlt', 'the photo description', 'look', 'account_admin'],
   ] as const)(
     'points a private %s at the right editor section',
@@ -206,7 +207,7 @@ describe('describeReviewCheck: blocked', () => {
     expect(
       described(check({ code: 'language_packs', status: 'blocked', locale: 'fr' })),
     ).toMatchObject({
-      title: 'Français has no guest wording yet',
+      title: 'Français has no customer wording yet',
       detail: 'Remove it from the portal’s languages to publish.',
       fix: { tab: 'page', section: 'languages' },
     })

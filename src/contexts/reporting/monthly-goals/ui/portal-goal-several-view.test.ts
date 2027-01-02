@@ -26,7 +26,7 @@ describe('several-subject goal presentation', () => {
       severalGoalWords('portal_rating_average', [spa, reception], 'Seaview'),
     ).toEqual({
       title: 'Reception and Spa · portal goal',
-      line: 'The average private rating guests give at Reception and Spa. A month needs at least 10 ratings.',
+      line: 'The average private rating customers give at Reception and Spa. A month needs at least 10 ratings.',
     })
   })
 

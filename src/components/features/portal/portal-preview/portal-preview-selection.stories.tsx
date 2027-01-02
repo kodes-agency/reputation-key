@@ -79,7 +79,7 @@ type Story = StoryObj<typeof meta>
 const phone = (canvas: ReturnType<typeof within>) =>
   canvas.findByRole(
     'region',
-    { name: (name: string) => name.startsWith('Preview of the guest page: ') },
+    { name: (name: string) => name.startsWith('Preview of the customer page: ') },
     WAIT,
   )
 
@@ -92,10 +92,10 @@ export const OutlineAndFlagOnTheActivePart: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await phone(canvas)
-    const linktree = await part(canvas, 'Guest links')
+    const linktree = await part(canvas, 'Customer links')
     await expect(linktree).toHaveAttribute('aria-current', 'true')
-    await expect(linktree).toHaveTextContent('Guest links')
-    await expect(canvas.getByText('Click any part of the page to edit it')).toBeVisible()
+    await expect(linktree).toHaveTextContent('Customer links')
+    await expect(canvas.getByText('Choose a part of the page to edit it')).toBeVisible()
     // Only the active part carries a flag, and it sits on the Linktree block.
     const welcome = await part(canvas, 'Welcome')
     await expect(welcome).not.toHaveAttribute('aria-current')
@@ -114,7 +114,7 @@ export const EveryPartIsAButton: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await phone(canvas)
-    await part(canvas, 'Guest links')
+    await part(canvas, 'Customer links')
     const names = canvas
       .getAllByRole('button', { name: /^Edit / })
       .map((button) => button.getAttribute('aria-label'))
@@ -122,7 +122,7 @@ export const EveryPartIsAButton: Story = {
       'Edit Languages',
       'Edit Welcome',
       'Edit Rating & Google',
-      'Edit Guest links',
+      'Edit Customer links',
       'Edit Footer',
     ])
   },
@@ -142,7 +142,7 @@ export const ClickAPartToEditIt: Story = {
         'true',
       )
     }, WAIT)
-    await expect(await part(canvas, 'Guest links')).not.toHaveAttribute('aria-current')
+    await expect(await part(canvas, 'Customer links')).not.toHaveAttribute('aria-current')
   },
 }
 
@@ -154,7 +154,7 @@ export const ChooseAPartWithTheKeyboard: Story = {
     onSelect.mockClear()
     const button = (label: string) =>
       canvas.getByRole('button', { name: `Edit ${label}` })
-    await part(canvas, 'Guest links')
+    await part(canvas, 'Customer links')
     button('Languages').focus()
     await userEvent.tab()
     await expect(button('Welcome')).toHaveFocus()
@@ -163,7 +163,7 @@ export const ChooseAPartWithTheKeyboard: Story = {
     await userEvent.tab()
     await expect(button('Rating & Google')).toHaveFocus()
     await userEvent.tab()
-    await expect(button('Guest links')).toHaveFocus()
+    await expect(button('Customer links')).toHaveFocus()
     await userEvent.tab()
     await expect(button('Footer')).toHaveFocus()
     await userEvent.keyboard(' ')
@@ -273,24 +273,24 @@ export const FollowsTheSection: Story = {
       'true',
     )
     // The state the manager is in already draws the Linktree: nothing moves.
-    await userEvent.click(await part(canvas, 'Guest links'))
+    await userEvent.click(await part(canvas, 'Customer links'))
     await canvas.findByText('Draft · After 2★ · English', undefined, WAIT)
   },
 }
 
-/** "Try as guest" turns part selection off: no buttons, no hint, a page that answers its guest. */
+/** "Try the page" turns part selection off: no buttons, no hint, a page that answers its guest. */
 export const TryAsGuestTurnsSelectionOff: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await phone(canvas)
-    await part(canvas, 'Guest links')
-    await userEvent.click(canvas.getByRole('button', { name: 'Try as guest' }))
-    await canvas.findByRole('region', { name: 'Guest page you can try' }, WAIT)
+    await part(canvas, 'Customer links')
+    await userEvent.click(canvas.getByRole('button', { name: 'Try the page' }))
+    await canvas.findByRole('region', { name: 'Customer page you can try' }, WAIT)
     await expect(canvas.queryByRole('button', { name: /^Edit / })).toBeNull()
-    await expect(canvas.queryByText('Click any part of the page to edit it')).toBeNull()
+    await expect(canvas.queryByText('Choose a part of the page to edit it')).toBeNull()
     await userEvent.click(canvas.getByRole('button', { name: 'Stop trying' }))
-    await part(canvas, 'Guest links')
-    await expect(canvas.getByText('Click any part of the page to edit it')).toBeVisible()
+    await part(canvas, 'Customer links')
+    await expect(canvas.getByText('Choose a part of the page to edit it')).toBeVisible()
   },
 }
 
@@ -301,7 +301,7 @@ export const WithoutSelectionThePhoneIsAPicture: StoryObj<typeof PortalPreviewPa
     const canvas = within(canvasElement)
     await phone(canvas)
     await expect(canvas.queryByRole('button', { name: /^Edit / })).toBeNull()
-    await expect(canvas.queryByText('Click any part of the page to edit it')).toBeNull()
+    await expect(canvas.queryByText('Choose a part of the page to edit it')).toBeNull()
   },
 }
 
@@ -314,7 +314,7 @@ export const ReadOnlyPartsSayOpen: Story = {
     await canvas.findByRole('button', { name: 'Open Welcome' }, WAIT)
     await expect(canvas.queryByRole('button', { name: /^Edit / })).toBeNull()
     await expect(
-      canvas.getByText('Click any part of the page to see its settings'),
+      canvas.getByText('Choose a part of the page to see its settings'),
     ).toBeVisible()
   },
 }

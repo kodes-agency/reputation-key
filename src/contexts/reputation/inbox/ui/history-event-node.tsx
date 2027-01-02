@@ -162,7 +162,7 @@ export function HistoryEventNode({
             {line.internal ? (
               <span
                 role="img"
-                aria-label="Internal note, not visible to the guest"
+                aria-label="Internal note, not visible to the customer"
                 className="mt-0.5 shrink-0"
               >
                 <Lock className="size-3.5" />

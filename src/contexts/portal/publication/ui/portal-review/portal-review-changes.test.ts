@@ -32,7 +32,7 @@ describe('describeReviewChange: edits', () => {
       }),
       0,
     )
-    expect(text(line).headline).toBe('Linktree · link left out of this version')
+    expect(text(line).headline).toBe('Customer links · link left out of this version')
     expect(line.part).toBeNull()
   })
 
@@ -47,7 +47,7 @@ describe('describeReviewChange: edits', () => {
     )
 
     expect(text(line)).toEqual({
-      headline: 'Linktree · renamed ‘Dinner menu’ to ‘Olive Terrace menu’',
+      headline: 'Customer links · renamed ‘Dinner menu’ to ‘Olive Terrace menu’',
       detail: null,
     })
     expect(line).toMatchObject({
@@ -89,7 +89,7 @@ describe('describeReviewChange: edits', () => {
     )
 
     expect(text(line)).toEqual({
-      headline: 'Look · changed the accent colour',
+      headline: 'Look · changed the accent color',
       detail: 'on the property look',
     })
     expect(line).toMatchObject({ glyph: 'look', part: 'top' })
@@ -172,7 +172,7 @@ describe('describeReviewChange: changes the ledger has no row for', () => {
       0,
     )
 
-    expect(text(line)).toEqual({ headline: 'Linktree · changed', detail: null })
+    expect(text(line)).toEqual({ headline: 'Customer links · changed', detail: null })
     expect(line).toMatchObject({ actor: 'Elena Petrova', part: 'linktree' })
   })
 
@@ -196,7 +196,7 @@ describe('describeReviewChange: changes the ledger has no row for', () => {
     expect(headline('property_brand_profile')).toBe('Look · changed')
     expect(headline('property_brand_content')).toBe('Welcome · changed')
     expect(headline('portal_localized_override')).toBe('Page wording · changed')
-    expect(headline('approved_destination')).toBe('Linktree · changed')
+    expect(headline('approved_destination')).toBe('Customer links · changed')
   })
 })
 
@@ -207,7 +207,7 @@ describe('describeReviewChange: reasons the live page differs', () => {
     expect(text(line)).toEqual({
       headline: 'The live page is the earlier design',
       detail:
-        'Publishing moves guests to the new design. You cannot restore the earlier design.',
+        'Publishing moves customers to the new design. You cannot restore the earlier design.',
     })
     expect(line).toMatchObject({ glyph: 'page', actor: null, at: null, part: null })
   })
@@ -216,7 +216,7 @@ describe('describeReviewChange: reasons the live page differs', () => {
     expect(text(describeReviewChange({ type: 'google_destination_moved' }, 0))).toEqual({
       headline: 'The Google address changed',
       detail:
-        'The live page still sends guests to the old address. Publishing updates it.',
+        'The live page still sends customers to the old address. Publishing updates it.',
     })
   })
 
@@ -229,7 +229,7 @@ describe('describeReviewChange: reasons the live page differs', () => {
 
   it('says when saved changes leave the page reading the same', () => {
     expect(text(describeReviewChange({ type: 'no_visible_change' }, 0))).toEqual({
-      headline: 'Nothing guests would notice',
+      headline: 'Nothing customers would notice',
       detail: 'Changes were saved, but the page reads the same as the live version.',
     })
   })

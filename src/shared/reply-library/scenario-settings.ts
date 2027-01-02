@@ -238,7 +238,7 @@ function checkReplyParts(
   fail: InvalidSetting,
 ) {
   if (!options.allowName && s.useFirstName)
-    fail('useFirstName', 'Leave guest names out of this reply.')
+    fail('useFirstName', 'Leave customer names out of this reply.')
   if (!options.allowCelebration) {
     if (s.emojiMode === 'positive') fail('emojiMode', 'Leave emoji out of this reply.')
     if (s.namePlacement === 'in_sentence')

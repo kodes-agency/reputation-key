@@ -61,7 +61,7 @@ function Facts({ detail }: Readonly<{ detail: PortalVersionDetail }>) {
           {content.title}
         </DescriptionItem>
       )}
-      <DescriptionItem term="Linktree">
+      <DescriptionItem term="Customer links">
         {content.linktreeEnabled === false ? (
           'Switched off'
         ) : content.links.length === 0 ? (
@@ -132,7 +132,7 @@ export function PortalVersionDialog({
               <DialogDescription>
                 {published
                   ? `Published ${published.date}${by ? ` by ${by}` : ''}${detail?.isLive ? ' · live now' : ''}`
-                  : 'What this version shows guests.'}
+                  : 'What this version shows customers.'}
               </DialogDescription>
             </DialogHeader>
             <div

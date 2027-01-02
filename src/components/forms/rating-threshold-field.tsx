@@ -81,6 +81,13 @@ export function RatingThresholdField(props: Props) {
     triggerClassName,
     onBlur,
   } = props
+  /** What the closed select prints: nothing for a rating it does not offer. */
+  const chosen = () => {
+    if (props.value === null) return props.offLabel
+    return thresholds.includes(props.value) ? (
+      <ThresholdWords threshold={props.value} />
+    ) : undefined
+  }
   const choose = (next: string) => {
     if (next !== OFF) props.onValueChange(Number(next))
     else if (props.offLabel !== undefined) props.onValueChange(null)
@@ -107,7 +114,7 @@ export function RatingThresholdField(props: Props) {
           className={cn('w-full min-w-0', triggerClassName)}
           onBlur={onBlur}
         >
-          <SelectValue />
+          <SelectValue>{chosen()}</SelectValue>
         </SelectTrigger>
         <SelectContent>
           <SelectGroup>

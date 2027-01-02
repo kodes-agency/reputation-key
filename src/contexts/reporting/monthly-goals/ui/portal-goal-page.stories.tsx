@@ -181,10 +181,10 @@ async function expectBands(canvas: Canvas) {
     compare.getByText('Each month will build up here, against its own number.'),
   ).toBeVisible()
   const todo = band(canvas, TODO)
-  await expect(todo.getByText('Ask every guest', { exact: true })).toBeVisible()
+  await expect(todo.getByText('Ask every customer', { exact: true })).toBeVisible()
   await expect(
     todo.getByText(
-      'Ask every guest, not only happy ones. Low and high ratings count the same.',
+      'Ask every customer, not only happy ones. Low and high ratings count the same.',
     ),
   ).toBeVisible()
   await expect(todo.getByRole('link', { name: /^Open your portals/u })).toHaveAttribute(
@@ -215,7 +215,7 @@ async function expectClosedCards(canvas: Canvas) {
   await openClosedCard(canvas, 'How this goal counts')
   await expect(
     canvas.getByText(
-      /^Counts the 1–5 star private ratings guests give at any of your portals\./u,
+      /^Counts the 1–5 star private ratings customers give at any of your portals\./u,
     ),
   ).toBeVisible()
 }
@@ -408,7 +408,7 @@ export const WithNoScanFacts: Story = {
     await expect(where.getByText('Spa has gone quiet')).toBeVisible()
     await expect(
       where.getByText(
-        'Spa: no scans since Nov 15. It usually gets about 7 a week. Is it where guests can see it?',
+        'Spa: no scans since Nov 15. It usually gets about 7 a week. Is it where customers can see it?',
       ),
     ).toBeVisible()
     // On its own row, with the way to its code; nothing else is named.
@@ -493,12 +493,12 @@ export const HowThisGoalCountsScans: Story = {
       }),
     ).toBeVisible()
     await expect(
-      band(canvas, TODO).getByText('Put your codes where guests can see them.'),
+      band(canvas, TODO).getByText('Put your codes where customers can see them.'),
     ).toBeVisible()
     const toggle = await openClosedCard(canvas, 'How this goal counts')
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
     await expect(
-      canvas.getByText(/^Counts guests who open a portal from its code\./u),
+      canvas.getByText(/^Counts customers who open a portal from its code\./u),
     ).toBeVisible()
     await expect(canvas.getByText(/Months follow Sofia time/u)).toBeVisible()
   },

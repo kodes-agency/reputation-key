@@ -30,7 +30,7 @@ const HANDLERS: { readonly [K in Kind]: Handler<K> } = {
     effect(
       'Languages',
       nativeLanguage(c.locale),
-      plain(` goes away; ${bareName(c.locale)} guests see ${bareName(x.fallback)}`),
+      plain(` goes away; ${bareName(c.locale)} customers see ${bareName(x.fallback)}`),
     ),
   language_added: (c, x) =>
     effect(
@@ -45,16 +45,16 @@ const HANDLERS: { readonly [K in Kind]: Handler<K> } = {
       plain(backOr(x, ' becomes the main language', ' is the main language again')),
     ),
   link_removed: (c) =>
-    effect('Linktree', ...tile(c.label, c.hasPhoto), plain(' goes away')),
+    effect('Customer links', ...tile(c.label, c.hasPhoto), plain(' goes away')),
   link_added: (c, x) =>
     effect(
-      'Linktree',
+      'Customer links',
       ...tile(c.label, c.hasPhoto),
       plain(backOr(x, ' is added', ' comes back')),
     ),
   link_renamed: (c, x) =>
     effect(
-      'Linktree',
+      'Customer links',
       quoted(c.from),
       plain(' is called '),
       quoted(c.to),
@@ -62,7 +62,7 @@ const HANDLERS: { readonly [K in Kind]: Handler<K> } = {
     ),
   link_address_changed: (c, x) =>
     effect(
-      'Linktree',
+      'Customer links',
       quoted(c.label),
       plain(
         backOr(
@@ -73,16 +73,20 @@ const HANDLERS: { readonly [K in Kind]: Handler<K> } = {
       ),
     ),
   link_photo_changed: (c, x) =>
-    effect('Linktree', quoted(c.label), plain(tilePhotoEffect(c.how, x.forward, x.inV))),
+    effect(
+      'Customer links',
+      quoted(c.label),
+      plain(tilePhotoEffect(c.how, x.forward, x.inV)),
+    ),
   link_icon_changed: (c, x) =>
     effect(
-      'Linktree',
+      'Customer links',
       quoted(c.label),
       plain(backOr(x, ` shows the icon it has in ${x.inV}`, ' shows its earlier icon')),
     ),
   link_reworded: (c, x) =>
     effect(
-      'Linktree',
+      'Customer links',
       quoted(c.label),
       plain(
         backOr(
@@ -94,13 +98,13 @@ const HANDLERS: { readonly [K in Kind]: Handler<K> } = {
     ),
   links_reordered: (_c, x) =>
     effect(
-      'Linktree',
+      'Customer links',
       plain(
         backOr(x, `Tiles take ${x.inV}'s order`, 'Tiles return to their earlier order'),
       ),
     ),
   linktree_switched: (c) =>
-    effect('Linktree', plain(`The section is turned ${c.enabled ? 'on' : 'off'}`)),
+    effect('Customer links', plain(`The section is turned ${c.enabled ? 'on' : 'off'}`)),
   wording_changed: (c, x) =>
     effect(
       'Wording',
@@ -134,8 +138,12 @@ const HANDLERS: { readonly [K in Kind]: Handler<K> } = {
       'Page design',
       plain(
         c.to === 'immersive'
-          ? backOr(x, 'Guests see the new design', 'Guests see the new design again')
-          : 'Guests see the earlier design',
+          ? backOr(
+              x,
+              'Customers see the new design',
+              'Customers see the new design again',
+            )
+          : 'Customers see the earlier design',
       ),
     ),
   skip_private_rating_changed: (c) =>
@@ -143,8 +151,8 @@ const HANDLERS: { readonly [K in Kind]: Handler<K> } = {
       'Settings',
       plain(
         c.enabled
-          ? 'Guests go straight to the Google button'
-          : 'Guests can leave a private rating and note',
+          ? 'Customers go straight to the Google button'
+          : 'Customers can leave a private rating and note',
       ),
     ),
   feedback_threshold_changed: (c) =>

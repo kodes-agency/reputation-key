@@ -83,18 +83,18 @@ export const LiveWithChanges: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
-      canvas.getByRole('heading', { level: 2, name: /Changes guests will see/ }),
+      canvas.getByRole('heading', { level: 2, name: /Changes customers will see/ }),
     ).toHaveTextContent('2')
     await expect(
       canvas.getByRole('button', {
-        name: 'Show on the page: Linktree · renamed ‘Dinner menu’ to ‘Olive Terrace menu’',
+        name: 'Show on the page: Customer links · renamed ‘Dinner menu’ to ‘Olive Terrace menu’',
       }),
     ).toBeVisible()
     // Who made it, and when, under the change.
     await expect(canvas.getByText(/^Georgi Ivanov ·/)).toBeVisible()
     // The warning names the label and says publishing can go on.
     await expect(canvas.getByText(/· 1 label missing\./)).toBeVisible()
-    await expect(canvas.getByText(/^German guests see /)).toBeVisible()
+    await expect(canvas.getByText(/^German customers see /)).toBeVisible()
     await expect(canvas.getByText('You can publish without it.')).toBeVisible()
     await expect(canvas.getByText('Who can fix: you or Georgi Ivanov')).toBeVisible()
     // No AI translate control on the warning (owner decision 3).
@@ -105,7 +105,7 @@ export const LiveWithChanges: Story = {
     await expect(canvas.getByText('13 of 14 · 1 missing')).toBeVisible()
     await expect(canvas.getByText('2 AI drafts not checked')).toBeVisible()
     // The footer.
-    await expect(canvas.getByText('Publishes as version 6')).toBeVisible()
+    await expect(canvas.queryByText(/Publishes as version/)).toBeNull()
     await expect(canvas.getByText('Printed codes keep working')).toBeVisible()
     await pagePhone(canvas, '1★ Poor')
     await expect(canvas.getByRole('button', { name: 'Publish changes' })).toBeEnabled()
@@ -121,7 +121,7 @@ export const LiveWithChanges: Story = {
 export const PreviewComesBeforePublish: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const phones = canvas.getByRole('region', { name: 'What guests will see' })
+    const phones = canvas.getByRole('region', { name: 'What customers will see' })
     const publish = canvas.getByRole('button', { name: 'Publish changes' })
     await expect(
       phones.compareDocumentPosition(publish) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -138,7 +138,7 @@ export const OneStarAndFiveStarPair: Story = {
     await expect(
       await canvas.findByRole(
         'heading',
-        { name: 'Every guest gets the same Google card' },
+        { name: 'Every customer gets the same Google card' },
         WAIT,
       ),
     ).toBeVisible()
@@ -173,7 +173,7 @@ export const GoogleFirstOnHold: Story = {
       ).toBeVisible()
       await expect(page.queryByText('Continue to Google')).toBeNull()
     }
-    await userEvent.click(canvas.getByRole('button', { name: /See every guest state/ }))
+    await userEvent.click(canvas.getByRole('button', { name: /See every customer view/ }))
     await expect(canvas.getByRole('button', { name: 'Arrival' })).toBeVisible()
   },
 }
@@ -316,15 +316,18 @@ export const FirstPublication: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
-      canvas.getByRole('heading', { level: 2, name: 'What guests will see' }),
+      canvas.getByRole('heading', { level: 2, name: 'What customers will see' }),
     ).toBeVisible()
     // Words that hold at every width: the preview is beside the lists or under them.
     await expect(
-      canvas.getByText(/Publishing opens the guest page in the preview/),
+      canvas.getByText(/Publishing opens the customer page in the preview/),
     ).toBeVisible()
     await expect(canvas.queryByText(/on the right/)).toBeNull()
-    await expect(canvas.getByRole('button', { name: 'See the guest page' })).toBeVisible()
-    await expect(canvas.getByText('Publishes as version 1')).toBeVisible()
+    await expect(
+      canvas.getByRole('button', { name: 'See the customer page' }),
+    ).toBeVisible()
+    await expect(canvas.queryByText(/Publishes as version/)).toBeNull()
+    await expect(canvas.getByText('Printed codes start working')).toBeVisible()
     await pagePhone(canvas, '1★ Poor')
     await expect(canvas.getByRole('button', { name: 'Publish portal' })).toBeEnabled()
     // A page that is not live offers nothing to turn off.
@@ -355,10 +358,10 @@ export const OmittedGuestLink: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
-      canvas.getByText(/^Change the address in Guest links, then publish/),
+      canvas.getByText(/^Change the address in Customer links, then publish/),
     ).toBeVisible()
     await expect(canvas.getByText('Who can fix: you or Georgi Ivanov')).toBeVisible()
-    await expect(canvas.getByRole('link', { name: 'Open Guest links' })).toBeVisible()
+    await expect(canvas.getByRole('link', { name: 'Open Customer links' })).toBeVisible()
     await pagePhone(canvas, '1★ Poor')
     await expect(canvas.getByRole('button', { name: 'Publish portal' })).toBeEnabled()
   },
@@ -387,14 +390,14 @@ export const PassedChecksOpen: Story = {
   },
 }
 
-/** "Try as guest" swaps the pair for one phone that answers clicks and records nothing. */
+/** "Try the page" swaps the pair for one phone that answers clicks and records nothing. */
 export const TryAsGuest: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await pagePhone(canvas, '1★ Poor')
-    await userEvent.click(canvas.getByRole('button', { name: 'Try as guest' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Try the page' }))
     await expect(
-      await canvas.findByRole('region', { name: 'Guest page you can try' }, WAIT),
+      await canvas.findByRole('region', { name: 'Customer page you can try' }, WAIT),
     ).toBeVisible()
     await expect(canvas.getByText(/Nothing is saved or counted/)).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: 'Stop trying' }))
@@ -402,12 +405,12 @@ export const TryAsGuest: Story = {
   },
 }
 
-/** Choosing a state under "See every guest state" shows that one page. */
+/** Choosing a state under "See every customer view" shows that one page. */
 export const EveryGuestState: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await pagePhone(canvas, '1★ Poor')
-    await userEvent.click(canvas.getByRole('button', { name: /See every guest state/ }))
+    await userEvent.click(canvas.getByRole('button', { name: /See every customer view/ }))
     await userEvent.click(
       await canvas.findByRole('button', { name: 'After the private note is sent' }, WAIT),
     )
@@ -455,7 +458,7 @@ export const PreviewFailure: Story = {
       await canvas.findByText('The preview couldn’t be loaded.', undefined, WAIT),
     ).toBeVisible()
     // The lists beside it are unaffected.
-    await expect(canvas.getByText('Publishes as version 6')).toBeVisible()
+    await expect(canvas.getByText('Printed codes keep working')).toBeVisible()
     await expect(canvas.getByRole('button', { name: 'Publish changes' })).toBeDisabled()
     await userEvent.click(canvas.getByRole('button', { name: 'Try again' }))
     await expect(args.read.refetch).toHaveBeenCalledTimes(1)
@@ -504,9 +507,9 @@ export const CompareLook: Story = {
   },
   play: async ({ canvasElement }) => {
     const changes = within(
-      within(canvasElement).getByRole('region', { name: /^Changes guests will see/ }),
+      within(canvasElement).getByRole('region', { name: /^Changes customers will see/ }),
     )
-    for (const term of ['Accent color', 'Wordmark', 'Photo']) {
+    for (const term of ['Accent color', 'Short name at the top', 'Photo']) {
       await expect(changes.getByText(term, { selector: 'dt' })).toBeVisible()
     }
     const live = changes.getByText(/#2563EB/, { selector: 'dd' })

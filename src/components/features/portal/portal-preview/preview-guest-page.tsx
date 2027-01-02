@@ -6,7 +6,7 @@
 // built from, fed the preview's data. It reads no session and calls no server
 // function. Every piece that could open something is in its inert mode: the
 // language chip opens no sheet, a tile is no link, the footer's links and "Got
-// it" do nothing and nothing is recorded. With `onAction` (Try as guest) the
+// it" do nothing and nothing is recorded. With `onAction` (Try the page) the
 // response area answers clicks by moving between the same states locally.
 
 import { GuestHeader } from '#/contexts/guest/page/ui/public-portal/immersive/guest-header'

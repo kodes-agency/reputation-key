@@ -57,7 +57,7 @@ export const Loading: Story = {
   args: { getPortalAnalytics: asRead(() => new Promise(() => undefined)) },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole('status')).toHaveTextContent('Loading results…')
-    await expect(canvas.getByText('Are guests using it?')).toBeVisible()
+    await expect(canvas.getByText('Are customers using it?')).toBeVisible()
     await expect(canvas.queryByText(/couldn.t be loaded/i)).toBeNull()
   },
 }
@@ -107,7 +107,7 @@ export const FailedThenRecovers: Story = {
     await expect(canvas.queryByText(/Reporting is down/)).toBeNull()
     await userEvent.click(canvas.getByRole('button', { name: 'Try again' }))
     await waitFor(() =>
-      expect(canvas.getByText('Are guests using it?')).toBeInTheDocument(),
+      expect(canvas.getByText('Are customers using it?')).toBeInTheDocument(),
     )
     await expect(args.getPortalAnalytics).toHaveBeenCalledTimes(2)
   },
@@ -149,7 +149,7 @@ export const RetryReadsWithTheButtonBusy: Story = {
     await expect(args.getPortalAnalytics).toHaveBeenCalledTimes(2)
     ;(args.getPortalAnalytics as unknown as { settle: () => void }).settle()
     await waitFor(() =>
-      expect(canvas.getByText('Are guests using it?')).toBeInTheDocument(),
+      expect(canvas.getByText('Are customers using it?')).toBeInTheDocument(),
     )
   },
 }
@@ -205,7 +205,7 @@ export const WithPortalGoalLine: Story = {
       'November · Reception’s 13 private ratings count toward the monthly portal goal.',
     )
     await expect(line).toBeVisible()
-    await expect(above(line, canvas.getByText('Are guests using it?'))).toBe(true)
+    await expect(above(line, canvas.getByText('Are customers using it?'))).toBe(true)
     await expect(canvas.getByRole('link', { name: 'Open goal' })).toHaveAttribute(
       'href',
       `/properties/${PROPERTY_ID}/goals/portals`,
@@ -265,7 +265,7 @@ export const HoldsWhileTheLineIsRead: Story = {
 
 export const CheckIn: Story = {
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Are guests using it?')).toBeVisible()
+    await expect(await canvas.findByText('Are customers using it?')).toBeVisible()
     await expect(canvas.getByText('Mostly. 4.4★ from 118 ratings')).toBeVisible()
   },
 }

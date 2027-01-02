@@ -168,7 +168,7 @@ describe.sequential('publishing', () => {
     const error = await publish({ portalId: PORTAL }, manager).catch((e: unknown) => e)
 
     expect(isPortalError(error) && error.code).toBe('publication_snapshot_unavailable')
-    expect((error as Error).message).toContain('primary language')
+    expect((error as Error).message).toContain('main language')
     expect(writes()).toBe(0)
     expect(await footprint()).toEqual(before)
   })

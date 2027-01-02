@@ -24,7 +24,7 @@ type CloseReason = NonNullable<FeedbackHandlingState['closeReason']>
  */
 const PERMANENT_NO_OUTCOME_SENTENCES: Readonly<Partial<Record<CloseReason, string>>> = {
   guest_withdrawn:
-    'This feedback was withdrawn by the guest. No manager outcome was recorded.',
+    'This feedback was withdrawn by the customer. No manager outcome was recorded.',
   source_ineligible:
     'This feedback is no longer available. No manager outcome can be recorded.',
 }

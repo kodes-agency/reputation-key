@@ -89,7 +89,7 @@ function OperatorRoute() {
   })
   // Confirmed in a dialog that stays open and says a refusal itself.
   const cancel = useActionMutation(cancelOrganizationAdminInvitationFn, {
-    successMessage: 'Invitation cancelled',
+    successMessage: 'Invitation canceled',
     invalidateKeys: refreshOrganizations,
   })
 

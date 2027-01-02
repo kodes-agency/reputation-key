@@ -14,7 +14,7 @@ import {
 export const LINK_ADDRESS_FIELD = {
   label: 'Website, phone or email',
   description:
-    'A website starting with https://, a phone number guests can call, or an email address they can write to.',
+    'A website starting with https://, a phone number customers can call, or an email address they can write to.',
 } as const
 
 /** A saved address as the field shows it: a phone number or an email address plainly. */

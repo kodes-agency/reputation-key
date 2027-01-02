@@ -45,7 +45,7 @@ export function RatingQuestionField(props: Props) {
     !props.hasLayout && !props.disabled ? (
       <span className="block">
         {props.scope === 'portal'
-          ? 'If you choose a question here, guests will see the Heritage layout when you publish.'
+          ? 'If you choose a question here, customers will see the Heritage layout when you publish.'
           : 'When you publish, portals using this question will use the Heritage layout unless they have their own layout.'}
       </span>
     ) : null
@@ -83,7 +83,7 @@ export function RatingQuestionField(props: Props) {
         <>
           {props.question === null
             ? `Customers see “${LABELS.experience}” now. Suggested for this property: ${LABELS[suggestion]}`
-            : 'Shown above the stars in each guest language.'}
+            : 'Shown above the stars in each customer language.'}
           {layoutHint}
         </>
       }

@@ -62,7 +62,7 @@ describe('the page of a goal for one portal, one group or the average', () => {
       ),
     ).toBe('Average private rating')
     expect(AVERAGE_GOAL_LINE).toBe(
-      'The average private rating guests give at your portals. A month needs at least 10 ratings.',
+      'The average private rating customers give at your portals. A month needs at least 10 ratings.',
     )
     expect(
       averageGoalLine({ kind: 'property', key: 'property:seaview', name: null }),
@@ -74,7 +74,7 @@ describe('the page of a goal for one portal, one group or the average', () => {
       'Reception · Average private rating',
     )
     expect(averageGoalLine(rooms)).toBe(
-      'The average private rating guests give at the portals in Rooms. A month needs at least 10 ratings.',
+      'The average private rating customers give at the portals in Rooms. A month needs at least 10 ratings.',
     )
     expect(subjectPlace(reception)).toBe('Reception')
     expect(subjectPlace({ ...rooms, name: null })).toBe('the portals in this group')

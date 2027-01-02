@@ -18,7 +18,7 @@ export const APPROVED_DESTINATION_STATUS: StatusMap<ApprovalState> = {
 
 /** Why a site held back for safety is not shown to guests, and what to do. */
 export const HELD_BACK_EXPLANATION =
-  'Held back by our safety checks, so guests do not see links to it. Contact support if this is your site.'
+  'Held back by our safety checks, so customers do not see links to it. Contact support if this is your site.'
 
 /**
  * The second line of the list's heading: how many sites wait for an answer, or,

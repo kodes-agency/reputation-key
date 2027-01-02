@@ -183,7 +183,7 @@ export const ImmersiveCountersMayLookSoft: Story = {
     await expect(radio(canvas, 'Upright')).toBeChecked()
     await expect(
       canvas.getByText(
-        'Your photo, like your guest page. 2 cards a sheet, 6 cuts, more toner.',
+        'Your photo, like your customer page. 2 cards a sheet, 6 cuts, more toner.',
       ),
     ).toBeVisible()
     await expect(

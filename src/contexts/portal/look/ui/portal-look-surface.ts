@@ -48,7 +48,7 @@ export function portalLookSurfaceOf(input: PortalLookSurfaceInput): PortalLookSu
 // ── The words ────────────────────────────────────────────────────────────────
 
 export const SUMMARY_DESCRIPTION =
-  'The layout, photo, colours and name guests see on this portal.'
+  'The layout, photo, colors and name customers see on this portal.'
 
 export const FACTS_NOTE = 'An account admin changes this portal’s look.'
 
@@ -85,7 +85,7 @@ export function lookFactsOf(sources: PortalLookSources): readonly LookFact[] {
   return [
     { term: 'Layout', value: sources.layout === 'portal' ? OWN : PROPERTY },
     { term: 'Photo', value: photo },
-    { term: 'Colours', value: sources.colours === 'portal' ? OWN : PROPERTY },
+    { term: 'Colors', value: sources.colours === 'portal' ? OWN : PROPERTY },
     { term: 'Name and logo', value: sources.identity === 'portal' ? OWN : PROPERTY },
     { term: 'Rating question', value: sources.question === 'portal' ? OWN : PROPERTY },
   ]
@@ -107,6 +107,6 @@ export function lookIntroOf(
       }
     : {
         before: `${portalName} uses `,
-        after: `. Give it its own layout, photo, colours or branding. ${drafts}`,
+        after: `. Give it its own layout, photo, colors or branding. ${drafts}`,
       }
 }

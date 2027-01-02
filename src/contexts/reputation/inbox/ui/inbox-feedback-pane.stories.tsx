@@ -91,7 +91,7 @@ const CARD_DESCRIPTION = /Record the manager outcome/i
 
 /** The `feedback-handling-body.tsx` sentences, verbatim. */
 const WITHDRAWN_SENTENCE =
-  'This feedback was withdrawn by the guest. No manager outcome was recorded.'
+  'This feedback was withdrawn by the customer. No manager outcome was recorded.'
 const INELIGIBLE_SENTENCE =
   'This feedback is no longer available. No manager outcome can be recorded.'
 const REOPENABLE_SENTENCE =
@@ -460,7 +460,7 @@ function expectSolePrimary(region: HTMLElement, name: string): void {
  */
 function expectTheFourRegions(canvas: Canvas): void {
   expect(canvas.getByRole('region', { name: 'Case status' })).toBeVisible()
-  expect(canvas.getByRole('article', { name: 'Guest feedback' })).toBeVisible()
+  expect(canvas.getByRole('article', { name: 'Customer feedback' })).toBeVisible()
   expect(canvas.getByText(FEEDBACK_COMMENT)).toBeVisible()
   // One mode is not a choice, so there is no control to make it with.
   expect(canvas.queryByRole('tablist')).toBeNull()
@@ -595,7 +595,7 @@ function eventLines(canvas: Canvas, words: string): readonly string[] {
  * byte-for-byte note assertions below stay assertions about the manager's own
  * words. Searching for it by role is therefore the only way to see it at all.
  */
-const LOCK_LABEL = 'Internal note, not visible to the guest'
+const LOCK_LABEL = 'Internal note, not visible to the customer'
 
 /** How many privacy markers one event row carries. */
 function lockCount(column: HTMLElement): number {
@@ -685,7 +685,9 @@ export const FeedbackOpen: Story = {
     await expect(canvas.queryByText('Closed')).toBeNull()
 
     // Region 3: the cycle's own opening, and the note beside it.
-    await expect(canvas.findByText('Opened from guest feedback')).resolves.toBeVisible()
+    await expect(
+      canvas.findByText('Opened from customer feedback'),
+    ).resolves.toBeVisible()
     await expect(canvas.getByText(TEAM_NOTE)).toBeVisible()
 
     // Region 4: the action, and only the one this state can carry.
@@ -995,7 +997,9 @@ export const FeedbackWithdrawn: Story = {
     await expect(canvas.queryByText(/Handled ·/)).toBeNull()
     await expect(canvas.queryByText('Handled')).toBeNull()
 
-    await expect(canvas.findByText('Closed — the guest withdrew')).resolves.toBeVisible()
+    await expect(
+      canvas.findByText('Closed — the customer withdrew'),
+    ).resolves.toBeVisible()
     // Nothing was recorded, so nothing may read as though it had been.
     await expect(linesMatching(canvas, ANY_OUTCOME_LINE)).toHaveLength(0)
     await expect(linesMatching(canvas, ANY_CORRECTION_LINE)).toHaveLength(0)

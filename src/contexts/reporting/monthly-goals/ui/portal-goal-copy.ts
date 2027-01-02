@@ -6,10 +6,10 @@ export const PORTAL_GOAL_NAME = 'Monthly portal goal'
 
 /** Private ratings only, on the ready card and in the sheet. */
 export const PORTAL_ASK_EVERY_GUEST_LINE =
-  'Ask every guest, not only happy ones. Low and high ratings count the same.'
+  'Ask every customer, not only happy ones. Low and high ratings count the same.'
 
 /** After a Portal's code has gone 14 days without a scan. */
-export const PORTAL_NO_SCAN_HINT = 'Is it where guests can see it?'
+export const PORTAL_NO_SCAN_HINT = 'Is it where customers can see it?'
 
 /** Before a goal for one Portal or a group, and on the average step. */
 export const PORTAL_SPOT_NOT_PERSON_LINE =

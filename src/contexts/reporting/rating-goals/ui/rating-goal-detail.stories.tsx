@@ -129,12 +129,12 @@ export const Monitoring: Story = {
     ).toBeVisible()
 
     const week = bandOf(canvas, QUESTION.week)
-    await expect(week.getByText('Keep asking every guest')).toBeVisible()
+    await expect(week.getByText('Keep asking every customer')).toBeVisible()
     await expect(
       week.getByText('2 new reviews so far this week. It’s Tuesday.'),
     ).toBeVisible()
     await expect(
-      week.getByRole('link', { name: /^Ask every guest before they leave/u }),
+      week.getByRole('link', { name: /^Ask every customer before they leave/u }),
     ).toHaveAttribute('href', `/properties/${FIXTURE_PROPERTY_ID}/portals`)
 
     await expect(await whatHappened(canvasElement)).toEqual([
@@ -371,7 +371,7 @@ export const BelowPace: Story = {
     await expect(reviews.getByText('Not enough: about 4 a week')).toBeVisible()
     await expect(reviews.getByText('You planned 7 a week.')).toBeVisible()
     const week = bandOf(canvas, QUESTION.week)
-    await expect(week.getByText('Ask more guests')).toBeVisible()
+    await expect(week.getByText('Ask more customers')).toBeVisible()
     await userEvent.click(week.getByRole('button', { name: /^Change the plan/u }))
     await expect(args.onChangePlan).toHaveBeenCalledOnce()
   },
@@ -384,7 +384,7 @@ export const BelowPaceCannotChange: Story = {
     const week = bandOf(within(canvasElement), QUESTION.week)
     await expect(week.queryByRole('button')).toBeNull()
     await expect(
-      week.getByRole('link', { name: /^Ask every guest before they leave/u }),
+      week.getByRole('link', { name: /^Ask every customer before they leave/u }),
     ).toBeVisible()
   },
 }
@@ -422,7 +422,7 @@ export const JustSet: Story = {
       'Week of Oct 12 · 0 new reviews so far',
     )
     await expect(
-      bandOf(canvas, QUESTION.week).getByText('Start asking every guest'),
+      bandOf(canvas, QUESTION.week).getByText('Start asking every customer'),
     ).toBeVisible()
   },
 }
@@ -446,7 +446,7 @@ export const TooLow: Story = {
     await expect(reviews.getByText('Enough, but the stars are low')).toBeVisible()
     await expect(reviews.getByText('They average 3.8★. You planned 4.5★.')).toBeVisible()
     const week = bandOf(canvas, QUESTION.week)
-    await expect(week.getByText('Fix what guests complain about')).toBeVisible()
+    await expect(week.getByText('Fix what customers complain about')).toBeVisible()
     await expect(
       week.getByRole('link', { name: /^See what to fix first/u }),
     ).toHaveAttribute('href', `/properties/${FIXTURE_PROPERTY_ID}/guests`)
@@ -521,7 +521,7 @@ export const KeepGoalDroppedBelow: Story = {
     const holding = bandOf(within(canvasElement), 'Is it holding?')
     await expect(holding.getByText('Not right now. Google shows 4.7')).toBeVisible()
     await expect(
-      holding.getByText(/^You’re keeping 4\.8\. Asking every guest/u),
+      holding.getByText(/^You’re keeping 4\.8\. Asking every customer/u),
     ).toBeVisible()
   },
 }

@@ -1,7 +1,7 @@
 // Story data for a portal's own look: "Pool & Terrace" at Avela Resort, in
 // the editor's resources. The three writes answer like the server does: they
 // apply the input to the look the story holds and say where each group now comes
-// from, so a play can press "Set colours for this portal", edit the accent and
+// from, so a play can press "Set colors for this portal", edit the accent and
 // watch the section change, as it does once the read is refreshed.
 
 import type { PortalPresentationInput } from '../../property-look.contracts'

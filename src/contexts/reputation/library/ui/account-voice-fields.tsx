@@ -15,6 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '#/components/ui/select'
+import { chosenLabel } from '#/components/ui/select-chosen-label'
 import { GREETINGS, emojiSetTooLarge, type VoiceDraft } from './reply-voice-model'
 import type { VoiceDraftState } from './reply-voice-card-state'
 
@@ -53,7 +54,7 @@ function VoiceChoice<T extends string>({
       >
         <div className="flex min-w-0">
           <SelectTrigger id={id} variant="property">
-            <SelectValue />
+            <SelectValue>{chosenLabel(options, value)}</SelectValue>
           </SelectTrigger>
         </div>
         <SelectContent>

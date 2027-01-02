@@ -53,7 +53,7 @@ export type ReviewedGate = Readonly<{
 }>
 
 export const RETURN_COPY = {
-  changed: 'Review changed. Check the guest’s latest review and submit again.',
+  changed: 'Review changed. Check the customer’s latest review and submit again.',
   missing: 'Review again before publishing.',
   wording:
     'This wording is no longer available. Return to draft to edit it or choose another.',

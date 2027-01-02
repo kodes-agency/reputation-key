@@ -54,7 +54,7 @@ export const NewGroup: Story = {
   play: async () => {
     const d = dialog()
     await expect(d.getByRole('heading', { name: 'New group' })).toBeInTheDocument()
-    await expect(d.getByText(/guests never see groups/i)).toBeInTheDocument()
+    await expect(d.getByText(/customers never see groups/i)).toBeInTheDocument()
     // Not disabled: like New portal, it is checked when asked, and says what is missing.
     await expect(d.getByRole('button', { name: 'Create group' })).toBeEnabled()
   },

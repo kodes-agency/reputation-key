@@ -141,7 +141,7 @@ describe('GoogleLinkedText', () => {
 
   it('leaves a sentence without the words plain text even with a link', () => {
     expect(
-      render('Publishing was cancelled.', { kind: 'review', href: REVIEW_PAGE }),
-    ).toBe('Publishing was cancelled.')
+      render('Publishing was canceled.', { kind: 'review', href: REVIEW_PAGE }),
+    ).toBe('Publishing was canceled.')
   })
 })

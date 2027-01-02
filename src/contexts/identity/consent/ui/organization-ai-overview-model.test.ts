@@ -95,6 +95,6 @@ describe('organization AI overview model', () => {
         notAnalysable: 0,
         verifiedThroughEpochMillis: null,
       }),
-    ).toBe('44 analysed · 52 to go')
+    ).toBe('44 analyzed · 52 to go')
   })
 })

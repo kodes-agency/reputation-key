@@ -13,7 +13,7 @@ const FIXED: Readonly<Record<string, string>> = {
   welcome: 'the portal’s name',
   rating: 'the private rating setting',
   'private-note': 'the private note setting',
-  'linktree-title': 'the Linktree title',
+  'linktree-title': 'the customer links title',
   languages: 'the languages',
   'responsible-managers': 'the responsible managers',
   look: 'the property look',
@@ -21,8 +21,8 @@ const FIXED: Readonly<Record<string, string>> = {
   'photo-focal': 'the photo’s focus point',
   'portal-look-layout': 'this portal’s layout',
   'portal-look-question': 'this portal’s rating question',
-  'portal-look-colours': 'this portal’s colours',
-  'portal-look-wordmark': 'this portal’s wordmark',
+  'portal-look-colours': 'this portal’s colors',
+  'portal-look-wordmark': 'this portal’s short name',
   'portal-photo-focal': 'this portal’s photo focus point',
 }
 
@@ -39,7 +39,7 @@ function languageName(code: string): string | null {
 export function unsavedPartName(key: string): string | null {
   const fixed = FIXED[key]
   if (fixed !== undefined) return fixed
-  if (key.startsWith('link-texts:')) return 'a Linktree link’s words'
+  if (key.startsWith('link-texts:')) return 'a customer link’s words'
   for (const [prefix, name] of IN_A_LANGUAGE) {
     if (!key.startsWith(prefix)) continue
     const language = languageName(key.slice(prefix.length))

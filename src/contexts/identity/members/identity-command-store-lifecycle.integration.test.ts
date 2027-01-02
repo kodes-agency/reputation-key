@@ -425,7 +425,7 @@ describe.sequential('renewInvitation', () => {
       await expect(renew(`inv-idlife-renew-${status}`)).rejects.toSatisfy(
         hasCode(
           'invitation_not_found',
-          /^This invitation was already accepted or cancelled\.$/,
+          /^This invitation was already accepted or canceled\.$/,
         ),
       )
       expect(await invitationRow(`inv-idlife-renew-${status}`)).toMatchObject({ status })
