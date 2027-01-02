@@ -23,10 +23,17 @@ const DISC_TONE = {
 
 export type OwnerDiscTone = keyof typeof DISC_TONE
 
+/** `line` stands in a line of 13 px text, 18 px high, and stays inside it. */
+const DISC_SIZE = {
+  default: 'size-5 text-[10px]',
+  line: 'size-4.5 text-[9px]',
+  person: 'size-8 text-xs',
+} as const
+
 type Props = Readonly<{
   /** The person's initials, or `null` when their name has none to draw. */
   initials: string | null
-  size?: 'default' | 'person'
+  size?: keyof typeof DISC_SIZE
   tone: OwnerDiscTone
   /**
    * Whether someone holds it at all. Read only when `initials` is `null`: the
@@ -66,7 +73,7 @@ export function OwnerDisc({
       data-slot="owner-disc"
       className={cn(
         'flex shrink-0 items-center justify-center rounded-full leading-none font-medium',
-        size === 'person' ? 'size-8 text-xs' : 'size-5 text-[10px]',
+        DISC_SIZE[size],
         DISC_TONE[tone],
         className,
       )}

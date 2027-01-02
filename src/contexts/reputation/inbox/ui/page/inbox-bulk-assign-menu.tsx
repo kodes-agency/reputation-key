@@ -24,7 +24,7 @@ export function InboxBulkAssignMenu({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
-          variant="outline"
+          variant="raised"
           size="sm"
           iconBelow="md"
           disabled={pending || itemCount === 0}

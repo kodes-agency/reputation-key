@@ -96,8 +96,13 @@ describe('SearchField', () => {
     expect(html).not.toContain('sm:w-72')
   })
 
-  it('is a bare field, a glyph and an input with no frame, for a bar that is the frame', () => {
+  it('is a bare field, a glyph and an input with no frame from md, for a bar that is the frame', () => {
     const html = render({ variant: 'bare', value: 'cafe' })
+    const frame = /<label[^>]*class="([^"]*)"/u.exec(html)?.[1]?.split(' ') ?? []
+    const drawn = frame.filter((name) => /(?:^|:)(?:border|bg-|shadow)/u.test(name))
+
+    expect(drawn).toContain('max-md:border')
+    expect(drawn.filter((name) => !name.startsWith('max-md:'))).toEqual([])
 
     expect(html).not.toContain('data-slot="input-group"')
     expect(html).toContain('data-variant="bare"')

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { cn } from '#/shared/class-names/utils'
 import { buttonVariants } from '#/components/ui/button'
+import { PHONE_LIST_CARD, PHONE_ROW_LINE } from '#/components/ui/phone-list-card'
 import { Skeleton } from '#/components/ui/skeleton'
 import type { LoadingShape } from './page-identity'
 import { PAGE_GUTTER_X } from './page-shell'
@@ -240,28 +241,44 @@ function WorkspaceBody({ title, label }: BodyProps & Readonly<{ title?: string }
   )
 }
 
-/** A row of the Inbox list, 65 px as a loaded row with one line of text is. */
-function InboxRowPlaceholder() {
+/**
+ * The first rows of the Inbox list, each as high as a loaded row with one line of text:
+ * 65 px, and 73 px on a phone, where they stand in the list's card. The Inbox draws the
+ * same rows while it reads its list.
+ */
+export function InboxRowPlaceholders() {
   return (
-    <div data-inbox-row-placeholder className="flex flex-col gap-1 border-b px-4 py-3">
-      <div className="flex items-center justify-between">
-        <Skeleton className="h-[18px] w-1/2" />
-        <Skeleton className="h-3 w-12" />
-      </div>
-      <Skeleton className="h-[18px] w-3/4" />
+    <div className={PHONE_LIST_CARD}>
+      {Array.from({ length: 8 }).map((_, index) => (
+        <div
+          key={index}
+          data-inbox-row-placeholder
+          className={cn(
+            'relative flex flex-col gap-1 border-b px-4 py-3 max-md:gap-[5px] max-md:border-b-0 max-md:py-3.5',
+            PHONE_ROW_LINE,
+          )}
+        >
+          <div className="flex items-center justify-between">
+            <Skeleton className="h-[18px] w-1/2 max-md:h-5" />
+            <Skeleton className="h-3 w-12" />
+          </div>
+          <Skeleton className="h-[18px] w-3/4 max-md:h-5" />
+        </div>
+      ))}
     </div>
   )
 }
 
 /**
  * The Inbox (and a Property's Reviews) while it loads: queue rail, list and detail
- * pane, the rail from `@min-[1022px]`. Below that the list stands alone under one
- * 52 px bar that starts with the queue button, as in the compact layout.
+ * pane, the rail from `@min-[1022px]`. Below that the list stands alone under one bar
+ * that starts with the queue button, as in the compact layout: 52 px, and on a phone 60 px
+ * of the page's ground.
  */
 function InboxBody({ title, label }: BodyProps & Readonly<{ title?: string }>) {
   return (
     <BusyRegion shape="inbox" label={label} className="@container h-full min-w-0">
-      <div className="flex h-full min-w-0">
+      <div className="flex h-full min-w-0 max-md:bg-background">
         <div className="hidden h-full w-56 shrink-0 flex-col gap-1 border-r px-3 py-4 @min-[1022px]:flex">
           <Skeleton className="mb-3 h-8" />
           {Array.from({ length: 8 }).map((_, index) => (
@@ -269,7 +286,7 @@ function InboxBody({ title, label }: BodyProps & Readonly<{ title?: string }>) {
           ))}
         </div>
         <div className="flex h-full min-w-0 flex-1 flex-col mx-auto w-full max-w-[42.5rem] md:border-x @min-[1022px]:mx-0 @min-[1022px]:border-x-0 @min-[1022px]:max-w-none @min-[1022px]:flex-none @min-[1022px]:basis-[25rem] @min-[1022px]:shrink">
-          <div className="flex h-13 shrink-0 items-center gap-3 border-b px-4 @min-[1022px]:h-14 @min-[1022px]:px-3">
+          <div className="flex h-13 shrink-0 items-center gap-3 border-b px-4 max-md:h-15 max-md:border-b-0 max-md:px-3 @min-[1022px]:h-14 @min-[1022px]:px-3">
             <Skeleton className="h-9 w-36 max-md:h-11 @min-[1022px]:hidden" />
             <div className="min-w-0 flex-1">
               {title ? (
@@ -285,9 +302,7 @@ function InboxBody({ title, label }: BodyProps & Readonly<{ title?: string }>) {
             <Skeleton className="h-8 w-12 @min-[1022px]:w-36" />
           </div>
           <div className="min-h-0 flex-1 overflow-hidden">
-            {Array.from({ length: 8 }).map((_, index) => (
-              <InboxRowPlaceholder key={index} />
-            ))}
+            <InboxRowPlaceholders />
           </div>
         </div>
         <div className="hidden w-1.5 shrink-0 bg-border @min-[1022px]:block" />

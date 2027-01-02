@@ -122,7 +122,7 @@ const expectNoCount: NonNullable<Story['play']> = async ({ canvasElement }) => {
   const group = within(canvasElement).getByRole('group', { name: GROUP })
   expect(group).not.toHaveTextContent(/ of /)
   const [chip] = within(group).getAllByRole('button')
-  expect(chip!.getBoundingClientRect().left - group.getBoundingClientRect().left).toBe(16)
+  expect(chip!.getBoundingClientRect().left - group.getBoundingClientRect().left).toBe(12)
 }
 
 /** Replied has no total of its own. */

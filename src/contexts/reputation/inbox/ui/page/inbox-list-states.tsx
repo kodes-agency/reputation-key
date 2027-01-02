@@ -6,30 +6,18 @@ import type { ReactNode } from 'react'
 import { ClearFiltersButton } from '#/components/ui/clear-filters-button'
 import { EmptyState } from '#/components/ui/empty-state'
 import { RegionError } from '#/components/ui/region-error'
-import { Skeleton } from '#/components/ui/skeleton'
 import type { InboxQueue } from '#/contexts/reputation/public-api'
 import { inboxEmptyCopy } from './inbox-queues'
 
-export function InboxListSkeleton() {
-  return (
-    <div>
-      {Array.from({ length: 8 }).map((_, index) => (
-        // A row with one line of text, line for line, so the list does not move
-        // when the data arrives.
-        <div key={index} className="flex flex-col gap-1 border-b px-4 py-3">
-          <div className="flex items-center justify-between">
-            <Skeleton className="h-[18px] w-1/2" />
-            <Skeleton className="h-3 w-12" />
-          </div>
-          <Skeleton className="h-[18px] w-3/4" />
-        </div>
-      ))}
-    </div>
-  )
+/**
+ * The list pane is narrow, so an empty or a failed list is a compact panel, with a gutter
+ * of its own so its dashed edge does not touch the pane. On a phone the panel stands where
+ * the card of rows would: right under the bar, edge to edge with it.
+ */
+function PanelInList({ children }: Readonly<{ children: ReactNode }>) {
+  return <div className="p-4 max-md:px-3 max-md:pt-0 max-md:pb-3">{children}</div>
 }
 
-// Both states sit in the list pane as a compact panel: the pane is narrow, and
-// the panel needs a gutter of its own so its dashed edge does not touch the pane.
 export function InboxListError({
   error,
   onRetry,
@@ -41,7 +29,7 @@ export function InboxListError({
 }>) {
   if (typeof error !== 'string') {
     return (
-      <div className="p-4">
+      <PanelInList>
         <EmptyState
           size="compact"
           tone="error"
@@ -60,18 +48,18 @@ export function InboxListError({
             </Button>
           }
         />
-      </div>
+      </PanelInList>
     )
   }
   return (
-    <div className="p-4">
+    <PanelInList>
       <RegionError
         size="compact"
         message={error}
         onRetry={onRetry}
         retrying={isRetrying}
       />
-    </div>
+    </PanelInList>
   )
 }
 
@@ -98,7 +86,7 @@ export function InboxListEmpty({
 }>) {
   const copy = inboxEmptyCopy(queue, isFiltered, hasReplyStages, mayHaveOlder)
   return (
-    <div className="p-4">
+    <PanelInList>
       <EmptyState
         size="compact"
         icon={Inbox}
@@ -118,7 +106,7 @@ export function InboxListEmpty({
           ) : undefined
         }
       />
-    </div>
+    </PanelInList>
   )
 }
 

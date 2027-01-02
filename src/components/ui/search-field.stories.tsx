@@ -107,6 +107,10 @@ export const Bare: Story = {
     const box = canvas.getByRole('searchbox', { name: 'Search reviews' })
     expect(box).toHaveFocus()
     expect(canvas.queryByRole('button')).toBeNull()
+    // The glyph is part of the field, as it is in the framed one.
+    box.blur()
+    await userEvent.click(canvasElement.querySelector('svg')!)
+    expect(box).toHaveFocus()
     await userEvent.keyboard('{Escape}')
     expect(onKeyDown).toHaveBeenCalled()
   }),

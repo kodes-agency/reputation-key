@@ -180,7 +180,7 @@ export const CompactSelectionControl: Story = {
     })
     await expect(select).toBeVisible()
     // The same bar as on a phone; from md its controls keep their computer size.
-    expectBar(canvasElement, 36)
+    expectBar(canvasElement, { height: 52, control: 36 })
     await userEvent.click(select)
     await expect(args.onStartSelection).toHaveBeenCalledOnce()
   },
@@ -193,19 +193,24 @@ const phoneParameters = (viewport: 'mobileStaff' | 'mobileNarrow') => ({
   viewport: { defaultViewport: viewport },
 })
 
-/** One bar of 52 px, and every control on it is `size` px tall. */
-function expectBar(canvasElement: HTMLElement, size: 36 | 44) {
+const PHONE_BAR = { height: 60, control: 44 } as const
+
+/** One bar, and every control on it of one height. */
+function expectBar(
+  canvasElement: HTMLElement,
+  { height, control }: Readonly<{ height: number; control: number }>,
+) {
   const header = canvasElement.querySelector<HTMLElement>('[data-inbox-list-header]')!
-  expect(header.getBoundingClientRect().height).toBe(52)
+  expect(header.getBoundingClientRect().height).toBe(height)
   const heights = within(header)
     .getAllByRole('button')
     .map((button) => button.getBoundingClientRect().height)
-  expect(new Set(heights)).toEqual(new Set([size]))
+  expect(new Set(heights)).toEqual(new Set([control]))
 }
 
 async function expectPhoneControls(canvasElement: HTMLElement) {
   const canvas = within(canvasElement)
-  expectBar(canvasElement, 44)
+  expectBar(canvasElement, PHONE_BAR)
   await expect(canvas.getByRole('button', { name: /^Needs reply/ })).toBeVisible()
   await expect(canvas.getByRole('button', { name: 'Search' })).toBeVisible()
   await expect(canvas.getByRole('button', { name: /^Filters/ })).toBeVisible()
@@ -265,7 +270,7 @@ export const PhoneSearching: Story = {
       'breakfast',
     )
     await expect(canvas.getByRole('button', { name: 'Close search' })).toBeVisible()
-    expectBar(canvasElement, 44)
+    expectBar(canvasElement, PHONE_BAR)
     // Search replaces the bar's controls; it does not sit beside them.
     for (const name of [/^Needs reply/, /^Filters/, 'Select items'])
       expect(canvas.queryByRole('button', { name })).toBeNull()
@@ -318,7 +323,7 @@ export const PhoneSelection: Story = {
   ),
   parameters: phoneParameters('mobileStaff'),
   play: async ({ canvasElement }) => {
-    expectBar(canvasElement, 44)
+    expectBar(canvasElement, PHONE_BAR)
     // The selection toolbar REPLACES the bar's controls: with it up, Cancel is
     // the only button, so nothing (the queue, Search, Filters, Select) rides beside it.
     await expect(

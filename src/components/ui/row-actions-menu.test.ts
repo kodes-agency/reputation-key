@@ -68,6 +68,18 @@ describe('RowActionsMenu trigger', () => {
     expect(render({ variant: 'outline' })).not.toContain('text-muted-foreground')
   })
 
+  it('ends a header bar with its dots on the gutter, in the ink of the back arrow', () => {
+    const html = render({ variant: 'bar' })
+
+    expect(html).toContain('data-variant="ghost"')
+    expect(html).toContain('max-md:-mr-3.5')
+    expect(html).toContain('max-md:min-w-(--control-touch)')
+    expect(html).not.toContain('text-muted-foreground')
+    // At the edge of the screen a ring around the button would be cut off.
+    expect(html).toContain('max-md:focus-visible:-outline-offset-2')
+    expect(render()).not.toContain('-outline-offset-2')
+  })
+
   it('has a small size for a dense feed row that is still a tap target on a phone', () => {
     const html = render({ size: 'small' })
 

@@ -1,9 +1,10 @@
-import { useId } from 'react'
 import { Flag, FlagOff } from 'lucide-react'
 import { Button } from '#/components/ui/button'
 import { Fact } from '#/components/ui/fact'
 import { usePermissions } from '#/shared/hooks/usePermissions'
 import type { SourceType } from '#/contexts/reputation/public-api'
+import type { CasePart } from './inbox-case-member'
+import { CaseActionLabel, CaseSpareGlyph } from './inbox-case-phone-layout'
 import { INBOX_SOURCE_HANDLE_PERMISSION } from '#/contexts/reputation/inbox/ui/page/inbox-owner-control'
 
 type Props = Readonly<{
@@ -25,6 +26,9 @@ type Props = Readonly<{
   /** Already bound to the item's revision fence by the props selector. */
   onEscalate: () => void
   onResolveEscalation: () => void
+  /** The id of the `Escalated` fact, which describes the control wherever it stands. */
+  factId: string
+  part?: CasePart
 }>
 
 /**
@@ -47,13 +51,14 @@ type Props = Readonly<{
  *
  * So the state is a FACT, in words, at every width, for everyone — a filled
  * flag and `Escalated` in the negative text tone, which clears 4.5:1 on the
- * pane in both themes (`styles.css`, `--negative`). It follows the control, so
- * a manager's controls stay one joined run (`[▮ Urgent][⚐ Resolve] ⚑ Escalated`
- * on a phone) and the fact sits in the same place whether or not a control
- * precedes it. The control is an ordinary outlined button — the fact beside it
- * carries the tone, so one red thing says "escalated" instead of two — and its
- * glyph is `FlagOff`, what a press does. The fact is the control's
- * `aria-describedby`, so a reader tabbing onto `Resolve` also hears why.
+ * pane in both themes (`styles.css`, `--negative`). In the group it follows the
+ * control, so a manager's controls stay one joined run and the fact sits in the
+ * same place whether or not a control precedes it; on a phone it is one of the
+ * facts under the title, and the control is the last button of the row. The control
+ * is an ordinary bordered button — the fact carries the tone, so one red thing
+ * says "escalated" instead of two — and its glyph is `FlagOff`, what a press
+ * does. The fact is the control's `aria-describedby`, so a reader tabbing onto
+ * `Resolve` also hears why.
  *
  * The fact's flag is filled and negative but sits on no surface, because a fact
  * draws no box.
@@ -71,8 +76,8 @@ type Props = Readonly<{
  * top, deliberately narrower than the server: who may escalate is a product
  * decision. For every built-in role the three coincide.
  *
- * Two elements, as a fragment, are two direct children of the group — which is
- * what its `[&>*]` edge rules and `CASE_GROUP_CLASS` need to see.
+ * In the group, two elements as a fragment are two direct children — which is what its
+ * `[&>*]` edge rules and `CASE_GROUP_CLASS` need to see.
  */
 export function InboxDetailManagerActions({
   sourceType,
@@ -80,9 +85,10 @@ export function InboxDetailManagerActions({
   isPending,
   onEscalate,
   onResolveEscalation,
+  factId,
+  part,
 }: Props) {
   const { can } = usePermissions()
-  const factId = useId()
   const canCommand =
     can('inbox.write') &&
     can(INBOX_SOURCE_HANDLE_PERMISSION[sourceType]) &&
@@ -97,20 +103,33 @@ export function InboxDetailManagerActions({
     </Fact>
   ) : null
 
-  if (!canCommand) return fact
+  if (part === 'fact') return fact
+  if (!canCommand) return part === 'action' ? null : fact
 
   const Glyph = isEscalationActive ? FlagOff : Flag
+  const command = {
+    disabled: isPending,
+    'aria-describedby': isEscalationActive ? factId : undefined,
+    onClick: isEscalationActive ? onResolveEscalation : onEscalate,
+  }
+  const word = <span>{isEscalationActive ? 'Resolve' : 'Escalate'}</span>
+  if (part === 'action') {
+    return (
+      <Button size="sm" variant="raised" {...command}>
+        <CaseActionLabel>
+          <CaseSpareGlyph>
+            <Glyph aria-hidden="true" />
+          </CaseSpareGlyph>
+          {word}
+        </CaseActionLabel>
+      </Button>
+    )
+  }
   return (
     <>
-      <Button
-        size="sm"
-        variant="outline"
-        disabled={isPending}
-        aria-describedby={isEscalationActive ? factId : undefined}
-        onClick={isEscalationActive ? onResolveEscalation : onEscalate}
-      >
+      <Button size="sm" variant="outline" {...command}>
         <Glyph aria-hidden="true" />
-        <span>{isEscalationActive ? 'Resolve' : 'Escalate'}</span>
+        {word}
       </Button>
       {fact}
     </>

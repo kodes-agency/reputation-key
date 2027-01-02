@@ -378,7 +378,7 @@ function InboxLayout({
       onQueueChange: changeQueue,
     }
     return (
-      <div className="flex h-full w-full flex-col overflow-hidden">
+      <div className="flex h-full w-full flex-col overflow-hidden max-md:bg-background">
         {/* One list, no wider than a line of a review reads well on a tablet or a sideways phone. */}
         <div className="mx-auto flex h-full w-full max-w-[42.5rem] flex-col md:border-l">
           <InboxListPanel

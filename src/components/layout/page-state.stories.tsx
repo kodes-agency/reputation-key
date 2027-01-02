@@ -180,10 +180,16 @@ export const LoadingWorkspacePhone: Story = {
   },
 }
 
+/** What holds the loading rows, and the pane around it, which scrolls once it is loaded. */
+function loadingList(canvasElement: HTMLElement) {
+  const rows = canvasElement.querySelector('[data-inbox-row-placeholder]')!.parentElement!
+  return { rows, pane: rows.parentElement! }
+}
+
 /** The drawn left and right edges of the loading list's column. */
 function listColumnEdges(canvasElement: HTMLElement) {
-  const list = canvasElement.querySelector('[data-inbox-row-placeholder]')!.parentElement!
-  const { borderLeftWidth, borderRightWidth } = getComputedStyle(list.parentElement!)
+  const { pane } = loadingList(canvasElement)
+  const { borderLeftWidth, borderRightWidth } = getComputedStyle(pane.parentElement!)
   return [borderLeftWidth, borderRightWidth]
 }
 
@@ -209,16 +215,28 @@ export const LoadingInbox: Story = {
   },
 }
 
-/** On a phone one bar stands above the rows, where the loaded list has its one bar. */
+/**
+ * On a phone one bar stands above one card of rows, each where the loaded list has it,
+ * so nothing moves when the rows arrive.
+ */
 export const LoadingInboxOnAPhone: Story = {
   ...LoadingInbox,
   parameters: { viewport: { defaultViewport: 'mobileStaff' } },
   play: async ({ canvasElement }) => {
     const inbox = canvasElement.querySelector('[data-loading-shape="inbox"]')!
-    const row = inbox.querySelector('[data-inbox-row-placeholder]')!
-    const list = row.parentElement!
-    expect([...list.parentElement!.children].indexOf(list)).toBe(1)
-    expect(row.getBoundingClientRect().top - inbox.getBoundingClientRect().top).toBe(52)
+    const { rows, pane } = loadingList(canvasElement)
+    expect([...pane.parentElement!.children].indexOf(pane)).toBe(1)
+    const card = rows.getBoundingClientRect()
+    expect(card.top - inbox.getBoundingClientRect().top).toBe(60)
+    expect(card.left).toBe(12)
+    expect(card.right).toBe(window.innerWidth - 12)
+    for (const row of rows.children) expect(row.getBoundingClientRect().height).toBe(73)
+    // The card stands out from the page's ground under it.
+    const ground = getComputedStyle(pane.parentElement!.parentElement!).backgroundColor
+    expect(ground).not.toBe('rgba(0, 0, 0, 0)')
+    expect(ground).not.toBe(getComputedStyle(rows).backgroundColor)
+    const queue = pane.parentElement!.querySelector('[data-slot="skeleton"]')!
+    expect(queue.getBoundingClientRect()).toMatchObject({ left: 12, height: 44 })
     expect(listColumnEdges(canvasElement)).toEqual(['0px', '0px'])
   },
 }

@@ -146,6 +146,7 @@ test.describe('Critical workflow: Ratings check-in', () => {
     const month = lastWholeMonth()
 
     await page.goto(`/properties/${propertyId}/ratings`)
+    await waitForHydration(page)
     const region = page.getByRole('main')
     await region.getByRole('button', { name: /Time range: 28 days/ }).click()
     await page.locator(`[data-month="${month}"]`).click()

@@ -94,7 +94,7 @@ const meta: Meta<typeof InboxBulkActions> = {
   // The list header's gutter: on a phone the clear button reaches into it.
   decorators: [
     (Story) => (
-      <div className="flex w-full px-3 max-md:px-4">
+      <div className="flex w-full px-3">
         <Story />
       </div>
     ),

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Skeleton } from '#/components/ui/skeleton'
+import { CaseActions, CaseFact, CaseFacts } from './inbox-case-phone-layout'
 
 /**
  * What the detail pane draws while its first read is on its way: the case
@@ -7,28 +8,36 @@ import { Skeleton } from '#/components/ui/skeleton'
  * fills once loaded, so the page does not jump when the pane arrives. The header
  * above is already the real one (the list row has what it needs).
  *
- * The classes of the two bars repeat the toolbar's (`inbox-case-toolbar.tsx`)
- * and the composer region's (`reply-composer.tsx`) frame. On a phone the dock is
- * the closed reply bar the pane opens on; from `md` it is a compose form's height
- * (a head row, a text box, a foot row), the usual first state there.
- *
- * On a phone the toolbar's row is two lines: the status, the owner and the reply
- * date, then the priority and the escalation. The list row does not say whether an
- * open review has a reply date, and most in the work lists have: older imports are
- * kept out of them. Without a date only one that is not escalated fits one line.
+ * From `md` the classes of the two bars repeat the toolbar's (`inbox-case-toolbar.tsx`)
+ * and the composer region's (`reply-composer.tsx`) frame, and the dock is a compose
+ * form's height (a head row, a text box, a foot row), the usual first state there. On a
+ * phone the dock is the closed reply bar the pane opens on, and the toolbar is its own
+ * boxes: one line of facts under the title, and the row of three buttons.
  */
 export function InboxDetailPending(): ReactNode {
   return (
     <>
-      <div
-        aria-hidden="true"
-        data-case-toolbar-placeholder=""
-        className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-5 py-1 max-md:min-h-11 max-md:px-4 max-md:py-0.5 lg:px-6"
-      >
-        <Skeleton className="h-8 w-24 max-md:h-11 max-md:w-36" />
-        <Skeleton className="h-8 w-28 max-md:hidden" />
-        <Skeleton className="ml-auto h-8 w-20 max-md:h-11 max-md:w-28" />
-        <Skeleton className="h-11 w-48 md:hidden" />
+      <div aria-hidden="true" className="shrink-0">
+        <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b px-5 py-1 max-md:hidden lg:px-6">
+          <Skeleton className="h-8 w-24" />
+          <Skeleton className="h-8 w-28" />
+          <Skeleton className="ml-auto h-8 w-20" />
+        </div>
+        <div
+          data-case-toolbar-placeholder="phone"
+          className="flex flex-col border-b md:hidden"
+        >
+          <CaseFacts>
+            <CaseFact>
+              <Skeleton className="my-0.75 h-3 w-36" />
+            </CaseFact>
+          </CaseFacts>
+          <CaseActions>
+            <Skeleton className="h-11" />
+            <Skeleton className="h-11" />
+            <Skeleton className="h-11" />
+          </CaseActions>
+        </div>
       </div>
 
       <section

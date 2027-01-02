@@ -17,6 +17,13 @@ describe('OwnerDisc', () => {
     expect(html).toContain('rounded-full')
   })
 
+  it('is as low as a line of small print when it stands in one', () => {
+    const html = render({ initials: 'GH', tone: 'neutral', size: 'line' })
+
+    expect(html).toContain('size-4.5')
+    expect(html).not.toContain('size-5')
+  })
+
   it('wears ink on the border tone as a neutral fact and the accent tone as a control', () => {
     const neutral = render({ initials: 'GH', tone: 'neutral' })
     const accent = render({ initials: 'GH', tone: 'accent' })

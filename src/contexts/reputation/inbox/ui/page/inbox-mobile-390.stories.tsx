@@ -667,12 +667,9 @@ export const ReviewClosed: Story = {
 }
 
 /**
- * Escalated. Since plan v2.1 row 5 the escalation lives in region 2, as the
- * toolbar's last two members: the `Resolve` control, and after it the
- * `Escalated` fact. Both print their words at this width, where a wordless red
- * square was all the pane had to say until review.
- * The fact is also the control's description. Region 1 no longer carries
- * either, which is the width the header was measured short of in v1.
+ * Escalated. The escalation is the last button of region 2, `Resolve`, and the
+ * `Escalated` fact ends the line under the title. Both print their words at this
+ * width, and the fact is also the button's description.
  */
 export const ReviewEscalated: Story = {
   args: {
@@ -784,7 +781,9 @@ export const FeedbackWithdrawn: Story = {
   play: async () => {
     const canvas = pane()
     expectTheMobileFrame(canvas)
-    await expect(canvas.getByText('Closed — no outcome')).toBeVisible()
+    await expect(
+      canvas.getByRole('button', { name: 'Work status: Closed — no outcome' }),
+    ).toHaveTextContent('Closed — no outcome')
     await expect(canvas.getByText(WITHDRAWN_SENTENCE)).toBeVisible()
     await expect(canvas.queryAllByRole('button', { name: MARK_HANDLED })).toHaveLength(0)
     // A manager may always write a note about a feedback item, including one

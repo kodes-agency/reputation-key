@@ -251,10 +251,10 @@ time under the app's top bar. This amends decision 6 of the 2026-10-28 amendment
 every layout without the rail: a phone, a phone held sideways and a tablet.
 
 1. **The queue button shares one bar with search, filters and select.** The bar is
-   the list header, 52 px tall at every width. Its controls are 44 px below 768 px and
-   36 px from there. An open search or a selection takes the whole bar. Below 360 px
-   the button drops its glyph and Select becomes an icon, so the queue's name and
-   count stay whole.
+   the list header: 60 px tall below 768 px, where its controls are 44 px, and 52 px
+   with 36 px controls from there. An open search or a selection takes the whole bar.
+   Below 360 px the button drops its glyph and Select becomes an icon, so the queue's
+   name and count stay whole.
 2. **The chip to the other kind's queue is the first row of the list** and scrolls
    away with it. When it shows, and where it leads, is as decided on 2026-10-28. The
    first rows wait up to one second for the counts that decide it, so that the chip

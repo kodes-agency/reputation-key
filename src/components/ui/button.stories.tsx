@@ -26,13 +26,14 @@ const VARIANTS = [
   'default',
   'secondary',
   'outline',
+  'raised',
   'ghost',
   'destructive',
   'link',
 ] as const
 const SIZES = ['xs', 'sm', 'default', 'lg'] as const
 
-/** Every variant at the default size: the Button is the one control, in six inks. */
+/** Every variant at the default size: the Button is the one control, in seven inks. */
 export const Variants: Story = {
   render: () => (
     <div className="flex flex-wrap items-center gap-3">

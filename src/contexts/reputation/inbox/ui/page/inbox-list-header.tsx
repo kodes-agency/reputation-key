@@ -68,15 +68,15 @@ function SelectButton({ className, onClick }: SelectButtonProps) {
 
 /**
  * Select on the compact bar: the word, and below 360px a glyph, which leaves the queue
- * button room for its name. Both are pulled out by their own padding, so the word or
- * the glyph, not the box, sits on the 16px gutter.
+ * button room for its name. Both are pulled into the bar's gutter: the word by its own
+ * padding, so that it ends where the rows do, the glyph's box to the edge of the screen.
  */
 function CompactSelectButton({ onClick }: Pick<SelectButtonProps, 'onClick'>) {
   return (
     <>
       <SelectButton className="-mr-2 h-9 px-2 max-[360px]:hidden" onClick={onClick} />
       <IconButton
-        className="-mr-3.5 min-[360px]:hidden"
+        className="-mr-3 min-[360px]:hidden"
         label="Select items"
         onClick={onClick}
       >
@@ -87,8 +87,8 @@ function CompactSelectButton({ onClick }: Pick<SelectButtonProps, 'onClick'>) {
 }
 
 /**
- * The compact layout's controls: 44px controls below md and 36px controls from md, on a
- * 52px bar. Sort lives in the filter sheet, so nothing here needs a select trigger,
+ * The compact layout's controls: 44px controls on a 60px bar below md, and 36px controls
+ * on a 52px bar from md. Sort lives in the filter sheet, so nothing here needs a select trigger,
  * which `data-[size=sm]:h-8` would pin to 32px whatever a breakpoint utility says.
  */
 function CompactControls({
@@ -274,8 +274,10 @@ function DesktopListHeader({
 
 /**
  * The header as one bar: the compact layout's controls or search, and the selection
- * toolbar in every layout. None of them draws the queue's name as a heading, so the
- * page keeps its one h1 (FRAME-10) here, read and not drawn.
+ * toolbar in every layout. On a phone it stands on the page's ground, without a line
+ * under it, and starts and ends where the card of rows does. None of them draws the
+ * queue's name as a heading, so the page keeps its one h1 (FRAME-10) here, read and
+ * not drawn.
  */
 function ListToolbar({
   queueLabel,
@@ -287,7 +289,9 @@ function ListToolbar({
       data-inbox-list-header
       className={cn(
         'flex shrink-0 items-center border-b',
-        isCompactLayout ? 'h-13 px-4' : 'h-14 px-3',
+        isCompactLayout
+          ? 'h-13 px-4 max-md:h-15 max-md:border-b-0 max-md:px-3'
+          : 'h-14 px-3',
       )}
     >
       <h1 className="sr-only">{queueLabel}</h1>
@@ -338,9 +342,10 @@ export function InboxListHeader(props: Props) {
     return (
       <header
         data-inbox-list-header
-        className="flex flex-col items-start border-b px-4 py-2"
+        className="flex flex-col items-start border-b px-4 py-2 max-md:border-b-0 max-md:px-3"
       >
-        {finding}
+        {/* On a phone the way back gives up its own padding: its arrow stands on the card's edge. */}
+        <div className="flex max-md:-ml-2.5">{finding}</div>
         <h1 className="text-sm font-semibold">
           {queueLabel}
           {!isLoading && totalCount > 0 ? ' · ' + totalCount : ''}

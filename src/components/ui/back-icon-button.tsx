@@ -12,7 +12,8 @@ type BackIconButtonProps = Omit<IconButtonProps, 'children' | 'size' | 'variant'
     /**
      * Pull the button into the padding beside it, so the arrow rather than
      * the button's box sits on the content edge (a square button has more margin around
-     * its arrow than a text one).
+     * its arrow than a text one). On a phone that is the edge of the screen, so the focus
+     * ring is drawn inside.
      */
     flush?: boolean
   }>
@@ -22,7 +23,10 @@ function BackIconButton({ flush, className, ...props }: BackIconButtonProps) {
     <IconButton
       {...props}
       size="icon-sm"
-      className={cn(flush && '-ml-2.5 max-md:-ml-3.5', className)}
+      className={cn(
+        flush && '-ml-2.5 max-md:-ml-3.5 max-md:focus-visible:-outline-offset-2',
+        className,
+      )}
     >
       <ArrowLeft />
     </IconButton>

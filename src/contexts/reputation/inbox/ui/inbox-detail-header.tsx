@@ -44,9 +44,8 @@ type Props = Readonly<{
  * toolbar, not here.
  *
  * The header holds exactly kind · property (where it must be told apart) · copy
- * menu · close/back; the escalation controls live in the toolbar's
- * `ButtonGroup`, so it reads neither `usePermissions` nor the detail state's
- * commands.
+ * menu · close/back; the escalation controls live in the toolbar, so it reads
+ * neither `usePermissions` nor the detail state's commands.
  *
  * The row cannot wrap and both containers clip (`overflow-hidden` on the panel
  * root and on `SheetContent`), so the left block carries `min-w-0` and clips:
@@ -54,11 +53,12 @@ type Props = Readonly<{
  * sheet, and the dismissal is the only way out of it. The name truncates
  * instead.
  *
- * Both icon controls are 32 px, 44 px on a phone. The phone grid is a 48 px bar
- * over its 1 px line with a 16 px gutter (`max-md:h-[49px] max-md:px-4`) and no
- * `border-l` on the sheet below `sm`. The bar is taller than the 44 px app top bar
- * it covers, because its 44 px buttons must not touch its edges: 2 px stay free
- * above and below them.
+ * Both icon controls are 32 px, 44 px on a phone. There the bar is 60 px high with a
+ * 16 px gutter, and the back arrow and the menu's dots stand on the gutter, centred. The
+ * toolbar puts its line of facts under the title, in the lower half of the bar
+ * (`inbox-case-phone-layout.tsx`): while it is there the title moves up by that line's
+ * 18 px, and the line that ends the area is the toolbar's. Without it, when the item could
+ * not be loaded, the title is in the middle and the bar keeps its own line.
  */
 export function InboxDetailHeader({
   item,
@@ -69,11 +69,11 @@ export function InboxDetailHeader({
   dismiss = 'close',
 }: Props) {
   return (
-    <header className="flex h-14 min-w-0 shrink-0 items-center gap-2 border-b px-5 max-md:h-[49px] max-md:px-4 lg:px-6">
+    <header className="flex h-14 min-w-0 shrink-0 items-center gap-2 border-b px-5 max-md:h-15 max-md:px-4 max-md:group-has-[[data-case-facts]]/case-sheet:border-b-0 lg:px-6">
       {dismiss === 'back' && (
         // The one back control, the arrow alone (this row has no room for words) and
         // `flush`: its glyph, not its box, sits on the 16 px phone gutter, the
-        // same x as the list's glyphs and the case toolbar's first control. The sheet
+        // same x as the first button of the case toolbar. The sheet
         // is this variant's only caller, and it is the compact layout, which renders
         // up to 1077 px, so tablets keep the 32 px button inside the 20 px gutter;
         // `flush` is not gated by a breakpoint.
@@ -84,12 +84,12 @@ export function InboxDetailHeader({
           property where the list spans several. The kind is always whole; the name
           truncates. The block is `flex-1`, so nothing here pushes the copy menu or
           the dismissal off a phone's right edge, which they must never leave. */}
-      <div className="mr-auto flex min-w-0 flex-1 items-center gap-2">
-        <span className="shrink-0 truncate text-sm font-semibold">
+      <div className="mr-auto flex min-w-0 flex-1 items-center gap-2 max-md:items-baseline max-md:gap-1 max-md:group-has-[[data-case-facts]]/case-sheet:pb-4.5">
+        <span className="shrink-0 truncate text-sm font-semibold max-md:text-[0.9375rem] max-md:leading-5">
           {kindMarkerWords(item)}
         </span>
         {showPropertyName && item.propertyName !== null && (
-          <span className="min-w-0 truncate text-xs text-muted-foreground">
+          <span className="min-w-0 truncate text-xs text-muted-foreground max-md:text-[0.8125rem] max-md:leading-4">
             · {item.propertyName}
           </span>
         )}

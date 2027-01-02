@@ -2,7 +2,8 @@
 // stylesheet in both themes (the method of `ui/token-contrast.test.ts`). The
 // fills and the red inks are read from the classes the row is given, so the
 // measurement follows the component. The tint and the hover wash are
-// translucent, so each is composited over the page before it is measured. Text
+// translucent, so each is composited before it is measured: over the page, where
+// the rows lie from `md` up, and over the card that holds them on a phone. Text
 // reads at 4.5:1; the focus ring's 1px edge, which carries the shared
 // `focus-ring` (see `ui/nav-contrast.test.ts`), at 3:1.
 import { readFileSync } from 'node:fs'
@@ -17,7 +18,12 @@ import {
   type LinearRgb,
 } from '#/shared/testing/oklch-contrast'
 import { TONE_ICON, TONE_INK } from '#/components/ui/tone'
-import { URGENT_ROW_TINT, inboxRowFill, inboxRowSignalTone } from './inbox-list-row-tone'
+import {
+  URGENT_ROW_TINT,
+  inboxRowFill,
+  inboxRowFillEdge,
+  inboxRowSignalTone,
+} from './inbox-list-row-tone'
 
 const AA = 4.5
 const FOCUS = 3
@@ -73,19 +79,26 @@ const rowSource = readFileSync(resolve(__dirname, 'inbox-list-row.tsx'), 'utf8')
 const HOVER_PREFIX = ['hover', ''].join(':')
 const hoverUtility = new RegExp(`${HOVER_PREFIX}(bg-accent/\\d+)`).exec(rowSource)?.[1]
 
-function fillOverPage(theme: Theme, utility: string): LinearRgb {
+function fillOver(theme: Theme, ground: Ground, utility: string): LinearRgb {
   const { token, alpha } = fillOf(utility)
-  return composite(colour(theme, token), colour(theme, '--background'), alpha)
+  return composite(colour(theme, token), colour(theme, ground), alpha)
 }
 
+/** What the rows lie on: the page, and on a phone the card. */
+const GROUNDS = ['--background', '--card'] as const
+type Ground = (typeof GROUNDS)[number]
+
+const ON_EACH_GROUND = THEMES.flatMap((theme) =>
+  GROUNDS.map((ground) => ({ name: theme.name, ground, theme })),
+)
+
 /** Every fill an urgent row can wear: at rest, under the pointer, open or checked. */
-const FILLS: ReadonlyArray<readonly [state: string, fill: (theme: Theme) => LinearRgb]> =
-  [
-    ['the urgent tint at rest', (theme) => fillOverPage(theme, rowFill({}))],
-    ['the hover wash', (theme) => fillOverPage(theme, hoverUtility ?? '')],
-    ['the open fill', (theme) => fillOverPage(theme, rowFill({ isActive: true }))],
-    ['the checked fill', (theme) => fillOverPage(theme, rowFill({ isChecked: true }))],
-  ]
+const FILLS: ReadonlyArray<readonly [state: string, utility: string]> = [
+  ['the urgent tint at rest', rowFill({})],
+  ['the hover wash', hoverUtility ?? ''],
+  ['the open fill', rowFill({ isActive: true })],
+  ['the checked fill', rowFill({ isChecked: true })],
+]
 
 /** The ink a row signal prints in, as its token; it must be an opaque one. */
 function signalInk(signal: string): string {
@@ -132,31 +145,55 @@ describe('the urgent row recipe', () => {
   })
 })
 
-describe.each(THEMES)('$name theme urgent row', (theme) => {
-  describe.each(FILLS)('on %s', (_state, fill) => {
-    it.each(INKS)('%s reads at 4.5:1 or better', (ink) => {
-      expect(contrastRatio(fill(theme), colour(theme, ink))).toBeGreaterThanOrEqual(AA)
-    })
+describe.each(ON_EACH_GROUND)(
+  '$name theme urgent row over $ground',
+  ({ theme, ground }) => {
+    describe.each(FILLS)('on %s', (_state, utility) => {
+      it.each(INKS)('%s reads at 4.5:1 or better', (ink) => {
+        expect(
+          contrastRatio(fillOver(theme, ground, utility), colour(theme, ink)),
+        ).toBeGreaterThanOrEqual(AA)
+      })
 
-    it('the focus ring’s edge reads at 3:1 or better', () => {
-      expect(contrastRatio(fill(theme), colour(theme, '--ring'))).toBeGreaterThanOrEqual(
-        FOCUS,
-      )
+      it('the focus ring’s edge reads at 3:1 or better', () => {
+        expect(
+          contrastRatio(fillOver(theme, ground, utility), colour(theme, '--ring')),
+        ).toBeGreaterThanOrEqual(FOCUS)
+      })
     })
-  })
-})
+  },
+)
 
 // A low rating's star and digit wear the negative ink on whatever the row wears:
 // 3:1 is enough for the star, and the digit beside it needs the text ratio.
-describe.each(THEMES)('$name theme low rating', (theme) => {
-  it.each([
-    ['the page', (t: Theme) => colour(t, '--background')],
-    ['the urgent tint', (t: Theme) => fillOverPage(t, rowFill({}))],
-    ['the open fill', (t: Theme) => fillOverPage(t, rowFill({ isActive: true }))],
-  ] as const)('reads at 4.5:1 or better on %s', (_state, fill) => {
+describe.each(ON_EACH_GROUND)(
+  '$name theme low rating over $ground',
+  ({ theme, ground }) => {
     const { token } = paintOf(TONE_INK.negative, 'text')
 
-    expect(contrastRatio(fill(theme), colour(theme, token))).toBeGreaterThanOrEqual(AA)
+    it.each([
+      ['no fill', colour(theme, ground)],
+      ['the urgent tint', fillOver(theme, ground, rowFill({}))],
+      ['the open fill', fillOver(theme, ground, rowFill({ isActive: true }))],
+    ] as const)('reads at 4.5:1 or better on %s', (_state, fill) => {
+      expect(contrastRatio(fill, colour(theme, token))).toBeGreaterThanOrEqual(AA)
+    })
+  },
+)
+
+// On a phone a line parts two rows of one fill; where the fill changes there is none.
+describe('the edge of a row’s fill', () => {
+  it.each([
+    ['none', { isUrgent: false }],
+    ['urgent', {}],
+    ['open', { isActive: true }],
+    ['open', { isChecked: true, isUrgent: false }],
+  ] as const)('is called %s, and a line stays within it', (name, state) => {
+    const row = { isActive: false, isChecked: false, isUrgent: true, ...state }
+    const edge = inboxRowFillEdge(inboxRowFill(row))
+
+    expect(edge.name).toBe(name)
+    expect(edge.line).toContain(`:not([data-fill=${name}])+&`)
   })
 })
 

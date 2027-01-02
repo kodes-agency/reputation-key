@@ -26,6 +26,8 @@ type Props = Readonly<
     size?: 'sm' | 'default'
     /** Fill the column, for a button at the foot of a card. */
     block?: boolean
+    /** `raised` where it stands on the page's ground under a card. */
+    variant?: 'outline' | 'raised'
   }
 >
 
@@ -36,6 +38,7 @@ export function LoadMoreButton({
   label = 'Load more',
   size = 'sm',
   block = false,
+  variant = 'outline',
   className,
   ...props
 }: Props) {
@@ -44,7 +47,7 @@ export function LoadMoreButton({
   return (
     <Button
       type="button"
-      variant="outline"
+      variant={variant}
       size={size}
       aria-disabled={busy || undefined}
       aria-busy={busy || undefined}

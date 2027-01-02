@@ -6,64 +6,19 @@
 import type { Decorator, Meta, StoryObj } from '@storybook/react'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { playInThemes } from '../../../../../.storybook/play-in-themes'
+import { textBox } from '../../../../../.storybook/text-box'
 import { InboxList } from './inbox-list'
-import { InboxListSkeleton } from './page/inbox-list-states'
+import { InboxRowPlaceholders } from '#/components/layout/page-state-loading'
+import {
+  dateOf,
+  fullLineItem,
+  identityOf,
+  longNameItem,
+  makeItem,
+  middleOf,
+  MOBILE_WIDE,
+} from './inbox-list-stories-data'
 import type { InboxItem } from '#/contexts/reputation/public-api'
-
-// Minimal local factory — distinct names/snippets so getBy* queries are unique.
-// Mirrors the makeInboxItem field shape from .storybook/in-memory/inbox-container.
-function makeItem(opts: {
-  id: string
-  sourceType: 'review' | 'feedback'
-  status?: InboxItem['status']
-  rating?: number
-  reviewerName?: string
-  snippet?: string | null
-  contentAvailability?: InboxItem['contentAvailability']
-  isEscalated?: boolean
-  propertyName?: string
-  reviewLanguageCode?: string
-  attention?: InboxItem['attention']
-  managerPriority?: InboxItem['managerPriority']
-  replyState?: InboxItem['replyState']
-  assignedTo?: string | null
-  createdAt?: Date
-}): InboxItem {
-  return {
-    id: opts.id as InboxItem['id'],
-    organizationId: 'org-1' as InboxItem['organizationId'],
-    propertyId: 'prop-1' as InboxItem['propertyId'],
-    sourceType: opts.sourceType,
-    sourceId: opts.id as InboxItem['sourceId'],
-    status: opts.status ?? 'open',
-    rating: opts.rating ?? 4,
-    sourceDate: new Date('2025-01-01'),
-    platform: 'google',
-    snippet:
-      opts.snippet === undefined ? 'Great service, highly recommend!' : opts.snippet,
-    ...(opts.contentAvailability !== undefined
-      ? { contentAvailability: opts.contentAvailability }
-      : {}),
-    assignedTo: (opts.assignedTo ?? null) as InboxItem['assignedTo'],
-    reviewerName: opts.reviewerName ?? 'Anonymous',
-    propertyName: opts.propertyName ?? 'Acme Hotel',
-    reviewLanguageCode: opts.reviewLanguageCode,
-    attention: opts.attention,
-    managerPriority: opts.managerPriority ?? null,
-    ...(opts.replyState !== undefined ? { replyState: opts.replyState } : {}),
-    isEscalated: opts.isEscalated ?? false,
-    escalatedAt: null,
-    escalatedBy: null,
-    escalationResolvedAt: null,
-    escalationResolvedBy: null,
-    closedAt: null,
-    firstReplySubmittedAt: null,
-    firstReplyPublishedAt: null,
-    commandRevision: 1,
-    createdAt: opts.createdAt ?? new Date('2025-01-01'),
-    updatedAt: new Date('2025-01-01'),
-  }
-}
 
 const items: ReadonlyArray<InboxItem> = [
   makeItem({
@@ -103,11 +58,6 @@ const meta: Meta<typeof InboxList> = {
 }
 export default meta
 type Story = StoryObj<typeof InboxList>
-
-const identityOf = (row: HTMLElement) =>
-  row.querySelector<HTMLElement>('[data-inbox-row-identity]')!
-const dateOf = (row: HTMLElement) => row.querySelector<HTMLElement>('time')!
-const middleOf = (box: DOMRect) => (box.top + box.bottom) / 2
 
 const baseArgs = {
   items,
@@ -340,16 +290,25 @@ export const OpenRow: Story = {
 // ─── 390 px ──────────────────────────────────────────────────────────────────
 // Fullscreen, so the list spans the window as it does on the page: a centered
 // story shrink-wraps the rows, and their edges could not be read.
-const onAPhone = (defaultViewport: 'mobileStaff' | 'mobileNarrow') => ({
+const onAPhone = (defaultViewport: 'mobileStaff' | 'mobileNarrow' | 'mobileWide') => ({
   layout: 'fullscreen',
-  viewport: { defaultViewport },
+  viewport: { defaultViewport, viewports: MOBILE_WIDE },
 })
 const PHONE = onAPhone('mobileStaff')
 
-/** The height of a roomy row by its lines of text, the line under the row included. */
-const ROW_HEIGHT = { one: 65, two: 83 } as const
+/** The height of a phone's row by its lines of text. */
+const ROW_HEIGHT = { one: 73, two: 93 } as const
 
-/** A roomy row on a phone: the text runs from gutter to gutter, the date on one line. */
+/** Where a row's text starts: the card's 12 px, its border, and the row's own 16 px. */
+const TEXT_EDGE = 12 + 1 + 16
+
+/** The size and the weight of the letters in an element. */
+function lettersOf(element: Element) {
+  const { fontSize, fontWeight } = getComputedStyle(element)
+  return `${fontSize} ${fontWeight}`
+}
+
+/** A row on a phone: the text fills the card between its gutters, the date on one line. */
 function expectPhoneRow(
   canvasElement: HTMLElement,
   guest: string,
@@ -361,29 +320,26 @@ function expectPhoneRow(
   })
   const row = open.closest('[data-inbox-list-row]')!
   expect(row.getBoundingClientRect().height).toBe(ROW_HEIGHT[lines])
-  const text = within(open).getByText(words).getBoundingClientRect()
-  expect(text.left).toBe(16)
-  expect(text.width).toBe(window.innerWidth - 32)
+  const summary = within(open).getByText(words)
+  const text = summary.getBoundingClientRect()
+  expect(text.left).toBe(TEXT_EDGE)
+  expect(text.right).toBe(window.innerWidth - TEXT_EDGE)
+  expect(lettersOf(within(open).getByText(guest))).toBe('14.5px 600')
+  expect(lettersOf(within(identityOf(open)).getByText(/^\d$/))).toBe('14.5px 400')
+  expect(lettersOf(summary)).toBe('14px 400')
+  const small = [dateOf(open), open.querySelector('[id^="inbox-property-"]')]
+  for (const part of small) if (part) expect(lettersOf(part)).toBe('12.5px 400')
   const date = dateOf(open).getBoundingClientRect()
-  expect(date.right).toBe(window.innerWidth - 16)
+  expect(date.right).toBe(window.innerWidth - TEXT_EDGE)
   expect(date.height).toBe(16)
   const name = identityOf(open).getBoundingClientRect()
-  expect(name.left).toBe(16)
+  expect(name.left).toBe(TEXT_EDGE)
+  expect(name.height).toBe(20)
   expect(middleOf(date)).toBe(middleOf(name))
 }
 
 const REVIEWER_AT_SPA = 'Bartholomew Featherstone'
 const ONE_LINE = 'Great service, highly recommend!'
-const TWO_LINES =
-  'The room was quiet and the bed was good, but breakfast had ended before we came down and nobody at the desk could tell us where else to go that early.'
-
-const longNameItem = makeItem({
-  id: 'rev-long',
-  sourceType: 'review',
-  reviewerName: 'Bartholomew Featherstonehaugh-Smythe',
-  propertyName: 'The Grand Riverside Hotel and Spa',
-  snippet: TWO_LINES,
-})
 
 // A short property name must remain distinguishable from the longer one ending in “Spa”.
 const shortPropertyItem = makeItem({
@@ -394,23 +350,33 @@ const shortPropertyItem = makeItem({
   snippet: ONE_LINE,
 })
 
-// The fullest line: a badge, a rating, an owner, a date with its year and a long property.
-const fullLineItem = makeItem({
-  id: 'fb-full-line',
-  sourceType: 'feedback',
-  reviewerName: 'Guest feedback',
-  rating: 2,
-  assignedTo: 'owner-1',
-  propertyName: 'Acme Hotel and Conference Center at the Old Harbor Waterfront',
-  snippet: ONE_LINE,
-})
+/** What a name keeps of itself before the property beside it is gone. */
+const NAME_KEEPS = 56
+/** Less of a property than this is a piece of a letter. */
+const LEAST_PROPERTY = 16
 
-/** The property stands between the guest's part, its rating whole, and the date. */
+/**
+ * The property stands between the guest's part, its rating whole, and the date. It gives
+ * way before the name does, and the date ends where the text does.
+ */
 function expectPropertiesApart(canvasElement: HTMLElement) {
   for (const row of within(canvasElement).getAllByRole('listitem')) {
     const identity = identityOf(row)
-    const property = row.querySelector('[id^="inbox-property-"]')!.getBoundingClientRect()
+    const propertySlot = row.querySelector('[id^="inbox-property-"]')!
+    const property = propertySlot.getBoundingClientRect()
     const rating = within(identity).getByText(/^\d$/).getBoundingClientRect()
+    const name = identity.lastElementChild!
+    const shown = name.getBoundingClientRect().width
+    const words = propertySlot.firstElementChild!.getBoundingClientRect()
+    const propertyShown = Math.min(words.width, property.width)
+    // Only the narrowest phone has lines too full for both.
+    if (window.innerWidth < 390 && propertyShown === 0) {
+      expect(shown).toBeGreaterThan(0)
+    } else {
+      expect(shown).toBeGreaterThanOrEqual(Math.min(NAME_KEEPS, textBox(name).width))
+      expect(propertyShown).toBeGreaterThanOrEqual(LEAST_PROPERTY)
+    }
+    expect(dateOf(row).getBoundingClientRect().right).toBe(window.innerWidth - TEXT_EDGE)
     expect(middleOf(property)).toBe(middleOf(identity.getBoundingClientRect()))
     expect(property.left).toBeGreaterThanOrEqual(rating.right + 8)
     expect(property.left).toBeGreaterThanOrEqual(
@@ -442,7 +408,12 @@ export const AllPropertiesPhone: Story = {
     expect(within(spaRow).getByText('Spa')).toBeVisible()
     expect(spaRow).toHaveAccessibleDescription('Spa')
     expect(canvas.getByText(/Beachside Resort/)).toBeVisible()
-    expectPhoneRow(canvasElement, longNameItem.reviewerName!, TWO_LINES, 'two')
+    expectPhoneRow(
+      canvasElement,
+      longNameItem.reviewerName!,
+      longNameItem.snippet!,
+      'two',
+    )
     expectPhoneRow(canvasElement, REVIEWER_AT_SPA, ONE_LINE, 'one')
     expectPropertiesApart(canvasElement)
   },
@@ -451,6 +422,11 @@ export const AllPropertiesPhone: Story = {
 export const AllPropertiesNarrowPhone: Story = {
   ...AllPropertiesPhone,
   parameters: onAPhone('mobileNarrow'),
+}
+
+export const AllPropertiesWidePhone: Story = {
+  ...AllPropertiesPhone,
+  parameters: onAPhone('mobileWide'),
 }
 
 // The checkbox column takes its width from the same line.
@@ -472,7 +448,12 @@ export const SingleProperty: Story = {
     const canvas = within(canvasElement)
     expect(canvas.getByText('Bartholomew Featherstonehaugh-Smythe')).toBeVisible()
     expect(canvas.queryByText(/The Grand Riverside/)).toBeNull()
-    expectPhoneRow(canvasElement, longNameItem.reviewerName!, TWO_LINES, 'two')
+    expectPhoneRow(
+      canvasElement,
+      longNameItem.reviewerName!,
+      longNameItem.snippet!,
+      'two',
+    )
     expectPhoneRow(canvasElement, REVIEWER_AT_SPA, ONE_LINE, 'one')
   },
 }
@@ -482,9 +463,9 @@ export const SingleProperty: Story = {
 export const LoadingRowsPhone: Story = {
   args: baseArgs,
   parameters: PHONE,
-  render: () => <InboxListSkeleton />,
+  render: () => <InboxRowPlaceholders />,
   play: async ({ canvasElement }) => {
-    const rows = [...canvasElement.firstElementChild!.children]
+    const rows = canvasElement.querySelectorAll('[data-inbox-row-placeholder]')
     expect(rows).toHaveLength(8)
     for (const row of rows) {
       expect(row.getBoundingClientRect().height).toBe(ROW_HEIGHT.one)
@@ -492,19 +473,24 @@ export const LoadingRowsPhone: Story = {
   },
 }
 
-// Unread rows carry a dot in the left gutter, announced to screen readers.
+// Unread rows carry a dot in the left gutter, level with the name and announced to
+// screen readers.
 export const NewSinceLastVisitPhone: Story = {
   args: { ...baseArgs, viewedUpTo: new Date('2024-12-31') },
   parameters: PHONE,
   play: async ({ canvasElement }) => {
-    expect(within(canvasElement).getAllByText('New since your last visit')).toHaveLength(
-      items.length,
-    )
+    const marks = within(canvasElement).getAllByText('New since your last visit')
+    expect(marks).toHaveLength(items.length)
+    for (const mark of marks) {
+      const row = mark.closest<HTMLElement>('[data-inbox-list-row]')!
+      const dot = mark.parentElement!.getBoundingClientRect()
+      expect((dot.left + dot.right) / 2).toBe(row.getBoundingClientRect().left + 8)
+      expect(middleOf(dot)).toBe(middleOf(identityOf(row).getBoundingClientRect()))
+    }
   },
 }
 
-// Selecting on a phone: every row shows its checkbox, on the same gutter as the
-// bulk bar's select-all.
+// Selecting on a phone: every row shows its checkbox, where its text stood.
 export const SelectingPhone: Story = {
   args: { ...baseArgs, selectionMode: true, selectedIds: ['rev-1'] },
   parameters: PHONE,

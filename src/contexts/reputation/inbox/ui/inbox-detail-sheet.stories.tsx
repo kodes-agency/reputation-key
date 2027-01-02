@@ -16,7 +16,18 @@ import {
   reviewDetail,
   waitingReply,
 } from '../../../../../.storybook/inbox-detail-sheet-fixtures'
-import type { InboxItem } from '#/contexts/reputation/public-api'
+import {
+  actionsOf,
+  caseToolbar,
+  expectActions,
+  expectFacts,
+  expectHeader,
+  expectHeaderButtonsFree,
+  expectRingOnScreen,
+  factsOf,
+} from '../../../../../.storybook/inbox-case-area'
+import type { InboxItem, ResponseTargetView } from '#/contexts/reputation/public-api'
+import { atWindowSize } from '#/shared/testing/phone-width'
 
 const meta: Meta<typeof InboxDetailSheet> = {
   title: 'Inbox/Detail Sheet',
@@ -132,8 +143,104 @@ export const HeaderAt320: Story = {
   },
 }
 
-// The phone grid's 16 px gutter on every surface of the sheet, a header bar with
-// at least 2 px of air above and below its 44 px buttons, and no 1 px border-l at
+const DAY_MS = 24 * 60 * 60_000
+const overdueByADay: ResponseTargetView = {
+  inboxItemId: item.id,
+  cycleNumber: 1,
+  organizationId: item.organizationId,
+  propertyId: item.propertyId,
+  targetKind: 'google_review_response',
+  eligibility: 'measured',
+  durationMinutes: 2_880,
+  policySource: 'organization_policy',
+  policyVersion: 1,
+  startAt: new Date(Date.now() - 3 * DAY_MS),
+  dueAt: new Date(Date.now() - DAY_MS),
+  completionAt: null,
+  result: null,
+  stopReason: null,
+  propertyTimezone: 'America/New_York',
+  excludedFromReporting: false,
+  evaluation: { state: 'active', overdue: true, elapsedMinutes: 4_320 },
+}
+
+/** The phones the top of a review is measured on: the narrowest, a common and a large one. */
+const PHONES = [320, 390, 440] as const
+
+const onEachPhone = async (check: () => void) => {
+  for (const width of PHONES) {
+    await atWindowSize({ width, height: 844 }, async () => {
+      await waitFor(check)
+    })
+  }
+}
+
+/**
+ * The facts stand under the title in the header's lower half, at the title's own x, and
+ * lie over neither of its two buttons; then one even row of three.
+ */
+export const FactsUnderTheTitle: Story = {
+  ...Open,
+  args: {
+    ...Open.args,
+    showPropertyName: true,
+    detailState: makeDetailState({
+      detail: { ...reviewDetail, responseTarget: overdueByADay },
+    }),
+  },
+  play: async () => {
+    await headerBar()
+    await onEachPhone(() => {
+      expectHeader('above its facts')
+      expectHeaderButtonsFree()
+      expectFacts(['Open', 'Overdue by 24 h'])
+      expectActions(['Assignment: Unassigned', 'Priority: not set', 'Escalate'])
+    })
+  },
+}
+
+/** From `md` the menu keeps the box of the controls it stands among. */
+export const MenuOnATablet: Story = {
+  ...Open,
+  parameters: { viewport: { defaultViewport: 'tablet' } },
+  play: async () => {
+    const more = await within(document.body).findByRole('button', {
+      name: 'More actions for this review',
+    })
+    expect(more).toHaveStyle({ borderTopWidth: '1px', borderTopStyle: 'solid' })
+  },
+}
+
+/** A keyboard goes through the top as it is drawn: the header, the facts, the buttons. */
+export const TabOrder: Story = {
+  ...FactsUnderTheTitle,
+  play: async () => {
+    const back = await within(document.body).findByRole('button', {
+      name: 'Back to list',
+    })
+    await waitFor(() =>
+      expect(document.activeElement).toHaveAttribute('data-slot', 'sheet-content'),
+    )
+    const names: Array<string | null> = []
+    for (let stop = 0; stop < 6; stop += 1) {
+      await userEvent.tab()
+      const at = document.activeElement
+      if (!(at instanceof HTMLElement)) throw new Error('the focus is on no control')
+      names.push(at.getAttribute('aria-label') ?? at.textContent)
+      expectRingOnScreen(at)
+    }
+    await expect(names).toEqual([
+      back.getAttribute('aria-label'),
+      'More actions for this review',
+      'Overdue by 24 h. Show timing details',
+      'Assignment: Unassigned',
+      'Priority: not set',
+      'Escalate',
+    ])
+  },
+}
+
+// The phone grid's 16 px gutter on every surface of the sheet, and no 1 px border-l at
 // x=0 (the sheet is full width below `sm`).
 // The composer keeps its horizontal gutter even when its vertical padding shrinks.
 export const PhoneGutters: Story = {
@@ -143,14 +250,15 @@ export const PhoneGutters: Story = {
     const sheet = document.body.querySelector('[data-slot="sheet-content"]')
     expect(sheet).toHaveClass('max-sm:border-l-0')
     const bar = await headerBar()
-    expect(bar).toHaveClass('max-md:h-[49px]', 'max-md:px-4')
-    const inside = bar.getBoundingClientRect().top
-    for (const button of within(bar).getAllByRole('button')) {
-      const { top, bottom } = button.getBoundingClientRect()
-      expect(top - inside).toBeGreaterThanOrEqual(2)
-      expect(inside + bar.clientHeight - bottom).toBeGreaterThanOrEqual(2)
-    }
-    expect(body.getByRole('region', { name: 'Case status' })).toHaveClass('max-md:px-4')
+    const [back, more] = within(bar).getAllByRole('button')
+    expect(back?.querySelector('svg')?.getBoundingClientRect().left).toBe(16)
+    expect(more?.querySelector('svg')?.getBoundingClientRect().right).toBe(
+      window.innerWidth - 16,
+    )
+    expect(actionsOf(caseToolbar())).toHaveStyle({
+      paddingLeft: '16px',
+      paddingRight: '16px',
+    })
     expect(
       body.getByRole('region', { name: 'Conversation' }).firstElementChild,
     ).toHaveClass('max-md:px-4')
@@ -177,6 +285,15 @@ export const Loading: Story = {
       await body.findByRole('region', { name: 'Conversation' }),
     ).toHaveAttribute('aria-busy', 'true')
     expect(body.queryByRole('button', { name: 'Try again' })).toBeNull()
+    // The title already stands above its facts, and the facts where they will be.
+    expectHeader('above its facts')
+    const placeholder = document.body.querySelector('[data-case-toolbar-placeholder]')!
+    const title = within(await headerBar()).getByText('Google review')
+    const waiting = factsOf(placeholder).querySelector('[data-slot="skeleton"]')!
+    expect(waiting.getBoundingClientRect().left).toBe(title.getBoundingClientRect().left)
+    expect(factsOf(placeholder).getBoundingClientRect().top).toBe(
+      title.getBoundingClientRect().bottom,
+    )
     // The composer's placeholder is one bar, as tall as the closed reply bar.
     const dock = body.getByRole('region', { name: 'Conversation' }).nextElementSibling
     if (!(dock instanceof HTMLElement)) throw new Error('no composer placeholder')
@@ -217,6 +334,13 @@ export const ErrorState: Story = {
       detail: null,
     }),
     detailFns,
+  },
+  // No facts come, so the title stands in the middle of its bar.
+  play: async () => {
+    await expect(
+      await within(document.body).findByRole('button', { name: 'Try again' }),
+    ).toBeVisible()
+    await onEachPhone(() => expectHeader('alone'))
   },
 }
 
