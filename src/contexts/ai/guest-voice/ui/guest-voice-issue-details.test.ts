@@ -458,7 +458,7 @@ describe('monthly history', () => {
 describe('serious report detail', () => {
   it("counts reports alone under the sheet's title and opens the exact item", () => {
     const markup = render(createElement(GuestVoiceConcernDetails, { drawer: CONCERN }))
-    expect(markup.replaceAll(/<[^>]+>/gu, '')).toContain('1 review · Last reported ')
+    expect(markup).toMatch(/1 review<\/span>.*Last reported /u)
     // The sheet's title says the reason; the body does not say it again.
     expect(markup).not.toContain('Reported health concern')
     expect(markup).toContain('A customer report, not a verified finding.')
