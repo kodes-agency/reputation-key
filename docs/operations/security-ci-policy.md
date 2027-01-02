@@ -149,7 +149,9 @@ Rules, enforced by the gates themselves:
    one are violations, not "no rule here". An exception is valid through its
    `expiresAt` day in UTC. The check runs with no commit, so a date that
    passes turns the `typecheck` job red on `main` and on every open pull request
-   until the exception is removed or renewed.
+   until the exception is removed or renewed. When a date is fewer than 10 days
+   away, the license and image checks still pass and print a `::warning`, which
+   GitHub shows on the run page.
 2. **Stale audit exceptions FAIL** (an exception matching no firing advisory
    must be deleted with the fix). Stale license exceptions WARN only, because
    os/cpu-conditional packages legitimately appear per-platform.
@@ -180,11 +182,14 @@ Rules, enforced by the gates themselves:
   transformer), `caniuse-lite` (CC-BY-4.0, build-time data), `axe-core`
   (MPL-2.0, dev-only a11y engine), `@sentry/cli*` (FSL-1.1-MIT, dev-only
   source-map uploader), and `@img/sharp-libvips-*` (LGPL-3.0-or-later,
-  dev-only sharp binaries). Each carries owner/reason/expiry in
-  `security/license-policy.json`.
+  prebuilt libvips for sharp, shipped in the web image). Each carries
+  owner/reason/expiry in `security/license-policy.json`. The first four were
+  re-reviewed on 2027-01-02 and expire 2027-03-31.
 - Grype: 25 Debian trixie CVEs and one Alpine CVE across 30 rules in `.grype.yaml`
-  (each with owner/reason/expiry; the Go-stdlib entries for esbuild CLI
-  binaries were removed on 2026-11-25 when no scanned esbuild carried one). The base
+  (each with owner/reason/expiry, all renewed on 2027-01-02 to 2027-03-31
+  because no trixie or Alpine 3.21 fix existed; the Go-stdlib entries for
+  esbuild CLI binaries were removed on 2026-11-25 when no scanned esbuild
+  carried one). The base
   moved to `node:22-trixie-slim` (Debian 13) on 2026-09-07. Node 22.23.2's
   CVE-2026-111497 (Critical, known-exploited), CVE-2026-105482 (High) and
   CVE-2026-106072 (Medium) then failed the gate with a fix available, so the
@@ -210,17 +215,17 @@ Rules, enforced by the gates themselves:
   are fixed in the provider Redis by
   installing Alpine's `libssl3`/`libcrypto3` 3.3.7-r2 over the pinned
   upstream build until upstream rebuilds on it. Two more entries,
-  CVE-2026-102010 and CVE-2026-95619 (gcc-14 runtime libraries), have no fix
-  in any Debian release yet; the second is scoped to version 14.2.0-19 and is
-  the first to lapse. On 2026-11-25 glibc `2.41-12+deb13u5`
+  CVE-2026-102010 and CVE-2026-95619 (gcc-14 runtime libraries), are fixed
+  only in forky/sid; the second is scoped to version 14.2.0-19. On 2026-11-25
+  glibc `2.41-12+deb13u5`
   (CVE-2026-19499, CVE-2026-5435) and zlib `1:1.3.dfsg+really1.3.1-1+deb13u1`
   (CVE-2026-85091) turned out to be fixed in trixie, so every base stage pins
   them exactly and their entries are gone, as are the entries that no longer
   match anything in the scanned base. On 2026-12-09 the base moved to glibc
   `2.41-12+deb13u6` (trixie-security), which closes CVE-2026-136270 and,
   per its changelog, CVE-2026-84243; that day's grype DB also added
-  CVE-2026-146837 and CVE-2026-146838, `<no-dsa>` and unfixed in every
-  Debian release, so they are excepted. The gettext entry was removed on
+  CVE-2026-146837 and CVE-2026-146838, `<no-dsa>` and unfixed in
+  trixie, so they are excepted. The gettext entry was removed on
   2026-12-18, when grype's database stopped matching CVE-2026-84243 against
   deb13u6. That day's database also reported shadow 1:4.17.4-2 (`login.defs`,
   `passwd`; CVE-2026-150246, High, fixed in trixie-security), which every
@@ -235,12 +240,12 @@ Rules, enforced by the gates themselves:
   other sqlite entries. On 2026-12-31 the scan added CVE-2026-120664 and
   CVE-2026-72896 on libssl3t64 and openssl-provider-legacy, plus CVE-2026-159452
   on libsqlite3-0. Debian has postponed the OpenSSL fixes and lists no trixie
-  fix for SQLite. These five package and version matches expire 2027-01-21
-  and should be removed earlier if fixed packages ship. The Redis image
+  fix for SQLite. These five package and version matches should be removed
+  early if fixed packages ship. The Redis image
   also carries CVE-2026-157324 on busybox, busybox-binsh and ssl_client
-  1.37.0-r15. Alpine 3.21 has no fixed package as of 2026-12-31. The image
+  1.37.0-r15. Alpine 3.21 has no fixed package as of 2027-01-02. The image
   runs Redis and does not use BusyBox httpd or CGI. These three exact
-  matches expire 2027-01-21 or come out earlier with a package fix.
+  matches come out early with a package fix.
   The families Debian
   marks won't-fix (perl-base, glibc, util-linux, ncurses, libacl,
   sqlite) are the same on trixie as they were on bookworm; their

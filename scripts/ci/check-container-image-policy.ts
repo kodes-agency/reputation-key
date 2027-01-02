@@ -4,7 +4,10 @@ import { fileURLToPath } from 'node:url'
 import { validateCiImagePipeline } from './check-image-pipeline-policy'
 import { secretShapedBuildInputs, workflowSteps } from './ci-workflow-text'
 import { isEntryPoint } from './entry-point'
-import { validateGrypeExceptionExpiry } from './grype-exception-expiry'
+import {
+  grypeExpiryWarnings,
+  validateGrypeExceptionExpiry,
+} from './grype-exception-expiry'
 
 export const CONTAINER_IMAGE_CLASSIFICATIONS = [
   'production-runtime',
@@ -395,6 +398,10 @@ export function runContainerImagePolicyCli(
   process.stdout.write(
     `[container-images] OK — ${policy.images.length} images: ${promoted.length} promoted, ${policy.images.length - promoted.length} CI-only; every image built, smoke-tested, SBOMed, scanned, and dependency-monitored; no scan exception past its expiry on ${today}\n`,
   )
+  const exceptions = readFileSync(join(root, '.grype.yaml'), 'utf8')
+  for (const warning of grypeExpiryWarnings(exceptions, today)) {
+    process.stdout.write(`${warning}\n`)
+  }
   return 0
 }
 

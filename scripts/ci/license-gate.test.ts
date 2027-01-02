@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 const root = resolve(import.meta.dirname, '../..')
 const directories: string[] = []
+const DAY_MS = 24 * 60 * 60 * 1000
 
 afterEach(() => {
   for (const directory of directories.splice(0)) {
@@ -125,5 +126,31 @@ describe('license policy command', () => {
     const expired = runGate({}, inventory, [{ ...exception, expiresAt: '2000-01-01' }])
     expect(expired.status).toBe(1)
     expect(expired.output).toContain('EXPIRED on 2000-01-01')
+  })
+
+  // Eight and eleven days stay on their side of the ten-day notice when the UTC
+  // day changes between this process and the gate's.
+  it('passes with a warning when an exception expires in under ten days', () => {
+    const inventory = { 'GPL-3.0-only': dependency }
+    const expiringIn = (days: number): Exception => ({
+      package: 'example-package',
+      license: 'GPL-3.0-only',
+      scope: 'prod',
+      owner: 'platform',
+      reason: 'Synthetic policy fixture',
+      expiresAt: new Date(Date.now() + days * DAY_MS).toISOString().slice(0, 10),
+    })
+
+    const later = runGate(inventory, {}, [expiringIn(11)])
+    expect(later.status).toBe(0)
+    expect(later.output).not.toContain('::warning')
+
+    const exception = expiringIn(8)
+    const soon = runGate(inventory, {}, [exception])
+    expect(soon.status).toBe(0)
+    expect(soon.output).toContain('::warning file=security/license-policy.json')
+    expect(soon.output).toContain(
+      `example-package (GPL-3.0-only) expires on ${exception.expiresAt}`,
+    )
   })
 })

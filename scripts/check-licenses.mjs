@@ -15,7 +15,9 @@
 //                   package   exact name, or trailing "*" = prefix match
 //                             (covers os/cpu-suffixed binary packages)
 //                   scope     "prod" | "dev" | "both"
-//                   expiresAt ISO date — an EXPIRED exception FAILS the gate
+//                   expiresAt ISO date — an EXPIRED exception FAILS the gate;
+//                             fewer than NOTICE_DAYS before, it passes with a
+//                             workflow warning
 //
 // Stale exceptions (matching nothing in the scanned trees) are WARNED, not
 // failed: os/cpu-restricted optional packages legitimately appear only on the
@@ -32,6 +34,11 @@ import { isAllowedExpression } from './license-expression.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const POLICY_FILE = join(ROOT, 'security/license-policy.json')
+const TODAY = new Date().toISOString().slice(0, 10)
+// As in scripts/ci/grype-exception-expiry.ts, which the boundary policy keeps a
+// script outside scripts/ci from importing.
+const NOTICE_DAYS = 10
+const DAY_MS = 24 * 60 * 60 * 1000
 
 function runLicenses(args, allowNoLicenses = false) {
   const res = spawnSync('pnpm', args, {
@@ -72,7 +79,6 @@ function loadPolicy() {
     )
     process.exit(2)
   }
-  const today = new Date().toISOString().slice(0, 10)
   for (const [i, e] of parsed.exceptions.entries()) {
     const missing = [
       'package',
@@ -88,7 +94,7 @@ function loadPolicy() {
       )
       process.exit(2)
     }
-    if (e.expiresAt < today) {
+    if (e.expiresAt < TODAY) {
       console.error(
         `[licenses] FAILED — exception for ${e.package} (${e.license}, owner: ${e.owner}) EXPIRED on ${e.expiresAt}. ` +
           'Renew it with a fresh reason+date or remove the dependency — expired exceptions do not suppress findings.',
@@ -212,3 +218,11 @@ if (failures.length > 0) {
 console.log(
   `[licenses] OK — every dependency license is allowed or excepted (${matchedExceptions.size} active exception(s))`,
 )
+for (const e of policy.exceptions) {
+  const daysLeft = (Date.parse(e.expiresAt) - Date.parse(TODAY)) / DAY_MS
+  if (daysLeft >= NOTICE_DAYS) continue
+  console.log(
+    `::warning file=security/license-policy.json,title=License exception expires soon::${e.package} (${e.license}) expires on ${e.expiresAt} (days left: ${daysLeft}). ` +
+      'This check fails from the next day: renew it with a fresh reason and date, or remove the dependency.',
+  )
+}

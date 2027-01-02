@@ -280,3 +280,29 @@ export function validateGrypeExceptionExpiry(
     ...expiryViolations(scan.rules.map(toException), today),
   ]
 }
+
+// scripts/check-licenses.mjs gives the same notice, written out there because
+// the boundary policy keeps a script outside scripts/ci from importing this one.
+const NOTICE_DAYS = 10
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/**
+ * One GitHub workflow warning for each expiry date fewer than NOTICE_DAYS away
+ * on `today`. It is notice, not a verdict: the gate still passes, and a date
+ * that has passed is left to it. GitHub shows at most ten warnings for a step,
+ * so rules that share a date share one.
+ */
+export function grypeExpiryWarnings(yaml: string, today: string): readonly string[] {
+  const soon = parseGrypeExceptions(yaml).flatMap(({ rule, expiresAt }) => {
+    if (expiresAt === null) return []
+    const daysLeft = (Date.parse(expiresAt) - Date.parse(today)) / DAY_MS
+    return daysLeft >= 0 && daysLeft < NOTICE_DAYS ? [{ rule, expiresAt, daysLeft }] : []
+  })
+  return [...new Map(soon.map((entry) => [entry.expiresAt, entry])).values()].map(
+    ({ expiresAt, daysLeft }) => {
+      const rules = soon.filter((entry) => entry.expiresAt === expiresAt)
+      const named = [...new Set(rules.map(({ rule }) => rule))].join(', ')
+      return `::warning file=.grype.yaml,title=Scan exceptions expire soon::${named} expire on ${expiresAt} (days left: ${daysLeft}). This check fails from the next day: remove them with the fix, or renew them with a fresh reason and date.`
+    },
+  )
+}
