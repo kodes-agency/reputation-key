@@ -12,7 +12,7 @@ import { derivePortalShareViewFromProps } from '#/contexts/portal/printing/ui/po
 import type { PortalShareProps } from '#/contexts/portal/printing/ui/portal-share/portal-share-types'
 import { presentResponseTargetChip } from '#/contexts/reputation/response-targets/ui/response-target-chip'
 import { formatHistoryTime } from '#/contexts/portal/workspace/ui/portal-history-time'
-import { useMinuteClock } from '#/contexts/reputation/inbox/ui/inbox-case-toolbar'
+import { useMinuteClock } from '#/contexts/reputation/inbox/ui/inbox-case-reply-due'
 import type { ResponseTargetView } from '#/contexts/reputation/public-api'
 
 export const PROPERTY_ZONE = 'America/Los_Angeles'

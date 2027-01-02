@@ -42,6 +42,20 @@ const TRIGGER_SIZE = {
   small: { size: 'icon-xs', touch: true },
 } as const
 
+/**
+ * `bar` is for the end of a phone's header bar, across from the back arrow: ghost, in the
+ * arrow's ink, with its dots rather than its box on the bar's gutter. That leaves no room
+ * for a focus ring around it on a phone, so there the ring is inside.
+ */
+const TRIGGER_LOOK = {
+  ghost: { variant: 'ghost', className: 'text-muted-foreground' },
+  outline: { variant: 'outline', className: undefined },
+  bar: {
+    variant: 'ghost',
+    className: '-mr-2 max-md:-mr-3.5 max-md:focus-visible:-outline-offset-2',
+  },
+} as const
+
 /** `wide` is for items that carry a second line of explanation. */
 const CONTENT_WIDTH = { default: 'min-w-48', wide: 'w-72' } as const
 
@@ -54,8 +68,8 @@ type Props = TriggerProps &
   Readonly<{
     /** What the menu acts on: a row's name. The trigger reads "More actions for {name}". */
     name: string
-    /** `ghost` in a row; `outline` when the menu sits among outline controls. */
-    variant?: 'ghost' | 'outline'
+    /** `ghost` in a row; `outline` when the menu sits among outline controls; `bar` ends a header bar. */
+    variant?: keyof typeof TRIGGER_LOOK
     size?: keyof typeof TRIGGER_SIZE
     /** A worded trigger (a text Button) in place of the three dots. */
     triggerLabel?: string
@@ -88,6 +102,7 @@ export function RowActionsMenu({
   children,
   ...trigger
 }: Props) {
+  const look = TRIGGER_LOOK[variant]
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       {/* The trigger is told it is disabled too: Radix opens on pointer down, which a disabled button can still receive. */}
@@ -96,10 +111,10 @@ export function RowActionsMenu({
           <IconButton
             {...trigger}
             {...TRIGGER_SIZE[size]}
-            variant={variant}
+            variant={look.variant}
             tooltip={false}
             label={rowActionsLabel(name)}
-            className={cn(variant === 'ghost' && 'text-muted-foreground', className)}
+            className={cn(look.className, className)}
           >
             <Ellipsis aria-hidden="true" />
           </IconButton>
@@ -108,10 +123,10 @@ export function RowActionsMenu({
             {...trigger}
             type="button"
             size="sm"
-            variant={variant}
+            variant={look.variant}
             iconBelow={iconBelow}
             aria-label={rowActionsLabel(name)}
-            className={cn(variant === 'ghost' && 'text-muted-foreground', className)}
+            className={cn(look.className, className)}
           >
             {iconBelow === undefined ? (
               triggerLabel

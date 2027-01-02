@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Copy, ExternalLink, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
+import { useIsMobile } from '#/components/hooks/use-mobile'
 import {
   RowActionsItem,
   RowActionsItemText,
@@ -138,15 +139,9 @@ function CopyItems({
  * trigger never appears empty. A rating-only review with a Google page gets the
  * menu for the link alone.
  *
- * The trigger is a CONTROL, the shared `RowActionsMenu` one (outline, among the
- * header's other outline squares): 44 px below `md` from the Button's
- * touch height, the same square as the header's dismissal beside it
- * (`Back to list` on the sheet, `Close detail` on the panel), so the row keeps
- * one target height on a phone; 32 px from `md` up.
- *
- * The rows inside are MENU ITEMS, and the menu primitive makes them 44 px on a
- * phone: items stack edge to edge with no gap, so a thumb that misses one
- * selects its neighbour, whereas the control they open from stays 36 px. The Google item is a real link (a new tab,
+ * The trigger is a CONTROL, the shared `RowActionsMenu` one: a 32 px outline square
+ * from `md`, and on a phone the quiet 44 px end of the header's bar, across from
+ * the back arrow. The Google item is a real link (a new tab,
  * no referrer), so it can also be opened the way a browser opens any link.
  */
 export function InboxDetailCopyMenu({
@@ -157,6 +152,7 @@ export function InboxDetailCopyMenu({
   googleCheck?: GoogleReviewCheck
 }>) {
   const [open, setOpen] = useState(false)
+  const isPhone = useIsMobile()
   const reviewText = detail?.reviewText ?? null
   const translation = detail?.reviewTranslatedText ?? null
   const link = googleReviewLink(detail)
@@ -168,7 +164,7 @@ export function InboxDetailCopyMenu({
   return (
     <RowActionsMenu
       name="this review"
-      variant="outline"
+      variant={isPhone ? 'bar' : 'outline'}
       open={open}
       onOpenChange={setOpen}
       // The sign-in line and the check's hint are second lines under their labels: the wide menu.

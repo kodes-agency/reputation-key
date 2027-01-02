@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ComponentProps } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Button } from '#/components/ui/button'
 import { Fact } from '#/components/ui/fact'
 import {
   DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
@@ -14,11 +13,12 @@ import {
 } from '#/components/ui/dropdown-menu'
 import { TONE_INK } from '#/components/ui/tone'
 import { cn } from '#/shared/class-names/utils'
-import { useIsMobile } from '#/components/hooks/use-mobile'
 import { usePermissions } from '#/shared/hooks/usePermissions'
 import { INBOX_PRIORITY_LEVELS } from '#/contexts/reputation/inbox/contracts'
 import type { InboxItem, InboxPriority } from '#/contexts/reputation/public-api'
 import type { InboxCurrentUser, InboxPriorityMenuBox } from '../inbox-case-toolbar-props'
+import { CaseMenu, type CasePart } from '../inbox-case-member'
+import { CaseActionLabel } from '../inbox-case-phone-layout'
 import { INBOX_SOURCE_HANDLE_PERMISSION } from './inbox-owner-control'
 import type { InboxAssignmentOption } from './inbox-owner-view'
 import { InboxPriorityGlyph } from './inbox-priority-glyph'
@@ -43,6 +43,7 @@ type Props = Readonly<{
   menuRef?: InboxPriorityMenuBox
   /** Fixes the source line's age; stories and tests pass it. */
   now?: Date
+  part?: CasePart
 }>
 
 /**
@@ -128,7 +129,53 @@ function PriorityMenuItems({
 }
 
 /**
- * The priority member of the case toolbar's `ButtonGroup`, between the owner
+ * The button that opens the menu: one of a phone's three, or a member of the group. The
+ * menu adds its own props and ref to it, and they all go on to the Button.
+ */
+function PriorityTrigger({
+  view,
+  part,
+  ...trigger
+}: Readonly<{ view: InboxPriorityView; part?: CasePart }> &
+  Pick<ComponentProps<typeof Button>, 'disabled'>) {
+  const ink = inkFor(view.level)
+  const glyph = <InboxPriorityGlyph level={view.level} className={cn('size-4', ink)} />
+  const suggested = view.isSuggested && (
+    <span className="text-xs font-normal text-muted-foreground @max-lg:sr-only">
+      Suggested
+    </span>
+  )
+  if (part === 'action') {
+    return (
+      <Button {...trigger} size="sm" variant="raised" aria-label={view.accessibleName}>
+        <CaseActionLabel>
+          {glyph}
+          <span className={view.level === null ? undefined : ink}>{view.word}</span>
+          {suggested}
+        </CaseActionLabel>
+      </Button>
+    )
+  }
+  return (
+    <Button
+      {...trigger}
+      size="sm"
+      variant="outline"
+      iconBelow={view.keepsWordWhenNarrow ? undefined : '@lg'}
+      aria-label={view.accessibleName}
+    >
+      {glyph}
+      <span className={cn(ink, !view.keepsWordWhenNarrow && '@max-lg:sr-only')}>
+        {view.word}
+      </span>
+      {suggested}
+      <ChevronDown className="size-3.5 opacity-60 @max-lg:hidden" aria-hidden="true" />
+    </Button>
+  )
+}
+
+/**
+ * The priority member of the case toolbar, between the owner
  * and the escalation (owner P-8): the level a manager sees and the one control
  * that changes it. A pick saves at once; picking the suggested level stores it
  * as the manager's own (there is no "Accept"). Priority and Escalate stay
@@ -150,14 +197,13 @@ function PriorityMenuItems({
  * the signal, and drop the chevron and the "Suggested" tag; Medium, Low and Not
  * set become a glyph square (`iconBelow="@lg"`), the word kept for a screen
  * reader. It is a square only in a narrow pane from `md`, and a word on every
- * phone: bars alone do not say what they are, and there the toolbar gives this
- * control and the escalation a line of their own. With no level the word keeps
- * the button's own ink on a phone and only the bars are grey, so the control
- * does not look switched off. From 32rem up the control is
- * whole: the word, "Suggested" and the chevron, 32rem being the first width at
- * which the busiest everyday row (a closed review held by a named colleague with a
- * suggested High, 508 px) fits without cutting a name. Whoever changes `@lg`
- * changes the three `@max-lg:` below with it.
+ * phone, where it is the middle one of three equal buttons: bars alone do not
+ * say what they are. With no level the word keeps the button's own ink there
+ * and only the bars are grey, so the control does not look switched off. From
+ * 32rem up the control is whole: the word, "Suggested" and the chevron, 32rem
+ * being the first width at which the busiest everyday row (a closed review held
+ * by a named colleague with a suggested High, 508 px) fits without cutting a
+ * name. Whoever changes `@lg` changes the three `@max-lg:` above with it.
  */
 export function InboxPriorityControl({
   item,
@@ -168,23 +214,24 @@ export function InboxPriorityControl({
   onSetPriority,
   menuRef,
   now,
+  part,
 }: Props) {
   const { can } = usePermissions()
-  const isPhone = useIsMobile()
   const [open, setOpen] = useState(false)
   const canCommand =
     can('inbox.write') &&
     can(INBOX_SOURCE_HANDLE_PERMISSION[item.sourceType]) &&
     can('inbox.manage')
 
+  const hasMenu = canCommand && part !== 'fact'
   useEffect(() => {
-    if (!menuRef || !canCommand) return undefined
+    if (!menuRef || !hasMenu) return undefined
     const openMenu = () => setOpen(true)
     menuRef.current = openMenu
     return () => {
       if (menuRef.current === openMenu) menuRef.current = null
     }
-  }, [menuRef, canCommand])
+  }, [menuRef, hasMenu])
 
   const view = presentInboxPriority({
     item,
@@ -193,41 +240,17 @@ export function InboxPriorityControl({
     currentUser,
     now,
   })
-  const showsWord = isPhone || view.keepsWordWhenNarrow
-  if (!canCommand) return <PriorityFact view={view} />
+  if (!canCommand) return part === 'action' ? null : <PriorityFact view={view} />
+  if (!hasMenu) return null
 
-  const ink = inkFor(view.level)
-  const wordInk = isPhone && view.level === null ? undefined : ink
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={isPending}
-          aria-label={view.accessibleName}
-          iconBelow={showsWord ? undefined : '@lg'}
-        >
-          <InboxPriorityGlyph level={view.level} className={cn('size-4', ink)} />
-          <span className={cn(wordInk, !showsWord && '@max-lg:sr-only')}>
-            {view.word}
-          </span>
-          {view.isSuggested && (
-            <span className="text-xs font-normal text-muted-foreground @max-lg:sr-only">
-              Suggested
-            </span>
-          )}
-          <ChevronDown
-            className="size-3.5 opacity-60 @max-lg:hidden"
-            aria-hidden="true"
-          />
-        </Button>
+        <PriorityTrigger view={view} part={part} disabled={isPending} />
       </DropdownMenuTrigger>
-      {/* A menu ITEM keeps 44 px below `md`: it is a different target class
-          from a toolbar control (row 20), as in the owner menu. */}
-      <DropdownMenuContent align="start" className="min-w-52">
+      <CaseMenu className="min-w-52">
         <PriorityMenuItems view={view} onSetPriority={onSetPriority} />
-      </DropdownMenuContent>
+      </CaseMenu>
     </DropdownMenu>
   )
 }

@@ -125,7 +125,7 @@ export function InboxBulkActions({
             onConfirm={handleReopen}
           >
             <Button
-              variant="outline"
+              variant="raised"
               size="sm"
               iconBelow="md"
               disabled={bulkMutation.isPending || !hasClosed}
@@ -136,11 +136,11 @@ export function InboxBulkActions({
             </Button>
           </InboxReopenDialog>
         </ButtonGroup>
-        {/* 44px on phones, pulled out 14px so the 16px X glyph sits on the right gutter. */}
+        {/* 44px on phones, pulled through the bar's gutter to the edge of the screen. */}
         <IconButton
           variant="ghost"
           size="icon-sm"
-          className="max-md:-mr-3.5"
+          className="max-md:-mr-3"
           onClick={onClearSelection}
           label="Clear selection"
         >

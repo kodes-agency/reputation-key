@@ -64,15 +64,19 @@ async function rowsOf(canvasElement: HTMLElement) {
   return [...canvasElement.querySelectorAll('[data-inbox-list-row]')]
 }
 
-const expectTenWholeReviews: NonNullable<Story['play']> = async ({ canvasElement }) => {
+/** The card of rows: its top edge is where the list starts. */
+const cardOf = (canvasElement: HTMLElement) =>
+  within(canvasElement).getByRole('list', { name: 'Inbox items' })
+
+const expectNineWholeReviews: NonNullable<Story['play']> = async ({ canvasElement }) => {
   const rows = await rowsOf(canvasElement)
-  expect(boxOf(rows[0]!).top - boxOf(canvasElement).top).toBe(52)
+  expect(boxOf(cardOf(canvasElement)).top - boxOf(canvasElement).top).toBe(60)
 
   const upper = boxOf(listHeader(canvasElement)).bottom
   const whole = rows
     .map(boxOf)
     .filter((row) => row.top >= upper && row.bottom <= window.innerHeight)
-  expect(whole.length).toBeGreaterThanOrEqual(10)
+  expect(whole.length).toBeGreaterThanOrEqual(9)
 }
 
 /** One property: no row names it. */
@@ -84,13 +88,36 @@ export const PhoneOneProperty: Story = {
       initialSearch={{ propertyId: String(inboxTestIds.PROP) }}
     />
   ),
-  play: expectTenWholeReviews,
+  play: expectNineWholeReviews,
 }
 
 /** All properties: every row names its own. */
 export const PhoneAllProperties: Story = {
   render: () => <InboxPageHarness ctx={orgCtx} inboxFns={standardFns} />,
-  play: expectTenWholeReviews,
+  play: expectNineWholeReviews,
+}
+
+/** Held sideways a phone can be wider than the list: the ground beside it is the list's own. */
+export const PhoneSideways: Story = {
+  ...PhoneAllProperties,
+  parameters: {
+    viewport: {
+      defaultViewport: 'sideways',
+      viewports: {
+        sideways: { name: 'Small sideways', styles: { width: '740px', height: '390px' } },
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await rowsOf(canvasElement)
+    const panel = canvasElement.querySelector('[data-inbox-list-panel]')!
+    const page = panel.parentElement!.parentElement!
+    expect(boxOf(panel).width).toBe(680)
+    expect(boxOf(page).width).toBe(740)
+    const ground = getComputedStyle(page).backgroundColor
+    expect(ground).not.toBe('rgba(0, 0, 0, 0)')
+    expect(ground).toBe(getComputedStyle(panel).backgroundColor)
+  },
 }
 
 const otherKindFns = inboxOf([
@@ -108,14 +135,15 @@ export const PhoneOtherKindLeadsTheList: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const [first] = await rowsOf(canvasElement)
+    await rowsOf(canvasElement)
     const chip = await canvas.findByRole('button', { name: /^To handle/ })
-    const region = canvas.getByRole('list', { name: 'Inbox items' }).parentElement!
+    const card = cardOf(canvasElement)
+    const region = card.parentElement!
     expect(region.firstElementChild).toContainElement(chip)
-    expect(boxOf(first!).top - boxOf(canvasElement).top).toBe(104)
+    expect(boxOf(card).top - boxOf(canvasElement).top).toBe(60 + 52)
 
     region.scrollTop = 52
-    expect(boxOf(first!).top).toBe(boxOf(listHeader(canvasElement)).bottom)
+    expect(boxOf(card).top).toBe(boxOf(listHeader(canvasElement)).bottom)
     region.scrollTop = 0
   },
 }
@@ -142,6 +170,8 @@ export const PhoneFiltered: Story = {
     expect(await rowsOf(canvasElement)).toHaveLength(3)
     const filters = canvas.getByRole('group', { name: 'Active filters' })
     await waitFor(() => expect(filters.firstElementChild).toHaveTextContent(/^3 of 15$/))
+    // The row takes 52 px between the bar and the card.
+    expect(boxOf(cardOf(canvasElement)).top - boxOf(canvasElement).top).toBe(60 + 52)
     const queueButton = canvas.getByRole('button', { name: 'Needs reply' })
     expect(queueButton).toHaveTextContent(/^Needs reply$/)
     await expect(canvas.getByRole('button', { name: 'Filters, 1 active' })).toBeVisible()

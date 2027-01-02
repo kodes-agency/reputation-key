@@ -51,10 +51,10 @@ const inbox =
 
 const pageOf = (canvasElement: HTMLElement) => within(canvasElement.ownerDocument.body)
 
-/** How far below the top of the page the first row stands. */
-const firstRowTop = (canvasElement: HTMLElement) =>
-  canvasElement.querySelector('[data-inbox-list-row]')!.getBoundingClientRect().top -
-  canvasElement.getBoundingClientRect().top
+/** How far below the top of the page the card of rows starts. */
+const cardTop = (canvasElement: HTMLElement) =>
+  within(canvasElement).getByRole('list', { name: 'Inbox items' }).getBoundingClientRect()
+    .top - canvasElement.getBoundingClientRect().top
 
 // ── The queue counts arrive after the list ──────────────────────────────────
 
@@ -97,7 +97,7 @@ export const PhoneRowsWaitForTheOtherKind: Story = {
     counts.resolve()
     expect(await canvas.findAllByRole('listitem')).toHaveLength(2)
     await expect(canvas.getByRole('button', { name: /^To handle/ })).toBeVisible()
-    expect(firstRowTop(canvasElement)).toBe(104)
+    expect(cardTop(canvasElement)).toBe(60 + 52)
   },
 }
 
@@ -108,7 +108,7 @@ export const PhoneCountsFail: Story = {
     await waitFor(() => expect(listAnswered).toHaveBeenCalled())
     counts.reject(new Error('Unavailable'))
     expect(await within(canvasElement).findAllByRole('listitem')).toHaveLength(2)
-    expect(firstRowTop(canvasElement)).toBe(52)
+    expect(cardTop(canvasElement)).toBe(60)
   },
 }
 
@@ -122,7 +122,7 @@ export const PhoneCountsDoNotCome: Story = {
       { timeout: 5_000 },
     )
     expect(rows).toHaveLength(2)
-    expect(firstRowTop(canvasElement)).toBe(52)
+    expect(cardTop(canvasElement)).toBe(60)
   },
 }
 

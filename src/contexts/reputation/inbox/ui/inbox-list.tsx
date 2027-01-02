@@ -8,7 +8,10 @@ import type {
   InboxQueue,
 } from '#/contexts/reputation/public-api'
 import { InboxBulkActions } from '#/contexts/reputation/inbox/ui/page/inbox-bulk-actions'
+import { InboxRowPlaceholders } from '#/components/layout/page-state-loading'
 import { LoadMoreButton } from '#/components/ui/load-more-button'
+import { PHONE_LIST_CARD } from '#/components/ui/phone-list-card'
+import { cn } from '#/shared/class-names/utils'
 import type { InboxServerFns } from '#/contexts/reputation/inbox/ui/page/types'
 import type { InboxAssignmentOption } from '#/contexts/reputation/inbox/ui/page/inbox-owner-view'
 import { useMemo, type ReactNode, type RefObject } from 'react'
@@ -20,7 +23,6 @@ import {
   InboxListEmpty,
   InboxListError,
   InboxListOlderLine,
-  InboxListSkeleton,
 } from '#/contexts/reputation/inbox/ui/page/inbox-list-states'
 import type { InboxCurrentUser } from '#/contexts/reputation/inbox/ui/inbox-case-toolbar-props'
 import type { ReviewSetUnavailable } from './page/inbox-search-schema'
@@ -117,7 +119,7 @@ function renderListContent(props: InboxListPanelProps): ReactNode {
     )
   }
   if (props.isLoading) {
-    return <InboxListSkeleton />
+    return <InboxRowPlaceholders />
   }
   if (props.items.length === 0) {
     return (
@@ -187,6 +189,7 @@ function InboxLoadMore({
         {loadedCount} of {totalCount}
       </span>
       <LoadMoreButton
+        variant="raised"
         loading={loadAction.isPending}
         onLoadMore={() => void onLoadMore(nextCursor)}
       />
@@ -227,10 +230,11 @@ export function InboxListPanel(props: InboxListPanelProps) {
   const isTotalUnknown = isLoading || !!props.isFilterPending || !!props.error
   return (
     // The panel is the whole screen on a phone: a right border would be a 1px
-    // line at the screen edge that makes every bar 1px narrower.
+    // line at the screen edge that makes every bar 1px narrower. There it has the
+    // page's ground, which the card of rows stands out from.
     <div
       data-inbox-list-panel
-      className="flex h-full flex-col overflow-hidden border-r max-md:border-r-0"
+      className="flex h-full flex-col overflow-hidden border-r max-md:border-r-0 max-md:bg-background"
     >
       <InboxListHeader
         compactRows={props.compactRows ?? false}
@@ -283,7 +287,8 @@ export function InboxListPanel(props: InboxListPanelProps) {
         className="min-h-0 flex-1 overflow-y-auto"
       >
         {props.queueShortcut}
-        {props.notice && <div className="p-3">{props.notice}</div>}
+        {/* On a phone what stands above brings its own air. */}
+        {props.notice && <div className="p-3 max-md:pt-0">{props.notice}</div>}
         {renderListContent(props)}
         <InboxLoadMore
           nextCursor={nextCursor}
@@ -331,7 +336,11 @@ export function InboxList({
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds])
   const selectionAtLimit = selectedIds.length >= INBOX_BULK_LIMIT
   return (
-    <div role="list" aria-label="Inbox items" className="flex flex-col">
+    <div
+      role="list"
+      aria-label="Inbox items"
+      className={cn('flex flex-col', PHONE_LIST_CARD)}
+    >
       {items.map((item) => (
         <InboxListRow
           key={item.id}

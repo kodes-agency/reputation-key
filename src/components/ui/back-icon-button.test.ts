@@ -42,4 +42,9 @@ describe('BackIconButton', () => {
     expect(render({ flush: true })).toContain('-ml-2.5')
     expect(render()).not.toContain('-ml-2.5')
   })
+
+  it('draws the focus ring inside where flush is the edge of a phone', () => {
+    expect(render({ flush: true })).toContain('max-md:focus-visible:-outline-offset-2')
+    expect(render()).not.toContain('-outline-offset-2')
+  })
 })

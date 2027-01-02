@@ -58,6 +58,12 @@ async function openSheet(canvasElement: HTMLElement, current = /^Needs reply/) {
   )
 }
 
+/** What a button is drawn with: its fill and the line around it. */
+function lookOf(button: HTMLElement) {
+  const { backgroundColor, borderTopWidth, borderTopColor } = getComputedStyle(button)
+  return { backgroundColor, borderTopWidth, borderTopColor }
+}
+
 /** A Reviews queue: the bar holds the button that names it, the row under it To handle. */
 const expectReviewsQueue: Play = async ({ canvasElement }) => {
   const canvas = within(canvasElement)
@@ -68,6 +74,10 @@ const expectReviewsQueue: Play = async ({ canvasElement }) => {
   await expect(chip).toBeVisible()
   expect(within(bar).getAllByRole('button')).toEqual([button])
   expect(chip.parentElement!.getBoundingClientRect().height).toBe(52)
+  // One look for the two ways to a queue; the chip is the round one.
+  expect(lookOf(chip)).toEqual({ ...lookOf(button), borderTopWidth: '1px' })
+  const { borderTopLeftRadius } = getComputedStyle(chip)
+  expect(parseFloat(borderTopLeftRadius)).toBeGreaterThan(chip.offsetHeight / 2)
 
   await userEvent.click(chip)
   await expect(onQueueChange).toHaveBeenCalledWith('feedback')
@@ -77,6 +87,11 @@ export const Resting: Story = { play: expectReviewsQueue }
 
 export const RestingNarrow: Story = {
   parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
+  play: expectReviewsQueue,
+}
+
+export const RestingOnATablet: Story = {
+  parameters: { viewport: { defaultViewport: 'tablet' } },
   play: expectReviewsQueue,
 }
 

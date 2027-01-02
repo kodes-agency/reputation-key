@@ -69,7 +69,9 @@ function ActiveFiltersRow({
       role="group"
       aria-label="Active filters"
       style={stripFadeStyle(edges)}
-      className="flex h-13 shrink-0 items-center gap-2 overflow-x-auto border-b px-4 scroll-px-6 [scrollbar-width:none]"
+      // On a phone the chips have 8px of ground above and under them. The row, which clips,
+      // reaches 4px into the bar above for the focus ring, so it still takes 52px.
+      className="flex h-13 shrink-0 items-center gap-2 overflow-x-auto border-b px-4 scroll-px-6 [scrollbar-width:none] max-md:-mt-1 max-md:h-14 max-md:border-b-0 max-md:px-3 max-md:pt-1 max-md:pb-2"
     >
       {filterCount > 0 && (
         <ResultCount

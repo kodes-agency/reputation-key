@@ -115,7 +115,7 @@ export function InboxDetailSheet({
               }
             : undefined
         }
-        className="flex w-full flex-col gap-0 overflow-hidden max-sm:border-l-0 sm:max-w-lg"
+        className="group/case-sheet flex w-full flex-col gap-0 overflow-hidden max-sm:border-l-0 sm:max-w-lg"
       >
         {/* Still the dialog's name while a reply is written, but no longer a heading to
             read: the writing view has its own title. */}
@@ -132,8 +132,8 @@ export function InboxDetailSheet({
             and no Escape key on a phone, so this control is the whole exit.
             `back`, not `close`: the row that opened this pushed a history entry
             (`inbox-state-helpers.ts:28`), so leaving is going back to the list,
-            and the arrow's glyph sits on the 16 px gutter, the x the list's own
-            glyphs and text start at. Nothing here is ever named exactly `Close`. */}
+            and the arrow's glyph sits on the 16 px gutter. Nothing here is ever
+            named exactly `Close`. */}
         <div className={writing ? 'hidden' : 'contents'}>
           <InboxDetailHeader
             item={currentItem}

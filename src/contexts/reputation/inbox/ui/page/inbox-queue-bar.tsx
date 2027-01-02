@@ -2,7 +2,7 @@
 // 2026-10-28 and 2027-01-02): one button naming the queue in view, which opens the
 // rail's sections in a bottom sheet, and a row above the list whose chip jumps to
 // the other kind's open work. The button stands in the list header's one bar: 44px
-// controls below md and 36px controls from md, on a 52px bar.
+// controls on a 60px bar below md, and 36px controls on a 52px bar from md.
 import { useState, type ReactNode } from 'react'
 import { ChevronDown, X } from 'lucide-react'
 import { Button } from '#/components/ui/button'
@@ -115,7 +115,7 @@ export function InboxQueueBar({
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger asChild>
           <Button
-            variant="outline"
+            variant="raised"
             data-inbox-queue-button
             // Below 360 px the glyph is what would cut the queue's own name short.
             className="min-w-0 shrink justify-start gap-1.5 font-medium max-[360px]:gap-1 max-[360px]:has-[>svg]:px-2.5"
@@ -157,11 +157,13 @@ export function InboxQueueShortcutRow({
   const shortcut = otherKindShortcut(queue, viewer, counts)
   if (shortcut === null) return null
   return (
-    <div className="flex min-h-13 items-center border-b px-4">
+    // On a phone the chip has 8px of ground above it, the bar's, and 8px under it.
+    <div className="flex min-h-13 items-center border-b px-4 max-md:border-b-0 max-md:px-3 max-md:pb-2">
       <Button
-        variant="secondary"
+        variant="raised"
         data-inbox-queue-chip
-        className="rounded-full px-3 font-medium"
+        // On a phone the list clips right above the chip: its focus ring is drawn inside.
+        className="rounded-full px-3 font-medium max-md:focus-visible:-outline-offset-2"
         onClick={() => onQueueChange(shortcut.item.key)}
       >
         {shortcut.item.label}

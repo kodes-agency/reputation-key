@@ -35,6 +35,21 @@ export function inboxRowFill(
   return row.isUrgent ? URGENT_ROW_TINT : null
 }
 
+/**
+ * A row's fill by name (`data-fill`), and how the phone's line above the row heeds it: the
+ * line parts two rows of one fill. Where the fill changes, that edge parts them, and a line
+ * that stops short of it would look torn.
+ */
+export function inboxRowFillEdge(
+  fill: ReturnType<typeof inboxRowFill>,
+): Readonly<{ name: string; line: string }> {
+  if (fill === null)
+    return { name: 'none', line: 'max-md:[:not([data-fill=none])+&]:after:hidden' }
+  if (fill === URGENT_ROW_TINT)
+    return { name: 'urgent', line: 'max-md:[:not([data-fill=urgent])+&]:after:hidden' }
+  return { name: 'open', line: 'max-md:[:not([data-fill=open])+&]:after:hidden' }
+}
+
 /** A signal's glyph: a lucide icon, or the priority's signal bars. */
 type SignalIcon = ComponentType<Readonly<{ className?: string; 'aria-hidden'?: 'true' }>>
 

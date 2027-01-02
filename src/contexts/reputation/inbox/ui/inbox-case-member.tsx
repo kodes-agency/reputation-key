@@ -9,10 +9,24 @@
 // 1.09:1 dark).
 //
 // Every control prints a word below `md`, 44 px tall (the Button's own touch
-// height): the status, the owner, the priority and the escalation. Only the
-// priority member is ever a glyph square, and only from `md`, by the TOOLBAR's
-// width and not the window's (`iconBelow="@lg"`): the detail pane is as narrow
-// as 424 px of toolbar on a 1280 px laptop (`inbox-priority-control.tsx`).
+// height). Only the priority member is ever a glyph square, and only from `md`,
+// by the TOOLBAR's width and not the window's (`iconBelow="@lg"`): the detail
+// pane is as narrow as 424 px of toolbar on a 1280 px laptop
+// (`inbox-priority-control.tsx`).
+import type { ComponentProps } from 'react'
+import {
+  DropdownMenuContent,
+  MENU_COLLISION_PADDING_PX,
+} from '#/components/ui/dropdown-menu'
+import { cn } from '#/shared/class-names/utils'
+
+/**
+ * Which half of a member to draw. A phone keeps them apart: what can be pressed is in a row
+ * of buttons, and what only informs is in the line under the title. A member with nothing
+ * for the half asked for draws nothing. From `md` there is no part: the member draws what
+ * this viewer gets of it, in its one place in the group.
+ */
+export type CasePart = 'action' | 'fact'
 
 /**
  * Restores a control's own edge where it meets a fact. `ButtonGroup` squares
@@ -30,3 +44,23 @@
  */
 export const CASE_GROUP_CLASS =
   '[&>[data-fact]+:not([data-fact])]:rounded-l-md [&>[data-fact]+:not([data-fact])]:border-l [&>:not([data-fact]):has(+[data-fact])]:rounded-r-md'
+
+/**
+ * The menu of one control. On a phone the control may stand in the middle of the screen,
+ * and a menu holds names, so it keeps off both edges: it moves back, and a line too long
+ * for the screen wraps.
+ */
+export function CaseMenu({
+  className,
+  children,
+}: Pick<ComponentProps<typeof DropdownMenuContent>, 'className' | 'children'>) {
+  return (
+    <DropdownMenuContent
+      align="start"
+      collisionPadding={MENU_COLLISION_PADDING_PX}
+      className={cn('max-w-[calc(100vw-1rem)]', className)}
+    >
+      {children}
+    </DropdownMenuContent>
+  )
+}

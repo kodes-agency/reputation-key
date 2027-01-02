@@ -17,8 +17,9 @@
 //
 // Every required state has a 720 px story (the desktop split) and a 390 px twin
 // (the phone sheet). The twin shares the play, which is itself the claim worth
-// making: nothing is REMOVED at 390 (the owner's label is shorter there, and its
-// name is not), so the same roles and names must hold.
+// making: nothing is REMOVED at 390 (the facts and the controls stand apart there, and
+// the owner's label is shorter while its name is not), so the same roles and names must
+// hold.
 //
 // Two permission splits use exact permissions through `withPermissions`.
 // The reader holds inbox.write, without inbox.manage or feedback.handle.
@@ -303,9 +304,8 @@ function toolbarOf(canvas: Canvas): HTMLElement {
 }
 
 /**
- * Status, owner, priority and escalation, in their one `ButtonGroup` (two on a
- * phone, with the reply-due detail between them: it sits on the trailing edge,
- * and never in a group).
+ * Status, owner, priority and escalation: in their one `ButtonGroup`, and on a phone the
+ * line of facts and the row of buttons. The reply-due detail is never in a group.
  */
 function controlsIn(canvas: Canvas): HTMLElement {
   return toolbarOf(canvas).querySelector('[data-case-controls]') as HTMLElement
@@ -313,13 +313,15 @@ function controlsIn(canvas: Canvas): HTMLElement {
 const controlsOf = (canvas: Canvas): Canvas => within(controlsIn(canvas))
 
 /**
- * The text of every FACT in the group, in order. A fact is marked
- * `data-fact` — the attribute `CASE_GROUP_CLASS` restores a neighbouring
+ * The text of every FACT, in order: the group's own members, or the phone's line. A fact
+ * is marked `data-fact` — the attribute `CASE_GROUP_CLASS` restores a neighbouring
  * control's edge by — so a fact that lost it would still read here as missing.
  */
 function factTexts(canvas: Canvas): ReadonlyArray<string> {
   return Array.from(
-    controlsIn(canvas).querySelectorAll('[role="group"] > [data-fact]'),
+    controlsIn(canvas).querySelectorAll(
+      '[role="group"] > [data-fact], [data-case-facts] [data-fact]',
+    ),
     (fact) => (fact.textContent ?? '').trim(),
   )
 }
@@ -792,7 +794,7 @@ export const ReaderView: Story = {
     target: repliedOnTimeTarget,
     isEscalationActive: true,
   },
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, parameters }) => {
     const canvas = within(canvasElement)
     const controls = controlsOf(canvas)
 
@@ -805,12 +807,16 @@ export const ReaderView: Story = {
     await expect(controls.getByText('Escalated')).toBeVisible()
     // All three members are facts, so all three carry the words — and none of
     // them is a box the group squares against a control.
-    await expect(factTexts(canvas)).toEqual(['Closed', 'GHGrace Hopper', 'Escalated'])
+    // A phone's line says what happened first, and then who has it.
+    const isPhone = parameters.paneWidth === PHONE_WIDTH_PX
+    const [second, third] = isPhone
+      ? ['Escalated', 'GHGrace Hopper']
+      : ['GHGrace Hopper', 'Escalated']
+    await expect(factTexts(canvas)).toEqual(['Closed', second, third])
 
-    await expect(canvas.queryByRole('button', { name: /work status/i })).toBeNull()
-    await expect(canvas.queryByRole('button', { name: /^Assignment:/ })).toBeNull()
-    await expect(canvas.queryByRole('button', { name: 'Resolve' })).toBeNull()
-    await expect(canvas.queryByRole('button', { name: 'Escalate' })).toBeNull()
+    for (const name of [/work status/i, /^Assignment:/, 'Resolve', 'Escalate']) {
+      await expect(canvas.queryByRole('button', { name })).toBeNull()
+    }
     await expect(canvas.getByRole('button', { name: DETAIL_NAME })).toBeEnabled()
   },
 }
@@ -1039,8 +1045,7 @@ export const PriorityFeedbackNotSet390: Story = {
 
 /**
  * Everything at once on feedback: open, escalated, and set to Urgent by a
- * manager. Every member keeps its word, on a phone in two groups; the status is
- * the member built to give.
+ * manager. Every member keeps its word; the status is the member built to give.
  */
 export const PriorityFeedbackEscalatedUrgent: Story = {
   args: {

@@ -19,7 +19,11 @@ type Props = Readonly<{
   placeholder?: string
   /** The longest search the list's URL keeps. Defaults to the one every list shares. */
   maxLength?: number
-  /** `field` is the bordered input of a toolbar; `bare` is a glyph and an input for a bar that is the frame. */
+  /**
+   * `field` is the bordered input of a toolbar. `bare` is a glyph and an input for a bar
+   * that is the frame; on a phone that bar is the page's own ground, and there the field
+   * has a frame and the card's fill.
+   */
   variant?: 'field' | 'bare'
   /** The field's own clear button, drawn once there is text. A `bare` field never draws one: its bar closes it. */
   clearable?: boolean
@@ -80,20 +84,26 @@ export function SearchField({
 
   if (variant === 'bare') {
     return (
-      <div
+      // A label, so a tap on the glyph or beside it lands in the input, which has a name
+      // of its own.
+      <label
         data-slot="search-field"
         data-variant="bare"
-        className={cn('flex min-w-0 flex-1 items-center gap-2', className)}
+        className={cn(
+          'flex min-w-0 flex-1 items-center gap-2',
+          'max-md:h-(--control-touch) max-md:rounded-md max-md:border max-md:border-input max-md:bg-card max-md:px-3 max-md:shadow-xs max-md:has-[input:focus-visible]:border-ring max-md:has-[input:focus-visible]:ring-[3px] max-md:has-[input:focus-visible]:ring-ring/50',
+          className,
+        )}
       >
         <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <Input
           {...input}
           className={cn(
-            'h-8 min-w-0 flex-1 border-0 px-0 shadow-none focus-visible:ring-0',
+            'h-8 min-w-0 flex-1 border-0 px-0 shadow-none focus-visible:ring-0 max-md:dark:bg-transparent',
             NO_NATIVE_CANCEL,
           )}
         />
-      </div>
+      </label>
     )
   }
 
