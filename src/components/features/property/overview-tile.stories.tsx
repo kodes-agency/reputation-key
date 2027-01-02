@@ -1,11 +1,11 @@
 // The caption under an Overview tile's figure: "in the last 30 days · Up 18% vs
 // the previous 30 days". The dot between the two has to behave: on one line it
 // stands between them, and when the change drops to its own line it must not be
-// left dangling at the end of the line above. The two stories show both widths;
-// the Vitest story runner compiles no Tailwind, so what a reader and a screen
-// reader get is what is checked here.
+// left dangling at the end of the line above. The two stories show both widths
+// and check what a reader and a screen reader get.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect } from 'storybook/test'
+import { expectNoLineStartsWithADot } from '../../../../.storybook/expect-dot-lanes'
 import { MetricDelta } from '#/components/ui/metric-delta'
 import { TileCaption } from './overview-tile'
 
@@ -38,7 +38,7 @@ function widthFrame(widthPx: number): NonNullable<Story['decorators']> {
 
 /** What both widths say: the caption, a dot a screen reader skips, then the change. */
 function expectCaption(canvasElement: HTMLElement): void {
-  const caption = canvasElement.querySelector('[data-slot="tile-caption"]')
+  const caption = canvasElement.querySelector('[data-slot="dot-separated"]')
   expect(caption).toHaveTextContent(
     '4.3 over the last 30 days · Up +0.2 vs the previous 30 days',
   )
@@ -50,6 +50,7 @@ export const SharesALine: Story = {
   decorators: widthFrame(480),
   play: async ({ canvasElement }) => {
     expectCaption(canvasElement)
+    expect(expectNoLineStartsWithADot(canvasElement)).toEqual({ started: 0, shared: 1 })
   },
 }
 
@@ -58,5 +59,7 @@ export const DropsToItsOwnLine: Story = {
   decorators: widthFrame(190),
   play: async ({ canvasElement }) => {
     expectCaption(canvasElement)
+    // The dot goes left of the box, where it is clipped away.
+    expect(expectNoLineStartsWithADot(canvasElement)).toEqual({ started: 1, shared: 0 })
   },
 }

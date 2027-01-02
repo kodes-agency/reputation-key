@@ -109,11 +109,7 @@ export function GuestVoiceUrgent({
           <InlineLink
             underline="always"
             to="/inbox"
-            search={{
-              ...urgentReviewsSearch(propertyId),
-              since: startLocalDate,
-              until: endLocalDate,
-            }}
+            search={urgentReviewsSearch({ propertyId, startLocalDate, endLocalDate })}
           >
             Search urgent reviews of this period in the Inbox
           </InlineLink>

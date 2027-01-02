@@ -169,7 +169,9 @@ export const StepThroughDaysAt320: Story = {
 
 export const DailyValuesTable: Story = {
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByText('View daily values'))
+    const summary = canvas.getByText('View daily values')
+    await expect(summary.querySelectorAll('svg')).toHaveLength(1)
+    await userEvent.click(summary)
     await expect(canvas.getByRole('table')).toBeVisible()
   },
 }

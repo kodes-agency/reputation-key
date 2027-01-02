@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { formatNumber, formatSignedPercent } from '#/shared/format/format'
 import { cn } from '#/shared/class-names/utils'
@@ -166,8 +167,15 @@ const DIRECTION_STYLE = {
   down: { Icon: ArrowDown, word: 'Down' },
 } as const
 
-const withLabel = (text: string, label: string): string =>
-  label === '' ? text : `${text} ${label}`
+/** The compared window moves to the next line whole, so a date is never split. */
+const withLabel = (text: string, label: string): ReactNode =>
+  label === '' ? (
+    text
+  ) : (
+    <>
+      {text} <span className="inline-block">{label}</span>
+    </>
+  )
 
 const inkOf = (noise: boolean, isGood: boolean): string =>
   noise ? 'text-muted-foreground' : isGood ? 'text-positive' : 'text-negative'

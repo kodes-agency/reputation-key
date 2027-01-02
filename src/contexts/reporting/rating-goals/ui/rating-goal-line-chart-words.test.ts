@@ -270,10 +270,10 @@ describe('the months under the line', () => {
     )
   })
 
-  it('names eight months at most, evenly, however long the chart', () => {
+  it('names six months at most, evenly, however long the chart', () => {
     const labels = model(DETAIL_OLD_GOAL).months.map((month) => month.label)
 
-    expect(labels.slice(0, 4)).toEqual(['Nov', 'Feb', 'May', 'Aug'])
-    expect(labels).toHaveLength(8)
+    expect(labels.slice(0, 4)).toEqual(['Nov', 'Mar', 'Jul', 'Nov'])
+    expect(labels).toHaveLength(6)
   })
 })

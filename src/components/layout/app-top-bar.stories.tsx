@@ -13,6 +13,7 @@ import type { Meta, StoryObj } from '@storybook/react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { useSidebar } from '#/components/ui/sidebar'
 import { SidebarStoryProvider } from '../../../.storybook/SidebarStoryProvider'
+import { textBox } from '../../../.storybook/text-box'
 import type { NotificationServerFns } from '#/contexts/feed/feed/ui/types'
 import { PRODUCT_UPDATES } from '#/shared/whats-new/entries'
 import {
@@ -153,9 +154,8 @@ export const FullBleed: Story = {
     // Phone grid: a 44 px bar, a 44 px trigger whose glyph (not its box) lands
     // on the 16 px gutter, and the 28 px avatar's right edge on the gutter. The
     // controls read the 44 px touch token from the Button; the margins pull the
-    // glyphs onto the gutter. Tailwind is not
-    // compiled in this runner, so this pins what produces the geometry: the full-bleed mark, under which
-    // styles.css sets `--app-top-bar-height` to 44 px below md.
+    // glyphs onto the gutter. This pins what produces the geometry: the full-bleed
+    // mark, under which styles.css sets `--app-top-bar-height` to 44 px below md.
     const header = canvasElement.querySelector('header')
     expect(header).toHaveAttribute('data-full-bleed', 'true')
     expect(header).toHaveClass('h-(--app-top-bar-height)')
@@ -262,6 +262,27 @@ export const WithUnseenProductUpdates: Story = {
     })
     await waitFor(() => expect(trigger).toHaveAccessibleDescription('New updates'))
     expect(trigger).toHaveAccessibleName('Account menu')
+
+    // The dot rides the top right edge of the avatar circle, clear of the initials.
+    const photo = trigger.querySelector('img')
+    const initials = photo ? null : within(trigger).getByText('AL')
+    const circle = (photo ?? initials!).getBoundingClientRect()
+    const dot = trigger.querySelector('span[aria-hidden="true"]')!.getBoundingClientRect()
+    expect(circle.width).toBeCloseTo(28, 0)
+    expect(dot.top).toBeLessThan(circle.top)
+    expect(dot.right).toBeGreaterThan(circle.right)
+    expect(dot.bottom).toBeGreaterThan(circle.top)
+    expect(dot.left).toBeLessThan(circle.right)
+    if (initials) {
+      const letters = textBox(initials)
+      // The text box has air above the capitals, so a corner may graze it by a
+      // fraction of a pixel; a dot over a letter shares far more on both axes.
+      const shared = Math.min(
+        Math.min(dot.right, letters.right) - Math.max(dot.left, letters.left),
+        Math.min(dot.bottom, letters.bottom) - Math.max(dot.top, letters.top),
+      )
+      expect(shared).toBeLessThan(1)
+    }
   },
 }
 

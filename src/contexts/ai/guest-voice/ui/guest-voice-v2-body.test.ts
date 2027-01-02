@@ -100,6 +100,22 @@ function urgentPart(markup: string): string {
   return markup.slice(start, Math.min(...next))
 }
 
+const SEARCH_PERIOD = 'Search this period in the Inbox'
+
+/** Where the link with exactly these words goes. */
+function hrefOf(markup: string, words: string): string {
+  const tag = markup.match(new RegExp(`<a\\b[^>]*>(?=${words}<)`, 'u'))?.[0]
+  return tag?.match(/href="([^"]*)"/u)?.[1]?.replaceAll('&amp;', '&') ?? ''
+}
+
+/** All open, reviews only, on the days of the period. */
+function expectOpenReviewsOfPeriod(href: string) {
+  expect(href).toContain('queue=open')
+  expect(href).toContain('sourceType=review')
+  expect(href).toMatch(/since=\d{4}-\d{2}-\d{2}/u)
+  expect(href).toMatch(/until=\d{4}-\d{2}-\d{2}/u)
+}
+
 const count = (markup: string, pattern: RegExp) => (markup.match(pattern) ?? []).length
 
 describe('a ready read', () => {
@@ -162,6 +178,7 @@ describe('reads with counts but no patterns', () => {
     expect(text).toContain('Latest reviews')
     expect(count(markup, /data-slot="guest-voice-example"/gu)).toBe(3)
     expect(text).toContain('Search this period in the Inbox')
+    expectOpenReviewsOfPeriod(hrefOf(markup, SEARCH_PERIOD))
     expect(text).toContain('Invite guests to review')
     expect(markup).not.toContain('data-slot="guest-voice-quote"')
     expect(text).not.toContain('What should we fix first?')
@@ -306,9 +323,31 @@ describe('links and titles', () => {
     }
   })
 
+  it('searches the open reviews of the period wherever it offers that search', () => {
+    const markup = body({
+      ...HAMPTON_READ,
+      remainingCounts: { ...HAMPTON_READ.remainingCounts, guestsLove: 2 },
+      staffPraise: { reviewCount: 2, inboxHref: '/inbox' },
+    })
+    const searches = markup
+      .split('<a ')
+      .filter((link) => link.includes('>Search this period in the Inbox<'))
+    expect(searches.length).toBeGreaterThanOrEqual(2)
+    for (const link of searches)
+      expectOpenReviewsOfPeriod(hrefOf(`<a ${link}`, SEARCH_PERIOD))
+  })
+
   it('drops every search when the reader may not search, or a newer detail refused it', () => {
-    const permitted = textOf(body(HAMPTON_READ))
-    expect(permitted).toContain('Search urgent reviews of this period in the Inbox')
+    const markupWithSearch = body(HAMPTON_READ)
+    expect(textOf(markupWithSearch)).toContain(
+      'Search urgent reviews of this period in the Inbox',
+    )
+    const urgent = hrefOf(
+      markupWithSearch,
+      'Search urgent reviews of this period in the Inbox',
+    )
+    expectOpenReviewsOfPeriod(urgent)
+    expect(urgent).toContain('attention=urgent')
     for (const markup of [
       body(CHECK_IN_NO_SEARCH),
       body(HAMPTON_READ, { newerSearchRefusal: true }),

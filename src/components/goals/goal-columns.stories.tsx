@@ -58,3 +58,40 @@ export const OpenMonthHatched: Story = {
 }
 export const OpenMonthHatched320: Story = { ...OpenMonthHatched, parameters: NARROW }
 export const OpenMonthHatched390: Story = { ...OpenMonthHatched, parameters: PHONE }
+
+const WEEKS = [
+  'Oct 5',
+  'Oct 12',
+  'Oct 19',
+  'Oct 26',
+  'Nov 2',
+  'Nov 9',
+  'Nov 16',
+  'Nov 23',
+  'Nov 30',
+  'Dec 7',
+  'Dec 14',
+  'Dec 21',
+  'Dec 28',
+]
+
+/** A quarter of weeks on the narrowest phone: the first and last dates stay inside. */
+export const ThirteenWeeks320: Story = {
+  args: { columns: WEEKS.map((week) => month(week, 8, 7)) },
+  parameters: NARROW,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const first = canvas.getByText('Oct 5')
+    const row = first.parentElement!.parentElement!.getBoundingClientRect()
+    for (const name of [first, canvas.getByText('Dec 28')]) {
+      const box = name.getBoundingClientRect()
+      await expect(box.left).toBeGreaterThanOrEqual(row.left)
+      await expect(box.right).toBeLessThanOrEqual(row.right)
+    }
+    for (const week of WEEKS) {
+      const name = canvas.getByText(week)
+      if (getComputedStyle(name).display === 'none') continue
+      await expect(name.getBoundingClientRect().height).toBeLessThan(20)
+    }
+  },
+}

@@ -152,7 +152,8 @@ export function ReplyVoiceFields({
           disabled={pending}
         />
       </FormFieldFrame>
-      <div className="grid gap-4 sm:grid-cols-2">
+      {/* One column: a label that wraps would leave two inputs out of line. */}
+      <div className="grid gap-4">
         <FormFieldFrame
           id="reply-voice-signer-name"
           label="Who signs 1–3-star replies"

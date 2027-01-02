@@ -37,8 +37,10 @@ export type PairedBarsProps = Readonly<{
 
 const DEFAULT_SHOWN_INK = 'var(--chart-1)'
 
-/** A compared zero is a 2 px grey stub on the baseline, so zero is a mark and not a gap. */
+/** A zero of either period is a 2 px grey stub on the baseline, so zero is a mark and not a gap. */
 const STUB_PX = 2
+/** The grey the compared period is drawn in. */
+const GREY_BAR_CLASS = 'border border-chart-compared bg-chart-compared-fill'
 /** Room kept after the longest bar for its value; below 22rem the values move to a text line. */
 const VALUE_ROOM = '5rem'
 const MIN_BAR_PX = 2
@@ -81,12 +83,19 @@ export function PairedBars({
                 <>
                   <span
                     data-period="shown"
-                    className="block h-3 rounded-r-sm"
-                    style={{
-                      width: `max(${MIN_BAR_PX}px, calc((100% - ${VALUE_ROOM}) * ${share?.shownShare ?? 0}))`,
-                      minWidth: `${MIN_BAR_PX}px`,
-                      background: shownInk?.(row) ?? DEFAULT_SHOWN_INK,
-                    }}
+                    className={cn(
+                      'block h-3 rounded-r-sm',
+                      row.shown === 0 && GREY_BAR_CLASS,
+                    )}
+                    style={
+                      row.shown === 0
+                        ? { width: `${STUB_PX}px`, minWidth: `${MIN_BAR_PX}px` }
+                        : {
+                            width: `max(${MIN_BAR_PX}px, calc((100% - ${VALUE_ROOM}) * ${share?.shownShare ?? 0}))`,
+                            minWidth: `${MIN_BAR_PX}px`,
+                            background: shownInk?.(row) ?? DEFAULT_SHOWN_INK,
+                          }
+                    }
                   />
                   <span className="shrink-0 font-medium tabular-nums @max-[22rem]:hidden">
                     {shownText}
@@ -98,7 +107,7 @@ export function PairedBars({
               <span className="col-start-2 flex min-w-0 items-center gap-1.5 border-l border-border">
                 <span
                   data-period="compared"
-                  className="block h-1.5 rounded-r-sm border border-chart-compared bg-chart-compared-fill"
+                  className={cn('block h-1.5 rounded-r-sm', GREY_BAR_CLASS)}
                   style={{
                     width:
                       row.compared === 0

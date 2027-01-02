@@ -12,6 +12,8 @@ const PLOT = { height: '14rem' } as const
 const COLUMNS = { gridTemplateColumns: '1.75rem minmax(0,1fr)' } as const
 const PAN = { touchAction: 'pan-y' } as const
 const STRETCH = 'non-scaling-stroke'
+/** A month's name is centered on its tick, but stops half a name short of the plot's end. */
+const MONTH_NAME_STOP = 'calc(100% - 0.8rem)'
 
 const WORDS = 'absolute whitespace-nowrap text-xs'
 const RING = { boxShadow: '0 0 0 2px var(--card)' } as const
@@ -279,8 +281,8 @@ export function RatingGoalLineChart({ model }: Readonly<{ model: LineChartModel 
           {model.months.map((month) => (
             <span
               key={month.x}
-              className="absolute top-1 -translate-x-1/2 text-xs text-muted-foreground"
-              style={{ left: `${month.x}%` }}
+              className="absolute top-1 -translate-x-1/2 text-xs whitespace-nowrap text-muted-foreground"
+              style={{ left: `min(${month.x}%, ${MONTH_NAME_STOP})` }}
             >
               {month.label}
             </span>

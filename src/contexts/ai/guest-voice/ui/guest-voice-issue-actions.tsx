@@ -14,11 +14,7 @@ import { issueReviewsSearch, urgentReviewsSearch } from './guest-voice-links'
 /** The Inbox search that comes closest to a detail: the same days, and its issue and sense or its urgency. */
 function inboxSearch(propertyId: string, scope: GuestVoiceMatchingReviewScope) {
   return scope.issueId === null
-    ? {
-        ...urgentReviewsSearch(propertyId),
-        since: scope.startLocalDate,
-        until: scope.endLocalDate,
-      }
+    ? urgentReviewsSearch({ propertyId, ...scope })
     : issueReviewsSearch({
         propertyId,
         ...scope,

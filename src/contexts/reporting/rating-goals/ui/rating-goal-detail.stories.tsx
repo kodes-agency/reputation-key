@@ -5,8 +5,7 @@
 // you do this week), and "What happened", closed until asked. Also the low reviews
 // since the set, each linked to the Inbox item that opens it, and the actions
 // only a manager allowed to change or end a goal sees are `rating-goal-detail-actions.stories.tsx`.
-// The Storybook Vitest project compiles no Tailwind, so the plays assert words and
-// roles, not pixels.
+// The plays assert words and roles; only the month names at the chart's edge are measured.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { RatingGoalDetail, RatingGoalMissing } from './rating-goal-detail'
@@ -649,5 +648,44 @@ export const Phone: Story = {
 /** On the narrowest phone the same page, the same words. */
 export const PhoneNarrow: Story = {
   ...Phone,
+  parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
+}
+
+/** On December 29 the line ends on January 1, so the new month's name has no room after its tick. */
+export const LastMonthAtTheEdge: Story = {
+  args: {
+    detail: {
+      ...DETAIL_HARBORLINE,
+      status: 'waiting_for_google',
+      next: null,
+      google: {
+        ...DETAIL_HARBORLINE.google!,
+        current: false,
+        asOf: '2026-10-12T08:00:00.000Z',
+      },
+      chart: { ...DETAIL_HARBORLINE.chart!, todayKey: '2026-12-29' },
+    },
+  },
+  parameters: PHONE,
+  // The app's body lets any word break; without that a squeezed name would not wrap here.
+  render: (args) => (
+    <div className="max-w-5xl" style={{ overflowWrap: 'anywhere' }}>
+      <RatingGoalDetail {...args} />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const line = figureOf(within(canvasElement), LINE)
+    const january = within(line).getByText('Jan')
+    const name = january.getBoundingClientRect()
+    await expect(name.height).toBeLessThan(20)
+    const row = january.parentElement!.getBoundingClientRect()
+    await expect(name.right).toBeLessThanOrEqual(row.right)
+    const december = within(line).getByText('Dec').getBoundingClientRect()
+    await expect(december.right).toBeLessThan(name.left)
+  },
+}
+
+export const LastMonthAtTheEdge320: Story = {
+  ...LastMonthAtTheEdge,
   parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
 }

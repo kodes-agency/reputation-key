@@ -245,6 +245,8 @@ describe('the complete set of matching reviews', () => {
       expect(url).toContain(END)
       expect(url).toContain(reviewSet.revision)
       expect(url).not.toContain('cccccccc-')
+      // The counted set includes answered reviews, so it names no queue.
+      expect(markup).not.toContain('queue=')
       expect(markup).not.toContain('broader search')
     }
   })
@@ -309,6 +311,8 @@ describe('issue detail', () => {
     const markup = issue()
     expect(markup).toContain(`itemId=${ITEM(1)}`)
     expect(markup).toContain(`itemId=${ITEM(2)}`)
+    expect(markup).toContain('queue=open')
+    expect(markup).toContain('sourceType=review')
     expect(markup).toContain('polarity=negative')
     expect(markup).toContain(`since=${START}`)
     expect(markup).toContain(`until=${END}`)
@@ -404,6 +408,10 @@ describe('serious report detail', () => {
     expect(markup).toContain('A guest report, not a verified finding.')
     expect(markup).not.toContain('Related issue')
     expect(markup).toContain(`itemId=${ITEM(3)}`)
+    expect(markup).toContain('queue=open')
+    expect(markup).toContain('sourceType=review')
+    expect(markup).toContain(`since=${START}`)
+    expect(markup).toContain(`until=${END}`)
     expect(markup).toContain('attention=urgent')
     expect(markup).toContain('Reports each month')
     expect(markup).toContain('September 2026: 3 reports among 3 assessed')

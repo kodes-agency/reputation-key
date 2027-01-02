@@ -90,6 +90,29 @@ export const ShownOnly: Story = {
   args: { rows: ROWS.map((row) => ({ ...row, compared: null, change: null })) },
 }
 
+/** A zero in the chosen period is the same grey stub, never a bar in the period's own ink. */
+export const ShownZero: Story = {
+  args: {
+    rows: [
+      { key: '2', label: '2★', shown: 0, compared: 3 },
+      { key: '1', label: '1★', shown: 1, compared: 0 },
+    ],
+  },
+  play: playInThemes(async ({ canvasElement }) => {
+    const rows = canvasElement.querySelectorAll<HTMLElement>(
+      '[data-slot="paired-bars-row"]',
+    )
+    const zero = rows[0]!.querySelector<HTMLElement>('[data-period="shown"]')!
+    expect(zero).toHaveClass('bg-chart-compared-fill')
+    expect(zero.style.background).toBe('')
+    expect(zero.getBoundingClientRect().width).toBe(2)
+    expect(rows[0]).toHaveTextContent('0')
+    const one = rows[1]!.querySelector<HTMLElement>('[data-period="shown"]')!
+    expect(one).not.toHaveClass('bg-chart-compared-fill')
+    expect(one.style.background).toBe('var(--chart-1)')
+  }),
+}
+
 /** The narrowest phone: both values stay at the bar ends, nothing overflows. */
 export const At320: Story = {
   parameters: { viewport: { defaultViewport: 'mobileNarrow' } },

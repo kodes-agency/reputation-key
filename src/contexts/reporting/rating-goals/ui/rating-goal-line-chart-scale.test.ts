@@ -250,11 +250,9 @@ describe('the months under the line', () => {
     expect(months(1, 14)).toEqual([])
   })
 
-  it('names every month while there are eight or fewer', () => {
-    // 10 Feb to 20 Oct: March to October.
-    expect(months(-246, 6).map((month) => month.label)).toEqual([
-      'Mar',
-      'Apr',
+  it('names every month while there are six or fewer', () => {
+    // 17 Apr to 20 Oct: May to October.
+    expect(months(-180, 6).map((month) => month.label)).toEqual([
       'May',
       'Jun',
       'Jul',
@@ -264,7 +262,7 @@ describe('the months under the line', () => {
     ])
   })
 
-  it('names every other month, from the first, once there are more than eight', () => {
+  it('names every other month, from the first, once there are more than six', () => {
     // 17 Jan to 20 Oct: February to October, nine of them.
     expect(months(-270, 6).map((month) => month.label)).toEqual([
       'Feb',
@@ -275,15 +273,13 @@ describe('the months under the line', () => {
     ])
   })
 
-  it('names every other month of a year, across the turn of the year', () => {
+  it('names every third month of a year, across the turn of the year', () => {
     // 13 Oct 2025 to 13 Nov 2026: November to November, thirteen months.
     expect(months(-366, 30).map((month) => month.label)).toEqual([
       'Nov',
-      'Jan',
-      'Mar',
+      'Feb',
       'May',
-      'Jul',
-      'Sep',
+      'Aug',
       'Nov',
     ])
   })

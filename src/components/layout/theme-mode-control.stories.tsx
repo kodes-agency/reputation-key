@@ -1,10 +1,10 @@
 // The theme control, in both of the places the setting is drawn in full: the
 // Preferences row (a segmented radio group) and the account menu (the same pill,
 // drawn from menu radio items so the menu's arrow keys reach it). Light, Dark,
-// System, in that order, in both. The Storybook Vitest project compiles no
-// Tailwind, so nothing here claims a pixel; the plays prove what a screenshot
-// cannot: the choice reaches the document and storage, the arrow keys move it,
-// and the menu keeps its choices reachable from the keyboard.
+// System, in that order, in both. The plays prove what a screenshot cannot: the
+// choice reaches the document and storage, the arrow keys move it, and the menu
+// keeps its choices reachable from the keyboard. The runner loads the compiled
+// stylesheet, so the phone stories also measure where each card puts its radio.
 import type { Meta, StoryObj } from '@storybook/react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { Button } from '#/components/ui/button'
@@ -104,6 +104,37 @@ export const PreviewCards: Story = {
   },
 }
 
+const playCardsOnAPhone: NonNullable<Story['play']> = async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  for (const name of ['Light', 'Dark', 'System']) {
+    const radio = canvas.getByRole('radio', { name })
+    const card = radio.parentElement!
+    const outer = card.getBoundingClientRect()
+    const circle = radio.getBoundingClientRect()
+    const words = within(card).getByText(name).getBoundingClientRect()
+    await expect(circle.left).toBeGreaterThanOrEqual(outer.left)
+    await expect(circle.top).toBeGreaterThanOrEqual(outer.top)
+    await expect(outer.right - circle.right).toBeGreaterThanOrEqual(12)
+    await expect(outer.bottom - circle.bottom).toBeGreaterThanOrEqual(12)
+    await expect(
+      Math.abs(circle.top + circle.height / 2 - (words.top + words.height / 2)),
+    ).toBeLessThanOrEqual(2)
+    await expect(outer.height).toBeLessThan(90)
+  }
+}
+
+export const PreviewCardsPhone: Story = {
+  render: () => <ThemeModeControl previews />,
+  parameters: { layout: 'padded', viewport: { defaultViewport: 'mobileStaff' } },
+  play: playCardsOnAPhone,
+}
+
+export const PreviewCardsNarrow: Story = {
+  render: () => <ThemeModeControl previews />,
+  parameters: { layout: 'padded', viewport: { defaultViewport: 'mobileNarrow' } },
+  play: playCardsOnAPhone,
+}
+
 function AccountMenu() {
   return (
     <DropdownMenu defaultOpen>
@@ -131,8 +162,8 @@ export const InTheAccountMenu: Story = {
       .map((item) => item.textContent)
     expect(names).toEqual(['Light', 'Dark', 'System'])
     // Each segment keeps the phone touch target the menu item it replaced had
-    // (a tap target below `md`). The Storybook runner compiles no Tailwind, so the
-    // class is what can be asserted, not the pixels.
+    // (a tap target below `md`). The window here is wider than that, so the class
+    // is what can be asserted, not the pixels.
     for (const segment of within(group).getAllByRole('menuitemradio')) {
       expect(segment).toHaveClass('max-md:min-h-(--control-touch)')
     }

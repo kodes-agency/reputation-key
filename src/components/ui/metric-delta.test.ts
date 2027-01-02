@@ -96,11 +96,11 @@ describe('MetricDelta', () => {
   it('gives the change of a share in whole percentage points', () => {
     const html = render({ value: 9.4, unit: 'share', comparisonLabel: BASELINE })
 
-    expect(html).toContain('+9 pts vs')
+    expect(plainText(html)).toContain('+9 pts vs')
     expect(html).toContain('text-positive')
-    expect(render({ value: -4, unit: 'share', comparisonLabel: BASELINE })).toContain(
-      '\u22124 pts vs',
-    )
+    expect(
+      plainText(render({ value: -4, unit: 'share', comparisonLabel: BASELINE })),
+    ).toContain('\u22124 pts vs')
     expect(render({ value: 0.3, unit: 'share', comparisonLabel: BASELINE })).toContain(
       'No change',
     )
@@ -114,12 +114,16 @@ describe('MetricDelta', () => {
   })
 
   it('keeps the decimal of a rating change, as the figure beside it does', () => {
-    expect(render({ value: 1, comparisonLabel: BASELINE })).toContain('1.0 vs')
-    expect(render({ value: -2, comparisonLabel: BASELINE })).toContain('2.0 vs')
-    expect(render({ value: 0.2, comparisonLabel: BASELINE })).toContain('0.2 vs')
-    expect(render({ value: 1, fractionDigits: 0, comparisonLabel: BASELINE })).toContain(
-      '1 vs',
+    expect(plainText(render({ value: 1, comparisonLabel: BASELINE }))).toContain('1.0 vs')
+    expect(plainText(render({ value: -2, comparisonLabel: BASELINE }))).toContain(
+      '2.0 vs',
     )
+    expect(plainText(render({ value: 0.2, comparisonLabel: BASELINE }))).toContain(
+      '0.2 vs',
+    )
+    expect(
+      plainText(render({ value: 1, fractionDigits: 0, comparisonLabel: BASELINE })),
+    ).toContain('1 vs')
   })
 
   it('keeps as many digits as it is told to and drops trailing zeros of a percent', () => {
@@ -141,7 +145,7 @@ describe('MetricDelta', () => {
     const html = render({ value: 0, comparisonLabel: BASELINE })
 
     expect(html).toContain('data-direction="flat"')
-    expect(html).toContain(`No change ${BASELINE}`)
+    expect(plainText(html)).toContain(`No change ${BASELINE}`)
     expect(html).not.toContain('text-positive')
     expect(html).not.toContain('text-negative')
     expect(html).not.toContain('<svg')
@@ -150,7 +154,7 @@ describe('MetricDelta', () => {
   it('says "No change" for a move too small to show', () => {
     const html = render({ value: 0.04, comparisonLabel: BASELINE })
 
-    expect(html).toContain(`No change ${BASELINE}`)
+    expect(plainText(html)).toContain(`No change ${BASELINE}`)
   })
 
   it('takes a class from the caller for placement', () => {

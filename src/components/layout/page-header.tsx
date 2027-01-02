@@ -2,6 +2,7 @@ import { Children, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { cn } from '#/shared/class-names/utils'
 import { Skeleton } from '#/components/ui/skeleton'
+import { DotSeparated } from '#/components/ui/dot-separated'
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -95,16 +96,8 @@ export function PageHeader({
             {titleAside}
           </div>
           {metaItems.length ? (
-            <p
-              data-slot="page-header-meta"
-              className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground"
-            >
-              {metaItems.map((item, index) => (
-                <span key={index}>
-                  {index > 0 && <span aria-hidden="true">· </span>}
-                  {item}
-                </span>
-              ))}
+            <p data-slot="page-header-meta" className="text-sm text-muted-foreground">
+              <DotSeparated items={metaItems} />
             </p>
           ) : null}
           {description && <p className="text-sm text-muted-foreground">{description}</p>}

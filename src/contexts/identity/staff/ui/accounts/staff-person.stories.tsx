@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react'
-import { expect, screen, userEvent, within } from 'storybook/test'
+import { expect, screen, userEvent, waitFor, within } from 'storybook/test'
 import { withRole } from '../../../../../../.storybook/AuthedRouterDecorator'
 import {
   StaffManagerStory,
@@ -70,11 +70,21 @@ export const PropertyManager: Story = {
   args: { access: 'invited' },
 }
 export const ReadOnly: Story = { args: { canInvite: false } }
+/** Opening starts on the person's name, so no icon's label opens by itself. */
+const opensOnTheName: Story['play'] = async () => {
+  const ui = within(await screen.findByRole('dialog', { name: 'Ana Jones' }))
+  await waitFor(() =>
+    expect(ui.getByRole('heading', { name: 'Ana Jones' })).toHaveFocus(),
+  )
+  await expect(document.querySelector('[data-slot="tooltip-content"]')).toBeNull()
+}
 export const Narrow320: Story = {
   globals: { viewport: { value: 'narrow', isRotated: false } },
+  play: opensOnTheName,
 }
 export const Phone375: Story = {
   globals: { viewport: { value: 'phone', isRotated: false } },
+  play: opensOnTheName,
 }
 export const Tablet768: Story = {
   globals: { viewport: { value: 'tablet', isRotated: false } },

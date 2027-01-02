@@ -85,7 +85,11 @@ function TabsTrigger({
         variant === 'bottom'
           ? 'inline-flex min-h-11 items-center justify-center border-t-2 border-transparent px-4 py-3 text-sm text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring data-[state=active]:border-primary data-[state=active]:text-foreground'
           : variant === 'line'
-            ? LINE_TAB_CLASS
+            ? // The first tab's words start where the row starts, as in `LinkTab`.
+              cn(
+                LINE_TAB_CLASS,
+                'first:justify-start first:pl-0 first:after:left-0 first:focus-visible:pr-2 first:focus-visible:pl-1',
+              )
             : PILL_TAB_CLASS,
         className,
       )}

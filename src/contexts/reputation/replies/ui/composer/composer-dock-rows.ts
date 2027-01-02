@@ -63,12 +63,13 @@ export const DOCK_TEXT_ROW_CLASS =
   'flex min-h-0 grow basis-auto flex-col overflow-y-auto overscroll-contain has-[textarea:focus-visible]:ring-[3px] has-[textarea:focus-visible]:ring-ring/50 has-[textarea:focus-visible]:ring-inset'
 
 /**
- * The canvas's `.ta`: 10 px / 12 px of inset, 15 px text at 1.55. `resize-none`
- * because the region's `[&_textarea]:max-h-80` cap (`reply-composer.tsx`,
+ * The canvas's `.ta`: 10 px / 12 px of inset, 15 px text at 1.55. A
+ * touch screen keeps 16 px at every width, or an iPhone zooms in on focus.
+ * `resize-none` because the region's `[&_textarea]:max-h-80` cap (`reply-composer.tsx`,
  * `SLOT_CLASS`) is what bounds the box, and a drag handle would argue with it.
  */
 export const DOCK_TEXTAREA_CLASS =
-  'min-h-[72px] resize-none rounded-none border-0 bg-transparent px-3 py-2.5 text-base leading-relaxed shadow-none focus-visible:ring-0 aria-invalid:ring-0 md:text-[15px] dark:bg-transparent'
+  'min-h-[72px] resize-none rounded-none border-0 bg-transparent px-3 py-2.5 text-base leading-relaxed shadow-none focus-visible:ring-0 aria-invalid:ring-0 md:pointer-fine:text-[15px] dark:bg-transparent'
 
 /**
  * The canvas's `.dock-foot`: tools at the leading edge, then `count` and the

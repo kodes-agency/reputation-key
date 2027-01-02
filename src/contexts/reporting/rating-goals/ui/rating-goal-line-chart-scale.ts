@@ -23,7 +23,8 @@ const END_ROOM_SHARE = 0.04
 const MIN_END_DAYS = 3
 /** A property with almost no history still gets a chart of some length. */
 const MIN_PAST_DAYS = 14
-const MONTHS_ALL_NAMED = 8
+/** As many names as fit side by side on the plot of a 320 px phone. */
+const MONTHS_ALL_NAMED = 6
 
 const round = (value: number): number => Math.round(value * 100) / 100
 
@@ -161,7 +162,7 @@ export const pathOf = (
     )
     .join('')
 
-/** Each first of a month inside the chart, named; past eight of them, evenly fewer. */
+/** Each first of a month inside the chart, named; past six of them, evenly fewer. */
 export function monthsOf(
   todayKey: string,
   { x, first, end }: Scale,

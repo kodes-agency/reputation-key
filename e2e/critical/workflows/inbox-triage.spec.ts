@@ -75,6 +75,8 @@ test.describe('Critical workflow: inbox triage persists', () => {
       if (width < 1000) {
         const back = page.getByRole('button', { name: 'Back to list' })
         await expect(back).toBeVisible()
+        // Opening draws no label over the arrow.
+        await expect(page.locator('[data-slot="tooltip-content"]')).toHaveCount(0)
         if (width === 390) await back.click()
         else {
           await page.getByRole('tab', { name: 'Internal note' }).click()

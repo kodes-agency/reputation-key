@@ -106,6 +106,14 @@ describe('SearchField', () => {
     expect(html).toContain('border-0')
   })
 
+  // Below 16px iOS zooms the page on focus, so only a mouse gets the smaller text.
+  it('keeps 16px text on a touch screen at every width', () => {
+    const classes = /<input[^>]*class="([^"]*)"/u.exec(render())?.[1]?.split(' ')
+
+    expect(classes).toContain('md:pointer-fine:text-sm')
+    expect(classes).not.toContain('md:text-sm')
+  })
+
   it('shows the value it was given', () => {
     expect(render({ value: 'rila' })).toContain('value="rila"')
   })

@@ -58,6 +58,12 @@ function LinkTabs({ className, style, children, ...props }: LinkTabsProps) {
   )
 }
 
+// The first tab's words start where the row starts, and step 4px aside for the inset
+// focus outline without moving the next tab. Asked of the list item: every link is the
+// first child of its own item, so `first:` on the link would hit all.
+const FIRST_LINK_TAB_CLASS =
+  '[li:first-child>&]:justify-start [li:first-child>&]:pl-0 [li:first-child>&]:after:left-0 [li:first-child>&]:focus-visible:pr-2 [li:first-child>&]:focus-visible:pl-1'
+
 /**
  * One view: a router link that is the current page only when `current` says so,
  * drawn as a line tab. Typed as `NavLink` is, so `to`, `params` and `search` are
@@ -68,7 +74,7 @@ const LinkTab = (({ className, ...props }: ComponentProps<typeof NavLink>) => (
     <NavLink
       data-slot="link-tab"
       data-state={props.current ? 'active' : 'inactive'}
-      className={cn(LINE_TAB_CLASS, className)}
+      className={cn(LINE_TAB_CLASS, FIRST_LINK_TAB_CLASS, className)}
       {...props}
     />
   </li>

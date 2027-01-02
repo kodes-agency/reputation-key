@@ -161,3 +161,23 @@ export const BulgarianPreview: Story = {
     ).toBeGreaterThan(0)
   },
 }
+
+/** In a narrow card the signer fields take one column. */
+export const SignerFieldsStacked: Story = {
+  decorators: [
+    (Story) => (
+      <div style={{ width: 460, maxWidth: '100%' }}>
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const name = canvas.getByRole('textbox', { name: /^Who signs 1–3-star replies/u })
+    const title = canvas.getByRole('textbox', { name: /^Signer title/u })
+    const first = name.getBoundingClientRect()
+    const second = title.getBoundingClientRect()
+    await expect(Math.abs(first.left - second.left)).toBeLessThanOrEqual(1)
+    await expect(Math.abs(first.width - second.width)).toBeLessThanOrEqual(1)
+  },
+}

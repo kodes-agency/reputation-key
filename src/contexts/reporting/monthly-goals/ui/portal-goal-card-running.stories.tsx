@@ -6,9 +6,8 @@
 // first quiet days, the last day, a goal passed, a figure that cannot be read, a
 // stopped goal (with its way to the next goal), the month before while it is read and
 // once it closed, and "View details" to the goal's page. Each at 320, 390, 820 and
-// 1440 px and on the light theme where the layout changes. The Storybook Vitest
-// project compiles no Tailwind, so the plays assert words, roles and the ruler's
-// sentence (its words are in it); where Tailwind is compiled they also measure that
+// 1440 px and on the light theme where the layout changes. The plays assert
+// words, roles and the ruler's sentence (its words are in it), and measure that
 // nothing scrolls sideways.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
@@ -167,7 +166,9 @@ export const PaceAgainstLastMonth: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('23 private ratings by Nov 22')).toBeVisible()
-    await expect(canvas.getByText(/\+4 · \+21% vs Oct 1–22/u)).toBeVisible()
+    const delta = canvasElement.querySelector('[data-slot="metric-delta"]')
+    await expect(delta).toHaveTextContent(/\+4 · \+21% vs Oct 1–22/u)
+    await expect(delta).toBeVisible()
     await expectNoSidewaysScroll(canvasElement)
   },
 }
@@ -182,8 +183,9 @@ export const PaceFewerThanLastMonth: Story = {
   args: { card: read(CARD_WITH_PACE_FEWER) },
   parameters: { viewport: { defaultViewport: 'mobileStaff' } },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await expect(canvas.getByText(/−17 · −4\d% vs Oct 1–22/u)).toBeVisible()
+    const delta = canvasElement.querySelector('[data-slot="metric-delta"]')
+    await expect(delta).toHaveTextContent(/−17 · −4\d% vs Oct 1–22/u)
+    await expect(delta).toBeVisible()
     await expectNoSidewaysScroll(canvasElement)
   },
 }

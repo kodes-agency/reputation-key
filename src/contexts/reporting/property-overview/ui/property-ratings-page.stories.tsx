@@ -83,6 +83,16 @@ export const CompareOff: Story = {
   },
 }
 
+/** The opener says it opens: an arrow beside the words. */
+export const AboutTheNumbers: Story = {
+  play: async ({ canvasElement }) => {
+    const summary = within(canvasElement).getByText('About these numbers')
+    expect(summary.querySelectorAll('svg')).toHaveLength(1)
+    await userEvent.click(summary)
+    expect(summary.closest('details')).toHaveAttribute('open')
+  },
+}
+
 export const CompareOff390: Story = { ...CompareOff, parameters: PHONE_390 }
 export const CompareOff320: Story = { ...CompareOff, parameters: PHONE_320 }
 

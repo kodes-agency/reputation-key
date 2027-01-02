@@ -18,9 +18,8 @@ type Props = Omit<
 /**
  * A choice made, shown as a pill you press to take back. The whole chip is the
  * button, with the X as its cue. It is 32px tall from `md`, and below it a tap
- * target: `--control-touch` is the minimum (44px, 36px in a compact workspace). A
- * mutually exclusive choice (radio pills) is a different thing and keeps its own
- * anatomy.
+ * target: `--control-touch` is the minimum (44px). A mutually exclusive choice
+ * (radio pills) is a different thing and keeps its own anatomy.
  */
 export function RemovableChip({
   label,

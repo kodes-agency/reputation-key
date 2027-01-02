@@ -5,6 +5,7 @@
 // not turn purple (row 2 of the plan's findings), so those links name their ink.
 import { Link } from '@tanstack/react-router'
 import { Building2, Check, Link2Off } from 'lucide-react'
+import { DotSeparated } from '#/components/ui/dot-separated'
 import { RatingFigure } from '#/components/ui/rating-figure'
 import { StatusBadge } from '#/components/ui/status-badge'
 import { Skeleton } from '#/components/ui/skeleton'
@@ -173,34 +174,30 @@ export function AttentionValue({
     .filter(Boolean)
     .join(': ')
   const content = (
-    <>
-      <span className="font-semibold tabular-nums">{attention.total}</span>
-      <span className="text-muted-foreground @4xl:hidden">need attention</span>
-      {qualifiers.map((qualifier) => (
-        <span
-          key={qualifier.text}
-          className={cn(
-            "text-xs before:mr-1.5 before:text-muted-foreground before:content-['·']",
-            qualifier.urgent ? 'font-medium text-negative' : 'text-muted-foreground',
-          )}
-        >
-          {qualifier.text}
-        </span>
-      ))}
-    </>
+    <DotSeparated
+      items={[
+        <>
+          <span className="font-semibold tabular-nums">{attention.total}</span>
+          <span className="text-muted-foreground @4xl:hidden"> need attention</span>
+        </>,
+        ...qualifiers.map((qualifier) => (
+          <span
+            key={qualifier.text}
+            className={cn(
+              'text-xs',
+              qualifier.urgent ? 'font-medium text-negative' : 'text-muted-foreground',
+            )}
+          >
+            {qualifier.text}
+          </span>
+        )),
+      ]}
+    />
   )
-  const className = cn(
-    'inline-flex flex-wrap items-baseline gap-x-1.5',
-    PHONE_TOUCH_BOX,
-    ROW_FIGURE_LINK,
-  )
+  const className = cn('inline-flex items-center', PHONE_TOUCH_BOX, ROW_FIGURE_LINK)
   // Work the fleet counts without a page to open (a rating drop, on a bounded
   // window): the figure stands, without a link.
-  if (target === null) {
-    return (
-      <span className="inline-flex flex-wrap items-baseline gap-x-1.5">{content}</span>
-    )
-  }
+  if (target === null) return content
   if (target === 'goals') {
     return (
       <Link

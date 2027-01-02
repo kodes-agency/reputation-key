@@ -10,6 +10,7 @@ import { GuestVoiceOverflow } from './guest-voice-overflow'
 import { praiseAnswer, morePraiseLabel } from './guest-voice-check-in-words'
 import { useGuestVoice } from './guest-voice-context'
 import { reviewsPhrase } from './guest-voice-words'
+import { periodReviewsSearch } from './guest-voice-links'
 
 /** How many strengths show before the disclosure. */
 const SHOWN = 3
@@ -96,7 +97,7 @@ export function GuestVoiceGuestsLove({ read }: Readonly<{ read: GuestVoiceFullRe
               <InlineLink
                 underline="always"
                 to="/inbox"
-                search={{ propertyId, since: startLocalDate, until: endLocalDate }}
+                search={periodReviewsSearch({ propertyId, startLocalDate, endLocalDate })}
               >
                 Search this period in the Inbox
               </InlineLink>
