@@ -22,8 +22,10 @@ import { reviewIdentityValues } from '../content/store.server'
 // instead of throwing. Two reads need no scope because a tombstone cannot match
 // them: findByConnection and findByExternalId select on columns the
 // reviews_source_content_state_valid CHECK forces to NULL on a tombstone.
-// findStableIdentityByProviderSubjects returns tombstones on purpose: a
-// re-observation needs the erased Review's identity to restore it.
+// Two reads return tombstones on purpose. findStableIdentityByProviderSubjects:
+// a re-observation needs the erased Review's identity to restore it.
+// findContentStatesByIds: a list says why content is missing, from the state
+// and the expiry; it selects no content column.
 
 import { hasCurrentReplyForAi } from './unanswered-review.server'
 import { timingSafeEqual } from 'node:crypto'
@@ -32,7 +34,10 @@ import type { SQL } from 'drizzle-orm'
 import type { Database, Tx } from '#/shared/db'
 import { reviews, reviewProviderSubjects } from '#/shared/db/schema/review.schema'
 import { reviewSourceContents } from '#/shared/db/schema/review-source-content.schema'
-import type { ReviewRepository } from './review-repository.port.server'
+import type {
+  ReviewRepository,
+  StableReviewSourceIdentity,
+} from './review-repository.port.server'
 import type { Review, ReviewPlatform, StarRating } from '../domain/review-types'
 import type { OrganizationId, ReviewId } from '#/shared/domain/ids'
 import type { LoggerPort } from '#/shared/domain/logger.port'
@@ -108,6 +113,13 @@ type ReviewWithContentRow = Awaited<ReturnType<typeof reviewsWithContent>>[numbe
 
 const reviewFromJoin = (row: ReviewWithContentRow): Review =>
   reviewFromRows(row.review, row.content)
+
+function contentStateOf(value: string): StableReviewSourceIdentity['sourceContentState'] {
+  if (value !== 'active' && value !== 'source_expired' && value !== 'provider_deleted') {
+    throw new Error('Review source content state is invalid')
+  }
+  return value
+}
 
 type ClockCursor = Readonly<{ contentExpiresAt: Date; id: string }> | null
 
@@ -519,6 +531,29 @@ export const createReviewRepository = (
     })
   },
 
+  findContentStatesByIds: async (ids, organizationId) => {
+    return trace('review.findContentStatesByIds', async () => {
+      if (ids.length === 0) return []
+      const rows = await db
+        .select({
+          id: reviews.id,
+          sourceContentState: reviews.sourceContentState,
+          contentExpiresAt: reviewSourceContents.contentExpiresAt,
+        })
+        .from(reviews)
+        // Erasing a Review deletes its content row.
+        .leftJoin(reviewSourceContents, reviewContentJoin)
+        .where(
+          and(inArray(reviews.id, [...ids]), eq(reviews.organizationId, organizationId)),
+        )
+      return rows.map((row) => ({
+        id: reviewId(row.id),
+        sourceContentState: contentStateOf(row.sourceContentState),
+        contentExpiresAt: row.contentExpiresAt,
+      }))
+    })
+  },
+
   findByExternalId: async (
     platform: ReviewPlatform,
     externalId: string,
@@ -607,13 +642,6 @@ export const createReviewRepository = (
       if (matches.size > 1) throw new Error('Review provider subject identity collision')
       const row = matches.values().next().value
       if (!row) return null
-      if (
-        row.sourceContentState !== 'active' &&
-        row.sourceContentState !== 'source_expired' &&
-        row.sourceContentState !== 'provider_deleted'
-      ) {
-        throw new Error('Review source content state is invalid')
-      }
       return {
         id: reviewId(row.id),
         organizationId: organizationId(row.organizationId),
@@ -621,7 +649,7 @@ export const createReviewRepository = (
         sourceEpoch: row.sourceEpoch,
         sourceRevision: row.sourceRevision,
         analysisSequence: row.analysisSequence,
-        sourceContentState: row.sourceContentState,
+        sourceContentState: contentStateOf(row.sourceContentState),
         firstFetchedAt: row.firstFetchedAt,
         sourceSeenGeneration: row.sourceSeenGeneration,
         sentimentLabel: row.sentimentLabel,

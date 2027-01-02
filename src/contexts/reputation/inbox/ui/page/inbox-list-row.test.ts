@@ -5,7 +5,9 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { TONE_INK } from '#/components/ui/tone'
 import type { InboxItem } from '#/contexts/reputation/public-api'
+import { STAR_FILLED_CLASS } from '../inbox-detail-helpers'
 import { InboxListRow } from './inbox-list-row'
 import { URGENT_ROW_TINT } from './inbox-list-row-tone'
 
@@ -51,6 +53,8 @@ function renderRow(
     isActive?: boolean
     isChecked?: boolean
     selectionMode?: boolean
+    allProperties?: boolean
+    compactRows?: boolean
   }> = {},
 ): string {
   return renderToStaticMarkup(
@@ -60,7 +64,8 @@ function renderRow(
       isChecked: state.isChecked ?? false,
       selectionAtLimit: false,
       selectionMode: state.selectionMode ?? false,
-      allProperties: false,
+      allProperties: state.allProperties ?? false,
+      compactRows: state.compactRows ?? false,
       assignmentOptions: [],
       viewedUpTo: null,
       onToggleSelect: () => undefined,
@@ -125,6 +130,30 @@ describe('the row fill', () => {
   })
 })
 
+describe('the checkbox under a finger', () => {
+  /** The classes of the checkbox that only a coarse pointer gets. */
+  const coarseClasses = (html: string) => {
+    const tag = /<button\b[^>]*\brole="checkbox"[^>]*>/.exec(html)?.[0] ?? ''
+    const classes = /\bclass="([^"]*)"/.exec(tag)?.[1]
+    if (classes === undefined) throw new Error(`no checkbox in ${html}`)
+    return classes.split(/\s+/).filter((name) => name.startsWith('pointer-coarse:'))
+  }
+
+  it.each([
+    ['while selecting', { selectionMode: true }],
+    ['once it is checked', { isChecked: true }],
+  ])('has the 44 px target of a phone at every width %s', (_when, state) => {
+    const classes = coarseClasses(renderRow(makeItem(), state))
+
+    expect(classes).toContain('pointer-coarse:after:-inset-[15px]')
+    expect(classes).not.toContain('pointer-coarse:hidden')
+  })
+
+  it('is not there at rest, where it would lie hidden over the star', () => {
+    expect(coarseClasses(renderRow(makeItem()))).toEqual(['pointer-coarse:hidden'])
+  })
+})
+
 describe('the row signals', () => {
   it('prints Urgent in the text-grade red with the hidden alert icon', () => {
     const html = renderRow(makeItem(URGENT))
@@ -173,13 +202,58 @@ describe('the fallback copy', () => {
     [
       'an urgent row',
       makeItem({ ...URGENT, snippet: null, contentAvailability: 'unavailable' }),
-      'Content unavailable',
+      'Review text is not available',
     ],
   ])('prints in the summary ink on %s, never a translucent one', (_name, item, copy) => {
     const html = renderRow(item)
 
     expect(html).toContain(copy)
     expect(html).not.toMatch(TRANSLUCENT_INK)
+  })
+})
+
+describe('the name line', () => {
+  /** Where each part of the row starts, in reading order. */
+  const placesOf = (html: string, parts: ReadonlyArray<string>) =>
+    parts.map((part) => {
+      const place = html.indexOf(part)
+      if (place === -1) throw new Error(`no ${part} in ${html}`)
+      return place
+    })
+
+  it('holds the guest, the property and the date, above the words', () => {
+    const html = renderRow(makeItem(), { allProperties: true })
+    const places = placesOf(html, [
+      'data-inbox-row-identity',
+      'id="inbox-property-item-1"',
+      '<time',
+      'The room was not ready.',
+    ])
+
+    expect(places).toEqual([...places].sort((a, b) => a - b))
+    expect(html).toContain('aria-describedby="inbox-property-item-1"')
+  })
+
+  it('leaves the property under the line of a compact row', () => {
+    const html = renderRow(makeItem(), { allProperties: true, compactRows: true })
+    const places = placesOf(html, [
+      'data-inbox-row-identity',
+      'The room was not ready.',
+      'id="inbox-property-item-1"',
+      '<time',
+    ])
+
+    expect(places).toEqual([...places].sort((a, b) => a - b))
+  })
+
+  it.each([
+    ['roomy', false],
+    ['compact', true],
+  ] as const)('never breaks the date of a %s row', (_density, compactRows) => {
+    const html = renderRow(makeItem(), { compactRows })
+    const group = /<span class="([^"]*)"><time\b/.exec(html)?.[1]
+
+    expect(group?.split(/\s+/)).toContain('whitespace-nowrap')
   })
 })
 
@@ -229,16 +303,47 @@ describe('the kind of the row', () => {
   })
 })
 
+describe('the rating', () => {
+  /** The classes of the rating's star and of the digit beside it. */
+  function ratingClasses(html: string) {
+    const match =
+      /<svg\b[^>]*class="([^"]*\blucide-star\b[^"]*)"[^>]*>(?:(?!<\/svg>).)*<\/svg><span class="([^"]*)">\d</.exec(
+        html,
+      )
+    if (match === null) throw new Error(`no rating in ${html}`)
+    return { star: match[1]!.split(/\s+/), digit: match[2]!.split(/\s+/) }
+  }
+
+  it.each([1, 2])(
+    'draws a %i-star rating in the negative ink, digit in bold',
+    (rating) => {
+      const { star, digit } = ratingClasses(renderRow(makeItem({ rating })))
+
+      expect(star).toEqual(expect.arrayContaining(['fill-current', TONE_INK.negative]))
+      expect(digit).toEqual(expect.arrayContaining(['font-bold', TONE_INK.negative]))
+    },
+  )
+
+  it.each([3, 5])('leaves a %i-star rating as it was', (rating) => {
+    const { star, digit } = ratingClasses(renderRow(makeItem({ rating })))
+
+    expect(star).toEqual(expect.arrayContaining(STAR_FILLED_CLASS.split(' ')))
+    expect(star).not.toContain(TONE_INK.negative)
+    expect(digit).not.toContain('font-bold')
+    expect(digit).not.toContain(TONE_INK.negative)
+  })
+})
+
 describe('the row follows the effective priority (ADR 0071)', () => {
-  it('prints High in the page ink with the three-bar glyph, and wears no tint', () => {
+  it('prints High priority in the page ink with the three-bar glyph, and wears no tint', () => {
     const html = renderRow(makeItem({ attention: 'high' }))
-    const label = signalLabel(html, 'High')
+    const label = signalLabel(html, 'High priority')
 
     expect(label.classes).toContain('text-foreground')
     expect(label.icon).toContain('data-priority-glyph="high"')
     expect(label.icon).toContain('aria-hidden="true"')
     expect(rowClasses(html)).not.toContain(URGENT_ROW_TINT)
-    expect(html).toContain('aria-label="Open review from Guest One, High"')
+    expect(html).toContain('aria-label="Open review from Guest One, High priority"')
   })
 
   it('takes the red off a review the AI calls Urgent when a manager set Low', () => {

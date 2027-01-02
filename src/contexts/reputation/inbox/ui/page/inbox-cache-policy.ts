@@ -478,6 +478,7 @@ export function mergeInboxCommandItem(cached: InboxItem, command: InboxItem): In
     reviewerName: cached.reviewerName,
     propertyName: cached.propertyName,
     contentAvailability: cached.contentAvailability,
+    unavailableReason: cached.unavailableReason,
     reviewLanguageCode: cached.reviewLanguageCode,
     attention: cached.attention,
   }

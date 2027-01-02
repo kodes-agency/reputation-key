@@ -110,10 +110,10 @@ const INKS = [
   ]),
 ]
 
-describe('the High signal (ADR 0071)', () => {
+describe('the High priority signal (ADR 0071)', () => {
   it('prints in the page ink, so it is measured with the other inks below', () => {
-    expect(signalInk('High')).toBe('--foreground')
-    expect(inboxRowSignalTone('High')?.Icon).toBeTypeOf('function')
+    expect(signalInk('High priority')).toBe('--foreground')
+    expect(inboxRowSignalTone('High priority')?.Icon).toBeTypeOf('function')
   })
 })
 
@@ -143,6 +143,20 @@ describe.each(THEMES)('$name theme urgent row', (theme) => {
         FOCUS,
       )
     })
+  })
+})
+
+// A low rating's star and digit wear the negative ink on whatever the row wears:
+// 3:1 is enough for the star, and the digit beside it needs the text ratio.
+describe.each(THEMES)('$name theme low rating', (theme) => {
+  it.each([
+    ['the page', (t: Theme) => colour(t, '--background')],
+    ['the urgent tint', (t: Theme) => fillOverPage(t, rowFill({}))],
+    ['the open fill', (t: Theme) => fillOverPage(t, rowFill({ isActive: true }))],
+  ] as const)('reads at 4.5:1 or better on %s', (_state, fill) => {
+    const { token } = paintOf(TONE_INK.negative, 'text')
+
+    expect(contrastRatio(fill(theme), colour(theme, token))).toBeGreaterThanOrEqual(AA)
   })
 })
 

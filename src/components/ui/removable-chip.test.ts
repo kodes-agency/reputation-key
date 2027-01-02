@@ -47,6 +47,26 @@ describe('RemovableChip', () => {
     expect(render()).toContain('max-md:min-h-(--control-touch)')
   })
 
+  it('is a filter unless told otherwise, with no glyph before its label', () => {
+    const html = render()
+
+    expect(html).not.toContain('lucide-arrow-down-up')
+    expect(html).toBe(render({ variant: 'filter' }))
+  })
+
+  it('marks an order with a decorative sort glyph and keeps the name of its removal', () => {
+    const html = render({
+      variant: 'order',
+      label: 'Oldest first',
+      removeLabel: 'Remove filter: Oldest first',
+    })
+
+    expect(html).toContain('aria-label="Remove filter: Oldest first"')
+    expect(html.indexOf('lucide-arrow-down-up')).toBeGreaterThan(-1)
+    expect(html.indexOf('lucide-arrow-down-up')).toBeLessThan(html.indexOf('lucide-x'))
+    expect(html.match(/<svg[^>]*aria-hidden="true"/g)).toHaveLength(2)
+  })
+
   it('passes a data attribute through, so a list can find its chips to move focus', () => {
     expect(render({ 'data-active-filter-chip': '' } as never)).toContain(
       'data-active-filter-chip=""',

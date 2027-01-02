@@ -164,9 +164,9 @@ The Inbox page, queue, filter, row, selection, shortcut and cache primitives are
 in `inbox/ui/page/`, with their tests and stories. The Response Target chip and
 the deadline refresh that reloads the detail are in `response-targets/ui/`. The
 panel receives commands as props, reads Inbox types through `public-api.ts` and
-runs the Inbox values from `inbox/contracts.ts`. Row spacing stays on the page
-as it moves between desktop and phone layouts. The open count summary requires
-both source permissions and excludes overlapping shared queues from its sum.
+runs the Inbox values from `inbox/contracts.ts`. The browser remembers the row
+spacing choice; a phone draws roomy rows and offers no choice. The open count
+summary requires both source permissions and excludes overlapping shared queues from its sum.
 
 `response-targets/` owns Response Targets end to end: the stores (`store`,
 `policy.store`, `analytics.store` and `reminder-release.store`, each
@@ -417,6 +417,13 @@ and `snapshot-failure-backoff` modules.
 Reads for the Review screens go through `public-api.ts` and the eligible-read
 helpers in `reviews/eligible-reads.server.ts`; no Review server function lists
 Reviews.
+
+The Inbox list read reports why a Review's content is missing. For the Reviews
+without a snippet it asks `findUnavailableReasons`, which answers
+`gone_from_google` or `copy_expired` from the stored content state and the
+expiry and never reads a content column. Any other missing content has no reason.
+The detail read knows only an expired copy; the open item takes any other reason
+from the row it was opened from.
 
 Guest voice asks Review for the current population with `readTrendPopulation`.
 The 10,001st row signals overflow. `hasText` counts comments even when analysis

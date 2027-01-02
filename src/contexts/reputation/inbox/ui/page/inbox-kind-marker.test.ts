@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { KindGlyph, kindMarkerWords, PrivateBadge } from './inbox-kind-marker'
+import { kindMarkerWords, PrivateBadge } from './inbox-kind-marker'
 
 describe('kindMarkerWords', () => {
   it('names a Google review by its platform', () => {
@@ -30,26 +30,7 @@ describe('kindMarkerWords', () => {
   })
 })
 
-describe('the kind glyphs', () => {
-  it('draws a Review as the rating star in the rating token', () => {
-    const html = renderToStaticMarkup(
-      createElement(KindGlyph, { item: { sourceType: 'review', platform: 'google' } }),
-    )
-
-    expect(html).toContain('lucide-star')
-    expect(html).toContain('text-rating')
-    expect(html).toContain('aria-hidden="true"')
-  })
-
-  it('draws private feedback as the locked message, in the quiet ink', () => {
-    const html = renderToStaticMarkup(
-      createElement(KindGlyph, { item: { sourceType: 'feedback', platform: null } }),
-    )
-
-    expect(html).toContain('lucide-message-square-lock')
-    expect(html).not.toContain('text-rating')
-  })
-
+describe('PrivateBadge', () => {
   it('prints the Private badge as a glyph and a word', () => {
     const html = renderToStaticMarkup(createElement(PrivateBadge))
 

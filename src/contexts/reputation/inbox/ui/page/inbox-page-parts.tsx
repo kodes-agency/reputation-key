@@ -33,6 +33,24 @@ export const INBOX_PANEL_IDS = {
  */
 export const CLIP_PANEL_CONTENT = { overflow: 'hidden' } as const
 
+// The pane widths and the row spacing are conveniences: where the browser refuses
+// storage, both still hold for the visit.
+function readStored(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function writeStored(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value)
+  } catch {
+    // Nothing to tell the reader: the page already shows the choice.
+  }
+}
+
 /**
  * Persistence adapter for the resizable Inbox layout.
  *
@@ -45,15 +63,21 @@ export const CLIP_PANEL_CONTENT = { overflow: 'hidden' } as const
  * nothing, matching the server exactly.
  */
 export const inboxLayoutStorage: LayoutStorage = {
-  getItem: (key) => window.localStorage.getItem(key),
-  setItem: (key, value) => {
-    window.localStorage.setItem(key, value)
-  },
+  getItem: readStored,
+  setItem: writeStored,
 }
 
 export const HYDRATING_LAYOUT_STORAGE: LayoutStorage = {
   getItem: () => null,
   setItem: () => undefined,
+}
+
+const ROW_SPACING_KEY = 'inbox-row-spacing'
+
+export const inboxRowSpacingStorage = {
+  readCompact: (): boolean => readStored(ROW_SPACING_KEY) === 'compact',
+  write: (compact: boolean): void =>
+    writeStored(ROW_SPACING_KEY, compact ? 'compact' : 'roomy'),
 }
 
 export const ResizeHandle = () => (
@@ -105,6 +129,7 @@ type InboxDetailPaneProps = Readonly<{
   selectedItem: InboxItem | null
   detailState: InboxDetailState
   onClose: () => void
+  showPropertyName: boolean
 }>
 
 /**
@@ -128,6 +153,7 @@ export function InboxDetailPane({
   selectedItem,
   detailState,
   onClose,
+  showPropertyName,
 }: InboxDetailPaneProps) {
   return (
     <Panel id={INBOX_PANEL_IDS.detail} minSize={472} style={CLIP_PANEL_CONTENT}>
@@ -136,6 +162,7 @@ export function InboxDetailPane({
           selectedItem={selectedItem}
           detailState={detailState}
           onClose={onClose}
+          showPropertyName={showPropertyName}
         />
       ) : (
         <EmptyDetailPlaceholder kind={kind} />

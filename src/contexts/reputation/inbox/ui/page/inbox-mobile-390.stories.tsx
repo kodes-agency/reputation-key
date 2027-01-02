@@ -151,9 +151,6 @@ const assignmentOptions: ReadonlyArray<InboxAssignmentOption> = [
 
 const reviewItem: InboxItem = {
   ...makeInboxItem({ id: 'rev-390', sourceType: 'review', status: 'open', rating: 4 }),
-  // 40 characters. The header's left block is the one thing in region 1 that
-  // may shrink, so a name long enough to need the room is what makes the 320 px
-  // story below a question rather than a formality.
   propertyName: 'Seaside Rooms at Whitstable Harbour Inn',
   sourceDate: new Date('2026-01-30T09:00:00Z'),
 }
@@ -258,7 +255,7 @@ const observedGoogleReply = {
   kind: 'google_observation',
   id: 'observation-390-0001',
   reviewId: reviewId('review-390-observed'),
-  organizationId: organizationId('org-hotel-elegance'),
+  organizationId: organizationId('org-hotel-elmwood'),
   text: 'Thank you for staying with us. We hope to welcome you back soon.',
   status: 'published',
   source: 'google_sync',
@@ -600,6 +597,7 @@ const meta: Meta<typeof InboxDetailSheet> = {
     open: true,
     onOpenChange: () => {},
     item: reviewItem,
+    showPropertyName: false,
     detailState: makeDetailState(),
     detailFns: detailFns(),
     currentUser: { id: VIEWER_ID },
@@ -671,9 +669,9 @@ export const ReviewClosed: Story = {
 
 /**
  * Escalated. Since plan v2.1 row 5 the escalation lives in region 2, as the
- * toolbar's last two members: the `Resolve` control, a glyph square at this
- * width, and after it the `Escalated` fact, which keeps its word here — the
- * width where a wordless red square was all the pane had to say until review.
+ * toolbar's last two members: the `Resolve` control, and after it the
+ * `Escalated` fact. Both print their words at this width, where a wordless red
+ * square was all the pane had to say until review.
  * The fact is also the control's description. Region 1 no longer carries
  * either, which is the width the header was measured short of in v1.
  */
@@ -1134,51 +1132,6 @@ export const ErrorState: Story = {
 }
 
 // ─── the other two widths the pane is gated at ───────────────────────────────
-
-/**
- * 320 px — the narrowest viewport `accessibility.spec.ts` reflows at, and the
- * width where region 1 was measured to fail before this PR: the header's fixed
- * children cost 252 px of 320, the property name absorbed all of the deficit
- * and came out 0 px wide, and the platform tag overflowed and was clipped. A
- * phone read `· google` and nothing about which property.
- *
- * The fix is two `max-md:hidden`s, which is CSS and therefore inert here — so
- * this story does NOT claim the name is 75 px wide. It claims the two things
- * that are true without a stylesheet and that the fix must not break: the name
- * is in the document as text, and every control in regions 1 and 2 is still
- * reachable by role at the narrowest width the product supports. The geometry
- * is the Tailwind harness's and Playwright's.
- *
- * Plan v2.1 row 5 then took `Resolve` out of region 1 and made it the case
- * toolbar's third member, so the header measured above is 108 px roomier than
- * the one it describes. The item stays escalated here so the widest
- * composition of region 2 is the one on screen at 320.
- */
-export const HeaderAt320: Story = {
-  parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
-  args: {
-    item: escalatedReviewItem,
-    detailState: makeDetailState({
-      currentItem: escalatedReviewItem,
-      detail: reviewDetail({ item: escalatedReviewItem }),
-    }),
-  },
-  play: async () => {
-    const canvas = pane()
-    expectTheMobileFrame(canvas)
-    await expect(
-      canvas.getByText('Seaside Rooms at Whitstable Harbour Inn'),
-    ).toBeVisible()
-    await expect(
-      within(canvas.getByRole('region', { name: 'Case status' })).getByRole('button', {
-        name: 'Resolve',
-      }),
-    ).toBeVisible()
-    await expect(
-      canvas.getByRole('button', { name: 'More actions for this review' }),
-    ).toBeVisible()
-  },
-}
 
 /**
  * "Open on Google" from the phone sheet, at the narrowest supported width: the

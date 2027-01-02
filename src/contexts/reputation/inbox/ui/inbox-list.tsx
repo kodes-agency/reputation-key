@@ -1,4 +1,3 @@
-import { useIsMobile } from '#/components/hooks/use-mobile'
 import { InboxActiveFilters } from '#/contexts/reputation/inbox/ui/page/inbox-active-filters'
 import { InboxListHeader } from '#/contexts/reputation/inbox/ui/page/inbox-list-header'
 import { INBOX_BULK_LIMIT } from '#/contexts/reputation/inbox/contracts'
@@ -36,9 +35,6 @@ export interface InboxListPanelProps {
   queueLabel: string
   finding?: ReactNode
   notice?: ReactNode
-  scopeLabel: string
-  /** The header's scope control, when the scope can be changed from the list. */
-  scopeControl?: ReactNode
   /** At organization scope every row names its property. */
   showPropertyNames: boolean
   totalCount: number
@@ -56,6 +52,8 @@ export interface InboxListPanelProps {
   selectedIds: readonly string[]
   activeItemId: string | undefined
   isLoading: boolean
+  /** The filters or the search just changed: the rows and the total are of those before. */
+  isFilterPending?: boolean
   error: string | ReviewSetUnavailable | null
   onRetry: () => void
   /** Try again is reading; the error panel stays, its button busy. */
@@ -82,8 +80,10 @@ export interface InboxListPanelProps {
   isCompactLayout: boolean
   selectionMode?: boolean
   onStartSelection?: () => void
-  /** The phone's queue bar, between the header and the list. */
-  queueBar?: ReactNode
+  /** The compact layout's queue button, which leads the header's one bar. */
+  queueControl?: ReactNode
+  /** The way to the other kind's queue: the list's first row, which scrolls with it. */
+  queueShortcut?: ReactNode
   /**
    * What the empty To handle queue offers beside its explanation (a way to set up
    * the page feedback comes from). Mounted only while that state shows, so what it
@@ -150,6 +150,20 @@ function renderListContent(props: InboxListPanelProps): ReactNode {
   )
 }
 
+/**
+ * What the chips row says the filters left. The list's title says it beside the queue
+ * rail, and an open search in its own bar: then the row does not say it again.
+ */
+function chipsCount({
+  isCompactLayout,
+  searchQ,
+  totalCount,
+  queueTotal,
+}: InboxListPanelProps) {
+  if (!isCompactLayout || searchQ) return null
+  return { shown: totalCount, total: queueTotal }
+}
+
 /** Renders nothing until there is a next page and the initial load is done. */
 function InboxLoadMore({
   nextCursor,
@@ -183,8 +197,6 @@ function InboxLoadMore({
 export function InboxListPanel(props: InboxListPanelProps) {
   const {
     queueLabel,
-    scopeLabel,
-    scopeControl,
     totalCount,
     queueTotal,
     searchQ,
@@ -209,11 +221,10 @@ export function InboxListPanel(props: InboxListPanelProps) {
     isCompactLayout,
     onLoadMore,
     onStartSelection,
-    queueBar,
     queue,
   } = props
-  const isMobile = useIsMobile()
-
+  // After a failure the total is 0, which would read as nothing left.
+  const isTotalUnknown = isLoading || !!props.isFilterPending || !!props.error
   return (
     // The panel is the whole screen on a phone: a right border would be a 1px
     // line at the screen edge that makes every bar 1px narrower.
@@ -226,8 +237,7 @@ export function InboxListPanel(props: InboxListPanelProps) {
         onCompactRowsChange={props.onCompactRowsChange}
         finding={props.finding}
         queueLabel={queueLabel}
-        scopeLabel={scopeLabel}
-        scopeControl={scopeControl}
+        queueControl={props.queueControl}
         totalCount={totalCount}
         queueTotal={queueTotal}
         searchQ={searchQ}
@@ -236,7 +246,7 @@ export function InboxListPanel(props: InboxListPanelProps) {
         filters={filters}
         onFiltersChange={onFiltersChange}
         sort={sort}
-        isLoading={isLoading}
+        isLoading={isTotalUnknown}
         onSortChange={onSortChange}
         onClearFilters={onClearFilters}
         onStartSelection={onStartSelection}
@@ -256,24 +266,23 @@ export function InboxListPanel(props: InboxListPanelProps) {
           ) : undefined
         }
       />
-      {queueBar}
-      {/* Phone only: shown whenever `useIsMobile` says phone, the header's own test. */}
-      {isMobile && (
-        <InboxActiveFilters
-          filters={filters}
-          sort={sort}
-          onFiltersChange={onFiltersChange}
-          onSortChange={onSortChange}
-          searching={searchQ !== undefined}
-          onClearFilters={onClearFilters}
-        />
-      )}
+      <InboxActiveFilters
+        filters={filters}
+        // Beside the queue rail the header's own select says the order.
+        sort={isCompactLayout ? sort : 'newest'}
+        count={isTotalUnknown ? null : chipsCount(props)}
+        onFiltersChange={onFiltersChange}
+        onSortChange={onSortChange}
+        searching={searchQ !== undefined}
+        onClearFilters={onClearFilters}
+      />
       <div
         ref={listRef}
         tabIndex={-1}
         aria-busy={isLoading}
         className="min-h-0 flex-1 overflow-y-auto"
       >
+        {props.queueShortcut}
         {props.notice && <div className="p-3">{props.notice}</div>}
         {renderListContent(props)}
         <InboxLoadMore

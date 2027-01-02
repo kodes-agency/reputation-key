@@ -10,17 +10,24 @@ import { Skeleton } from '#/components/ui/skeleton'
  * The classes of the two bars repeat the toolbar's (`inbox-case-toolbar.tsx`)
  * and the composer region's (`reply-composer.tsx`) frame; the dock is a compose
  * form's height (a head row, a text box, a foot row), the usual first state.
+ *
+ * On a phone the toolbar's row is two lines: the status, the owner and the reply
+ * date, then the priority and the escalation. The list row does not say whether an
+ * open review has a reply date, and most in the work lists have: older imports are
+ * kept out of them. Without a date only one that is not escalated fits one line.
  */
 export function InboxDetailPending(): ReactNode {
   return (
     <>
       <div
         aria-hidden="true"
-        className="flex min-h-12 shrink-0 items-center gap-3 border-b px-5 py-1 max-md:min-h-11 max-md:px-4 max-md:py-0.5 lg:px-6"
+        data-case-toolbar-placeholder=""
+        className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-5 py-1 max-md:min-h-11 max-md:px-4 max-md:py-0.5 lg:px-6"
       >
-        <Skeleton className="h-8 w-24" />
-        <Skeleton className="h-8 w-28" />
-        <Skeleton className="ml-auto h-8 w-20" />
+        <Skeleton className="h-8 w-24 max-md:h-11 max-md:w-36" />
+        <Skeleton className="h-8 w-28 max-md:hidden" />
+        <Skeleton className="ml-auto h-8 w-20 max-md:h-11 max-md:w-28" />
+        <Skeleton className="h-11 w-48 md:hidden" />
       </div>
 
       <section

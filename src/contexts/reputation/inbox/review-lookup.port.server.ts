@@ -6,6 +6,7 @@
 // enforces source eligibility — expired or clock-less content is never
 // served (ADR 0031: only a successful authorized fetch advances the clock).
 
+import type { InboxItem } from '#/contexts/reputation/domain/inbox-types'
 import type { OrganizationId, ReviewId } from '#/shared/domain/ids'
 
 /** Lightweight DTO — does not expose review context's internal types. */
@@ -46,6 +47,11 @@ export type ReviewLookupPort = Readonly<{
     ids: ReadonlyArray<ReviewId>,
     orgId: OrganizationId,
   ): Promise<ReadonlyMap<string, ReviewSnippet>>
+  /** Batch read — why these reviews have no snippet; no entry when unknown. */
+  findUnavailableReasons(
+    ids: ReadonlyArray<ReviewId>,
+    orgId: OrganizationId,
+  ): Promise<ReadonlyMap<string, NonNullable<InboxItem['unavailableReason']>>>
   /** Review-owned eligible id query for inbox list filters (no cross-context JOINs). */
   findEligibleReviewIds(
     orgId: OrganizationId,

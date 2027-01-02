@@ -75,12 +75,28 @@ describe('formatCompactAge', () => {
   const NOW = new Date(2026, 8, 14, 12)
   const HOUR = 3_600_000
 
-  it('uses the fixed-width row clock', () => {
+  it('uses the compact row clock', () => {
     expect(formatCompactAge(NOW, NOW)).toBe('now')
     expect(formatCompactAge(new Date(NOW.getTime() - 2 * HOUR), NOW)).toBe('2h')
     expect(formatCompactAge(new Date(2026, 8, 11, 12), NOW)).toBe('3d')
     expect(formatCompactAge(new Date(2026, 8, 1, 12), NOW)).toBe('Sep 1')
-    expect(formatCompactAge(new Date(2025, 8, 1, 12), NOW)).toBe('Sep 1, 2025')
+  })
+
+  it('keeps the day across New Year while no other year has it in reach', () => {
+    const newYear = new Date(2027, 0, 1, 12)
+
+    expect(formatCompactAge(new Date(2026, 11, 23, 12), newYear)).toBe('Dec 23')
+    expect(formatCompactAge(new Date(2026, 1, 1, 12), newYear)).toBe('Feb 1')
+  })
+
+  it('drops the day for the month and year from the same day a year ago on', () => {
+    expect(formatCompactAge(new Date(2025, 8, 15, 0), NOW)).toBe('Sep 15')
+    // Later in the day than now, and still a year ago: "Sep 14" would read as today.
+    expect(formatCompactAge(new Date(2025, 8, 14, 23), NOW)).toBe('Sep 2025')
+    expect(formatCompactAge(new Date(2025, 7, 14, 12), NOW)).toBe('Aug 2025')
+    expect(formatCompactAge(new Date(2025, 10, 20, 12), new Date(2026, 11, 20, 12))).toBe(
+      'Nov 2025',
+    )
   })
 
   it('accepts the string a Date becomes after server-function serialization', () => {
@@ -88,12 +104,16 @@ describe('formatCompactAge', () => {
   })
 
   // The list formats every row through this clock, so a row older than a week
-  // must not pay for a new `Intl.DateTimeFormat` — in either year branch.
+  // must not pay for a new `Intl.DateTimeFormat`, with its day or with its year.
   it('builds no formatter per call', () => {
+    const inReach = new Date(2026, 8, 1, 12)
+    const longAgo = new Date(2025, 7, 1, 12)
+    formatCompactAge(inReach, NOW)
+    formatCompactAge(longAgo, NOW)
     const construct = vi.spyOn(Intl, 'DateTimeFormat')
     try {
-      expect(formatCompactAge(new Date(2026, 8, 1, 12), NOW)).toBe('Sep 1')
-      expect(formatCompactAge(new Date(2025, 8, 1, 12), NOW)).toBe('Sep 1, 2025')
+      expect(formatCompactAge(inReach, NOW)).toBe('Sep 1')
+      expect(formatCompactAge(longAgo, NOW)).toBe('Aug 2025')
       expect(construct).not.toHaveBeenCalled()
     } finally {
       construct.mockRestore()

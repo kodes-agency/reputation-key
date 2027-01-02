@@ -144,7 +144,11 @@ export const NeedsReplyLeadsToOlder: Story = {
     const canvas = within(canvasElement)
     await settled(canvasElement, RECENT_ROW)
     expect(canvas.queryByRole('button', { name: OLDER_ROW })).toBeNull()
-    await expectListTotal(canvasElement, 'Needs reply', 1)
+    // The rail has the number of Needs reply, so its title does not repeat it.
+    expect(
+      queues(canvasElement).getByRole('button', { name: /^Needs reply\s*1$/ }),
+    ).toBeVisible()
+    expect(canvas.getByRole('heading', { level: 1 }).nextElementSibling).toBeNull()
     await expectOlderLine(canvasElement)
 
     await userEvent.click(

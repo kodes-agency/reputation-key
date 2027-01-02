@@ -136,6 +136,21 @@ export function queueCount(counts: InboxQueueCounts | undefined, queue: InboxQue
   return counts?.[queue] ?? null
 }
 
+const QUEUES_WITHOUT_BADGE: ReadonlySet<InboxQueue> = new Set([
+  'older',
+  'replied',
+  'handled',
+  'closed',
+])
+
+/**
+ * Whether the rail and the queue sheet show the queue's number. Older and the closed
+ * lists are not work that waits, so they show none; the title of the open list does.
+ */
+export function hasQueueBadge(queue: InboxQueue): boolean {
+  return !QUEUES_WITHOUT_BADGE.has(queue)
+}
+
 type EmptyCopy = Readonly<{ title: string; description?: string }>
 
 /** `newTitle` is for a list that leaves older Reviews out, while some may still be open. */

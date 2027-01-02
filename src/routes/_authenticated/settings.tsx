@@ -31,8 +31,8 @@ function SettingsLayout() {
 
 function ManagerSettings() {
   const { data } = useSuspenseQuery(propertiesQuery)
-  const properties = partitionWorkspaceProperties(data.properties).workspace
-  const property = useWorkspaceProperty(properties)
+  const { workspace: properties, removed } = partitionWorkspaceProperties(data.properties)
+  const property = useWorkspaceProperty(properties, removed)
   return (
     <PageShell tier="dashboard">
       <SectionNavLayout frame="inline">

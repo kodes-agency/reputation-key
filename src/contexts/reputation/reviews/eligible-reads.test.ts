@@ -40,6 +40,7 @@ const REVIEW_PAGE =
 function makeDeps(
   rowOverrides: Record<string, unknown> | null = {},
   currentObservation: CurrentGoogleReplyObservation | null = null,
+  contentStates: Awaited<ReturnType<ReviewRepository['findContentStatesByIds']>> = [],
 ) {
   const reviewRepo = {
     findById: vi.fn(async () =>
@@ -49,6 +50,7 @@ function makeDeps(
       rowOverrides === null ? [] : [makeReview(rowOverrides)],
     ),
     findIdsByContentFilter: vi.fn(async () => ['rev-1', 'rev-2']),
+    findContentStatesByIds: vi.fn(async () => contentStates),
   }
   const reads = {
     ...createEligibleReads({
@@ -157,6 +159,35 @@ describe('eligible reads (BQC-1.4)', () => {
     const { reads } = makeDeps({ contentExpiresAt: STALE_EXPIRY })
     expect((await reads.getReviewSnippetsByIds([reviewId('rev-1')], ORG)).size).toBe(0)
   })
+
+  it.each([
+    ['a deleted review', 'provider_deleted', null, 'gone_from_google'],
+    // An erase can leave a clock that is still running behind.
+    [
+      'a deleted review with its clock',
+      'provider_deleted',
+      FRESH_EXPIRY,
+      'gone_from_google',
+    ],
+    ['an expired review', 'source_expired', null, 'copy_expired'],
+    ['an active review past its expiry', 'active', STALE_EXPIRY, 'copy_expired'],
+    ['an active review at its exact expiry', 'active', NOW, 'copy_expired'],
+    ['an active review before its expiry', 'active', FRESH_EXPIRY, undefined],
+    ['an active review without an expiry', 'active', null, undefined],
+  ] as const)(
+    'says why the content of %s is missing',
+    async (_name, sourceContentState, contentExpiresAt, reason) => {
+      const id = reviewId('rev-1')
+      const { reads, reviewRepo } = makeDeps({}, null, [
+        { id, sourceContentState, contentExpiresAt },
+      ])
+
+      const reasons = await reads.findUnavailableReasons([id], ORG)
+
+      expect(reviewRepo.findContentStatesByIds).toHaveBeenCalledWith([id], ORG)
+      expect([...reasons]).toEqual(reason ? [['rev-1', reason]] : [])
+    },
+  )
 
   it('rating lookup returns null for expired or missing content', async () => {
     expect(await makeDeps().reads.getEligibleRatingById(reviewId('rev-1'), ORG)).toBe(5)

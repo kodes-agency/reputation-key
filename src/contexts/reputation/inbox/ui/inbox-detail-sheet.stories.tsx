@@ -150,6 +150,7 @@ export const Open: Story = {
     open: true,
     onOpenChange: () => {},
     item,
+    showPropertyName: false,
     detailState: makeDetailState({
       detail: {
         item,
@@ -208,8 +209,73 @@ export const OpensWithoutALabel: Story = {
   },
 }
 
-// The phone grid's 16 px gutter on every surface of the sheet, a 44 px header
-// bar, and no 1 px border-l at x=0 (the sheet is full width below `sm`).
+const headerBar = async () =>
+  (await within(document.body).findByRole('button', { name: 'Back to list' })).closest(
+    'header',
+  )!
+
+/** The header names the kind. With one property on screen it says no property. */
+export const HeaderNamesTheKind: Story = {
+  ...Open,
+  play: async () => {
+    const bar = await headerBar()
+    await expect(bar).toHaveTextContent(/^Google review$/)
+    await expect(bar.querySelector('svg.lucide-star')).toBeNull()
+  },
+}
+
+/** Where several properties are on screen, it also says which one this is. */
+export const HeaderNamesTheProperty: Story = {
+  ...Open,
+  args: { ...Open.args, showPropertyName: true },
+  play: async () => {
+    const bar = await headerBar()
+    await expect(bar).toHaveTextContent(/^Google review· Acme Hotel$/)
+  },
+}
+
+const escalatedAtLongName: InboxItem = {
+  ...item,
+  isEscalated: true,
+  propertyName: 'Seaside Rooms at Whitstable Harbour Inn',
+}
+
+/**
+ * The narrowest supported phone. The property's name is the one thing in the header
+ * that may give, so the way back and the menu stay on the screen beside a long one.
+ */
+export const HeaderAt320: Story = {
+  ...Open,
+  parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
+  args: {
+    ...Open.args,
+    item: escalatedAtLongName,
+    showPropertyName: true,
+    detailState: makeDetailState({
+      ...Open.args?.detailState,
+      currentItem: escalatedAtLongName,
+    }),
+  },
+  play: async () => {
+    const body = within(document.body)
+    const bar = await headerBar()
+    const name = within(bar).getByText('· Seaside Rooms at Whitstable Harbour Inn')
+    await expect(name).toBeVisible()
+    expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth)
+    await expect(body.getByRole('button', { name: 'Back to list' })).toBeVisible()
+    await expect(
+      body.getByRole('button', { name: 'More actions for this review' }),
+    ).toBeVisible()
+    const toolbar = within(body.getByRole('region', { name: 'Case status' }))
+    await expect(toolbar.getByRole('button', { name: 'Resolve' })).toBeVisible()
+    // The only way out of the sheet is named for where it goes.
+    expect(body.queryByRole('button', { name: 'Close' })).toBeNull()
+  },
+}
+
+// The phone grid's 16 px gutter on every surface of the sheet, a header bar with
+// at least 2 px of air above and below its 44 px buttons, and no 1 px border-l at
+// x=0 (the sheet is full width below `sm`).
 // The composer keeps its horizontal gutter even when its vertical padding shrinks.
 export const PhoneGutters: Story = {
   ...Open,
@@ -217,8 +283,14 @@ export const PhoneGutters: Story = {
     const body = within(document.body)
     const sheet = document.body.querySelector('[data-slot="sheet-content"]')
     expect(sheet).toHaveClass('max-sm:border-l-0')
-    const bar = body.getByRole('button', { name: 'Back to list' }).closest('header')
-    expect(bar).toHaveClass('max-md:h-11', 'max-md:px-4')
+    const bar = await headerBar()
+    expect(bar).toHaveClass('max-md:h-[49px]', 'max-md:px-4')
+    const inside = bar.getBoundingClientRect().top
+    for (const button of within(bar).getAllByRole('button')) {
+      const { top, bottom } = button.getBoundingClientRect()
+      expect(top - inside).toBeGreaterThanOrEqual(2)
+      expect(inside + bar.clientHeight - bottom).toBeGreaterThanOrEqual(2)
+    }
     expect(body.getByRole('region', { name: 'Case status' })).toHaveClass('max-md:px-4')
     expect(
       body.getByRole('region', { name: 'Conversation' }).firstElementChild,
@@ -236,6 +308,7 @@ export const Loading: Story = {
     open: true,
     onOpenChange: () => {},
     item,
+    showPropertyName: false,
     detailState: makeDetailState({ isLoading: true, currentItem: null, detail: null }),
     detailFns,
   },

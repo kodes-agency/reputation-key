@@ -106,19 +106,20 @@ export function InboxFilterSheet({
         <IconButton
           variant="ghost"
           size="icon"
-          className="relative"
           data-inbox-filter-trigger
           label={activeCount > 0 ? `Filters, ${activeCount} active` : 'Filters'}
         >
-          <ListFilter />
-          {activeCount > 0 && (
-            <span
-              aria-hidden="true"
-              className="absolute -top-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-primary text-[9px] font-bold text-primary-foreground"
-            >
-              {activeCount}
-            </span>
-          )}
+          <span className="relative">
+            <ListFilter />
+            {activeCount > 0 && (
+              <span
+                aria-hidden="true"
+                className="absolute -top-1.5 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[11px] leading-none font-bold text-primary-foreground"
+              >
+                {activeCount}
+              </span>
+            )}
+          </span>
         </IconButton>
       </SheetTrigger>
       <SheetContent
@@ -138,7 +139,12 @@ export function InboxFilterSheet({
           Choices apply to the list straight away.
         </SheetDescription>
         <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-4 py-4">
-          {rowSpacing}
+          {rowSpacing && (
+            <div className="flex flex-col gap-2">
+              <h3 className="text-sm font-medium">Row spacing</h3>
+              {rowSpacing}
+            </div>
+          )}
           <InboxChoiceChips
             label="Sort"
             value={sort}

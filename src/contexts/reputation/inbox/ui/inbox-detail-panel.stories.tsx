@@ -187,11 +187,15 @@ const panelDetail: InboxItemDetailResult = {
   responseTarget: null,
 }
 
+const headerOf = (canvasElement: HTMLElement) =>
+  within(canvasElement).getByRole('button', { name: 'Close detail' }).closest('header')
+
 // Populated review — renders InboxDetailContent (PM grants reply.manage).
 export const Populated: Story = {
   decorators: [withRole('PropertyManager')],
   args: {
     selectedItem: item,
+    showPropertyName: false,
     detailState: makeDetailState({
       detail: panelDetail,
       notes: [],
@@ -204,6 +208,7 @@ export const Populated: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    await expect(headerOf(canvasElement)).toHaveTextContent(/^Google review$/)
     await userEvent.click(canvas.getByRole('button', { name: 'Assignment: Unassigned' }))
     const body = within(document.body)
     const first = await body.findByRole('menuitem', { name: 'Assign to me' })
@@ -213,6 +218,15 @@ export const Populated: Story = {
 
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(body.queryByRole('menuitem')).toBeNull())
+  },
+}
+
+/** With several properties on screen the header also says which one this is. */
+export const HeaderNamesTheProperty: Story = {
+  ...Populated,
+  args: { ...Populated.args, showPropertyName: true },
+  play: async ({ canvasElement }) => {
+    await expect(headerOf(canvasElement)).toHaveTextContent(/^Google review· Acme Hotel$/)
   },
 }
 
@@ -288,6 +302,7 @@ function PanelWithReads({
     <InboxDetailSheet
       open
       item={review}
+      showPropertyName={false}
       detailFns={reads}
       onOpenChange={() => {}}
       detailState={detailState}
@@ -295,6 +310,7 @@ function PanelWithReads({
   ) : (
     <InboxDetailPanel
       selectedItem={review}
+      showPropertyName={false}
       detailFns={reads}
       onClose={() => {}}
       detailState={detailState}

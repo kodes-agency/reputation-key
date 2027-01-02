@@ -265,11 +265,13 @@ describe.sequential('an Inbox item whose Review Google deleted', () => {
       snippet: null,
       reviewerName: null,
       contentAvailability: 'unavailable',
+      unavailableReason: 'gone_from_google',
     })
     // The live closed item on the same page keeps its words.
     expect(page.items.find((item) => item.id === LIVE_CLOSED_ITEM)).toMatchObject({
       snippet: 'Quiet room',
       contentAvailability: 'text',
+      unavailableReason: null,
     })
   })
 

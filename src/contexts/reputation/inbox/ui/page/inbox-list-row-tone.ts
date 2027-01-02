@@ -42,14 +42,14 @@ export type InboxRowSignalTone = Readonly<{ ink: string; Icon: SignalIcon }>
 
 const ESCALATED: InboxRowSignalTone = { ink: TONE_INK.negative, Icon: Flag }
 const URGENT: InboxRowSignalTone = { ink: TONE_INK.negative, Icon: TONE_ICON.negative }
-// High (owner D-3 / P-8): the word in the page ink with the three-bar glyph,
-// and no tint. The bars carry the level by shape, so the cue needs no colour.
+// High priority: the words in the page ink with the three-bar glyph, and no
+// tint. The bars carry the level by shape, so the cue needs no colour.
 const HIGH: InboxRowSignalTone = { ink: 'text-foreground', Icon: HighPriorityGlyph }
 
 /** The ink and icon a row signal prints in; null for a plain one (a reply state). */
 export function inboxRowSignalTone(signal: InboxRowSignal): InboxRowSignalTone | null {
   if (signal === 'Escalated') return ESCALATED
   if (signal === 'Urgent') return URGENT
-  if (signal === 'High') return HIGH
+  if (signal === 'High priority') return HIGH
   return null
 }

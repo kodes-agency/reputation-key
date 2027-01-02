@@ -9,7 +9,12 @@ import { Separator } from '#/components/ui/separator'
 import { cn } from '#/shared/class-names/utils'
 import type { InboxQueue, InboxQueueCounts } from '#/contexts/reputation/public-api'
 import type { InboxQueueSection } from './inbox-queue-sections'
-import { KIND_GLYPH, queueCount, type InboxQueueItem } from './inbox-queues'
+import {
+  hasQueueBadge,
+  KIND_GLYPH,
+  queueCount,
+  type InboxQueueItem,
+} from './inbox-queues'
 
 /** `rail`: the desktop column's 32 px rows. `sheet`: the phone's touch rows (44 px). */
 type InboxQueueListDensity = 'rail' | 'sheet'
@@ -98,8 +103,7 @@ export function InboxQueueList({
                 key={item.key}
                 item={item}
                 active={queue === item.key}
-                // Older is not work that waits, so the menu does not count it.
-                count={item.key === 'older' ? null : queueCount(counts, item.key)}
+                count={hasQueueBadge(item.key) ? queueCount(counts, item.key) : null}
                 density={density}
                 onSelect={() => onSelect(item.key)}
               />

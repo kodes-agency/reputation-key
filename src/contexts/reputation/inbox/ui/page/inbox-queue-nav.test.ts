@@ -1,13 +1,13 @@
-// The Inbox queue rail and the phone's queue bar keep their own composition
-// (buttons that change a filter, sections down a column, one button and a chip
-// across a bar) but share a "you are here" cue, a focus ring and a count with
-// every other section nav (UI consistency scan: NAV-05), and the same sections
-// (ADR 0057, amended 2026-10-28).
+// The Inbox queue rail and the compact layout's queue button and chip keep their own
+// composition (buttons that change a filter, sections down a column, one button in the
+// list header, a chip above the rows) but share a "you are here" cue, a focus ring and
+// a count with every other section nav (UI consistency scan: NAV-05), and the same
+// sections (ADR 0057, amended 2026-10-28).
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { InboxQueueCounts } from '#/contexts/reputation/public-api'
-import { InboxQueueBar } from './inbox-queue-bar'
+import { InboxQueueBar, InboxQueueShortcutRow } from './inbox-queue-bar'
 import { InboxQueueRail } from './inbox-queue-rail'
 import type { InboxQueueViewer } from './inbox-queue-sections'
 
@@ -56,16 +56,26 @@ const rail = (viewer: InboxQueueViewer = MANAGER) =>
     }),
   )
 
-const bar = (queue: 'reply' | 'feedback' | 'mine' = 'reply') =>
+type BarQueue = 'reply' | 'older' | 'feedback' | 'mine'
+
+const queueProps = (queue: BarQueue) => ({
+  queue,
+  counts: COUNTS,
+  viewer: MANAGER,
+  onQueueChange: noop,
+})
+
+const bar = (queue: BarQueue = 'reply') =>
   renderToStaticMarkup(
     createElement(InboxQueueBar, {
-      queue,
-      counts: COUNTS,
-      viewer: MANAGER,
+      ...queueProps(queue),
       showsEveryAge: false,
-      onQueueChange: noop,
+      filtered: false,
     }),
   )
+
+const shortcutRow = (queue: BarQueue) =>
+  renderToStaticMarkup(createElement(InboxQueueShortcutRow, queueProps(queue)))
 
 /** The queue buttons of a rendering, without the shortcuts button. */
 const queueButtons = (html: string) =>
@@ -171,26 +181,32 @@ describe('the Inbox queue bar', () => {
     expect(button).toContain('aria-haspopup="dialog"')
   })
 
-  it('offers the other kind’s open queue as a chip, with its count', () => {
-    const [, chip] = queueButtons(bar())
-
-    expect(markupText(chip ?? '', ' ')).toBe('To handle 5')
-    expect(
-      queueButtons(bar('feedback')).map((button) => markupText(button, ' ')),
-    ).toEqual(['To handle 5', 'Needs reply 12'])
-  })
-
-  it('offers no chip in a shared view', () => {
-    expect(queueButtons(bar('mine'))).toHaveLength(1)
-  })
-
-  it('is one 44 px bar on the 16 px gutter', () => {
-    expect(bar()).toMatch(/data-inbox-queue-bar[^>]*class="[^"]*\bh-11\b[^"]*\bpx-4\b/u)
-  })
+  it.each(['reply', 'older', 'feedback', 'mine'] as const)(
+    'holds the queue button and nothing else in %s',
+    (queue) => {
+      expect(queueButtons(bar(queue))).toHaveLength(1)
+    },
+  )
 
   it('has the shared keyboard focus ring on its controls', () => {
-    for (const button of queueButtons(bar())) {
+    for (const button of queueButtons(bar() + shortcutRow('reply'))) {
       expect(button).toContain('focus-ring')
     }
+  })
+})
+
+describe('the row above the list that leads to the other kind', () => {
+  it.each([
+    ['reply', 'To handle 5'],
+    ['older', 'To handle 5'],
+    ['feedback', 'Needs reply 12'],
+  ] as const)('from %s offers %s', (queue, chip) => {
+    expect(
+      queueButtons(shortcutRow(queue)).map((button) => markupText(button, ' ')),
+    ).toEqual([chip])
+  })
+
+  it('is not there in a shared view, which holds both kinds', () => {
+    expect(shortcutRow('mine')).toBe('')
   })
 })

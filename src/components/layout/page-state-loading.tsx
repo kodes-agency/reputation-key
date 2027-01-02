@@ -240,24 +240,23 @@ function WorkspaceBody({ title, label }: BodyProps & Readonly<{ title?: string }
   )
 }
 
-/** A row of the Inbox list, 78 px as the loaded rows are. */
+/** A row of the Inbox list, 65 px as a loaded row with one line of text is. */
 function InboxRowPlaceholder() {
   return (
-    <div className="flex h-[78px] items-center gap-3 border-b px-3 py-3 max-md:px-4">
-      <Skeleton className="size-4 rounded max-md:hidden" />
-      <div className="flex flex-1 flex-col gap-1.5">
-        <Skeleton className="h-4 w-3/4" />
-        <Skeleton className="h-3 w-1/2" />
+    <div data-inbox-row-placeholder className="flex flex-col gap-1 border-b px-4 py-3">
+      <div className="flex items-center justify-between">
+        <Skeleton className="h-[18px] w-1/2" />
+        <Skeleton className="h-3 w-12" />
       </div>
-      <Skeleton className="h-3 w-16" />
+      <Skeleton className="h-[18px] w-3/4" />
     </div>
   )
 }
 
 /**
  * The Inbox (and a Property's Reviews) while it loads: queue rail, list and detail
- * pane, the rail from `@min-[1022px]`. Below that the list stands alone with the
- * queues as a strip of chips above it, as the compact layout does.
+ * pane, the rail from `@min-[1022px]`. Below that the list stands alone under one
+ * 52 px bar that starts with the queue button, as in the compact layout.
  */
 function InboxBody({ title, label }: BodyProps & Readonly<{ title?: string }>) {
   return (
@@ -269,23 +268,21 @@ function InboxBody({ title, label }: BodyProps & Readonly<{ title?: string }>) {
             <Skeleton key={index} className="h-8" />
           ))}
         </div>
-        <div className="flex h-full min-w-0 flex-1 flex-col @min-[1022px]:flex-none @min-[1022px]:basis-[25rem] @min-[1022px]:shrink">
-          <div className="flex h-11 shrink-0 items-center gap-3 border-b px-4 md:h-14 @min-[1022px]:px-3">
-            <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex h-full min-w-0 flex-1 flex-col mx-auto w-full max-w-[42.5rem] md:border-x @min-[1022px]:mx-0 @min-[1022px]:border-x-0 @min-[1022px]:max-w-none @min-[1022px]:flex-none @min-[1022px]:basis-[25rem] @min-[1022px]:shrink">
+          <div className="flex h-13 shrink-0 items-center gap-3 border-b px-4 @min-[1022px]:h-14 @min-[1022px]:px-3">
+            <Skeleton className="h-9 w-36 max-md:h-11 @min-[1022px]:hidden" />
+            <div className="min-w-0 flex-1">
               {title ? (
-                <h1 className="truncate text-sm font-semibold max-md:sr-only">{title}</h1>
+                <h1 className="truncate text-sm font-semibold @max-[1022px]:sr-only">
+                  {title}
+                </h1>
               ) : (
-                <Skeleton className="h-5 w-24 max-md:hidden" />
+                <Skeleton className="h-5 w-24 @max-[1022px]:hidden" />
               )}
-              <Skeleton className="h-3 w-28 max-md:h-5" />
             </div>
+            <Skeleton className="size-8 @min-[1022px]:hidden" />
             <Skeleton className="size-8" />
-            <Skeleton className="h-8 w-36 max-md:w-16" />
-          </div>
-          <div className="flex h-[43px] shrink-0 items-center gap-2 border-b px-4 @min-[1022px]:hidden">
-            {Array.from({ length: 3 }).map((_, index) => (
-              <Skeleton key={index} className="h-8 w-24 rounded-full" />
-            ))}
+            <Skeleton className="h-8 w-12 @min-[1022px]:w-36" />
           </div>
           <div className="min-h-0 flex-1 overflow-hidden">
             {Array.from({ length: 8 }).map((_, index) => (

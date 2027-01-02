@@ -10,8 +10,8 @@ import { cn } from '#/shared/class-names/utils'
 type BackIconButtonProps = Omit<IconButtonProps, 'children' | 'size' | 'variant'> &
   Readonly<{
     /**
-     * Pull the button into the padding beside it, so the arrow rather than the
-     * 36 px box sits on the content edge (a square button has more margin around
+     * Pull the button into the padding beside it, so the arrow rather than
+     * the button's box sits on the content edge (a square button has more margin around
      * its arrow than a text one).
      */
     flush?: boolean

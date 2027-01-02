@@ -38,9 +38,7 @@ describe('an Inbox stamp, read in Sofia', () => {
   it('dates a row older than a week on the same day', () => {
     expect(formatCompactAge(PUBLISHED, TWO_WEEKS_LATER)).toBe('Sep 13')
     expect(formatCompactAge('2025-12-31T22:30:00.000Z', TWO_WEEKS_LATER)).toBe('Jan 1')
-    expect(formatCompactAge('2024-12-31T22:30:00.000Z', TWO_WEEKS_LATER)).toBe(
-      'Jan 1, 2025',
-    )
+    expect(formatCompactAge('2024-12-31T22:30:00.000Z', TWO_WEEKS_LATER)).toBe('Jan 2025')
   })
 
   it("gives the exact time on the reader's clock and says which clock", () => {
@@ -55,7 +53,7 @@ describe('an Inbox stamp, read in Sofia', () => {
 describe('Inbox sources', () => {
   /** A date helper of `#/shared/format/format` called with the instant alone: the UTC default. */
   const UTC_DEFAULT =
-    /\bformat(?:Timestamp|Date|MonthDay|LongDate|Clock|MonthYear|MonthName)\(\s*[\w.?!]+\s*\)/u
+    /\bformat(?:Timestamp|Date|MonthDay|LongDate|Clock|MonthYear|ShortMonthYear|MonthName)\(\s*[\w.?!]+\s*\)/u
 
   it('never print an instant on the UTC default', () => {
     const offenders = readUiSources({ includeTs: true })
@@ -72,6 +70,7 @@ describe('Inbox sources', () => {
     expect(
       UTC_DEFAULT.test('title={formatTimestamp(item.sourceDate) ?? undefined}'),
     ).toBe(true)
+    expect(UTC_DEFAULT.test('formatShortMonthYear(value)')).toBe(true)
     expect(UTC_DEFAULT.test("formatDate(d, 'viewer')")).toBe(false)
     expect(
       UTC_DEFAULT.test('formatTimestamp(target.dueAt, target.propertyTimezone)'),

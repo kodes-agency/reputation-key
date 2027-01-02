@@ -15,6 +15,7 @@ import type { InboxServerFns } from './types'
 import type { InboxItem } from '#/contexts/reputation/public-api'
 import { mergeInboxCommandItem } from './inbox-cache-policy'
 import { useInboxQueueState } from './use-inbox-queue-state'
+import { useRowsLoading } from './use-rows-loading'
 import type { InboxNavigate } from './inbox-state-helpers'
 
 export type InboxPageNav = InboxNavigate
@@ -32,8 +33,15 @@ export function useInboxPage(
   const composerFocusRef = useRef<ComposerFocusBox['current']>(null)
   const isMobile = useIsMobile()
   const isCompactLayout = useInboxCompactLayout()
-  const { queue, canManageReplies, queueViewer, queueCounts, filters } =
-    useInboxQueueState(orgId, search, inboxFns.getInboxQueueCounts)
+  const {
+    queue,
+    canManageReplies,
+    queueViewer,
+    queueCounts,
+    areCountsComing,
+    mayHaveShortcut,
+    filters,
+  } = useInboxQueueState(orgId, search, inboxFns.getInboxQueueCounts)
 
   const {
     selectedItem,
@@ -48,6 +56,7 @@ export function useInboxPage(
     totalCount,
     openReportCount,
     isLoading,
+    isFilterPending,
     error,
     isRetrying,
     selectedIds,
@@ -70,6 +79,13 @@ export function useInboxPage(
     canManageReplies,
     inboxFns.getMatchingReviews,
   )
+
+  const areRowsLoading = useRowsLoading({
+    isListLoading: isLoading,
+    areCountsComing,
+    mayHaveShortcut,
+    isCompactLayout,
+  })
 
   useInboxVisitStamp({
     organizationId: orgId,
@@ -144,7 +160,8 @@ export function useInboxPage(
     totalCount,
     openReportCount,
     viewedUpTo,
-    isLoading,
+    isLoading: areRowsLoading,
+    isFilterPending,
     error,
     isRetrying,
     selectedIds,

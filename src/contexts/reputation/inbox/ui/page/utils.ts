@@ -12,7 +12,12 @@
 // never on the server, so the reader's zone cannot be a hydration mismatch
 // (see `'viewer'` in `#/shared/format/format`). The Response Target is the exception: it
 // is due on the Property's clock, and its chip names that zone.
-import { formatDate, formatMonthDay, formatZonedTimestamp } from '#/shared/format/format'
+import {
+  formatDate,
+  formatMonthDay,
+  formatShortMonthYear,
+  formatZonedTimestamp,
+} from '#/shared/format/format'
 
 /** The reader's own clock: the zone of every stamp the Inbox prints itself. */
 const READER_ZONE = 'viewer'
@@ -65,7 +70,26 @@ export function formatRelativeTime(date: Date | string): string {
   return formatInboxDay(d)
 }
 
-/** The fixed-width list clock: relative under a week, compact absolute after. */
+/**
+ * "Nov 26" while no other year has that day in reach, then the month and year
+ * ("Nov 2025"), on the reader's clock.
+ */
+export function formatDayOrMonth(date: Date | string, now = new Date()): string {
+  const value = asDate(date)
+  // Whole days: today's date a year ago would read as today.
+  const dayAfterAYearAgo = new Date(
+    now.getFullYear() - 1,
+    now.getMonth(),
+    now.getDate() + 1,
+  )
+  const print = value >= dayAfterAYearAgo ? formatMonthDay : formatShortMonthYear
+  return print(value, READER_ZONE) ?? ''
+}
+
+/**
+ * The list's short clock: relative under a week, then `formatDayOrMonth`. The exact
+ * date is the title of the `<time>` that prints it.
+ */
 export function formatCompactAge(date: Date | string, now = new Date()): string {
   const value = asDate(date)
   const diffMs = Math.max(0, now.getTime() - value.getTime())
@@ -74,7 +98,5 @@ export function formatCompactAge(date: Date | string, now = new Date()): string 
   if (hours < 1) return 'now'
   if (hours < 24) return `${hours}h`
   if (days < 7) return `${days}d`
-  // The reader's day and year, as the thread and the row's own title read it.
-  const sameYear = value.getFullYear() === now.getFullYear()
-  return sameYear ? (formatMonthDay(value, READER_ZONE) ?? '') : formatInboxDay(value)
+  return formatDayOrMonth(value, now)
 }

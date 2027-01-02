@@ -42,6 +42,8 @@ questions (decisions P-1 to P-8). What binds the design:
    Response Target and never notifies. It shares the item's command fence
    (`commandRevision`) with the other item commands, so a priority change
    refuses a bulk command whose rows predate it, and the bulk path re-reads.
+   Only the list's cue follows open/closed: a closed row draws none, while the
+   stored level, the Priority filter and the toolbar are unchanged.
 2. **Inbox stores only the level a person set**: `inbox_items.manager_priority`
    (`urgent | high | medium | low`), `manager_priority_set_by` and
    `manager_priority_set_at`, all three or none (migration 0077,
@@ -51,15 +53,16 @@ questions (decisions P-1 to P-8). What binds the design:
    removes it at once, and Inbox holds nothing to erase.
 3. **The effective level** — the set level, else the current suggestion (a
    Review's only; feedback is never analysed), else "Not set" — drives the
-   list's cue (Urgent: #857's red tint and word; High: three bars and the word,
-   no tint; Medium and Low silent), the toolbar, and the Priority filter and its
+   list's cue on an open row (Urgent: #857's red tint and word; High: three bars
+   and "High priority", no tint; Medium and Low silent), the toolbar, and the Priority filter and its
    count, for Reviews and feedback alike, so the filter is offered in every
    queue, the private feedback queues included. The list and the filter ask the AI's
    id gate (`findCurrentReviewIdsByAttention`); the toolbar reads the detail's
    stricter delivery gate (`readCurrentReviewAnalysis`, which also fences on
    the notice and redaction profile). After a notice or redaction change the
    two can disagree until re-analysis. This is accepted for v1; the toolbar is
-   authoritative for the open item.
+   authoritative for the open item. A low star rating (1 or 2) is drawn in the
+   negative ink on the row; it is a fact about the rating, not a priority level.
 4. **A set level persists** through guest edits and new feedback messages
    (owner P-6). Once the new words are analysed, the detail says "Review
    signals suggest X." if the suggestion differs. Lapsing on an edit can come

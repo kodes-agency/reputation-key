@@ -11,7 +11,7 @@ import { moveToInboxQueue, replaceInboxSearch } from './inbox-navigation'
 import type { InboxServerFns } from './types'
 import { BackLink } from '#/components/ui/back-link'
 import { Alert, AlertTitle } from '#/components/ui/alert'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { usePermissions } from '#/shared/hooks/usePermissions'
 import {
   InboxDetailPaneProvider,
@@ -19,6 +19,7 @@ import {
 } from '../inbox-detail-pane-context'
 import { Group, Panel, useDefaultLayout } from 'react-resizable-panels'
 import { useHydrated } from '#/components/hooks/use-hydrated'
+import { useIsMobile } from '#/components/hooks/use-mobile'
 import type { InboxSearchParams } from './inbox-search-schema'
 import {
   ResizeHandle,
@@ -28,16 +29,17 @@ import {
   CLIP_PANEL_CONTENT,
   HYDRATING_LAYOUT_STORAGE,
   inboxLayoutStorage,
+  inboxRowSpacingStorage,
 } from './inbox-page-parts'
 import { InboxDetailSheet } from '../inbox-detail-sheet'
 import type { InboxAssignmentOption } from './inbox-owner-view'
-import { CLEARED_INBOX_LIST_FILTERS } from './inbox-filters'
+import { CLEARED_INBOX_LIST_FILTERS, countActiveInboxFilters } from './inbox-filters'
 import { InboxFeedbackSetup } from '../inbox-feedback-setup'
-import { InboxQueueBar } from './inbox-queue-bar'
+import { InboxQueueBar, InboxQueueShortcutRow } from './inbox-queue-bar'
 import { InboxQueueRail } from './inbox-queue-rail'
 import { InboxShortcutsDialog } from './inbox-shortcuts-dialog'
 import { ANY_AGE_LABEL, queueCount, queueLabel } from './inbox-queues'
-import type { InboxPropertyScopeInput } from './inbox-property-scope'
+import { showsPropertyNames, type InboxPropertyScopeInput } from './inbox-property-scope'
 import { InboxPropertySelect } from './inbox-property-select'
 import { useInboxPropertyScope } from './use-inbox-property-scope'
 
@@ -161,6 +163,24 @@ function listNavigation(
   }
 }
 
+/** The remembered row spacing. A phone always draws roomy rows and keeps the choice. */
+function useRowSpacing(): Required<
+  Pick<InboxListPanelProps, 'compactRows' | 'onCompactRowsChange'>
+> {
+  const isMobile = useIsMobile()
+  // The server has no storage: its rows are roomy until the page has hydrated.
+  const hydrated = useHydrated()
+  const [chosen, setChosen] = useState<boolean>()
+  const compact = chosen ?? (hydrated && inboxRowSpacingStorage.readCompact())
+  return {
+    compactRows: compact && !isMobile,
+    onCompactRowsChange: (next) => {
+      setChosen(next)
+      inboxRowSpacingStorage.write(next)
+    },
+  }
+}
+
 // A finding starts a fresh list and selection. Its rows must never become
 // placeholder data for a queue, another Property or a different finding.
 export function InboxPageV2(props: Parameters<typeof InboxWorkspace>[0]) {
@@ -206,7 +226,7 @@ function InboxWorkspace({
   const scope = useInboxPropertyScope(propertyScope)
   const { can } = usePermissions()
   const [selectionMode, setSelectionMode] = useState(false)
-  const [compactRows, setCompactRows] = useState(false)
+  const rowSpacing = useRowSpacing()
   // Replaces the v2 `autoSaveId` prop, which v4 dropped in favour of an
   // explicit hook. Must run before the no-org early return below. The saved
   // layout is read only after hydration (see `inboxLayoutStorage`); the Group
@@ -232,17 +252,17 @@ function InboxWorkspace({
     s.listRef.current?.focus({ preventScroll: true })
   }
 
+  const showPropertyNames = showsPropertyNames(propertyScope, s.search.propertyId)
+
   const listPanelProps: InboxListPanelProps = {
-    compactRows,
-    onCompactRowsChange: setCompactRows,
+    ...rowSpacing,
     ...listStatus(s),
     ...listHeading(s),
     ...listOlderReviews(s),
     onShowOlder: showOlder,
     queue: s.queue,
     hasReplyStages: s.canManageReplies,
-    scopeLabel,
-    showPropertyNames: !s.search.propertyId,
+    showPropertyNames,
     totalCount: s.totalCount,
     searchQ: search.q,
     // Those the queue offers: what it does not offer is not applied (see `s.filters`).
@@ -262,6 +282,7 @@ function InboxWorkspace({
     selectedIds: s.selectedIds,
     activeItemId: search.itemId,
     isLoading: s.isLoading,
+    isFilterPending: s.isFilterPending,
     error: s.error,
     onRetry: s.refetch,
     isRetrying: s.isRetrying,
@@ -296,15 +317,15 @@ function InboxWorkspace({
     ),
   }
 
-  const propertySelect = (placement: 'rail' | 'header') =>
+  const propertySelect = (onChosen?: () => void) =>
     scope && (
       <InboxPropertySelect
         scope={scope}
         scopeLabel={scopeLabel}
         queue={s.queue}
         hasReplyStages={s.canManageReplies}
-        placement={placement}
         getInboxPropertyCounts={inboxFns.getInboxPropertyCounts}
+        onChosen={onChosen}
       />
     )
 
@@ -327,6 +348,7 @@ function InboxWorkspace({
         layout={layout}
         propertySelect={propertySelect}
         changeQueue={changeQueue}
+        showPropertyName={showPropertyNames}
       />
     </InboxDetailPaneProvider>
   )
@@ -338,32 +360,42 @@ function InboxLayout({
   layout: { defaultLayout, onLayoutChanged },
   propertySelect,
   changeQueue,
+  showPropertyName,
 }: Readonly<{
   page: InboxPage
   listPanelProps: InboxListPanelProps
   layout: ReturnType<typeof useDefaultLayout>
-  propertySelect: (placement: 'rail' | 'header') => InboxListPanelProps['scopeControl']
+  propertySelect: (onChosen?: () => void) => ReactNode
   changeQueue: (queue: InboxPage['queue']) => void
+  showPropertyName: boolean
 }>) {
   const voice = s.search.voice
-  if (s.isCompactLayout)
+  if (s.isCompactLayout) {
+    const queueProps = {
+      queue: s.queue,
+      counts: s.queueCounts,
+      viewer: s.queueViewer,
+      onQueueChange: changeQueue,
+    }
     return (
       <div className="flex h-full w-full flex-col overflow-hidden">
-        <InboxListPanel
-          {...listPanelProps}
-          scopeControl={!voice && propertySelect('header')}
-          queueBar={
-            !voice && (
-              <InboxQueueBar
-                queue={s.queue}
-                counts={s.queueCounts}
-                viewer={s.queueViewer}
-                showsEveryAge={openAtAnyAge(s)}
-                onQueueChange={changeQueue}
-              />
-            )
-          }
-        />
+        {/* One list, no wider than a line of a review reads well on a tablet or a sideways phone. */}
+        <div className="mx-auto flex h-full w-full max-w-[42.5rem] flex-col md:border-l">
+          <InboxListPanel
+            {...listPanelProps}
+            queueControl={
+              !voice && (
+                <InboxQueueBar
+                  {...queueProps}
+                  showsEveryAge={openAtAnyAge(s)}
+                  filtered={countActiveInboxFilters(listPanelProps.filters) > 0}
+                  scopeControl={propertySelect}
+                />
+              )
+            }
+            queueShortcut={!voice && <InboxQueueShortcutRow {...queueProps} />}
+          />
+        </div>
         <InboxDetailSheet
           open={!!s.selectedItem}
           onOpenChange={(o) => {
@@ -371,17 +403,19 @@ function InboxLayout({
           }}
           item={s.selectedItem}
           detailState={s.detailState}
+          showPropertyName={showPropertyName}
         />
         <InboxShortcutsDialog open={s.shortcutsOpen} onOpenChange={s.setShortcutsOpen} />
       </div>
     )
+  }
   return (
     <div className="flex h-full min-w-0">
       <InboxQueueRail
         queue={voice ? undefined : s.queue}
         counts={s.queueCounts}
         viewer={s.queueViewer}
-        scopeControl={voice ? undefined : propertySelect('rail')}
+        scopeControl={voice ? undefined : propertySelect()}
         onQueueChange={changeQueue}
         onOpenShortcuts={() => s.setShortcutsOpen(true)}
       />
@@ -407,6 +441,7 @@ function InboxLayout({
           selectedItem={s.selectedItem}
           detailState={s.detailState}
           onClose={s.closeDetail}
+          showPropertyName={showPropertyName}
         />
       </Group>
       <InboxShortcutsDialog open={s.shortcutsOpen} onOpenChange={s.setShortcutsOpen} />

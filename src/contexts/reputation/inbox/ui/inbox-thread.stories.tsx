@@ -1614,7 +1614,7 @@ export const TranslationOnly: Story = {
     await expect(comesBefore(line, body)).toBe(true)
     // Nothing to fold: there is no original to put behind a disclosure.
     await expect(canvasElement.querySelector('details')).toBeNull()
-    await expect(canvas.queryByText(/Review content unavailable/)).toBeNull()
+    await expect(canvas.queryByText('Review text is not available')).toBeNull()
   },
 }
 
@@ -1635,7 +1635,7 @@ export const RatingOnlyReview: Story = {
     await expect(canvas.getByRole('article', { name: 'Guest review' })).toBeVisible()
     expectRating(canvas, '4.0')
     await expect(canvas.queryByText(REVIEW_TEXT)).toBeNull()
-    await expect(canvas.queryByText(/Review content unavailable/)).toBeNull()
+    await expect(canvas.queryByText('Review text is not available')).toBeNull()
     await expect(canvasElement.querySelector('details')).toBeNull()
   },
 }
@@ -1675,7 +1675,7 @@ export const ContentExpired: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
-      canvas.getByText('Review content unavailable (source cache expired)'),
+      canvas.getByText('Our saved copy of this review has expired'),
     ).toBeVisible()
     await expect(canvas.queryByText(REVIEW_TEXT)).toBeNull()
     // An ineligible source renders neither the original nor a translation of it.
@@ -1715,8 +1715,8 @@ export const AnonymousGuestOnAvailableReview: Story = {
   },
 }
 
-// The review was deleted at the source: the same contract, without the
-// cache-expired qualifier that would misdescribe it.
+// The review was deleted at the source, and nothing says so: the same contract,
+// without the expiry that would misdescribe it.
 export const ContentNotFound: Story = {
   args: {
     detail: {
@@ -1728,8 +1728,8 @@ export const ContentNotFound: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText('Review content unavailable')).toBeVisible()
-    await expect(canvas.queryByText(/source cache expired/i)).toBeNull()
+    await expect(canvas.getByText('Review text is not available')).toBeVisible()
+    await expect(canvas.queryByText(/has expired/)).toBeNull()
     await expect(canvas.queryByText(REVIEW_TEXT)).toBeNull()
     expectNoRating(canvas)
   },

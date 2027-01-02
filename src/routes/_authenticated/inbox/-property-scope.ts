@@ -16,8 +16,8 @@ export function useInboxRouteScope(
   const { data } = useQuery(propertiesQuery)
   const onSelect = useInboxScopeNavigation()
   // Removed properties stay out of the choices, as they do in the navigation.
-  const properties = useMemo(
-    () => partitionWorkspaceProperties(data?.properties ?? []).workspace,
+  const { workspace: properties, removed } = useMemo(
+    () => partitionWorkspaceProperties(data?.properties ?? []),
     [data],
   )
   const activeName = data?.properties.find(
@@ -25,7 +25,7 @@ export function useInboxRouteScope(
   )?.name
 
   return {
-    propertyScope: { properties, activePropertyId, includeAll, onSelect },
+    propertyScope: { properties, removed, activePropertyId, includeAll, onSelect },
     scopeLabel: activePropertyId ? (activeName ?? 'Property') : 'All properties',
   }
 }

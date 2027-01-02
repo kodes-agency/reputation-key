@@ -89,6 +89,15 @@ function detailReadState(
   return { detail, item, retryingLookup, interrupted }
 }
 
+/**
+ * The item as the detail read gives it. That read does not say why a Review's words
+ * are missing; the list row it was opened from does, so the reason comes from there.
+ */
+function withReasonOfRow(item: InboxItem | undefined, row: InboxItem | null) {
+  if (!item || item.id !== row?.id || !row.unavailableReason) return item ?? row
+  return { ...item, unavailableReason: row.unavailableReason }
+}
+
 function notesRefresh(query: UseQueryResult) {
   if (hasFailed(query)) return 'failed' as const
   return query.fetchStatus !== 'idle' ? ('reading' as const) : undefined
@@ -165,6 +174,10 @@ export function useInboxDetailQueries(
     failed,
     detailQuery,
   )
+  const currentItem = useMemo(
+    () => withReasonOfRow(item, fallbackItem),
+    [item, fallbackItem],
+  )
   const canCopyNote = useCopyableNote(id, detailQuery, display, interrupted)
   return {
     detail,
@@ -188,7 +201,7 @@ export function useInboxDetailQueries(
       detailQuery.isPending ||
       notesQuery.isPending ||
       (display === 'note_only' && !interrupted),
-    currentItem: item ?? fallbackItem,
+    currentItem,
     error:
       (interrupted || canCopyNote) && !detail ? 'This item couldn’t be loaded.' : null,
     retrying: retryingLookup || isRetrying(detailQuery, notesQuery),

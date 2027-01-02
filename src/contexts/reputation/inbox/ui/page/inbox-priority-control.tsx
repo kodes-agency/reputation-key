@@ -14,6 +14,7 @@ import {
 } from '#/components/ui/dropdown-menu'
 import { TONE_INK } from '#/components/ui/tone'
 import { cn } from '#/shared/class-names/utils'
+import { useIsMobile } from '#/components/hooks/use-mobile'
 import { usePermissions } from '#/shared/hooks/usePermissions'
 import { INBOX_PRIORITY_LEVELS } from '#/contexts/reputation/inbox/contracts'
 import type { InboxItem, InboxPriority } from '#/contexts/reputation/public-api'
@@ -147,10 +148,12 @@ function PriorityMenuItems({
  *
  * So below 32rem (`@max-lg:`) Urgent and High keep their word, because the word is
  * the signal, and drop the chevron and the "Suggested" tag; Medium, Low and Not
- * set become the 36 px glyph square (`iconBelow="@lg"`), the word kept for a screen
- * reader. A phone is just a narrow toolbar (288 to 398 px of it, held upright), so
- * this is its rule too. The square is as wide as the touch token, 36 px, and as
- * tall as the row: 32 px from `md`, 36 px below it. From 32rem up the control is
+ * set become a glyph square (`iconBelow="@lg"`), the word kept for a screen
+ * reader. It is a square only in a narrow pane from `md`, and a word on every
+ * phone: bars alone do not say what they are, and there the toolbar gives this
+ * control and the escalation a line of their own. With no level the word keeps
+ * the button's own ink on a phone and only the bars are grey, so the control
+ * does not look switched off. From 32rem up the control is
  * whole: the word, "Suggested" and the chevron, 32rem being the first width at
  * which the busiest everyday row (a closed review held by a named colleague with a
  * suggested High, 508 px) fits without cutting a name. Whoever changes `@lg`
@@ -167,6 +170,7 @@ export function InboxPriorityControl({
   now,
 }: Props) {
   const { can } = usePermissions()
+  const isPhone = useIsMobile()
   const [open, setOpen] = useState(false)
   const canCommand =
     can('inbox.write') &&
@@ -189,9 +193,11 @@ export function InboxPriorityControl({
     currentUser,
     now,
   })
+  const showsWord = isPhone || view.keepsWordWhenNarrow
   if (!canCommand) return <PriorityFact view={view} />
 
   const ink = inkFor(view.level)
+  const wordInk = isPhone && view.level === null ? undefined : ink
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
@@ -200,10 +206,10 @@ export function InboxPriorityControl({
           size="sm"
           disabled={isPending}
           aria-label={view.accessibleName}
-          iconBelow={view.keepsWordWhenNarrow ? undefined : '@lg'}
+          iconBelow={showsWord ? undefined : '@lg'}
         >
           <InboxPriorityGlyph level={view.level} className={cn('size-4', ink)} />
-          <span className={cn(ink, !view.keepsWordWhenNarrow && '@max-lg:sr-only')}>
+          <span className={cn(wordInk, !showsWord && '@max-lg:sr-only')}>
             {view.word}
           </span>
           {view.isSuggested && (

@@ -103,6 +103,30 @@ export const ActiveCount: Story = {
     })
     // The badge is decoration: the accessible name already carries the count.
     await expect(trigger).toHaveTextContent('2')
+    const badge = within(trigger).getByText('2')
+    const box = badge.getBoundingClientRect()
+    expect(box.height).toBe(16)
+    expect(getComputedStyle(badge).fontSize).toBe('11px')
+    // Inside the button, so the list above and around the bar cannot cut it.
+    const button = trigger.getBoundingClientRect()
+    expect(box.top).toBeGreaterThanOrEqual(button.top)
+    expect(box.right).toBeLessThanOrEqual(button.right)
+  },
+}
+
+export const ActiveCountNarrow: Story = {
+  ...ActiveCount,
+  parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
+}
+
+/** The order is not a filter, so the badge does not count it. */
+export const ActiveCountLeavesTheSortOut: Story = {
+  args: { filters: { ...CLEARED_INBOX_LIST_FILTERS, ratingMax: 3 }, sort: 'oldest' },
+  play: async ({ canvasElement }) => {
+    const trigger = within(canvasElement).getByRole('button', {
+      name: 'Filters, 1 active',
+    })
+    await expect(trigger).toHaveTextContent(/^1$/)
   },
 }
 

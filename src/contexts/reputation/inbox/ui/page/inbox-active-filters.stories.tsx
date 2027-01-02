@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ComponentProps } from 'react'
 import type { Meta, StoryObj } from '@storybook/react'
 import { expect, fn, mocked, userEvent, within } from 'storybook/test'
 import type { InboxSort } from '#/contexts/reputation/public-api'
@@ -9,6 +9,7 @@ import { CLEARED_INBOX_LIST_FILTERS, type InboxListFilterValues } from './inbox-
 type HarnessProps = Readonly<{
   filters: InboxListFilterValues
   sort: InboxSort
+  count: ComponentProps<typeof InboxActiveFilters>['count']
   onFiltersChange: (patch: Partial<InboxListFilterValues>) => void
   onSortChange: (sort: InboxSort) => void
   searching: boolean
@@ -24,6 +25,7 @@ type HarnessProps = Readonly<{
 function Harness({
   filters: initialFilters,
   sort: initialSort,
+  count,
   onFiltersChange,
   onSortChange,
   searching,
@@ -44,6 +46,7 @@ function Harness({
       <InboxActiveFilters
         filters={filters}
         sort={sort}
+        count={count}
         onFiltersChange={(patch) => {
           setFilters((current) => ({ ...current, ...patch }))
           onFiltersChange(patch)
@@ -72,6 +75,7 @@ const meta = {
   args: {
     filters: CLEARED_INBOX_LIST_FILTERS,
     sort: 'newest',
+    count: { shown: 71, total: 292 },
     onFiltersChange: fn(),
     onSortChange: fn(),
     searching: false,
@@ -105,7 +109,32 @@ export const OneFilter: Story = {
     await expect(
       group.getByRole('button', { name: 'Remove filter: Urgent' }),
     ).toBeVisible()
+    // How much of the queue the filter left comes first.
+    await expect(group.getByText('71 of 292')).toBeVisible()
+    expect(canvasElement.querySelector('[role="group"]')!.firstElementChild).toBe(
+      group.getByText('71 of 292'),
+    )
   },
+}
+
+/** Without both numbers the row says nothing, and the first chip stays on the gutter. */
+const expectNoCount: NonNullable<Story['play']> = async ({ canvasElement }) => {
+  const group = within(canvasElement).getByRole('group', { name: GROUP })
+  expect(group).not.toHaveTextContent(/ of /)
+  const [chip] = within(group).getAllByRole('button')
+  expect(chip!.getBoundingClientRect().left - group.getBoundingClientRect().left).toBe(16)
+}
+
+/** Replied has no total of its own. */
+export const OneFilterWithoutATotal: Story = {
+  args: { ...OneFilter.args, count: { shown: 71, total: null } },
+  play: expectNoCount,
+}
+
+/** The list is on its way: what the filter leaves is not known yet. */
+export const OneFilterWhileLoading: Story = {
+  args: { ...OneFilter.args, count: null },
+  play: expectNoCount,
 }
 
 export const RemovingTheOnlyFilter: Story = {
@@ -206,6 +235,8 @@ export const OldestFirst: Story = {
   args: { sort: 'oldest' },
   play: async ({ canvasElement, args }) => {
     const group = within(within(canvasElement).getByRole('group', { name: GROUP }))
+    // An order leaves nothing out, so there is nothing to count.
+    expect(group.queryByText('71 of 292')).toBeNull()
     await userEvent.click(
       group.getByRole('button', { name: 'Remove filter: Oldest first' }),
     )
@@ -270,6 +301,11 @@ export const OneFilterAndTheSort: Story = {
     const group = within(within(canvasElement).getByRole('group', { name: GROUP }))
     await expect(group.getAllByRole('button')).toHaveLength(2)
     await expect(group.queryByRole('button', { name: /^Clear/ })).not.toBeInTheDocument()
+    // The order does not look like one more filter.
+    const glyphs = (name: string) =>
+      group.getByRole('button', { name }).querySelectorAll('svg').length
+    expect(glyphs('Remove filter: Urgent')).toBe(1)
+    expect(glyphs('Remove filter: Oldest first')).toBe(2)
   },
 }
 

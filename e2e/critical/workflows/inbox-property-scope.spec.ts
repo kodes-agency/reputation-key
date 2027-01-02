@@ -1,11 +1,11 @@
 // Multi-property organizations work the Inbox across every property. The property
-// select above the queues is where the scope lives: "All properties" is the
-// organization-wide Inbox, a property is its own Reviews page, and the list
-// follows the choice. From a page with no property (the properties list), the
-// app's Reviews entry opens All properties.
+// select above the queues, in the rail or in the phone's Queues sheet, is where the
+// scope lives: "All properties" is the organization-wide Inbox, a property is its
+// own Reviews page, and the list follows the choice. From a page with no property
+// (the properties list), the app's Reviews entry opens All properties.
 
 import { test, expect } from '../../helpers/error-detection'
-import { expectPhoneLayout } from '../../helpers/phone-layout'
+import { expectPhoneLayout, PHONE_VIEWPORT } from '../../helpers/phone-layout'
 import { signIn } from '../../helpers/auth'
 import { requireE2eSeedState } from '../../helpers/seed-state'
 import { e2eRunId } from '../../helpers/fixture-db'
@@ -72,8 +72,19 @@ test.describe('Critical workflow: inbox property scope', () => {
     await expect(row).toHaveAttribute('data-density', 'compact')
     await expect(row).toContainText(annexName)
     await expectPhoneLayout(page)
+    // The browser remembers the choice.
+    await page.reload()
+    await expect(row).toHaveAttribute('data-density', 'compact', { timeout: 15_000 })
     await page.getByRole('radio', { name: 'Roomy rows' }).click()
     await expect(row).toHaveAttribute('data-density', 'roomy')
+
+    // With every property on screen, the open item says which one it is.
+    const openRow = () => row.getByRole('button', { name: /^Open review from/ }).click()
+    const closeDetail = page.getByRole('button', { name: 'Close detail' })
+    const detailHeader = page.locator('header').filter({ has: closeDetail })
+    await openRow()
+    await expect(detailHeader).toContainText(`Google review· ${annexName}`)
+    await closeDetail.click()
 
     // The seed organization already has eight properties, so with the annex the
     // list is long enough to search. Choosing narrows to the property's own
@@ -85,6 +96,10 @@ test.describe('Critical workflow: inbox property scope', () => {
     await expect(propertySelect(annexName)).toBeVisible()
     await expect(page.getByText(annexReviewer).first()).toBeVisible()
     await expect(page.getByText(mainReviewer)).toHaveCount(0)
+    await openRow()
+    await expect(detailHeader).toContainText('Google review')
+    await expect(detailHeader).not.toContainText(annexName)
+    await closeDetail.click()
 
     // And one choice widens it again.
     await propertySelect(annexName).click()
@@ -93,6 +108,20 @@ test.describe('Critical workflow: inbox property scope', () => {
     await expect(propertySelect('All properties')).toBeVisible()
     await expect(page.getByText(mainReviewer).first()).toBeVisible()
     await expect(page.getByText(annexReviewer).first()).toBeVisible()
+
+    // A phone has no rail: the same select stands in the sheet of the queue button,
+    // and a choice closes the sheet, so the list it changed is in view.
+    await page.setViewportSize(PHONE_VIEWPORT)
+    await expect(rail).toHaveCount(0)
+    await page.locator('[data-inbox-queue-button]').click()
+    const queues = page.getByRole('dialog', { name: 'Queues' })
+    await queues.getByRole('combobox', { name: 'Property: All properties' }).click()
+    await page.getByPlaceholder('Search properties').fill('Scope Annex')
+    await page.getByRole('option', { name: new RegExp(`^${annexName}`) }).click()
+    await expect(page).toHaveURL(new RegExp(`/properties/${annexId}/reviews`))
+    await expect(queues).toHaveCount(0)
+    await expect(page.getByText(annexReviewer).first()).toBeVisible()
+    await expect(page.getByText(mainReviewer)).toHaveCount(0)
   })
 
   test('Reviews opens all properties from a page without a property', async ({

@@ -19,6 +19,7 @@ import {
   PopoverTrigger,
 } from '#/components/ui/popover'
 import { useServedNow } from '#/components/hooks/served-clock'
+import { useIsMobile } from '#/components/hooks/use-mobile'
 import { cn } from '#/shared/class-names/utils'
 import { usePermissions } from '#/shared/hooks/usePermissions'
 import type {
@@ -226,8 +227,8 @@ function StatusMember({
           disabled={isPending}
           aria-label={`Work status: ${label}`}
           // `shrink min-w-0` undoes `Button`'s own `shrink-0` for this member
-          // alone, so a long outcome truncates here while the owner and flag
-          // squares keep their 36 px (from `md` the owner's name gives first).
+          // alone, so a long outcome truncates here while the controls beside it
+          // keep their words (from `md` the owner's name gives first).
           // The accessible name is the `aria-label`, so an ellipsis on screen
           // never shortens what is announced.
           className="min-w-0 shrink gap-2"
@@ -355,9 +356,11 @@ function ReplyDueDetail({
 }
 
 /**
- * Region 2 of the pane: ONE `ButtonGroup` — status, owner,
- * priority, escalation, in that order (the two triage signals side by side,
- * ADR 0071) — then the reply-due detail on the trailing edge.
+ * Region 2 of the pane: status, owner, priority and escalation, in that order
+ * (the two triage signals side by side, ADR 0071), then the reply-due detail on
+ * the trailing edge. From `md` the four are ONE `ButtonGroup`; on a phone they
+ * are two, status with owner and priority with escalation, and the detail stands
+ * between them, where it is read as well as drawn.
  * A control is an outlined button inside the group, a fact is plain text with
  * a glyph and no box (`Fact`, in `ui/fact.tsx`, with the group's edge rules in
  * `inbox-case-member.tsx`), and a detail is that text with a dotted underline.
@@ -386,40 +389,47 @@ export function InboxCaseToolbar({
   onSetPriority,
   priorityMenu,
 }: InboxCaseToolbarProps) {
+  const isPhone = useIsMobile()
+  const signals = (
+    <>
+      <InboxPriorityControl
+        item={item}
+        suggestion={prioritySuggestion}
+        assignmentOptions={assignmentOptions}
+        currentUser={currentUser}
+        isPending={isPending}
+        onSetPriority={onSetPriority}
+        menuRef={priorityMenu}
+        now={now}
+      />
+      <InboxDetailManagerActions
+        sourceType={item.sourceType}
+        isEscalationActive={isEscalationActive}
+        isPending={isPending}
+        onEscalate={onEscalate}
+        onResolveEscalation={onResolveEscalation}
+      />
+    </>
+  )
+  const replyDue = target !== null && <ReplyDueDetail target={target} now={now} />
   return (
     // The row WRAPS; it does not scroll. A hidden-scrollbar `overflow-x-auto`
-    // leaves nothing on screen to say more is there, and it clipped real states:
+    // leaves nothing on screen to say more is there, and it clipped real states.
     //
-    // - 390 px, feedback handled: `Handled · Follow-up completed` alone is a
-    //   258 px member, the group 330 px of 350, so `Handled on time` sat
-    //   entirely past the edge — only its clock glyph showed.
-    // - 320 px (288 px inside a phone's `px-4`), an ordinary closed review:
-    //   `[Closed ▾]` 103 + 36 + 36 = 175, plus `gap-3` and `Replied on time`
-    //   109 = 296, so the fact ran past the right padding. `Needs attention`
-    //   137 + 72 + 12 + `Handle within 6 h` 120 = 341, the fact wholly clipped.
+    // On a phone every control says its word, and four of them with an
+    // `Escalated` fact do not fit one line. They are two groups there, so what
+    // moves down is the priority and the escalation together, never a part of a
+    // joined run, and the status and the owner keep the first line. The reply-due
+    // detail ends that first line: after the second group it would need a third. So
+    // the busiest review is two lines at 390 px. A longer first group (any closed
+    // item at 320 px, a handled item with its outcome) sends the detail to a line of
+    // its own, still on the trailing edge (`ml-auto` applies per flex line). That is
+    // the trade: a line costs height, a wordless square costs the meaning.
+    // `max-md:py-0.5` keeps a one-line bar of 44 px controls at 49 px.
     //
-    // So: `flex-wrap`, and the reply-due detail — the only item outside the
-    // group — drops to a second line, still on the trailing edge (`ml-auto`
-    // applies per flex line). One line is exactly 48 px from `md` —
-    // `min-h-12` is border-box, so it includes `border-b`, and `py-1` + a
-    // 36 px member + that 1 px border is 45 px, under it. Below `md` the bar is
-    // 44 px like the other phone bars: `max-md:min-h-11`, with `max-md:py-0.5`,
-    // because `py-1` would make the same sum 45, one over. The rare wrapped
-    // row is 85 px from `md` (4 + 36 + `gap-y-1` + 36 + 4 + 1), 81 on a phone.
-    // The group is capped at the row's width (`min-w-0 max-w-full`) so that
-    // even at 320 px a `Handled · <outcome>` status truncates inside its own
-    // member rather than pushing the group past the edge — the owner and flag
-    // are 36 px squares that never shrink, and the status is the member built
-    // to give (`StatusMember`).
-    //
-    // Facts that print their words at every width make the wrap commoner on a
-    // phone, and that is the trade: a second line costs height, a wordless
-    // square costs the meaning. A Member on a closed, escalated review held by
-    // Grace (`● Closed` 65 + `GH Grace Hopper` 127 + `⚑ Escalated` 84 = 276 px)
-    // fits one line at 320 and puts `Replied on time` on the second at 390 and
-    // 320 — 69 px, the facts' line being 20 px, not 36; a manager on an open,
-    // escalated review (`● Open` 57 + 36 + 36 + `⚑ Escalated` 84 = 213 px)
-    // stays one 48 px line at 390 and wraps to 85 px at 320.
+    // Each group is capped at the row's width (`min-w-0 max-w-full`), so even at
+    // 320 px a `Handled · <outcome>` status truncates inside its own member rather
+    // than pushing its group past the edge (`StatusMember`).
     //
     // The pane is not the window on the desktop either. The detail pane is never
     // narrower than 472 px (`InboxDetailPane`'s `minSize`), which is a 1280 px
@@ -428,12 +438,11 @@ export function InboxCaseToolbar({
     // 57 + 226 + 108 + 95 = 486 px, so the status must not be the member that
     // is squeezed to its dot: the `inbox-triage` journey has to see `Open`.
     // Three rules hold it at that floor: this section is the `@container` the
-    // Priority control sizes itself by (below 32rem Medium, Low and Not set are the
-    // 36 px glyph square, and Urgent and High keep their word without the chevron
-    // or the tag); the owner's name gives next (`md:flex-1`, in
+    // Priority control sizes itself by (from `md`, below 32rem, Medium, Low and Not
+    // set are a glyph square, and Urgent and High keep their word without the
+    // chevron or the tag); the owner's name gives next (`md:flex-1`, in
     // `inbox-owner-control.tsx`); and only then does the status truncate. With
-    // Priority beside them the reply-due detail takes the second line at the floor,
-    // as it does on a 320 px phone.
+    // Priority beside them the reply-due detail takes the second line at the floor.
     //
     // With no scroll container there is no hidden scrollbar, no
     // `overscroll-x-contain` (a flick past the row's end would chain to the
@@ -444,43 +453,38 @@ export function InboxCaseToolbar({
       aria-label="Case status"
       className="@container flex min-h-12 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-5 py-1 max-md:min-h-11 max-md:px-4 max-md:py-0.5 lg:px-6"
     >
-      {/* `min-w-0 max-w-full`: the group may be no wider than the row, and a
-          flex item's automatic minimum (its min-content width) would
-          otherwise hold it at full width and overflow the pane. */}
-      <ButtonGroup className={cn('min-w-0 max-w-full', CASE_GROUP_CLASS)}>
-        <StatusMember
-          item={item}
-          feedbackHandling={feedbackHandling}
-          isPending={isPending}
-          onReopen={onReopen}
-        />
-        <InboxOwnerControl
-          assignedTo={item.assignedTo}
-          sourceType={item.sourceType}
-          assignmentOptions={assignmentOptions}
-          currentUser={currentUser}
-          isPending={isPending}
-          onAssign={onAssign}
-        />
-        <InboxPriorityControl
-          item={item}
-          suggestion={prioritySuggestion}
-          assignmentOptions={assignmentOptions}
-          currentUser={currentUser}
-          isPending={isPending}
-          onSetPriority={onSetPriority}
-          menuRef={priorityMenu}
-          now={now}
-        />
-        <InboxDetailManagerActions
-          sourceType={item.sourceType}
-          isEscalationActive={isEscalationActive}
-          isPending={isPending}
-          onEscalate={onEscalate}
-          onResolveEscalation={onResolveEscalation}
-        />
-      </ButtonGroup>
-      {target !== null && <ReplyDueDetail target={target} now={now} />}
+      {/* No box of its own: what it holds are the row's flex items, and stories find
+          every control by this element, whether there are one or two groups. */}
+      <div data-case-controls="" className="contents">
+        <ButtonGroup className={cn('min-w-0 max-w-full', CASE_GROUP_CLASS)}>
+          <StatusMember
+            item={item}
+            feedbackHandling={feedbackHandling}
+            isPending={isPending}
+            onReopen={onReopen}
+          />
+          <InboxOwnerControl
+            assignedTo={item.assignedTo}
+            sourceType={item.sourceType}
+            assignmentOptions={assignmentOptions}
+            currentUser={currentUser}
+            isPending={isPending}
+            onAssign={onAssign}
+          />
+          {!isPhone && signals}
+        </ButtonGroup>
+        {isPhone && replyDue}
+        {isPhone && (
+          // `empty:hidden`: a viewer without these commands may have nothing here,
+          // and an empty flex item would still take the row's gap.
+          <ButtonGroup
+            className={cn('min-w-0 max-w-full empty:hidden', CASE_GROUP_CLASS)}
+          >
+            {signals}
+          </ButtonGroup>
+        )}
+      </div>
+      {!isPhone && replyDue}
     </section>
   )
 }

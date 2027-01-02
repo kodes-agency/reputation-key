@@ -4,9 +4,10 @@
 // row-open interactions. Items use distinct reviewer names so per-row
 // aria-labels are unambiguous.
 import type { Decorator, Meta, StoryObj } from '@storybook/react'
-import { expect, fn, userEvent, within } from 'storybook/test'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { playInThemes } from '../../../../../.storybook/play-in-themes'
 import { InboxList } from './inbox-list'
+import { InboxListSkeleton } from './page/inbox-list-states'
 import type { InboxItem } from '#/contexts/reputation/public-api'
 
 // Minimal local factory — distinct names/snippets so getBy* queries are unique.
@@ -102,6 +103,11 @@ const meta: Meta<typeof InboxList> = {
 }
 export default meta
 type Story = StoryObj<typeof InboxList>
+
+const identityOf = (row: HTMLElement) =>
+  row.querySelector<HTMLElement>('[data-inbox-row-identity]')!
+const dateOf = (row: HTMLElement) => row.querySelector<HTMLElement>('time')!
+const middleOf = (box: DOMRect) => (box.top + box.bottom) / 2
 
 const baseArgs = {
   items,
@@ -256,6 +262,13 @@ export const AssignedOwnerIsDescribed: Story = {
       name: 'Open review from Assigned Reviewer',
     })
     expect(row).toHaveAccessibleDescription('Assigned to Ada Owner')
+    // The owner stands left of the date, and both on the guest's line.
+    const owner = within(row).getByTitle('Ada Owner').getBoundingClientRect()
+    const date = dateOf(row).getBoundingClientRect()
+    expect(owner.width).toBe(18)
+    expect(owner.right).toBeLessThan(date.left)
+    expect(middleOf(owner)).toBe(middleOf(identityOf(row).getBoundingClientRect()))
+    expect(middleOf(date)).toBe(middleOf(owner))
   },
 }
 
@@ -325,24 +338,51 @@ export const OpenRow: Story = {
 }
 
 // ─── 390 px ──────────────────────────────────────────────────────────────────
-// `mobileStaff` really is a 390 px window in this runner, but Tailwind is not
-// compiled, so nothing here asserts a rectangle: the row's text start (x = 16),
-// the 78 px height and the property's 40% cap are the Playwright metrics'.
-// These mount the phone states those metrics read, and pin the content.
 // Fullscreen, so the list spans the window as it does on the page: a centered
-// story shrink-wraps the rows, so x = 16 could not be read off them.
-const PHONE = {
+// story shrink-wraps the rows, and their edges could not be read.
+const onAPhone = (defaultViewport: 'mobileStaff' | 'mobileNarrow') => ({
   layout: 'fullscreen',
-  viewport: { defaultViewport: 'mobileStaff' },
-} as const
+  viewport: { defaultViewport },
+})
+const PHONE = onAPhone('mobileStaff')
+
+/** The height of a roomy row by its lines of text, the line under the row included. */
+const ROW_HEIGHT = { one: 65, two: 83 } as const
+
+/** A roomy row on a phone: the text runs from gutter to gutter, the date on one line. */
+function expectPhoneRow(
+  canvasElement: HTMLElement,
+  guest: string,
+  words: string,
+  lines: keyof typeof ROW_HEIGHT,
+) {
+  const open = within(canvasElement).getByRole('button', {
+    name: `Open review from ${guest}`,
+  })
+  const row = open.closest('[data-inbox-list-row]')!
+  expect(row.getBoundingClientRect().height).toBe(ROW_HEIGHT[lines])
+  const text = within(open).getByText(words).getBoundingClientRect()
+  expect(text.left).toBe(16)
+  expect(text.width).toBe(window.innerWidth - 32)
+  const date = dateOf(open).getBoundingClientRect()
+  expect(date.right).toBe(window.innerWidth - 16)
+  expect(date.height).toBe(16)
+  const name = identityOf(open).getBoundingClientRect()
+  expect(name.left).toBe(16)
+  expect(middleOf(date)).toBe(middleOf(name))
+}
 
 const REVIEWER_AT_SPA = 'Bartholomew Featherstone'
+const ONE_LINE = 'Great service, highly recommend!'
+const TWO_LINES =
+  'The room was quiet and the bed was good, but breakfast had ended before we came down and nobody at the desk could tell us where else to go that early.'
 
 const longNameItem = makeItem({
   id: 'rev-long',
   sourceType: 'review',
   reviewerName: 'Bartholomew Featherstonehaugh-Smythe',
   propertyName: 'The Grand Riverside Hotel and Spa',
+  snippet: TWO_LINES,
 })
 
 // A short property name must remain distinguishable from the longer one ending in “Spa”.
@@ -351,13 +391,43 @@ const shortPropertyItem = makeItem({
   sourceType: 'review',
   reviewerName: REVIEWER_AT_SPA,
   propertyName: 'Spa',
+  snippet: ONE_LINE,
 })
 
-// The guest names the row. Its property is a separate line and the row's description.
+// The fullest line: a badge, a rating, an owner, a date with its year and a long property.
+const fullLineItem = makeItem({
+  id: 'fb-full-line',
+  sourceType: 'feedback',
+  reviewerName: 'Guest feedback',
+  rating: 2,
+  assignedTo: 'owner-1',
+  propertyName: 'Acme Hotel and Conference Center at the Old Harbor Waterfront',
+  snippet: ONE_LINE,
+})
+
+/** The property stands between the guest's part, its rating whole, and the date. */
+function expectPropertiesApart(canvasElement: HTMLElement) {
+  for (const row of within(canvasElement).getAllByRole('listitem')) {
+    const identity = identityOf(row)
+    const property = row.querySelector('[id^="inbox-property-"]')!.getBoundingClientRect()
+    const rating = within(identity).getByText(/^\d$/).getBoundingClientRect()
+    expect(middleOf(property)).toBe(middleOf(identity.getBoundingClientRect()))
+    expect(property.left).toBeGreaterThanOrEqual(rating.right + 8)
+    expect(property.left).toBeGreaterThanOrEqual(
+      identity.getBoundingClientRect().right + 8,
+    )
+    expect(property.right).toBeLessThanOrEqual(
+      dateOf(row).getBoundingClientRect().left - 8,
+    )
+  }
+}
+
+// The guest names the row. Its property follows on the same line and describes the row.
 export const AllPropertiesPhone: Story = {
   args: {
     ...baseArgs,
-    items: [longNameItem, shortPropertyItem, ...items],
+    items: [longNameItem, shortPropertyItem, fullLineItem, ...items],
+    assignmentOptions: [{ userId: 'owner-1', name: 'Ada Owner' }],
     allProperties: true,
   },
   parameters: PHONE,
@@ -372,17 +442,53 @@ export const AllPropertiesPhone: Story = {
     expect(within(spaRow).getByText('Spa')).toBeVisible()
     expect(spaRow).toHaveAccessibleDescription('Spa')
     expect(canvas.getByText(/Beachside Resort/)).toBeVisible()
+    expectPhoneRow(canvasElement, longNameItem.reviewerName!, TWO_LINES, 'two')
+    expectPhoneRow(canvasElement, REVIEWER_AT_SPA, ONE_LINE, 'one')
+    expectPropertiesApart(canvasElement)
   },
+}
+
+export const AllPropertiesNarrowPhone: Story = {
+  ...AllPropertiesPhone,
+  parameters: onAPhone('mobileNarrow'),
+}
+
+// The checkbox column takes its width from the same line.
+export const AllPropertiesSelectingNarrowPhone: Story = {
+  ...AllPropertiesNarrowPhone,
+  args: { ...AllPropertiesPhone.args, selectionMode: true },
+  play: async ({ canvasElement }) => expectPropertiesApart(canvasElement),
 }
 
 // A property name only shows when the list spans properties.
 export const SingleProperty: Story = {
-  args: { ...baseArgs, items: [longNameItem], allProperties: false },
+  args: {
+    ...baseArgs,
+    items: [longNameItem, shortPropertyItem],
+    allProperties: false,
+  },
   parameters: PHONE,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     expect(canvas.getByText('Bartholomew Featherstonehaugh-Smythe')).toBeVisible()
     expect(canvas.queryByText(/The Grand Riverside/)).toBeNull()
+    expectPhoneRow(canvasElement, longNameItem.reviewerName!, TWO_LINES, 'two')
+    expectPhoneRow(canvasElement, REVIEWER_AT_SPA, ONE_LINE, 'one')
+  },
+}
+
+// A row on its way is as high as one with a single line of text, so a list of
+// those does not move when it arrives.
+export const LoadingRowsPhone: Story = {
+  args: baseArgs,
+  parameters: PHONE,
+  render: () => <InboxListSkeleton />,
+  play: async ({ canvasElement }) => {
+    const rows = [...canvasElement.firstElementChild!.children]
+    expect(rows).toHaveLength(8)
+    for (const row of rows) {
+      expect(row.getBoundingClientRect().height).toBe(ROW_HEIGHT.one)
+    }
   },
 }
 
@@ -430,6 +536,60 @@ const UrgentPane: Decorator = (Story) => (
     <Story />
   </div>
 )
+
+/**
+ * On a computer a row's own checkbox lies over its star until it is used. Neither it,
+ * nor opening a row, nor its new mark moves the text, and the checkbox opens nothing.
+ */
+const selectsOverTheStar: NonNullable<Story['play']> = async ({
+  args,
+  canvasElement,
+}) => {
+  const canvas = within(canvasElement)
+  const rows = canvas.getAllByRole('listitem')
+  for (const row of rows) {
+    const edge = row.getBoundingClientRect().left + 16
+    const star = row.querySelector('.lucide-star')!.getBoundingClientRect()
+    expect(identityOf(row).getBoundingClientRect().left).toBe(edge)
+    const checkbox = within(row).getByRole('checkbox')
+    const box = checkbox.getBoundingClientRect()
+    expect(box.left).toBe(edge)
+    expect(box.right).toBeGreaterThanOrEqual(star.right)
+    expect(Math.abs(middleOf(box) - middleOf(star))).toBeLessThanOrEqual(1)
+  }
+
+  const [first] = rows
+  const checkbox = within(first!).getByRole('checkbox')
+  within(first!).getByRole('button').focus()
+  await waitFor(() => expect(getComputedStyle(checkbox).opacity).toBe('1'))
+  await userEvent.click(checkbox)
+  expect(args.onToggleSelect).toHaveBeenCalledWith('rev-1')
+  expect(args.onRowClick).not.toHaveBeenCalled()
+}
+
+const reviewItems = items.filter((item) => item.sourceType === 'review')
+
+export const SelectOverTheStar: Story = {
+  args: {
+    ...baseArgs,
+    items: reviewItems,
+    activeItemId: 'rev-2',
+    viewedUpTo: new Date('2024-12-31'),
+  },
+  decorators: [UrgentPane],
+  parameters: URGENT_PANE,
+  play: selectsOverTheStar,
+}
+
+export const SelectOverTheStarCompact: Story = {
+  ...SelectOverTheStar,
+  args: { ...SelectOverTheStar.args, compactRows: true },
+}
+
+export const SelectOverTheStarCompactAllProperties: Story = {
+  ...SelectOverTheStar,
+  args: { ...SelectOverTheStar.args, compactRows: true, allProperties: true },
+}
 
 const urgentItems: ReadonlyArray<InboxItem> = [
   makeItem({
@@ -556,7 +716,7 @@ export const UrgentRowsSelectingPhone: Story = {
 
 // ─── Priority (ADR 0071) ─────────────────────────────────────────────────────
 // The row prints the EFFECTIVE level: a person's, else the review signals'
-// suggestion. High is the word in the page ink with the three-bar glyph and no
+// suggestion. High priority is in the page ink with the three-bar glyph and no
 // tint; Medium and Low are silent; a manager's Low takes the red off a review
 // the signals call Urgent, and a manager's Urgent tints private feedback, which
 // is never analysed. The list does not tell set from suggested; the toolbar does.
@@ -602,10 +762,12 @@ export const PriorityRows: Story = {
   parameters: URGENT_PANE,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const high = canvas.getByText('High ·')
+    const high = canvas.getByText('High priority ·')
     expect(high.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
     expect(
-      canvas.getByRole('button', { name: 'Open review from Suggested Reviewer, High' }),
+      canvas.getByRole('button', {
+        name: 'Open review from Suggested Reviewer, High priority',
+      }),
     ).toBeVisible()
     expect(
       canvas.getByRole('button', { name: 'Open review from Downgraded Reviewer' }),

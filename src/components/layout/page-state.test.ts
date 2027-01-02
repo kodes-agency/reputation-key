@@ -133,7 +133,7 @@ describe('a loading state', () => {
     const html = render({ kind: 'loading', title: 'Inbox', shape: 'inbox' })
     expect(html).toContain('@container')
     expect(html).toContain('@min-[1022px]:flex')
-    expect(html).toContain('h-[78px]')
+    expect(html.match(/data-inbox-row-placeholder/g)).toHaveLength(8)
   })
 })
 

@@ -9,6 +9,7 @@ interface InboxDetailPanelProps {
   selectedItem: InboxItem
   detailState: DetailState
   onClose: () => void
+  showPropertyName: boolean
 }
 
 /**
@@ -22,6 +23,7 @@ export function InboxDetailPanel({
   selectedItem,
   detailState,
   onClose,
+  showPropertyName,
 }: InboxDetailPanelProps) {
   const currentItem = detailState.currentItem ?? selectedItem
   return (
@@ -29,6 +31,7 @@ export function InboxDetailPanel({
       {currentItem && (
         <InboxDetailHeader
           item={currentItem}
+          showPropertyName={showPropertyName}
           detail={detailState.detail}
           googleCheck={detailState.googleCheck}
           onClose={onClose}
