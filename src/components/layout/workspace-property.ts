@@ -8,6 +8,11 @@ import {
   type AppLocation,
 } from './shell-continuity'
 
+/** The page that lists every settings page. */
+export function isSettingsList(pathname: string) {
+  return /^\/settings\/?$/u.test(pathname)
+}
+
 // The selection in the shell is display context only. A remembered property
 // cannot grant access, alter the account URL or change a server function's scope.
 export function workspaceProperty<T extends { id: string }>(
@@ -31,6 +36,9 @@ export function workspaceProperty<T extends { id: string }>(
     return undefined
   const previous = propertyIdFromLocation(selection?.pathname, selection?.search)
   if (selection && isOrganisationView(selection.pathname, previous)) return undefined
+  // The list opened from an archived property's settings page keeps naming it.
+  const archived = isSettingsList(pathname) && removed.find((p) => p.id === previous)
+  if (archived) return archived
   if (properties.length === 1) return properties[0]
   return properties.find((p) => p.id === previous)
 }

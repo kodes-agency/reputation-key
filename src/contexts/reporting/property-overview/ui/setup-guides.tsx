@@ -155,7 +155,7 @@ export function SetupGuides({
                   <SectionTitle>All set up</SectionTitle>
                   <Button asChild variant="outline">
                     <Link to="/properties/$propertyId" params={{ propertyId }}>
-                      Open daily brief
+                      Open Overview
                     </Link>
                   </Button>
                 </section>

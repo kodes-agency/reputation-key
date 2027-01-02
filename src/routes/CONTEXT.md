@@ -76,9 +76,13 @@ the request next to the viewport hint and applied from the first paint.
 Managers keep the same sidebar through personal and property Settings. The
 shell remembers the selected property and the return address separately for
 the current user and organization. Opening Settings or Restore from Properties
-keeps the list's tab, filters and sort for Back to app. With one accessible
+keeps the list's tab, filters and sort for Back to app. "Back to app" is drawn
+from `md`; on a phone one leaves Settings by the bottom bar or the menu. With one accessible
 property, account pages keep its navigation links even on a direct load. An
 explicit All properties choice or a property named in the URL takes precedence.
+`/settings` lists the settings pages for a manager and redirects other roles to
+Profile. It names the remembered property, also an archived one; with several
+properties and nothing remembered it shows the two account groups only.
 The directory at `/settings/members` always shows the whole organization.
 Server functions and route guards continue to take their scope from the URL.
 
@@ -103,6 +107,8 @@ not-found states draw it, so a page does not lose its title, breadcrumbs or widt
 while it loads or fails. A route inside a page that already has a header
 (a Property settings section) names nothing: the layout's header names the section
 that is open, so the title and the end of the breadcrumb are the section.
+`title` and `under` also give the phone top bar its name and its back arrow; a
+Property settings section takes its name from its path.
 
 A page the signed-in person cannot use is answered in the shell, not by a
 redirect: throw `roleUnavailable(title, back)` for a role (`back` names a place:

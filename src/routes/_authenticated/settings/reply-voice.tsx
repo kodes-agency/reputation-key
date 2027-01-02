@@ -28,7 +28,9 @@ function accountVoiceQuery(scope: TenantScope) {
 }
 
 export const Route = createFileRoute('/_authenticated/settings/reply-voice')({
-  staticData: { page: { title: 'Reply voice', tier: 'narrow', under: 'settings' } },
+  staticData: {
+    page: { title: 'Reply voice', tier: 'narrow', under: 'settings', headerLines: 0 },
+  },
   beforeLoad: ({ context }) => {
     if (!can(context.role, 'reply_library.manage'))
       throw roleUnavailable('Reply voice', 'profile')

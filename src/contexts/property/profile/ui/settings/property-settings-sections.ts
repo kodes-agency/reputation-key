@@ -8,7 +8,6 @@ export type PropertySettingsSectionKey =
   | 'google'
   | 'replies'
   | 'ai'
-  | 'people'
   | 'targets'
   | 'danger'
 
@@ -55,15 +54,9 @@ export const PROPERTY_SETTINGS_SECTIONS: ReadonlyArray<PropertySettingsSection> 
       description: 'AI features, data use and analysis progress',
       // Anyone who drafts with AI can read whether it is on; `ai.manage`, an
       // AccountAdmin's alone, is what lets the page change it. The route guards
-      // itself with the same two (settings/ai.tsx), without importing this module,
-      // which would put it in the first-paint bundle.
+      // itself with the same two (settings/ai.tsx). The shell reads these labels for
+      // the phone bar.
       anyOf: ['ai.manage', 'ai.reply.generate'],
-    },
-    {
-      key: 'people',
-      label: 'Team',
-      description: 'Managers, staff and review alerts',
-      anyOf: ['member.list', 'staff.read'],
     },
     {
       key: 'targets',

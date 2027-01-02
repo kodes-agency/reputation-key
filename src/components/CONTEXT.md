@@ -110,14 +110,17 @@ and actions supply server state.
   breakpoint, so an open sidebar or a preview pane counts: put the nav and its
   content in a `SectionNavLayout` (`frame="rail"` for a full-bleed workspace,
   `"inline"` for a page's own content), which declares the container the nav waits
-  for. The current row wears the sidebar's accent-muted fill, hover and keyboard
+  for, or `"list"` on a `SectionNav` alone for a plain list with headings and no
+  strip, as the settings list at `/settings` is. The current row wears the sidebar's accent-muted fill, hover and keyboard
   focus are shared (`focus-ring`), and rows take the touch token; no nav draws its
   own active fill or its own ring. A group that must stay apart (Danger zone) is a
   group of its own, never an offset that depends on which section is open. The Inbox
   queue rail and the phone's queue sheet keep their own composition (buttons that
   change a filter, grouped under the Reviews and Private feedback headings) but wear
   the same fill (from `aria-current`), the same ring and `NavCount`, the shared
-  trailing figure. The sidebar drawer on a phone closes when a
+  trailing figure. On a phone a settings page draws no strip and no
+  "Back to app": one moves between settings pages through the list at `/settings`.
+  The sidebar drawer on a phone closes when a
   link in it is chosen and its rows are the touch height.
   A page's sibling views are underline tabs, drawn from one recipe
   (`tabs-line-styles.ts`): `LinkTabs` / `LinkTab` when each view is a route or a
@@ -242,6 +245,13 @@ and actions supply server state.
   pages. A Property's settings page names the section that is open, as an account
   settings page does: its header title and the end of its breadcrumb are the section
   (`propertySettingsHeader`), under "Settings", which links back to the hub.
+  The list at `/settings` (This property, Only you, All properties) is what the
+  phone's Settings entry and back arrows open; `/properties/:id/settings` redirects
+  to a section at every width.
+  Below md, inside the manager shell, `PageHeader` keeps the `h1` for screen readers
+  and does not draw it, because the top bar names the page; `titleOnPhone` draws it
+  where it says more than the bar (the name of a goal or group, the question of a
+  step).
 
 - `forms/` contains shared TanStack Form fields, submission, and error UI. A
   settings group that saves on a button ends in one `FormActions` row, whatever
@@ -499,11 +509,11 @@ An ordinary action in the same file still uses `Button` or `IconButton`.
 | Family | Import | Use it for | Variants | Differs on purpose | Guard |
 | --- | --- | --- | --- | --- | --- |
 | Wizard progress | `ProgressSteps` from `#/components/ui/progress-steps` | A passive ordered list with one current step, completed ticks and numbered indicators; titles and descriptions stay available to assistive technology and become visible at `lg` | | The setup wizard owns its mobile caption and keeps its screen mounted across step changes | `src/components/features/property-setup/setup-wizard.test.ts`; wizard interaction stories |
-| Page header and title | `PageHeader` from `#/components/layout/page-header`<br>`trailCrumbs` from `#/components/layout/page-identity`<br>`NAV_LABEL` from `#/components/layout/nav-labels` | The title, breadcrumbs, state line, purpose and actions of every page, and its one `h1`. A trail is `trailCrumbs`, the places named as the sidebar names them | `breadcrumbs`, `meta` (where you are, what state it is in), `description` (one sentence of purpose, never a count, a name or a status), `actions` (primary controls and their captions); `titleAside` (a short explanation beside the title); the tab title comes from the route's `staticData.page` | The Inbox list header, the Portal workspace header and an `AuthCard` title are compact `h1`s of surfaces that own their frame; two pages print a dynamic `description` and say why | Review |
-| Back control | `BackLink`, `BackButton` from `#/components/ui/back-link`<br>`BackIconButton` from `#/components/ui/back-icon-button` | The way back where there is no breadcrumb trail: a surface with no room for one, and a step that returns to the step before. A ghost small Button with the one arrow, `Back to <place>` | `BackLink` for an address, `BackButton` for a step or a view; `iconBelow` (the arrow alone on a narrow row), `flush` (the arrow on the content edge) | The Inbox detail pane has no room for words: it is the arrow alone, `BackIconButton`; the settings sidebar keeps its "Back to app" row, a menu item | Review |
-| Top bar, account menu, theme | `AppTopBar` from `#/components/layout/app-top-bar`<br>`ThemeModeControl` from `#/components/layout/theme-mode-control` | The signed-in chrome; Light by default, with saved Light / Dark / System choices shared by the account menu and Preferences | | The public Header and Footer keep the public chrome; the approved personal-Portal staff surface has its own Property/account bar in `src/contexts/identity/staff/ui/home/staff-home.tsx`, without manager navigation or notifications | Review (`layout/theme-mode-control.test.ts` covers the control) |
-| Page gutter and width | `PageShell`, `FullBleedFrame` from `#/components/layout/page-shell`<br>`isFullBleedRoute` from `#/components/layout/full-bleed-route` | `<main>` owns the gutter and the document scrolls padded pages; the sticky top bar and page elements share `--app-top-bar-height`. A page picks a width `tier`; a surface that owns its pane scroll asks `isFullBleedRoute` and takes the gutter back from `FullBleedFrame` | `tier`: `dashboard` 1200, `standard` 1024 (lists, management), `narrow` 768 (forms, settings) | The Inbox, property Reviews and the Portal workspace are full-bleed | `layout/page-shell.test.ts`, `layout/full-bleed-route.test.ts` |
-| Sidebar | `Sidebar` from `#/components/ui/sidebar` | The app and settings sidebars, one collapse mode (the icon rail) | | Managers keep the same sidebar. WorkspaceSettingsNav groups property, Only you and All properties links. Other roles use SettingsSidebar. | `ui/sidebar.test.ts` |
+| Page header and title | `PageHeader` from `#/components/layout/page-header`<br>`trailCrumbs` from `#/components/layout/page-identity`<br>`NAV_LABEL` from `#/components/layout/nav-labels` | The title, breadcrumbs, state line, purpose and actions of every page, and its one `h1`. A trail is `trailCrumbs`, the places named as the sidebar names them | `breadcrumbs`, `meta` (where you are, what state it is in), `description` (one sentence of purpose, never a count, a name or a status), `actions` (primary controls and their captions); `titleAside` (a short explanation beside the title), `titleOnPhone` (draw the title below md, where it says more than the top bar); the tab title comes from the route's `staticData.page` | The Inbox list header, the Portal workspace header and an `AuthCard` title are compact `h1`s of surfaces that own their frame; two pages print a dynamic `description` and say why | Review |
+| Back control | `BackLink`, `BackButton` from `#/components/ui/back-link`<br>`BackIconButton` from `#/components/ui/back-icon-button` | The way back where there is no breadcrumb trail: a surface with no room for one, the top bar on a phone, and a step that returns to the step before. A ghost small Button with the one arrow, `Back to <place>` | `BackLink` for an address, `BackButton` for a step or a view; `iconBelow` (the arrow alone on a narrow row), `flush` (the arrow on the content edge) | The Inbox detail pane has no room for words: it is the arrow alone, `BackIconButton`; the settings sidebar keeps its "Back to app" row, a menu item | Review |
+| Top bar, account menu, theme | `AppTopBar` from `#/components/layout/app-top-bar`<br>`ThemeModeControl` from `#/components/layout/theme-mode-control` | The signed-in chrome; Light by default, with saved Light / Dark / System choices shared by the account menu and Preferences. On a phone the top bar is the heading of the page: back arrow, page name, and the property name or, on an account page, its group | | The public Header and Footer keep the public chrome; the approved personal-Portal staff surface has its own Property/account bar in `src/contexts/identity/staff/ui/home/staff-home.tsx`, without manager navigation or notifications | Review (`layout/theme-mode-control.test.ts` covers the control) |
+| Page gutter and width | `PageShell`, `FullBleedFrame` from `#/components/layout/page-shell`<br>`isFullBleedRoute` from `#/components/layout/full-bleed-route` | `<main>` owns the gutter and the document scrolls padded pages; the sticky top bar and page elements share `--app-top-bar-height`. A page picks a width `tier`; a surface that owns its pane scroll asks `isFullBleedRoute` and takes the gutter back from `FullBleedFrame` | `tier`: `dashboard` 1200, `standard` 1024 (lists, management), `narrow` 768 (forms, settings); `align="start"` keeps a narrow page on the left edge beside a menu, as both settings layouts do, with the page header in that content column | The Inbox, property Reviews and the Portal workspace are full-bleed | `layout/page-shell.test.ts`, `layout/full-bleed-route.test.ts` |
+| Sidebar | `Sidebar` from `#/components/ui/sidebar` | The app and settings sidebars, one collapse mode (the icon rail) | | Managers keep the same sidebar. WorkspaceSettingsNav groups property, Only you and All properties links. Other roles use SettingsSidebar. Team is reached from the main menu and is not a property settings section. On a phone the Settings entry opens the list at `/settings`. | `ui/sidebar.test.ts` |
 | Page state | `PageState` from `#/components/layout/page-state`<br>`RoutePending`, `RouteError`, `RouteNotFound` from `#/components/layout/route-page-state` | A page that is loading, failed, missing or unavailable, in the page's own title and tier. A loading page draws the shape of its content: the title and the header lines under it, then a body that holds the content's place. A route never writes its own | `kind`: `loading`, `error`, `notFound`, `unavailable`; a page's `staticData.page` may add `loading` (`scorecard` for a dashboard page, `list`, `cards` for anything else, `split`, `workspace` for a full-bleed surface, `inbox`) and `headerLines` (0, 1 or 2 lines under the title; 1 when left out) | `/unavailable` is only for an account with no workspace; a missing entity names itself through `RouteNotFound`. The workspace and Inbox shapes are whole surfaces: they draw their own header, tabs and panes with no `PageShell` or gutter around them | `src/shared/architecture/route-page-states.test.ts`, `src/shared/architecture/route-page-identities.test.ts`, `layout/page-state.test.ts` |
 | Region state | `EmptyState` from `#/components/ui/empty-state`<br>`RegionError` from `#/components/ui/region-error` | A region with nothing to show, nothing that matches or a failed read, with "Try again" | `size`: `default`, `compact`; `tone`: `neutral`, `error` | A dashed box is kept for a drop zone, a private-note cue, a chart line and a chip | `ui/region-states.test.ts` |
 | Document title | `pageHead` from `#/components/layout/page-identity` | The tab title `<Page> \| Reputation Key`, named once on the route | `staticData.page`: `title`, `tier`, `under` | | Review (`layout/page-identity.test.ts` and `layout/page-head.test.ts` cover the rules) |
@@ -513,7 +523,7 @@ An ordinary action in the same file still uses `Button` or `IconButton`.
 <!-- prettier-ignore -->
 | Family | Import | Use it for | Variants | Differs on purpose | Guard |
 | --- | --- | --- | --- | --- | --- |
-| Section navigation | `SectionNav` from `#/components/ui/section-nav`<br>`SectionNavLayout` from `#/components/ui/section-nav-layout` | The sections of one place (Property settings, the Portal editor's parts) | Items with icon, summary, count and group; a strip that becomes a list by container width | The Inbox queue rail and the phone's queue sheet keep their own composition, with the same fill, ring and `NavCount` | `ui/section-nav-styles.test.ts`, `ui/nav-contrast.test.ts` |
+| Section navigation | `SectionNav` from `#/components/ui/section-nav`<br>`SectionNavLayout` from `#/components/ui/section-nav-layout` | The sections of one place (Property settings, the Portal editor's parts) | Items with icon, summary, count and group; a strip that becomes a list by container width, or `frame="list"`, a plain list with headings, a chevron per row and no strip (the settings list) | The Inbox queue rail and the phone's queue sheet keep their own composition, with the same fill, ring and `NavCount` | `ui/section-nav-styles.test.ts`, `ui/nav-contrast.test.ts` |
 | Navigation link | `NavLink` from `#/components/ui/nav-link` | Any link that says where you are: it sets `aria-current` once, from the `current` the nav passes | | | Review |
 | Page views | `LinkTabs`, `LinkTab` from `#/components/ui/link-tabs`<br>`Tabs`, `TabCount` from `#/components/ui/tabs` | Sibling views of one page (a route or a search value): underline tabs | `Tabs variant="line"` for views that swap a panel; the pill `Tabs` only for a mode inside a component | `LinkTabs` is a navigation landmark of links, an in-page `Tabs` is a tablist | Review |
 | Value choice and range | `SegmentedControl` from `#/components/ui/segmented-control`<br>`RangeControl` from `#/components/ui/range-control` | A short, always-answered choice (a radio group); a time range, worded from `RANGE_PRESET_LABELS` in `#/shared/dashboard/dashboard-range` | `RangeControl pendingValue` puts a spinner on the segment that was tapped while its range loads, and `value` keeps naming the range on screen | The Portal Results page binds `PeriodControl` with `PORTAL_RESULTS_PROFILE` (`reporting/domain/portal-results-windows.ts`, `?period=&compare=` carried by the Portal workspace route); the Portals overview strip keeps a `RangeControl` over the same four presets with its own remembered choice. `PeriodControl` (`#/components/ui/period-control`, with `period-control-words` and `period-control-sheets`) composes `RangeControl` and `MonthPicker` with a Compare `Switch` (off by default) and, once it is on, a compare Select: presets 7 days, 28 days, 3 months and 6 months, "Pick a month", and the comparison naming its exact dates, disabled with its reason (never hidden) when it is out of reach; off, the line under the control shows only the period's dates; below `md` two pickers that show the dates and open sheets, and a `pending` prop that keeps naming the shown period and spins on the control that was used. A page passes `throughLocalDate` and a `PeriodProfile` (`#/shared/domain/period/period-profile`: where windows end, look-back months, whether last year can exist, default comparison, the reasons); the Property Google page binds it as `GooglePerformancePeriodControl` with `GOOGLE_PERIOD_PROFILE`. The URL is `?period=&compare=` (`createPeriodSearch`, `#/shared/dashboard/period-search`). It is the page's one period control, not a second range picker | `ui/range-control.test.ts`, `ui/period-control.test.ts`, `performance/ui/google-performance-period-control.test.ts` |
@@ -729,7 +739,12 @@ else: no count, no name, no status, no filler such as "Monthly Goal Program") an
 draws none. A dynamic `description` is wrong; the two pages
 that print one say why.
 
-A page goes up through its breadcrumbs, and there is no back link above them.
+From md a page goes up through its breadcrumbs, and there is no back link above
+them. Below md there is no trail: the top bar holds the page name, the property name
+under it and, on a page that has a parent, one back arrow (`phoneBack`,
+`layout/page-identity.ts`) to Settings, Portals, Goals or Properties. The arrow
+stands where the sidebar button is on other pages. The header's meta, description and
+actions stay in the content.
 `trailCrumbs(under, where, current)` (`layout/page-identity.ts`) is the one place a
 trail is spelled: every crumb above the page links, the Property's included (to its
 Overview, on Overview too), a loaded page and its fallback draw the same trail, and a
@@ -756,7 +771,9 @@ a list the person scrolls a long way, with the header's copy hidden below `sm`, 
 everywhere else it stays in the header. Where a word means another scope in another
 nav, the label carries the scope: a Property's settings sections are Property
 profile, Google connection and AI features. The account has a Profile and an AI
-overview. Team opens the property directory for managers, staff and review alerts.
+overview. Team opens the property directory for managers, staff and review alerts;
+it is reached from the main menu and is not a property settings section. On a phone
+the Settings entry opens the list of settings pages at `/settings`.
 The page finder and the primary sidebar use the same permission and capability
 checks in `managerGroups` (`layout/manager-nav-items.tsx`).
 

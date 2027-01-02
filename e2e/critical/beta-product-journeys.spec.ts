@@ -1873,9 +1873,7 @@ test.describe('Critical: beta-local-1 product journeys', () => {
     // be asserted here is now a property of the page rather than the link, and
     // the scorecard's caption states it, with whose rating it is (decision 16).
     await expect(page).toHaveURL(new RegExp(`/properties/${seed.p1PropertyId}$`))
-    await expect(
-      page.getByRole('heading', { name: 'Daily brief', level: 1 }),
-    ).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible()
     await expect(
       page.getByText(
         'Last 30 days against the 30 before (profile views: 28 against 28) · the rating is Google’s own.',

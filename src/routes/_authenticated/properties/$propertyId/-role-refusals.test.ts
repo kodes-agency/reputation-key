@@ -62,8 +62,8 @@ describe('role refusals answer in the shell with a way back', () => {
     expect(await refusal(AiRoute, 'PropertyManager')).toBeNull()
   })
 
-  // The route and the nav item are written apart (the nav module stays out of the
-  // first-paint bundle), so this holds them to the same answer for every role.
+  // The route and the nav item are written apart, so this holds them to the same
+  // answer for every role.
   it.each(['AccountAdmin', 'PropertyManager', 'Member'] as const)(
     'opens the Property AI page for %s exactly when the nav shows its section',
     async (role) => {

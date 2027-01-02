@@ -76,6 +76,16 @@ describe('BackLink', () => {
     expect(renderLink({ label: 'Portals' })).not.toContain('-ml-2')
   })
 
+  it('pulls the arrow alone to the content edge where its words are not drawn', () => {
+    const md = renderLink({ label: 'Portals', flush: true, iconBelow: 'md' })
+    const sm = renderLink({ label: 'Portals', flush: true, iconBelow: 'sm' })
+
+    expect(md).toContain('max-md:-ml-3.5')
+    expect(sm).toContain('max-sm:-ml-3.5')
+    expect(renderLink({ label: 'Portals', flush: true })).not.toContain('-ml-3.5')
+    expect(renderButton({ flush: true, iconBelow: 'sm' })).toContain('max-sm:-ml-3.5')
+  })
+
   it('is never announced as the current page, though the page it leaves is below its address', () => {
     // The router matches by prefix, so a link to the parent is "active" on every
     // page under it; a way back is not where the person is.

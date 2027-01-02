@@ -14,7 +14,7 @@ import { expectWrappedLinesWithoutADot } from '../../../.storybook/expect-dot-la
 import { AddActionLink } from '#/components/ui/add-action'
 import { StatusBadge } from '#/components/ui/status-badge'
 import { GOAL_STATUS } from '#/contexts/reporting/monthly-goals/ui/goal-status'
-import { PageHeader } from './page-header'
+import { PageHeader, PhoneBarContext } from './page-header'
 import { trailCrumbs } from './page-identity'
 
 const meta: Meta<typeof PageHeader> = {
@@ -129,4 +129,34 @@ export const PurposeOnly: Story = {
 export const IdentityAndTrailLight: Story = {
   ...IdentityAndTrail,
   parameters: { theme: 'light' },
+}
+
+/** On a phone under the shell's bar, which names the page: no trail and no second title. */
+export const UnderThePhoneBar: Story = {
+  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
+  args: {
+    title: 'Overview',
+    meta: [WHERE.propertyName],
+    breadcrumbs: trailCrumbs('property', WHERE, 'Overview'),
+    actions: <AddActionLink to="/properties/import-google">Add portal</AddActionLink>,
+  },
+  decorators: [
+    (Story) => (
+      <PhoneBarContext value>
+        <Story />
+      </PhoneBarContext>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(canvas.queryByRole('navigation', { name: 'breadcrumb' })).toBeNull()
+    const title = canvas.getByRole('heading', { level: 1, name: 'Overview' })
+    expect(title.getBoundingClientRect().width).toBe(1)
+    const metaLine = canvasElement.querySelector<HTMLElement>(
+      '[data-slot="page-header-meta"]',
+    )
+    expect(metaLine).toBeVisible()
+    expect(metaLine).toHaveTextContent(WHERE.propertyName)
+    expect(canvas.getByRole('link', { name: 'Add portal' })).toBeVisible()
+  },
 }

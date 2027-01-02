@@ -351,6 +351,7 @@ export function GuidedSetup({
       />
       <PageHeader
         title={pathName(task)}
+        titleOnPhone
         description={
           chosen.length > 3
             ? `${chosen.length} properties selected`

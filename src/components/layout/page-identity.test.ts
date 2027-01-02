@@ -11,6 +11,7 @@ import {
   headerLinesOf,
   loadingShapeOf,
   pageHead,
+  phoneBack,
   propertyNameInList,
   resolveCrumbs,
   trailCrumbs,
@@ -216,6 +217,37 @@ describe('trailCrumbs', () => {
       NAV_LABEL.propertySettings,
     ])
     expect(labels('settings')).toEqual([NAV_LABEL.settings])
+  })
+})
+
+describe('phoneBack', () => {
+  it.each(['/settings/profile', '/settings/members', '/properties/p1/settings/replies'])(
+    'goes from %s to the Settings list',
+    (pathname) => {
+      expect(phoneBack('settings', pathname, 'p1')).toEqual({
+        to: '/settings',
+        label: 'Back to settings',
+      })
+    },
+  )
+
+  it.each([
+    ['portals', '/properties/p1/portals', 'Back to portals'],
+    ['goals', '/properties/p1/goals', 'Back to goals'],
+    ['properties', '/properties', 'Back to properties'],
+  ] as const)('goes up from a page under %s', (under, to, label) => {
+    expect(phoneBack(under, '/properties/p1/here', 'p1')).toEqual({ to, label })
+  })
+
+  it('draws no arrow on a page opened from the main menu', () => {
+    expect(phoneBack('property', '/properties/p1/ratings', 'p1')).toBeNull()
+    expect(phoneBack(undefined, '/notifications', undefined)).toBeNull()
+    expect(phoneBack(undefined, '/settings', undefined)).toBeNull()
+    expect(phoneBack(undefined, '/settings/', undefined)).toBeNull()
+  })
+
+  it('draws no arrow where the place above has no address', () => {
+    expect(phoneBack('goals', '/here', undefined)).toBeNull()
   })
 })
 

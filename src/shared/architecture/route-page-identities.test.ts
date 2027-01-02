@@ -100,4 +100,18 @@ describe('the pages the routes name', () => {
     expect(settings.length).toBeGreaterThanOrEqual(8)
     expect(settings.filter(({ values }) => values.get('tier') !== 'narrow')).toEqual([])
   })
+
+  // A line held for a header that draws none moves the page up when it arrives.
+  it('holds no line under a title that stands alone', () => {
+    const titleOnly = [
+      'properties/$propertyId/people.tsx',
+      'properties/$propertyId/settings.tsx',
+      'settings/index.tsx',
+      'settings/reply-voice.tsx',
+    ].map((page) => join('src', 'routes', '_authenticated', page))
+    const held = PAGES.filter(({ file }) => titleOnly.includes(file)).map(
+      ({ file, values }) => [file, values.get('headerLines')],
+    )
+    expect(held.sort()).toEqual(titleOnly.map((file) => [file, 0]))
+  })
 })

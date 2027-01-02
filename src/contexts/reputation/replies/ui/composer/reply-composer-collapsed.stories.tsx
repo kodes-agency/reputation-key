@@ -23,7 +23,7 @@
 // every composed story (`dist/vitest-plugin/test-utils.js:51-71, 120`), reading
 // `parameters.viewport.defaultViewport` against `preview.tsx`'s own viewport
 // table. Probed in this runner on 2026-09-12: `mobileStaff` really is a
-// 390 x 844 window and `matchMedia('(max-width: 767px)')` really does match in
+// 390 x 844 window and `matchMedia('(width < 48rem)')` really does match in
 // it; a story with no viewport param is reset to 1200 x 900, so the width never
 // leaks between stories either. The `pinMobileBreakpoint` this file used to
 // install is therefore gone: `useIsMobile` is a `matchMedia` subscription and

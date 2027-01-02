@@ -6,6 +6,8 @@ import { useRef } from 'react'
 import { useFocusLeavesInert } from '#/components/hooks/use-focus-leaves-inert'
 import { PageShell } from '#/components/layout/page-shell'
 import { PageHeader } from '#/components/layout/page-header'
+import { NAV_LABEL } from '#/components/layout/nav-labels'
+import { trailCrumbs } from '#/components/layout/page-identity'
 import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
 import { BusyBar } from '#/components/ui/progress-bar'
 import { PeriodControl } from '#/components/ui/period-control'
@@ -92,7 +94,12 @@ export function PropertyRatingsPage({
   return (
     <PageShell tier="dashboard">
       <PageHeader
-        title="Ratings"
+        title={NAV_LABEL.ratings}
+        breadcrumbs={trailCrumbs(
+          'property',
+          { propertyId: property.id, propertyName: property.name },
+          NAV_LABEL.ratings,
+        )}
         meta={
           report
             ? [

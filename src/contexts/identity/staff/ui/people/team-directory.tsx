@@ -54,7 +54,7 @@ export function StaffDirectory({
         </p>
       </div>
       <p className="text-sm text-muted-foreground">
-        Open a property under Staff to see its team and change who gets review alerts.
+        Open a property to see its team and change who gets review alerts.
       </p>
       <div className="grid gap-x-6 md:grid-cols-2">
         {properties.map(({ id, name, members }) => (

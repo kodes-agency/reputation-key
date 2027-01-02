@@ -74,9 +74,9 @@ export const HeaderSaysWhatAGroupIs: Story = {
     await expect(
       canvas.getByRole('heading', { level: 1, name: 'Pool side' }),
     ).toBeInTheDocument()
-    // Meta says what it is and where; the description says what it is for.
+    // Meta says what it is and how many portals it has; the description says what it is for.
     await expect(canvas.getByText('Group')).toBeInTheDocument()
-    await expect(canvas.getByText('3 portals at Avela Resort')).toBeInTheDocument()
+    await expect(canvas.getByText('3 portals', { exact: true })).toBeInTheDocument()
     await expect(
       canvas.getByText('Shared results and goals for the portals in this group.'),
     ).toBeInTheDocument()
@@ -290,7 +290,7 @@ export const EmptyGroup: Story = {
     await expect(
       canvas.getByText('Nothing has happened to this group yet.'),
     ).toBeInTheDocument()
-    await expect(canvas.getByText('0 portals at Avela Resort')).toBeInTheDocument()
+    await expect(canvas.getByText('0 portals', { exact: true })).toBeInTheDocument()
   },
 }
 

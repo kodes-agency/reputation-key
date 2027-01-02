@@ -138,7 +138,7 @@ function WorkspaceBackPlaceholder() {
       aria-hidden="true"
       className={cn(
         buttonVariants({ variant: 'ghost', size: 'sm', iconBelow: 'sm' }),
-        'pointer-events-none -ml-2',
+        'pointer-events-none -ml-2 max-sm:-ml-3.5',
       )}
     >
       {/* An empty svg in the arrow's place, so the Button's svg spacing applies. */}

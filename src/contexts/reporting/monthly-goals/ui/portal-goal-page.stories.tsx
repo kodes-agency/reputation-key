@@ -22,6 +22,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { toast } from 'sonner'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { Button } from '#/components/ui/button'
+import { PhoneBarContext } from '#/components/layout/page-header'
 import { PortalGoalPage } from './portal-goal-page'
 import {
   PAGE_ACROSS_A_STOP,
@@ -253,6 +254,29 @@ export const Running: Story = {
   play: playInThemes(async ({ canvasElement }) =>
     expectRunning(within(canvasElement), canvasElement),
   ),
+}
+
+/** Under the shell's phone bar, which says "Monthly portal goal" itself. */
+export const UnderThePhoneBar: Story = {
+  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
+  decorators: [
+    (Story) => (
+      <PhoneBarContext value>
+        <Story />
+      </PhoneBarContext>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const title = canvas.getByRole('heading', { level: 1, name: 'Monthly portal goal' })
+    await expect(title.getBoundingClientRect().width).toBe(1)
+    await expect(
+      headerOf(canvasElement).getByText('Below pace', { exact: true }),
+    ).toBeVisible()
+    await expect(
+      headerOf(canvasElement).getByRole('button', { name: 'Change number' }),
+    ).toBeVisible()
+  },
 }
 
 export const Phone320: Story = {

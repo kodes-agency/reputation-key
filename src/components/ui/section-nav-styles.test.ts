@@ -9,11 +9,14 @@ import {
   type SectionNavSlot,
 } from './section-nav-styles'
 
-const LIST_FROM: Readonly<Record<SectionNavFrame, string>> = {
+/** The frames that turn from a strip into a list; `list` is only ever a list. */
+type StripFrame = Exclude<SectionNavFrame, 'list'>
+
+const LIST_FROM: Readonly<Record<StripFrame, string>> = {
   rail: '@7xl:',
   inline: '@3xl:',
 }
-const FRAMES = Object.keys(SECTION_NAV_STYLES) as ReadonlyArray<SectionNavFrame>
+const FRAMES: ReadonlyArray<StripFrame> = ['rail', 'inline']
 const SLOTS = Object.keys(SECTION_NAV_STYLES.rail) as ReadonlyArray<SectionNavSlot>
 
 describe.each(FRAMES)('the %s frame', (frame) => {
@@ -34,7 +37,16 @@ describe.each(FRAMES)('the %s frame', (frame) => {
   })
 })
 
-describe('the two frames', () => {
+describe('the list frame', () => {
+  it('is a list at every width, so no slot waits for a container', () => {
+    const everything = SLOTS.map((slot) => sectionNavClasses('list', slot)).join(' ')
+
+    expect(everything).not.toContain('@')
+    expect(sectionNavClasses('list', 'heading')).not.toContain('hidden')
+  })
+})
+
+describe('the two strip frames', () => {
   it('switch at different container widths', () => {
     expect(LIST_FROM.rail).not.toBe(LIST_FROM.inline)
   })

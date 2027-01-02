@@ -69,6 +69,7 @@ type NavigationProps = Pick<Props, 'properties' | 'removed'>
 function useManagerNavigation({ properties, removed }: NavigationProps) {
   const capabilities = useCapabilities()
   const { can } = usePermissions()
+  const { isMobile } = useSidebar()
   const selected = useWorkspaceProperty(properties, removed)
   const propertyId = selected?.id ?? null
   const pathname = useRenderedPathname()
@@ -82,6 +83,7 @@ function useManagerNavigation({ properties, removed }: NavigationProps) {
     activeSection,
     can,
     capabilities,
+    isMobile,
   )
   return { capabilities, can, selected, propertyId, pathname, activeSection, groups }
 }

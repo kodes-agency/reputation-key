@@ -63,3 +63,35 @@ export const DropsToItsOwnLine: Story = {
     expect(expectNoLineStartsWithADot(canvasElement)).toEqual({ started: 1, shared: 0 })
   },
 }
+
+/** A tile at its narrowest: the count, then the compared window under it on one line. */
+export const TwoLinesInATile: Story = {
+  args: {
+    caption: 'in the last 30 days',
+    detail: (
+      <MetricDelta
+        value={300}
+        unit="percent"
+        fractionDigits={0}
+        comparisonLabel="vs the previous 30 days"
+      />
+    ),
+  },
+  decorators: [
+    (Story) => (
+      <div style={{ width: 144 }} className="text-xs text-muted-foreground">
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const delta = canvasElement.querySelector('[data-slot="metric-delta"]')!
+    const label = [...delta.querySelectorAll('span')].at(-1)!
+    await expect(label).toHaveTextContent(/^vs the previous 30 days$/)
+    // The window starts under the arrow, not in the narrower column beside it.
+    const box = delta.getBoundingClientRect()
+    await expect(label.getBoundingClientRect().left).toBeCloseTo(box.left, 0)
+    await expect(label.getBoundingClientRect().height).toBeLessThan(20)
+    await expect(box.height).toBeLessThan(40)
+  },
+}

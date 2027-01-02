@@ -11,6 +11,7 @@ import {
   PAGE_GUTTER,
   PAGE_GUTTER_BLEED_PHONE,
   PAGE_GUTTER_X,
+  PageShell,
 } from './page-shell'
 
 function render(props: Parameters<typeof FullBleedFrame>[0]): string {
@@ -62,5 +63,21 @@ describe('FullBleedFrame', () => {
     const html = render({ as: 'section', 'aria-label': 'Share', children: 'x' })
 
     expect(html).toMatch(/^<section[^>]*aria-label="Share"/)
+  })
+})
+
+describe('PageShell', () => {
+  const shell = (props: Omit<Parameters<typeof PageShell>[0], 'children'>) =>
+    renderToStaticMarkup(createElement(PageShell, { ...props, children: 'x' }))
+
+  it('centers its content unless asked not to', () => {
+    expect(shell({})).toContain('mx-auto')
+  })
+
+  it('starts on the left edge for align start, at the same width', () => {
+    const html = shell({ tier: 'narrow', align: 'start' })
+
+    expect(html).not.toContain('mx-auto')
+    expect(html).toContain('max-w-3xl')
   })
 })

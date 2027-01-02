@@ -81,7 +81,6 @@ export const SectionNavigation: Story = {
       'Google connection',
       'Replies',
       'AI features',
-      'Team',
       'Private feedback target',
       'Archive or remove',
     ])
@@ -99,6 +98,33 @@ export const SectionNavigation: Story = {
     // Exactly one row is the page the person is on, and it is Google.
     const current = links.filter((link) => link.getAttribute('aria-current') === 'page')
     expect(current.map(labelOf)).toEqual(['Google connection'])
+  },
+}
+
+/** The list a phone opens: every settings page as one row under a heading. */
+export const SettingsList: Story = {
+  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
+  render: () => (
+    <main className={PAGE_GUTTER}>
+      <WorkspaceSettingsNav list property={property} propertyCount={2} />
+    </main>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const nav = canvas.getByRole('navigation', { name: 'Settings navigation' })
+    expect(
+      within(nav)
+        .getAllByRole('list')
+        .map((list) => list.getAttribute('aria-labelledby'))
+        .map((id) => canvasElement.ownerDocument.getElementById(id ?? '')?.textContent),
+    ).toEqual(['This property', 'Only you', 'All properties'])
+    const rows = within(nav).getAllByRole('listitem')
+    expect(within(nav).getAllByRole('link')).toHaveLength(rows.length)
+    for (const link of within(nav).getAllByRole('link')) {
+      expect(link.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+      expect(link).not.toHaveAttribute('aria-current')
+    }
+    expect(canvas.queryByRole('link', { name: 'Back to app' })).toBeNull()
   },
 }
 
@@ -487,11 +513,7 @@ export const HeaderNamesTheSection: Story = {
     })
     return (
       <div className="max-w-3xl space-y-6">
-        <PageHeader
-          title={header.title}
-          meta={[property.name]}
-          breadcrumbs={header.breadcrumbs}
-        />
+        <PageHeader title={header.title} breadcrumbs={header.breadcrumbs} />
         <PropertyGoogleSection property={linkedProperty} />
       </div>
     )

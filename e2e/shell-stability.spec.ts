@@ -185,9 +185,7 @@ test.describe('Shell stability', () => {
     const nav = page.getByRole('navigation', { name: 'Primary navigation' })
     await page.goto(`/properties/${seed.propertyId}`)
     await waitForHydration(page)
-    await expect(
-      page.getByRole('heading', { level: 1, name: 'Daily brief' }),
-    ).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
     await untilSettled(page)
     await startProbe(page)
 

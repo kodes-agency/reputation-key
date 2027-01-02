@@ -53,8 +53,8 @@ export function viewportHintFromRequest(request: ViewportRequest): ViewportHint 
 }
 
 /**
- * Is the hinted viewport narrower than `breakpointPx`, as the
- * `(max-width: breakpointPx - 1px)` query the hooks use would answer?
+ * Is the hinted viewport narrower than `breakpointPx`, as the query the hooks
+ * use would answer at the standard text size?
  * A phone that has not reported its width is assumed to be in portrait, which
  * is narrower than every app breakpoint.
  */

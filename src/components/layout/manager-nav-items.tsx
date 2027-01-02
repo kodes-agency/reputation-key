@@ -36,7 +36,7 @@ export type ManagerDestination = Readonly<{
 
 type Group = Readonly<{ heading?: string; items: readonly ManagerDestination[] }>
 
-export function canOpenPropertyTeam(
+function canOpenPropertyTeam(
   can: (permission: Permission) => boolean,
   has: Capabilities['has'],
 ): boolean {
@@ -51,6 +51,7 @@ export function managerGroups(
   activeSection: string,
   can: (permission: Permission) => boolean,
   { has, refusal }: Pick<Capabilities, 'has' | 'refusal'>,
+  phone = false,
 ): readonly Group[] {
   const local = (to: string) => (propertyId ? { to, params: { propertyId } } : null)
   function page(
@@ -139,9 +140,12 @@ export function managerGroups(
           'settings',
           NAV_LABEL.settings,
           Settings,
-          local('/properties/$propertyId/settings/profile') ?? {
-            to: '/settings/profile',
-          },
+          // A phone opens the list of settings; a computer has the menu beside a page.
+          phone
+            ? { to: '/settings' }
+            : (local('/properties/$propertyId/settings/profile') ?? {
+                to: '/settings/profile',
+              }),
         ),
       ],
     },

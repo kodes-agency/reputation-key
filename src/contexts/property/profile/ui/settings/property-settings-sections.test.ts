@@ -20,17 +20,9 @@ describe('property settings sections', () => {
       'google',
       'replies',
       'ai',
-      'people',
       'targets',
       'danger',
     ])
-  })
-
-  it('opens review alerts with Team', () => {
-    const labels = Object.fromEntries(
-      PROPERTY_SETTINGS_SECTIONS.map((section) => [section.key, section.label]),
-    )
-    expect(labels.people).toBe('Team')
   })
 
   it('shows a reader only what reading allows', () => {
@@ -75,15 +67,7 @@ describe('property settings sections', () => {
       ),
     ).map((section) => section.key)
 
-    expect(keys).toEqual([
-      'profile',
-      'google',
-      'replies',
-      'ai',
-      'people',
-      'targets',
-      'danger',
-    ])
+    expect(keys).toEqual(['profile', 'google', 'replies', 'ai', 'targets', 'danger'])
   })
 
   it('reads the active section from the pathname', () => {
@@ -92,6 +76,8 @@ describe('property settings sections', () => {
     )
     expect(activePropertySettingsSection('/properties/p-1/settings/ai?x=1')).toBe('ai')
     expect(activePropertySettingsSection('/properties/p-1/settings')).toBeNull()
+    // Team is a page of the main menu; this address only redirects to it.
+    expect(activePropertySettingsSection('/properties/p-1/settings/people')).toBeNull()
     expect(activePropertySettingsSection('/properties/p-1/settings/unknown')).toBeNull()
   })
 })

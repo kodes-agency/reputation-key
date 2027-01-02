@@ -39,6 +39,8 @@ const TIER_WIDTH: Readonly<Record<PageTier, string>> = {
 type Props = Readonly<{
   /** Content max-width tier. Defaults to `standard`. */
   tier?: PageTier
+  /** `start` keeps a narrow page on the left edge, beside a menu that sits there. */
+  align?: 'center' | 'start'
   children: ReactNode
   className?: string
 }>
@@ -50,10 +52,20 @@ type Props = Readonly<{
  *   - `standard`  — default, for lists & management
  *   - `narrow`    — for forms & settings
  */
-export function PageShell({ tier = 'standard', children, className }: Props) {
+export function PageShell({
+  tier = 'standard',
+  align = 'center',
+  children,
+  className,
+}: Props) {
   return (
     <div
-      className={cn('mx-auto w-full space-y-5 md:space-y-8', TIER_WIDTH[tier], className)}
+      className={cn(
+        align === 'center' && 'mx-auto',
+        'w-full space-y-5 md:space-y-8',
+        TIER_WIDTH[tier],
+        className,
+      )}
     >
       {children}
     </div>

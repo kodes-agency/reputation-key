@@ -25,7 +25,10 @@ vi.mock('#/components/layout/manager-sidebar', () => ({
   ManagerSidebar: () => null,
   ManagerPhoneNav: () => null,
 }))
-vi.mock('#/components/layout/settings-sidebar', () => ({ SettingsSidebar: () => null }))
+vi.mock('#/components/layout/settings-sidebar', () => ({
+  SettingsSidebar: () => null,
+  useWorkspaceAccounts: () => [],
+}))
 vi.mock('#/components/layout/app-top-bar', () => ({
   AppTopBar: () => null,
   AccountMenu: () => null,

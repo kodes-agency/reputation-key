@@ -33,6 +33,12 @@ export const Populated: Story = {
   play: async ({ canvasElement }) => {
     const ui = within(canvasElement)
     await expect(ui.getByRole('heading', { name: 'Team', level: 1 })).toBeVisible()
+    const trail = within(ui.getByRole('navigation', { name: 'breadcrumb' }))
+    await expect(trail.getByRole('link', { name: 'Harbor Hotel' })).toHaveAttribute(
+      'href',
+      '/properties/prop-1',
+    )
+    await expect(trail.getAllByRole('listitem').at(-1)).toHaveTextContent(/^Team$/u)
     await expect(ui.getByRole('heading', { name: 'Staff', level: 2 })).toBeVisible()
     await userEvent.click(ui.getByRole('radio', { name: 'Signed in (4)' }))
     await expect(ui.queryByText('Zoe Park')).toBeNull()

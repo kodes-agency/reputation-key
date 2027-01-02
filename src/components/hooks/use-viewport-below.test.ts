@@ -5,12 +5,55 @@
 
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { useInboxCompactLayout } from '#/contexts/reputation/inbox/ui/page/use-inbox-compact-layout'
 import { SidebarProvider } from '#/components/ui/sidebar'
 import { useIsMobile } from './use-mobile'
-import { ViewportHintContext } from './use-viewport-below'
+import { useViewportBelow, ViewportHintContext } from './use-viewport-below'
 import { UNKNOWN_VIEWPORT, type ViewportHint } from './viewport-hint'
+
+// A server render only ever takes the server snapshot; switched on, this takes
+// the browser's instead.
+const snapshot = vi.hoisted(() => ({ fromBrowser: false }))
+vi.mock('react', async (importOriginal) => {
+  const react = await importOriginal<typeof import('react')>()
+  return {
+    ...react,
+    useSyncExternalStore: ((subscribe, get, getServer) =>
+      react.useSyncExternalStore(
+        subscribe,
+        get,
+        snapshot.fromBrowser ? get : getServer,
+      )) satisfies typeof react.useSyncExternalStore,
+  }
+})
+
+function browserQuery(breakpointPx: number): string | undefined {
+  const matchMedia = vi.fn((_query: string) => ({ matches: false }))
+  vi.stubGlobal('window', { matchMedia })
+  snapshot.fromBrowser = true
+  function Below(): ReactNode {
+    return String(useViewportBelow(breakpointPx))
+  }
+  try {
+    renderToStaticMarkup(createElement(Below))
+    return matchMedia.mock.calls[0]?.[0]
+  } finally {
+    snapshot.fromBrowser = false
+    vi.unstubAllGlobals()
+  }
+}
+
+// In rem, as the CSS breakpoints are, so both move together when a person uses
+// larger browser text.
+describe('layout hooks in the browser', () => {
+  it.each([
+    [768, '(width < 48rem)'],
+    [1070, '(width < 66.875rem)'],
+  ])('ask about %i px as %s', (breakpointPx, query) => {
+    expect(browserQuery(breakpointPx)).toBe(query)
+  })
+})
 
 function Probe(): ReactNode {
   return `mobile=${useIsMobile()} compact=${useInboxCompactLayout()}`

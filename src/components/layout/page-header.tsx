@@ -1,4 +1,4 @@
-import { Children, type ReactNode } from 'react'
+import { Children, createContext, use, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { cn } from '#/shared/class-names/utils'
 import { Skeleton } from '#/components/ui/skeleton'
@@ -14,9 +14,20 @@ import {
 
 export type Crumb = Readonly<{ label: string; to?: string }>
 
+/** True where the shell's phone bar names the page */
+export const PhoneBarContext = createContext(false)
+
 type Props = Readonly<{
-  /** What the page is, or the name of the entity it is about. The page's one `h1`. */
+  /**
+   * What the page is, or the name of the entity it is about. The page's one `h1`,
+   * read but not drawn under a phone bar that names the page.
+   */
   title: string
+  /**
+   * Set it where the title says more than the bar, that is the name of a goal or a
+   * group, or the question of a step.
+   */
+  titleOnPhone?: boolean
   /**
    * Where you are and what state it is in, one quiet line under the title: the Property
    * the page is about, a count ("3 properties"), a status Badge. Each item is one fact;
@@ -28,7 +39,8 @@ type Props = Readonly<{
   /**
    * Breadcrumb trail; the last item renders as the current page. Every crumb above
    * it links (build it with `trailCrumbs`, `page-identity`). A page goes up through
-   * these: there is no separate back link.
+   * these: there is no separate back link. Not drawn under a phone bar, whose own
+   * back arrow is the way up there.
    */
   breadcrumbs?: readonly Crumb[]
   /** Primary-action slot, right-aligned. */
@@ -51,6 +63,7 @@ type Props = Readonly<{
  */
 export function PageHeader({
   title,
+  titleOnPhone,
   meta,
   description,
   breadcrumbs,
@@ -60,10 +73,21 @@ export function PageHeader({
   className,
 }: Props) {
   const metaItems = Children.toArray(meta)
+  const barNamesPage = use(PhoneBarContext)
+  const hidesTitle = barNamesPage && !titleOnPhone
+  // With nothing but what the bar already says, the header would only leave a gap.
+  const holdsOnlyTitle =
+    !metaItems.length && !description && !actions && !titleAside && !placeholderLines
   return (
-    <div className={cn('space-y-3', className)}>
+    <div
+      className={cn(
+        'space-y-3',
+        hidesTitle && holdsOnlyTitle && 'max-md:sr-only',
+        className,
+      )}
+    >
       {breadcrumbs && breadcrumbs.length > 0 && (
-        <Breadcrumb>
+        <Breadcrumb className={cn(barNamesPage && 'max-md:hidden')}>
           <BreadcrumbList>
             {breadcrumbs.map((c, i) => (
               <BreadcrumbItem key={i}>
@@ -88,9 +112,19 @@ export function PageHeader({
           titleAside && 'md:flex-nowrap',
         )}
       >
-        <div className={cn('space-y-1', titleAside && 'min-w-0 max-md:w-full')}>
+        <div
+          className={cn(
+            'space-y-1',
+            titleAside && (hidesTitle ? 'min-w-0' : 'min-w-0 max-md:w-full'),
+          )}
+        >
           <div className="flex items-center justify-between gap-2">
-            <h1 className="font-display text-2xl font-bold tracking-tight md:text-[1.875rem] md:leading-10">
+            <h1
+              className={cn(
+                'font-display text-2xl font-bold tracking-tight md:text-[1.875rem] md:leading-10',
+                hidesTitle && 'max-md:sr-only',
+              )}
+            >
               {title}
             </h1>
             {titleAside}

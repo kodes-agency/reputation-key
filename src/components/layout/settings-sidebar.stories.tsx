@@ -40,7 +40,6 @@ const meta: Meta<typeof SettingsSidebar> = {
 export default meta
 type Story = StoryObj<typeof SettingsSidebar>
 
-// The inline navigation strip extends into the page gutter on phones.
 function WorkspaceMenu({ propertyCount }: { propertyCount: number }) {
   return (
     <main className={`min-w-0 flex-1 ${PAGE_GUTTER}`}>
@@ -68,6 +67,27 @@ const workspaceAccounts = (propertyCount: number, label: string): Story => ({
 export const WorkspaceWithoutProperties = workspaceAccounts(0, 'Members')
 export const WorkspaceWithOneProperty = workspaceAccounts(1, 'Members')
 export const WorkspaceWithSeveralProperties = workspaceAccounts(2, 'Team, all properties')
+
+export const ListWithoutProperty: Story = {
+  decorators: [withRole('AccountAdmin')],
+  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
+  render: () => (
+    <main className={PAGE_GUTTER}>
+      <WorkspaceSettingsNav list property={undefined} propertyCount={2} />
+    </main>
+  ),
+  play: async ({ canvasElement }) => {
+    const nav = await within(canvasElement).findByRole('navigation', {
+      name: 'Settings navigation',
+    })
+    expect(
+      Array.from(
+        nav.querySelectorAll('[data-slot="section-nav-heading"]'),
+        (heading) => heading.textContent,
+      ),
+    ).toEqual(['Only you', 'All properties'])
+  },
+}
 
 export const WorkspaceWithoutMemberAccess: Story = {
   decorators: [withPermissions(['organization.update'])],

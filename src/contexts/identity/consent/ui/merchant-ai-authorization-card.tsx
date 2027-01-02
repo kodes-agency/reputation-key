@@ -6,7 +6,6 @@ import type { MerchantAiNoticeDto } from '#/contexts/identity/consent/merchant-a
 import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
 import { StatusBadge, type StatusMap } from '#/components/ui/status-badge'
 import { Sparkles } from 'lucide-react'
-import { SectionTitle } from '#/components/ui/section-title'
 import { MerchantAiSettingsActions } from './merchant-ai-settings-actions'
 import { MerchantAiSettingsContent } from './merchant-ai-settings-content'
 
@@ -40,17 +39,14 @@ type Props = Readonly<{
 
 export function MerchantAiAuthorizationCard(props: Props) {
   return (
-    <section className="min-w-0 space-y-5" aria-labelledby="merchant-ai-heading">
-      <div className="space-y-2">
-        <SectionTitle id="merchant-ai-heading">AI features</SectionTitle>
-        <p className="text-sm wrap-anywhere text-muted-foreground">
-          {props.paused
-            ? `AI is paused for ${props.propertyName}.`
-            : props.state === 'enabled'
-              ? `Manage how ${props.propertyName} uses AI.`
-              : `${props.propertyName} does not use AI.`}
-        </p>
-      </div>
+    <section className="min-w-0 space-y-5" aria-label="AI authorization">
+      <p className="text-sm wrap-anywhere text-muted-foreground">
+        {props.paused
+          ? `AI is paused for ${props.propertyName}.`
+          : props.state === 'enabled'
+            ? `Manage how ${props.propertyName} uses AI.`
+            : `${props.propertyName} does not use AI.`}
+      </p>
       {props.paused ? (
         <Alert variant="warning">
           <AlertTitle wrap>Paused — needs attention</AlertTitle>

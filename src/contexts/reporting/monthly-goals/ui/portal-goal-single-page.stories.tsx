@@ -18,6 +18,7 @@ import { ServerFunctionError } from '#/shared/auth/server-function-error'
 import { ToasterDecorator } from '../../../../../.storybook/ToasterDecorator'
 import type { PortalGoalAverageCommands } from './portal-goal-average-page'
 import { PortalGoalAveragePage } from './portal-goal-average-page'
+import { PhoneBarContext } from '#/components/layout/page-header'
 import { PortalGoalPage } from './portal-goal-page'
 import { playInThemes } from '../../../../../.storybook/play-in-themes'
 import { SEAVIEW, personName } from './portal-goal-page.stories.fixtures'
@@ -353,6 +354,26 @@ const SINGLE_OUTLINE = [
   'h2 What changed',
   'h2 How this goal counts',
 ]
+
+/** On a phone a goal's own name says more than the bar's "Goal", so it is drawn. */
+export const SinglePortalGoalUnderThePhoneBar: Story = {
+  render: () => (
+    <PhoneBarContext value>
+      <PortalGoalPage {...subjectArgs(SINGLE_RECEPTION)} />
+    </PhoneBarContext>
+  ),
+  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const title = canvas.getByRole('heading', {
+      level: 1,
+      name: 'Reception · portal goal',
+    })
+    await expect(title).toBeVisible()
+    await expect(title.getBoundingClientRect().width).toBeGreaterThan(1)
+    await expect(canvas.queryByRole('navigation', { name: 'breadcrumb' })).toBeNull()
+  },
+}
 
 /** Reception's own goal: where it stands, the usual, what to do, and the same actions; no Portals' rows. */
 export const SinglePortalGoal: Story = {

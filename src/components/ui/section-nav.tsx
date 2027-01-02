@@ -1,4 +1,5 @@
 import { use, useId, useRef, type ReactNode } from 'react'
+import { ChevronRight } from 'lucide-react'
 import { cn } from '#/shared/class-names/utils'
 import { NavCount } from './nav-count'
 import { NavLink } from './nav-link'
@@ -81,6 +82,12 @@ function Row({
         </span>
       ) : null}
       {item.count ? <NavCount>{item.count}</NavCount> : null}
+      {frame === 'list' ? (
+        <ChevronRight
+          className="size-4 shrink-0 text-muted-foreground"
+          aria-hidden="true"
+        />
+      ) : null}
     </NavLink>
   )
 }
