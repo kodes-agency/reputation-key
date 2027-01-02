@@ -56,7 +56,7 @@ describe.sequential('insertNotification low ratings (real PostgreSQL)', () => {
 
       expect(result).toMatchObject({
         category: 'low_ratings',
-        title: 'Low-rated guest feedback at Riverside Hotel',
+        title: 'Low-rated customer feedback at Riverside Hotel',
       })
       expect(result?.payload).toMatchObject({ lowRating: true, guestRating: 1 })
       expect(await emailRows()).toHaveLength(1)
