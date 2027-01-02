@@ -64,8 +64,21 @@ an editable draft. Publication remains a separate human decision.
 Use the existing Reply Drafting permission and recorded notice for this
 private pilot. Restrict its compatibility to the approved notice digest
 and registered classifier and writer. Explain the provider, redaction,
-one optional correction and narrower fallback in the composer before
-either draft action. An uncertain classification, a safety refusal or a
+one optional correction and narrower fallback from an information button
+beside the AI button in the composer. It opens on hover, keyboard focus and
+tap, and nothing is printed above the reply (amended 2027-01-01). The
+composer of all other properties shows the same button with the same text
+wherever AI can draft; its drafting rules and the timing of its background
+draft do not change. At this property, background preparation starts after
+the reply box has been open on Public reply in a visible browser tab for two
+uninterrupted seconds. It does not start while Internal note is selected,
+while the reply box is folded or while the browser tab is hidden. A draft
+request needs no second confirmation. The explanation reads: "The AI service
+that can also analyze your reviews reads this one, with contact details and
+the customer’s name removed. It may write a draft and fix it once. If that
+fails, or for some serious or unclear reviews, it may offer a template or
+leave the reply to you. Nothing is published on its own."
+An uncertain classification, a safety refusal or a
 serious report leaves the manager to write a reply. Offer no automatic
 template in those cases. A serious classification stops before writing.
 The classifier sees the rating, language and redacted numbered sentences

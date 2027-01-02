@@ -16,9 +16,10 @@
 // `editTarget`, which is the type-correct way to reach each view without a
 // live server.
 //
-// The isSaving-pending surface is derived internally and not prop-controllable
-// here; it is covered authoritatively in reply-editor-compose.stories.tsx and
-// reply-message.stories.tsx, where isSaving is a direct prop.
+// What a pending command looks like is covered where isSaving is a direct prop
+// (reply-editor-compose.stories.tsx, reply-message.stories.tsx). Which command
+// makes the main button say `Sending…` is decided by the real hook, so it is
+// here, with that command's answer held back.
 import type { Meta, StoryObj } from '@storybook/react'
 import type { ComponentProps } from 'react'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
@@ -27,6 +28,8 @@ import { ReplyEditor } from './reply-form'
 import type { ReplyData } from './reply-form'
 import { useReplyActions } from '../../../../../components/inbox/use-reply-actions'
 import { withRole } from '../../../../../../.storybook/AuthedRouterDecorator'
+import { scriptReplyCommand } from '../../../../../../.storybook/stubs/review-reply-server'
+import { chooseFromMore, heldAnswer } from './reply-tools.stories.play'
 
 type Reply = Exclude<NonNullable<ReplyData>, { kind: 'google_observation' }>
 
@@ -139,10 +142,41 @@ export const Draft: Story = {
   play: async ({ canvasElement }) => {
     onReplyChanged.mockClear()
     const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole('button', { name: /submit for approval/i }))
+    await userEvent.click(canvas.getByRole('button', { name: /send for approval/i }))
     // draft() then submit() both resolve against the noop stub; the mutation's
     // onSuccess fires onReplyChanged — proving the draft→submit wiring.
     await waitFor(() => expect(onReplyChanged).toHaveBeenCalled())
+  },
+}
+
+const heldCommand = heldAnswer<undefined>()
+
+/** A delete locks the row like every command, but nothing is being sent. */
+export const DeletingDoesNotSaySending: Story = {
+  ...Draft,
+  beforeEach: () => scriptReplyCommand('deleteReplyFn', heldCommand.request),
+  play: async ({ canvas }) => {
+    await chooseFromMore(canvas, 'Delete draft')
+    const send = canvas.getByRole('button', { name: 'Send for approval' })
+    await waitFor(() => expect(send).toBeDisabled())
+    expect(canvas.queryByText('Sending…')).toBeNull()
+    heldCommand.resolve(undefined)
+    await waitFor(() => expect(send).toBeEnabled())
+  },
+}
+
+export const SubmittingSaysSending: Story = {
+  ...Draft,
+  beforeEach: () => scriptReplyCommand('submitReplyFn', heldCommand.request),
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Send for approval' }))
+    await expect(
+      canvas.findByRole('button', { name: 'Sending…' }),
+    ).resolves.toBeDisabled()
+    heldCommand.resolve(undefined)
+    await expect(
+      canvas.findByRole('button', { name: 'Send for approval' }),
+    ).resolves.toBeVisible()
   },
 }
 

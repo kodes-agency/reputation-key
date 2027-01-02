@@ -1,4 +1,4 @@
-// What the "Not right?" dialog says and offers, as plain functions: which rows it lists
+// What the "Correct topics" dialog says and offers, as plain functions: which rows it lists
 // for a review's mentions, which words a manager may give each, and what to tell them
 // when the answer is not "done". Pure, so each sentence is tested without rendering.
 import type {

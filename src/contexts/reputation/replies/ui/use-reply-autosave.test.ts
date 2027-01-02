@@ -9,7 +9,7 @@ import { attachReplyAutosave } from './use-reply-autosave'
 const initial: ReplyDraftSnapshot = { text: 'Initial', languageTag: 'en-Latn' }
 const changed: ReplyDraftSnapshot = { text: 'Changed', languageTag: 'en-Latn' }
 const IDLE: ReplyAutosaveState = { status: 'idle', error: null }
-const SAVE_FAILED = 'Draft could not be saved. Retry before submitting.'
+const SAVE_FAILED = 'Draft could not be saved. Try saving again before sending.'
 
 /** Stands in for the hook's `useState` pair; the unit project has no renderer. */
 function statusSlot() {

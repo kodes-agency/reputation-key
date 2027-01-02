@@ -7,7 +7,7 @@
 //
 // The rule is now: the Property's responsible managers who may approve; the
 // AccountAdmins only when none of them can; and never the person who submitted
-// the reply, because they cannot approve their own draft.
+// the reply, because they already see it.
 
 import type { OrganizationId, PropertyId, UserId } from '#/shared/domain/ids'
 import type { UserLookupPort } from './notification-db-user-lookup.port.server'

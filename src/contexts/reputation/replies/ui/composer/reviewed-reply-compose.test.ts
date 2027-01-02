@@ -59,29 +59,33 @@ function render(
   )
 }
 
+const EXPLAIN = 'aria-label="How AI drafting works"'
+
 describe('reviewed reply drafting disclosure', () => {
   it.each([true, false])(
-    'describes the pilot before drafting when streaming is %s',
+    'describes the pilot from Draft with AI when streaming is %s',
     (useStream) => {
       const markup = render('written', useStream)
-      expect(
-        /current redacted review.*You write the reply for serious reports.*revise it once.*declines for safety.*no automatic template.*Nothing publishes automatically.*Draft with AI/.test(
-          markup,
-        ),
-      ).toBe(true)
+      expect(markup).toMatch(
+        /Draft with AI.*The AI service that can also analyze your reviews reads this one, with contact details and the customer’s name removed.*Nothing is published on its own\./,
+      )
+      expect(markup).toContain(EXPLAIN)
     },
   )
 
   it.each(['rating', 'short_phrase', 'manual'] as const)(
-    'omits the notice for the %s route even with drafting permission',
+    'omits the explanation for the %s route even with drafting permission',
     (route) => {
-      expect(render(route, true)).not.toContain('current redacted review')
+      const markup = render(route, true)
+      expect(markup).not.toContain('name removed')
+      expect(markup).not.toContain(EXPLAIN)
     },
   )
 
-  it('omits the notice when drafting permission is unavailable', () => {
+  it('omits the explanation when drafting permission is unavailable', () => {
     const markup = render('written', true, false)
-    expect(markup).not.toContain('current redacted review')
+    expect(markup).not.toContain('name removed')
+    expect(markup).not.toContain(EXPLAIN)
     expect(markup).toContain('Write a reply…')
   })
 })

@@ -73,7 +73,7 @@ async function compose(t: DraftScenario, b: Awaited<ReturnType<typeof replica>>)
   const editor = createReviewedDraftEditor({ screen, reply: null }, () => actions)
   const session = createPreviewSession({ ...actions, useStream: true }, editor.activity)
   session.observe(screen, true)
-  session.setDraftNoticeVisibility(() => true)
+  session.setReplyOpen(true)
   const report = async () => {
     await Promise.all(events)
     return readDraftMeasurementReport(b.db, { propertyId })

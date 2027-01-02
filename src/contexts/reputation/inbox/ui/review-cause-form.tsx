@@ -1,5 +1,5 @@
 import { useForm } from '@tanstack/react-form'
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { z } from 'zod/v4'
 import { DialogErrorBanner } from '#/components/forms/dialog-error-banner'
 import { submitHandler } from '#/components/forms/form-submit'
@@ -56,9 +56,13 @@ export function ReviewCauseForm({
       await onSubmit({ thing: parsed.thing.trim() || null, issue: parsed.issue })
     },
   })
+  // The menu that opened the form is gone with its button, so the focus has no way back.
+  const formRef = useRef<HTMLFormElement>(null)
+  useEffect(() => formRef.current?.querySelector('input')?.focus(), [])
 
   return (
     <form
+      ref={formRef}
       className="grid gap-3"
       onSubmit={submitHandler(form)}
       aria-label="Change the cause"
@@ -85,7 +89,12 @@ export function ReviewCauseForm({
             maxLength={80}
             placeholder="not working"
             disabled={mutation.isPending}
-            description="One to three English words in each box, letters a to z and hyphens. No names or numbers."
+            // The banner says the same rule when it refuses; once is enough.
+            description={
+              mutation.error
+                ? undefined
+                : 'One to three English words in each box, letters a to z and hyphens. No names or numbers.'
+            }
           />
         )}
       </form.Field>

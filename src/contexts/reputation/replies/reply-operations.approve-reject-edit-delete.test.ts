@@ -200,12 +200,12 @@ describe('approveReply', () => {
   })
 
   it.each([
-    ['submit', submitReply, 'draft', 'Edit it, then submit it again.'],
+    ['submit', submitReply, 'draft', 'Edit it, then send it again.'],
     [
       'Confirm & Publish',
       approveReply,
       'pending_approval',
-      'Reject it so it can be edited and submitted again.',
+      'Reject it so it can be edited and sent again.',
     ],
   ] as const)(
     '%s refuses a stale AI draft and says what to do next',
@@ -618,7 +618,7 @@ describe('deleteReply', () => {
         _tag: 'ReviewError',
         code: 'invalid_transition',
         message:
-          'This reply was confirmed for publishing before, so RepKey keeps it with its publication record. Edit it and submit it again, or leave it as a draft.',
+          'This reply was confirmed for publishing before, so RepKey keeps it with its publication record. Edit it and send it again, or leave it as a draft.',
       })
       expect(deps.replyRepo.deleteDraft).not.toHaveBeenCalled()
     },

@@ -6,18 +6,23 @@
 // line and row 16 moves the status up into the dock's head, where
 // `composer-mode-row.tsx` prints it in three words and `composer-dock.stories.tsx`
 // pins every status against a reporting surface. The guarantee moved to the
-// submit's tooltip (`Nothing publishes until a manager approves it`) and the
+// submit's tooltip (`Nothing is published until you confirm it`) and the
 // submit toast. What this file still pins, per status, is what the FOOTER does
 // with the status it is still handed: offer `Try saving again` on an error and on
 // nothing else — and that neither the old line nor its guarantee comes back.
+import { useRef, useState, type ComponentProps } from 'react'
 import type { Meta, StoryObj } from '@storybook/react'
-import { expect, fn, userEvent, within } from 'storybook/test'
-import { ReplyComposerFooter } from './reply-composer-footer'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
+import { Button } from '#/components/ui/button'
+import { Textarea } from '#/components/ui/textarea'
+import { ReplyComposerFooter, useReplyPreview } from './reply-composer-footer'
+import { chooseFromMore, openMore } from './reply-tools.stories.play'
 import { withRole } from '../../../../../../.storybook/AuthedRouterDecorator'
 
 const onRetrySave = fn(async () => undefined).mockName('onRetrySave')
 const onSubmit = fn(async () => undefined).mockName('onSubmit')
 const onDelete = fn(async () => undefined).mockName('onDelete')
+const onUndo = fn().mockName('onUndo')
 
 /** The line row 14 deleted, and the older lock line before it. Neither returns. */
 const REMOVED_LINES =
@@ -29,9 +34,51 @@ function expectNoSaveStateLine(canvasElement: HTMLElement): void {
   expect(canvasElement.textContent ?? '').not.toMatch(REMOVED_LINES)
 }
 
-const meta: Meta<typeof ReplyComposerFooter> = {
+type HostProps = Omit<
+  ComponentProps<typeof ReplyComposerFooter>,
+  'preview' | 'moreOpen' | 'onMoreOpenChange'
+> &
+  Readonly<{
+    /** The words in the box. Without it the footer has no preview. */
+    draft?: string
+  }>
+
+/** The footer with what its caller holds: the open state and the draft. */
+function Host({ draft, ...footer }: HostProps) {
+  const [moreOpen, setMoreOpen] = useState(false)
+  const field = useRef<HTMLTextAreaElement>(null)
+  const preview = useReplyPreview({
+    text: draft ?? '',
+    field,
+    suggestionVisible: false,
+  })
+  return (
+    <div>
+      {draft !== undefined && (
+        <>
+          {preview.body}
+          <Textarea
+            ref={field}
+            hidden={preview.open}
+            aria-label="Public reply"
+            defaultValue={draft}
+            rows={3}
+          />
+        </>
+      )}
+      <ReplyComposerFooter
+        {...footer}
+        preview={draft === undefined ? undefined : preview}
+        moreOpen={moreOpen}
+        onMoreOpenChange={setMoreOpen}
+      />
+    </div>
+  )
+}
+
+const meta: Meta<typeof Host> = {
   title: 'Inbox/ReplyComposerFooter',
-  component: ReplyComposerFooter,
+  component: Host,
   tags: ['autodocs'],
   decorators: [withRole('PropertyManager')],
   parameters: { layout: 'centered' },
@@ -44,10 +91,14 @@ const meta: Meta<typeof ReplyComposerFooter> = {
     isSubmitting: false,
     onRetrySave,
     onSubmit,
+    tools: null,
+    moreItems: null,
+    notices: null,
+    undo: null,
   },
 }
 export default meta
-type Story = StoryObj<typeof ReplyComposerFooter>
+type Story = StoryObj<typeof Host>
 
 /**
  * Nothing typed yet. The guarantee is already stated: it is true of a draft
@@ -63,7 +114,7 @@ export const Idle: Story = {
     // The footer's one primary, and the region's.
     const primaries = canvasElement.querySelectorAll('button[data-variant="default"]')
     expect(primaries).toHaveLength(1)
-    expect(primaries[0]).toHaveAccessibleName('Submit for approval')
+    expect(primaries[0]).toHaveAccessibleName('Send for approval')
   },
 }
 
@@ -121,13 +172,13 @@ export const Unsaved: Story = {
 
 /**
  * The save failed. The retry appears — and it is a ghost, not a second primary:
- * `Submit for approval` stays the only `variant="default"` in the region even
+ * `Send for approval` stays the only `variant="default"` in the region even
  * when it is the refused action of the two.
  */
 export const SaveFailed: Story = {
   args: {
     status: 'error',
-    error: 'Draft could not be saved. Retry before submitting.',
+    error: 'Draft could not be saved. Try saving again before sending.',
     canSubmit: false,
   },
   play: async ({ canvasElement }) => {
@@ -135,12 +186,12 @@ export const SaveFailed: Story = {
     const canvas = within(canvasElement)
     expectNoSaveStateLine(canvasElement)
     expect(
-      canvas.getByText('Draft could not be saved. Retry before submitting.'),
+      canvas.getByText('Draft could not be saved. Try saving again before sending.'),
     ).toBeVisible()
 
     const retry = canvas.getByRole('button', { name: 'Try saving again' })
     expect(retry).toHaveAttribute('data-variant', 'ghost')
-    expect(canvas.getByRole('button', { name: 'Submit for approval' })).toBeDisabled()
+    expect(canvas.getByRole('button', { name: 'Send for approval' })).toBeDisabled()
     const primaries = canvasElement.querySelectorAll('button[data-variant="default"]')
     expect(primaries).toHaveLength(1)
 
@@ -150,21 +201,45 @@ export const SaveFailed: Story = {
 }
 
 /**
- * An existing draft adds Delete, also a ghost. Two extra controls and still one
- * primary — the rule region 4 is gated on.
+ * An existing draft adds Delete, behind More. The one primary stays the only one
+ * — the rule region 4 is gated on.
  */
 export const WithDeletableDraft: Story = {
   args: { status: 'saved', onDelete },
   play: async ({ canvasElement }) => {
+    onDelete.mockClear()
     const canvas = within(canvasElement)
-    expect(canvas.getByRole('button', { name: 'Delete draft' })).toHaveAttribute(
-      'data-variant',
-      'ghost',
-    )
     const primaries = canvasElement.querySelectorAll('button[data-variant="default"]')
     expect(primaries).toHaveLength(1)
-    expect(primaries[0]).toHaveAccessibleName('Submit for approval')
+    expect(primaries[0]).toHaveAccessibleName('Send for approval')
+    expect(canvas.queryByRole('button', { name: 'Delete draft' })).toBeNull()
+    await chooseFromMore(canvas, 'Delete draft')
+    expect(onDelete).toHaveBeenCalledOnce()
   },
+}
+
+/** Presses, then checks that the footer settled the refusal it got back. */
+async function expectRefusalSettled(
+  press: () => Promise<void>,
+  refusals: readonly Error[],
+): Promise<void> {
+  const unhandled: unknown[] = []
+  const record = (event: PromiseRejectionEvent) => {
+    event.preventDefault()
+    unhandled.push(event.reason)
+  }
+  window.addEventListener('unhandledrejection', record)
+  try {
+    await press()
+    expect(refusals).toHaveLength(1)
+    // `unhandledrejection` is dispatched from a task queued after the
+    // microtask checkpoint, so wait out two task turns before reading it.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(unhandled).toEqual([])
+  } finally {
+    window.removeEventListener('unhandledrejection', record)
+  }
 }
 
 /**
@@ -189,25 +264,10 @@ export const DeleteDraftRefused: Story = {
   },
   play: async ({ canvasElement }) => {
     refusedDeletes.length = 0
-    const unhandled: unknown[] = []
-    const record = (event: PromiseRejectionEvent) => {
-      event.preventDefault()
-      unhandled.push(event.reason)
-    }
-    window.addEventListener('unhandledrejection', record)
-    try {
-      await userEvent.click(
-        within(canvasElement).getByRole('button', { name: 'Delete draft' }),
-      )
-      expect(refusedDeletes).toHaveLength(1)
-      // `unhandledrejection` is dispatched from a task queued after the
-      // microtask checkpoint, so wait out two task turns before reading it.
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      expect(unhandled).toEqual([])
-    } finally {
-      window.removeEventListener('unhandledrejection', record)
-    }
+    await expectRefusalSettled(
+      () => chooseFromMore(within(canvasElement), 'Delete draft'),
+      refusedDeletes,
+    )
   },
 }
 
@@ -222,7 +282,7 @@ const refusedRetries: Error[] = []
 export const RetrySaveRefused: Story = {
   args: {
     status: 'error',
-    error: 'Draft could not be saved. Retry before submitting.',
+    error: 'Draft could not be saved. Try saving again before sending.',
     canSubmit: false,
     // A plain function, not `fn()`, for the reason `DeleteDraftRefused` gives.
     onRetrySave: () => {
@@ -233,24 +293,11 @@ export const RetrySaveRefused: Story = {
   },
   play: async ({ canvasElement }) => {
     refusedRetries.length = 0
-    const unhandled: unknown[] = []
-    const record = (event: PromiseRejectionEvent) => {
-      event.preventDefault()
-      unhandled.push(event.reason)
-    }
-    window.addEventListener('unhandledrejection', record)
-    try {
-      await userEvent.click(
-        within(canvasElement).getByRole('button', { name: 'Try saving again' }),
-      )
-      expect(refusedRetries).toHaveLength(1)
-      // Two task turns, as in `DeleteDraftRefused`.
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      expect(unhandled).toEqual([])
-    } finally {
-      window.removeEventListener('unhandledrejection', record)
-    }
+    const canvas = within(canvasElement)
+    await expectRefusalSettled(
+      () => userEvent.click(canvas.getByRole('button', { name: 'Try saving again' })),
+      refusedRetries,
+    )
   },
 }
 
@@ -268,7 +315,7 @@ export const SubmitBlocked: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const submit = canvas.getByRole('button', { name: 'Submit for approval' })
+    const submit = canvas.getByRole('button', { name: 'Send for approval' })
     expect(submit).toHaveAttribute('aria-disabled', 'true')
     expect(submit).toHaveAccessibleDescription(
       'Fill every template placeholder before publishing: {guest_name}.',
@@ -285,8 +332,86 @@ export const Submitting: Story = {
   args: { status: 'saved', disabled: true, isSubmitting: true, onDelete },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    expect(canvas.getByRole('button', { name: 'Submitting…' })).toBeDisabled()
-    expect(canvas.getByRole('button', { name: 'Delete draft' })).toBeDisabled()
-    expect(canvas.queryByRole('button', { name: 'Submit for approval' })).toBeNull()
+    expect(canvas.getByRole('button', { name: 'Sending…' })).toBeDisabled()
+    expect(
+      canvas.getByRole('button', { name: 'More actions for this reply' }),
+    ).toBeDisabled()
+    expect(canvas.queryByRole('button', { name: 'Send for approval' })).toBeNull()
+  },
+}
+
+const SHORT = 'Thank you for staying with us.'
+
+/** Tools, More, the counter and the primary are one wrapping row, in that order. */
+export const OneToolRow: Story = {
+  args: {
+    draft: 'a'.repeat(3277),
+    onDelete,
+    tools: (
+      <Button type="button" size="sm" variant="outline">
+        Draft with AI
+      </Button>
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const send = canvas.getByRole('button', { name: 'Send for approval' })
+    const row = send.parentElement!
+    const parts = [
+      canvas.getByRole('button', { name: 'Draft with AI' }),
+      canvas.getByRole('button', { name: 'More actions for this reply' }),
+      canvas.getByText('3277/4096'),
+      send,
+    ]
+    const places = parts.map((part) => [...row.children].indexOf(part))
+    expect(places.every((place) => place >= 0)).toBe(true)
+    expect(places).toEqual([...places].sort((a, b) => a - b))
+  },
+}
+
+/** Far from the limit the count says nothing the writer needs. */
+export const NoCounterBelowTheThreshold: Story = {
+  args: { draft: 'a'.repeat(3276) },
+  play: async ({ canvasElement }) => {
+    expect(within(canvasElement).queryByText(/\/4096$/)).toBeNull()
+  },
+}
+
+export const PreviewTakesFocusAndGivesItBack: Story = {
+  args: { draft: SHORT, onDelete },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await chooseFromMore(canvas, 'Preview')
+    const region = await canvas.findByRole('region', { name: 'Draft preview' })
+    await waitFor(() => expect(region).toHaveFocus())
+    expect(
+      canvas.queryByRole('button', { name: 'More actions for this reply' }),
+    ).toBeNull()
+    await userEvent.click(canvas.getByRole('button', { name: 'Back to draft' }))
+    await waitFor(() =>
+      expect(canvas.getByRole('textbox', { name: 'Public reply' })).toHaveFocus(),
+    )
+  },
+}
+
+export const UndoReturnsFocusToTheText: Story = {
+  args: { draft: SHORT, undo: { run: onUndo, opensDialog: false } },
+  play: async ({ canvasElement }) => {
+    onUndo.mockClear()
+    const canvas = within(canvasElement)
+    await chooseFromMore(canvas, 'Undo')
+    expect(onUndo).toHaveBeenCalledOnce()
+    await waitFor(() =>
+      expect(canvas.getByRole('textbox', { name: 'Public reply' })).toHaveFocus(),
+    )
+  },
+}
+
+/** An Undo that asks first leaves the focus to its dialog. */
+export const UndoThatAsksFirst: Story = {
+  args: { draft: SHORT, undo: { run: onUndo, opensDialog: true } },
+  play: async ({ canvasElement }) => {
+    const menu = await openMore(within(canvasElement))
+    expect(menu.getByRole('menuitem', { name: 'Undo…' })).toBeVisible()
   },
 }

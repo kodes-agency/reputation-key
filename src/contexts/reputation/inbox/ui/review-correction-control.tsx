@@ -5,7 +5,7 @@ import type { InboxItem, InboxReviewAnalysis } from '#/contexts/reputation/publi
 import type { InboxServerFns } from '#/contexts/reputation/inbox/ui/page/types'
 
 /**
- * The way into "Not right?" for the review on screen, where it is offered: a review whose
+ * The way into "Correct topics" for the review on screen, where it is offered: a review whose
  * reading names something, to a person who may act on the Inbox as a manager (the same
  * pair of permissions as the Priority control; the server asks for the write one again and
  * the AI context checks the Property), where the Inbox was given the means.

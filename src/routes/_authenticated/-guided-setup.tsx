@@ -289,7 +289,7 @@ function StartTask({
       <section className="space-y-4">
         <SectionTitle>Choose a review in Needs reply</SectionTitle>
         <p>
-          Write your reply and preview the public wording. Submit it for approval when
+          Write your reply and preview the public wording. Send it for approval when
           you’re ready. Publishing to Google needs confirmation.
         </p>
         <Button asChild>

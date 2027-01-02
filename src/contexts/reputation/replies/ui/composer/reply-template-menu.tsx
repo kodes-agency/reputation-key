@@ -1,26 +1,17 @@
 import { useId } from 'react'
-import { ChevronDown, LayoutTemplate } from 'lucide-react'
+import { LayoutTemplate } from 'lucide-react'
 import { Button } from '#/components/ui/button'
-import { ButtonGroup } from '#/components/ui/button-group'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '#/components/ui/dropdown-menu'
+import { DropdownMenuGroup, DropdownMenuItem } from '#/components/ui/dropdown-menu'
 import {
   hasPropertyDefaultOption,
+  offersTemplateSwitch,
   replyLanguageEntryText,
   replyLanguageMenuEntries,
   templateLanguageOptions,
   type ReplyLanguageMenuEntry,
 } from './reply-assist-language'
 import {
-  ASSIST_LABEL_CLASS,
   AssistSectionLabel,
-  MENU_COLLISION_PADDING_PX,
   PropertyLanguageMissingItem,
   SelectedMark,
 } from './reply-assist-menu-parts'
@@ -30,21 +21,28 @@ import {
 } from './reply-language-options'
 import type { ReplyLanguageChoices } from '#/contexts/reputation/replies/ui/use-reply-composer'
 import type { ReplyAssistScope } from '#/contexts/reputation/replies/ui/use-reply-suggestion'
-import { IconButton } from '#/components/ui/icon-button'
 import { cn } from '#/shared/class-names/utils'
 
 type TemplateOption = Readonly<{ id: string; title: string }>
 
-export type ReplyTemplateMenuProps = Readonly<{
-  /** Whether a template is the recommended path for this review. */
-  isPrimary: boolean
-  /** Why the recommended path is recommended — the recommended control's tooltip. */
+export type ReplyTemplateButtonProps = Readonly<{
+  /** Why a template is the recommended path — the button's tooltip. */
   primaryExplanation: string
   /** The composer is busy (saving, generating, adopting, loading a template). */
   disabled: boolean
   templateDisabled: boolean
   templateUnavailableReason: string | null
+  /** The visible line that says `templateUnavailableReason`; the caller draws it. */
+  unavailableReasonId: string
   isLoadingTemplate: boolean
+  onLoadRecommended: () => Promise<void>
+}>
+
+export type ReplyTemplateMenuItemsProps = Readonly<{
+  /** The list is being read. Nothing else waits for it. */
+  isListingTemplates: boolean
+  /** Whether the draft's language is one a template can be asked for in. */
+  hasTarget: boolean
   propertyId: string
   /** The library for the CURRENT language target (`useReplyTemplate().templates`). */
   templates: ReadonlyArray<TemplateOption>
@@ -68,16 +66,12 @@ export type ReplyTemplateMenuProps = Readonly<{
   /** Selects which sentence explains a missing property default. */
   reviewLanguageReadiness: ReviewLanguageReadiness
   /**
-   * `useReplyTemplate().prepareMenu`. Called bare when the menu opens (fetch
-   * the list for the current target), and with the scope `updateLanguage`
-   * returned when the switch changed the target in the same event.
+   * `useReplyTemplate().prepareMenu`, with the scope `updateLanguage` returned
+   * when the switch changed the target in the same event.
    */
   onPrepareTemplateMenu: (scope?: Pick<ReplyAssistScope, 'target'>) => void
-  onLoadRecommended: () => Promise<void>
   onLoadTemplate: (templateId: string, title: string) => Promise<void>
   onLoadLocalSafe: () => Promise<void>
-  menuOpen?: boolean
-  onMenuOpenChange?: (open: boolean) => void
 }>
 
 type SwitchProps = Readonly<{
@@ -128,9 +122,9 @@ function TemplateLanguageSwitch({ entries, onSwitch }: SwitchProps) {
 }
 
 /**
- * `Template ▾` (plan v2.1 row 17). Top to bottom: the `Templates in` language
- * switch, the template list for that language, a separator, `Local safe
- * template`.
+ * The `Templates` group of the reply's More menu (plan v2.1 row 17). Top to
+ * bottom: the `Templates in` language switch, the template list for that
+ * language, `Local safe template`.
  *
  * The switch sits at the TOP because it scopes what follows. Templates are
  * per-language — the library is filtered by the target's `templateGroup`
@@ -151,20 +145,20 @@ function TemplateLanguageSwitch({ entries, onSwitch }: SwitchProps) {
  * to the property default otherwise (`reply-template-operations.ts:82-93`), the
  * review's language is never recorded, and so `Turkish` (detected by an AI
  * draft) and `Detect automatically` both listed the Bulgarian templates — the
- * latter while silently stopping autosave and Submit. Below two such languages
- * there is nothing to switch between and the switch is not drawn; the list is
+ * latter while silently stopping autosave and Submit. With one such language, in
+ * use, there is nothing to switch to and the switch is not drawn; the list is
  * then headed by the language the server actually returned it in.
  *
  * During the reload the list for the new target is empty and
- * `isLoadingTemplate` is true, so the existing loading row shows; an empty
+ * `isListingTemplates` is true, so the existing loading row shows; an empty
  * library keeps the existing empty row.
  *
- * The chevron is disabled only while the composer is busy, never by
- * `templateDisabled`: "Choose a supported reply language before loading a
- * template" (`reply-editor-compose.tsx`) is fixed from inside this menu.
+ * A draft saved in a language that is neither (the property changed its own
+ * since) has no target, so nothing was listed and nothing can be loaded: the
+ * list is left out rather than called empty, and the switch is drawn even for
+ * one language (`offersTemplateSwitch`).
  */
-export function ReplyTemplateMenu(props: ReplyTemplateMenuProps) {
-  const reasonId = useId()
+export function ReplyTemplateMenuItems(props: ReplyTemplateMenuItemsProps) {
   const switchLabelId = useId()
   const listLabelId = useId()
   const { languageChoices } = props
@@ -175,127 +169,104 @@ export function ReplyTemplateMenu(props: ReplyTemplateMenuProps) {
     ),
     languageChoices.selectedTag,
   )
-  const hasSwitch = entries.length > 1
+  const hasSwitch = offersTemplateSwitch(entries, props.hasTarget)
   const listLanguage = languageDisplayName(props.templateLanguageTag)
   const listName = listLanguage ? `Templates in ${listLanguage}` : 'Templates'
-  const describedBy = props.templateUnavailableReason ? reasonId : undefined
   const switchLanguage = (languageTag: string) =>
     props.onPrepareTemplateMenu(languageChoices.updateLanguage(languageTag))
   const { templates } = props
 
   return (
     <>
-      <ButtonGroup>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          iconBelow="md"
-          // Blocked-with-a-reason is `aria-disabled`, not `disabled`: a natively
-          // disabled button leaves the tab order and takes its
-          // `aria-describedby` with it, so the one sentence saying why this
-          // tool is unavailable could never be reached — the rule the Submit
-          // primary (`reply-composer-footer.tsx`) and the reply actions follow.
-          // `disabled` stays for an in-flight write, which has nothing to say,
-          // and for a block that somehow arrives without its sentence.
-          disabled={
-            props.disabled || (props.templateDisabled && !props.templateUnavailableReason)
-          }
-          aria-disabled={props.templateDisabled || undefined}
-          title={props.isPrimary ? props.primaryExplanation : undefined}
-          aria-describedby={describedBy}
-          onClick={() => {
-            if (props.templateDisabled) return
-            void props.onLoadRecommended()
-          }}
-        >
-          <LayoutTemplate aria-hidden="true" />
-          <span className={ASSIST_LABEL_CLASS}>
-            {props.isLoadingTemplate ? 'Loading…' : 'Template'}
-          </span>
-        </Button>
-        <DropdownMenu
-          open={props.menuOpen}
-          onOpenChange={(open) => {
-            props.onMenuOpenChange?.(open)
-            if (open) props.onPrepareTemplateMenu()
-          }}
-        >
-          <DropdownMenuTrigger asChild>
-            <IconButton
-              type="button"
-              size="icon-sm"
-              variant="outline"
-              disabled={props.disabled}
-              label="Choose a reply template"
-              aria-describedby={describedBy}
-            >
-              <ChevronDown aria-hidden="true" />
-            </IconButton>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="start"
-            collisionPadding={MENU_COLLISION_PADDING_PX}
-            className="w-72 max-w-[calc(100vw-1rem)]"
-          >
-            {hasSwitch && (
-              <DropdownMenuGroup aria-labelledby={switchLabelId}>
-                <AssistSectionLabel id={switchLabelId}>Templates in</AssistSectionLabel>
-                <TemplateLanguageSwitch entries={entries} onSwitch={switchLanguage} />
-              </DropdownMenuGroup>
-            )}
-            {!hasPropertyDefaultOption(languageChoices.options) && (
-              <PropertyLanguageMissingItem
-                propertyId={props.propertyId}
-                reviewLanguageReadiness={props.reviewLanguageReadiness}
-                isAutoDetecting={languageChoices.isAutoDetecting}
-              />
-            )}
-            <DropdownMenuGroup aria-label={listName}>
-              {/* Without a switch the list says its language in words: the
-                  heading is the one place in the menu that names it. */}
-              {!hasSwitch && listLanguage !== null && (
-                <AssistSectionLabel id={listLabelId}>{listName}</AssistSectionLabel>
-              )}
-              {templates.map((template) => (
-                <DropdownMenuItem
-                  key={template.id}
-                  aria-label={
-                    template.id === props.recommendedTemplateId && props.recommendedReason
-                      ? `${template.title} · ${props.recommendedReason}`
-                      : undefined
-                  }
-                  onSelect={() => void props.onLoadTemplate(template.id, template.title)}
-                >
-                  <span className="min-w-0 flex-1">{template.title}</span>
-                  {template.id === props.recommendedTemplateId &&
-                  props.recommendedReason ? (
-                    <span className="text-xs text-muted-foreground">
-                      · {props.recommendedReason}
-                    </span>
-                  ) : null}
-                </DropdownMenuItem>
-              ))}
-              {templates.length === 0 && (
-                <DropdownMenuItem disabled>
-                  {props.isLoadingTemplate
-                    ? 'Loading property templates…'
-                    : 'No library templates for this review'}
-                </DropdownMenuItem>
-              )}
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => void props.onLoadLocalSafe()}>
-              Local safe template
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </ButtonGroup>
-      {props.templateUnavailableReason && (
-        <span id={reasonId} className="sr-only">
-          {props.templateUnavailableReason}
-        </span>
+      {hasSwitch && (
+        <DropdownMenuGroup aria-labelledby={switchLabelId}>
+          <AssistSectionLabel id={switchLabelId}>Templates in</AssistSectionLabel>
+          <TemplateLanguageSwitch entries={entries} onSwitch={switchLanguage} />
+        </DropdownMenuGroup>
       )}
+      {!hasPropertyDefaultOption(languageChoices.options) && (
+        <PropertyLanguageMissingItem
+          propertyId={props.propertyId}
+          reviewLanguageReadiness={props.reviewLanguageReadiness}
+          isAutoDetecting={languageChoices.isAutoDetecting}
+        />
+      )}
+      {props.hasTarget && (
+        <DropdownMenuGroup aria-label={listName}>
+          {/* Without a switch the list says its language in words: the
+            heading is the one place in the menu that names it. */}
+          {!hasSwitch && listLanguage !== null && (
+            <AssistSectionLabel id={listLabelId}>{listName}</AssistSectionLabel>
+          )}
+          {templates.map((template) => (
+            <DropdownMenuItem
+              key={template.id}
+              aria-label={
+                template.id === props.recommendedTemplateId && props.recommendedReason
+                  ? `${template.title} · ${props.recommendedReason}`
+                  : undefined
+              }
+              onSelect={() => void props.onLoadTemplate(template.id, template.title)}
+            >
+              <span className="min-w-0 flex-1">{template.title}</span>
+              {template.id === props.recommendedTemplateId && props.recommendedReason ? (
+                <span className="text-xs text-muted-foreground">
+                  · {props.recommendedReason}
+                </span>
+              ) : null}
+            </DropdownMenuItem>
+          ))}
+          {templates.length === 0 && (
+            <DropdownMenuItem disabled>
+              {props.isListingTemplates
+                ? 'Loading property templates…'
+                : 'No library templates for this review'}
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuGroup>
+      )}
+      <DropdownMenuItem
+        disabled={!props.hasTarget}
+        onSelect={() => void props.onLoadLocalSafe()}
+      >
+        Local safe template
+      </DropdownMenuItem>
     </>
+  )
+}
+
+/**
+ * One tap loads the recommended template: the first tool where a review has no
+ * text, or too little of it, for an AI draft.
+ */
+export function ReplyTemplateButton(props: ReplyTemplateButtonProps) {
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      // Blocked-with-a-reason is `aria-disabled`, not `disabled`: a natively
+      // disabled button leaves the tab order and takes its
+      // `aria-describedby` with it, so the one sentence saying why this
+      // tool is unavailable could never be reached — the rule the Submit
+      // primary (`reply-composer-footer.tsx`) and the reply actions follow.
+      // `disabled` stays for an in-flight write, which has nothing to say,
+      // and for a block that somehow arrives without its sentence.
+      disabled={
+        props.disabled || (props.templateDisabled && !props.templateUnavailableReason)
+      }
+      aria-disabled={props.templateDisabled || undefined}
+      title={props.primaryExplanation}
+      aria-describedby={
+        props.templateUnavailableReason ? props.unavailableReasonId : undefined
+      }
+      onClick={() => {
+        if (props.templateDisabled) return
+        void props.onLoadRecommended()
+      }}
+    >
+      <LayoutTemplate aria-hidden="true" />
+      {props.isLoadingTemplate ? 'Loading…' : 'Template'}
+    </Button>
   )
 }

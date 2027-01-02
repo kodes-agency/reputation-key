@@ -189,6 +189,8 @@ export const PublishedEditLabelsTheFieldAndRepeatsNothing: Story = {
     expect(field).toHaveValue(
       'Thank you for your feedback. We hope to welcome you again.',
     )
+    // Far from Google's limit no count is drawn.
+    expect(canvas.queryByText(/\/4096$/)).toBeNull()
 
     // One heading, and it is the field's label rather than a title.
     const headings = canvas.getAllByRole('heading')

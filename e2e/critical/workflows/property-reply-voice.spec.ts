@@ -130,7 +130,7 @@ test('a legacy draft with no language goes to approval with its original text an
   await page.goto(`/inbox?itemId=${inboxItemId}`)
   await waitForHydration(page)
   await expect(page.getByRole('textbox', { name: 'Public reply' })).toHaveValue(text)
-  await page.getByRole('button', { name: 'Submit for approval' }).click()
+  await page.getByRole('button', { name: 'Send for approval' }).click()
   await expect
     .poll(() =>
       dbQuery(
@@ -173,7 +173,7 @@ test('changing the legacy template menu language leaves the saved draft as writt
   await editor.fill(text)
   const baseline = [{ text, tag: 'en-Latn', revision: 1 }]
   await expect.poll(saved).toEqual(baseline)
-  await page.getByRole('button', { name: 'Choose a reply template' }).click()
+  await page.getByRole('button', { name: 'More actions for this reply' }).click()
   await page
     .getByRole('group', { name: 'Templates in', exact: true })
     .getByRole('menuitem', { name: 'Spanish · review language' })
@@ -181,7 +181,7 @@ test('changing the legacy template menu language leaves the saved draft as writt
   await expect(page.getByRole('group', { name: 'Templates in Spanish' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(editor).toHaveValue(text)
-  await expect(page.getByRole('button', { name: 'Submit for approval' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Send for approval' })).toBeEnabled()
   expect(await saved()).toEqual(baseline)
 })
 
@@ -217,7 +217,7 @@ for (const [rating, text, template] of [
     await page.goto(`/inbox?itemId=${inboxItemId}`)
     await waitForHydration(page)
     if (template) {
-      await page.getByRole('button', { name: 'Choose a reply template' }).click()
+      await page.getByRole('button', { name: 'More actions for this reply' }).click()
       await page.getByRole('menuitem', { name: new RegExp(`^${template}`) }).click()
     } else {
       await page.getByRole('button', { name: 'Template', exact: true }).click()

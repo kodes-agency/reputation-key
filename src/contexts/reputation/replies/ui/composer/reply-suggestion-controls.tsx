@@ -1,33 +1,32 @@
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '#/components/ui/dropdown-menu'
+import { DropdownMenuItem } from '#/components/ui/dropdown-menu'
 import { Link } from '@tanstack/react-router'
-import { FileText, RotateCcw, Shrink, Undo2 } from 'lucide-react'
+import { FileText, RotateCcw } from 'lucide-react'
 import { usePermissions } from '#/shared/hooks/usePermissions'
 import { Button } from '#/components/ui/button'
 import { cn } from '#/shared/class-names/utils'
-import { ReplyAiMenu, TONES, TONE_LABEL, type ReplyAiMenuProps } from './reply-ai-menu'
+import { AiUnavailableReason, ReplyAiMenu, type ReplyAiMenuProps } from './reply-ai-menu'
 import type { ReplySuggestionFixTarget } from './reply-suggestion-contract'
-import { ReplyTemplateMenu, type ReplyTemplateMenuProps } from './reply-template-menu'
+import {
+  ReplyTemplateButton,
+  ReplyTemplateMenuItems,
+  type ReplyTemplateButtonProps,
+  type ReplyTemplateMenuItemsProps,
+} from './reply-template-menu'
 import { useRetryCountdown } from './use-retry-countdown'
 
 type SuggestionMode = 'ai' | 'template'
 
 /**
- * Everything the two menus take, minus `isPrimary` (derived here from
- * `primaryMode`), plus what this row owns itself: the order, `Undo`, and the
- * error line with its fix. The props the menus share — `disabled`,
- * `propertyId`, `primaryExplanation`, `languageChoices` and
- * `reviewLanguageReadiness` — have one type in both menus, so one value feeds
- * them both.
+ * Everything the AI menu, the template button and the template items take,
+ * minus what is derived here, plus the draft's own actions and the error line
+ * with its fix. One value feeds all three exports.
  */
-type Props = Omit<ReplyAiMenuProps & ReplyTemplateMenuProps, 'isPrimary'> &
+export type ReplySuggestionProps = Omit<
+  ReplyAiMenuProps & ReplyTemplateButtonProps & ReplyTemplateMenuItemsProps,
+  'isPrimary' | 'draftItems' | 'unavailableReasonId'
+> &
   Readonly<{
     primaryMode: SuggestionMode
-    canUndo: boolean
     hasAiDraft: boolean
     bodyWordCount?: number
     onShorter?: () => void
@@ -39,100 +38,77 @@ type Props = Omit<ReplyAiMenuProps & ReplyTemplateMenuProps, 'isPrimary'> &
     onUseTemplateInstead: () => void
     templateError: string | null
     errorFixTarget?: ReplySuggestionFixTarget | null
-    onUndo: () => void
     onRetryAi?: () => void
   }>
 
-/*
- * The dock's assist tools (plan v2.1 row 14, the foot row's left half).
- *
- * This file used to BE both split buttons, at 294 of 300 counted lines, and
- * could not take the language when row 17 moved it out of the composer chrome
- * and into the menus. It split along the seam the plan names: `Draft with AI ▾`
- * is `reply-ai-menu.tsx`, `Template ▾` is `reply-template-menu.tsx`, and the
- * words both print are `reply-assist-language.ts` / `reply-assist-menu-parts.tsx`.
- * What stays here is what is about the ROW, not either tool: which tool comes
- * first, the one-click actions for an adopted AI draft, `Undo`, and the error
- * line with its fix target. Language remains inside the two assist menus; it
- * is not repeated as a separate control beside them.
- *
- * Mobile: every Button here takes the 44 px touch height from the primitive; the link-styled fix buttons are `size="xs"`, which wrap
- * rather than sit on one line, so they reach it by `min-height` on the same
- * token. Menu ITEMS inside the two menus are 44 px on a phone: stacked edge to
- * edge with no gap, they are a different target class.
+/** `Shorter` and `Try again`, for an adopted AI draft. */
+function DraftActionItems(props: ReplySuggestionProps) {
+  const disabled = props.disabled || props.aiDisabled
+  return (
+    <>
+      {(props.bodyWordCount ?? 0) > 12 && (
+        <DropdownMenuItem disabled={disabled} onSelect={() => props.onShorter?.()}>
+          Shorter
+        </DropdownMenuItem>
+      )}
+      <DropdownMenuItem
+        disabled={disabled}
+        onSelect={() => void props.onRequestAi(undefined, 'try_again')}
+      >
+        Try again
+      </DropdownMenuItem>
+    </>
+  )
+}
+
+/**
+ * The first tool of the reply's row. `primaryMode` is `template` whenever the
+ * review has no text or too little of it for AI (`reply-editor-compose.tsx`,
+ * `usesTemplatePath`), and then the template is one tap and there is no AI
+ * button to grey out.
  */
-export function ReplySuggestionControls(props: Props) {
-  // The recommended path leads. `primaryMode` is `template` whenever the review
-  // has no detectable language (`reply-editor-compose.tsx`, `usesTemplatePath`),
-  // where AI drafting cannot verify its output's language anyway.
-  const ai = <ReplyAiMenu key="ai" {...props} isPrimary={props.primaryMode === 'ai'} />
-  const template = (
-    <ReplyTemplateMenu
-      key="template"
+export function ReplySuggestionTool(
+  props: ReplySuggestionProps & Readonly<{ unavailableReasonId: string }>,
+) {
+  if (props.primaryMode === 'template') return <ReplyTemplateButton {...props} />
+  // On an adopted AI draft a tone rewrites it at once; elsewhere it only sets
+  // the tone of the next draft.
+  const rewrites = props.hasAiDraft && !props.aiDisabled
+  return (
+    <ReplyAiMenu
       {...props}
-      isPrimary={props.primaryMode === 'template'}
+      isPrimary
+      onToneChange={
+        rewrites ? (tone) => void props.onRequestAi(tone, 'tone') : props.onToneChange
+      }
+      draftItems={props.hasAiDraft ? <DraftActionItems {...props} /> : undefined}
     />
   )
+}
 
+/** The template items of the reply's More menu. */
+export function ReplySuggestionMoreItems(props: ReplySuggestionProps) {
+  return <ReplyTemplateMenuItems {...props} />
+}
+
+/**
+ * The lines under the row: why the first tool cannot be used or why it is not
+ * AI, that a template is loading, and what went wrong with the last draft or
+ * template, with its fix.
+ */
+export function ReplySuggestionNotices(
+  props: ReplySuggestionProps &
+    Readonly<{ unavailableReasonId: string; showUnavailableReason: boolean }>,
+) {
+  // Where the template is the first tool, what stops IT comes before why AI is
+  // not offered: it is the one the manager can do something about.
+  const reason =
+    (props.primaryMode === 'template' ? props.templateUnavailableReason : null) ??
+    props.aiUnavailableReason
   return (
-    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-      {props.primaryMode === 'ai' ? [ai, template] : [template, ai]}
-      {props.hasAiDraft && (
-        <>
-          {(props.bodyWordCount ?? 0) > 12 && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={props.disabled || props.aiDisabled}
-              onClick={props.onShorter}
-            >
-              <Shrink aria-hidden="true" /> Shorter
-            </Button>
-          )}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={props.disabled || props.aiDisabled}
-              >
-                Tone
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent>
-              {TONES.map((tone) => (
-                <DropdownMenuItem
-                  key={tone}
-                  onSelect={() => void props.onRequestAi(tone, 'tone')}
-                >
-                  {TONE_LABEL[tone]}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={props.disabled || props.aiDisabled}
-            onClick={() => void props.onRequestAi(undefined, 'try_again')}
-          >
-            <RotateCcw aria-hidden="true" /> Try again
-          </Button>
-        </>
-      )}
-      {props.canUndo && (
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          disabled={props.disabled}
-          onClick={props.onUndo}
-        >
-          <Undo2 /> Undo
-        </Button>
+    <>
+      {props.showUnavailableReason && reason && (
+        <AiUnavailableReason id={props.unavailableReasonId}>{reason}</AiUnavailableReason>
       )}
       {/* One region, always mounted, holding its message conditionally. A live
           region has to be in the document — and in the accessibility tree —
@@ -145,16 +121,19 @@ export function ReplySuggestionControls(props: Props) {
       <div
         role="status"
         className={cn(
-          'basis-full text-xs empty:sr-only',
+          'basis-full px-1.5 text-xs empty:sr-only',
           // Busy is our own capacity, not a failure: it reads as a wait.
           props.aiBusyUntil != null && !props.templateError
             ? 'text-muted-foreground'
             : 'text-negative',
         )}
       >
+        {props.isLoadingTemplate && (
+          <p className="text-muted-foreground">Loading template…</p>
+        )}
         {(props.templateError || props.aiError) && <SuggestionErrorLine {...props} />}
       </div>
-    </div>
+    </>
   )
 }
 
@@ -179,7 +158,7 @@ const AI_SETTINGS_FIX: Readonly<
 }
 
 type SuggestionErrorLineProps = Pick<
-  Props,
+  ReplySuggestionProps,
   | 'templateError'
   | 'aiError'
   | 'aiBusyUntil'

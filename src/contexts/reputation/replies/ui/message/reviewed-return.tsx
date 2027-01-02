@@ -53,7 +53,7 @@ export type ReviewedGate = Readonly<{
 }>
 
 export const RETURN_COPY = {
-  changed: 'Review changed. Check the customer’s latest review and submit again.',
+  changed: 'Review changed. Check the customer’s latest review and send again.',
   missing: 'Review again before publishing.',
   wording:
     'This wording is no longer available. Return to draft to edit it or choose another.',
@@ -69,9 +69,9 @@ export const RETURN_COPY = {
   withdraws:
     'This is an unchanged AI suggestion. Returning it withdraws the suggestion and clears its words. Nothing is published, and you will write or draft the reply again.',
   keepsManual:
-    'Your words, language and attached parts stay in the draft. Nothing is published. Fix what needs attention, then submit the reply again.',
+    'Your words, language and attached parts stay in the draft. Nothing is published. Fix what needs attention, then send the reply again.',
   keepsLocal:
-    'The words and language stay in the draft. Nothing is published. Edit the wording or choose another, then submit the reply again.',
+    'The words and language stay in the draft. Nothing is published. Edit the wording or choose another, then send the reply again.',
   unavailable:
     'RepKey could not check whether this reply can go ahead. Reload the page to check it again.',
   invalidated:

@@ -64,7 +64,7 @@ const BOTH_MODES: readonly ComposerMode[] = ['reply', 'note']
  * column is already the viewport minus the top bar, minus the 56 px header and
  * the 44 px case strip — so a cap in `svh`, which is what every cap in here
  * used to be, bounds the region against a box it does not live in. Measured
- * before the change: 1016 px of region in an 844 px sheet, `Submit for
+ * before the change: 1016 px of region in an 844 px sheet, `Send for
  * approval` 256 px below a clip with `overflow: hidden` over it, and the thread
  * starved to 0 px; on a 375 px phone the primary was unreachable in EVERY
  * state, including an empty composer.
@@ -144,7 +144,7 @@ const SLOT_CLASS =
  *
  * `reply-editor-compose.tsx` is where this arrangement was measured: the reply
  * panel spends the region's budget by putting everything that grows in ONE
- * scroller and leaving `Submit for approval` outside it, so the primary is
+ * scroller and leaving `Send for approval` outside it, so the primary is
  * pinned against the bottom of the region in every state — 90 layout states in
  * two engines, from 1440x900 down to 320x568, where before it sat 256 px below
  * a clip that could not scroll. A single-mode note composer needed no scroller
@@ -174,7 +174,7 @@ const SCROLLED_SLOT_CLASS = `${SLOT_CLASS} -mx-1 -mb-1 grow overflow-y-auto over
  * The root rather than a box inside it, because the root is ALREADY the link in
  * the bound's chain that the panels hang from (`min-h-0 grow basis-auto`, see
  * the region): a new box between them would be one more flex item that has to
- * be told to shrink, and one that forgot would push `Submit for approval` out
+ * be told to shrink, and one that forgot would push `Send for approval` out
  * of the region again. `gap-0` because the head draws its own rule and the
  * panel pads itself.
  *
@@ -268,24 +268,22 @@ const hasSurface = (slot: ReactNode): boolean =>
  * Which surface the collapsed bar names and opens onto — or `null` when this
  * region has none, in which case there is nothing to disclose and no bar.
  *
- * The active mode first, because the bar should open what the segment beside it
- * says is selected; otherwise the first offered mode that HAS a slot. That
- * second clause is the whole fix: a reply that is pending, approved, published,
- * mirrored, failed or rejected has no reply panel, and a bar reading `Reply…`
- * over it expanded the region onto nothing — measured at 390x844 across all
- * five states, region 4 went from 133 px to 101 px, no writing surface
- * appeared, and the bar did not come back for the rest of that item's visit.
- * The note form is the surface such an item actually has, so the bar says so.
+ * The reply whenever it can be written, whichever mode is selected: a tab is
+ * selected on mouse down or by the keyboard moving onto it, and neither may
+ * take the Reply button away. Otherwise the active mode, then the first offered
+ * mode that HAS a slot: a read-only reply has no panel, and a bar reading
+ * `Reply…` over it would expand the region onto nothing.
  *
- * When the live-on-Google phone policy is active, modes without a surface are
- * removed before this function is called, so the bar and the segment always
- * describe the same real surface.
+ * On a phone, when the reply cannot be written here (sent, live, failed or
+ * rejected), modes without a surface are removed before this function is called,
+ * so the bar and the segment always describe the same real surface.
  */
 function resolveBarSurface(
   active: ComposerMode,
   modes: readonly ComposerMode[],
   hasSlot: (mode: ComposerMode) => boolean,
 ): ComposerMode | null {
+  if (modes.includes('reply') && hasSlot('reply')) return 'reply'
   if (hasSlot(active)) return active
   return modes.find((mode) => hasSlot(mode)) ?? null
 }
@@ -308,6 +306,17 @@ function useComposerCollapse({
   lockedTo: ComposerMode | undefined
 }>) {
   const [expandedFor, setExpandedFor] = useState<string | null>(null)
+  // A sent reply leaves no panel to keep open, so the dock folds again. The
+  // mode from the render before says whether the reply was what was open: the
+  // phone drops the Reply mode in the same render as its panel.
+  const replyHasSurface = hasSlot('reply')
+  const [before, setBefore] = useState({ replyHasSurface, active })
+  if (before.replyHasSurface !== replyHasSurface || before.active !== active) {
+    setBefore({ replyHasSurface, active })
+    if (before.replyHasSurface && !replyHasSurface && before.active === 'reply') {
+      setExpandedFor(null)
+    }
+  }
   const forcedOpen =
     lockedTo !== undefined ||
     saveState === 'unsaved' ||
@@ -405,9 +414,10 @@ export type ReplyComposerProps = Readonly<{
   /** Feedback items get note mode only plus their own primary (PR 5). */
   modes?: readonly ComposerMode[]
   /**
-   * Phone-only policy for a reply already live on Google: remove mode controls
-   * whose writing surface is unavailable instead of presenting a dead Public
-   * reply choice beside the real note control.
+   * Phone-only policy for when the reply cannot be written here (sent, live,
+   * failed or rejected): remove mode controls whose writing surface is
+   * unavailable instead of presenting a dead Public reply choice beside the real
+   * note control.
    */
   hideUnavailableModesOnMobile?: boolean
   /**
@@ -476,7 +486,10 @@ function SingleModeComposerLayout({
 }: Omit<ComposerLayoutProps, 'availableModes' | 'lockedTo' | 'onModeChange'> &
   Readonly<{ primary: ReactNode }>): ReactNode {
   return (
-    <ComposerSaveStateScope onSaveStateChange={onSaveStateChange}>
+    <ComposerSaveStateScope
+      onSaveStateChange={onSaveStateChange}
+      replyOpen={active === 'reply' && !collapsed}
+    >
       <section
         aria-label={COMPOSER_REGION_NAME}
         className={collapsed ? COLLAPSED_REGION_CLASS : REGION_CLASS}
@@ -531,7 +544,10 @@ function TabbedComposerLayout({
   }
 
   return (
-    <ComposerSaveStateScope onSaveStateChange={onSaveStateChange}>
+    <ComposerSaveStateScope
+      onSaveStateChange={onSaveStateChange}
+      replyOpen={active === 'reply' && !collapsed}
+    >
       <section
         aria-label={COMPOSER_REGION_NAME}
         className={collapsed ? COLLAPSED_REGION_CLASS : REGION_CLASS}
@@ -574,17 +590,16 @@ function TabbedComposerLayout({
  * The composer region.
  *
  * Exactly ONE primary button is VISIBLE in here and it comes from a slot:
- * `Submit for approval` in reply mode, the note form's own submit in note mode,
+ * `Send for approval` in reply mode, the note form's own submit in note mode,
  * `Review update` while a live reply is being edited, and — for a single-mode
  * item whose one mode acts on nothing (row 10's feedback items) —
  * `singleModePrimarySlot`. The segment and the head's state slot are
  * deliberately not primary, and nothing in this file is a button at all.
  *
  * The last two are the only pair that can both be on screen at once, and the
- * region does NOT arbitrate between them: the caller that supplies both nodes
- * demotes one before handing them over (`inbox-detail-content.tsx`, off
- * `feedbackHandlingAction`). This file cannot, because it sees nodes and not
- * the state that decides whether the slot holds a button or a sentence.
+ * region does NOT arbitrate between them: it sees nodes, not the state that
+ * decides what the slot holds. `Correct outcome` is never a primary, so a
+ * finished item shows one; an open item shows two (`feedback-handling-body.tsx`).
  *
  * Visible, not present: both panels are force-mounted (see below), so the
  * inactive slot's primary is in the document with `hidden` on its panel. A
@@ -594,13 +609,13 @@ function TabbedComposerLayout({
  * On a phone the region starts COLLAPSED (row 15, `collapse` below): one 44 px
  * bar with the mode toggle, and every panel hidden behind it. The bar names the
  * surface it will open, resolved against the slots this region was given rather
- * than against the active mode — `Reply…` for a draft, `Add a note…` on a
- * note-only item AND on a review whose reply is read-only, where the pane
- * passes no reply panel at all. That is the one state in which no
- * primary is visible at all, and it is the point: the region is bounded at 60 %
- * of the column, which on a 390x844 phone is a large share of everything the
- * manager can see, and an item they have just opened should show them the
- * guest's words rather than an empty text box. It never happens on the desktop
+ * than against the active mode — `Reply…` for a draft, where the bar is the
+ * primary; `Add a note…`, quiet, on a note-only item AND on a review whose reply
+ * is read-only, where the pane passes no reply panel at all. Collapsing is the
+ * point: the region is bounded at 60 % of the column, which on a 390x844 phone is
+ * a large share of everything the manager can see, and an item they have just
+ * opened should show them the guest's words rather than an empty text box. It
+ * never happens on the desktop
  * panel, which is unchanged and opens expanded at every state.
  */
 export function ReplyComposer({
@@ -619,8 +634,8 @@ export function ReplyComposer({
   const hasSlot = (surface: ComposerMode): boolean =>
     hasSurface(surface === 'reply' ? replySlot : noteSlot)
   const isMobile = useIsMobile()
-  // This is opt-in for live-on-Google replies. Other lifecycle states retain
-  // their established navigation, and desktop keeps the two-tab workflow.
+  // The caller opts in when the reply cannot be written here (sent, live, failed
+  // or rejected). Desktop keeps the two-tab workflow.
   const availableModes =
     isMobile && hideUnavailableModesOnMobile ? modes.filter(hasSlot) : modes
   // The lock is derived, never stored: `editTarget` is the pane's, and the one

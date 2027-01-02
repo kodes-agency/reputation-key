@@ -413,41 +413,21 @@ function LoadedDetail({
   })
 
   /**
-   * Region 4's primary for a feedback item, and the ONE expression
-   * both halves of the region's accent are derived from.
+   * Region 4's action for a feedback item.
    *
    * The guard is here rather than inside the component because the REGION
    * reads this prop for more than its contents: a non-null slot is what moves
-   * the note form into its own scroller so the primary stays pinned at the
+   * the note form into its own scroller so the action stays pinned at the
    * foot, and a component that renders nothing would buy that geometry for
    * every single-mode review composer too. `sourceType` as well as the state,
    * because the server null-gates `feedbackHandling` on the handling pair and
    * only for feedback items — stated where a reviewer can check it against
    * `modes`.
    *
-   * `feedbackHandlingAction` decides whether there is a BUTTON here or only
-   * the sentence a state with no action carries, and the note form's variant
-   * reads the same answer off the same state.
-   *
-   * Only `correct` demotes `Add note`. A correction supersedes an outcome the
-   * server has already accepted for this item, so that action is known to be
-   * permitted and the one-accent-on-the-action rule holds. `mark` is NOT known
-   * to be permitted: `feedbackHandlingAction` reads the current cycle alone
-   * (`status === 'open'`), while `handling-outcome-authority.ts` refuses an
-   * outcome — forever, item-wide — once any cycle has closed as
-   * `guest_withdrawn` or `source_ineligible`, and such an item can still
-   * acquire a later open cycle. The refusal lands inside the write
-   * transaction, after the dialog has collected an outcome and an internal
-   * note, and the note is discarded with it. Painting that button as the
-   * region's ONLY accent would be the pane steering every manager into the one
-   * action it can never complete, so `Add note` — which always works — keeps
-   * its own accent beside it. The real fix is a server field.
-   *
    * The permission pair is `inbox.write ∧ feedback.handle` —
    * `canHandleInboxSource`'s own conjunction (inbox-access.server.ts:36). Read here
-   * as well as inside `FeedbackHandlingPrimary` because only the pane can see
-   * both controls, and it cannot place the accent without knowing whether the
-   * action is there to take it.
+   * as well as inside `FeedbackHandlingPrimary` so that a reader without it
+   * gets no slot at all.
    */
   const feedback = inboxDetailFeedbackPresentation({
     item: currentItem,
@@ -507,7 +487,6 @@ function LoadedDetail({
           setFocusedNote={setFocusedNote}
           addInboxNote={detailFns.addInboxNote}
           canAddNotes={canAddNotes}
-          handlingAction={feedback.action}
           feedbackPrimary={feedback.primary}
           focusComposer={focusComposer}
           caretFor={caretFor}

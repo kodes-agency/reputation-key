@@ -335,11 +335,16 @@ and publication cycle travel together into the editor.
 - `replies/ui/composer/reviewed-draft-editor.ts` owns pending edits, save
   acknowledgements and conflicts. `reviewed-preview-session.ts` owns the
   preview. The editor can still write manually if a preview fails. For written
-  reviews the entire drafting notice must be visible for two uninterrupted
-  seconds before automatic preparation. If the first explicit request would
-  skip the notice, the composer shows the same text in a confirmation dialog
-  before saving or starting that request. Cancel sends no request. This does
-  not create or change a property permission.
+  reviews automatic preparation starts after the reply box has been open on
+  Public reply in a visible browser tab for two uninterrupted seconds.
+  Selecting Internal note, folding the box or hiding the browser tab stops the
+  wait, and it starts again from zero. The explanation opens from the
+  information button beside Draft with AI on hover, keyboard focus or tap, and
+  it is the accessible description of that AI button. A draft request asks no
+  further confirmation. This does not create or change a property permission.
+  `reply-ai-menu.tsx` draws the button and its text for this composer and for
+  the ordinary one, which shows it wherever AI can draft and keeps its own
+  timing: two seconds after the review opens, in either mode.
 - `replies/reviewed-action.server.ts` checks the displayed decision.
   `replies/publication-proof.server.ts` rechecks the approved revision and
   guest input at publication. `replies/claim-publication.server.ts`
@@ -643,7 +648,7 @@ events and errors are in `domain/`: `inbox-types.ts`, `inbox-rules.ts`,
 | Check a review on Google             | `checkReviewOnGoogleFn` (`inbox-google-check.ts`)                                                                                                                         | `inbox/check-inbox-review-on-google.server.ts` over Review's `CheckReviewOnGoogle` (`sync/check-review-on-google.server.ts`)                                     |
 | Response Target policy and analytics | `getResponseTargetPolicySettingsFn`, `setResponseTargetPolicyFn`, `getPrivateFeedbackTargetAnalyticsFn`, `getGoogleReviewTargetAnalyticsFn` (`inbox-response-targets.ts`) | `response-targets/{set-response-target-policy,get-response-targets,policy.store,analytics.store}.server.ts`                                                      |
 
-AI reading of a Review item (`aiInsights`, "Not right?" correction) is bound to
+AI reading of a Review item (`aiInsights`, "Correct topics" correction) is bound to
 Review's current source epoch in `src/composition/get-inbox-review-analysis.server.ts`;
 Inbox stores nothing of it.
 

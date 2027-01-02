@@ -300,7 +300,7 @@ function ReopenHarness() {
 
 async function chooseReopenReason(name: string) {
   const page = within(document.body)
-  const dialog = await page.findByRole('dialog', { name: 'Reopen work' })
+  const dialog = await page.findByRole('dialog', { name: 'Open this again?' })
   await userEvent.click(within(dialog).getByRole('combobox'))
   await userEvent.click(await page.findByRole('option', { name }))
   return dialog
@@ -442,7 +442,7 @@ export const BackWhileReopening: Story = {
     const openDialog = async () => {
       await userEvent.click(await canvas.findByRole('button', { name: /^Work status/ }))
       await userEvent.click(await page.findByRole('menuitem', { name: 'Reopen' }))
-      return page.findByRole('dialog', { name: 'Reopen work' })
+      return page.findByRole('dialog', { name: 'Open this again?' })
     }
     const original = await openDialog()
     await userEvent.click(within(original).getByRole('combobox'))

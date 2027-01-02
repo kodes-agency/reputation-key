@@ -7,8 +7,8 @@ import {
 
 /*
  * Plan v2.1 rows 17-18: the reply language leaves the composer chrome and
- * lives inside the two assist menus, `Draft with AI ▾` (`reply-ai-menu.tsx`)
- * and `Template ▾` (`reply-template-menu.tsx`). Why it can: the picker only
+ * lives inside two menus, `Draft with AI ▾` (`reply-ai-menu.tsx`) and the
+ * templates in More (`reply-template-menu.tsx`). Why it can: the picker only
  * ever chooses between two targets (`reply-language-options.ts`,
  * `ReplyLanguageTarget` = `property_default | review_language`), and only the
  * two assist actions read it — templates are per-language
@@ -138,8 +138,8 @@ export function propertyLanguageMissingReason(
 }
 
 /**
- * The languages `Template ▾`'s `Templates in` switch may offer: only those the
- * template LIBRARY can be filtered by.
+ * The languages the `Templates in` switch above the templates in More may offer:
+ * only those the template LIBRARY can be filtered by.
  *
  * The switch looks like a filter on the list under it, so every segment has to
  * list templates in the language it names. The server resolves a
@@ -158,8 +158,8 @@ export function propertyLanguageMissingReason(
  * - A `saved` option is no target at all (`targetForReplyLanguage` → `null`),
  *   so it lists nothing.
  *
- * The property default and a RECORDED review language are what is left. The
- * menu hides the switch below two of them; the list is labelled by the
+ * The property default and a RECORDED review language are what is left.
+ * `offersTemplateSwitch` says when that is a choice; the list is labelled by the
  * language the server actually returned (`reply-template-menu.tsx`).
  */
 export function templateLanguageOptions(
@@ -174,7 +174,19 @@ export function templateLanguageOptions(
 }
 
 /**
- * Why `Submit for approval` is disabled while the composer is detecting the
+ * Whether the `Templates in` switch has a language to offer: two of them, or the
+ * only one while the draft's own language lists no templates at all. Then it is
+ * the way back to the library, and where no AI menu is drawn the only one.
+ */
+export function offersTemplateSwitch(
+  entries: ReadonlyArray<ReplyLanguageMenuEntry>,
+  hasTarget: boolean,
+): boolean {
+  return entries.length > (hasTarget ? 1 : 0)
+}
+
+/**
+ * Why `Send for approval` is disabled while the composer is detecting the
  * review's language.
  *
  * A draft in automatic detection is never autosaved and never submitted — it
@@ -192,6 +204,6 @@ export function templateLanguageOptions(
  */
 export function unresolvedLanguageSubmitReason(hasPropertyDefault: boolean): string {
   return hasPropertyDefault
-    ? 'This reply has no language yet. Choose a reply language to save and submit it.'
-    : 'This reply has no language yet. Draft with AI to detect the review’s language, or set a property reply language, to save and submit it.'
+    ? 'This reply has no language yet. Choose a reply language to save and send it.'
+    : 'This reply has no language yet. Draft with AI to detect the review’s language, or set a property reply language, to save and send it.'
 }

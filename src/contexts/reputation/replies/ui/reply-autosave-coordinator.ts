@@ -163,7 +163,7 @@ export function createReplyAutosaveCoordinator(
             lastSaved = null
             if (!hasNewerEdit(snapshot)) {
               failed = latest
-              emit('error', 'Draft could not be saved. Retry before submitting.')
+              emit('error', 'Draft could not be saved. Try saving again before sending.')
             }
             throw new Error('Draft autosave failed')
           } finally {
@@ -220,7 +220,7 @@ export function createReplyAutosaveCoordinator(
       // Once the text moves on, the failed snapshot is no longer what anyone
       // wants written, so it is dropped and the new save speaks for itself.
       if (failed && same(snapshot, failed)) {
-        return emit('error', 'Draft could not be saved. Retry before submitting.')
+        return emit('error', 'Draft could not be saved. Try saving again before sending.')
       }
       if (!eligible) return emit('unsaved')
       if (same(snapshot, lastSaved)) return emit('saved')
@@ -303,7 +303,8 @@ export function createReplyAutosaveCoordinator(
     restoreDraft(eligible: ReplyDraftSnapshot | null) {
       lastSaved = null
       failed = eligible
-      if (eligible) emit('error', 'Draft could not be saved. Retry before submitting.')
+      if (eligible)
+        emit('error', 'Draft could not be saved. Try saving again before sending.')
       else emit('unsaved')
     },
     async retry(visible: ReplyDraftSnapshot | null = failed) {

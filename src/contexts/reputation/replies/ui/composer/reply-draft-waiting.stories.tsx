@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within, waitFor } from 'storybook/test'
+import { openAiMenu } from './reply-tools.stories.play'
 import { ReplyCompose } from './reply-editor-compose'
 import { draftReviewTextDigest } from '#/contexts/reputation/replies/ui/reply-draft-session'
 import { ReplyDraftSessionProvider } from '#/contexts/reputation/replies/ui/reply-draft-session-context'
@@ -142,6 +143,7 @@ function Harness({
             reviewReplyLanguage={reviewLanguage}
             reviewLanguageReadiness="detectable"
             isSaving={false}
+            isSubmitting={false}
             onSaveDraft={save}
             onSubmit={submit}
             onListTemplates={async () => ({
@@ -169,11 +171,13 @@ export default meta
 type Story = StoryObj<typeof meta>
 const start: NonNullable<Story['play']> = async ({ canvasElement }) => {
   const c = within(canvasElement)
+  // Drafting is off for this property, so there is nothing to explain.
+  expect(c.queryByRole('button', { name: 'How AI drafting works' })).toBeNull()
   await userEvent.click(c.getByRole('button', { name: 'Draft with AI' }))
   await c.findByRole('button', { name: 'Stop' })
   expect(c.getByText(FRAME.prefix)).toBeVisible()
   expect(c.getByRole('textbox', { name: 'Public reply' })).toBeEnabled()
-  expect(c.getByRole('button', { name: 'Choose a reply template' })).toBeEnabled()
+  expect(c.getByRole('button', { name: 'More actions for this reply' })).toBeEnabled()
 }
 export const Writing: Story = { play: start }
 export const AnsweringHighlight: Story = {
@@ -315,7 +319,9 @@ export const RegenerationButtons: Story = {
     const c = within(canvasElement)
     await userEvent.click(c.getByRole('button', { name: 'Draft with AI' }))
     await userEvent.click(await c.findByRole('button', { name: 'Use draft' }))
-    await userEvent.click(c.getByRole('button', { name: 'Shorter' }))
+    const chooseDraftItem = async (name: string) =>
+      userEvent.click((await openAiMenu(c)).getByRole('menuitem', { name }))
+    await chooseDraftItem('Shorter')
     await c.findByRole('button', { name: 'Use draft' })
     expect(generated).toHaveBeenLastCalledWith({
       reviewId: fixtureItem.sourceId,
@@ -330,13 +336,10 @@ export const RegenerationButtons: Story = {
     })
     await reopenHeldDraft(c)
     await userEvent.click(c.getByRole('button', { name: 'Use draft' }))
-    expect(c.queryByRole('button', { name: 'Shorter' })).not.toBeInTheDocument()
-    await userEvent.click(c.getByRole('button', { name: 'Tone' }))
-    await userEvent.click(
-      within(document.body).getByRole('menuitem', { name: 'Friendly' }),
-    )
+    const offered = await openAiMenu(c)
+    expect(offered.queryByRole('menuitem', { name: 'Shorter' })).toBeNull()
+    await userEvent.click(offered.getByRole('menuitem', { name: 'Friendly' }))
     await c.findByRole('button', { name: 'Use draft' })
-    expect(c.queryByRole('button', { name: 'Shorter' })).not.toBeInTheDocument()
     expect(generated).toHaveBeenLastCalledWith({
       reviewId: fixtureItem.sourceId,
       tone: 'friendly',
@@ -348,7 +351,7 @@ export const RegenerationButtons: Story = {
     })
     await reopenHeldDraft(c)
     await userEvent.click(c.getByRole('button', { name: 'Use draft' }))
-    await userEvent.click(c.getByRole('button', { name: 'Try again' }))
+    await chooseDraftItem('Try again')
     await c.findByRole('button', { name: 'Use draft' })
     expect(generated).toHaveBeenLastCalledWith({
       reviewId: fixtureItem.sourceId,

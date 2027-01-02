@@ -164,7 +164,7 @@ const ROW_LIST_SELECTOR = '[role="menu"], [role="listbox"]'
 export const COLLAPSED_PILL_NAMES = ['Reply…', 'Add a note…'] as const
 
 /**
- * Region 4's one primary per surface. `Submit for approval` (the reply, pinned
+ * Region 4's one primary per surface. `Send for approval` (the reply, pinned
  * by `reply-lifecycle.spec.ts:185`; row 20's PR 4 amendment keeps the full
  * name on the phone), `Submit`, and `Add note` (pinned by
  * `inbox-triage.spec.ts:183`) are the brief's three. The other three are the
@@ -172,11 +172,12 @@ export const COLLAPSED_PILL_NAMES = ['Reply…', 'Add a note…'] as const
  * caught below the fold once: `Review update` is the live editor's (row 14's
  * PR 4 amendment measured it at bottom 625.2 of a 568 px viewport), and
  * `Mark as handled` / `Correct outcome` are a feedback item's
- * (`feedback-handling-body.tsx:138,142`, row 10), which a note-only composer
- * keeps even while collapsed.
+ * (`feedback-handling-body.tsx`, row 10), which a note-only composer keeps even
+ * while collapsed. `Correct outcome` is an outline button, listed because its
+ * place is still measured.
  */
 export const COMPOSER_PRIMARY_NAMES = [
-  'Submit for approval',
+  'Send for approval',
   'Submit',
   'Add note',
   'Review update',
@@ -701,7 +702,7 @@ function measureInPage(args: MeasureArgs): PaneReport {
         // `elementFromPoint` skips `pointer-events: none`, and the shared
         // `Button` sets exactly that when disabled
         // (`ui/button.tsx` `disabled:pointer-events-none`) — so an empty
-        // composer's `Submit for approval` would read as covered by its own
+        // composer's `Send for approval` would read as covered by its own
         // row. The button takes pointer events for the one synchronous probe
         // and gets its inline style back before anything can paint.
         const probe = (): Element | null => {

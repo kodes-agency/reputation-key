@@ -31,7 +31,7 @@
 // storybook Vitest project compiles no Tailwind, so nothing may be read off
 // geometry. "Primary" is therefore read from `data-variant`, which `Button`
 // stamps from its variant — the only non-visual record of the design intent
-// that row 8 pins ("Only `Submit for approval` is `variant="default"`") — and
+// that row 8 pins ("Only `Send for approval` is `variant="default"`") — and
 // counted over the VISIBLE panel only, for the same reason.
 //
 // The autosave STATUS is assertable from here, and the stories under "the save
@@ -51,8 +51,8 @@
 // (`reply-template-operations.ts:137` filters, `:304` stamps the tag), an AI
 // draft is stamped the same way (`ai-suggested-draft-store.server.ts:360`), and a
 // hand-typed draft only records the tag (`reply-operations.server.ts:325`). So the
-// choice lives inside `Draft with AI ▾` (`Write in`) and `Template ▾`
-// (`Templates in`), and the result tag at the top of the text names the
+// choice lives inside `Draft with AI ▾` (`Write in`) and above the templates in
+// More (`Templates in`), and the result tag at the top of the text names the
 // language an assist action used.
 //
 // The client also reads the language for a hand-typed reply: automatic detection
@@ -74,6 +74,12 @@ import { useRef, useState } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
 import { expect, fireEvent, fn, userEvent, waitFor, within } from 'storybook/test'
 import {
+  closeMenu,
+  expectNoTemplateSwitch,
+  openAiMenu,
+  openMore,
+} from './reply-tools.stories.play'
+import {
   feedbackId,
   inboxItemId,
   organizationId,
@@ -85,7 +91,6 @@ import {
 import { GOOGLE_REPLY_COMMENT_MAX_BYTES as MAX_REPLY_LENGTH } from '#/shared/google-provider-control/reply-comment'
 import { hasPendingComposerWork } from './composer-policy'
 import { FeedbackHandlingBody } from '../../../inbox/ui/feedback-handling-body'
-import { feedbackHandlingAction } from '../../../inbox/ui/feedback-handling-presentation'
 import { InboxNotesThread } from '../../../inbox/ui/inbox-notes-thread'
 import { ReplyComposer } from './reply-composer'
 import { LOCAL_SAFE_TEMPLATE_REQUEST } from './reply-editor.stories.play'
@@ -131,7 +136,7 @@ const REMOVED_SAVE_LINE = /publishes only after approval|Draft saved|Saving draf
 const SAVING_STATE = 'Saving…'
 const SAVED_STATE = 'Saved'
 const NOT_SAVED_STATE = 'Not saved'
-const AUTOSAVE_ERROR = 'Draft could not be saved. Retry before submitting.'
+const AUTOSAVE_ERROR = 'Draft could not be saved. Try saving again before sending.'
 /** Note mode's head slot and the note surface's name (rows 16, 19). */
 const NOT_VISIBLE = 'Not visible to the customer'
 const NOTE_SURFACE_NAME = 'Internal note, not visible to the customer'
@@ -394,6 +399,7 @@ function storyReplySlot(props: StoryReplySlotProps): ReactNode {
       editTarget={editTarget}
       caretRequest={0}
       isSaving={props.isSaving}
+      isSubmitting={false}
       propertyDefaultReplyLanguage={props.propertyDefaultReplyLanguage}
       reviewReplyLanguage={props.reviewReplyLanguage}
       reviewLanguageReadiness={props.reviewLanguageReadiness}
@@ -441,20 +447,6 @@ function storyFeedbackPrimary(
       onMark={onMark}
       onCorrect={onCorrect}
     />
-  )
-}
-
-function itemActionTakesAccent(
-  modes: readonly ComposerMode[] | undefined,
-  handling: FeedbackHandlingState | undefined,
-  canHandle: boolean,
-): boolean {
-  return (
-    modes?.length === 1 &&
-    modes[0] === 'note' &&
-    canHandle &&
-    handling !== undefined &&
-    feedbackHandlingAction(handling) === 'correct'
   )
 }
 
@@ -513,30 +505,6 @@ function ComposerInPane({
   const storyReply = useStoryReplyState(reply, saveFailures)
   const { saved } = storyReply
   const view = resolveReplyView(saved)
-  // The pane's pairing, mirrored (`inbox-detail-content.tsx:433`): `correct`
-  // — and ONLY `correct` — demotes `Add note` to `outline` and keeps the
-  // region's accent to itself.
-  //
-  // `mark` does not, and the asymmetry is the fix for finding 4 rather than an
-  // oversight. `feedbackHandlingAction` reads the CURRENT cycle
-  // (`status === 'open'`), while `handling-outcome-authority.ts` refuses an
-  // outcome forever and item-wide once any cycle closed as `guest_withdrawn` or
-  // `source_ineligible` — and such an item can still acquire a later open
-  // cycle. So `Mark as handled` can be refused every time it is taken, after
-  // the dialog has collected an outcome and an internal note that are discarded
-  // with the refusal. A correction cannot: it supersedes an outcome the server
-  // has already accepted for this item, so the action is known to be permitted.
-  // Only the second one earns the right to be the only thing in the region
-  // worth pressing. If this expression ever drifts back to `!== null`, this
-  // file stops mirroring the pane and starts asserting a pairing production no
-  // longer produces — which is exactly what it did before this pass.
-  //
-  // `modes` is part of the condition because the pane's is: a feedback item is
-  // always `['note']`, and the region drops the slot for every other shape, so
-  // demoting the note submit there would leave the region with no accent at
-  // all. Both drop-cases are pinned by the two stories at the end of this
-  // block.
-  const itemActionTakesTheAccentAlone = itemActionTakesAccent(modes, handling, canHandle)
   const collapse = storyCollapse(collapsible, view, noteText, setMode)
 
   return (
@@ -548,7 +516,7 @@ function ComposerInPane({
         mode={mode}
         onModeChange={setMode}
         modes={modes}
-        hideUnavailableModesOnMobile={view.kind === 'mirror' || view.kind === 'published'}
+        hideUnavailableModesOnMobile={view.kind !== 'compose' && editTarget === null}
         editTarget={editTarget}
         // The pane's own wiring (`inbox-detail-content.tsx`), including its
         // pending-work rule, read from the same two pieces of host state.
@@ -572,7 +540,6 @@ function ComposerInPane({
             addInboxNote={addInboxNote}
             draftText={noteText}
             onDraftChange={setNoteText}
-            submitVariant={itemActionTakesTheAccentAlone ? 'outline' : 'default'}
           />
         }
         // Row 10's primary, as the pane hands it over: a NODE, so this file
@@ -609,7 +576,7 @@ function ComposerInPane({
  *
  * The rule is about what the manager can SEE, and both panels are mounted now,
  * so the hidden one's primary has to come out of the count — otherwise every
- * state reads as two (`Submit for approval` plus the note form's `Add note`)
+ * state reads as two (`Send for approval` plus the note form's `Add note`)
  * and the check says nothing. The filter drops a subtree, not a slot: counting
  * inside the live panel instead would stop catching a primary added to the
  * region's own chrome, and `FeedbackSingleModeComposer` renders no
@@ -642,6 +609,12 @@ function expectSolePrimary(canvasElement: HTMLElement, name: string): void {
   expect(primaries[0]).toBeVisible()
 }
 
+/** The note form is on screen, and its submit is the region's one primary. */
+function expectNoteFormLeads(canvasElement: HTMLElement): void {
+  expect(within(canvasElement).getByPlaceholderText('Add a note…')).toBeVisible()
+  expectSolePrimary(canvasElement, 'Add note')
+}
+
 /**
  * The sentences rows 8, 14 and 18 deleted. None may reappear as prose: the
  * recommendation paragraph, the lock line, the save-state line under the box
@@ -656,8 +629,9 @@ function expectNoRemovedSentences(canvasElement: HTMLElement): void {
 }
 
 /**
- * The drafting pair: both outline, recommended one first, and its reason on the
- * control's own `title` instead of the paragraph row 8 deleted.
+ * The first tool: one outline control, never the primary, with its reason on
+ * its own `title` instead of the paragraph row 8 deleted. The other path's
+ * control is not drawn.
  */
 function expectDraftingControls(
   canvasElement: HTMLElement,
@@ -665,17 +639,12 @@ function expectDraftingControls(
   explanation: string,
 ): void {
   const canvas = within(canvasElement)
-  const ai = canvas.getByRole('button', { name: 'Draft with AI' })
-  const template = canvas.getByRole('button', { name: 'Template' })
-  // "not a colour" — neither drafting control may become the primary.
-  expect(ai).toHaveAttribute('data-variant', 'outline')
-  expect(template).toHaveAttribute('data-variant', 'outline')
-
-  const [first, second] = recommended === 'ai' ? [ai, template] : [template, ai]
-  const documentOrder = canvas.getAllByRole('button')
-  expect(documentOrder.indexOf(first)).toBeLessThan(documentOrder.indexOf(second))
+  const names = ['Draft with AI', 'Template']
+  const [shown, absent] = recommended === 'ai' ? names : [...names].reverse()
+  const first = canvas.getByRole('button', { name: shown })
+  expect(first).toHaveAttribute('data-variant', 'outline')
   expect(first).toHaveAttribute('title', explanation)
-  expect(second).not.toHaveAttribute('title')
+  expect(canvas.queryByRole('button', { name: absent })).toBeNull()
   expectNoRemovedSentences(canvasElement)
 }
 
@@ -702,7 +671,6 @@ function expectSaveState(canvasElement: HTMLElement, text: string): void {
 const page = () => within(document.body)
 
 const AI_TRIGGER = /^AI tone and language:/
-const TEMPLATE_TRIGGER = 'Choose a reply template'
 
 async function openMenu(trigger: string | RegExp): Promise<void> {
   await userEvent.click(page().getByRole('button', { name: trigger }))
@@ -710,15 +678,10 @@ async function openMenu(trigger: string | RegExp): Promise<void> {
   await waitFor(() => expect(menu).toBeVisible())
 }
 
-async function closeMenu(): Promise<void> {
-  await userEvent.keyboard('{Escape}')
-  await waitFor(() => expect(page().queryByRole('menu')).toBeNull())
-}
-
 /**
  * Row 17, read where the language now lives. Opens `Draft with AI ▾` and
  * checks the `Write in` rows — the selected one carries `aria-current` — then
- * opens `Template ▾` and checks its `Templates in` switch the same way. The
+ * opens More and checks the `Templates in` switch the same way. The
  * rows' names are the whole choice (`Bulgarian · property default`), so this
  * is also the label-in-name check for both menus.
  */
@@ -738,7 +701,7 @@ async function expectLanguageInBothMenus(
     )
   }
   await closeMenu()
-  await openMenu(TEMPLATE_TRIGGER)
+  await openMore(page())
   const templatesIn = within(page().getByRole('group', { name: 'Templates in' }))
   expect(templatesIn.getByRole('menuitem', { name: selected })).toHaveAttribute(
     'aria-current',
@@ -779,13 +742,14 @@ const anyResultTag = (_: string, element: Element | null) =>
  * How a 390 twin arrives: the region opens COLLAPSED on the bar (row 15)
  * unless the item carries work the bar would hide, and a tap on the bar opens
  * it onto that surface. `bar` is the bar the pane should show, or `null` for
- * a state that must open expanded. A desktop story skips all of it — the same
+ * a state that must open expanded. `tab` is pressed in place of the bar. A desktop story skips all of it — the same
  * `collapse` object is inert above the breakpoint.
  */
 async function arrive(
   canvasElement: HTMLElement,
   phone: boolean | undefined,
   bar: 'Reply…' | 'Add a note…' | null,
+  tab?: 'Internal note',
 ): Promise<void> {
   const canvas = within(canvasElement)
   if (!phone || bar === null) {
@@ -798,7 +762,9 @@ async function arrive(
   // Collapsed: no dock head, no live region, no writing surface on screen.
   expect(canvasElement.querySelectorAll('[aria-live="polite"]')).toHaveLength(0)
   expect(canvas.queryByRole('textbox')).toBeNull()
-  await userEvent.click(collapsedBar)
+  await userEvent.click(
+    tab === undefined ? collapsedBar : canvas.getByRole('tab', { name: tab }),
+  )
   await waitFor(() => expect(canvas.queryByRole('button', { name: bar })).toBeNull())
 }
 
@@ -906,7 +872,7 @@ export const EmptyAt720: Story = atPane({
     expect(canvas.queryByText(anyResultTag)).toBeNull()
 
     expectNoRemovedSentences(canvasElement)
-    expectSolePrimary(canvasElement, 'Submit for approval')
+    expectSolePrimary(canvasElement, 'Send for approval')
     expectDraftingControls(canvasElement, 'ai', AI_EXPLANATION)
     // No edit is open, so row 9's band is absent and neither mode is locked.
     expect(canvas.queryByText(EDITING_BAND)).toBeNull()
@@ -936,10 +902,11 @@ export const ReplyWithTextAt720: Story = atPane({
     await arrive(canvasElement, args.phone, null)
     const field = canvas.getByRole('textbox', { name: 'Public reply' })
     expect(field).toHaveValue(DRAFT_TEXT)
-    expect(canvas.getByRole('button', { name: 'Delete draft' })).toBeEnabled()
-    expect(canvas.getByRole('button', { name: 'Submit for approval' })).toBeEnabled()
-    // Delete draft is a ghost, not a second primary.
-    expectSolePrimary(canvasElement, 'Submit for approval')
+    const more = await openMore(canvas)
+    expect(more.getByRole('menuitem', { name: 'Delete draft' })).toBeVisible()
+    await closeMenu()
+    expect(canvas.getByRole('button', { name: 'Send for approval' })).toBeEnabled()
+    expectSolePrimary(canvasElement, 'Send for approval')
     expectSaveState(canvasElement, '')
     // A hand-typed draft carries no result tag: nothing assisted it.
     expect(canvas.queryByText(anyResultTag)).toBeNull()
@@ -968,8 +935,8 @@ export const ReplyWithTextAt390: Story = onPhone(ReplyWithTextAt720)
  * tag survives the reload.
  *
  * It is a MENU here, because Hotel Elmwood has a second target — the tag's
- * one row regenerates in Turkish. `Tone` and `Try again` remain available
- * as one-click rewrites beside the menus.
+ * one row regenerates in Turkish. The tones and `Try again` rewrite it from
+ * the AI menu.
  */
 export const SavedAiDraftAt720: Story = atPane({
   args: {
@@ -994,9 +961,11 @@ export const SavedAiDraftAt720: Story = atPane({
         .map((row) => row.textContent),
     ).toEqual(['Regenerate in Turkish · review language'])
     await closeMenu()
-    expect(canvas.getByRole('button', { name: 'Tone' })).toBeVisible()
-    expect(canvas.getByRole('button', { name: 'Try again' })).toBeVisible()
-    expectSolePrimary(canvasElement, 'Submit for approval')
+    const drafting = await openAiMenu(canvas)
+    expect(drafting.getByRole('menuitem', { name: 'Try again' })).toBeVisible()
+    expect(drafting.getByRole('menuitem', { name: 'Friendly' })).toBeVisible()
+    await closeMenu()
+    expectSolePrimary(canvasElement, 'Send for approval')
     expectNoRemovedSentences(canvasElement)
   },
 })
@@ -1013,7 +982,7 @@ export const SavedAiDraftAt390: Story = onPhone(SavedAiDraftAt720)
  * END of this play function, after Dismiss had already removed the preview, so
  * the only two-primary state in the region was the one state never counted.
  * `Use draft` was a bare `<Button>` — no `variant`, therefore `default`, the
- * same purple as `Submit for approval` — and the preview asked the manager to
+ * same purple as `Send for approval` — and the preview asked the manager to
  * choose between two identical-looking primaries, one of which discards what
  * they had. It is `outline` now, and the rule is asserted WHILE the preview is
  * open, which is the assertion that would have caught it.
@@ -1033,9 +1002,9 @@ export const SuggestionAwaitingAdoption: Story = {
     expect(dismiss).toBeEnabled()
 
     // The count, taken with the preview on screen and its two controls in it.
-    // `Submit for approval` is still the region's only primary: adopting a
+    // `Send for approval` is still the region's only primary: adopting a
     // suggestion is a secondary act, and discarding one is quieter still.
-    expectSolePrimary(canvasElement, 'Submit for approval')
+    expectSolePrimary(canvasElement, 'Send for approval')
     expect(useDraft).toHaveAttribute('data-variant', 'outline')
     expect(dismiss).toHaveAttribute('data-variant', 'ghost')
 
@@ -1049,7 +1018,7 @@ export const SuggestionAwaitingAdoption: Story = {
     await waitFor(() =>
       expect(canvas.queryByRole('region', { name: 'Draft suggestion' })).toBeNull(),
     )
-    expectSolePrimary(canvasElement, 'Submit for approval')
+    expectSolePrimary(canvasElement, 'Send for approval')
   },
 }
 
@@ -1069,8 +1038,8 @@ export const OverLimit: Story = {
       'aria-invalid',
       'true',
     )
-    expect(canvas.getByRole('button', { name: 'Submit for approval' })).toBeDisabled()
-    expectSolePrimary(canvasElement, 'Submit for approval')
+    expect(canvas.getByRole('button', { name: 'Send for approval' })).toBeDisabled()
+    expectSolePrimary(canvasElement, 'Send for approval')
   },
 }
 
@@ -1097,7 +1066,7 @@ export const NoPropertyDefaultAt720: Story = atPane({
     const reason =
       'We’ll detect this review’s language for this draft. Set a property default so future replies start in your local language.'
     const blocked =
-      'This reply has no language yet. Draft with AI to detect the review’s language, or set a property reply language, to save and submit it.'
+      'This reply has no language yet. Draft with AI to detect the review’s language, or set a property reply language, to save and send it.'
     await arrive(canvasElement, args.phone, 'Reply…')
     expect(canvas.queryByText(LANGUAGE_ALERT)).toBeNull()
     expect(canvas.queryByText(reason)).toBeNull()
@@ -1121,7 +1090,7 @@ export const NoPropertyDefaultAt720: Story = atPane({
     // The template menu has no switch here — neither detection nor an
     // unrecorded review language can filter the library — but the fix is
     // still one row of it.
-    await openMenu(TEMPLATE_TRIGGER)
+    await openMore(page())
     expect(page().queryByRole('group', { name: 'Templates in' })).toBeNull()
     expect(
       page().getByRole('menuitem', { name: 'Set property language' }),
@@ -1135,12 +1104,12 @@ export const NoPropertyDefaultAt720: Story = atPane({
     await waitFor(() =>
       expect(saveStateOf(canvasElement).textContent).toBe(NOT_SAVED_STATE),
     )
-    const submit = canvas.getByRole('button', { name: 'Submit for approval' })
+    const submit = canvas.getByRole('button', { name: 'Send for approval' })
     expect(submit).toHaveAttribute('aria-disabled', 'true')
     expect(submit).toHaveAccessibleDescription(blocked)
     expect(canvas.getByText(blocked)).toBeVisible()
 
-    expectSolePrimary(canvasElement, 'Submit for approval')
+    expectSolePrimary(canvasElement, 'Send for approval')
     expectNoRemovedSentences(canvasElement)
   },
 })
@@ -1148,10 +1117,10 @@ export const NoPropertyDefaultAt720: Story = atPane({
 export const NoPropertyDefaultAt390: Story = onPhone(NoPropertyDefaultAt720)
 
 /**
- * A review too short to identify its language. `Detect automatically` is still
- * LISTED in `Write in` — so the manager can see why it is not on offer — but
- * refused, with its reason in its own name, and the template path leads. The
- * template menu lists no detection at all: it could never filter templates.
+ * A review too short to identify its language. The template path leads with its
+ * one-tap button, no AI button is drawn, and the reason is printed under the
+ * row. The templates in More list no detection at all: it could never filter
+ * them.
  */
 export const AutoDetectDisabledAt720: Story = atPane({
   args: {
@@ -1161,39 +1130,19 @@ export const AutoDetectDisabledAt720: Story = atPane({
   },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement)
-    const refused =
-      'Detect automatically — This review is too short to detect its language.'
     await arrive(canvasElement, args.phone, 'Reply…')
-    const aiButton = canvas.getByRole('button', { name: 'Draft with AI' })
-    // Blocked with a reason: `aria-disabled`, so it stays focusable and the
-    // description below is one a keyboard user can actually reach.
-    expect(aiButton).toHaveAttribute('aria-disabled', 'true')
-    expect(aiButton).toHaveAccessibleDescription(
-      'AI drafting needs enough review text to verify its language.',
-    )
-
-    await openMenu(AI_TRIGGER)
-    const writeIn = within(page().getByRole('group', { name: 'Write in' }))
+    expect(canvas.getByRole('button', { name: 'Template' })).toBeVisible()
+    expect(canvas.queryByRole('button', { name: 'Draft with AI' })).toBeNull()
     expect(
-      writeIn.getByRole('menuitem', { name: 'Bulgarian · property default' }),
-    ).toHaveAttribute('aria-current', 'true')
-    expect(writeIn.getByRole('menuitem', { name: refused })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    )
-    await closeMenu()
-    // Only the property default can filter the library here, so the template
-    // menu draws no switch — and in particular no refused detection segment.
-    await openMenu(TEMPLATE_TRIGGER)
-    expect(page().queryByRole('group', { name: 'Templates in' })).toBeNull()
-    expect(page().queryByRole('menuitem', { name: refused })).toBeNull()
+      canvas.getByText('AI drafting needs enough review text to verify its language.'),
+    ).toBeVisible()
+
+    // Only the property default can filter the library here, so there is no
+    // switch — and in particular no refused detection segment.
+    await openMore(page())
+    await expectNoTemplateSwitch()
     await closeMenu()
     expectNoStandaloneLanguageControl(canvasElement)
-
-    const buttons = canvas.getAllByRole('button')
-    expect(
-      buttons.indexOf(canvas.getByRole('button', { name: 'Template' })),
-    ).toBeLessThan(buttons.indexOf(aiButton))
   },
 })
 
@@ -1248,7 +1197,7 @@ export const DetectionOnATypedReplyExplainsSubmitAt720: Story = atPane({
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement)
     const blocked =
-      'This reply has no language yet. Choose a reply language to save and submit it.'
+      'This reply has no language yet. Choose a reply language to save and send it.'
     await arrive(canvasElement, args.phone, 'Reply…')
     fireEvent.change(canvas.getByRole('textbox', { name: 'Public reply' }), {
       target: { value: DRAFT_TEXT },
@@ -1257,7 +1206,7 @@ export const DetectionOnATypedReplyExplainsSubmitAt720: Story = atPane({
       () => expect(saveStateOf(canvasElement).textContent).toBe(SAVED_STATE),
       { timeout: 4_000 },
     )
-    const submit = canvas.getByRole('button', { name: 'Submit for approval' })
+    const submit = canvas.getByRole('button', { name: 'Send for approval' })
     expect(submit).toBeEnabled()
 
     await openMenu(/^AI tone and language:/)
@@ -1285,7 +1234,7 @@ export const DetectionOnATypedReplyExplainsSubmitAt720: Story = atPane({
       { timeout: 4_000 },
     )
     expect(submit).toBeEnabled()
-    expectSolePrimary(canvasElement, 'Submit for approval')
+    expectSolePrimary(canvasElement, 'Send for approval')
   },
 })
 
@@ -1372,7 +1321,7 @@ export const NoteModeEmptyAt720: Story = atPane({
   args: { startMode: 'note' },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement)
-    await arrive(canvasElement, args.phone, 'Add a note…')
+    await arrive(canvasElement, args.phone, 'Reply…', 'Internal note')
     expect(canvas.getByRole('tab', { name: 'Internal note' })).toHaveAttribute(
       'aria-selected',
       'true',
@@ -1387,7 +1336,9 @@ export const NoteModeEmptyAt720: Story = atPane({
     // from the accessibility tree, the tab order and every e2e `getByRole`.
     expect(canvas.queryByRole('textbox', { name: 'Public reply' })).toBeNull()
     expect(canvas.queryByRole('button', { name: /^AI tone and language/ })).toBeNull()
-    expect(canvas.queryByRole('button', { name: TEMPLATE_TRIGGER })).toBeNull()
+    expect(
+      canvas.queryByRole('button', { name: 'More actions for this reply' }),
+    ).toBeNull()
     expect(canvas.getByPlaceholderText('Write a reply…')).not.toBeVisible()
     // Nothing typed yet, so the primary is present and refuses.
     expectSolePrimary(canvasElement, 'Add note')
@@ -1408,7 +1359,7 @@ export const NoteModeWithTextAt720: Story = atPane({
   args: { startMode: 'note' },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement)
-    await arrive(canvasElement, args.phone, 'Add a note…')
+    await arrive(canvasElement, args.phone, 'Reply…', 'Internal note')
     fireEvent.change(canvas.getByPlaceholderText('Add a note…'), {
       target: { value: NOTE_TEXT },
     })
@@ -1448,7 +1399,7 @@ export const ReadOnlyReplyAt720: Story = atPane({
     }
     expect(canvas.queryByRole('textbox', { name: 'Public reply' })).toBeNull()
     expect(canvas.queryByRole('button', { name: /^AI tone and language/ })).toBeNull()
-    expect(canvas.queryByRole('button', { name: 'Submit for approval' })).toBeNull()
+    expect(canvas.queryByRole('button', { name: 'Send for approval' })).toBeNull()
     expect(canvas.queryByText(anyResultTag)).toBeNull()
 
     await expect(canvas.getByPlaceholderText('Add a note…')).toBeVisible()
@@ -1552,7 +1503,7 @@ const WITHDRAWN_CYCLE: FeedbackHandlingState = {
  * worth pressing is the pane steering every manager into the one action it may
  * never be able to complete, so `Add note` — which always works — keeps its own
  * accent. `FeedbackPrimaryOnAHandledCycle` below is the `correct` branch, where
- * the action IS known to be permitted and the single-primary rule holds.
+ * the correction is `outline` and `Add note` is the single primary.
  *
  * BOTH variants are still asserted, because asserting only the action's would
  * let the note submit drift either way unnoticed.
@@ -1614,15 +1565,10 @@ export const FeedbackPrimaryOnAHandledCycle: Story = {
 
     const correct = canvas.getByRole('button', { name: 'Correct outcome' })
     expect(correct).toBeVisible()
-    expect(correct).toHaveAttribute('data-variant', 'default')
+    expect(correct).toHaveAttribute('data-variant', 'outline')
     expect(canvas.queryByRole('button', { name: 'Mark as handled' })).toBeNull()
 
-    expect(canvas.getByPlaceholderText('Add a note…')).toBeVisible()
-    expect(canvas.getByRole('button', { name: 'Add note' })).toHaveAttribute(
-      'data-variant',
-      'outline',
-    )
-    expectSolePrimary(canvasElement, 'Correct outcome')
+    expectNoteFormLeads(canvasElement)
 
     await userEvent.click(correct)
     expect(onCorrect).toHaveBeenCalledTimes(1)
@@ -1640,18 +1586,8 @@ export const FeedbackPrimaryOnAHandledCycle: Story = {
  * in EITHER spelling, and the region still has exactly one primary — the note
  * form's, which a manager may always use.
  *
- * The `default` assertion on `Add note` is the counterweight to
- * `FeedbackPrimaryOnAHandledCycle`, the one state that really does demote it: a
- * host that demoted the note submit whenever it hosts a handling node at all
- * would leave THIS region with no accent whatsoever, since there is no button
- * here to have taken it. `feedbackHandlingAction` returning `null` rather than
- * `'correct'` is what keeps the two apart.
- *
- * Note that this story and `FeedbackPrimaryOnAnOpenCycle` now agree on the
- * variant and disagree on the count — `Add note` is `default` in both, and only
- * the open cycle has a second accent beside it. That is the shape of the rule,
- * not a gap: the demotion tracks `correct` specifically, never "an action
- * exists".
+ * `Add note` is `default` here as with an open or a handled cycle; only the open
+ * cycle has a second accent beside it.
  */
 export const FeedbackPrimaryRefusedForWithdrawn: Story = {
   args: { modes: ['note'], handling: WITHDRAWN_CYCLE },
@@ -1664,12 +1600,7 @@ export const FeedbackPrimaryRefusedForWithdrawn: Story = {
         'This feedback was withdrawn by the customer. No manager outcome was recorded.',
       ),
     ).toBeVisible()
-    expect(canvas.getByPlaceholderText('Add a note…')).toBeVisible()
-    expect(canvas.getByRole('button', { name: 'Add note' })).toHaveAttribute(
-      'data-variant',
-      'default',
-    )
-    expectSolePrimary(canvasElement, 'Add note')
+    expectNoteFormLeads(canvasElement)
   },
 }
 
@@ -1689,15 +1620,9 @@ export const FeedbackPrimaryWithoutHandlePermission: Story = {
     expect(canvas.queryAllByRole('button', { name: 'Mark as handled' })).toHaveLength(0)
     expect(canvas.queryAllByRole('button', { name: 'Correct outcome' })).toHaveLength(0)
     expect(canvas.queryByText(/No manager outcome/)).toBeNull()
-    // The region is still a region, and still has its one primary — which is
-    // the note submit, undemoted, because the action that would have taken the
-    // accent was never offered to this reader.
-    expect(canvas.getByPlaceholderText('Add a note…')).toBeVisible()
-    expect(canvas.getByRole('button', { name: 'Add note' })).toHaveAttribute(
-      'data-variant',
-      'default',
-    )
-    expectSolePrimary(canvasElement, 'Add note')
+    // The region is still a region, and still has its one primary: the note
+    // submit.
+    expectNoteFormLeads(canvasElement)
   },
 }
 
@@ -1715,7 +1640,7 @@ export const TwoModeComposerDropsTheHandlingPrimary: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     expect(canvas.queryByRole('button', { name: 'Mark as handled' })).toBeNull()
-    expectSolePrimary(canvasElement, 'Submit for approval')
+    expectSolePrimary(canvasElement, 'Send for approval')
 
     await userEvent.click(canvas.getByRole('tab', { name: 'Internal note' }))
     expect(canvas.queryByRole('button', { name: 'Mark as handled' })).toBeNull()
@@ -1736,7 +1661,7 @@ export const SingleModeReplyComposerDropsTheHandlingPrimary: Story = {
     expect(canvas.queryByRole('tablist')).toBeNull()
     expect(canvas.queryByRole('button', { name: 'Mark as handled' })).toBeNull()
     expect(canvas.queryByPlaceholderText('Add a note…')).toBeNull()
-    expectSolePrimary(canvasElement, 'Submit for approval')
+    expectSolePrimary(canvasElement, 'Send for approval')
   },
 }
 
@@ -1752,14 +1677,10 @@ export const TemplateIsTheRecommendedDraftingControl: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     expectDraftingControls(canvasElement, 'template', TEMPLATE_EXPLANATION)
-    // AI drafting needs review text, and says so where a reader can hear it
-    // rather than in the region's prose.
-    expect(canvas.getByRole('button', { name: 'Draft with AI' })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    )
-    expect(canvas.getByText('AI drafting needs review text.')).toBeInTheDocument()
-    expectSolePrimary(canvasElement, 'Submit for approval')
+    // No AI button and no explanation of AI drafting: a sentence says why.
+    expect(canvas.queryByRole('button', { name: 'How AI drafting works' })).toBeNull()
+    expect(canvas.getByText('AI drafting needs review text.')).toBeVisible()
+    expectSolePrimary(canvasElement, 'Send for approval')
   },
 }
 
@@ -1804,13 +1725,13 @@ export const AutosaveStatesAt720: Story = atPane({
 
     // ...and submitting is refused while it stands, because the draft the
     // approver would be sent is not the draft on screen.
-    expect(canvas.getByRole('button', { name: 'Submit for approval' })).toBeDisabled()
+    expect(canvas.getByRole('button', { name: 'Send for approval' })).toBeDisabled()
 
     // The retry affordance is a real, reachable, non-primary control.
     const retry = canvas.getByRole('button', { name: 'Try saving again' })
     expect(retry).toBeEnabled()
     expect(retry).toHaveAttribute('data-variant', 'ghost')
-    expectSolePrimary(canvasElement, 'Submit for approval')
+    expectSolePrimary(canvasElement, 'Send for approval')
 
     // Pressing it re-sends the SAME draft and recovers.
     await userEvent.click(retry)
@@ -1823,7 +1744,7 @@ export const AutosaveStatesAt720: Story = atPane({
     expect(onSaveDraft).toHaveBeenLastCalledWith(DRAFT_TEXT)
     expect(canvas.queryByRole('button', { name: 'Try saving again' })).toBeNull()
     expect(canvas.queryByText(AUTOSAVE_ERROR)).toBeNull()
-    expect(canvas.getByRole('button', { name: 'Submit for approval' })).toBeEnabled()
+    expect(canvas.getByRole('button', { name: 'Send for approval' })).toBeEnabled()
   },
 })
 
@@ -2023,7 +1944,7 @@ export const AiDraftTagAt720: Story = atPane({
     const preview = canvas.getByRole('region', { name: 'Draft suggestion' })
     expect(preview).toHaveTextContent(/Personalized AI suggestion\s*· Turkish/)
     expectNoStandaloneLanguageControl(canvasElement)
-    expectSolePrimary(canvasElement, 'Submit for approval')
+    expectSolePrimary(canvasElement, 'Send for approval')
     await userEvent.click(canvas.getByRole('button', { name: 'Use draft' }))
 
     await expect(
@@ -2039,7 +1960,7 @@ export const AiDraftTagAt720: Story = atPane({
 export const AiDraftTagAt390: Story = onPhone(AiDraftTagAt720)
 
 /**
- * A library template, loaded in the OTHER language from inside `Template ▾`.
+ * A library template, loaded in the OTHER language from the templates in More.
  *
  * The `Templates in` switch heads the list it scopes: picking Turkish keeps
  * the menu open and reloads the list for `review_language` in the same event
@@ -2057,7 +1978,7 @@ export const LibraryTemplateTagAt720: Story = atPane({
     onLoadByTarget.mockClear()
     await arrive(canvasElement, args.phone, 'Reply…')
 
-    await openMenu(TEMPLATE_TRIGGER)
+    await openMore(page())
     await expect(
       page().findByRole('menuitem', { name: BG_TEMPLATE.title }),
     ).resolves.toBeVisible()
@@ -2098,7 +2019,7 @@ export const LibraryTemplateTagAt720: Story = atPane({
     await expectLanguageInBothMenus('Turkish · review language', [
       'Bulgarian · property default',
     ])
-    expectSolePrimary(canvasElement, 'Submit for approval')
+    expectSolePrimary(canvasElement, 'Send for approval')
   },
 })
 
@@ -2114,7 +2035,7 @@ export const LocalSafeTemplateTagAt720: Story = atPane({
     onGenerateByTarget.mockClear()
     await arrive(canvasElement, args.phone, 'Reply…')
 
-    await openMenu(TEMPLATE_TRIGGER)
+    await openMore(page())
     await userEvent.click(page().getByRole('menuitem', { name: 'Local safe template' }))
     await waitFor(() =>
       expect(onGenerateByTarget).toHaveBeenLastCalledWith(...LOCAL_SAFE_TEMPLATE_REQUEST),
@@ -2129,7 +2050,7 @@ export const LocalSafeTemplateTagAt720: Story = atPane({
     await expect(
       canvas.findByText(tagText('Template · Bulgarian')),
     ).resolves.toBeVisible()
-    expectSolePrimary(canvasElement, 'Submit for approval')
+    expectSolePrimary(canvasElement, 'Send for approval')
     expectNoRemovedSentences(canvasElement)
   },
 })

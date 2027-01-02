@@ -140,18 +140,24 @@ type Tagged<T> = Readonly<{
 type TargetKind = ReplyLanguageTarget['kind']
 
 /**
+ * What the live request is for. Reading the `list` changes nothing the manager
+ * is writing, so it only shows in the menu. Loading a chosen `template` is about
+ * to replace the draft, so the composer waits for it.
+ */
+type TemplateActivity = 'list' | 'template'
+
+/**
  * The bookkeeping of the one request this hook treats as live: a sequence that
  * supersedes every older request, and the target kind the live one was made
  * for (`null` once it settled, or before any started).
  *
- * Pure and exported because `isLoading` hangs on it, and the unit project has
- * no renderer. The hook clears `isLoading` in exactly two places — the
+ * Pure and exported because the activity hangs on it, and the unit project has
+ * no renderer. The hook clears the activity in exactly two places — the
  * `finally` of the live request, and a target change that DISCARDS one — so a
- * request that stops being live any other way leaves `isLoading` true for
- * good. That is not a menu row reading `Loading…`: `busy` in
- * `reply-editor-compose.tsx` disables the textarea, Submit, Undo, `Delete
- * draft` and all three assist triggers, and nothing re-enables them until the
- * manager leaves the item.
+ * request that stops being live any other way leaves it set for good. For a
+ * `template` that is not a menu row reading `Loading…`: `busy` in
+ * `reply-editor-compose.tsx` disables the textarea and the whole tool row, and
+ * nothing re-enables them until the manager leaves the item.
  */
 export type TemplateRequestLedger = Readonly<{
   sequence: number
@@ -189,7 +195,7 @@ export function settleTemplateRequest(
 /**
  * The target moved. A live request made for a DIFFERENT target is discarded
  * (its list or draft belongs to a language the writer just left) and reported,
- * so the hook clears `isLoading` for it — its own `finally` no longer can. A
+ * so the hook clears its activity — its own `finally` no longer can. A
  * request for the target just moved TO is kept: row 17's switch asks for the
  * new language's list in the same event that moves the target
  * (`prepareMenu(scope)`), before the effect that calls this runs.
@@ -212,15 +218,15 @@ export function retargetTemplateRequests(
 
 function useTemplateRequestLedger(
   targetKind: TargetKind | null,
-  setIsLoading: (loading: boolean) => void,
+  setActivity: (activity: TemplateActivity | null) => void,
 ) {
   const requests = useRef<TemplateRequestLedger>(INITIAL_TEMPLATE_REQUESTS)
 
   useEffect(() => {
     const moved = retargetTemplateRequests(requests.current, targetKind)
     requests.current = moved.ledger
-    if (moved.discarded) setIsLoading(false)
-  }, [setIsLoading, targetKind])
+    if (moved.discarded) setActivity(null)
+  }, [setActivity, targetKind])
 
   useEffect(
     () => () => {
@@ -229,10 +235,14 @@ function useTemplateRequestLedger(
     [],
   )
 
-  const begin = useCallback((kind: TargetKind): number => {
-    requests.current = startTemplateRequest(requests.current, kind)
-    return requests.current.sequence
-  }, [])
+  const begin = useCallback(
+    (kind: TargetKind, activity: TemplateActivity): number => {
+      requests.current = startTemplateRequest(requests.current, kind)
+      setActivity(activity)
+      return requests.current.sequence
+    },
+    [setActivity],
+  )
   const isLive = useCallback(
     (requestSequence: number) => isLiveTemplateRequest(requests.current, requestSequence),
     [],
@@ -241,9 +251,9 @@ function useTemplateRequestLedger(
     (requestSequence: number) => {
       if (!isLiveTemplateRequest(requests.current, requestSequence)) return
       requests.current = settleTemplateRequest(requests.current, requestSequence)
-      setIsLoading(false)
+      setActivity(null)
     },
-    [setIsLoading],
+    [setActivity],
   )
 
   return { begin, isLive, settle }
@@ -263,21 +273,22 @@ export function useReplyTemplate(input: Input) {
   } = input
   const [libraryState, setLibraryState] =
     useState<Tagged<ReplyTemplateListResult> | null>(null)
-  const [isLoading, setIsLoading] = useState(false)
+  const [activity, setActivity] = useState<TemplateActivity | null>(null)
+  const isLoading = activity === 'template'
   const [errorState, setErrorState] = useState<Tagged<string> | null>(null)
   const [loadedState, setLoadedState] = useState<Tagged<string> | null>(null)
   const cache = useRef<Tagged<ReplyTemplateListResult> | null>(null)
   const targetKind = target?.kind ?? null
-  const { begin, isLive, settle } = useTemplateRequestLedger(targetKind, setIsLoading)
+  const { begin, isLive, settle } = useTemplateRequestLedger(targetKind, setActivity)
 
   const ensureLibrary = useCallback(
     async (
       requested: ReplyLanguageTarget | null = target,
+      purpose: TemplateActivity = 'list',
     ): Promise<ReplyTemplateListResult | null> => {
       if (!requested || !onList) return null
       if (cache.current?.targetKind === requested.kind) return cache.current.value
-      const requestSequence = begin(requested.kind)
-      setIsLoading(true)
+      const requestSequence = begin(requested.kind, purpose)
       setErrorState(null)
       try {
         const value = await onList(requested)
@@ -304,9 +315,8 @@ export function useReplyTemplate(input: Input) {
   const load = useCallback(
     async (templateId: string, title: string, excludeWordingKeys?: readonly string[]) => {
       if (!target || !onLoad || isLoading) return
-      const requestSequence = begin(target.kind)
+      const requestSequence = begin(target.kind, 'template')
       const baseRevision = revision.current
-      setIsLoading(true)
       setErrorState(null)
       setLoadedState(null)
       onDismissSuggestion()
@@ -371,7 +381,9 @@ export function useReplyTemplate(input: Input) {
   )
 
   const loadRecommended = useCallback(async () => {
-    const value = await ensureLibrary()
+    // The press already chose a template, so the box waits from here on: words
+    // typed while the list is read would be replaced by what it recommends.
+    const value = await ensureLibrary(target, 'template')
     if (value === null || target === null) return
     const recommended = value.groups
       .flatMap((group) => group.templates)
@@ -403,6 +415,7 @@ export function useReplyTemplate(input: Input) {
   return {
     library,
     templates: library?.groups.flatMap((group) => group.templates) ?? [],
+    isListing: activity === 'list',
     isLoading,
     error,
     loadedMessage,

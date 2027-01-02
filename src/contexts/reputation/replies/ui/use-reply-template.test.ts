@@ -195,8 +195,8 @@ describe('template title resolution (row 18)', () => {
 })
 
 /**
- * The request ledger behind `useReplyTemplate`'s `isLoading`. The hook clears
- * `isLoading` in two places only: the `finally` of the LIVE request, and a
+ * The request ledger behind `useReplyTemplate`'s activity. The hook clears the
+ * activity in two places only: the `finally` of the LIVE request, and a
  * target change that discards one (`discarded: true`). A request dropped any
  * other way leaves the composer's textarea, Submit and every assist trigger
  * disabled until the manager leaves the item — the stuck state these pin.

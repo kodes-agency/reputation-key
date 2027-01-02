@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { InboxMentionV3 } from '#/contexts/reputation/public-api'
 import type { ReadyAnalysisV3 } from './review-cause-view'
-import { evidenceSegments, reviewEvidenceOf } from './review-evidence-view'
+import {
+  coversWholeText,
+  evidenceSegments,
+  reviewEvidenceOf,
+} from './review-evidence-view'
 
 const AC = 'a0000000-0000-4000-8000-000000000001'
 const SHOWER = 'a0000000-0000-4000-8000-000000000002'
@@ -156,5 +160,26 @@ describe('evidenceSegments', () => {
     expect(segments.find((segment) => segment.cited !== null)?.cited?.sense).toBe(
       'neutral',
     )
+  })
+})
+
+describe('coversWholeText', () => {
+  const TEXT = 'Lovely room. The air conditioning broke!\nNobody came to fix it.'
+  const cut = (sentenceNumbers: readonly number[]) =>
+    evidenceSegments(TEXT, [mention({ sentenceNumbers })], new Set())
+
+  it('is true when every sentence is cited', () => {
+    expect(coversWholeText(cut([1, 2, 3]))).toBe(true)
+  })
+
+  it('is false when one sentence is not cited', () => {
+    expect(coversWholeText(cut([1, 3]))).toBe(false)
+  })
+
+  it('ignores the whitespace between cited sentences', () => {
+    const segments = cut([1, 2, 3])
+
+    expect(segments.some((segment) => segment.cited === null)).toBe(true)
+    expect(coversWholeText(segments)).toBe(true)
   })
 })

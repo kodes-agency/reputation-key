@@ -8,8 +8,9 @@ import { Skeleton } from '#/components/ui/skeleton'
  * above is already the real one (the list row has what it needs).
  *
  * The classes of the two bars repeat the toolbar's (`inbox-case-toolbar.tsx`)
- * and the composer region's (`reply-composer.tsx`) frame; the dock is a compose
- * form's height (a head row, a text box, a foot row), the usual first state.
+ * and the composer region's (`reply-composer.tsx`) frame. On a phone the dock is
+ * the closed reply bar the pane opens on; from `md` it is a compose form's height
+ * (a head row, a text box, a foot row), the usual first state there.
  *
  * On a phone the toolbar's row is two lines: the status, the owner and the reply
  * date, then the priority and the escalation. The list row does not say whether an
@@ -47,11 +48,14 @@ export function InboxDetailPending(): ReactNode {
 
       <div
         aria-hidden="true"
-        className="flex shrink-0 flex-col gap-3 border-t px-5 py-4 max-md:px-4 lg:px-6"
+        className="shrink-0 border-t px-5 py-4 max-md:px-4 max-md:py-2.5 lg:px-6"
       >
-        <Skeleton className="h-8 w-40" />
-        <Skeleton className="h-20 w-full" />
-        <Skeleton className="h-9 w-28 self-end" />
+        <Skeleton className="h-12 w-full md:hidden" />
+        <div className="flex flex-col gap-3 max-md:hidden">
+          <Skeleton className="h-8 w-40" />
+          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-9 w-28 self-end" />
+        </div>
       </div>
     </>
   )

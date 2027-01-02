@@ -5,7 +5,11 @@ import {
 import { Fragment, type ReactNode } from 'react'
 import { cn } from '#/shared/class-names/utils'
 import type { MentionSense } from './review-cause-view'
-import { evidenceSegments, type ReviewEvidence } from './review-evidence-view'
+import {
+  coversWholeText,
+  evidenceSegments,
+  type ReviewEvidence,
+} from './review-evidence-view'
 
 // The underline is the highlight; its colour only says which way the guest was speaking
 // (the chips say it in words). A sentence an address was about also takes a tint.
@@ -16,9 +20,10 @@ const UNDERLINE: Readonly<Record<MentionSense, string>> = {
 }
 
 /**
- * A review's words, with the sentences its reading cites underlined. The words are the
- * guest's own and are drawn as they are; only a text equal to the one the reading was read
- * from is marked, so a translation or a review edited since is printed plain.
+ * A review's words, with the sentences its reading cites underlined, unless it cites them
+ * all. The words are the guest's own and are drawn as they are; only a text equal to the
+ * one the reading was read from is marked, so a translation or a review edited since is
+ * printed plain.
  */
 export function ReviewProse({
   text,
@@ -35,12 +40,18 @@ export function ReviewProse({
       : []
   const currentEvidence = evidence?.original === text ? evidence : null
   if (!currentEvidence && drafting.length === 0) return text
-  return evidenceSegments(
+  const segments = evidenceSegments(
     text,
     currentEvidence?.mentions ?? [],
     currentEvidence?.matched ?? new Set(),
     drafting,
-  ).map((segment, index) =>
+  )
+  // A followed topic and a draft in progress still point at their sentences.
+  const pointsAt = segments.some(
+    (segment) => segment.cited?.matched || segment.cited?.drafting,
+  )
+  if (!pointsAt && coversWholeText(segments)) return text
+  return segments.map((segment, index) =>
     segment.cited === null ? (
       <Fragment key={index}>{segment.text}</Fragment>
     ) : (

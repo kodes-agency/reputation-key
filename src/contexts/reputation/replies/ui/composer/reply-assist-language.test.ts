@@ -5,12 +5,14 @@ import {
   replyLanguageEntryText,
   replyLanguageMenuEntries,
   selectedReplyLanguageName,
+  offersTemplateSwitch,
   templateLanguageOptions,
   unresolvedLanguageSubmitReason,
 } from './reply-assist-language'
 import {
   AUTO_DETECT_REVIEW_LANGUAGE,
   replyLanguageOptions,
+  targetForReplyLanguage,
   type ReviewLanguageReadiness,
 } from './reply-language-options'
 
@@ -226,6 +228,43 @@ describe('templateLanguageOptions', () => {
   })
 })
 
+describe('offersTemplateSwitch', () => {
+  /** The switch of a review with stars only, whose property writes in English. */
+  const starsOnly = (selectedTag: string, savedTag: string | null) => {
+    const options = replyLanguageOptions({
+      propertyTag: 'en-Latn',
+      reviewTag: null,
+      savedTag,
+      reviewLanguageReadiness: 'no_review_text',
+    })
+    const target = targetForReplyLanguage(selectedTag, 'en-Latn', null, 'no_review_text')
+    return offersTemplateSwitch(
+      replyLanguageMenuEntries(templateLanguageOptions(options, false), selectedTag),
+      target !== null,
+    )
+  }
+
+  it('offers the property language when the saved draft is in one no template is in', () => {
+    expect(starsOnly('bg-Cyrl', 'bg-Cyrl')).toBe(true)
+  })
+
+  it('offers nothing once the only language is the one in use', () => {
+    expect(starsOnly('en-Latn', 'bg-Cyrl')).toBe(false)
+  })
+
+  it('offers nothing when no language can be chosen', () => {
+    expect(offersTemplateSwitch([], false)).toBe(false)
+  })
+
+  it('offers two languages whichever is in use', () => {
+    const entries = replyLanguageMenuEntries(
+      templateLanguageOptions(turkishReviewBulgarianProperty, true),
+      'tr-Latn-TR',
+    )
+    expect(offersTemplateSwitch(entries, true)).toBe(true)
+  })
+})
+
 /**
  * While the composer is detecting the review's language the draft is never
  * autosaved and never submitted (`use-reply-composer.ts`, `canSubmit`); this is
@@ -234,13 +273,13 @@ describe('templateLanguageOptions', () => {
 describe('unresolvedLanguageSubmitReason', () => {
   it('asks for a reply language when the property has a default to choose', () => {
     expect(unresolvedLanguageSubmitReason(true)).toBe(
-      'This reply has no language yet. Choose a reply language to save and submit it.',
+      'This reply has no language yet. Choose a reply language to save and send it.',
     )
   })
 
   it('names both ways out when the property has no default', () => {
     expect(unresolvedLanguageSubmitReason(false)).toBe(
-      'This reply has no language yet. Draft with AI to detect the review’s language, or set a property reply language, to save and submit it.',
+      'This reply has no language yet. Draft with AI to detect the review’s language, or set a property reply language, to save and send it.',
     )
   })
 })

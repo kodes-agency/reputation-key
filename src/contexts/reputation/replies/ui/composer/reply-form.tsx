@@ -128,6 +128,7 @@ export function ReplyEditor({
       editTarget={editTarget}
       caretRequest={caretRequest}
       isSaving={actions.isSaving}
+      isSubmitting={actions.isSubmitting}
       propertyDefaultReplyLanguage={propertyDefaultReplyLanguage}
       reviewReplyLanguage={reviewReplyLanguage}
       reviewLanguageReadiness={reviewLanguageReadiness}

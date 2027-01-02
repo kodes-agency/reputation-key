@@ -165,7 +165,7 @@ const EMPTY_COPY: Readonly<Record<InboxQueue, QueueEmptyCopy>> = {
   },
   approval: {
     title: 'No approvals waiting',
-    description: 'Drafts your team submits appear here for you to confirm.',
+    description: 'Drafts your team sends for approval appear here for you to confirm.',
   },
   waiting: {
     title: 'Nothing in flight',

@@ -49,6 +49,8 @@ const DraftSessionContext = createContext<Readonly<{
   session: ReplyDraftSession
   original: string
   originalDigest: string | null
+  /** Drafting is on for this property and the item in front of the editor. */
+  draftingAvailable: boolean
 }> | null>(null)
 export const useReplyDraftSession = () => useContext(DraftSessionContext)
 export function useDraftSessionSnapshot(session: ReplyDraftSession | undefined) {
@@ -183,6 +185,7 @@ export function ReplyDraftSessionProvider({
         session,
         original,
         originalDigest: digest?.text === original ? digest.value : null,
+        draftingAvailable: draftingAvailable === true,
       }}
     >
       {children}

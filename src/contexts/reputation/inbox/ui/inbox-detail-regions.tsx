@@ -98,7 +98,6 @@ type DetailComposerSharedProps = Readonly<{
   setFocusedNote: (id: string | undefined) => void
   addInboxNote: ComponentProps<typeof InboxNotesThread>['addInboxNote']
   canAddNotes: boolean
-  handlingAction: 'mark' | 'correct' | null
   caretFor: (mode: ComposerMode) => number
   onEditDone: () => void
 }>
@@ -131,15 +130,8 @@ function detailReplySlot(
 }
 
 function detailNoteSlot(props: DetailComposerSharedProps): ReactNode {
-  const {
-    currentItem,
-    addInboxNote,
-    canAddNotes,
-    noteDraft,
-    setNoteDraft,
-    caretFor,
-    handlingAction,
-  } = props
+  const { currentItem, addInboxNote, canAddNotes, noteDraft, setNoteDraft, caretFor } =
+    props
   return (
     <InboxNotesThread
       key={currentItem.id}
@@ -151,7 +143,6 @@ function detailNoteSlot(props: DetailComposerSharedProps): ReactNode {
       draftText={noteDraft.itemId === currentItem.id ? noteDraft.text : ''}
       onDraftChange={(text) => setNoteDraft({ itemId: currentItem.id, text })}
       caretRequest={caretFor('note')}
-      submitVariant={handlingAction === 'correct' ? 'outline' : 'default'}
     />
   )
 }
@@ -172,7 +163,6 @@ export function DetailComposerRegion({
   setFocusedNote,
   addInboxNote,
   canAddNotes,
-  handlingAction,
   feedbackPrimary,
   focusComposer,
   caretFor,
@@ -200,7 +190,6 @@ export function DetailComposerRegion({
     setFocusedNote,
     addInboxNote,
     canAddNotes,
-    handlingAction,
     caretFor,
     onEditDone,
   }
@@ -210,9 +199,8 @@ export function DetailComposerRegion({
       mode={mode}
       onModeChange={setMode}
       modes={modes}
-      hideUnavailableModesOnMobile={
-        replyView.kind === 'mirror' || replyView.kind === 'published'
-      }
+      // Not while a reopen is on its way: the note would open where the reply is about to.
+      hideUnavailableModesOnMobile={!showReplyEditor && reopen !== 'pending'}
       googleReplyAbsent={
         replyView.kind === 'published' && !!replyView.reply.googleReplyAbsent
       }

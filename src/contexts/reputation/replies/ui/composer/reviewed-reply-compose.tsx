@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ComponentProps } from 'react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { ConfirmationDialog } from '#/components/ui/confirmation-dialog'
+import { DropdownMenuItem } from '#/components/ui/dropdown-menu'
 import { Textarea } from '#/components/ui/textarea'
 import { unfilledReplySlotsMessage } from '#/contexts/reputation/replies/contracts'
 import { replyCommentProblem } from '#/shared/google-provider-control/reply-comment'
@@ -12,10 +13,9 @@ import {
   DOCK_SURFACE_CLASS,
   DOCK_TEXT_ROW_CLASS,
   DOCK_TEXTAREA_CLASS,
-  DOCK_FOOT_ROW_CLASS,
 } from './composer-dock-rows'
 import { useComposerSaveStateReport } from './composer-mode-row'
-import { ReplyAiMenu } from './reply-ai-menu'
+import { AiUnavailableReason, ReplyAiMenu } from './reply-ai-menu'
 import { ReplyComposerFooter, useReplyPreview } from './reply-composer-footer'
 import { ReplyDetailRepair } from './reply-detail-repair'
 import { ReplyDraftCheckAlerts } from './reply-draft-check-alerts'
@@ -26,8 +26,12 @@ import type { ReviewLanguageReadiness } from './reply-language-options'
 import { reviewLanguageReadiness } from './reply-language-options'
 import { fromDetail, type ReviewedBase } from './reviewed-acknowledgement'
 import { readReviewedScreen } from './reviewed-screen'
-import { ReviewedLibraryMenu } from './reviewed-library-menu'
-import { LocalReplyControl, ReviewedSuggestion } from './reviewed-suggestion-controls'
+import { useReviewedLibraryMenu } from './reviewed-library-menu'
+import {
+  LocalReplyControl,
+  LocalReplyItems,
+  ReviewedSuggestion,
+} from './reviewed-suggestion-controls'
 import {
   useReviewedEditor,
   type ReviewedComposeProps,
@@ -37,38 +41,6 @@ import {
   useReviewedSuggestions,
   type ReviewedSuggestions,
 } from './use-reviewed-suggestions'
-
-const DRAFT_NOTICE =
-  'The same AI provider checks the current redacted review. You write the reply for serious reports. For other reviews, AI may draft and revise it once. If the check is uncertain or AI declines for safety, no automatic template is offered. You can always write your own reply. Nothing publishes automatically.'
-
-// A fixed button can be reachable while the notice is clipped by a nested
-// scroller. Check the whole notice at the click or timeout, including before
-// the browser has delivered a pending IntersectionObserver notification.
-function draftNoticeInView(element: HTMLElement | null) {
-  if (!element || !element.isConnected || element.ownerDocument.hidden) return false
-  const { documentElement: viewport, defaultView } = element.ownerDocument
-  const text = element.getBoundingClientRect()
-  if (
-    !defaultView ||
-    text.width <= 0 ||
-    text.height <= 0 ||
-    text.top < 0 ||
-    text.left < 0 ||
-    text.bottom > viewport.clientHeight ||
-    text.right > viewport.clientWidth
-  )
-    return false
-  for (let parent = element.parentElement; parent; parent = parent.parentElement) {
-    const { overflowX, overflowY, visibility } = defaultView.getComputedStyle(parent)
-    if (visibility !== 'visible') return false
-    const clip = parent.getBoundingClientRect()
-    if (overflowX !== 'visible' && (text.left < clip.left || text.right > clip.right))
-      return false
-    if (overflowY !== 'visible' && (text.top < clip.top || text.bottom > clip.bottom))
-      return false
-  }
-  return true
-}
 
 /** One screen per selected review. Once mounted, the editor also owns
  * changes of guest input and temporary failures of the detail read. */
@@ -119,7 +91,7 @@ function ReviewNotice({
     load: 'We couldn’t confirm the template load. Check the latest saved reply before continuing.',
     retry: 'We couldn’t confirm the save. Try saving again or check the latest reply.',
     preview: 'That preview is no longer available. Request another one.',
-    submit: 'We couldn’t submit the reply. Check the saved draft before trying again.',
+    submit: 'We couldn’t send the reply. Check the saved draft before trying again.',
     access: 'Access to this review changed.',
   }
   const stale = base.screen.action?.staleSelection && !dirty
@@ -131,7 +103,7 @@ function ReviewNotice({
         <AlertDescription>
           {problem
             ? messages[problem]
-            : 'This wording is no longer available. Edit it or choose a new suggestion before submitting.'}
+            : 'This wording is no longer available. Edit it or choose a new suggestion before sending.'}
         </AlertDescription>
         {review && !displayed && (
           <Button
@@ -175,43 +147,6 @@ function ReviewNotice({
   )
 }
 
-function useDraftDisclosure(session: ReviewedSession['session'], written: boolean) {
-  const notice = useRef<HTMLDivElement>(null)
-  const noticeId = useId()
-  useEffect(() => {
-    const element = notice.current
-    if (!written || !element || typeof IntersectionObserver === 'undefined') return
-    const doc = element.ownerDocument
-    let intersects = false
-    // The dwell restarts after either visibility signal drops. Read the current
-    // dock at dispatch too, before an observer callback could report a change.
-    const stillVisible = () => draftNoticeInView(element)
-    const syncVisibility = () => {
-      session.setDraftNoticeVisibility(intersects && !doc.hidden ? stillVisible : null)
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          intersects =
-            entry.intersectionRatio >= 1 &&
-            entry.intersectionRect.width > 0 &&
-            entry.intersectionRect.height > 0
-          syncVisibility()
-        }
-      },
-      { threshold: 1 },
-    )
-    observer.observe(element)
-    doc.addEventListener('visibilitychange', syncVisibility)
-    return () => {
-      observer.disconnect()
-      doc.removeEventListener('visibilitychange', syncVisibility)
-      session.setDraftNoticeVisibility(null)
-    }
-  }, [session, written])
-  return { notice, noticeId }
-}
-
 function isWaiting(suggestion: ReviewedSession['suggestion']) {
   return (
     suggestion.visible && ['running', 'choice', 'disconnected'].includes(suggestion.phase)
@@ -235,9 +170,9 @@ function submissionReason(
   invalid: ReturnType<typeof replyCommentProblem>,
   checks: ReturnType<typeof useReplyDraftChecks>,
 ) {
-  if (invalid === 'too_long') return 'Shorten the reply before submitting.'
+  if (invalid === 'too_long') return 'Shorten the reply before sending.'
   if (invalid && invalid !== 'empty')
-    return 'Remove the unsupported character before submitting.'
+    return 'Remove the unsupported character before sending.'
   return unfilledReplySlotsMessage(text) ?? checks?.blocks[0]?.message ?? null
 }
 
@@ -267,17 +202,11 @@ function useDraftDialogs() {
 
 function DraftConfirmations({
   live,
-  assist,
-  written,
-  disableStart,
   locked,
   dialogs,
   focus,
 }: {
   live: ReviewedSession
-  assist: ReviewedSuggestions
-  written: boolean
-  disableStart: boolean
   locked: boolean
   dialogs: ReturnType<typeof useDraftDialogs>
   focus: () => void
@@ -286,8 +215,7 @@ function DraftConfirmations({
   const { reply } = state.base
   const { deleting, setDeleting, discarding, setDiscarding } = dialogs
   const discard = async () => {
-    const { dirty, busy } = editor.read()
-    if (!locked && dirty && !busy) await editor.undo()
+    if (!locked && editor.read().dirty) await editor.undo()
     setDiscarding(false)
     focus()
   }
@@ -299,18 +227,6 @@ function DraftConfirmations({
   }
   return (
     <>
-      {written && assist.pendingNotice && (
-        <ConfirmationDialog
-          open
-          title="Draft a reply with AI?"
-          description={DRAFT_NOTICE}
-          confirmLabel="Draft with AI"
-          cancelLabel="Cancel"
-          confirmDisabled={disableStart}
-          onOpenChange={assist.dismissNotice}
-          onConfirm={assist.confirmNotice}
-        />
-      )}
       {discarding && (
         <ConfirmationDialog
           open
@@ -343,7 +259,26 @@ function DraftConfirmations({
   )
 }
 
-function ReviewedAssistControls({
+type FootProps = Pick<
+  ComponentProps<typeof ReplyComposerFooter>,
+  | 'preview'
+  | 'status'
+  | 'canSubmit'
+  | 'submitBlockedReason'
+  | 'isSubmitting'
+  | 'onSubmit'
+  | 'onRetrySave'
+  | 'onDelete'
+>
+
+/** Why "Draft with AI" has to wait, in the words shown beside it. */
+function draftWaitsFor(hasTarget: boolean, cleared: boolean): string | null {
+  if (!hasTarget) return 'Choose a supported language to draft a reply.'
+  return cleared ? 'Undo or write something before drafting with AI.' : null
+}
+
+/** The reply's tool row, with what this editor puts in it. */
+function ReviewedFoot({
   live,
   assist,
   actions,
@@ -357,7 +292,8 @@ function ReviewedAssistControls({
   focus,
   onDiscard,
   invalid,
-}: {
+  ...footer
+}: FootProps & {
   live: ReviewedSession
   assist: ReviewedSuggestions
   actions: ReviewedComposeProps['actions']
@@ -376,69 +312,95 @@ function ReviewedAssistControls({
   const { dirty } = state
   const { screen } = state.base
   const { languageChoices } = assist
+  const [moreOpen, setMoreOpen] = useState(false)
+  const unavailableReasonId = useId()
+  const library = useReviewedLibraryMenu({
+    editor,
+    state,
+    actions,
+    disabled: disableStart,
+    languageChoices,
+    reviewLanguageReadiness: readiness,
+    target: assist.libraryTarget,
+    onStart: session.supersede,
+    onLoaded: focus,
+  })
+  // Undoing words that cannot be saved removes them for good, so it asks first.
+  const discards = dirty && !!invalid && invalid !== 'empty'
   const undo = () => {
     session.supersede()
-    if (dirty && invalid && invalid !== 'empty') onDiscard()
+    if (discards) onDiscard()
     else void editor.undo().then(focus)
   }
-  const aiUnavailableReason = assist.target
-    ? null
-    : 'Choose a supported language to draft a reply.'
+  // An emptied box waits for the manager: a draft would otherwise be written over
+  // a saved reply they may still want back.
+  const cleared = dirty && invalid === 'empty' && !locked
+  const aiUnavailableReason = draftWaitsFor(Boolean(assist.target), cleared)
   return (
-    <div className="flex min-w-0 flex-auto flex-wrap items-center gap-1">
-      {written && (
-        <ReplyAiMenu
-          tone={assist.tone}
-          isPrimary
-          primaryExplanation="Preview a reply using this property’s settings."
-          draftDescriptionId={draftDescriptionId}
-          disabled={disableStart}
-          aiDisabled={!assist.target}
-          aiUnavailableReason={aiUnavailableReason}
-          isGenerating={waiting}
-          propertyId={screen.propertyId}
-          languageChoices={languageChoices}
-          reviewLanguageReadiness={readiness}
-          onToneChange={assist.onToneChange}
-          onRequestAi={() => assist.request()}
-        />
-      )}
-      <LocalReplyControl live={live} assist={assist} disabled={disableStart} />
-      <ReviewedLibraryMenu
-        editor={editor}
-        state={state}
-        actions={actions}
-        disabled={disableStart}
-        languageChoices={languageChoices}
-        reviewLanguageReadiness={readiness}
-        target={assist.libraryTarget}
-        onStart={session.supersede}
-        onLoaded={focus}
-      />
-      {assist.canShorten && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={disableStart}
-          aria-describedby={draftDescriptionId}
-          onClick={assist.shorten}
-        >
-          Shorter
-        </Button>
-      )}
-      {(state.canUndo || dirty) && !locked && (
-        <Button
-          size="sm"
-          type="button"
-          variant="ghost"
-          disabled={disabled}
-          onClick={undo}
-        >
-          Undo
-        </Button>
-      )}
-    </div>
+    <ReplyComposerFooter
+      {...footer}
+      error={null}
+      disabled={disabled}
+      tools={
+        <>
+          {written && (
+            <ReplyAiMenu
+              tone={assist.tone}
+              isPrimary
+              primaryExplanation="Preview a reply using this property’s settings."
+              draftDescriptionId={draftDescriptionId}
+              disabled={disableStart}
+              aiDisabled={!assist.target}
+              aiUnavailableReason={aiUnavailableReason}
+              unavailableReasonId={unavailableReasonId}
+              draftItems={
+                assist.canShorten ? (
+                  <DropdownMenuItem
+                    disabled={disableStart}
+                    aria-describedby={draftDescriptionId}
+                    onSelect={assist.shorten}
+                  >
+                    Shorter
+                  </DropdownMenuItem>
+                ) : undefined
+              }
+              isGenerating={waiting}
+              propertyId={screen.propertyId}
+              languageChoices={languageChoices}
+              reviewLanguageReadiness={readiness}
+              onToneChange={assist.onToneChange}
+              onRequestAi={() => assist.request()}
+            />
+          )}
+          <LocalReplyControl live={live} assist={assist} disabled={disableStart} />
+        </>
+      }
+      moreItems={
+        <>
+          {library.items}
+          <LocalReplyItems live={live} assist={assist} disabled={disableStart} />
+        </>
+      }
+      notices={
+        <>
+          {written && aiUnavailableReason && !footer.preview?.open && (
+            <AiUnavailableReason id={unavailableReasonId}>
+              {aiUnavailableReason}
+            </AiUnavailableReason>
+          )}
+          {library.outside}
+        </>
+      }
+      moreOpen={moreOpen}
+      onMoreOpenChange={(open) => {
+        if (open) library.openList()
+        setMoreOpen(open)
+      }}
+      undo={
+        (state.canUndo || dirty) && !locked ? { run: undo, opensDialog: discards } : null
+      }
+      deleteOpensDialog
+    />
   )
 }
 
@@ -575,7 +537,7 @@ function LiveComposer({
   const container = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
   const written = screen.route === 'written' && available && problem !== 'access'
-  const { notice, noticeId } = useDraftDisclosure(session, written)
+  const noticeId = useId()
   const focus = () => {
     requestAnimationFrame(() => {
       if (field.current) putCaretIn(field.current)
@@ -593,9 +555,7 @@ function LiveComposer({
     suggestionVisible: live.suggestion.visible,
   })
   const readiness = reviewLanguageReadiness(detail.reviewText)
-  const assist = useReviewedSuggestions(live, readiness, focus, () =>
-    draftNoticeInView(notice.current),
-  )
+  const assist = useReviewedSuggestions(live, readiness, focus)
   const display = useComposerDisplay(live, isSaving, dialogs, checks)
   const {
     invalid,
@@ -615,35 +575,16 @@ function LiveComposer({
   const submit = async () => {
     session.supersede()
     if (await editor.submit())
-      toast.success(
-        'Submitted for approval — nothing publishes until a manager approves it',
-      )
+      toast.success('Sent for approval. Nothing is published until you confirm it.')
   }
   if (problem === 'access') return <ReviewNotice live={live} displayed={null} />
   return (
     <div ref={container} className={DOCK_SURFACE_CLASS}>
-      <DraftConfirmations
-        live={live}
-        assist={assist}
-        written={written}
-        disableStart={disableStart}
-        locked={locked}
-        dialogs={dialogs}
-        focus={focus}
-      />
+      <DraftConfirmations live={live} locked={locked} dialogs={dialogs} focus={focus} />
       <div
         data-reload-safe={!dirty && !busy && problem !== 'retry'}
         className={DOCK_TEXT_ROW_CLASS}
       >
-        {written && (
-          <div className="shrink-0 px-3 pt-2">
-            <Alert variant="info">
-              <AlertDescription ref={notice} id={noticeId}>
-                {DRAFT_NOTICE}
-              </AlertDescription>
-            </Alert>
-          </div>
-        )}
         <ReviewNotice live={live} displayed={readReviewedScreen(detail)} />
         <ReviewedSuggestion
           live={live}
@@ -671,41 +612,31 @@ function LiveComposer({
           checks={checks}
         />
       </div>
-      <div className={DOCK_FOOT_ROW_CLASS}>
-        <div hidden={preview.open} className="flex w-full min-w-0 px-1 py-1">
-          <ReviewedAssistControls
-            live={live}
-            assist={assist}
-            actions={actions}
-            readiness={readiness}
-            written={written}
-            disabled={disabled}
-            disableStart={disableStart}
-            waiting={waiting}
-            locked={locked}
-            draftDescriptionId={draftDescriptionId}
-            focus={focus}
-            onDiscard={() => dialogs.setDiscarding(true)}
-            invalid={invalid}
-          />
-        </div>
-        <div className="w-full min-w-0 border-t px-1 pt-2">
-          <ReplyComposerFooter
-            preview={preview}
-            status={status}
-            error={null}
-            disabled={disabled}
-            isSubmitting={busy === 'submit'}
-            canSubmit={canSubmit}
-            submitBlockedReason={reason}
-            onSubmit={submit}
-            onRetrySave={async () => {
-              if (await editor.retry()) focus()
-            }}
-            onDelete={onDelete}
-          />
-        </div>
-      </div>
+      <ReviewedFoot
+        live={live}
+        assist={assist}
+        actions={actions}
+        readiness={readiness}
+        written={written}
+        disabled={disabled}
+        disableStart={disableStart}
+        waiting={waiting}
+        locked={locked}
+        draftDescriptionId={draftDescriptionId}
+        focus={focus}
+        onDiscard={() => dialogs.setDiscarding(true)}
+        invalid={invalid}
+        preview={preview}
+        status={status}
+        isSubmitting={busy === 'submit'}
+        canSubmit={canSubmit}
+        submitBlockedReason={reason}
+        onSubmit={submit}
+        onRetrySave={async () => {
+          if (await editor.retry()) focus()
+        }}
+        onDelete={onDelete}
+      />
     </div>
   )
 }

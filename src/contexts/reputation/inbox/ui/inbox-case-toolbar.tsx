@@ -187,6 +187,7 @@ function StatusMember({
     : isClosed
       ? 'Closed'
       : 'Open'
+  const labelClass = isFeedback ? 'min-w-0' : 'truncate'
   const dot = (
     <span
       aria-hidden="true"
@@ -205,15 +206,14 @@ function StatusMember({
   ) {
     // No height of its own: the group stretches it to the controls beside
     // it. The word never drops at any width — it is the one member whose label
-    // IS the information. It may only TRUNCATE, and only when the whole group
-    // is wider than the toolbar (see `InboxCaseToolbar`) and, from `md`, after
-    // the owner has given all it can (`inbox-owner-control.tsx`): `Fact`'s
-    // `min-w-0` lets it give, and the text stays whole in the DOM, so the
-    // fact's name — which on a `div` is its text — never loses a word.
+    // IS the information. It gives only when the whole group is wider than the
+    // toolbar (see `InboxCaseToolbar`) and, from `md`, after the owner has
+    // given all it can (`inbox-owner-control.tsx`): a feedback outcome wraps so
+    // it stays readable, a review's one word truncates.
     return (
       <Fact className="gap-2">
         {dot}
-        <span className="truncate">{label}</span>
+        <span className={labelClass}>{label}</span>
       </Fact>
     )
   }
@@ -227,14 +227,13 @@ function StatusMember({
           disabled={isPending}
           aria-label={`Work status: ${label}`}
           // `shrink min-w-0` undoes `Button`'s own `shrink-0` for this member
-          // alone, so a long outcome truncates here while the controls beside it
+          // alone, so a long outcome wraps here while the controls beside it
           // keep their words (from `md` the owner's name gives first).
-          // The accessible name is the `aria-label`, so an ellipsis on screen
-          // never shortens what is announced.
+          wrap={isFeedback}
           className="min-w-0 shrink gap-2"
         >
           {dot}
-          <span className="truncate">{label}</span>
+          <span className={labelClass}>{label}</span>
           <ChevronDown className="size-3.5 opacity-60" aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
@@ -428,7 +427,7 @@ export function InboxCaseToolbar({
     // `max-md:py-0.5` keeps a one-line bar of 44 px controls at 49 px.
     //
     // Each group is capped at the row's width (`min-w-0 max-w-full`), so even at
-    // 320 px a `Handled · <outcome>` status truncates inside its own member rather
+    // 320 px a `Handled · <outcome>` status wraps inside its own member rather
     // than pushing its group past the edge (`StatusMember`).
     //
     // The pane is not the window on the desktop either. The detail pane is never
@@ -441,7 +440,7 @@ export function InboxCaseToolbar({
     // Priority control sizes itself by (from `md`, below 32rem, Medium, Low and Not
     // set are a glyph square, and Urgent and High keep their word without the
     // chevron or the tag); the owner's name gives next (`md:flex-1`, in
-    // `inbox-owner-control.tsx`); and only then does the status truncate. With
+    // `inbox-owner-control.tsx`); and only then does the status give. With
     // Priority beside them the reply-due detail takes the second line at the floor.
     //
     // With no scroll container there is no hidden scrollbar, no

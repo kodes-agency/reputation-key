@@ -1,6 +1,14 @@
 import { useState, type ComponentProps } from 'react'
 import type { Meta, StoryObj } from '@storybook/react'
-import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
+import {
+  chooseFromMore,
+  closeMenu,
+  expectReadable,
+  heldAnswer,
+  openAiMenu,
+  openMore,
+} from './reply-tools.stories.play'
 import type { InboxItemDetailResult } from '#/contexts/reputation/public-api'
 import type { DraftCommand, DraftResult } from '#/shared/reply/draft-session'
 import { withRole } from '../../../../../../.storybook/AuthedRouterDecorator'
@@ -33,6 +41,7 @@ const noData = async (): Promise<never> => {
 }
 type Mode =
   | 'manual'
+  | 'save_held'
   | 'unidentified'
   | 'lost'
   | 'local'
@@ -126,6 +135,7 @@ function scenario(mode: Mode) {
   const order: string[] = []
   const measurements: string[] = []
   let saved: SavedReply | null = start
+  const save = heldAnswer<void>()
   const detail = () => {
     const read = editorRead(saved, storyReplySettings(mode, local, missing, explicit))
     const action = read.action
@@ -214,6 +224,7 @@ function scenario(mode: Mode) {
       order.push(command.kind)
       if (!('text' in command)) return noData()
       if (mode === 'lost' && writes.length === 1) throw Error('Lost acknowledgement')
+      if (mode === 'save_held') await save.request()
       const writer = command.kind === 'accept_provider'
       const next = savedReply({
         stateRevision:
@@ -276,6 +287,7 @@ function scenario(mode: Mode) {
     reset,
     args,
     loads,
+    finishSave: () => save.resolve(),
     current: () => saved,
   }
 }
@@ -293,12 +305,26 @@ function story(
     play: ({ canvasElement }) => play(within(canvasElement), row),
   }
 }
-const submit = { name: 'Submit for approval' }
+const submit = { name: 'Send for approval' }
 const reply = { name: 'Public reply' }
 const ai = { name: 'Draft with AI' }
 const useDraft = { name: 'Use draft' }
 const draftingNotice =
-  /the same AI provider checks the current redacted review.*you write the reply for serious reports/i
+  /the AI service that can also analyze your reviews reads this one, with contact details and the customer’s name removed/i
+const explain = { name: 'How AI drafting works' }
+const wait = (millis: number) => new Promise<void>((done) => setTimeout(done, millis))
+
+/**
+ * Fills the field and leaves the focus in it, for a play that opens a menu
+ * straight from there. Not typed with `userEvent`: that sends a `change` event of
+ * its own when a field it typed in loses the focus, and a menu takes the focus
+ * while React is still mounting it, where the nested event is an `act` warning.
+ */
+async function fillAndStay(field: HTMLElement, value: string) {
+  await userEvent.click(field)
+  await fireEvent.change(field, { target: { value } })
+  expect(field).toHaveFocus()
+}
 
 function ComposerInNoteMode(props: ComponentProps<typeof ReviewedReplyCompose>) {
   const [mode, setMode] = useState<ComposerMode>('note')
@@ -313,14 +339,13 @@ function ComposerInNoteMode(props: ComponentProps<typeof ReviewedReplyCompose>) 
   )
 }
 
-export const PrepareAfterShowingDraftingNotice: Story = {
+export const NoBackgroundDraftInNoteMode: Story = {
   ...story('provider', async (canvas, log) => {
-    expect(canvas.getByText(draftingNotice)).not.toBeVisible()
-    await new Promise<void>((resolve) => setTimeout(resolve, 2100))
+    await wait(2100)
     expect(log.requests).toEqual([])
 
     await userEvent.click(canvas.getByRole('tab', { name: 'Public reply' }))
-    expect(canvas.getByText(draftingNotice)).toBeVisible()
+    expect(canvas.getByRole('button', explain)).toBeVisible()
     await waitFor(() => expect(log.requests).toHaveLength(1), { timeout: 4000 })
     expect(log.requests[0]).toMatchObject({ v: 3, preparation: 'automatic' })
   }),
@@ -364,42 +389,31 @@ function expectReachable(element: HTMLElement) {
 export const DraftingOnAShortPhone: Story = {
   ...story('provider_held', async (canvas, log) => {
     expect([window.innerWidth, window.innerHeight]).toEqual([320, 568])
+    await wait(2100)
+    expect(log.requests).toEqual([])
+
     await userEvent.click(canvas.getByRole('button', { name: 'Reply…' }))
     const field = canvas.getByRole('textbox', reply)
-    const notice = canvas.getByText(draftingNotice)
-    expectReachable(notice)
-    expectReachable(field)
-
     const draft = canvas.getByRole('button', ai)
-    const copy = notice.textContent?.trim()
-    expect(draft).toHaveAccessibleDescription(copy)
-    field.scrollIntoView({ block: 'start' })
-    expectReachable(draft)
-    const noticeHeight = await new Promise<number | undefined>((resolve) => {
-      const observer = new IntersectionObserver(([entry]) => {
-        observer.disconnect()
-        resolve(entry?.intersectionRect.height)
-      })
-      observer.observe(notice)
-    })
-    expect(noticeHeight).toBe(0)
-
+    expectReachable(field)
+    expect(draft).toHaveAccessibleDescription(draftingNotice)
     await userEvent.click(draft)
-    expect(log.requests).toEqual([])
-    const findDisclosure = () => within(document.body).findByRole('alertdialog')
-    const disclosure = await findDisclosure()
-    expect(disclosure).toHaveAccessibleDescription(copy)
-    await userEvent.click(within(disclosure).getByRole('button', { name: 'Cancel' }))
-    expect(field).toHaveValue('')
-    expect(log.requests).toEqual([])
-    expect(log.writes).toEqual([])
-    await userEvent.click(draft)
-    await userEvent.click(within(await findDisclosure()).getByRole('button', ai))
     expect(log.requests).toMatchObject([{ kind: 'start', preparation: 'explicit' }])
+    expect(within(document.body).queryByRole('alertdialog')).toBeNull()
     const stop = await canvas.findByRole('button', { name: 'Stop' })
     expectReachable(stop)
     await userEvent.click(stop)
     expect(canvas.queryByRole('button', { name: 'Stop' })).toBeNull()
+
+    const info = canvas.getByRole('button', explain)
+    expectReachable(draft)
+    expectReachable(info)
+    await userEvent.click(info)
+    const page = within(document.body)
+    const text = await page.findByRole('dialog', explain)
+    expect(text).toHaveTextContent(draftingNotice)
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(page.queryByRole('dialog', explain)).toBeNull())
 
     await userEvent.click(draft)
     const use = await canvas.findByRole('button', useDraft)
@@ -419,62 +433,33 @@ export const DraftingOnAShortPhone: Story = {
   render: (args) => <PhoneInboxDock {...args} />,
 }
 
-const allowLayout = () =>
-  new Promise<void>((resolve) =>
-    requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-  )
-
-export const ScrollAwayRestartsDraftingDwell: Story = {
-  ...story('provider', async (canvas, log) => {
-    const scrollport = canvas.getByRole('region', { name: 'Reply workspace' })
-    const notice = canvas.getByText(draftingNotice)
-    const clip = scrollport.getBoundingClientRect()
-    expect(notice.getBoundingClientRect().top).toBeGreaterThanOrEqual(clip.top)
-    await new Promise<void>((resolve) => setTimeout(resolve, 1100))
-
-    scrollport.scrollTop = notice.getBoundingClientRect().bottom - clip.top - 1
-    await allowLayout()
-    expect(notice.getBoundingClientRect().bottom).toBeLessThanOrEqual(clip.top + 2)
-    await new Promise<void>((resolve) => setTimeout(resolve, 1100))
-    expect(log.requests).toEqual([])
-
-    scrollport.scrollTop = 0
-    await new Promise<void>((resolve) => setTimeout(resolve, 1000))
-    expect(log.requests).toEqual([])
-    await waitFor(() => expect(log.requests).toHaveLength(1), { timeout: 3000 })
-  }),
-  render: (args) => (
-    <section aria-label="Reply workspace" className="max-h-72 overflow-auto">
-      <ReviewedReplyCompose {...args} caretRequest={0} />
-      <div className="h-72" aria-hidden="true" />
-    </section>
-  ),
-}
-
-export const LeavingThePageRestartsDraftingDwell: Story = story(
+export const NoBackgroundDraftInAHiddenTab: Story = story(
   'provider',
   async (canvas, log) => {
-    expect(canvas.getByText(draftingNotice)).toBeVisible()
-    const previous = Object.getOwnPropertyDescriptor(document, 'hidden')
-    let hidden = false
-    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden })
+    expect(canvas.getByRole('button', explain)).toBeVisible()
+    const previous = Object.getOwnPropertyDescriptor(document, 'visibilityState')
+    let visibility: DocumentVisibilityState = 'visible'
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibility,
+    })
     const show = (visible: boolean) => {
-      hidden = !visible
+      visibility = visible ? 'visible' : 'hidden'
       document.dispatchEvent(new Event('visibilitychange'))
     }
     try {
-      await new Promise<void>((resolve) => setTimeout(resolve, 1100))
+      await wait(1100)
       show(false)
-      await new Promise<void>((resolve) => setTimeout(resolve, 1100))
+      await wait(1100)
       expect(log.requests).toEqual([])
 
       show(true)
-      await new Promise<void>((resolve) => setTimeout(resolve, 1000))
+      await wait(1000)
       expect(log.requests).toEqual([])
       await waitFor(() => expect(log.requests).toHaveLength(1), { timeout: 3000 })
     } finally {
-      if (previous) Object.defineProperty(document, 'hidden', previous)
-      else Reflect.deleteProperty(document, 'hidden')
+      if (previous) Object.defineProperty(document, 'visibilityState', previous)
+      else Reflect.deleteProperty(document, 'visibilityState')
     }
   },
 )
@@ -508,9 +493,9 @@ export const UnidentifiedSaveKeepsText = story('unidentified', async (canvas, lo
   expect(log.order).toEqual(['text'])
 })
 export const ExplicitPhraseWithoutAI = story('local', async (canvas, log) => {
-  expect(canvas.queryByText(draftingNotice)).toBeNull()
+  expect(canvas.queryByRole('button', explain)).toBeNull()
   expect(canvas.queryByRole('button', ai)).toBeNull()
-  await userEvent.click(canvas.getByRole('button', { name: 'Preview reply' }))
+  await chooseFromMore(canvas, 'Preview reply')
   const use = await canvas.findByRole('button', useDraft)
   expect(log.writes).toEqual([])
   await userEvent.click(use)
@@ -526,7 +511,7 @@ export const ExplicitPhraseWithoutAI = story('local', async (canvas, log) => {
     kind: 'accept_local',
     credential: previewDraft(true).credential,
   })
-  await userEvent.click(canvas.getByRole('button', { name: 'Undo' }))
+  await chooseFromMore(canvas, 'Undo')
   await waitFor(() => expect(field).toHaveValue(''))
   expect(log.order).toEqual(['accept_local', 'acknowledge', 'remove', 'acknowledge'])
 })
@@ -574,7 +559,7 @@ export const LostProviderAcceptance = story('lost', async (canvas, log) => {
 })
 export const ShorterAfterAcknowledgment = story('provider', async (canvas, log) => {
   const draft = canvas.getByRole('button', ai)
-  expect(canvas.getByText(draftingNotice)).toBeVisible()
+  expect(canvas.getByRole('button', explain)).toBeVisible()
   expect(draft).toHaveAccessibleDescription(draftingNotice)
   await userEvent.click(draft)
   const accept = await canvas.findByRole('button', useDraft)
@@ -587,7 +572,9 @@ export const ShorterAfterAcknowledgment = story('provider', async (canvas, log) 
     await page.findByRole('menuitem', { name: 'Omit contact details' }),
   ).toHaveAccessibleDescription(draftingNotice)
   await userEvent.keyboard('{Escape}')
-  expect(canvas.queryByRole('button', { name: 'Shorter' })).toBeNull()
+  const before = await openAiMenu(canvas)
+  expect(before.queryByRole('menuitem', { name: 'Shorter' })).toBeNull()
+  await closeMenu()
   await userEvent.click(accept)
   const field = canvas.getByRole('textbox', reply)
   await waitFor(() => expect(field).toHaveFocus())
@@ -599,7 +586,7 @@ export const ShorterAfterAcknowledgment = story('provider', async (canvas, log) 
     }),
   ).toHaveAccessibleDescription(draftingNotice)
   await userEvent.keyboard('{Escape}')
-  const shorter = await canvas.findByRole('button', { name: 'Shorter' })
+  const shorter = (await openAiMenu(canvas)).getByRole('menuitem', { name: 'Shorter' })
   expect(shorter).toHaveAccessibleDescription(draftingNotice)
   await userEvent.click(shorter)
   await waitFor(() => expect(log.requests).toHaveLength(2))
@@ -615,7 +602,7 @@ export const ShorterAfterAcknowledgment = story('provider', async (canvas, log) 
 export const UndoWithoutReceipt = story('missing_receipt', async (canvas, log) => {
   await userEvent.click(canvas.getByRole('button', ai))
   await userEvent.click(await canvas.findByRole('button', useDraft))
-  await userEvent.click(await canvas.findByRole('button', { name: 'Undo' }))
+  await chooseFromMore(canvas, 'Undo')
   expect(canvas.getByRole('textbox', reply)).toHaveValue(savedReply().text)
   expect(await canvas.findByText(/for review only/i)).toBeVisible()
   expect(canvas.getByRole('button', submit)).toBeDisabled()
@@ -633,6 +620,9 @@ function spanishAndUndo(mode: 'rating_es' | 'phrase_es') {
   return story(mode, async (canvas, log) => {
     const field = canvas.getByRole('textbox', reply)
     const page = within(document.body)
+    const more = await openMore(canvas)
+    expect(more.queryByRole('menuitem', { name: 'Preview reply' })).toBeNull()
+    await closeMenu()
     await userEvent.click(canvas.getByRole('button', { name: 'Choose language' }))
     expect(page.queryByRole('menuitem', { name: 'Bulgarian' })).toBeNull()
     await userEvent.click(await page.findByRole('menuitem', { name: 'Spanish' }))
@@ -647,7 +637,7 @@ function spanishAndUndo(mode: 'rating_es' | 'phrase_es') {
     })
     expect(log.current()?.replyLanguageTag).toBe('es-Latn')
     expect(field).toHaveAttribute('lang', 'es-Latn')
-    await userEvent.click(canvas.getByRole('button', { name: 'Undo' }))
+    await chooseFromMore(canvas, 'Undo')
     await waitFor(() =>
       expect(log.current()).toMatchObject({
         stateRevision: 9,
@@ -673,12 +663,12 @@ function missingPhrase(mode: 'no_opening' | 'no_style' | 'no_phrase') {
         : 'No approved short reply matches your settings.'
     expect(await canvas.findByText(message)).toBeVisible()
     expect(canvas.getByRole('textbox', reply)).toBeEnabled()
-    expect(canvas.getByRole('button', { name: 'Choose a reply template' })).toBeEnabled()
     expect(
-      canvas.queryByRole('button', {
-        name: /Preview reply|Choose language|Draft with AI/,
-      }),
+      canvas.queryByRole('button', { name: /Choose language|Draft with AI/ }),
     ).toBeNull()
+    const more = await openMore(canvas)
+    expect(more.queryByRole('menuitem', { name: /Preview reply/ })).toBeNull()
+    await closeMenu()
     expect(log.writes).toEqual([])
     expect(log.loads).toEqual([])
     expect(log.requests).toEqual([])
@@ -703,8 +693,7 @@ export const DetectionSurvivesLibraryAndUndo = story('detected', async (canvas, 
     target: { kind: 'review_language' },
     targetTag: null,
   })
-  await userEvent.click(canvas.getByRole('button', { name: 'Choose a reply template' }))
-  await userEvent.click(await page.findByRole('menuitem', { name: TITLE }))
+  await chooseFromMore(canvas, TITLE)
   const dialog = within(await page.findByRole('alertdialog'))
   await userEvent.click(dialog.getByRole('button', { name: 'Load template' }))
   await waitFor(() => expect(field).toHaveValue(FIRST))
@@ -721,7 +710,7 @@ export const DetectionSurvivesLibraryAndUndo = story('detected', async (canvas, 
     after.getByRole('menuitem', { name: 'English · property default' }),
   ).toHaveAttribute('aria-current', 'true')
   await userEvent.keyboard('{Escape}')
-  await userEvent.click(canvas.getByRole('button', { name: 'Undo' }))
+  await chooseFromMore(canvas, 'Undo')
   await waitFor(() =>
     expect(log.current()).toMatchObject({
       origin: 'manual',
@@ -751,7 +740,9 @@ export const SameLanguageDifferentTargets = story('same_tag', async (canvas, log
     }),
   )
   await userEvent.click(await canvas.findByRole('button', useDraft))
-  await userEvent.click(await canvas.findByRole('button', { name: 'Shorter' }))
+  await userEvent.click(
+    (await openAiMenu(canvas)).getByRole('menuitem', { name: 'Shorter' }),
+  )
   await waitFor(() =>
     expect(log.requests[1]).toMatchObject({
       trigger: 'shorter',
@@ -798,16 +789,50 @@ export const PreserveDraftChoicesThroughAutosave = story(
 export const ProtectUnsavedLongText = story('manual', async (canvas, log) => {
   const field = canvas.getByRole('textbox', reply)
   const long = 'A detailed description of the guest experience. '.repeat(105)
-  await userEvent.click(field)
-  await userEvent.paste(long)
-  await userEvent.click(canvas.getByRole('button', { name: 'Undo' }))
+  await fillAndStay(field, long)
+  await chooseFromMore(canvas, 'Undo…')
   const page = within(document.body)
   const dialog = within(await page.findByRole('alertdialog'))
   await userEvent.click(dialog.getByRole('button', { name: 'Keep editing' }))
   expect(field).toHaveValue(long)
-  await userEvent.click(canvas.getByRole('button', { name: 'Undo' }))
+  await chooseFromMore(canvas, 'Undo…')
   const again = within(await page.findByRole('alertdialog'))
   await userEvent.click(again.getByRole('button', { name: 'Discard changes' }))
   await waitFor(() => expect(field).toHaveValue(''))
   expect(log.writes).toEqual([])
+})
+
+/**
+ * Opening More from the field saves what was typed. Undo is offered while that
+ * save runs, and one press takes the words back once it has finished.
+ */
+export const OneUndoWhileTheSaveRuns = story('save_held', async (canvas, log) => {
+  const field = canvas.getByRole('textbox', reply)
+  await fillAndStay(field, manual)
+  const more = await openMore(canvas)
+  await waitFor(() => expect(log.writes).toHaveLength(1))
+  await userEvent.click(more.getByRole('menuitem', { name: 'Undo' }))
+  await waitFor(() => expect(field).toHaveFocus())
+  expect(field).toHaveValue(manual)
+  log.finishSave()
+  await waitFor(() => expect(field).toHaveValue(''))
+  expect(log.order).toEqual(['text', 'acknowledge', 'remove', 'acknowledge'])
+  await waitFor(() => expect(field).toHaveFocus())
+})
+
+/** Clearing a saved reply greys `Draft with AI`, and the row says what to do. */
+export const ClearedTextSaysWhyAiWaits = story('missing_receipt', async (canvas) => {
+  const reason = 'Undo or write something before drafting with AI.'
+  const field = canvas.getByRole('textbox', reply)
+  const draft = canvas.getByRole('button', ai)
+  await waitFor(() => expect(draft).toBeEnabled())
+  expect(canvas.queryByText(reason)).toBeNull()
+  await fillAndStay(field, '')
+  expectReadable(await canvas.findByText(reason))
+  expect(draft).toBeDisabled()
+  expect(draft.getAttribute('aria-describedby')).toContain(canvas.getByText(reason).id)
+  await chooseFromMore(canvas, 'Undo')
+  await waitFor(() => expect(field).toHaveValue(savedReply().text))
+  expect(canvas.queryByText(reason)).toBeNull()
+  expect(draft).toBeEnabled()
 })

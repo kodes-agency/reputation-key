@@ -118,7 +118,7 @@ const OPENED_SENTENCES = {
   // A backfilled row proves the episode existed and nothing else, so it must
   // not name a source it does not know.
   legacy_backfill: 'Earlier handling',
-  review_observed: 'Opened from Google',
+  review_observed: 'Imported from Google',
   feedback_submitted: 'Opened from customer feedback',
   material_revision_changed: 'Reopened — the review was edited',
   manual_reopen: 'Reopened',
@@ -215,7 +215,7 @@ function cycleOpenedLine(
   // automatic reopen (`inbox-command-store.ts:797`, `:1192`, `:1295`, `:3163`).
   // Only a manual reopen writes a user (`:1692`, `:2282`), and the domain
   // refuses one without (`handling-cycles.ts:164`). So the line takes no actor
-  // here even if a row arrives carrying one: `Ada Lovelace opened from Google`
+  // here even if a row arrives carrying one: `Ada Lovelace imported from Google`
   // would credit a manager with the review.
   return { actor: null, verb: sentence, object: null, body: null }
 }

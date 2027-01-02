@@ -24,9 +24,10 @@ import type { InboxMentionV3, InboxPriority } from '#/contexts/reputation/public
 import type { MatchedIssue } from './use-matched-issue'
 
 /**
- * Direction colour never carries meaning alone: every tinted chip also prints its arrow
- * and the word for its sense. A remark gets no tint and no arrow, because there is no
- * direction to show, and a topic a manager set aside is struck through and says so.
+ * Direction colour never carries meaning alone: every tinted chip also prints its arrow,
+ * and the word at the head of its group says its sense. A remark gets no tint and no
+ * arrow, because there is no direction to show, and a topic a manager set aside is struck
+ * through and says so.
  */
 const SENSE_VARIANT: Readonly<Record<MentionSense, BadgeVariant>> = {
   complaint: 'negative',
@@ -59,11 +60,56 @@ function CauseChip({
       )}
     >
       {removed ? null : <SenseArrow sense={sense} />}
-      {causeLine(mention)} · {senseWord(sense)}
+      {causeLine(mention)}
+      {/* The group's word is not heard from inside the chip. */}
+      <span className="sr-only"> · {senseWord(sense)}</span>
       {matched ? (
         <span className="sr-only"> (matches the issue you followed)</span>
       ) : null}
     </Badge>
+  )
+}
+
+const SENSE_ORDER: readonly MentionSense[] = ['complaint', 'praise', 'neutral']
+
+function groupWord(sense: MentionSense, count: number): string {
+  return sense === 'complaint' && count > 1 ? 'Complaints' : senseWord(sense)
+}
+
+function CauseGroup({
+  sense,
+  mentions,
+  matched,
+}: Readonly<{
+  sense: MentionSense
+  mentions: readonly InboxMentionV3[]
+  matched: ReadonlySet<number>
+}>): ReactNode {
+  return (
+    <li className="flex max-w-full items-baseline gap-2">
+      <span className="text-xs text-muted-foreground">
+        {groupWord(sense, mentions.length)}
+      </span>
+      <ul className="flex min-w-0 flex-wrap items-center gap-2">
+        {mentions.map((mention) => {
+          const word = correctionWord(mention)
+          return (
+            <li
+              key={mention.mentionOrdinal}
+              className="flex max-w-full min-w-0 flex-wrap items-center gap-1.5"
+            >
+              <CauseChip
+                mention={mention}
+                matched={matched.has(mention.mentionOrdinal)}
+              />
+              {word === null ? null : (
+                <span className="text-xs text-muted-foreground">{word}</span>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </li>
   )
 }
 
@@ -75,19 +121,11 @@ function CauseChipList({
   matched: ReadonlySet<number>
 }>): ReactNode {
   return (
-    <ul aria-label="Review topics" className="flex flex-wrap items-center gap-2">
-      {mentions.map((mention) => {
-        const word = correctionWord(mention)
-        return (
-          <li
-            key={mention.mentionOrdinal}
-            className="flex max-w-full min-w-0 flex-wrap items-center gap-1.5"
-          >
-            <CauseChip mention={mention} matched={matched.has(mention.mentionOrdinal)} />
-            {word === null ? null : (
-              <span className="text-xs text-muted-foreground">{word}</span>
-            )}
-          </li>
+    <ul aria-label="Review topics" className="flex flex-col gap-2">
+      {SENSE_ORDER.map((sense) => {
+        const group = mentions.filter((mention) => senseOfMention(mention) === sense)
+        return group.length === 0 ? null : (
+          <CauseGroup key={sense} sense={sense} mentions={group} matched={matched} />
         )
       })}
     </ul>
@@ -114,9 +152,9 @@ function UrgentReasonLine({
 }
 
 /**
- * What a v3 review is about, in the causes the analysis named: "Air conditioning, not
- * working · Complaint", not the topic alone. A chip is never a target; a manager's word on
- * it ("Not right?") is the control after the list, and a correction shows here at once.
+ * What a v3 review is about, in the causes the analysis named, grouped by sense:
+ * "Complaint", then "Air conditioning, not working", not the topic alone. A chip is never a target; a manager's word on
+ * it ("Correct topics") is the control after the list, and a correction shows here at once.
  *
  * As for the v2 chips, the toolbar's Priority control says the level, and one muted line
  * says what the review's signals suggest when a person's level disagrees with them. When

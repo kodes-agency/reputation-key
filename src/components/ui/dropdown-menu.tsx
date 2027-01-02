@@ -9,6 +9,13 @@ import {
   SEGMENTED_CONTROL_CLASS,
 } from '#/components/ui/segmented-control-styles'
 
+/**
+ * For a menu wide enough to reach across a phone. Radix's own collision padding
+ * is 0, which puts such a menu's border on the glass; 8 px keeps a gutter, and a
+ * 288 px menu (`w-72`) still fits a 320 px screen with it on both sides.
+ */
+const MENU_COLLISION_PADDING_PX = 8
+
 function DropdownMenu({
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
@@ -149,7 +156,7 @@ function DropdownMenuSegment({
       data-slot="dropdown-menu-segment"
       className={cn(
         SEGMENT_CLASS,
-        'flex-1 cursor-default px-2 max-md:min-h-(--control-touch)',
+        'flex-1 cursor-default px-2 max-md:min-h-(--control-touch) data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
         className,
       )}
       {...props}
@@ -182,4 +189,5 @@ export {
   DropdownMenuSegment,
   DropdownMenuSegmentedGroup,
   DropdownMenuSeparator,
+  MENU_COLLISION_PADDING_PX,
 }

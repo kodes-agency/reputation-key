@@ -39,7 +39,7 @@ describe('assertReplyCommandMayStart', () => {
 
   it.each([
     ['save_draft', 'Only a draft or a rejected reply can be edited'],
-    ['submit', 'Only a draft can be submitted for approval'],
+    ['submit', 'Only a draft can be sent for approval'],
     [
       'approve',
       'Only a reply that is waiting for approval can be confirmed and published',
@@ -67,7 +67,7 @@ describe('assertReplyCommandMayStart', () => {
     expect(refusal('delete', cancelled)).toMatchObject({
       code: 'invalid_transition',
       message:
-        'This reply was confirmed for publishing before, so RepKey keeps it with its publication record. Edit it and submit it again, or leave it as a draft.',
+        'This reply was confirmed for publishing before, so RepKey keeps it with its publication record. Edit it and send it again, or leave it as a draft.',
     })
     // The same reply is still a draft a manager may rewrite and submit.
     expect(replyCommandMayStart('save_draft', cancelled)).toBe(true)

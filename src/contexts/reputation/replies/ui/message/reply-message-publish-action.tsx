@@ -52,7 +52,7 @@ export function ReplyMessagePublishAction({
           }}
         >
           <ShieldCheck aria-hidden="true" />
-          Confirm &amp; publish
+          Review &amp; publish
         </Button>
       }
       title={

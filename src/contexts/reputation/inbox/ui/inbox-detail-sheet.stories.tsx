@@ -7,6 +7,7 @@ import type { Meta, StoryObj } from '@storybook/react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { InboxDetailSheet as BareInboxDetailSheet } from '#/contexts/reputation/inbox/ui/inbox-detail-sheet'
 import { withInboxDetailPaneEnv } from '#/contexts/reputation/inbox/ui/inbox-detail-pane-story'
+import { pendingReplyFixture } from '#/contexts/reputation/replies/ui/composer/reply-editor.stories.play'
 import { makeInboxItem } from '../../../../../.storybook/in-memory/inbox-container'
 import { mockServerFn } from '../../../../../.storybook/mocks/mock-action'
 import { withRole } from '../../../../../.storybook/AuthedRouterDecorator'
@@ -318,6 +319,60 @@ export const Loading: Story = {
       await body.findByRole('region', { name: 'Conversation' }),
     ).toHaveAttribute('aria-busy', 'true')
     expect(body.queryByRole('button', { name: 'Try again' })).toBeNull()
+    // The composer's placeholder is one bar, as tall as the closed reply bar.
+    const dock = body.getByRole('region', { name: 'Conversation' }).nextElementSibling
+    if (!(dock instanceof HTMLElement)) throw new Error('no composer placeholder')
+    const drawn = [...dock.querySelectorAll('[data-slot="skeleton"]')].filter(
+      (skeleton) => skeleton.getClientRects().length > 0,
+    )
+    await expect(drawn).toHaveLength(1)
+    await expect(Math.abs(dock.getBoundingClientRect().height - 69)).toBeLessThanOrEqual(
+      4,
+    )
+  },
+}
+
+// A reply the manager cannot write on leaves only the note on a phone.
+export const WaitingReplyOffersOnlyTheNote: Story = {
+  ...Open,
+  args: {
+    ...Open.args,
+    detailState: makeDetailState({
+      detail: {
+        item,
+        reviewText: 'Quick and friendly check-in.',
+        reviewTranslatedText: null,
+        reviewerProfilePhotoUrl: null,
+        googleReviewUrl: null,
+        googlePropertyReviewsUrl: null,
+        reviewContentStatus: 'available',
+        reviewRating: 4,
+        feedbackComment: null,
+        feedbackRatingValue: null,
+        reply: pendingReplyFixture(
+          {
+            reply: '22222222-2222-4222-8222-222222222222',
+            review: 'rev-sheet',
+            organization: '77777777-7777-4777-8777-777777777777',
+            author: '88888888-8888-4888-8888-888888888888',
+          },
+          'Thank you for the kind words.',
+          new Date('2025-06-01T09:00:00Z'),
+          {},
+        ),
+        analysis: null,
+        feedbackHandling: null,
+        responseTarget: null,
+      },
+      notes: [],
+      notesUnavailable: false,
+    }),
+  },
+  play: async () => {
+    const body = within(document.body)
+    await expect(await body.findByRole('button', { name: 'Add a note…' })).toBeVisible()
+    await expect(body.queryByRole('tab', { name: 'Public reply' })).toBeNull()
+    await expect(body.queryByRole('button', { name: 'Reply…' })).toBeNull()
   },
 }
 

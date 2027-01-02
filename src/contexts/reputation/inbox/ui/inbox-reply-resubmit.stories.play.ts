@@ -60,7 +60,7 @@ export function resubmitAfterFailure(
     const field = () => canvas.findByRole('textbox', { name: 'Public reply' })
     const click = async (name: string) =>
       userEvent.click(await canvas.findByRole('button', { name }))
-    const submit = 'Submit for approval'
+    const submit = 'Send for approval'
     expect(await field()).toHaveValue(original.text)
     await click(submit)
     if (failure === 'retry') {
@@ -88,6 +88,8 @@ export function resubmitAfterFailure(
     await click(submit)
     expect(await canvas.findByRole('button', { name: 'Reject' })).toBeEnabled()
     expect(submits.at(-1)).toMatchObject({ data: { expectedReply } })
+    const review = await canvas.findByRole('button', { name: 'Review & publish' })
+    await waitFor(() => expect(review).toHaveFocus())
   }
   return { beforeEach, readReply: async () => reply, play, reviewLanguage: null }
 }

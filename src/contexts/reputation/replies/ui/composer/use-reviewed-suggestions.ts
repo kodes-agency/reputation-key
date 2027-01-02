@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import type { ReplyLanguageChoices } from '../use-reply-composer'
 import type { ReplyTone } from './reply-suggestion-contract'
 import {
@@ -150,69 +150,12 @@ function shorterRequest(live: ReviewedSession) {
     : null
 }
 
-function useDraftNotice(
-  live: ReviewedSession,
-  identity: number,
-  noticeInView: () => boolean,
-  start: (options: DraftOptions) => Promise<void>,
-) {
-  // The notice describes this review's drafting path. Keep a pending click
-  // local and discard it when the screen, access or saved reply changes.
-  const { state, editor, session, suggestion, available } = live
-  const { screen } = state.base
-  const input = screen.replyInputVersion
-  const seen = useRef<string | null>(null)
-  const [pending, setPending] = useState<{
-    options: DraftOptions
-    screen: typeof screen
-    identity: number
-  } | null>(null)
-  const pendingNotice =
-    pending &&
-    available &&
-    live.canChoose &&
-    identity === pending.identity &&
-    !screenChanged(pending.screen, screen)
-      ? pending
-      : null
-  if (pending && !pendingNotice) setPending(null)
-
-  async function request(options: DraftOptions = {}) {
-    if (
-      screen.route === 'written' &&
-      seen.current !== input &&
-      !suggestion.request &&
-      !noticeInView()
-    ) {
-      if (!live.canChoose || !available || editor.read().busy) return
-      session.supersede()
-      setPending({ options, screen, identity })
-      return
-    }
-    return start(options)
-  }
-  return {
-    request,
-    pendingNotice: !!pendingNotice,
-    markSeen: () => {
-      seen.current = input
-    },
-    dismiss(open: boolean) {
-      if (!open) setPending(null)
-    },
-    confirm() {
-      if (pendingNotice) return start(pendingNotice.options)
-    },
-  }
-}
-
 /** Language choices describe the next request, never the existing words.
  * An automatically detected language is remembered only for this guest input. */
 export function useReviewedSuggestions(
   live: ReviewedSession,
   readiness: ReviewLanguageReadiness,
   focus: () => void,
-  noticeInView: () => boolean,
 ) {
   const { state, editor, session, suggestion, available } = live
   const { base } = state
@@ -260,11 +203,9 @@ export function useReviewedSuggestions(
       }
     },
   }
-  const notice = useDraftNotice(live, identity, noticeInView, start)
-  async function start(options: DraftOptions) {
+  async function start(options: DraftOptions = {}) {
     const before = editor.read()
     if (before.busy || !live.canChoose) return
-    if (screen.route === 'written') notice.markSeen()
     if (before.dirty && before.problem !== 'review_only' && !(await editor.flush()))
       return
     const after = editor.read()
@@ -289,7 +230,7 @@ export function useReviewedSuggestions(
   function regenerate(tag: string) {
     const language = select(tag)
     if (!language) return
-    void notice.request({
+    void start({
       target: language,
       trigger: 'language',
       targetTag: tag === AUTO_DETECT_REVIEW_LANGUAGE ? null : tag,
@@ -310,16 +251,13 @@ export function useReviewedSuggestions(
     target,
     libraryTarget,
     languageChoices,
-    request: notice.request,
-    pendingNotice: notice.pendingNotice,
-    dismissNotice: notice.dismiss,
-    confirmNotice: notice.confirm,
+    request: start,
     regenerate,
     canShorten: shorter !== null,
     tone: tone ?? 'professional',
     onToneChange: (chosen: ReplyTone) => change({ tone: chosen, intent: 'tone' }),
     shorten: () => {
-      if (shorter) void notice.request(shorter)
+      if (shorter) void start(shorter)
     },
     accept,
   }
